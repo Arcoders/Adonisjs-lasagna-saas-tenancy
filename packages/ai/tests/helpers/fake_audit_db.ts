@@ -1,7 +1,9 @@
 import {
   AI_AUDIT_COLUMNS,
+  AI_AUDIT_FIELDS_VERSION,
   type AuditDb,
   type AuditQueryClient,
+  type AiAuditRow,
   type AiAuditWriterDeps,
 } from '../../src/services/ai_audit_writer.js'
 
@@ -98,14 +100,17 @@ export function fakeAuditEnv(opts: FakeAuditOptions = {}): FakeAuditEnv {
   return { deps, queries, connections, inserts }
 }
 
-/** A sample non-PII audit row for writer specs. */
-export function sampleAuditRow(
-  over: Partial<import('../../src/services/ai_audit_writer.js').AiAuditRow> = {}
-) {
+/**
+ * A sample non-PII audit row for writer specs. Typed as the real `AiAuditRow`
+ * rather than an inferred object literal, so a new required field on the row is a
+ * compile error HERE (one place) instead of at each of the two dozen call sites
+ * that spread this helper.
+ */
+export function sampleAuditRow(over: Partial<AiAuditRow> = {}): AiAuditRow {
   return {
     tenantId: 'tenant-1',
-    op: 'chat' as const,
-    outcome: 'completed' as const,
+    op: 'chat',
+    outcome: 'completed',
     reason: null,
     principalHash: 'a'.repeat(64),
     sourceHash: null,
@@ -118,6 +123,12 @@ export function sampleAuditRow(
     matchCount: 0,
     idempotentReplay: false,
     occurredAt: '2026-07-03T12:00:00.000Z',
+    fieldsVersion: AI_AUDIT_FIELDS_VERSION,
+    modelVersion: null,
+    latencyMs: null,
+    estimatedCostMicros: null,
+    actualCostMicros: null,
+    policyDigest: null,
     ...over,
   }
 }

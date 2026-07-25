@@ -90,6 +90,18 @@ export interface StreamFragment {
    * by default.
    */
   readonly toolCall?: AIToolCall
+  /**
+   * The model identifier the provider reported for THIS response, when its wire
+   * format carries one (`message_start.message.model` on Anthropic, `model` on
+   * every OpenAI-compatible chunk). Distinct from the requested model: an alias
+   * like `claude-sonnet-latest` resolves to a dated build, and only recording what
+   * came back makes a silent re-point visible after the fact.
+   *
+   * A provider that reports nothing simply omits it, and the audit column stays
+   * null. This is a report, never a pin: for a remote API there is no artifact to
+   * verify, so claiming otherwise would be a promise the library cannot keep.
+   */
+  readonly modelVersion?: string
 }
 
 /** What a provider declares it can do. The registry gates on `streaming`. */

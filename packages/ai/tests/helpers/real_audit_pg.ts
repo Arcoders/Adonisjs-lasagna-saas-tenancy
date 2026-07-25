@@ -3,6 +3,7 @@ import { failLoudIfRealPgRequired } from '@adonisjs-lasagna/satellite-test-kit'
 import { getConfig } from '@adonisjs-lasagna/saas-tenancy'
 import AiAuditWriter, {
   auditChecksum,
+  AI_AUDIT_FIELDS_VERSION,
   type AiAuditRow,
   type AuditDb,
 } from '../../src/services/ai_audit_writer.js'
@@ -50,6 +51,14 @@ const CREATE_TABLE = `
     idempotent_replay boolean NOT NULL DEFAULT false,
     occurred_at timestamptz NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
+    -- Canonical-fields v2 (Wave 15). Mirrors 0004_add_ai_audit_v2_columns.stub;
+    -- contracts_testkit_ddl_matches_stub pins the two together.
+    fields_version smallint NOT NULL DEFAULT 1,
+    model_version text,
+    latency_ms integer,
+    estimated_cost_micros bigint,
+    actual_cost_micros bigint,
+    policy_digest char(64),
     UNIQUE (tenant_id, seq)
   )`
 
@@ -134,6 +143,12 @@ export function auditRow(tenantId: string, over: Partial<AiAuditRow> = {}): AiAu
     matchCount: 0,
     idempotentReplay: false,
     occurredAt: '2026-07-03T12:00:00.000Z',
+    fieldsVersion: AI_AUDIT_FIELDS_VERSION,
+    modelVersion: null,
+    latencyMs: null,
+    estimatedCostMicros: null,
+    actualCostMicros: null,
+    policyDigest: null,
     ...over,
   }
 }

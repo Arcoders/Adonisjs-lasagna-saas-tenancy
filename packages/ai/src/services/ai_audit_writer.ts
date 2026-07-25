@@ -87,7 +87,15 @@ export interface AiAuditWriterDeps {
 export interface AiAuditRow {
   readonly tenantId: string
   readonly op: 'chat' | 'embedding' | 'retrieval' | 'tool'
-  readonly outcome: 'completed' | 'aborted' | 'failed_preflight'
+  /**
+   * `intent` is the durable pre-flight row written BEFORE an effect, and it is the
+   * only outcome that is not a result. An `intent` with no later settled row is
+   * exactly what a crashed mid-effect looks like, which is the point. `replayed`
+   * marks an answer served from the idempotency cache: no egress happened, so
+   * there is no intent to pair it with, but the client did receive an answer and
+   * that has to be on the record.
+   */
+  readonly outcome: 'intent' | 'completed' | 'aborted' | 'failed_preflight' | 'replayed'
   readonly reason: string | null
   readonly principalHash: string | null
   readonly sourceHash: string | null
@@ -101,6 +109,27 @@ export interface AiAuditRow {
   readonly idempotentReplay: boolean
   /** ISO event time, normalized into the checksum so it round-trips through timestamptz. */
   readonly occurredAt: string
+  /**
+   * Which canonical field set this row's checksum covers. Written as the CURRENT
+   * {@link AI_AUDIT_FIELDS_VERSION} and read back per row on verify, so historical
+   * rows keep verifying under the field set they were written with. Required on
+   * purpose: a row constructed without a deliberate version is a compile error.
+   */
+  readonly fieldsVersion: AiAuditFieldsVersion
+  /**
+   * The model identifier the PROVIDER reported for this call, when it reported one
+   * (`message_start.message.model` on Anthropic, `model` on an OpenAI-compatible
+   * chunk). Distinct from `model`, which is what was ASKED for: a vendor silently
+   * re-pointing an alias becomes visible after the fact only if both are recorded.
+   */
+  readonly modelVersion: string | null
+  /** Wall-clock milliseconds for the operation. Already measured everywhere, never persisted before. */
+  readonly latencyMs: number | null
+  /** Populated by the currency cost governor. The gap between the two is the evidence it is calibrated. */
+  readonly estimatedCostMicros: number | null
+  readonly actualCostMicros: number | null
+  /** Populated by the regulatory-profile engine: which obligations were in force for this request. */
+  readonly policyDigest: string | null
 }
 
 /** A persisted audit row: the input plus the chain fields the writer computed. */
@@ -136,18 +165,45 @@ export const AI_AUDIT_COLUMNS = [
   'match_count',
   'idempotent_replay',
   'occurred_at',
+  'fields_version',
+  'model_version',
+  'latency_ms',
+  'estimated_cost_micros',
+  'actual_cost_micros',
+  'policy_digest',
 ] as const
 
 const MAX_APPEND_ATTEMPTS = 3
 
 /**
- * The canonical serialization the checksum covers. An array (not an object) so
- * there is no key-order ambiguity, with every value coerced to a stable type so
- * the string is byte-identical whether it is built from an in-memory row (write)
- * or a row read back through timestamptz/bigint columns (verify).
+ * The canonical field-set versions. Additive only: a published version is never
+ * repurposed, so a row written in 2026 still verifies in 2036.
  */
-export function canonicalAuditFields(row: AiAuditRow, seq: number): string {
-  return JSON.stringify([
+export const AI_AUDIT_FIELDS_VERSIONS = [1, 2] as const
+export type AiAuditFieldsVersion = (typeof AI_AUDIT_FIELDS_VERSIONS)[number]
+
+/**
+ * The canonical serializations the checksum covers, one per version. An array
+ * (not an object) so there is no key-order ambiguity, with every value coerced to
+ * a stable type so the string is byte-identical whether it is built from an
+ * in-memory row (write) or a row read back through timestamptz/bigint columns
+ * (verify).
+ *
+ * Table-driven from the first version bump rather than the third, deliberately. A
+ * hand-written `if (version === 1)` branch grows one arm per schema change and
+ * eventually one of them is subtly wrong; a `Record` keyed by the version union
+ * makes a missing entry a compile error, and a v3 becomes one entry plus one
+ * constant rather than a new branch in three call sites.
+ *
+ * v2 leads with the version marker itself, so flipping a persisted row's
+ * `fields_version` breaks its checksum instead of silently re-interpreting it
+ * under a field set it was never written with.
+ */
+export const CANONICAL_FIELD_SETS: Record<
+  AiAuditFieldsVersion,
+  (row: AiAuditRow, seq: number) => readonly unknown[]
+> = {
+  1: (row, seq) => [
     row.tenantId,
     Number(seq),
     row.op,
@@ -164,7 +220,37 @@ export function canonicalAuditFields(row: AiAuditRow, seq: number): string {
     Number(row.matchCount) || 0,
     Boolean(row.idempotentReplay),
     new Date(row.occurredAt).toISOString(),
-  ])
+  ],
+  2: (row, seq) => [
+    2,
+    ...CANONICAL_FIELD_SETS[1](row, seq),
+    row.modelVersion ?? null,
+    nullableInt(row.latencyMs),
+    nullableInt(row.estimatedCostMicros),
+    nullableInt(row.actualCostMicros),
+    row.policyDigest ?? null,
+  ],
+}
+
+/** The current version every NEW row is written under. */
+export const AI_AUDIT_FIELDS_VERSION: AiAuditFieldsVersion = 2
+
+/**
+ * Coerce a nullable numeric column to a stable canonical value. `null` stays
+ * `null` (absent is not zero: an unpriced request and a free one must not hash
+ * alike), and anything non-finite collapses to `null` rather than `NaN`, which
+ * `JSON.stringify` would silently render as `null` anyway on one side and not the
+ * other depending on the driver.
+ */
+function nullableInt(value: number | null): number | null {
+  if (value === null || value === undefined) return null
+  const n = Number(value)
+  return Number.isFinite(n) ? Math.trunc(n) : null
+}
+
+/** The canonical serialization for a row, under the version the row carries. */
+export function canonicalAuditFields(row: AiAuditRow, seq: number): string {
+  return JSON.stringify(CANONICAL_FIELD_SETS[row.fieldsVersion](row, seq))
 }
 
 /** The chain checksum: sha256 over the canonical fields linked to the previous checksum. */
@@ -218,6 +304,26 @@ function isUniqueViolation(error: unknown): boolean {
   return (error as { code?: string } | null)?.code === '23505'
 }
 
+/**
+ * Read a persisted `fields_version` back as a known version. A row predating the
+ * column reads NULL and is v1 by definition; an unrecognized value is ALSO
+ * treated as v1 rather than trusted, so a tampered version cannot make a row
+ * verify under a field set nobody wrote it with (it fails the checksum instead).
+ */
+function fieldsVersionFromDb(raw: unknown): AiAuditFieldsVersion {
+  const n = Number(raw ?? 1)
+  return (AI_AUDIT_FIELDS_VERSIONS as readonly number[]).includes(n)
+    ? (n as AiAuditFieldsVersion)
+    : 1
+}
+
+/** A nullable numeric column read back through the driver (bigint arrives as a string). */
+function numberFromDb(raw: unknown): number | null {
+  if (raw === null || raw === undefined) return null
+  const n = Number(raw)
+  return Number.isFinite(n) ? n : null
+}
+
 /** Map a database row (snake_case, driver-typed) back to an {@link AiAuditRow}. */
 function rowFromDb(db: Record<string, unknown>): AiAuditRow {
   return {
@@ -237,6 +343,12 @@ function rowFromDb(db: Record<string, unknown>): AiAuditRow {
     idempotentReplay: db.idempotent_replay === true || db.idempotent_replay === 't',
     occurredAt:
       db.occurred_at instanceof Date ? db.occurred_at.toISOString() : String(db.occurred_at),
+    fieldsVersion: fieldsVersionFromDb(db.fields_version),
+    modelVersion: (db.model_version ?? null) as string | null,
+    latencyMs: numberFromDb(db.latency_ms),
+    estimatedCostMicros: numberFromDb(db.estimated_cost_micros),
+    actualCostMicros: numberFromDb(db.actual_cost_micros),
+    policyDigest: (db.policy_digest ?? null) as string | null,
   }
 }
 
@@ -476,6 +588,12 @@ function toAuditLogEntry(entry: AiAuditEntry): AuditLogEntry {
       sourceHash: entry.sourceHash,
       seq: entry.seq,
       checksum: entry.checksum,
+      fieldsVersion: entry.fieldsVersion,
+      modelVersion: entry.modelVersion,
+      latencyMs: entry.latencyMs,
+      estimatedCostMicros: entry.estimatedCostMicros,
+      actualCostMicros: entry.actualCostMicros,
+      policyDigest: entry.policyDigest,
     },
     ipAddress: null,
     createdAt: entry.occurredAt,
@@ -504,5 +622,11 @@ function entryColumns(entry: AiAuditEntry): Record<(typeof AI_AUDIT_COLUMNS)[num
     match_count: entry.matchCount,
     idempotent_replay: entry.idempotentReplay,
     occurred_at: entry.occurredAt,
+    fields_version: entry.fieldsVersion,
+    model_version: entry.modelVersion,
+    latency_ms: entry.latencyMs,
+    estimated_cost_micros: entry.estimatedCostMicros,
+    actual_cost_micros: entry.actualCostMicros,
+    policy_digest: entry.policyDigest,
   }
 }

@@ -19,12 +19,28 @@ export interface AiGatewayAuditEvent {
   readonly principalHash: string | null
   readonly provider: string | null
   readonly model: string | null
-  readonly outcome: 'completed' | 'aborted' | 'failed_preflight'
+  /**
+   * `intent` is the durable pre-flight row, written fail-closed BEFORE the
+   * provider is dialed: no intent on disk, no egress. `replayed` is the row an
+   * idempotent cache hit writes; it performs no egress, so it has no intent to
+   * pair with, but the client did receive an answer and that belongs on the
+   * record. Without it, Wave 6's replay and Wave 15's intent rows would combine
+   * into a blind spot neither closes alone.
+   */
+  readonly outcome: 'intent' | 'completed' | 'aborted' | 'failed_preflight' | 'replayed'
   readonly reason: string | null
   readonly tokensSettled: number
   readonly fragments: number
   readonly idempotentReplay: boolean
   readonly occurredAt: string
+  /**
+   * What the provider reported it actually ran, when it reported anything. Null on
+   * an intent row (nothing has answered yet) and null for a provider that says
+   * nothing. Non-PII: a vendor model identifier, never content.
+   */
+  readonly modelVersion: string | null
+  /** Wall-clock milliseconds. Null on an intent row, which is written before the clock starts. */
+  readonly latencyMs: number | null
 }
 
 export interface AiGatewayAuditSink {
@@ -52,9 +68,12 @@ export interface AiEmbeddingAuditEvent {
   readonly embeddingsCount: number
   readonly tokens: number
   readonly sourceHash: string | null
-  readonly outcome: 'completed' | 'failed_preflight'
+  /** `intent` is the durable pre-flight row written before the embedding egress. */
+  readonly outcome: 'intent' | 'completed' | 'failed_preflight'
   readonly reason: string | null
   readonly occurredAt: string
+  /** Wall-clock milliseconds. Null on an intent row. */
+  readonly latencyMs: number | null
 }
 
 export interface AiEmbeddingAuditSink {
@@ -81,9 +100,12 @@ export interface AiRetrievalAuditEvent {
   readonly matchCount: number
   /** Provider-reported tokens settled for the query embed. */
   readonly tokens: number
-  readonly outcome: 'completed' | 'failed_preflight'
+  /** `intent` is the durable pre-flight row written before the query-embed egress. */
+  readonly outcome: 'intent' | 'completed' | 'failed_preflight'
   readonly reason: string | null
   readonly occurredAt: string
+  /** Wall-clock milliseconds. Null on an intent row. */
+  readonly latencyMs: number | null
 }
 
 export interface AiRetrievalAuditSink {
@@ -118,6 +140,11 @@ export interface AiToolAuditEvent {
    * no durable record of intent is one nobody can account for, so the write comes
    * first and fails closed. An `intent` with no later `completed` or `failed` is
    * exactly what a crashed mid-effect looks like, which is the point.
+   *
+   * This is the pattern Wave 15 generalized to chat, embed and retrieve. It used
+   * to persist as `aborted` with a marker reason, because the shared row had only
+   * three outcomes; now that `intent` is first-class on the row, it lands as
+   * itself and the marker reason is redundant rather than load-bearing.
    */
   readonly outcome: 'intent' | 'completed' | 'denied' | 'failed' | 'error'
   /** The refusal / failure code (e.g. 'tool_denied', 'tool_execution_failed'), never a result value. */
@@ -127,6 +154,8 @@ export interface AiToolAuditEvent {
   /** LLM tokens the tool itself consumed (0 for a plain data tool; generation is metered by chat). */
   readonly tokens: number
   readonly occurredAt: string
+  /** Handler wall-clock milliseconds. Null on the intent row, written before the handler runs. */
+  readonly latencyMs: number | null
 }
 
 export interface AiToolAuditSink {

@@ -233,6 +233,7 @@ export default class ToolExecutorService {
       await this.#auditToolSafe(tenant.id, principalHash, call.name, tool?.mode ?? 'read', round, {
         outcome: code === 'tenant_scope_mismatch' ? 'error' : 'denied',
         reason: code,
+        latencyMs: Date.now() - startedAt,
       })
       throw error
     }
@@ -276,6 +277,7 @@ export default class ToolExecutorService {
         await this.#auditToolSafe(tenant.id, principalHash, call.name, 'action', round, {
           outcome: 'denied',
           reason: code,
+          latencyMs: Date.now() - startedAt,
         })
         throw error
       }
@@ -353,6 +355,7 @@ export default class ToolExecutorService {
     await this.#auditToolSafe(tenant.id, principalHash, call.name, tool.mode ?? 'read', round, {
       outcome: failed ? 'failed' : 'completed',
       reason: failed ? 'tool_execution_failed' : null,
+      latencyMs: Date.now() - startedAt,
     })
     return resultTurn
   }
@@ -433,13 +436,13 @@ export default class ToolExecutorService {
       toolName: tool.name,
       mode: 'action',
       outcome: 'intent',
-      // The shared row has three outcomes, so an intent lands as 'aborted' (true at
-      // the moment it is written: the effect has not happened). The reason is what
-      // tells it apart from a real abort when reading the chain back.
       reason: 'action_intent',
       round,
       tokens: 0,
       occurredAt: new Date().toISOString(),
+      // The handler has not run, so there is nothing to time yet. The settled row
+      // carries the duration.
+      latencyMs: null,
     })
 
     this.#metric(tenant.id, AI_TOOL_ACTION_EXECUTED_METRIC, 1)
@@ -468,7 +471,11 @@ export default class ToolExecutorService {
     toolName: string,
     mode: 'read' | 'action',
     round: number,
-    result: { outcome: 'completed' | 'denied' | 'failed' | 'error'; reason: string | null }
+    result: {
+      outcome: 'completed' | 'denied' | 'failed' | 'error'
+      reason: string | null
+      latencyMs: number | null
+    }
   ): Promise<void> {
     try {
       await (this.deps.toolAudit ?? noopToolAuditSink).append({
@@ -481,6 +488,7 @@ export default class ToolExecutorService {
         round,
         tokens: 0,
         occurredAt: new Date().toISOString(),
+        latencyMs: result.latencyMs,
       })
     } catch {
       /* best-effort: a guard.ai_audit_write_failed already tripped in the writer */

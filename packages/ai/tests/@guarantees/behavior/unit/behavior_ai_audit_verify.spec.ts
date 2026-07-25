@@ -29,6 +29,14 @@ function chainRows(tenantId: string, count: number): Array<Record<string, unknow
       match_count: row.matchCount,
       idempotent_replay: row.idempotentReplay,
       occurred_at: row.occurredAt,
+      // The version has to round-trip, or verify would recompute a v2 row's
+      // checksum under the v1 field set and report every row as tampered.
+      fields_version: row.fieldsVersion,
+      model_version: row.modelVersion,
+      latency_ms: row.latencyMs,
+      estimated_cost_micros: row.estimatedCostMicros,
+      actual_cost_micros: row.actualCostMicros,
+      policy_digest: row.policyDigest,
     })
     prev = checksum
   }

@@ -81,7 +81,24 @@ export default class AiEmbedController {
         fingerprint: this.deps.ingestion.providerFingerprint,
       })
 
-      // 4. The fail-closed reserve/embed/store/settle machine.
+      // 4. The durable intent row, FAIL-CLOSED, before the embedding egress. An
+      //    ingest reserves budget, ships documents to a remote backend and writes
+      //    rows; a crash between the provider call and the settled write would
+      //    otherwise leave no record that any of it happened.
+      await this.#audit().append({
+        ...auditBase,
+        model: body.model ?? null,
+        dimension: 0,
+        embeddingsCount: 0,
+        tokens: 0,
+        outcome: 'intent',
+        reason: null,
+        occurredAt: new Date().toISOString(),
+        latencyMs: null,
+      })
+
+      // 5. The fail-closed reserve/embed/store/settle machine.
+      const startedAt = Date.now()
       const result = await this.deps.ingestion.ingest(
         tenant,
         {
@@ -104,6 +121,7 @@ export default class AiEmbedController {
         outcome: 'completed',
         reason: null,
         occurredAt: new Date().toISOString(),
+        latencyMs: Date.now() - startedAt,
       })
       ctx.response.status(200).send({
         ids: result.ids,
@@ -154,6 +172,7 @@ export default class AiEmbedController {
         outcome: 'failed_preflight',
         reason: code ?? 'error',
         occurredAt: new Date().toISOString(),
+        latencyMs: null,
       })
     } catch {
       /* best-effort: never let a failed failure-audit mask the original error */

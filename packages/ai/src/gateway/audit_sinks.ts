@@ -1,5 +1,5 @@
 import type AiAuditWriter from '../services/ai_audit_writer.js'
-import type { AiAuditRow } from '../services/ai_audit_writer.js'
+import { AI_AUDIT_FIELDS_VERSION, type AiAuditRow } from '../services/ai_audit_writer.js'
 import type {
   AiGatewayAuditEvent,
   AiGatewayAuditSink,
@@ -20,7 +20,20 @@ import type {
  * persisted column, so `check-ai-invariant-5` scans this file for any PII-stem
  * key. The sinks do NOT catch the writer's throw: a fail-closed audit failure must
  * surface to the controller, never be swallowed here.
+ *
+ * Every sink stamps {@link AI_AUDIT_FIELDS_VERSION} on the row it builds, so a new
+ * row is always written under the current canonical field set while historical
+ * rows keep verifying under theirs. The cost and policy columns are carried by the
+ * v2 field set and left null here; the cost governor and the regulatory-profile
+ * engine populate them without another version bump.
  */
+
+/** The v2 columns no sink populates yet, so each mapping states the absence once. */
+const UNPRICED_UNGOVERNED = {
+  estimatedCostMicros: null,
+  actualCostMicros: null,
+  policyDigest: null,
+} as const
 
 export class PgChatAuditSink implements AiGatewayAuditSink {
   constructor(private readonly writer: AiAuditWriter) {}
@@ -42,6 +55,10 @@ export class PgChatAuditSink implements AiGatewayAuditSink {
       matchCount: 0,
       idempotentReplay: event.idempotentReplay,
       occurredAt: event.occurredAt,
+      fieldsVersion: AI_AUDIT_FIELDS_VERSION,
+      modelVersion: event.modelVersion,
+      latencyMs: event.latencyMs,
+      ...UNPRICED_UNGOVERNED,
     }
     await this.writer.append(row)
   }
@@ -67,6 +84,12 @@ export class PgEmbeddingAuditSink implements AiEmbeddingAuditSink {
       matchCount: 0,
       idempotentReplay: false,
       occurredAt: event.occurredAt,
+      fieldsVersion: AI_AUDIT_FIELDS_VERSION,
+      // An embed's `model` already IS what the provider answered with, so there is
+      // no second identifier to record and inventing one would be noise.
+      modelVersion: null,
+      latencyMs: event.latencyMs,
+      ...UNPRICED_UNGOVERNED,
     }
     await this.writer.append(row)
   }
@@ -92,6 +115,10 @@ export class PgRetrievalAuditSink implements AiRetrievalAuditSink {
       matchCount: event.matchCount,
       idempotentReplay: false,
       occurredAt: event.occurredAt,
+      fieldsVersion: AI_AUDIT_FIELDS_VERSION,
+      modelVersion: null,
+      latencyMs: event.latencyMs,
+      ...UNPRICED_UNGOVERNED,
     }
     await this.writer.append(row)
   }
@@ -130,16 +157,25 @@ export class PgToolAuditSink implements AiToolAuditSink {
       matchCount: event.round,
       idempotentReplay: false,
       occurredAt: event.occurredAt,
+      fieldsVersion: AI_AUDIT_FIELDS_VERSION,
+      modelVersion: null,
+      latencyMs: event.latencyMs,
+      ...UNPRICED_UNGOVERNED,
     }
     await this.writer.append(row)
   }
 }
 
 /**
- * Map a tool-event outcome onto the shared row's 3-value outcome, keeping the
- * precise category in `reason` (so the row's `outcome` enum, and its column CHECK
- * if a host adds one, never has to grow): a refusal that never ran is a
- * preflight-style refusal, a handler that ran then broke is an abort.
+ * Map a tool-event outcome onto the shared row's outcome, keeping the precise
+ * category in `reason`: a refusal that never ran is a preflight-style refusal, a
+ * handler that ran then broke is an abort.
+ *
+ * `intent` used to collapse to `aborted` here, because the shared row carried only
+ * three values and an intent is genuinely not yet a success. Wave 15 made `intent`
+ * first-class on the row (chat, embed and retrieve now write one too), so it maps
+ * to itself and a reader no longer has to know that one particular `aborted` row
+ * with one particular reason means something else entirely.
  */
 function toRowOutcome(outcome: AiToolAuditEvent['outcome']): AiAuditRow['outcome'] {
   switch (outcome) {
@@ -147,12 +183,8 @@ function toRowOutcome(outcome: AiToolAuditEvent['outcome']): AiAuditRow['outcome
       return 'completed'
     case 'denied':
       return 'failed_preflight'
-    // An action's pre-effect intent maps to 'aborted' because the shared row has
-    // only three values and this is not yet a success. It reads correctly on its
-    // own: at the moment it is written the effect genuinely has not happened. The
-    // precise state rides in `reason`, and the settled row that follows is what
-    // says it landed. An intent with no follow-up is a crashed mid-effect.
     case 'intent':
+      return 'intent'
     case 'failed':
     case 'error':
       return 'aborted'

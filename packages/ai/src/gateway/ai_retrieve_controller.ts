@@ -72,7 +72,23 @@ export default class AiRetrieveController {
         fingerprint: this.deps.retrieval.providerFingerprint,
       })
 
-      // 4. The fail-closed reserve/embed/search/settle machine.
+      // 4. The durable intent row, FAIL-CLOSED, before the query-embed egress. A
+      //    retrieval ships the query to a remote embedding backend and spends
+      //    tokens for it, so the same reasoning as chat applies: no intent on disk,
+      //    no egress.
+      await this.#audit().append({
+        ...auditBase,
+        model: body.model ?? null,
+        matchCount: 0,
+        tokens: 0,
+        outcome: 'intent',
+        reason: null,
+        occurredAt: new Date().toISOString(),
+        latencyMs: null,
+      })
+
+      // 5. The fail-closed reserve/embed/search/settle machine.
+      const startedAt = Date.now()
       const result = await this.deps.retrieval.retrieve(
         tenant,
         { query: body.query, model: body.model, limit: body.limit, scope },
@@ -87,6 +103,7 @@ export default class AiRetrieveController {
         outcome: 'completed',
         reason: null,
         occurredAt: new Date().toISOString(),
+        latencyMs: Date.now() - startedAt,
       })
       ctx.response.status(200).send({ matches: result.matches })
     } catch (error) {
@@ -129,6 +146,7 @@ export default class AiRetrieveController {
         outcome: 'failed_preflight',
         reason: code ?? 'error',
         occurredAt: new Date().toISOString(),
+        latencyMs: null,
       })
     } catch {
       /* best-effort: never let a failed failure-audit mask the original error */

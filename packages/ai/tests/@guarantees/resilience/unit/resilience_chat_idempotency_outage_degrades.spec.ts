@@ -63,7 +63,12 @@ test.group('idempotency store outage (controller)', () => {
       assert.isUndefined(res.headers['x-ai-idempotent-replay'])
     }
     assert.lengthOf(provider.calls, 2, 'no replay was possible, both calls streamed fresh')
-    assert.lengthOf(events, 2)
-    assert.isTrue(events.every((e) => e.outcome === 'completed' && e.idempotentReplay === false))
+    // Two requests, each an intent/settled pair. Neither is a replay: the cache
+    // could not answer, so both genuinely ran.
+    assert.deepEqual(
+      events.map((e) => e.outcome),
+      ['intent', 'completed', 'intent', 'completed']
+    )
+    assert.isTrue(events.every((e) => e.idempotentReplay === false))
   })
 })

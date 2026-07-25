@@ -132,6 +132,8 @@ export type StreamResult =
       tokensSettled: number
       fragments: number
       lastEventId: string | undefined
+      /** What the provider reported it ran, if it reported anything. See {@link StreamFragment.modelVersion}. */
+      modelVersion: string | undefined
     }
   | {
       outcome: 'aborted'
@@ -139,6 +141,7 @@ export type StreamResult =
       tokensSettled: number
       fragments: number
       lastEventId: string | undefined
+      modelVersion: string | undefined
     }
   | { outcome: 'failed_preflight'; error: StreamPreflightError }
 
@@ -185,6 +188,8 @@ interface StreamRun {
   heartbeat: ReturnType<typeof setInterval> | undefined
   reason: StreamAbortReason | undefined
   preflightError: StreamPreflightError | undefined
+  /** First non-empty `modelVersion` a fragment reported; providers repeat it, we keep the first. */
+  modelVersion: string | undefined
 }
 
 /**
@@ -301,6 +306,7 @@ export default class StreamExtensionService {
       tokensSettled: run.pipeline.cumulative,
       fragments: run.pipeline.count,
       lastEventId: run.writer.lastEventId,
+      modelVersion: run.modelVersion,
     }
     return run.reason === undefined
       ? { outcome: 'completed', ...base }
@@ -352,6 +358,7 @@ export default class StreamExtensionService {
       heartbeat: undefined,
       reason: undefined,
       preflightError: undefined,
+      modelVersion: undefined,
     }
   }
 
@@ -383,6 +390,10 @@ export default class StreamExtensionService {
   async #pump(run: StreamRun, produce: StreamProducer, signal: AbortSignal): Promise<void> {
     for await (const fragment of produce(signal)) {
       if (signal.aborted) break
+      // Read the reported model off the RAW fragment, before the output gate, so a
+      // host redactor that rewrites or drops a fragment cannot erase the record of
+      // which model answered. It is provider metadata, never content.
+      run.modelVersion ??= fragment.modelVersion
       const admitted = run.pipeline.admit(fragment)
       if (admitted === null) {
         this.#commit(run)

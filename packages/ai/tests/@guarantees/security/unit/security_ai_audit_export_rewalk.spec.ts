@@ -1,7 +1,9 @@
 import { test } from '@japa/runner'
 import {
   auditChecksum,
+  AI_AUDIT_FIELDS_VERSION,
   type AiAuditEntry,
+  type AiAuditFieldsVersion,
   type AiAuditRow,
 } from '../../../../src/services/ai_audit_writer.js'
 import {
@@ -37,6 +39,12 @@ const baseRow = (over: Partial<AiAuditRow> = {}): AiAuditRow => ({
   matchCount: 0,
   idempotentReplay: false,
   occurredAt: '2026-07-03T12:00:00.000Z',
+  fieldsVersion: AI_AUDIT_FIELDS_VERSION,
+  modelVersion: 'claude-opus-4-8-20260601',
+  latencyMs: 900,
+  estimatedCostMicros: null,
+  actualCostMicros: null,
+  policyDigest: null,
   ...over,
 })
 
@@ -82,6 +90,14 @@ function independentRewalk(records: AiAuditExportRecord[]): { ok: boolean; broke
       matchCount: r.matchCount,
       idempotentReplay: r.idempotentReplay,
       occurredAt: r.occurredAt,
+      // The version comes off the FILE, never from the verifier's own build. That
+      // is what lets one export span the cutover and still re-walk clean.
+      fieldsVersion: r.fieldsVersion as AiAuditFieldsVersion,
+      modelVersion: r.modelVersion,
+      latencyMs: r.latencyMs,
+      estimatedCostMicros: r.estimatedCostMicros,
+      actualCostMicros: r.actualCostMicros,
+      policyDigest: r.policyDigest,
     }
     if (auditChecksum(row, r.seq, r.prevChecksum) !== r.checksum)
       return { ok: false, brokeAt: r.seq }

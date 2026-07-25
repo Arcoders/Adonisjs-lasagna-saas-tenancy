@@ -124,9 +124,14 @@ test.group('chat RAG flow', () => {
     assert.match(messages[1]!.content, /<retrieved_context index="1">/)
     assert.equal(messages[2]!.content, 'what is the refund policy?', 'the question stays last')
 
-    assert.lengthOf(audit.events, 1)
-    assert.equal(audit.events[0]!.outcome, 'completed')
-    assert.equal(audit.events[0]!.matchCount, 1)
+    // The RAG query embed is its own remote egress, so it carries its own
+    // intent/settled pair on the retrieval seam.
+    assert.deepEqual(
+      audit.events.map((event) => event.outcome),
+      ['intent', 'completed']
+    )
+    assert.equal(audit.events[1]!.matchCount, 1)
+    assert.equal(audit.events[0]!.matchCount, 0, 'nothing is matched yet at intent time')
   })
 
   test('no retrieve field: messages pass through unchanged and retrieval is never called', async ({

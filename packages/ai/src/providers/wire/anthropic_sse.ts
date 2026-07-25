@@ -29,6 +29,11 @@ export async function* parseAnthropicStream(
 ): AsyncIterable<StreamFragment> {
   let reportedOutputTokens = 0
   const toolBlocks = new Map<number, ToolBlock>()
+  // What the vendor said it actually ran, learned from `message_start` and then
+  // stamped on every fragment. Stamping rather than emitting a dedicated fragment
+  // keeps the fragment COUNT (and therefore the output bound and the SSE ids)
+  // byte-for-byte what it was before this existed.
+  let modelVersion: string | undefined
 
   for await (const frame of parseSseFrames(source)) {
     if (frame.event === 'message_stop' || frame.data === '[DONE]') return
@@ -40,6 +45,9 @@ export async function* parseAnthropicStream(
     const payload = tryParse(frame.data)
     if (payload === undefined) continue // malformed frame: skip, never crash
 
+    modelVersion ??= readModelVersion(payload)
+    const stamp = modelVersion === undefined ? {} : { modelVersion }
+
     if (frame.event === 'content_block_start') {
       openToolBlock(toolBlocks, payload)
       continue
@@ -48,7 +56,7 @@ export async function* parseAnthropicStream(
     if (frame.event === 'content_block_delta') {
       const text = readText(payload)
       if (text) {
-        yield { data: text, tokens: 0 }
+        yield { data: text, tokens: 0, ...stamp }
       } else {
         appendToolArgs(toolBlocks, payload)
       }
@@ -64,12 +72,12 @@ export async function* parseAnthropicStream(
     if (frame.event === 'message_delta' || frame.event === 'message_start') {
       const output = readOutputTokens(payload)
       if (output !== undefined && output > reportedOutputTokens) {
-        yield { data: '', tokens: output - reportedOutputTokens, event: 'usage' }
+        yield { data: '', tokens: output - reportedOutputTokens, event: 'usage', ...stamp }
         reportedOutputTokens = output
       }
       if (frame.event === 'message_delta' && readStopReason(payload) === 'tool_use') {
         for (const call of finalizeToolCalls(toolBlocks)) {
-          yield { data: '', tokens: 0, event: 'tool_call', toolCall: call }
+          yield { data: '', tokens: 0, event: 'tool_call', toolCall: call, ...stamp }
         }
         toolBlocks.clear() // consumed: never re-emit a call
       }
@@ -89,6 +97,12 @@ function tryParse(data: string): Record<string, unknown> | undefined {
 function readText(payload: Record<string, unknown>): string | undefined {
   const delta = payload.delta as { type?: string; text?: string } | undefined
   return typeof delta?.text === 'string' ? delta.text : undefined
+}
+
+/** The resolved model off a `message_start` frame (`message.model`), if present and sane. */
+function readModelVersion(payload: Record<string, unknown>): string | undefined {
+  const model = (payload.message as { model?: unknown } | undefined)?.model
+  return typeof model === 'string' && model.length > 0 && model.length <= 128 ? model : undefined
 }
 
 function readOutputTokens(payload: Record<string, unknown>): number | undefined {

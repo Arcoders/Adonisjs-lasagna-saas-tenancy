@@ -25,7 +25,9 @@ import type { AiConfig } from '../../../../src/define_config.js'
 const PINNED_FIELDS = [
   'fragments',
   'idempotentReplay',
+  'latencyMs',
   'model',
+  'modelVersion',
   'occurredAt',
   'outcome',
   'principalHash',
@@ -73,7 +75,7 @@ function buildController(sink: AiGatewayAuditSink) {
 }
 
 test.group('audit seam non-PII contract', () => {
-  test('a completed stream lands exactly one event with the pinned field set', async ({
+  test('a completed stream lands an intent then a settled event, both with the pinned field set', async ({
     assert,
   }) => {
     const { sink, events } = capturingSink()
@@ -86,17 +88,30 @@ test.group('audit seam non-PII contract', () => {
 
     await controller.chat(ctx)
 
-    assert.lengthOf(events, 1)
+    // Two rows, in order: the durable pre-flight intent and the settled result.
+    // An intent with nothing after it is what a crash mid-effect looks like, so
+    // the ORDER is the guarantee, not an incidental detail.
+    assert.lengthOf(events, 2)
     assert.deepEqual(
-      Object.keys(events[0]!).sort(),
-      PINNED_FIELDS,
-      'the audit event field set is FROZEN; extending it is a reviewed decision'
+      events.map((event) => event.outcome),
+      ['intent', 'completed']
     )
-    assert.equal(events[0]!.outcome, 'completed')
-    assert.equal(events[0]!.tenantId, 't1')
-    assert.equal(events[0]!.provider, 'claude')
-    assert.equal(events[0]!.tokensSettled, 4)
-    assert.isFalse(events[0]!.idempotentReplay)
+    for (const event of events) {
+      assert.deepEqual(
+        Object.keys(event).sort(),
+        PINNED_FIELDS,
+        'the audit event field set is FROZEN; extending it is a reviewed decision'
+      )
+    }
+
+    const [intent, settled] = events as [AiGatewayAuditEvent, AiGatewayAuditEvent]
+    assert.equal(intent.tokensSettled, 0, 'nothing is settled yet at intent time')
+    assert.isNull(intent.latencyMs, 'the intent is written before the clock starts')
+    assert.equal(settled.tenantId, 't1')
+    assert.equal(settled.provider, 'claude')
+    assert.equal(settled.tokensSettled, 4)
+    assert.isFalse(settled.idempotentReplay)
+    assert.isNumber(settled.latencyMs, 'the settled row carries the measured duration')
   })
 
   test('the principal is one-way hashed, never raw', async ({ assert }) => {

@@ -29,6 +29,17 @@ export interface AiAuditExportRecord {
   matchCount: number
   idempotentReplay: boolean
   occurredAt: string
+  /**
+   * Which canonical field set this row's checksum covers. Load-bearing for the
+   * external re-walk: without it the verifier would have to guess when the
+   * deploy happened, and a file spanning the cutover could not be verified at all.
+   */
+  fieldsVersion: number
+  modelVersion: string | null
+  latencyMs: number | null
+  estimatedCostMicros: number | null
+  actualCostMicros: number | null
+  policyDigest: string | null
 }
 
 /** Stable column order, shared by the CSV header and every CSV row. */
@@ -52,6 +63,15 @@ export const AI_AUDIT_EXPORT_COLUMNS = [
   'matchCount',
   'idempotentReplay',
   'occurredAt',
+  // Appended, never interleaved: a consumer's column offsets stay valid across the
+  // v2 bump, so an existing CSV pipeline keeps parsing rather than silently
+  // shifting every field one to the right.
+  'fieldsVersion',
+  'modelVersion',
+  'latencyMs',
+  'estimatedCostMicros',
+  'actualCostMicros',
+  'policyDigest',
 ] as const satisfies ReadonlyArray<keyof AiAuditExportRecord>
 
 /** Project a persisted entry onto the flat export record. Pure, so it unit-tests without a db. */
@@ -76,6 +96,12 @@ export function auditEntryToRecord(entry: AiAuditEntry): AiAuditExportRecord {
     matchCount: entry.matchCount,
     idempotentReplay: entry.idempotentReplay,
     occurredAt: entry.occurredAt,
+    fieldsVersion: entry.fieldsVersion,
+    modelVersion: entry.modelVersion,
+    latencyMs: entry.latencyMs,
+    estimatedCostMicros: entry.estimatedCostMicros,
+    actualCostMicros: entry.actualCostMicros,
+    policyDigest: entry.policyDigest,
   }
 }
 

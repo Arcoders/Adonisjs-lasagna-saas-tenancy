@@ -19,6 +19,7 @@ import type { AiConfig } from '../../../../src/define_config.js'
  */
 const PINNED_FIELDS = [
   'actorHash',
+  'latencyMs',
   'matchCount',
   'model',
   'occurredAt',
@@ -63,7 +64,7 @@ function buildController(sink: AiRetrievalAuditSink) {
 }
 
 test.group('retrieval audit seam non-PII contract', () => {
-  test('a completed retrieval lands exactly one event with the pinned field set', async ({
+  test('a completed retrieval lands an intent then a settled event with the pinned field set', async ({
     assert,
   }) => {
     const { sink, events } = capturingSink()
@@ -75,16 +76,22 @@ test.group('retrieval audit seam non-PII contract', () => {
 
     await buildController(sink).retrieve(ctx)
 
-    assert.lengthOf(events, 1)
+    assert.lengthOf(events, 2)
     assert.deepEqual(
-      Object.keys(events[0]!).sort(),
-      PINNED_FIELDS,
-      'the retrieval audit event field set is FROZEN; extending it is a reviewed decision'
+      events.map((event) => event.outcome),
+      ['intent', 'completed']
     )
-    assert.equal(events[0]!.outcome, 'completed')
-    assert.equal(events[0]!.tenantId, 't1')
-    assert.equal(events[0]!.matchCount, 1)
-    assert.equal(events[0]!.tokens, 7)
+    for (const event of events) {
+      assert.deepEqual(
+        Object.keys(event).sort(),
+        PINNED_FIELDS,
+        'the retrieval audit event field set is FROZEN; extending it is a reviewed decision'
+      )
+    }
+    assert.equal(events[1]!.tenantId, 't1')
+    assert.equal(events[1]!.matchCount, 1)
+    assert.equal(events[1]!.tokens, 7)
+    assert.equal(events[0]!.tokens, 0, 'nothing is spent yet at intent time')
   })
 
   test('the actor is one-way hashed and neither the query nor a document leaks', async ({
@@ -99,8 +106,10 @@ test.group('retrieval audit seam non-PII contract', () => {
 
     await buildController(sink).retrieve(ctx)
 
-    assert.equal(events[0]!.actorHash, hashAuditPrincipal('user-1'))
-    assert.match(events[0]!.actorHash!, /^[0-9a-f]{64}$/)
+    for (const event of events) {
+      assert.equal(event.actorHash, hashAuditPrincipal('user-1'))
+      assert.match(event.actorHash!, /^[0-9a-f]{64}$/)
+    }
     const serialized = JSON.stringify(events)
     assert.notInclude(serialized, 'user-1')
     assert.notInclude(serialized, SECRET_QUERY)

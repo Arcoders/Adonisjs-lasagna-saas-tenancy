@@ -26,6 +26,10 @@ export async function* parseOpenAiStream(
 ): AsyncIterable<StreamFragment> {
   let reportedCompletionTokens = 0
   const toolCalls = new Map<number, ToolCallAccumulator>()
+  // What the vendor said it actually ran. Stamped onto the fragments the parser
+  // already yields rather than emitted as its own, so the fragment COUNT (and with
+  // it the output bound and the SSE ids) is unchanged by recording it.
+  let modelVersion: string | undefined
 
   for await (const frame of parseSseFrames(source)) {
     if (frame.data === '[DONE]') return
@@ -37,23 +41,32 @@ export async function* parseOpenAiStream(
       throw toOpenAiException(payload.error)
     }
 
+    modelVersion ??= readModelVersion(payload)
+    const stamp = modelVersion === undefined ? {} : { modelVersion }
+
     const content = readContent(payload)
-    if (content) yield { data: content, tokens: 0 }
+    if (content) yield { data: content, tokens: 0, ...stamp }
 
     accumulateToolCalls(toolCalls, payload)
     if (readFinishReason(payload) === 'tool_calls') {
       for (const call of finalizeToolCalls(toolCalls)) {
-        yield { data: '', tokens: 0, event: 'tool_call', toolCall: call }
+        yield { data: '', tokens: 0, event: 'tool_call', toolCall: call, ...stamp }
       }
       toolCalls.clear() // consumed: never re-emit a call
     }
 
     const completion = readCompletionTokens(payload)
     if (completion !== undefined && completion > reportedCompletionTokens) {
-      yield { data: '', tokens: completion - reportedCompletionTokens, event: 'usage' }
+      yield { data: '', tokens: completion - reportedCompletionTokens, event: 'usage', ...stamp }
       reportedCompletionTokens = completion
     }
   }
+}
+
+/** The resolved model an OpenAI-compatible chunk carries, if present and sane. */
+function readModelVersion(payload: Record<string, unknown>): string | undefined {
+  const model = payload.model
+  return typeof model === 'string' && model.length > 0 && model.length <= 128 ? model : undefined
 }
 
 function tryParse(data: string): Record<string, unknown> | undefined {

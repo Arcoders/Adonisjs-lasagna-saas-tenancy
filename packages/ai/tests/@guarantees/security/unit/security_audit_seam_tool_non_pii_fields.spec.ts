@@ -20,6 +20,7 @@ import {
  */
 
 const PINNED_FIELDS = [
+  'latencyMs',
   'mode',
   'occurredAt',
   'outcome',
@@ -45,6 +46,7 @@ function toolEvent(over: Partial<AiToolAuditEvent> = {}): AiToolAuditEvent {
     round: 2,
     tokens: 0,
     occurredAt: '2026-07-16T00:00:00.000Z',
+    latencyMs: 17,
     ...over,
   }
 }

@@ -11,9 +11,11 @@ import {
 } from '../constants.js'
 import {
   AI_AUDIT_COLUMNS,
+  AI_AUDIT_FIELDS_VERSIONS,
   type AiAuditEntry,
   type AiAuditRow,
   type AiAuditCheckpoint,
+  type AiAuditFieldsVersion,
   type AuditDb,
 } from './ai_audit_writer.js'
 
@@ -69,9 +71,11 @@ const AI_AUDIT_OPS: ReadonlySet<AiAuditRow['op']> = new Set([
   'tool',
 ])
 const AI_AUDIT_OUTCOMES: ReadonlySet<AiAuditRow['outcome']> = new Set([
+  'intent',
   'completed',
   'aborted',
   'failed_preflight',
+  'replayed',
 ])
 
 /** Clamp an untrusted integer into `[min, max]`, defaulting a non-integer (the pure.ts idiom). */
@@ -110,7 +114,29 @@ function entryFromDb(db: Record<string, unknown>): AiAuditEntry {
     idempotentReplay: db.idempotent_replay === true || db.idempotent_replay === 't',
     occurredAt:
       db.occurred_at instanceof Date ? db.occurred_at.toISOString() : String(db.occurred_at),
+    // Rows written before the v2 columns existed read NULL and are v1 by definition,
+    // so an export carries the version and an external re-walk can pick the right
+    // field set without knowing when the deploy happened.
+    fieldsVersion: readFieldsVersion(db.fields_version),
+    modelVersion: (db.model_version ?? null) as string | null,
+    latencyMs: readNullableNumber(db.latency_ms),
+    estimatedCostMicros: readNullableNumber(db.estimated_cost_micros),
+    actualCostMicros: readNullableNumber(db.actual_cost_micros),
+    policyDigest: (db.policy_digest ?? null) as string | null,
   }
+}
+
+function readFieldsVersion(raw: unknown): AiAuditFieldsVersion {
+  const n = Number(raw ?? 1)
+  return (AI_AUDIT_FIELDS_VERSIONS as readonly number[]).includes(n)
+    ? (n as AiAuditFieldsVersion)
+    : 1
+}
+
+function readNullableNumber(raw: unknown): number | null {
+  if (raw === null || raw === undefined) return null
+  const n = Number(raw)
+  return Number.isFinite(n) ? n : null
 }
 
 export default class AiAuditReader {

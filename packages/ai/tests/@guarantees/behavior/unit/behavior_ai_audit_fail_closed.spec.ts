@@ -25,6 +25,26 @@ function downAudit<T>(): T {
   } as unknown as T
 }
 
+/**
+ * A sink whose INTENT write lands and whose settled write fails, the shape that
+ * isolates "a best-effort failure-audit must not mask the real error" from the
+ * separate, fail-closed guarantee that no intent means no egress.
+ */
+function settleDownAudit<T>(): { sink: T; events: Array<{ outcome: string }> } {
+  const events: Array<{ outcome: string }> = []
+  const sink = {
+    async append(event: { outcome: string }) {
+      events.push(event)
+      if (event.outcome === 'intent') return
+      throw new AIException(
+        'audit_write_failed',
+        'Refusing to complete the request: the AI audit row could not be written.'
+      )
+    },
+  } as unknown as T
+  return { sink, events }
+}
+
 const embedConfig = {
   allowedProviders: ['claude'],
   authorizeAIAccess: () => true,
@@ -104,11 +124,15 @@ test.group('behavior: AI audit fail-closed at the pre-response controllers', () 
         throw new AIException('over_budget', 'at the plan budget')
       },
     } as unknown as EmbeddingIngestionService
+    // The intent lands (so the ingest actually runs) and everything after it
+    // fails. Using a wholly-down sink here would prove nothing about masking: the
+    // request would be refused before `ingest` was ever called.
+    const { sink } = settleDownAudit<AiEmbeddingAuditSink>()
     const controller = new AiEmbedController({
       ingestion: overBudget,
       liveness: new TenantLivenessWatcher(),
       config: embedConfig,
-      audit: downAudit<AiEmbeddingAuditSink>(),
+      audit: sink,
     })
     const { ctx, responseFacade } = fakeHttpContext({
       tenant: fakeTenant,
@@ -117,5 +141,65 @@ test.group('behavior: AI audit fail-closed at the pre-response controllers', () 
     await controller.embed(ctx)
     assert.equal(responseFacade.sentStatus, 402)
     assert.deepEqual(responseFacade.sentBody, { error: 'over_budget' })
+  })
+
+  test('no durable intent means no egress: an audit outage refuses BEFORE the embed runs', async ({
+    assert,
+  }) => {
+    // The whole point of the pre-flight row. A process that dies between the
+    // provider call and the settled write must still leave evidence the call
+    // happened, which is only possible if the evidence is written first, which in
+    // turn is only meaningful if failing to write it stops the call.
+    let ingested = false
+    const spyIngest = {
+      providerFingerprint: 'fp',
+      async ingest() {
+        ingested = true
+        return { ids: ['i'], count: 1, inserted: 1, model: 'text-embed', dimension: 4, tokens: 9 }
+      },
+    } as unknown as EmbeddingIngestionService
+    const controller = new AiEmbedController({
+      ingestion: spyIngest,
+      liveness: new TenantLivenessWatcher(),
+      config: embedConfig,
+      audit: downAudit<AiEmbeddingAuditSink>(),
+    })
+    const { ctx, responseFacade } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { source: 'd', input: ['x'] },
+    })
+
+    await controller.embed(ctx)
+
+    assert.isFalse(ingested, 'the embedding egress must not run without a durable intent row')
+    assert.equal(responseFacade.sentStatus, 503)
+    assert.deepEqual(responseFacade.sentBody, { error: 'audit_write_failed' })
+  })
+
+  test('a retrieval with no durable intent never reaches the query embed', async ({ assert }) => {
+    let retrieved = false
+    const spyRetrieve = {
+      providerFingerprint: 'fp',
+      async retrieve() {
+        retrieved = true
+        return { matches: [], model: 'text-embed', tokens: 3 }
+      },
+    } as unknown as RetrievalService
+    const controller = new AiRetrieveController({
+      retrieval: spyRetrieve,
+      liveness: new TenantLivenessWatcher(),
+      config: retrieveConfig,
+      audit: downAudit<AiRetrievalAuditSink>(),
+    })
+    const { ctx, responseFacade } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { query: 'q' },
+      auth: { user: { id: 'u' } },
+    })
+
+    await controller.retrieve(ctx)
+
+    assert.isFalse(retrieved, 'the query embed must not run without a durable intent row')
+    assert.equal(responseFacade.sentStatus, 503)
   })
 })

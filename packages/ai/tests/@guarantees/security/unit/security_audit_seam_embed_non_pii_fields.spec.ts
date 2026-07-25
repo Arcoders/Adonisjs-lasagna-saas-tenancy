@@ -21,6 +21,7 @@ const PINNED_FIELDS = [
   'actorHash',
   'dimension',
   'embeddingsCount',
+  'latencyMs',
   'model',
   'occurredAt',
   'outcome',
@@ -54,7 +55,7 @@ function buildController(sink: AiEmbeddingAuditSink) {
 }
 
 test.group('embed audit seam non-PII contract', () => {
-  test('a completed ingest lands exactly one event with the pinned field set', async ({
+  test('a completed ingest lands an intent then a settled event with the pinned field set', async ({
     assert,
   }) => {
     const { sink, events } = capturingSink()
@@ -66,16 +67,22 @@ test.group('embed audit seam non-PII contract', () => {
 
     await buildController(sink).embed(ctx)
 
-    assert.lengthOf(events, 1)
+    assert.lengthOf(events, 2)
     assert.deepEqual(
-      Object.keys(events[0]!).sort(),
-      PINNED_FIELDS,
-      'the embed audit event field set is FROZEN; extending it is a reviewed decision'
+      events.map((event) => event.outcome),
+      ['intent', 'completed']
     )
-    assert.equal(events[0]!.outcome, 'completed')
-    assert.equal(events[0]!.tenantId, 't1')
-    assert.equal(events[0]!.embeddingsCount, 1)
-    assert.equal(events[0]!.dimension, 4)
+    for (const event of events) {
+      assert.deepEqual(
+        Object.keys(event).sort(),
+        PINNED_FIELDS,
+        'the embed audit event field set is FROZEN; extending it is a reviewed decision'
+      )
+    }
+    assert.equal(events[1]!.tenantId, 't1')
+    assert.equal(events[1]!.embeddingsCount, 1)
+    assert.equal(events[1]!.dimension, 4)
+    assert.equal(events[0]!.embeddingsCount, 0, 'nothing is stored yet at intent time')
   })
 
   test('actor and source are one-way hashed, never raw, and no content leaks', async ({
@@ -90,9 +97,13 @@ test.group('embed audit seam non-PII contract', () => {
 
     await buildController(sink).embed(ctx)
 
-    assert.equal(events[0]!.actorHash, hashAuditPrincipal('user-1'))
-    assert.equal(events[0]!.sourceHash, hashAuditPrincipal('my-doc'))
-    assert.match(events[0]!.actorHash!, /^[0-9a-f]{64}$/)
+    // Both rows carry the same attribution: an intent nobody can attribute is
+    // useless as evidence of who started the operation.
+    for (const event of events) {
+      assert.equal(event.actorHash, hashAuditPrincipal('user-1'))
+      assert.equal(event.sourceHash, hashAuditPrincipal('my-doc'))
+      assert.match(event.actorHash!, /^[0-9a-f]{64}$/)
+    }
     const serialized = JSON.stringify(events)
     assert.notInclude(serialized, 'user-1')
     assert.notInclude(serialized, 'my-doc')

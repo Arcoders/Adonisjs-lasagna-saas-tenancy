@@ -20,7 +20,14 @@ function spyWriter() {
   return { writer, rows }
 }
 
-/** The exact non-PII column set every persisted row must carry, and nothing more. */
+/**
+ * The exact non-PII column set every persisted row must carry, and nothing more.
+ *
+ * The canonical-fields v2 columns are here too, and each is non-PII by
+ * construction: a vendor model identifier, two durations/amounts, and a digest
+ * over policy metadata. That is what lets the version bump ship without weakening
+ * invariant I5, and this list is the assertion of it rather than a claim.
+ */
 const EXPECTED_KEYS = [
   'tenantId',
   'op',
@@ -37,6 +44,12 @@ const EXPECTED_KEYS = [
   'matchCount',
   'idempotentReplay',
   'occurredAt',
+  'fieldsVersion',
+  'modelVersion',
+  'latencyMs',
+  'estimatedCostMicros',
+  'actualCostMicros',
+  'policyDigest',
 ].sort()
 
 const RAW_PRINCIPAL = 'user-secret-42'
@@ -57,9 +70,13 @@ test.group('security: AI audit persisted row is non-PII', () => {
       fragments: 3,
       idempotentReplay: true,
       occurredAt: '2026-07-03T12:00:00.000Z',
+      modelVersion: 'claude-opus-4-8-20260601',
+      latencyMs: 1234,
     })
     assert.deepEqual(Object.keys(rows[0]!).sort(), EXPECTED_KEYS)
     assert.equal(rows[0]!.op, 'chat')
+    assert.equal(rows[0]!.modelVersion, 'claude-opus-4-8-20260601')
+    assert.equal(rows[0]!.latencyMs, 1234)
     assert.equal(rows[0]!.tokens, 42)
     assert.equal(rows[0]!.fragments, 3)
     assert.isTrue(rows[0]!.idempotentReplay)
@@ -85,6 +102,7 @@ test.group('security: AI audit persisted row is non-PII', () => {
       outcome: 'completed',
       reason: null,
       occurredAt: '2026-07-03T12:00:00.000Z',
+      latencyMs: 88,
     })
     assert.deepEqual(Object.keys(rows[0]!).sort(), EXPECTED_KEYS)
     assert.equal(rows[0]!.op, 'embedding')
@@ -108,6 +126,7 @@ test.group('security: AI audit persisted row is non-PII', () => {
       outcome: 'completed',
       reason: null,
       occurredAt: '2026-07-03T12:00:00.000Z',
+      latencyMs: 55,
     })
     assert.deepEqual(Object.keys(rows[0]!).sort(), EXPECTED_KEYS)
     assert.equal(rows[0]!.op, 'retrieval')

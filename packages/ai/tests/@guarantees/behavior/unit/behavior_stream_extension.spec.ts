@@ -35,6 +35,9 @@ test.group('StreamExtensionService: happy path', () => {
       tokensSettled: 5,
       fragments: 2,
       lastEventId: '2',
+      // A provider that reports no model identifier leaves it undefined rather
+      // than inventing one; the audit column then reads null, which is honest.
+      modelVersion: undefined,
     })
     assert.isTrue(target.flushed)
     assert.equal(

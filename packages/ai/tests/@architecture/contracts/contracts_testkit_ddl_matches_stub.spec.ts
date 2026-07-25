@@ -18,6 +18,16 @@ const HELPER = fileURLToPath(new URL('../../helpers/real_audit_pg.ts', import.me
 const STUB = fileURLToPath(
   new URL('../../../stubs/migrations/0001_create_ai_audit_logs_table.stub', import.meta.url)
 )
+/**
+ * Every LATER stub that alters `ai_audit_logs`. The helper creates the table in
+ * one statement, so its shape has to be the create plus every alter, and a new
+ * alter stub that nobody mirrored is exactly the drift this guard exists for.
+ */
+const ALTER_STUBS = [
+  fileURLToPath(
+    new URL('../../../stubs/migrations/0004_add_ai_audit_v2_columns.stub', import.meta.url)
+  ),
+]
 
 const COLUMN_METHODS = [
   'uuid',
@@ -27,6 +37,7 @@ const COLUMN_METHODS = [
   'jsonb',
   'integer',
   'bigInteger',
+  'smallint',
   'specificType',
   'timestamp',
   'date',
@@ -45,10 +56,26 @@ test.group('AI test-kit DDL stays in sync with the shipped migration stub', () =
     const stub = readFileSync(STUB, 'utf8')
     const helper = readFileSync(HELPER, 'utf8')
 
-    const columns = schemaBuilderColumns(stub)
+    const columns = [
+      ...schemaBuilderColumns(stub),
+      ...ALTER_STUBS.flatMap((path) => schemaBuilderColumns(readFileSync(path, 'utf8'))),
+    ]
     assert.includeMembers(
       columns,
-      ['id', 'tenant_id', 'seq', 'checksum', 'op', 'outcome', 'principal_hash', 'occurred_at'],
+      [
+        'id',
+        'tenant_id',
+        'seq',
+        'checksum',
+        'op',
+        'outcome',
+        'principal_hash',
+        'occurred_at',
+        // From 0004: if the alter-stub parse silently returned [], the loop below
+        // would pass over the create-stub columns alone and guard nothing new.
+        'fields_version',
+        'policy_digest',
+      ],
       'ai_audit_logs stub parse looks wrong: check the schema-builder regex'
     )
     for (const column of columns) {

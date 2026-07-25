@@ -595,13 +595,40 @@ node ace tenant:ai:audit:verify              # every tenant; exit 1 on the first
 node ace tenant:ai:audit:verify --tenant=<id> --json
 ```
 
+**Two rows per operation: a durable intent, then the result.** Every chat, embed
+and retrieval writes an `intent` row *before* the provider is dialed, and a
+settled row (`completed` / `aborted` / `failed_preflight`) after. The intent is
+fail-closed: **no durable intent, no egress**, so a request whose intent cannot be
+written is refused 503 before any tokens are spent. The settled row is
+best-effort, because a request that already succeeded must not fail on an audit
+write, and its absence is itself the signal: an `intent` with nothing after it is
+what a process that died mid-call looks like. An idempotent replay performs no
+egress, so it writes a single `replayed` row instead of a pair.
+
+```sql
+-- Orphan intents: a call was made whose outcome nobody recorded.
+SELECT a.tenant_id, a.seq, a.occurred_at, a.provider, a.model
+FROM backoffice.ai_audit_logs a
+WHERE a.outcome = 'intent'
+  AND NOT EXISTS (
+    SELECT 1 FROM backoffice.ai_audit_logs b
+    WHERE b.tenant_id = a.tenant_id AND b.seq > a.seq AND b.outcome <> 'intent'
+  );
+```
+
 **Fail-closed writes.** A write outage fails the request with a 503
 `audit_write_failed` and a `guard.ai_audit_write_failed` trip: an attributable
 action is never a silent success. A completed SSE stream is the one thing that
 cannot be un-sent, so a chat-completion audit outage instead trips the guard and
-leaves a detectable `seq` gap that `verify` reports. The `ai_audit` doctor check
-flags an un-provisioned table before it 503s a live request. Set
-`audit: { enabled: false }` to opt out (a host with its own audit rail).
+leaves the orphan intent above. The `ai_audit` doctor check flags an
+un-provisioned table before it 503s a live request. Set `audit: { enabled: false }`
+to opt out (a host with its own audit rail).
+
+**Forensic columns.** A row records `model_version` (what the provider reported it
+actually ran, as opposed to `model`, which is what was asked for), `latency_ms`,
+the estimated and actual cost, and the policy digest in force. `fields_version`
+says which canonical field set the row's checksum covers, so rows written before a
+schema extension keep verifying forever and an export is self-describing.
 
 **External anchoring.** Register a destination on the kernel
 `AuditLogDestinationRegistry` and AI audit rows fan out to your SIEM/WORM alongside

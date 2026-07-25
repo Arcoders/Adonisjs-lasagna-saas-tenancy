@@ -239,17 +239,23 @@ export default class AiChatController {
       }
       if (cached) {
         this.#replay(ctx, cached, ctx.request.header('last-event-id'))
+        // A replay performs no egress, so it writes no intent row. It still writes
+        // a row of its own: the client received an answer, and without this the
+        // operation-bound cache and the intent/settle pair would combine into a
+        // blind spot where a served response left no evidence at all.
         await this.#auditSafe({
           tenantId: tenant.id,
           principalHash,
           provider: null,
           model: body.model ?? null,
-          outcome: 'completed',
+          outcome: 'replayed',
           reason: null,
           tokensSettled: cached.result.tokensSettled,
           fragments: cached.result.fragments,
           idempotentReplay: true,
           occurredAt: new Date().toISOString(),
+          modelVersion: null,
+          latencyMs: null,
         })
         return
       }
@@ -430,6 +436,10 @@ export default class AiChatController {
       redactionStats
     )
     let result: StreamResult
+    // Set at the moment the provider is dialed, so `latencyMs` measures the call and
+    // not the gate chain in front of it. Undefined on every path that never reached
+    // the stream, which is exactly when there is no latency to report.
+    let startedAt: number | undefined
     try {
       // 6a. RAG augmentation, on a cache MISS only: run the metered
       //     query embed + scoped search under the ALREADY-resolved document ACL
@@ -462,12 +472,36 @@ export default class AiChatController {
         messages = injectMemoryTurns(messages, prior, resolveMemoryBudget(messages, ai))
       }
 
+      // 6c. The durable intent row, FAIL-CLOSED, immediately before the provider is
+      //     dialed. No intent on disk, no egress: a process that dies between the
+      //     provider call and the settled write would otherwise leave no trace that
+      //     the call happened at all, even though tokens were spent. This is the
+      //     action-tool pattern (`#claimAndAuditIntent`) generalized to chat, and
+      //     an intent with no settled row is exactly what a crashed mid-effect looks
+      //     like, which is the point rather than a gap.
+      try {
+        await this.#audit().append({
+          ...auditBase,
+          outcome: 'intent',
+          reason: null,
+          tokensSettled: 0,
+          fragments: 0,
+          occurredAt: new Date().toISOString(),
+          modelVersion: null,
+          latencyMs: null,
+        })
+      } catch (error) {
+        if (await this.#failChatPreflight(ctx, auditBase, error)) return
+        throw error
+      }
+
       // Hand the freshly minted session token back only once the request is about
       // to stream: a preflight failure above never emits it, so the token maps
       // solely to a session a turn actually reached.
       if (mintedSessionToken) ctx.response.response.setHeader('X-Ai-Session', mintedSessionToken)
 
       const request: AIStreamRequest = { messages, model: body.model, maxTokens: worstCase }
+      startedAt = Date.now()
 
       // The producer + reservation. A tool request runs the multi-round loop
       // INSIDE this same single pump (one reservation = perRound × maxRounds, one
@@ -535,18 +569,27 @@ export default class AiChatController {
       }
     }
 
+    // The settled half of the intent/settle pair. Best-effort by physical
+    // necessity (see #auditSafe), and the missing row is itself the signal: an
+    // intent with nothing after it is what a crash mid-effect looks like.
+    const settled = {
+      ...auditBase,
+      occurredAt: new Date().toISOString(),
+      latencyMs: startedAt === undefined ? null : Date.now() - startedAt,
+    }
+
     // 7. Resolution. Committed outcomes end the SSE stream with a terminal `done`
     //    frame. Every path lands one attribution event on the audit seam.
     switch (result.outcome) {
       case 'failed_preflight': {
         ctx.response.status(httpStatusForAiCode(result.error)).send({ error: result.error })
         await this.#auditSafe({
-          ...auditBase,
+          ...settled,
           outcome: 'failed_preflight',
           reason: result.error,
           tokensSettled: 0,
           fragments: 0,
-          occurredAt: new Date().toISOString(),
+          modelVersion: null,
         })
         return
       }
@@ -579,24 +622,24 @@ export default class AiChatController {
           )
         }
         await this.#auditSafe({
-          ...auditBase,
+          ...settled,
           outcome: 'completed',
           reason: null,
           tokensSettled: result.tokensSettled,
           fragments: result.fragments,
-          occurredAt: new Date().toISOString(),
+          modelVersion: result.modelVersion ?? null,
         })
         return
       }
       case 'aborted': {
         this.#finishSse(ctx, { outcome: 'aborted', reason: result.reason })
         await this.#auditSafe({
-          ...auditBase,
+          ...settled,
           outcome: 'aborted',
           reason: result.reason,
           tokensSettled: result.tokensSettled,
           fragments: result.fragments,
-          occurredAt: new Date().toISOString(),
+          modelVersion: result.modelVersion ?? null,
         })
         return
       }
@@ -677,6 +720,7 @@ export default class AiChatController {
         outcome: 'failed_preflight',
         reason: error instanceof AIException ? error.aiCode : 'error',
         occurredAt: new Date().toISOString(),
+        latencyMs: null,
       })
       throw error
     }
@@ -704,6 +748,22 @@ export default class AiChatController {
     const retrieval = this.deps.retrieval
 
     const retrievalBase = { tenantId: tenant.id, actorHash: principalHash }
+    // The RAG query embed is a remote egress of its own, so it gets its own durable
+    // intent row before it runs. Fail-closed for the same reason the chat one is: a
+    // crash between the embed call and the settled write would otherwise leave the
+    // spend with no record.
+    await this.#retrievalAudit().append({
+      ...retrievalBase,
+      model: null,
+      matchCount: 0,
+      tokens: 0,
+      outcome: 'intent',
+      reason: null,
+      occurredAt: new Date().toISOString(),
+      latencyMs: null,
+    })
+
+    const startedAt = Date.now()
     let matches: readonly VectorMatch[]
     try {
       const limit = resolveRetrieveLimit(body.retrieve.limit, ai?.retrieval)
@@ -720,6 +780,7 @@ export default class AiChatController {
         outcome: 'completed',
         reason: null,
         occurredAt: new Date().toISOString(),
+        latencyMs: Date.now() - startedAt,
       })
       matches = result.matches
     } catch (error) {
@@ -731,6 +792,7 @@ export default class AiChatController {
         outcome: 'failed_preflight',
         reason: error instanceof AIException ? error.aiCode : 'error',
         occurredAt: new Date().toISOString(),
+        latencyMs: Date.now() - startedAt,
       })
       throw error
     }
@@ -790,6 +852,8 @@ export default class AiChatController {
       tokensSettled: 0,
       fragments: 0,
       occurredAt: new Date().toISOString(),
+      modelVersion: null,
+      latencyMs: null,
     })
     return true
   }
