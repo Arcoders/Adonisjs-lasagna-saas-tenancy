@@ -49,6 +49,13 @@ const EPOCH_STORE_OUTAGE = Symbol('ai_idempotency_epoch_store_outage')
 /** Frozen HKDF domain separation (the utils/crypto.ts discipline): changing it means a v2 segment, never an edit. */
 const MAC_SALT = Buffer.from('lasagna-ai:idempotency:v1:key')
 const MAC_INFO = Buffer.from('mac-key')
+/**
+ * The distinct HKDF label for the OPERATION MAC, frozen alongside the key label.
+ * The two keys must not be the same: the entry key is a cache address the store
+ * sees, while the operation MAC is a value compared inside an entry, and reusing
+ * one key for both would let a stored value be reasoned about from a key.
+ */
+const MAC_INFO_OP = Buffer.from('op-mac-key')
 const KEY_PREFIX = 'ai:idem'
 const EPOCH_KEY = 'ai:idem:epoch'
 
@@ -58,6 +65,17 @@ const PRINTABLE_KEY = /^[\x21-\x7E]+$/
 /** Derive the 32-byte idempotency MAC key from the host's APP_KEY. */
 export function deriveAiIdempotencyMacKey(appKey: string): Buffer {
   return Buffer.from(hkdfSync('sha256', Buffer.from(appKey, 'utf8'), MAC_SALT, MAC_INFO, 32))
+}
+
+/**
+ * Derive the 32-byte OPERATION MAC key. Expanded from the already-derived
+ * idempotency key rather than from APP_KEY again, so the service keeps a single
+ * constructor input and every call site stays one wiring. HKDF-Expand under a
+ * distinct `info` over a uniformly random 32-byte PRK gives the same domain
+ * separation as a second derivation from the app key would.
+ */
+export function deriveAiOperationMacKey(idempotencyMacKey: Buffer): Buffer {
+  return Buffer.from(hkdfSync('sha256', idempotencyMacKey, MAC_SALT, MAC_INFO_OP, 32))
 }
 
 /**
@@ -95,9 +113,58 @@ export interface AiIdempotencyScope {
   readonly headerKey: string
 }
 
+/**
+ * Everything the CLIENT supplied that decides what the operation is. The entry
+ * key covers the scope one response is shared within; this covers the response
+ * itself, so a key reused for a different ask is refused instead of replayed.
+ *
+ * Totality is the whole point, and it is guarded rather than trusted:
+ * `tests/@architecture/contracts/ai_operation_descriptor_total.spec.ts` asserts
+ * every field of the parsed chat body is either bound here or listed in that
+ * spec's allowlist with a written reason. Adding a client-controlled body field
+ * and forgetting this interface would otherwise silently reopen the defect this
+ * exists to close, with no test going red.
+ */
+export interface AiOperationDescriptor {
+  readonly op: 'chat' | 'embedding' | 'retrieval'
+  readonly model: string | undefined
+  /** The RESOLVED cap the provider is asked for, not the raw client ask. */
+  readonly maxTokens: number
+  /** Every turn, in order. Client-supplied `system` turns ride here too. */
+  readonly messages: readonly { readonly role: string; readonly content: string }[]
+  /**
+   * The client's retrieval ask, canonicalized, or undefined for a plain chat.
+   * This is the ASK, never the resolved document ACL: that resolves after the
+   * lookup and is excluded on purpose (see the honesty bound in
+   * design/ai-enterprise-hardening/07-request-integrity.md).
+   */
+  readonly retrieve: string | undefined
+}
+
+/**
+ * The operation MAC: HMAC-SHA256 over a canonical POSITIONAL array, matching the
+ * `canonicalAuditFields` discipline. Positional so a field added later has to be
+ * a deliberate version bump rather than a silent hash change, and keyed rather
+ * than a bare digest so a stored value is not an offline-dictionary handle on a
+ * short prompt.
+ */
+export function operationMac(opMacKey: Buffer, op: AiOperationDescriptor): string {
+  const canonical = JSON.stringify([
+    op.op,
+    op.model ?? null,
+    Number(op.maxTokens),
+    op.messages.map((message) => [message.role, message.content]),
+    op.retrieve ?? null,
+  ])
+  return createHmac('sha256', opMacKey).update(canonical, 'utf8').digest('hex')
+}
+
 /** What a completed stream persists and a replay re-writes verbatim. */
 export interface CachedAiResponse {
-  readonly v: 1
+  /** Bumped to 2 when the operation MAC became required; a stored v1 is a plain miss. */
+  readonly v: 2
+  /** The {@link operationMac} of the operation that produced these frames. Required. */
+  readonly op: string
   /** The raw SSE frames in write order (heartbeats excluded), replayed byte for byte. */
   readonly frames: readonly string[]
   readonly result: {
@@ -156,6 +223,7 @@ export interface AiIdempotencyServiceOptions {
 export default class AiIdempotencyService {
   readonly #store: AiIdempotencyStore
   readonly #macKey: Buffer
+  readonly #opMacKey: Buffer
   readonly #ttlMs: number
   readonly #maxBytes: number
   readonly #newEpoch: () => string
@@ -165,6 +233,7 @@ export default class AiIdempotencyService {
   constructor(options: AiIdempotencyServiceOptions) {
     this.#store = options.store
     this.#macKey = options.macKey
+    this.#opMacKey = deriveAiOperationMacKey(options.macKey)
     this.#ttlMs = options.ttlMs ?? DEFAULT_AI_IDEMPOTENCY_TTL_MS
     this.#maxBytes = options.maxBytes ?? AI_IDEMPOTENCY_MAX_BYTES
     this.#newEpoch = options.newEpoch ?? (() => randomBytes(8).toString('hex'))
@@ -180,11 +249,24 @@ export default class AiIdempotencyService {
     return `${KEY_PREFIX}:${epoch}:${mac}`
   }
 
+  /** The operation MAC for a descriptor, under this service's derived operation key. */
+  operationMac(op: AiOperationDescriptor): string {
+    return operationMac(this.#opMacKey, op)
+  }
+
   /**
-   * A cached completed response for this scope, or null. Null on ANY doubt:
-   * store outage, unreadable epoch, corrupt JSON, unknown shape.
+   * A cached completed response for this scope AND this operation, or null. Null
+   * on ANY doubt: store outage, unreadable epoch, corrupt JSON, unknown shape, a
+   * stored v1 entry.
+   *
+   * The one exception to fail-open is a real key-reuse violation: an entry that
+   * parses, is current, and was produced by a DIFFERENT operation throws
+   * `idempotency_key_reused` (422). Folding the operation into the entry KEY
+   * instead would have turned the violation into a cache miss, so both requests
+   * would run and the client would keep believing it had retry safety it never
+   * had. A violation has to be observable, not dissolved.
    */
-  async lookup(scope: AiIdempotencyScope): Promise<CachedAiResponse | null> {
+  async lookup(scope: AiIdempotencyScope, opMac: string): Promise<CachedAiResponse | null> {
     // Only the store reads are guarded by the resilience policy; `parseCachedResponse`
     // stays outside it, so a corrupt cached JSON remains a plain miss (null) and never
     // rides the resilience path. Default fail-open resolves an outage to no replay; a
@@ -201,7 +283,23 @@ export default class AiIdempotencyService {
       run: () => this.#store.get(scope.tenantId, this.entryKey(scope, epoch)),
     })
     if (typeof raw !== 'string') return null
-    return parseCachedResponse(raw)
+    const cached = parseCachedResponse(raw)
+    if (cached === null) return null
+    // Plain `===`, deliberately not timingSafeEqual: the attacker supplied the body
+    // this MAC is over, so they already know their own value. There is no secret to
+    // learn from the comparison time.
+    if (cached.op !== opMac) {
+      emitAiGuardEvent('guard.ai_idempotency_conflict', {
+        tenantId: scope.tenantId,
+        metadata: { op: 'chat' },
+      })
+      throw new AIException(
+        'idempotency_key_reused',
+        'Refusing the request: this Idempotency-Key was already used for a different ' +
+          'operation. Retry with a fresh key, or re-send the original request.'
+      )
+    }
+    return cached
   }
 
   /**
@@ -281,7 +379,12 @@ function parseCachedResponse(raw: string): CachedAiResponse | null {
   try {
     const parsed = JSON.parse(raw)
     if (typeof parsed !== 'object' || parsed === null) return null
-    if (parsed.v !== 1) return null
+    // A stored v1 entry has no operation MAC, so it can never be proved to belong to
+    // this operation. It is a plain MISS, never a conflict: the cache is cold within
+    // one idempotencyTtlMs (60s by default), so no drain is needed and nobody sees a
+    // spurious 422 across the deploy.
+    if (parsed.v !== 2) return null
+    if (typeof parsed.op !== 'string' || parsed.op.length === 0) return null
     if (!Array.isArray(parsed.frames)) return null
     if (!parsed.frames.every((frame: unknown) => typeof frame === 'string')) return null
     const result = parsed.result

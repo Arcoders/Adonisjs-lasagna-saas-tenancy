@@ -52,7 +52,7 @@ test.group('resilience: the three request-path reads share one policy seam', () 
       },
       macKey: Buffer.alloc(32, 3),
     })
-    assert.isNull(await idem.lookup({ tenantId: 't-1', principal: 'p', headerKey: 'k' }))
+    assert.isNull(await idem.lookup({ tenantId: 't-1', principal: 'p', headerKey: 'k' }, 'op-mac'))
 
     // Rate limit fails CLOSED to a 503 rate_limit_unavailable.
     const limiter = new AiRateLimiter({
@@ -83,7 +83,9 @@ test.group('resilience: the three request-path reads share one policy seam', () 
       macKey: Buffer.alloc(32, 3),
       resiliencePolicy: 'fail-closed',
     })
-    await assert.rejects(() => idem.lookup({ tenantId: 't-1', principal: 'p', headerKey: 'k' }))
+    await assert.rejects(() =>
+      idem.lookup({ tenantId: 't-1', principal: 'p', headerKey: 'k' }, 'op-mac')
+    )
   })
 
   test('a config fail-open override flips the rate limiter from throw to allow', async ({
@@ -135,7 +137,7 @@ test.group('resilience: the three request-path reads share one policy seam', () 
       macKey: Buffer.alloc(32, 3),
       runResilient: spy,
     })
-    await idem.lookup({ tenantId: 't-2', principal: 'p', headerKey: 'k' })
+    await idem.lookup({ tenantId: 't-2', principal: 'p', headerKey: 'k' }, 'op-mac')
 
     const limiter = new AiRateLimiter({
       consume: async () => ({ count: 1 }),

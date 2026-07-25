@@ -197,6 +197,25 @@ both charge (the cache absorbs retries, it does not coordinate racers). When
 `redactOutput` (below) is configured, the cached bytes are the redacted ones, so
 a replay never reveals content the redactor stripped.
 
+**A key stands for one operation.** The cached entry carries a keyed MAC over
+what the client asked for (the messages and their roles and order, the model, the
+resolved token cap, and the retrieval ask), so re-sending a key with a *different*
+request is a 422 `idempotency_key_reused` rather than the first answer. This
+matters because the alternative fix, folding the body into the cache key, would
+turn the same mistake into a cache miss: both requests would run, and the client
+would keep believing it had retry safety it never had. The remedy the refusal
+names is a fresh key, not a retry. Mint one key per logical operation, not one per
+user session.
+
+<Callout type="info" title="What the key does not cover">
+The MAC covers the client's request. Retrieved RAG matches, replayed memory turns
+and the resolved document ACL are all decided *after* the cache lookup, so a
+replay inside the TTL can serve an answer built from a corpus that has since
+changed. Under a Redis outage the lookup fails open to "no replay", so the
+conflict is a detection rather than a guarantee; set the idempotency resilience
+policy to `fail-closed` if you need the refusal to be reliable.
+</Callout>
+
 ## Suspension mid-stream
 
 A `TenantSuspended` or `TenantDeleted` event aborts that tenant's in-flight

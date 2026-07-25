@@ -18,7 +18,11 @@ import {
   authorizeIngestion,
   resolveRetrievalScope,
 } from '../../../../src/gateway/access_gate.js'
-import { validateIdempotencyKeyHeader } from '../../../../src/gateway/idempotency.js'
+import AiIdempotencyService, {
+  deriveAiIdempotencyMacKey,
+  validateIdempotencyKeyHeader,
+  type AiOperationDescriptor,
+} from '../../../../src/gateway/idempotency.js'
 import {
   assertActionAllowed,
   assertActiveToolScope,
@@ -140,6 +144,50 @@ function ledgerWithHealthyStore(): AiActionLedger {
     schemaName: 'backoffice',
     activeScopeTenantId: () => undefined,
   })
+}
+
+/** The seeded operation for the idempotency-conflict recipes. */
+const IDEMPOTENCY_ASK: AiOperationDescriptor = {
+  op: 'chat',
+  model: 'model-a',
+  maxTokens: 256,
+  messages: [{ role: 'user', content: 'what is the refund policy' }],
+  retrieve: undefined,
+}
+
+/**
+ * Seed a cached answer for {@link IDEMPOTENCY_ASK}, then look the SAME key up for
+ * an ask carrying `content`. Identical content replays; anything else conflicts.
+ */
+async function idempotencyReplay(content: string): Promise<unknown> {
+  const data = new Map<string, string>()
+  const service = new AiIdempotencyService({
+    store: {
+      async get(tenantId, key) {
+        return data.get(`${tenantId}|${key}`)
+      },
+      async set(tenantId, key, value) {
+        data.set(`${tenantId}|${key}`, value)
+      },
+    },
+    macKey: deriveAiIdempotencyMacKey('matrix-idempotency-app-key'),
+  })
+  const scope = {
+    tenantId: 'tenant-1',
+    principal: 'user-1',
+    sessionId: null,
+    headerKey: 'retry-1',
+  }
+  await service.save(scope, {
+    v: 2,
+    op: service.operationMac(IDEMPOTENCY_ASK),
+    frames: ['id: 1\nevent: token\ndata: thirty days\n\n'],
+    result: { tokensSettled: 3, fragments: 1, lastEventId: '1' },
+  })
+  return service.lookup(
+    scope,
+    service.operationMac({ ...IDEMPOTENCY_ASK, messages: [{ role: 'user', content }] })
+  )
 }
 
 interface TripRecipe {
@@ -298,6 +346,14 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
     trip: () => validateIdempotencyKeyHeader('', 'tenant-1'),
     expectThrow: /malformed Idempotency-Key/,
     happy: () => validateIdempotencyKeyHeader('retry-abc-123', 'tenant-1'),
+  },
+  'guard.ai_idempotency_conflict': {
+    // One Idempotency-Key, two different asks. Each recipe seeds its own store, so
+    // the entry it conflicts against is its own.
+    trip: () => idempotencyReplay('delete my account'),
+    expectThrow: /already used for a different operation/,
+    // The honest retry: same key, same ask, replays without a word.
+    happy: () => idempotencyReplay(IDEMPOTENCY_ASK.messages[0]!.content),
   },
   'guard.ai_streaming_capability': {
     trip: () =>

@@ -197,23 +197,36 @@ emitter.on(IsthmusGuardTripped, ({ payload }) => {
 })
 ```
 
-The satellite ships 19 guards. Severity is the triage signal: `critical` is a
-would-be cross-tenant leak that was refused, `high` is a capability or
-authorization boundary, `warn` is a control that trips in normal operation and is
-watched by rate rather than per event.
+The satellite ships 33 guards. Severity is the triage signal: `critical` is a
+would-be cross-tenant leak or an integrity break that was refused, `high` is a
+capability or authorization boundary, `warn` is a control that trips in normal
+operation and is watched by rate rather than per event.
+
+A handful of entries are **signal** guards: they emit without throwing, because
+the thing they report is already closed by construction (a neutralized fence
+forgery) or already happened off the request path (a verify that found a break).
+They are marked below.
 
 | Guard id | Severity | Trips when |
 |---|---|---|
-| `guard.ai_scope_mismatch` | critical | A vector-store call's request tenant differs from the active tenancy scope (raw SQL bypasses the kernel ContextSeal; the store re-asserts) |
+| `guard.ai_scope_mismatch` | critical | A vector-store or audit call's request tenant differs from the active tenancy scope (raw SQL bypasses the kernel ContextSeal; both re-assert) |
+| `guard.ai_tool_scope_mismatch` | critical | A tool call is about to run inside a tenancy scope that is not the request's (confused deputy, I7) |
+| `guard.ai_audit_chain_broken` | critical | A scheduled verify found a checksum, seq-gap or prev-link break in the audit chain (signal) |
 | `guard.ai_provider_allowlist` | high | A provider is resolved outside the tenant's default-deny allow-list (G12) |
 | `guard.ai_model_allowlist` | high | A request names a model outside the per-provider allow-list (G12) |
 | `guard.ai_route_mount` | high | AI routes are mounted without a middleware chain or membership gate (G4, at boot) |
 | `guard.ai_streaming_capability` | high | A non-streaming provider is registered, which would break mid-stream cost control (at boot) |
 | `guard.ai_memory_session_invalid` | high | A supplied `sessionId`'s MAC does not verify against the current principal (G6 hijack/pre-seed) |
 | `guard.ai_residency_denied` | high | A provider or embedding backend is outside the tenant's residency allow-list (#7/#15) |
-| `guard.ai_auto_purge_failed` | high | A tenant-lifecycle auto-purge (on `TenantDeleted`/`TenantAnonymized`) failed |
+| `guard.ai_auto_purge_failed` | high | A tenant-lifecycle auto-purge (on `TenantDeleted`/`TenantAnonymized`) failed (signal) |
+| `guard.ai_tool_unknown` | high | The model named a tool outside the tenant's registry (default-deny) |
+| `guard.ai_tool_action_disabled` | high | A mutating `mode: 'action'` tool was called with the kill-switch off (LLM06) |
+| `guard.ai_action_ledger_unavailable` | high | The at-most-once fence for a confirmed action could not be written, so the effect is refused |
+| `guard.ai_injection_detected` | high | A host `InjectionClassifier` returned a block verdict on an input turn (LLM01) |
+| `guard.ai_anomaly` | high | Guard-trip velocity for one (tenant, principal, guard) crossed the sliding-window threshold (signal) |
 | `guard.ai_access` | warn | The membership gate denied a caller |
 | `guard.ai_idempotency_key` | warn | The `Idempotency-Key` header is unbounded or non-printable |
+| `guard.ai_idempotency_conflict` | warn | One `Idempotency-Key` was presented for two different operations; refused 422 rather than replaying the first answer |
 | `guard.ai_config_invalid` | warn | The `config.ai` block is malformed (at boot) |
 | `guard.ai_rate_limited` | warn | The per-key request rate limit was exceeded (#4, denial of wallet) |
 | `guard.ai_rowscope_refused` | warn | Embeddings were requested on `rowscope-pg`, the weakest placement (I1) |
@@ -223,6 +236,12 @@ watched by rate rather than per event.
 | `guard.ai_ingestion_denied` | warn | The `authorizeIngestion` write gate denied a caller |
 | `guard.ai_retrieval_denied` | warn | The `retrievalFilter` document ACL denied, or is absent and unacknowledged (G2) |
 | `guard.ai_audit_write_failed` | warn | An append-only audit row could not be written (I5 fail-closed) |
+| `guard.ai_tool_denied` | warn | The per-tool `authorizeTool` hook denied, threw, or is absent (fail-closed, I7) |
+| `guard.ai_tool_input_invalid` | warn | Model-generated tool arguments failed the bound, the JSON parse, the prototype-safe rebuild or the schema check |
+| `guard.ai_tool_budget_exhausted` | warn | The tool loop hit its round or total-call ceiling |
+| `guard.ai_too_many_concurrent` | warn | The tenant is already at its in-flight stream cap (anti-flood) |
+| `guard.ai_tool_confirmation_unmatched` | warn | A confirmation token was presented and none authorized the call, or the one that did was already spent |
+| `guard.ai_injection_structural` | warn | A retrieved document or tool result forged a fence token; neutralized and reported (signal) |
 
 AI trips are counted per tenant on the `ai_guard_rejections` metric. They do not
 appear in the kernel's `multitenancy_isthmus_*` Prometheus counters, which render

@@ -18,6 +18,7 @@ import type AiIdempotencyService from './idempotency.js'
 import {
   validateIdempotencyKeyHeader,
   type AiIdempotencyScope,
+  type AiOperationDescriptor,
   type CachedAiResponse,
 } from './idempotency.js'
 import { authorizeAiAccess, resolveRequestTenant, resolveRetrievalScope } from './access_gate.js'
@@ -210,9 +211,32 @@ export default class AiChatController {
       }
     }
 
-    // 4. Replay: same bytes, no reservation, no provider call, no charge.
-    if (scope) {
-      const cached = await this.deps.idempotency.lookup(scope)
+    // 3b. The operation MAC: what the client actually asked for, as opposed to the
+    //     scope the answer may be shared within. Computed once and used for both the
+    //     lookup and the save, so a key reused for a different ask is refused rather
+    //     than replayed. Only computed when there is a scope, so a non-idempotent
+    //     request pays nothing.
+    const opMac = scope ? this.deps.idempotency.operationMac(describeChat(body, worstCase)) : null
+
+    // 4. Replay: same bytes, no reservation, no provider call, no charge. A
+    //    key-reuse conflict throws here (422 idempotency_key_reused), before the
+    //    provider is ever consulted, and is audited as a preflight failure like the
+    //    other fail-closed refusals.
+    if (scope && opMac !== null) {
+      let cached: CachedAiResponse | null
+      try {
+        cached = await this.deps.idempotency.lookup(scope, opMac)
+      } catch (error) {
+        const auditPreflight = {
+          tenantId: tenant.id,
+          principalHash,
+          provider: null,
+          model: body.model ?? null,
+          idempotentReplay: false,
+        }
+        if (await this.#failChatPreflight(ctx, auditPreflight, error)) return
+        throw error
+      }
       if (cached) {
         this.#replay(ctx, cached, ctx.request.header('last-event-id'))
         await this.#auditSafe({
@@ -528,9 +552,10 @@ export default class AiChatController {
       }
       case 'completed': {
         this.#finishSse(ctx, { outcome: 'completed' })
-        if (scope && !recorder.overflowed) {
+        if (scope && opMac !== null && !recorder.overflowed) {
           await this.deps.idempotency.save(scope, {
-            v: 1,
+            v: 2,
+            op: opMac,
             frames: recorder.frames(),
             result: {
               tokensSettled: result.tokensSettled,
@@ -1010,6 +1035,32 @@ function userTurnInputs(messages: AIMessage[]): InjectionInput[] {
   return messages
     .filter((message) => message.role === 'user')
     .map((message) => ({ text: message.content, origin: 'user' }))
+}
+
+/**
+ * Bind the parsed chat body to an operation descriptor, so a cached response can
+ * only replay for the ask that produced it.
+ *
+ * Every client-supplied field of {@link ChatBody} is covered here except
+ * `sessionId`, which is already MACed into the entry KEY as part of the sharing
+ * scope. `ai_operation_descriptor_total.spec.ts` asserts exactly that, so adding
+ * a body field and forgetting this function is a red build rather than a quietly
+ * reopened defect.
+ *
+ * `maxTokens` is the RESOLVED cap rather than the raw ask: two requests asking
+ * for 5000 and 9000 tokens against a ceiling of 1024 are the same operation and
+ * should share one answer, whereas 100 and 500 are not.
+ */
+function describeChat(body: ChatBody, worstCase: number): AiOperationDescriptor {
+  return {
+    op: 'chat',
+    model: body.model,
+    maxTokens: worstCase,
+    messages: body.messages.map((message) => ({ role: message.role, content: message.content })),
+    retrieve: body.retrieve
+      ? JSON.stringify([body.retrieve.query, body.retrieve.limit ?? null])
+      : undefined,
+  }
 }
 
 /** The principal an idempotent replay may be shared with, or null for none. */

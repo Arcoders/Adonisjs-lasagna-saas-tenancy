@@ -139,6 +139,22 @@ export const AI_GUARD_REGISTRY = [
     nextReview: '2027-01-02',
   },
   {
+    id: 'guard.ai_idempotency_conflict',
+    pillar: 'guard',
+    bugClass: 'silent-wrong-answer',
+    failMode: 'closed',
+    phase: 'runtime',
+    event: 'isthmus:guard:ai_idempotency_conflict:rejected',
+    severity: 'warn',
+    evidence: {
+      kind: 'invariant',
+      ref: 'Wave 6 request integrity: one Idempotency-Key presented for two different operations. Before this guard the entry key MACed only the scope, so key reuse with a changed prompt silently replayed the first answer with no error, no metric and nothing to alert on, which is indistinguishable from working. Refusing 422 makes the violation observable; folding the operation into the KEY instead would have dissolved it into a cache miss. Severity warn because a client whose retry layer reuses one key across different asks trips this in ordinary operation and it is watched by rate',
+    },
+    guardFile: 'src/gateway/idempotency.ts',
+    reviewed: '2026-07-25',
+    nextReview: '2027-01-25',
+  },
+  {
     id: 'guard.ai_streaming_capability',
     pillar: 'guard',
     bugClass: 'silent-degradation',

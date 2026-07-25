@@ -1,8 +1,11 @@
 import { test } from '@japa/runner'
 import AiIdempotencyService, {
   deriveAiIdempotencyMacKey,
+  deriveAiOperationMacKey,
+  operationMac,
   type AiIdempotencyScope,
   type AiIdempotencyStore,
+  type AiOperationDescriptor,
   type CachedAiResponse,
 } from '../../../../src/gateway/idempotency.js'
 
@@ -59,8 +62,23 @@ const scope: AiIdempotencyScope = {
   headerKey: 'retry-1',
 }
 
+/** The one operation every round-trip case below replays: same ask, same MAC. */
+const operation: AiOperationDescriptor = {
+  op: 'chat',
+  model: 'test-model',
+  maxTokens: 256,
+  messages: [{ role: 'user', content: 'hola' }],
+  retrieve: undefined,
+}
+
+const OP_MAC = operationMac(
+  deriveAiOperationMacKey(deriveAiIdempotencyMacKey('app-key-under-test')),
+  operation
+)
+
 const completed: CachedAiResponse = {
-  v: 1,
+  v: 2,
+  op: OP_MAC,
   frames: ['id: 1\nevent: token\ndata: hola\n\n', 'id: 2\nevent: token\ndata: mundo\n\n'],
   result: { tokensSettled: 7, fragments: 2, lastEventId: '2' },
 }
@@ -71,7 +89,7 @@ test.group('idempotency replay round trip', () => {
     const svc = makeService(store)
 
     await svc.save(scope, completed)
-    const replay = await svc.lookup(scope)
+    const replay = await svc.lookup(scope, OP_MAC)
 
     assert.deepEqual(replay, completed)
   })
@@ -81,21 +99,21 @@ test.group('idempotency replay round trip', () => {
     const svc = makeService(store)
     await svc.save(scope, completed)
 
-    assert.isNull(await svc.lookup({ ...scope, principal: 'user-2' }))
-    assert.isNull(await svc.lookup({ ...scope, headerKey: 'retry-2' }))
+    assert.isNull(await svc.lookup({ ...scope, principal: 'user-2' }, OP_MAC))
+    assert.isNull(await svc.lookup({ ...scope, headerKey: 'retry-2' }, OP_MAC))
   })
 
   test('bumping the epoch makes every prior entry unreachable', async ({ assert }) => {
     const { store } = fakeStore()
     const svc = makeService(store)
     await svc.save(scope, completed)
-    assert.deepEqual(await svc.lookup(scope), completed)
+    assert.deepEqual(await svc.lookup(scope, OP_MAC), completed)
 
     await svc.bumpEpoch(scope.tenantId)
 
-    assert.isNull(await svc.lookup(scope), 'post-bump lookups must miss')
+    assert.isNull(await svc.lookup(scope, OP_MAC), 'post-bump lookups must miss')
     await svc.save(scope, completed)
-    assert.deepEqual(await svc.lookup(scope), completed, 'the new epoch works normally')
+    assert.deepEqual(await svc.lookup(scope, OP_MAC), completed, 'the new epoch works normally')
   })
 
   test('the epoch bump is per tenant', async ({ assert }) => {
@@ -107,8 +125,12 @@ test.group('idempotency replay round trip', () => {
 
     await svc.bumpEpoch(scope.tenantId)
 
-    assert.isNull(await svc.lookup(scope))
-    assert.deepEqual(await svc.lookup(otherTenant), completed, 'other tenants keep their cache')
+    assert.isNull(await svc.lookup(scope, OP_MAC))
+    assert.deepEqual(
+      await svc.lookup(otherTenant, OP_MAC),
+      completed,
+      'other tenants keep their cache'
+    )
   })
 
   test('a store read failure degrades to no replay, never a throw', async ({ assert }) => {
@@ -117,7 +139,7 @@ test.group('idempotency replay round trip', () => {
     await svc.save(scope, completed)
 
     fake.setFailGet(true)
-    assert.isNull(await svc.lookup(scope))
+    assert.isNull(await svc.lookup(scope, OP_MAC))
   })
 
   test('a store write failure never fails the save call', async ({ assert }) => {
@@ -127,7 +149,7 @@ test.group('idempotency replay round trip', () => {
 
     await svc.save(scope, completed)
     fake.setFailSet(false)
-    assert.isNull(await svc.lookup(scope), 'nothing was persisted, and nothing threw')
+    assert.isNull(await svc.lookup(scope, OP_MAC), 'nothing was persisted, and nothing threw')
   })
 
   test('an unreadable epoch yields no replay AND no save (the privacy direction)', async ({
@@ -138,7 +160,7 @@ test.group('idempotency replay round trip', () => {
     await svc.save(scope, completed)
 
     fake.setFailEpochOnly(true)
-    assert.isNull(await svc.lookup(scope), 'cannot confirm the epoch, so no replay')
+    assert.isNull(await svc.lookup(scope, OP_MAC), 'cannot confirm the epoch, so no replay')
 
     await svc.save(scope, completed)
     assert.equal(
@@ -160,18 +182,29 @@ test.group('idempotency replay round trip', () => {
     const fake = fakeStore()
     const svc = makeService(fake.store)
     const key = svc.entryKey(scope, '0')
+    const result = { tokensSettled: 0, fragments: 0 }
 
     for (const raw of [
       'not json',
       '"a string"',
       '{}',
-      JSON.stringify({ v: 2, frames: [], result: { tokensSettled: 0, fragments: 0 } }),
-      JSON.stringify({ v: 1, frames: [1], result: { tokensSettled: 0, fragments: 0 } }),
-      JSON.stringify({ v: 1, frames: [] }),
-      JSON.stringify({ v: 1, frames: [], result: { tokensSettled: 'x', fragments: 0 } }),
+      // A v1 entry: no operation MAC, so it can never be proved to belong to this ask.
+      JSON.stringify({ v: 1, frames: [], result }),
+      // v2 with the MAC field missing or empty is the same unprovable case.
+      JSON.stringify({ v: 2, frames: [], result }),
+      JSON.stringify({ v: 2, op: '', frames: [], result }),
+      JSON.stringify({ v: 3, op: OP_MAC, frames: [], result }),
+      JSON.stringify({ v: 2, op: OP_MAC, frames: [1], result }),
+      JSON.stringify({ v: 2, op: OP_MAC, frames: [] }),
+      JSON.stringify({
+        v: 2,
+        op: OP_MAC,
+        frames: [],
+        result: { tokensSettled: 'x', fragments: 0 },
+      }),
     ]) {
       fake.data.set(`${scope.tenantId}|${key}`, { value: raw, ttlMs: 60_000 })
-      assert.isNull(await svc.lookup(scope), `should miss on: ${raw}`)
+      assert.isNull(await svc.lookup(scope, OP_MAC), `should miss on: ${raw}`)
     }
   })
 

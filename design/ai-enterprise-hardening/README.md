@@ -37,6 +37,7 @@ of it. Where a topic doc disagrees with `00-foundation.md`, the foundation is ri
 | 4 | [`04-audit-consumption.md`](./04-audit-consumption.md) | Wave 4: the audit consumption pillar. A read/query API, NDJSON/CSV export in chain order, checkpoint-aware verify with no chain mutation, non-destructive retention, anomaly alerting off the guard bus, and the first-class `ai` actor correction. |
 | 5 | [`05-data-at-rest.md`](./05-data-at-rest.md) | Wave 5: the gated data-at-rest design. Per-tenant memory DEK and embeddings content-at-rest encryption, fully designed and cost-out, shipped as seam + config that default to today's behavior. Enabling per host is a separate go. |
 | 6 | [`06-execution-plan.md`](./06-execution-plan.md) | The phased plan with per-wave acceptance tests, the verification recipe against the real stack, and the success metrics. |
+| 7 | [`07-request-integrity.md`](./07-request-integrity.md) | Bundle II, Wave 6: the one live defect in the package. The replay cache keyed only the sharing scope, so one `Idempotency-Key` reused with a different prompt silently replayed the first answer. The operation MAC moves inside the entry and a mismatch refuses 422, because a violation has to be observable rather than dissolved into a cache miss. |
 
 The wave-dependency ordering is one-way in the sense that matters: Waves 0 and 1 come first because
 they dissolve the two latent 500 bugs and lay the resilience foundation the chaos tier (Wave 2)

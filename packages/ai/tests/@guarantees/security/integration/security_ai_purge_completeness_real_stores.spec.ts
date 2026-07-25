@@ -13,6 +13,7 @@ import VectorStoreService, {
 } from '../../../../src/services/vector_store_service.js'
 import AiIdempotencyService, {
   type AiIdempotencyScope,
+  type AiOperationDescriptor,
   type CachedAiResponse,
 } from '../../../../src/gateway/idempotency.js'
 import {
@@ -83,11 +84,15 @@ function memoryService(): ConversationMemoryService {
   })
 }
 
-const cached: CachedAiResponse = {
-  v: 1,
-  frames: ['id: 1\nevent: token\ndata: real\n\n'],
-  result: { tokensSettled: 3, fragments: 1, lastEventId: '1' },
+const idemOperation: AiOperationDescriptor = {
+  op: 'chat',
+  model: 'm',
+  maxTokens: 256,
+  messages: [{ role: 'user', content: 'real' }],
+  retrieve: undefined,
 }
+/** Filled in once the container-made service (and its APP_KEY-derived MAC) exists. */
+let cached: CachedAiResponse
 const idemScope: AiIdempotencyScope = {
   tenantId: tenant.id,
   principal: 'user-1',
@@ -125,6 +130,12 @@ test.group('AI purge-completeness across real stores', (group) => {
 
     new AiProvider(app).register?.()
     idempotency = await app.container.make(AiIdempotencyService)
+    cached = {
+      v: 2,
+      op: idempotency.operationMac(idemOperation),
+      frames: ['id: 1\nevent: token\ndata: real\n\n'],
+      result: { tokensSettled: 3, fragments: 1, lastEventId: '1' },
+    }
     store = vectorStore()
     memory = memoryService()
     compliance = new AiComplianceService({
@@ -170,7 +181,7 @@ test.group('AI purge-completeness across real stores', (group) => {
     // Pre-conditions: everything present.
     assert.equal(await store.count(tenant), 1)
     assert.lengthOf(await memory.load(tenant.id, memKey), 2)
-    assert.deepEqual(await idempotency.lookup(idemScope), cached)
+    assert.deepEqual(await idempotency.lookup(idemScope, cached.op), cached)
     const before = await writer.verify(tenant.id)
     assert.isTrue(before.ok)
     assert.equal(before.checked, 2)
@@ -183,7 +194,7 @@ test.group('AI purge-completeness across real stores', (group) => {
     assert.equal(await store.count(tenant), 0, 'embeddings erased')
     assert.lengthOf(await memory.load(tenant.id, memKey), 0, 'conversation memory erased')
     assert.isNull(
-      await idempotency.lookup(idemScope),
+      await idempotency.lookup(idemScope, cached.op),
       'the epoch bump makes the pre-purge cached completion unreachable (no GDPR resurrection)'
     )
 

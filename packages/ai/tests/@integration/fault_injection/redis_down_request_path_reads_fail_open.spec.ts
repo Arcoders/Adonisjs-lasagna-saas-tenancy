@@ -98,7 +98,9 @@ test.group(
         macKey: MAC,
         runResilient: (opts) => new ResilienceService().run(opts),
       })
-      assert.isNull(await idem.lookup({ tenantId: `t-${suffix}`, principal: 'p', headerKey: 'k' }))
+      assert.isNull(
+        await idem.lookup({ tenantId: `t-${suffix}`, principal: 'p', headerKey: 'k' }, 'op-mac')
+      )
     }).skip(() => !ready, 'Redis unavailable')
 
     test('control: with real Redis up, the reads work (fail-open is a genuine degradation)', async ({
@@ -115,7 +117,9 @@ test.group(
         runResilient: (opts) => new ResilienceService().run(opts),
       })
       // A never-cached scope reads as no-replay on healthy Redis.
-      assert.isNull(await idem.lookup({ tenantId: `t-${suffix}`, principal: 'p', headerKey: 'k' }))
+      assert.isNull(
+        await idem.lookup({ tenantId: `t-${suffix}`, principal: 'p', headerKey: 'k' }, 'op-mac')
+      )
     }).skip(() => !ready, 'Redis unavailable')
 
     group.teardown(async () => {

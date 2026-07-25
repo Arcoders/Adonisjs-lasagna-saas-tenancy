@@ -15,6 +15,8 @@ export const AI_ERROR_CODES = [
   'config_missing',
   'byok_endpoint_blocked',
   'invalid_request',
+  // request integrity: one Idempotency-Key presented for two different operations
+  'idempotency_key_reused',
   // injection defense: a host InjectionClassifier returned a block verdict
   'injection_detected',
   // vector store
@@ -68,6 +70,11 @@ const STATUS_BY_CODE: Record<AIErrorCode, number> = {
   config_missing: 500,
   byok_endpoint_blocked: 400,
   invalid_request: 400,
+  // One Idempotency-Key presented for two different operations. 422 rather than 400
+  // or 409: the request is syntactically fine, the key just contradicts what it
+  // already stands for. Refusing beats the alternative of a silent cache miss, which
+  // would run both operations and leave the client believing it had retry safety.
+  idempotency_key_reused: 422,
   // A host injection classifier's block verdict is a permanent client fault, like
   // invalid_request: the forged/manipulated input is a 400, not a retryable outage.
   injection_detected: 400,
@@ -165,6 +172,9 @@ const RETRYABILITY: Record<AIErrorCode, 'fatal' | 'retryable'> = {
   config_missing: 'fatal',
   byok_endpoint_blocked: 'fatal',
   invalid_request: 'fatal',
+  // Re-sending the same key with the same different body is refused identically, so
+  // retrying is a waste. The client's move is a fresh key, not a backoff.
+  idempotency_key_reused: 'fatal',
   // A blocked request never becomes correct on a retry of the IDENTICAL input, so a
   // block verdict is fatal (retrying the same manipulated prompt must be refused).
   injection_detected: 'fatal',

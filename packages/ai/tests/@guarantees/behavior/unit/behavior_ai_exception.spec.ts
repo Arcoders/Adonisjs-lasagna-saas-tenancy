@@ -57,6 +57,9 @@ test.group('AIException', () => {
       config_missing: false,
       byok_endpoint_blocked: false,
       invalid_request: false,
+      // Re-sending the same key with the same conflicting body is refused identically:
+      // the client's move is a fresh key, not a backoff.
+      idempotency_key_reused: false,
       injection_detected: false,
       rowscope_unsupported: false,
       dimension_mismatch: false,

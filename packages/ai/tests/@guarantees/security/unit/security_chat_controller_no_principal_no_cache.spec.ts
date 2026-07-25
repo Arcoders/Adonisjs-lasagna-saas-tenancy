@@ -18,7 +18,7 @@ import type { AiConfig } from '../../../../src/define_config.js'
 const chatBody = { messages: [{ role: 'user', content: 'hola' }] }
 
 function spyIdempotency() {
-  const calls = { lookup: 0, save: 0 }
+  const calls = { lookup: 0, save: 0, operationMac: 0 }
   const spy = {
     lookup: async () => {
       calls.lookup += 1
@@ -26,6 +26,12 @@ function spyIdempotency() {
     },
     save: async () => {
       calls.save += 1
+    },
+    // Counted too: a request with no idempotency scope must not even describe its
+    // operation, so the cache-off path stays exactly as cheap as it was.
+    operationMac: () => {
+      calls.operationMac += 1
+      return 'op-mac'
     },
     bumpEpoch: async () => {},
     entryKey: () => 'unused',
@@ -67,6 +73,7 @@ test.group('chat controller principal-gated idempotency', () => {
     assert.isTrue(res.ended, 'the stream itself still runs normally')
     assert.equal(calls.lookup, 0)
     assert.equal(calls.save, 0)
+    assert.equal(calls.operationMac, 0, 'no scope means no operation MAC is computed')
   })
 
   test('a resolvePrincipal hook returning null disables idempotency the same way', async ({
@@ -104,6 +111,7 @@ test.group('chat controller principal-gated idempotency', () => {
 
     assert.equal(calls.lookup, 1)
     assert.equal(calls.save, 1)
+    assert.equal(calls.operationMac, 1, 'the operation is described exactly once per request')
   })
 
   test('no header means no cache traffic even WITH a principal', async ({ assert }) => {
