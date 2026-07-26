@@ -3,13 +3,18 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 /**
- * Docs-integrity for the AI satellite's TOOL surface.
+ * Docs-integrity for the AI satellite's nested config surface, and for the tool
+ * authoring surface the guide teaches.
  *
- * Core's `config_documented.spec.ts` walks TOP-LEVEL config keys, so it sees
- * `config.ai` and stops there. Everything under `config.ai.tools` is invisible to it:
- * a new bound, a new hook, or a renamed option could ship undocumented and every gate
- * would stay green. This closes that hole for the nested block, and pins the public
- * `./tools` authoring exports the guide teaches, against the guide itself.
+ * Core's `config_documented.spec.ts` walks TOP-LEVEL config keys, so it sees `config.ai`
+ * and stops there. Everything under it is invisible: a new bound, a new hook or a renamed
+ * option could ship undocumented and every gate would stay green.
+ *
+ * The walker below closes that for the whole block rather than for one nested interface.
+ * It is table-driven for a specific reason: this bundle adds a config block per wave, and
+ * a hardcoded pair per block means each wave has to remember to add a guard nobody will
+ * miss until the docs have already rotted. One row per interface makes the omission the
+ * loud thing instead of the quiet one.
  *
  * Files only (no Ignitor, no DB), so it belongs in the architectural tier.
  */
@@ -18,9 +23,121 @@ const PKG_ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 const REPO_ROOT = fileURLToPath(new URL('../../../../../', import.meta.url))
 const TOOLS_DOC = REPO_ROOT + 'docs/guides/satellites/ai-tools.md'
 const SECURITY_DOC = REPO_ROOT + 'docs/guides/satellites/ai-security.md'
+const AI_DOC = REPO_ROOT + 'docs/guides/satellites/ai.md'
+const CONFIG_REFERENCE = REPO_ROOT + 'docs/reference/configuration.md'
 const DEFINE_CONFIG = PKG_ROOT + 'src/define_config.ts'
 const TOOLS_SURFACE = PKG_ROOT + 'src/tools.ts'
 const PACKAGE_JSON = PKG_ROOT + 'package.json'
+
+/** One nested `config.ai.*` block and where a reader is entitled to find it. */
+interface ConfigSurfaceRow {
+  /** The interface declared in `define_config.ts`. */
+  readonly interfaceName: string
+  /** The dotted path, used in the failure message so it names the real thing. */
+  readonly configPath: string
+  /** Pages that may document it. A key documented on any of them counts. */
+  readonly docPages: readonly string[]
+  /**
+   * A few keys the parse must surface. Without this a renamed interface returns an empty
+   * key list and the row passes while guarding nothing, which is the worst outcome
+   * available: a green gate over an unread file.
+   */
+  readonly sanityKeys: readonly string[]
+}
+
+/**
+ * The table every later wave adds one row to. `configuration.md` is on every row because
+ * it carries the complete dotted-path surface; the guides are listed where they teach the
+ * block in prose, so a key explained there rather than tabulated still counts.
+ */
+const CONFIG_SURFACE: readonly ConfigSurfaceRow[] = [
+  {
+    interfaceName: 'AiConfig',
+    configPath: 'config.ai',
+    docPages: [CONFIG_REFERENCE, AI_DOC, SECURITY_DOC, TOOLS_DOC],
+    sanityKeys: ['allowedProviders', 'embedding', 'memory', 'audit', 'tools'],
+  },
+  {
+    interfaceName: 'AIProviderConfig',
+    configPath: 'config.ai.<provider>',
+    docPages: [CONFIG_REFERENCE, AI_DOC],
+    sanityKeys: ['apiKey', 'baseUrl', 'allowedModels'],
+  },
+  {
+    interfaceName: 'AIEmbeddingConfig',
+    configPath: 'config.ai.embedding',
+    docPages: [CONFIG_REFERENCE, AI_DOC],
+    sanityKeys: ['provider', 'dimension', 'authorizeIngestion'],
+  },
+  {
+    interfaceName: 'AIRetrievalConfig',
+    configPath: 'config.ai.retrieval',
+    docPages: [CONFIG_REFERENCE, AI_DOC],
+    sanityKeys: ['retrievalFilter', 'maxLimit'],
+  },
+  {
+    interfaceName: 'AIMemoryConfig',
+    configPath: 'config.ai.memory',
+    docPages: [CONFIG_REFERENCE, AI_DOC],
+    sanityKeys: ['maxTurns', 'ttlMs', 'encryption'],
+  },
+  {
+    interfaceName: 'AIAuditConfig',
+    configPath: 'config.ai.audit',
+    docPages: [CONFIG_REFERENCE, AI_DOC, SECURITY_DOC],
+    sanityKeys: ['enabled', 'anomaly'],
+  },
+  {
+    interfaceName: 'AIAnomalyConfig',
+    configPath: 'config.ai.audit.anomaly',
+    docPages: [CONFIG_REFERENCE, SECURITY_DOC],
+    sanityKeys: ['windowMs', 'threshold'],
+  },
+  {
+    interfaceName: 'AIResilienceConfig',
+    configPath: 'config.ai.resilience',
+    docPages: [CONFIG_REFERENCE, SECURITY_DOC],
+    sanityKeys: ['memory', 'idempotency', 'rateLimit'],
+  },
+  {
+    interfaceName: 'AIInjectionConfig',
+    configPath: 'config.ai.injection',
+    docPages: [CONFIG_REFERENCE, SECURITY_DOC],
+    sanityKeys: ['classifier', 'onError', 'scanRetrieved'],
+  },
+  {
+    interfaceName: 'AIProviderCircuitConfig',
+    configPath: 'config.ai.providerCircuit',
+    docPages: [CONFIG_REFERENCE, AI_DOC],
+    sanityKeys: ['enabled', 'volumeThreshold', 'slowTtfbMs', 'reroute'],
+  },
+  {
+    interfaceName: 'AIToolsConfig',
+    configPath: 'config.ai.tools',
+    docPages: [CONFIG_REFERENCE, TOOLS_DOC],
+    sanityKeys: ['registry', 'resolveTools', 'authorizeTool', 'actionTools', 'maxRounds'],
+  },
+]
+
+/**
+ * Whether a key is really documented, rather than merely appearing somewhere as an
+ * English word.
+ *
+ * Three shapes count, in descending order of how sure we are. The exact dotted path under
+ * this block (`` `ai.embedding.provider` ``) is unambiguous and is what the reference
+ * table uses. The other two come from core's `config_documented.spec.ts`: an inline-code
+ * token, and a property in a code fence, which is how the guides teach a block. A bare
+ * `includes` is deliberately NOT one of them, because it lets a key named `memory` be
+ * satisfied by the sentence "conversation memory is opt-in", which is a false green in
+ * exactly the place it matters.
+ */
+function isDocumented(key: string, corpus: string, configPath: string): boolean {
+  const dotted = `${configPath.replace(/^config\./, '')}.${key}`
+  if (corpus.includes('`' + dotted + '`')) return true
+  const asToken = new RegExp('`' + key + '[.`?:]')
+  const asProperty = new RegExp('\\b' + key + '\\s*\\??:')
+  return asToken.test(corpus) || asProperty.test(corpus)
+}
 
 const read = (path: string) => readFileSync(path, 'utf8')
 
@@ -59,28 +176,51 @@ function exportedFunctions(source: string): string[] {
   return [...source.matchAll(/^export function (\w+)/gm)].map((m) => m[1]!)
 }
 
-test.group('Docs integrity: AI tools surface', () => {
-  test('every config.ai.tools option is documented on the AI tools page', ({ assert }) => {
-    const page = read(TOOLS_DOC)
-    const keys = interfaceKeys(read(DEFINE_CONFIG), 'AIToolsConfig')
+test.group('Docs integrity: the nested config.ai surface', () => {
+  for (const row of CONFIG_SURFACE) {
+    test(`every ${row.configPath} option is documented`, ({ assert }) => {
+      const source = read(DEFINE_CONFIG)
+      const keys = interfaceKeys(source, row.interfaceName)
 
-    // Sanity: if the parse silently returned [], the filter below would pass on an
-    // empty set and this spec would guard nothing.
-    assert.includeMembers(
-      keys,
-      ['registry', 'resolveTools', 'authorizeTool', 'actionTools', 'maxRounds'],
-      'the AIToolsConfig interface parse should surface its known options'
+      assert.includeMembers(
+        keys,
+        [...row.sanityKeys],
+        `the ${row.interfaceName} parse returned nothing recognisable, so this row would ` +
+          `guard an empty set. Did the interface get renamed?`
+      )
+
+      const corpus = row.docPages.map(read).join('\n')
+      const undocumented = keys.filter((key) => !isDocumented(key, corpus, row.configPath))
+      assert.deepEqual(
+        undocumented,
+        [],
+        `These ${row.configPath} options are declared but documented nowhere a reader ` +
+          `would look (core's top-level config_documented spec cannot see nested keys): ` +
+          `${undocumented.join(', ')}`
+      )
+    })
+  }
+
+  test('the table covers every nested config interface declared in define_config', ({ assert }) => {
+    // The meta-guard. Adding a config block without adding its row would otherwise leave
+    // the new block invisible to every gate, which is precisely the hole this spec exists
+    // to close, one wave later.
+    const declared = [...read(DEFINE_CONFIG).matchAll(/^export interface (AI\w*Config)\b/gm)].map(
+      (match) => match[1]!
     )
+    const covered = new Set(CONFIG_SURFACE.map((row) => row.interfaceName))
+    const missing = declared.filter((name) => !covered.has(name))
 
-    const undocumented = keys.filter((key) => !page.includes(key))
     assert.deepEqual(
-      undocumented,
+      missing,
       [],
-      `These config.ai.tools options are declared but not documented in ai-tools.md ` +
-        `(the top-level config_documented spec cannot see nested keys): ${undocumented.join(', ')}`
+      `These config interfaces have no row in CONFIG_SURFACE, so nothing checks that ` +
+        `their options are documented: ${missing.join(', ')}`
     )
   })
+})
 
+test.group('Docs integrity: AI tools surface', () => {
   test('every public ./tools authoring helper is documented', ({ assert }) => {
     const page = read(TOOLS_DOC)
     const helpers = exportedFunctions(read(TOOLS_SURFACE))

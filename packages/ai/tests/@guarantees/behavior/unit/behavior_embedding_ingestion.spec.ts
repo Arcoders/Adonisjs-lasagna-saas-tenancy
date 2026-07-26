@@ -8,6 +8,7 @@ import EmbeddingIngestionService, {
 import type VectorStoreService from '../../../../src/services/vector_store_service.js'
 import type { AIEmbeddingProviderContract } from '../../../../src/types/ai_embedding_contract.js'
 import type { SafeFetchOptions } from '@adonisjs-lasagna/saas-tenancy/safe-fetch'
+import { testCircuit } from '../../../helpers/stream_doubles.js'
 
 const tenant = { id: 'tenant-a' } as unknown as TenantModelContract
 const signal = () => new AbortController().signal
@@ -64,6 +65,7 @@ function harness(
     store,
     provider,
     quota,
+    circuit: testCircuit(),
     fetch: async () => new Response('DOC-BODY', { status: 200 }),
     emitMetric: (t, n, v) => metrics.push([t, n, v]),
     config: undefined,

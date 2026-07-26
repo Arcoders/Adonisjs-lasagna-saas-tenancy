@@ -1,15 +1,15 @@
 ---
 title: AI security & threat model
-description: The AI satellite's consolidated threat model — 18 vectors mapped to their mitigation, the eight structural invariants, the fail-closed postures, the honest residual limits, and a production hardening checklist.
+description: The AI satellite's consolidated threat model — 19 vectors mapped to their mitigation, the nine structural invariants, the fail-closed postures, the honest residual limits, and a production hardening checklist.
 ---
 
 # AI security & threat model
 
 This page is the consolidated threat model for `@adonisjs-lasagna/ai`. The
 [AI satellite guide](/guides/satellites/ai) is the how-to (config, routes,
-features); this page is the security posture behind it: the 18 threat vectors an
+features); this page is the security posture behind it: the 19 threat vectors an
 AI feature adds to a multi-tenant SaaS, how the satellite closes each one, the
-eight invariants that make the guarantees structural, the postures you opt into,
+nine invariants that make the guarantees structural, the postures you opt into,
 and the residual risks stated plainly.
 
 The organising idea is that **isolation is structural, not detected**. The
@@ -20,7 +20,7 @@ has nothing foreign to retrieve, and every store is physically tenant-scoped
 (**I1**). The mitigations below reinforce that boundary; they are not a filter in
 front of a shared pool.
 
-## The threat model: 18 vectors
+## The threat model: 19 vectors
 
 Every vector below maps to a red-first covering spec in the test suite. The
 mapping is pinned by an anti-drift matrix
@@ -49,15 +49,16 @@ mitigation holds.
 | 16 | Embedding sensitivity / inversion | An embedding inverts to its source text, so it is treated as sensitive content: per-tenant physical isolation (I1) + purge deletes embeddings and memory | I1 | [two-tenant no leak](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/packages/ai/tests/@guarantees/isolation/integration/isolation_vector_store_two_tenant_no_leak.spec.ts) |
 | 17 | Cross-tenant existence disclosure / side channel | Uniform error responses, no "tenant X not found"; `timingSafeEqual` on the security-sensitive comparisons | — | [uniform error](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/packages/ai/tests/@guarantees/security/unit/security_ai_uniform_error_no_existence_disclosure.spec.ts) |
 | 18 | Vector-store resource exhaustion | A per-plan `embeddingCount` quota enforced atomically (advisory-locked count + insert) before the write; per-tenant limits | I1 | [reserve fail-closed](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/packages/ai/tests/@guarantees/security/unit/security_embedding_reserve_failclosed.spec.ts) |
+| 19 | Spend burned into a dead or stalled provider | A satellite-owned circuit keyed on the CREDENTIAL (not the tenant, so a shared operator key trips fast and a BYOK key stays isolated) observes real egress outcomes and refuses 503 `provider_circuit_open` with a `Retry-After` once the error or slow-call rate crosses its window. Core's breaker probes the tenant's Postgres and cannot see a provider at all. Re-routing to a second provider is off by default and, when on, re-enters the whole gate chain rather than reusing the first provider's verdict | I9 | [no fallback](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/packages/ai/tests/@guarantees/security/unit/security_provider_circuit_no_fallback.spec.ts) |
 
 Vectors 9 and 17 carry no chaos/fault spec by design, each for a stated reason:
 hallucination is a quality property not an isolation fault, and a uniform 403 is a
 deterministic property asserted by its red spec rather than a fault to inject. Those
 reasons are recorded in the coverage matrix so the gap is auditable, not silent.
 
-## The eight invariants
+## The nine invariants
 
-The vectors above lean on eight invariants. An invariant is a property the
+The vectors above lean on nine invariants. An invariant is a property the
 satellite holds structurally, and where one can be pinned by a source scan, a
 `check-ai-invariant-*` guard fails the build if a change breaks it.
 
@@ -71,10 +72,11 @@ satellite holds structurally, and where one can be pinned by a source scan, a
 | **I6** | Provider credentials are per-tenant, encrypted, never logged | BYOK keys live encrypted; the key never appears in a prompt, error, metric or span; rotation reuses `tenant:secrets:reencrypt` | Secret-crypto discipline (no AI-specific guard) |
 | **I7** | Tool / function calling is tenant-scoped and least-privilege | A tool runs inside the active `tenancy.run()` scope behind a default-deny registry, with the ambient scope re-asserted before the bind and a per-tool authorization hook that denies unless the host wires it. Mutating tools are refused until explicitly enabled, and even then run only after a human confirms a signed challenge bound to the tenant, user, tool and arguments | [`check-ai-invariant-7`](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/scripts/check-ai-invariant-7.mjs) |
 | **I8** | Output is bounded and the system prompt never leaks | Every streamed response path applies an output bound; the system prompt is never disclosed in an error or log | [`check-ai-invariant-8`](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/scripts/check-ai-invariant-8.mjs) |
+| **I9** | Every LLM and embedding egress is admitted by the provider-health circuit and reports exactly one outcome | The gate runs before the quota reservation, so a call we already know will fail costs nothing. One observation per LOGICAL call, never per retry or per tool-loop round, so the breaker trips on provider health rather than on our own retry policy. The credential fingerprint never reaches a log, a metric or a span | [`check-ai-invariant-9`](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/scripts/check-ai-invariant-9.mjs) |
 
 ## OWASP LLM Top 10 (2025) coverage
 
-The 18 vectors above are Lasagna's own taxonomy. This table crosswalks them to the
+The 19 vectors above are Lasagna's own taxonomy. This table crosswalks them to the
 industry-standard [OWASP Top 10 for LLM Applications (2025)](https://genai.owasp.org/),
 so a security review can map its checklist onto what the satellite enforces. The
 posture is stated honestly per row: some categories are closed by construction, and a
@@ -197,7 +199,7 @@ emitter.on(IsthmusGuardTripped, ({ payload }) => {
 })
 ```
 
-The satellite ships 33 guards. Severity is the triage signal: `critical` is a
+The satellite ships 34 guards. Severity is the triage signal: `critical` is a
 would-be cross-tenant leak or an integrity break that was refused, `high` is a
 capability or authorization boundary, `warn` is a control that trips in normal
 operation and is watched by rate rather than per event.
@@ -229,6 +231,7 @@ They are marked below.
 | `guard.ai_idempotency_conflict` | warn | One `Idempotency-Key` was presented for two different operations; refused 422 rather than replaying the first answer |
 | `guard.ai_config_invalid` | warn | The `config.ai` block is malformed (at boot) |
 | `guard.ai_rate_limited` | warn | The per-key request rate limit was exceeded (#4, denial of wallet) |
+| `guard.ai_provider_circuit_open` | warn | The provider-health circuit for that credential is open, so the call was refused 503 with a `Retry-After` instead of dialing a provider already known to be failing (#19) |
 | `guard.ai_rowscope_refused` | warn | Embeddings were requested on `rowscope-pg`, the weakest placement (I1) |
 | `guard.ai_dimension_mismatch` | warn | An embedding's length does not match the migrated `vector(N)` dimension |
 | `guard.ai_embedding_metadata_scope_conflict` | warn | A metadata-scoped retrieval arrived while `encryptMetadata` is on, so the containment predicate cannot run over ciphertext; refused rather than silently matching zero rows |
@@ -261,6 +264,7 @@ taxonomy and budget semantics.
 | `ai_audit` | That `backoffice.ai_audit_logs` exists and the app role is not a superuser |
 | `ai_memory` | The conversation-memory principal posture (enabled-but-no-principal memory is inert) |
 | `ai_compliance` | Redis reachability for the memory and cache-epoch purge, plus a `keyPrefix` confirmation (read-only, never bumps the epoch) |
+| `ai_provider_circuit` | Whether the provider-health breaker is enabled, whether opt-in re-routing is widening where prompts may go, and which credential circuits are open or probing right now (by opaque circuit token, never by key fingerprint) |
 | `pgvector_extension` | That the `vector` extension is installed in the dedicated `extensions` schema (which schema-pg tenant connections append to their `search_path`) where the tenant's data resolves it, and the app role is not a superuser (G14) |
 
 ### Metrics

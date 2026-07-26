@@ -7,7 +7,7 @@ import AiIdempotencyService, {
 } from '../../../../src/gateway/idempotency.js'
 import type RetrievalService from '../../../../src/services/retrieval_service.js'
 import type { RetrievalResult } from '../../../../src/services/retrieval_service.js'
-import { FakeQuota, makeService, fakeTenant } from '../../../helpers/stream_doubles.js'
+import { FakeQuota, makeService, fakeTenant, testCircuit } from '../../../helpers/stream_doubles.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import {
   __resetAiGuardCounters,
@@ -61,6 +61,7 @@ function build(retrieval: RetrievalService, config: Partial<AiConfig> = {}) {
       macKey: deriveAiIdempotencyMacKey('test-app-key'),
     }),
     liveness: new TenantLivenessWatcher(),
+    circuit: testCircuit(),
     retrieval,
     // These specs exercise context integrity, not the fail-closed ACL posture; a
     // case that wires its own retrievalFilter overrides the acknowledgement.

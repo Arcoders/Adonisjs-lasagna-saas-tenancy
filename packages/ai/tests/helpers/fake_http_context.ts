@@ -115,8 +115,11 @@ export interface FakeResponseFacade {
   response: FakeServerResponse
   sentStatus: number | undefined
   sentBody: unknown
+  /** Headers set through the facade (`Retry-After` and friends), lower-cased. */
+  sentHeaders: Record<string, string>
   status(code: number): FakeResponseFacade
   send(body: unknown): FakeResponseFacade
+  header(name: string, value: string): FakeResponseFacade
 }
 
 /** Build a fake HttpContext for controller unit specs. */
@@ -128,12 +131,17 @@ export function fakeHttpContext(options: FakeHttpContextOptions = {}) {
     response: res,
     sentStatus: undefined,
     sentBody: undefined,
+    sentHeaders: {},
     status(code: number) {
       this.sentStatus = code
       return this
     },
     send(body: unknown) {
       this.sentBody = body
+      return this
+    },
+    header(name: string, value: string) {
+      this.sentHeaders[name.toLowerCase()] = value
       return this
     },
   }

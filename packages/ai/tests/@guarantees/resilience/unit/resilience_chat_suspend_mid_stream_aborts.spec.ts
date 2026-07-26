@@ -13,7 +13,7 @@ import type {
   AIProviderContract,
   StreamFragment,
 } from '../../../../src/types/ai_provider_contract.js'
-import { FakeQuota, makeService, fakeTenant } from '../../../helpers/stream_doubles.js'
+import { FakeQuota, makeService, fakeTenant, testCircuit } from '../../../helpers/stream_doubles.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import type { AiConfig } from '../../../../src/define_config.js'
 
@@ -78,6 +78,7 @@ test.group('suspend mid-stream (controller)', () => {
         macKey: deriveAiIdempotencyMacKey('test-app-key'),
       }),
       liveness: watcher,
+      circuit: testCircuit(),
       config: { allowedProviders: ['claude'], authorizeAIAccess: () => true } as AiConfig,
     })
     const { ctx, res } = fakeHttpContext({

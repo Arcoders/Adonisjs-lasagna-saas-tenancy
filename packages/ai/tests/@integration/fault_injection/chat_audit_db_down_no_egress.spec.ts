@@ -11,7 +11,7 @@ import AiIdempotencyService, {
 import AiAuditWriter, { type AuditDb } from '../../../src/services/ai_audit_writer.js'
 import { PgChatAuditSink } from '../../../src/gateway/audit_sinks.js'
 import MockAIProvider from '../../../src/testing/mock_ai_provider.js'
-import { makeService, fakeTenant } from '../../helpers/stream_doubles.js'
+import { makeService, fakeTenant, testCircuit } from '../../helpers/stream_doubles.js'
 import { fakeHttpContext } from '../../helpers/fake_http_context.js'
 import { setupRealAudit, centralConn, rowsOfResult } from '../../helpers/real_audit_pg.js'
 import type { AiConfig } from '../../../src/define_config.js'
@@ -82,6 +82,7 @@ function controllerWith(schemaName: string) {
       macKey: deriveAiIdempotencyMacKey(`audit-fault-app-key-${SUFFIX}`),
     }),
     liveness: new TenantLivenessWatcher(),
+    circuit: testCircuit(),
     config: { allowedProviders: ['claude'], authorizeAIAccess: () => true } as AiConfig,
     audit: new PgChatAuditSink(writerFor(schemaName)),
   })
@@ -197,6 +198,7 @@ test.group('AI chat audit DB down: no durable intent, no egress (real Postgres)'
         macKey: deriveAiIdempotencyMacKey(`audit-fault-app-key-${SUFFIX}`),
       }),
       liveness: new TenantLivenessWatcher(),
+      circuit: testCircuit(),
       config: { allowedProviders: ['claude'], authorizeAIAccess: () => true } as AiConfig,
       audit: dying,
     })

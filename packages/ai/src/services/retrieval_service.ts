@@ -3,6 +3,8 @@ import type { AIErrorCode } from '../exceptions/ai_exception.js'
 import { AI_TOKENS_QUOTA, DEFAULT_MAX_EMBEDDING_TOKENS_PER_CHUNK } from '../constants.js'
 import type VectorStoreService from './vector_store_service.js'
 import type { VectorMatch } from './vector_store_service.js'
+import { providerHealthCode } from './provider_circuit.js'
+import type { ProviderCircuitKey, ProviderCircuitSeam } from './provider_circuit.js'
 import type { AIEmbeddingProviderContract } from '../types/ai_embedding_contract.js'
 import type { AIEmbeddingConfig, RetrievalScope } from '../define_config.js'
 import type { QuotaReservation } from '@adonisjs-lasagna/saas-tenancy/services'
@@ -43,6 +45,12 @@ export interface RetrievalServiceDeps {
   store: VectorStoreService
   provider: AIEmbeddingProviderContract
   quota: RetrievalQuota
+  /**
+   * The provider-health circuit. Required, not optional: an embedding backend is an
+   * egress like any other, and a query embed that keeps timing out should stop being
+   * dialed for the same reason a chat completion should.
+   */
+  circuit: ProviderCircuitSeam
   /** Integer metric sink (MetricsService.emitMetric). */
   emitMetric: (tenantId: string, name: string, value: number) => void
   config: AIEmbeddingConfig | undefined
@@ -71,6 +79,11 @@ export default class RetrievalService {
     return this.deps.provider.keyFingerprint ?? this.deps.provider.name
   }
 
+  /** Which health circuit this service's egress is admitted by and reports to. */
+  get circuitKey(): ProviderCircuitKey {
+    return { provider: this.deps.provider.name, keyFingerprint: this.providerFingerprint }
+  }
+
   async retrieve(
     tenant: TenantModelContract,
     request: RetrievalRequest,
@@ -81,6 +94,10 @@ export default class RetrievalService {
     if (request.scope.kind === 'sources' && request.scope.sources.length === 0) {
       return { matches: [], model: request.model ?? '', tokens: 0 }
     }
+
+    // The health gate before the reservation, so a refused read holds no budget. It
+    // throws `provider_circuit_open` (503, retryable, with a Retry-After).
+    this.deps.circuit.admit(this.circuitKey, tenant.id)
 
     const worstCase = this.deps.config?.maxEmbeddingTokens ?? DEFAULT_MAX_EMBEDDING_TOKENS_PER_CHUNK
 
@@ -97,7 +114,7 @@ export default class RetrievalService {
     }
 
     try {
-      const embedded = await this.deps.provider.embed(
+      const embedded = await this.#embedObserved(
         { input: [request.query], model: request.model },
         signal
       )
@@ -117,6 +134,40 @@ export default class RetrievalService {
     } finally {
       // Always return the unused hold, whatever happened after the reserve.
       await this.deps.quota.release(reservation).catch(() => {})
+    }
+  }
+
+  /**
+   * The one embedding dial, wrapped so the circuit hears exactly one outcome for it.
+   *
+   * It is deliberately narrower than the caller's try/catch: a vector-store failure or a
+   * settle blip happens AFTER the provider answered, and blaming the embedding backend
+   * for the database being slow would open a circuit on a provider that is perfectly
+   * healthy. Only what this call itself throws counts.
+   */
+  async #embedObserved(
+    request: { input: string[]; model?: string | undefined },
+    signal: AbortSignal
+  ): Promise<Awaited<ReturnType<AIEmbeddingProviderContract['embed']>>> {
+    const dialedAt = Date.now()
+    try {
+      const embedded = await this.deps.provider.embed(request, signal)
+      this.deps.circuit.record(this.circuitKey, { kind: 'success', ttfbMs: Date.now() - dialedAt })
+      return embedded
+    } catch (error) {
+      // An untyped throw is the transport dying, so it maps to an outage the same way
+      // the streaming spine maps one. A config-shaped refusal records nothing.
+      const code = providerHealthCode(
+        error instanceof AIException ? error.aiCode : 'provider_unavailable'
+      )
+      if (code !== undefined) {
+        this.deps.circuit.record(this.circuitKey, {
+          kind: 'failure',
+          ttfbMs: Date.now() - dialedAt,
+          code,
+        })
+      }
+      throw error
     }
   }
 }

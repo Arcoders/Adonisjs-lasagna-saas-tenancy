@@ -50,6 +50,7 @@ const GUARDS = [
   'check-ai-invariant-5.mjs',
   'check-ai-invariant-7.mjs',
   'check-ai-invariant-8.mjs',
+  'check-ai-invariant-9.mjs',
   'check-ai-no-prompt-logging-for-training.mjs',
   'check-ai-no-provider-prompt-cache.mjs',
   'check-crypto-invariant-1.mjs',

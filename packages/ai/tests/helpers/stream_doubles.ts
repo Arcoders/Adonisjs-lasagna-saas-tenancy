@@ -8,6 +8,11 @@ import StreamExtensionService, {
   type StreamQuota,
   type StreamTarget,
 } from '../../src/gateway/stream_extension.js'
+import ProviderCircuit, {
+  resolveProviderCircuitSettings,
+  type ProviderCircuitKey,
+  type ProviderCircuitSettings,
+} from '../../src/services/provider_circuit.js'
 import type { StreamFragment } from '../../src/types/ai_provider_contract.js'
 import { FakeSseSink } from './fake_sse_sink.js'
 
@@ -50,6 +55,12 @@ export class FakeQuota implements StreamQuota {
   releaseError: unknown
   readonly settles: number[] = []
   releases = 0
+  /**
+   * Reserve attempts, so a spec can assert a refusal cost zero held budget. Named
+   * `reserveCalls` rather than `reserves` because `RecordingQuota` already owns
+   * `reserves` as the list of worst cases it saw.
+   */
+  reserveCalls = 0
 
   readonly reservation: QuotaReservation = {
     id: 'r1',
@@ -62,6 +73,7 @@ export class FakeQuota implements StreamQuota {
   }
 
   async reserve(): Promise<QuotaReservation> {
+    this.reserveCalls += 1
     if (this.reserveError) throw this.reserveError
     return this.reservation
   }
@@ -127,18 +139,47 @@ export const fakeRunExtension: RunExtension = async (fn, options) => {
   }
 }
 
+/** The circuit key every spec streams under unless it is specifically testing key scoping. */
+export const testCircuitKey: ProviderCircuitKey = {
+  provider: 'test-provider',
+  keyFingerprint: 'test-key-fingerprint',
+}
+
+/**
+ * A REAL {@link ProviderCircuit} on a deterministic clock, so a spec that does not care
+ * about the breaker gets one that never refuses, and a spec that does care can drive it
+ * by hand. It is the production class rather than a stub on purpose: a stub would let the
+ * plug points drift away from the state machine they are supposed to be talking to.
+ */
+export function testCircuit(
+  overrides: Partial<ProviderCircuitSettings> = {},
+  now: () => number = () => Date.now()
+): ProviderCircuit {
+  return new ProviderCircuit({
+    settings: { ...resolveProviderCircuitSettings(undefined), ...overrides },
+    now,
+  })
+}
+
 /** Build a StreamExtensionService wired with the fake runner + timeout classifier. */
 export function makeService(
   quota: FakeQuota = new FakeQuota(),
-  breaker: FakeBreaker = new FakeBreaker()
-): { svc: StreamExtensionService; quota: FakeQuota; breaker: FakeBreaker } {
+  breaker: FakeBreaker = new FakeBreaker(),
+  circuit: ProviderCircuit = testCircuit()
+): {
+  svc: StreamExtensionService
+  quota: FakeQuota
+  breaker: FakeBreaker
+  circuit: ProviderCircuit
+} {
   const svc = new StreamExtensionService({
     quota,
     breaker,
+    circuit,
     runExtension: fakeRunExtension,
     isTimeoutError: isFakeTimeout,
   })
-  return { svc, quota, breaker }
+  return { svc, quota, breaker, circuit }
 }
 
 /** Recorded telemetry, for asserting the observability contract. */
@@ -150,12 +191,14 @@ export interface ObservabilityCapture {
 /** A service wired with capturing telemetry doubles. */
 export function makeObservableService(
   quota: FakeQuota = new FakeQuota(),
-  breaker: FakeBreaker = new FakeBreaker()
+  breaker: FakeBreaker = new FakeBreaker(),
+  circuit: ProviderCircuit = testCircuit()
 ): { svc: StreamExtensionService; quota: FakeQuota; capture: ObservabilityCapture } {
   const capture: ObservabilityCapture = { metrics: [], spans: [] }
   const svc = new StreamExtensionService({
     quota,
     breaker,
+    circuit,
     runExtension: fakeRunExtension,
     isTimeoutError: isFakeTimeout,
     emitMetric: (tenantId, name, value) => {

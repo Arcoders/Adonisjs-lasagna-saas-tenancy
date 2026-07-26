@@ -7,7 +7,7 @@ import AiIdempotencyService, {
 } from '../../../../src/gateway/idempotency.js'
 import AIException from '../../../../src/exceptions/ai_exception.js'
 import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'
-import { makeService, fakeTenant } from '../../../helpers/stream_doubles.js'
+import { makeService, fakeTenant, testCircuit } from '../../../helpers/stream_doubles.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import type { AiConfig } from '../../../../src/define_config.js'
 import type { AiGatewayAuditEvent, AiGatewayAuditSink } from '../../../../src/gateway/audit_seam.js'
@@ -84,6 +84,7 @@ function build(sink: AiGatewayAuditSink, opts: { auditDown?: boolean } = {}) {
       macKey: deriveAiIdempotencyMacKey('test-app-key'),
     }),
     liveness: new TenantLivenessWatcher(),
+    circuit: testCircuit(),
     config: CONFIG,
     audit: opts.auditDown ? failing : sink,
   })
@@ -196,6 +197,7 @@ test.group('security: the AI audit intent lands before any egress', () => {
         macKey: deriveAiIdempotencyMacKey('test-app-key'),
       }),
       liveness: new TenantLivenessWatcher(),
+      circuit: testCircuit(),
       config: CONFIG,
       audit: sink,
     })
@@ -241,6 +243,7 @@ test.group('security: the AI audit intent lands before any egress', () => {
         macKey: deriveAiIdempotencyMacKey('test-app-key'),
       }),
       liveness: new TenantLivenessWatcher(),
+      circuit: testCircuit(),
       config: { ...CONFIG, authorizeAIAccess: () => false } as AiConfig,
       audit: sink,
     })

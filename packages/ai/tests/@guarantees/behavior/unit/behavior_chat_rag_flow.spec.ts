@@ -11,7 +11,7 @@ import type {
   AiRetrievalAuditEvent,
   AiRetrievalAuditSink,
 } from '../../../../src/gateway/audit_seam.js'
-import { FakeQuota, makeService, fakeTenant } from '../../../helpers/stream_doubles.js'
+import { FakeQuota, makeService, fakeTenant, testCircuit } from '../../../helpers/stream_doubles.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import type { AiConfig } from '../../../../src/define_config.js'
 import type { AIMessage, AIProviderContract } from '../../../../src/types/ai_provider_contract.js'
@@ -78,6 +78,7 @@ function build(opts: {
       macKey: deriveAiIdempotencyMacKey('test-app-key'),
     }),
     liveness: new TenantLivenessWatcher(),
+    circuit: testCircuit(),
     retrieval: opts.retrieval,
     retrievalAudit: opts.audit,
     config: {

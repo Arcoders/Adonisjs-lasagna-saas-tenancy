@@ -6,6 +6,7 @@ import {
   fragmentsProducer,
   hookedProducer,
   makeObservableService,
+  testCircuitKey,
 } from '../../../helpers/stream_doubles.js'
 
 function opts(overrides: Partial<StreamExtensionOptions> = {}): StreamExtensionOptions {
@@ -14,6 +15,7 @@ function opts(overrides: Partial<StreamExtensionOptions> = {}): StreamExtensionO
     tenant: fakeTenant,
     quota: 'ai',
     worstCase: 100,
+    circuitKey: testCircuitKey,
     validateFragment: (f) => f,
     provider: 'claude',
     model: 'claude-opus-4-8',

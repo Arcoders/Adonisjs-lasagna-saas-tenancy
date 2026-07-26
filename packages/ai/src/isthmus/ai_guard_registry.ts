@@ -155,6 +155,22 @@ export const AI_GUARD_REGISTRY = [
     nextReview: '2027-01-25',
   },
   {
+    id: 'guard.ai_provider_circuit_open',
+    pillar: 'guard',
+    bugClass: 'dependency-outage',
+    failMode: 'closed',
+    phase: 'runtime',
+    event: 'isthmus:guard:ai_provider_circuit:rejected',
+    severity: 'warn',
+    evidence: {
+      kind: 'inherent-risk',
+      ref: "Wave 7 provider health: the satellite's own breaker over LLM and embedding egress refused a call because the credential's circuit is open. The breaker exists because core's CircuitBreakerService probes the tenant's Postgres and cannot observe a provider at all, so before this a failing or stalled provider was dialed on every request, burning a reservation and a rate-limit hit each time. Refusing 503 with a Retry-After costs nothing and stops the spend. Severity warn rather than high because an open circuit is the mechanism working, and it is the RATE of these that an operator alerts on. The event metadata carries the opaque circuit token, never the key fingerprint",
+    },
+    guardFile: 'src/services/provider_circuit.ts',
+    reviewed: '2026-07-26',
+    nextReview: '2027-01-26',
+  },
+  {
     id: 'guard.ai_streaming_capability',
     pillar: 'guard',
     bugClass: 'silent-degradation',

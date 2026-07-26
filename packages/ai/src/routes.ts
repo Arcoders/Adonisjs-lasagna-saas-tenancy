@@ -13,6 +13,7 @@ import AiIdempotencyService from './gateway/idempotency.js'
 import EmbeddingIngestionService from './services/embedding_ingestion_service.js'
 import RetrievalService from './services/retrieval_service.js'
 import AIProviderRegistry from './services/ai_provider_registry.js'
+import ProviderCircuit from './services/provider_circuit.js'
 import TenantLivenessWatcher from './services/tenant_liveness_watcher.js'
 import AiRateLimiter from './services/ai_rate_limiter.js'
 import ConversationMemoryService from './services/conversation_memory_service.js'
@@ -67,6 +68,7 @@ export function multitenancyAiRoutes(options: MultitenancyAiRoutesOptions): void
         registry: await app.container.make(AIProviderRegistry),
         idempotency: await app.container.make(AiIdempotencyService),
         liveness: await app.container.make(TenantLivenessWatcher),
+        circuit: await app.container.make(ProviderCircuit),
         rateLimiter: await app.container.make(AiRateLimiter),
         // RAG is opt-in and only usable with embeddings configured; resolve the
         // retrieval service lazily so non-RAG chat is unaffected when they are off

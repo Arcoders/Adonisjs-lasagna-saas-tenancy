@@ -8,7 +8,7 @@ import AiIdempotencyService, {
   type AiIdempotencyStore,
 } from '../../../../src/gateway/idempotency.js'
 import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'
-import { makeService } from '../../../helpers/stream_doubles.js'
+import { makeService, testCircuit } from '../../../helpers/stream_doubles.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import type { AiConfig } from '../../../../src/define_config.js'
 
@@ -57,6 +57,7 @@ function controllerFor(secret: string, store: AiIdempotencyStore) {
       macKey: deriveAiIdempotencyMacKey('shared-app-key'),
     }),
     liveness: new TenantLivenessWatcher(),
+    circuit: testCircuit(),
     config: { allowedProviders: ['claude'], authorizeAIAccess: () => true } as AiConfig,
   })
 }

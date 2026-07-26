@@ -9,6 +9,7 @@ import VectorStoreService from '../../../../src/services/vector_store_service.js
 import AIException from '../../../../src/exceptions/ai_exception.js'
 import type { AIEmbeddingProviderContract } from '../../../../src/types/ai_embedding_contract.js'
 import { fakeVectorEnv, type FakeVectorEnv } from '../../../helpers/fake_vector_db.js'
+import { testCircuit } from '../../../helpers/stream_doubles.js'
 
 const tenant = { id: 'tenant-a' } as unknown as TenantModelContract
 const signal = () => new AbortController().signal
@@ -70,6 +71,7 @@ function harness(over: Partial<RetrievalServiceDeps> = {}): Harness {
     store: new VectorStoreService(env.deps),
     provider,
     quota,
+    circuit: testCircuit(),
     emitMetric: (t, n, v) => metrics.push([t, n, v]),
     config: undefined,
     ...over,

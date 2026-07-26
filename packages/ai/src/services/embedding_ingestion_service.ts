@@ -10,6 +10,8 @@ import {
   EMBEDDING_COUNT_QUOTA,
 } from '../constants.js'
 import type VectorStoreService from './vector_store_service.js'
+import { providerHealthCode } from './provider_circuit.js'
+import type { ProviderCircuitKey, ProviderCircuitSeam } from './provider_circuit.js'
 import type { AIEmbeddingProviderContract } from '../types/ai_embedding_contract.js'
 import type { AIEmbeddingConfig } from '../define_config.js'
 import type { QuotaReservation } from '@adonisjs-lasagna/saas-tenancy/services'
@@ -56,6 +58,12 @@ export interface EmbeddingIngestionDeps {
   store: VectorStoreService
   provider: AIEmbeddingProviderContract
   quota: IngestionQuota
+  /**
+   * The provider-health circuit. Required, not optional: an embedding backend is an
+   * egress like any other, and a batch ingest that keeps failing should stop being
+   * dialed for the same reason a chat completion should.
+   */
+  circuit: ProviderCircuitSeam
   /** The kernel IP-pinned fetch (safeFetch), for the optional document fetch. */
   fetch: (url: string, opts: SafeFetchOptions) => Promise<Response>
   /** Integer metric sink (MetricsService.emitMetric). */
@@ -81,11 +89,21 @@ export default class EmbeddingIngestionService {
     return this.deps.provider.keyFingerprint ?? this.deps.provider.name
   }
 
+  /** Which health circuit this service's egress is admitted by and reports to. */
+  get circuitKey(): ProviderCircuitKey {
+    return { provider: this.deps.provider.name, keyFingerprint: this.providerFingerprint }
+  }
+
   async ingest(
     tenant: TenantModelContract,
     request: IngestionRequest,
     signal: AbortSignal
   ): Promise<IngestionResult> {
+    // The health gate first, before the document fetch and before the reservation, so a
+    // refused ingest neither downloads anything nor holds budget. It throws
+    // `provider_circuit_open` (503, retryable, with a Retry-After).
+    this.deps.circuit.admit(this.circuitKey, tenant.id)
+
     const texts = [...request.input]
     if (request.sourceUrl) texts.push(await this.#fetchDocument(request.sourceUrl, signal))
     if (texts.length === 0) {
@@ -110,7 +128,7 @@ export default class EmbeddingIngestionService {
     }
 
     try {
-      const result = await this.deps.provider.embed({ input: texts, model: request.model }, signal)
+      const result = await this.#embedObserved({ input: texts, model: request.model }, signal)
       const chunks = texts.map((content, i) => ({
         content,
         // The dedup identity folds the model in (not just the content), so a
@@ -148,6 +166,40 @@ export default class EmbeddingIngestionService {
     } finally {
       // Always return the unused hold, whatever happened after the reserve.
       await this.deps.quota.release(reservation).catch(() => {})
+    }
+  }
+
+  /**
+   * The one embedding dial, wrapped so the circuit hears exactly one outcome for it.
+   *
+   * It is deliberately narrower than the caller's try/catch: the vector-store write, the
+   * quota settle and the `embeddingCount` cap all happen AFTER the provider answered, and
+   * blaming the embedding backend for a full disk would open a circuit on a provider that
+   * is perfectly healthy. Only what this call itself throws counts.
+   */
+  async #embedObserved(
+    request: { input: string[]; model?: string | undefined },
+    signal: AbortSignal
+  ): Promise<Awaited<ReturnType<AIEmbeddingProviderContract['embed']>>> {
+    const dialedAt = Date.now()
+    try {
+      const embedded = await this.deps.provider.embed(request, signal)
+      this.deps.circuit.record(this.circuitKey, { kind: 'success', ttfbMs: Date.now() - dialedAt })
+      return embedded
+    } catch (error) {
+      // An untyped throw is the transport dying, so it maps to an outage the same way
+      // the streaming spine maps one. A config-shaped refusal records nothing.
+      const code = providerHealthCode(
+        error instanceof AIException ? error.aiCode : 'provider_unavailable'
+      )
+      if (code !== undefined) {
+        this.deps.circuit.record(this.circuitKey, {
+          kind: 'failure',
+          ttfbMs: Date.now() - dialedAt,
+          code,
+        })
+      }
+      throw error
     }
   }
 

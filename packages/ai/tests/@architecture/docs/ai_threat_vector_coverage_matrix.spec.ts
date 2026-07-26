@@ -21,7 +21,7 @@ import { join } from 'node:path'
  * that states the honest limit.
  */
 interface VectorCoverage {
-  /** The vector number, 1..18, matching the ARCHITECTURE threat-model table. */
+  /** The vector number, 1..19, matching the ARCHITECTURE threat-model table. */
   vector: number
   /** Short name from the table. */
   name: string
@@ -198,6 +198,13 @@ const MATRIX: VectorCoverage[] = [
     redSpec: `${AI}/security/unit/security_embedding_reserve_failclosed.spec.ts`,
     chaosSpec: `${AI}/security/unit/security_vector_store.spec.ts`,
   },
+  {
+    vector: 19,
+    name: 'Spend burned into a dead or stalled provider',
+    invariant: 'I9',
+    redSpec: `${AI}/security/unit/security_provider_circuit_no_fallback.spec.ts`,
+    chaosSpec: `${FAULT}/provider_brownout_trips_circuit.spec.ts`,
+  },
 ]
 
 // The repo root, five levels up from tests/@architecture/docs/.
@@ -208,13 +215,13 @@ function resolveOnDisk(repoRelative: string): boolean {
 }
 
 test.group('architectural docs: AI threat-vector coverage matrix', () => {
-  test('the matrix has exactly 18 entries, one per vector 1..18', ({ assert }) => {
-    assert.lengthOf(MATRIX, 18)
+  test('the matrix has exactly 19 entries, one per vector 1..19', ({ assert }) => {
+    assert.lengthOf(MATRIX, 19)
     const numbers = MATRIX.map((row) => row.vector).sort((a, b) => a - b)
     assert.deepEqual(
       numbers,
-      Array.from({ length: 18 }, (_, i) => i + 1),
-      'every vector 1..18 must be mapped exactly once'
+      Array.from({ length: 19 }, (_, i) => i + 1),
+      'every vector 1..19 must be mapped exactly once'
     )
   })
 

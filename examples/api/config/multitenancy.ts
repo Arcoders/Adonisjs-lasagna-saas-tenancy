@@ -269,6 +269,14 @@ export default {
     resolvePrincipal: (ctx: any) => ctx.request.header('x-ai-user') ?? null,
     rateLimit: { limit: 5, windowSeconds: 60 },
     audit: { enabled: true },
+    // The provider-health breaker, tuned small so the e2e can actually reach it inside
+    // the demo's own 5-requests-per-minute rate limit. Production defaults are 20
+    // observations over 60s and a 30s open window; the shape is identical.
+    providerCircuit: {
+      volumeThreshold: 3,
+      errorRateThreshold: 0.3,
+      openMs: 2_000,
+    },
     embedding: {
       provider: 'mock-embedding',
       apiKey: 'demo-embeddings-key',

@@ -9,7 +9,7 @@ import AiIdempotencyService, {
   type AiIdempotencyStore,
 } from '../../src/gateway/idempotency.js'
 import MockAIProvider from '../../src/testing/mock_ai_provider.js'
-import { FakeQuota, makeService, fakeTenant } from './stream_doubles.js'
+import { FakeQuota, makeService, fakeTenant, testCircuit } from './stream_doubles.js'
 import type { AiConfig, AIToolHostDefinition, AIToolsConfig } from '../../src/define_config.js'
 import type { StreamFragment } from '../../src/types/ai_provider_contract.js'
 
@@ -161,11 +161,13 @@ export function buildToolChat(options: BuildToolChatOptions = {}): ToolChatHarne
   })
 
   const quota = new RecordingQuota()
-  const { svc } = makeService(quota)
+  const circuit = testCircuit()
+  const { svc } = makeService(quota, undefined, circuit)
   const liveness = options.liveness ?? new TenantLivenessWatcher()
   const controller = new AiChatController({
     stream: svc,
     registry,
+    circuit,
     idempotency: new AiIdempotencyService({
       store: options.store ?? mapIdempotencyStore(),
       macKey: deriveAiIdempotencyMacKey('test-app-key'),

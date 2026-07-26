@@ -42,6 +42,9 @@ import {
   DEFAULT_EMBEDDING_DIM,
 } from '../src/constants.js'
 import AIProviderRegistry from '../src/services/ai_provider_registry.js'
+import ProviderCircuit, {
+  resolveProviderCircuitSettings,
+} from '../src/services/provider_circuit.js'
 import EmbeddingProviderRegistry from '../src/services/embedding_provider_registry.js'
 import AiRateLimiter from '../src/services/ai_rate_limiter.js'
 import VectorStoreService, {
@@ -95,6 +98,7 @@ import {
 import { aiAuditCheck } from '../src/services/ai_audit_check.js'
 import { aiInjectionCheck } from '../src/services/ai_injection_check.js'
 import { aiMemoryCheck } from '../src/services/ai_memory_check.js'
+import { aiProviderCircuitCheck } from '../src/services/ai_provider_circuit_check.js'
 import { aiToolsCheck, aiToolsPosture } from '../src/services/ai_tools_check.js'
 import { setAiGuardMetricSink } from '../src/isthmus/ai_guard_audit.js'
 import ClaudeProvider from '../src/providers/claude_provider.js'
@@ -147,6 +151,18 @@ export default definePlugin({
     // Live stream abort handles per tenant. Stateful and cross-request,
     // so it is a container singleton like the registry.
     app.container.singleton(TenantLivenessWatcher, () => new TenantLivenessWatcher())
+    // The provider-health circuit. Map-backed and cross-request, so it is a container
+    // singleton for the same reason the registries are: one shared view of which
+    // credentials are sick, not one per request. Settings are read at make time, which
+    // is after boot has validated them.
+    app.container.singleton(ProviderCircuit, async (resolver) => {
+      const ai = app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai
+      const metrics = await resolver.make(MetricsService)
+      return new ProviderCircuit({
+        settings: resolveProviderCircuitSettings(ai?.providerCircuit),
+        emitMetric: (tenantId, name, value) => metrics.emitMetric(tenantId, name, value),
+      })
+    })
     // Idempotent replay over the kernel's per-tenant cache namespace. The
     // /services value import stays in THIS file (the eager-redis rule); the
     // gateway module only sees the narrow injected store seam.
@@ -218,10 +234,12 @@ export default definePlugin({
     app.container.singleton(StreamExtensionService, async (resolver) => {
       const quota = await resolver.make(QuotaService)
       const breaker = await resolver.make(CircuitBreakerService)
+      const circuit = await resolver.make(ProviderCircuit)
       const metrics = await resolver.make(MetricsService)
       return new StreamExtensionService({
         quota,
         breaker,
+        circuit,
         runExtension: executeExtension,
         isTimeoutError: (error) => error instanceof ExtensionTimeoutError,
         emitMetric: (tenantId, name, value) => metrics.emitMetric(tenantId, name, value),
@@ -288,6 +306,7 @@ export default definePlugin({
         store,
         provider: (await resolver.make(EmbeddingProviderRegistry)).resolve(embedding),
         quota,
+        circuit: await resolver.make(ProviderCircuit),
         fetch: safeFetch,
         emitMetric: (tenantId, name, value) => metrics.emitMetric(tenantId, name, value),
         config: embedding,
@@ -310,6 +329,7 @@ export default definePlugin({
         store,
         provider: (await resolver.make(EmbeddingProviderRegistry)).resolve(embedding),
         quota,
+        circuit: await resolver.make(ProviderCircuit),
         emitMetric: (tenantId, name, value) => metrics.emitMetric(tenantId, name, value),
         config: embedding,
       })
@@ -518,6 +538,19 @@ export default definePlugin({
     // posture; the boot warning fires only for the refused case (see aiToolsPosture).
     doctor.register(
       aiToolsCheck(() => app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai)
+    )
+    // Keep the provider-health posture visible: whether the breaker is on, whether
+    // opt-in re-routing is widening where prompts may go, and which credential circuits
+    // are open right now. Nothing else surfaces a process-local breaker between incidents.
+    // The circuit is resolved once here rather than per run: it is the singleton whose
+    // in-process state the check reports, and reading a different instance would report
+    // an empty one.
+    const providerCircuit = await app.container.make(ProviderCircuit)
+    doctor.register(
+      aiProviderCircuitCheck({
+        getAiConfig: () => app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai,
+        snapshot: () => providerCircuit.snapshot(),
+      })
     )
     // Keep the purge posture visible (read-only): Redis reachability for
     // memory/cache erasure + a keyPrefix note. It never bumps the epoch.

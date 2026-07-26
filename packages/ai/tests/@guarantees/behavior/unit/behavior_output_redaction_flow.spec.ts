@@ -8,7 +8,7 @@ import AiIdempotencyService, {
 } from '../../../../src/gateway/idempotency.js'
 import ConversationMemoryService from '../../../../src/services/conversation_memory_service.js'
 import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'
-import { FakeQuota, makeService, fakeTenant } from '../../../helpers/stream_doubles.js'
+import { FakeQuota, makeService, fakeTenant, testCircuit } from '../../../helpers/stream_doubles.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import { FakeRedisLists } from '../../../helpers/fake_redis_lists.js'
 import type { AiConfig, RedactOutput } from '../../../../src/define_config.js'
@@ -85,6 +85,7 @@ function buildDeps(opts: BuildOptions) {
     registry,
     idempotency,
     liveness: new TenantLivenessWatcher(),
+    circuit: testCircuit(),
     config,
     memory,
     emitMetric: (tenantId, name, value) => {

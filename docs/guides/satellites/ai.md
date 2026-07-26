@@ -20,7 +20,7 @@ Kimi), and the fail-closed `POST /ai/chat` SSE endpoint with a membership gate,
 idempotent replays and mid-stream suspension handling. Building on the same
 choke point: the per-tenant vector store, retrieval (RAG), encrypted conversation
 memory, an append-only audit of every op, and GDPR-grade erasure with data
-residency. For the consolidated threat model behind all of it (the 18 vectors,
+residency. For the consolidated threat model behind all of it (the 19 vectors,
 the invariants, and a production hardening checklist), see
 [AI security & threat model](/guides/satellites/ai-security).
 
@@ -122,6 +122,69 @@ a limiter-backend outage is a fail-closed 503, never a silent pass. A replay
 served from the idempotency cache does not consume it. Absent, the token reserve
 is the only cost cap. The trip rides the `IsthmusGuardTripped` channel as
 `guard.ai_rate_limited`.
+
+### Stop paying for a provider that is down
+
+`config.ai.providerCircuit` is the satellite's own breaker over LLM and embedding egress.
+It is **on by default**, and it is a different rail from core's `circuitBreaker` block:
+core's breaker probes the tenant's Postgres, which is a useful pre-flight and a completely
+different question, because it cannot observe a provider at all. Without this one, a vendor
+that is failing or has slowed to a crawl gets dialed on every request, and every attempt
+still costs a reservation and a rate-limit hit before it fails.
+
+```ts
+ai: defineAiConfig({
+  // ...
+  providerCircuit: {
+    windowMs: 60_000, // the sliding window both rates are measured over
+    volumeThreshold: 20, // observations needed before either arm may trip
+    errorRateThreshold: 0.05, // 5% of the window failing opens it
+    slowTtfbMs: 10_000, // a call slower than this to its FIRST fragment counts as slow
+    slowRateThreshold: 0.5, // half the window slow opens it too
+    openMs: 30_000, // how long it refuses before admitting one probe
+  },
+}),
+```
+
+The circuit is keyed on the **credential**, not the tenant. A shared operator key
+aggregates every tenant's observations, so it reaches the volume threshold quickly and
+trips while the outage is still happening; a BYOK key gets its own circuit, so one tenant's
+revoked key cannot refuse anybody else's traffic. A per-tenant breaker would need
+`tenants x volumeThreshold` observations and would never trip for the small tenants who
+most need it.
+
+`volumeThreshold` is what makes "on by default" safe rather than reckless: below it neither
+arm can open the circuit however bad the sample looks, because two failures out of two is
+evidence about two requests, not about a provider.
+
+The latency arm measures **time to first fragment**, and it trips on a slow-call *rate*.
+Total stream duration tracks how long the answer is, so a cap on it would open the circuit
+on a long reply; and at a twenty-observation window a "p99" is just the maximum, so a
+percentile rule would open on a single slow answer.
+
+An open circuit refuses with **503 `provider_circuit_open`** and a `Retry-After` matching
+what is left of the open window. It is a distinct code from `provider_unavailable` on
+purpose: "we refused" and "they failed" are different incidents with different fixes.
+Admission runs before the quota reservation, so a refused request holds no budget at all.
+
+**Re-routing is off by default and, when on, is never a bare retry.**
+
+```ts
+providerCircuit: { reroute: true },
+```
+
+A silent retry against a second provider is a residency bypass wearing a resilience
+costume: the tenant's posture, the allow-list and every other gate were evaluated against
+the provider that was *selected*. With `reroute` on, a candidate re-enters the entire gate
+chain from the top, so a `config.ai.residency` posture naming one provider refuses the
+re-route with its own 403 rather than being quietly widened. If you want both, say so in
+both places.
+
+The `ai_provider_circuit` doctor check reports the live posture: whether the breaker is
+enabled, whether re-routing is widening egress, and which circuits are open or probing.
+Circuits are identified there (and in guard metadata) by an opaque `ctok_` token, never by
+a key fingerprint, so a doctor report pasted into a ticket is not an inventory of your
+provider keys.
 
 ### The allow-list and BYOK
 
@@ -666,7 +729,7 @@ and IP-pinned like the built-ins.
 
 ## Read next
 
-- [AI security & threat model](/guides/satellites/ai-security) for the 18 threat
+- [AI security & threat model](/guides/satellites/ai-security) for the 19 threat
   vectors, the invariants, the fail-closed postures, and the hardening checklist.
 - [Production checklist](/reference/production-checklist) for the heartbeat and
   proxy idle-timeout note.

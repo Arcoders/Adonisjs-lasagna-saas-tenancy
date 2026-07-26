@@ -4,6 +4,7 @@ import type {
   AIEmbeddingConfig,
   AIInjectionConfig,
   AIMemoryConfig,
+  AIProviderCircuitConfig,
   AIProviderConfig,
   AIProviderName,
   AIResilienceConfig,
@@ -14,6 +15,8 @@ import type {
 import {
   AI_MEMORY_ENCRYPTION_MODES,
   DEFAULT_AI_PROVIDER,
+  MAX_AI_PROVIDER_CIRCUIT_OPEN_MS,
+  MAX_AI_PROVIDER_CIRCUIT_WINDOW_MS,
   MAX_AI_TOOL_ROUNDS,
   MAX_CONCURRENT_TOOL_LOOPS_PER_TENANT,
   MAX_EMBEDDING_DIM,
@@ -141,6 +144,7 @@ export function assertAiConfig(config: AiConfig | undefined): void {
   assertMemoryConfig(config.memory)
   assertAuditConfig(config.audit)
   assertResilienceConfig(config.resilience)
+  assertProviderCircuitConfig(config.providerCircuit)
   assertToolsConfig(config.tools)
 }
 
@@ -348,6 +352,49 @@ function assertResiliencePolicyBlock(name: string, block: { policy?: unknown } |
     block.policy !== 'fail-closed'
   ) {
     fail(`[ai] config.ai.resilience.${name}.policy, when set, must be 'fail-open' or 'fail-closed'`)
+  }
+}
+
+/**
+ * The provider-circuit block, when present. Every knob is optional and every default is a
+ * named constant, so a host that only wants to widen the open window writes one field.
+ *
+ * The two rate fields are validated as proper fractions rather than positive integers,
+ * and the two millisecond fields carry ceilings, because both classes of mistake are
+ * silent otherwise: an `errorRateThreshold` of `5` (meaning "5 percent") can never be
+ * exceeded, so the error arm would simply never trip, and an `openMs` of a day looks like
+ * a working breaker while actually being an outage nobody is told about.
+ */
+function assertProviderCircuitConfig(circuit: AIProviderCircuitConfig | undefined): void {
+  if (circuit === undefined) return
+  if (typeof circuit !== 'object' || circuit === null) {
+    fail('[ai] config.ai.providerCircuit, when set, must be an object')
+  }
+  for (const flag of ['enabled', 'reroute'] as const) {
+    if (circuit[flag] !== undefined && typeof circuit[flag] !== 'boolean') {
+      fail(`[ai] config.ai.providerCircuit.${flag}, when set, must be a boolean`)
+    }
+  }
+  assertBoundedInteger(
+    'providerCircuit.windowMs',
+    circuit.windowMs,
+    MAX_AI_PROVIDER_CIRCUIT_WINDOW_MS
+  )
+  assertPositiveInteger('providerCircuit.volumeThreshold', circuit.volumeThreshold)
+  assertPositiveInteger('providerCircuit.slowTtfbMs', circuit.slowTtfbMs)
+  assertBoundedInteger('providerCircuit.openMs', circuit.openMs, MAX_AI_PROVIDER_CIRCUIT_OPEN_MS)
+  assertFraction('providerCircuit.errorRateThreshold', circuit.errorRateThreshold)
+  assertFraction('providerCircuit.slowRateThreshold', circuit.slowRateThreshold)
+}
+
+/** A rate expressed as a fraction: a finite number strictly inside 0 and 1. */
+function assertFraction(label: string, value: unknown): void {
+  if (value === undefined) return
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || value >= 1) {
+    fail(
+      `[ai] config.ai.${label}, when set, must be a fraction between 0 and 1 exclusive ` +
+        `(0.05 means five percent, not 5)`
+    )
   }
 }
 

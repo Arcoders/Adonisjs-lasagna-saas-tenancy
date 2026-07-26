@@ -5,6 +5,7 @@ import {
   fakeTenant,
   hookedProducer,
   makeService,
+  testCircuitKey,
 } from '../../../helpers/stream_doubles.js'
 import { tick } from '../../../helpers/fake_sse_sink.js'
 import type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'
@@ -15,6 +16,7 @@ function opts(overrides: Partial<StreamExtensionOptions> = {}): StreamExtensionO
     tenant: fakeTenant,
     quota: 'ai',
     worstCase: 100,
+    circuitKey: testCircuitKey,
     validateFragment: (f) => f,
     ...overrides,
   }

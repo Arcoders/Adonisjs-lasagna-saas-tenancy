@@ -290,6 +290,47 @@ export interface AIResilienceConfig {
 }
 
 /**
+ * The satellite's own circuit breaker over provider egress, keyed on the credential
+ * rather than the tenant. It is enabled by default, because a breaker that ships off is
+ * a breaker nobody turns on until after the incident; `volumeThreshold` is what makes
+ * that safe, since below it neither arm can trip however bad a small sample looks.
+ *
+ * This is a DIFFERENT rail from core's `circuitBreaker` block. Core's breaker probes the
+ * tenant's Postgres and answers "is this tenant's database alive"; it cannot see an LLM.
+ * Both run, and they refuse with different codes so an operator can tell them apart.
+ */
+export interface AIProviderCircuitConfig {
+  /** Master switch. Default true. */
+  enabled?: boolean
+  /** Sliding window the rates are measured over, in ms. Default 60000, ceiling 600000. */
+  windowMs?: number
+  /** Observations required in the window before either arm may trip. Default 20. */
+  volumeThreshold?: number
+  /** Failure fraction that opens the circuit. Default 0.05. Must be between 0 and 1. */
+  errorRateThreshold?: number
+  /**
+   * Time to first fragment above which a call counts as slow, in ms. Default 10000.
+   * TTFB rather than total duration: total duration tracks how long the answer is, so a
+   * cap on it would open the circuit on a long reply instead of on a sick provider.
+   */
+  slowTtfbMs?: number
+  /** Fraction of the window that must be slow before the latency arm trips. Default 0.5. */
+  slowRateThreshold?: number
+  /** How long the circuit stays open before admitting one probe, in ms. Default 30000, ceiling 600000. */
+  openMs?: number
+  /**
+   * Allow an open circuit to re-route to another allow-listed provider. Default false.
+   *
+   * Off by default because a bare retry elsewhere is a residency bypass: the posture, the
+   * allow-list and every other gate were evaluated against the provider that was SELECTED.
+   * When this is on, a re-route re-enters the whole gate chain from the top against the
+   * candidate and is refused if any gate refuses it. Reusing the first provider's verdict
+   * for a second provider stays forbidden, with or without this flag.
+   */
+  reroute?: boolean
+}
+
+/**
  * A tenant's data-residency posture, resolved per tenant. Either
  * `local-only` (no remote egress: every provider and embedding backend whose
  * effective endpoint is not loopback is refused) or an explicit per-tenant
@@ -647,6 +688,11 @@ export interface AiConfig {
    * {@link AIResilienceConfig}.
    */
   resilience?: AIResilienceConfig
+  /**
+   * The provider-health circuit over LLM and embedding egress, keyed on the credential.
+   * On by default; absent means the defaults. See {@link AIProviderCircuitConfig}.
+   */
+  providerCircuit?: AIProviderCircuitConfig
   /**
    * The tool / function-calling block. Present when the host opts into
    * letting the model call server-defined tools. Default-deny; see {@link AIToolsConfig}.

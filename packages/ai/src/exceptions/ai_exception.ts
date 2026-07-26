@@ -9,6 +9,9 @@ import { Exception } from '@adonisjs/core/exceptions'
 export const AI_ERROR_CODES = [
   'provider_unavailable',
   'provider_not_allowed',
+  // provider health: this satellite's own breaker over LLM / embedding egress is
+  // open, so we refused rather than dialing a provider we already know is sick
+  'provider_circuit_open',
   'over_budget',
   'rate_limited',
   'rate_limit_unavailable',
@@ -64,6 +67,11 @@ export type AIErrorCode = (typeof AI_ERROR_CODES)[number]
 const STATUS_BY_CODE: Record<AIErrorCode, number> = {
   provider_unavailable: 503,
   provider_not_allowed: 403,
+  // We refused; they did not fail. Same 503 family as provider_unavailable because
+  // the client's move is identical (wait and retry), but a distinct code so an
+  // operator reading logs can tell "our breaker held the door" apart from "the
+  // provider fell over", which are different incidents with different fixes.
+  provider_circuit_open: 503,
   over_budget: 402,
   rate_limited: 429,
   rate_limit_unavailable: 503,
@@ -166,6 +174,10 @@ export function httpStatusForAiCode(code: AIErrorCode): number {
 const RETRYABILITY: Record<AIErrorCode, 'fatal' | 'retryable'> = {
   provider_unavailable: 'retryable',
   provider_not_allowed: 'fatal',
+  // The circuit closes on its own once the provider recovers, and the refusal carries
+  // a Retry-After saying roughly when. Retrying is the right move; retrying too soon
+  // is simply refused again at zero cost, which is the point of a breaker.
+  provider_circuit_open: 'retryable',
   over_budget: 'fatal',
   rate_limited: 'retryable',
   rate_limit_unavailable: 'retryable',
@@ -243,11 +255,24 @@ export default class AIException extends Exception {
 
   readonly aiCode: AIErrorCode
   readonly originalError?: unknown
+  /**
+   * How long a client should wait before retrying, in whole seconds, when the refusal
+   * knows the answer. Set by the provider circuit (the remaining open window) and
+   * rendered as a `Retry-After` header, matching core's `DependencyUnavailableException`
+   * and `TenantMaintenanceException`. Absent means we have no better advice than
+   * ordinary backoff, so no header is sent rather than a made-up number.
+   */
+  readonly retryAfterSeconds?: number
 
-  constructor(aiCode: AIErrorCode, message: string, opts?: { cause?: unknown }) {
+  constructor(
+    aiCode: AIErrorCode,
+    message: string,
+    opts?: { cause?: unknown; retryAfterSeconds?: number }
+  ) {
     super(message, { status: STATUS_BY_CODE[aiCode], code: 'E_AI' })
     this.aiCode = aiCode
     this.originalError = opts?.cause
+    if (opts?.retryAfterSeconds !== undefined) this.retryAfterSeconds = opts.retryAfterSeconds
   }
 
   /** The pinned HTTP status for this code (402 / 429 / 503 / ...). */

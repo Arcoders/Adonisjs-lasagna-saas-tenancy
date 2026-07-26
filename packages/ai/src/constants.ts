@@ -632,3 +632,69 @@ export const AI_MEMORY_DEK_UNAVAILABLE_METRIC = 'ai_memory_dek_unavailable'
  * corpus reads empty, never 500. Content-free.
  */
 export const AI_EMBEDDING_CONTENT_UNDECRYPTABLE_METRIC = 'ai_embedding_content_undecryptable'
+
+/* ── Provider health circuit ─────────────────────────────────────────────── */
+// The AI-owned breaker over LLM and embedding egress. Core's CircuitBreakerService
+// stays where it is (it probes the tenant's Postgres, which is a different question);
+// this one is observed from real provider outcomes. Every knob has a named default
+// here and a MAX_* ceiling where an unbounded value would hurt.
+
+/** Default sliding window the circuit's error and slow-call rates are measured over. */
+export const DEFAULT_AI_PROVIDER_CIRCUIT_WINDOW_MS = 60_000
+
+/** Hard ceiling on the window, so a fat-finger cannot turn the rate into an all-time average. */
+export const MAX_AI_PROVIDER_CIRCUIT_WINDOW_MS = 600_000
+
+/**
+ * Observations required in the window before either arm may trip. This is what makes a
+ * false open on low traffic structurally impossible: below it the circuit stays closed no
+ * matter how bad the sample looks, because a 1-of-1 failure is not evidence of anything.
+ */
+export const DEFAULT_AI_PROVIDER_CIRCUIT_VOLUME_THRESHOLD = 20
+
+/** Failure fraction of the window that opens the circuit. */
+export const DEFAULT_AI_PROVIDER_CIRCUIT_ERROR_RATE = 0.05
+
+/**
+ * Time to first fragment above which a call counts as slow. It is TTFB, not total stream
+ * duration: total duration is dominated by how long the answer is, so a threshold on it
+ * would trip on a long answer rather than on a sick provider.
+ */
+export const DEFAULT_AI_PROVIDER_CIRCUIT_SLOW_TTFB_MS = 10_000
+
+/**
+ * Fraction of the window that must be slow before the latency arm opens the circuit. Half,
+ * deliberately, and much looser than the error arm: one slow answer is normal, and a
+ * breaker that opens on a single outlier is a breaker nobody leaves enabled.
+ */
+export const DEFAULT_AI_PROVIDER_CIRCUIT_SLOW_RATE = 0.5
+
+/** How long the circuit stays open before it admits one probe. */
+export const DEFAULT_AI_PROVIDER_CIRCUIT_OPEN_MS = 30_000
+
+/** Hard ceiling on the open window: past this an operator is masking an outage, not riding it out. */
+export const MAX_AI_PROVIDER_CIRCUIT_OPEN_MS = 600_000
+
+/**
+ * Hard cap on tracked circuits, one per (provider, credential) pair. Not host-tunable: the
+ * map is process-local state on the request path, and a host that could raise it could turn
+ * a BYOK fleet into unbounded memory.
+ */
+export const MAX_AI_PROVIDER_CIRCUIT_KEYS = 1_000
+
+/**
+ * Hard cap on retained observations per circuit. The rates are then measured over the most
+ * recent N in the window rather than all of them, which is the same statistic for any
+ * traffic level that matters and keeps the per-call work constant.
+ */
+export const MAX_AI_PROVIDER_CIRCUIT_OBSERVATIONS = 512
+
+/** Per-tenant counter for a request refused because the provider circuit was open. */
+export const AI_PROVIDER_CIRCUIT_OPEN_METRIC = 'ai_provider_circuit_open'
+
+/**
+ * Per-tenant counter for a request that was re-routed to a second provider after the first
+ * one's circuit opened. Opt-in behavior, so this is how an operator sees it actually
+ * happening rather than inferring it from a drop in refusals.
+ */
+export const AI_PROVIDER_CIRCUIT_REROUTED_METRIC = 'ai_provider_circuit_rerouted'

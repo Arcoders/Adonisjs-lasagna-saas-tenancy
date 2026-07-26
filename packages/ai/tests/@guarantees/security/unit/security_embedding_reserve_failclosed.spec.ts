@@ -8,6 +8,7 @@ import EmbeddingIngestionService, {
 import AIException, { httpStatusForAiCode } from '../../../../src/exceptions/ai_exception.js'
 import type VectorStoreService from '../../../../src/services/vector_store_service.js'
 import type { AIEmbeddingProviderContract } from '../../../../src/types/ai_embedding_contract.js'
+import { testCircuit } from '../../../helpers/stream_doubles.js'
 
 const tenant = { id: 'tenant-a' } as unknown as TenantModelContract
 const signal = () => new AbortController().signal
@@ -44,6 +45,7 @@ function deps(over: Partial<EmbeddingIngestionDeps>): EmbeddingIngestionDeps {
         return Number.POSITIVE_INFINITY
       },
     },
+    circuit: testCircuit(),
     fetch: async () => new Response('ok', { status: 200 }),
     emitMetric: () => {},
     config: undefined,

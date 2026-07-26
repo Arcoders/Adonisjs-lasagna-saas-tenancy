@@ -12,6 +12,7 @@ import {
   FakeStreamTarget,
   fakeTenant,
   makeService,
+  testCircuitKey,
 } from '../../../helpers/stream_doubles.js'
 import type {
   AIStreamRequest,
@@ -125,6 +126,7 @@ function runLoop(
       tenant: fakeTenant,
       quota: AI_TOKENS_QUOTA,
       worstCase: opts.worstCase ?? 1000,
+      circuitKey: testCircuitKey,
       validateFragment: (f) => f,
     }),
   }

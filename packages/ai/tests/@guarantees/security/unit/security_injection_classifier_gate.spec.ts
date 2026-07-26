@@ -17,7 +17,13 @@ import {
   __setAiGuardDispatcherForTests,
 } from '../../../../src/isthmus/ai_guard_audit.js'
 import AIException from '../../../../src/exceptions/ai_exception.js'
-import { FakeQuota, codedError, fakeTenant, makeService } from '../../../helpers/stream_doubles.js'
+import {
+  FakeQuota,
+  codedError,
+  fakeTenant,
+  makeService,
+  testCircuit,
+} from '../../../helpers/stream_doubles.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import type { AiConfig, AIInjectionConfig } from '../../../../src/define_config.js'
 
@@ -54,6 +60,7 @@ function build(opts: BuildOpts = {}) {
       macKey: deriveAiIdempotencyMacKey('test-app-key'),
     }),
     liveness: new TenantLivenessWatcher(),
+    circuit: testCircuit(),
     emitMetric: (tenantId, name, value) => {
       metrics.push({ tenantId, name, value })
     },

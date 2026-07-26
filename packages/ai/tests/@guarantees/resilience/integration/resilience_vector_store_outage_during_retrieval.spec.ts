@@ -12,6 +12,7 @@ import type VectorStoreService from '../../../../src/services/vector_store_servi
 import type { VectorMatch } from '../../../../src/services/vector_store_service.js'
 import MockEmbeddingProvider from '../../../../src/testing/mock_embedding_provider.js'
 import { AI_TOKENS_QUOTA } from '../../../../src/constants.js'
+import { testCircuit } from '../../../helpers/stream_doubles.js'
 
 /**
  * A vector-store outage during retrieval fails CLOSED without
@@ -71,6 +72,7 @@ test.group('vector-store outage during retrieval fails closed, no leaked hold (1
       store,
       provider: new MockEmbeddingProvider({ dimension: 8 }),
       quota,
+      circuit: testCircuit(),
       emitMetric: (_tenantId, name, value) => metrics.push({ name, value }),
       config: { maxEmbeddingTokens: 20 } as never,
     })

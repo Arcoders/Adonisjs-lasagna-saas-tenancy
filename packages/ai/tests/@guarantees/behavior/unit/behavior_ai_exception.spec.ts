@@ -51,6 +51,9 @@ test.group('AIException', () => {
     const RETRYABLE: Record<AIErrorCode, boolean> = {
       provider_unavailable: true,
       provider_not_allowed: false,
+      // Our own breaker refused. It closes itself once the provider recovers and the
+      // refusal says roughly when, so retrying is exactly the right move.
+      provider_circuit_open: true,
       over_budget: false,
       rate_limited: true,
       rate_limit_unavailable: true,

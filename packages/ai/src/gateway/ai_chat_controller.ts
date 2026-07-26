@@ -11,6 +11,8 @@ import { advertisedTools, resolveToolRegistry } from './tool_gate.js'
 import { parseToolConfirmationHeader } from './tool_confirmation.js'
 import type ToolExecutorService from '../services/tool_executor.js'
 import type AIProviderRegistry from '../services/ai_provider_registry.js'
+import type ProviderCircuit from '../services/provider_circuit.js'
+import type { ProviderCircuitKey } from '../services/provider_circuit.js'
 import type TenantLivenessWatcher from '../services/tenant_liveness_watcher.js'
 import type AiRateLimiter from '../services/ai_rate_limiter.js'
 import { DISABLED_AI_RATE_LIMITER } from '../services/ai_rate_limiter.js'
@@ -57,6 +59,7 @@ import type {
 import type { TenantModelContract } from '@adonisjs-lasagna/saas-tenancy/types'
 import type {
   AIMessage,
+  AIProviderContract,
   AIStreamRequest,
   AIToolDefinition,
   StreamFragment,
@@ -78,6 +81,7 @@ import {
   DEFAULT_MEMORY_MAX_TURNS,
   DEFAULT_RETRIEVAL_LIMIT,
   MAX_RETRIEVAL_LIMIT,
+  AI_PROVIDER_CIRCUIT_REROUTED_METRIC,
 } from '../constants.js'
 
 /** The chat request body. Everything else in the body is ignored. */
@@ -95,6 +99,12 @@ export interface AiChatControllerDeps {
   registry: AIProviderRegistry
   idempotency: AiIdempotencyService
   liveness: TenantLivenessWatcher
+  /**
+   * The provider-health circuit, read here for two things the spine cannot do: choosing
+   * a re-route candidate when `config.ai.providerCircuit.reroute` is on, and putting a
+   * real `Retry-After` on the refusal. The spine still owns the authoritative admit.
+   */
+  circuit: ProviderCircuit
   config: AiConfig | undefined
   /**
    * Per-tenant integer metrics (satisfied by core's `MetricsService.emitMetric`).
@@ -262,13 +272,11 @@ export default class AiChatController {
     }
 
     // 5. Provider selection (default-deny; AIException statuses propagate:
-    //    403 provider_not_allowed / 503 provider_unavailable / 500 config_missing).
-    const provider = this.deps.registry.forTenant(tenant, ai)
-
-    // 5-residency. Data residency / no-train: the tenant posture may
-    //    refuse this provider (a 403 `residency_denied`), before any reservation
-    //    or rate-limit hit. Like the access gate, it propagates.
-    await enforceChatResidency(tenant, provider.name, ai)
+    //    403 provider_not_allowed / 503 provider_unavailable / 500 config_missing),
+    //    plus residency, plus the opt-in re-route when the selected provider's health
+    //    circuit is open. Every one of those gates runs again for a re-route candidate.
+    const provider = await this.#selectProvider(tenant, ai)
+    const circuitKey = circuitKeyFor(provider)
 
     // Attribution base, shared by the RAG-preflight failure paths and the
     // stream-resolution switch. Preflight failures leave headers unsent (the
@@ -546,6 +554,7 @@ export default class AiChatController {
         tenant,
         quota: AI_TOKENS_QUOTA,
         worstCase: reservationWorstCase,
+        circuitKey,
         timeoutMs: ai?.timeoutMs,
         heartbeatMs: ai?.heartbeatMs,
         lastEventId: ctx.request.header('last-event-id'),
@@ -582,6 +591,13 @@ export default class AiChatController {
     //    frame. Every path lands one attribution event on the audit seam.
     switch (result.outcome) {
       case 'failed_preflight': {
+        // A breaker refusal knows roughly how long it will hold, so say so instead of
+        // leaving the client to guess a backoff. Only this code carries the hint; the
+        // other pre-flight failures have no honest number to offer.
+        if (result.error === 'provider_circuit_open') {
+          const retryAfter = this.deps.circuit.retryAfterSeconds(circuitKey)
+          if (retryAfter !== undefined) ctx.response.header('Retry-After', String(retryAfter))
+        }
         ctx.response.status(httpStatusForAiCode(result.error)).send({ error: result.error })
         await this.#auditSafe({
           ...settled,
@@ -646,6 +662,69 @@ export default class AiChatController {
       default:
         assertNever(result, 'stream outcome')
     }
+  }
+
+  /**
+   * Resolve the provider this request streams through, past the default-deny allow-list,
+   * the tenant's residency posture and the provider-health circuit.
+   *
+   * Re-routing is off by default and, when on, it re-enters the WHOLE gate chain against
+   * the candidate. That is not ceremony. The residency posture, the allow-list and every
+   * other decision were evaluated against the provider that was SELECTED, so quietly
+   * retrying somewhere else is a residency bypass wearing a resilience costume: the
+   * tenant who pinned their data to one jurisdiction would find their prompt at a second
+   * vendor precisely when the first one was having a bad day. Reusing the first
+   * provider's verdict for a second provider stays forbidden, flag or no flag.
+   *
+   * A candidate whose residency refuses therefore refuses the REQUEST. It is not skipped
+   * in favour of a third option, because a silent walk down the allow-list is how a
+   * posture gets bypassed one provider at a time, and because an operator who turns
+   * re-routing on without widening residency should hear about it loudly rather than
+   * discover it in an audit.
+   */
+  async #selectProvider(
+    tenant: TenantModelContract,
+    ai: AiConfig | undefined
+  ): Promise<AIProviderContract> {
+    const selected = this.deps.registry.forTenant(tenant, ai)
+    await enforceChatResidency(tenant, selected.name, ai)
+
+    const circuit = this.deps.circuit
+    if (!circuit.settings.reroute) return selected
+    if (circuit.state(circuitKeyFor(selected)) !== 'open') return selected
+
+    const candidate = this.#rerouteCandidate(selected.name, ai)
+    if (!candidate) return selected
+
+    // The whole chain again, from the top, for the candidate. Residency throws its own
+    // 403 here and that refusal is the client's answer.
+    await enforceChatResidency(tenant, candidate.name, ai)
+    try {
+      this.deps.emitMetric?.(tenant.id, AI_PROVIDER_CIRCUIT_REROUTED_METRIC, 1)
+    } catch {
+      /* metrics are best-effort */
+    }
+    return candidate
+  }
+
+  /**
+   * The first allow-listed, registered provider other than the selected one whose circuit
+   * is not open. Membership in `allowedProviders` is asserted explicitly rather than
+   * inferred from the loop, so the default-deny rule is visible at the point it applies.
+   */
+  #rerouteCandidate(
+    selectedName: string,
+    ai: AiConfig | undefined
+  ): AIProviderContract | undefined {
+    for (const name of ai?.allowedProviders ?? []) {
+      if (name === selectedName) continue
+      if (!(ai?.allowedProviders ?? []).includes(name)) continue
+      const candidate = this.deps.registry.get(name)
+      if (!candidate) continue
+      if (this.deps.circuit.state(circuitKeyFor(candidate)) === 'open') continue
+      return candidate
+    }
+    return undefined
   }
 
   #audit(): AiGatewayAuditSink {
@@ -929,6 +1008,15 @@ export default class AiChatController {
       /* socket already gone */
     }
   }
+}
+
+/**
+ * The provider-health circuit key for a chat provider: its name plus its credential
+ * fingerprint, falling back to the name when the adapter exposes none (the same fallback
+ * the per-key rate limiter uses, so the two rails bucket identically).
+ */
+function circuitKeyFor(provider: AIProviderContract): ProviderCircuitKey {
+  return { provider: provider.name, keyFingerprint: provider.keyFingerprint ?? provider.name }
 }
 
 /** The interim output-bound gate: a fragment over the byte bound aborts without writing it. */

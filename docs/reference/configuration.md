@@ -258,6 +258,103 @@ validated at boot. The core never reads it; apps without the satellite omit it. 
 | `websockets.handshake.baseDomain` | `string` |  | Base domain stripped when `subdomain` is on. |
 | `websockets.authorize` | `(socket, tenant) => boolean \| Promise<boolean>` |  | Optional handshake gate; a falsy return (or throw) rejects the connection. |
 
+## AI
+
+Read by the `@adonisjs-lasagna/ai` satellite from the `ai` block, and validated at boot;
+a malformed shape aborts the deploy through `guard.ai_config_invalid` rather than failing
+on the first request. The core never reads it; apps without the satellite omit it. This
+table is the complete key surface. The [AI satellite guide](/guides/satellites/ai) teaches
+the workflows, [AI tools](/guides/satellites/ai-tools) covers the tool block in depth, and
+[AI security](/guides/satellites/ai-security) covers the threat model behind the postures.
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `ai.allowedProviders` | `string[]` | required | Per-tenant default-deny allow-list. A registered provider is never auto-enabled. |
+| `ai.defaultProvider` | `string` | `'claude'` | The provider a tenant streams through. Must appear in `allowedProviders`. |
+| `ai.claude` / `ai.deepseek` / `ai.kimi` | `AIProviderConfig` | | Built-in provider blocks. Required when that provider is allow-listed. |
+| `ai.<provider>.apiKey` | `string` | required | The credential. Never logged, never in a prompt, never in an error. |
+| `ai.<provider>.baseUrl` | `string` | vendor default | BYOK or self-hosted endpoint, IP-pinned by the SSRF guard on every call. |
+| `ai.<provider>.defaultModel` | `string` | the adapter's built-in | Model used when the request names none. |
+| `ai.<provider>.allowedModels` | `string[]` | | Per-provider model allow-list, default-deny when set. |
+| `ai.<provider>.apiVersion` | `string` | vendor default | Wire API version header, where the vendor has one. |
+| `ai.heartbeatMs` | `number` | `15000` | SSE heartbeat. Keep it below any upstream proxy idle timeout. |
+| `ai.timeoutMs` | `number` | none | Response deadline for one streamed call. |
+| `ai.maxTokens` | `number` | `1024` | Default per-request output cap, and the reservation worst case. |
+| `ai.maxPromptChars` | `number` | `32000` | Bound on the combined request `messages[].content`. |
+| `ai.idempotencyTtlMs` | `number` | `60000` | How long a completed response stays replayable. Capped at 5 minutes. |
+| `ai.rateLimit` | `{ limit, windowSeconds }` | | Per-tenant, per-provider-key request rate. A different rail from the token budget. |
+| `ai.authorizeAIAccess` | `(ctx, tenant) => boolean` | | The AI membership gate. Routes refuse to mount without it unless acknowledged. |
+| `ai.acknowledgeNoMembershipGate` | `boolean` | `false` | Explicitly mount without a membership gate. Stays visible in the doctor report. |
+| `ai.resolvePrincipal` | `(ctx) => string \| number \| null` | `@adonisjs/auth` user id | The stable per-user id idempotency, audit and memory all bind to. |
+| `ai.acknowledgeUnbudgetedAiTokens` | `boolean` | `false` | Accept running with no `aiTokens` budget. Silences the boot warning, not the check. |
+| `ai.acknowledgeUnscopedRetrieval` | `boolean` | `false` | Accept tenant-wide retrieval with no per-user document ACL. |
+| `ai.purgeStatementTimeoutMs` | `number` | connection default | Per-batch `statement_timeout` for the compliance purge. Not a wall clock on the erasure. |
+| `ai.residency` | `ResidencyResolver` | | Per-tenant data-residency posture, enforced before any spend. |
+| `ai.redactOutput` | `RedactOutput` | | Host output-redaction hook. Defense-in-depth, never the isolation control. |
+| `ai.embedding` | `AIEmbeddingConfig` | | The vector-store block. Present when the host opts into embeddings. |
+| `ai.embedding.provider` | `string` | required | The embedding backend name. |
+| `ai.embedding.dimension` | `number` | `1536` | Must match the migrated `vector(N)` column. |
+| `ai.embedding.maxEmbeddingTokens` | `number` | `512` | Worst-case tokens reserved per chunk. |
+| `ai.embedding.maxChunkChars` | `number` | `8000` | Bound on one inline chunk. |
+| `ai.embedding.maxBatchChunks` | `number` | `64` | Bound on chunks per ingest request. |
+| `ai.embedding.maxMetadataBytes` | `number` | `4096` | Bound on the per-row non-PII metadata. |
+| `ai.embedding.ingestionMaxBytes` | `number` | `1048576` | Byte cap on a fetched `sourceUrl` document, enforced while streaming. |
+| `ai.embedding.ingestionTimeoutMs` | `number` | `10000` | Deadline for that fetch. |
+| `ai.embedding.authorizeIngestion` | hook | | Per-request ingestion gate. Fail-closed when absent. |
+| `ai.embedding.encryptContent` | `boolean` | `false` | Seal the `content` column at rest. Requires the crypto satellite. |
+| `ai.embedding.encryptMetadata` | `boolean` | `false` | Seal `metadata` too, which disables metadata-scoped retrieval. |
+| `ai.retrieval` | `AIRetrievalConfig` | | The RAG block. |
+| `ai.retrieval.retrievalFilter` | `RetrievalFilter` | | The per-user document ACL. Fail-closed when absent and unacknowledged. |
+| `ai.retrieval.defaultLimit` | `number` | `8` | Matches returned when the request names no limit. |
+| `ai.retrieval.maxLimit` | `number` | `50` | Ceiling on the requested match count. |
+| `ai.retrieval.maxQueryChars` | `number` | `4000` | Bound on the query text. |
+| `ai.retrieval.maxContextItems` | `number` | `8` | Retrieved chunks folded into a RAG chat. |
+| `ai.retrieval.maxContextChars` | `number` | `8000` | Char budget for that fenced context block. |
+| `ai.memory` | `AIMemoryConfig` | | Conversation memory. Absent leaves chat stateless. |
+| `ai.memory.maxTurns` | `number` | `20` | Prior exchanges replayed into the context. |
+| `ai.memory.maxChars` | `number` | `8000` | Char budget for the replayed block. |
+| `ai.memory.ttlMs` | `number` | `86400000` | Sliding TTL, refreshed each turn. |
+| `ai.memory.encryption` | `'app-key' \| 'tenant-dek'` | `'app-key'` | At-rest key strategy. `tenant-dek` requires the crypto satellite. |
+| `ai.audit` | `AIAuditConfig` | on | The append-only audit block. |
+| `ai.audit.enabled` | `boolean` | `true` | Set `false` to opt out. Audit is fail-closed while on. |
+| `ai.audit.authorizeAudit` | hook | | Gate on the audit read API. |
+| `ai.audit.anomaly` | `AIAnomalyConfig` | | Guard-trip velocity watcher. |
+| `ai.audit.anomaly.windowMs` | `number` | `60000` | Sliding window trips are counted over. |
+| `ai.audit.anomaly.threshold` | `number` | `20` | Trips in one window that fire `guard.ai_anomaly`. |
+| `ai.audit.onAnomaly` | `(summary) => void` | | Host callback for that breach. Content-free summary. |
+| `ai.audit.verify` | `{ schedule? }` | | Scheduling hints for the chain-verify command. |
+| `ai.resilience` | `AIResilienceConfig` | | Per-operation failure policy for the request-path Redis reads. |
+| `ai.resilience.memory` | `{ policy }` | `fail-open` | A lost history degrades gracefully, bounded by the TTL. |
+| `ai.resilience.idempotency` | `{ policy }` | `fail-open` | A skipped replay is safe. |
+| `ai.resilience.rateLimit` | `{ policy }` | `fail-closed` | A blind cost limiter must not pass. |
+| `ai.injection` | `AIInjectionConfig` | | Input-side prompt-injection detection. Defense-in-depth, never the boundary. |
+| `ai.injection.classifier` | `InjectionClassifier` | | Host classifier. A `block` verdict refuses with 400 before any spend. |
+| `ai.injection.onError` | `'open' \| 'closed'` | `'open'` | What a classifier's own failure does. |
+| `ai.injection.scanRetrieved` | `boolean` | `false` | Also scan retrieved RAG content as an input turn. |
+| `ai.providerCircuit` | `AIProviderCircuitConfig` | on | The provider-health breaker over LLM and embedding egress. |
+| `ai.providerCircuit.enabled` | `boolean` | `true` | Master switch. Off means a dead vendor is dialed on every request. |
+| `ai.providerCircuit.windowMs` | `number` | `60000` | Sliding window both rates are measured over. Ceiling 600000. |
+| `ai.providerCircuit.volumeThreshold` | `number` | `20` | Observations required before either arm may trip. |
+| `ai.providerCircuit.errorRateThreshold` | `number` | `0.05` | Failure fraction that opens it. A fraction, not a percentage. |
+| `ai.providerCircuit.slowTtfbMs` | `number` | `10000` | Time to FIRST fragment above which a call counts as slow. |
+| `ai.providerCircuit.slowRateThreshold` | `number` | `0.5` | Fraction of the window that must be slow before the latency arm opens it. |
+| `ai.providerCircuit.openMs` | `number` | `30000` | How long it refuses before admitting one probe. Ceiling 600000. |
+| `ai.providerCircuit.reroute` | `boolean` | `false` | Allow an open circuit to re-route, re-entering the whole gate chain. |
+| `ai.tools` | `AIToolsConfig` | | Tool / function calling. Default-deny; see the tools guide. |
+| `ai.tools.registry` | `AIToolHostDefinition[]` | | Statically declared tools. |
+| `ai.tools.resolveTools` | `AIToolResolver` | | Per-tenant dynamic tool resolution. |
+| `ai.tools.authorizeTool` | `AIToolAuthorizer` | | Per-tool authorization. Fail-closed when absent. |
+| `ai.tools.acknowledgeUnauthorizedTools` | `boolean` | `false` | Accept tenant-wide tool access with no per-tool ACL. |
+| `ai.tools.actionTools` | `{ enabled }` | off | The mutating-tool kill switch. |
+| `ai.tools.maxRounds` | `number` | `4` | Provider round trips per request. Ceiling 8. |
+| `ai.tools.maxToolsPerRound` | `number` | `4` | Tools executed per round. Ceiling 8. |
+| `ai.tools.maxToolCallsPerRequest` | `number` | `16` | Total calls across the request. |
+| `ai.tools.toolTimeoutMs` | `number` | `5000` | One tool's wall time. Ceiling 30000. |
+| `ai.tools.maxToolResultChars` | `number` | `4000` | A fenced result's size. Ceiling 16000. |
+| `ai.tools.maxToolArgsChars` | `number` | `8000` | Raw argument text, bounded before parsing. Ceiling 16000. |
+| `ai.tools.maxConcurrentPerTenant` | `number` | `8` | In-flight streams admitting a tool loop, per tenant. Ceiling 32. |
+| `ai.tools.surfaceToolArgs` | `boolean` | `false` | Include tool arguments in the SSE tool frames. |
+
 ## Read next
 
 - [CLI commands](/reference/commands); the ace surface that reads this config.

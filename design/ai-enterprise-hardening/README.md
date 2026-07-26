@@ -31,7 +31,7 @@ of it. Where a topic doc disagrees with `00-foundation.md`, the foundation is ri
 | # | Doc | One line |
 |---|---|---|
 | 0 | [`00-foundation.md`](./00-foundation.md) | The constitution: the governing direction, the baseline ledger of what already ships (do not rebuild), the named-constant and fail-posture discipline, the honesty bound, and the section template every topic doc is measured against. |
-| 1 | [`01-threat-model.md`](./01-threat-model.md) | The OWASP LLM Top 10 (2025) delta against what already ships, plus the probability x impact risk matrix that ranks the genuine gaps. Extends, does not duplicate, the existing 18-vector table in `docs/guides/satellites/ai-security.md`. |
+| 1 | [`01-threat-model.md`](./01-threat-model.md) | The OWASP LLM Top 10 (2025) delta against what already ships, plus the probability x impact risk matrix that ranks the genuine gaps. Extends, does not duplicate, the existing vector table in `docs/guides/satellites/ai-security.md`. |
 | 2 | [`02-resilience-foundation.md`](./02-resilience-foundation.md) | Waves 0 and 1: the type and error foundation (compile-forced retryability, the extracted stream hotspot, typed Redis seams) and the resilience foundation (one policy seam over every request-path Redis read, a DB-outage classifier at the vector-store boundary, unmetered-spend fail-closed at boot). Dissolves both latent 500 bugs at the root. |
 | 3 | [`03-injection-defense.md`](./03-injection-defense.md) | Wave 3: the structural built-in made observable, plus an `InjectionClassifier` async host contract as the seam. No hardwired semantic ruleset ships as the boundary. |
 | 4 | [`04-audit-consumption.md`](./04-audit-consumption.md) | Wave 4: the audit consumption pillar. A read/query API, NDJSON/CSV export in chain order, checkpoint-aware verify with no chain mutation, non-destructive retention, anomaly alerting off the guard bus, and the first-class `ai` actor correction. |
@@ -39,6 +39,7 @@ of it. Where a topic doc disagrees with `00-foundation.md`, the foundation is ri
 | 6 | [`06-execution-plan.md`](./06-execution-plan.md) | The phased plan with per-wave acceptance tests, the verification recipe against the real stack, and the success metrics. |
 | 7 | [`07-request-integrity.md`](./07-request-integrity.md) | Bundle II, Wave 6: the one live defect in the package. The replay cache keyed only the sharing scope, so one `Idempotency-Key` reused with a different prompt silently replayed the first answer. The operation MAC moves inside the entry and a mismatch refuses 422, because a violation has to be observable rather than dissolved into a cache miss. |
 | 8 | [`08-audit-completeness.md`](./08-audit-completeness.md) | Bundle II, Wave 15: a durable intent row before every effect, extending the action-tool pattern to chat, embed and retrieve, plus the single canonical-fields v2 cutover that carries `model_version`, `latency_ms`, the two cost columns and the policy digest at once. The version lives on the row rather than in a cutover table, which removes the race and makes an export self-describing. |
+| 9 | [`09-provider-health.md`](./09-provider-health.md) | Bundle II, Wave 7: the satellite's own circuit breaker over LLM and embedding egress. Core's breaker probes the tenant's database and cannot observe a provider at all, so a failing vendor was dialed on every request and each attempt still cost a reservation and a rate-limit hit. Keyed on the credential rather than the tenant, gated on volume so it cannot false-trip, recording exactly one outcome per logical call, and never letting the key fingerprint reach telemetry. Also carries the table-driven docs walker every later wave adds a row to. |
 
 The wave-dependency ordering is one-way in the sense that matters: Waves 0 and 1 come first because
 they dissolve the two latent 500 bugs and lay the resilience foundation the chaos tier (Wave 2)
@@ -67,11 +68,11 @@ executed plan unless the user says otherwise.
 ## Relationship to the existing security documentation
 
 This bundle does not replace `docs/guides/satellites/ai-security.md`, it extends it. That page holds
-the shipped 18-vector threat table, the eight structural invariants I1 through I8 (each pinned by a
+the shipped 19-vector threat table, the nine structural invariants I1 through I9 (each pinned by a
 `check-ai-invariant-*` source-scan guard), the OWASP LLM crosswalk, the honest-limits section, and
 the guard-id catalogue. The threat model here (`01`) is the delta on top of that page: what the new
 waves change, and the probability x impact ranking that decided which gaps were worth closing now.
 When a wave lands, the corresponding sections of `ai-security.md`, `ai.md`, and `audit.md` are
 updated in the same PR, and the guard count and invariant list on that page are reconciled with the
-registry (the registry currently carries 27 guard entries; the page's "18 guards" figure predates
-the WS-AI-11 additions).
+registry (the registry carries 34 guard entries as of Wave 7, and the page's count is pinned to
+`AI_GUARD_REGISTRY.length` by a spec so it cannot drift again).

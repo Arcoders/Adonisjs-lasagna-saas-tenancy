@@ -8,7 +8,7 @@ import AiIdempotencyService, {
   type AiIdempotencyStore,
 } from '../../../../src/gateway/idempotency.js'
 import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'
-import { FakeQuota, makeService, fakeTenant } from '../../../helpers/stream_doubles.js'
+import { FakeQuota, makeService, fakeTenant, testCircuit } from '../../../helpers/stream_doubles.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import type { AiConfig } from '../../../../src/define_config.js'
 
@@ -60,6 +60,7 @@ function buildDeps(
     registry,
     idempotency,
     liveness,
+    circuit: testCircuit(),
     ...(overrides.rateLimiter ? { rateLimiter: overrides.rateLimiter } : {}),
     config,
   })

@@ -11,6 +11,8 @@ import FragmentPipeline from './fragment_pipeline.js'
 import { DEFAULT_HEARTBEAT_MS } from '../constants.js'
 import AIException, { type AIErrorCode } from '../exceptions/ai_exception.js'
 import type { StreamFragment } from '../types/ai_provider_contract.js'
+import { providerHealthCode } from '../services/provider_circuit.js'
+import type { ProviderCircuitKey, ProviderCircuitSeam } from '../services/provider_circuit.js'
 
 /** Produces the model's fragments; threads the composed abort into its transport. */
 export type StreamProducer = (signal: AbortSignal) => AsyncIterable<StreamFragment>
@@ -37,6 +39,13 @@ export interface StreamQuota {
 export interface StreamBreaker {
   run(tenantId: string): Promise<void>
 }
+
+/**
+ * The provider-health circuit seam, re-exported under the spine's naming so the deps bag
+ * reads like its neighbours. Unlike {@link StreamBreaker} it is REQUIRED: see
+ * {@link ProviderCircuitSeam} for why an optional one would reintroduce the fail-open.
+ */
+export type StreamProviderCircuit = ProviderCircuitSeam
 
 /** Options bag for the injected extension runner (a subset of core's ExecuteExtensionOptions). */
 export interface RunExtensionOptions {
@@ -68,6 +77,8 @@ export type WithSpan = <T>(
 export interface StreamExtensionServiceDeps {
   quota: StreamQuota
   breaker?: StreamBreaker
+  /** The provider-health circuit. Required; see {@link StreamProviderCircuit}. */
+  circuit: StreamProviderCircuit
   /** Core's `executeExtension`. */
   runExtension: RunExtension
   /** Recognizes core's `ExtensionTimeoutError`. Defaults to never (a caught error is a provider error). */
@@ -87,6 +98,12 @@ export interface StreamExtensionOptions {
   quota: string
   /** The per-request output cap = the reservation worst case (from request.maxTokens, config-bounded). */
   worstCase: number
+  /**
+   * Which provider-health circuit this call is admitted by and reports to: the provider
+   * plus its credential fingerprint. Required, so a new streaming call site cannot be
+   * written that bypasses the breaker without the compiler saying so.
+   */
+  circuitKey: ProviderCircuitKey
   /** Response deadline in ms. The composed abort fires at the deadline (executeExtension's timer). */
   timeoutMs?: number | undefined
   /** The output-bound fragment guard; returning null aborts without writing the leaking bytes. */
@@ -184,12 +201,18 @@ interface StreamRun {
   readonly composed: AbortSignal | undefined
   readonly reservation: QuotaReservation
   readonly heartbeatMs: number
+  /** When the producer was first pulled, so time to first fragment is measurable. */
+  readonly dialedAt: number
   committed: boolean
   heartbeat: ReturnType<typeof setInterval> | undefined
   reason: StreamAbortReason | undefined
   preflightError: StreamPreflightError | undefined
   /** First non-empty `modelVersion` a fragment reported; providers repeat it, we keep the first. */
   modelVersion: string | undefined
+  /** Time to the FIRST fragment, set once. Undefined means the provider produced nothing. */
+  ttfbMs: number | undefined
+  /** Set when the failure is attributable to the provider, so the circuit hears about it. */
+  failureCode: AIErrorCode | undefined
 }
 
 /**
@@ -209,6 +232,7 @@ interface StreamRun {
 export default class StreamExtensionService {
   readonly #quota: StreamQuota
   readonly #breaker: StreamBreaker | undefined
+  readonly #circuit: StreamProviderCircuit
   readonly #runExtension: RunExtension
   readonly #isTimeoutError: (error: unknown) => boolean
   readonly #emitMetric: EmitMetric
@@ -217,6 +241,7 @@ export default class StreamExtensionService {
   constructor(deps: StreamExtensionServiceDeps) {
     this.#quota = deps.quota
     this.#breaker = deps.breaker
+    this.#circuit = deps.circuit
     this.#runExtension = deps.runExtension
     this.#isTimeoutError = deps.isTimeoutError ?? (() => false)
     this.#emitMetric = deps.emitMetric ?? (() => {})
@@ -296,6 +321,12 @@ export default class StreamExtensionService {
       await this.#classifyCaught(run, error)
     } finally {
       await this.#settleAndRelease(run)
+      // 2b. Exactly one circuit observation per LOGICAL call, here rather than inside
+      //     the pump, so a tool loop's five provider round trips and any adapter-internal
+      //     retry still count once. Recording per attempt would let one flaky call inflate
+      //     the failure count by the retry factor, and the breaker would then be tripping
+      //     on our own retry policy instead of on the provider's health.
+      this.#observe(run, options.circuitKey)
     }
 
     // 3. Assemble the result from what the run recorded.
@@ -321,6 +352,16 @@ export default class StreamExtensionService {
   async #preflight(
     options: StreamExtensionOptions
   ): Promise<{ reservation: QuotaReservation } | { failed: StreamPreflightError }> {
+    // The provider-health gate goes FIRST, before the tenant-DB breaker and before the
+    // reservation, so a call we already know will fail costs nothing at all: no budget
+    // held, no database probe, no provider socket. Its refusal keeps its own code rather
+    // than collapsing into provider_unavailable, so "we refused" reads differently from
+    // "they failed" in the logs.
+    try {
+      this.#circuit.admit(options.circuitKey, options.tenant.id)
+    } catch (error) {
+      return { failed: error instanceof AIException ? error.aiCode : 'provider_circuit_open' }
+    }
     if (this.#breaker) {
       try {
         await this.#breaker.run(options.tenant.id)
@@ -354,11 +395,54 @@ export default class StreamExtensionService {
       composed: composeSignals([options.livenessSignal, disconnect.signal, budget.signal]),
       reservation,
       heartbeatMs: options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS,
+      dialedAt: Date.now(),
       committed: false,
       heartbeat: undefined,
       reason: undefined,
       preflightError: undefined,
       modelVersion: undefined,
+      ttfbMs: undefined,
+      failureCode: undefined,
+    }
+  }
+
+  /**
+   * Turn the finished run into at most ONE circuit observation.
+   *
+   * The order of the arms is the design. A failure we can attribute to the provider is a
+   * failure even if bytes had already flowed, because a stream that dies mid-answer is
+   * the provider's fault. A first fragment that did arrive is a success measured at
+   * TIME TO FIRST FRAGMENT, so a genuinely long answer can never look slow. A stall with
+   * no first fragment at all is a failure. And an abort we caused ourselves (the client
+   * hung up, the tenant was suspended mid-flight, the output budget ran out) records
+   * NOTHING, because none of those say anything about provider health and counting them
+   * would let a flaky network or a chatty tenant open a circuit on a healthy provider.
+   */
+  #observe(run: StreamRun, key: ProviderCircuitKey): void {
+    const elapsed = Date.now() - run.dialedAt
+    if (run.failureCode !== undefined) {
+      this.#circuit.record(key, {
+        kind: 'failure',
+        ttfbMs: run.ttfbMs ?? elapsed,
+        code: run.failureCode,
+      })
+      return
+    }
+    if (run.ttfbMs !== undefined) {
+      this.#circuit.record(key, { kind: 'success', ttfbMs: run.ttfbMs })
+      return
+    }
+    if (run.reason === 'timeout') {
+      this.#circuit.record(key, {
+        kind: 'failure',
+        ttfbMs: elapsed,
+        code: 'provider_unavailable',
+      })
+      return
+    }
+    if (run.committed && run.reason === undefined) {
+      // A clean end with zero fragments. Useless, but the provider did answer.
+      this.#circuit.record(key, { kind: 'success', ttfbMs: elapsed })
     }
   }
 
@@ -394,6 +478,10 @@ export default class StreamExtensionService {
       // host redactor that rewrites or drops a fragment cannot erase the record of
       // which model answered. It is provider metadata, never content.
       run.modelVersion ??= fragment.modelVersion
+      // Time to first fragment, measured on the RAW fragment before the output gate, for
+      // the same reason the model version is: a host redactor that drops a fragment must
+      // not be able to make a healthy provider look like it never answered.
+      run.ttfbMs ??= Date.now() - run.dialedAt
       const admitted = run.pipeline.admit(fragment)
       if (admitted === null) {
         this.#commit(run)
@@ -437,11 +525,20 @@ export default class StreamExtensionService {
       run.preflightError = this.#isTimeoutError(error)
         ? 'provider_unavailable'
         : classifyProducerError(error)
+      run.failureCode = providerHealthCode(run.preflightError)
     } else if (this.#isTimeoutError(error)) {
       run.reason = 'timeout'
+      // Deliberately no `failureCode` here. A deadline that fires AFTER fragments were
+      // flowing usually means the answer was long, not that the provider is sick, and
+      // #observe reads the pre-first-fragment case off `reason` instead.
     } else {
       run.reason = 'provider_error'
       const code = error instanceof AIException ? error.aiCode : 'provider_error'
+      // An untyped throw mid-stream is the transport dying (an ECONNRESET on the socket),
+      // so it maps the same way the pre-commit path maps one: a provider outage.
+      run.failureCode = providerHealthCode(
+        error instanceof AIException ? error.aiCode : 'provider_unavailable'
+      )
       try {
         await run.writer.writeErrorEvent(code)
       } catch {

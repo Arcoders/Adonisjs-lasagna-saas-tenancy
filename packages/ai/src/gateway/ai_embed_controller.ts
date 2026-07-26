@@ -133,6 +133,11 @@ export default class AiEmbedController {
     } catch (error) {
       await this.#auditFailure(auditBase, body.model ?? null, error)
       if (error instanceof AIException) {
+        // A refusal that knows when it will stop refusing says so (the provider-health
+        // circuit is the one that does today), rather than leaving the client to guess.
+        if (error.retryAfterSeconds !== undefined) {
+          ctx.response.header('Retry-After', String(error.retryAfterSeconds))
+        }
         ctx.response.status(error.httpStatus).send({ error: error.aiCode })
         return
       }

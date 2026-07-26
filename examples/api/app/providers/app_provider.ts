@@ -16,7 +16,8 @@ import {
 import type { ReportExtensionFilters } from '@adonisjs-lasagna/reporting'
 import { adminActionRegistry, ADMIN_CONTRACT_VERSION } from '@adonisjs-lasagna/admin'
 import { AIProviderRegistry, EmbeddingProviderRegistry } from '@adonisjs-lasagna/ai'
-import { MockAIProvider, MockEmbeddingProvider } from '@adonisjs-lasagna/ai/testing'
+import { MockEmbeddingProvider } from '@adonisjs-lasagna/ai/testing'
+import BrownoutMockAIProvider from '#app/ai/brownout_mock_provider'
 import TenantRepository from '#app/repositories/tenant_repository'
 
 export default class AppProvider {
@@ -45,7 +46,10 @@ export default class AppProvider {
         // `config.ai.redactOutput` DLP hook has something to strip end to end
         // (proven by the ai_output_redaction e2e). Normal prose is preserved; only
         // the SSN-shaped token is redacted.
-        new MockAIProvider({
+        // BrownoutMockAIProvider is the same offline mock plus one demo affordance: a
+        // prompt carrying its marker fails like a vendor 503, which is the only way to
+        // drive the provider-health breaker end to end on a stack with no network.
+        new BrownoutMockAIProvider({
           name: 'mock',
           fragments: [
             { data: 'The record is ', tokens: 1 },

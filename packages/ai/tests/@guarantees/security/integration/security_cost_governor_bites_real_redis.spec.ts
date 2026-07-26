@@ -14,7 +14,12 @@ import StreamExtensionService from '../../../../src/gateway/stream_extension.js'
 import AiRateLimiter, { aiRateLimitKey } from '../../../../src/services/ai_rate_limiter.js'
 import AIException from '../../../../src/exceptions/ai_exception.js'
 import { AI_TOKENS_QUOTA } from '../../../../src/constants.js'
-import { FakeStreamTarget, fragmentsProducer } from '../../../helpers/stream_doubles.js'
+import {
+  FakeStreamTarget,
+  fragmentsProducer,
+  testCircuit,
+  testCircuitKey,
+} from '../../../helpers/stream_doubles.js'
 
 /**
  * Proof the AI cost governor actually BITES on real Redis, end to end through
@@ -62,7 +67,11 @@ test.group('AI cost governor bites on real Redis (integration)', (group) => {
     // fast-fails a fake tenant with no schema, which would mask the quota rail
     // this spec isolates). The breaker path is proven separately.
     const quota = await app.container.make(QuotaService)
-    svc = new StreamExtensionService({ quota, runExtension: executeExtension })
+    svc = new StreamExtensionService({
+      quota,
+      circuit: testCircuit(),
+      runExtension: executeExtension,
+    })
   })
 
   group.each.setup(async () => {
@@ -90,6 +99,7 @@ test.group('AI cost governor bites on real Redis (integration)', (group) => {
       tenant,
       quota: AI_TOKENS_QUOTA,
       worstCase: 200,
+      circuitKey: testCircuitKey,
       validateFragment: (f) => f,
     })
 
@@ -116,6 +126,7 @@ test.group('AI cost governor bites on real Redis (integration)', (group) => {
         tenant,
         quota: AI_TOKENS_QUOTA,
         worstCase: 50,
+        circuitKey: testCircuitKey,
         validateFragment: (f) => f,
       }
     )
@@ -136,6 +147,7 @@ test.group('AI cost governor bites on real Redis (integration)', (group) => {
       tenant,
       quota: AI_TOKENS_QUOTA,
       worstCase: 150,
+      circuitKey: testCircuitKey,
       validateFragment: (f) => f,
     })
 

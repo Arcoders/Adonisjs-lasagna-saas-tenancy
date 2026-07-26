@@ -42,6 +42,7 @@ import TenantLivenessWatcher from '../../../../src/services/tenant_liveness_watc
 import AiActionLedger from '../../../../src/services/action_ledger.js'
 import { assertAiMountAllowed } from '../../../../src/routes/mount_gate.js'
 import AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'
+import type ProviderCircuit from '../../../../src/services/provider_circuit.js'
 import AiRateLimiter from '../../../../src/services/ai_rate_limiter.js'
 import ClaudeProvider from '../../../../src/providers/claude_provider.js'
 import { assertAiConfig } from '../../../../src/validate_config.js'
@@ -56,6 +57,7 @@ import AiAuditAnomalyWatcher, {
   reportScheduledVerify,
 } from '../../../../src/services/ai_audit_anomaly_watcher.js'
 import AiComplianceService from '../../../../src/services/ai_compliance_service.js'
+import { testCircuit } from '../../../helpers/stream_doubles.js'
 import { fakeVectorEnv } from '../../../helpers/fake_vector_db.js'
 import { fakeAuditEnv, sampleAuditRow } from '../../../helpers/fake_audit_db.js'
 import type { AiConfig } from '../../../../src/define_config.js'
@@ -281,6 +283,18 @@ const budgetLoop = (alwaysCalls: boolean) =>
     maxRounds: 1,
   })(new AbortController().signal)
 
+/** The credential the circuit recipes below observe and then refuse. */
+const CIRCUIT_KEY = { provider: 'claude', keyFingerprint: 'matrix-fingerprint' }
+
+/** A circuit driven to OPEN by its error arm: a full window of failed observations. */
+function openedCircuit(): ProviderCircuit {
+  const circuit = testCircuit({ volumeThreshold: 4, errorRateThreshold: 0.5 })
+  for (let i = 0; i < 4; i++) {
+    circuit.record(CIRCUIT_KEY, { kind: 'failure', ttfbMs: 10, code: 'provider_unavailable' })
+  }
+  return circuit
+}
+
 const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
   'guard.ai_provider_allowlist': {
     trip: () =>
@@ -354,6 +368,17 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
     expectThrow: /already used for a different operation/,
     // The honest retry: same key, same ask, replays without a word.
     happy: () => idempotencyReplay(IDEMPOTENCY_ASK.messages[0]!.content),
+  },
+  'guard.ai_provider_circuit_open': {
+    // Drive the real state machine to OPEN through its own arm rather than reaching in:
+    // enough failures in the window, then the very next admit is the refusal.
+    trip: () => {
+      const circuit = openedCircuit()
+      return circuit.admit(CIRCUIT_KEY, tenant.id)
+    },
+    expectThrow: /health circuit is open/,
+    // A circuit that has seen nothing admits without a word.
+    happy: () => testCircuit().admit(CIRCUIT_KEY, tenant.id),
   },
   'guard.ai_streaming_capability': {
     trip: () =>

@@ -7,7 +7,7 @@ import AiIdempotencyService, {
 } from '../../../../src/gateway/idempotency.js'
 import type { AiGatewayAuditEvent } from '../../../../src/gateway/audit_seam.js'
 import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'
-import { makeService, fakeTenant } from '../../../helpers/stream_doubles.js'
+import { makeService, fakeTenant, testCircuit } from '../../../helpers/stream_doubles.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import type { AiConfig } from '../../../../src/define_config.js'
 
@@ -38,6 +38,7 @@ test.group('idempotency store outage (controller)', () => {
         macKey: deriveAiIdempotencyMacKey('test-app-key'),
       }),
       liveness: new TenantLivenessWatcher(),
+      circuit: testCircuit(),
       config: { allowedProviders: ['claude'], authorizeAIAccess: () => true } as AiConfig,
       audit: {
         append: (event) => {

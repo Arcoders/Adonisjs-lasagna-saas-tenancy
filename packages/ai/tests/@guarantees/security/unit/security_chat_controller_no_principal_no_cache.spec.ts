@@ -4,7 +4,7 @@ import AIProviderRegistry from '../../../../src/services/ai_provider_registry.js
 import TenantLivenessWatcher from '../../../../src/services/tenant_liveness_watcher.js'
 import type AiIdempotencyService from '../../../../src/gateway/idempotency.js'
 import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'
-import { makeService, fakeTenant } from '../../../helpers/stream_doubles.js'
+import { makeService, fakeTenant, testCircuit } from '../../../helpers/stream_doubles.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import type { AiConfig } from '../../../../src/define_config.js'
 
@@ -50,6 +50,7 @@ function buildController(config: AiConfig, idempotency: AiIdempotencyService) {
     registry,
     idempotency,
     liveness: new TenantLivenessWatcher(),
+    circuit: testCircuit(),
     config,
   })
 }
