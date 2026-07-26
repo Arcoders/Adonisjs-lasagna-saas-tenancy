@@ -6,6 +6,7 @@ import { resolveTenantRepository } from '../services/resolve_tenant_repository.j
 import { getConfig } from '../config.js'
 import { opCommittedKey, opHoldsKey, opAmtKey, periodToday } from '../services/quota/keys.js'
 import { snapshotIsthmusCounters } from '../isthmus/audit.js'
+import { collectSatelliteMetrics } from './satellite_metrics.js'
 import { TENANT_STATUSES } from '../types/contracts.js'
 import type { TenantModelContract } from '../types/contracts.js'
 import type { MetricsSnapshot, QuotaCeilingStat } from './metrics_exporter.js'
@@ -103,6 +104,19 @@ export async function collectSnapshot(options: CollectOptions = {}): Promise<Met
     await warn('quota_ceilings_unavailable', err)
   }
 
+  // Installed satellites contribute their own families. Best-effort like every
+  // other section: the registry already isolates one satellite's failure from
+  // the others, and this catch covers the registry itself.
+  let satellites: MetricsSnapshot['satellites']
+  try {
+    satellites = await collectSatelliteMetrics({
+      warn: (message, meta) =>
+        void warn(`satellite_metrics:${meta.satellite ?? 'unknown'}`, message),
+    })
+  } catch (err) {
+    await warn('satellite_metrics_unavailable', err)
+  }
+
   return {
     tenantsTotal,
     tenantsByStatus,
@@ -110,6 +124,7 @@ export async function collectSnapshot(options: CollectOptions = {}): Promise<Met
     queues,
     poolSaturation,
     quotaCeilings,
+    ...(satellites ? { satellites } : {}),
     // In-memory monotonic counters; synchronous and infallible by contract.
     isthmus: snapshotIsthmusCounters(),
     uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000),

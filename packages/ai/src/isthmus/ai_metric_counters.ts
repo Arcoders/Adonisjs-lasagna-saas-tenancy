@@ -1,0 +1,350 @@
+import type { SatelliteMetricFamily } from '@adonisjs-lasagna/saas-tenancy/health'
+import { snapshotAiGuardCounters } from './ai_guard_audit.js'
+import { AI_GUARD_REGISTRY } from './ai_guard_registry.js'
+import type { AiGuardId } from './ai_guard_registry.js'
+import type { ProviderCircuitSample } from '../services/provider_circuit.js'
+import {
+  AI_ANOMALY_METRIC,
+  AI_COST_ESTIMATE_CLAMPED_METRIC,
+  AI_COST_MICROS_METRIC,
+  AI_COST_RESERVE_ORPHANED_METRIC,
+  AI_COST_SOFT_THRESHOLD_METRIC,
+  AI_ERRORS_METRIC,
+  AI_INJECTION_DETECTED_METRIC,
+  AI_INJECTION_DETECTOR_ERROR_METRIC,
+  AI_INJECTION_STRUCTURAL_METRIC,
+  AI_OUTPUT_REDACTED_METRIC,
+  AI_PROVIDER_CIRCUIT_OPEN_METRIC,
+  AI_PROVIDER_CIRCUIT_REROUTED_METRIC,
+  AI_REQUESTS_METRIC,
+  AI_STREAM_DISCONNECTS_METRIC,
+  AI_TOKENS_TOTAL_METRIC,
+  AI_TOOL_BUDGET_EXHAUSTED_METRIC,
+  AI_TOOL_CALLS_METRIC,
+  AI_TOOL_DENIALS_METRIC,
+  AI_TOOL_ERRORS_METRIC,
+} from '../constants.js'
+
+/**
+ * The AI satellite's process-local Prometheus rail.
+ *
+ * Every number this package produces was already recorded per tenant, in
+ * `backoffice.tenant_custom_metrics`. That is the right home for per-tenant
+ * amounts (billing questions, per-customer investigation) and the wrong home for
+ * an alert: answering "is the AI gateway healthy right now" meant querying a
+ * database, so in practice nobody alerted on it at all.
+ *
+ * So this module keeps a SECOND, deliberately impoverished copy: the same
+ * events, summed across the fleet, with the tenant dimension thrown away on
+ * purpose. Labels come from a closed table in this file, never from request
+ * input, which is what bounds the cardinality by construction rather than by
+ * hoping no host sends a weird value. Per-tenant detail is not exported here and
+ * will not be: a scrape must never fan out per tenant.
+ *
+ * Two of the families are DERIVED at scrape time rather than counted here, from
+ * state that already exists: guard rejections come from the Isthmus guard audit,
+ * and provider health comes from the circuit's own window. Counting those a
+ * second time would give two numbers that disagree after a restart.
+ *
+ * Bare-safe: the only core import is a type (erased at build), so a unit spec
+ * can read the families without booting an app.
+ */
+
+/** The satellite name every family here is prefixed with. */
+export const AI_METRICS_SATELLITE = 'ai'
+
+/** How a per-tenant metric name maps onto a fleet family and its fixed labels. */
+interface FamilyBinding {
+  readonly family: string
+  readonly labels: Readonly<Record<string, string>>
+}
+
+/**
+ * The closed name-to-family table. A metric absent from it is simply not
+ * exported to Prometheus, which is the safe default: adding a family is a
+ * deliberate act with a cardinality question attached, and an unmapped name
+ * still reaches `tenant_custom_metrics` exactly as before.
+ *
+ * `ai_guard_rejections` is deliberately NOT here even though it flows through
+ * the same sink: it is derived from the guard audit's own counters below, and
+ * binding it in both places would double count it. A spec pins that.
+ *
+ * Two metrics may share a family ONLY when their label values partition the
+ * events. That is a real constraint, not a formality: the spine emits
+ * `ai_errors` for EVERY aborted stream and then `ai_stream_disconnects` for the
+ * subset that were client hang-ups, so folding the two into one family under a
+ * `kind` label would make `sum(rate(ai_errors_total[5m]))` count a disconnect
+ * twice and quietly file user hang-ups under "stream failures". Nested signals
+ * get their own family, with the subset relationship stated in the help text.
+ */
+const FAMILY_BINDINGS: Readonly<Record<string, FamilyBinding>> = {
+  [AI_REQUESTS_METRIC]: { family: 'ai_requests_total', labels: {} },
+  [AI_TOKENS_TOTAL_METRIC]: { family: 'ai_tokens_total', labels: {} },
+  [AI_ERRORS_METRIC]: { family: 'ai_errors_total', labels: {} },
+  [AI_STREAM_DISCONNECTS_METRIC]: { family: 'ai_stream_disconnects_total', labels: {} },
+  [AI_COST_MICROS_METRIC]: { family: 'ai_cost_micros_total', labels: {} },
+  [AI_COST_ESTIMATE_CLAMPED_METRIC]: {
+    family: 'ai_cost_events_total',
+    labels: { event: 'estimate_clamped' },
+  },
+  [AI_COST_RESERVE_ORPHANED_METRIC]: {
+    family: 'ai_cost_events_total',
+    labels: { event: 'reserve_orphaned' },
+  },
+  [AI_COST_SOFT_THRESHOLD_METRIC]: {
+    family: 'ai_cost_events_total',
+    labels: { event: 'soft_threshold' },
+  },
+  // `attempted`, not `executed`: the executor emits this at the top of `#planOne`,
+  // BEFORE the gate chain, so it counts calls the model asked for. The denied and
+  // error series below are subsets of it, which the help text states so nobody
+  // computes a success rate by dividing by the family's sum.
+  [AI_TOOL_CALLS_METRIC]: { family: 'ai_tool_calls_total', labels: { outcome: 'attempted' } },
+  [AI_TOOL_ERRORS_METRIC]: { family: 'ai_tool_calls_total', labels: { outcome: 'error' } },
+  [AI_TOOL_DENIALS_METRIC]: { family: 'ai_tool_calls_total', labels: { outcome: 'denied' } },
+  [AI_TOOL_BUDGET_EXHAUSTED_METRIC]: {
+    family: 'ai_tool_calls_total',
+    labels: { outcome: 'budget_exhausted' },
+  },
+  [AI_OUTPUT_REDACTED_METRIC]: { family: 'ai_output_guarded_total', labels: { kind: 'redacted' } },
+  [AI_INJECTION_STRUCTURAL_METRIC]: {
+    family: 'ai_output_guarded_total',
+    labels: { kind: 'injection_structural' },
+  },
+  [AI_INJECTION_DETECTED_METRIC]: {
+    family: 'ai_output_guarded_total',
+    labels: { kind: 'injection_detected' },
+  },
+  [AI_INJECTION_DETECTOR_ERROR_METRIC]: {
+    family: 'ai_output_guarded_total',
+    labels: { kind: 'injection_detector_error' },
+  },
+  [AI_PROVIDER_CIRCUIT_OPEN_METRIC]: {
+    family: 'ai_provider_circuit_events_total',
+    labels: { event: 'refused' },
+  },
+  [AI_PROVIDER_CIRCUIT_REROUTED_METRIC]: {
+    family: 'ai_provider_circuit_events_total',
+    labels: { event: 'rerouted' },
+  },
+  [AI_ANOMALY_METRIC]: { family: 'ai_anomaly_total', labels: {} },
+}
+
+/** Help text per family. A family with no help renders a bare HELP line, which reads as a bug. */
+const FAMILY_HELP: Readonly<Record<string, string>> = {
+  ai_requests_total: 'AI chat requests that reached the streaming spine.',
+  ai_tokens_total: 'Model tokens settled against a reservation.',
+  ai_errors_total: 'AI streams that ended abnormally, for any reason.',
+  ai_stream_disconnects_total:
+    'AI streams the client hung up on. A subset of ai_errors_total, not a separate error.',
+  ai_cost_micros_total: 'Currency cost settled, in micros.',
+  ai_cost_events_total: 'Cost governor events (clamped estimate, orphaned hold, soft threshold).',
+  ai_tool_calls_total:
+    'Tool calls by outcome. outcome="attempted" is every call the model asked for; denied, error and budget_exhausted are subsets of it.',
+  ai_output_guarded_total: 'Output and injection guard actions by kind.',
+  ai_provider_circuit_events_total: 'Provider circuit refusals and re-routes.',
+  ai_anomaly_total: 'Guard-trip velocity anomalies detected.',
+  ai_guard_rejections_total: 'AI guard trips by guard id and severity.',
+  ai_provider_circuits: 'Tracked provider circuits by state (process-local).',
+  ai_provider_observations:
+    'Calls retained in each provider circuit window, by kind (process-local).',
+}
+
+/** Counter values keyed by `family` plus its serialized label set. */
+const counters = new Map<string, number>()
+
+function labelKey(labels: Readonly<Record<string, string>>): string {
+  const entries = Object.entries(labels).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  return entries.map(([k, v]) => `${k}=${v}`).join(',')
+}
+
+/**
+ * Record one per-tenant metric on the fleet counters. Total by contract: an
+ * unmapped name, a non-finite value or a negative one is ignored rather than
+ * thrown, because this runs on the same line as a per-tenant metric write and a
+ * telemetry bookkeeping error must never reach a request.
+ */
+export function countAiMetric(name: string, value: number): void {
+  const binding = FAMILY_BINDINGS[name]
+  if (!binding) return
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return
+  const key = `${binding.family}\0${labelKey(binding.labels)}`
+  counters.set(key, (counters.get(key) ?? 0) + value)
+}
+
+/**
+ * Wrap a per-tenant metric sink so every write also lands on the fleet counters.
+ *
+ * This is the ONE place the two rails are joined. Wiring the Prometheus counter
+ * at each call site instead would mean every new metric needs remembering twice,
+ * and the one that gets forgotten is always the one an operator needed at 3am.
+ *
+ * The wrapper is TRANSPARENT: it counts first, then returns whatever the sink
+ * returned, promise included. That matters more than it looks. Callers like the
+ * streaming spine deliberately write
+ * `void Promise.resolve(emit(...)).catch(() => {})` so a metrics-backend failure
+ * is swallowed rather than surfacing as an unhandled rejection; a bridge that
+ * discarded the promise would hand them `undefined` to attach the catch to and
+ * leave the real rejection floating. Counting first is what keeps the fleet
+ * number correct even when the backend is down.
+ */
+export function bridgeAiMetrics<TReturn>(
+  emit: (tenantId: string, name: string, value: number) => TReturn
+): (tenantId: string, name: string, value: number) => TReturn {
+  return (tenantId, name, value) => {
+    countAiMetric(name, value)
+    return emit(tenantId, name, value)
+  }
+}
+
+/** Test seam: forget the fleet counters so a spec asserts absolute values. */
+export function __resetAiMetricCounters(): void {
+  counters.clear()
+}
+
+/** What the families need that this module cannot know on its own. */
+export interface AiMetricSources {
+  /** The provider circuit's credential-free snapshot. Omitted leaves those families empty. */
+  circuits?: () => readonly ProviderCircuitSample[]
+}
+
+/**
+ * Build the AI satellite's families for one scrape. Called by the collector core
+ * registered in `AiProvider.boot()`; safe to call from a spec directly.
+ */
+export function aiMetricFamilies(sources: AiMetricSources = {}): SatelliteMetricFamily[] {
+  const families = new Map<
+    string,
+    { type: 'counter' | 'gauge'; samples: SatelliteMetricSample[] }
+  >()
+
+  for (const [key, value] of counters) {
+    const [family, labels] = key.split('\0')
+    if (!family) continue
+    const bucket = families.get(family) ?? { type: 'counter' as const, samples: [] }
+    bucket.samples.push({ labels: parseLabelKey(labels ?? ''), value })
+    families.set(family, bucket)
+  }
+
+  const guards = guardRejectionSamples()
+  if (guards.length > 0) {
+    families.set('ai_guard_rejections_total', { type: 'counter', samples: guards })
+  }
+
+  const circuits = readCircuits(sources.circuits)
+  if (circuits) {
+    families.set('ai_provider_circuits', { type: 'gauge', samples: circuits.states })
+    families.set('ai_provider_observations', { type: 'gauge', samples: circuits.observations })
+  }
+
+  return [...families]
+    .map(([name, bucket]) => ({
+      name,
+      type: bucket.type,
+      help: FAMILY_HELP[name] ?? '',
+      samples: bucket.samples,
+    }))
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+}
+
+/** One family's sample list, in the shape core's registry validates. */
+type SatelliteMetricSample = SatelliteMetricFamily['samples'][number]
+
+function parseLabelKey(key: string): Record<string, string> {
+  if (key === '') return {}
+  const labels: Record<string, string> = {}
+  for (const pair of key.split(',')) {
+    const at = pair.indexOf('=')
+    if (at > 0) labels[pair.slice(0, at)] = pair.slice(at + 1)
+  }
+  return labels
+}
+
+/**
+ * Guard trips, read from the Isthmus guard audit rather than counted again.
+ * Cardinality is bounded by the registry: a guard id that is not registered
+ * cannot appear, and the registry is a compile-time constant.
+ */
+function guardRejectionSamples(): SatelliteMetricSample[] {
+  const samples: SatelliteMetricSample[] = []
+  try {
+    for (const row of snapshotAiGuardCounters().rejected) {
+      if (row.value <= 0) continue
+      samples.push({
+        labels: { guard: row.id, pillar: row.pillar, severity: row.severity },
+        value: row.value,
+      })
+    }
+  } catch {
+    // A snapshot failure costs this family, never the scrape.
+  }
+  return samples
+}
+
+/**
+ * Provider health, aggregated PER PROVIDER, never per credential.
+ *
+ * The circuit is keyed on the credential and holds up to
+ * `MAX_AI_PROVIDER_CIRCUIT_KEYS` of them, so a BYOK fleet has roughly one
+ * circuit per tenant. Exporting a sample each would be the tenant fan-out this
+ * whole seam exists to prevent, wearing an opaque token as a disguise. The
+ * per-credential view lives where it costs nothing: `tenant:doctor` reports each
+ * OPEN or half-open circuit by its `ctok_` tag. A closed-but-degrading credential
+ * shows up only in the per-provider `slow` count here, which is the honest limit
+ * of the trade.
+ */
+function readCircuits(
+  read: AiMetricSources['circuits']
+): { states: SatelliteMetricSample[]; observations: SatelliteMetricSample[] } | undefined {
+  if (!read) return undefined
+  let snapshot: readonly ProviderCircuitSample[]
+  try {
+    snapshot = read()
+  } catch {
+    return undefined
+  }
+
+  const byState = new Map<string, number>()
+  const byKind = new Map<string, number>()
+  for (const sample of snapshot) {
+    const provider = sample.provider
+    bump(byState, `${provider}\0${sample.state}`, 1)
+    bump(byKind, `${provider}\0observed`, sample.observations)
+    bump(byKind, `${provider}\0failed`, sample.failures)
+    bump(byKind, `${provider}\0slow`, sample.slow)
+  }
+
+  return {
+    states: [...byState].map(([key, value]) => {
+      const [provider, state] = key.split('\0')
+      return { labels: { provider: provider ?? '', state: state ?? '' }, value }
+    }),
+    observations: [...byKind].map(([key, value]) => {
+      const [provider, kind] = key.split('\0')
+      return { labels: { provider: provider ?? '', kind: kind ?? '' }, value }
+    }),
+  }
+}
+
+function bump(map: Map<string, number>, key: string, by: number): void {
+  if (!Number.isFinite(by)) return
+  map.set(key, (map.get(key) ?? 0) + by)
+}
+
+/**
+ * Every guard id the registry knows, exported so a spec can assert the derived
+ * family covers the registry rather than a hand-kept subset of it.
+ */
+export function aiGuardIds(): AiGuardId[] {
+  return AI_GUARD_REGISTRY.map((entry) => entry.id as AiGuardId)
+}
+
+/** Whether a per-tenant metric name reaches Prometheus. Used by specs and the I11 guard. */
+export function isBridgedAiMetric(name: string): boolean {
+  return Object.prototype.hasOwnProperty.call(FAMILY_BINDINGS, name)
+}
+
+/** The families this satellite can ever export, for the docs and the anti-drift spec. */
+export function aiMetricFamilyNames(): string[] {
+  return Object.keys(FAMILY_HELP).sort()
+}

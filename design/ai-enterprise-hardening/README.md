@@ -43,6 +43,8 @@ of it. Where a topic doc disagrees with `00-foundation.md`, the foundation is ri
 
 | 10 | [`10-cost-governance.md`](./10-cost-governance.md) | Bundle II, Wave 8: the currency rail beside the token one, because tokens are not money and an expensive model draws on an `aiTokens` budget exactly like a cheap one. `aiCostMicros` is one more quota on the kernel's existing reserve rails rather than a second ledger; the price book is entirely the host's and an unpriced model is refused 402 rather than admitted free; the money is held before the tokens and released if those refuse, which is the flagship edge. |
 
+| 11 | [`11-observability.md`](./11-observability.md) | Bundle II, Wave 9: the satellite seam in the operator's Prometheus scrape, and a phase taxonomy in place of the single span opened at the provider dial. Twenty content-free counters existed and none of them could be alerted on without a bespoke exporter; one span meant every latency question was answered "the model". Core gains a registry that validates what a satellite contributes and counts every refusal, with `tenant_id` banned by mechanism rather than by comment; AI gains invariant I11, because this is the wave that puts an attribute bag a few characters from the user's prompt. |
+
 The wave-dependency ordering is one-way in the sense that matters: Waves 0 and 1 come first because
 they dissolve the two latent 500 bugs and lay the resilience foundation the chaos tier (Wave 2)
 verifies. Waves 3 and 4 are largely independent of each other. Wave 5 is designed here but its

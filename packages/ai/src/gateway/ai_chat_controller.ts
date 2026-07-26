@@ -5,6 +5,7 @@ import {
   type StreamResult,
   type StreamProducer,
   type EmitMetric,
+  type WithSpan,
 } from './stream_extension.js'
 import { buildToolLoopProducer, resolveMaxRounds, type ToolLoopExecutor } from './tool_loop.js'
 import { advertisedTools, resolveToolRegistry } from './tool_gate.js'
@@ -77,6 +78,7 @@ import {
   AI_IDEMPOTENCY_MAX_BYTES,
   AI_INJECTION_STRUCTURAL_METRIC,
   AI_OUTPUT_REDACTED_METRIC,
+  AI_SPAN,
   AI_TOKENS_QUOTA,
   DEFAULT_AI_MAX_PROMPT_CHARS,
   DEFAULT_AI_MAX_TOKENS,
@@ -164,6 +166,13 @@ export interface AiChatControllerDeps {
    * silent cap). Optional; defaults to no-op.
    */
   log?: ((message: string) => void) | undefined
+  /**
+   * Span wrapper (satisfied by core's `TelemetryService.withSpan`), threaded here
+   * as well as into the spine so the phases that run BEFORE the first streamed
+   * byte are inside the trace. Defaults to a passthrough, so a host with no OTel
+   * SDK pays nothing. See {@link AI_SPAN}.
+   */
+  withSpan?: WithSpan | undefined
 }
 
 /**
@@ -197,7 +206,67 @@ interface ToolLoopPlan {
 export default class AiChatController {
   constructor(private readonly deps: AiChatControllerDeps) {}
 
-  async chat(ctx: HttpContext): Promise<void> {
+  /**
+   * Open the request's root span and run the gateway inside it. Everything below
+   * is one phase of {@link AI_SPAN}; before this wave the only span in the whole
+   * package started at the provider dial, so a request that spent most of its
+   * time in retrieval or the input guard was attributed entirely to the model.
+   *
+   * The root carries no tenant attribute because the tenant is resolved inside
+   * (step 1), and a span cannot be given attributes it does not have yet. Each
+   * phase below sets `tenant.id` itself, which is where a trace search for a
+   * tenant actually lands.
+   */
+  chat(ctx: HttpContext): Promise<void> {
+    return this.#span(AI_SPAN.request, { op: 'chat' }, () => this.#chat(ctx))
+  }
+
+  /**
+   * Run a phase inside its span. Passthrough when no host tracer is wired.
+   *
+   * Fail-open on the TRACER, never on the phase. `withSpan` is a host-supplied
+   * seam (an OTel SDK, a sampler, whatever the operator wired), and this wrapper
+   * now sits on the request path in seven places including one that runs after
+   * the stream has completed. A tracer that throws must not be able to skip the
+   * terminal SSE frame, the idempotency save or the settled audit row: that would
+   * turn a telemetry bug into a hung client and an audit intent with nothing
+   * after it, which is the exact shape a crash mid-effect has.
+   *
+   * So the phase's own outcome is captured and replayed: `fn`'s error propagates
+   * as `fn`'s error (and is still recorded on the span, because it is re-thrown
+   * inside the wrapper), while a wrapper that throws without ever running `fn`
+   * falls back to running it untraced. The one thing that never happens is a
+   * request failing for a reason the tenant did not cause.
+   */
+  async #span<T>(
+    name: string,
+    attrs: Record<string, string | number | boolean>,
+    fn: () => Promise<T>
+  ): Promise<T> {
+    const withSpan = this.deps.withSpan
+    if (!withSpan) return fn()
+
+    let outcome: { ok: true; value: T } | { ok: false; error: unknown } | undefined
+    try {
+      await withSpan(name, attrs, async () => {
+        try {
+          outcome = { ok: true, value: await fn() }
+        } catch (error) {
+          outcome = { ok: false, error }
+          // Re-thrown so the host's span still records the exception and sets an
+          // error status; the caught copy above is what the caller actually sees.
+          throw error
+        }
+      })
+    } catch {
+      /* the wrapper's own failure is resolved from `outcome` below */
+    }
+    if (outcome === undefined) return fn()
+    if (outcome.ok) return outcome.value
+    throw outcome.error
+  }
+
+  async #chat(ctx: HttpContext): Promise<void> {
     const ai = this.deps.config
 
     // 1. Tenant + membership gate (403s, before any cost).
@@ -320,12 +389,14 @@ export default class AiChatController {
     //    pinned 400. The classifier's own error is fail-open by default; async is
     //    free because this runs on input, before the first streamed byte.
     try {
-      await enforceInjectionClassifier(
-        ctx,
-        tenant,
-        ai?.injection,
-        userTurnInputs(body.messages),
-        this.deps.emitMetric
+      await this.#span(AI_SPAN.inputGuard, { 'tenant.id': tenant.id }, () =>
+        enforceInjectionClassifier(
+          ctx,
+          tenant,
+          ai?.injection,
+          userTurnInputs(body.messages),
+          this.deps.emitMetric
+        )
       )
     } catch (error) {
       if (await this.#failChatPreflight(ctx, auditBase, error)) return
@@ -482,15 +553,24 @@ export default class AiChatController {
       //     maxPromptChars. A retrieval failure (over budget, embed error)
       //     fails the request BEFORE the stream commits, with the pinned status.
       let messages: AIMessage[]
+      // Whether the caller asked for RAG at all, hoisted so the span attribute is a
+      // boolean rather than an expression reaching into the request body. Telemetry
+      // reads only from names like this one (invariant I11).
+      const retrievalRequested = body.retrieve !== undefined
       try {
-        messages = await this.#applyRetrieval(
-          ctx,
-          tenant,
-          body,
-          ai,
-          principalHash,
-          retrievalScope,
-          liveness.signal
+        messages = await this.#span(
+          AI_SPAN.retrieval,
+          { 'tenant.id': tenant.id, 'requested': retrievalRequested },
+          () =>
+            this.#applyRetrieval(
+              ctx,
+              tenant,
+              body,
+              ai,
+              principalHash,
+              retrievalScope,
+              liveness.signal
+            )
         )
       } catch (error) {
         if (await this.#failChatPreflight(ctx, auditBase, error)) return
@@ -513,19 +593,24 @@ export default class AiChatController {
       //     most. A model the host's price book does not cover is refused 402 here, having
       //     spent nothing and held nothing.
       try {
-        costPlan = await enforceCostGate(
-          {
-            tenant,
-            provider: provider.name,
-            model: body.model ?? provider.defaultModel ?? '',
-            promptChars: assembledPromptChars(messages),
-            // The RESOLVED cap, and for a tool loop the AGGREGATE cap, so the money hold
-            // matches the token hold rather than the per-round slice of it.
-            maxOutputTokens: toolPlan
-              ? worstCase * resolveMaxRounds(toolPlan.toolsConfig.maxRounds)
-              : worstCase,
-          },
-          ai
+        costPlan = await this.#span(
+          AI_SPAN.costGate,
+          { 'tenant.id': tenant.id, 'provider': provider.name },
+          () =>
+            enforceCostGate(
+              {
+                tenant,
+                provider: provider.name,
+                model: body.model ?? provider.defaultModel ?? '',
+                promptChars: assembledPromptChars(messages),
+                // The RESOLVED cap, and for a tool loop the AGGREGATE cap, so the money hold
+                // matches the token hold rather than the per-round slice of it.
+                maxOutputTokens: toolPlan
+                  ? worstCase * resolveMaxRounds(toolPlan.toolsConfig.maxRounds)
+                  : worstCase,
+              },
+              ai
+            )
         )
       } catch (error) {
         if (await this.#failChatPreflight(ctx, auditBase, error)) return
@@ -547,22 +632,24 @@ export default class AiChatController {
       //     an intent with no settled row is exactly what a crashed mid-effect looks
       //     like, which is the point rather than a gap.
       try {
-        await this.#audit().append({
-          ...auditBase,
-          outcome: 'intent',
-          reason: null,
-          tokensSettled: 0,
-          fragments: 0,
-          occurredAt: new Date().toISOString(),
-          modelVersion: null,
-          latencyMs: null,
-          // The estimate lands on the INTENT row, where it is evidence of what was
-          // authorized; the settled row carries what was actually spent. The gap between
-          // the two is the only way to tell after the fact whether the estimator is
-          // calibrated, which is what makes a clamp diagnosable rather than mysterious.
-          estimatedCostMicros: costPlan?.worstCaseMicros ?? null,
-          actualCostMicros: null,
-        })
+        await this.#auditSpan('intent', () =>
+          this.#audit().append({
+            ...auditBase,
+            outcome: 'intent',
+            reason: null,
+            tokensSettled: 0,
+            fragments: 0,
+            occurredAt: new Date().toISOString(),
+            modelVersion: null,
+            latencyMs: null,
+            // The estimate lands on the INTENT row, where it is evidence of what was
+            // authorized; the settled row carries what was actually spent. The gap between
+            // the two is the only way to tell after the fact whether the estimator is
+            // calibrated, which is what makes a clamp diagnosable rather than mysterious.
+            estimatedCostMicros: costPlan?.worstCaseMicros ?? null,
+            actualCostMicros: null,
+          })
+        )
       } catch (error) {
         if (await this.#failChatPreflight(ctx, auditBase, error)) return
         throw error
@@ -641,16 +728,25 @@ export default class AiChatController {
       liveness.dispose()
     }
 
-    // Best-effort, content-free: how many fragments the host redactor changed or
-    // aborted. The hook is host policy (defense-in-depth), never the isolation
-    // control, so this is observability, not a guard trip.
-    if (redactionStats.redactions > 0) {
-      try {
-        this.deps.emitMetric?.(tenant.id, AI_OUTPUT_REDACTED_METRIC, redactionStats.redactions)
-      } catch {
-        /* metrics are best-effort */
+    // The output-guard phase, spanned ONCE per stream rather than once per
+    // fragment: a span per fragment would put thousands of microsecond spans on a
+    // long answer, and the count is an attribute anyway. Best-effort and
+    // content-free: how many fragments the host redactor changed or aborted. The
+    // hook is host policy (defense-in-depth), never the isolation control, so
+    // this is observability, not a guard trip.
+    await this.#span(
+      AI_SPAN.outputGuard,
+      { 'tenant.id': tenant.id, 'redactions': redactionStats.redactions },
+      async () => {
+        if (redactionStats.redactions > 0) {
+          try {
+            this.deps.emitMetric?.(tenant.id, AI_OUTPUT_REDACTED_METRIC, redactionStats.redactions)
+          } catch {
+            /* metrics are best-effort */
+          }
+        }
       }
-    }
+    )
 
     // The settled half of the intent/settle pair. Best-effort by physical
     // necessity (see #auditSafe), and the missing row is itself the signal: an
@@ -879,10 +975,22 @@ export default class AiChatController {
    */
   async #auditSafe(event: AiGatewayAuditEvent): Promise<void> {
     try {
-      await this.#audit().append(event)
+      await this.#auditSpan(event.outcome, () => this.#audit().append(event))
     } catch {
       /* guard.ai_audit_write_failed tripped by the writer; the seq gap remains */
     }
+  }
+
+  /**
+   * The audit-write phase. It gets its own span because it is the one phase that
+   * can fail the request for a reason having nothing to do with the model: the
+   * intent row is fail-closed, so a slow backoffice write is a slow AI request,
+   * and without a span that shows up as unexplained latency between phases.
+   */
+  #auditSpan<T>(outcome: string, write: () => T | Promise<T>): Promise<T> {
+    // The sink's `append` may be synchronous (the no-op sink is), so the thunk is
+    // adapted rather than required to be async.
+    return this.#span(AI_SPAN.auditWrite, { outcome }, async () => write())
   }
 
   async #retrievalAuditSafe(event: AiRetrievalAuditEvent): Promise<void> {

@@ -1,7 +1,12 @@
 import router from '@adonisjs/core/services/router'
 import app from '@adonisjs/core/services/app'
 import logger from '@adonisjs/core/services/logger'
-import { MetricsService, QuotaService } from '@adonisjs-lasagna/saas-tenancy/services'
+import {
+  MetricsService,
+  QuotaService,
+  TelemetryService,
+} from '@adonisjs-lasagna/saas-tenancy/services'
+import { bridgeAiMetrics } from './isthmus/ai_metric_counters.js'
 import { assertAiMountAllowed, type MultitenancyAiRoutesOptions } from './routes/mount_gate.js'
 import AiChatController from './gateway/ai_chat_controller.js'
 import AiEmbedController from './gateway/ai_embed_controller.js'
@@ -101,8 +106,14 @@ export function multitenancyAiRoutes(options: MultitenancyAiRoutesOptions): void
         // never silently capped). Routed to the app logger's warn.
         log: (message) => logger.warn(message),
         // Per-tenant metrics sink for `ai_output_redacted` (redactOutput) and the
-        // tool loop's `ai_tool_budget_exhausted`.
-        emitMetric: (tenantId, name, value) => metrics.emitMetric(tenantId, name, value),
+        // tool loop's `ai_tool_budget_exhausted`, bridged onto the fleet counters
+        // like every other AI sink so the two rails cannot drift apart.
+        emitMetric: bridgeAiMetrics((tenantId, name, value) =>
+          metrics.emitMetric(tenantId, name, value)
+        ),
+        // The root of the AI_SPAN taxonomy opens here, so the phases before the
+        // first streamed byte are inside the trace rather than invisible prologue.
+        withSpan: (name, attrs, fn) => TelemetryService.withSpan(name, attrs, fn),
         config: aiConfig,
       })
       return controller.chat(ctx)

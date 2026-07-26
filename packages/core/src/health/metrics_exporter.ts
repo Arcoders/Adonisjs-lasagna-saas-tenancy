@@ -5,6 +5,7 @@ import type { IsthmusCountersSnapshot } from '../isthmus/audit.js'
 import { ISTHMUS_REGISTRY } from '../isthmus/registry.js'
 import { NO_SILENT_GUARD_ALLOWLIST } from '../isthmus/no_silent_guard_allowlist.js'
 import { QUOTA_CEILING_GAUGE } from '../services/observability/names.js'
+import type { SatelliteMetricsSnapshot } from './satellite_metrics.js'
 
 /**
  * Operator-global ceiling utilisation for one quota, derived at scrape from live
@@ -32,6 +33,8 @@ export interface MetricsSnapshot {
   quotaCeilings?: QuotaCeilingStat[]
   /** Isthmus guard-trip counters (in-memory, per process). Optional for the same reason. */
   isthmus?: IsthmusCountersSnapshot
+  /** Families contributed by installed satellites. Optional for the same reason. */
+  satellites?: SatelliteMetricsSnapshot
 }
 
 const CIRCUIT_STATE_VALUE: Record<string, number> = { CLOSED: 0, HALF_OPEN: 1, OPEN: 2 }
@@ -45,6 +48,11 @@ function formatLabels(labels: Record<string, string | number>): string {
   if (entries.length === 0) return ''
   const parts = entries.map(([k, v]) => `${k}="${escapeLabel(String(v))}"`)
   return `{${parts.join(',')}}`
+}
+
+/** HELP text is free-form host input, so it gets the exposition format's own escaping. */
+function escapeHelp(help: string): string {
+  return help.replace(/\\/g, '\\\\').replace(/\n/g, '\\n')
 }
 
 function metricLine(name: string, labels: Record<string, string | number>, value: number): string {
@@ -192,6 +200,37 @@ export function renderPrometheus(snapshot: MetricsSnapshot): string {
         registered / (registered + NO_SILENT_GUARD_ALLOWLIST.length)
       )
     )
+  }
+
+  const satellites = snapshot.satellites
+  if (satellites) {
+    // Satellite families render last, after everything the kernel owns, so a
+    // misbehaving satellite can only ever affect the tail of the payload. They
+    // arrive pre-validated (see satellite_metrics.ts): names conform and are
+    // satellite-prefixed, no sample carries a tenant_id label, and the counts
+    // are bounded. Nothing is re-decided here.
+    for (const family of satellites.families) {
+      lines.push(`# HELP ${family.name} ${escapeHelp(family.help)}`)
+      lines.push(`# TYPE ${family.name} ${family.type}`)
+      for (const sample of family.samples) {
+        lines.push(metricLine(family.name, sample.labels, sample.value))
+      }
+    }
+    if (satellites.dropped.length > 0) {
+      lines.push(
+        '# HELP multitenancy_satellite_metrics_dropped_total Satellite metric families or samples refused by the registry.'
+      )
+      lines.push('# TYPE multitenancy_satellite_metrics_dropped_total counter')
+      for (const drop of satellites.dropped) {
+        lines.push(
+          metricLine(
+            'multitenancy_satellite_metrics_dropped_total',
+            { satellite: drop.satellite, reason: drop.reason },
+            drop.value
+          )
+        )
+      }
+    }
   }
 
   lines.push('# HELP multitenancy_uptime_seconds Process uptime in seconds.')

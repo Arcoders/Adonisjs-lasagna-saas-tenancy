@@ -788,3 +788,51 @@ export const AI_COST_MICROS_METRIC = 'ai_cost_micros'
  */
 export const AI_BUDGET_REMAINING_HEADER = 'X-Ai-Budget-Remaining'
 export const AI_BUDGET_WARNING_HEADER = 'X-Ai-Budget-Warning'
+
+// --- Streaming outcome counters ---
+// The spine emitted these four as inline string literals. They are named here
+// for the same reason every other metric name is: the Prometheus bridge maps
+// names to families, and a name that exists in two places eventually exists in
+// two spellings, at which point a dashboard silently loses half its data.
+
+/** Per-tenant counter of chat requests that reached the streaming spine. */
+export const AI_REQUESTS_METRIC = 'ai_requests'
+
+/** Per-tenant counter of model tokens settled against the reservation. */
+export const AI_TOKENS_TOTAL_METRIC = 'ai_tokens_total'
+
+/** Per-tenant counter of streams that ended abnormally. */
+export const AI_ERRORS_METRIC = 'ai_errors'
+
+/** Per-tenant counter of streams the client hung up on. */
+export const AI_STREAM_DISCONNECTS_METRIC = 'ai_stream_disconnects'
+
+/**
+ * The span taxonomy for one AI request.
+ *
+ * `ai.request` is the root: it opens in the controller, so the phases that run
+ * BEFORE a byte is streamed (authorization, the input guard, retrieval, the cost
+ * gate) are inside the trace rather than invisible prologue. `ai.provider_call`
+ * replaces what used to be the single `ai.stream` span, which was the only span
+ * this package emitted and therefore attributed every millisecond of a slow
+ * request to "the model", whether or not the model was the slow part.
+ *
+ * `ai.output_guard` wraps the stream ONCE, not once per fragment. A span per
+ * fragment is a tracing cardinality bomb: a thousand-fragment answer would
+ * produce a thousand spans of a few microseconds each, and the fragment count is
+ * an attribute anyway. Sampling is the host OTel SDK's job, not ours.
+ *
+ * Deliberately NOT configurable. A span name a host can rename is a span name
+ * nobody can write a dashboard or an alert against.
+ */
+export const AI_SPAN = {
+  request: 'ai.request',
+  inputGuard: 'ai.input_guard',
+  retrieval: 'ai.retrieval',
+  costGate: 'ai.cost_gate',
+  providerCall: 'ai.provider_call',
+  outputGuard: 'ai.output_guard',
+  auditWrite: 'ai.audit_write',
+} as const
+
+export type AiSpanName = (typeof AI_SPAN)[keyof typeof AI_SPAN]

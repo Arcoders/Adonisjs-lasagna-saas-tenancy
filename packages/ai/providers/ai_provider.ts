@@ -30,6 +30,10 @@ import { randomUUID } from 'node:crypto'
 import { safeFetch } from '@adonisjs-lasagna/saas-tenancy/safe-fetch'
 import { tenancy, writeSecret, readSecret, SECRET_CLASS } from '@adonisjs-lasagna/saas-tenancy'
 import { decryptWithAppKey } from '@adonisjs-lasagna/saas-tenancy/internal'
+import {
+  clearSatelliteMetrics,
+  registerSatelliteMetrics,
+} from '@adonisjs-lasagna/saas-tenancy/health'
 import { assertAiConfig, failAiConfig } from '../src/validate_config.js'
 import type { AiConfig, MultitenancyConfigWithAi } from '../src/define_config.js'
 import type { TenantModelContract } from '@adonisjs-lasagna/saas-tenancy/types'
@@ -105,6 +109,11 @@ import { aiMemoryCheck } from '../src/services/ai_memory_check.js'
 import { aiProviderCircuitCheck } from '../src/services/ai_provider_circuit_check.js'
 import { aiToolsCheck, aiToolsPosture } from '../src/services/ai_tools_check.js'
 import { setAiGuardMetricSink } from '../src/isthmus/ai_guard_audit.js'
+import {
+  AI_METRICS_SATELLITE,
+  aiMetricFamilies,
+  bridgeAiMetrics,
+} from '../src/isthmus/ai_metric_counters.js'
 import ClaudeProvider from '../src/providers/claude_provider.js'
 import { DeepSeekProvider, KimiProvider } from '../src/providers/openai_compatible_provider.js'
 import type { AIProviderContract } from '../src/types/ai_provider_contract.js'
@@ -164,7 +173,7 @@ export default definePlugin({
       const metrics = await resolver.make(MetricsService)
       return new ProviderCircuit({
         settings: resolveProviderCircuitSettings(ai?.providerCircuit),
-        emitMetric: (tenantId, name, value) => metrics.emitMetric(tenantId, name, value),
+        emitMetric: aiMetricSink(metrics),
       })
     })
     // Idempotent replay over the kernel's per-tenant cache namespace. The
@@ -229,7 +238,7 @@ export default definePlugin({
         macKey: deriveMemoryMacKey(requireAppKey()),
         ...encryptionSeams,
         config: ai?.memory,
-        metric: (tenantId, name, value) => metrics.emitMetric(tenantId, name, value),
+        metric: aiMetricSink(metrics),
         warn: (message) => logger.warn(message),
       })
     })
@@ -246,7 +255,7 @@ export default definePlugin({
         circuit,
         runExtension: executeExtension,
         isTimeoutError: (error) => error instanceof ExtensionTimeoutError,
-        emitMetric: (tenantId, name, value) => metrics.emitMetric(tenantId, name, value),
+        emitMetric: aiMetricSink(metrics),
         withSpan: (name, attrs, fn) => TelemetryService.withSpan(name, attrs, fn),
       })
     })
@@ -277,7 +286,7 @@ export default definePlugin({
           cipher.seal(tenantId, tenantId, AI_EMBEDDINGS_DEK_CATEGORY, plain)
         openContent = (tenantId, ciph) =>
           cipher.open(tenantId, tenantId, AI_EMBEDDINGS_DEK_CATEGORY, ciph)
-        emitMetric = (tenantId, name, value) => metrics.emitMetric(tenantId, name, value)
+        emitMetric = aiMetricSink(metrics)
       }
       return new VectorStoreService({
         getDriver: () => getActiveDriver(),
@@ -312,7 +321,7 @@ export default definePlugin({
         quota,
         circuit: await resolver.make(ProviderCircuit),
         fetch: safeFetch,
-        emitMetric: (tenantId, name, value) => metrics.emitMetric(tenantId, name, value),
+        emitMetric: aiMetricSink(metrics),
         config: embedding,
         aiConfig: app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai,
       })
@@ -335,7 +344,7 @@ export default definePlugin({
         provider: (await resolver.make(EmbeddingProviderRegistry)).resolve(embedding),
         quota,
         circuit: await resolver.make(ProviderCircuit),
-        emitMetric: (tenantId, name, value) => metrics.emitMetric(tenantId, name, value),
+        emitMetric: aiMetricSink(metrics),
         config: embedding,
         aiConfig: app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai,
       })
@@ -419,7 +428,7 @@ export default definePlugin({
         return new AiAuditAnomalyWatcher({
           ...(anomalyCfg?.windowMs !== undefined ? { windowMs: anomalyCfg.windowMs } : {}),
           ...(anomalyCfg?.threshold !== undefined ? { threshold: anomalyCfg.threshold } : {}),
-          emitMetric: (tenantId, name, value) => metrics.emitMetric(tenantId, name, value),
+          emitMetric: aiMetricSink(metrics),
           ...(onAnomaly ? { onAnomaly } : { fanOut: (summary) => anchorAnomaly(app, summary) }),
         })
       })
@@ -447,7 +456,7 @@ export default definePlugin({
         activeScopeTenantId: () => tenancy.currentId(),
         getToolsConfig: () => app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai?.tools,
         toolAudit: auditOn ? await resolver.make(PgToolAuditSink) : undefined,
-        emitMetric: (tenantId, name, value) => metrics.emitMetric(tenantId, name, value),
+        emitMetric: aiMetricSink(metrics),
         confirmationMacKey: auditOn ? deriveAiToolConfirmationMacKey(requireAppKey()) : undefined,
         actionLedger: auditOn ? await resolver.make(AiActionLedger) : undefined,
       })
@@ -479,7 +488,7 @@ export default definePlugin({
         verifyAuditChain: auditEnabled
           ? async (tenantId) => (await app.container.make(AiAuditWriter)).verify(tenantId)
           : undefined,
-        metric: (tenantId, name, value) => metrics.emitMetric(tenantId, name, value),
+        metric: aiMetricSink(metrics),
         warn: (message) => logger.warn(message),
       })
     })
@@ -565,6 +574,15 @@ export default definePlugin({
         getAiConfig: () => app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai,
         snapshot: () => providerCircuit.snapshot(),
       })
+    )
+    // Contribute the AI families to the operator's Prometheus scrape. Registered
+    // in boot() rather than ready() because the collector reads only process-local
+    // state (the counters and this same circuit instance), so there is nothing to
+    // wait for and a scrape that lands early gets real numbers rather than a gap.
+    // Everything it returns is content-free and tenant-free by construction; core's
+    // registry re-checks that at every scrape and counts anything it refuses.
+    registerSatelliteMetrics(AI_METRICS_SATELLITE, () =>
+      aiMetricFamilies({ circuits: () => providerCircuit.snapshot() })
     )
     // Keep the purge posture visible (read-only): Redis reachability for
     // memory/cache erasure + a keyPrefix note. It never bumps the epoch.
@@ -658,7 +676,7 @@ export default definePlugin({
 
     // Bridge tenantful guard trips to the per-tenant integer-metric rail.
     const metrics = await app.container.make(MetricsService)
-    setAiGuardMetricSink((tenantId, name, value) => metrics.emitMetric(tenantId, name, value))
+    setAiGuardMetricSink(aiMetricSink(metrics))
 
     // Auto-purge: erase a tenant's Redis-resident AI data (cache epoch +
     // conversation memory) when core destroys or anonymizes it, reusing core's
@@ -703,6 +721,7 @@ export default definePlugin({
     offAnomalyWatcher?.()
     offAnomalyWatcher = undefined
     setAiGuardMetricSink(undefined)
+    clearSatelliteMetrics(AI_METRICS_SATELLITE)
   },
 })
 
@@ -782,6 +801,16 @@ function backofficeWiring(app: ApplicationService): { connectionName: string; sc
     )
   }
   return { connectionName, schemaName }
+}
+
+/**
+ * The per-tenant metric sink every AI service is wired with, bridged so each
+ * write also lands on the process-local Prometheus counters. One helper rather
+ * than ten inline closures: the two rails are joined in exactly one place, and a
+ * new service cannot be wired onto only one of them by forgetting the other.
+ */
+function aiMetricSink(metrics: MetricsService): (t: string, n: string, v: number) => void {
+  return bridgeAiMetrics((tenantId, name, value) => metrics.emitMetric(tenantId, name, value))
 }
 
 /** The kernel's own APP_KEY source (utils/crypto.ts requireAppKey pattern). */

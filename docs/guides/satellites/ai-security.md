@@ -291,6 +291,89 @@ the `OLD_APP_KEY` grace window, so stored memory is being silently dropped.
 did not complete. Neither is visible in the request path, so alert on both.
 </Callout>
 
+### Prometheus families
+
+Those metrics are per tenant and live in `backoffice.tenant_custom_metrics`, which
+is the right home for a billing question and the wrong one for an alert. So the
+satellite also contributes fleet-level families to the kernel's `/metrics` scrape,
+summed across tenants with the tenant dimension deliberately dropped. Alert on
+these; query the per-tenant table when an alert asks "who".
+
+| Family | Type | Labels |
+|---|---|---|
+| `ai_requests_total` | counter | none |
+| `ai_tokens_total` | counter | none |
+| `ai_errors_total` | counter | none |
+| `ai_stream_disconnects_total` | counter | none (a **subset** of `ai_errors_total`) |
+| `ai_cost_micros_total` | counter | none |
+| `ai_cost_events_total` | counter | `event` (`estimate_clamped`, `reserve_orphaned`, `soft_threshold`) |
+| `ai_tool_calls_total` | counter | `outcome` (`attempted`, and its subsets `error`, `denied`, `budget_exhausted`) |
+| `ai_output_guarded_total` | counter | `kind` (redaction and injection signals) |
+| `ai_provider_circuit_events_total` | counter | `event` (`refused`, `rerouted`) |
+| `ai_guard_rejections_total` | counter | `guard`, `pillar`, `severity` |
+| `ai_anomaly_total` | counter | none |
+| `ai_provider_circuits` | gauge | `provider`, `state` |
+| `ai_provider_observations` | gauge | `provider`, `kind` (`observed`, `failed`, `slow`) |
+
+Read the two "subset" rows literally. A client disconnect increments `ai_errors_total`
+**and** `ai_stream_disconnects_total`, so subtract rather than add when you want real
+failures; and `ai_tool_calls_total{outcome="attempted"}` counts every call the model
+asked for, with `denied` / `error` / `budget_exhausted` being subsets of it, so a
+success rate is `(attempted - denied - error) / attempted`, not a share of the family
+sum. Nested signals live in their own family or their own label precisely so this is
+visible instead of silently baked into a graph.
+
+Provider circuits are aggregated **per provider, never per credential**. The circuit
+is keyed on the credential, so a BYOK fleet has roughly one per tenant and a sample
+each would put a per-tenant series in the scrape (and hand a reader the size of your
+credential inventory). For the per-credential view, `tenant:doctor` reports every
+**open or half-open** circuit by opaque token, behind admin authorization. A closed
+circuit is not reported anywhere per credential: that is the trade for keeping both
+the scrape and the doctor report bounded.
+
+<Callout type="warning" title="Process-local, so scrape every instance">
+These families are in-process counters. A restart resets them and a fleet view means
+scraping every replica, exactly like the kernel's `multitenancy_isthmus_*` counters.
+Build dashboards on `rate()`, not on absolute values. Anything a satellite tries to
+contribute that carries a `tenant_id` label is refused by the kernel registry and
+counted on `multitenancy_satellite_metrics_dropped_total{satellite,reason}`, which is
+worth an alert of its own: it means a satellite is trying to export something the
+scrape will not carry.
+</Callout>
+
+### Traces
+
+One AI request is a tree of phases, not a single span:
+
+| Span | Covers |
+|---|---|
+| `ai.request` | The root, opened by the chat controller before tenant resolution |
+| `ai.input_guard` | The injection classifier on the user turns |
+| `ai.retrieval` | The RAG query embed and scoped search |
+| `ai.cost_gate` | Pricing the assembled prompt against the host price book |
+| `ai.provider_call` | The model dial and the streamed pump, **including per-fragment output redaction** |
+| `ai.output_guard` | The stream's output-guard outcome, once per stream, carrying `redactions` |
+| `ai.audit_write` | Each append to the audit chain from the chat gateway, including the fail-closed intent row |
+
+Two scoping notes, because a span table is the kind of thing people build alerts on:
+
+- **`ai.output_guard` records the outcome, it does not contain the work.** The output
+  bound and the optional `redactOutput` hook run at the fragment choke point inside the
+  pump, so their cost is inside `ai.provider_call`; a host redactor that costs 200ms a
+  fragment shows up there, not here. Wave 10's sliding-window inspector adds an
+  end-of-stream flush that will run inside this span.
+- **Only `/ai/chat` is traced today.** `/ai/embed` and `/ai/retrieve` append to the same
+  audit chain but emit no spans, so a slow backoffice write on those endpoints is not
+  yet visible in a trace.
+
+Attributes are ids, counts and outcomes only: `tenant.id`, `provider`, `model`, `op`,
+`outcome`, `fragments`, `redactions`, `requested`. No prompt, completion, retrieved
+document or tool argument reaches a span, and a repository guard (invariant I11)
+enforces that against a closed vocabulary rather than trusting review to catch it.
+Span names are not configurable, because a name a host can rename is a name nobody
+can alert on. With no OTel SDK wired the whole taxonomy is a passthrough and costs
+nothing.
+
 ## Operations
 
 **A retrieval store outage returns a non-2xx.** If the vector store is

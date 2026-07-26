@@ -12,6 +12,11 @@ import {
   AI_COST_ESTIMATE_CLAMPED_METRIC,
   AI_COST_MICROS_METRIC,
   AI_COST_RESERVE_ORPHANED_METRIC,
+  AI_ERRORS_METRIC,
+  AI_REQUESTS_METRIC,
+  AI_SPAN,
+  AI_STREAM_DISCONNECTS_METRIC,
+  AI_TOKENS_TOTAL_METRIC,
   DEFAULT_HEARTBEAT_MS,
 } from '../constants.js'
 import AIException, { type AIErrorCode } from '../exceptions/ai_exception.js'
@@ -291,10 +296,16 @@ export default class StreamExtensionService {
   }
 
   /**
-   * Wrap the streamed call in an `ai.stream` span (tenant/provider/model
+   * Wrap the dial in an `ai.provider_call` span (tenant/provider/model
    * attributes only, never content) and emit integer usage metrics on the
    * outcome. The span attributes and every metric value are integers or short
    * identifiers; no prompt or response text ever reaches telemetry.
+   *
+   * This span used to be called `ai.stream` and used to be the only one this
+   * package emitted, which made it the answer to every latency question by
+   * default. It is now one phase of {@link AI_SPAN}, opened under the
+   * controller's `ai.request` root, so a slow input guard or a slow retrieval no
+   * longer reads as a slow model.
    */
   async stream(
     target: StreamTarget,
@@ -305,7 +316,7 @@ export default class StreamExtensionService {
     if (options.provider) attrs.provider = options.provider
     if (options.model) attrs.model = options.model
 
-    const result = await this.#withSpan('ai.stream', attrs, () =>
+    const result = await this.#withSpan(AI_SPAN.providerCall, attrs, () =>
       this.#runStream(target, produce, options)
     )
     this.#emitOutcomeMetrics(options.tenant.id, result)
@@ -322,14 +333,14 @@ export default class StreamExtensionService {
   }
 
   #emitOutcomeMetrics(tenantId: string, result: StreamResult): void {
-    this.#metric(tenantId, 'ai_requests', 1)
+    this.#metric(tenantId, AI_REQUESTS_METRIC, 1)
     if (result.outcome === 'completed' || result.outcome === 'aborted') {
-      this.#metric(tenantId, 'ai_tokens_total', result.tokensSettled)
+      this.#metric(tenantId, AI_TOKENS_TOTAL_METRIC, result.tokensSettled)
     }
     if (result.outcome === 'aborted') {
-      this.#metric(tenantId, 'ai_errors', 1)
+      this.#metric(tenantId, AI_ERRORS_METRIC, 1)
       if (result.reason === 'client_disconnect') {
-        this.#metric(tenantId, 'ai_stream_disconnects', 1)
+        this.#metric(tenantId, AI_STREAM_DISCONNECTS_METRIC, 1)
       }
     }
   }

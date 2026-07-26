@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { AI_SPAN } from '../../../../src/constants.js'
 import type { StreamExtensionOptions } from '../../../../src/gateway/stream_extension.js'
 import {
   FakeStreamTarget,
@@ -26,13 +27,13 @@ function opts(overrides: Partial<StreamExtensionOptions> = {}): StreamExtensionO
 const SPAN_ATTR_ALLOWLIST = new Set(['tenant.id', 'provider', 'model'])
 
 test.group('StreamExtensionService: observability', () => {
-  test('wraps the call in an ai.stream span with an allow-listed attribute set', async ({
+  test('wraps the dial in an ai.provider_call span with an allow-listed attribute set', async ({
     assert,
   }) => {
     const { svc, capture } = makeObservableService()
     await svc.stream(new FakeStreamTarget(), fragmentsProducer([{ data: 'hi', tokens: 3 }]), opts())
     assert.lengthOf(capture.spans, 1)
-    assert.equal(capture.spans[0]!.name, 'ai.stream')
+    assert.equal(capture.spans[0]!.name, AI_SPAN.providerCall)
     assert.deepEqual(capture.spans[0]!.attrs, {
       'tenant.id': 't1',
       'provider': 'claude',

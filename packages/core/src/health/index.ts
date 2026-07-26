@@ -27,4 +27,24 @@ export {
 export { renderPrometheus } from './metrics_exporter.js'
 export type { MetricsSnapshot } from './metrics_exporter.js'
 
+export {
+  registerSatelliteMetrics,
+  clearSatelliteMetrics,
+  registeredSatellites,
+  collectSatelliteMetrics,
+  MAX_SATELLITE_METRIC_FAMILIES,
+  MAX_SATELLITE_METRIC_SAMPLES,
+  SATELLITE_METRICS_TIMEOUT_MS,
+  FORBIDDEN_SATELLITE_LABEL,
+} from './satellite_metrics.js'
+export type {
+  SatelliteMetricFamily,
+  SatelliteMetricSample,
+  SatelliteMetricsCollector,
+  SatelliteMetricsSnapshot,
+  SatelliteMetricDropReason,
+  CollectedSatelliteFamily,
+  CollectSatelliteMetricsOptions,
+} from './satellite_metrics.js'
+
 export { collectSnapshot } from './metrics_collector.js'
