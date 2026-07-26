@@ -191,10 +191,20 @@ export default {
   plans: {
     defaultPlan: 'free',
     definitions: {
-      free: { limits: { apiCallsPerDay: 50, notesPerTenant: 10 } },
-      pro: { limits: { apiCallsPerDay: 10_000, notesPerTenant: 1_000 } },
+      free: {
+        limits: {
+          apiCallsPerDay: 50,
+          notesPerTenant: 10,
+          // The AI currency budget, in micros of config.ai.cost.currency. Small on
+          // purpose: the e2e has to be able to reach it inside one test run.
+          aiCostMicros: 5_000,
+        },
+      },
+      pro: { limits: { apiCallsPerDay: 10_000, notesPerTenant: 1_000, aiCostMicros: 500_000 } },
     },
     getPlan: (tenant: any) => tenant.metadata?.plan ?? 'free',
+    // The fleet-wide denial-of-wallet ceiling, the one cap no per-tenant plan can widen.
+    operatorCeiling: { aiCostMicros: 50_000_000 },
   },
 
   // ─── Billing (Stripe) ────────────────────────────────────────────
@@ -285,6 +295,20 @@ export default {
       authorizeIngestion: () => true,
     },
     retrieval: { retrievalFilter: () => ({ kind: 'all' as const }) },
+    // The currency cost governor. The price book is the HOST's, always: this demo writes
+    // one for its own offline mock, and a model outside it is refused 402 rather than
+    // admitted free, which is what makes an unpriced model a visible decision.
+    cost: {
+      priceBook: (_tenant: any, { model }: { provider: string; model: string }) =>
+        model === 'mock-small'
+          ? { inputMicrosPerKToken: 2, outputMicrosPerKToken: 10, requestMicros: 1 }
+          : null,
+      currency: 'DEMO',
+      // A per-request ceiling, so one enormous ask cannot spend a whole day's budget in a
+      // single call the way a per-day budget alone would allow.
+      maxRequestMicros: 20_000,
+      softThresholdRatio: 0.5,
+    },
     // A demo output-redaction (DLP) hook: strip anything shaped like an SSN from
     // the model's streamed output. Host-owned defense-in-depth, NEVER the isolation
     // control. Tenant-context purity and the mandatory output bound stay the real

@@ -1,12 +1,13 @@
 import router from '@adonisjs/core/services/router'
 import app from '@adonisjs/core/services/app'
 import logger from '@adonisjs/core/services/logger'
-import { MetricsService } from '@adonisjs-lasagna/saas-tenancy/services'
+import { MetricsService, QuotaService } from '@adonisjs-lasagna/saas-tenancy/services'
 import { assertAiMountAllowed, type MultitenancyAiRoutesOptions } from './routes/mount_gate.js'
 import AiChatController from './gateway/ai_chat_controller.js'
 import AiEmbedController from './gateway/ai_embed_controller.js'
 import AiRetrieveController from './gateway/ai_retrieve_controller.js'
 import AiAuditController from './gateway/ai_audit_controller.js'
+import AiBudgetController from './gateway/ai_budget_controller.js'
 import AiAuditReader from './services/ai_audit_reader.js'
 import StreamExtensionService from './gateway/stream_extension.js'
 import AiIdempotencyService from './gateway/idempotency.js'
@@ -48,6 +49,7 @@ import type { MultitenancyConfigWithAi } from './define_config.js'
  *   POST /chat      SSE stream (`Idempotency-Key` and `Last-Event-ID` honoured)
  *   POST /embed     ingest embeddings into the tenant vector store (JSON)
  *   POST /retrieve  similarity search over the tenant vector store (JSON)
+ *   GET  /budget    this tenant's currency budget position (JSON, free, cost governor only)
  *
  * This module imports Adonis service singletons (router/app/logger), so it is
  * boot-unsafe BY DESIGN: import it from route files only, never from unit
@@ -70,6 +72,9 @@ export function multitenancyAiRoutes(options: MultitenancyAiRoutesOptions): void
         liveness: await app.container.make(TenantLivenessWatcher),
         circuit: await app.container.make(ProviderCircuit),
         rateLimiter: await app.container.make(AiRateLimiter),
+        // The budget read seam behind X-Ai-Budget-Remaining. Resolved only when the
+        // cost governor is configured, so a host without one pays no extra Redis read.
+        costBudget: aiConfig?.cost ? await app.container.make(QuotaService) : undefined,
         // RAG is opt-in and only usable with embeddings configured; resolve the
         // retrieval service lazily so non-RAG chat is unaffected when they are off
         // (making RetrievalService unconditionally would throw config_missing).
@@ -129,6 +134,17 @@ export function multitenancyAiRoutes(options: MultitenancyAiRoutesOptions): void
         config: aiConfig,
       })
       return controller.retrieve(ctx)
+    })
+    // The tenant's own view of its currency budget. Mounted only when the cost governor
+    // is configured, for the same reason /ai/audit is mounted only when audit is on: a
+    // route that exists solely to answer "not configured" is worse than no route.
+    router.get('/budget', async (ctx) => {
+      const aiConfig = app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai
+      const controller = new AiBudgetController({
+        quota: await app.container.make(QuotaService),
+        config: aiConfig,
+      })
+      return controller.show(ctx)
     })
     // The audit read/query surface: admin-gated (default-deny via
     // config.ai.audit.authorizeAudit), tenant-scoped, SELECT-only. Mounted only when

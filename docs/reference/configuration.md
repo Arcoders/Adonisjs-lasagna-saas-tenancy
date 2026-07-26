@@ -340,6 +340,13 @@ the workflows, [AI tools](/guides/satellites/ai-tools) covers the tool block in 
 | `ai.providerCircuit.slowRateThreshold` | `number` | `0.5` | Fraction of the window that must be slow before the latency arm opens it. |
 | `ai.providerCircuit.openMs` | `number` | `30000` | How long it refuses before admitting one probe. Ceiling 600000. |
 | `ai.providerCircuit.reroute` | `boolean` | `false` | Allow an open circuit to re-route, re-entering the whole gate chain. |
+| `ai.cost` | `AICostConfig` | | The currency cost governor. Absent means inert: no estimate, no cost hold, no headers. |
+| `ai.cost.priceBook` | `ModelPriceResolver` | required | Host price lookup per `(provider, model)`. `null` is a fail-closed 402, never a free pass. |
+| `ai.cost.currency` | `string` | required | Opaque accounting label ('USD', 'MAD'). Printed, never converted. |
+| `ai.cost.maxRequestMicros` | `number` | | Hard per-request ceiling in micros, checked before any reservation. |
+| `ai.cost.softThresholdRatio` | `number` | `0.8` | Budget fraction past which responses carry a warning header. Refuses nothing. |
+| `ai.cost.charsPerTokenEstimate` | `number` | `4` | Input-token estimator divisor. Raising it is a boot abort: it under-reserves. |
+| `ai.cost.acknowledgeUnbudgeted` | `boolean` | `false` | Accept a configured governor with no `aiCostMicros` budget. Otherwise a boot abort. |
 | `ai.tools` | `AIToolsConfig` | | Tool / function calling. Default-deny; see the tools guide. |
 | `ai.tools.registry` | `AIToolHostDefinition[]` | | Statically declared tools. |
 | `ai.tools.resolveTools` | `AIToolResolver` | | Per-tenant dynamic tool resolution. |

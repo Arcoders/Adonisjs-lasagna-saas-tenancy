@@ -698,3 +698,93 @@ export const AI_PROVIDER_CIRCUIT_OPEN_METRIC = 'ai_provider_circuit_open'
  * happening rather than inferring it from a drop in refusals.
  */
 export const AI_PROVIDER_CIRCUIT_REROUTED_METRIC = 'ai_provider_circuit_rerouted'
+
+/* ── Currency cost governor ──────────────────────────────────────────────── */
+// A per-request estimate in the operator's accounting currency, a hard per-request
+// cap, and a per-tenant currency budget. The budget is NOT a second reserve ledger:
+// it is one more quota on the kernel's existing reserve/settle/release rails, which
+// is where the fail-closed reserve, the operator ceiling, the Redis Lua atomicity and
+// the TTL self-heal already live. The price book is the host's, entirely: this
+// package ships no vendor price and never converts a currency.
+
+/**
+ * The quota name the currency budget is metered under. Colon-free camelCase like
+ * `aiTokens`, and DISTINCT from it: a quota name must be metered by exactly one
+ * mechanism, and these two measure different things (tokens spent versus money spent)
+ * against different plan limits.
+ */
+export const AI_COST_QUOTA = 'aiCostMicros'
+
+/**
+ * Characters per token, the input-side estimator's only assumption, and a HARD cap
+ * rather than a default a host may raise.
+ *
+ * The direction is what matters. A bigger divisor means fewer estimated input tokens,
+ * which under-reserves; `QuotaService.settle` clamps a settle to its reservation, so a
+ * systematic under-reserve would silently cap the recorded spend and a tenant would
+ * appear to be inside a budget it had already blown. Under-estimating is therefore not
+ * "slightly off", it is unmetered spend wearing a number. A smaller divisor only
+ * over-reserves, which `settle` corrects from the provider's actuals, so the floor is
+ * left open and the ceiling is not.
+ *
+ * Four is the conservative end of the range every current tokenizer sits in for prose.
+ * We ship no tokenizer on purpose: one is per-vendor, goes stale on the vendor's
+ * schedule rather than ours, and is exactly the hardwiring this package refuses.
+ */
+export const MAX_AI_CHARS_PER_TOKEN = 4
+
+/** The estimator's default divisor. Equal to the ceiling, so the default is the safe end. */
+export const DEFAULT_AI_CHARS_PER_TOKEN = MAX_AI_CHARS_PER_TOKEN
+
+/** Tokens a published price is quoted per, matching how every vendor writes a price sheet. */
+export const AI_COST_TOKENS_PER_PRICE_UNIT = 1_000
+
+/**
+ * Default fraction of the currency budget at which the response starts carrying a
+ * warning header. A signal, never a refusal: the hard stop is the budget itself.
+ */
+export const DEFAULT_AI_COST_SOFT_THRESHOLD = 0.8
+
+/** Bound on the opaque currency label. It is printed, never parsed, so it only has to be short. */
+export const MAX_AI_COST_CURRENCY_CHARS = 16
+
+/**
+ * Ceiling on the per-request cap, in micros. Not a limit on what a request may cost so
+ * much as a guard on the config: a cap this large is indistinguishable from no cap, and
+ * writing one usually means a unit mistake (currency units typed where micros were meant).
+ */
+export const MAX_AI_COST_REQUEST_MICROS = 1_000_000_000_000
+
+/**
+ * Per-tenant counter for a settle that would have exceeded its reservation, i.e. the
+ * estimate came in under what the provider actually charged. `settle` clamps to the
+ * hold, so without this counter a systematic under-estimate is invisible: spend simply
+ * stops being recorded past the reservation and the budget looks healthy. One clamp is
+ * noise; a rate of them means the estimator needs re-calibrating.
+ */
+export const AI_COST_ESTIMATE_CLAMPED_METRIC = 'ai_cost_estimate_clamped'
+
+/**
+ * Per-tenant counter for a cost reservation whose release failed.
+ *
+ * Any single one is harmless: `QuotaReservation` carries a TTL, so an unreleased hold
+ * expires on its own and the budget heals with no reaper and no reconciliation job. The
+ * counter exists so a PATTERN of them stays visible, because a persistent release
+ * failure means holds sit for the whole TTL and the effective budget shrinks.
+ */
+export const AI_COST_RESERVE_ORPHANED_METRIC = 'ai_cost_reserve_orphaned'
+
+/** Per-tenant counter of requests admitted while already past the soft threshold. */
+export const AI_COST_SOFT_THRESHOLD_METRIC = 'ai_cost_soft_threshold'
+
+/** Per-tenant counter of micros settled, so spend is visible without reading the quota keys. */
+export const AI_COST_MICROS_METRIC = 'ai_cost_micros'
+
+/**
+ * Response headers carrying the tenant's budget position back to the CLIENT, not just to
+ * the operator. A client that learns it is near the ceiling can slow down; one that only
+ * finds out through a 402 cannot. Both are omitted entirely when no budget applies, since
+ * a header saying "unlimited" is worse than no header.
+ */
+export const AI_BUDGET_REMAINING_HEADER = 'X-Ai-Budget-Remaining'
+export const AI_BUDGET_WARNING_HEADER = 'X-Ai-Budget-Warning'

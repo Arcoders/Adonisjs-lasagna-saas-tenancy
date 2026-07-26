@@ -199,7 +199,7 @@ emitter.on(IsthmusGuardTripped, ({ payload }) => {
 })
 ```
 
-The satellite ships 34 guards. Severity is the triage signal: `critical` is a
+The satellite ships 36 guards. Severity is the triage signal: `critical` is a
 would-be cross-tenant leak or an integrity break that was refused, `high` is a
 capability or authorization boundary, `warn` is a control that trips in normal
 operation and is watched by rate rather than per event.
@@ -226,12 +226,14 @@ They are marked below.
 | `guard.ai_action_ledger_unavailable` | high | The at-most-once fence for a confirmed action could not be written, so the effect is refused |
 | `guard.ai_injection_detected` | high | A host `InjectionClassifier` returned a block verdict on an input turn (LLM01) |
 | `guard.ai_anomaly` | high | Guard-trip velocity for one (tenant, principal, guard) crossed the sliding-window threshold (signal) |
+| `guard.ai_cost_price_unknown` | high | The host price book returned no usable price for the selected model, so the egress cannot be metered and is refused 402 before any reservation (#8) |
 | `guard.ai_access` | warn | The membership gate denied a caller |
 | `guard.ai_idempotency_key` | warn | The `Idempotency-Key` header is unbounded or non-printable |
 | `guard.ai_idempotency_conflict` | warn | One `Idempotency-Key` was presented for two different operations; refused 422 rather than replaying the first answer |
 | `guard.ai_config_invalid` | warn | The `config.ai` block is malformed (at boot) |
 | `guard.ai_rate_limited` | warn | The per-key request rate limit was exceeded (#4, denial of wallet) |
 | `guard.ai_provider_circuit_open` | warn | The provider-health circuit for that credential is open, so the call was refused 503 with a `Retry-After` instead of dialing a provider already known to be failing (#19) |
+| `guard.ai_cost_cap_exceeded` | warn | One request's worst-case estimate exceeded `config.ai.cost.maxRequestMicros`, refused 402 before any reservation (#8) |
 | `guard.ai_rowscope_refused` | warn | Embeddings were requested on `rowscope-pg`, the weakest placement (I1) |
 | `guard.ai_dimension_mismatch` | warn | An embedding's length does not match the migrated `vector(N)` dimension |
 | `guard.ai_embedding_metadata_scope_conflict` | warn | A metadata-scoped retrieval arrived while `encryptMetadata` is on, so the containment predicate cannot run over ciphertext; refused rather than silently matching zero rows |

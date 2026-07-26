@@ -60,6 +60,11 @@ export abstract class HttpAiProvider implements AIProviderContract {
 
   #keyFingerprint?: string
 
+  /** What {@link resolveModel} lands on when a request names no model. See the contract. */
+  get defaultModel(): string {
+    return this.cfg.defaultModel ?? this.builtinDefaultModel
+  }
+
   /**
    * A one-way SHA-256 fingerprint of the configured API key, never the key
    * itself (mirrors `hashAuditPrincipal`). Feeds the per-key rate-limit bucket

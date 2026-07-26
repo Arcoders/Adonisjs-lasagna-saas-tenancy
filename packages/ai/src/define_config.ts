@@ -331,6 +331,99 @@ export interface AIProviderCircuitConfig {
 }
 
 /**
+ * What one model costs, in integer micro-units of the operator's accounting currency.
+ *
+ * Micros rather than cents because input prices run around three millionths of a unit per
+ * token, and in cents every ordinary request would round to zero. Integers because the
+ * kernel's quota rail floors and its Lua does integer arithmetic, so a fractional price
+ * would be silently truncated somewhere further down where nobody would see it.
+ *
+ * Per THOUSAND tokens, matching how every vendor publishes, so a host transcribes a price
+ * sheet rather than deriving from it.
+ */
+export interface ModelPrice {
+  /** Micros per 1000 input (prompt) tokens. */
+  readonly inputMicrosPerKToken: number
+  /** Micros per 1000 output (completion) tokens. Zero for an embedding model. */
+  readonly outputMicrosPerKToken: number
+  /** A flat per-request charge, when the vendor has one. Defaults to zero. */
+  readonly requestMicros?: number
+}
+
+/**
+ * The host's price book, and the only place a price ever comes from.
+ *
+ * The library ships no vendor price table and never will. A bundled one is wrong the week
+ * a vendor changes a tier, wrong for every negotiated contract, and wrong for every BYOK
+ * deployment, and being wrong here means enforcing a budget against a number nobody chose.
+ * So the host owns it, this is how it is asked, and a source scan
+ * (`check-ai-no-baked-pricing.mjs`) proves no price literal crept into the package.
+ *
+ * Returning `null` for a model is a fail-CLOSED refusal (402 `cost_price_unknown`), not a
+ * free pass. An unpriced model is one whose spend cannot be metered, and admitting it
+ * would put unbounded, invisible spend outside the very budget this block exists to be.
+ * A throw and a malformed return are the same refusal, for the same reason.
+ */
+export type ModelPriceResolver = (
+  tenant: TenantModelContract,
+  lookup: { readonly provider: string; readonly model: string }
+) => ModelPrice | null | Promise<ModelPrice | null>
+
+/**
+ * The currency cost governor. Absent means inert, byte-for-byte today: no estimate,
+ * no cost reservation, no headers, and the `aiTokens` rail keeps being the only cap.
+ *
+ * Present, it adds a second quota (`aiCostMicros`) on the kernel's existing
+ * reserve/settle/release rails, so the currency budget inherits the fail-closed reserve,
+ * the per-plan limit, `plans.operatorCeiling`, the Redis Lua atomicity and the
+ * reservation TTL without a second ledger to keep consistent. Budget it in
+ * `config.plans` exactly like any other quota.
+ *
+ * The library never names a currency and never converts one. {@link currency} is an
+ * opaque label printed in a metric, an audit row and the doctor report; every number
+ * beside it is in micros of whatever the operator decided that label means.
+ */
+export interface AICostConfig {
+  /** The host price book. Required: a governor with no prices would enforce nothing. */
+  priceBook: ModelPriceResolver
+  /**
+   * The operator's accounting currency as a short opaque label ('USD', 'MAD', 'credits').
+   * Printed, never parsed, never converted. Required, because a budget in an unnamed unit
+   * is a number nobody can act on.
+   */
+  currency: string
+  /**
+   * Hard per-request ceiling in micros, checked against the worst-case estimate BEFORE
+   * anything is reserved. Absent means no per-request cap and the tenant budget is the
+   * only stop. This is the knob that bounds a single runaway request rather than a day of
+   * them.
+   */
+  maxRequestMicros?: number
+  /**
+   * Fraction of the tenant's budget past which responses carry a warning header and the
+   * soft-threshold counter increments. Default 0.8. It refuses nothing, ever: it exists so
+   * a surprise 402 becomes a warned one.
+   */
+  softThresholdRatio?: number
+  /**
+   * Characters per token for the input-side estimate. Defaults to (and is capped at)
+   * {@link MAX_AI_CHARS_PER_TOKEN}, and a larger value is a boot abort rather than a
+   * clamp: a bigger divisor under-reserves, `settle` clamps to the reservation, and the
+   * result is spend that silently stops being recorded. Lower it to be more conservative.
+   */
+  charsPerTokenEstimate?: number
+  /**
+   * Explicit acknowledgement that the cost governor runs with NO `aiCostMicros` budget
+   * (no per-plan limit and no `plans.operatorCeiling.aiCostMicros`), so the currency
+   * reserve is inert and only the per-request cap applies. Without it, that combination is
+   * a boot abort, matching {@link AiConfig.acknowledgeUnbudgetedAiTokens} exactly: wiring
+   * a governor and then leaving it unbudgeted is almost always an oversight, and the one
+   * time it is deliberate the operator can say so in writing.
+   */
+  acknowledgeUnbudgeted?: boolean
+}
+
+/**
  * A tenant's data-residency posture, resolved per tenant. Either
  * `local-only` (no remote egress: every provider and embedding backend whose
  * effective endpoint is not loopback is refused) or an explicit per-tenant
@@ -693,6 +786,12 @@ export interface AiConfig {
    * On by default; absent means the defaults. See {@link AIProviderCircuitConfig}.
    */
   providerCircuit?: AIProviderCircuitConfig
+  /**
+   * The currency cost governor: a pre-flight estimate, a per-request cap and a
+   * per-tenant currency budget on the kernel's quota rails. Absent means inert,
+   * byte-for-byte today. See {@link AICostConfig}.
+   */
+  cost?: AICostConfig
   /**
    * The tool / function-calling block. Present when the host opts into
    * letting the model call server-defined tools. Default-deny; see {@link AIToolsConfig}.

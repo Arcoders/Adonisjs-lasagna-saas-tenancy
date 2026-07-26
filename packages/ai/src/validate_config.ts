@@ -1,6 +1,7 @@
 import type {
   AiConfig,
   AIAuditConfig,
+  AICostConfig,
   AIEmbeddingConfig,
   AIInjectionConfig,
   AIMemoryConfig,
@@ -15,6 +16,9 @@ import type {
 import {
   AI_MEMORY_ENCRYPTION_MODES,
   DEFAULT_AI_PROVIDER,
+  MAX_AI_CHARS_PER_TOKEN,
+  MAX_AI_COST_CURRENCY_CHARS,
+  MAX_AI_COST_REQUEST_MICROS,
   MAX_AI_PROVIDER_CIRCUIT_OPEN_MS,
   MAX_AI_PROVIDER_CIRCUIT_WINDOW_MS,
   MAX_AI_TOOL_ROUNDS,
@@ -145,7 +149,65 @@ export function assertAiConfig(config: AiConfig | undefined): void {
   assertAuditConfig(config.audit)
   assertResilienceConfig(config.resilience)
   assertProviderCircuitConfig(config.providerCircuit)
+  assertCostConfig(config.cost)
   assertToolsConfig(config.tools)
+}
+
+/**
+ * The currency cost governor, when present. `priceBook` and `currency` are required:
+ * a governor with no prices enforces nothing, and a budget in an unnamed unit is a number
+ * nobody can act on.
+ *
+ * `charsPerTokenEstimate` is the one field validated with a CEILING rather than clamped,
+ * and the asymmetry is the point. A larger divisor estimates fewer input tokens, so the
+ * reservation comes in under what the call really costs; `QuotaService.settle` clamps a
+ * settle to its reservation, so the excess is not merely mis-estimated, it stops being
+ * recorded at all and the budget reads healthy while it is being blown. Silently clamping
+ * a host's 8 back to 4 would leave them believing a knob works; refusing at boot says so.
+ * Lowering it only over-reserves, which settle corrects, so the floor stays open.
+ */
+function assertCostConfig(cost: AICostConfig | undefined): void {
+  if (cost === undefined) return
+  if (typeof cost !== 'object' || cost === null) {
+    fail('[ai] config.ai.cost, when set, must be an object')
+  }
+  if (typeof cost.priceBook !== 'function') {
+    fail(
+      '[ai] config.ai.cost.priceBook must be a function (tenant, { provider, model }) => ModelPrice | null; ' +
+        'the library ships no price table, so the host owns every price'
+    )
+  }
+  if (
+    typeof cost.currency !== 'string' ||
+    cost.currency.trim().length === 0 ||
+    cost.currency.length > MAX_AI_COST_CURRENCY_CHARS
+  ) {
+    fail(
+      `[ai] config.ai.cost.currency must be a non-empty string of at most ` +
+        `${MAX_AI_COST_CURRENCY_CHARS} characters (an opaque accounting label such as 'USD'; ` +
+        `the library never converts it)`
+    )
+  }
+  assertBoundedInteger('cost.maxRequestMicros', cost.maxRequestMicros, MAX_AI_COST_REQUEST_MICROS)
+  assertFraction('cost.softThresholdRatio', cost.softThresholdRatio)
+  if (cost.charsPerTokenEstimate !== undefined) {
+    if (
+      typeof cost.charsPerTokenEstimate !== 'number' ||
+      !Number.isInteger(cost.charsPerTokenEstimate) ||
+      cost.charsPerTokenEstimate <= 0 ||
+      cost.charsPerTokenEstimate > MAX_AI_CHARS_PER_TOKEN
+    ) {
+      fail(
+        `[ai] config.ai.cost.charsPerTokenEstimate must be a positive integer <= ` +
+          `${MAX_AI_CHARS_PER_TOKEN}; a larger divisor systematically UNDER-reserves, and because ` +
+          `settle clamps to the reservation the excess spend would stop being recorded instead of ` +
+          `being refused. Lower it to be more conservative, never raise it`
+      )
+    }
+  }
+  if (cost.acknowledgeUnbudgeted !== undefined && typeof cost.acknowledgeUnbudgeted !== 'boolean') {
+    fail('[ai] config.ai.cost.acknowledgeUnbudgeted, when set, must be a boolean')
+  }
 }
 
 /**

@@ -151,6 +151,19 @@ export interface AIProviderContract {
   readonly keyFingerprint?: string | undefined
 
   /**
+   * The model this provider runs when a request names none: its configured
+   * `defaultModel`, or its built-in recommendation. Read by the currency cost gate, which
+   * has to price the model that will ACTUALLY be dialed rather than the one the client
+   * happened to name, and a request that names none is the common case.
+   *
+   * Optional, so a host provider written against an earlier contract keeps working
+   * unchanged. When it is absent and the request names no model, the cost gate cannot
+   * identify what it is about to buy and refuses fail-closed rather than pricing an
+   * unknown; that only ever bites a host that has switched the cost governor on.
+   */
+  readonly defaultModel?: string | undefined
+
+  /**
    * Boot-time validation of the provider's config slice (key presence, and for
    * a BYOK `baseUrl` the endpoint against the SSRF guard). Runs from
    * `AiProvider.boot()` so a missing key fails at boot, not at the first stream.

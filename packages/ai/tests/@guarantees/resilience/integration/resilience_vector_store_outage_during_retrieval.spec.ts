@@ -75,6 +75,7 @@ test.group('vector-store outage during retrieval fails closed, no leaked hold (1
       circuit: testCircuit(),
       emitMetric: (_tenantId, name, value) => metrics.push({ name, value }),
       config: { maxEmbeddingTokens: 20 } as never,
+      aiConfig: undefined,
     })
     return { service, metrics }
   }

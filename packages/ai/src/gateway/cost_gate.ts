@@ -1,0 +1,443 @@
+import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
+import AIException from '../exceptions/ai_exception.js'
+import {
+  AI_COST_ESTIMATE_CLAMPED_METRIC,
+  AI_COST_MICROS_METRIC,
+  AI_COST_QUOTA,
+  AI_COST_RESERVE_ORPHANED_METRIC,
+  AI_COST_TOKENS_PER_PRICE_UNIT,
+  DEFAULT_AI_CHARS_PER_TOKEN,
+  DEFAULT_AI_COST_SOFT_THRESHOLD,
+  MAX_AI_CHARS_PER_TOKEN,
+} from '../constants.js'
+import type { AICostConfig, AiConfig, ModelPrice } from '../define_config.js'
+// Type-only, like the streaming spine's: importing a VALUE from the core `/services`
+// barrel eagerly loads `@adonisjs/redis`, which throws in a bare unit runner.
+import type { QuotaReservation } from '@adonisjs-lasagna/saas-tenancy/services'
+import type { TenantModelContract } from '@adonisjs-lasagna/saas-tenancy/types'
+
+/**
+ * The currency cost gate: the ONLY module in this package that resolves or applies a
+ * price. Everything else deals in a resolved {@link CostPlan} and never sees the price it
+ * came from, which is what invariant I10 and `check-ai-invariant-10.mjs` pin.
+ *
+ * That single-choke rule is not tidiness. The worked counter-example is in the
+ * reference implementation this wave was designed against: it duplicated its price table
+ * across `AIService.estimateCost` and `CostMeter.calculateCost`, so the number a request
+ * was gated on and the number it was billed at could drift apart with nothing to notice.
+ * One module resolves, one module applies, and a scan proves no third one exists.
+ *
+ * Three properties are load-bearing and each is easy to get wrong:
+ *
+ * There is no second reserve ledger. The currency budget is one more quota
+ * (`aiCostMicros`) on the kernel's `QuotaService` rails, which already carry the
+ * fail-closed reserve, the operator ceiling, the Redis Lua atomicity and the reservation
+ * TTL. A ledger of our own would have to reproduce every one of those and would be the
+ * one place they could disagree.
+ *
+ * The estimate is deliberately biased HIGH and corrected at settle. `settle` clamps to
+ * its reservation, so an under-estimate is not a small error: spend past the hold simply
+ * stops being recorded and the budget reads healthy while it is being blown. That is the
+ * whole reason {@link MAX_AI_CHARS_PER_TOKEN} is a ceiling rather than a default.
+ *
+ * An unpriced model is a refusal, never a free pass. A model the host's price book does
+ * not cover is one whose spend cannot be metered, and admitting it would put unbounded
+ * invisible spend outside the budget this gate exists to be.
+ */
+
+/** The resolved, bounded settings the gate runs on. See {@link resolveCostSettings}. */
+export interface CostSettings {
+  /** Whether `config.ai.cost` is present at all. False means the whole rail is inert. */
+  readonly enabled: boolean
+  /** The operator's opaque accounting-currency label. Printed, never converted. */
+  readonly currency: string
+  /** Per-request ceiling in micros, or `Infinity` when the host set none. */
+  readonly maxRequestMicros: number
+  readonly softThresholdRatio: number
+  readonly charsPerTokenEstimate: number
+  readonly acknowledgeUnbudgeted: boolean
+}
+
+/** What a price is applied to. Pure data, so the arithmetic below unit-tests on its own. */
+export interface CostEstimateInput {
+  /** Characters of the assembled prompt, already bounded by `maxPromptChars`. */
+  readonly promptChars: number
+  /** The RESOLVED output cap for this call, i.e. the same worst case the token rail holds. */
+  readonly maxOutputTokens: number
+  readonly charsPerTokenEstimate: number
+  readonly price: ModelPrice
+}
+
+/**
+ * Cumulative micros for a call that has produced `outputTokens` so far, on top of a fixed
+ * input side that was known before the call. Closed over the resolved price, so a caller
+ * meters progress without ever holding a price.
+ */
+export type CostMeter = (cumulativeOutputTokens: number) => number
+
+/**
+ * One request's resolved cost position: the quota to hold against, the worst case to
+ * hold, and the meters that turn progress into money. Carries no price.
+ *
+ * Two meters because the two egress shapes settle from different numbers. A streamed
+ * completion learns its OUTPUT token count as it goes, on top of an input side that was
+ * fixed before the call; an embedding has no output side at all and reports its real
+ * INPUT token count when it answers, which is better than the estimate and should replace
+ * it. One meter would have forced one of the two to settle from a number it does not have.
+ */
+export interface CostPlan {
+  readonly quota: string
+  /** The pre-flight worst-case estimate, in micros. What gets reserved. */
+  readonly worstCaseMicros: number
+  /** Estimated input tokens, folded into every {@link meter} reading. Recorded for calibration. */
+  readonly inputTokens: number
+  readonly currency: string
+  /** Cumulative output tokens to cumulative micros. For a streamed completion. */
+  readonly meter: CostMeter
+  /** Actual input tokens to micros, ignoring the estimate. For an embedding egress. */
+  readonly meterInput: (actualInputTokens: number) => number
+}
+
+/** The quota rail a non-streaming hold runs on (structurally satisfied by QuotaService). */
+export interface CostQuotaRail {
+  reserve(tenant: TenantModelContract, quota: string, worstCase: number): Promise<QuotaReservation>
+  settle(reservation: QuotaReservation, cumulativeUsed: number): Promise<void>
+  release(reservation: QuotaReservation): Promise<number>
+}
+
+/**
+ * A placed currency hold for a NON-streaming egress (an embed, a retrieval query embed).
+ *
+ * The streaming spine has its own copy of this logic because it has to settle
+ * incrementally as fragments arrive; these calls are one round trip, so they settle once.
+ * Both obey the same two rules: the money is reserved before the tokens and given back if
+ * the token reserve fails, and every settle and release is fail-open because a hold that
+ * could break the request it protects is worse than no hold.
+ */
+export interface CostHold {
+  readonly worstCaseMicros: number
+  /** Reconcile from the provider's reported input tokens and return the remainder. */
+  settleAndRelease(actualInputTokens: number): Promise<void>
+  /** Return the hold having spent nothing (the call never happened). */
+  release(): Promise<void>
+}
+
+/** A tenant's position against its currency budget, for the read surface and the headers. */
+export interface CostBudgetSnapshot {
+  /** The plan limit in micros, or null when the quota is unbudgeted (nothing to enforce). */
+  readonly limit: number | null
+  readonly spent: number
+  /** `limit - spent`, floored at zero, or null when unbudgeted. */
+  readonly remaining: number | null
+  readonly currency: string
+  /** The absolute micros figure the soft threshold sits at, or null when unbudgeted. */
+  readonly softThreshold: number | null
+  /** Whether `spent` has already crossed {@link softThreshold}. */
+  readonly warned: boolean
+}
+
+/** The narrow quota-read seam the budget snapshot needs (structurally satisfied by QuotaService). */
+export interface CostBudgetQuota {
+  getLimit(tenant: TenantModelContract, quota: string): Promise<number>
+  getUsage(tenant: TenantModelContract, quota: string): Promise<number>
+}
+
+/**
+ * Fold `config.ai.cost` into resolved settings. Absent means inert, and every present
+ * value has already been shape-validated at boot, so the clamps here are the second line
+ * rather than the first.
+ */
+export function resolveCostSettings(cost: AICostConfig | undefined): CostSettings {
+  return {
+    enabled: cost !== undefined,
+    currency: cost?.currency ?? '',
+    maxRequestMicros: cost?.maxRequestMicros ?? Number.POSITIVE_INFINITY,
+    softThresholdRatio: cost?.softThresholdRatio ?? DEFAULT_AI_COST_SOFT_THRESHOLD,
+    // Clamped DOWNWARD only. A host that asks for more characters per token is asking to
+    // under-reserve; boot already refused that, and this is what holds if it ever does not.
+    charsPerTokenEstimate: Math.min(
+      cost?.charsPerTokenEstimate ?? DEFAULT_AI_CHARS_PER_TOKEN,
+      MAX_AI_CHARS_PER_TOKEN
+    ),
+    acknowledgeUnbudgeted: cost?.acknowledgeUnbudgeted === true,
+  }
+}
+
+/**
+ * Estimated input tokens for a bounded prompt. Ceiling division, so a short prompt is
+ * never estimated at zero tokens and a request can never look free.
+ */
+export function estimateInputTokens(promptChars: number, charsPerToken: number): number {
+  const chars = Number.isFinite(promptChars) ? Math.max(0, Math.floor(promptChars)) : 0
+  const divisor = Math.max(1, Math.min(Math.floor(charsPerToken) || 1, MAX_AI_CHARS_PER_TOKEN))
+  return Math.ceil(chars / divisor)
+}
+
+/**
+ * The whole arithmetic surface of the governor, as one pure total function.
+ *
+ * It is worst case on both sides: every estimated input token is charged, and every output
+ * token the caller is ALLOWED to produce is charged as though it were produced. The output
+ * side is what makes the reservation a real ceiling rather than a guess, and `settle`
+ * gives back whatever the call did not use.
+ *
+ * Rounds UP to whole micros. Rounding down would let a stream of small requests each shave
+ * a fraction and settle to less than they cost.
+ */
+export function estimateWorstCaseMicros(input: CostEstimateInput): number {
+  const inputTokens = estimateInputTokens(input.promptChars, input.charsPerTokenEstimate)
+  const outputTokens = Number.isFinite(input.maxOutputTokens)
+    ? Math.max(0, Math.floor(input.maxOutputTokens))
+    : 0
+  return (
+    priceFloor(input.price.requestMicros) +
+    perThousand(inputTokens, input.price.inputMicrosPerKToken) +
+    perThousand(outputTokens, input.price.outputMicrosPerKToken)
+  )
+}
+
+/** Micros for `tokens` at a per-1000-token rate, rounded up to a whole micro. */
+function perThousand(tokens: number, microsPerKToken: number): number {
+  const rate = priceFloor(microsPerKToken)
+  if (rate === 0 || tokens <= 0) return 0
+  return Math.ceil((tokens * rate) / AI_COST_TOKENS_PER_PRICE_UNIT)
+}
+
+/** A price component, coerced to a non-negative finite number. A malformed one is caught earlier. */
+function priceFloor(value: number | undefined): number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0
+}
+
+/** Narrow an unknown price-book return to a usable {@link ModelPrice}; anything else refuses. */
+function isModelPrice(value: unknown): value is ModelPrice {
+  if (typeof value !== 'object' || value === null) return false
+  const v = value as Record<string, unknown>
+  return (
+    isPriceComponent(v.inputMicrosPerKToken) &&
+    isPriceComponent(v.outputMicrosPerKToken) &&
+    (v.requestMicros === undefined || isPriceComponent(v.requestMicros))
+  )
+}
+
+function isPriceComponent(value: unknown): boolean {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+}
+
+/**
+ * Refuse an unpriceable request: emit the guard once with the tenant, then throw the
+ * pinned 402. The two refusals get their own functions rather than one with a code
+ * parameter so each guard id appears as a LITERAL at its emission site, which is what the
+ * registry's `guardFile` contract is checked against.
+ */
+function denyUnpriced(tenant: TenantModelContract, reason: string, message: string): never {
+  emitAiGuardEvent('guard.ai_cost_price_unknown', {
+    tenantId: tenant.id,
+    metadata: { reason: reason.slice(0, 64) },
+  })
+  throw new AIException('cost_price_unknown', message)
+}
+
+/** Refuse a request whose worst case is over the per-request cap. See {@link denyUnpriced}. */
+function denyOverCap(tenant: TenantModelContract, reason: string, message: string): never {
+  emitAiGuardEvent('guard.ai_cost_cap_exceeded', {
+    tenantId: tenant.id,
+    metadata: { reason: reason.slice(0, 64) },
+  })
+  throw new AIException('cost_cap_exceeded', message)
+}
+
+/** What one call needs priced. `maxOutputTokens` is 0 for an embedding egress. */
+export interface CostGateInput {
+  readonly tenant: TenantModelContract
+  readonly provider: string
+  readonly model: string
+  readonly promptChars: number
+  readonly maxOutputTokens: number
+}
+
+/**
+ * The fail-closed pre-flight: resolve a price, estimate the worst case, check it against
+ * the per-request cap, and hand back the plan the reservation is made from.
+ *
+ * Returns `null` when `config.ai.cost` is absent, which is the inert path and the only
+ * way this function admits a call without a price. Mirrors `resolvePosture` in
+ * `residency_gate.ts`: a host callback that throws, hangs on a bad shape, or answers
+ * `null` refuses the egress rather than letting a resolver bug quietly permit it.
+ *
+ * It runs BEFORE any reservation on every path, so a refusal costs zero held budget and
+ * zero provider socket.
+ */
+export async function enforceCostGate(
+  input: CostGateInput,
+  ai: AiConfig | undefined
+): Promise<CostPlan | null> {
+  const cost = ai?.cost
+  if (cost === undefined) return null
+  const settings = resolveCostSettings(cost)
+
+  // A model we cannot name is a model we cannot price. This only happens when the request
+  // named none AND the provider exposes no default, and it refuses rather than asking the
+  // price book about the empty string, which would quietly become whatever that host's
+  // fallback price is. Naming a `defaultModel` on the provider block fixes it.
+  if (input.model.length === 0) {
+    denyUnpriced(
+      input.tenant,
+      'model_unresolved',
+      'Refusing the request: no model could be resolved for this call, so it cannot be priced.'
+    )
+  }
+
+  let resolved: unknown
+  try {
+    resolved = await cost.priceBook(input.tenant, {
+      provider: input.provider,
+      model: input.model,
+    })
+  } catch {
+    denyUnpriced(
+      input.tenant,
+      'price_book_error',
+      'Refusing the request: the price book failed, so this call cannot be metered.'
+    )
+  }
+  if (!isModelPrice(resolved)) {
+    denyUnpriced(
+      input.tenant,
+      resolved === null ? 'model_unpriced' : 'malformed_price',
+      'Refusing the request: no usable price for the selected model, so its spend cannot be metered.'
+    )
+  }
+
+  const price = resolved
+  const inputTokens = estimateInputTokens(input.promptChars, settings.charsPerTokenEstimate)
+  const worstCaseMicros = estimateWorstCaseMicros({
+    promptChars: input.promptChars,
+    maxOutputTokens: input.maxOutputTokens,
+    charsPerTokenEstimate: settings.charsPerTokenEstimate,
+    price,
+  })
+
+  if (worstCaseMicros > settings.maxRequestMicros) {
+    denyOverCap(
+      input.tenant,
+      'over_request_cap',
+      `Refusing the request: its worst case of ${worstCaseMicros} micros exceeds the ` +
+        `per-request cap of ${settings.maxRequestMicros} micros.`
+    )
+  }
+
+  const requestMicros = priceFloor(price.requestMicros)
+  const fixedMicros = requestMicros + perThousand(inputTokens, price.inputMicrosPerKToken)
+  return {
+    quota: AI_COST_QUOTA,
+    worstCaseMicros,
+    inputTokens,
+    currency: settings.currency,
+    meter: (cumulativeOutputTokens: number) =>
+      fixedMicros + perThousand(cumulativeOutputTokens, price.outputMicrosPerKToken),
+    meterInput: (actualInputTokens: number) =>
+      requestMicros +
+      perThousand(Math.max(0, Math.floor(actualInputTokens)), price.inputMicrosPerKToken),
+  }
+}
+
+/**
+ * Place the currency hold for a non-streaming egress, or return `null` when the governor
+ * is inert. `null` is the whole of the "cost is not configured" path: the caller reserves
+ * its tokens exactly as it always did and nothing else changes.
+ *
+ * A reserve failure THROWS, unlike everything else on this rail. That asymmetry is the
+ * design: a reserve is the fail-closed budget gate (Redis unreachable means we cannot
+ * prove the budget, so we refuse), while settle and release are reconciliation of a call
+ * that already happened and must never take a request down.
+ */
+export async function holdCost(
+  rail: CostQuotaRail,
+  tenant: TenantModelContract,
+  plan: CostPlan | null,
+  emitMetric: (tenantId: string, name: string, value: number) => void = () => {}
+): Promise<CostHold | null> {
+  if (plan === null) return null
+  const reservation = await rail.reserve(tenant, plan.quota, plan.worstCaseMicros)
+
+  const give = async (): Promise<void> => {
+    try {
+      await rail.release(reservation)
+    } catch {
+      // Harmless on its own: the reservation's TTL expires the hold with no reaper and no
+      // reconciliation job. Counted so a PATTERN of failures stays visible, because a
+      // persistent one means holds sit for the whole TTL and the budget shrinks.
+      safely(() => emitMetric(tenant.id, AI_COST_RESERVE_ORPHANED_METRIC, 1))
+    }
+  }
+
+  return {
+    worstCaseMicros: plan.worstCaseMicros,
+    async settleAndRelease(actualInputTokens: number): Promise<void> {
+      const micros = plan.meterInput(actualInputTokens)
+      if (micros > plan.worstCaseMicros) {
+        // `settle` clamps to the hold, so the excess is not overspent, it stops being
+        // RECORDED. Without this counter that is invisible and the budget reads healthy.
+        safely(() => emitMetric(tenant.id, AI_COST_ESTIMATE_CLAMPED_METRIC, 1))
+      }
+      safely(() =>
+        emitMetric(tenant.id, AI_COST_MICROS_METRIC, Math.min(micros, plan.worstCaseMicros))
+      )
+      try {
+        await rail.settle(reservation, micros)
+      } catch {
+        /* fail-open: the hold is the guarantee, and its TTL is the backstop */
+      }
+      await give()
+    },
+    release: give,
+  }
+}
+
+/** Run a best-effort side effect, swallowing whatever it throws. Metrics are never load-bearing. */
+function safely(fn: () => void): void {
+  try {
+    fn()
+  } catch {
+    /* best-effort */
+  }
+}
+
+/**
+ * Read a tenant's position against its currency budget.
+ *
+ * Best-effort by contract: it feeds a response header and a read endpoint, never a
+ * decision, so a Redis blip degrades to "no snapshot" rather than to a refusal. The hard
+ * stop is the fail-closed reserve on the quota rail, which is a different call.
+ *
+ * A `limit` of `Infinity` (the quota is unbudgeted) reads back as `null` rather than as a
+ * huge number, so a caller cannot mistake "no budget configured" for "an enormous budget".
+ */
+export async function readCostBudget(
+  quota: CostBudgetQuota,
+  tenant: TenantModelContract,
+  settings: CostSettings
+): Promise<CostBudgetSnapshot | null> {
+  if (!settings.enabled) return null
+  let limitRaw: number
+  let spent: number
+  try {
+    limitRaw = await quota.getLimit(tenant, AI_COST_QUOTA)
+    spent = await quota.getUsage(tenant, AI_COST_QUOTA)
+  } catch {
+    return null
+  }
+
+  const bounded = Number.isFinite(limitRaw)
+  const limit = bounded ? Math.max(0, Math.floor(limitRaw)) : null
+  const used = Number.isFinite(spent) ? Math.max(0, Math.floor(spent)) : 0
+  const softThreshold = limit === null ? null : Math.floor(limit * settings.softThresholdRatio)
+  return {
+    limit,
+    spent: used,
+    remaining: limit === null ? null : Math.max(0, limit - used),
+    currency: settings.currency,
+    softThreshold,
+    warned: softThreshold !== null && used >= softThreshold,
+  }
+}

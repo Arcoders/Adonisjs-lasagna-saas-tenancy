@@ -51,6 +51,10 @@ export default class AppProvider {
         // drive the provider-health breaker end to end on a stack with no network.
         new BrownoutMockAIProvider({
           name: 'mock',
+          // The model the cost governor prices. A provider that reports no default model
+          // cannot be priced when a request names none, which is the real contract, so the
+          // demo names one rather than dodging the gate.
+          defaultModel: 'mock-small',
           fragments: [
             { data: 'The record is ', tokens: 1 },
             { data: 'SSN-000-00-0000', tokens: 1 },

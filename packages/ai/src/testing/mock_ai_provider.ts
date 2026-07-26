@@ -31,6 +31,13 @@ export interface MockAIProviderOptions {
   verifyConfigError?: Error
   /** A canned key fingerprint for the per-key rate limit. Default undefined (keyed by name). */
   keyFingerprint?: string
+  /**
+   * The model this provider reports it runs when a request names none. Read by the
+   * currency cost gate, which has to price the model that will actually be dialed. Absent
+   * means a request with no `model` cannot be priced and is refused fail-closed, which is
+   * the real contract, so a test that exercises the cost governor sets this.
+   */
+  defaultModel?: string
 }
 
 /**
@@ -44,6 +51,7 @@ export default class MockAIProvider implements AIProviderContract {
   readonly contractVersion?: number | undefined
   readonly capabilities: AICapabilities
   readonly keyFingerprint?: string | undefined
+  readonly defaultModel?: string | undefined
 
   /** Every `stream()` call, in order, for assertions. */
   readonly calls: { request: AIStreamRequest }[] = []
@@ -60,6 +68,7 @@ export default class MockAIProvider implements AIProviderContract {
     this.capabilities =
       declaresTools === undefined ? { streaming } : { streaming, tools: declaresTools }
     this.keyFingerprint = opts.keyFingerprint
+    this.defaultModel = opts.defaultModel
     this.#fragments = opts.fragments ?? [{ data: 'hello', tokens: 1 }]
     this.#rounds = opts.rounds
     this.#verifyConfigError = opts.verifyConfigError

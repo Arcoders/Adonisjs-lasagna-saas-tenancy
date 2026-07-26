@@ -41,6 +41,19 @@ export interface AiGatewayAuditEvent {
   readonly modelVersion: string | null
   /** Wall-clock milliseconds. Null on an intent row, which is written before the clock starts. */
   readonly latencyMs: number | null
+  /**
+   * What the currency cost governor estimated this call at, in micros of the operator's
+   * accounting currency, and what it settled at. Both null when the governor is not
+   * configured, which is a different statement from zero: null means "not metered", zero
+   * means "metered, at nothing".
+   *
+   * Required rather than optional, like `modelVersion` and `latencyMs` beside them: a call
+   * site that forgets one would silently record an unpriced request, and the whole reason
+   * both numbers are here is that the GAP between them is the evidence the estimator is
+   * calibrated. An estimate with no actual to compare it to proves nothing.
+   */
+  readonly estimatedCostMicros: number | null
+  readonly actualCostMicros: number | null
 }
 
 export interface AiGatewayAuditSink {

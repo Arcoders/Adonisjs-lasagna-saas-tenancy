@@ -92,6 +92,10 @@ import { aiComplianceCheck } from '../src/services/ai_compliance_check.js'
 import { aiMembershipGateCheck } from '../src/services/ai_membership_gate_check.js'
 import { aiBudgetCheck, assertAiTokensBudgetOrAbort } from '../src/services/ai_budget_check.js'
 import {
+  aiCostBudgetCheck,
+  assertAiCostBudgetOrAbort,
+} from '../src/services/ai_cost_budget_check.js'
+import {
   aiRetrievalGateCheck,
   aiRetrievalGatePosture,
 } from '../src/services/ai_retrieval_gate_check.js'
@@ -310,6 +314,7 @@ export default definePlugin({
         fetch: safeFetch,
         emitMetric: (tenantId, name, value) => metrics.emitMetric(tenantId, name, value),
         config: embedding,
+        aiConfig: app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai,
       })
     })
     // The retrieval (RAG read) orchestrator. Same store + quota +
@@ -332,6 +337,7 @@ export default definePlugin({
         circuit: await resolver.make(ProviderCircuit),
         emitMetric: (tenantId, name, value) => metrics.emitMetric(tenantId, name, value),
         config: embedding,
+        aiConfig: app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai,
       })
     })
     // The append-only AI audit. On by default; a host opts out with
@@ -497,6 +503,14 @@ export default definePlugin({
     // not-acknowledged, non-dynamic case (a static read cannot see a dynamic
     // per-tenant budget, so it must not hard-fail).
     doctor.register(aiBudgetCheck(() => app.config.get<MultitenancyConfigWithAi>('multitenancy')))
+    // And the currency half of the same question. Separate from ai_budget because the two
+    // rails answer different things: aiTokens caps how much the model is asked to produce,
+    // aiCostMicros caps what that is allowed to cost, and a host can budget one and forget
+    // the other. This check also reports the per-request cap, which is the control that
+    // keeps working when the quota itself is unbudgeted.
+    doctor.register(
+      aiCostBudgetCheck(() => app.config.get<MultitenancyConfigWithAi>('multitenancy'))
+    )
     // Keep the retrieval authorization posture visible too: with
     // embeddings configured but no per-user document ACL wired, retrieval is
     // fail-closed (refused) until the host wires retrievalFilter or acknowledges
@@ -579,6 +593,10 @@ export default definePlugin({
       // escape hatch and the info-only dynamic/operator-ceiling postures still let
       // boot proceed, because they never reach the 'warn' severity this asserts on.
       assertAiTokensBudgetOrAbort(config)
+      // Same posture for the currency rail: wiring a price book and then leaving
+      // aiCostMicros unbudgeted means every request is priced, recorded, and enforced
+      // against nothing. Acknowledge it in writing or budget it.
+      assertAiCostBudgetOrAbort(config)
       const retrievalPosture = aiRetrievalGatePosture(config.ai)
       if (retrievalPosture?.severity === 'warn') {
         const logger = await app.container.make('logger')

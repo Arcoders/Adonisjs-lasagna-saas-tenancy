@@ -53,6 +53,7 @@ import ConversationMemoryService from '../../../../src/services/conversation_mem
 import { enforceChatResidency } from '../../../../src/services/residency_gate.js'
 import { buildRetrievalContext } from '../../../../src/gateway/context_builder.js'
 import { enforceInjectionClassifier } from '../../../../src/gateway/injection_gate.js'
+import { enforceCostGate } from '../../../../src/gateway/cost_gate.js'
 import AiAuditAnomalyWatcher, {
   reportScheduledVerify,
 } from '../../../../src/services/ai_audit_anomaly_watcher.js'
@@ -97,6 +98,16 @@ const memoryForMatrix = () =>
 
 const tenant = { id: 'tenant-1' } as unknown as TenantModelContract
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve))
+/** A priced lookup for the cost-gate recipes: one model, one modest prompt, one output cap. */
+const COST_LOOKUP = {
+  tenant,
+  provider: 'claude',
+  model: 'test-model',
+  promptChars: 4_000,
+  maxOutputTokens: 1_024,
+}
+/** A price the host might plausibly write. Test data, never a real vendor number. */
+const SAMPLE_PRICE = { inputMicrosPerKToken: 3, outputMicrosPerKToken: 15 }
 
 const LEDGER_TENANT = '11111111-1111-4111-8111-111111111111'
 const LEDGER_KEY = 'f'.repeat(64)
@@ -644,6 +655,37 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       enforceInjectionClassifier({} as never, tenant, { classifier: () => ({ action: 'allow' }) }, [
         { text: 'hi', origin: 'user' },
       ]),
+  },
+  'guard.ai_cost_price_unknown': {
+    // The host price book has no price for the selected model. An unpriced egress cannot
+    // be metered, so it is refused 402 before anything is reserved rather than admitted
+    // as free, which is what would put invisible spend outside the budget.
+    trip: () =>
+      enforceCostGate(COST_LOOKUP, {
+        allowedProviders: ['claude'],
+        cost: { priceBook: () => null, currency: 'TEST' },
+      } as AiConfig),
+    expectThrow: /cannot be metered/,
+    happy: () =>
+      enforceCostGate(COST_LOOKUP, {
+        allowedProviders: ['claude'],
+        cost: { priceBook: () => SAMPLE_PRICE, currency: 'TEST' },
+      } as AiConfig),
+  },
+  'guard.ai_cost_cap_exceeded': {
+    // The same priced request against a per-request cap of one micro: the worst case
+    // cannot fit, so it is refused before the reservation.
+    trip: () =>
+      enforceCostGate(COST_LOOKUP, {
+        allowedProviders: ['claude'],
+        cost: { priceBook: () => SAMPLE_PRICE, currency: 'TEST', maxRequestMicros: 1 },
+      } as AiConfig),
+    expectThrow: /exceeds the per-request cap/,
+    happy: () =>
+      enforceCostGate(COST_LOOKUP, {
+        allowedProviders: ['claude'],
+        cost: { priceBook: () => SAMPLE_PRICE, currency: 'TEST', maxRequestMicros: 10_000_000 },
+      } as AiConfig),
   },
   'guard.ai_audit_chain_broken': {
     // A SIGNAL guard: a scheduled/alerting verify that found a break emits WITHOUT

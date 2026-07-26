@@ -24,6 +24,14 @@ import {
   type CachedAiResponse,
 } from './idempotency.js'
 import { authorizeAiAccess, resolveRequestTenant, resolveRetrievalScope } from './access_gate.js'
+import {
+  enforceCostGate,
+  readCostBudget,
+  resolveCostSettings,
+  type CostBudgetQuota,
+  type CostBudgetSnapshot,
+  type CostPlan,
+} from './cost_gate.js'
 import { enforceChatResidency, enforceEmbeddingResidency } from '../services/residency_gate.js'
 import recordingStreamTarget from './recording_target.js'
 import {
@@ -82,6 +90,9 @@ import {
   DEFAULT_RETRIEVAL_LIMIT,
   MAX_RETRIEVAL_LIMIT,
   AI_PROVIDER_CIRCUIT_REROUTED_METRIC,
+  AI_BUDGET_REMAINING_HEADER,
+  AI_BUDGET_WARNING_HEADER,
+  AI_COST_SOFT_THRESHOLD_METRIC,
 } from '../constants.js'
 
 /** The chat request body. Everything else in the body is ignored. */
@@ -114,6 +125,13 @@ export interface AiChatControllerDeps {
   emitMetric?: EmitMetric
   /** The per-key request rate limiter. Default: a disabled limiter. */
   rateLimiter?: AiRateLimiter
+  /**
+   * A read-only view of the tenant's currency budget, for the `X-Ai-Budget-Remaining`
+   * header (satisfied by core's `QuotaService`). Optional and best-effort: it informs the
+   * client, it never gates. The enforcement is the fail-closed reserve on the same quota,
+   * which is the streaming spine's job, not this one's.
+   */
+  costBudget?: CostBudgetQuota | undefined
   /**
    * The retrieval service, for opt-in RAG. Present only when the host
    * configured embeddings; absent means a `retrieve` request is a 400. Resolved
@@ -266,6 +284,11 @@ export default class AiChatController {
           occurredAt: new Date().toISOString(),
           modelVersion: null,
           latencyMs: null,
+          // A replay performs no egress, so it costs nothing and is metered at nothing.
+          // Null would claim it was never metered, which would make replays invisible in
+          // a spend reconciliation instead of visibly free.
+          estimatedCostMicros: ai?.cost ? 0 : null,
+          actualCostMicros: ai?.cost ? 0 : null,
         })
         return
       }
@@ -448,6 +471,9 @@ export default class AiChatController {
     // not the gate chain in front of it. Undefined on every path that never reached
     // the stream, which is exactly when there is no latency to report.
     let startedAt: number | undefined
+    // The resolved currency position for this request, or null when the cost governor is
+    // not configured (the inert path, byte-for-byte today).
+    let costPlan: CostPlan | null = null
     try {
       // 6a. RAG augmentation, on a cache MISS only: run the metered
       //     query embed + scoped search under the ALREADY-resolved document ACL
@@ -480,6 +506,39 @@ export default class AiChatController {
         messages = injectMemoryTurns(messages, prior, resolveMemoryBudget(messages, ai))
       }
 
+      // 6b-cost. The currency cost gate, on the ASSEMBLED prompt and before any
+      //     reservation. It sits here rather than earlier because this is the first point
+      //     the real input side is known: retrieval and memory both add characters, and
+      //     estimating before them would under-reserve exactly the requests that cost the
+      //     most. A model the host's price book does not cover is refused 402 here, having
+      //     spent nothing and held nothing.
+      try {
+        costPlan = await enforceCostGate(
+          {
+            tenant,
+            provider: provider.name,
+            model: body.model ?? provider.defaultModel ?? '',
+            promptChars: assembledPromptChars(messages),
+            // The RESOLVED cap, and for a tool loop the AGGREGATE cap, so the money hold
+            // matches the token hold rather than the per-round slice of it.
+            maxOutputTokens: toolPlan
+              ? worstCase * resolveMaxRounds(toolPlan.toolsConfig.maxRounds)
+              : worstCase,
+          },
+          ai
+        )
+      } catch (error) {
+        if (await this.#failChatPreflight(ctx, auditBase, error)) return
+        throw error
+      }
+
+      // The client's own view of the budget, best-effort and set BEFORE the stream
+      // commits (an SSE response cannot grow headers once it has flushed). A client that
+      // learns it is near the ceiling can slow down; one that only finds out through a
+      // 402 cannot. Both headers are omitted when nothing is budgeted, because a header
+      // reading "unlimited" is worse than no header at all.
+      if (costPlan) await this.#writeBudgetHeaders(ctx, tenant, ai)
+
       // 6c. The durable intent row, FAIL-CLOSED, immediately before the provider is
       //     dialed. No intent on disk, no egress: a process that dies between the
       //     provider call and the settled write would otherwise leave no trace that
@@ -497,6 +556,12 @@ export default class AiChatController {
           occurredAt: new Date().toISOString(),
           modelVersion: null,
           latencyMs: null,
+          // The estimate lands on the INTENT row, where it is evidence of what was
+          // authorized; the settled row carries what was actually spent. The gap between
+          // the two is the only way to tell after the fact whether the estimator is
+          // calibrated, which is what makes a clamp diagnosable rather than mysterious.
+          estimatedCostMicros: costPlan?.worstCaseMicros ?? null,
+          actualCostMicros: null,
         })
       } catch (error) {
         if (await this.#failChatPreflight(ctx, auditBase, error)) return
@@ -554,6 +619,15 @@ export default class AiChatController {
         tenant,
         quota: AI_TOKENS_QUOTA,
         worstCase: reservationWorstCase,
+        // The currency hold rides beside the token hold. The spine reserves this one
+        // FIRST and gives it back if the token reserve then fails.
+        cost: costPlan
+          ? {
+              quota: costPlan.quota,
+              worstCaseMicros: costPlan.worstCaseMicros,
+              meter: costPlan.meter,
+            }
+          : undefined,
         circuitKey,
         timeoutMs: ai?.timeoutMs,
         heartbeatMs: ai?.heartbeatMs,
@@ -585,7 +659,19 @@ export default class AiChatController {
       ...auditBase,
       occurredAt: new Date().toISOString(),
       latencyMs: startedAt === undefined ? null : Date.now() - startedAt,
+      estimatedCostMicros: costPlan?.worstCaseMicros ?? null,
     }
+
+    /**
+     * What the call actually cost, metered from the tokens the rail settled and clamped
+     * to the hold for the same reason `QuotaService.settle` clamps: the reservation is the
+     * ceiling, so a row claiming more than was ever held would contradict the ledger it is
+     * supposed to be evidence for. An under-estimate shows up as this figure sitting flat
+     * at the estimate while `ai_cost_estimate_clamped` climbs, which is exactly the pair a
+     * reader needs to diagnose it after the fact.
+     */
+    const actualCostMicros = (tokensSettled: number): number | null =>
+      costPlan === null ? null : Math.min(costPlan.meter(tokensSettled), costPlan.worstCaseMicros)
 
     // 7. Resolution. Committed outcomes end the SSE stream with a terminal `done`
     //    frame. Every path lands one attribution event on the audit seam.
@@ -606,6 +692,9 @@ export default class AiChatController {
           tokensSettled: 0,
           fragments: 0,
           modelVersion: null,
+          // A pre-flight refusal spent nothing, so zero rather than null: null would read
+          // as "not metered", and this request WAS metered, at nothing.
+          actualCostMicros: costPlan === null ? null : 0,
         })
         return
       }
@@ -644,6 +733,7 @@ export default class AiChatController {
           tokensSettled: result.tokensSettled,
           fragments: result.fragments,
           modelVersion: result.modelVersion ?? null,
+          actualCostMicros: actualCostMicros(result.tokensSettled),
         })
         return
       }
@@ -656,6 +746,7 @@ export default class AiChatController {
           tokensSettled: result.tokensSettled,
           fragments: result.fragments,
           modelVersion: result.modelVersion ?? null,
+          actualCostMicros: actualCostMicros(result.tokensSettled),
         })
         return
       }
@@ -725,6 +816,47 @@ export default class AiChatController {
       return candidate
     }
     return undefined
+  }
+
+  /**
+   * Tell the client where it stands against its currency budget, best-effort.
+   *
+   * Best-effort is a deliberate posture, not a shortcut. This is a courtesy signal, and
+   * the hard stop is the fail-closed reserve on the quota rail a few lines later; letting
+   * a Redis blip on an informational read refuse a request would trade a real capability
+   * for a nicety. So a failed snapshot means no headers, never no answer.
+   *
+   * Nothing is emitted when the quota is unbudgeted. A header reading "unlimited" invites
+   * a client to build against a number that will change the day an operator budgets it.
+   */
+  async #writeBudgetHeaders(
+    ctx: HttpContext,
+    tenant: TenantModelContract,
+    ai: AiConfig | undefined
+  ): Promise<void> {
+    const quota = this.deps.costBudget
+    if (!quota) return
+    let snapshot: CostBudgetSnapshot | null
+    try {
+      snapshot = await readCostBudget(quota, tenant, resolveCostSettings(ai?.cost))
+    } catch {
+      return
+    }
+    if (!snapshot || snapshot.remaining === null) return
+
+    const res = ctx.response.response
+    res.setHeader(AI_BUDGET_REMAINING_HEADER, String(snapshot.remaining))
+    if (snapshot.warned) {
+      res.setHeader(
+        AI_BUDGET_WARNING_HEADER,
+        `${snapshot.spent} of ${snapshot.limit} ${snapshot.currency} micros spent`
+      )
+      try {
+        this.deps.emitMetric?.(tenant.id, AI_COST_SOFT_THRESHOLD_METRIC, 1)
+      } catch {
+        /* metrics are best-effort */
+      }
+    }
   }
 
   #audit(): AiGatewayAuditSink {
@@ -933,6 +1065,10 @@ export default class AiChatController {
       occurredAt: new Date().toISOString(),
       modelVersion: null,
       latencyMs: null,
+      // Every caller of this path refuses BEFORE the cost gate has produced a plan (the
+      // gate's own refusals come through here too), so there is nothing priced to record.
+      estimatedCostMicros: null,
+      actualCostMicros: null,
     })
     return true
   }
@@ -1086,6 +1222,16 @@ function parseFrameId(frame: string): number | null {
   if (!match) return null
   const n = Number.parseInt(match[1]!, 10)
   return Number.isInteger(n) ? n : null
+}
+
+/**
+ * Characters of the ASSEMBLED prompt: the client's turns plus whatever retrieval and
+ * memory folded in. The cost gate prices this rather than the raw body, because the two
+ * differ by exactly the RAG block and the replayed history, which is to say by the part
+ * that makes an expensive request expensive.
+ */
+function assembledPromptChars(messages: readonly AIMessage[]): number {
+  return messages.reduce((total, message) => total + message.content.length, 0)
 }
 
 /** The per-request output cap: the request's ask, clamped by the config ceiling. */

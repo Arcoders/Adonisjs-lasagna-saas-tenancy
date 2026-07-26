@@ -23,6 +23,11 @@ import type { AiConfig } from '../../../../src/define_config.js'
  */
 
 const PINNED_FIELDS = [
+  // The two currency-governor fields are the reviewed extension this list exists to
+  // demand. Both are integer micros or null, so the non-PII property below still holds:
+  // an amount of money says how much a request cost, never what was in it.
+  'actualCostMicros',
+  'estimatedCostMicros',
   'fragments',
   'idempotentReplay',
   'latencyMs',

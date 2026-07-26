@@ -23,17 +23,21 @@ import type {
  *
  * Every sink stamps {@link AI_AUDIT_FIELDS_VERSION} on the row it builds, so a new
  * row is always written under the current canonical field set while historical
- * rows keep verifying under theirs. The cost and policy columns are carried by the
- * v2 field set and left null here; the cost governor and the regulatory-profile
- * engine populate them without another version bump.
+ * rows keep verifying under theirs. The chat sink carries the currency governor's
+ * estimate and settled figure; the embed, retrieval and tool sinks do not yet, and
+ * the policy digest is the regulatory-profile engine's to fill. Neither needs
+ * another version bump: the columns already exist.
  */
 
-/** The v2 columns no sink populates yet, so each mapping states the absence once. */
+/** The v2 columns a given sink does not populate, so each mapping states the absence once. */
 const UNPRICED_UNGOVERNED = {
   estimatedCostMicros: null,
   actualCostMicros: null,
   policyDigest: null,
 } as const
+
+/** The chat sink's slice: priced, not yet governed by a regulatory profile. */
+const UNGOVERNED = { policyDigest: null } as const
 
 export class PgChatAuditSink implements AiGatewayAuditSink {
   constructor(private readonly writer: AiAuditWriter) {}
@@ -58,7 +62,12 @@ export class PgChatAuditSink implements AiGatewayAuditSink {
       fieldsVersion: AI_AUDIT_FIELDS_VERSION,
       modelVersion: event.modelVersion,
       latencyMs: event.latencyMs,
-      ...UNPRICED_UNGOVERNED,
+      // Both, or neither. The estimate alone proves nothing: it is the GAP between what
+      // was authorized and what was spent that says whether the estimator is calibrated,
+      // and a row carrying only one half cannot be read that way.
+      estimatedCostMicros: event.estimatedCostMicros,
+      actualCostMicros: event.actualCostMicros,
+      ...UNGOVERNED,
     }
     await this.writer.append(row)
   }

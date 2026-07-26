@@ -112,6 +112,12 @@ const CONFIG_SURFACE: readonly ConfigSurfaceRow[] = [
     sanityKeys: ['enabled', 'volumeThreshold', 'slowTtfbMs', 'reroute'],
   },
   {
+    interfaceName: 'AICostConfig',
+    configPath: 'config.ai.cost',
+    docPages: [CONFIG_REFERENCE, AI_DOC],
+    sanityKeys: ['priceBook', 'currency', 'maxRequestMicros'],
+  },
+  {
     interfaceName: 'AIToolsConfig',
     configPath: 'config.ai.tools',
     docPages: [CONFIG_REFERENCE, TOOLS_DOC],

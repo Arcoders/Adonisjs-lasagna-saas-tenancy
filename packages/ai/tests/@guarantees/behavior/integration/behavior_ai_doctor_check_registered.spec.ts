@@ -40,6 +40,25 @@ test.group('ai doctor check registration (integration)', () => {
     assert.deepEqual(report!.issues, [], 'no config.ai means nothing to meter, a healthy posture')
   })
 
+  test('boot registers ai_cost_budget and a filtered doctor run executes it', async ({
+    assert,
+  }) => {
+    // Separate from ai_budget on purpose: the two rails answer different questions (how
+    // much text may be generated versus what that may cost), and a host can budget one
+    // and forget the other, so one check reporting healthy says nothing about the other.
+    const provider = new AiProvider(app)
+    provider.register?.()
+    await provider.boot?.()
+
+    const doctor = await app.container.make(DoctorService)
+    const result = await doctor.run({ checks: ['ai_cost_budget'], tenants: [] })
+
+    const report = result.reports.find((r) => r.check === 'ai_cost_budget')
+    assert.isDefined(report, 'the currency-budget check must be registered and runnable')
+    assert.isUndefined(report!.error)
+    assert.deepEqual(report!.issues, [], 'no config.ai.cost means the governor is inert')
+  })
+
   test('boot registers ai_tools and a filtered doctor run executes it', async ({ assert }) => {
     const provider = new AiProvider(app)
     provider.register?.()

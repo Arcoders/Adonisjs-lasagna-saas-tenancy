@@ -186,6 +186,80 @@ Circuits are identified there (and in guard metadata) by an opaque `ctok_` token
 a key fingerprint, so a doctor report pasted into a ticket is not an inventory of your
 provider keys.
 
+### Budget the spend in money, not just in tokens
+
+`config.ai.cost` turns the token rail into a currency rail. Absent, nothing changes:
+no estimate is computed, no cost hold is placed, and `aiTokens` stays the only cap.
+
+The gap it closes is that tokens are not money. A per-plan `aiTokens` budget bounds how
+much text a tenant may generate, but a request against an expensive model and a request
+against a cheap one draw identically against it, so a tenant can stay comfortably inside
+its token budget while its bill triples. This block prices each call before it happens.
+
+```ts
+ai: defineAiConfig({
+  // ...
+  cost: {
+    // The price book is yours, entirely. The library ships no vendor prices, so nothing
+    // here goes stale on a vendor's schedule or ignores your negotiated rate.
+    priceBook: (tenant, { provider, model }) => PRICES[provider]?.[model] ?? null,
+    currency: 'USD', // an opaque label: printed, never converted
+    maxRequestMicros: 500_000, // no single request may exceed 0.50
+    softThresholdRatio: 0.8, // warn the client from 80% of the budget onward
+  },
+}),
+```
+
+A `ModelPrice` is `{ inputMicrosPerKToken, outputMicrosPerKToken, requestMicros? }`, in
+integer micro-units of whatever `currency` means to you, per thousand tokens. Micros
+because input prices run around three millionths of a unit per token and in cents every
+ordinary request rounds to zero.
+
+**The budget is one more quota, not a second ledger.** Budget `aiCostMicros` in
+`config.plans` exactly like any other quota, and it inherits the fail-closed reserve, the
+per-plan limit, `plans.operatorCeiling`, the Redis atomicity and the reservation TTL:
+
+```ts
+plans: {
+  definitions: {
+    pro: { limits: { aiTokens: 2_000_000, aiCostMicros: 20_000_000 } }, // 20.00 a day
+  },
+  operatorCeiling: { aiCostMicros: 500_000_000 },
+}
+```
+
+Configuring the governor and then leaving `aiCostMicros` unbudgeted is a **boot abort**:
+every request would be priced, recorded, and enforced against nothing. Set
+`cost.acknowledgeUnbudgeted: true` if you genuinely want only the per-request cap. The
+`ai_cost_budget` doctor check reports the live posture either way.
+
+**An unpriced model is refused, not admitted free.** A `priceBook` that returns `null`,
+throws, or returns a malformed shape means this call cannot be metered, so it is refused
+with **402 `cost_price_unknown`** before anything is reserved. Admitting it would put
+unbounded, invisible spend outside the very budget the block exists to be. Keep the price
+book and `allowedModels` in step: a model you allow but do not price now fails closed.
+
+The input side is estimated as `ceil(promptChars / 4)` over the assembled prompt, and
+`settle` then corrects it from the provider's actuals. The estimate is deliberately biased
+high, which is why `charsPerTokenEstimate` may be lowered but never raised: a larger
+divisor under-reserves, and because settle clamps to its reservation the excess would stop
+being *recorded* rather than being refused. When that happens anyway, the
+`ai_cost_estimate_clamped` counter is how you see it.
+
+Every response carries `X-Ai-Budget-Remaining`, and past the soft threshold an
+`X-Ai-Budget-Warning` too, so a client learns it is near the ceiling instead of meeting a
+surprise 402. `GET /ai/budget` returns the same position as JSON
+(`{ limit, spent, remaining, currency, softThreshold }`) and costs nothing to call, so a
+client can poll it to pace itself. Both the estimate and the settled figure land in the
+audit row as `estimated_cost_micros` and `actual_cost_micros`; the gap between them is the
+evidence that the estimator is calibrated for your traffic.
+
+What this does **not** do: the library does not know what anything costs, so a stale price
+book is enforced precisely and wrongly and nothing here can tell. `currency` is a label
+with no conversion anywhere. It meters what this library spends, never your own provider
+calls or a key shared with something else. And the soft threshold notifies nobody: it sets
+a header and increments a counter, and alerting is your stack's job.
+
 ### The allow-list and BYOK
 
 `allowedProviders` is a per-tenant default-deny list. Registering a new provider

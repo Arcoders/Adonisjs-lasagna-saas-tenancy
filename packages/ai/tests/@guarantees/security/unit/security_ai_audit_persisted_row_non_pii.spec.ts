@@ -72,8 +72,14 @@ test.group('security: AI audit persisted row is non-PII', () => {
       occurredAt: '2026-07-03T12:00:00.000Z',
       modelVersion: 'claude-opus-4-8-20260601',
       latencyMs: 1234,
+      // Integer micros of an opaque currency label: an amount of money says how much a
+      // request cost, never what was in it, so the non-PII property below still holds.
+      estimatedCostMicros: 120,
+      actualCostMicros: 84,
     })
     assert.deepEqual(Object.keys(rows[0]!).sort(), EXPECTED_KEYS)
+    assert.equal(rows[0]!.estimatedCostMicros, 120)
+    assert.equal(rows[0]!.actualCostMicros, 84)
     assert.equal(rows[0]!.op, 'chat')
     assert.equal(rows[0]!.modelVersion, 'claude-opus-4-8-20260601')
     assert.equal(rows[0]!.latencyMs, 1234)

@@ -1,0 +1,313 @@
+import { test } from '@japa/runner'
+import type { QuotaReservation } from '@adonisjs-lasagna/saas-tenancy/services'
+import type { TenantModelContract } from '@adonisjs-lasagna/saas-tenancy/types'
+import type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'
+import StreamExtensionService, {
+  type StreamQuota,
+} from '../../../../src/gateway/stream_extension.js'
+import { enforceCostGate, holdCost } from '../../../../src/gateway/cost_gate.js'
+import {
+  AI_COST_ESTIMATE_CLAMPED_METRIC,
+  AI_COST_MICROS_METRIC,
+  AI_COST_QUOTA,
+  AI_COST_RESERVE_ORPHANED_METRIC,
+  AI_TOKENS_QUOTA,
+} from '../../../../src/constants.js'
+import type { AiConfig } from '../../../../src/define_config.js'
+import {
+  FakeStreamTarget,
+  codedError,
+  fakeRunExtension,
+  fragmentsProducer,
+  isFakeTimeout,
+  testCircuit,
+  testCircuitKey,
+} from '../../../helpers/stream_doubles.js'
+
+/**
+ * The flagship for the currency governor: two reservations, in the right order, and
+ * neither one left behind.
+ *
+ * The money is held first because it is the tighter gate: a tenant over its spend cap
+ * should be refused without a token reservation ever being placed. That choice creates
+ * exactly one edge, and it is the one this file exists for. When the money is held and the
+ * TOKEN reserve then fails, the request is not happening and the money must come back
+ * immediately. Nothing else will do it: the streaming teardown only runs once a stream
+ * exists, and on this path none does. Leave it out and a tenant hitting a token-quota wall
+ * watches its currency budget drain by the worst case of every request that never ran,
+ * with no spend to show for it and no error that says so.
+ *
+ * The failure is silent for the whole reservation TTL, which is why it gets a named spec
+ * rather than a comment.
+ */
+
+const tenant = { id: 't1' } as unknown as TenantModelContract
+
+/** A quota rail that records the ORDER of every call, which is the property under test. */
+class OrderingQuota implements StreamQuota {
+  readonly calls: string[] = []
+  /** Quota names whose `reserve` should throw, and with what code. */
+  reserveErrors = new Map<string, Error>()
+  releaseErrors = new Set<string>()
+
+  async reserve(
+    _tenant: TenantModelContract,
+    quota: string,
+    worstCase: number
+  ): Promise<QuotaReservation> {
+    this.calls.push(`reserve:${quota}:${worstCase}`)
+    const error = this.reserveErrors.get(quota)
+    if (error) throw error
+    return {
+      id: `res-${quota}`,
+      tenantId: 't1',
+      quota,
+      day: '2026-07-26',
+      worstCase,
+      ttl: 60_000,
+      op: false,
+    }
+  }
+
+  async settle(reservation: QuotaReservation, cumulativeUsed: number): Promise<void> {
+    this.calls.push(`settle:${reservation.quota}:${cumulativeUsed}`)
+  }
+
+  async release(reservation: QuotaReservation): Promise<number> {
+    this.calls.push(`release:${reservation.quota}`)
+    if (this.releaseErrors.has(reservation.quota)) throw new Error('redis is having a moment')
+    return 0
+  }
+}
+
+/** A configured governor with a flat, obvious price. */
+function costConfig(overrides: Partial<NonNullable<AiConfig['cost']>> = {}): AiConfig {
+  return {
+    allowedProviders: ['claude'],
+    cost: {
+      priceBook: () => ({ inputMicrosPerKToken: 2, outputMicrosPerKToken: 10 }),
+      currency: 'TEST',
+      ...overrides,
+    },
+  } as AiConfig
+}
+
+const LOOKUP = {
+  tenant,
+  provider: 'claude',
+  model: 'test-model',
+  promptChars: 4_000,
+  maxOutputTokens: 1_000,
+}
+
+function makeStream(quota: StreamQuota, metrics: [string, string, number][] = []) {
+  return new StreamExtensionService({
+    quota,
+    circuit: testCircuit(),
+    runExtension: fakeRunExtension,
+    isTimeoutError: isFakeTimeout,
+    emitMetric: (tenantId, name, value) => {
+      metrics.push([tenantId, name, value])
+    },
+  })
+}
+
+async function streamOptions(quota: StreamQuota, ai: AiConfig) {
+  const plan = await enforceCostGate(LOOKUP, ai)
+  return {
+    label: 'ai:chat',
+    tenant,
+    quota: AI_TOKENS_QUOTA,
+    worstCase: 1_000,
+    circuitKey: testCircuitKey,
+    validateFragment: (f: StreamFragment) => f,
+    cost: plan
+      ? { quota: plan.quota, worstCaseMicros: plan.worstCaseMicros, meter: plan.meter }
+      : undefined,
+  }
+}
+
+test.group('security: the currency and token reservations are ordered and never leaked', () => {
+  test('the money is reserved BEFORE the tokens', async ({ assert }) => {
+    const quota = new OrderingQuota()
+    const svc = makeStream(quota)
+    await svc.stream(
+      new FakeStreamTarget(),
+      fragmentsProducer([{ data: 'hi', tokens: 1 }]),
+      (await streamOptions(quota, costConfig())) as never
+    )
+
+    const reserves = quota.calls.filter((call) => call.startsWith('reserve:'))
+    assert.equal(reserves[0], `reserve:${AI_COST_QUOTA}:12`, 'the currency hold goes first')
+    assert.equal(reserves[1], `reserve:${AI_TOKENS_QUOTA}:1000`)
+  })
+
+  test('a token reserve failure RELEASES the currency hold instead of leaking it', async ({
+    assert,
+  }) => {
+    // The flagship. Without the release, this tenant's budget carries a 12-micro hold for
+    // the whole reservation TTL against a request that never reached a provider.
+    const quota = new OrderingQuota()
+    quota.reserveErrors.set(AI_TOKENS_QUOTA, codedError('E_TENANT_QUOTA_EXCEEDED'))
+    const svc = makeStream(quota)
+
+    const result = await svc.stream(
+      new FakeStreamTarget(),
+      fragmentsProducer([{ data: 'never reached', tokens: 1 }]),
+      (await streamOptions(quota, costConfig())) as never
+    )
+
+    assert.equal(result.outcome, 'failed_preflight')
+    assert.deepEqual(quota.calls, [
+      `reserve:${AI_COST_QUOTA}:12`,
+      `reserve:${AI_TOKENS_QUOTA}:1000`,
+      `release:${AI_COST_QUOTA}`,
+    ])
+  })
+
+  test('an over-budget CURRENCY refusal never reserves a single token', async ({ assert }) => {
+    // The reason the money goes first. Refusing after a token hold would mean unwinding it,
+    // and an unwind that fails is a token budget that shrinks for no reason.
+    const quota = new OrderingQuota()
+    quota.reserveErrors.set(AI_COST_QUOTA, codedError('E_TENANT_QUOTA_EXCEEDED'))
+    const svc = makeStream(quota)
+
+    const result = await svc.stream(
+      new FakeStreamTarget(),
+      fragmentsProducer([{ data: 'never reached', tokens: 1 }]),
+      (await streamOptions(quota, costConfig())) as never
+    )
+
+    assert.deepEqual(result, { outcome: 'failed_preflight', error: 'over_budget' })
+    assert.notInclude(quota.calls.join(','), `reserve:${AI_TOKENS_QUOTA}`)
+  })
+
+  test('a release that itself fails is counted, not thrown', async ({ assert }) => {
+    // Any single failed release is harmless: the reservation TTL expires the hold with no
+    // reaper and no reconciliation job. The counter is how a PATTERN stays visible, and
+    // throwing here would turn a clean 402 into an opaque 500.
+    const quota = new OrderingQuota()
+    quota.reserveErrors.set(AI_TOKENS_QUOTA, codedError('E_TENANT_QUOTA_EXCEEDED'))
+    quota.releaseErrors.add(AI_COST_QUOTA)
+    const metrics: [string, string, number][] = []
+    const svc = makeStream(quota, metrics)
+
+    const result = await svc.stream(
+      new FakeStreamTarget(),
+      fragmentsProducer([{ data: 'x', tokens: 1 }]),
+      (await streamOptions(quota, costConfig())) as never
+    )
+
+    assert.equal(result.outcome, 'failed_preflight')
+    assert.deepEqual(
+      metrics.filter(([, name]) => name === AI_COST_RESERVE_ORPHANED_METRIC),
+      [['t1', AI_COST_RESERVE_ORPHANED_METRIC, 1]]
+    )
+  })
+
+  test('a completed stream settles the money from the tokens it actually produced', async ({
+    assert,
+  }) => {
+    const quota = new OrderingQuota()
+    const svc = makeStream(quota)
+    // Two fragments of 4 chars each. The pipeline's token accounting is what it is; what
+    // this asserts is that whatever it settled in TOKENS was also settled in MONEY, from
+    // the same number, through the meter.
+    await svc.stream(
+      new FakeStreamTarget(),
+      fragmentsProducer([
+        { data: 'abcd', tokens: 2 },
+        { data: 'efgh', tokens: 3 },
+      ]),
+      (await streamOptions(quota, costConfig())) as never
+    )
+
+    const costSettles = quota.calls.filter((call) => call.startsWith(`settle:${AI_COST_QUOTA}:`))
+    assert.isAtLeast(costSettles.length, 1, 'the currency hold settles alongside the token hold')
+    assert.include(quota.calls, `release:${AI_COST_QUOTA}`, 'and is always released')
+  })
+
+  test('an under-estimate is clamped by the rail and COUNTED, so it is not invisible', async ({
+    assert,
+  }) => {
+    // The honest failure mode. `settle` clamps to the hold, so the excess is not
+    // overspent, it stops being recorded, and the budget reads healthy while real spend
+    // runs past it. This counter is the only thing that makes that diagnosable.
+    const quota = new OrderingQuota()
+    const metrics: [string, string, number][] = []
+    const svc = makeStream(quota, metrics)
+    const base = await streamOptions(quota, costConfig())
+
+    await svc.stream(new FakeStreamTarget(), fragmentsProducer([{ data: 'abcd', tokens: 2 }]), {
+      ...base,
+      // A meter that immediately reports more than the hold: the same shape as a provider
+      // that charged for far more tokens than the prompt suggested.
+      cost: { quota: AI_COST_QUOTA, worstCaseMicros: 12, meter: () => 5_000 },
+    } as never)
+
+    const clamps = metrics.filter(([, name]) => name === AI_COST_ESTIMATE_CLAMPED_METRIC)
+    assert.isAtLeast(clamps.length, 1, 'a settle past the hold is counted')
+    const spend = metrics.find(([, name]) => name === AI_COST_MICROS_METRIC)
+    assert.deepEqual(spend, ['t1', AI_COST_MICROS_METRIC, 12], 'recorded spend stops at the hold')
+  })
+
+  test('with no cost config the spine places exactly ONE reservation, as before', async ({
+    assert,
+  }) => {
+    // The inert path has to be byte-for-byte today's behavior, or every host without a
+    // price book pays for a feature they did not enable.
+    const quota = new OrderingQuota()
+    const svc = makeStream(quota)
+    const plan = await enforceCostGate(LOOKUP, { allowedProviders: ['claude'] } as AiConfig)
+    assert.isNull(plan, 'no cost block means no plan at all')
+
+    await svc.stream(new FakeStreamTarget(), fragmentsProducer([{ data: 'hi', tokens: 1 }]), {
+      label: 'ai:chat',
+      tenant,
+      quota: AI_TOKENS_QUOTA,
+      worstCase: 1_000,
+      circuitKey: testCircuitKey,
+      validateFragment: (f: StreamFragment) => f,
+    } as never)
+
+    assert.deepEqual(
+      quota.calls.filter((call) => call.startsWith('reserve:')),
+      [`reserve:${AI_TOKENS_QUOTA}:1000`]
+    )
+  })
+})
+
+test.group('security: the non-streaming currency hold obeys the same rules', () => {
+  test('an embedding hold settles from the provider actuals and always releases', async ({
+    assert,
+  }) => {
+    const quota = new OrderingQuota()
+    const plan = await enforceCostGate({ ...LOOKUP, maxOutputTokens: 0 }, costConfig())
+    const hold = await holdCost(quota, tenant, plan)
+    assert.isNotNull(hold)
+
+    // 500 real input tokens at 2 micros/1k = 1 micro, well under the 2-micro estimate for
+    // a 4000-char prompt. The real number replaces the guess the moment one exists.
+    await hold!.settleAndRelease(500)
+    assert.deepEqual(quota.calls, [
+      `reserve:${AI_COST_QUOTA}:2`,
+      `settle:${AI_COST_QUOTA}:1`,
+      `release:${AI_COST_QUOTA}`,
+    ])
+  })
+
+  test('releasing without settling gives the whole hold back', async ({ assert }) => {
+    const quota = new OrderingQuota()
+    const plan = await enforceCostGate({ ...LOOKUP, maxOutputTokens: 0 }, costConfig())
+    const hold = await holdCost(quota, tenant, plan)
+    await hold!.release()
+    assert.deepEqual(quota.calls, [`reserve:${AI_COST_QUOTA}:2`, `release:${AI_COST_QUOTA}`])
+  })
+
+  test('an inert governor places no hold at all', async ({ assert }) => {
+    const quota = new OrderingQuota()
+    const hold = await holdCost(quota, tenant, null)
+    assert.isNull(hold)
+    assert.deepEqual(quota.calls, [])
+  })
+})

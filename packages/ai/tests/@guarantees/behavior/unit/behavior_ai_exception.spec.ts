@@ -55,6 +55,11 @@ test.group('AIException', () => {
       // refusal says roughly when, so retrying is exactly the right move.
       provider_circuit_open: true,
       over_budget: false,
+      // Neither cost refusal changes on a retry of the identical request: the price book
+      // will not have grown a price, and the same estimate lands on the same side of the
+      // cap. The client's move is a smaller ask or a different model, never a backoff.
+      cost_price_unknown: false,
+      cost_cap_exceeded: false,
       rate_limited: true,
       rate_limit_unavailable: true,
       config_missing: false,

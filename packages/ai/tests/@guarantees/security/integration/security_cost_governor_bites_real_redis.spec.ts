@@ -13,7 +13,8 @@ import type { TenantModelContract } from '@adonisjs-lasagna/saas-tenancy/types'
 import StreamExtensionService from '../../../../src/gateway/stream_extension.js'
 import AiRateLimiter, { aiRateLimitKey } from '../../../../src/services/ai_rate_limiter.js'
 import AIException from '../../../../src/exceptions/ai_exception.js'
-import { AI_TOKENS_QUOTA } from '../../../../src/constants.js'
+import { enforceCostGate } from '../../../../src/gateway/cost_gate.js'
+import { AI_COST_QUOTA, AI_TOKENS_QUOTA } from '../../../../src/constants.js'
 import {
   FakeStreamTarget,
   fragmentsProducer,
@@ -154,6 +155,184 @@ test.group('AI cost governor bites on real Redis (integration)', (group) => {
     assert.equal(result.outcome, 'failed_preflight')
     if (result.outcome === 'failed_preflight') assert.equal(result.error, 'over_budget')
     assert.equal(await redis.zcard(opKeys()[1]!), 0, 'the operator hold was not committed')
+  })
+})
+
+/**
+ * The CURRENCY rail on the same real Redis, which is a different question from the token
+ * rail above: it is a second quota, held before the first one, and given back if the first
+ * one refuses. Every one of those steps runs through the kernel's Lua, and the release
+ * path in particular cannot be proven with a fake, because what makes it matter is that a
+ * real hold really disappears from a real key rather than sitting there until its TTL.
+ */
+test.group('AI currency governor bites on real Redis (integration)', (group) => {
+  let svc: StreamExtensionService
+  let tenantId: string
+  let tenant: TenantModelContract
+  let originalConfig: ReturnType<typeof getConfig>
+
+  const costOpKeys = () => [
+    `quota:op:${day()}:${AI_COST_QUOTA}`,
+    `quota:op:${day()}:${AI_COST_QUOTA}:holds`,
+    `quota:op:${day()}:${AI_COST_QUOTA}:amt`,
+  ]
+
+  /** Budget both rails independently, so a spec can make exactly one of them refuse. */
+  function budget(limits: { tokens?: number; micros?: number }): void {
+    setConfig({
+      ...originalConfig,
+      plans: {
+        defaultPlan: 'p',
+        definitions: {
+          p: {
+            limits: {
+              ...(limits.tokens === undefined ? {} : { [AI_TOKENS_QUOTA]: limits.tokens }),
+              ...(limits.micros === undefined ? {} : { [AI_COST_QUOTA]: limits.micros }),
+            },
+          },
+        },
+        getPlan: () => 'p',
+      },
+    } as never)
+  }
+
+  /** A configured governor with a flat, obvious price. */
+  const COST_CONFIG = {
+    priceBook: () => ({ inputMicrosPerKToken: 2, outputMicrosPerKToken: 10 }),
+    currency: 'TEST',
+  }
+
+  async function planFor(promptChars: number, maxOutputTokens: number) {
+    return enforceCostGate(
+      { tenant, provider: 'mock', model: 'mock-small', promptChars, maxOutputTokens },
+      { allowedProviders: ['mock'], cost: COST_CONFIG } as never
+    )
+  }
+
+  group.setup(async () => {
+    const quota = await app.container.make(QuotaService)
+    svc = new StreamExtensionService({
+      quota,
+      circuit: testCircuit(),
+      runExtension: executeExtension,
+    })
+  })
+
+  group.each.setup(async () => {
+    tenantId = randomUUID()
+    tenant = fakeTenant(tenantId)
+    originalConfig = getConfig()
+  })
+
+  group.each.teardown(async () => {
+    await redis.del(...opKeys(), ...costOpKeys()).catch(() => {})
+    const keys = await redis.keys(`quota:${tenantId}:*`).catch(() => [])
+    if (keys.length) await redis.del(...keys).catch(() => {})
+    setConfig(originalConfig)
+  })
+
+  test('a stream over the aiCostMicros budget refuses with zero tokens reserved', async ({
+    assert,
+  }) => {
+    // The money gate is the tighter of the two and runs first, so a tenant out of budget
+    // never places a token hold at all.
+    budget({ tokens: 1_000_000, micros: 5 })
+    const plan = await planFor(40_000, 1_000)
+    const target = new FakeStreamTarget()
+
+    const result = await svc.stream(target, fragmentsProducer([{ data: 'x', tokens: 1 }]), {
+      label: 'ai:chat',
+      tenant,
+      quota: AI_TOKENS_QUOTA,
+      worstCase: 1_000,
+      cost: {
+        quota: plan!.quota,
+        worstCaseMicros: plan!.worstCaseMicros,
+        meter: plan!.meter,
+      },
+      circuitKey: testCircuitKey,
+      validateFragment: (f) => f,
+    })
+
+    assert.equal(result.outcome, 'failed_preflight')
+    if (result.outcome === 'failed_preflight') assert.equal(result.error, 'over_budget')
+    assert.isFalse(target.flushed, 'a pre-flight refusal leaves headers unsent')
+    assert.equal(
+      await redis.zcard(`quota:${tenantId}:${day()}:${AI_TOKENS_QUOTA}:holds`),
+      0,
+      'no token hold was placed for a request the money gate already refused'
+    )
+  })
+
+  test('a token refusal after the money is held gives the money back on the real key', async ({
+    assert,
+  }) => {
+    // The flagship, against the real Lua. A fake can prove `release` was CALLED; only this
+    // proves the hold actually left the key, which is the difference between a budget that
+    // heals immediately and one that limps for the whole reservation TTL.
+    budget({ tokens: 10, micros: 1_000_000 })
+    const plan = await planFor(4_000, 1_000)
+    const target = new FakeStreamTarget()
+
+    const result = await svc.stream(target, fragmentsProducer([{ data: 'x', tokens: 1 }]), {
+      label: 'ai:chat',
+      tenant,
+      quota: AI_TOKENS_QUOTA,
+      worstCase: 1_000, // over the 10-token plan limit, so the SECOND reserve refuses
+      cost: {
+        quota: plan!.quota,
+        worstCaseMicros: plan!.worstCaseMicros,
+        meter: plan!.meter,
+      },
+      circuitKey: testCircuitKey,
+      validateFragment: (f) => f,
+    })
+
+    assert.equal(result.outcome, 'failed_preflight')
+    if (result.outcome === 'failed_preflight') assert.equal(result.error, 'over_budget')
+    assert.equal(
+      await redis.zcard(`quota:${tenantId}:${day()}:${AI_COST_QUOTA}:holds`),
+      0,
+      'the currency hold was released, not left to expire against the tenant budget'
+    )
+  })
+
+  test('a completed stream settles real micros against the currency quota', async ({ assert }) => {
+    budget({ tokens: 1_000_000, micros: 1_000_000 })
+    const plan = await planFor(4_000, 1_000)
+    const target = new FakeStreamTarget()
+
+    const result = await svc.stream(
+      target,
+      fragmentsProducer([
+        { data: 'hola', tokens: 2 },
+        { data: 'mundo', tokens: 3 },
+      ]),
+      {
+        label: 'ai:chat',
+        tenant,
+        quota: AI_TOKENS_QUOTA,
+        worstCase: 1_000,
+        cost: {
+          quota: plan!.quota,
+          worstCaseMicros: plan!.worstCaseMicros,
+          meter: plan!.meter,
+        },
+        circuitKey: testCircuitKey,
+        validateFragment: (f) => f,
+      }
+    )
+
+    assert.equal(result.outcome, 'completed')
+    const quota = await app.container.make(QuotaService)
+    const spent = await quota.getUsage(tenant, AI_COST_QUOTA)
+    assert.isAbove(spent, 0, 'the tenant was charged for what the stream actually produced')
+    assert.isBelow(spent, plan!.worstCaseMicros, 'and less than the worst case it held')
+    assert.equal(
+      await redis.zcard(`quota:${tenantId}:${day()}:${AI_COST_QUOTA}:holds`),
+      0,
+      'the remainder was released'
+    )
   })
 })
 

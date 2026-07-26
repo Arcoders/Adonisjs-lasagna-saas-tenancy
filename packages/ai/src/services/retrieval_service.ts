@@ -5,8 +5,9 @@ import type VectorStoreService from './vector_store_service.js'
 import type { VectorMatch } from './vector_store_service.js'
 import { providerHealthCode } from './provider_circuit.js'
 import type { ProviderCircuitKey, ProviderCircuitSeam } from './provider_circuit.js'
+import { enforceCostGate, holdCost, type CostHold } from '../gateway/cost_gate.js'
 import type { AIEmbeddingProviderContract } from '../types/ai_embedding_contract.js'
-import type { AIEmbeddingConfig, RetrievalScope } from '../define_config.js'
+import type { AiConfig, AIEmbeddingConfig, RetrievalScope } from '../define_config.js'
 import type { QuotaReservation } from '@adonisjs-lasagna/saas-tenancy/services'
 import type { TenantModelContract } from '@adonisjs-lasagna/saas-tenancy/types'
 
@@ -54,6 +55,13 @@ export interface RetrievalServiceDeps {
   /** Integer metric sink (MetricsService.emitMetric). */
   emitMetric: (tenantId: string, name: string, value: number) => void
   config: AIEmbeddingConfig | undefined
+  /**
+   * The full `ai` block, for the currency cost gate. Required (though its value may be
+   * `undefined`) for the same reason the circuit is: an optional field would make "nobody
+   * wired the config" indistinguishable from "the operator configured no cost governor",
+   * and the first of those is a bug that would silently un-meter this egress.
+   */
+  aiConfig: AiConfig | undefined
 }
 
 /**
@@ -101,11 +109,39 @@ export default class RetrievalService {
 
     const worstCase = this.deps.config?.maxEmbeddingTokens ?? DEFAULT_MAX_EMBEDDING_TOKENS_PER_CHUNK
 
+    // A query embed is priced egress like any other: the currency gate runs before both
+    // reservations, so an unpriced embedding model is refused 402 having held nothing.
+    const plan = await enforceCostGate(
+      {
+        tenant,
+        provider: this.deps.provider.name,
+        model: request.model ?? this.deps.config?.defaultModel ?? '',
+        promptChars: request.query.length,
+        // An embedding has no output side at all, so the whole estimate is the input.
+        maxOutputTokens: 0,
+      },
+      this.deps.aiConfig
+    )
+
+    // Money first, tokens second, and the money comes back if the tokens refuse. Same
+    // ordering and same reasoning as the streaming spine's `#preflight`.
+    let cost: CostHold | null
+    try {
+      cost = await holdCost(this.deps.quota, tenant, plan, this.deps.emitMetric)
+    } catch (error) {
+      throw new AIException(
+        classifyReserveError(error),
+        'the ai cost governor rejected the currency reservation',
+        { cause: error }
+      )
+    }
+
     let reservation: QuotaReservation
     try {
       reservation = await this.deps.quota.reserve(tenant, AI_TOKENS_QUOTA, worstCase)
     } catch (error) {
       // Fail-closed by construction: a quota-backend outage is a 503, not a free read.
+      await cost?.release()
       throw new AIException(
         classifyReserveError(error),
         'the ai cost governor rejected the reservation',
@@ -113,6 +149,7 @@ export default class RetrievalService {
       )
     }
 
+    let embeddedTokens = 0
     try {
       const embedded = await this.#embedObserved(
         { input: [request.query], model: request.model },
@@ -124,6 +161,7 @@ export default class RetrievalService {
         { model: embedded.model, vector },
         { limit: request.limit, filter: request.scope }
       )
+      embeddedTokens = embedded.tokens
       await this.deps.quota.settle(reservation, embedded.tokens)
       this.deps.emitMetric(tenant.id, 'ai_retrieval_tokens_total', embedded.tokens)
       this.deps.emitMetric(tenant.id, 'ai_retrieval_matches', matches.length)
@@ -132,8 +170,12 @@ export default class RetrievalService {
       this.deps.emitMetric(tenant.id, 'ai_retrieval_errors', 1)
       throw error
     } finally {
-      // Always return the unused hold, whatever happened after the reserve.
+      // Always return the unused holds, whatever happened after the reserve. The currency
+      // hold settles from the provider's REPORTED input tokens rather than from the
+      // estimate: a real number beats a conservative guess the moment one exists, and on a
+      // path that never reached the provider it is zero, which is exactly right.
       await this.deps.quota.release(reservation).catch(() => {})
+      await cost?.settleAndRelease(embeddedTokens)
     }
   }
 

@@ -49,6 +49,7 @@ function deps(over: Partial<EmbeddingIngestionDeps>): EmbeddingIngestionDeps {
     fetch: async () => new Response('ok', { status: 200 }),
     emitMetric: () => {},
     config: undefined,
+    aiConfig: undefined,
     ...over,
   }
 }

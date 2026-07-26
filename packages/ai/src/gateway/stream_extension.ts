@@ -8,7 +8,12 @@ import { composeSignals, onRequestDisconnect } from '@adonisjs-lasagna/saas-tena
 import type { TenantModelContract } from '@adonisjs-lasagna/saas-tenancy/types'
 import SseWriter, { type SseSink } from './sse_writer.js'
 import FragmentPipeline from './fragment_pipeline.js'
-import { DEFAULT_HEARTBEAT_MS } from '../constants.js'
+import {
+  AI_COST_ESTIMATE_CLAMPED_METRIC,
+  AI_COST_MICROS_METRIC,
+  AI_COST_RESERVE_ORPHANED_METRIC,
+  DEFAULT_HEARTBEAT_MS,
+} from '../constants.js'
 import AIException, { type AIErrorCode } from '../exceptions/ai_exception.js'
 import type { StreamFragment } from '../types/ai_provider_contract.js'
 import { providerHealthCode } from '../services/provider_circuit.js'
@@ -89,6 +94,24 @@ export interface StreamExtensionServiceDeps {
   withSpan?: WithSpan
 }
 
+/**
+ * The optional SECOND reservation a call may carry: the currency cost governor's hold on
+ * `aiCostMicros`, beside the token hold on `aiTokens`. Absent means the cost rail is inert
+ * (`config.ai.cost` was not configured) and the stream behaves byte-for-byte as before.
+ *
+ * The spine holds it and meters it but never prices it: `meter` arrives already closed
+ * over the resolved price, so no price literal or price object ever reaches this module.
+ * That is what keeps `cost_gate.ts` the single pricing choke (invariant I10).
+ */
+export interface StreamCostReservation {
+  /** The currency quota name (`aiCostMicros`). */
+  quota: string
+  /** The pre-flight worst-case estimate, in micros. */
+  worstCaseMicros: number
+  /** Cumulative output tokens to cumulative micros, closed over the resolved price. */
+  meter: (cumulativeOutputTokens: number) => number
+}
+
 export interface StreamExtensionOptions {
   /** Names the extension for the timeout error and telemetry. */
   label: string
@@ -98,6 +121,11 @@ export interface StreamExtensionOptions {
   quota: string
   /** The per-request output cap = the reservation worst case (from request.maxTokens, config-bounded). */
   worstCase: number
+  /**
+   * The currency cost hold, when the governor is configured. Reserved BEFORE the token
+   * hold and released if that one fails; see {@link StreamExtensionService} `#preflight`.
+   */
+  cost?: StreamCostReservation | undefined
   /**
    * Which provider-health circuit this call is admitted by and reports to: the provider
    * plus its credential fingerprint. Required, so a new streaming call site cannot be
@@ -193,6 +221,7 @@ export function httpStreamTarget(ctx: HttpContext): StreamTarget {
  * so the state machine is easy to follow: exactly those four move.
  */
 interface StreamRun {
+  readonly tenantId: string
   readonly target: StreamTarget
   readonly writer: SseWriter
   readonly pipeline: FragmentPipeline
@@ -200,6 +229,8 @@ interface StreamRun {
   readonly budget: AbortController
   readonly composed: AbortSignal | undefined
   readonly reservation: QuotaReservation
+  /** The currency hold and its meter, present only when the cost governor is configured. */
+  readonly cost: HeldCost | undefined
   readonly heartbeatMs: number
   /** When the producer was first pulled, so time to first fragment is measurable. */
   readonly dialedAt: number
@@ -213,6 +244,17 @@ interface StreamRun {
   ttfbMs: number | undefined
   /** Set when the failure is attributable to the provider, so the circuit hears about it. */
   failureCode: AIErrorCode | undefined
+}
+
+/** A placed currency hold: the reservation, its meter, and whether a settle has been clamped. */
+interface HeldCost {
+  readonly reservation: QuotaReservation
+  readonly worstCaseMicros: number
+  readonly meter: (cumulativeOutputTokens: number) => number
+  /** Set once when a settle would have exceeded the hold, so the clamp is counted once per stream. */
+  clamped: boolean
+  /** Highest micros figure actually handed to `settle`, for the outcome metric. */
+  settledMicros: number
 }
 
 /**
@@ -303,7 +345,7 @@ export default class StreamExtensionService {
     if ('failed' in pre) return { outcome: 'failed_preflight', error: pre.failed }
 
     // 2. Set up the collaborators + the four-way composed abort, then pump.
-    const run = this.#setup(target, options, pre.reservation)
+    const run = this.#setup(target, options, pre.reservation, pre.cost)
     try {
       await this.#runExtension((signal) => this.#pump(run, produce, signal), {
         label: options.label,
@@ -345,13 +387,22 @@ export default class StreamExtensionService {
   }
 
   /**
-   * The pre-commit gate: the breaker and the quota reservation. Either resolves a
-   * reservation to pump against, or a `failed` pre-flight error the caller maps to a
-   * status. Nothing here has flushed a byte, so a failure is always recoverable.
+   * The pre-commit gate: the breaker and the quota reservations. Either resolves the
+   * holds to pump against, or a `failed` pre-flight error the caller maps to a status.
+   * Nothing here has flushed a byte, so a failure is always recoverable.
+   *
+   * When the cost governor is configured there are TWO holds, and their order is a
+   * decision rather than an accident. Money is reserved first because the currency budget
+   * is the tighter gate: a tenant over its spend cap should be refused without a token
+   * reservation ever being placed, whereas the reverse order would hold tokens for a
+   * request that was never going to be paid for. The cost of that choice is the one edge
+   * this method has to get right, and it is the next paragraph.
    */
   async #preflight(
     options: StreamExtensionOptions
-  ): Promise<{ reservation: QuotaReservation } | { failed: StreamPreflightError }> {
+  ): Promise<
+    { reservation: QuotaReservation; cost: HeldCost | undefined } | { failed: StreamPreflightError }
+  > {
     // The provider-health gate goes FIRST, before the tenant-DB breaker and before the
     // reservation, so a call we already know will fail costs nothing at all: no budget
     // held, no database probe, no provider socket. Its refusal keeps its own code rather
@@ -369,12 +420,82 @@ export default class StreamExtensionService {
         return { failed: 'provider_unavailable' }
       }
     }
+
+    let cost: HeldCost | undefined
+    if (options.cost) {
+      try {
+        cost = {
+          reservation: await this.#quota.reserve(
+            options.tenant,
+            options.cost.quota,
+            options.cost.worstCaseMicros
+          ),
+          worstCaseMicros: options.cost.worstCaseMicros,
+          meter: options.cost.meter,
+          clamped: false,
+          settledMicros: 0,
+        }
+      } catch (error) {
+        return { failed: classifyReserveError(error) }
+      }
+    }
+
     try {
       return {
         reservation: await this.#quota.reserve(options.tenant, options.quota, options.worstCase),
+        cost,
       }
     } catch (error) {
+      // The money is already held and the request is not happening. Give it back HERE
+      // rather than leaving it to the caller: `#settleAndRelease` only runs once a run
+      // object exists, and on this path there is none, so an unreleased hold would sit
+      // against the tenant's budget for the whole reservation TTL while nothing was spent.
+      // A tenant hitting a token-quota wall would watch its currency budget drain by the
+      // worst case of every request that never ran.
+      //
+      // The release is itself fail-open, and it has to be: throwing here would turn a
+      // clean 402 into an opaque failure. When it fails the hold is not leaked forever
+      // either, because `QuotaReservation` carries a TTL and expires on its own; the
+      // counter is how a PATTERN of failed releases stays visible even though any single
+      // one heals itself.
+      if (cost) await this.#releaseCost(options.tenant.id, cost)
       return { failed: classifyReserveError(error) }
+    }
+  }
+
+  /** Return a currency hold, fail-open, counting the orphan when the release itself fails. */
+  async #releaseCost(tenantId: string, cost: HeldCost): Promise<void> {
+    try {
+      await this.#quota.release(cost.reservation)
+    } catch {
+      this.#metric(tenantId, AI_COST_RESERVE_ORPHANED_METRIC, 1)
+    }
+  }
+
+  /**
+   * Settle the currency hold at the call's current progress. Fail-open like the token
+   * settle beside it, and for the same reason: the budget guarantee is the up-front hold,
+   * and a Redis blip must never break a stream that is already live.
+   *
+   * The clamp counter is the honest part. `QuotaService.settle` clamps to the reservation,
+   * so a settle above the hold does not overspend, it simply stops being recorded. Without
+   * this counter a systematically low estimate is invisible: the budget reads healthy
+   * while real spend runs past it. One clamp is noise, a rate of them means the estimator
+   * needs re-calibrating against this host's actual traffic.
+   */
+  async #settleCost(run: StreamRun): Promise<void> {
+    const cost = run.cost
+    if (!cost) return
+    const micros = cost.meter(run.pipeline.cumulative)
+    if (micros > cost.worstCaseMicros && !cost.clamped) {
+      cost.clamped = true
+      this.#metric(run.tenantId, AI_COST_ESTIMATE_CLAMPED_METRIC, 1)
+    }
+    cost.settledMicros = Math.min(micros, cost.worstCaseMicros)
+    try {
+      await this.#quota.settle(cost.reservation, micros)
+    } catch {
+      /* fail-open */
     }
   }
 
@@ -382,11 +503,13 @@ export default class StreamExtensionService {
   #setup(
     target: StreamTarget,
     options: StreamExtensionOptions,
-    reservation: QuotaReservation
+    reservation: QuotaReservation,
+    cost: HeldCost | undefined
   ): StreamRun {
     const disconnect = target.disconnect()
     const budget = new AbortController()
     return {
+      tenantId: options.tenant.id,
       target,
       writer: new SseWriter(target.sink, { lastEventId: options.lastEventId }),
       pipeline: new FragmentPipeline(options.validateFragment, options.worstCase),
@@ -394,6 +517,7 @@ export default class StreamExtensionService {
       budget,
       composed: composeSignals([options.livenessSignal, disconnect.signal, budget.signal]),
       reservation,
+      cost,
       heartbeatMs: options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS,
       dialedAt: Date.now(),
       committed: false,
@@ -503,6 +627,10 @@ export default class StreamExtensionService {
       } catch {
         /* fail-open */
       }
+      // The money moves with the tokens. Settling only at the end would lose a stream the
+      // client hung up on halfway: the tokens were spent at the provider whether or not
+      // anyone read them.
+      await this.#settleCost(run)
       if (run.pipeline.budgetExhausted) {
         run.budget.abort()
         run.reason = 'budget'
@@ -564,6 +692,22 @@ export default class StreamExtensionService {
       await this.#quota.release(run.reservation)
     } catch {
       /* fail-open */
+    }
+    // The currency hold settles and releases on exactly the same terms as the token hold:
+    // both are reconciled from what the call actually produced, and both give the
+    // remainder back. Releasing the money after the tokens (the mirror of the reserve
+    // order) keeps the two rails symmetric, which is the only way the invariant "a
+    // released token hold implies a released cost hold" stays readable.
+    if (run.cost) {
+      await this.#settleCost(run)
+      // Emitted here rather than in `#emitOutcomeMetrics` because this is the last point
+      // the settled figure exists: it is a property of the hold, not of the StreamResult,
+      // and widening the result union to carry money would put a second copy of the number
+      // somewhere it could disagree with the rail.
+      if (run.cost.settledMicros > 0) {
+        this.#metric(run.tenantId, AI_COST_MICROS_METRIC, run.cost.settledMicros)
+      }
+      await this.#releaseCost(run.tenantId, run.cost)
     }
     run.writer.dispose()
     run.disconnect.dispose()

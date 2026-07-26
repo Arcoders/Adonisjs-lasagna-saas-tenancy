@@ -13,6 +13,10 @@ export const AI_ERROR_CODES = [
   // open, so we refused rather than dialing a provider we already know is sick
   'provider_circuit_open',
   'over_budget',
+  // cost governance: the host price book had no price for the selected model, and an
+  // estimate over the per-request cap
+  'cost_price_unknown',
+  'cost_cap_exceeded',
   'rate_limited',
   'rate_limit_unavailable',
   'config_missing',
@@ -73,6 +77,13 @@ const STATUS_BY_CODE: Record<AIErrorCode, number> = {
   // provider fell over", which are different incidents with different fixes.
   provider_circuit_open: 503,
   over_budget: 402,
+  // Both cost refusals are 402, like over_budget, because they are the same kind of
+  // answer: this request is not going to be paid for. A price the host cannot supply is
+  // deliberately NOT a 500: nothing is broken in the library, the operator's price book
+  // simply does not cover the model that was asked for, and refusing is the only honest
+  // move when the alternative is spending money at an unknown rate.
+  cost_price_unknown: 402,
+  cost_cap_exceeded: 402,
   rate_limited: 429,
   rate_limit_unavailable: 503,
   config_missing: 500,
@@ -179,6 +190,12 @@ const RETRYABILITY: Record<AIErrorCode, 'fatal' | 'retryable'> = {
   // is simply refused again at zero cost, which is the point of a breaker.
   provider_circuit_open: 'retryable',
   over_budget: 'fatal',
+  // Neither cost refusal becomes correct on a retry of the identical request: the price
+  // book will not have grown a price by the next attempt, and the estimate will land on
+  // the same side of the cap. The client's move is a smaller request or a different
+  // model, never a backoff loop against a 402.
+  cost_price_unknown: 'fatal',
+  cost_cap_exceeded: 'fatal',
   rate_limited: 'retryable',
   rate_limit_unavailable: 'retryable',
   config_missing: 'fatal',

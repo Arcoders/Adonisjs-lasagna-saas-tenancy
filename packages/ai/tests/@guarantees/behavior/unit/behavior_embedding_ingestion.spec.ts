@@ -69,6 +69,9 @@ function harness(
     fetch: async () => new Response('DOC-BODY', { status: 200 }),
     emitMetric: (t, n, v) => metrics.push([t, n, v]),
     config: undefined,
+    // Required though nullable: the cost gate is inert without a cost block, and an
+    // OPTIONAL field would make "nobody wired it" read the same as "no governor".
+    aiConfig: undefined,
     ...over,
   }
   return { events, metrics, deps }

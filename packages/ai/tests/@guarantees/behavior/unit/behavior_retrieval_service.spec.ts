@@ -74,6 +74,7 @@ function harness(over: Partial<RetrievalServiceDeps> = {}): Harness {
     circuit: testCircuit(),
     emitMetric: (t, n, v) => metrics.push([t, n, v]),
     config: undefined,
+    aiConfig: undefined,
     ...over,
   }
   return { events, metrics, env, deps }
