@@ -16,8 +16,15 @@ export interface FakeVectorEnvOptions {
   activeScope?: string
   /** Rows the id-lookup SELECT returns ({ id, content_hash }). Default []. */
   existing?: Array<{ id: string; content_hash: string }>
-  /** Rows a similarity SEARCH returns ({ id, content, metadata, distance }), nearest first. Default []. */
-  searchHits?: Array<{ id: string; content: string; metadata: unknown; distance: number }>
+  /** Rows a similarity SEARCH returns, nearest first, in the projection the store selects. Default []. */
+  searchHits?: Array<{
+    id: string
+    source: string
+    content_hash: string
+    content: string
+    metadata: unknown
+    distance: number
+  }>
   /** Rows the INSERT ... RETURNING returns (newly inserted). Default []. */
   insertedHashes?: string[]
   /** Affected rows a DELETE reports. Default 0. */

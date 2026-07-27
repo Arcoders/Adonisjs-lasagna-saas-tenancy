@@ -97,7 +97,16 @@ function build(opts: {
 test.group('chat RAG flow', () => {
   test('folds retrieved matches into a user turn right before the question', async ({ assert }) => {
     const { service } = fakeRetrieval({
-      matches: [{ id: 'd1', content: 'REFUNDS ARE 30 DAYS', metadata: {}, distance: 0.1 }],
+      matches: [
+        {
+          id: 'd1',
+          source: 'policy.md',
+          contentHash: 'h1',
+          content: 'REFUNDS ARE 30 DAYS',
+          metadata: {},
+          distance: 0.1,
+        },
+      ],
       model: 'text-embed',
       tokens: 4,
     })
@@ -179,5 +188,78 @@ test.group('chat RAG flow', () => {
 
     await controller.chat(ctx)
     assert.deepEqual(seen[0], [{ role: 'user', content: 'q' }])
+  })
+})
+
+test.group('chat RAG provenance: the sources frame on the wire', () => {
+  const retrieved = (source: string, contentHash: string) => ({
+    id: 'd1',
+    source,
+    contentHash,
+    content: 'REFUNDS ARE 30 DAYS',
+    metadata: {},
+    distance: 0.1,
+  })
+
+  test('a RAG turn emits one sources frame BEFORE the first token', async ({ assert }) => {
+    const { service } = fakeRetrieval({
+      matches: [retrieved('policy.md', 'a'.repeat(64)), retrieved('faq.md', 'b'.repeat(64))],
+      model: 'text-embed',
+      tokens: 3,
+    })
+    const { controller } = build({ retrieval: service })
+    const { ctx, res } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { messages: [{ role: 'user', content: 'q' }], retrieve: { query: 'x' } },
+    })
+
+    await controller.chat(ctx)
+
+    const sourcesAt = res.output.indexOf('event: sources')
+    const answerAt = res.output.indexOf('data: answer')
+    assert.isAbove(sourcesAt, -1, 'the frame is written')
+    assert.isBelow(sourcesAt, answerAt, 'and it lands ahead of the model text')
+    assert.include(res.output, '"retrieved":2')
+    assert.include(res.output, '"source":"policy.md"')
+    assert.notInclude(res.output, 'REFUNDS ARE 30 DAYS', 'provenance never carries the content')
+  })
+
+  test('a non-RAG chat emits no sources frame at all', async ({ assert }) => {
+    const { controller } = build({})
+    const { ctx, res } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { messages: [{ role: 'user', content: 'q' }] },
+    })
+
+    await controller.chat(ctx)
+    assert.notInclude(res.output, 'event: sources')
+  })
+
+  test('a RAG turn that matched nothing emits no sources frame', async ({ assert }) => {
+    const { service } = fakeRetrieval({ matches: [], model: 'text-embed', tokens: 2 })
+    const { controller } = build({ retrieval: service })
+    const { ctx, res } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { messages: [{ role: 'user', content: 'q' }], retrieve: { query: 'x' } },
+    })
+
+    await controller.chat(ctx)
+    assert.notInclude(res.output, 'event: sources')
+  })
+
+  test('the frame is written exactly once, whatever the fragment count', async ({ assert }) => {
+    const { service } = fakeRetrieval({
+      matches: [retrieved('policy.md', 'h')],
+      model: 'text-embed',
+      tokens: 3,
+    })
+    const { controller } = build({ retrieval: service })
+    const { ctx, res } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { messages: [{ role: 'user', content: 'q' }], retrieve: { query: 'x' } },
+    })
+
+    await controller.chat(ctx)
+    assert.lengthOf(res.output.split('event: sources'), 2, 'one occurrence, so one frame')
   })
 })

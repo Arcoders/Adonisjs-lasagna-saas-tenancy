@@ -106,6 +106,16 @@ export interface VectorMatch {
   readonly content: string
   readonly metadata: unknown
   readonly distance: number
+  /**
+   * The document / batch key this chunk was ingested under. Provenance, not
+   * content: it is what the `sources` SSE frame reports so a host can judge
+   * whether an answer was grounded in the documents the retrieval actually
+   * returned. Never encrypted at rest (it is a WHERE-clause key), so it is
+   * readable on every path this row is.
+   */
+  readonly source: string
+  /** The chunk's content hash, hashed over caller plaintext at ingest. Identifies a chunk without carrying it. */
+  readonly contentHash: string
 }
 
 /**
@@ -296,7 +306,7 @@ export default class VectorStoreService {
     // safe-sql: `table` is a fixed module constant; every value (the query vector, model, dim, the scope-predicate values, limit) is a ? bind and the scope placeholders carry no user data.
     const res = await this.#exec(
       client,
-      `SELECT id, content, metadata, (embedding <=> ?::vector) AS distance FROM ${table} ` +
+      `SELECT id, source, content_hash, content, metadata, (embedding <=> ?::vector) AS distance FROM ${table} ` +
         `WHERE model = ? AND dim = ?${scope.clause} ORDER BY embedding <=> ?::vector LIMIT ?`,
       [vec, query.model, this.deps.dimension, ...scope.bindings, vec, opts.limit]
     )
@@ -527,7 +537,14 @@ export default class VectorStoreService {
           encContent && open ? await open(tenantId, String(row.content)) : String(row.content)
         const metadata =
           encMeta && open ? JSON.parse(await open(tenantId, String(row.metadata))) : row.metadata
-        out.push({ id: String(row.id), content, metadata, distance: Number(row.distance) })
+        out.push({
+          id: String(row.id),
+          source: String(row.source),
+          contentHash: String(row.content_hash),
+          content,
+          metadata,
+          distance: Number(row.distance),
+        })
       } catch {
         this.deps.emitMetric?.(tenantId, AI_EMBEDDING_CONTENT_UNDECRYPTABLE_METRIC, 1)
       }

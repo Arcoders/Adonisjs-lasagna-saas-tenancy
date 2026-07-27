@@ -1,9 +1,10 @@
 import { test } from '@japa/runner'
 import {
   boundedFragmentGate,
-  composeRedactionGate,
+  composeOutputGate,
   type RedactionStats,
-} from '../../../../src/gateway/ai_chat_controller.js'
+} from '../../../../src/gateway/output_gate.js'
+import { createDlpStats } from '../../../../src/gateway/output_dlp.js'
 import { assertAiConfig } from '../../../../src/validate_config.js'
 import { AI_FRAGMENT_MAX_CHARS } from '../../../../src/constants.js'
 import type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'
@@ -16,6 +17,12 @@ import type { RedactOutput } from '../../../../src/define_config.js'
  * isolation control. Fail-closed on throw / non-string; `null` aborts; `tokens`
  * preserved. These are pure-function proofs (Tier 1); the replay/memory coherence
  * lives in the integration tier.
+ *
+ * Every case here drives ONE fragment, so the sliding window's overlap is still
+ * empty and the hook sees exactly the fragment. That is deliberate: this group
+ * pins the host-seam contract that predates the window, and the window's own
+ * cross-fragment behavior is pinned next door in
+ * `security_output_dlp_split_fragment.spec.ts`.
  */
 
 const frag = (data: string, tokens = 1): StreamFragment => ({ data, tokens })
@@ -23,7 +30,15 @@ const ctx = {} as any
 const tenant = { id: 't1' } as any
 
 function gate(redact: RedactOutput | undefined, stats: RedactionStats) {
-  return composeRedactionGate(boundedFragmentGate, redact, ctx, tenant, stats)
+  return composeOutputGate({
+    bound: boundedFragmentGate,
+    ctx,
+    tenant,
+    redactOutput: redact,
+    redactionStats: stats,
+    windowStats: { diverged: false },
+    dlpStats: createDlpStats(),
+  })
 }
 
 test.group('security: redactOutput composed gate', () => {

@@ -12,6 +12,8 @@ import type { VectorMatch } from '../../../../src/services/vector_store_service.
 
 const match = (content: string, over: Partial<VectorMatch> = {}): VectorMatch => ({
   id: 'm',
+  source: 's',
+  contentHash: 'h',
   content,
   metadata: {},
   distance: 0.1,

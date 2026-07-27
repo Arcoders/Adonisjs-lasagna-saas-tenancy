@@ -362,17 +362,69 @@ abort is same-pod (the pod where the lifecycle change ran); on other pods the
 next request is rejected by TenantGuard, the same posture as the kernel's
 resolution-cache caveat.
 
-## Redact model output
+## Inspect model output
 
-`config.ai.redactOutput` is an optional hook to redact or transform the model's
-streamed output before it reaches the client, for a host DLP or PII-redaction
-policy. It runs per streamed chat fragment, after the mandatory output bound, and
-returns the (possibly redacted) text or `null` to abort the stream.
+Every streamed response passes one gate, at one choke point:
+
+```
+bound -> window( built-in detectors -> host redactOutput ) -> bound
+```
+
+The mandatory per-fragment byte bound applies first and last, so it holds even
+against an inspector that expands a chunk. Between the two bounds sit the two
+things you can configure.
+
+### Built-in detectors
+
+`config.ai.outputDlp` turns on detectors whose matches are **decidable**: a
+checksum passes or it does not, a structure parses or it does not. They are opt-in
+by naming, and an unknown name is a boot abort rather than a silently disabled
+control.
 
 ```ts
 // config/multitenancy.ts
 import { defineAiConfig } from '@adonisjs-lasagna/ai'
 
+ai: defineAiConfig({
+  // ...
+  outputDlp: {
+    detectors: ['pan-luhn', 'private-key-block', 'jwt', 'aws-access-key-id'],
+    onMatch: 'observe', // roll out here, then switch to 'block'
+  },
+}),
+```
+
+| Detector | Matches when |
+|---|---|
+| `pan-luhn` | 13 to 19 digits (single spaces or hyphens allowed between them), at a digit boundary, whose Luhn checksum passes |
+| `iban-mod97` | Country code + check digits + up to 30 alphanumerics whose ISO 7064 mod-97 remainder is 1 |
+| `private-key-block` | A `-----BEGIN … PRIVATE KEY-----` armour block, extended through its `END` footer when that is in the window too |
+| `jwt` | Three base64url segments whose header and payload both decode to JSON objects and whose header carries an `alg` |
+| `aws-access-key-id` | `AKIA`/`ASIA`/`AGPA`/`AIDA` followed by exactly 16 uppercase alphanumerics, at a boundary |
+
+`onMatch` is `'block'` by default (abort the stream), and can be `'mask'` (replace
+the match with `[redacted]`) or `'observe'` (count it and change nothing).
+`'observe'` is the rollout mode: turn the detectors on, watch the per-detector
+`ai_output_dlp_*` counters against your own corpus for a week, then enforce.
+
+<Callout type="warning" title="Five decidable patterns are not PII detection">
+Names, addresses, dates of birth and locale-specific identifiers are **not**
+detected and will not be, and PHI is out of scope by principle rather than
+oversight: none of them is decidable by a checksum or a parse, so a pattern for
+them would have a false-positive rate that depends on your corpus rather than on
+the pattern. A `phone` rule matching any ten digits and a `dob` rule matching any
+date would block most responses on a corpus of invoices, and a control people turn
+off protects nothing. Those cases stay yours, through `redactOutput` below, where
+you can measure them against your own data.
+</Callout>
+
+### The host hook
+
+`config.ai.redactOutput` is the seam for everything the built-ins do not decide.
+It runs per fragment, after the mandatory output bound, and returns the (possibly
+redacted) text or `null` to abort the stream.
+
+```ts
 ai: defineAiConfig({
   // ...
   redactOutput: (ctx, tenant, chunk) =>
@@ -388,16 +440,60 @@ output on the next turn. The provider `tokens` are unchanged, so redaction never
 alters the metered cost, and each redaction is counted on the content-free
 `ai_output_redacted` metric.
 
+### The sliding window
+
+Both inspectors run inside a window that carries up to
+`config.ai.outputDlp.overlapChars` characters of already-emitted output in front of
+each new fragment (256 by default, ceiling 4096). Without it a pattern split across
+two SSE fragments is invisible to *any* inspector, because neither half is a match.
+
+This changes one thing for an existing `redactOutput` hook: its `chunk` is now
+`overlap + fragment`, not the bare fragment. Return the whole window. A hook that
+rewrites text **in place** (masking, case folding, substitution) is unaffected,
+because it leaves its own earlier output alone. A hook that treats `chunk`
+positionally (slicing a fixed prefix, say) rewrites bytes that are already on the
+wire, and the stream aborts with `guard.ai_output_window_diverged` rather than
+deliver half a redaction.
+
 <Callout type="warning" title="Defense-in-depth, never the isolation control">
-`redactOutput` is host-owned defense-in-depth, not a security boundary. Tenant
-isolation is structural (I4/I8): a redactor cannot detect a leak that isolation
-already makes impossible, and it is not a substitute for it. It is sync and
-per-fragment on purpose (an async per-token DLP call would kill streaming
-latency), so a pattern split across two fragments can be missed. A redactor that
-throws or returns a non-string fails closed: the stream aborts rather than
-emitting un-redacted bytes. See the
+Neither the detectors nor `redactOutput` is a security boundary. Tenant isolation
+is structural (I4/I8): no inspector can detect a leak that isolation already makes
+impossible, and none of this substitutes for it. The window bounds split-fragment
+evasion **at `overlapChars`** and no further; a pattern spread wider still evades,
+and raising the number raises the re-scan cost rather than the guarantee. A
+redactor that throws or returns a non-string fails closed: the stream aborts rather
+than emitting un-redacted bytes. See the
 [AI security page](/guides/satellites/ai-security#owasp-llm-top-10-2025-coverage).
 </Callout>
+
+## Retrieval provenance
+
+A RAG turn emits one `sources` SSE frame before the model's first token, listing
+what the retrieval actually returned:
+
+```
+event: sources
+data: {"retrieved":3,"sources":[{"source":"policy.md","hash":"9f2b1c4d5e6f7a8b"}]}
+```
+
+`retrieved` is the true match count; `sources` holds as many entries as fit a
+bounded frame, so a retrieval over long document keys reports the count honestly
+rather than listing the first few as if they were everything. It is deliberately
+not the default event, so it is never folded into the assistant turn stored in
+conversation memory.
+
+<Callout type="warning" title="Existing SSE clients need a branch for it">
+This is a new event on a stream your client already reads. A reader that
+dispatches `done`, `error` and the tool frames and then treats everything else as
+answer text will paint the provenance JSON, and your document names, into the
+chat bubble. Add `if (event === 'sources')` before that fallback, whether you
+render citations from it or drop it.
+</Callout>
+
+The library reports what it **retrieved**. It says nothing about whether the answer
+used it: scoring grounding would mean bundling a model to judge a model, which
+trades a quality risk for a supply-chain risk. If you have a grounding requirement,
+this frame is the input you enforce it with.
 
 ## Guard events
 
@@ -666,7 +762,7 @@ request. Persist and rotation failures are surfaced as the `ai_memory_persist_fa
 content). The `ai_memory` doctor check flags an enabled-but-no-principal (inert)
 memory. `check-ai-invariant-2` pins the invariant structurally (encryption on every
 write, HMAC on every session read, never a system-role memory turn). A configured
-`redactOutput` (see [Redact model output](#redact-model-output)) applies before
+`redactOutput` (see [Inspect model output](#inspect-model-output)) applies before
 persistence, so the assistant turn stored in memory is the redacted text: the
 model never re-sees output the host redacted.
 

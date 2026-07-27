@@ -112,6 +112,12 @@ const CONFIG_SURFACE: readonly ConfigSurfaceRow[] = [
     sanityKeys: ['enabled', 'volumeThreshold', 'slowTtfbMs', 'reroute'],
   },
   {
+    interfaceName: 'AIOutputDlpConfig',
+    configPath: 'config.ai.outputDlp',
+    docPages: [CONFIG_REFERENCE, SECURITY_DOC],
+    sanityKeys: ['detectors', 'onMatch', 'overlapChars'],
+  },
+  {
     interfaceName: 'AICostConfig',
     configPath: 'config.ai.cost',
     docPages: [CONFIG_REFERENCE, AI_DOC],

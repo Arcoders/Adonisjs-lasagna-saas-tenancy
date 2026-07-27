@@ -32,7 +32,9 @@ function fakeTenant(id: string): TenantModelContract {
   return { id, name: `ai-${id}` } as unknown as TenantModelContract
 }
 
-const matches: VectorMatch[] = [{ id: 'm1', content: 'nearest', metadata: {}, distance: 0.1 }]
+const matches: VectorMatch[] = [
+  { id: 'm1', source: 's1', contentHash: 'h1', content: 'nearest', metadata: {}, distance: 0.1 },
+]
 
 /** A vector store whose search throws, simulating a downed embeddings connection. */
 const outageStore = {

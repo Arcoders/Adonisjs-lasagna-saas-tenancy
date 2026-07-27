@@ -5,6 +5,7 @@ import type {
   AIEmbeddingConfig,
   AIInjectionConfig,
   AIMemoryConfig,
+  AIOutputDlpConfig,
   AIProviderCircuitConfig,
   AIProviderConfig,
   AIProviderName,
@@ -14,8 +15,11 @@ import type {
   AIToolsConfig,
 } from './define_config.js'
 import {
+  AI_DLP_ACTIONS,
+  AI_DLP_DETECTORS,
   AI_MEMORY_ENCRYPTION_MODES,
   DEFAULT_AI_PROVIDER,
+  MAX_AI_OUTPUT_OVERLAP_CHARS,
   MAX_AI_CHARS_PER_TOKEN,
   MAX_AI_COST_CURRENCY_CHARS,
   MAX_AI_COST_REQUEST_MICROS,
@@ -129,6 +133,7 @@ export function assertAiConfig(config: AiConfig | undefined): void {
       '[ai] config.ai.redactOutput, when set, must be a function (ctx, tenant, chunk) => string | null'
     )
   }
+  assertOutputDlpConfig(config.outputDlp)
   if (
     config.acknowledgeUnbudgetedAiTokens !== undefined &&
     typeof config.acknowledgeUnbudgetedAiTokens !== 'boolean'
@@ -151,6 +156,60 @@ export function assertAiConfig(config: AiConfig | undefined): void {
   assertProviderCircuitConfig(config.providerCircuit)
   assertCostConfig(config.cost)
   assertToolsConfig(config.tools)
+}
+
+/**
+ * The built-in output detectors, when present.
+ *
+ * Every detector name is checked against the closed vocabulary and the failure
+ * NAMES the offending entry. That specificity is the whole value of validating
+ * here: a mistyped detector in a list of five would otherwise be a control the
+ * operator believes is running and is not, which is strictly worse than having
+ * never configured it. Silently ignoring an unknown name would be the same
+ * failure wearing a nicer face.
+ *
+ * `detectors` is required and may be empty. An empty list is a legitimate
+ * posture (the block present, every detector off, `overlapChars` still tuned for
+ * the host's own `redactOutput` hook) and it says so out loud, which a missing
+ * key does not.
+ */
+function assertOutputDlpConfig(dlp: AIOutputDlpConfig | undefined): void {
+  if (dlp === undefined) return
+  if (typeof dlp !== 'object' || dlp === null) {
+    fail('[ai] config.ai.outputDlp, when set, must be an object')
+  }
+  if (!Array.isArray(dlp.detectors)) {
+    fail(
+      `[ai] config.ai.outputDlp.detectors must be an array of detector names ` +
+        `(${AI_DLP_DETECTORS.join(', ')}); an empty array is valid and means none run`
+    )
+  }
+  for (const detector of dlp.detectors) {
+    if (!(AI_DLP_DETECTORS as readonly string[]).includes(detector)) {
+      fail(
+        `[ai] config.ai.outputDlp.detectors contains "${String(detector)}", which is not a ` +
+          `built-in detector. Valid names: ${AI_DLP_DETECTORS.join(', ')}. A detector ships ` +
+          `built-in only when a match is decidable by a checksum or a structural parse; ` +
+          `anything else belongs in config.ai.redactOutput.`
+      )
+    }
+  }
+  if (dlp.onMatch !== undefined && !(AI_DLP_ACTIONS as readonly string[]).includes(dlp.onMatch)) {
+    fail(
+      `[ai] config.ai.outputDlp.onMatch must be one of ${AI_DLP_ACTIONS.join(' | ')} ` +
+        `(default 'block'); 'observe' is the rollout mode that counts without enforcing`
+    )
+  }
+  if (dlp.overlapChars !== undefined) {
+    const value = dlp.overlapChars
+    if (!Number.isInteger(value) || value < 0 || value > MAX_AI_OUTPUT_OVERLAP_CHARS) {
+      fail(
+        `[ai] config.ai.outputDlp.overlapChars must be an integer between 0 and ` +
+          `${MAX_AI_OUTPUT_OVERLAP_CHARS}; the retained tail is held in process memory for ` +
+          `the life of a stream, so its ceiling is not a host judgement call`
+      )
+    }
+  }
 }
 
 /**

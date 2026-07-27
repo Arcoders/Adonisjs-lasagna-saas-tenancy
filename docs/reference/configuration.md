@@ -290,7 +290,11 @@ the workflows, [AI tools](/guides/satellites/ai-tools) covers the tool block in 
 | `ai.acknowledgeUnscopedRetrieval` | `boolean` | `false` | Accept tenant-wide retrieval with no per-user document ACL. |
 | `ai.purgeStatementTimeoutMs` | `number` | connection default | Per-batch `statement_timeout` for the compliance purge. Not a wall clock on the erasure. |
 | `ai.residency` | `ResidencyResolver` | | Per-tenant data-residency posture, enforced before any spend. |
-| `ai.redactOutput` | `RedactOutput` | | Host output-redaction hook. Defense-in-depth, never the isolation control. |
+| `ai.redactOutput` | `RedactOutput` | | Host output-redaction hook. Defense-in-depth, never the isolation control. Its `chunk` is `overlap + fragment`, so it can see across the fragment seam. |
+| `ai.outputDlp` | `AIOutputDlpConfig` | | Built-in output detectors and the sliding inspection window. Absent means no built-in detector runs. |
+| `ai.outputDlp.detectors` | `AiDlpDetector[]` | required | Which built-ins run: `pan-luhn`, `iban-mod97`, `private-key-block`, `jwt`, `aws-access-key-id`. Opt-in by naming; an unknown name is a boot abort. |
+| `ai.outputDlp.onMatch` | `'mask' \| 'block' \| 'observe'` | `'block'` | What a match does. `'observe'` is the rollout mode: it counts and enforces nothing. |
+| `ai.outputDlp.overlapChars` | `number` | `256` | Characters of already-emitted output carried into the next fragment. Ceiling 4096. Governs the window around `ai.redactOutput` too. |
 | `ai.embedding` | `AIEmbeddingConfig` | | The vector-store block. Present when the host opts into embeddings. |
 | `ai.embedding.provider` | `string` | required | The embedding backend name. |
 | `ai.embedding.dimension` | `number` | `1536` | Must match the migrated `vector(N)` column. |

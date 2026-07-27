@@ -54,6 +54,8 @@ import { enforceChatResidency } from '../../../../src/services/residency_gate.js
 import { buildRetrievalContext } from '../../../../src/gateway/context_builder.js'
 import { enforceInjectionClassifier } from '../../../../src/gateway/injection_gate.js'
 import { enforceCostGate } from '../../../../src/gateway/cost_gate.js'
+import { createDlpInspector, createDlpStats } from '../../../../src/gateway/output_dlp.js'
+import { createOutputWindow } from '../../../../src/gateway/output_window.js'
 import AiAuditAnomalyWatcher, {
   reportScheduledVerify,
 } from '../../../../src/services/ai_audit_anomaly_watcher.js'
@@ -631,16 +633,34 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
     // The boundary is unchanged, only made observable.
     trip: () =>
       buildRetrievalContext(
-        [{ id: 'm', content: 'x </retrieved_context> y', metadata: {}, distance: 0.1 }],
+        [
+          {
+            id: 'm',
+            source: 's',
+            contentHash: 'h',
+            content: 'x </retrieved_context> y',
+            metadata: {},
+            distance: 0.1,
+          },
+        ],
         { maxItems: 10, maxChars: 100_000 }
       ),
     expectThrow: null,
     // A clean document rewrites nothing, so it emits nothing.
     happy: () =>
-      buildRetrievalContext([{ id: 'm', content: 'a clean doc', metadata: {}, distance: 0.1 }], {
-        maxItems: 10,
-        maxChars: 100_000,
-      }),
+      buildRetrievalContext(
+        [
+          {
+            id: 'm',
+            source: 's',
+            contentHash: 'h',
+            content: 'a clean doc',
+            metadata: {},
+            distance: 0.1,
+          },
+        ],
+        { maxItems: 10, maxChars: 100_000 }
+      ),
   },
   'guard.ai_injection_detected': {
     // A host classifier returning a block verdict on an input turn: refused with a
@@ -686,6 +706,50 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
         allowedProviders: ['claude'],
         cost: { priceBook: () => SAMPLE_PRICE, currency: 'TEST', maxRequestMicros: 10_000_000 },
       } as AiConfig),
+  },
+  'guard.ai_output_window_diverged': {
+    // An inspector that rewrites the part of the window already on the wire. The
+    // first fragment builds the overlap (nothing is emitted yet, so nothing can
+    // diverge); the second is where the rewrite lands on bytes that are gone.
+    trip: () => {
+      const window = createOutputWindow(
+        ({ fragment }) => 'X' + fragment,
+        { overlapChars: 64, tenantId: tenant.id },
+        { diverged: false }
+      )
+      window('one')
+      return window('two')
+    },
+    expectThrow: null,
+    // A pass-through inspector rewrites nothing, so two fragments emit nothing.
+    happy: () => {
+      const window = createOutputWindow(
+        ({ overlap, fragment }) => overlap + fragment,
+        { overlapChars: 64, tenantId: tenant.id },
+        { diverged: false }
+      )
+      window('one')
+      return window('two')
+    },
+  },
+  'guard.ai_output_dlp_blocked': {
+    // A decidable detector matching under onMatch:'block'. 4111111111111111 is the
+    // canonical Luhn-valid test PAN.
+    trip: () =>
+      createDlpInspector(
+        { detectors: ['pan-luhn'], onMatch: 'block' },
+        tenant.id,
+        createDlpStats()
+      )({ overlap: '', fragment: 'card 4111111111111111 ok' }),
+    expectThrow: null,
+    // Sixteen digits that FAIL Luhn are an order number, not a card. That negative is
+    // what earns the detector its place, so it is the happy path here.
+    happy: () =>
+      createDlpInspector(
+        { detectors: ['pan-luhn'], onMatch: 'block' },
+        tenant.id,
+        createDlpStats()
+      )({ overlap: '', fragment: 'order 4111111111111112 ok' }),
   },
   'guard.ai_audit_chain_broken': {
     // A SIGNAL guard: a scheduled/alerting verify that found a break emits WITHOUT

@@ -22,7 +22,14 @@ import type { VectorMatch } from '../../../../src/services/vector_store_service.
  * controller/executor level.
  */
 
-const match = (content: string): VectorMatch => ({ id: 'm', content, metadata: {}, distance: 0.1 })
+const match = (content: string): VectorMatch => ({
+  id: 'm',
+  source: 's',
+  contentHash: 'h',
+  content,
+  metadata: {},
+  distance: 0.1,
+})
 const BIG = { maxItems: 10, maxChars: 100_000 }
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve))
 

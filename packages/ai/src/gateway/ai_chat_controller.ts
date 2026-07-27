@@ -42,6 +42,10 @@ import {
   type FenceNeutralizationStats,
 } from './context_builder.js'
 import { enforceInjectionClassifier, type InjectionInput } from './injection_gate.js'
+import { boundedFragmentGate, composeOutputGate, type RedactionStats } from './output_gate.js'
+import { createDlpStats } from './output_dlp.js'
+import type { OutputWindowStats } from './output_window.js'
+import { buildSourcesFrame, provenanceOf, type RetrievedProvenance } from './sources_frame.js'
 import type ConversationMemoryService from '../services/conversation_memory_service.js'
 import type { ResolvedMemorySession } from '../services/conversation_memory_service.js'
 import {
@@ -74,9 +78,9 @@ import type {
   StreamFragment,
 } from '../types/ai_provider_contract.js'
 import {
-  AI_FRAGMENT_MAX_CHARS,
   AI_IDEMPOTENCY_MAX_BYTES,
   AI_INJECTION_STRUCTURAL_METRIC,
+  AI_OUTPUT_DLP_METRICS,
   AI_OUTPUT_REDACTED_METRIC,
   AI_SPAN,
   AI_TOKENS_QUOTA,
@@ -525,18 +529,24 @@ export default class AiChatController {
     const recorder = recordingStreamTarget(httpStreamTarget(ctx), {
       maxBytes: AI_IDEMPOTENCY_MAX_BYTES,
     })
-    // The optional host output-redaction hook composes with the mandatory output
-    // bound; because it runs at the single fragment choke point (upstream of the
-    // recording tee), the redacted bytes are what the client, the idempotency
-    // cache, and conversation memory all see.
+    // The output gate: the mandatory byte bound first and last, with the built-in
+    // decidable detectors and the optional host redaction hook inside a sliding
+    // window between them. Because it runs at the single fragment choke point
+    // (upstream of the recording tee), whatever it emits is what the client, the
+    // idempotency cache, and conversation memory all see.
     const redactionStats: RedactionStats = { redactions: 0 }
-    const fragmentGate = composeRedactionGate(
-      boundedFragmentGate,
-      ai?.redactOutput,
+    const windowStats: OutputWindowStats = { diverged: false }
+    const dlpStats = createDlpStats()
+    const fragmentGate = composeOutputGate({
+      bound: boundedFragmentGate,
       ctx,
       tenant,
-      redactionStats
-    )
+      dlp: ai?.outputDlp,
+      redactOutput: ai?.redactOutput,
+      redactionStats,
+      windowStats,
+      dlpStats,
+    })
     let result: StreamResult
     // Set at the moment the provider is dialed, so `latencyMs` measures the call and
     // not the gate chain in front of it. Undefined on every path that never reached
@@ -553,12 +563,15 @@ export default class AiChatController {
       //     maxPromptChars. A retrieval failure (over budget, embed error)
       //     fails the request BEFORE the stream commits, with the pinned status.
       let messages: AIMessage[]
+      // The provenance of what RAG actually retrieved, reported to the client as
+      // the `sources` preamble frame. Empty on every non-RAG path.
+      let provenance: readonly RetrievedProvenance[] = []
       // Whether the caller asked for RAG at all, hoisted so the span attribute is a
       // boolean rather than an expression reaching into the request body. Telemetry
       // reads only from names like this one (invariant I11).
       const retrievalRequested = body.retrieve !== undefined
       try {
-        messages = await this.#span(
+        const retrieved = await this.#span(
           AI_SPAN.retrieval,
           { 'tenant.id': tenant.id, 'requested': retrievalRequested },
           () =>
@@ -572,6 +585,8 @@ export default class AiChatController {
               liveness.signal
             )
         )
+        messages = retrieved.messages
+        provenance = retrieved.provenance
       } catch (error) {
         if (await this.#failChatPreflight(ctx, auditBase, error)) return
         throw error
@@ -721,6 +736,10 @@ export default class AiChatController {
         lastEventId: ctx.request.header('last-event-id'),
         livenessSignal: liveness.signal,
         validateFragment: fragmentGate,
+        // Retrieval provenance, written once before the model's first token. The
+        // library reports what it retrieved; judging whether the answer used it is
+        // the host's call, and it now has the inputs to make it.
+        preamble: buildSourcesFrame(provenance),
         provider: provider.name,
         model: body.model,
       })
@@ -730,17 +749,30 @@ export default class AiChatController {
 
     // The output-guard phase, spanned ONCE per stream rather than once per
     // fragment: a span per fragment would put thousands of microsecond spans on a
-    // long answer, and the count is an attribute anyway. Best-effort and
-    // content-free: how many fragments the host redactor changed or aborted. The
-    // hook is host policy (defense-in-depth), never the isolation control, so
-    // this is observability, not a guard trip.
+    // long answer, and the counts are attributes anyway. The span records the
+    // OUTCOME of the guard; it does not contain the work, because both inspection
+    // stages run inline in the pump and their cost is therefore inside
+    // `ai.provider_call`. Best-effort and content-free throughout: how many
+    // fragments the host redactor changed, and how many spans each detector
+    // matched. Never the text of either.
     await this.#span(
       AI_SPAN.outputGuard,
-      { 'tenant.id': tenant.id, 'redactions': redactionStats.redactions },
+      {
+        'tenant.id': tenant.id,
+        'redactions': redactionStats.redactions,
+        'dlp_matches': dlpStats.matches.size,
+      },
       async () => {
         if (redactionStats.redactions > 0) {
           try {
             this.deps.emitMetric?.(tenant.id, AI_OUTPUT_REDACTED_METRIC, redactionStats.redactions)
+          } catch {
+            /* metrics are best-effort */
+          }
+        }
+        for (const [detector, count] of dlpStats.matches) {
+          try {
+            this.deps.emitMetric?.(tenant.id, AI_OUTPUT_DLP_METRICS[detector], count)
           } catch {
             /* metrics are best-effort */
           }
@@ -1062,8 +1094,10 @@ export default class AiChatController {
     principalHash: string | null,
     scope: RetrievalScope | undefined,
     signal: AbortSignal
-  ): Promise<AIMessage[]> {
-    if (!body.retrieve || scope === undefined || !this.deps.retrieval) return body.messages
+  ): Promise<{ messages: AIMessage[]; provenance: RetrievedProvenance[] }> {
+    if (!body.retrieve || scope === undefined || !this.deps.retrieval) {
+      return { messages: body.messages, provenance: [] }
+    }
     const retrieval = this.deps.retrieval
 
     const retrievalBase = { tenantId: tenant.id, actorHash: principalHash }
@@ -1142,7 +1176,7 @@ export default class AiChatController {
         this.deps.emitMetric
       )
     }
-    return messages
+    return { messages, provenance: provenanceOf(matches) }
   }
 
   /**
@@ -1261,60 +1295,6 @@ export default class AiChatController {
  */
 function circuitKeyFor(provider: AIProviderContract): ProviderCircuitKey {
   return { provider: provider.name, keyFingerprint: provider.keyFingerprint ?? provider.name }
-}
-
-/** The interim output-bound gate: a fragment over the byte bound aborts without writing it. */
-export function boundedFragmentGate(fragment: StreamFragment): StreamFragment | null {
-  return fragment.data.length > AI_FRAGMENT_MAX_CHARS ? null : fragment
-}
-
-/** A mutable per-stream redaction counter the composed gate bumps; read once to emit the metric. */
-export interface RedactionStats {
-  redactions: number
-}
-
-/**
- * Compose the mandatory output bound with an optional host `redactOutput`
- * hook. The bound always applies FIRST and LAST, so it holds even against a
- * misbehaving host hook (one that expands a chunk past the bound); the redactor
- * sits between as host-owned defense-in-depth, NEVER the isolation control.
- * Fail-closed: a redactor that throws, or returns a
- * non-string, aborts the stream (returns null) rather than emitting unredacted
- * bytes. A `null` return is a deliberate host abort. `tokens` is preserved (the
- * provider generated them; redacting the display does not refund provider cost).
- * The redacted fragment is what the writer emits, so the recording tee captures
- * it and the idempotency cache + conversation memory store the redacted bytes.
- */
-export function composeRedactionGate(
-  bound: (fragment: StreamFragment) => StreamFragment | null,
-  redactOutput: RedactOutput | undefined,
-  ctx: HttpContext,
-  tenant: TenantModelContract,
-  stats: RedactionStats
-): (fragment: StreamFragment) => StreamFragment | null {
-  if (!redactOutput) return bound
-  return (fragment) => {
-    const bounded = bound(fragment)
-    if (bounded === null) return null
-    let out: string | null
-    try {
-      out = redactOutput(ctx, tenant, bounded.data)
-    } catch {
-      // Fail-closed: a throwing redactor aborts, never emits unredacted bytes.
-      stats.redactions += 1
-      return null
-    }
-    if (out === null || typeof out !== 'string') {
-      // A deliberate abort, or a defensive treat-non-string-as-abort.
-      stats.redactions += 1
-      return null
-    }
-    if (out === bounded.data) return bounded // unchanged: not a redaction
-    stats.redactions += 1
-    // Re-apply the mandatory bound to the redacted text so it holds even if the
-    // hook expanded the chunk. Keep tokens (provider cost is unchanged).
-    return bound({ ...bounded, data: out })
-  }
 }
 
 /** The client's resume cursor, or null when absent or non-numeric (replay everything). */

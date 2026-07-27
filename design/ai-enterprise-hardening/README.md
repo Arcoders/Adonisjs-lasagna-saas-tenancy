@@ -45,6 +45,8 @@ of it. Where a topic doc disagrees with `00-foundation.md`, the foundation is ri
 
 | 11 | [`11-observability.md`](./11-observability.md) | Bundle II, Wave 9: the satellite seam in the operator's Prometheus scrape, and a phase taxonomy in place of the single span opened at the provider dial. Twenty content-free counters existed and none of them could be alerted on without a bespoke exporter; one span meant every latency question was answered "the model". Core gains a registry that validates what a satellite contributes and counts every refusal, with `tenant_id` banned by mechanism rather than by comment; AI gains invariant I11, because this is the wave that puts an attribute bag a few characters from the user's prompt. |
 
+| 12 | [`12-output-inspection.md`](./12-output-inspection.md) | Bundle II, Wave 10: the output gate was stateless per fragment, so a pattern split across two SSE fragments was invisible to *any* inspector, host or built-in. That is a defect in a shipped mechanism, so the sliding window lands whether or not anything else here is configured, and an inspector that rewrites bytes already on the wire aborts rather than deliver half a redaction. On top of it, five detectors whose matches are decidable by a checksum or a structural parse, opt-in and default `block`; PHI and names are absent by principle, because a pattern for them would have a false-positive rate that depends on the corpus rather than on the pattern. Also folds in the retrieval provenance frame: the library reports what it retrieved and refuses to claim anything about grounding. |
+
 The wave-dependency ordering is one-way in the sense that matters: Waves 0 and 1 come first because
 they dissolve the two latent 500 bugs and lay the resilience foundation the chaos tier (Wave 2)
 verifies. Waves 3 and 4 are largely independent of each other. Wave 5 is designed here but its
@@ -78,5 +80,5 @@ the guard-id catalogue. The threat model here (`01`) is the delta on top of that
 waves change, and the probability x impact ranking that decided which gaps were worth closing now.
 When a wave lands, the corresponding sections of `ai-security.md`, `ai.md`, and `audit.md` are
 updated in the same PR, and the guard count and invariant list on that page are reconciled with the
-registry (the registry carries 34 guard entries as of Wave 7, and the page's count is pinned to
+registry (the registry carries 38 guard entries as of Wave 10, and the page's count is pinned to
 `AI_GUARD_REGISTRY.length` by a spec so it cannot drift again).

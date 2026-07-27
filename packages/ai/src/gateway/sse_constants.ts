@@ -21,3 +21,15 @@ export const HEARTBEAT_FRAME = ':\n\n'
  * assistant turn.
  */
 export const TOOL_CONFIRMATION_EVENT = 'tool_confirmation_required'
+
+/**
+ * The SSE event carrying retrieval provenance: which documents a RAG turn
+ * actually retrieved, as a JSON `{ retrieved, sources: [{ source, hash }] }`.
+ * Written once, before the model's first token, so a host can judge grounding
+ * against what was in front of the model rather than against the prose.
+ *
+ * Like {@link TOOL_CONFIRMATION_EVENT} it is deliberately NOT
+ * {@link DEFAULT_EVENT}, so `reconstructAssistantText` skips it and a
+ * bibliography never becomes part of the persisted assistant turn.
+ */
+export const SOURCES_EVENT = 'sources'

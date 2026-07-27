@@ -5,6 +5,7 @@ import type {
   TenantModelContract,
 } from '@adonisjs-lasagna/saas-tenancy/types'
 import type { FailurePolicy } from '@adonisjs-lasagna/saas-tenancy/services'
+import type { AiDlpAction, AiDlpDetector } from './constants.js'
 import type { AIToolDefinition } from './types/ai_provider_contract.js'
 
 /**
@@ -457,18 +458,70 @@ export type ResidencyResolver = (
  * It is **never the isolation control**: the tenant-pure context and the output
  * bound are the guarantee. A redactor cannot detect a leak that the tenant-pure
  * context already makes impossible, and it does not substitute for tenant
- * isolation. It is sync and
- * per-fragment on purpose (async per-token DLP would kill streaming latency), so
- * a pattern split across two fragments can be missed. A throwing or
- * non-string-returning redactor fails closed (aborts the stream), so unredacted
- * bytes are never emitted. The redacted bytes are what the client receives AND
- * what is cached for idempotent replay and persisted to conversation memory.
+ * isolation. It is sync on purpose (async per-token DLP would kill streaming
+ * latency). A throwing or non-string-returning redactor fails closed (aborts the
+ * stream), so unredacted bytes are never emitted. The redacted bytes are what
+ * the client receives AND what is cached for idempotent replay and persisted to
+ * conversation memory.
+ *
+ * `chunk` is the sliding inspection window, not the bare fragment: it carries up
+ * to `outputDlp.overlapChars` characters of already-emitted output in front of
+ * the new text, so a pattern split across two fragments is visible here. Return
+ * the whole window, rewritten or not. Rewriting the leading overlap region means
+ * rewriting bytes already on the wire, which aborts the stream rather than emit
+ * half a redaction; a redactor that leaves already-masked text alone never
+ * reaches that edge.
  */
 export type RedactOutput = (
   ctx: HttpContext,
   tenant: TenantModelContract,
   chunk: string
 ) => string | null
+
+/**
+ * The built-in output-inspection block. Absent means no built-in detector runs
+ * and the output side behaves as it did: the mandatory byte bound, plus the host
+ * `redactOutput` hook if one is wired.
+ *
+ * This is not a DLP product and does not pretend to be one. Five decidable
+ * patterns are not "PII detection": names, addresses, dates of birth and
+ * locale-specific identifiers are not detected and will not be, because none of
+ * them is decidable by a checksum or a structural parse and a pattern that
+ * merely looks plausible is theater. PHI is out of scope by principle rather
+ * than by oversight. What this block does is catch five things that can be
+ * decided, across the fragment seam that the per-fragment gate could never see.
+ */
+export interface AIOutputDlpConfig {
+  /**
+   * Which built-in detectors run. Opt-in by naming: an absent or empty list runs
+   * none. Every entry is validated against the closed vocabulary at boot, so a
+   * typo aborts the deploy instead of silently disabling a control. See
+   * `AI_DLP_DETECTORS`.
+   */
+  detectors: readonly AiDlpDetector[]
+  /**
+   * What a match does. `'block'` (the default) aborts the stream; `'mask'`
+   * replaces the match with a fixed token; `'observe'` only counts it.
+   *
+   * `'observe'` is the documented rollout mode: turn the detectors on, watch the
+   * `ai_output_dlp_total` counters against your own corpus for a week, then
+   * enforce. `'mask'` changes what the client, the idempotency cache and
+   * conversation memory all see, and none of the three unspends the provider
+   * tokens the model already produced.
+   */
+  onMatch?: AiDlpAction
+  /**
+   * How many characters of already-emitted output the inspection window carries
+   * into the next fragment. Default `DEFAULT_AI_OUTPUT_OVERLAP_CHARS` (256),
+   * ceiling `MAX_AI_OUTPUT_OVERLAP_CHARS` (4096). Also governs the window around
+   * the host `redactOutput` hook, so it applies whenever either inspector runs.
+   *
+   * The bound is honest about what it buys: a pattern spread wider than the
+   * overlap still evades, and raising the number raises the per-fragment re-scan
+   * cost rather than the guarantee.
+   */
+  overlapChars?: number
+}
 
 /**
  * A verdict from a host {@link InjectionClassifier}. `block` refuses the request
@@ -812,6 +865,11 @@ export interface AiConfig {
    * {@link RedactOutput}.
    */
   redactOutput?: RedactOutput
+  /**
+   * The built-in output detectors and the sliding inspection window they run in.
+   * Absent means no built-in detector runs. See {@link AIOutputDlpConfig}.
+   */
+  outputDlp?: AIOutputDlpConfig
   /**
    * Optional INPUT-side prompt-injection detection (LLM01), defense-in-depth
    * and NEVER the isolation control (structural role separation plus a tenant-pure context is). A host

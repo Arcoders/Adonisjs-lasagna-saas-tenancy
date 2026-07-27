@@ -80,6 +80,103 @@ export const AI_FRAGMENT_MAX_CHARS = 16_384
  */
 export const AI_OUTPUT_REDACTED_METRIC = 'ai_output_redacted'
 
+// --- Output inspection ---
+// The output gate is stateless per fragment, so a pattern split across two
+// fragments is invisible to any inspector, host or built-in. The window below
+// carries a bounded tail of ALREADY-EMITTED text into the next fragment so the
+// inspector sees across the seam. The tail is never persisted, never logged and
+// never a span attribute.
+
+/**
+ * How many characters of already-emitted output the inspection window carries
+ * into the next fragment. 256 fits the things worth catching across a seam: a
+ * JWT segment, a PEM header, a PAN written with separators. The re-scan cost is
+ * O(overlap) per fragment rather than O(stream), so raising it raises the cost
+ * linearly and the guarantee not at all past the longest pattern. Tunable via
+ * `config.ai.outputDlp.overlapChars`.
+ */
+export const DEFAULT_AI_OUTPUT_OVERLAP_CHARS = 256
+
+/**
+ * Ceiling on `config.ai.outputDlp.overlapChars`. The retained tail is
+ * post-redaction text held in process memory for the life of one stream, so it
+ * is bounded by mechanism rather than by a host's judgement.
+ */
+export const MAX_AI_OUTPUT_OVERLAP_CHARS = 4_096
+
+/**
+ * What a masked match is replaced with. Fixed and detector-free on purpose: the
+ * client learns that something was withheld, not which rule fired. The operator
+ * learns which one from the per-detector counters, which is where that question
+ * belongs.
+ */
+export const AI_DLP_MASK = '[redacted]'
+
+/**
+ * The built-in output detectors, a closed vocabulary.
+ *
+ * The inclusion rule, not the list, is the thing to hold onto: a detector ships
+ * built-in only if a match is decidable by a checksum or a structural parse, so
+ * its false-positive rate is a property of the pattern rather than of the
+ * corpus. Names, addresses, dates of birth and "PHI" are not decidable that way
+ * and are deliberately absent; they stay the host's through
+ * `config.ai.redactOutput`, where the host can measure them against its own
+ * corpus. A vendor prefix like `sk-` is excluded for the same reason: no
+ * checksum, so whether it is a secret or a word depends on the text around it.
+ */
+export const AI_DLP_DETECTORS = [
+  /** 13-19 digits, separators stripped, Luhn checksum passes. */
+  'pan-luhn',
+  /** Country + check digits, rearranged and letter-folded, mod-97 === 1. */
+  'iban-mod97',
+  /** A `-----BEGIN … PRIVATE KEY-----` structural block. */
+  'private-key-block',
+  /** Three base64url segments whose header and payload decode to JSON objects. */
+  'jwt',
+  /** AKIA/ASIA/AGPA/AIDA plus 16 uppercase alphanumerics, at a fixed length. */
+  'aws-access-key-id',
+] as const
+
+export type AiDlpDetector = (typeof AI_DLP_DETECTORS)[number]
+
+/**
+ * What a match does. `'block'` is the default because a stream that stopped is
+ * a thing an operator notices; `'observe'` is the documented rollout mode, so
+ * the false-positive rate can be measured on a real corpus before anything is
+ * enforced.
+ */
+export const AI_DLP_ACTIONS = ['mask', 'block', 'observe'] as const
+
+export type AiDlpAction = (typeof AI_DLP_ACTIONS)[number]
+
+/** The action a detector match takes when `config.ai.outputDlp.onMatch` is unset. */
+export const DEFAULT_AI_DLP_ACTION: AiDlpAction = 'block'
+
+/**
+ * Per-tenant counter names, one per detector, written out rather than built by
+ * interpolation: a metric name assembled at runtime is a metric family per input
+ * value (invariant I11). Content-free, like every counter in this package: how
+ * many spans a detector matched, never the text it matched.
+ */
+export const AI_OUTPUT_DLP_METRICS = {
+  'pan-luhn': 'ai_output_dlp_pan_luhn',
+  'iban-mod97': 'ai_output_dlp_iban_mod97',
+  'private-key-block': 'ai_output_dlp_private_key_block',
+  'jwt': 'ai_output_dlp_jwt',
+  'aws-access-key-id': 'ai_output_dlp_aws_access_key_id',
+} as const satisfies Record<AiDlpDetector, string>
+
+/**
+ * Max characters of the `sources` provenance frame's JSON payload. Entries are
+ * dropped from the end until the frame fits and the payload says so, so the
+ * frame is bounded by construction rather than by trusting that a retrieval
+ * returned few enough matches with short enough source keys.
+ */
+export const AI_SOURCES_FRAME_MAX_CHARS = 4_096
+
+/** How many characters of a chunk's content hash the provenance frame carries. Enough to identify a chunk, not the whole digest. */
+export const AI_SOURCES_HASH_CHARS = 16
+
 // --- Injection defense ---
 // The structural boundary (fence/delimiter neutralization + role separation) is
 // made OBSERVABLE, and a pluggable `InjectionClassifier` host seam runs on INPUT.

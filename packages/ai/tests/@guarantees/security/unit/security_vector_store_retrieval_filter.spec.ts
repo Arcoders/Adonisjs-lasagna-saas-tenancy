@@ -31,7 +31,23 @@ function rejectedIds() {
     .map((r) => r.id)
 }
 
-const searchHit = { id: 'r1', content: 'nearest', metadata: { team: 'eng' }, distance: 0.12 }
+const searchHit = {
+  id: 'r1',
+  source: 'handbook.md',
+  content_hash: 'h1',
+  content: 'nearest',
+  metadata: { team: 'eng' },
+  distance: 0.12,
+}
+/** The same row after `#decodeMatches` maps the column names onto the contract. */
+const decodedHit = {
+  id: 'r1',
+  source: 'handbook.md',
+  contentHash: 'h1',
+  content: 'nearest',
+  metadata: { team: 'eng' },
+  distance: 0.12,
+}
 
 test.group('VectorStoreService: retrievalFilter scope', (group) => {
   group.each.setup(() => {
@@ -56,7 +72,7 @@ test.group('VectorStoreService: retrievalFilter scope', (group) => {
     assert.equal(q.bindings[0]!, q.bindings[q.bindings.length - 2]!, 'the two vector binds match')
     assert.equal(q.bindings[q.bindings.length - 1]!, 5, 'the last bind is the limit')
     // The hit is mapped to a VectorMatch.
-    assert.deepEqual(matches, [searchHit])
+    assert.deepEqual(matches, [decodedHit])
   })
 
   test('a sources allow-list becomes a parameterized IN (?, ?) with the sources as binds', async ({

@@ -5,6 +5,8 @@ import type { AiGuardId } from './ai_guard_registry.js'
 import type { ProviderCircuitSample } from '../services/provider_circuit.js'
 import {
   AI_ANOMALY_METRIC,
+  AI_DLP_DETECTORS,
+  AI_OUTPUT_DLP_METRICS,
   AI_COST_ESTIMATE_CLAMPED_METRIC,
   AI_COST_MICROS_METRIC,
   AI_COST_RESERVE_ORPHANED_METRIC,
@@ -77,7 +79,22 @@ interface FamilyBinding {
  * twice and quietly file user hang-ups under "stream failures". Nested signals
  * get their own family, with the subset relationship stated in the help text.
  */
+/**
+ * The output-DLP bindings, derived from the closed detector vocabulary rather
+ * than written out five times. The cardinality question still has a single
+ * answer: `AI_DLP_DETECTORS` is a compile-time literal, so `detector` can take
+ * exactly five values and adding a sixth means editing the vocabulary, which is
+ * the deliberate act the closed table exists to force.
+ */
+const DLP_BINDINGS: Readonly<Record<string, FamilyBinding>> = Object.fromEntries(
+  AI_DLP_DETECTORS.map((detector) => [
+    AI_OUTPUT_DLP_METRICS[detector],
+    { family: 'ai_output_dlp_total', labels: { detector } },
+  ])
+)
+
 const FAMILY_BINDINGS: Readonly<Record<string, FamilyBinding>> = {
+  ...DLP_BINDINGS,
   [AI_REQUESTS_METRIC]: { family: 'ai_requests_total', labels: {} },
   [AI_TOKENS_TOTAL_METRIC]: { family: 'ai_tokens_total', labels: {} },
   [AI_ERRORS_METRIC]: { family: 'ai_errors_total', labels: {} },
@@ -142,6 +159,8 @@ const FAMILY_HELP: Readonly<Record<string, string>> = {
   ai_tool_calls_total:
     'Tool calls by outcome. outcome="attempted" is every call the model asked for; denied, error and budget_exhausted are subsets of it.',
   ai_output_guarded_total: 'Output and injection guard actions by kind.',
+  ai_output_dlp_total:
+    'Built-in output detector matches, by detector. Counts matches, not streams: one answer can carry several. The configured onMatch decides whether a match masked, blocked or only counted, so this family is the same number under all three and the block rate is read from ai_guard_rejections_total{guard="guard.ai_output_dlp_blocked"}.',
   ai_provider_circuit_events_total: 'Provider circuit refusals and re-routes.',
   ai_anomaly_total: 'Guard-trip velocity anomalies detected.',
   ai_guard_rejections_total: 'AI guard trips by guard id and severity.',

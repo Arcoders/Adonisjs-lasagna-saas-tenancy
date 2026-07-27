@@ -17,8 +17,15 @@ import type { AiConfig } from '../../../../src/define_config.js'
  * failure maps to the AIException's pinned HTTP status.
  */
 const matches = [
-  { id: 'm1', content: 'nearest', metadata: { a: 1 }, distance: 0.1 },
-  { id: 'm2', content: 'next', metadata: { a: 2 }, distance: 0.4 },
+  {
+    id: 'm1',
+    source: 's1',
+    contentHash: 'h1',
+    content: 'nearest',
+    metadata: { a: 1 },
+    distance: 0.1,
+  },
+  { id: 'm2', source: 's2', contentHash: 'h2', content: 'next', metadata: { a: 2 }, distance: 0.4 },
 ]
 
 function capturingRetrieval(

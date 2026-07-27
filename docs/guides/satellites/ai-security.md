@@ -97,18 +97,46 @@ couple carry documented residuals in [Honest limits](#honest-limits).
 
 ### LLM05: improper output handling
 
-Every streamed response passes a mandatory per-fragment output bound (I8), so no
-single fragment can exceed the byte cap. On that floor, a host may wire
-`config.ai.redactOutput` to redact or transform the model's output as a DLP policy
-(strip PII, enforce a channel's content rules). It composes AFTER the mandatory
-bound, so the bound always holds, and it is host-owned defense-in-depth, **never the
-isolation control** (I4 is what makes cross-tenant leakage impossible, not a regex
-over the output). A redactor that throws or returns a non-string fails closed (the
-stream aborts, no un-redacted bytes), and because it runs at the single fragment
-choke point, the redacted bytes are also what the idempotency cache and conversation
-memory store. It is sync and per-fragment, so a pattern split across two fragments
-can be missed. See [Redact model output](/guides/satellites/ai#redact-model-output)
-for the how-to.
+Every streamed response passes a three-stage output gate at a single choke point:
+
+```
+bound -> window( built-in detectors -> host redactOutput ) -> bound
+```
+
+The mandatory per-fragment byte bound (I8) applies **first and last**, so no single
+fragment can exceed the cap even if an inspector expands one. Everything between the
+two bounds is policy, and none of it is the isolation control: I4 (a tenant-pure
+context) is what makes cross-tenant leakage impossible, not a pattern over the
+output.
+
+**The sliding window.** The gate used to inspect each fragment alone, which meant a
+pattern split across two fragments was invisible to *any* inspector. The window
+carries up to `config.ai.outputDlp.overlapChars` characters of already-emitted text
+in front of each new fragment, so a match that straddles the seam is visible. The
+retained tail lives in process memory for the life of one stream and is never
+persisted, logged, or attached to a span. If an inspector rewrites that overlap it
+has rewritten bytes already on the wire, and the stream aborts with
+`guard.ai_output_window_diverged` rather than deliver the leading half of a secret
+followed by a mask of its trailing half.
+
+**The built-in detectors** (`config.ai.outputDlp.detectors`, opt-in by naming) are
+five patterns whose matches are decidable by a checksum or a structural parse:
+`pan-luhn`, `iban-mod97`, `private-key-block`, `jwt`, `aws-access-key-id`. That
+inclusion rule is the whole design, and it is what keeps names, addresses, dates of
+birth and PHI **out**: none of those is decidable, so a pattern for them would have a
+false-positive rate that depends on the corpus rather than on the pattern. They stay
+the host's through `redactOutput`, where a host can measure them against its own
+data. `onMatch` is `'block'` by default; `'observe'` is the rollout mode that counts
+without enforcing.
+
+**The host hook.** `config.ai.redactOutput` remains the seam for anything the
+built-ins do not decide. It composes inside the same window, so it now sees across
+the fragment seam too, and its `chunk` is `overlap + fragment` rather than the bare
+fragment. A redactor that throws or returns a non-string fails closed (the stream
+aborts, no un-redacted bytes). Because the gate runs upstream of the recording tee,
+whatever it emits is also what the idempotency cache and conversation memory store.
+
+See [Inspect model output](/guides/satellites/ai#inspect-model-output) for the how-to.
 
 ## Fail-closed postures and acknowledgements
 
@@ -154,12 +182,28 @@ mitigated but not eliminated, so decide how you bound each one.
 - **The first-token streaming window.** Per-chunk validation reduces but cannot
   fully eliminate the window before the first fragment is validated. The real
   guarantee is I4 plus a secret-free system prompt, not the fragment check.
-- **`redactOutput` is defense-in-depth, not a boundary.** The optional host
-  output-redaction hook (LLM05) is sync and per-fragment, so it can miss a pattern
-  split across two fragments, and it is never the isolation control: I4 (tenant-pure
-  context) and the mandatory I8 output bound are the guarantee. A redactor that
-  throws or returns a non-string fails closed (the stream aborts, no un-redacted
-  bytes reach the client, cache, or memory).
+- **Output inspection is defense-in-depth, not a boundary, and it is not a DLP
+  product.** Five decidable patterns are not "PII detection". Names, addresses,
+  dates of birth and locale-specific identifiers are not detected and will not be;
+  PHI is out of scope by principle rather than oversight, because a PHI pattern is
+  not decidable and shipping one would be theater. The sliding window bounds
+  split-fragment evasion **at `overlapChars`**: a pattern spread wider still evades,
+  and raising the number raises the per-fragment re-scan cost rather than the
+  guarantee. `'mask'` changes what the client, the idempotency cache and
+  conversation memory all see, and none of the three unspends the provider tokens
+  the model already produced. Under `'mask'`, a `private-key-block` whose body
+  streams past the window has only its armour masked, which is why `'block'` is the
+  default. The host `redactOutput` hook is never the isolation control either: I4
+  (tenant-pure context) and the mandatory I8 output bound are the guarantee. A
+  redactor that throws or returns a non-string fails closed (the stream aborts, no
+  un-redacted bytes reach the client, cache, or memory).
+- **Retrieval provenance reports what was retrieved, not whether it was used.** The
+  `sources` SSE frame lists the document keys and content hashes a RAG turn
+  retrieved. It says nothing about grounding: judging whether the answer actually
+  used them would mean bundling a model to score a model, which trades a quality
+  risk for a supply-chain risk and would break this package's "no model artifacts"
+  property. The host now has the inputs to enforce a grounding rule; the library
+  does not pretend to have enforced it.
 - **Provider SDKs and endpoints are in the trust boundary.** A compromised
   provider sees all content sent through it. Pinning and auditing reduce, but do
   not remove, that trust; the residency allow-list is how you bound where content
@@ -199,7 +243,7 @@ emitter.on(IsthmusGuardTripped, ({ payload }) => {
 })
 ```
 
-The satellite ships 36 guards. Severity is the triage signal: `critical` is a
+The satellite ships 38 guards. Severity is the triage signal: `critical` is a
 would-be cross-tenant leak or an integrity break that was refused, `high` is a
 capability or authorization boundary, `warn` is a control that trips in normal
 operation and is watched by rate rather than per event.
@@ -220,6 +264,7 @@ They are marked below.
 | `guard.ai_streaming_capability` | high | A non-streaming provider is registered, which would break mid-stream cost control (at boot) |
 | `guard.ai_memory_session_invalid` | high | A supplied `sessionId`'s MAC does not verify against the current principal (G6 hijack/pre-seed) |
 | `guard.ai_residency_denied` | high | A provider or embedding backend is outside the tenant's residency allow-list (#7/#15) |
+| `guard.ai_output_window_diverged` | high | An output inspector rewrote bytes already on the wire, so the stream aborted rather than deliver half a redaction (#10) |
 | `guard.ai_auto_purge_failed` | high | A tenant-lifecycle auto-purge (on `TenantDeleted`/`TenantAnonymized`) failed (signal) |
 | `guard.ai_tool_unknown` | high | The model named a tool outside the tenant's registry (default-deny) |
 | `guard.ai_tool_action_disabled` | high | A mutating `mode: 'action'` tool was called with the kill-switch off (LLM06) |
@@ -247,6 +292,7 @@ They are marked below.
 | `guard.ai_too_many_concurrent` | warn | The tenant is already at its in-flight stream cap (anti-flood) |
 | `guard.ai_tool_confirmation_unmatched` | warn | A confirmation token was presented and none authorized the call, or the one that did was already spent |
 | `guard.ai_injection_structural` | warn | A retrieved document or tool result forged a fence token; neutralized and reported (signal) |
+| `guard.ai_output_dlp_blocked` | warn | A built-in decidable output detector matched under `onMatch: 'block'`, so the stream was aborted rather than delivered (#10) |
 
 AI trips are counted per tenant on the `ai_guard_rejections` metric. They do not
 appear in the kernel's `multitenancy_isthmus_*` Prometheus counters, which render
@@ -282,7 +328,10 @@ a read to empty; the gated encrypted-embeddings path adds
 `ai_embedding_content_undecryptable` when a row is dropped from a search because it
 will not open; compliance adds the `ai_purge_*` family and `ai_auto_purge_failures`;
 an optional `redactOutput` hook adds `ai_output_redacted` (how many output fragments
-it changed or aborted); and guard trips roll up on `ai_guard_rejections`.
+it changed or aborted); the built-in output detectors add one counter each
+(`ai_output_dlp_pan_luhn`, `ai_output_dlp_iban_mod97`, `ai_output_dlp_private_key_block`,
+`ai_output_dlp_jwt`, `ai_output_dlp_aws_access_key_id`), counting matched spans and
+never the matched text; and guard trips roll up on `ai_guard_rejections`.
 
 <Callout type="tip" title="The two metrics that mean 'act now'">
 `ai_memory_undecryptable` climbing usually means an `APP_KEY` rotation went past
@@ -309,6 +358,7 @@ these; query the per-tenant table when an alert asks "who".
 | `ai_cost_events_total` | counter | `event` (`estimate_clamped`, `reserve_orphaned`, `soft_threshold`) |
 | `ai_tool_calls_total` | counter | `outcome` (`attempted`, and its subsets `error`, `denied`, `budget_exhausted`) |
 | `ai_output_guarded_total` | counter | `kind` (redaction and injection signals) |
+| `ai_output_dlp_total` | counter | `detector` (the five built-ins; counts **spans matched**, not streams) |
 | `ai_provider_circuit_events_total` | counter | `event` (`refused`, `rerouted`) |
 | `ai_guard_rejections_total` | counter | `guard`, `pillar`, `severity` |
 | `ai_anomaly_total` | counter | none |
@@ -351,23 +401,23 @@ One AI request is a tree of phases, not a single span:
 | `ai.input_guard` | The injection classifier on the user turns |
 | `ai.retrieval` | The RAG query embed and scoped search |
 | `ai.cost_gate` | Pricing the assembled prompt against the host price book |
-| `ai.provider_call` | The model dial and the streamed pump, **including per-fragment output redaction** |
-| `ai.output_guard` | The stream's output-guard outcome, once per stream, carrying `redactions` |
+| `ai.provider_call` | The model dial and the streamed pump, **including per-fragment output inspection** |
+| `ai.output_guard` | The stream's output-guard outcome, once per stream, carrying `redactions` and `dlp_matches` |
 | `ai.audit_write` | Each append to the audit chain from the chat gateway, including the fail-closed intent row |
 
 Two scoping notes, because a span table is the kind of thing people build alerts on:
 
-- **`ai.output_guard` records the outcome, it does not contain the work.** The output
-  bound and the optional `redactOutput` hook run at the fragment choke point inside the
-  pump, so their cost is inside `ai.provider_call`; a host redactor that costs 200ms a
-  fragment shows up there, not here. Wave 10's sliding-window inspector adds an
-  end-of-stream flush that will run inside this span.
+- **`ai.output_guard` records the outcome, it does not contain the work.** All three
+  stages (the bound, the built-in detectors, the optional `redactOutput` hook) run at
+  the fragment choke point inside the pump, so their cost is inside `ai.provider_call`;
+  a host redactor that costs 200ms a fragment shows up there, not here. This span is
+  where the per-stream counts are recorded and the per-detector metrics are emitted.
 - **Only `/ai/chat` is traced today.** `/ai/embed` and `/ai/retrieve` append to the same
   audit chain but emit no spans, so a slow backoffice write on those endpoints is not
   yet visible in a trace.
 
 Attributes are ids, counts and outcomes only: `tenant.id`, `provider`, `model`, `op`,
-`outcome`, `fragments`, `redactions`, `requested`. No prompt, completion, retrieved
+`outcome`, `fragments`, `redactions`, `dlp_matches`, `requested`. No prompt, completion, retrieved
 document or tool argument reaches a span, and a repository guard (invariant I11)
 enforces that against a closed vocabulary rather than trusting review to catch it.
 Span names are not configurable, because a name a host can rename is a name nobody
@@ -417,7 +467,8 @@ closed until you make the call.
 - [ ] The app database role is **not** a superuser or `BYPASSRLS` (so it cannot drop the audit table), verified by the `ai_audit` and `pgvector_extension` doctor checks.
 - [ ] `node ace tenant:vector:provision` run so the `vector` extension exists where each tenant's data lives, if you use embeddings.
 - [ ] `config.ai.residency` set if a tenant's prompts or documents must stay on an allow-listed provider or local-only.
-- [ ] `config.ai.redactOutput` wired if a channel needs output redaction / DLP (host-owned defense-in-depth, never the isolation control; alert on the `ai_output_redacted` metric).
+- [ ] `config.ai.redactOutput` wired if a channel needs output redaction / DLP (host-owned defense-in-depth, never the isolation control; alert on the `ai_output_redacted` metric). Note its `chunk` is now `overlap + fragment`: a hook that treats it positionally rather than as text to rewrite in place will trip `guard.ai_output_window_diverged`.
+- [ ] `config.ai.outputDlp.detectors` chosen if the corpus can carry cards, IBANs, keys or tokens. Roll out with `onMatch: 'observe'`, watch `ai_output_dlp_total` against your own corpus, then switch to `'block'`. Do not expect it to catch names, addresses or PHI: it will not, by design.
 - [ ] `node ace tenant:ai:audit:verify` on a cron, paging on a non-zero exit.
 - [ ] `Access-Control-Expose-Headers: X-Ai-Session` set for browser clients, if you use conversation memory.
 - [ ] `OLD_APP_KEY` kept in the environment across an `APP_KEY` rotation so memory decrypts through the grace window.

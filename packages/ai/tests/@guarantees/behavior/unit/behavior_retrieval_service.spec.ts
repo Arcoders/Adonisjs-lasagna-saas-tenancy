@@ -15,10 +15,29 @@ const tenant = { id: 'tenant-a' } as unknown as TenantModelContract
 const signal = () => new AbortController().signal
 const reservation = { id: 'r', tenantId: 'tenant-a' } as unknown as QuotaReservation
 
+/** Raw rows in the projection the store selects, and the VectorMatches they decode to. */
 const hits = [
-  { id: 'r1', content: 'nearest', metadata: { a: 1 }, distance: 0.1 },
-  { id: 'r2', content: 'next', metadata: { a: 2 }, distance: 0.3 },
+  {
+    id: 'r1',
+    source: 's1',
+    content_hash: 'h1',
+    content: 'nearest',
+    metadata: { a: 1 },
+    distance: 0.1,
+  },
+  {
+    id: 'r2',
+    source: 's2',
+    content_hash: 'h2',
+    content: 'next',
+    metadata: { a: 2 },
+    distance: 0.3,
+  },
 ]
+const decodedHits = hits.map(({ content_hash, ...rest }) => ({
+  ...rest,
+  contentHash: content_hash,
+}))
 
 /** A finite length-8 vector matching the fake store's default dimension. */
 const eightVec = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]
@@ -95,7 +114,7 @@ test.group('RetrievalService', () => {
     const result = await new RetrievalService(h.deps).retrieve(tenant, request(), signal())
 
     assert.deepEqual(h.events, ['reserve:512', 'embed:find things:none', 'settle:7', 'release'])
-    assert.deepEqual(result.matches, hits)
+    assert.deepEqual(result.matches, decodedHits)
     assert.equal(result.model, 'eff-model')
     assert.equal(result.tokens, 7)
   })

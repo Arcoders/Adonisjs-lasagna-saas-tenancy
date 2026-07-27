@@ -65,6 +65,10 @@ const ALLOWED_SPAN_ATTRS = new Set([
   'rounds',
   'tools',
   'redactions',
+  // How many DISTINCT built-in detectors matched during a stream, never which
+  // spans they matched. A count of five possible values, whose disclosure is
+  // that output inspection did something.
+  'dlp_matches',
   'guard',
   'detector',
   'circuit',

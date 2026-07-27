@@ -116,7 +116,16 @@ test.group('VectorStoreService: content-at-rest', () => {
       dimension: 8,
       encryptContent: true,
       cipher: fakeContentCipher(),
-      searchHits: [{ id: 'r1', content: 'enc:hello', metadata: { k: 'v' }, distance: 0.1 }],
+      searchHits: [
+        {
+          id: 'r1',
+          source: 's1',
+          content_hash: 'h1',
+          content: 'enc:hello',
+          metadata: { k: 'v' },
+          distance: 0.1,
+        },
+      ],
     })
     const matches = await new VectorStoreService(env.deps).search(
       tenant,
@@ -192,7 +201,16 @@ test.group('VectorStoreService: content-at-rest fail postures', (group) => {
       dimension: 8,
       encryptContent: true,
       cipher: fakeContentCipher({ shredded: true }),
-      searchHits: [{ id: 'r1', content: 'enc:hello', metadata: {}, distance: 0.1 }],
+      searchHits: [
+        {
+          id: 'r1',
+          source: 's1',
+          content_hash: 'h1',
+          content: 'enc:hello',
+          metadata: {},
+          distance: 0.1,
+        },
+      ],
     })
     const matches = await new VectorStoreService(env.deps).search(
       tenant,
