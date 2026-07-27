@@ -47,6 +47,18 @@ export default async function configure(command: Configure) {
   }
   command.logger.info(`published ${pkgJson.name} migrations: ${published.length}`)
 
+  // Example regulatory profiles for the policy engine. Published as a stub the host
+  // then OWNS: the library never imports it, never loads it by default, and never
+  // maintains it. Shipping it in `stubs/` rather than `src/` is the line the whole
+  // regulation-as-data design rests on. A new operator gets a starting point instead
+  // of an empty file, and no regulation name ever becomes library code that a
+  // government's next amendment would strand behind a release.
+  await codemods.makeUsingStub(pkgRoot, 'stubs/compliance/regulatory_profiles.stub', {})
+  command.logger.info(
+    'published example regulatory profiles to app/compliance/regulatory_profiles.ts ' +
+      '(illustrative, non-authoritative, not legal advice; wire them into config.ai.compliance)'
+  )
+
   await registerSatelliteInRcFile(codemods, manifest)
   printSatelliteManifest(command.logger, manifest)
 }

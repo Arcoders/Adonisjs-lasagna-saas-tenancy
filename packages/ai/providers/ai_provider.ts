@@ -1,4 +1,5 @@
 import type { ApplicationService } from '@adonisjs/core/types'
+import { HttpContext } from '@adonisjs/core/http'
 import { definePlugin, LASAGNA_PLUGIN_API_VERSION } from '@adonisjs-lasagna/saas-tenancy/plugin'
 import { resolveLucidDb } from '@adonisjs-lasagna/saas-tenancy/sdk'
 import {
@@ -93,6 +94,9 @@ import {
   aiRightToErasureControl,
 } from '../src/services/ai_compliance_controls.js'
 import { aiComplianceCheck } from '../src/services/ai_compliance_check.js'
+import { aiCompliancePolicyCheck } from '../src/services/ai_compliance_policy_check.js'
+import AiPolicyEngine, { policyDigestOf } from '../src/compliance/policy_engine.js'
+import { generateComplianceControls } from '../src/compliance/generated_controls.js'
 import { aiMembershipGateCheck } from '../src/services/ai_membership_gate_check.js'
 import { aiBudgetCheck, assertAiTokensBudgetOrAbort } from '../src/services/ai_budget_check.js'
 import {
@@ -174,6 +178,25 @@ export default definePlugin({
       return new ProviderCircuit({
         settings: resolveProviderCircuitSettings(ai?.providerCircuit),
         emitMetric: aiMetricSink(metrics),
+      })
+    })
+    // The regulation-as-data policy engine. Bound unconditionally (it is inert
+    // without config.ai.compliance) and stateful only through the compiled profile
+    // index, so it is a container singleton like every other cross-request service.
+    // The bounded runner is injected here rather than imported in the engine, keeping
+    // that module free of the eager core barrel like the rest of the request path.
+    app.container.singleton(AiPolicyEngine, () => {
+      const ai = app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai
+      if (!ai?.compliance) {
+        throw new AIException(
+          'config_missing',
+          'config.ai.compliance is required to use the regulatory policy engine'
+        )
+      }
+      return new AiPolicyEngine({
+        compliance: ai.compliance,
+        runExtension: executeExtension,
+        isTimeoutError: (error) => error instanceof ExtensionTimeoutError,
       })
     })
     // Idempotent replay over the kernel's per-tenant cache namespace. The
@@ -385,22 +408,26 @@ export default definePlugin({
       })
       app.container.singleton(
         PgChatAuditSink,
-        async (resolver) => new PgChatAuditSink(await resolver.make(AiAuditWriter))
+        async (resolver) =>
+          new PgChatAuditSink(await resolver.make(AiAuditWriter), readPolicyDigest)
       )
       app.container.singleton(
         PgEmbeddingAuditSink,
-        async (resolver) => new PgEmbeddingAuditSink(await resolver.make(AiAuditWriter))
+        async (resolver) =>
+          new PgEmbeddingAuditSink(await resolver.make(AiAuditWriter), readPolicyDigest)
       )
       app.container.singleton(
         PgRetrievalAuditSink,
-        async (resolver) => new PgRetrievalAuditSink(await resolver.make(AiAuditWriter))
+        async (resolver) =>
+          new PgRetrievalAuditSink(await resolver.make(AiAuditWriter), readPolicyDigest)
       )
       // The tool-execution audit sink. Registered here so it resolves
       // when the tool loop is wired live; it maps `op: 'tool'` rows onto
       // the same fail-closed, hash-chained writer as chat / embed / retrieval.
       app.container.singleton(
         PgToolAuditSink,
-        async (resolver) => new PgToolAuditSink(await resolver.make(AiAuditWriter))
+        async (resolver) =>
+          new PgToolAuditSink(await resolver.make(AiAuditWriter), readPolicyDigest)
       )
       // The read/query + export side of the audit trail. SELECT-only
       // over the chain table, plus the additive checkpoint table; the SAME injected
@@ -600,6 +627,34 @@ export default definePlugin({
       compliance.register(aiDataResidencyControl)
       compliance.register(aiRightToErasureControl)
       if (config.ai.embedding) compliance.register(aiEmbeddingRetentionControl)
+      // The generated half of the matrix. One control per host-authored obligation,
+      // its citation from the profile and its evidence from what this library can
+      // attest to, so `tenant:compliance:report --framework=<anything>` works the day a
+      // profile lands and the matrix cannot drift from what is enforced.
+      if (config.ai.compliance) {
+        const generated = generateComplianceControls({
+          compliance: config.ai.compliance,
+          offsiteReplication: async () => {
+            // Resolved per report rather than captured at boot: a host may register a
+            // destination in its own ready(), after this runs.
+            const registry = await app.container.make(AuditLogDestinationRegistry)
+            return registry.list().length > 0
+          },
+        })
+        for (const control of generated) compliance.register(control)
+      }
+    }
+    // Keep the regulatory-policy posture visible: a capability id that is deprecated in
+    // a live profile, and an obligation whose in-force window has already closed. Both
+    // are silent by nature. A closed window enforces nothing while still reading as
+    // policy in the config file, and a deprecated id keeps working through its alias
+    // right up until the major that removes it.
+    if (config?.ai?.compliance) {
+      doctor.register(
+        aiCompliancePolicyCheck(
+          () => app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai?.compliance
+        )
+      )
     }
     if (config?.ai) {
       // A host that selected tenant-dek memory or encrypted embeddings must have
@@ -811,6 +866,19 @@ function backofficeWiring(app: ApplicationService): { connectionName: string; sc
  */
 function aiMetricSink(metrics: MetricsService): (t: string, n: string, v: number) => void {
   return bridgeAiMetrics((tenantId, name, value) => metrics.emitMetric(tenantId, name, value))
+}
+
+/**
+ * The policy digest of the request in flight, for the audit sinks.
+ *
+ * The ambient HTTP context is read HERE rather than in the gateway module, so the
+ * value import of `HttpContext` stays in the provider where the other framework
+ * value imports already live. Outside a request (a command, a job, a test double)
+ * there is no context and the answer is null, which is the truth: nothing resolved a
+ * policy for that write.
+ */
+function readPolicyDigest(): string | null {
+  return policyDigestOf(HttpContext.get())
 }
 
 /** The kernel's own APP_KEY source (utils/crypto.ts requireAppKey pattern). */

@@ -5,6 +5,7 @@ import type AiRateLimiter from '../services/ai_rate_limiter.js'
 import { DISABLED_AI_RATE_LIMITER } from '../services/ai_rate_limiter.js'
 import { authorizeAiAccess, authorizeIngestion, resolveRequestTenant } from './access_gate.js'
 import { enforceEmbeddingResidency } from '../services/residency_gate.js'
+import type AiPolicyEngine from '../compliance/policy_engine.js'
 import {
   hashAuditPrincipal,
   noopEmbeddingAuditSink,
@@ -36,6 +37,8 @@ export interface AiEmbedControllerDeps {
   rateLimiter?: AiRateLimiter
   /** The attribution seam. Default: the no-op sink. */
   audit?: AiEmbeddingAuditSink | undefined
+  /** The regulatory-policy engine. Absent (or no config.ai.compliance) leaves the egress ungoverned, as before. */
+  policyEngine?: AiPolicyEngine | undefined
 }
 
 /**
@@ -60,7 +63,11 @@ export default class AiEmbedController {
     const tenant = await resolveRequestTenant(ctx)
     await authorizeAiAccess(ctx, tenant, ai)
     await authorizeIngestion(ctx, tenant, ai?.embedding)
-    await enforceEmbeddingResidency(tenant, ai)
+    await enforceEmbeddingResidency(
+      tenant,
+      ai,
+      await this.deps.policyEngine?.forRequest(ctx, tenant)
+    )
 
     // 2. Request validation (400s, still before any cost).
     const body = parseEmbedBody(ctx.request.body(), ai?.embedding)

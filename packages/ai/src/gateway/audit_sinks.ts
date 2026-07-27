@@ -24,23 +24,36 @@ import type {
  * Every sink stamps {@link AI_AUDIT_FIELDS_VERSION} on the row it builds, so a new
  * row is always written under the current canonical field set while historical
  * rows keep verifying under theirs. The chat sink carries the currency governor's
- * estimate and settled figure; the embed, retrieval and tool sinks do not yet, and
- * the policy digest is the regulatory-profile engine's to fill. Neither needs
- * another version bump: the columns already exist.
+ * estimate and settled figure; the embed, retrieval and tool sinks do not. Neither
+ * needs another version bump: the columns already exist.
+ *
+ * Every sink stamps the POLICY DIGEST through an injected reader rather than taking it
+ * on the event. Threading it through four frozen event shapes and their thirty-odd
+ * emission sites would have been thirty chances to forget one, and a row missing its
+ * digest is indistinguishable from a row that was genuinely ungoverned. Reading it
+ * from the request once, in one place, cannot be forgotten at a call site because
+ * there is no call site to forget it at. The reader is synchronous and answers null
+ * when nothing resolved a policy, which keeps a fail-closed audit write from ever
+ * waiting on a host callback.
  */
 
-/** The v2 columns a given sink does not populate, so each mapping states the absence once. */
-const UNPRICED_UNGOVERNED = {
+/** Resolve the digest of the policy governing the current request, or null when none did. */
+export type PolicyDigestReader = () => string | null
+
+/** The v2 cost columns a given sink does not populate, so each mapping states the absence once. */
+const UNPRICED = {
   estimatedCostMicros: null,
   actualCostMicros: null,
-  policyDigest: null,
 } as const
 
-/** The chat sink's slice: priced, not yet governed by a regulatory profile. */
-const UNGOVERNED = { policyDigest: null } as const
+/** The reader every sink falls back to when the policy engine is not wired. */
+const UNGOVERNED: PolicyDigestReader = () => null
 
 export class PgChatAuditSink implements AiGatewayAuditSink {
-  constructor(private readonly writer: AiAuditWriter) {}
+  constructor(
+    private readonly writer: AiAuditWriter,
+    private readonly policyDigest: PolicyDigestReader = UNGOVERNED
+  ) {}
 
   async append(event: AiGatewayAuditEvent): Promise<void> {
     const row: AiAuditRow = {
@@ -67,14 +80,17 @@ export class PgChatAuditSink implements AiGatewayAuditSink {
       // and a row carrying only one half cannot be read that way.
       estimatedCostMicros: event.estimatedCostMicros,
       actualCostMicros: event.actualCostMicros,
-      ...UNGOVERNED,
+      policyDigest: this.policyDigest(),
     }
     await this.writer.append(row)
   }
 }
 
 export class PgEmbeddingAuditSink implements AiEmbeddingAuditSink {
-  constructor(private readonly writer: AiAuditWriter) {}
+  constructor(
+    private readonly writer: AiAuditWriter,
+    private readonly policyDigest: PolicyDigestReader = UNGOVERNED
+  ) {}
 
   async append(event: AiEmbeddingAuditEvent): Promise<void> {
     const row: AiAuditRow = {
@@ -98,14 +114,18 @@ export class PgEmbeddingAuditSink implements AiEmbeddingAuditSink {
       // no second identifier to record and inventing one would be noise.
       modelVersion: null,
       latencyMs: event.latencyMs,
-      ...UNPRICED_UNGOVERNED,
+      ...UNPRICED,
+      policyDigest: this.policyDigest(),
     }
     await this.writer.append(row)
   }
 }
 
 export class PgRetrievalAuditSink implements AiRetrievalAuditSink {
-  constructor(private readonly writer: AiAuditWriter) {}
+  constructor(
+    private readonly writer: AiAuditWriter,
+    private readonly policyDigest: PolicyDigestReader = UNGOVERNED
+  ) {}
 
   async append(event: AiRetrievalAuditEvent): Promise<void> {
     const row: AiAuditRow = {
@@ -127,14 +147,18 @@ export class PgRetrievalAuditSink implements AiRetrievalAuditSink {
       fieldsVersion: AI_AUDIT_FIELDS_VERSION,
       modelVersion: null,
       latencyMs: event.latencyMs,
-      ...UNPRICED_UNGOVERNED,
+      ...UNPRICED,
+      policyDigest: this.policyDigest(),
     }
     await this.writer.append(row)
   }
 }
 
 export class PgToolAuditSink implements AiToolAuditSink {
-  constructor(private readonly writer: AiAuditWriter) {}
+  constructor(
+    private readonly writer: AiAuditWriter,
+    private readonly policyDigest: PolicyDigestReader = UNGOVERNED
+  ) {}
 
   async append(event: AiToolAuditEvent): Promise<void> {
     // LOAD-BEARING chain-integrity reuse. `canonicalAuditFields` in
@@ -169,7 +193,8 @@ export class PgToolAuditSink implements AiToolAuditSink {
       fieldsVersion: AI_AUDIT_FIELDS_VERSION,
       modelVersion: null,
       latencyMs: event.latencyMs,
-      ...UNPRICED_UNGOVERNED,
+      ...UNPRICED,
+      policyDigest: this.policyDigest(),
     }
     await this.writer.append(row)
   }

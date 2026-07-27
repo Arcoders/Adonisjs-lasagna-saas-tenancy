@@ -16,8 +16,24 @@ export type {
   ToolContext,
   ToolScope,
 } from './define_config.js'
+export type {
+  AIComplianceConfig,
+  ApplicableProfilesResolver,
+  Obligation,
+  ObligationRequirement,
+  RegulatoryProfile,
+} from './define_config.js'
 export type { AiAuditRow, AiAuditEntry } from './services/ai_audit_writer.js'
 export { assertAiConfig } from './validate_config.js'
+// The capability manifest is public surface: a host authoring a regulatory profile
+// needs the id union to type it, and a tool that generates profiles needs the
+// descriptors. The evaluator and the engine stay internal; a host never calls them.
+export {
+  AI_CAPABILITY_IDS,
+  AI_CAPABILITY_MANIFEST,
+  AI_CAPABILITY_MANIFEST_VERSION,
+} from './compliance/capabilities.js'
+export type { CapabilityDescriptor, CapabilityId } from './compliance/capabilities.js'
 export { DEFAULT_AI_PROVIDER, DEFAULT_HEARTBEAT_MS } from './constants.js'
 
 export { AI_CONTRACT_VERSION } from './sdk/contract_version.js'

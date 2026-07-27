@@ -372,11 +372,11 @@ export const AI_GUARD_REGISTRY = [
     severity: 'high',
     evidence: {
       kind: 'invariant',
-      ref: '#7/#15: a tenant residency posture pins where its prompts/documents may egress; a provider or embedding backend outside the tenant allow-list (or any remote host under local-only) is refused before the reserve, at BOTH chat provider selection and the embedding egress (embed/retrieve) that has no other choke point',
+      ref: '#7/#15: a tenant residency posture pins where its prompts/documents may egress; a provider or embedding backend outside the tenant allow-list (or any remote host under local-only) is refused before the reserve, at BOTH chat provider selection and the embedding egress (embed/retrieve) that has no other choke point. The SAME guard now also carries the regulation-as-data policy engine, which evaluates host-authored effective-dated obligations at the same two choke points: no new error code, because a per-axis code would tell a caller which policy refused them, and the refusing obligation id travels here in the metadata instead. Neither engine can widen the other (final = residency AND policy, never OR), which holds structurally because residency runs first and a refusal throws',
     },
     guardFile: 'src/services/residency_gate.ts',
-    reviewed: '2026-07-03',
-    nextReview: '2027-01-03',
+    reviewed: '2026-07-27',
+    nextReview: '2027-01-27',
   },
   {
     id: 'guard.ai_auto_purge_failed',
@@ -388,7 +388,7 @@ export const AI_GUARD_REGISTRY = [
     severity: 'high',
     evidence: {
       kind: 'invariant',
-      ref: 'WS-AI-9 E6: the tenant-lifecycle auto-purge (on TenantDeleted / TenantAnonymized) must not throw into the already-committed core command, but a swallowed failure would be a silent GDPR erasure that did nothing; the listener emits this guard + a metric so a failed auto-erasure is observable and alertable',
+      ref: 'WS-AI-9 E6: the tenant-lifecycle auto-purge (on TenantDeleted / TenantAnonymized) must not throw into the already-committed core command, but a swallowed failure would be an erasure that reported success and deleted nothing; the listener emits this guard + a metric so a failed auto-erasure is observable and alertable',
     },
     guardFile: 'src/services/ai_compliance_service.ts',
     reviewed: '2026-07-03',

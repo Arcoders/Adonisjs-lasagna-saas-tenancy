@@ -34,6 +34,7 @@ import {
   type CostPlan,
 } from './cost_gate.js'
 import { enforceChatResidency, enforceEmbeddingResidency } from '../services/residency_gate.js'
+import type AiPolicyEngine from '../compliance/policy_engine.js'
 import recordingStreamTarget from './recording_target.js'
 import {
   buildRetrievalContext,
@@ -122,6 +123,12 @@ export interface AiChatControllerDeps {
    * real `Retry-After` on the refusal. The spine still owns the authoritative admit.
    */
   circuit: ProviderCircuit
+  /**
+   * The regulatory-policy engine. Present only when the host configured
+   * `config.ai.compliance`; absent leaves every egress ungoverned by profile, exactly
+   * as it was before the engine existed.
+   */
+  policyEngine?: AiPolicyEngine | undefined
   config: AiConfig | undefined
   /**
    * Per-tenant integer metrics (satisfied by core's `MetricsService.emitMetric`).
@@ -277,6 +284,15 @@ export default class AiChatController {
     const tenant = await resolveRequestTenant(ctx)
     await authorizeAiAccess(ctx, tenant, ai)
 
+    // 1-policy. Resolve which regulatory obligations govern this request, once, here.
+    //    Early on purpose: every audit row this request writes stamps the resulting
+    //    policy digest, and the first of those is the fail-closed intent row that lands
+    //    before the provider is dialed. Resolving lazily at the egress gate would leave
+    //    the intent row claiming the call was ungoverned. This never throws and never
+    //    refuses; the refusal is the residency gate's, which keeps that guard to one
+    //    emission site.
+    await this.deps.policyEngine?.forRequest(ctx, tenant)
+
     // 2. Request validation (400s, still before any cost).
     const body = parseChatBody(ctx.request.body(), ai)
     const worstCase = resolveWorstCase(body.maxTokens, ai)
@@ -371,7 +387,7 @@ export default class AiChatController {
     //    403 provider_not_allowed / 503 provider_unavailable / 500 config_missing),
     //    plus residency, plus the opt-in re-route when the selected provider's health
     //    circuit is open. Every one of those gates runs again for a re-route candidate.
-    const provider = await this.#selectProvider(tenant, ai)
+    const provider = await this.#selectProvider(ctx, tenant, ai, body.model ?? null)
     const circuitKey = circuitKeyFor(provider)
 
     // Attribution base, shared by the RAG-preflight failure paths and the
@@ -902,11 +918,17 @@ export default class AiChatController {
    * discover it in an audit.
    */
   async #selectProvider(
+    ctx: HttpContext,
     tenant: TenantModelContract,
-    ai: AiConfig | undefined
+    ai: AiConfig | undefined,
+    model: string | null
   ): Promise<AIProviderContract> {
+    // Resolved once for the whole request and memoized on it, so the re-route branch
+    // below re-evaluates the SAME obligations rather than calling the host resolver a
+    // second time and risking two answers inside one request.
+    const policy = await this.deps.policyEngine?.forRequest(ctx, tenant)
     const selected = this.deps.registry.forTenant(tenant, ai)
-    await enforceChatResidency(tenant, selected.name, ai)
+    await enforceChatResidency(tenant, selected.name, ai, policy, model)
 
     const circuit = this.deps.circuit
     if (!circuit.settings.reroute) return selected
@@ -917,7 +939,7 @@ export default class AiChatController {
 
     // The whole chain again, from the top, for the candidate. Residency throws its own
     // 403 here and that refusal is the client's answer.
-    await enforceChatResidency(tenant, candidate.name, ai)
+    await enforceChatResidency(tenant, candidate.name, ai, policy, model)
     try {
       this.deps.emitMetric?.(tenant.id, AI_PROVIDER_CIRCUIT_REROUTED_METRIC, 1)
     } catch {
@@ -1059,7 +1081,11 @@ export default class AiChatController {
     try {
       // The RAG query embed is a remote egress too: enforce residency before it,
       // audited as a preflight failure if refused.
-      await enforceEmbeddingResidency(tenant, ai)
+      await enforceEmbeddingResidency(
+        tenant,
+        ai,
+        await this.deps.policyEngine?.forRequest(ctx, tenant)
+      )
       return await resolveRetrievalScope(ctx, tenant, ai)
     } catch (error) {
       await this.#retrievalAuditSafe({

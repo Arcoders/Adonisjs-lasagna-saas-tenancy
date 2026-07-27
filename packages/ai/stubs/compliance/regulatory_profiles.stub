@@ -1,0 +1,144 @@
+{{{
+  exports({ to: app.makePath('app/compliance/regulatory_profiles.ts') })
+}}}
+import type { RegulatoryProfile } from '@adonisjs-lasagna/ai'
+
+/**
+ * EXAMPLE regulatory profiles. Illustrative, non-authoritative, and NOT LEGAL ADVICE.
+ *
+ * This file is YOURS. It was copied into your app by `node ace configure
+ * @adonisjs-lasagna/ai` and the library never reads it, never imports it and never
+ * loads it by default. Nothing here is maintained on your behalf, and nothing here has
+ * been reviewed by a lawyer. Delete what does not apply to you, and check every
+ * citation and date against the primary source before you rely on it.
+ *
+ * That arrangement is the whole point. Regulations change with the world, not with a
+ * library release, so the citations live in your configuration and only the MECHANISMS
+ * live in the library. Adding a country, a norm, or next year's amendment is an edit
+ * here, not an upgrade and not a support ticket.
+ *
+ * ## How to write one
+ *
+ * Run `node ace tenant:ai:compliance:capabilities` to see every capability id you may
+ * cite, whether it is enforced or only attested to, and the parameters each accepts.
+ * An id the manifest does not publish aborts boot rather than being ignored, so a typo
+ * can never leave you believing a control is live when it is not.
+ *
+ * `enforce` capabilities refuse an egress before any spend. `attest` capabilities
+ * report posture into `tenant:compliance:report` and never gate, because the fact they
+ * depend on (a data classification, a filing, what your interface renders) is not one
+ * the library can decide. Citing an `attest` capability is still worth doing: it puts
+ * the obligation in the report with your name on it instead of leaving it unrecorded.
+ *
+ * ## Effective dating
+ *
+ * The window is half-open, `[effectiveFrom, effectiveUntil)`. A rule that changes
+ * mid-year is two entries living side by side, the old one closed with
+ * `effectiveUntil` and the new one opened with `effectiveFrom`. No deploy, no branch,
+ * and the audit chain records which of the two governed any given request.
+ *
+ * Mark a rule `severity: 'advisory'` to evaluate and report it without refusing
+ * traffic, which is how you rehearse a rule with a future date against real requests
+ * before it starts biting.
+ */
+export const regulatoryProfiles: RegulatoryProfile[] = [
+  {
+    id: 'eu-privacy',
+    // The capability-manifest version these obligations were authored against. Keep it
+    // at the version you actually run: a profile authored against a NEWER manifest is
+    // refused at boot rather than partially enforced.
+    manifestVersion: 1,
+    obligations: [
+      {
+        id: 'gdpr.art30.records',
+        framework: 'gdpr',
+        citation: 'art30',
+        title: 'Records of processing activities',
+        requires: [{ capability: 'audit.chain' }, { capability: 'telemetry.content_free' }],
+      },
+      {
+        id: 'gdpr.art32.security',
+        framework: 'gdpr',
+        citation: 'art32',
+        title: 'Security of processing',
+        requires: [
+          { capability: 'output.dlp', params: { detectors: ['pan-luhn', 'private-key-block'] } },
+          { capability: 'audit.replication.offsite' },
+        ],
+      },
+      {
+        id: 'gdpr.art17.erasure',
+        framework: 'gdpr',
+        citation: 'art17',
+        title: 'Right to erasure',
+        requires: [
+          { capability: 'erasure.principal' },
+          { capability: 'erasure.tenant' },
+          { capability: 'retention.max_age', params: { days: 365 } },
+        ],
+      },
+      {
+        id: 'gdpr.art44.transfers',
+        framework: 'gdpr',
+        citation: 'art44',
+        title: 'Transfers of personal data to third countries',
+        // Replace this list with the providers your own transfer assessment covers.
+        // An empty list is rejected at boot: if the answer is "nowhere remote", say so
+        // with egress.provider.local_only rather than by omission.
+        requires: [
+          { capability: 'egress.provider.allowlist', params: { providers: ['claude'] } },
+          { capability: 'training.optout' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'ai-transparency',
+    manifestVersion: 1,
+    obligations: [
+      {
+        id: 'euaiact.art50.disclosure',
+        framework: 'euaiact',
+        citation: 'art50',
+        title: 'Transparency obligations for providers and deployers of certain AI systems',
+        // Progressive application expressed as data. Both this entry and any successor
+        // can sit in the same array with non-overlapping windows.
+        effectiveFrom: '2026-08-02',
+        requires: [
+          { capability: 'disclosure.ai_interaction' },
+          { capability: 'disclosure.watermark' },
+          { capability: 'provenance.sources' },
+        ],
+      },
+      {
+        id: 'euaiact.art14.oversight',
+        framework: 'euaiact',
+        citation: 'art14',
+        title: 'Human oversight',
+        // Advisory: evaluated and reported, never refuses a request. Flip it to
+        // 'mandatory' once you have measured what it would have refused.
+        severity: 'advisory',
+        requires: [{ capability: 'explicability.required' }, { capability: 'audit.chain' }],
+      },
+    ],
+  },
+  {
+    id: 'sensitive-data-local',
+    manifestVersion: 1,
+    obligations: [
+      {
+        id: 'internal.sensitive.local_only',
+        // `framework` is a free string you choose and the report filters on it, so an
+        // internal policy is a first-class citizen next to a statute.
+        framework: 'internal',
+        citation: 'sec-4.2',
+        title: 'Sensitive workloads never leave the estate',
+        requires: [
+          { capability: 'egress.provider.local_only' },
+          { capability: 'input.classifier' },
+          { capability: 'egress.classification.max', params: { level: 'restricted' } },
+        ],
+      },
+    ],
+  },
+]

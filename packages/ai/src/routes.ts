@@ -9,6 +9,7 @@ import {
 import { bridgeAiMetrics } from './isthmus/ai_metric_counters.js'
 import { assertAiMountAllowed, type MultitenancyAiRoutesOptions } from './routes/mount_gate.js'
 import AiChatController from './gateway/ai_chat_controller.js'
+import AiPolicyEngine from './compliance/policy_engine.js'
 import AiEmbedController from './gateway/ai_embed_controller.js'
 import AiRetrieveController from './gateway/ai_retrieve_controller.js'
 import AiAuditController from './gateway/ai_audit_controller.js'
@@ -102,6 +103,10 @@ export function multitenancyAiRoutes(options: MultitenancyAiRoutesOptions): void
         // that configured config.ai.tools pays for it; absent leaves chat tool-free
         // with zero overhead (the plain provider.stream closure runs unchanged).
         tools: aiConfig?.tools ? await app.container.make(ToolExecutorService) : undefined,
+        // The regulatory-policy engine, resolved lazily like the rest: only a host that
+        // configured config.ai.compliance pays for it, and its absence leaves every
+        // egress governed by residency alone, exactly as before.
+        policyEngine: aiConfig?.compliance ? await app.container.make(AiPolicyEngine) : undefined,
         // The tool loop's drop/telemetry log (a maxToolsPerRound drop is logged,
         // never silently capped). Routed to the app logger's warn.
         log: (message) => logger.warn(message),
@@ -128,6 +133,7 @@ export function multitenancyAiRoutes(options: MultitenancyAiRoutesOptions): void
           aiConfig?.audit?.enabled !== false
             ? await app.container.make(PgEmbeddingAuditSink)
             : undefined,
+        policyEngine: aiConfig?.compliance ? await app.container.make(AiPolicyEngine) : undefined,
         config: aiConfig,
       })
       return controller.embed(ctx)
@@ -142,6 +148,7 @@ export function multitenancyAiRoutes(options: MultitenancyAiRoutesOptions): void
           aiConfig?.audit?.enabled !== false
             ? await app.container.make(PgRetrievalAuditSink)
             : undefined,
+        policyEngine: aiConfig?.compliance ? await app.container.make(AiPolicyEngine) : undefined,
         config: aiConfig,
       })
       return controller.retrieve(ctx)

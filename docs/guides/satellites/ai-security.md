@@ -56,9 +56,9 @@ hallucination is a quality property not an isolation fault, and a uniform 403 is
 deterministic property asserted by its red spec rather than a fault to inject. Those
 reasons are recorded in the coverage matrix so the gap is auditable, not silent.
 
-## The nine invariants
+## The twelve invariants
 
-The vectors above lean on nine invariants. An invariant is a property the
+The vectors above lean on twelve invariants. An invariant is a property the
 satellite holds structurally, and where one can be pinned by a source scan, a
 `check-ai-invariant-*` guard fails the build if a change breaks it.
 
@@ -73,6 +73,9 @@ satellite holds structurally, and where one can be pinned by a source scan, a
 | **I7** | Tool / function calling is tenant-scoped and least-privilege | A tool runs inside the active `tenancy.run()` scope behind a default-deny registry, with the ambient scope re-asserted before the bind and a per-tool authorization hook that denies unless the host wires it. Mutating tools are refused until explicitly enabled, and even then run only after a human confirms a signed challenge bound to the tenant, user, tool and arguments | [`check-ai-invariant-7`](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/scripts/check-ai-invariant-7.mjs) |
 | **I8** | Output is bounded and the system prompt never leaks | Every streamed response path applies an output bound; the system prompt is never disclosed in an error or log | [`check-ai-invariant-8`](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/scripts/check-ai-invariant-8.mjs) |
 | **I9** | Every LLM and embedding egress is admitted by the provider-health circuit and reports exactly one outcome | The gate runs before the quota reservation, so a call we already know will fail costs nothing. One observation per LOGICAL call, never per retry or per tool-loop round, so the breaker trips on provider health rather than on our own retry policy. The credential fingerprint never reaches a log, a metric or a span | [`check-ai-invariant-9`](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/scripts/check-ai-invariant-9.mjs) |
+| **I10** | No priced egress happens without a resolved price | The same closed egress set I9 pins runs the cost gate BEFORE it reserves anything, and `cost_gate.ts` is the only module that resolves or applies a price. An unpriced call is a fail-closed 402, never a free pass | [`check-ai-invariant-10`](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/scripts/check-ai-invariant-10.mjs) |
+| **I11** | Telemetry is content-free | Span names, span attribute keys and metric names are drawn from closed vocabularies declared in this package. No prompt, completion, retrieved document or tool argument reaches a span, a metric or a Prometheus label, and adding a key means editing the guard | [`check-ai-invariant-11`](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/scripts/check-ai-invariant-11.mjs) |
+| **I12** | A capability advertised as `enforce` is actually enforced | Every enforced capability in the regulatory manifest is decided by the module its descriptor names, and that module is reached from the single guard emission site. The failure this prevents is an operator reading a compliance report, seeing a control listed, and believing traffic is refused when nothing is checking | [`check-ai-invariant-12`](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/scripts/check-ai-invariant-12.mjs) |
 
 ## OWASP LLM Top 10 (2025) coverage
 
@@ -165,10 +168,120 @@ dashboard rather than disappearing. Wire the real gate whenever you can; reach
 for the acknowledgement only when the control genuinely lives elsewhere.
 </Callout>
 
+## Regulations are data, never library code
+
+Adding a country, a norm, or next year's amendment is **configuration**. No company
+should wait for a library release to comply with its own government, and no library
+should hold an opinion about which regulator you answer to.
+
+That works by splitting two things that used to live in one object and whose rates of
+change differ by orders of magnitude:
+
+- **Attestation** is what this pipeline can decide and evidence. It inspects live config
+  and request facts, so it is genuinely code, and it is small, closed and stable. It
+  changes with the **library**.
+- **Citation** is which regulation, which article, which threshold, in force from when.
+  It is pure data, open and unbounded. It changes with the **world**.
+
+So the library publishes a versioned **capability manifest** (a closed vocabulary of
+what the pipeline actually decides), and you supply **regulatory profiles** as
+effective-dated data. `node ace tenant:ai:compliance:capabilities` prints the whole
+vocabulary with the parameters each id accepts, so authoring a profile never means
+reading source.
+
+```ts
+compliance: {
+  profiles: [
+    {
+      id: 'eu-privacy',
+      manifestVersion: 1,
+      obligations: [
+        {
+          id: 'gdpr.art44.transfers',
+          framework: 'gdpr',
+          citation: 'art44',
+          title: 'Transfers to third countries',
+          requires: [
+            { capability: 'egress.provider.allowlist', params: { providers: ['claude'] } },
+          ],
+        },
+      ],
+    },
+  ],
+  // Your tenant-to-jurisdiction mapping. Billing address, not request IP.
+  applicableProfiles: (tenant) => (tenant.region === 'eu' ? ['eu-privacy'] : []),
+}
+```
+
+`node ace configure @adonisjs-lasagna/ai` publishes an example set to
+`app/compliance/regulatory_profiles.ts`. It is yours: illustrative, non-authoritative,
+not legal advice, never imported by the library, and never maintained on your behalf.
+
+**Enforced, and reported.** An `enforce` capability refuses an egress before any spend,
+at the same two choke points residency uses, with the same `guard.ai_residency_denied`
+and the same 403. There is no per-axis error code on purpose: telling a caller which
+policy refused them is a map of your posture handed to whoever is probing it, so the
+refusing obligation id travels in the guard metadata where the operator sees it and the
+caller does not. An `attest` capability never gates; it reports posture into
+`tenant:compliance:report`.
+
+**Neither engine can widen the other.** An egress is permitted only when residency AND
+policy both permit it, never `or`. That is structural rather than conventional:
+residency runs first and a refusal throws, so the policy pass is unreachable on an
+egress residency already refused.
+
+**Effective dating.** The window is half-open, `[effectiveFrom, effectiveUntil)`. A rule
+changing mid-year is two entries living side by side, with no deploy and no branch, and
+the audit chain records which of the two governed any given request. Mark a rule
+`severity: 'advisory'` to evaluate and report it without refusing traffic, which is how
+you rehearse a future rule against real requests before it bites.
+
+**Negotiation is fail-closed.** A profile referencing an unknown or misspelled
+capability id aborts boot, so you can never silently believe you are compliant. A
+profile authored against a NEWER manifest than the running library is refused rather
+than partially enforced; an older one is accepted, because capability ids are
+additive-only and are never repurposed. At request time, a resolver that throws,
+overruns its deadline, returns a malformed shape, or names a profile that does not exist
+all refuse the egress: every one of those means nobody knows which rules govern the
+request.
+
+**The matrix is generated, not maintained.** At boot the library generates one
+`ComplianceControl` per obligation, joining your citation to its own attestation, so
+`tenant:compliance:report --framework=pipl` works the day the profile lands. Each report
+records the **policy digest**, a SHA-256 over the full canonicalized content of the
+in-force obligations (not just their ids, which would let two different policies hash
+alike), and the same digest is stamped on every audit row. That is what proves years
+later which policy version was actually in force for a given call.
+
+**Profiles are boot-time only.** Not a URL fetch and not hot reload. Whoever controls a
+fetched policy controls your enforcement, and reloading enforcement at runtime creates a
+window where two in-flight requests are governed by different rules, which is exactly
+the ambiguity an audit trail must not have.
+
 ## Honest limits
 
 A threat model that hides its edges is not trustworthy. These residuals are
 mitigated but not eliminated, so decide how you bound each one.
+
+- **The library enforces mechanisms; it never determines lawfulness.** Compliance is a
+  property of the operator. A wrong or stale profile is enforced faithfully and wrongly,
+  and the library cannot tell. The `ai_compliance_policy` doctor check catches the two
+  drifts that are decidable (a closed in-force window, a deprecated capability id) and
+  nothing else.
+- **The capability vocabulary is closed.** An obligation requiring something the
+  pipeline cannot decide has no capability to bind to, and boot says so rather than
+  pretending. That is a feature, but it does mean a genuinely novel class of regulatory
+  control needs a library release to add the capability. The manifest is what bounds
+  "no code changes" honestly.
+- **`attest` capabilities report; they do not enforce.** A data classification, an
+  industry, a regulatory filing and what your interface renders are all facts this
+  library cannot observe, so each lands in the report with your name on it rather than
+  a claim it was checked. `retention.max_age` is reported and never enforced: deleting a
+  controller's data on a schedule is a controller decision, so drive `tenant:ai:purge`
+  from your own retention job.
+- **A capability is only as strong as the seam behind it.**
+  `egress.provider.allowlist` checks provider identity, not endpoint geography,
+  inheriting the residency limit below verbatim.
 
 - **A superuser can still `DROP` the audit table or its triggers.** The triggers
   stop `UPDATE`/`DELETE`/`TRUNCATE` for every role, and the hash chain plus the
@@ -312,6 +425,7 @@ taxonomy and budget semantics.
 | `ai_audit` | That `backoffice.ai_audit_logs` exists and the app role is not a superuser |
 | `ai_memory` | The conversation-memory principal posture (enabled-but-no-principal memory is inert) |
 | `ai_compliance` | Redis reachability for the memory and cache-epoch purge, plus a `keyPrefix` confirmation (read-only, never bumps the epoch) |
+| `ai_compliance_policy` | Regulatory-profile drift: obligations whose in-force window has already closed (present in config, enforcing nothing) and capability ids that are deprecated (working today through an alias, gone at the next major) |
 | `ai_provider_circuit` | Whether the provider-health breaker is enabled, whether opt-in re-routing is widening where prompts may go, and which credential circuits are open or probing right now (by opaque circuit token, never by key fingerprint) |
 | `pgvector_extension` | That the `vector` extension is installed in the dedicated `extensions` schema (which schema-pg tenant connections append to their `search_path`) where the tenant's data resolves it, and the app role is not a superuser (G14) |
 

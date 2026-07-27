@@ -1,0 +1,36 @@
+import type { AiConfig } from '../define_config.js'
+import type { DeployPosture, ReportPosture } from './types.js'
+
+/**
+ * Read the deploy posture off `config.ai`.
+ *
+ * Every field here is decided from configuration alone, synchronously, with no I/O.
+ * That is what lets the enforced posture capabilities run on the request path at all:
+ * a posture requirement that needed a database round trip would be a latency tax on
+ * every chat, and one that needed the container would not be reachable from the gate.
+ *
+ * Evaluating posture per request rather than once at boot is not redundancy. An
+ * obligation whose `effectiveFrom` falls after the process started would never be
+ * checked by a boot-time assertion, and a process that has been up for six weeks is
+ * exactly where that happens.
+ */
+export function deployPosture(ai: AiConfig | undefined): DeployPosture {
+  return {
+    auditChain: ai?.audit?.enabled !== false,
+    outputDlpDetectors: ai?.outputDlp?.detectors ?? [],
+    inputClassifier: typeof ai?.injection?.classifier === 'function',
+    residencyPinned: typeof ai?.residency === 'function',
+    embeddingsConfigured: ai?.embedding !== undefined,
+  }
+}
+
+/**
+ * The posture a compliance report is built from: the request-path facts plus the ones
+ * that need a container lookup, which the report path can afford and the gate cannot.
+ */
+export function reportPosture(
+  ai: AiConfig | undefined,
+  extras: { readonly offsiteReplication: boolean }
+): ReportPosture {
+  return { ...deployPosture(ai), offsiteReplication: extras.offsiteReplication }
+}

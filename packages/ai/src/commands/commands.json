@@ -23,7 +23,9 @@
         }
       ],
       "args": [],
-      "options": { "startApp": true },
+      "options": {
+        "startApp": true
+      },
       "filePath": "ai_audit_verify.js"
     },
     {
@@ -85,7 +87,9 @@
         }
       ],
       "args": [],
-      "options": { "startApp": true },
+      "options": {
+        "startApp": true
+      },
       "filePath": "tenant_ai_purge.js"
     },
     {
@@ -132,7 +136,9 @@
         }
       ],
       "args": [],
-      "options": { "startApp": true },
+      "options": {
+        "startApp": true
+      },
       "filePath": "ai_audit_export.js"
     },
     {
@@ -179,8 +185,38 @@
         }
       ],
       "args": [],
-      "options": { "startApp": true },
+      "options": {
+        "startApp": true
+      },
       "filePath": "ai_audit_archive.js"
+    },
+    {
+      "commandName": "tenant:ai:compliance:capabilities",
+      "description": "Dump the AI capability manifest a regulatory profile may cite (ids, enforce/attest kind, parameters)",
+      "help": "Author a regulatory profile against what this version can actually decide. `node ace tenant:ai:compliance:capabilities --json`",
+      "namespace": "tenant",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "json",
+          "flagName": "json",
+          "required": false,
+          "type": "boolean",
+          "description": "Emit the manifest as JSON"
+        },
+        {
+          "name": "kind",
+          "flagName": "kind",
+          "required": false,
+          "type": "string",
+          "description": "Show only 'enforce' (gates a request) or 'attest' (reports posture) capabilities"
+        }
+      ],
+      "args": [],
+      "options": {
+        "startApp": false
+      },
+      "filePath": "ai_compliance_capabilities.js"
     }
   ]
 }

@@ -7,6 +7,15 @@ import type {
 import type { FailurePolicy } from '@adonisjs-lasagna/saas-tenancy/services'
 import type { AiDlpAction, AiDlpDetector } from './constants.js'
 import type { AIToolDefinition } from './types/ai_provider_contract.js'
+import type { AIComplianceConfig } from './compliance/types.js'
+
+export type {
+  AIComplianceConfig,
+  ApplicableProfilesResolver,
+  Obligation,
+  ObligationRequirement,
+  RegulatoryProfile,
+} from './compliance/types.js'
 
 /**
  * The shipped AI provider names. `(string & {})` keeps autocomplete for the
@@ -857,6 +866,17 @@ export interface AiConfig {
    * any reservation. See {@link ResidencyResolver}.
    */
   residency?: ResidencyResolver
+  /**
+   * The regulation-as-data policy engine. Host-supplied, effective-dated regulatory
+   * profiles are evaluated at the same egress choke points residency uses, and are
+   * also joined to the library's capability attestations to GENERATE the compliance
+   * matrix, so adding a country or a norm is configuration rather than a library
+   * release. Absent means inert, byte-for-byte today.
+   *
+   * Neither engine can widen the other: an egress is permitted only when residency
+   * AND policy both permit it. See {@link AIComplianceConfig}.
+   */
+  compliance?: AIComplianceConfig
   /**
    * Optional host output-redaction hook (defense-in-depth, NEVER the isolation
    * control). Redacts or aborts each streamed chat fragment after the mandatory

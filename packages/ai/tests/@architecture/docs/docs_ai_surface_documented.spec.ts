@@ -26,6 +26,7 @@ const SECURITY_DOC = REPO_ROOT + 'docs/guides/satellites/ai-security.md'
 const AI_DOC = REPO_ROOT + 'docs/guides/satellites/ai.md'
 const CONFIG_REFERENCE = REPO_ROOT + 'docs/reference/configuration.md'
 const DEFINE_CONFIG = PKG_ROOT + 'src/define_config.ts'
+const COMPLIANCE_TYPES = PKG_ROOT + 'src/compliance/types.ts'
 const TOOLS_SURFACE = PKG_ROOT + 'src/tools.ts'
 const PACKAGE_JSON = PKG_ROOT + 'package.json'
 
@@ -43,6 +44,12 @@ interface ConfigSurfaceRow {
    * available: a green gate over an unread file.
    */
   readonly sanityKeys: readonly string[]
+  /**
+   * Where the interface is declared, when it is not `define_config.ts`. The policy
+   * engine keeps its host-authoring types next to the engine that reads them, so the
+   * walker has to be told rather than assume one file.
+   */
+  readonly declaredIn?: string
 }
 
 /**
@@ -129,6 +136,27 @@ const CONFIG_SURFACE: readonly ConfigSurfaceRow[] = [
     docPages: [CONFIG_REFERENCE, TOOLS_DOC],
     sanityKeys: ['registry', 'resolveTools', 'authorizeTool', 'actionTools', 'maxRounds'],
   },
+  {
+    interfaceName: 'AIComplianceConfig',
+    configPath: 'config.ai.compliance',
+    docPages: [CONFIG_REFERENCE, SECURITY_DOC],
+    sanityKeys: ['profiles', 'applicableProfiles'],
+    declaredIn: COMPLIANCE_TYPES,
+  },
+  {
+    interfaceName: 'RegulatoryProfile',
+    configPath: 'config.ai.compliance.profiles[]',
+    docPages: [CONFIG_REFERENCE, SECURITY_DOC],
+    sanityKeys: ['id', 'manifestVersion', 'obligations'],
+    declaredIn: COMPLIANCE_TYPES,
+  },
+  {
+    interfaceName: 'Obligation',
+    configPath: 'config.ai.compliance.profiles[].obligations[]',
+    docPages: [CONFIG_REFERENCE, SECURITY_DOC],
+    sanityKeys: ['id', 'framework', 'citation', 'requires'],
+    declaredIn: COMPLIANCE_TYPES,
+  },
 ]
 
 /**
@@ -155,7 +183,11 @@ const read = (path: string) => readFileSync(path, 'utf8')
 
 /** Top-level property names of an `export interface <name> { ... }`, brace-matched. */
 function interfaceKeys(source: string, name: string): string[] {
-  const start = source.indexOf(`interface ${name}`)
+  // Anchored on a word boundary: a bare indexOf for `interface Obligation` finds
+  // `interface ObligationRequirement` when that is declared first, and the row then
+  // guards a different interface than the one it names.
+  const declaration = new RegExp(`interface ${name}\\b`).exec(source)
+  const start = declaration?.index ?? -1
   if (start === -1) return []
   const open = source.indexOf('{', start)
   let depth = 0
@@ -176,7 +208,10 @@ function interfaceKeys(source: string, name: string): string[] {
   for (const line of body.split('\n')) {
     const opens = (line.match(/\{/g) ?? []).length
     const closes = (line.match(/\}/g) ?? []).length
-    const m = d === 0 ? line.match(/^\s*(\w+)\??\s*:/) : null
+    // `readonly` is optional on the way in. Without absorbing it, an interface that
+    // declares its properties readonly parses to zero keys and its row guards nothing;
+    // the sanity-key assertion is what turned that from a silent green into this fix.
+    const m = d === 0 ? line.match(/^\s*(?:readonly\s+)?(\w+)\??\s*:/) : null
     if (m) keys.push(m[1]!)
     d += opens - closes
   }
@@ -191,7 +226,7 @@ function exportedFunctions(source: string): string[] {
 test.group('Docs integrity: the nested config.ai surface', () => {
   for (const row of CONFIG_SURFACE) {
     test(`every ${row.configPath} option is documented`, ({ assert }) => {
-      const source = read(DEFINE_CONFIG)
+      const source = read(row.declaredIn ?? DEFINE_CONFIG)
       const keys = interfaceKeys(source, row.interfaceName)
 
       assert.includeMembers(

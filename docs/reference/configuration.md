@@ -290,6 +290,22 @@ the workflows, [AI tools](/guides/satellites/ai-tools) covers the tool block in 
 | `ai.acknowledgeUnscopedRetrieval` | `boolean` | `false` | Accept tenant-wide retrieval with no per-user document ACL. |
 | `ai.purgeStatementTimeoutMs` | `number` | connection default | Per-batch `statement_timeout` for the compliance purge. Not a wall clock on the erasure. |
 | `ai.residency` | `ResidencyResolver` | | Per-tenant data-residency posture, enforced before any spend. |
+| `ai.compliance` | `AIComplianceConfig` | | The regulation-as-data policy engine. Absent means inert. Adding a country or a norm is a profile entry here, never a library release. |
+| `ai.compliance.profiles` | `RegulatoryProfile[]` | required | Host-authored regulatory profiles. At most 64; walked per request, so the bound is deliberate. |
+| `ai.compliance.applicableProfiles` | `(tenant, ctx) => string[]` | required | Which profile ids govern this tenant. Fail-closed: a throw, a malformed return or an unknown id refuses the egress. |
+| `ai.compliance.now` | `() => Date` | wall clock | Clock seam, so effective-date evaluation is deterministic and testable. |
+| `ai.compliance.resolverTimeoutMs` | `number` | `2000` | Deadline for `applicableProfiles`. Ceiling 30000. A hanging resolver degrades to a refusal, never to a stuck request. |
+| `ai.compliance.profiles[].id` | `string` | required | Unique profile id, referenced by `applicableProfiles`. |
+| `ai.compliance.profiles[].manifestVersion` | `number` | required | Capability-manifest version the profile was authored against. A NEWER one is refused at boot; an older one is accepted. |
+| `ai.compliance.profiles[].obligations` | `Obligation[]` | required | The rules in this profile. Non-empty, at most 512. |
+| `ai.compliance.profiles[].obligations[].id` | `string` | required | Unique within the profile; it is what the audit guard names when this obligation refuses. |
+| `ai.compliance.profiles[].obligations[].framework` | `string` | required | Free string, e.g. `gdpr`. Joined with `citation` into the `<framework>:<citation>` report token, so `tenant:compliance:report --framework=<x>` filters on it. May not contain `:`. |
+| `ai.compliance.profiles[].obligations[].citation` | `string` | required | The article or control reference within that framework. |
+| `ai.compliance.profiles[].obligations[].title` | `string` | required | Human title, shown as the generated control's title. |
+| `ai.compliance.profiles[].obligations[].requires` | `{ capability, params? }[]` | required | Capability ids from the manifest. Non-empty; an unknown id is a boot abort. Run `tenant:ai:compliance:capabilities` for the list. |
+| `ai.compliance.profiles[].obligations[].effectiveFrom` | `string` (ISO date) | inception | Start of the half-open in-force window `[from, until)`. |
+| `ai.compliance.profiles[].obligations[].effectiveUntil` | `string` (ISO date) | indefinite | End of the window, exclusive. A rule changing mid-year is two entries side by side. |
+| `ai.compliance.profiles[].obligations[].severity` | `'mandatory' \| 'advisory'` | `'mandatory'` | `advisory` is evaluated and reported but never refuses, which is how a future rule is rehearsed against real traffic. |
 | `ai.redactOutput` | `RedactOutput` | | Host output-redaction hook. Defense-in-depth, never the isolation control. Its `chunk` is `overlap + fragment`, so it can see across the fragment seam. |
 | `ai.outputDlp` | `AIOutputDlpConfig` | | Built-in output detectors and the sliding inspection window. Absent means no built-in detector runs. |
 | `ai.outputDlp.detectors` | `AiDlpDetector[]` | required | Which built-ins run: `pan-luhn`, `iban-mod97`, `private-key-block`, `jwt`, `aws-access-key-id`. Opt-in by naming; an unknown name is a boot abort. |
