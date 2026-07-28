@@ -180,6 +180,55 @@ export const noopToolAuditSink: AiToolAuditSink = {
   append: () => {},
 }
 
+/**
+ * One contiguous, chain-ordered range of one tenant's audit rows, handed to the
+ * host's off-site replication sink.
+ *
+ * Unlike the four sinks above, this one is NOT on the request path and never will be.
+ * Replicating on every audit write would turn an object-store blip into a 503 on every
+ * AI request, which is availability damage for zero integrity gain: the chain is
+ * already durable in the database by the time anything is fanned out. So this is driven
+ * by `tenant:ai:audit:replicate` on the operator's schedule, and there is deliberately
+ * no synchronous mode.
+ */
+export interface AiAuditReplicationBatch {
+  readonly tenantId: string
+  /** First `seq` in the batch, inclusive. */
+  readonly fromSeq: number
+  /** Last `seq` in the batch, inclusive. This is what the checkpoint advances to. */
+  readonly toSeq: number
+  /** The chain checksum of the row at {@link toSeq}: this batch's own anchor. */
+  readonly headChecksum: string
+  /**
+   * The rows, BYTE-IDENTICAL to what `tenant:ai:audit:export --format=ndjson` writes
+   * over the same range, trailing newline included. That is the whole point of the
+   * feature: the off-site copy re-walks under the same `tenant:ai:audit:verify`
+   * discipline, so replication adds a copy without adding a second format to trust.
+   * Content-free by construction, exactly like the export (one-way hashes, counts and
+   * model identifiers; no prompt, completion, document or tool text).
+   */
+  readonly ndjson: string
+}
+
+/**
+ * The host's off-site sink. Returns a RECEIPT: whatever the destination calls the thing
+ * it just wrote (an S3 version id, a WORM ledger digest, a URL).
+ *
+ * The receipt is stored with the checkpoint and reported, never parsed and never
+ * validated beyond being a bounded non-empty string. This library cannot tell an
+ * immutable destination from a mutable one, and pretending otherwise by inspecting the
+ * string would be exactly the theater the rest of this package refuses. What the
+ * receipt buys is the ability to state "every row up to seq N exists off-box under
+ * receipt R", which a loose file export cannot state at all.
+ *
+ * Throwing, hanging past the deadline, or returning an unusable receipt all mean the
+ * same thing: the batch did not land, so the checkpoint does not move and the next run
+ * resumes from the same place. A duplicate off-site batch is harmless; a gap is not.
+ */
+export type AiAuditReplicationSink = (
+  batch: AiAuditReplicationBatch
+) => Promise<{ readonly receipt: string }>
+
 /** One-way principal attribution: SHA-256 hex, never the raw identifier. */
 export function hashAuditPrincipal(principal: string | null): string | null {
   if (principal === null) return null

@@ -62,6 +62,8 @@ import AiIngestionQueue, { type TenantQueueRail } from '../src/services/ingestio
 import RetrievalService from '../src/services/retrieval_service.js'
 import AiAuditWriter, { type AuditDb } from '../src/services/ai_audit_writer.js'
 import AiAuditReader from '../src/services/ai_audit_reader.js'
+import AiAuditReplicator from '../src/services/ai_audit_replicator.js'
+import { laggingTenantCount, worstReplicationLag } from '../src/services/audit_replication.js'
 import AiAuditAnomalyWatcher, {
   wireAiAuditAnomalyWatcher,
 } from '../src/services/ai_audit_anomaly_watcher.js'
@@ -91,6 +93,7 @@ import ConversationMemoryService, {
 import AiComplianceService from '../src/services/ai_compliance_service.js'
 import ToolExecutorService from '../src/services/tool_executor.js'
 import {
+  aiAuditReplicationControl,
   aiDataResidencyControl,
   aiEmbeddingRetentionControl,
   aiRightToErasureControl,
@@ -123,6 +126,7 @@ import {
   AI_METRICS_SATELLITE,
   aiMetricFamilies,
   bridgeAiMetrics,
+  type AiReplicationLagSample,
 } from '../src/isthmus/ai_metric_counters.js'
 import ClaudeProvider from '../src/providers/claude_provider.js'
 import { DeepSeekProvider, KimiProvider } from '../src/providers/openai_compatible_provider.js'
@@ -459,6 +463,18 @@ export default definePlugin({
           activeScopeTenantId: () => tenancy.currentId(),
         })
       })
+      // Off-site audit replication. Bound unconditionally and inert without a
+      // configured sink: the command resolves it in order to REPORT that nothing is
+      // wired, which is the message an operator who scheduled the cron early needs to
+      // see. The sink is read per resolution rather than captured at boot, so a host
+      // that swaps destinations does not have to restart to be believed.
+      app.container.singleton(AiAuditReplicator, async (resolver) => {
+        const ai = app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai
+        return new AiAuditReplicator({
+          reader: await resolver.make(AiAuditReader),
+          sink: ai?.audit?.replication?.sink,
+        })
+      })
       // The anomaly watcher: sliding-window guard-trip velocity. A
       // container singleton (stateful, cross-request), subscribed to the
       // IsthmusGuardTripped bus in ready(). Fail-open: onAnomaly if the host wired one,
@@ -624,9 +640,47 @@ export default definePlugin({
     // wait for and a scrape that lands early gets real numbers rather than a gap.
     // Everything it returns is content-free and tenant-free by construction; core's
     // registry re-checks that at every scrape and counts anything it refuses.
-    registerSatelliteMetrics(AI_METRICS_SATELLITE, () =>
-      aiMetricFamilies({ circuits: () => providerCircuit.snapshot() })
-    )
+    // The replication lag gauge reads a DATABASE fact, and a scrape must never wait on
+    // Postgres: a collector that did would make /metrics fail exactly when the thing it
+    // reports on is unhealthy, taking the operator's view of everything else with it.
+    // So the scrape reads a cached value and schedules the refresh for next time. The
+    // staleness is bounded by one scrape interval, which is already this gauge's
+    // resolution, and it costs no timer and no shutdown hook. The first scrape after
+    // boot reports nothing, which is honest: nothing has been measured yet.
+    let replicationSample: AiReplicationLagSample | undefined
+    let refreshing = false
+    const refreshReplicationLag = () => {
+      if (refreshing) return
+      refreshing = true
+      void app.container
+        .make(AiAuditReplicator)
+        .then((replicator) => (replicator.configured ? replicator.positions() : null))
+        .then((positions) => {
+          replicationSample =
+            positions === null
+              ? undefined
+              : {
+                  worstLag: worstReplicationLag(positions),
+                  laggingTenants: laggingTenantCount(positions),
+                }
+        })
+        .catch(() => {
+          // A failed refresh leaves the LAST value standing rather than zeroing it. A
+          // gauge that drops to 0 on a database blip would read as "everything is
+          // replicated" at the moment least is known, which is the one reading that
+          // could talk an operator out of investigating.
+        })
+        .finally(() => {
+          refreshing = false
+        })
+    }
+    registerSatelliteMetrics(AI_METRICS_SATELLITE, () => {
+      refreshReplicationLag()
+      return aiMetricFamilies({
+        circuits: () => providerCircuit.snapshot(),
+        replication: () => replicationSample,
+      })
+    })
     // Keep the purge posture visible (read-only): Redis reachability for
     // memory/cache erasure + a keyPrefix note. It never bumps the epoch.
     doctor.register(
@@ -643,6 +697,10 @@ export default definePlugin({
       compliance.register(aiDataResidencyControl)
       compliance.register(aiRightToErasureControl)
       if (config.ai.embedding) compliance.register(aiEmbeddingRetentionControl)
+      // The off-site posture, reading the live lag rather than the config alone: a
+      // configured sink whose cron stopped firing is exactly the state a config-only
+      // control would report as satisfied while the evidence quietly aged.
+      compliance.register(aiAuditReplicationControl(() => readReplicationLag(app)))
       // The generated half of the matrix. One control per host-authored obligation,
       // its citation from the profile and its evidence from what this library can
       // attest to, so `tenant:compliance:report --framework=<anything>` works the day a
@@ -656,6 +714,7 @@ export default definePlugin({
             const registry = await app.container.make(AuditLogDestinationRegistry)
             return registry.list().length > 0
           },
+          replicationLag: () => readReplicationLag(app),
         })
         for (const control of generated) compliance.register(control)
       }
@@ -890,6 +949,27 @@ function backofficeWiring(app: ApplicationService): { connectionName: string; sc
     )
   }
   return { connectionName, schemaName }
+}
+
+/**
+ * The worst off-site replication lag right now, or null when no sink is configured.
+ *
+ * `null` and `0` are deliberately different answers and both callers depend on the
+ * distinction: 0 means every committed row is confirmed elsewhere, null means nobody
+ * has looked or nothing is wired. A helper that collapsed them would let an
+ * unconfigured deployment report the strongest posture in the compliance matrix.
+ *
+ * A failed read returns null for the same reason: a report that quietly claims zero lag
+ * because a query failed is worse than one that says it could not tell.
+ */
+async function readReplicationLag(app: ApplicationService): Promise<number | null> {
+  try {
+    const replicator = await app.container.make(AiAuditReplicator)
+    if (!replicator.configured) return null
+    return worstReplicationLag(await replicator.positions())
+  } catch {
+    return null
+  }
 }
 
 /**

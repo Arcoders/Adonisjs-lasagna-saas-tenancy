@@ -191,6 +191,27 @@
       "filePath": "ai_audit_archive.js"
     },
     {
+      "commandName": "tenant:ai:audit:replicate",
+      "description": "Replicate the AI audit chain off-site in chain order and advance a receipted high-water mark (fail-closed)",
+      "help": "Schedule it beside the verify: `node ace tenant:ai:audit:replicate || alert`. The window of unprotected rows is your cron interval.",
+      "namespace": "tenant",
+      "aliases": [],
+      "flags": [
+        {
+          "name": "tenant",
+          "flagName": "tenant",
+          "required": false,
+          "type": "string",
+          "description": "Replicate a single tenant (uuid); omit for every tenant with audit rows"
+        }
+      ],
+      "args": [],
+      "options": {
+        "startApp": true
+      },
+      "filePath": "ai_audit_replicate.js"
+    },
+    {
       "commandName": "tenant:ai:compliance:capabilities",
       "description": "Dump the AI capability manifest a regulatory profile may cite (ids, enforce/attest kind, parameters)",
       "help": "Author a regulatory profile against what this version can actually decide. `node ace tenant:ai:compliance:capabilities --json`",

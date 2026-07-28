@@ -1,0 +1,41 @@
+{{{
+  exports({ to: app.migrationsPath(`${Date.now()}_create_ai_audit_replication_checkpoints_table.ts`) })
+}}}
+import { BaseSchema } from '@adonisjs/lucid/schema'
+
+export default class extends BaseSchema {
+  protected tableName = 'ai_audit_replication_checkpoints'
+
+  async up() {
+    // The OFF-SITE replication high-water mark (Wave 14). After a
+    // tenant:ai:audit:replicate run, one row per tenant states: every audit row up to
+    // last_replicated_seq exists off this box under this receipt, and its chain head
+    // was head_checksum. That is the sentence an auditor asks for, and it is one a
+    // loose file export cannot produce.
+    //
+    // Kept SEPARATE from ai_audit_checkpoints rather than added to it as columns. The
+    // two are different claims: the archive mark says a segment was written to the
+    // operator's file, this one says rows are provably off this machine. Sharing a row
+    // would let an archive run advance a number replication never confirmed, and the
+    // one question this mark exists to answer is exactly which rows are elsewhere.
+    //
+    // Like the archive checkpoint, deliberately NOT append-only: it is upserted forward
+    // as replication advances, so no immutability trigger guards it. It stores the
+    // chain's public coordinates plus an opaque host receipt, never any audited
+    // content, so it carries no PII and needs no erasure path.
+    this.schema.withSchema('backoffice').createTable(this.tableName, (table) => {
+      table.uuid('tenant_id').primary()
+      table.bigInteger('last_replicated_seq').notNullable()
+      table.specificType('head_checksum', 'char(64)').notNullable()
+      // Whatever the sink returned (an S3 version id, a ledger digest, a URL). Bounded
+      // at the application layer by MAX_AI_AUDIT_RECEIPT_LENGTH, and again here, so an
+      // external system cannot make this table somewhere to put a megabyte.
+      table.string('receipt', 512).notNullable()
+      table.timestamp('replicated_at', { useTz: true }).notNullable().defaultTo(this.now())
+    })
+  }
+
+  async down() {
+    this.schema.withSchema('backoffice').dropTable(this.tableName)
+  }
+}

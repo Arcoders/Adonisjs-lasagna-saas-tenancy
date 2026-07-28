@@ -149,7 +149,23 @@ export interface DeployPosture {
  * capability can ever be decided against a fact the gate did not actually check.
  */
 export interface ReportPosture extends DeployPosture {
+  /**
+   * Whether at least one host audit DESTINATION is registered: the best-effort,
+   * fire-and-forget fan-out that runs after each row commits.
+   */
   readonly offsiteReplication: boolean
+  /**
+   * Rows committed but not confirmed off-site by `tenant:ai:audit:replicate`, or null
+   * when no replication sink is configured at all.
+   *
+   * Kept SEPARATE from {@link offsiteReplication} rather than folded into it, because
+   * the two facts support different sentences and conflating them would overstate the
+   * weaker one. A registered destination means rows were handed to something,
+   * best-effort, with no receipt and no record of how far it got. A lag of 0 means
+   * every committed row is confirmed elsewhere under a stored receipt, which is the
+   * claim an auditor can actually rest on. `null` is neither, and is not the same as 0.
+   */
+  readonly replicationLag: number | null
 }
 
 /** Everything {@link import('./evaluate.js').evaluateEgress} judges. */

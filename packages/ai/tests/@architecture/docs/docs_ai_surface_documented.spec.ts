@@ -107,6 +107,12 @@ const CONFIG_SURFACE: readonly ConfigSurfaceRow[] = [
     sanityKeys: ['windowMs', 'threshold'],
   },
   {
+    interfaceName: 'AIAuditReplicationConfig',
+    configPath: 'config.ai.audit.replication',
+    docPages: [CONFIG_REFERENCE, AI_DOC, SECURITY_DOC],
+    sanityKeys: ['sink'],
+  },
+  {
     interfaceName: 'AIResilienceConfig',
     configPath: 'config.ai.resilience',
     docPages: [CONFIG_REFERENCE, SECURITY_DOC],

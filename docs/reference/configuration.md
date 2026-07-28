@@ -345,6 +345,8 @@ the workflows, [AI tools](/guides/satellites/ai-tools) covers the tool block in 
 | `ai.audit.anomaly.threshold` | `number` | `20` | Trips in one window that fire `guard.ai_anomaly`. |
 | `ai.audit.onAnomaly` | `(summary) => void` | | Host callback for that breach. Content-free summary. |
 | `ai.audit.verify` | `{ schedule? }` | | Scheduling hints for the chain-verify command. |
+| `ai.audit.replication` | `AIAuditReplicationConfig` | | Off-site replication of the audit chain. Absent leaves it in this database only. |
+| `ai.audit.replication.sink` | `(batch) => Promise<{ receipt }>` | | Your destination. Driven by `tenant:ai:audit:replicate`, never by a request. |
 | `ai.resilience` | `AIResilienceConfig` | | Per-operation failure policy for the request-path Redis reads. |
 | `ai.resilience.memory` | `{ policy }` | `fail-open` | A lost history degrades gracefully, bounded by the TTL. |
 | `ai.resilience.idempotency` | `{ policy }` | `fail-open` | A skipped replay is safe. |

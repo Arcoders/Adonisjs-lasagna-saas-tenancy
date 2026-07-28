@@ -6,7 +6,7 @@ import { join } from 'node:path'
 /**
  * The per-vector coverage matrix the ARCHITECTURE demands
  * (packages/ai/ARCHITECTURE.md, "A per-vector matrix ... ships in the test suite
- * so coverage is auditable"). Each of the 21 threat vectors (the "threat model"
+ * so coverage is auditable"). Each of the 22 threat vectors (the "threat model"
  * section of ARCHITECTURE.md, the numbered table) maps to a RED/behavioral covering spec and,
  * where one applies, a chaos/resilience covering spec. Paths are repo-relative and
  * every non-null one must EXIST on disk, so renaming or deleting a covering spec
@@ -21,7 +21,7 @@ import { join } from 'node:path'
  * that states the honest limit.
  */
 interface VectorCoverage {
-  /** The vector number, 1..21, matching the ARCHITECTURE threat-model table. */
+  /** The vector number, 1..22, matching the ARCHITECTURE threat-model table. */
   vector: number
   /** Short name from the table. */
   name: string
@@ -223,6 +223,18 @@ const MATRIX: VectorCoverage[] = [
     redSpec: `${AI}/security/unit/security_ingestion_payload_no_document_text.spec.ts`,
     chaosSpec: `${FAULT}/ai_ingestion_queue_down.spec.ts`,
   },
+  {
+    vector: 22,
+    name: 'Audit evidence dies with the box that holds it',
+    invariant: 'I5',
+    // The red spec is the CHECKPOINT, not the bytes. Replication only means anything
+    // while the high-water mark is true, and the way it becomes false is advancing past
+    // a batch the sink never confirmed: the next run resumes from that number, so the
+    // unsent rows are never looked at again and the gap is invisible to the mechanism
+    // that exists to catch gaps.
+    redSpec: `${AI}/security/unit/security_audit_replication_failclosed.spec.ts`,
+    chaosSpec: `${FAULT}/ai_audit_replication_sink_down.spec.ts`,
+  },
 ]
 
 // The repo root, five levels up from tests/@architecture/docs/.
@@ -233,13 +245,13 @@ function resolveOnDisk(repoRelative: string): boolean {
 }
 
 test.group('architectural docs: AI threat-vector coverage matrix', () => {
-  test('the matrix has exactly 21 entries, one per vector 1..21', ({ assert }) => {
-    assert.lengthOf(MATRIX, 21)
+  test('the matrix has exactly 22 entries, one per vector 1..22', ({ assert }) => {
+    assert.lengthOf(MATRIX, 22)
     const numbers = MATRIX.map((row) => row.vector).sort((a, b) => a - b)
     assert.deepEqual(
       numbers,
-      Array.from({ length: 21 }, (_, i) => i + 1),
-      'every vector 1..21 must be mapped exactly once'
+      Array.from({ length: 22 }, (_, i) => i + 1),
+      'every vector 1..22 must be mapped exactly once'
     )
   })
 

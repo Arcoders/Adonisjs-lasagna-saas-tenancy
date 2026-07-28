@@ -39,6 +39,12 @@ export interface GeneratedControlDeps {
    * this fact lives on the report posture and not on the request one.
    */
   readonly offsiteReplication: () => Promise<boolean>
+  /**
+   * Unconfirmed audit rows, or null when no replication sink is wired. Injected for the
+   * same reason as {@link offsiteReplication}: it is a database fact, and the report
+   * path can afford the await that the request path cannot.
+   */
+  readonly replicationLag?: () => Promise<number | null>
   readonly now?: () => Date
 }
 
@@ -102,6 +108,7 @@ function buildControl(obligation: Obligation, deps: GeneratedControlDeps): Compl
       }
       const posture = reportPosture(ai, {
         offsiteReplication: await deps.offsiteReplication(),
+        replicationLag: deps.replicationLag ? await deps.replicationLag() : null,
       })
       const parts = obligation.requires.map((requirement) => {
         const resolved = resolveCapabilityId(requirement.capability)

@@ -41,6 +41,8 @@ import { buildToolLoopProducer } from '../../../../src/gateway/tool_loop.js'
 import TenantLivenessWatcher from '../../../../src/services/tenant_liveness_watcher.js'
 import AiActionLedger from '../../../../src/services/action_ledger.js'
 import AiIngestionQueue from '../../../../src/services/ingestion_queue.js'
+import AiAuditReplicator from '../../../../src/services/ai_audit_replicator.js'
+import type AiAuditReader from '../../../../src/services/ai_audit_reader.js'
 import { buildIngestionJobPayload } from '../../../../src/services/ingestion_offload.js'
 import { assertAiMountAllowed } from '../../../../src/routes/mount_gate.js'
 import AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'
@@ -338,6 +340,58 @@ function ingestionQueue({ healthy }: { healthy: boolean }): AiIngestionQueue {
     },
   })
 }
+
+/**
+ * A replicator over a one-row in-memory chain, with a sink that either confirms or
+ * does not. The reader is faked to the four methods the replicator touches, so the
+ * recipe exercises the real ordering (sink, then checkpoint) without a database.
+ */
+function auditReplicator({ healthy }: { healthy: boolean }): AiAuditReplicator {
+  const entry = {
+    id: 'row-1',
+    tenantId: REPLICATION_TENANT,
+    seq: 1,
+    checksum: 'c'.repeat(64),
+    prevChecksum: null,
+    op: 'chat',
+    outcome: 'completed',
+    reason: null,
+    principalHash: null,
+    sourceHash: null,
+    provider: 'claude',
+    model: 'claude-opus-4-8',
+    tokens: 1,
+    fragments: 1,
+    embeddingsCount: 0,
+    dimension: 0,
+    matchCount: 0,
+    idempotentReplay: false,
+    occurredAt: '2026-07-28T00:00:00.000Z',
+    fieldsVersion: 2,
+    modelVersion: null,
+    latencyMs: null,
+    estimatedCostMicros: null,
+    actualCostMicros: null,
+    policyDigest: null,
+  }
+  const reader = {
+    readReplicationCheckpoint: async () => undefined,
+    writeReplicationCheckpoint: async () => {},
+    readReplicationPositions: async () => [],
+    async *exportStream() {
+      yield [entry]
+    },
+  }
+  return new AiAuditReplicator({
+    reader: reader as unknown as AiAuditReader,
+    sink: async () => {
+      if (!healthy) throw new Error('the object store refused the PUT')
+      return { receipt: 'receipt-1' }
+    },
+  })
+}
+
+const REPLICATION_TENANT = '9d1f0b7c-3d2e-4f5a-8b6c-7d8e9f0a1b2c'
 
 /** The credential the circuit recipes below observe and then refuse. */
 const CIRCUIT_KEY = { provider: 'claude', keyFingerprint: 'matrix-fingerprint' }
@@ -676,6 +730,15 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
     trip: () => ingestionQueue({ healthy: false }).submit(offloadPayload(), OFFLOAD_JOB_ID),
     expectThrow: /could not be queued/,
     happy: () => ingestionQueue({ healthy: true }).submit(offloadPayload(), OFFLOAD_JOB_ID),
+  },
+  'guard.ai_audit_replication_failed': {
+    // The off-site sink did not confirm the batch, so the replication checkpoint is NOT
+    // advanced and the operator is told. It REPORTS rather than throws: a command that
+    // threw on the first bad tenant would abandon every tenant after it, and one
+    // destination's bad day must not stop another tenant's rows from landing.
+    trip: () => auditReplicator({ healthy: false }).replicateTenant(REPLICATION_TENANT),
+    expectThrow: null,
+    happy: () => auditReplicator({ healthy: true }).replicateTenant(REPLICATION_TENANT),
   },
   'guard.ai_injection_structural': {
     // A neutralize-and-observe SIGNAL guard (like ai_auto_purge_failed): a retrieved

@@ -62,6 +62,25 @@ const CREATE_TABLE = `
     UNIQUE (tenant_id, seq)
   )`
 
+/**
+ * The off-site replication high-water mark (Wave 14). Mirrors
+ * `0005_create_ai_audit_replication_checkpoints_table.stub`. Provisioned alongside the
+ * chain table because the two are read together: lag is the chain's head minus this
+ * mark, and a spec that had one without the other could not assert on lag at all.
+ *
+ * Deliberately carries NO append-only trigger, matching the stub: a checkpoint is
+ * upserted forward, and guarding it with the chain's immutability rules would make the
+ * second replication run fail.
+ */
+const CREATE_REPLICATION_TABLE = `
+  CREATE TABLE backoffice.ai_audit_replication_checkpoints (
+    tenant_id uuid PRIMARY KEY,
+    last_replicated_seq bigint NOT NULL,
+    head_checksum char(64) NOT NULL,
+    receipt varchar(512) NOT NULL,
+    replicated_at timestamptz NOT NULL DEFAULT now()
+  )`
+
 const TRIGGERS = [
   `CREATE OR REPLACE FUNCTION backoffice.ai_audit_logs_no_mutate()
    RETURNS TRIGGER AS $$
@@ -83,6 +102,9 @@ type Client = ReturnType<typeof db.connection>
 export async function dropAiAuditTable(client: Client): Promise<void> {
   await client.rawQuery('DROP TABLE IF EXISTS backoffice.ai_audit_logs CASCADE').catch(() => {})
   await client
+    .rawQuery('DROP TABLE IF EXISTS backoffice.ai_audit_replication_checkpoints CASCADE')
+    .catch(() => {})
+  await client
     .rawQuery('DROP FUNCTION IF EXISTS backoffice.ai_audit_logs_no_mutate() CASCADE')
     .catch(() => {})
 }
@@ -90,6 +112,7 @@ export async function dropAiAuditTable(client: Client): Promise<void> {
 export async function createAiAuditTable(client: Client): Promise<void> {
   await dropAiAuditTable(client)
   await client.rawQuery(CREATE_TABLE)
+  await client.rawQuery(CREATE_REPLICATION_TABLE)
   for (const sql of TRIGGERS) await client.rawQuery(sql)
 }
 

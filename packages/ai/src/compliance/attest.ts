@@ -69,17 +69,44 @@ function decide(
             evidence: 'config.ai.audit.enabled is false, so no AI operation is recorded.',
           }
     case 'audit.replication.offsite':
+      // Three states, not two, and the middle one is the point of Wave 14. A registered
+      // destination means rows were handed to something best-effort with no receipt; a
+      // lag of 0 means every committed row is confirmed elsewhere under a stored
+      // receipt. Reporting both as a flat "satisfied" would let the weaker posture
+      // borrow the stronger one's sentence, which is exactly what an attestation must
+      // never do.
+      if (posture.replicationLag === 0) {
+        return {
+          status: 'satisfied',
+          evidence:
+            'Every committed audit row is confirmed off-site by tenant:ai:audit:replicate, in ' +
+            'chain order and byte-identical to the export, under a receipt stored with the ' +
+            'high-water mark. The off-site copy re-verifies under the same chain walk.',
+        }
+      }
+      if (typeof posture.replicationLag === 'number') {
+        return {
+          status: 'action-needed',
+          evidence:
+            `A replication sink is configured but ${posture.replicationLag} row(s) are not ` +
+            'confirmed off-site, so those rows exist only in this database. The replication run ' +
+            'is either failing or not scheduled often enough.',
+        }
+      }
       return posture.offsiteReplication
         ? {
             status: 'satisfied',
             evidence:
               'At least one audit destination is registered, so each committed row is fanned out ' +
-              'to an operator-owned sink after the canonical commit.',
+              'to an operator-owned sink after the canonical commit. Best-effort and unreceipted: ' +
+              'it does not record how far it got, so it cannot state which rows are off-box. ' +
+              'config.ai.audit.replication.sink plus tenant:ai:audit:replicate can.',
           }
         : {
             status: 'action-needed',
             evidence:
-              'No audit destination is registered, so the chain exists only in this database.',
+              'No audit destination is registered and no replication sink is configured, so the ' +
+              'chain exists only in this database.',
           }
     case 'output.dlp':
       return posture.outputDlpDetectors.length > 0
@@ -178,6 +205,7 @@ const PROBE: ReportPosture = {
   outputDlpDetectors: [],
   inputClassifier: false,
   offsiteReplication: false,
+  replicationLag: null,
   residencyPinned: false,
   embeddingsConfigured: false,
 }

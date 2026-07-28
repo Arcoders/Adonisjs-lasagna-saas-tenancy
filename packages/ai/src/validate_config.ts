@@ -685,6 +685,20 @@ function assertAuditConfig(audit: AIAuditConfig | undefined): void {
       fail('[ai] config.ai.audit.verify.schedule, when set, must be a non-empty cron string')
     }
   }
+  if (audit.replication !== undefined) {
+    if (typeof audit.replication !== 'object' || audit.replication === null) {
+      fail('[ai] config.ai.audit.replication, when set, must be an object { sink? }')
+    }
+    // Type only, like every other host seam here. Whether the destination is genuinely
+    // write-once is exactly what this library cannot check, so it does not pretend to:
+    // it checks that a sink is callable and leaves the immutability claim where it
+    // belongs, with the operator who owns the bucket.
+    if (audit.replication.sink !== undefined && typeof audit.replication.sink !== 'function') {
+      fail(
+        '[ai] config.ai.audit.replication.sink, when set, must be a function (batch) => Promise<{ receipt }>'
+      )
+    }
+  }
 }
 
 /**

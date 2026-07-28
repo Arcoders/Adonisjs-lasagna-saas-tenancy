@@ -555,6 +555,22 @@ export const AI_GUARD_REGISTRY = [
     nextReview: '2027-01-28',
   },
   {
+    id: 'guard.ai_audit_replication_failed',
+    pillar: 'guard',
+    bugClass: 'unavailable-dependency',
+    failMode: 'closed',
+    phase: 'runtime',
+    event: 'isthmus:guard:ai_audit_replication_failed:rejected',
+    severity: 'high',
+    evidence: {
+      kind: 'invariant',
+      ref: 'Wave 14 off-site audit replication: a batch did not land off-box (the sink threw, ran past its deadline, or returned an unusable receipt), so the replication checkpoint was NOT advanced and the next run resumes from the same seq. Fail-closed and correct, but an operator must see it: the whole value of replication is the sentence "rows up to seq N exist somewhere a superuser on this box cannot reach", and every run that fails silently makes that sentence older than the operator believes it is. A duplicate off-site batch is harmless; a gap is not, which is why the checkpoint never moves on an unconfirmed batch',
+    },
+    guardFile: 'src/services/ai_audit_replicator.ts',
+    reviewed: '2026-07-28',
+    nextReview: '2027-01-28',
+  },
+  {
     id: 'guard.ai_injection_structural',
     pillar: 'guard',
     bugClass: 'prompt-injection-structural',

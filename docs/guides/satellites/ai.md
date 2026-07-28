@@ -936,12 +936,59 @@ schema extension keep verifying forever and an export is self-describing.
 kernel audit, best-effort and time-bounded, so a slow or throwing destination never
 affects the committed row or the request.
 
+### Get the chain off the box that can drop it
+
+The anchoring above is fire-and-forget: it hands rows to your destination but keeps
+no record of how far it got, so it cannot tell you *which* rows are off-box.
+Replication can. Wire a sink and schedule the command:
+
+```ts
+audit: {
+  replication: {
+    async sink(batch) {
+      // batch.ndjson is byte-identical to tenant:ai:audit:export over the same range.
+      const key = `ai-audit/${batch.tenantId}/${batch.fromSeq}-${batch.toSeq}.ndjson`
+      const put = await myObjectStore.putObjectLocked(key, batch.ndjson)
+      return { receipt: put.versionId }
+    },
+  },
+}
+```
+
+```bash
+node ace tenant:ai:audit:replicate                  # every tenant with audit rows
+node ace tenant:ai:audit:replicate --tenant=<id>
+```
+
+Each confirmed batch advances a per-tenant high-water mark holding
+`{ last_replicated_seq, head_checksum, receipt, replicated_at }`. That is what lets
+a report state *every row of this tenant up to seq N exists off this box under
+receipt R*, which is the sentence an auditor asks for and one a loose file export
+cannot produce. Because the bytes are byte-identical to the export, the off-site
+copy re-walks under the same `tenant:ai:audit:verify` discipline: replication adds
+a copy without adding a second format to trust.
+
+**Fail-closed, and it never touches a request.** A sink that throws, hangs past its
+deadline, or returns an unusable receipt exits non-zero and does **not** advance the
+checkpoint, so the next run resumes from the same place; a repeated batch is
+harmless, a gap is not. Replicating inside the request path would make an
+object-store blip a 503 on every AI call for no integrity gain, since the chain has
+already committed durably by then. There is no synchronous mode.
+
+Watch `ai_audit_replication_lag_seq` (fleet-wide worst lag and how many tenants are
+behind) and the `ai_audit` doctor check, which names the worst tenant. Tamper
+evidence nobody is watching is not evidence.
+
 <Callout type="warning" title="Honest limit">
 The DB triggers stop UPDATE/DELETE/TRUNCATE for every role, but a **superuser** can
-still `DROP` the triggers or the table. The hash chain and the external anchor bound
-that residual (the tampering stays detectable off-box and through `verify`); they do
-not eliminate it. Serve requests under a least-privilege role, and the `ai_audit`
-doctor check warns when the app role is a superuser.
+still `DROP` the triggers or the table. Replication does not prevent that; it moves
+the evidence, so rows already confirmed off-site survive it. Three bounds come with
+that: rows written since the last run are **not** off-site, and that window is your
+cron interval; the receipt is whatever your sink returned, stored and reported but
+never validated; and this library ships no cloud SDK and **cannot verify your
+destination is immutable** — that part stays yours. Serve requests under a
+least-privilege role, and the `ai_audit` doctor check warns when the app role is a
+superuser.
 </Callout>
 
 ## Use the streaming service directly
@@ -967,7 +1014,7 @@ and IP-pinned like the built-ins.
 
 ## Read next
 
-- [AI security & threat model](/guides/satellites/ai-security) for the 19 threat
+- [AI security & threat model](/guides/satellites/ai-security) for the 22 threat
   vectors, the invariants, the fail-closed postures, and the hardening checklist.
 - [Production checklist](/reference/production-checklist) for the heartbeat and
   proxy idle-timeout note.

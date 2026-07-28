@@ -5,6 +5,7 @@ import type { AiGuardId } from './ai_guard_registry.js'
 import type { ProviderCircuitSample } from '../services/provider_circuit.js'
 import {
   AI_ANOMALY_METRIC,
+  AI_AUDIT_REPLICATION_LAG_METRIC,
   AI_DLP_DETECTORS,
   AI_OUTPUT_DLP_METRICS,
   AI_COST_ESTIMATE_CLAMPED_METRIC,
@@ -185,6 +186,8 @@ const FAMILY_HELP: Readonly<Record<string, string>> = {
   ai_provider_circuits: 'Tracked provider circuits by state (process-local).',
   ai_provider_observations:
     'Calls retained in each provider circuit window, by kind (process-local).',
+  ai_audit_replication_lag_seq:
+    'Audit rows committed but not yet confirmed off-site. kind="worst" is the highest lag of any tenant, kind="tenants_behind" is how many have anything unconfirmed. The family is ABSENT when no replication destination is wired, because a zero there would read as "nothing is behind" when nothing is replicated at all.',
 }
 
 /** Counter values keyed by `family` plus its serialized label set. */
@@ -243,6 +246,26 @@ export function __resetAiMetricCounters(): void {
 export interface AiMetricSources {
   /** The provider circuit's credential-free snapshot. Omitted leaves those families empty. */
   circuits?: () => readonly ProviderCircuitSample[]
+  /**
+   * The off-site audit replication lag, already reduced to fleet numbers by the caller.
+   * Omitted leaves the family absent, which is the right reading for a deployment that
+   * wired no destination: a gauge reading 0 would say "nothing is behind" when the
+   * truth is "nothing is replicated at all".
+   *
+   * A SYNCHRONOUS reader on purpose, even though the underlying fact is a database
+   * query. A scrape must not wait on Postgres — a collector that did would make the
+   * metrics endpoint fail whenever the thing it is meant to report on is unhealthy — so
+   * the provider hands over a cached value refreshed off the scrape path.
+   */
+  replication?: () => AiReplicationLagSample | undefined
+}
+
+/** The fleet-level replication position, with the tenant dimension already discarded. */
+export interface AiReplicationLagSample {
+  /** Worst lag across tenants, in `seq` units. */
+  readonly worstLag: number
+  /** How many tenants have anything unconfirmed at all. */
+  readonly laggingTenants: number
 }
 
 /**
@@ -272,6 +295,21 @@ export function aiMetricFamilies(sources: AiMetricSources = {}): SatelliteMetric
   if (circuits) {
     families.set('ai_provider_circuits', { type: 'gauge', samples: circuits.states })
     families.set('ai_provider_observations', { type: 'gauge', samples: circuits.observations })
+  }
+
+  const replication = readReplication(sources.replication)
+  if (replication) {
+    // No tenant label, by the same rule as everything else here: a scrape must never fan
+    // out per tenant. The alert an operator wants is "is anything falling behind", which
+    // the worst lag answers exactly; the per-tenant breakdown is a `tenant:doctor`
+    // question and the ai_audit check answers it there.
+    families.set(AI_AUDIT_REPLICATION_LAG_METRIC, {
+      type: 'gauge',
+      samples: [
+        { labels: { kind: 'worst' }, value: replication.worstLag },
+        { labels: { kind: 'tenants_behind' }, value: replication.laggingTenants },
+      ],
+    })
   }
 
   return [...families]
@@ -330,6 +368,25 @@ function guardRejectionSamples(): SatelliteMetricSample[] {
  * shows up only in the per-provider `slow` count here, which is the honest limit
  * of the trade.
  */
+/**
+ * The replication position, defended the same way every other source here is: a reader
+ * that throws costs its family, never the scrape. A metrics endpoint that fails because
+ * one gauge could not be computed takes down the operator's view of everything else at
+ * exactly the moment they need it.
+ */
+function readReplication(read: AiMetricSources['replication']): AiReplicationLagSample | undefined {
+  if (!read) return undefined
+  try {
+    const sample = read()
+    if (!sample) return undefined
+    return Number.isFinite(sample.worstLag) && Number.isFinite(sample.laggingTenants)
+      ? sample
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
 function readCircuits(
   read: AiMetricSources['circuits']
 ): { states: SatelliteMetricSample[]; observations: SatelliteMetricSample[] } | undefined {

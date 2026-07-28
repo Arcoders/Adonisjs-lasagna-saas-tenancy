@@ -4,11 +4,13 @@ import { qualifyBackofficeTable } from '@adonisjs-lasagna/saas-tenancy/sdk'
 import {
   AI_AUDIT_TABLE,
   AI_AUDIT_CHECKPOINT_TABLE,
+  AI_AUDIT_REPLICATION_TABLE,
   DEFAULT_AI_AUDIT_PAGE_SIZE,
   MAX_AI_AUDIT_PAGE_SIZE,
   MAX_AI_AUDIT_PAGE,
   DEFAULT_AI_AUDIT_EXPORT_BATCH_SIZE,
 } from '../constants.js'
+import type { ReplicationPosition } from './audit_replication.js'
 import {
   AI_AUDIT_COLUMNS,
   AI_AUDIT_FIELDS_VERSIONS,
@@ -51,6 +53,14 @@ export interface AiAuditQueryFilter {
   readonly from?: string
   /** Inclusive ISO 8601 upper bound on `occurred_at`. */
   readonly to?: string
+  /**
+   * EXCLUSIVE lower bound on `seq`: rows strictly after this one. Distinct from
+   * `from`/`to`, which bound wall-clock time and cannot express "resume where the last
+   * run stopped": two rows can share an `occurred_at` to the microsecond, so a
+   * time-based resume either re-sends or skips one. Off-site replication resumes on
+   * `seq` for exactly that reason, since a skipped row is a permanent gap.
+   */
+  readonly fromSeq?: number
   /** 1-based page, clamped to {@link MAX_AI_AUDIT_PAGE} (the OFFSET-DoS ceiling). */
   readonly page?: number
   /** Rows per page, clamped to {@link MAX_AI_AUDIT_PAGE_SIZE}. */
@@ -139,13 +149,27 @@ function readNullableNumber(raw: unknown): number | null {
   return Number.isFinite(n) ? n : null
 }
 
+/** One tenant's off-site replication mark: what is provably elsewhere, and under what receipt. */
+export interface AiAuditReplicationCheckpoint {
+  readonly tenantId: string
+  /** Highest `seq` confirmed off-site. */
+  readonly seq: number
+  /** The chain checksum at that seq, so the claim names a chain state and not just a number. */
+  readonly headChecksum: string
+  /** Whatever the sink returned. Stored and reported, never parsed. */
+  readonly receipt: string
+  readonly replicatedAt: string
+}
+
 export default class AiAuditReader {
   readonly #table: string
   readonly #checkpointTable: string
+  readonly #replicationTable: string
 
   constructor(private readonly deps: AiAuditReaderDeps) {
     this.#table = qualifyBackofficeTable(deps.schemaName, AI_AUDIT_TABLE)
     this.#checkpointTable = qualifyBackofficeTable(deps.schemaName, AI_AUDIT_CHECKPOINT_TABLE)
+    this.#replicationTable = qualifyBackofficeTable(deps.schemaName, AI_AUDIT_REPLICATION_TABLE)
   }
 
   /**
@@ -285,6 +309,92 @@ export default class AiAuditReader {
     )
   }
 
+  /**
+   * Read one tenant's OFF-SITE replication high-water mark, or undefined when nothing
+   * has ever replicated. Separate table, separate claim: see
+   * {@link AI_AUDIT_REPLICATION_TABLE}.
+   */
+  async readReplicationCheckpoint(
+    tenantId: string
+  ): Promise<AiAuditReplicationCheckpoint | undefined> {
+    const db = await this.deps.getDb()
+    const client = db.connection(this.deps.connectionName)
+    // safe-sql: #replicationTable is qualified via qualifyBackofficeTable; tenant_id is a ? bind.
+    const res = await client.rawQuery(
+      `SELECT last_replicated_seq, head_checksum, receipt, replicated_at ` +
+        `FROM ${this.#replicationTable} WHERE tenant_id = ? LIMIT 1`,
+      [tenantId]
+    )
+    const row = rowsOf(res)[0]
+    if (!row) return undefined
+    return {
+      tenantId,
+      seq: Number(row.last_replicated_seq),
+      headChecksum: String(row.head_checksum),
+      receipt: String(row.receipt),
+      replicatedAt:
+        row.replicated_at instanceof Date
+          ? row.replicated_at.toISOString()
+          : String(row.replicated_at),
+    }
+  }
+
+  /**
+   * Advance the replication mark, on the ADDITIVE checkpoint table, never a chain row.
+   *
+   * Called ONLY after the sink returned a usable receipt. That ordering is the entire
+   * fail-closed posture of this feature and it lives at the call site rather than here:
+   * a checkpoint written before the sink confirmed would claim rows are off-box that
+   * may never have left, and a gap created that way is invisible forever after, since
+   * the next run resumes from the number this row holds.
+   */
+  async writeReplicationCheckpoint(
+    tenantId: string,
+    seq: number,
+    headChecksum: string,
+    receipt: string
+  ): Promise<void> {
+    const db = await this.deps.getDb()
+    const client = db.connection(this.deps.connectionName)
+    // safe-sql: #replicationTable is qualified via qualifyBackofficeTable; every value is a ? bind.
+    await client.rawQuery(
+      `INSERT INTO ${this.#replicationTable} ` +
+        `(tenant_id, last_replicated_seq, head_checksum, receipt, replicated_at) ` +
+        `VALUES (?, ?, ?, ?, now()) ` +
+        `ON CONFLICT (tenant_id) DO UPDATE SET ` +
+        `last_replicated_seq = EXCLUDED.last_replicated_seq, ` +
+        `head_checksum = EXCLUDED.head_checksum, receipt = EXCLUDED.receipt, ` +
+        `replicated_at = now()`,
+      [tenantId, seq, headChecksum, receipt]
+    )
+  }
+
+  /**
+   * Every tenant's committed head against its replicated mark, in one pass.
+   *
+   * A LEFT JOIN rather than two reads zipped in memory, because the two are only
+   * comparable when read at the same instant: a row committed between a head query and
+   * a checkpoint query would show up as lag that does not exist, and a gauge that
+   * flickers is a gauge nobody keeps an alert on. Tenants that have never replicated
+   * appear with `replicatedSeq: 0`, which is the honest reading (nothing is off-box)
+   * rather than an absence the caller has to interpret.
+   */
+  async readReplicationPositions(): Promise<ReplicationPosition[]> {
+    const db = await this.deps.getDb()
+    const client = db.connection(this.deps.connectionName)
+    // safe-sql: both tables are qualified via qualifyBackofficeTable; no interpolated input.
+    const res = await client.rawQuery(
+      `SELECT h.tenant_id, h.head_seq, COALESCE(c.last_replicated_seq, 0) AS replicated_seq ` +
+        `FROM (SELECT tenant_id, MAX(seq) AS head_seq FROM ${this.#table} GROUP BY tenant_id) h ` +
+        `LEFT JOIN ${this.#replicationTable} c ON c.tenant_id = h.tenant_id`
+    )
+    return rowsOf(res).map((row) => ({
+      tenantId: String(row.tenant_id),
+      headSeq: Number(row.head_seq ?? 0),
+      replicatedSeq: Number(row.replicated_seq ?? 0),
+    }))
+  }
+
   /** Build the shared filter clauses + `?` bindings used by both `query` and `exportStream`. */
   #filterClauses(filter: AiAuditQueryFilter): { clauses: string[]; bindings: unknown[] } {
     const clauses: string[] = []
@@ -313,6 +423,13 @@ export default class AiAuditReader {
     if (filter.to !== undefined) {
       clauses.push('occurred_at <= ?')
       bindings.push(filter.to)
+    }
+    // A non-integer is dropped rather than bound: `seq > NaN` matches nothing in
+    // Postgres, so binding it would turn a caller's bug into "the tenant has no rows
+    // to replicate", which is the one wrong answer this filter must never give.
+    if (typeof filter.fromSeq === 'number' && Number.isInteger(filter.fromSeq)) {
+      clauses.push('seq > ?')
+      bindings.push(filter.fromSeq)
     }
     return { clauses, bindings }
   }

@@ -7,6 +7,7 @@ import type {
 import type { FailurePolicy } from '@adonisjs-lasagna/saas-tenancy/services'
 import type { AiDlpAction, AiDlpDetector } from './constants.js'
 import type { AIToolDefinition } from './types/ai_provider_contract.js'
+import type { AiAuditReplicationSink } from './gateway/audit_seam.js'
 import type { AIComplianceConfig } from './compliance/types.js'
 
 export type {
@@ -287,6 +288,37 @@ export interface AIAuditConfig {
    * break emits `guard.ai_audit_chain_broken` (critical).
    */
   verify?: { schedule?: string }
+  /**
+   * Off-site replication of the audit chain. Absent (the default) leaves the chain
+   * durable in this database only, which is where it already was.
+   */
+  replication?: AIAuditReplicationConfig
+}
+
+/**
+ * Off-site immutable audit replication: get the chain off the box that can drop its
+ * own triggers.
+ *
+ * HONEST BOUND, and it is the whole reading of this feature. This does not prevent
+ * tampering, it moves the evidence. A superuser can still drop the table and the
+ * triggers; what changes is that rows up to the last replicated `seq` exist somewhere
+ * they cannot reach — and only if your sink genuinely writes to immutable storage,
+ * which this library cannot verify and does not claim to. Rows written since the last
+ * run are unprotected, and that window is your cron interval. The receipt is whatever
+ * your sink returned: stored and reported, never validated.
+ *
+ * Driven by `tenant:ai:audit:replicate`, never by the request path. There is no
+ * synchronous mode and there will not be one: replicating inside a request would make
+ * an object-store blip a 503 on every AI call, for no integrity gain over a chain that
+ * has already committed.
+ */
+export interface AIAuditReplicationConfig {
+  /**
+   * The destination. Absent leaves the command a no-op that says so, rather than a
+   * failure: an operator who scheduled the cron before wiring the sink should learn
+   * that from the command's own output.
+   */
+  sink?: AiAuditReplicationSink
 }
 
 /**

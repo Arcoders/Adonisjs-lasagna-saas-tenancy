@@ -105,6 +105,57 @@ export const aiRightToErasureControl: ComplianceControl = attestationControl(
  * the ABSENCE of an erasure the operator might assume happened, and no capability
  * attests to an absence.
  */
+/**
+ * Where the audit chain physically lives, and what can be stated about it.
+ *
+ * It carries NO framework token, exactly like the two above and for the same reason
+ * Wave 11 exists: this library states what its pipeline can evidence, and which
+ * regulation demands it is host data. A host profile citing `audit.replication.offsite`
+ * generates the cited control from this same attestation, so the two can never
+ * disagree about what one posture means.
+ *
+ * Unlike its siblings this one needs a database fact (how far behind replication is),
+ * which is why it resolves its own posture instead of using `attestationControl`. The
+ * lookup is injected so the control stays testable without an app, and a failure to
+ * read it degrades to "not measured" rather than to "up to date": a compliance report
+ * that quietly reports zero lag because a query failed is worse than one that says it
+ * could not tell.
+ */
+export function aiAuditReplicationControl(
+  readLag: () => Promise<number | null>
+): ComplianceControl {
+  return {
+    id: 'ai-audit-offsite-replication',
+    title: 'AI audit off-site replication',
+    frameworks: [],
+    async detect({ config }) {
+      let lag: number | null = null
+      try {
+        lag = await readLag()
+      } catch {
+        /* not measured; the attestation reads that as "no confirmed off-site copy" */
+      }
+      const attestation = attestCapability(
+        'audit.replication.offsite',
+        reportPosture(ai(config), { offsiteReplication: false, replicationLag: lag })
+      )
+      return {
+        // A configured-but-lagging deployment DOES keep `action-needed` here, unlike the
+        // sibling controls that soften it to info. The difference is that the host asked
+        // for this guarantee by wiring a sink, so unconfirmed rows are outstanding work
+        // rather than an optional feature nobody turned on.
+        status:
+          attestation.status === 'action-needed' && lag === null ? 'info' : attestation.status,
+        evidence: attestation.evidence,
+        hostResponsibility:
+          'Schedule `tenant:ai:audit:replicate` and alert on its exit code. This library can see ' +
+          'that rows landed and a receipt came back; that the destination is genuinely write-once ' +
+          'is yours to assure, and rows written since the last run are not off-site yet.',
+      }
+    },
+  }
+}
+
 export const aiEmbeddingRetentionControl: ComplianceControl = {
   id: 'ai-embedding-retention',
   title: 'AI embedding retention after anonymize',

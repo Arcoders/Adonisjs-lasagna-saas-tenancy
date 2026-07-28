@@ -14,6 +14,10 @@ export const AI_NO_SILENT_GUARD_ALLOWLIST: ReadonlyArray<{ path: string; why: st
     why: 'The audit reader re-asserts the active tenancy scope before a raw read and emits the ALREADY-registered guard.ai_scope_mismatch (its canonical guardFile is the vector store, the first site to raw-query past the ContextSeal). The reader is a second emit site for the same guard, not a new silent guard: the emit is present on the line before the refusal throw.',
   },
   {
+    path: 'src/services/audit_replication.ts',
+    why: 'The batch builder refuses input that would make a replication checkpoint lie (rows from a second tenant, or rows out of chain order): either would produce a batch whose fromSeq/toSeq describe a range the bytes do not contain. It is a PURE module with no guard rail of its own by design, and it is not silent: its only caller, ai_audit_replicator.ts, catches both throws and emits the ALREADY-registered guard.ai_audit_replication_failed before reporting the stop, the same one-guard-two-sites shape as the audit reader above. Putting the emit here instead would drag the Isthmus bus into a module a unit spec loads bare.',
+  },
+  {
     path: 'src/jobs/ai_ingestion_job.ts',
     why: 'The offloaded ingest refuses a job payload it cannot parse. Not a guard, for two reasons. The payload is not untrusted request input: it is written by this package own submit path, so the only ways to reach the refusal are a rolling deploy whose worker predates the payload version (routine, and it would put noise on a high-severity guard every release) or someone with write access to Redis (already past every boundary a guard could report on). And it is not silent either way: the throw fails the BullMQ job, which records the reason and shows up in the failed count an operator already watches, alongside guard.ai_ingestion_queue_unavailable on the submit side.',
   },

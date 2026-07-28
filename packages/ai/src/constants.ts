@@ -715,6 +715,58 @@ export const DEFAULT_AI_AUDIT_EXPORT_BATCH_SIZE = 500
 export const AI_AUDIT_CHECKPOINT_TABLE = 'ai_audit_checkpoints'
 
 /**
+ * The off-site replication high-water mark, kept SEPARATE from
+ * {@link AI_AUDIT_CHECKPOINT_TABLE} rather than folded into it as extra columns.
+ *
+ * They are two different claims. The archive mark says "this segment was written to the
+ * operator's file"; the replication mark says "these rows exist off this box under
+ * receipt R". Sharing a row would let an archive run advance a number a replication
+ * never confirmed, and the one question the replication mark exists to answer is
+ * precisely which rows are provably elsewhere. Same schema, same non-append-only
+ * upsert-forward discipline, no chain row ever touched.
+ */
+export const AI_AUDIT_REPLICATION_TABLE = 'ai_audit_replication_checkpoints'
+
+/**
+ * Rows per batch handed to the replication sink, COUPLED to
+ * {@link DEFAULT_AI_AUDIT_EXPORT_BATCH_SIZE} and pinned by an architectural spec.
+ *
+ * The coupling is the feature, not tidiness. The whole point of replication is that the
+ * off-site copy is byte-identical to what `tenant:ai:audit:export` produces over the same
+ * range, so the same `tenant:ai:audit:verify` walk verifies it and replication adds a
+ * copy without adding a second format to trust. Replicating in a different batch size
+ * produces different file boundaries, and that property quietly stops holding.
+ */
+export const DEFAULT_AI_AUDIT_REPLICATION_BATCH_SIZE = DEFAULT_AI_AUDIT_EXPORT_BATCH_SIZE
+
+/**
+ * Deadline for ONE sink call. A sink is host code reaching an object store over a
+ * network, so it can hang rather than fail, and a replication run that hangs is a
+ * cron that silently stops replicating while every gauge still reads healthy. On
+ * expiry the batch is a failure like any other: the checkpoint does not advance and
+ * the next run resumes from the same place. Not host-tunable.
+ */
+export const AI_AUDIT_REPLICATION_TIMEOUT_MS = 30_000
+
+/**
+ * Longest receipt this package will store. A receipt is whatever the sink returned
+ * (an S3 version id, a ledger digest, a URL), so it is host-shaped and never parsed,
+ * but it IS persisted, and an unbounded string from an external system is how a
+ * checkpoint table becomes a place to put a megabyte. Beyond this the batch is a
+ * malformed-receipt failure rather than a truncated store.
+ */
+export const MAX_AI_AUDIT_RECEIPT_LENGTH = 512
+
+/**
+ * The replication lag gauge, in `seq` units: how many committed rows have NOT been
+ * confirmed off-site. Reported as the WORST lag across tenants with no tenant label,
+ * for the same reason every other family here is fleet-summed: a scrape must never fan
+ * out per tenant. Tamper evidence nobody is watching is not evidence, which is why this
+ * exists at all.
+ */
+export const AI_AUDIT_REPLICATION_LAG_METRIC = 'ai_audit_replication_lag_seq'
+
+/**
  * Default sliding window for the anomaly watcher: guard-trip velocity is
  * counted per `(tenant, principal, guard)` over this window. 60s balances catching a
  * burst against smoothing normal operation. Tunable via `config.ai.audit.anomaly.windowMs`,
