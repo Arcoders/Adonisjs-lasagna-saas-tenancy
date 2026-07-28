@@ -105,6 +105,8 @@ export interface FakeHttpContextOptions {
   headers?: Record<string, string>
   /** A fake @adonisjs/auth principal, read by the default resolvePrincipal. */
   auth?: { user?: { id?: unknown } }
+  /** Route params, for the handlers that read one (the ingestion job status route). */
+  params?: Record<string, unknown>
 }
 
 /**
@@ -151,6 +153,7 @@ export function fakeHttpContext(options: FakeHttpContextOptions = {}) {
       tenant: async () => options.tenant ?? null,
       header: (name: string) => options.headers?.[name.toLowerCase()],
       body: () => options.body,
+      param: (name: string) => options.params?.[name],
       request: rawRequest,
     },
     response: responseFacade,

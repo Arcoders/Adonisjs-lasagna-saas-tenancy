@@ -39,6 +39,9 @@ export const AI_ERROR_CODES = [
   // ingestion
   'doc_fetch_blocked',
   'ingestion_denied',
+  // async ingestion offload: the tenant's queue could not take the job, and running
+  // inline after the endpoint promised an async job would break that contract
+  'ingestion_queue_unavailable',
   // retrieval
   'retrieval_denied',
   // audit
@@ -119,6 +122,10 @@ const STATUS_BY_CODE: Record<AIErrorCode, number> = {
   // ingestion authorizer is a 403, like the access gate.
   doc_fetch_blocked: 400,
   ingestion_denied: 403,
+  // A queue that cannot take the job is an availability problem on our side, so it is
+  // a retryable 503 like the reserve rail's rate_limit_unavailable, never a silent
+  // fallback to running the ingest inline.
+  ingestion_queue_unavailable: 503,
   // A denied retrievalFilter (the per-user document ACL) is a 403, like the
   // access and ingestion gates.
   retrieval_denied: 403,
@@ -227,6 +234,8 @@ const RETRYABILITY: Record<AIErrorCode, 'fatal' | 'retryable'> = {
   // A blocked/unfetchable document URL and a denied ingestion are both permanent.
   doc_fetch_blocked: 'fatal',
   ingestion_denied: 'fatal',
+  // The queue comes back; the same submit then succeeds unchanged.
+  ingestion_queue_unavailable: 'retryable',
   // A denied retrieval authorizer is permanent, not retryable.
   retrieval_denied: 'fatal',
   // An audit row that cannot be written is a fail-closed 503 whose cause is usually

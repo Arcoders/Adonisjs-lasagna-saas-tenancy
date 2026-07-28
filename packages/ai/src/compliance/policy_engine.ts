@@ -128,7 +128,27 @@ export default class AiPolicyEngine {
     return pending
   }
 
-  async #resolve(ctx: HttpContext, tenant: TenantModelContract): Promise<PolicyResolution> {
+  /**
+   * Resolve the governing obligations OFF the request path, for the async
+   * ingestion job.
+   *
+   * Not memoized, deliberately: the memo above exists because several gates in
+   * one request would otherwise each call the host resolver, and a job runs the
+   * gate exactly once. There is also nowhere to put a memo, which is the honest
+   * version of the same statement.
+   *
+   * The host resolver is handed `null` for the context. That is why
+   * {@link ApplicableProfilesResolver} types its second parameter as nullable: a
+   * resolver that only knows how to read a request header cannot govern
+   * background work, and it is better for that to be a type error the host sees
+   * once than a silent divergence between what governs a synchronous ingest and
+   * what governs the same ingest queued.
+   */
+  forTenant(tenant: TenantModelContract): Promise<PolicyResolution> {
+    return this.#resolve(null, tenant)
+  }
+
+  async #resolve(ctx: HttpContext | null, tenant: TenantModelContract): Promise<PolicyResolution> {
     const timeoutMs = this.#deps.compliance.resolverTimeoutMs ?? DEFAULT_POLICY_RESOLVER_TIMEOUT_MS
 
     let selected: unknown

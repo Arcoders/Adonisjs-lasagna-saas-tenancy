@@ -77,6 +77,12 @@ const CONFIG_SURFACE: readonly ConfigSurfaceRow[] = [
     sanityKeys: ['provider', 'dimension', 'authorizeIngestion'],
   },
   {
+    interfaceName: 'AIIngestionConfig',
+    configPath: 'config.ai.embedding.ingestion',
+    docPages: [CONFIG_REFERENCE, AI_DOC],
+    sanityKeys: ['enabled'],
+  },
+  {
     interfaceName: 'AIRetrievalConfig',
     configPath: 'config.ai.retrieval',
     docPages: [CONFIG_REFERENCE, AI_DOC],

@@ -14,6 +14,9 @@ import {
   AI_ERRORS_METRIC,
   AI_INJECTION_DETECTED_METRIC,
   AI_INJECTION_DETECTOR_ERROR_METRIC,
+  AI_INGESTION_COMPLETED_METRIC,
+  AI_INGESTION_FAILED_METRIC,
+  AI_INGESTION_SUBMITTED_METRIC,
   AI_INJECTION_STRUCTURAL_METRIC,
   AI_OUTPUT_REDACTED_METRIC,
   AI_PROVIDER_CIRCUIT_OPEN_METRIC,
@@ -144,6 +147,19 @@ const FAMILY_BINDINGS: Readonly<Record<string, FamilyBinding>> = {
     family: 'ai_provider_circuit_events_total',
     labels: { event: 'rerouted' },
   },
+  // The offload lifecycle, as one family partitioned by outcome. `submitted` counts
+  // requests that were queued; `completed` and `failed` count jobs that finished, and
+  // they do NOT sum to `submitted` while jobs are in flight, which is the whole
+  // reason an operator watches this family: the gap IS the backlog.
+  [AI_INGESTION_SUBMITTED_METRIC]: {
+    family: 'ai_ingestion_total',
+    labels: { outcome: 'submitted' },
+  },
+  [AI_INGESTION_COMPLETED_METRIC]: {
+    family: 'ai_ingestion_total',
+    labels: { outcome: 'completed' },
+  },
+  [AI_INGESTION_FAILED_METRIC]: { family: 'ai_ingestion_total', labels: { outcome: 'failed' } },
   [AI_ANOMALY_METRIC]: { family: 'ai_anomaly_total', labels: {} },
 }
 
@@ -162,6 +178,8 @@ const FAMILY_HELP: Readonly<Record<string, string>> = {
   ai_output_dlp_total:
     'Built-in output detector matches, by detector. Counts matches, not streams: one answer can carry several. The configured onMatch decides whether a match masked, blocked or only counted, so this family is the same number under all three and the block rate is read from ai_guard_rejections_total{guard="guard.ai_output_dlp_blocked"}.',
   ai_provider_circuit_events_total: 'Provider circuit refusals and re-routes.',
+  ai_ingestion_total:
+    'Async ingestion offload jobs by outcome. submitted counts enqueued ingests; completed and failed count finished jobs, so submitted minus the other two is the in-flight backlog, not a discrepancy.',
   ai_anomaly_total: 'Guard-trip velocity anomalies detected.',
   ai_guard_rejections_total: 'AI guard trips by guard id and severity.',
   ai_provider_circuits: 'Tracked provider circuits by state (process-local).',

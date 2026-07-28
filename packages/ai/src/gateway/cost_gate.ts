@@ -359,7 +359,36 @@ export async function holdCost(
 ): Promise<CostHold | null> {
   if (plan === null) return null
   const reservation = await rail.reserve(tenant, plan.quota, plan.worstCaseMicros)
+  return resumeCostHold(rail, tenant, plan, reservation, emitMetric)
+}
 
+/**
+ * Re-attach an ALREADY PLACED reservation to a plan, so it can be settled by
+ * something other than whoever reserved it.
+ *
+ * The async ingestion offload is the reason this exists: the money is reserved
+ * in the request (fail-closed, before a 202 promises anything) and settled in a
+ * queue worker minutes later, in another process. A {@link CostHold} closes over
+ * a price and cannot cross a queue boundary, and putting the price in the job
+ * payload would put a second pricing site in the package, which is precisely
+ * what invariant I10 forbids. So the worker re-resolves its own plan through
+ * {@link enforceCostGate} over the document it actually fetched, and binds it to
+ * the reservation the request placed.
+ *
+ * The plan the worker resolves may price the call differently from the one the
+ * request estimated (a price book is host code and a document's real size is not
+ * knowable at submit). That is safe in one direction only, and it is the safe
+ * one: `settle` clamps to the reservation, so a worker can settle for less than
+ * was held but never for more than the request already proved the tenant could
+ * afford.
+ */
+export function resumeCostHold(
+  rail: CostQuotaRail,
+  tenant: TenantModelContract,
+  plan: CostPlan,
+  reservation: QuotaReservation,
+  emitMetric: (tenantId: string, name: string, value: number) => void = () => {}
+): CostHold {
   const give = async (): Promise<void> => {
     try {
       await rail.release(reservation)
@@ -371,18 +400,22 @@ export async function holdCost(
     }
   }
 
+  // The clamp is against what was actually HELD, not against what this plan estimated.
+  // They are the same number on the request path (the hold was placed from this plan), and
+  // they are not on the resumed path, where the hold was placed from a conservative
+  // submit-time bound and this plan prices the real document. Reading the reservation is
+  // what makes the clamp counter mean the same thing on both.
+  const held = reservation.worstCase
   return {
-    worstCaseMicros: plan.worstCaseMicros,
+    worstCaseMicros: held,
     async settleAndRelease(actualInputTokens: number): Promise<void> {
       const micros = plan.meterInput(actualInputTokens)
-      if (micros > plan.worstCaseMicros) {
+      if (micros > held) {
         // `settle` clamps to the hold, so the excess is not overspent, it stops being
         // RECORDED. Without this counter that is invisible and the budget reads healthy.
         safely(() => emitMetric(tenant.id, AI_COST_ESTIMATE_CLAMPED_METRIC, 1))
       }
-      safely(() =>
-        emitMetric(tenant.id, AI_COST_MICROS_METRIC, Math.min(micros, plan.worstCaseMicros))
-      )
+      safely(() => emitMetric(tenant.id, AI_COST_MICROS_METRIC, Math.min(micros, held)))
       try {
         await rail.settle(reservation, micros)
       } catch {

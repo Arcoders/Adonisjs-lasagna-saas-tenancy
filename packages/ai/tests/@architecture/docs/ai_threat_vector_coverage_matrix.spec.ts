@@ -6,7 +6,7 @@ import { join } from 'node:path'
 /**
  * The per-vector coverage matrix the ARCHITECTURE demands
  * (packages/ai/ARCHITECTURE.md, "A per-vector matrix ... ships in the test suite
- * so coverage is auditable"). Each of the 18 threat vectors (the "threat model"
+ * so coverage is auditable"). Each of the 21 threat vectors (the "threat model"
  * section of ARCHITECTURE.md, the numbered table) maps to a RED/behavioral covering spec and,
  * where one applies, a chaos/resilience covering spec. Paths are repo-relative and
  * every non-null one must EXIST on disk, so renaming or deleting a covering spec
@@ -21,7 +21,7 @@ import { join } from 'node:path'
  * that states the honest limit.
  */
 interface VectorCoverage {
-  /** The vector number, 1..19, matching the ARCHITECTURE threat-model table. */
+  /** The vector number, 1..21, matching the ARCHITECTURE threat-model table. */
   vector: number
   /** Short name from the table. */
   name: string
@@ -212,6 +212,17 @@ const MATRIX: VectorCoverage[] = [
     redSpec: `${AI}/security/unit/security_embedding_binding_misroute.spec.ts`,
     chaosSpec: `${FAULT}/embedding_connection_misroute.spec.ts`,
   },
+  {
+    vector: 21,
+    name: 'Queued ingestion as a data store and an SSRF bypass',
+    invariant: 'I1',
+    // The red spec is the closed payload field set, because both halves of this
+    // vector are properties of it: no document text (so the queue is not a copy of
+    // every ingested document) and no resolved address (so the pin is evaluated when
+    // the worker dials, never inherited from submit).
+    redSpec: `${AI}/security/unit/security_ingestion_payload_no_document_text.spec.ts`,
+    chaosSpec: `${FAULT}/ai_ingestion_queue_down.spec.ts`,
+  },
 ]
 
 // The repo root, five levels up from tests/@architecture/docs/.
@@ -222,13 +233,13 @@ function resolveOnDisk(repoRelative: string): boolean {
 }
 
 test.group('architectural docs: AI threat-vector coverage matrix', () => {
-  test('the matrix has exactly 20 entries, one per vector 1..20', ({ assert }) => {
-    assert.lengthOf(MATRIX, 20)
+  test('the matrix has exactly 21 entries, one per vector 1..21', ({ assert }) => {
+    assert.lengthOf(MATRIX, 21)
     const numbers = MATRIX.map((row) => row.vector).sort((a, b) => a - b)
     assert.deepEqual(
       numbers,
-      Array.from({ length: 20 }, (_, i) => i + 1),
-      'every vector 1..20 must be mapped exactly once'
+      Array.from({ length: 21 }, (_, i) => i + 1),
+      'every vector 1..21 must be mapped exactly once'
     )
   })
 

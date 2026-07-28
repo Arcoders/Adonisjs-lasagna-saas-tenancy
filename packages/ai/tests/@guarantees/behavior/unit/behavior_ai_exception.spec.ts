@@ -81,6 +81,9 @@ test.group('AIException', () => {
       embedding_seal_failed: true,
       doc_fetch_blocked: false,
       ingestion_denied: false,
+      // The queue comes back and the identical submit then succeeds, so unlike its
+      // ingestion neighbours (a blocked URL, a denied authorizer) this one is a backoff.
+      ingestion_queue_unavailable: true,
       retrieval_denied: false,
       audit_write_failed: true,
       memory_session_invalid: false,

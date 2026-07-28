@@ -539,6 +539,22 @@ export const AI_GUARD_REGISTRY = [
     nextReview: '2027-01-17',
   },
   {
+    id: 'guard.ai_ingestion_queue_unavailable',
+    pillar: 'guard',
+    bugClass: 'unavailable-dependency',
+    failMode: 'closed',
+    phase: 'runtime',
+    event: 'isthmus:guard:ai_ingestion_queue_unavailable:rejected',
+    severity: 'high',
+    evidence: {
+      kind: 'invariant',
+      ref: 'Wave 13 async ingestion: the tenant queue would not take an offloaded ingest, so the submit is refused 503 rather than quietly running the ingest inline. Falling back inline would re-impose the request-path deadline the offload exists to remove, at the exact moment the infrastructure is least healthy, and would break the contract a 202 with a job id already made to the client. Correct behavior, but an availability event an operator must see, so severity high, on the guard.ai_action_ledger_unavailable precedent',
+    },
+    guardFile: 'src/services/ingestion_queue.ts',
+    reviewed: '2026-07-28',
+    nextReview: '2027-01-28',
+  },
+  {
     id: 'guard.ai_injection_structural',
     pillar: 'guard',
     bugClass: 'prompt-injection-structural',

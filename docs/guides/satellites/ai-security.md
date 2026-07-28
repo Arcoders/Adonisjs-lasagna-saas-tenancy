@@ -1,13 +1,13 @@
 ---
 title: AI security & threat model
-description: The AI satellite's consolidated threat model — 19 vectors mapped to their mitigation, the nine structural invariants, the fail-closed postures, the honest residual limits, and a production hardening checklist.
+description: The AI satellite's consolidated threat model — 21 vectors mapped to their mitigation, the nine structural invariants, the fail-closed postures, the honest residual limits, and a production hardening checklist.
 ---
 
 # AI security & threat model
 
 This page is the consolidated threat model for `@adonisjs-lasagna/ai`. The
 [AI satellite guide](/guides/satellites/ai) is the how-to (config, routes,
-features); this page is the security posture behind it: the 19 threat vectors an
+features); this page is the security posture behind it: the 21 threat vectors an
 AI feature adds to a multi-tenant SaaS, how the satellite closes each one, the
 nine invariants that make the guarantees structural, the postures you opt into,
 and the residual risks stated plainly.
@@ -20,7 +20,7 @@ has nothing foreign to retrieve, and every store is physically tenant-scoped
 (**I1**). The mitigations below reinforce that boundary; they are not a filter in
 front of a shared pool.
 
-## The threat model: 20 vectors
+## The threat model: 21 vectors
 
 Every vector below maps to a red-first covering spec in the test suite. The
 mapping is pinned by an anti-drift matrix
@@ -51,6 +51,7 @@ mitigation holds.
 | 18 | Vector-store resource exhaustion | A per-plan `embeddingCount` quota enforced atomically (advisory-locked count + insert) before the write; per-tenant limits | I1 | [reserve fail-closed](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/packages/ai/tests/@guarantees/security/unit/security_embedding_reserve_failclosed.spec.ts) |
 | 19 | Spend burned into a dead or stalled provider | A satellite-owned circuit keyed on the CREDENTIAL (not the tenant, so a shared operator key trips fast and a BYOK key stays isolated) observes real egress outcomes and refuses 503 `provider_circuit_open` with a `Retry-After` once the error or slow-call rate crosses its window. Core's breaker probes the tenant's Postgres and cannot see a provider at all. Re-routing to a second provider is off by default and, when on, re-enters the whole gate chain rather than reusing the first provider's verdict | I9 | [no fallback](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/packages/ai/tests/@guarantees/security/unit/security_provider_circuit_no_fallback.spec.ts) |
 | 20 | Misrouted connection reaching another tenant's embeddings | The ContextSeal and the placement lookup both live in the application layer, which is the layer a leaked pooled connection or a wrong `search_path` lives in: from inside the process nothing looks inconsistent. So every embedding row carries a `tenant_binding`, a CHECK constraint pins each physical table to one tenant, and every statement names the tenant it believes it is acting for. A misrouted read matches nothing, a misrouted write is refused by Postgres, and a misrouted erasure destroys nothing. Not a defense against a compromised tenant credential | I1 | [binding misroute](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/packages/ai/tests/@guarantees/security/unit/security_embedding_binding_misroute.spec.ts) |
+| 21 | Queued ingestion as a data store and an SSRF bypass | Moving a `sourceUrl` ingest onto the tenant's queue puts a second copy of the work somewhere with its own retention, and it splits the SSRF pin from the connection it protects. Both are closed by the payload: it carries a closed set of fields with no document text (the document is re-fetched in the job, so Redis never holds one) and no resolved address (so the pin is evaluated when the worker dials, never inherited from submit, which is what a DNS-rebinding flip between the two would need). Reservations are placed before the 202 and settled by the job; residency and the regulatory policy are re-run inside it, because a tenant's posture can change while a job waits | I1 | [payload has no document text](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/packages/ai/tests/@guarantees/security/unit/security_ingestion_payload_no_document_text.spec.ts) |
 
 Vectors 9 and 17 carry no chaos/fault spec by design, each for a stated reason:
 hallucination is a quality property not an isolation fault, and a uniform 403 is a
@@ -80,7 +81,7 @@ satellite holds structurally, and where one can be pinned by a source scan, a
 
 ## OWASP LLM Top 10 (2025) coverage
 
-The 19 vectors above are Lasagna's own taxonomy. This table crosswalks them to the
+The 21 vectors above are Lasagna's own taxonomy. This table crosswalks them to the
 industry-standard [OWASP Top 10 for LLM Applications (2025)](https://genai.owasp.org/),
 so a security review can map its checklist onto what the satellite enforces. The
 posture is stated honestly per row: some categories are closed by construction, and a
@@ -367,7 +368,7 @@ emitter.on(IsthmusGuardTripped, ({ payload }) => {
 })
 ```
 
-The satellite ships 38 guards. Severity is the triage signal: `critical` is a
+The satellite ships 39 guards. Severity is the triage signal: `critical` is a
 would-be cross-tenant leak or an integrity break that was refused, `high` is a
 capability or authorization boundary, `warn` is a control that trips in normal
 operation and is watched by rate rather than per event.
@@ -393,6 +394,7 @@ They are marked below.
 | `guard.ai_tool_unknown` | high | The model named a tool outside the tenant's registry (default-deny) |
 | `guard.ai_tool_action_disabled` | high | A mutating `mode: 'action'` tool was called with the kill-switch off (LLM06) |
 | `guard.ai_action_ledger_unavailable` | high | The at-most-once fence for a confirmed action could not be written, so the effect is refused |
+| `guard.ai_ingestion_queue_unavailable` | high | The tenant queue would not take an offloaded ingest, so the submit is refused 503 rather than quietly running inline and breaking the contract a 202 already promised |
 | `guard.ai_injection_detected` | high | A host `InjectionClassifier` returned a block verdict on an input turn (LLM01) |
 | `guard.ai_anomaly` | high | Guard-trip velocity for one (tenant, principal, guard) crossed the sliding-window threshold (signal) |
 | `guard.ai_cost_price_unknown` | high | The host price book returned no usable price for the selected model, so the egress cannot be metered and is refused 402 before any reservation (#8) |

@@ -14,6 +14,7 @@ import {
   QuotaService,
   ResilienceService,
   TelemetryService,
+  TenantQueueService,
   cacheFor,
   consumeRateLimit,
   executeExtension,
@@ -57,6 +58,7 @@ import VectorStoreService, {
   type VectorStoreDeps,
 } from '../src/services/vector_store_service.js'
 import EmbeddingIngestionService from '../src/services/embedding_ingestion_service.js'
+import AiIngestionQueue, { type TenantQueueRail } from '../src/services/ingestion_queue.js'
 import RetrievalService from '../src/services/retrieval_service.js'
 import AiAuditWriter, { type AuditDb } from '../src/services/ai_audit_writer.js'
 import AiAuditReader from '../src/services/ai_audit_reader.js'
@@ -351,6 +353,16 @@ export default definePlugin({
         emitMetric: aiMetricSink(metrics),
         config: embedding,
         aiConfig: app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai,
+      })
+    })
+    // The async ingestion offload's queue seam. The binding is inert until something
+    // resolves it, and only the route builder does, only when the host turned the
+    // offload on: the controller reads an ABSENT seam as "the offload is not
+    // available here", which is the posture that cannot silently run an ingest
+    // inline after a 202 already promised a job id.
+    app.container.singleton(AiIngestionQueue, async (resolver) => {
+      return new AiIngestionQueue({
+        queue: (await resolver.make(TenantQueueService)) as unknown as TenantQueueRail,
       })
     })
     // The retrieval (RAG read) orchestrator. Same store + quota +

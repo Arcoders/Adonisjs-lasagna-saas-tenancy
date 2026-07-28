@@ -94,6 +94,50 @@ test.group('architectural: I1 embeddings binding predicate', () => {
     assert.deepEqual(problems, [])
   })
 
+  test('a queue job that never re-asserts the tenancy scope is a violation', ({ assert }) => {
+    // A worker inherits no request, so it inherits no scope. A job that reached the
+    // store without re-establishing one from its own payload would write into
+    // whatever scope the worker was left holding, which is the placement bug
+    // arriving from the one direction the SQL rules above cannot see.
+    const problems = auditVectorPlacement([
+      {
+        path: 'packages/ai/src/jobs/ai_ingestion_job.ts',
+        source: 'export async function run(deps, raw) {\n  return deps.ingestion.runOffloaded()\n}',
+      },
+    ])
+    assert.lengthOf(problems, 1)
+    assert.match(problems[0], /re-establishes the tenancy scope/)
+  })
+
+  test('the injected runScoped seam satisfies the job scan, and so does tenancy.run', ({
+    assert,
+  }) => {
+    const problems = auditVectorPlacement([
+      {
+        path: 'packages/ai/src/jobs/ai_ingestion_job.ts',
+        source: 'return deps.runScoped(tenant, async () => store.insert())',
+      },
+      {
+        path: 'packages/ai/src/jobs/other_job.ts',
+        source: 'return tenancy.run(tenant, async () => store.insert())',
+      },
+    ])
+    assert.deepEqual(problems, [])
+  })
+
+  test('a job that only NAMES the scope in a comment is still a violation', ({ assert }) => {
+    // The control that keeps the scan from being satisfied by documentation. A
+    // comment describing the re-assert is exactly what a regression would leave
+    // behind after someone deleted the call.
+    const problems = auditVectorPlacement([
+      {
+        path: 'packages/ai/src/jobs/ai_ingestion_job.ts',
+        source: '// re-established via runScoped( before any storage call\nawait store.insert()',
+      },
+    ])
+    assert.lengthOf(problems, 1)
+  })
+
   test('migration DDL is exempt: it is what creates the binding', ({ assert }) => {
     const problems = auditVectorPlacement([
       {

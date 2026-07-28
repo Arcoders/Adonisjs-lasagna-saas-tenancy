@@ -13,4 +13,8 @@ export const AI_NO_SILENT_GUARD_ALLOWLIST: ReadonlyArray<{ path: string; why: st
     path: 'src/services/ai_audit_reader.ts',
     why: 'The audit reader re-asserts the active tenancy scope before a raw read and emits the ALREADY-registered guard.ai_scope_mismatch (its canonical guardFile is the vector store, the first site to raw-query past the ContextSeal). The reader is a second emit site for the same guard, not a new silent guard: the emit is present on the line before the refusal throw.',
   },
+  {
+    path: 'src/jobs/ai_ingestion_job.ts',
+    why: 'The offloaded ingest refuses a job payload it cannot parse. Not a guard, for two reasons. The payload is not untrusted request input: it is written by this package own submit path, so the only ways to reach the refusal are a rolling deploy whose worker predates the payload version (routine, and it would put noise on a high-severity guard every release) or someone with write access to Redis (already past every boundary a guard could report on). And it is not silent either way: the throw fails the BullMQ job, which records the reason and shows up in the failed count an operator already watches, alongside guard.ai_ingestion_queue_unavailable on the submit side.',
+  },
 ]

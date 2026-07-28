@@ -278,6 +278,76 @@ export const DEFAULT_INGESTION_MAX_BYTES = 1_048_576
  */
 export const DEFAULT_INGESTION_TIMEOUT_MS = 10_000
 
+/* ── Async ingestion offload ─────────────────────────────────────────────── */
+// The one genuinely long-running request-path operation (a `sourceUrl` ingest:
+// network fetch, then a remote embed, then N row writes) can be moved onto the
+// tenant's own queue. Default off, and off means today's behavior byte for byte.
+
+/**
+ * The BullMQ job name the offloaded ingest is dispatched under, on the TENANT's
+ * queue (`config.queue.tenantQueuePrefix + tenantId`). Namespaced like core's
+ * `lasagna.InstallTenant` so a host app's own job name cannot collide with it.
+ *
+ * This package is dispatch-only, exactly as core is: it never spawns a `Worker`.
+ * The host's worker matches on this name and hands the job to the exported
+ * processor, which is the seam that keeps the job's lifecycle (concurrency,
+ * shutdown, retry policy) in the operator's hands.
+ */
+export const AI_INGESTION_JOB_NAME = 'lasagna.ai.Ingest'
+
+/**
+ * The job payload's schema version. Present so a worker running an older build
+ * REFUSES a payload it does not understand instead of interpreting it partially:
+ * a rolling deploy has both versions live at once, and a half-understood payload
+ * would embed the wrong thing against a live reservation.
+ */
+export const AI_INGESTION_PAYLOAD_VERSION = 1
+
+/**
+ * The CLOSED set of keys an ingestion job payload may carry, and the single most
+ * load-bearing line in this feature.
+ *
+ * The queue must never become a copy of every ingested document. `input` is
+ * absent on purpose: an inline batch's text exists only in the request, so
+ * carrying it would put up to half a megabyte of tenant documents into Redis per
+ * job, under a retention nobody configured and a retention policy nobody wrote.
+ * The document is re-FETCHED inside the job instead.
+ *
+ * A resolved IP address is absent for a different and sharper reason. Pinning
+ * the address at submit and reusing it in the job would look like an
+ * optimization and would be a DNS-rebinding hole: a host that resolves public at
+ * submit can resolve to link-local minutes later, and the pin exists precisely
+ * to be evaluated at the moment of the fetch. The payload has no field to put
+ * one in, so the job cannot inherit a stale resolution even by accident.
+ *
+ * The parser rejects unknown keys against this list, so adding a field is a
+ * deliberate edit here with both of those questions attached.
+ */
+export const AI_INGESTION_PAYLOAD_FIELDS = [
+  'v',
+  'tenantId',
+  'source',
+  'sourceUrl',
+  'metadata',
+  'model',
+  'actorHash',
+  'tokenReservation',
+  'costReservation',
+  'submittedAt',
+] as const
+
+/**
+ * Bound on a submitted job id, checked before the id ever reaches Redis. The id
+ * is a UUID we mint, so this is belt-and-braces on the status route's path
+ * segment rather than the real check (the shape match below is).
+ */
+export const AI_INGESTION_JOB_ID_MAX_LENGTH = 64
+
+/** Per-tenant counters for the offload path. Fixed names, never inlined; content-free. */
+export const AI_INGESTION_SUBMITTED_METRIC = 'ai_ingestion_submitted'
+export const AI_INGESTION_COMPLETED_METRIC = 'ai_ingestion_job_completed'
+export const AI_INGESTION_FAILED_METRIC = 'ai_ingestion_job_failed'
+
 /** Default max characters per input chunk. A longer chunk is a 400 before any cost. Tunable via `config.ai.embedding.maxChunkChars`. */
 export const DEFAULT_MAX_CHUNK_CHARS = 8_000
 

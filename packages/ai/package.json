@@ -20,6 +20,7 @@
     "./provider": "./build/providers/ai_provider.js",
     "./routes": "./build/src/routes.js",
     "./tools": "./build/src/tools.js",
+    "./jobs": "./build/src/jobs/index.js",
     "./commands": "./build/src/commands/main.js",
     "./testing": "./build/src/testing/index.js"
   },
@@ -33,6 +34,9 @@
       ],
       "tools": [
         "./build/src/tools.d.ts"
+      ],
+      "jobs": [
+        "./build/src/jobs/index.d.ts"
       ],
       "commands": [
         "./build/src/commands/main.d.ts"

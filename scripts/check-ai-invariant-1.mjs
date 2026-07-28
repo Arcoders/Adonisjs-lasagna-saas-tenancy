@@ -98,6 +98,37 @@ function bindingViolations(path, source, counter) {
 }
 
 /**
+ * A queue worker is a new class of caller: it runs with no request, so it
+ * inherits no tenancy scope and no ContextSeal. An entrypoint under `src/jobs/`
+ * that reaches storage without re-establishing the scope from its own payload
+ * would write into whichever tenant the worker happened to touch last, which is
+ * the same bug class the placement rules above exist for, arriving from the one
+ * direction they do not cover.
+ *
+ * So every job module must call `runScoped(` (the injected `tenancy.run` seam) or
+ * `tenancy.run(` directly. The scan is on the DIRECTORY rather than on a file
+ * list, so a second job added later is covered without anyone remembering to
+ * come back here. `index.ts` is the live wiring module (it supplies the seam
+ * rather than using it) and is exempt by name.
+ */
+const JOB_DIR = 'packages/ai/src/jobs/'
+const JOB_SCOPE_REASSERT = /\brunScoped\(|\btenancy\.run\(/
+const JOB_SCOPE_EXEMPT = ['packages/ai/src/jobs/index.ts']
+
+function jobScopeViolations(path, source, counter) {
+  if (!path.startsWith(JOB_DIR) || JOB_SCOPE_EXEMPT.includes(path)) return []
+  if (counter) counter.jobsChecked++
+  const body = source
+    .split('\n')
+    .filter((line) => !isComment(line))
+    .join('\n')
+  if (JOB_SCOPE_REASSERT.test(body)) return []
+  return [
+    `${path}: a queue job that never re-establishes the tenancy scope from its payload breaks I1; a worker inherits no request and no ContextSeal, so it would write into whatever scope was left behind`,
+  ]
+}
+
+/**
  * Audit AI source files for I1 placement violations. `files` is a list of
  * `{ path, source }`. Returns a list of problem strings (empty = ok). Pure, so a
  * unit test can drive it without a filesystem.
@@ -105,6 +136,7 @@ function bindingViolations(path, source, counter) {
 export function auditVectorPlacement(files, counter) {
   const problems = []
   for (const { path, source } of files) {
+    problems.push(...jobScopeViolations(path, source, counter))
     source.split('\n').forEach((line, i) => {
       if (isComment(line)) return
       if (GLOBAL_TABLE.test(line)) {
@@ -134,7 +166,7 @@ function run() {
     .filter(Boolean)
 
   const files = paths.map((rel) => ({ path: rel, source: readFileSync(join(repoRoot, rel), 'utf8') }))
-  const counter = { checked: 0 }
+  const counter = { checked: 0, jobsChecked: 0 }
   const problems = auditVectorPlacement(files, counter)
 
   if (problems.length > 0) {
@@ -156,9 +188,21 @@ function run() {
     )
     process.exit(1)
   }
+  // Same reasoning as the binding counter above: the job scan is only a guard while
+  // there is a job for it to look at, and there has been one since the ingestion
+  // offload shipped. Zero means the directory moved and the scan went inert.
+  if (counter.jobsChecked === 0) {
+    console.error(
+      `check-ai-invariant-1: found ZERO job modules under ${JOB_DIR}. The scope-re-assert ` +
+        'scan has gone inert (the directory probably moved); fix JOB_DIR rather than ' +
+        'trusting this green.'
+    )
+    process.exit(1)
+  }
   console.log(
     `check-ai-invariant-1: OK (${files.length} AI SQL file(s), ${counter.checked} embeddings ` +
-      'statement(s) carry the tenant binding, no I1 placement violation).'
+      `statement(s) carry the tenant binding, ${counter.jobsChecked} job entrypoint(s) ` +
+      're-assert the tenancy scope, no I1 placement violation).'
   )
 }
 

@@ -7,6 +7,7 @@ import type {
   AIAuditConfig,
   AICostConfig,
   AIEmbeddingConfig,
+  AIIngestionConfig,
   AIInjectionConfig,
   AIMemoryConfig,
   AIOutputDlpConfig,
@@ -811,6 +812,24 @@ function assertRetrievalConfig(retrieval: AIRetrievalConfig | undefined): void {
 }
 
 /**
+ * The async ingestion offload block. Shape only: `enabled` is the whole surface,
+ * because everything the offload could have been tuned by is already bounded
+ * elsewhere (the document by `ingestionMaxBytes`, the deadline by
+ * `ingestionTimeoutMs`, the queue by `config.queue`). A knob that duplicated one
+ * of those would be a second number that could disagree with the first.
+ */
+function assertIngestionConfig(ingestion: AIIngestionConfig | undefined): void {
+  if (ingestion === undefined) return
+  const at = '[ai] config.ai.embedding.ingestion'
+  if (typeof ingestion !== 'object' || ingestion === null) {
+    fail(`${at}, when set, must be an object`)
+  }
+  if (ingestion.enabled !== undefined && typeof ingestion.enabled !== 'boolean') {
+    fail(`${at}.enabled, when set, must be a boolean`)
+  }
+}
+
+/**
  * The vector-store / embedding block, when present: a generic
  * OpenAI-compatible provider needs a key and a base URL (there is no default
  * public endpoint), the dimension is baked into the `vector(N)` column so it
@@ -851,6 +870,7 @@ function assertEmbeddingConfig(embedding: AIEmbeddingConfig | undefined): void {
   assertPositiveInteger('embedding.maxMetadataBytes', embedding.maxMetadataBytes)
   assertPositiveInteger('embedding.ingestionMaxBytes', embedding.ingestionMaxBytes)
   assertPositiveInteger('embedding.ingestionTimeoutMs', embedding.ingestionTimeoutMs)
+  assertIngestionConfig(embedding.ingestion)
   if (
     embedding.defaultModel !== undefined &&
     (typeof embedding.defaultModel !== 'string' || embedding.defaultModel.length === 0)

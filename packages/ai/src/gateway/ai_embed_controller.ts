@@ -1,4 +1,6 @@
+import { randomUUID } from 'node:crypto'
 import type { HttpContext } from '@adonisjs/core/http'
+import type { TenantModelContract } from '@adonisjs-lasagna/saas-tenancy/types'
 import type EmbeddingIngestionService from '../services/embedding_ingestion_service.js'
 import type TenantLivenessWatcher from '../services/tenant_liveness_watcher.js'
 import type AiRateLimiter from '../services/ai_rate_limiter.js'
@@ -14,11 +16,20 @@ import {
 import AIException from '../exceptions/ai_exception.js'
 import type { AiConfig, AIEmbeddingConfig } from '../define_config.js'
 import {
+  AI_INGESTION_SUBMITTED_METRIC,
   AI_SOURCE_MAX_CHARS,
   DEFAULT_MAX_BATCH_CHUNKS,
   DEFAULT_MAX_CHUNK_CHARS,
   DEFAULT_MAX_METADATA_BYTES,
 } from '../constants.js'
+import {
+  buildIngestionJobPayload,
+  isValidIngestionJobId,
+  offloadConflictsWithInlineInput,
+  resolveIngestionOffload,
+  shouldOffload,
+} from '../services/ingestion_offload.js'
+import type AiIngestionQueue from '../services/ingestion_queue.js'
 
 /** The embed request body. Everything else is ignored. */
 interface EmbedBody {
@@ -39,6 +50,16 @@ export interface AiEmbedControllerDeps {
   audit?: AiEmbeddingAuditSink | undefined
   /** The regulatory-policy engine. Absent (or no config.ai.compliance) leaves the egress ungoverned, as before. */
   policyEngine?: AiPolicyEngine | undefined
+  /**
+   * The async-offload queue seam. Absent leaves the offload unreachable no matter
+   * what the config says, which is the right way round: an unwired queue must not
+   * make `enabled: true` silently mean "run inline anyway".
+   */
+  ingestionQueue?: AiIngestionQueue | undefined
+  /** Mints a job id. Injected so a spec gets a deterministic one. Default: a random UUID. */
+  newJobId?: () => string
+  /** Integer metric sink for the offload counters. Default: a no-op. */
+  emitMetric?: (tenantId: string, name: string, value: number) => void
 }
 
 /**
@@ -71,6 +92,14 @@ export default class AiEmbedController {
 
     // 2. Request validation (400s, still before any cost).
     const body = parseEmbedBody(ctx.request.body(), ai?.embedding)
+    const offload = resolveIngestionOffload(ai?.embedding?.ingestion)
+    if (offloadConflictsWithInlineInput(body, offload)) {
+      // Refused rather than half-served. The job payload carries no document text,
+      // so the inline chunks have nowhere to travel: embedding them now and the
+      // document later would give one request two outcomes and two audit rows, and
+      // dropping them would lose caller data without saying so.
+      invalid('an async ingest takes a sourceUrl or an input array, not both')
+    }
     const principalHash = hashAuditPrincipal(resolvePrincipal(ctx, ai))
 
     const auditBase = {
@@ -104,7 +133,18 @@ export default class AiEmbedController {
         latencyMs: null,
       })
 
-      // 5. The fail-closed reserve/embed/store/settle machine.
+      // 5a. The async branch. It reserves BEFORE it enqueues, so the 402 for a
+      //     tenant that cannot afford the work arrives instead of the 202, never
+      //     after it. A queue that will not take the job is a fail-closed 503:
+      //     running inline after promising a job id would re-impose the very
+      //     request deadline the offload exists to remove.
+      if (shouldOffload(body, offload) && this.deps.ingestionQueue) {
+        const jobId = await this.#submitOffloaded(tenant, body, principalHash)
+        ctx.response.status(202).send({ jobId, state: 'queued' })
+        return
+      }
+
+      // 5b. The fail-closed reserve/embed/store/settle machine.
       const startedAt = Date.now()
       const result = await this.deps.ingestion.ingest(
         tenant,
@@ -151,6 +191,96 @@ export default class AiEmbedController {
       throw error
     } finally {
       liveness.dispose()
+    }
+  }
+
+  /**
+   * Read one submitted ingest's status from the tenant's own queue.
+   *
+   * Behind the same two gates as the write (`authorizeAiAccess` then
+   * `authorizeIngestion`): a job's progress is part of the ingestion surface, and
+   * a caller who may not write to the index has no business watching what was
+   * written to it. Everything unfindable answers 404 alike, so the route cannot
+   * be used to learn whether another tenant's job id exists.
+   */
+  async jobStatus(ctx: HttpContext): Promise<void> {
+    const ai = this.deps.config
+    const tenant = await resolveRequestTenant(ctx)
+    await authorizeAiAccess(ctx, tenant, ai)
+    await authorizeIngestion(ctx, tenant, ai?.embedding)
+
+    const queue = this.deps.ingestionQueue
+    if (!queue || !resolveIngestionOffload(ai?.embedding?.ingestion).enabled) {
+      ctx.response.status(404).send({ error: 'ingestion_async_disabled' })
+      return
+    }
+
+    // Shape-checked before Redis is touched: the ids this package mints are UUIDs,
+    // so anything else is a probe and is answered without a round trip.
+    const id = ctx.request.param('id') as unknown
+    if (!isValidIngestionJobId(id)) {
+      ctx.response.status(404).send({ error: 'ingestion_job_not_found' })
+      return
+    }
+
+    let status
+    try {
+      status = await queue.status(tenant.id, id)
+    } catch {
+      // A queue read is not a decision, so this is reported rather than thrown: the
+      // caller learns the backend is down and retries, and nothing about the job's
+      // real state is invented in the meantime.
+      ctx.response.status(503).send({ error: 'ingestion_queue_unavailable' })
+      return
+    }
+    if (!status) {
+      ctx.response.status(404).send({ error: 'ingestion_job_not_found' })
+      return
+    }
+    ctx.response.status(200).send(status)
+  }
+
+  /**
+   * Place the holds, mint the id, enqueue. A dispatch failure gives the holds back
+   * immediately rather than leaving them to the reservation TTL: the TTL is the
+   * backstop for a job that vanished, not an excuse to sit on budget for a submit
+   * we know did not happen.
+   */
+  async #submitOffloaded(
+    tenant: TenantModelContract,
+    body: EmbedBody,
+    principalHash: string | null
+  ): Promise<string> {
+    const holds = await this.deps.ingestion.reserveForOffload(tenant, { model: body.model })
+    const jobId = (this.deps.newJobId ?? randomUUID)()
+    try {
+      await this.deps.ingestionQueue!.submit(
+        buildIngestionJobPayload({
+          tenantId: tenant.id,
+          source: body.source,
+          sourceUrl: body.sourceUrl!,
+          metadata: body.metadata,
+          model: body.model ?? null,
+          actorHash: principalHash,
+          tokenReservation: holds.tokenReservation,
+          costReservation: holds.costReservation,
+          submittedAt: new Date().toISOString(),
+        }),
+        jobId
+      )
+    } catch (error) {
+      await this.deps.ingestion.releaseOffloadHolds(holds).catch(() => {})
+      throw error
+    }
+    this.#emitMetric(tenant.id, AI_INGESTION_SUBMITTED_METRIC, 1)
+    return jobId
+  }
+
+  #emitMetric(tenantId: string, name: string, value: number): void {
+    try {
+      this.deps.emitMetric?.(tenantId, name, value)
+    } catch {
+      /* best-effort: telemetry never breaks the request it describes */
     }
   }
 

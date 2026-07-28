@@ -18,6 +18,7 @@ import AiAuditReader from './services/ai_audit_reader.js'
 import StreamExtensionService from './gateway/stream_extension.js'
 import AiIdempotencyService from './gateway/idempotency.js'
 import EmbeddingIngestionService from './services/embedding_ingestion_service.js'
+import AiIngestionQueue from './services/ingestion_queue.js'
 import RetrievalService from './services/retrieval_service.js'
 import AIProviderRegistry from './services/ai_provider_registry.js'
 import ProviderCircuit from './services/provider_circuit.js'
@@ -52,9 +53,11 @@ import type { MultitenancyConfigWithAi } from './define_config.js'
  * request, so a mis-ordered chain still cannot stream unauthorized.
  *
  * Endpoints (relative to the prefix, default `/ai`):
- *   POST /chat      SSE stream (`Idempotency-Key` and `Last-Event-ID` honoured)
- *   POST /embed     ingest embeddings into the tenant vector store (JSON)
- *   POST /retrieve  similarity search over the tenant vector store (JSON)
+ *   POST /chat            SSE stream (`Idempotency-Key` and `Last-Event-ID` honoured)
+ *   POST /embed           ingest embeddings into the tenant vector store (JSON; 202 + jobId
+ *                         when `config.ai.embedding.ingestion.enabled` and the body names a sourceUrl)
+ *   GET  /embed/jobs/:id  status of one offloaded ingest (404 when the offload is off)
+ *   POST /retrieve        similarity search over the tenant vector store (JSON)
  *   GET  /budget    this tenant's currency budget position (JSON, free, cost governor only)
  *
  * This module imports Adonis service singletons (router/app/logger), so it is
@@ -67,6 +70,35 @@ export function multitenancyAiRoutes(options: MultitenancyAiRoutesOptions): void
   if (warning) logger.warn(warning)
 
   const prefix = options.prefix ?? '/ai'
+
+  // Both embed routes are the same controller with the same wiring, so it is built
+  // in one place: the write path and the status read must agree on the offload's
+  // configuration, and two copies of this list would eventually not.
+  const buildEmbedController = async (): Promise<AiEmbedController> => {
+    const aiConfig = app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai
+    const metrics = await app.container.make(MetricsService)
+    return new AiEmbedController({
+      ingestion: await app.container.make(EmbeddingIngestionService),
+      liveness: await app.container.make(TenantLivenessWatcher),
+      rateLimiter: await app.container.make(AiRateLimiter),
+      audit:
+        aiConfig?.audit?.enabled !== false
+          ? await app.container.make(PgEmbeddingAuditSink)
+          : undefined,
+      policyEngine: aiConfig?.compliance ? await app.container.make(AiPolicyEngine) : undefined,
+      // Resolved only when the host turned the offload on, for the same reason the
+      // cost-budget seam is: a deployment that never queues an ingest should not
+      // hold a queue handle to prove it.
+      ingestionQueue: aiConfig?.embedding?.ingestion?.enabled
+        ? await app.container.make(AiIngestionQueue)
+        : undefined,
+      emitMetric: bridgeAiMetrics((tenantId, name, value) =>
+        metrics.emitMetric(tenantId, name, value)
+      ),
+      config: aiConfig,
+    })
+  }
+
   const group = router.group(() => {
     router.post('/chat', async (ctx) => {
       const aiConfig = app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai
@@ -124,19 +156,15 @@ export function multitenancyAiRoutes(options: MultitenancyAiRoutesOptions): void
       return controller.chat(ctx)
     })
     router.post('/embed', async (ctx) => {
-      const aiConfig = app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai
-      const controller = new AiEmbedController({
-        ingestion: await app.container.make(EmbeddingIngestionService),
-        liveness: await app.container.make(TenantLivenessWatcher),
-        rateLimiter: await app.container.make(AiRateLimiter),
-        audit:
-          aiConfig?.audit?.enabled !== false
-            ? await app.container.make(PgEmbeddingAuditSink)
-            : undefined,
-        policyEngine: aiConfig?.compliance ? await app.container.make(AiPolicyEngine) : undefined,
-        config: aiConfig,
-      })
-      return controller.embed(ctx)
+      return (await buildEmbedController()).embed(ctx)
+    })
+    // The async offload's read side. Mounted unconditionally (unlike /budget) and
+    // answering 404 when the offload is off: the id in the path is a client's own
+    // job id, so an unmounted route and a disabled feature would be the same 404 to
+    // it anyway, and one route that can always be called is easier to reason about
+    // than one whose existence depends on config.
+    router.get('/embed/jobs/:id', async (ctx) => {
+      return (await buildEmbedController()).jobStatus(ctx)
     })
     router.post('/retrieve', async (ctx) => {
       const aiConfig = app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai

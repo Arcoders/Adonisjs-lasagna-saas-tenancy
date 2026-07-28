@@ -635,6 +635,74 @@ per-tenant isolation (**I1**) remains the real embedding control, which is why
 either on is a separate per-host go.
 </Callout>
 
+### Move a `sourceUrl` ingest off the request path
+
+`POST /ai/embed` with a `sourceUrl` is the only operation in this package that
+fetches an arbitrary document over the network, embeds it remotely and writes rows
+while a client holds a socket open. Set `ai.embedding.ingestion.enabled` and it is
+queued instead:
+
+```ts
+embedding: {
+  provider: 'openai-compatible',
+  apiKey: env.get('EMBEDDING_API_KEY'),
+  baseUrl: env.get('EMBEDDING_BASE_URL'),
+  ingestion: { enabled: true },
+}
+```
+
+The submit answers `202` with `{ jobId, state: 'queued' }`, and
+`GET /ai/embed/jobs/:id` reports `queued` / `running` / `completed` / `failed`
+behind the same two gates as the write. Everything unfindable answers 404 alike
+(never submitted, another tenant's id, or aged out of the queue's retention), so
+the route cannot be used to probe for someone else's job ids.
+
+Nothing else changes shape. The gates, the audit rows and the money all keep their
+order: authorization, residency and the regulatory policy run at submit; the
+`aiTokens` and `aiCostMicros` holds are placed **before** the 202, so a tenant that
+cannot afford the work gets a `402` instead of a job id, never after one; the
+durable `intent` audit row is written before anything is queued, and the job writes
+the matching `completed` row.
+
+Two of those run a **second** time inside the job, and that is the point rather than
+a repetition. The document is fetched with the SSRF pin evaluated then, not at
+submit, because a hostname that resolves to a public address when the request
+arrives is free to resolve to a link-local one by the time a worker picks the job
+up. And the residency and policy gates re-run, because a tenant's posture is host
+data that can change while a job sits in a queue.
+
+**You own the worker.** This package dispatches, exactly as the kernel does, and
+never spawns a BullMQ `Worker`, so concurrency, retries and graceful shutdown stay
+in your hands:
+
+```ts
+import { Worker } from 'bullmq'
+import { buildTenantWorkerOptions } from '@adonisjs-lasagna/saas-tenancy'
+import { AI_INGESTION_JOB_NAME, processAiIngestionJob } from '@adonisjs-lasagna/ai/jobs'
+
+const worker = new Worker(
+  `${config.queue.tenantQueuePrefix}${tenantId}`,
+  async (job) => {
+    if (job.name === AI_INGESTION_JOB_NAME) return processAiIngestionJob(job.data)
+    return myOwnJobs(job)
+  },
+  buildTenantWorkerOptions(tenantId)
+)
+```
+
+<Callout type="warning" title="What async does not buy you">
+It moves the deadline off the request; it does not make an ingest faster or cheaper.
+The job re-fetches the document, so a URL whose content changed between submit and
+run ingests the new content, which is deliberate: carrying the text through the
+queue would make Redis an unmanaged copy of every document you ingest. For the same
+reason a body carrying **both** a `sourceUrl` and an inline `input` array is refused
+with a `400` once the offload is on, rather than half-ingested. Job durability is the
+queue's: losing Redis loses queued jobs, their holds expire on the reservation TTL,
+and the work has to be resubmitted. A queue that will not take a job is a fail-closed
+`503` `ingestion_queue_unavailable` (and `guard.ai_ingestion_queue_unavailable`),
+never a silent fallback to running inline.
+</Callout>
+
 ## Retrieval (RAG)
 
 Retrieval closes the read half of the vector store (WS-AI-5). Search is

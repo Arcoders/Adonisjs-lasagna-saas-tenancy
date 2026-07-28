@@ -67,10 +67,18 @@ export interface RegulatoryProfile {
  * It runs on the hot path of every chat, embed and retrieve, so it is memoized per
  * request and runs under a deadline. Fail-closed, exactly like the residency
  * resolver: a throw, a malformed return, or an unknown profile id refuses the egress.
+ *
+ * `ctx` is NULL when the egress is not a request: the async ingestion job re-runs
+ * this gate in a queue worker, where no request exists. A resolver that reads a
+ * header must therefore say what it does without one, and the type makes it say
+ * so at compile time rather than by throwing (which is fail-closed, so it would
+ * refuse every queued ingest) or by silently governing background work under
+ * different rules than the same work run inline. The tenant is always present,
+ * and mapping a tenant to a jurisdiction is the intended shape of this callback.
  */
 export type ApplicableProfilesResolver = (
   tenant: TenantModelContract,
-  ctx: HttpContext
+  ctx: HttpContext | null
 ) => readonly string[] | Promise<readonly string[]>
 
 export interface AIComplianceConfig {

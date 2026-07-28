@@ -113,6 +113,39 @@ export interface AIEmbeddingConfig extends AIProviderConfig {
    * is worth losing metadata-scoped search.
    */
   encryptMetadata?: boolean
+  /**
+   * Move a `sourceUrl` ingest off the request path and onto the tenant's queue.
+   * Absent (the default) is today's behavior byte for byte.
+   */
+  ingestion?: AIIngestionConfig
+}
+
+/**
+ * The async ingestion offload. `POST /ai/embed` with a `sourceUrl` is the one
+ * request-path operation in this package that fetches an arbitrary document over
+ * the network, embeds it remotely and writes rows; enabling this returns 202 with
+ * a job id instead, and the work runs on the tenant's own BullMQ queue.
+ *
+ * This package stays dispatch-only, exactly as the kernel is: it never spawns a
+ * `Worker`. The host's per-tenant worker matches on the job name and calls the
+ * exported processor, which is what keeps concurrency, retries and graceful
+ * shutdown in the operator's hands.
+ */
+export interface AIIngestionConfig {
+  /**
+   * Off by default. On, a `sourceUrl` ingest is queued (202 + `{ jobId }`) and
+   * its status is read from `GET /ai/embed/jobs/:id`. A request carrying BOTH a
+   * `sourceUrl` and inline `input` is then refused, because the job payload
+   * deliberately carries no document text and silently dropping the inline half
+   * would lose caller data.
+   *
+   * HONEST COST: this does not make an ingest faster or cheaper, it moves the
+   * deadline off the request. The job re-fetches the document, so a URL whose
+   * content changed between submit and run ingests the new content; job
+   * durability is the queue's, so losing Redis loses queued jobs (their holds
+   * expire on the reservation TTL, but the work must be resubmitted).
+   */
+  enabled?: boolean
 }
 
 /**

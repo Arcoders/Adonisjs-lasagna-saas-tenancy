@@ -12,7 +12,7 @@ import {
 import type VectorStoreService from './vector_store_service.js'
 import { providerHealthCode } from './provider_circuit.js'
 import type { ProviderCircuitKey, ProviderCircuitSeam } from './provider_circuit.js'
-import { enforceCostGate, holdCost, type CostHold } from '../gateway/cost_gate.js'
+import { enforceCostGate, holdCost, resumeCostHold, type CostHold } from '../gateway/cost_gate.js'
 import type { AIEmbeddingProviderContract } from '../types/ai_embedding_contract.js'
 import type { AiConfig, AIEmbeddingConfig } from '../define_config.js'
 import type { QuotaReservation } from '@adonisjs-lasagna/saas-tenancy/services'
@@ -40,6 +40,30 @@ export interface IngestionRequest {
   /** Per-request model override (validated against the provider allow-list). */
   readonly model?: string | undefined
   /** The SHA-256 of the authenticated principal (provenance `actor`), never the raw id. */
+  readonly actorHash: string | null
+}
+
+/** What the submit half needs to price and admit an offloaded ingest. */
+export interface OffloadReserveRequest {
+  readonly model?: string | undefined
+}
+
+/**
+ * The holds a submitted ingest carries into its job. Plain data on purpose: a
+ * `QuotaReservation` is serializable and a `CostHold` (which closes over a price)
+ * is not, so this is the shape that can survive the queue.
+ */
+export interface OffloadHolds {
+  readonly tokenReservation: QuotaReservation
+  readonly costReservation: QuotaReservation | null
+}
+
+/** What the job half needs once its payload has been parsed. */
+export interface OffloadRunRequest {
+  readonly source: string
+  readonly sourceUrl: string
+  readonly metadata: Record<string, unknown>
+  readonly model?: string | undefined
   readonly actorHash: string | null
 }
 
@@ -166,39 +190,21 @@ export default class EmbeddingIngestionService {
 
     let embeddedTokens = 0
     try {
-      const result = await this.#embedObserved({ input: texts, model: request.model }, signal)
-      const chunks = texts.map((content, i) => ({
-        content,
-        // The dedup identity folds the model in (not just the content), so a
-        // re-ingest of the same content under a DIFFERENT same-dimension model is
-        // a fresh row, not a swallowed `ON CONFLICT DO NOTHING` no-op that would
-        // leave retrieval under the new model empty. A re-ingest under the SAME
-        // model stays idempotent.
-        contentHash: dedupHash(result.model, content),
-        metadata: request.metadata,
-        model: result.model,
-        actor: request.actorHash,
-        embedding: result.embeddings[i] ?? [],
-      }))
-
-      const limit = await this.deps.quota.getLimit(tenant, EMBEDDING_COUNT_QUOTA)
-      const stored = await this.deps.store.insert(tenant, request.source, chunks, {
-        maxCount: limit,
-      })
-
-      embeddedTokens = result.tokens
-      await this.deps.quota.settle(reservation, result.tokens)
-      this.deps.emitMetric(tenant.id, 'ai_embeddings_ingested', stored.inserted)
-      this.deps.emitMetric(tenant.id, 'ai_embedding_tokens_total', result.tokens)
-
-      return {
-        ids: stored.ids,
-        count: texts.length,
-        inserted: stored.inserted,
-        model: result.model,
-        dimension: result.dimension,
-        tokens: result.tokens,
-      }
+      return await this.#embedStoreSettle(
+        tenant,
+        texts,
+        {
+          metadata: request.metadata,
+          model: request.model,
+          actorHash: request.actorHash,
+          source: request.source,
+        },
+        reservation,
+        signal,
+        (tokens) => {
+          embeddedTokens = tokens
+        }
+      )
     } catch (error) {
       this.deps.emitMetric(tenant.id, 'ai_embedding_errors', 1)
       throw error
@@ -209,6 +215,230 @@ export default class EmbeddingIngestionService {
       // never reached the provider it is zero, which is exactly right.
       await this.deps.quota.release(reservation).catch(() => {})
       await cost?.settleAndRelease(embeddedTokens)
+    }
+  }
+
+  /**
+   * The SUBMIT half of the async offload: admit, price, and place both holds,
+   * without fetching or embedding anything.
+   *
+   * Reserving here rather than in the job is the whole point. A job that checked
+   * its budget only when it ran could be queued a thousand times inside a budget
+   * that allows ten, and every one of them would pass its own check on the way
+   * out of the queue. Reserving at submit means the 402 arrives before the 202
+   * does, which is the only order in which the promise the 202 makes is true.
+   *
+   * The currency estimate is over `ingestionMaxBytes`, not over the document,
+   * because the document is not in hand yet and will not be until the job runs.
+   * That is the conservative direction and the only safe one: the hold is a
+   * ceiling the worker settles DOWN from, and an under-estimate would silently
+   * stop recording spend past the hold. A tenant is therefore gated on what the
+   * fetch is ALLOWED to cost, which is the honest reading of admitting work whose
+   * size nobody knows yet.
+   */
+  async reserveForOffload(
+    tenant: TenantModelContract,
+    request: OffloadReserveRequest
+  ): Promise<OffloadHolds> {
+    // Same order as `ingest`: the health gate first, so a refused submit holds
+    // nothing and queues nothing.
+    this.deps.circuit.admit(this.circuitKey, tenant.id)
+
+    const plan = await enforceCostGate(
+      {
+        tenant,
+        provider: this.deps.provider.name,
+        model: request.model ?? this.deps.config?.defaultModel ?? '',
+        promptChars: this.deps.config?.ingestionMaxBytes ?? DEFAULT_INGESTION_MAX_BYTES,
+        maxOutputTokens: 0,
+      },
+      this.deps.aiConfig
+    )
+
+    let costReservation: QuotaReservation | null = null
+    if (plan !== null) {
+      try {
+        costReservation = await this.deps.quota.reserve(tenant, plan.quota, plan.worstCaseMicros)
+      } catch (error) {
+        throw new AIException(
+          classifyReserveError(error),
+          'the ai cost governor rejected the currency reservation',
+          { cause: error }
+        )
+      }
+    }
+
+    // A `sourceUrl` ingest resolves to exactly one chunk (the drained document),
+    // so unlike the currency side this worst case is exact rather than a bound.
+    const perChunk = this.deps.config?.maxEmbeddingTokens ?? DEFAULT_MAX_EMBEDDING_TOKENS_PER_CHUNK
+    let tokenReservation: QuotaReservation
+    try {
+      tokenReservation = await this.deps.quota.reserve(tenant, AI_TOKENS_QUOTA, perChunk)
+    } catch (error) {
+      // Money first, tokens second, and the money comes back if the tokens refuse.
+      if (costReservation) await this.deps.quota.release(costReservation).catch(() => {})
+      throw new AIException(
+        classifyReserveError(error),
+        'the ai cost governor rejected the reservation',
+        { cause: error }
+      )
+    }
+
+    return { tokenReservation, costReservation }
+  }
+
+  /**
+   * Give back holds placed by {@link reserveForOffload} for a submit that never
+   * became a queued job. Best-effort by construction: the `QuotaReservation` TTL
+   * is the real backstop, so a failure here costs a hold for the TTL and never
+   * the error the caller is already handling.
+   */
+  async releaseOffloadHolds(holds: OffloadHolds): Promise<void> {
+    await this.deps.quota.release(holds.tokenReservation).catch(() => {})
+    if (holds.costReservation) {
+      await this.deps.quota.release(holds.costReservation).catch(() => {})
+    }
+  }
+
+  /**
+   * The JOB half: fetch the document, embed it, store it, and settle the holds
+   * the request placed.
+   *
+   * The document is re-fetched here through the same IP-pinned fetch the inline
+   * path uses, with the pin evaluated NOW. That is not an implementation detail
+   * to tidy away later: carrying a submit-time address forward would defeat the
+   * SSRF guard exactly the way DNS rebinding is supposed to, since a name that
+   * resolved public when the request arrived can resolve to link-local by the
+   * time the worker picks the job up.
+   *
+   * The currency gate runs a second time, over the document that actually
+   * arrived. The re-estimate is always at or under the submit-time bound (the
+   * document cannot be larger than the byte cap the fetch enforces), so the
+   * second gate never refuses on SIZE; what it catches is a price that moved
+   * while the job was queued, since the price book is host code and a job can sit
+   * for a while. A refusal fails the job with the holds released rather than
+   * embedding something nobody agreed to pay for.
+   */
+  async runOffloaded(
+    tenant: TenantModelContract,
+    request: OffloadRunRequest,
+    holds: OffloadHolds,
+    signal: AbortSignal
+  ): Promise<IngestionResult> {
+    // Every exit from here on releases, which is why the health gate, the fetch and
+    // the second cost gate are all INSIDE the try. They are the paths most likely to
+    // throw, and a throw before the `finally` was armed would sit on both holds for
+    // the whole reservation TTL. The TTL is the backstop for a worker that died, not
+    // for one that took a normal error branch.
+    let embeddedTokens = 0
+    let cost: CostHold | null = null
+    try {
+      this.deps.circuit.admit(this.circuitKey, tenant.id)
+
+      const text = await this.#fetchDocument(request.sourceUrl, signal)
+      const plan = await enforceCostGate(
+        {
+          tenant,
+          provider: this.deps.provider.name,
+          model: request.model ?? this.deps.config?.defaultModel ?? '',
+          promptChars: text.length,
+          maxOutputTokens: 0,
+        },
+        this.deps.aiConfig
+      )
+      cost =
+        plan === null || holds.costReservation === null
+          ? null
+          : resumeCostHold(
+              this.deps.quota,
+              tenant,
+              plan,
+              holds.costReservation,
+              this.deps.emitMetric
+            )
+
+      return await this.#embedStoreSettle(
+        tenant,
+        [text],
+        {
+          metadata: request.metadata,
+          model: request.model,
+          actorHash: request.actorHash,
+          source: request.source,
+        },
+        holds.tokenReservation,
+        signal,
+        (tokens) => {
+          embeddedTokens = tokens
+        }
+      )
+    } catch (error) {
+      this.deps.emitMetric(tenant.id, 'ai_embedding_errors', 1)
+      throw error
+    } finally {
+      await this.deps.quota.release(holds.tokenReservation).catch(() => {})
+      // Same idiom as the inline path: settle whatever hold this run re-attached.
+      await cost?.settleAndRelease(embeddedTokens)
+      // A submit-time currency hold this run never re-attached to a plan is still
+      // open. It happens when the governor was configured at submit and is not now,
+      // or when the run refused before the second gate resolved a price. Give it back
+      // rather than leaving it to the reservation TTL.
+      if (cost === null && holds.costReservation !== null) {
+        await this.deps.quota.release(holds.costReservation).catch(() => {})
+      }
+    }
+  }
+
+  /**
+   * Embed the resolved texts, store them, and settle the token reservation. The
+   * tail both the inline and the offloaded path share, so the dedup identity, the
+   * `embeddingCount` cap and the settle order cannot drift between them.
+   */
+  async #embedStoreSettle(
+    tenant: TenantModelContract,
+    texts: string[],
+    request: {
+      metadata: Record<string, unknown>
+      model?: string | undefined
+      actorHash: string | null
+      source: string
+    },
+    reservation: QuotaReservation,
+    signal: AbortSignal,
+    reportTokens: (tokens: number) => void
+  ): Promise<IngestionResult> {
+    const result = await this.#embedObserved({ input: texts, model: request.model }, signal)
+    const chunks = texts.map((content, i) => ({
+      content,
+      // The dedup identity folds the model in (not just the content), so a
+      // re-ingest of the same content under a DIFFERENT same-dimension model is
+      // a fresh row, not a swallowed `ON CONFLICT DO NOTHING` no-op that would
+      // leave retrieval under the new model empty. A re-ingest under the SAME
+      // model stays idempotent.
+      contentHash: dedupHash(result.model, content),
+      metadata: request.metadata,
+      model: result.model,
+      actor: request.actorHash,
+      embedding: result.embeddings[i] ?? [],
+    }))
+
+    const limit = await this.deps.quota.getLimit(tenant, EMBEDDING_COUNT_QUOTA)
+    const stored = await this.deps.store.insert(tenant, request.source, chunks, {
+      maxCount: limit,
+    })
+
+    reportTokens(result.tokens)
+    await this.deps.quota.settle(reservation, result.tokens)
+    this.deps.emitMetric(tenant.id, 'ai_embeddings_ingested', stored.inserted)
+    this.deps.emitMetric(tenant.id, 'ai_embedding_tokens_total', result.tokens)
+
+    return {
+      ids: stored.ids,
+      count: texts.length,
+      inserted: stored.inserted,
+      model: result.model,
+      dimension: result.dimension,
+      tokens: result.tokens,
     }
   }
 

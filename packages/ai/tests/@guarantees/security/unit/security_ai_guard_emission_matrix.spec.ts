@@ -40,6 +40,8 @@ import { validateToolInput } from '../../../../src/gateway/tool_input.js'
 import { buildToolLoopProducer } from '../../../../src/gateway/tool_loop.js'
 import TenantLivenessWatcher from '../../../../src/services/tenant_liveness_watcher.js'
 import AiActionLedger from '../../../../src/services/action_ledger.js'
+import AiIngestionQueue from '../../../../src/services/ingestion_queue.js'
+import { buildIngestionJobPayload } from '../../../../src/services/ingestion_offload.js'
 import { assertAiMountAllowed } from '../../../../src/routes/mount_gate.js'
 import AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'
 import type ProviderCircuit from '../../../../src/services/provider_circuit.js'
@@ -295,6 +297,47 @@ const budgetLoop = (alwaysCalls: boolean) =>
     perRoundMaxTokens: 100,
     maxRounds: 1,
   })(new AbortController().signal)
+
+/** A deterministic job id for the offload recipes, so the assertion is on the refusal, not the uuid. */
+const OFFLOAD_JOB_ID = '11111111-2222-4333-8444-555555555555'
+
+/** The reservation shape the offload payload carries across the queue boundary. */
+const offloadReservation = (quota: string) => ({
+  id: `res-${quota}`,
+  tenantId: tenant.id,
+  quota,
+  day: '2026-07-28',
+  worstCase: 10,
+  ttl: 60,
+  op: true,
+})
+
+const offloadPayload = () =>
+  buildIngestionJobPayload({
+    tenantId: tenant.id,
+    source: 'doc',
+    sourceUrl: 'https://example.test/doc.txt',
+    metadata: {},
+    model: null,
+    actorHash: null,
+    tokenReservation: offloadReservation('aiTokens'),
+    costReservation: null,
+    submittedAt: '2026-07-28T00:00:00.000Z',
+  })
+
+/** An ingestion queue over a rail that either accepts the dispatch or throws. */
+function ingestionQueue({ healthy }: { healthy: boolean }): AiIngestionQueue {
+  return new AiIngestionQueue({
+    queue: {
+      dispatch: async () => {
+        if (!healthy) throw new Error('redis down')
+      },
+      withTempQueue: async () => {
+        throw new Error('not used by the dispatch recipes')
+      },
+    },
+  })
+}
 
 /** The credential the circuit recipes below observe and then refuse. */
 const CIRCUIT_KEY = { provider: 'claude', keyFingerprint: 'matrix-fingerprint' }
@@ -626,6 +669,13 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
     trip: () => ledgerWithFailingStore().claim(LEDGER_TENANT, LEDGER_KEY, 'cancel_booking'),
     expectThrow: /at-most-once record could not be written/,
     happy: () => ledgerWithHealthyStore().claim(LEDGER_TENANT, LEDGER_KEY, 'cancel_booking'),
+  },
+  'guard.ai_ingestion_queue_unavailable': {
+    // The tenant queue will not take the offloaded ingest, so the submit is refused
+    // rather than quietly running inline and re-imposing the request-path deadline.
+    trip: () => ingestionQueue({ healthy: false }).submit(offloadPayload(), OFFLOAD_JOB_ID),
+    expectThrow: /could not be queued/,
+    happy: () => ingestionQueue({ healthy: true }).submit(offloadPayload(), OFFLOAD_JOB_ID),
   },
   'guard.ai_injection_structural': {
     // A neutralize-and-observe SIGNAL guard (like ai_auto_purge_failed): a retrieved
