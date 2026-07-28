@@ -10,7 +10,8 @@ test.group('architectural: I1 vector placement guard', () => {
       {
         path: 'src/services/vector_store_service.ts',
         source:
-          'const table = AI_EMBEDDINGS_TABLE\nawait client.rawQuery(`SELECT count(*) FROM ${table}`)',
+          'const table = AI_EMBEDDINGS_TABLE\n' +
+          'await client.rawQuery(`SELECT count(*) FROM ${table} WHERE tenant_binding = ?`, [b])',
       },
     ])
     assert.deepEqual(problems, [])
@@ -44,6 +45,64 @@ test.group('architectural: I1 vector placement guard', () => {
       {
         path: 'src/x.ts',
         source: '// never a global public.embeddings, never a tenant_${id} schema',
+      },
+    ])
+    assert.deepEqual(problems, [])
+  })
+})
+
+test.group('architectural: I1 embeddings binding predicate', () => {
+  test('a read that forgets the tenant binding is a violation', ({ assert }) => {
+    // Without the predicate the query is back to trusting placement resolution,
+    // which is the layer a misrouting bug lives in. The whole point of the scan
+    // is that dropping it cannot be silent.
+    const problems = auditVectorPlacement([
+      {
+        path: 'src/services/vector_store_service.ts',
+        source: 'await this.#exec(client, `SELECT count(*) FROM ${table} WHERE actor = ?`, [a])',
+      },
+    ])
+    assert.lengthOf(problems, 1)
+    assert.match(problems[0], /no tenant_binding predicate/)
+  })
+
+  test('the predicate satisfies it, wrapped across lines like the real queries', ({ assert }) => {
+    const problems = auditVectorPlacement([
+      {
+        path: 'src/services/vector_store_service.ts',
+        source: [
+          'const res = await this.#exec(',
+          '  client,',
+          '  `SELECT id FROM ${table} ` +',
+          '    `WHERE ${AI_EMBEDDING_BINDING_COLUMN} = ? AND model = ?`,',
+          '  [binding, model]',
+          ')',
+        ].join('\n'),
+      },
+    ])
+    assert.deepEqual(problems, [])
+  })
+
+  test('the misroute probe is exempt: it must read the table own binding', ({ assert }) => {
+    const problems = auditVectorPlacement([
+      {
+        path: 'src/services/vector_store_service.ts',
+        source:
+          'const res = await client.rawQuery(`SELECT ${AI_EMBEDDING_BINDING_COLUMN} FROM ${table} LIMIT 1`)',
+      },
+    ])
+    assert.deepEqual(problems, [])
+  })
+
+  test('migration DDL is exempt: it is what creates the binding', ({ assert }) => {
+    const problems = auditVectorPlacement([
+      {
+        path: 'tenant_migrations/x.ts',
+        source: 'this.schema.raw(`ALTER TABLE ai_embeddings ADD COLUMN tenant_binding char(64)`)',
+      },
+      {
+        path: 'tenant_migrations/y.ts',
+        source: 'this.schema.raw(`CREATE INDEX ai_embeddings_actor ON ai_embeddings (actor)`)',
       },
     ])
     assert.deepEqual(problems, [])

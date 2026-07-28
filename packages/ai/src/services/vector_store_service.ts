@@ -5,7 +5,13 @@ import {
   isDependencyOutageError,
   tokenizeTenantId,
 } from '@adonisjs-lasagna/saas-tenancy/sdk'
-import { AI_EMBEDDINGS_TABLE, AI_EMBEDDING_CONTENT_UNDECRYPTABLE_METRIC } from '../constants.js'
+import {
+  AI_EMBEDDINGS_TABLE,
+  AI_EMBEDDING_BINDING_COLUMN,
+  AI_EMBEDDING_BINDING_CONSTRAINT,
+  AI_EMBEDDING_CONTENT_UNDECRYPTABLE_METRIC,
+} from '../constants.js'
+import { embeddingTenantBinding } from './embedding_binding.js'
 import type { RetrievalScope } from '../define_config.js'
 import type { TableLocation } from '@adonisjs-lasagna/saas-tenancy/services'
 import type { TenantModelContract } from '@adonisjs-lasagna/saas-tenancy/types'
@@ -123,12 +129,15 @@ export interface VectorMatch {
  * the active driver `tableLocation(tenant)` where the tenant's
  * embeddings physically live, and runs parameterized raw SQL on that connection
  * with the bare {@link AI_EMBEDDINGS_TABLE} name, which resolves into the tenant
- * schema/database through the connection's search_path. Two structural
+ * schema/database through the connection's search_path. Three structural
  * guarantees back isolation: a satellite ContextSeal (raw SQL bypasses the
- * kernel one) refuses a query whose tenant differs from the active scope, and
+ * kernel one) refuses a query whose tenant differs from the active scope,
  * `rowscope-pg` is refused outright (logical isolation is too weak a placement
- * for inversion-sensitive embeddings). Stateful only through the injected db, so
- * it is a container singleton (never `new`-ed per request).
+ * for inversion-sensitive embeddings), and every statement carries the tenant
+ * binding so that a connection pointed at the wrong placement reads nothing and
+ * writes nothing. The first two are application-layer checks and cannot see a
+ * misrouted connection, which is the one the third is for. Stateful only through
+ * the injected db, so it is a container singleton (never `new`-ed per request).
  */
 export default class VectorStoreService {
   constructor(private readonly deps: VectorStoreDeps) {}
@@ -154,7 +163,55 @@ export default class VectorStoreService {
           { cause: error }
         )
       }
+      // A tenant whose embeddings table predates the binding migration answers
+      // every statement with `undefined_column`. That is a deployment gap, not a
+      // cross-tenant event, so it gets a typed refusal naming the fix rather than
+      // a guard trip in a critical-severity channel. Fail-CLOSED on purpose: the
+      // alternative is a table nobody can tell is unprotected. `tenant:doctor`
+      // reports it per tenant before it ever bites a request.
+      if (isMissingBindingColumn(error)) {
+        throw new AIException(
+          'tenant_scope_mismatch',
+          `Refusing a vector-store query: this tenant's ${AI_EMBEDDINGS_TABLE} table has no ` +
+            `${AI_EMBEDDING_BINDING_COLUMN} column, so a misrouted read or write could not be ` +
+            'refused by the database. Run `node ace tenant:migrate` for this tenant.',
+          { cause: error }
+        )
+      }
       throw error
+    }
+  }
+
+  /**
+   * The write half of the binding, and the only place a `check_violation` can
+   * reach: a read cannot violate a CHECK, and a delete only ever removes rows
+   * that already satisfy it.
+   *
+   * Reaching here means the row this process built for one tenant was offered to
+   * a table that belongs to another, and Postgres refused it. That is an internal
+   * invariant breach rather than anything the caller did, so it is a 500 and a
+   * critical guard trip, not a 4xx. Nothing was written: the constraint aborts the
+   * statement, and the statement is inside the ingest transaction.
+   */
+  async #insertOutageAndBindingGuard<T>(
+    tenant: TenantModelContract,
+    op: () => Promise<T>
+  ): Promise<T> {
+    try {
+      return await this.#execOutageGuard(op)
+    } catch (error) {
+      if (!isBindingCheckViolation(error)) throw error
+      emitAiGuardEvent('guard.ai_scope_mismatch', {
+        tenantId: tenant.id,
+        metadata: { reason: 'embedding_binding_write' },
+      })
+      throw new AIException(
+        'tenant_scope_mismatch',
+        'Refusing an embedding write: the database rejected the tenant binding, so the ' +
+          'connection this write was routed onto holds another tenant embeddings. Nothing was ' +
+          'written.',
+        { cause: error }
+      )
     }
   }
 
@@ -185,7 +242,7 @@ export default class VectorStoreService {
     opts: { maxCount?: number } = {}
   ): Promise<{ ids: string[]; inserted: number }> {
     if (chunks.length === 0) return { ids: [], inserted: 0 }
-    const { client, table } = await this.#target(tenant)
+    const { client, table, binding } = await this.#target(tenant)
     for (const chunk of chunks) this.#assertVector(tenant, chunk.embedding)
 
     // Seal content (and, if configured, metadata) BEFORE opening the
@@ -201,7 +258,7 @@ export default class VectorStoreService {
     // outage can strike while acquiring the connection / issuing BEGIN, before the
     // first #exec runs. A domain AIException thrown inside (the embeddingCount cap)
     // is not an outage, so it passes through unchanged.
-    return this.#execOutageGuard(() =>
+    return this.#insertOutageAndBindingGuard(tenant, () =>
       client.transaction(async (trx) => {
         // Serialize only this tenant's count+insert critical section; released at
         // commit. No table lock, no SERIALIZABLE retry storms.
@@ -210,8 +267,12 @@ export default class VectorStoreService {
         ])
 
         if (maxCount !== undefined && Number.isFinite(maxCount)) {
-          // safe-sql: `table` is a fixed module constant; no user input.
-          const countRes = await this.#exec(trx, `SELECT count(*)::int AS n FROM ${table}`)
+          // safe-sql: `table` and the binding column are fixed module constants; the binding is a ? bind.
+          const countRes = await this.#exec(
+            trx,
+            `SELECT count(*)::int AS n FROM ${table} WHERE ${AI_EMBEDDING_BINDING_COLUMN} = ?`,
+            [binding]
+          )
           const current = Number(rowsOf(countRes)[0]?.n ?? 0)
           if (current + chunks.length > maxCount) {
             emitAiGuardEvent('guard.ai_embedding_quota_exhausted', {
@@ -226,7 +287,7 @@ export default class VectorStoreService {
         }
 
         const valuesSql = chunks
-          .map(() => `(?, ?, ?, ${metaPlaceholder}, ?, ?, ?, ?::vector)`)
+          .map(() => `(?, ?, ?, ${metaPlaceholder}, ?, ?, ?, ?::vector, ?)`)
           .join(', ')
         const insertBindings: unknown[] = []
         for (const [i, chunk] of chunks.entries()) {
@@ -238,13 +299,16 @@ export default class VectorStoreService {
             chunk.model,
             this.deps.dimension,
             chunk.actor,
-            toPgVector(chunk.embedding)
+            toPgVector(chunk.embedding),
+            // The row states which tenant this write believes it is for. The CHECK
+            // constraint on the table it lands in decides whether that is true.
+            binding
           )
         }
-        // safe-sql: `table` is a fixed module constant; every value is a ? bind and the placeholder groups carry no user data.
+        // safe-sql: `table` and the binding column are fixed module constants; every value is a ? bind and the placeholder groups carry no user data.
         const insertRes = await this.#exec(
           trx,
-          `INSERT INTO ${table} (source, content_hash, content, metadata, model, dim, actor, embedding) ` +
+          `INSERT INTO ${table} (source, content_hash, content, metadata, model, dim, actor, embedding, ${AI_EMBEDDING_BINDING_COLUMN}) ` +
             `VALUES ${valuesSql} ON CONFLICT (source, content_hash) DO NOTHING RETURNING content_hash`,
           insertBindings
         )
@@ -252,11 +316,11 @@ export default class VectorStoreService {
 
         const hashes = chunks.map((chunk) => chunk.contentHash)
         const inPlaceholders = hashes.map(() => '?').join(', ')
-        // safe-sql: `table` is a fixed module constant; `source` and every hash are ? binds and the placeholders carry no user data.
+        // safe-sql: `table` and the binding column are fixed module constants; `source`, the binding and every hash are ? binds and the placeholders carry no user data.
         const idRes = await this.#exec(
           trx,
-          `SELECT id, content_hash FROM ${table} WHERE source = ? AND content_hash IN (${inPlaceholders})`,
-          [source, ...hashes]
+          `SELECT id, content_hash FROM ${table} WHERE ${AI_EMBEDDING_BINDING_COLUMN} = ? AND source = ? AND content_hash IN (${inPlaceholders})`,
+          [binding, source, ...hashes]
         )
         const idByHash = new Map<string, string>()
         for (const row of rowsOf(idRes)) idByHash.set(String(row.content_hash), String(row.id))
@@ -299,58 +363,72 @@ export default class VectorStoreService {
       )
     }
 
-    const { client, table } = await this.#target(tenant)
+    const { client, table, binding } = await this.#target(tenant)
     this.#assertVector(tenant, query.vector)
     const vec = toPgVector(query.vector)
     const scope = scopeClause(filter)
-    // safe-sql: `table` is a fixed module constant; every value (the query vector, model, dim, the scope-predicate values, limit) is a ? bind and the scope placeholders carry no user data.
+    // safe-sql: `table` and the binding column are fixed module constants; every value (the binding, the query vector, model, dim, the scope-predicate values, limit) is a ? bind and the scope placeholders carry no user data.
     const res = await this.#exec(
       client,
       `SELECT id, source, content_hash, content, metadata, (embedding <=> ?::vector) AS distance FROM ${table} ` +
-        `WHERE model = ? AND dim = ?${scope.clause} ORDER BY embedding <=> ?::vector LIMIT ?`,
-      [vec, query.model, this.deps.dimension, ...scope.bindings, vec, opts.limit]
+        `WHERE ${AI_EMBEDDING_BINDING_COLUMN} = ? AND model = ? AND dim = ?${scope.clause} ` +
+        `ORDER BY embedding <=> ?::vector LIMIT ?`,
+      [vec, binding, query.model, this.deps.dimension, ...scope.bindings, vec, opts.limit]
     )
-    return this.#decodeMatches(tenant.id, rowsOf(res))
+    const rows = rowsOf(res)
+    if (rows.length === 0) await this.#reportIfMisrouted(tenant, client, table, binding)
+    return this.#decodeMatches(tenant.id, rows)
   }
 
   /** How many embedding rows the tenant currently stores (the embedding-count gauge source of truth). */
   async count(tenant: TenantModelContract): Promise<number> {
-    const { client, table } = await this.#target(tenant)
-    // safe-sql: `table` is a fixed module constant; no user input.
-    const res = await this.#exec(client, `SELECT count(*)::int AS n FROM ${table}`)
-    return Number(rowsOf(res)[0]?.n ?? 0)
+    return this.#countWhere(tenant, { clause: '', bindings: [] })
   }
 
   /** How many embeddings a principal ingested: the read-only preview for a per-user purge --dry-run. */
   async countByActor(tenant: TenantModelContract, actorHash: string): Promise<number> {
-    const { client, table } = await this.#target(tenant)
-    // safe-sql: `table` is a fixed module constant; `actor` is a ? bind.
-    const res = await this.#exec(
-      client,
-      `SELECT count(*)::int AS n FROM ${table} WHERE actor = ?`,
-      [actorHash]
-    )
-    return Number(rowsOf(res)[0]?.n ?? 0)
+    return this.#countWhere(tenant, { clause: ' AND actor = ?', bindings: [actorHash] })
   }
 
   /** How many embeddings a document holds: the read-only preview for a per-source purge --dry-run. */
   async countBySource(tenant: TenantModelContract, source: string): Promise<number> {
-    const { client, table } = await this.#target(tenant)
-    // safe-sql: `table` is a fixed module constant; `source` is a ? bind.
+    return this.#countWhere(tenant, { clause: ' AND source = ?', bindings: [source] })
+  }
+
+  /**
+   * The counting engine behind {@link count}, {@link countByActor} and
+   * {@link countBySource}. The tenant binding is the mandatory first predicate on
+   * every one of them, and a zero answer asks the table once whether it is even
+   * ours (see {@link #reportIfMisrouted}).
+   */
+  async #countWhere(
+    tenant: TenantModelContract,
+    where: { clause: string; bindings: readonly unknown[] }
+  ): Promise<number> {
+    const { client, table, binding } = await this.#target(tenant)
+    // safe-sql: `table` and the binding column are fixed module constants, the WHERE fragment a fixed literal; every value is a ? bind.
     const res = await this.#exec(
       client,
-      `SELECT count(*)::int AS n FROM ${table} WHERE source = ?`,
-      [source]
+      `SELECT count(*)::int AS n FROM ${table} WHERE ${AI_EMBEDDING_BINDING_COLUMN} = ?${where.clause}`,
+      [binding, ...where.bindings]
     )
-    return Number(rowsOf(res)[0]?.n ?? 0)
+    const n = Number(rowsOf(res)[0]?.n ?? 0)
+    if (n === 0) await this.#reportIfMisrouted(tenant, client, table, binding)
+    return n
   }
 
   /** Delete every row under `source` (poisoning rollback). Returns the row count removed. */
   async deleteBySource(tenant: TenantModelContract, source: string): Promise<number> {
-    const { client, table } = await this.#target(tenant)
-    // safe-sql: `table` is a fixed module constant; `source` is a ? bind.
-    const res = await this.#exec(client, `DELETE FROM ${table} WHERE source = ?`, [source])
-    return rowCount(res)
+    const { client, table, binding } = await this.#target(tenant)
+    // safe-sql: `table` and the binding column are fixed module constants; the binding and `source` are ? binds.
+    const res = await this.#exec(
+      client,
+      `DELETE FROM ${table} WHERE ${AI_EMBEDDING_BINDING_COLUMN} = ? AND source = ?`,
+      [binding, source]
+    )
+    const removed = rowCount(res)
+    if (removed === 0) await this.#reportIfMisrouted(tenant, client, table, binding)
+    return removed
   }
 
   /**
@@ -364,13 +442,57 @@ export default class VectorStoreService {
   }
 
   /**
+   * Ask the table it just read from which tenant it actually belongs to, and trip
+   * `guard.ai_scope_mismatch` when the answer is not this one.
+   *
+   * The binding predicate already makes a misrouted read return nothing, so
+   * isolation holds without this. What it adds is the difference between an
+   * operator seeing "retrieval went quiet for one tenant" and seeing the reason.
+   * It runs ONLY after a read that found nothing, so the happy path pays nothing,
+   * and it is a single unordered `LIMIT 1`: the CHECK constraint means every row
+   * in one physical table carries the same binding, so one row settles it.
+   *
+   * Best-effort by construction. It reports something that already failed safe,
+   * so a probe that cannot run must never turn a correct empty answer into an
+   * error.
+   */
+  async #reportIfMisrouted(
+    tenant: TenantModelContract,
+    client: VectorQueryClient,
+    table: string,
+    binding: string
+  ): Promise<void> {
+    let found: string | undefined
+    try {
+      // safe-sql: `table` and the binding column are fixed module constants; no user input and no value to bind.
+      const res = await client.rawQuery(
+        `SELECT ${AI_EMBEDDING_BINDING_COLUMN} FROM ${table} LIMIT 1`
+      )
+      const row = rowsOf(res)[0]
+      const value = row?.[AI_EMBEDDING_BINDING_COLUMN]
+      if (typeof value === 'string') found = value.trim()
+    } catch {
+      return
+    }
+    // An empty table cannot say who it belongs to, so a misroute onto one stays
+    // invisible here. Nothing leaked either way; the honesty bound says so.
+    if (found === undefined || found === binding) return
+    emitAiGuardEvent('guard.ai_scope_mismatch', {
+      tenantId: tenant.id,
+      // Never the foreign binding itself: it is a digest of another tenant's id,
+      // and this event fans out to plugin listeners.
+      metadata: { reason: 'embedding_binding', table },
+    })
+  }
+
+  /**
    * Delete every embedding a principal ingested (per-user GDPR erasure).
    * `actor` is the SHA-256 of the principal (the same one-way hash stored at
    * ingest); the caller hashes the raw principal before calling. Exact `?`
    * equality, batched like {@link purgeTenant}. Returns the total rows removed.
    */
   async deleteByActor(tenant: TenantModelContract, actorHash: string): Promise<number> {
-    return this.#batchedDelete(tenant, { clause: ' WHERE actor = ?', bindings: [actorHash] })
+    return this.#batchedDelete(tenant, { clause: ' AND actor = ?', bindings: [actorHash] })
   }
 
   /**
@@ -385,7 +507,7 @@ export default class VectorStoreService {
     tenant: TenantModelContract,
     where: { clause: string; bindings: readonly unknown[] }
   ): Promise<number> {
-    const { client, table } = await this.#target(tenant)
+    const { client, table, binding } = await this.#target(tenant)
     const lockArg = `ai_embeddings_cap:${tenant.id}`
     const timeoutMs = this.deps.purgeStatementTimeoutMs
     let total = 0
@@ -397,11 +519,12 @@ export default class VectorStoreService {
             // safe-sql: SET LOCAL takes a literal (not a bind); the value is a config integer coerced + clamped at boot.
             await this.#exec(trx, `SET LOCAL statement_timeout = ${Math.trunc(timeoutMs)}`)
           }
-          // safe-sql: `table` is a fixed constant, the WHERE fragment a fixed literal, LIMIT a numeric constant; values are ? binds.
+          // safe-sql: `table` and the binding column are fixed constants, the WHERE fragment a fixed literal, LIMIT a numeric constant; values are ? binds.
           const res = await this.#exec(
             trx,
-            `DELETE FROM ${table} WHERE ctid IN (SELECT ctid FROM ${table}${where.clause} LIMIT ${PURGE_BATCH_SIZE})`,
-            [...where.bindings]
+            `DELETE FROM ${table} WHERE ctid IN (SELECT ctid FROM ${table} ` +
+              `WHERE ${AI_EMBEDDING_BINDING_COLUMN} = ?${where.clause} LIMIT ${PURGE_BATCH_SIZE})`,
+            [binding, ...where.bindings]
           )
           return rowCount(res)
         })
@@ -409,6 +532,10 @@ export default class VectorStoreService {
       total += removed
       if (removed < PURGE_BATCH_SIZE) break
     }
+    // An erasure that removed nothing is the one case worth a second look: it is
+    // either an already-clean tenant or a purge aimed at the wrong placement, and
+    // the operator needs to know which before they report the tenant erased.
+    if (total === 0) await this.#reportIfMisrouted(tenant, client, table, binding)
     return total
   }
 
@@ -420,7 +547,7 @@ export default class VectorStoreService {
    */
   async #target(
     tenant: TenantModelContract
-  ): Promise<{ client: VectorQueryClient; table: string }> {
+  ): Promise<{ client: VectorQueryClient; table: string; binding: string }> {
     const active = this.deps.activeScopeTenantId()
     if (active !== undefined && active !== tenant.id) {
       // `active` is a FOREIGN tenant id; tokenize it so the broadcast event never
@@ -435,6 +562,11 @@ export default class VectorStoreService {
       )
     }
 
+    // Derived from the REQUEST tenant, never from what the driver just reported.
+    // That is the whole point: placement resolution is the layer the misrouting
+    // bug lives in, so a binding read back out of it would agree with itself.
+    const binding = embeddingTenantBinding(tenant.id)
+
     const driver = await this.deps.getDriver()
     const location = driver.tableLocation(tenant)
     switch (location.kind) {
@@ -442,7 +574,11 @@ export default class VectorStoreService {
       case 'database':
       case 'connection': {
         const db = await this.deps.getDb()
-        return { client: db.connection(location.connectionName), table: AI_EMBEDDINGS_TABLE }
+        return {
+          client: db.connection(location.connectionName),
+          table: AI_EMBEDDINGS_TABLE,
+          binding,
+        }
       }
       case 'rowscope':
         emitAiGuardEvent('guard.ai_rowscope_refused', { tenantId: tenant.id })
@@ -568,6 +704,34 @@ export default class VectorStoreService {
       )
     }
   }
+}
+
+/**
+ * A Postgres error, as the pg driver surfaces it: SQLSTATE in `code`, and the
+ * offending constraint in `constraint`. Lucid re-throws the driver error
+ * unchanged, so both fields survive.
+ */
+function pgError(error: unknown): { code?: unknown; constraint?: unknown; message?: unknown } {
+  return (error ?? {}) as { code?: unknown; constraint?: unknown; message?: unknown }
+}
+
+/** SQLSTATE 23514 (`check_violation`) raised by the tenant-binding constraint. */
+function isBindingCheckViolation(error: unknown): boolean {
+  const e = pgError(error)
+  if (e.code !== '23514') return false
+  if (e.constraint === AI_EMBEDDING_BINDING_CONSTRAINT) return true
+  // Some pooling layers drop `constraint` and keep only the message text.
+  return typeof e.message === 'string' && e.message.includes(AI_EMBEDDING_BINDING_CONSTRAINT)
+}
+
+/** SQLSTATE 42703 (`undefined_column`) naming the binding column: an unmigrated tenant. */
+function isMissingBindingColumn(error: unknown): boolean {
+  const e = pgError(error)
+  return (
+    e.code === '42703' &&
+    typeof e.message === 'string' &&
+    e.message.includes(AI_EMBEDDING_BINDING_COLUMN)
+  )
 }
 
 /** pgvector text form: `[a,b,c]`, bound as a string and cast `::vector` at the call site. */

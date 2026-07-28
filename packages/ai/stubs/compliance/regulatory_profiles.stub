@@ -6,8 +6,8 @@ import type { RegulatoryProfile } from '@adonisjs-lasagna/ai'
 /**
  * EXAMPLE regulatory profiles. Illustrative, non-authoritative, and NOT LEGAL ADVICE.
  *
- * This file is YOURS. It was copied into your app by `node ace configure
- * @adonisjs-lasagna/ai` and the library never reads it, never imports it and never
+ * This file is YOURS. It was copied into your app by \`node ace configure
+ * @adonisjs-lasagna/ai\` and the library never reads it, never imports it and never
  * loads it by default. Nothing here is maintained on your behalf, and nothing here has
  * been reviewed by a lawyer. Delete what does not apply to you, and check every
  * citation and date against the primary source before you rely on it.
@@ -19,25 +19,25 @@ import type { RegulatoryProfile } from '@adonisjs-lasagna/ai'
  *
  * ## How to write one
  *
- * Run `node ace tenant:ai:compliance:capabilities` to see every capability id you may
+ * Run \`node ace tenant:ai:compliance:capabilities\` to see every capability id you may
  * cite, whether it is enforced or only attested to, and the parameters each accepts.
  * An id the manifest does not publish aborts boot rather than being ignored, so a typo
  * can never leave you believing a control is live when it is not.
  *
- * `enforce` capabilities refuse an egress before any spend. `attest` capabilities
- * report posture into `tenant:compliance:report` and never gate, because the fact they
+ * \`enforce\` capabilities refuse an egress before any spend. \`attest\` capabilities
+ * report posture into \`tenant:compliance:report\` and never gate, because the fact they
  * depend on (a data classification, a filing, what your interface renders) is not one
- * the library can decide. Citing an `attest` capability is still worth doing: it puts
+ * the library can decide. Citing an \`attest\` capability is still worth doing: it puts
  * the obligation in the report with your name on it instead of leaving it unrecorded.
  *
  * ## Effective dating
  *
- * The window is half-open, `[effectiveFrom, effectiveUntil)`. A rule that changes
+ * The window is half-open, \`[effectiveFrom, effectiveUntil)\`. A rule that changes
  * mid-year is two entries living side by side, the old one closed with
- * `effectiveUntil` and the new one opened with `effectiveFrom`. No deploy, no branch,
+ * \`effectiveUntil\` and the new one opened with \`effectiveFrom\`. No deploy, no branch,
  * and the audit chain records which of the two governed any given request.
  *
- * Mark a rule `severity: 'advisory'` to evaluate and report it without refusing
+ * Mark a rule \`severity: 'advisory'\` to evaluate and report it without refusing
  * traffic, which is how you rehearse a rule with a future date against real requests
  * before it starts biting.
  */
@@ -128,7 +128,7 @@ export const regulatoryProfiles: RegulatoryProfile[] = [
     obligations: [
       {
         id: 'internal.sensitive.local_only',
-        // `framework` is a free string you choose and the report filters on it, so an
+        // \`framework\` is a free string you choose and the report filters on it, so an
         // internal policy is a first-class citizen next to a statute.
         framework: 'internal',
         citation: 'sec-4.2',

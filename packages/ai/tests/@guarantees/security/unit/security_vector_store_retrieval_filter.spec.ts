@@ -8,6 +8,7 @@ import {
   __resetAiGuardRateLimit,
   __setAiGuardDispatcherForTests,
 } from '../../../../src/isthmus/ai_guard_audit.js'
+import { embeddingTenantBinding } from '../../../../src/services/embedding_binding.js'
 import { fakeVectorEnv, vec } from '../../../helpers/fake_vector_db.js'
 
 /**
@@ -57,7 +58,7 @@ test.group('VectorStoreService: retrievalFilter scope', (group) => {
     return () => __setAiGuardDispatcherForTests(undefined)
   })
 
-  test('no filter (or kind:all) adds no scope predicate; bindings are vector, model, dim, vector, limit', async ({
+  test('no filter (or kind:all) adds no scope predicate; bindings are vector, binding, model, dim, vector, limit', async ({
     assert,
   }) => {
     const env = fakeVectorEnv({ dimension: 8, searchHits: [searchHit] })
@@ -67,8 +68,11 @@ test.group('VectorStoreService: retrievalFilter scope', (group) => {
     const q = env.queries[0]!
     assert.notMatch(q.sql, /source in/i)
     assert.notMatch(q.sql, /metadata @>/i)
-    assert.equal(q.bindings[1]!, 'm')
-    assert.equal(q.bindings[2]!, 8)
+    // The tenant binding is the mandatory first predicate, ahead of the (model,
+    // dim) scope; a filter can narrow what follows it but never displace it.
+    assert.equal(q.bindings[1]!, embeddingTenantBinding(tenant.id))
+    assert.equal(q.bindings[2]!, 'm')
+    assert.equal(q.bindings[3]!, 8)
     assert.equal(q.bindings[0]!, q.bindings[q.bindings.length - 2]!, 'the two vector binds match')
     assert.equal(q.bindings[q.bindings.length - 1]!, 5, 'the last bind is the limit')
     // The hit is mapped to a VectorMatch.
@@ -87,8 +91,14 @@ test.group('VectorStoreService: retrievalFilter scope', (group) => {
 
     const q = env.queries[0]!
     assert.match(q.sql, /AND source IN \(\?, \?\)/i)
-    // model, dim, then the two source binds, in order.
-    assert.deepEqual(q.bindings.slice(1, 5), ['m', 8, 'doc-a', 'doc-b'])
+    // binding, model, dim, then the two source binds, in order.
+    assert.deepEqual(q.bindings.slice(1, 6), [
+      embeddingTenantBinding(tenant.id),
+      'm',
+      8,
+      'doc-a',
+      'doc-b',
+    ])
   })
 
   test('an EMPTY sources allow-list returns nothing WITHOUT issuing a query (no invalid IN ())', async ({

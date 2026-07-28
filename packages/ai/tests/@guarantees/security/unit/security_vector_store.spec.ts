@@ -8,6 +8,8 @@ import {
   __resetAiGuardRateLimit,
   __setAiGuardDispatcherForTests,
 } from '../../../../src/isthmus/ai_guard_audit.js'
+import { AI_EMBEDDING_BINDING_COLUMN } from '../../../../src/constants.js'
+import { embeddingTenantBinding } from '../../../../src/services/embedding_binding.js'
 import { fakeVectorEnv, vec } from '../../../helpers/fake_vector_db.js'
 
 const tenant = { id: 'tenant-a' } as unknown as TenantModelContract
@@ -100,8 +102,15 @@ test.group('VectorStoreService: storage', (group) => {
       const env = fakeVectorEnv({ kind })
       await new VectorStoreService(env.deps).count(tenant)
       assert.deepEqual(env.connections, ['tenant_conn'])
-      // The bare table name resolves via the connection's search_path; never a tenant_<id> literal.
-      assert.isTrue(env.queries.every((q) => !/tenant_[0-9a-f]/i.test(q.sql)))
+      // The bare table name resolves via the connection's search_path; never a
+      // tenant_<id> literal. `tenant_binding` is a column name rather than a
+      // placement, so strip it first and let the check keep its full strength for
+      // everything else (its `[0-9a-f]` class would otherwise read the column's
+      // own leading "b" as the start of a hex id).
+      const placementLiterals = env.queries
+        .map((q) => q.sql.replaceAll(AI_EMBEDDING_BINDING_COLUMN, ''))
+        .filter((sql) => /tenant_[0-9a-f]/i.test(sql))
+      assert.deepEqual(placementLiterals, [])
     }
   })
 
@@ -150,7 +159,7 @@ test.group('VectorStoreService: storage', (group) => {
     const store = new VectorStoreService(env.deps)
     await store.search(tenant, { model: 'm', vector: vec(8) }, { limit: 5 })
     const q = env.queries[0]!
-    assert.match(q.sql, /WHERE model = \? AND dim = \?/i)
+    assert.match(q.sql, /WHERE tenant_binding = \? AND model = \? AND dim = \?/i)
     assert.match(q.sql, /ORDER BY embedding <=> \?::vector/i)
     assert.match(q.sql, /LIMIT \?/i)
   })
@@ -160,7 +169,7 @@ test.group('VectorStoreService: storage', (group) => {
     const removed = await new VectorStoreService(env.deps).deleteBySource(tenant, 'poisoned-doc')
     assert.equal(removed, 4)
     const del = env.queries[0]!
-    assert.match(del.sql, /DELETE FROM ai_embeddings WHERE source = \?/i)
-    assert.deepEqual(del.bindings, ['poisoned-doc'])
+    assert.match(del.sql, /DELETE FROM ai_embeddings WHERE tenant_binding = \? AND source = \?/i)
+    assert.deepEqual(del.bindings, [embeddingTenantBinding(tenant.id), 'poisoned-doc'])
   })
 })

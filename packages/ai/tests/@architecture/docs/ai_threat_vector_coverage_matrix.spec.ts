@@ -205,6 +205,13 @@ const MATRIX: VectorCoverage[] = [
     redSpec: `${AI}/security/unit/security_provider_circuit_no_fallback.spec.ts`,
     chaosSpec: `${FAULT}/provider_brownout_trips_circuit.spec.ts`,
   },
+  {
+    vector: 20,
+    name: 'Misrouted connection reaching another tenant embeddings',
+    invariant: 'I1',
+    redSpec: `${AI}/security/unit/security_embedding_binding_misroute.spec.ts`,
+    chaosSpec: `${FAULT}/embedding_connection_misroute.spec.ts`,
+  },
 ]
 
 // The repo root, five levels up from tests/@architecture/docs/.
@@ -215,13 +222,13 @@ function resolveOnDisk(repoRelative: string): boolean {
 }
 
 test.group('architectural docs: AI threat-vector coverage matrix', () => {
-  test('the matrix has exactly 19 entries, one per vector 1..19', ({ assert }) => {
-    assert.lengthOf(MATRIX, 19)
+  test('the matrix has exactly 20 entries, one per vector 1..20', ({ assert }) => {
+    assert.lengthOf(MATRIX, 20)
     const numbers = MATRIX.map((row) => row.vector).sort((a, b) => a - b)
     assert.deepEqual(
       numbers,
-      Array.from({ length: 19 }, (_, i) => i + 1),
-      'every vector 1..19 must be mapped exactly once'
+      Array.from({ length: 20 }, (_, i) => i + 1),
+      'every vector 1..20 must be mapped exactly once'
     )
   })
 

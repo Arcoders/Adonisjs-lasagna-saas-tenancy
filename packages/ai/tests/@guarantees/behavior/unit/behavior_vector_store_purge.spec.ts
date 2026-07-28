@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import type { TenantModelContract } from '@adonisjs-lasagna/saas-tenancy/types'
 import VectorStoreService from '../../../../src/services/vector_store_service.js'
+import { embeddingTenantBinding } from '../../../../src/services/embedding_binding.js'
 import { fakeVectorEnv } from '../../../helpers/fake_vector_db.js'
 
 /**
@@ -21,8 +22,9 @@ test.group('vector store purge', () => {
     const del = env.queries.find((q) => q.sql.toLowerCase().startsWith('delete'))
     assert.match(
       del!.sql,
-      /DELETE FROM ai_embeddings WHERE ctid IN \(SELECT ctid FROM ai_embeddings LIMIT \d+\)/i
+      /DELETE FROM ai_embeddings WHERE ctid IN \(SELECT ctid FROM ai_embeddings WHERE tenant_binding = \? LIMIT \d+\)/i
     )
+    assert.deepEqual(del!.bindings, [embeddingTenantBinding(tenant.id)])
   })
 
   test('deleteByActor scopes to the exact actor hash (per-user erasure)', async ({ assert }) => {
@@ -35,9 +37,11 @@ test.group('vector store purge', () => {
     const del = env.queries.find((q) => q.sql.toLowerCase().startsWith('delete'))
     assert.match(
       del!.sql,
-      /WHERE ctid IN \(SELECT ctid FROM ai_embeddings WHERE actor = \? LIMIT \d+\)/i
+      /WHERE ctid IN \(SELECT ctid FROM ai_embeddings WHERE tenant_binding = \? AND actor = \? LIMIT \d+\)/i
     )
-    assert.deepEqual(del!.bindings, ['sha256-of-principal'])
+    // The tenant binding stays ahead of the actor: a per-user erasure aimed at
+    // the wrong placement must remove nothing rather than the wrong person.
+    assert.deepEqual(del!.bindings, [embeddingTenantBinding(tenant.id), 'sha256-of-principal'])
   })
 
   test('a per-batch statement_timeout is set inside the batch transaction', async ({ assert }) => {

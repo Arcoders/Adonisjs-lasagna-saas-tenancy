@@ -20,7 +20,7 @@ has nothing foreign to retrieve, and every store is physically tenant-scoped
 (**I1**). The mitigations below reinforce that boundary; they are not a filter in
 front of a shared pool.
 
-## The threat model: 19 vectors
+## The threat model: 20 vectors
 
 Every vector below maps to a red-first covering spec in the test suite. The
 mapping is pinned by an anti-drift matrix
@@ -46,10 +46,11 @@ mitigation holds.
 | 13 | Cost amplification / denial-of-wallet | Reserve/settle across the whole run + a per-request token cap + an operator-global ceiling so one tenant cannot bankrupt a shared managed account | I3 | [budget posture](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/packages/ai/tests/@guarantees/behavior/unit/behavior_ai_budget_posture.spec.ts) |
 | 14 | Audit log as a sensitive-data store | Audit stores only non-PII metadata (counts, ids, model, one-way hashes); GDPR erasure never has to chase content into the immutable log | I5, G1 | [non-PII row](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/packages/ai/tests/@guarantees/security/unit/security_ai_audit_persisted_row_non_pii.spec.ts) |
 | 15 | PII to provider / training | Residency allow-list (`local-only`); a `check-ai-no-prompt-logging-for-training` guard keeps prompts/responses/documents/memory out of application logs | — | [residency gate](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/packages/ai/tests/@guarantees/security/unit/security_residency_gate.spec.ts) |
-| 16 | Embedding sensitivity / inversion | An embedding inverts to its source text, so it is treated as sensitive content: per-tenant physical isolation (I1) + purge deletes embeddings and memory | I1 | [two-tenant no leak](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/packages/ai/tests/@guarantees/isolation/integration/isolation_vector_store_two_tenant_no_leak.spec.ts) |
+| 16 | Embedding sensitivity / inversion | An embedding inverts to its source text, so it is treated as sensitive content: per-tenant physical isolation (I1) + purge deletes embeddings and memory. The vector column itself stays plaintext and approximately invertible; encrypting it would lose ANN search, so placement is the control | I1 | [two-tenant no leak](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/packages/ai/tests/@guarantees/isolation/integration/isolation_vector_store_two_tenant_no_leak.spec.ts) |
 | 17 | Cross-tenant existence disclosure / side channel | Uniform error responses, no "tenant X not found"; `timingSafeEqual` on the security-sensitive comparisons | — | [uniform error](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/packages/ai/tests/@guarantees/security/unit/security_ai_uniform_error_no_existence_disclosure.spec.ts) |
 | 18 | Vector-store resource exhaustion | A per-plan `embeddingCount` quota enforced atomically (advisory-locked count + insert) before the write; per-tenant limits | I1 | [reserve fail-closed](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/packages/ai/tests/@guarantees/security/unit/security_embedding_reserve_failclosed.spec.ts) |
 | 19 | Spend burned into a dead or stalled provider | A satellite-owned circuit keyed on the CREDENTIAL (not the tenant, so a shared operator key trips fast and a BYOK key stays isolated) observes real egress outcomes and refuses 503 `provider_circuit_open` with a `Retry-After` once the error or slow-call rate crosses its window. Core's breaker probes the tenant's Postgres and cannot see a provider at all. Re-routing to a second provider is off by default and, when on, re-enters the whole gate chain rather than reusing the first provider's verdict | I9 | [no fallback](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/packages/ai/tests/@guarantees/security/unit/security_provider_circuit_no_fallback.spec.ts) |
+| 20 | Misrouted connection reaching another tenant's embeddings | The ContextSeal and the placement lookup both live in the application layer, which is the layer a leaked pooled connection or a wrong `search_path` lives in: from inside the process nothing looks inconsistent. So every embedding row carries a `tenant_binding`, a CHECK constraint pins each physical table to one tenant, and every statement names the tenant it believes it is acting for. A misrouted read matches nothing, a misrouted write is refused by Postgres, and a misrouted erasure destroys nothing. Not a defense against a compromised tenant credential | I1 | [binding misroute](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/packages/ai/tests/@guarantees/security/unit/security_embedding_binding_misroute.spec.ts) |
 
 Vectors 9 and 17 carry no chaos/fault spec by design, each for a stated reason:
 hallucination is a quality property not an isolation fault, and a uniform 403 is a
@@ -64,7 +65,7 @@ satellite holds structurally, and where one can be pinned by a source scan, a
 
 | # | Invariant | What it guarantees | Pinned by |
 |---|---|---|---|
-| **I1** | Vector indices are physically tenant-scoped | The store never hardcodes a location; it asks the active isolation driver `tableLocation(tenant)` where the tenant's embeddings live. Logical (`rowscope-pg`) placement is refused for inversion-sensitive data | [`check-ai-invariant-1`](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/scripts/check-ai-invariant-1.mjs) |
+| **I1** | Vector indices are physically tenant-scoped, and the database enforces it | The store never hardcodes a location; it asks the active isolation driver `tableLocation(tenant)` where the tenant's embeddings live. Logical (`rowscope-pg`) placement is refused for inversion-sensitive data. Because that lookup and the ContextSeal both live in the layer a misrouted connection lives in, every row also carries a `tenant_binding` under a CHECK constraint and every statement names the tenant it is acting for, so a connection pointed at the wrong placement reads nothing, writes nothing and erases nothing | [`check-ai-invariant-1`](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/scripts/check-ai-invariant-1.mjs) |
 | **I2** | Conversation memory is encrypted at rest, tenant-bound, TTL-bounded | enc_v2 with its own secret class; sessions are HMAC-bound to (tenant, principal) and replayed as data, never a system directive | [`check-ai-invariant-2`](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/scripts/check-ai-invariant-2.mjs) |
 | **I3** | The cost governor is fail-closed | No provider call proceeds without an atomic reservation; actuals settle per chunk; over-budget is a hard stop with no estimate-only bypass | Runtime reserve/settle (no source-scan guard) |
 | **I4** | The model's context is tenant-pure | The system prompt carries no other tenant's data; RAG retrieval is tenant-scoped. Prompt injection is harmless by isolation, not "detected" | [`check-ai-invariant-4`](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/scripts/check-ai-invariant-4.mjs) |
@@ -94,7 +95,7 @@ couple carry documented residuals in [Honest limits](#honest-limits).
 | **LLM05** Improper Output Handling | #8 | I8 | A mandatory per-fragment output bound on every response path, plus the optional host `redactOutput` DLP seam (below). |
 | **LLM06** Excessive Agency | #12 | I7 | Least agency by default: the registry is default-deny, `authorizeTool` denies unless wired, and every call is scoped, argument-validated and audited. Agency is bounded by construction — mutating (`action`) tools run only after a human confirms a signed challenge, behind a kill-switch that is off by default, so a write is never the model's decision alone; and the loop is capped in rounds, calls per round, calls per request, per-tool timeout, and concurrent loops per tenant. Confirmation stops autonomy, not the injection itself: the mitigation is agency, not persuasion. See [AI tools](/guides/satellites/ai-tools). |
 | **LLM07** System Prompt Leakage | #8 | I4, I8 | The system prompt carries no secret, key, or tenant data (authorization lives in code, not the prompt); output handling never discloses it. |
-| **LLM08** Vector & Embedding Weaknesses | #3, #16, #18 | I1 | Physically tenant-scoped vectors via `tableLocation` + ContextSeal + `guard.ai_scope_mismatch`; `rowscope-pg` refused; a per-plan `embeddingCount` quota. |
+| **LLM08** Vector & Embedding Weaknesses | #3, #16, #18, #20 | I1 | Physically tenant-scoped vectors via `tableLocation` + ContextSeal + `guard.ai_scope_mismatch`; a per-row tenant binding under a CHECK constraint so a misrouted connection fails at the database rather than in the layer the misroute lives in; `rowscope-pg` refused; a per-plan `embeddingCount` quota. |
 | **LLM09** Misinformation | #9 | — | Cross-tenant leakage is 0 by construction (I4); the residual is model hallucination, a quality risk, not isolation. Documented as an honest limit. |
 | **LLM10** Unbounded Consumption | #2, #13 | I3 | Fail-closed `aiTokens` reserve/settle, an operator ceiling, a per-key request rate limit, and prompt/context bounds. |
 
@@ -283,6 +284,16 @@ mitigated but not eliminated, so decide how you bound each one.
   `egress.provider.allowlist` checks provider identity, not endpoint geography,
   inheriting the residency limit below verbatim.
 
+- **The embedding tenant binding does not defend a compromised tenant credential.**
+  It turns a misrouted connection (a leaked pooled connection, a wrong `search_path`)
+  from a silent cross-tenant read into zero rows and a guard trip, which is the residual
+  the ContextSeal structurally cannot see. An attacker already inside a tenant's own
+  placement computes the binding from the tenant id exactly as the application does. A
+  misroute onto an EMPTY table is also invisible: the probe asks the table which tenant
+  it belongs to, and an empty table cannot answer. Nothing leaks in that case, so the
+  gap is a missing alert rather than a missing defense. A tenant that never ran
+  `tenant:migrate` has its embedding calls refused rather than served unprotected;
+  the `ai_embedding_binding` doctor check reports it before a request finds it.
 - **A superuser can still `DROP` the audit table or its triggers.** The triggers
   stop `UPDATE`/`DELETE`/`TRUNCATE` for every role, and the hash chain plus the
   external anchor make tampering detectable off-box, but they do not stop a
@@ -428,6 +439,7 @@ taxonomy and budget semantics.
 | `ai_compliance_policy` | Regulatory-profile drift: obligations whose in-force window has already closed (present in config, enforcing nothing) and capability ids that are deprecated (working today through an alias, gone at the next major) |
 | `ai_provider_circuit` | Whether the provider-health breaker is enabled, whether opt-in re-routing is widening where prompts may go, and which credential circuits are open or probing right now (by opaque circuit token, never by key fingerprint) |
 | `pgvector_extension` | That the `vector` extension is installed in the dedicated `extensions` schema (which schema-pg tenant connections append to their `search_path`) where the tenant's data resolves it, and the app role is not a superuser (G14) |
+| `ai_embedding_binding` | Per tenant, that its `ai_embeddings` table is bound to it: the column exists, the CHECK exists and was VALIDATED, and it pins this tenant rather than another. Distinguishes the four states because the fixes differ (no table, no column, an interrupted validation, or a table that belongs to somebody else). Never auto-fixes; the fix is `tenant:migrate` |
 
 ### Metrics
 
@@ -548,6 +560,22 @@ not leak content unless the host's exception handler echoes a raw pg message
 (standard production handlers do not). Operationally: monitor `ai_retrieval_errors`
 and page on a spike, which is the signal for a store outage or a saturated pool.
 
+**Migrate every tenant after upgrading, and check the binding.** The embeddings
+table is bound to its tenant by a per-tenant migration, so an upgraded fleet needs
+one `tenant:migrate` pass. It is metadata-only (no table rewrite, no long exclusive
+lock), so it does not need a maintenance window, but a tenant that misses it has its
+embedding calls refused fail-closed rather than served unprotected:
+
+```bash
+node ace tenant:migrate                                   # every tenant
+node ace tenant:doctor --check=ai_embedding_binding       # confirm, per tenant
+```
+
+The binding migration is the one change in this satellite that does **not** revert
+cleanly: a rolled-back binary stops sending the column, and the `NOT NULL` column
+with no default then refuses every insert. Roll the schema back first
+(`tenant:migrate:rollback`), then the binary, never the other way round.
+
 **Verify the audit chain on a schedule.** The per-tenant hash chain is only
 useful if you check it. Run it as a cron and on-demand after any incident:
 
@@ -580,6 +608,7 @@ closed until you make the call.
 - [ ] `config.ai.rateLimit` set to cap requests-per-window per tenant-key.
 - [ ] The app database role is **not** a superuser or `BYPASSRLS` (so it cannot drop the audit table), verified by the `ai_audit` and `pgvector_extension` doctor checks.
 - [ ] `node ace tenant:vector:provision` run so the `vector` extension exists where each tenant's data lives, if you use embeddings.
+- [ ] `node ace tenant:migrate` run across the whole fleet after an upgrade, and `tenant:doctor --check=ai_embedding_binding` reporting clean, so every tenant's embeddings are bound to it at the database.
 - [ ] `config.ai.residency` set if a tenant's prompts or documents must stay on an allow-listed provider or local-only.
 - [ ] `config.ai.redactOutput` wired if a channel needs output redaction / DLP (host-owned defense-in-depth, never the isolation control; alert on the `ai_output_redacted` metric). Note its `chunk` is now `overlap + fragment`: a hook that treats it positionally rather than as text to rewrite in place will trip `guard.ai_output_window_diverged`.
 - [ ] `config.ai.outputDlp.detectors` chosen if the corpus can carry cards, IBANs, keys or tokens. Roll out with `onMatch: 'observe'`, watch `ai_output_dlp_total` against your own corpus, then switch to `'block'`. Do not expect it to catch names, addresses or PHI: it will not, by design.

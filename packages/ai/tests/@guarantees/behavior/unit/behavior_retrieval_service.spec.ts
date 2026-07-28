@@ -126,8 +126,9 @@ test.group('RetrievalService', () => {
     await new RetrievalService(h.deps).retrieve(tenant, request({ model: 'req-model' }), signal())
     // The provider saw the override...
     assert.include(h.events, 'embed:find things:req-model')
-    // ...but the search filtered on the provider's effective model (bind index 1).
-    assert.equal(h.env.queries[0]!.bindings[1], 'eff-model')
+    // ...but the search filtered on the provider's effective model (bind index 2,
+    // after the query vector and the tenant binding).
+    assert.equal(h.env.queries[0]!.bindings[2], 'eff-model')
   })
 
   test('reserves the per-query worst case from config.maxEmbeddingTokens', async ({ assert }) => {

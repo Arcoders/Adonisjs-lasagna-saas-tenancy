@@ -108,6 +108,10 @@ import {
   aiRetrievalGatePosture,
 } from '../src/services/ai_retrieval_gate_check.js'
 import { aiAuditCheck } from '../src/services/ai_audit_check.js'
+import {
+  aiEmbeddingBindingCheck,
+  type BindingProbeClient,
+} from '../src/services/ai_embedding_binding_check.js'
 import { aiInjectionCheck } from '../src/services/ai_injection_check.js'
 import { aiMemoryCheck } from '../src/services/ai_memory_check.js'
 import { aiProviderCircuitCheck } from '../src/services/ai_provider_circuit_check.js'
@@ -687,6 +691,24 @@ export default definePlugin({
     if (config?.ai?.embedding) {
       // Surface where embeddings live + that the app role is not a superuser.
       doctor.register(pgvectorExtensionCheck)
+      // And whether each tenant's table is actually BOUND to that tenant. A
+      // tenant that missed the binding migration has every AI embedding call
+      // refused, and one routed at somebody else's table reads nothing; neither
+      // is visible from the application, so this is the only place it surfaces.
+      doctor.register(
+        aiEmbeddingBindingCheck({
+          getAiConfig: () => app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai,
+          // Resolved through the driver, exactly like the pgvector check: it is
+          // the one thing that knows how to reach a tenant's placement under
+          // whichever isolation shape is configured.
+          connect: async (tenant) => {
+            const driver = await getActiveDriver()
+            return (await driver.connect(tenant, {
+              bypassSoftCap: true,
+            })) as unknown as BindingProbeClient
+          },
+        })
+      )
       // database-pg only: install pgvector in a NEW tenant's database at
       // provision time, BEFORE its separate `tenant:migrate` runs the embeddings
       // migration. Rides the existing after:provision hook (no core change); the

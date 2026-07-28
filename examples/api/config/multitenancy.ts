@@ -291,6 +291,10 @@ export default {
       provider: 'mock-embedding',
       apiKey: 'demo-embeddings-key',
       baseUrl: 'https://embeddings.invalid',
+      // Named explicitly because the cost gate prices what the REQUEST asks for,
+      // and an ingest that names no model asks for "", which no price book can
+      // price. Matches what the mock reports back, so stored rows are unchanged.
+      defaultModel: 'mock-embedding-v1',
       dimension: 8,
       authorizeIngestion: () => true,
     },
@@ -299,10 +303,15 @@ export default {
     // one for its own offline mock, and a model outside it is refused 402 rather than
     // admitted free, which is what makes an unpriced model a visible decision.
     cost: {
+      // Every model this demo actually calls has to be in here, embeddings
+      // included: an ingest is a priced egress like any other, and a price book
+      // that only knows the chat model refuses `/ai/embed` 402 for the same
+      // reason it would refuse an unknown chat model.
       priceBook: (_tenant: any, { model }: { provider: string; model: string }) =>
-        model === 'mock-small'
-          ? { inputMicrosPerKToken: 2, outputMicrosPerKToken: 10, requestMicros: 1 }
-          : null,
+        ({
+          'mock-small': { inputMicrosPerKToken: 2, outputMicrosPerKToken: 10, requestMicros: 1 },
+          'mock-embedding-v1': { inputMicrosPerKToken: 1, outputMicrosPerKToken: 0 },
+        })[model] ?? null,
       currency: 'DEMO',
       // A per-request ceiling, so one enormous ask cannot spend a whole day's budget in a
       // single call the way a per-day budget alone would allow.

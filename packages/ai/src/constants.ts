@@ -220,6 +220,26 @@ export const AI_INJECTION_DETECTOR_ERROR_METRIC = 'ai_injection_detector_error'
 export const AI_EMBEDDINGS_TABLE = 'ai_embeddings'
 
 /**
+ * The column carrying each embedding row's tenant binding, and the CHECK
+ * constraint pinning every row in one physical table to one tenant's binding.
+ * The application supplies the binding it believes it is writing for, and
+ * Postgres refuses the write when the table it landed in belongs to someone
+ * else, so a misrouted connection fails at the database rather than in the same
+ * application layer the misrouting bug lives in.
+ */
+export const AI_EMBEDDING_BINDING_COLUMN = 'tenant_binding'
+export const AI_EMBEDDING_BINDING_CONSTRAINT = 'ai_embeddings_tenant_binding'
+
+/**
+ * The frozen domain label the tenant binding is derived under. It is part of the
+ * digest so the value can never be confused with another SHA-256 of the same
+ * tenant id computed elsewhere in this package (the actor hash, the audit
+ * principal hash). Changing it re-bases every deployed CHECK constraint at once,
+ * so it is a migration, never an edit.
+ */
+export const AI_EMBEDDING_BINDING_DOMAIN = 'lasagna:ai:embedding-tenant-binding:v1'
+
+/**
  * Default embedding vector dimension when `config.ai.embedding.dimension` is
  * unset. 1536 matches the common OpenAI-compatible small-embedding models. It is
  * baked into the `vector(N)` column at migrate time, so changing it after data

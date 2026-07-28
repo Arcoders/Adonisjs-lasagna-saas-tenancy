@@ -29,6 +29,23 @@ export interface FakeVectorEnvOptions {
   insertedHashes?: string[]
   /** Affected rows a DELETE reports. Default 0. */
   deleted?: number
+  /**
+   * The tenant binding the rows PHYSICALLY in this fake table carry, i.e. which
+   * tenant the table the connection actually reached belongs to. Set it to a
+   * foreign tenant's binding to model a misrouted connection (a search_path bug,
+   * a pooled connection leaking across tenants).
+   *
+   * The fake then behaves like the real CHECK-constrained table: a read whose
+   * supplied binding differs matches nothing, a write whose supplied binding
+   * differs raises `check_violation` (SQLSTATE 23514), and the one-row probe the
+   * store runs after an empty read reports the table's own binding. A query that
+   * supplies NO binding at all is not filtered, which is exactly the pre-Wave-12
+   * behavior a red-first spec needs to observe.
+   *
+   * Absent ⇒ no binding semantics at all (every other spec in the suite is
+   * unaffected).
+   */
+  tableBinding?: string
   /** Seal the `content` column at rest. Default false. */
   encryptContent?: boolean
   /** Seal the `metadata` column at rest. Default false. */
@@ -93,20 +110,48 @@ export function fakeVectorEnv(opts: FakeVectorEnvOptions = {}): FakeVectorEnv {
   const connections: string[] = []
   const metrics: FakeVectorEnv['metrics'] = []
 
+  /**
+   * Whether this statement reaches rows that do NOT belong to the tenant it was
+   * built for. Only meaningful with `tableBinding` set. The binding is recognised
+   * by shape (the only 64-char lowercase-hex bind these specs pass), which keeps
+   * the fake from having to count `?` placeholders to find it.
+   */
+  function misrouted(sql: string, bindings: readonly unknown[]): boolean {
+    if (opts.tableBinding === undefined) return false
+    if (!sql.includes('tenant_binding')) return false
+    const supplied = bindings.find((b) => typeof b === 'string' && /^[0-9a-f]{64}$/.test(b))
+    return supplied !== undefined && supplied !== opts.tableBinding
+  }
+
   const client: VectorQueryClient = {
     async rawQuery(sql, bindings = []) {
       queries.push({ sql: sql.replace(/\s+/g, ' ').trim(), bindings })
       const s = sql.toLowerCase()
       if (s.includes('pg_advisory_xact_lock')) return { rows: [] }
-      if (s.includes('count(*)')) return { rows: [{ n: opts.count ?? 0 }] }
-      if (s.includes('insert into'))
+      // The store's post-empty-read probe: one row of whatever the table holds.
+      if (s.includes('select tenant_binding')) {
+        return opts.tableBinding === undefined
+          ? { rows: [] }
+          : { rows: [{ tenant_binding: opts.tableBinding }] }
+      }
+      const wrong = misrouted(sql, bindings)
+      if (s.includes('count(*)')) return { rows: [{ n: wrong ? 0 : (opts.count ?? 0) }] }
+      if (s.includes('insert into')) {
+        // The real table refuses the row: the CHECK pins every row here to the
+        // binding of the tenant that owns this placement.
+        if (wrong)
+          throw Object.assign(new Error('new row violates check constraint'), {
+            code: '23514',
+            constraint: 'ai_embeddings_tenant_binding',
+          })
         return { rows: (opts.insertedHashes ?? []).map((content_hash) => ({ content_hash })) }
+      }
       // The similarity search is the only query with an ORDER BY; match it before
       // the id-lookup branch, which its `SELECT id, content, ...` prefix would
       // otherwise shadow.
-      if (s.includes('order by embedding')) return { rows: opts.searchHits ?? [] }
-      if (s.startsWith('select id')) return { rows: opts.existing ?? [] }
-      if (s.startsWith('delete')) return { rowCount: opts.deleted ?? 0 }
+      if (s.includes('order by embedding')) return { rows: wrong ? [] : (opts.searchHits ?? []) }
+      if (s.startsWith('select id')) return { rows: wrong ? [] : (opts.existing ?? []) }
+      if (s.startsWith('delete')) return { rowCount: wrong ? 0 : (opts.deleted ?? 0) }
       return { rows: [] }
     },
     async transaction(callback) {

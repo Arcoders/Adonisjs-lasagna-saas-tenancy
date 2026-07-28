@@ -47,6 +47,10 @@ of it. Where a topic doc disagrees with `00-foundation.md`, the foundation is ri
 
 | 12 | [`12-output-inspection.md`](./12-output-inspection.md) | Bundle II, Wave 10: the output gate was stateless per fragment, so a pattern split across two SSE fragments was invisible to *any* inspector, host or built-in. That is a defect in a shipped mechanism, so the sliding window lands whether or not anything else here is configured, and an inspector that rewrites bytes already on the wire aborts rather than deliver half a redaction. On top of it, five detectors whose matches are decidable by a checksum or a structural parse, opt-in and default `block`; PHI and names are absent by principle, because a pattern for them would have a false-positive rate that depends on the corpus rather than on the pattern. Also folds in the retrieval provenance frame: the library reports what it retrieved and refuses to claim anything about grounding. |
 
+| 13 | *(not yet written)* | Bundle II, Wave 11 (regulation as data) shipped without its design doc. Its reasoning lives in the plan and in the capability manifest itself, which `tenant:ai:compliance:capabilities` dumps as JSON. The gap is recorded here rather than closed by renumbering, because the numbering is ship order and renumbering would make every later cross-reference wrong. |
+
+| 14 | [`14-defense-in-depth-storage.md`](./14-defense-in-depth-storage.md) | Bundle II, Wave 12: everything keeping one tenant's embeddings from another lived in the application layer, which is the layer a MISROUTED CONNECTION lives in. A leaked pooled connection or a wrong `search_path` passes the ContextSeal and the placement lookup alike, because from inside the process nothing is inconsistent. So every row carries a tenant binding, a CHECK pins each physical table to one tenant, and the store states which tenant it believes it is acting for on every statement: a misrouted read matches nothing, a misrouted write is refused by Postgres, and a misrouted erasure destroys nothing. The only per-tenant migration in the bundle, and metadata-only by construction. |
+
 The wave-dependency ordering is one-way in the sense that matters: Waves 0 and 1 come first because
 they dissolve the two latent 500 bugs and lay the resilience foundation the chaos tier (Wave 2)
 verifies. Waves 3 and 4 are largely independent of each other. Wave 5 is designed here but its
@@ -74,7 +78,7 @@ executed plan unless the user says otherwise.
 ## Relationship to the existing security documentation
 
 This bundle does not replace `docs/guides/satellites/ai-security.md`, it extends it. That page holds
-the shipped 19-vector threat table, the nine structural invariants I1 through I9 (each pinned by a
+the shipped 20-vector threat table, the twelve structural invariants I1 through I12 (each pinned by a
 `check-ai-invariant-*` source-scan guard), the OWASP LLM crosswalk, the honest-limits section, and
 the guard-id catalogue. The threat model here (`01`) is the delta on top of that page: what the new
 waves change, and the probability x impact ranking that decided which gaps were worth closing now.

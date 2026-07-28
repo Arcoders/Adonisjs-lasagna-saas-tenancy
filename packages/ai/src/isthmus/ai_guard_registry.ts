@@ -244,11 +244,11 @@ export const AI_GUARD_REGISTRY = [
     severity: 'critical',
     evidence: {
       kind: 'invariant',
-      ref: 'I1: the vector store runs raw SQL, which bypasses the kernel ContextSeal (it fires only inside the model adapter); the store re-asserts the request tenant equals the active tenancy scope before any query, so a mis-wired call cannot read another tenant embeddings',
+      ref: 'I1, and it now covers two distinct failures. First, the vector store runs raw SQL, which bypasses the kernel ContextSeal (it fires only inside the model adapter), so the store re-asserts the request tenant equals the active tenancy scope before any query and a mis-wired call cannot read another tenant embeddings. Second, that re-assert lives in the same application layer a MISROUTED CONNECTION lives in and cannot see one, so every embeddings statement also carries a tenant binding the database checks: a misrouted read matches nothing and trips this guard from the probe that follows an empty read, and a misrouted write is refused by the CHECK constraint and trips it from the write path',
     },
     guardFile: 'src/services/vector_store_service.ts',
-    reviewed: '2026-07-02',
-    nextReview: '2027-01-02',
+    reviewed: '2026-07-28',
+    nextReview: '2027-01-28',
   },
   {
     id: 'guard.ai_dimension_mismatch',

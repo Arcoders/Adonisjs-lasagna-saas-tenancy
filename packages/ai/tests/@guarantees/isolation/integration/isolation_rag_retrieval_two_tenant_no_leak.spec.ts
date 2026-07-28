@@ -7,7 +7,11 @@ import VectorStoreService, {
   type VectorDb,
   type VectorStoreDeps,
 } from '../../../../src/services/vector_store_service.js'
-import { ensureVectorExtension, tenantSearchPath } from '../../../helpers/pgvector.js'
+import {
+  createEmbeddingsTable,
+  ensureVectorExtension,
+  tenantSearchPath,
+} from '../../../helpers/pgvector.js'
 
 /**
  * The retrieval proof on REAL pgvector: the retrievalFilter document ACL
@@ -29,22 +33,6 @@ const tenantB = { id: 'B' } as unknown as TenantModelContract
 const query = { model: 'm', vector: [1, 0, 0, 0] }
 
 let pgvectorReady = false
-
-function tableDdl(schema: string): string {
-  return `CREATE TABLE IF NOT EXISTS "${schema}".ai_embeddings (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    content text NOT NULL,
-    content_hash char(64) NOT NULL,
-    metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
-    model text NOT NULL,
-    dim integer NOT NULL,
-    source text NOT NULL,
-    actor text,
-    embedding vector(${DIM}) NOT NULL,
-    created_at timestamptz NOT NULL DEFAULT now(),
-    UNIQUE (source, content_hash)
-  )`
-}
 
 function storeAs(activeId: string): VectorStoreService {
   const deps: VectorStoreDeps = {
@@ -92,12 +80,12 @@ test.group('RAG retrieval two-tenant + filter isolation (real pgvector)', (group
     // Create each tenant's ai_embeddings ON that tenant's connection, whose
     // search_path appends the extensions schema, so the bare `vector(N)` type
     // resolves exactly as the production per-tenant migration does.
-    for (const [schema, conn] of [
-      [schemaA, connA],
-      [schemaB, connB],
+    for (const [schema, conn, tenantId] of [
+      [schemaA, connA, tenantA.id],
+      [schemaB, connB, tenantB.id],
     ] as const) {
       await client.rawQuery(`CREATE SCHEMA IF NOT EXISTS "${schema}"`)
-      await db.connection(conn).rawQuery(tableDdl(schema))
+      await createEmbeddingsTable(db.connection(conn), { schema, dimension: DIM, tenantId })
     }
 
     // Tenant A: a public (sales) doc and an eng doc, both near the query vector.

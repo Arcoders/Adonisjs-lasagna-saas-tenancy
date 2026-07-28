@@ -9,7 +9,11 @@ import VectorStoreService, {
   type VectorStoreDeps,
 } from '../../../../src/services/vector_store_service.js'
 import ConversationMemoryService from '../../../../src/services/conversation_memory_service.js'
-import { ensureVectorExtension, tenantSearchPath } from '../../../helpers/pgvector.js'
+import {
+  createEmbeddingsTable,
+  ensureVectorExtension,
+  tenantSearchPath,
+} from '../../../helpers/pgvector.js'
 
 /**
  * A property-based cross-tenant fuzz over the AI stores, mirroring
@@ -34,22 +38,6 @@ const tenants = Array.from({ length: N }, (_, i) => ({
 }))
 
 let ready = false
-
-function tableDdl(schema: string): string {
-  return `CREATE TABLE IF NOT EXISTS "${schema}".ai_embeddings (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    content text NOT NULL,
-    content_hash char(64) NOT NULL,
-    metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
-    model text NOT NULL,
-    dim integer NOT NULL,
-    source text NOT NULL,
-    actor text,
-    embedding vector(${DIM}) NOT NULL,
-    created_at timestamptz NOT NULL DEFAULT now(),
-    UNIQUE (source, content_hash)
-  )`
-}
 
 function storeFor(idx: number): VectorStoreService {
   const t = tenants[idx]!
@@ -147,7 +135,11 @@ test.group(
         // connection so its `vector(N)` column resolves the same way the migration does.
         db.manager.add(t.conn, { ...template, searchPath: tenantSearchPath(t.schema) } as never)
         await client.rawQuery(`CREATE SCHEMA IF NOT EXISTS "${t.schema}"`)
-        await db.connection(t.conn).rawQuery(tableDdl(t.schema))
+        await createEmbeddingsTable(db.connection(t.conn), {
+          schema: t.schema,
+          dimension: DIM,
+          tenantId: t.tenant.id,
+        })
         memKeys.set(t.i, memory.mintSession(t.tenant.id, 'user-a').storageKey)
       }
 

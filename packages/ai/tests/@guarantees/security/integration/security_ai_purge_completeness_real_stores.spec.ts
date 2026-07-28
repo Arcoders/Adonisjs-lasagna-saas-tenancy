@@ -23,7 +23,11 @@ import {
   centralConn,
   rowsOfResult,
 } from '../../../helpers/real_audit_pg.js'
-import { ensureVectorExtension, tenantSearchPath } from '../../../helpers/pgvector.js'
+import {
+  createEmbeddingsTable,
+  ensureVectorExtension,
+  tenantSearchPath,
+} from '../../../helpers/pgvector.js'
 
 /**
  * Purge-completeness on the REAL stores. After
@@ -41,22 +45,6 @@ const conn = `ai_purge_conn_${suffix}`
 const tenant = { id: randomUUID() } as unknown as TenantModelContract
 
 let ready = false
-
-function tableDdl(): string {
-  return `CREATE TABLE IF NOT EXISTS "${schema}".ai_embeddings (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    content text NOT NULL,
-    content_hash char(64) NOT NULL,
-    metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
-    model text NOT NULL,
-    dim integer NOT NULL,
-    source text NOT NULL,
-    actor text,
-    embedding vector(${DIM}) NOT NULL,
-    created_at timestamptz NOT NULL DEFAULT now(),
-    UNIQUE (source, content_hash)
-  )`
-}
 
 function vectorStore(): VectorStoreService {
   const deps: VectorStoreDeps = {
@@ -119,7 +107,11 @@ test.group('AI purge-completeness across real stores', (group) => {
       // table ON it so the bare `vector(N)` resolves exactly like the migration.
       db.manager.add(conn, { ...template, searchPath: tenantSearchPath(schema) } as never)
       await client.rawQuery(`CREATE SCHEMA IF NOT EXISTS "${schema}"`)
-      await db.connection(conn).rawQuery(tableDdl())
+      await createEmbeddingsTable(db.connection(conn), {
+        schema,
+        dimension: DIM,
+        tenantId: tenant.id,
+      })
     } catch {
       ready = false
       return async () => {}

@@ -7,7 +7,11 @@ import VectorStoreService, {
   type VectorDb,
   type VectorStoreDeps,
 } from '../../../../src/services/vector_store_service.js'
-import { ensureVectorExtension, tenantSearchPath } from '../../../helpers/pgvector.js'
+import {
+  createEmbeddingsTable,
+  ensureVectorExtension,
+  tenantSearchPath,
+} from '../../../helpers/pgvector.js'
 
 /**
  * The tenant-isolation proof on REAL pgvector: two tenants placed in two schemas, the same
@@ -28,22 +32,6 @@ const tenantA = { id: 'A' } as unknown as TenantModelContract
 const tenantB = { id: 'B' } as unknown as TenantModelContract
 
 let pgvectorReady = false
-
-function tableDdl(schema: string): string {
-  return `CREATE TABLE IF NOT EXISTS "${schema}".ai_embeddings (
-    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    content text NOT NULL,
-    content_hash char(64) NOT NULL,
-    metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
-    model text NOT NULL,
-    dim integer NOT NULL,
-    source text NOT NULL,
-    actor text,
-    embedding vector(${DIM}) NOT NULL,
-    created_at timestamptz NOT NULL DEFAULT now(),
-    UNIQUE (source, content_hash)
-  )`
-}
 
 /** A store whose active scope is `activeId`, routing A to schemaA and B to schemaB. */
 function storeAs(activeId: string): VectorStoreService {
@@ -90,12 +78,12 @@ test.group('vector store two-tenant isolation (real pgvector)', (group) => {
     // Create each tenant's ai_embeddings ON that tenant's connection, whose
     // search_path appends the extensions schema, so the bare `vector(N)` type
     // resolves exactly as the production per-tenant migration does.
-    for (const [schema, conn] of [
-      [schemaA, connA],
-      [schemaB, connB],
+    for (const [schema, conn, tenantId] of [
+      [schemaA, connA, tenantA.id],
+      [schemaB, connB, tenantB.id],
     ] as const) {
       await client.rawQuery(`CREATE SCHEMA IF NOT EXISTS "${schema}"`)
-      await db.connection(conn).rawQuery(tableDdl(schema))
+      await createEmbeddingsTable(db.connection(conn), { schema, dimension: DIM, tenantId })
     }
 
     return async () => {
