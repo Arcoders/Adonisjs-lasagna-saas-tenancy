@@ -157,6 +157,12 @@ export interface AiConfig {
 }
 
 // @public
+export type AIContentPart = AITextPart | AIImagePart;
+
+// @public
+export type AIContentPartKind = 'text' | 'image' | (string & {});
+
+// @public
 export interface AIEmbeddingCapabilities {
     // (undocumented)
     readonly embedding: boolean;
@@ -232,14 +238,44 @@ export class AIException extends Exception {
 }
 
 // @public
+export interface AIImagePart {
+    // (undocumented)
+    readonly bytes: Uint8Array;
+    // (undocumented)
+    readonly digest: string;
+    // (undocumented)
+    readonly height: number;
+    // (undocumented)
+    readonly kind: 'image';
+    // (undocumented)
+    readonly mediaType: string;
+    // (undocumented)
+    readonly width: number;
+}
+
+// @public
 export function aiMembershipGateRisk(ai: AiConfig | undefined): string | null;
 
 // @public
 export interface AIMessage {
     // (undocumented)
     readonly content: string;
+    readonly parts?: readonly AIContentPart[];
     // (undocumented)
     readonly role: 'system' | 'user' | 'assistant' | 'tool';
+    readonly toolCallId?: string;
+    readonly toolCalls?: readonly AIToolCall[];
+}
+
+// @public
+export function aiMessage(options: AiMessageOptions): AIMessage;
+
+// @public
+export interface AiMessageOptions {
+    readonly content?: string;
+    readonly parts?: readonly AIContentPart[];
+    // (undocumented)
+    readonly role: AIMessage['role'];
     readonly toolCallId?: string;
     readonly toolCalls?: readonly AIToolCall[];
 }
@@ -324,6 +360,14 @@ export interface AIStreamRequest {
         readonly name: string;
     };
     readonly tools?: readonly AIToolDefinition[];
+}
+
+// @public
+export interface AITextPart {
+    // (undocumented)
+    readonly kind: 'text';
+    // (undocumented)
+    readonly text: string;
 }
 
 // @public
@@ -499,9 +543,18 @@ export abstract class HttpAiProvider implements AIProviderContract {
 export function isAbsentAiMiddleware(middleware: unknown): boolean;
 
 // @public
+export function isImagePart(part: AIContentPart): part is AIImagePart;
+
+// @public
+export function isTextPart(part: AIContentPart): part is AITextPart;
+
+// @public
 export class KimiProvider extends OpenAICompatibleProvider {
     constructor(cfg: AIProviderConfig, deps?: AIProviderDeps);
 }
+
+// @public
+export function messageImageParts(message: AIMessage): readonly AIImagePart[];
 
 // @public (undocumented)
 export interface MultitenancyAiRoutesOptions {
@@ -591,6 +644,9 @@ export interface OpenAiEmbeddingParams {
     name: AIProviderName;
 }
 
+// @public
+export function projectPartsText(parts: readonly AIContentPart[]): string;
+
 // @public (undocumented)
 export interface RegulatoryProfile {
     // (undocumented)
@@ -599,6 +655,9 @@ export interface RegulatoryProfile {
     // (undocumented)
     readonly obligations: readonly Obligation[];
 }
+
+// @public
+export function requestImageParts(messages: readonly AIMessage[]): readonly AIImagePart[];
 
 // @public
 export function resolveTenantProviderSelection(tenant: TenantModelContract, config: AiConfig | undefined): TenantProviderSelection;

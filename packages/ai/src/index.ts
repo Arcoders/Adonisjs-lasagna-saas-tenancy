@@ -45,13 +45,29 @@ export { default as AIException, AI_ERROR_CODES } from './exceptions/ai_exceptio
 export type { AIErrorCode } from './exceptions/ai_exception.js'
 export type {
   AICapabilities,
+  AIContentPart,
+  AIContentPartKind,
+  AIImagePart,
   AIMessage,
   AIProviderContract,
   AIStreamRequest,
+  AITextPart,
   AIToolCall,
   AIToolDefinition,
   StreamFragment,
 } from './types/ai_provider_contract.js'
+// The single constructor that can mint a message whose `content` and `parts`
+// agree (I14), plus the narrowing helpers a host reads parts with. Published so
+// a host building a turn is never tempted to assemble the object literal itself.
+export {
+  aiMessage,
+  isImagePart,
+  isTextPart,
+  messageImageParts,
+  projectPartsText,
+  requestImageParts,
+} from './gateway/content_parts.js'
+export type { AiMessageOptions } from './gateway/content_parts.js'
 export type {
   AIEmbeddingCapabilities,
   AIEmbeddingProviderContract,

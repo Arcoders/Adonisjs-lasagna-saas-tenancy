@@ -1,4 +1,5 @@
 import type { AIMessage } from '../types/ai_provider_contract.js'
+import { aiMessage } from './content_parts.js'
 import type { VectorMatch } from '../services/vector_store_service.js'
 import type { ConversationTurn } from '../services/conversation_memory_service.js'
 import { DEFAULT_EVENT } from './sse_constants.js'
@@ -73,7 +74,7 @@ export function buildRetrievalContext(
     content += open + (body.length > remaining ? body.slice(0, remaining) : body) + close
   }
 
-  return { role: 'user', content }
+  return aiMessage({ role: 'user', content })
 }
 
 /**
@@ -157,10 +158,9 @@ export function injectMemoryTurns(
   }
 
   if (kept.length === 0) return messages
-  const memoryMessages: AIMessage[] = kept.map((turn) => ({
-    role: turn.role,
-    content: turn.content,
-  }))
+  const memoryMessages: AIMessage[] = kept.map((turn) =>
+    aiMessage({ role: turn.role, content: turn.content })
+  )
   const splitAt = leadingSystemCount(messages)
   return [...messages.slice(0, splitAt), ...memoryMessages, ...messages.slice(splitAt)]
 }

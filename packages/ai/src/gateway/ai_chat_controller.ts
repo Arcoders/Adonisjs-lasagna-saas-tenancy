@@ -59,6 +59,7 @@ import {
   type AiRetrievalAuditSink,
 } from './audit_seam.js'
 import AIException, { httpStatusForAiCode } from '../exceptions/ai_exception.js'
+import { aiMessage } from './content_parts.js'
 import { assertNever } from '@adonisjs-lasagna/saas-tenancy/sdk'
 import type RetrievalService from '../services/retrieval_service.js'
 import type { VectorMatch } from '../services/vector_store_service.js'
@@ -1527,7 +1528,7 @@ function parseChatBody(raw: unknown, ai: AiConfig | undefined): ChatBody {
       invalid(`messages[${index}].content must be a non-empty string`)
     }
     promptChars += content.length
-    return { role: role as AIMessage['role'], content }
+    return aiMessage({ role: role as AIMessage['role'], content })
   })
 
   const maxPromptChars = ai?.maxPromptChars ?? DEFAULT_AI_MAX_PROMPT_CHARS

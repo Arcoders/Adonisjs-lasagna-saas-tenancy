@@ -1,6 +1,51 @@
 import type { AIProviderName } from '../define_config.js'
 
 /**
+ * The kind of one {@link AIContentPart}. Published OPEN on purpose: a host that
+ * switches on it has to treat an unknown kind as its default case, so the day
+ * `audio` or `video` joins the union that host still compiles and adding a kind
+ * stays a minor. The package's own switches run over the CLOSED
+ * {@link AIContentPart} union and fail the build instead, which is the right
+ * side of the trade to be strict on: inside, a dropped part is a bug; outside, a
+ * required rewrite is a broken promise.
+ */
+export type AIContentPartKind = 'text' | 'image' | (string & {})
+
+/** Text: the only kind a turn had back when a turn was only ever a string. */
+export interface AITextPart {
+  readonly kind: 'text'
+  readonly text: string
+}
+
+/**
+ * Image bytes, with the two numbers that make them affordable to reserve for.
+ * `width` and `height` are REQUIRED, not conveniences: a vision model is priced
+ * geometrically rather than by byte count, so a part that cannot say how big the
+ * picture is cannot be estimated, and estimating from base64 length overshoots
+ * by orders of magnitude, which inflates the reservation and can refuse a tenant
+ * who has not spent anything.
+ *
+ * `digest` is a content hash. It is what the audit row records, together with
+ * the media type and the dimensions, so the trail can say an image was present
+ * without the trail becoming a place tenant documents are kept.
+ */
+export interface AIImagePart {
+  readonly kind: 'image'
+  readonly mediaType: string
+  readonly bytes: Uint8Array
+  readonly width: number
+  readonly height: number
+  readonly digest: string
+}
+
+/**
+ * One ordered piece of a message's content. Closed inside the package so every
+ * switch is total at compile time; see {@link AIContentPartKind} for the open
+ * half of that contract.
+ */
+export type AIContentPart = AITextPart | AIImagePart
+
+/**
  * A single chat message handed to a provider. `content` is ALWAYS a string (an
  * assistant round that only invokes tools carries `''`), so every
  * `.content.length` bound holds without a content union. The tool fields are
@@ -14,6 +59,27 @@ import type { AIProviderName } from '../define_config.js'
 export interface AIMessage {
   readonly role: 'system' | 'user' | 'assistant' | 'tool'
   readonly content: string
+  /**
+   * The full ordered content, present only on a turn that carries more than
+   * text. Absent on every turn the chat spine has ever assembled, which is why
+   * this is additive rather than a `string | AIContentPart[]` union: the eight
+   * places that measure `content.length` (the assembled-prompt total, the
+   * `maxPromptChars` bound, the memory and retrieved-context budgets, the last
+   * user turn, the injection classifier, the operation descriptor and the
+   * memory writer) all measure TEXT, and the text stays exactly where it was.
+   *
+   * INVARIANT I14: `content` is always the textual projection of `parts`, which
+   * is the concatenation of the text parts in order. An image contributes no
+   * text, deliberately: it is not text, and minting a placeholder would make the
+   * injection classifier and the DLP window look like they had seen something
+   * they cannot see. That blind spot is written down in the threat model instead.
+   *
+   * The one real risk of an additive field is a message whose `content` and
+   * `parts` disagree, so there is exactly one constructor that can mint one
+   * (`aiMessage()`), and a source scan makes an object literal carrying `parts`
+   * anywhere else a red build.
+   */
+  readonly parts?: readonly AIContentPart[]
   /** Present on an assistant round that invoked tools; `content` may be `''`. Server-authored, never client-submitted. */
   readonly toolCalls?: readonly AIToolCall[]
   /** Present on a `role: 'tool'` result turn: the id of the {@link AIToolCall} this answers. Server-authored. */

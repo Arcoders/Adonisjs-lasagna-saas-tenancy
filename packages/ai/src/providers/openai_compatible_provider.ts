@@ -10,6 +10,7 @@ import {
 import type { AIProviderConfig, AIProviderName } from '../define_config.js'
 import type {
   AICapabilities,
+  AIContentPart,
   AIMessage,
   AIStreamRequest,
   AIToolDefinition,
@@ -129,7 +130,12 @@ export function toOpenAiToolChoice(choice: AIStreamRequest['toolChoice']): unkno
  * Map an {@link AIMessage} to OpenAI's message shape. Plain messages pass through
  * as `{ role, content }`. An assistant tool-call turn carries `tool_calls[]`
  * (each `function.arguments` staying the raw JSON string), and a `role: 'tool'`
- * result becomes `{ role: 'tool', tool_call_id, content }`. Pure.
+ * result becomes `{ role: 'tool', tool_call_id, content }`. A turn carrying
+ * `parts` becomes the dialect's content-part array. Pure.
+ *
+ * A tool turn is checked first and never carries parts: tool turns are authored
+ * by the gateway between rounds, out of a handler's return value, and nothing in
+ * that path has bytes to attach.
  */
 export function toOpenAiMessage(message: AIMessage): unknown {
   if (message.role === 'tool') {
@@ -146,5 +152,36 @@ export function toOpenAiMessage(message: AIMessage): unknown {
       })),
     }
   }
+  if (message.parts !== undefined) {
+    return { role: message.role, content: message.parts.map(toOpenAiContentPart) }
+  }
   return { role: message.role, content: message.content }
+}
+
+/**
+ * One {@link AIContentPart} as an OpenAI content part. Images ride the data-URL
+ * form of `image_url`, which every OpenAI-compatible endpoint that has vision
+ * accepts and which keeps the bytes inside the request rather than handing the
+ * provider a URL to go fetch. The bytes are base64 encoded HERE and nowhere
+ * earlier: read once, encoded once, released with the body.
+ *
+ * The `default` branch binds `part` to `never`, so adding a content-part kind
+ * fails this build rather than dropping that part silently onto the wire.
+ */
+function toOpenAiContentPart(part: AIContentPart): unknown {
+  switch (part.kind) {
+    case 'text':
+      return { type: 'text', text: part.text }
+    case 'image':
+      return {
+        type: 'image_url',
+        image_url: {
+          url: `data:${part.mediaType};base64,${Buffer.from(part.bytes).toString('base64')}`,
+        },
+      }
+    default: {
+      const unserializable: never = part
+      throw new Error(`unserializable AI content part: ${JSON.stringify(unserializable)}`)
+    }
+  }
 }

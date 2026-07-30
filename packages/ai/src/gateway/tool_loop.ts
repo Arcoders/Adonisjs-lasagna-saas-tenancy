@@ -1,5 +1,6 @@
 import AIException from '../exceptions/ai_exception.js'
 import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
+import { aiMessage } from './content_parts.js'
 import type { StreamProducer, EmitMetric } from './stream_extension.js'
 import type {
   AIMessage,
@@ -234,7 +235,7 @@ export function buildToolLoopProducer(deps: ToolLoopDeps): StreamProducer {
       //      if any, plus exactly the calls we will answer), then run each and append
       //      its fenced result. The assistant turn's calls MUST match the results, or
       //      a re-injected turn is malformed (a tool_use with no tool_result).
-      messages.push({ role: 'assistant', content: assistantText, toolCalls: toExecute })
+      messages.push(aiMessage({ role: 'assistant', content: assistantText, toolCalls: toExecute }))
       for (const plan of planned) {
         if (signal.aborted) return
         if (plan.kind !== 'run') continue // unreachable: challenges returned above

@@ -9,6 +9,7 @@ import {
 import type { AIProviderConfig, AIProviderName } from '../define_config.js'
 import type {
   AICapabilities,
+  AIContentPart,
   AIMessage,
   AIStreamRequest,
   AIToolDefinition,
@@ -83,7 +84,12 @@ export function toAnthropicToolChoice(choice: AIStreamRequest['toolChoice']): un
  * through as `{ role, content }` (including a host system prompt, unchanged). An
  * assistant tool-call turn becomes a `tool_use` content array, and a `role: 'tool'`
  * result becomes a `user` message with a `tool_result` block (the dialect has no
- * tool role). Pure.
+ * tool role). A turn carrying `parts` becomes the dialect's content-block array.
+ * Pure.
+ *
+ * A tool turn is checked first and never carries parts: tool turns are authored
+ * by the gateway between rounds, out of a handler's return value, and nothing in
+ * that path has bytes to attach.
  */
 export function toAnthropicMessage(message: AIMessage): unknown {
   if (message.role === 'tool') {
@@ -105,7 +111,39 @@ export function toAnthropicMessage(message: AIMessage): unknown {
     }
     return { role: 'assistant', content }
   }
+  if (message.parts !== undefined) {
+    return { role: message.role, content: message.parts.map(toAnthropicContentBlock) }
+  }
   return { role: message.role, content: message.content }
+}
+
+/**
+ * One {@link AIContentPart} as an Anthropic content block. The bytes are base64
+ * encoded HERE and nowhere earlier: an image is read once, encoded once at
+ * serialization, and the encoded string dies with the request body.
+ *
+ * The `default` branch binds `part` to `never`, so adding a content-part kind
+ * fails this build rather than dropping that part silently onto the wire, which
+ * is the failure mode worth spending a compile error on.
+ */
+function toAnthropicContentBlock(part: AIContentPart): unknown {
+  switch (part.kind) {
+    case 'text':
+      return { type: 'text', text: part.text }
+    case 'image':
+      return {
+        type: 'image',
+        source: {
+          type: 'base64',
+          media_type: part.mediaType,
+          data: Buffer.from(part.bytes).toString('base64'),
+        },
+      }
+    default: {
+      const unserializable: never = part
+      throw new Error(`unserializable AI content part: ${JSON.stringify(unserializable)}`)
+    }
+  }
 }
 
 /** Anthropic's `tool_use.input` must be a JSON object; parse the accumulated argument text, defaulting to `{}`. */

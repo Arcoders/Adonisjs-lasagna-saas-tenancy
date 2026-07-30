@@ -9,6 +9,7 @@ import type {
 } from '../gateway/tool_loop.js'
 import type { EmitMetric } from '../gateway/stream_extension.js'
 import { noopToolAuditSink, type AiToolAuditSink } from '../gateway/audit_seam.js'
+import { aiMessage } from '../gateway/content_parts.js'
 import AIException from '../exceptions/ai_exception.js'
 import {
   assertActionAllowed,
@@ -519,7 +520,7 @@ export function buildToolResultTurn(
   const bounded = serialized.length > budget ? serialized.slice(0, budget) : serialized
   const { text: body, neutralized } = neutralizeToolFence(bounded)
   if (neutralized && stats) stats.neutralized += 1
-  return { role: 'tool', content: `${open}${body}${close}`, toolCallId }
+  return aiMessage({ role: 'tool', content: `${open}${body}${close}`, toolCallId })
 }
 
 function serializeToolResult(result: unknown): string {
