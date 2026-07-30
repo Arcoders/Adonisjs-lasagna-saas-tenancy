@@ -1,0 +1,12 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/api-extractor/v7/api-extractor.schema.json",
+
+  // Per-entry golden for the `./tools` subpath: the tool-definition contract a
+  // host implements to expose its own domain to the model. Every host that has
+  // one tool has a compile-time dependency on this shape.
+  "extends": "./api-extractor.json",
+  "mainEntryPointFilePath": "<projectFolder>/build/src/tools.d.ts",
+  "apiReport": {
+    "reportFileName": "ai.tools.api.md"
+  }
+}

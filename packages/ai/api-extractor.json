@@ -1,0 +1,36 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/api-extractor/v7/api-extractor.schema.json",
+
+  // Documentation-coverage golden-diff for the AI satellite's MAIN entry point.
+  // api-extractor rolls up the public API into a committed `etc/ai.api.md`; the
+  // check-api-report gate regenerates it and fails CI on any public-API change
+  // that did not update the report. The fix is one command, printed on failure.
+  //
+  // This package publishes seven entry points and every one of them is a host
+  // contract, so each gets its own sibling config: the base only ever snapshots
+  // the main entry, and a surface nobody snapshots can break a host silently.
+  // Message reporting is silenced so the run produces the report rather than
+  // failing on release-tag hygiene, which the golden-diff does not police.
+  "mainEntryPointFilePath": "<projectFolder>/build/src/index.d.ts",
+
+  "apiReport": {
+    "enabled": true,
+    "reportFolder": "<projectFolder>/etc/",
+    "reportTempFolder": "<projectFolder>/temp/"
+  },
+  "docModel": { "enabled": false },
+  "dtsRollup": { "enabled": false },
+  "tsdocMetadata": { "enabled": false },
+
+  "messages": {
+    "compilerMessageReporting": {
+      "default": { "logLevel": "none" }
+    },
+    "extractorMessageReporting": {
+      "default": { "logLevel": "none" }
+    },
+    "tsdocMessageReporting": {
+      "default": { "logLevel": "none" }
+    }
+  }
+}

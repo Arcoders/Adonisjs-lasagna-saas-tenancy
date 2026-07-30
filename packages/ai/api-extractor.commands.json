@@ -1,0 +1,13 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/api-extractor/v7/api-extractor.schema.json",
+
+  // Per-entry golden for the `./commands` subpath: the ace command list AdonisJS
+  // loads from `package.json#adonisjs.commands`. A command that disappears from
+  // this list disappears from an operator's terminal, which is exactly the class
+  // of change that should never land unnoticed.
+  "extends": "./api-extractor.json",
+  "mainEntryPointFilePath": "<projectFolder>/build/src/commands/main.d.ts",
+  "apiReport": {
+    "reportFileName": "ai.commands.api.md"
+  }
+}

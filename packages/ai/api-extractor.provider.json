@@ -1,0 +1,12 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/api-extractor/v7/api-extractor.schema.json",
+
+  // Per-entry golden for the `./provider` subpath: the AdonisJS service provider
+  // a host registers. Its constructor and lifecycle are what an app boots
+  // against, so a change here is a change to every host's boot path.
+  "extends": "./api-extractor.json",
+  "mainEntryPointFilePath": "<projectFolder>/build/providers/ai_provider.d.ts",
+  "apiReport": {
+    "reportFileName": "ai.provider.api.md"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/api-extractor/v7/api-extractor.schema.json",
+
+  // Per-entry golden for the `./testing` subpath: the conformance suites and test
+  // seams a host runs against its own implementations. A host's test suite breaks
+  // as loudly as its runtime when this shape moves, and it is the surface each
+  // new seam's executable conformance suite lands on.
+  "extends": "./api-extractor.json",
+  "mainEntryPointFilePath": "<projectFolder>/build/src/testing/index.d.ts",
+  "apiReport": {
+    "reportFileName": "ai.testing.api.md"
+  }
+}
