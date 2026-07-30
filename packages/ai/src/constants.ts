@@ -975,6 +975,22 @@ export const MAX_AI_CHARS_PER_TOKEN = 4
 /** The estimator's default divisor. Equal to the ceiling, so the default is the safe end. */
 export const DEFAULT_AI_CHARS_PER_TOKEN = MAX_AI_CHARS_PER_TOKEN
 
+/**
+ * Ceiling on the image divisor a host's price book may declare, in pixels per
+ * input token. Same direction of danger as {@link MAX_AI_CHARS_PER_TOKEN}, for
+ * the same reason: a bigger divisor means fewer estimated tokens, which
+ * under-reserves, and an under-reserve does not merely mis-record spend, it stops
+ * recording it, because `settle` clamps to the reservation.
+ *
+ * There is deliberately NO default. A vision model whose price book declares no
+ * image divisor is refused rather than estimated, because a default here would be
+ * this package deciding what a vendor charges for a picture, which is the baked
+ * pricing that I10 exists to forbid. The published rule for vision models today
+ * sits well under this number; the ceiling only rules out a value that could only
+ * have been a mistake.
+ */
+export const MAX_AI_IMAGE_PIXELS_PER_TOKEN = 10_000
+
 /** Tokens a published price is quoted per, matching how every vendor writes a price sheet. */
 export const AI_COST_TOKENS_PER_PRICE_UNIT = 1_000
 

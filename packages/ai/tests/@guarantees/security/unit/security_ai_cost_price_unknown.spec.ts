@@ -141,3 +141,58 @@ test.group('security: an unpriced egress is refused fail-closed', () => {
     assert.isNull(plan)
   })
 })
+
+const TEXT_PRICE = { inputMicrosPerKToken: 2, outputMicrosPerKToken: 10 }
+const VISION_LOOKUP = { ...LOOKUP, images: [{ width: 1_000, height: 1_000 }] }
+
+/** The refusal a vision request gets from a given price book. */
+async function visionRefusal(config: AiConfig): Promise<AIException> {
+  try {
+    await enforceCostGate(VISION_LOOKUP, config)
+  } catch (error) {
+    return error as AIException
+  }
+  throw new Error('the cost gate admitted an image it could not price')
+}
+
+test.group('security: an image against a price with no image rate is refused', () => {
+  test('a vision request whose price declares no divisor refuses 402', async ({ assert }) => {
+    // The one case where the rule and plain arithmetic disagree: an unestimatable
+    // image makes the worst case Infinity, and a host that set no per-request cap
+    // would compare Infinity against Infinity, find it not greater, and reserve a
+    // hold of nothing in particular. So the refusal is explicit and it comes
+    // BEFORE the arithmetic.
+    const error = await visionRefusal(withPriceBook(() => TEXT_PRICE))
+    assert.equal(error.aiCode, 'cost_price_unknown')
+    assert.equal(error.httpStatus, 402)
+    assert.match(error.message, /imagePixelsPerToken/)
+  })
+
+  test('a zero or negative divisor is a malformed price, not a free image', async ({ assert }) => {
+    for (const bad of [0, -1, Number.NaN]) {
+      const error = await visionRefusal(
+        withPriceBook(() => ({ ...TEXT_PRICE, imagePixelsPerToken: bad }) as never)
+      )
+      assert.equal(error.aiCode, 'cost_price_unknown', `${bad} pixels per token must be refused`)
+    }
+  })
+
+  test('a declared divisor prices the image into the reservation', async ({ assert }) => {
+    const plan = await enforceCostGate(
+      VISION_LOOKUP,
+      withPriceBook(() => ({ ...TEXT_PRICE, imagePixelsPerToken: 1_000 }))
+    )
+    // 1000 prompt tokens + 1000 image tokens at 2 micros/1k = 4, plus 1000 output
+    // tokens at 10 micros/1k = 10.
+    assert.equal(plan!.worstCaseMicros, 14)
+    assert.equal(plan!.inputTokens, 2_000, 'the image tokens are part of the metered input side')
+  })
+
+  test('the same request without images is priced as it always was', async ({ assert }) => {
+    const plan = await enforceCostGate(
+      LOOKUP,
+      withPriceBook(() => ({ ...TEXT_PRICE, imagePixelsPerToken: 1_000 }))
+    )
+    assert.equal(plan!.worstCaseMicros, 12)
+  })
+})

@@ -59,7 +59,7 @@ import {
   type AiRetrievalAuditSink,
 } from './audit_seam.js'
 import AIException, { httpStatusForAiCode } from '../exceptions/ai_exception.js'
-import { aiMessage } from './content_parts.js'
+import { aiMessage, requestImageParts } from './content_parts.js'
 import { assertNever } from '@adonisjs-lasagna/saas-tenancy/sdk'
 import type RetrievalService from '../services/retrieval_service.js'
 import type { VectorMatch } from '../services/vector_store_service.js'
@@ -635,6 +635,10 @@ export default class AiChatController {
                 provider: provider.name,
                 model: body.model ?? provider.defaultModel ?? '',
                 promptChars: assembledPromptChars(messages),
+                // Images are priced by area, so they travel as geometry rather than
+                // being folded into the character count. Empty for a text-only
+                // request, which prices exactly as it did before vision existed.
+                images: requestImageParts(messages),
                 // The RESOLVED cap, and for a tool loop the AGGREGATE cap, so the money hold
                 // matches the token hold rather than the per-round slice of it.
                 maxOutputTokens: toolPlan

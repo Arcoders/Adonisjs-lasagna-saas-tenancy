@@ -1,10 +1,11 @@
 import { test } from '@japa/runner'
 import {
+  estimateImageTokens,
   estimateInputTokens,
   estimateWorstCaseMicros,
   resolveCostSettings,
 } from '../../../../src/gateway/cost_gate.js'
-import { MAX_AI_CHARS_PER_TOKEN } from '../../../../src/constants.js'
+import { MAX_AI_CHARS_PER_TOKEN, MAX_AI_IMAGE_PIXELS_PER_TOKEN } from '../../../../src/constants.js'
 
 /**
  * The estimator is the entire arithmetic surface of the currency governor, and it is a
@@ -139,5 +140,109 @@ test.group('behavior: the currency cost estimator', () => {
       charsPerTokenEstimate: 100,
     })
     assert.equal(settings.charsPerTokenEstimate, MAX_AI_CHARS_PER_TOKEN)
+  })
+})
+
+/** A vision price: the same round test numbers, plus a divisor nobody could mistake for a vendor's. */
+const VISION_PRICE = { ...PRICE, imagePixelsPerToken: 1_000 }
+
+test.group('behavior: the image side of the estimator', () => {
+  test('an image is priced by AREA, so the same picture costs the same at any compression', ({
+    assert,
+  }) => {
+    // 1000x1000 pixels over 1000 pixels per token is 1000 tokens, whatever the
+    // bytes happen to be. Nothing about the byte count enters this function.
+    assert.equal(estimateImageTokens([{ width: 1_000, height: 1_000 }], 1_000), 1_000)
+  })
+
+  test('a partial token rounds UP, per image', ({ assert }) => {
+    assert.equal(estimateImageTokens([{ width: 10, height: 1 }], 1_000), 1)
+    assert.equal(
+      estimateImageTokens(
+        [
+          { width: 10, height: 1 },
+          { width: 10, height: 1 },
+        ],
+        1_000
+      ),
+      2,
+      'each image rounds on its own; summing areas first would give two images one token'
+    )
+  })
+
+  test('no images is zero tokens even with no divisor at all', ({ assert }) => {
+    assert.equal(estimateImageTokens([], undefined), 0)
+    assert.equal(estimateImageTokens([], 0), 0)
+  })
+
+  test('an image with no usable divisor is INFINITE, never free', ({ assert }) => {
+    // Free is the one estimate that can never be corrected afterwards: settle
+    // clamps to the reservation, so what was not reserved for stops being
+    // recorded rather than being recorded late.
+    for (const divisor of [undefined, 0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      assert.equal(
+        estimateImageTokens([{ width: 100, height: 100 }], divisor),
+        Number.POSITIVE_INFINITY
+      )
+    }
+  })
+
+  test('an image with no dimensions is infinite too', ({ assert }) => {
+    assert.equal(estimateImageTokens([{ width: 0, height: 100 }], 1_000), Number.POSITIVE_INFINITY)
+    assert.equal(
+      estimateImageTokens([{ width: 100, height: Number.NaN }], 1_000),
+      Number.POSITIVE_INFINITY
+    )
+  })
+
+  test('a divisor above the ceiling is clamped down, so it cannot under-reserve', ({ assert }) => {
+    assert.equal(
+      estimateImageTokens([{ width: 4_000, height: 4_000 }], 10_000_000),
+      estimateImageTokens([{ width: 4_000, height: 4_000 }], MAX_AI_IMAGE_PIXELS_PER_TOKEN)
+    )
+  })
+
+  test('the worst case adds image tokens to the prompt side', ({ assert }) => {
+    // 4000 chars = 1000 input tokens; one 1000x1000 image = 1000 more; both at 2
+    // micros/1k = 4 micros. Plus 1000 allowed output tokens at 10 micros/1k = 10.
+    const micros = estimateWorstCaseMicros({
+      promptChars: 4_000,
+      maxOutputTokens: 1_000,
+      charsPerTokenEstimate: 4,
+      price: VISION_PRICE,
+      images: [{ width: 1_000, height: 1_000 }],
+    })
+    assert.equal(micros, 14)
+  })
+
+  test('a text-only request prices exactly as it did before vision existed', ({ assert }) => {
+    const withEmpty = estimateWorstCaseMicros({
+      promptChars: 4_000,
+      maxOutputTokens: 1_000,
+      charsPerTokenEstimate: 4,
+      price: VISION_PRICE,
+      images: [],
+    })
+    const without = estimateWorstCaseMicros({
+      promptChars: 4_000,
+      maxOutputTokens: 1_000,
+      charsPerTokenEstimate: 4,
+      price: PRICE,
+    })
+    assert.equal(withEmpty, without)
+  })
+
+  test('estimating the image from its base64 length would have been wildly wrong', ({ assert }) => {
+    // The point of the whole change, stated as an assertion. A 1000x1000 photo is
+    // on the order of 300 KB, so its base64 is around 400_000 characters, which
+    // the CHARACTER estimator would price at 100_000 tokens: a hundred times the
+    // geometric answer, on a reservation that a settle can only ever reduce.
+    const geometric = estimateImageTokens([{ width: 1_000, height: 1_000 }], 1_000)
+    const asIfCharacters = estimateInputTokens(400_000, 4)
+    assert.isAbove(asIfCharacters, geometric * 50)
+  })
+
+  test('the image estimator is total: no input shape throws', ({ assert }) => {
+    assert.doesNotThrow(() => estimateImageTokens([{ width: Number.NaN, height: -1 }], Number.NaN))
   })
 })

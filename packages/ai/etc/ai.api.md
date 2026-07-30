@@ -121,7 +121,6 @@ export interface AiConfig {
     authorizeAIAccess?: TenantAccessAuthorizer;
     claude?: AIProviderConfig;
     compliance?: AIComplianceConfig;
-    // Warning: (ae-forgotten-export) The symbol "AICostConfig" needs to be exported by the entry point index.d.ts
     cost?: AICostConfig;
     deepseek?: AIProviderConfig;
     defaultProvider?: AIProviderName;
@@ -161,6 +160,16 @@ export type AIContentPart = AITextPart | AIImagePart;
 
 // @public
 export type AIContentPartKind = 'text' | 'image' | (string & {});
+
+// @public
+export interface AICostConfig {
+    acknowledgeUnbudgeted?: boolean;
+    charsPerTokenEstimate?: number;
+    currency: string;
+    maxRequestMicros?: number;
+    priceBook: ModelPriceResolver;
+    softThresholdRatio?: number;
+}
 
 // @public
 export interface AIEmbeddingCapabilities {
@@ -555,6 +564,20 @@ export class KimiProvider extends OpenAICompatibleProvider {
 
 // @public
 export function messageImageParts(message: AIMessage): readonly AIImagePart[];
+
+// @public
+export interface ModelPrice {
+    readonly imagePixelsPerToken?: number;
+    readonly inputMicrosPerKToken: number;
+    readonly outputMicrosPerKToken: number;
+    readonly requestMicros?: number;
+}
+
+// @public
+export type ModelPriceResolver = (tenant: TenantModelContract, lookup: {
+    readonly provider: string;
+    readonly model: string;
+}) => ModelPrice | null | Promise<ModelPrice | null>;
 
 // @public (undocumented)
 export interface MultitenancyAiRoutesOptions {

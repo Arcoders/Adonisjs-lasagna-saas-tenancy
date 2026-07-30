@@ -9,6 +9,7 @@ import {
   DEFAULT_AI_CHARS_PER_TOKEN,
   DEFAULT_AI_COST_SOFT_THRESHOLD,
   MAX_AI_CHARS_PER_TOKEN,
+  MAX_AI_IMAGE_PIXELS_PER_TOKEN,
 } from '../constants.js'
 import type { AICostConfig, AiConfig, ModelPrice } from '../define_config.js'
 // Type-only, like the streaming spine's: importing a VALUE from the core `/services`
@@ -58,6 +59,16 @@ export interface CostSettings {
   readonly acknowledgeUnbudgeted: boolean
 }
 
+/**
+ * One image's billable geometry. Deliberately not an {@link AIContentPart}: the
+ * estimator needs two numbers and must never be able to reach the bytes, so the
+ * only thing that crosses into the pricing module is the size of the picture.
+ */
+export interface CostImage {
+  readonly width: number
+  readonly height: number
+}
+
 /** What a price is applied to. Pure data, so the arithmetic below unit-tests on its own. */
 export interface CostEstimateInput {
   /** Characters of the assembled prompt, already bounded by `maxPromptChars`. */
@@ -66,6 +77,8 @@ export interface CostEstimateInput {
   readonly maxOutputTokens: number
   readonly charsPerTokenEstimate: number
   readonly price: ModelPrice
+  /** The images riding this request, if any. Priced by area, never by byte count. */
+  readonly images?: readonly CostImage[]
 }
 
 /**
@@ -174,6 +187,43 @@ export function estimateInputTokens(promptChars: number, charsPerToken: number):
 }
 
 /**
+ * Estimated input tokens for the images on a request: each one's area over the
+ * model's declared pixels-per-token, ceiling-divided so no picture is free.
+ *
+ * Area, not bytes. The base64 of a photograph is on the order of a million
+ * characters, and running that through the character estimator would price one
+ * image like a novel; a PNG of the same picture at a different compression level
+ * would price differently again, which is the giveaway that bytes were never the
+ * unit.
+ *
+ * With images present and no usable divisor the answer is `Infinity`, never zero.
+ * A zero here would be a free image, and free is the one estimate that can never
+ * be corrected later: `settle` clamps to the reservation, so anything not
+ * reserved for is spend that stops being recorded. The gate refuses such a
+ * request with its own 402 before reaching this function; this is what holds if a
+ * future caller ever forgets to.
+ */
+export function estimateImageTokens(
+  images: readonly CostImage[],
+  pixelsPerToken: number | undefined
+): number {
+  if (images.length === 0) return 0
+  if (typeof pixelsPerToken !== 'number' || !Number.isFinite(pixelsPerToken) || pixelsPerToken <= 0)
+    return Number.POSITIVE_INFINITY
+  const divisor = Math.min(Math.floor(pixelsPerToken), MAX_AI_IMAGE_PIXELS_PER_TOKEN)
+  let tokens = 0
+  for (const image of images) {
+    const width = Number.isFinite(image.width) ? Math.max(0, Math.floor(image.width)) : 0
+    const height = Number.isFinite(image.height) ? Math.max(0, Math.floor(image.height)) : 0
+    // A part with no dimensions cannot be estimated, and the request that carries
+    // one is refused upstream rather than charged nothing here.
+    if (width === 0 || height === 0) return Number.POSITIVE_INFINITY
+    tokens += Math.ceil((width * height) / Math.max(1, divisor))
+  }
+  return tokens
+}
+
+/**
  * The whole arithmetic surface of the governor, as one pure total function.
  *
  * It is worst case on both sides: every estimated input token is charged, and every output
@@ -185,7 +235,7 @@ export function estimateInputTokens(promptChars: number, charsPerToken: number):
  * a fraction and settle to less than they cost.
  */
 export function estimateWorstCaseMicros(input: CostEstimateInput): number {
-  const inputTokens = estimateInputTokens(input.promptChars, input.charsPerTokenEstimate)
+  const inputTokens = estimateTotalInputTokens(input)
   const outputTokens = Number.isFinite(input.maxOutputTokens)
     ? Math.max(0, Math.floor(input.maxOutputTokens))
     : 0
@@ -193,6 +243,18 @@ export function estimateWorstCaseMicros(input: CostEstimateInput): number {
     priceFloor(input.price.requestMicros) +
     perThousand(inputTokens, input.price.inputMicrosPerKToken) +
     perThousand(outputTokens, input.price.outputMicrosPerKToken)
+  )
+}
+
+/**
+ * The whole input side in tokens: the prompt's characters plus the images' area.
+ * One function so the reservation and the meter can never be computed from two
+ * different totals, which is the drift I10 spends a scan preventing.
+ */
+export function estimateTotalInputTokens(input: CostEstimateInput): number {
+  return (
+    estimateInputTokens(input.promptChars, input.charsPerTokenEstimate) +
+    estimateImageTokens(input.images ?? [], input.price.imagePixelsPerToken)
   )
 }
 
@@ -215,8 +277,15 @@ function isModelPrice(value: unknown): value is ModelPrice {
   return (
     isPriceComponent(v.inputMicrosPerKToken) &&
     isPriceComponent(v.outputMicrosPerKToken) &&
-    (v.requestMicros === undefined || isPriceComponent(v.requestMicros))
+    (v.requestMicros === undefined || isPriceComponent(v.requestMicros)) &&
+    // A divisor, unlike a rate, may not be zero: zero pixels per token is either a
+    // division by zero or a free image, and both are refusals rather than prices.
+    (v.imagePixelsPerToken === undefined || isPositiveDivisor(v.imagePixelsPerToken))
   )
+}
+
+function isPositiveDivisor(value: unknown): boolean {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0
 }
 
 function isPriceComponent(value: unknown): boolean {
@@ -253,6 +322,12 @@ export interface CostGateInput {
   readonly model: string
   readonly promptChars: number
   readonly maxOutputTokens: number
+  /**
+   * The images this request carries, by geometry. Absent or empty for every
+   * text-only call, which is every call the spine made before vision existed, so
+   * the priced result is byte-for-byte what it was.
+   */
+  readonly images?: readonly CostImage[]
 }
 
 /**
@@ -309,13 +384,31 @@ export async function enforceCostGate(
   }
 
   const price = resolved
-  const inputTokens = estimateInputTokens(input.promptChars, settings.charsPerTokenEstimate)
-  const worstCaseMicros = estimateWorstCaseMicros({
+  const images = input.images ?? []
+
+  // A picture against a price that says nothing about pictures. The refusal is
+  // explicit and BEFORE the arithmetic rather than falling out of it, because an
+  // unestimatable image makes the worst case Infinity, and a host that set no
+  // per-request cap would compare Infinity against Infinity, find it not greater,
+  // and reserve a budget of nothing-in-particular.
+  if (images.length > 0 && !isPositiveDivisor(price.imagePixelsPerToken)) {
+    denyUnpriced(
+      input.tenant,
+      'image_price_unknown',
+      'Refusing the request: it carries an image and the price book declares no ' +
+        'imagePixelsPerToken for this model, so the image cannot be metered.'
+    )
+  }
+
+  const estimate: CostEstimateInput = {
     promptChars: input.promptChars,
     maxOutputTokens: input.maxOutputTokens,
     charsPerTokenEstimate: settings.charsPerTokenEstimate,
     price,
-  })
+    images,
+  }
+  const inputTokens = estimateTotalInputTokens(estimate)
+  const worstCaseMicros = estimateWorstCaseMicros(estimate)
 
   if (worstCaseMicros > settings.maxRequestMicros) {
     denyOverCap(

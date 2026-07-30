@@ -16,6 +16,11 @@ export type {
   ToolContext,
   ToolScope,
 } from './define_config.js'
+// The cost surface, which `AiConfig.cost` already exposes structurally but which a
+// host had no way to IMPORT: writing a price book meant inferring its return shape
+// from a docs table. The api-extractor golden said so out loud, as a forgotten-export
+// note on the published AiConfig.
+export type { AICostConfig, ModelPrice, ModelPriceResolver } from './define_config.js'
 export type {
   AIComplianceConfig,
   ApplicableProfilesResolver,

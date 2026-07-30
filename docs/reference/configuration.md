@@ -366,6 +366,7 @@ the workflows, [AI tools](/guides/satellites/ai-tools) covers the tool block in 
 | `ai.providerCircuit.reroute` | `boolean` | `false` | Allow an open circuit to re-route, re-entering the whole gate chain. |
 | `ai.cost` | `AICostConfig` | | The currency cost governor. Absent means inert: no estimate, no cost hold, no headers. |
 | `ai.cost.priceBook` | `ModelPriceResolver` | required | Host price lookup per `(provider, model)`. `null` is a fail-closed 402, never a free pass. |
+| `ModelPrice.imagePixelsPerToken` | `number` | | Pixels per input token for a vision model. A request carrying an image against a price without it is a 402: an image is priced by area, never by byte count. |
 | `ai.cost.currency` | `string` | required | Opaque accounting label ('USD', 'MAD'). Printed, never converted. |
 | `ai.cost.maxRequestMicros` | `number` | | Hard per-request ceiling in micros, checked before any reservation. |
 | `ai.cost.softThresholdRatio` | `number` | `0.8` | Budget fraction past which responses carry a warning header. Refuses nothing. |

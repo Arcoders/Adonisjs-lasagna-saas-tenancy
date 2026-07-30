@@ -423,6 +423,26 @@ export interface ModelPrice {
   readonly outputMicrosPerKToken: number
   /** A flat per-request charge, when the vendor has one. Defaults to zero. */
   readonly requestMicros?: number
+  /**
+   * Pixels per input token for an image, for a model that accepts one.
+   *
+   * A picture is not priced by its bytes. Every vision vendor charges it
+   * GEOMETRICALLY, off `width × height`, so estimating an image from the length
+   * of its base64 overshoots by orders of magnitude, and an overshoot is not
+   * harmless here: it inflates the reservation and can refuse a tenant on
+   * `over_budget` who has not spent anything.
+   *
+   * It lives with the price rather than in the package because it is a property
+   * of the model that changes when the vendor says so, and because I10 allows
+   * exactly one place a price comes from. A model that is sent an image and whose
+   * price book declares no divisor is refused 402 `cost_price_unknown`: refusing
+   * is the only honest answer when the alternative is spending at an unknown rate.
+   *
+   * Clamped down to {@link MAX_AI_IMAGE_PIXELS_PER_TOKEN}; a larger value
+   * under-reserves, and an under-reserve stops recording spend rather than
+   * mis-recording it.
+   */
+  readonly imagePixelsPerToken?: number
 }
 
 /**
