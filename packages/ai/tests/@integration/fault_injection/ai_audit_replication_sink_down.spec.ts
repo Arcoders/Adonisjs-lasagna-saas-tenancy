@@ -57,7 +57,10 @@ function reader(): AiAuditReader {
 function replicator(mode: 'dead' | 'alive' | 'hangs'): AiAuditReplicator {
   return new AiAuditReplicator({
     reader: reader(),
-    timeoutMs: mode === 'hangs' ? 50 : undefined,
+    // Omitted rather than set to `undefined`: with exactOptionalPropertyTypes an
+    // explicit undefined is not the same as an absent optional, and only the
+    // absent one means "take the default deadline".
+    ...(mode === 'hangs' ? { timeoutMs: 50 } : {}),
     sink: async (batch) => {
       if (mode === 'dead') throw new Error('the object store is unreachable')
       if (mode === 'hangs') return new Promise(() => {}) as never
