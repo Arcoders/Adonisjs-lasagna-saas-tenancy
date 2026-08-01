@@ -650,3 +650,87 @@ test.group('assertAiConfig: the audit consumption block', () => {
     )
   })
 })
+
+/** A config carrying a vision block, for the image-input validation below. */
+function withVision(vision: unknown): AiConfig {
+  return { ...validClaudeOnly(), vision } as AiConfig
+}
+
+test.group('assertAiConfig: the image-input block', () => {
+  test('an empty vision block is valid and means the documented defaults', ({ assert }) => {
+    assert.doesNotThrow(() => assertAiConfig(withVision({})))
+  })
+
+  test('an UNKNOWN key aborts boot rather than being ignored', ({ assert }) => {
+    // The rule that saves the block. `maxImageByte` would silently restore the
+    // default bound and `mimImageLongEdgePx` would silently switch the resolution
+    // floor off, and neither has a symptom until a bill or a bad reading.
+    assert.throws(
+      () => assertAiConfig(withVision({ maxImageByte: 1_000 })),
+      /config\.ai\.vision\.maxImageByte is not a known option/
+    )
+    assert.throws(
+      () => assertAiConfig(withVision({ mimImageLongEdgePx: 512 })),
+      /is not a known option/
+    )
+  })
+
+  test('a bound outside its range aborts boot rather than being clamped in silence', ({
+    assert,
+  }) => {
+    assert.throws(
+      () => assertAiConfig(withVision({ maxImageBytes: 999_999_999 })),
+      /config\.ai\.vision\.maxImageBytes must be an integer between/
+    )
+    assert.throws(
+      () => assertAiConfig(withVision({ maxImagesPerRequest: 0 })),
+      /config\.ai\.vision\.maxImagesPerRequest must be an integer between/
+    )
+    assert.throws(
+      () => assertAiConfig(withVision({ prepareTimeoutMs: 10 * 60 * 1000 })),
+      /config\.ai\.vision\.prepareTimeoutMs must be an integer between/
+    )
+  })
+
+  test('a preparer without a prepare() method is refused at boot', ({ assert }) => {
+    assert.throws(() => assertAiConfig(withVision({ preparer: {} })), /preparer\.prepare must be/)
+    assert.throws(
+      () => assertAiConfig(withVision({ preparer: 'sharp' })),
+      /preparer, when set, must be an object/
+    )
+  })
+
+  test('a valid preparer and signature list pass', ({ assert }) => {
+    assert.doesNotThrow(() =>
+      assertAiConfig(
+        withVision({
+          preparer: { contractVersion: 1, prepare: async () => ({}) },
+          maxImageBytes: 1_000_000,
+          signatures: [
+            { mediaType: 'image/avif', match: [{ offset: 4, hex: '66747970 61766966' }] },
+          ],
+        })
+      )
+    )
+  })
+
+  test('a signature with no clauses is refused: it would match every file', ({ assert }) => {
+    assert.throws(
+      () => assertAiConfig(withVision({ signatures: [{ mediaType: 'image/x', match: [] }] })),
+      /must be a non-empty array of \{ offset, hex \}/
+    )
+  })
+
+  test('a malformed signature clause is refused', ({ assert }) => {
+    const bad = (match: unknown) => withVision({ signatures: [{ mediaType: 'image/x', match }] })
+    assert.throws(
+      () => assertAiConfig(bad([{ offset: -1, hex: 'ff' }])),
+      /offset must be a non-negative integer/
+    )
+    assert.throws(() => assertAiConfig(bad([{ offset: 0, hex: 'zz' }])), /hex must be a hex string/)
+    assert.throws(
+      () => assertAiConfig(bad([{ offset: 0, hex: 'fff' }])),
+      /even number of hex digits/
+    )
+  })
+})

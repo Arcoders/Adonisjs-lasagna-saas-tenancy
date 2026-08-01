@@ -16,8 +16,10 @@ import type {
   AIProviderName,
   AIResilienceConfig,
   AIRetrievalConfig,
+  AIImageSignatureClause,
   AIToolHostDefinition,
   AIToolsConfig,
+  AIVisionConfig,
 } from './define_config.js'
 import {
   AI_DLP_ACTIONS,
@@ -26,6 +28,11 @@ import {
   DEFAULT_AI_PROVIDER,
   MAX_AI_OUTPUT_OVERLAP_CHARS,
   MAX_AI_CHARS_PER_TOKEN,
+  MAX_AI_IMAGE_PREPARE_TIMEOUT_MS,
+  MAX_AI_MAX_IMAGE_BYTES,
+  MAX_AI_MAX_IMAGE_BYTES_PER_REQUEST,
+  MAX_AI_MAX_IMAGES_PER_REQUEST,
+  MAX_AI_MIN_IMAGE_LONG_EDGE_PX,
   MAX_AI_COST_CURRENCY_CHARS,
   MAX_AI_COST_REQUEST_MICROS,
   MAX_AI_PROVIDER_CIRCUIT_OPEN_MS,
@@ -155,6 +162,7 @@ export function assertAiConfig(config: AiConfig | undefined): void {
     )
   }
   assertOutputDlpConfig(config.outputDlp)
+  assertVisionConfig(config.vision)
   if (
     config.acknowledgeUnbudgetedAiTokens !== undefined &&
     typeof config.acknowledgeUnbudgetedAiTokens !== 'boolean'
@@ -451,6 +459,108 @@ function assertOutputDlpConfig(dlp: AIOutputDlpConfig | undefined): void {
           `the life of a stream, so its ceiling is not a host judgement call`
       )
     }
+  }
+}
+
+/** Every key `config.ai.vision` accepts. An unknown one aborts boot; see below. */
+const VISION_KEYS: readonly string[] = [
+  'preparer',
+  'prepareTimeoutMs',
+  'maxImageBytes',
+  'maxImagesPerRequest',
+  'maxImageBytesPerRequest',
+  'minImageLongEdgePx',
+  'signatures',
+]
+
+/**
+ * The image-input block, when present.
+ *
+ * Every bound is validated with a CEILING rather than merely clamped, so a host
+ * that writes a number out of range learns at boot rather than discovering at
+ * runtime that its number was quietly replaced by ours.
+ *
+ * An unknown key here aborts boot, which is the rule this package already applies
+ * to capability parameters: an unknown key is a typo far more often than an
+ * extension, and a typo in this block is the worst kind. `maxImageByte` instead
+ * of `maxImageBytes` would silently restore the default bound; `mimImageLongEdgePx`
+ * would silently switch the resolution floor off. Both look like working
+ * configuration and neither has any symptom until a bill or a bad reading.
+ */
+function assertVisionConfig(vision: AIVisionConfig | undefined): void {
+  if (vision === undefined) return
+  if (typeof vision !== 'object' || vision === null) {
+    fail('[ai] config.ai.vision, when set, must be an object')
+  }
+  for (const key of Object.keys(vision)) {
+    if (!VISION_KEYS.includes(key)) {
+      fail(
+        `[ai] config.ai.vision.${key} is not a known option (accepts: ${VISION_KEYS.join(', ')}). ` +
+          `An unknown key is a typo more often than an extension, and a typo here turns a ` +
+          `bound off without any symptom until a bill or a bad reading.`
+      )
+    }
+  }
+  if (vision.preparer !== undefined) {
+    if (typeof vision.preparer !== 'object' || vision.preparer === null) {
+      fail('[ai] config.ai.vision.preparer, when set, must be an object with a prepare() method')
+    }
+    if (typeof vision.preparer.prepare !== 'function') {
+      fail(
+        '[ai] config.ai.vision.preparer.prepare must be a function ' +
+          '({ bytes, mediaType, signal }) => Promise<PreparedImage>'
+      )
+    }
+  }
+  assertBound('prepareTimeoutMs', vision.prepareTimeoutMs, 1, MAX_AI_IMAGE_PREPARE_TIMEOUT_MS)
+  assertBound('maxImageBytes', vision.maxImageBytes, 1, MAX_AI_MAX_IMAGE_BYTES)
+  assertBound('maxImagesPerRequest', vision.maxImagesPerRequest, 1, MAX_AI_MAX_IMAGES_PER_REQUEST)
+  assertBound(
+    'maxImageBytesPerRequest',
+    vision.maxImageBytesPerRequest,
+    1,
+    MAX_AI_MAX_IMAGE_BYTES_PER_REQUEST
+  )
+  assertBound('minImageLongEdgePx', vision.minImageLongEdgePx, 1, MAX_AI_MIN_IMAGE_LONG_EDGE_PX)
+
+  if (vision.signatures !== undefined) {
+    if (!Array.isArray(vision.signatures)) {
+      fail('[ai] config.ai.vision.signatures, when set, must be an array of { mediaType, match }')
+    }
+    vision.signatures.forEach((signature, index) => {
+      const at = `[ai] config.ai.vision.signatures[${index}]`
+      if (typeof signature !== 'object' || signature === null) fail(`${at} must be an object`)
+      if (typeof signature.mediaType !== 'string' || signature.mediaType.length === 0) {
+        fail(`${at}.mediaType must be a non-empty string`)
+      }
+      if (!Array.isArray(signature.match) || signature.match.length === 0) {
+        fail(
+          `${at}.match must be a non-empty array of { offset, hex }; an empty clause list would ` +
+            `match every file, which is the opposite of identifying one`
+        )
+      }
+      signature.match.forEach((clause: AIImageSignatureClause, clauseIndex: number) => {
+        const clauseAt = `${at}.match[${clauseIndex}]`
+        if (typeof clause !== 'object' || clause === null) fail(`${clauseAt} must be an object`)
+        if (!Number.isInteger(clause.offset) || clause.offset < 0) {
+          fail(`${clauseAt}.offset must be a non-negative integer`)
+        }
+        if (typeof clause.hex !== 'string' || !/^[0-9a-fA-F\s]+$/.test(clause.hex)) {
+          fail(`${clauseAt}.hex must be a hex string (whitespace allowed)`)
+        }
+        if (clause.hex.replace(/\s+/g, '').length % 2 !== 0) {
+          fail(`${clauseAt}.hex must have an even number of hex digits (whole bytes)`)
+        }
+      })
+    })
+  }
+}
+
+/** One `config.ai.vision` bound: an integer inside its documented range, or a boot abort. */
+function assertBound(key: string, value: number | undefined, min: number, max: number): void {
+  if (value === undefined) return
+  if (!Number.isInteger(value) || value < min || value > max) {
+    fail(`[ai] config.ai.vision.${key} must be an integer between ${min} and ${max}`)
   }
 }
 

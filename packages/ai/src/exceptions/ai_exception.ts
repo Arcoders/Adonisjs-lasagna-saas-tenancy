@@ -61,6 +61,9 @@ export const AI_ERROR_CODES = [
   'tool_confirmation_required',
   'tool_confirmation_invalid',
   'tool_action_unavailable',
+  // image input: the host's image preparer failed, hung past its deadline, or
+  // handed back something that is not the image it promised
+  'image_prepare_failed',
 ] as const
 
 export type AIErrorCode = (typeof AI_ERROR_CODES)[number]
@@ -159,6 +162,12 @@ const STATUS_BY_CODE: Record<AIErrorCode, number> = {
   tool_confirmation_required: 428,
   tool_confirmation_invalid: 403,
   tool_action_unavailable: 503,
+  // A host image preparer that failed, hung, or returned junk is a 503 rather than a
+  // 500 or a 400: nothing is wrong with the library and nothing is wrong with what
+  // the client sent, an operator-installed seam is not answering. Same family as
+  // audit_write_failed and tool_action_unavailable, and the same reason: the request
+  // is fine, one of the operator's rails is not.
+  image_prepare_failed: 503,
 }
 
 /**
@@ -267,6 +276,12 @@ const RETRYABILITY: Record<AIErrorCode, 'fatal' | 'retryable'> = {
   // The opposite of the two above: the ledger is unreachable, the request is fine,
   // retrying once it recovers is exactly right.
   tool_action_unavailable: 'retryable',
+  // Retryable, though the honest version is "retryable, and if it keeps happening it
+  // is a deploy and not a backoff". A preparer that timed out under load succeeds on
+  // the next attempt; one that returns junk fails identically until somebody fixes
+  // it, and that shows up as a guard nobody can miss rather than as a fatal code
+  // that would also have covered the transient case wrongly.
+  image_prepare_failed: 'retryable',
 }
 
 /**

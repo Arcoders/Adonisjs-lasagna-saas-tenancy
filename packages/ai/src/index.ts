@@ -21,6 +21,17 @@ export type {
 // from a docs table. The api-extractor golden said so out loud, as a forgotten-export
 // note on the published AiConfig.
 export type { AICostConfig, ModelPrice, ModelPriceResolver } from './define_config.js'
+// Image input. The seam types are here rather than importable only in theory: a
+// host cannot write `preparer` without `ImagePreparer`, and the AICostConfig
+// omission the golden caught taught that "reachable from AiConfig" is not the
+// same as "a host can import it".
+export type { AIVisionConfig, AIImageSignature, AIImageSignatureClause } from './define_config.js'
+export type { ImagePreparer, ImagePrepareRequest, PreparedImage } from './types/image_preparer.js'
+export { IMAGE_PREPARER_CONTRACT_VERSION } from './types/image_preparer.js'
+// The refusal vocabulary is published OPEN (§5D): a host renders these, and a
+// reason added in a later version must reach an existing default branch rather
+// than a compile error.
+export type { AIImageRejectReason, ImageDimensions } from './gateway/image_gate.js'
 export type {
   AIComplianceConfig,
   ApplicableProfilesResolver,

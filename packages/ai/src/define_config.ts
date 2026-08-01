@@ -7,6 +7,7 @@ import type {
 import type { FailurePolicy } from '@adonisjs-lasagna/saas-tenancy/services'
 import type { AiDlpAction, AiDlpDetector } from './constants.js'
 import type { AIToolDefinition } from './types/ai_provider_contract.js'
+import type { ImagePreparer } from './types/image_preparer.js'
 import type { AiAuditReplicationSink } from './gateway/audit_seam.js'
 import type { AIComplianceConfig } from './compliance/types.js'
 
@@ -443,6 +444,73 @@ export interface ModelPrice {
    * mis-recording it.
    */
   readonly imagePixelsPerToken?: number
+}
+
+/**
+ * One image format, as the bytes that identify it. A list of clauses rather than
+ * a single prefix because a container format needs more than one: WEBP is `RIFF`
+ * at offset 0 and `WEBP` at offset 8, and a table that could only hold one prefix
+ * would have to either miss it or accept every RIFF file, audio included.
+ */
+export interface AIImageSignature {
+  /** The media type these bytes mean, lower case (`image/avif`). */
+  readonly mediaType: string
+  /** Every clause must match for the signature to. */
+  readonly match: readonly AIImageSignatureClause[]
+}
+
+/** One `bytes at offset` clause of an {@link AIImageSignature}. */
+export interface AIImageSignatureClause {
+  readonly offset: number
+  /** Hex bytes (`89504e47`). Case-insensitive; whitespace is ignored. */
+  readonly hex: string
+}
+
+/**
+ * Image input. Absent means a request carrying a picture is refused, which is
+ * fail-closed by omission rather than by a flag: an image costs memory, costs
+ * money at a rate the price book has to declare, and carries metadata somebody
+ * has to strip, so "the host said nothing" cannot mean "allow it".
+ *
+ * Present, it does not by itself let an image through. The MODEL still has to
+ * declare that it can see, and that declaration comes from the host's model
+ * catalog rather than from the provider, because a provider serves models that
+ * can and models that cannot.
+ *
+ * Every bound here is a default with a hard ceiling above it, and every one is
+ * clamped toward strictness in two layers: boot refuses an out-of-range value,
+ * and the resolver clamps whatever reaches it.
+ */
+export interface AIVisionConfig {
+  /**
+   * The host's image preparer: resize, re-encode, apply EXIF orientation, strip
+   * metadata. Optional. Without one, images are sent as uploaded, which works and
+   * is documented to be the number one cause of a bad reading, because a phone
+   * stores a photograph sideways with a flag saying which way is up.
+   */
+  preparer?: ImagePreparer
+  /** Deadline for the preparer, in ms. Default 8000, ceiling 60000. */
+  prepareTimeoutMs?: number
+  /** Bound on one image, in bytes of the original upload. Default 4 MiB, ceiling 16 MiB. */
+  maxImageBytes?: number
+  /** Bound on images per request. Default 4, ceiling 20. */
+  maxImagesPerRequest?: number
+  /** Bound on the COMBINED image bytes of one request. Default 8 MiB, ceiling 32 MiB. */
+  maxImageBytesPerRequest?: number
+  /**
+   * Minimum long edge in pixels for an image to be worth a provider call.
+   * Default 512, ceiling 8192. Below it the call would buy a confident answer
+   * read off an image too small to contain the answer.
+   */
+  minImageLongEdgePx?: number
+  /**
+   * Extra format signatures, checked BEFORE the built-in table. This is how a
+   * host accepts a format that did not exist when this library was released
+   * (AVIF, JPEG XL, whatever is next) without waiting for a release. It cannot
+   * remove a built-in format; which formats a given model actually accepts is
+   * the model catalog's answer, not this list's.
+   */
+  signatures?: readonly AIImageSignature[]
 }
 
 /**
@@ -944,6 +1012,14 @@ export interface AiConfig {
    * letting the model call server-defined tools. Default-deny; see {@link AIToolsConfig}.
    */
   tools?: AIToolsConfig
+  /**
+   * Image input: the bounds a picture has to pass and the host seam that prepares
+   * one. Absent means the whole rail is off and a request carrying an image is
+   * refused, which is the fail-closed default: a host that has not thought about
+   * pictures has not decided how big one may be, how many may arrive, or who
+   * strips their metadata. See {@link AIVisionConfig}.
+   */
+  vision?: AIVisionConfig
   /**
    * Per-tenant data residency / no-train posture. When set, a request
    * whose selected provider (chat) or embedding backend (embed / retrieve) is

@@ -97,6 +97,12 @@ test.group('AIException', () => {
       tool_confirmation_required: false,
       tool_confirmation_invalid: false,
       tool_action_unavailable: true,
+      // Retryable for the same reason as tool_action_unavailable: the request is
+      // fine, an operator-installed seam is not answering. A preparer that timed
+      // out under load succeeds on the next attempt. One that returns junk fails
+      // identically until somebody deploys a fix, and that surfaces as a guard
+      // rather than as a fatal code that would have mislabelled the transient case.
+      image_prepare_failed: true,
     }
 
     // The table covers EXACTLY the code union, so a new code cannot ship without a

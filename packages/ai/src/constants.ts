@@ -975,6 +975,74 @@ export const MAX_AI_CHARS_PER_TOKEN = 4
 /** The estimator's default divisor. Equal to the ceiling, so the default is the safe end. */
 export const DEFAULT_AI_CHARS_PER_TOKEN = MAX_AI_CHARS_PER_TOKEN
 
+// --- Vision: the bounds on what a request may carry as a picture ---
+// `maxPromptChars` stops meaning anything the moment an image is in the request:
+// it counts characters, and an image contributes none. These are the separate
+// bounds that keep a vision request bounded, and each is a DEFAULT with a hard
+// ceiling above it, because a host raising one is raising what a single request
+// may make this process hold in memory.
+
+/**
+ * Default bound on one image, in bytes of the ORIGINAL upload. Four megabytes is
+ * comfortably above a phone photograph of a document and comfortably below the
+ * point where a handful of concurrent requests is a memory incident.
+ * Tunable via `config.ai.vision.maxImageBytes`.
+ */
+export const DEFAULT_AI_MAX_IMAGE_BYTES = 4_194_304
+
+/**
+ * Hard ceiling on `config.ai.vision.maxImageBytes`. The bytes are read into this
+ * process, base64 encoded to go on the wire, and held until the response, so this
+ * bound is roughly a third of the peak memory one image costs, times the number
+ * of requests in flight.
+ */
+export const MAX_AI_MAX_IMAGE_BYTES = 16_777_216
+
+/** Default cap on images per request. Tunable via `config.ai.vision.maxImagesPerRequest`. */
+export const DEFAULT_AI_MAX_IMAGES_PER_REQUEST = 4
+
+/** Hard ceiling on the per-request image count. */
+export const MAX_AI_MAX_IMAGES_PER_REQUEST = 20
+
+/**
+ * Default bound on the COMBINED bytes of one request's images. Separate from the
+ * per-image bound on purpose: twenty images each just under the single-image cap
+ * is a request nobody intended to allow, and neither bound alone catches it.
+ * Tunable via `config.ai.vision.maxImageBytesPerRequest`.
+ */
+export const DEFAULT_AI_MAX_IMAGE_BYTES_PER_REQUEST = 8_388_608
+
+/** Hard ceiling on the combined per-request image bytes. */
+export const MAX_AI_MAX_IMAGE_BYTES_PER_REQUEST = 33_554_432
+
+/**
+ * Default minimum long edge, in pixels, for an image to be worth a provider
+ * call. A 200-pixel photograph of a document does not contain the text, so
+ * sending it buys a confident answer read off nothing. Refusing costs the client
+ * a 400 and costs the tenant nothing; sending it costs money and returns
+ * something worse than an error, because it looks like an answer.
+ * Tunable via `config.ai.vision.minImageLongEdgePx`.
+ */
+export const DEFAULT_AI_MIN_IMAGE_LONG_EDGE_PX = 512
+
+/**
+ * Ceiling on the minimum-long-edge setting. This one bounds a host's STRICTNESS
+ * rather than its laxity: a minimum of fifty thousand pixels refuses every real
+ * photograph, which is a typo rather than a policy.
+ */
+export const MAX_AI_MIN_IMAGE_LONG_EDGE_PX = 8_192
+
+/**
+ * Default deadline for the host's image preparer, in milliseconds. A resize is
+ * fast; a preparer that has not answered in eight seconds is stuck, and waiting
+ * longer holds a cost reservation open for no gain.
+ * Tunable via `config.ai.vision.prepareTimeoutMs`.
+ */
+export const DEFAULT_AI_IMAGE_PREPARE_TIMEOUT_MS = 8_000
+
+/** Hard ceiling on the preparer deadline. Past this a request is holding rails, not working. */
+export const MAX_AI_IMAGE_PREPARE_TIMEOUT_MS = 60_000
+
 /**
  * Ceiling on the image divisor a host's price book may declare, in pixels per
  * input token. Same direction of danger as {@link MAX_AI_CHARS_PER_TOKEN}, for

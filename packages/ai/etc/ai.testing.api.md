@@ -15,6 +15,30 @@ export function checkAIEmbeddingProviderConformance(provider: AIEmbeddingProvide
 export function checkAIProviderConformance(provider: AIProviderContract): string[];
 
 // @public
+export function checkImagePreparerBehavior(fixtures: ImagePreparerFixtures): Promise<string[]>;
+
+// Warning: (ae-forgotten-export) The symbol "ImagePreparer" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function checkImagePreparerConformance(preparer: ImagePreparer): string[];
+
+// @public
+export interface ImagePreparerFixtures {
+    // (undocumented)
+    readonly preparer: ImagePreparer;
+    readonly rotated?: {
+        readonly bytes: Uint8Array;
+        readonly mediaType: string;
+        readonly expectWidth: number;
+        readonly expectHeight: number;
+    };
+    readonly sample: {
+        readonly bytes: Uint8Array;
+        readonly mediaType: string;
+    };
+}
+
+// @public
 export class MockAIProvider implements AIProviderContract {
     constructor(opts?: MockAIProviderOptions);
     readonly calls: {

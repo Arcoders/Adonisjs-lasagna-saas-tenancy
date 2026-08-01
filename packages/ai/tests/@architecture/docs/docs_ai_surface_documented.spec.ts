@@ -137,6 +137,12 @@ const CONFIG_SURFACE: readonly ConfigSurfaceRow[] = [
     sanityKeys: ['detectors', 'onMatch', 'overlapChars'],
   },
   {
+    interfaceName: 'AIVisionConfig',
+    configPath: 'config.ai.vision',
+    docPages: [CONFIG_REFERENCE, SECURITY_DOC],
+    sanityKeys: ['preparer', 'maxImageBytes', 'minImageLongEdgePx', 'signatures'],
+  },
+  {
     interfaceName: 'AICostConfig',
     configPath: 'config.ai.cost',
     docPages: [CONFIG_REFERENCE, AI_DOC],

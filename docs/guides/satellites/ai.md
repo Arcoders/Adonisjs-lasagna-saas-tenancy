@@ -1002,6 +1002,115 @@ caller what happened (`completed`, `aborted` with a reason, or
 `maxTokens` cap becomes the reservation worst case: the provider must not
 exceed it and settle is clamped to it, so no fragment sequence can over-spend.
 
+## Image input
+
+A request may carry pictures once `config.ai.vision` exists. Absent, one is
+refused: an image costs memory, costs money at a rate the price book has to
+declare, and carries metadata somebody has to strip, so "the host said nothing"
+cannot mean "allow it".
+
+Present, the block does not by itself let an image through. The **model** still
+has to declare that it can see, and that declaration is the host's, not the
+provider's: one vendor serves models that read images and models that do not.
+
+```ts
+// inside your ai block:
+vision: {
+  preparer: sharpImagePreparer,   // yours; see below
+  maxImageBytes: 4 * 1024 * 1024,
+  maxImagesPerRequest: 4,
+  minImageLongEdgePx: 512,
+},
+```
+
+Every bound is a default with a hard ceiling above it, and a value outside its
+range aborts boot rather than being clamped in silence. So does an unknown key:
+`maxImageByte` would quietly restore the default bound and `mimImageLongEdgePx`
+would quietly switch the resolution floor off, and neither has a symptom until a
+bill or a bad reading.
+
+What the satellite checks itself are bounds, not processing: how large one image
+may be, how many may arrive, how many bytes they may total, and how small an
+image may be before a call is worth spending. Format is decided by the **leading
+bytes**, never the file name, because `request.file({ extnames })` reads the name
+and a name is whatever the client typed. The signature table is extensible
+through `vision.signatures`, so accepting a format that did not exist when this
+library shipped is configuration rather than a release.
+
+### The image preparer
+
+Resizing, re-encoding and orientation are processing, they need a native library,
+and they are yours. The satellite publishes the contract and stays at zero
+runtime dependencies, the same way the crypto satellite consumes a sealer.
+
+```ts
+import type { ImagePreparer } from '@adonisjs-lasagna/ai'
+import sharp from 'sharp'
+
+export const sharpImagePreparer: ImagePreparer = {
+  contractVersion: 1,
+  async prepare({ bytes, signal }) {
+    if (signal.aborted) throw new Error('aborted')
+    const pipeline = sharp(bytes).rotate().resize({ width: 2000, withoutEnlargement: true })
+    const { data, info } = await pipeline.jpeg().toBuffer({ resolveWithObject: true })
+    return {
+      bytes: new Uint8Array(data),
+      mediaType: 'image/jpeg',
+      width: info.width,
+      height: info.height,
+    }
+  },
+}
+```
+
+Two rules decide whether this works, and they are the reason a preparer is
+recommended rather than treated as optional polish:
+
+1. **Apply the EXIF orientation, then strip the metadata.** A phone stores a
+   photograph sideways with a flag saying which way is up. Getting these
+   backwards sends a rotated document and buys a fluent, confident, wrong
+   reading. It is the number one cause of "the model cannot read my document"
+   when the model is fine. `sharp`'s `.rotate()` with no argument is exactly this
+   rule.
+2. **Declare the dimensions of what you returned.** The request is priced on
+   area, so a declared size that disagrees with the bytes is a billing error
+   rather than a cosmetic one.
+
+Without a preparer, images are sent as uploaded and measured from their own
+header, which works for PNG, JPEG, GIF and WEBP. It just does not rotate them.
+
+The seam runs under a deadline (`vision.prepareTimeoutMs`, default 8000) and the
+wait is raced rather than delegated, so a preparer that ignores its `AbortSignal`
+still cannot hold the request open. What it returns is re-identified by
+signature, re-bounded by size and required to state a geometry, because it is
+host code upstream of a bill.
+
+### Check your preparer
+
+The contract is executable, so run it against your implementation in a unit
+spec rather than reading it:
+
+```ts
+import { checkImagePreparerBehavior } from '@adonisjs-lasagna/ai/testing'
+
+const problems = await checkImagePreparerBehavior({
+  preparer: sharpImagePreparer,
+  sample: { bytes: readFileSync('tests/fixtures/scan.jpg'), mediaType: 'image/jpeg' },
+  rotated: {
+    bytes: readFileSync('tests/fixtures/sideways.jpg'),
+    mediaType: 'image/jpeg',
+    expectWidth: 3024,
+    expectHeight: 4032,
+  },
+})
+assert.deepEqual(problems, [])
+```
+
+It catches what review does not: a declared size that disagrees with the bytes,
+an EXIF block still in the returned JPEG, an aborted signal ignored, and an
+orientation never applied. `rotated` is optional and leaving it out skips the
+last one, which is the one worth checking. Supply it.
+
 ## Add a custom provider
 
 Implement `AIProviderContract` (declare `capabilities.streaming: true` and a

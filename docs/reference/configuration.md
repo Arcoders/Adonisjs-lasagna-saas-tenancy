@@ -372,6 +372,14 @@ the workflows, [AI tools](/guides/satellites/ai-tools) covers the tool block in 
 | `ai.cost.softThresholdRatio` | `number` | `0.8` | Budget fraction past which responses carry a warning header. Refuses nothing. |
 | `ai.cost.charsPerTokenEstimate` | `number` | `4` | Input-token estimator divisor. Raising it is a boot abort: it under-reserves. |
 | `ai.cost.acknowledgeUnbudgeted` | `boolean` | `false` | Accept a configured governor with no `aiCostMicros` budget. Otherwise a boot abort. |
+| `ai.vision` | `AIVisionConfig` | | Image input. Absent means a request carrying a picture is refused: fail-closed by omission, not by a flag. |
+| `ai.vision.preparer` | `ImagePreparer` | | Host seam that resizes, re-encodes, applies EXIF orientation and strips metadata. Contract only; `sharp` stays in the host. |
+| `ai.vision.prepareTimeoutMs` | `number` | `8000` | Deadline for the preparer. Ceiling 60000. |
+| `ai.vision.maxImageBytes` | `number` | `4194304` | Bound on one image, in bytes of the original upload. Ceiling 16 MiB. |
+| `ai.vision.maxImagesPerRequest` | `number` | `4` | Bound on images per request. Ceiling 20. |
+| `ai.vision.maxImageBytesPerRequest` | `number` | `8388608` | Bound on the COMBINED image bytes of one request. Ceiling 32 MiB. |
+| `ai.vision.minImageLongEdgePx` | `number` | `512` | Minimum long edge for an image to be worth a call. Ceiling 8192. |
+| `ai.vision.signatures` | `AIImageSignature[]` | | Extra format signatures, checked before the built-in table. How a host accepts AVIF without a release. |
 | `ai.tools` | `AIToolsConfig` | | Tool / function calling. Default-deny; see the tools guide. |
 | `ai.tools.registry` | `AIToolHostDefinition[]` | | Statically declared tools. |
 | `ai.tools.resolveTools` | `AIToolResolver` | | Per-tenant dynamic tool resolution. |

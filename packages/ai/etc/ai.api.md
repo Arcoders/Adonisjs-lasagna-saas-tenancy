@@ -25,7 +25,7 @@ export const AI_CAPABILITY_MANIFEST_VERSION = 1;
 export const AI_CONTRACT_VERSION = 2;
 
 // @public
-export const AI_ERROR_CODES: readonly ["provider_unavailable", "provider_not_allowed", "provider_circuit_open", "over_budget", "cost_price_unknown", "cost_cap_exceeded", "rate_limited", "rate_limit_unavailable", "config_missing", "byok_endpoint_blocked", "invalid_request", "idempotency_key_reused", "injection_detected", "rowscope_unsupported", "dimension_mismatch", "embedding_quota_exhausted", "tenant_scope_mismatch", "vector_store_unavailable", "embedding_metadata_scope_conflict", "embedding_seal_failed", "doc_fetch_blocked", "ingestion_denied", "ingestion_queue_unavailable", "retrieval_denied", "audit_write_failed", "memory_session_invalid", "residency_denied", "tool_unknown", "tool_denied", "tool_input_invalid", "tool_action_disabled", "tool_budget_exhausted", "too_many_concurrent", "tool_confirmation_required", "tool_confirmation_invalid", "tool_action_unavailable"];
+export const AI_ERROR_CODES: readonly ["provider_unavailable", "provider_not_allowed", "provider_circuit_open", "over_budget", "cost_price_unknown", "cost_cap_exceeded", "rate_limited", "rate_limit_unavailable", "config_missing", "byok_endpoint_blocked", "invalid_request", "idempotency_key_reused", "injection_detected", "rowscope_unsupported", "dimension_mismatch", "embedding_quota_exhausted", "tenant_scope_mismatch", "vector_store_unavailable", "embedding_metadata_scope_conflict", "embedding_seal_failed", "doc_fetch_blocked", "ingestion_denied", "ingestion_queue_unavailable", "retrieval_denied", "audit_write_failed", "memory_session_invalid", "residency_denied", "tool_unknown", "tool_denied", "tool_input_invalid", "tool_action_disabled", "tool_budget_exhausted", "too_many_concurrent", "tool_confirmation_required", "tool_confirmation_invalid", "tool_action_unavailable", "image_prepare_failed"];
 
 // @public
 export interface AIAuditConfig {
@@ -153,6 +153,7 @@ export interface AiConfig {
     retrieval?: AIRetrievalConfig;
     timeoutMs?: number;
     tools?: AIToolsConfig;
+    vision?: AIVisionConfig;
 }
 
 // @public
@@ -260,6 +261,22 @@ export interface AIImagePart {
     readonly mediaType: string;
     // (undocumented)
     readonly width: number;
+}
+
+// @public
+export type AIImageRejectReason = 'unknown_format' | 'declared_mismatch' | 'image_too_large' | 'too_many_images' | 'request_bytes_exceeded' | 'below_min_resolution' | 'dimensions_missing' | 'dimensions_unreadable' | 'preparer_timeout' | 'preparer_failed' | 'preparer_returned_junk' | 'preparer_exceeded_bound' | (string & {});
+
+// @public
+export interface AIImageSignature {
+    readonly match: readonly AIImageSignatureClause[];
+    readonly mediaType: string;
+}
+
+// @public
+export interface AIImageSignatureClause {
+    readonly hex: string;
+    // (undocumented)
+    readonly offset: number;
 }
 
 // @public
@@ -437,6 +454,17 @@ export interface AIToolsConfig {
 }
 
 // @public
+export interface AIVisionConfig {
+    maxImageBytes?: number;
+    maxImageBytesPerRequest?: number;
+    maxImagesPerRequest?: number;
+    minImageLongEdgePx?: number;
+    preparer?: ImagePreparer;
+    prepareTimeoutMs?: number;
+    signatures?: readonly AIImageSignature[];
+}
+
+// @public
 export type ApplicableProfilesResolver = (tenant: TenantModelContract, ctx: HttpContext | null) => readonly string[] | Promise<readonly string[]>;
 
 // @public
@@ -546,6 +574,31 @@ export abstract class HttpAiProvider implements AIProviderContract {
     stream(request: AIStreamRequest, signal: AbortSignal): AsyncIterable<StreamFragment>;
     // (undocumented)
     verifyConfig(): Promise<void>;
+}
+
+// @public
+export const IMAGE_PREPARER_CONTRACT_VERSION = 1;
+
+// @public
+export interface ImageDimensions {
+    // (undocumented)
+    readonly height: number;
+    // (undocumented)
+    readonly width: number;
+}
+
+// @public
+export interface ImagePreparer {
+    readonly contractVersion?: number | undefined;
+    // (undocumented)
+    prepare(request: ImagePrepareRequest): Promise<PreparedImage>;
+}
+
+// @public
+export interface ImagePrepareRequest {
+    readonly bytes: Uint8Array;
+    readonly mediaType: string;
+    readonly signal: AbortSignal;
 }
 
 // @public
@@ -665,6 +718,17 @@ export interface OpenAiEmbeddingParams {
     defaultModel?: string | undefined;
     // (undocumented)
     name: AIProviderName;
+}
+
+// @public
+export interface PreparedImage {
+    // (undocumented)
+    readonly bytes: Uint8Array;
+    // (undocumented)
+    readonly height: number;
+    readonly mediaType: string;
+    // (undocumented)
+    readonly width: number;
 }
 
 // @public
