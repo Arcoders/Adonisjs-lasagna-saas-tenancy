@@ -64,6 +64,13 @@ export const AI_ERROR_CODES = [
   // image input: the host's image preparer failed, hung past its deadline, or
   // handed back something that is not the image it promised
   'image_prepare_failed',
+  // structured output: the model did not call the tool it was forced to call, the
+  // answer never matched its schema, a field with numeric consequence came back as
+  // a JSON number, or the host's own parseOutput never answered
+  'output_tool_call_missing',
+  'output_schema_invalid',
+  'output_exactness_violated',
+  'output_parse_unavailable',
 ] as const
 
 export type AIErrorCode = (typeof AI_ERROR_CODES)[number]
@@ -168,6 +175,21 @@ const STATUS_BY_CODE: Record<AIErrorCode, number> = {
   // audit_write_failed and tool_action_unavailable, and the same reason: the request
   // is fine, one of the operator's rails is not.
   image_prepare_failed: 503,
+  // The three answer failures are 502s, which is the first time this package uses
+  // one and is exactly what it is for: the request was well-formed, we were
+  // well-behaved, and the upstream model answered with something unusable. A 500
+  // would blame us and a 4xx would blame the client, and an operator who reads
+  // either one goes looking in the wrong place. They are kept apart from each
+  // other because the fixes differ: no tool call is usually the prompt or a model
+  // that cannot force one, an unmatched schema is a schema the model cannot
+  // satisfy, and an exactness violation is a cent about to go missing.
+  output_tool_call_missing: 502,
+  output_schema_invalid: 502,
+  output_exactness_violated: 502,
+  // Not the model's failure at all: the host's own parseOutput never answered. A
+  // 503 like image_prepare_failed and for the same reason, and deliberately NOT a
+  // 502, so "our validator is down" is never read as "the vendor is misbehaving".
+  output_parse_unavailable: 503,
 }
 
 /**
@@ -282,6 +304,19 @@ const RETRYABILITY: Record<AIErrorCode, 'fatal' | 'retryable'> = {
   // it, and that shows up as a guard nobody can miss rather than as a fatal code
   // that would also have covered the transient case wrongly.
   image_prepare_failed: 'retryable',
+  // A model that would not call the forced tool often does on the next attempt,
+  // which is why the re-asks exist; once they are spent the client's own retry is
+  // the same bet at a larger granularity, so it is retryable.
+  output_tool_call_missing: 'retryable',
+  // The other two are not. Both were already asked again the configured number of
+  // times against the same schema, so a client re-sending the identical request
+  // buys another round of the same refusal at full price. The move is a different
+  // schema, a different model, or a look at the document, never a backoff loop.
+  output_schema_invalid: 'fatal',
+  output_exactness_violated: 'fatal',
+  // The rail, not the answer: a validator that timed out under load answers the
+  // next attempt, exactly like image_prepare_failed.
+  output_parse_unavailable: 'retryable',
 }
 
 /**

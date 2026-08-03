@@ -667,6 +667,22 @@ export const AI_GUARD_REGISTRY = [
     nextReview: '2027-01-27',
   },
   {
+    id: 'guard.ai_output_schema_invalid',
+    pillar: 'guard',
+    bugClass: 'unvalidated-model-output',
+    failMode: 'closed',
+    phase: 'runtime',
+    event: 'isthmus:guard:ai_output_schema:rejected',
+    severity: 'warn',
+    evidence: {
+      kind: 'inherent-risk',
+      ref: "I13: a structured answer is validated against its schema before it leaves the gateway, and this trips on each answer that is not. Three reasons share the guard because they are one class of event (the model's answer was not usable) and are told apart by the `rejection` metadata: no forced tool call, a value that does not match the schema, and a field marked exact that arrived as a JSON number. The last one is why this is fail-closed rather than a warning at the foot of an answer: JSON.parse turns 1234.10 into a float before any validator can look, so a cent is already gone and a half-built object would look like an answer. Severity warn, the ai_tool_input_invalid posture, because a model writing the wrong shape happens in ordinary operation and is watched by RATE; the re-ask absorbs the single occurrence and the counter is where a schema the model cannot satisfy shows up",
+    },
+    guardFile: 'src/gateway/structured_output.ts',
+    reviewed: '2026-08-03',
+    nextReview: '2027-02-03',
+  },
+  {
     id: 'guard.ai_audit_chain_broken',
     pillar: 'guard',
     bugClass: 'audit-integrity',

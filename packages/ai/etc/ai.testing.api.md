@@ -23,6 +23,14 @@ export function checkImagePreparerBehavior(fixtures: ImagePreparerFixtures): Pro
 export function checkImagePreparerConformance(preparer: ImagePreparer): string[];
 
 // @public
+export function checkOutputParserBehavior(fixtures: OutputParserFixtures): Promise<string[]>;
+
+// Warning: (ae-forgotten-export) The symbol "OutputParser" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function checkOutputParserConformance(parser: OutputParser): string[];
+
+// @public
 export interface ImagePreparerFixtures {
     // (undocumented)
     readonly preparer: ImagePreparer;
@@ -113,6 +121,15 @@ export interface MockEmbeddingProviderOptions {
     model?: string;
     name?: AIProviderName;
     verifyConfigError?: Error;
+}
+
+// @public
+export interface OutputParserFixtures {
+    readonly invalid: Record<string, unknown>;
+    // (undocumented)
+    readonly parser: OutputParser;
+    readonly schemaName: string;
+    readonly valid: Record<string, unknown>;
 }
 
 // Warnings were encountered during analysis:

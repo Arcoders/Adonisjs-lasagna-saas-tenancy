@@ -2,6 +2,8 @@ import type { AIProviderContract } from '../types/ai_provider_contract.js'
 import type { AIEmbeddingProviderContract } from '../types/ai_embedding_contract.js'
 import type { ImagePreparer, PreparedImage } from '../types/image_preparer.js'
 import { IMAGE_PREPARER_CONTRACT_VERSION } from '../types/image_preparer.js'
+import type { OutputParser } from '../types/output_parser.js'
+import { OUTPUT_PARSER_CONTRACT_VERSION } from '../types/output_parser.js'
 import {
   BUILTIN_AI_IMAGE_SIGNATURES,
   matchImageSignature,
@@ -293,4 +295,130 @@ async function checkAbortHonored(
 
 function isPositive(value: number): boolean {
   return Number.isInteger(value) && value > 0
+}
+
+/**
+ * The shape half for a host's `parseOutput`: an object with a `parse()` method
+ * and, when it declares one, a contract version this build understands.
+ *
+ * A version NEWER than ours is a problem rather than a courtesy warning, for the
+ * same reason it is on the image seam: the parser was written against a contract
+ * this build has never seen, and the one thing a satellite must not do with a
+ * seam it does not understand is call it and believe the answer.
+ *
+ * See {@link checkOutputParserBehavior} for the half that matters more. A parser
+ * can pass everything here and still accept an answer it should have refused.
+ */
+export function checkOutputParserConformance(parser: OutputParser): string[] {
+  const problems: string[] = []
+  if (typeof parser !== 'object' || parser === null) {
+    return ['parseOutput must be an object with a parse() method']
+  }
+  if (typeof parser.parse !== 'function') {
+    problems.push('parseOutput.parse must be a function ({ value, schemaName, signal }) => unknown')
+  }
+  const version = parser.contractVersion
+  if (version !== undefined) {
+    if (!Number.isInteger(version) || version < 0) {
+      problems.push('parseOutput.contractVersion, when declared, must be a non-negative integer')
+    } else if (version > OUTPUT_PARSER_CONTRACT_VERSION) {
+      problems.push(
+        `parseOutput.contractVersion ${version} is newer than this package's ` +
+          `${OUTPUT_PARSER_CONTRACT_VERSION}; upgrade the satellite rather than calling a seam it cannot read`
+      )
+    }
+  }
+  return problems
+}
+
+/** The answers a behavioral conformance run is given to work with. */
+export interface OutputParserFixtures {
+  readonly parser: OutputParser
+  /** The extraction schema these answers belong to, by name. */
+  readonly schemaName: string
+  /**
+   * An answer the parser is expected to accept. Required, because a suite with
+   * nothing to validate would return an empty problem list having verified
+   * nothing, and a green gate over an unread file is the worst result available.
+   */
+  readonly valid: Record<string, unknown>
+  /**
+   * An answer the parser is expected to REFUSE. Also required, and it is the
+   * check with the value in it: a validator that accepts everything passes every
+   * other test in this file.
+   */
+  readonly invalid: Record<string, unknown>
+}
+
+/**
+ * The behavioral half: hand the parser two answers and see what it does with them.
+ *
+ * Every case here is a parser that looks like it works. One that accepts the
+ * invalid answer has turned validation into decoration, and nothing downstream
+ * will ever notice. One that returns a half-built object instead of throwing
+ * hands the host an answer with fields missing, which is the single failure mode
+ * this whole rail exists to prevent. One that mutates the value it was given has
+ * quietly rewritten what the audit trail is about to describe. And one that
+ * ignores an aborted signal keeps working for a request that no longer exists.
+ *
+ * Async, unlike the two provider suites, because none of that can be established
+ * by looking at the object.
+ */
+export async function checkOutputParserBehavior(fixtures: OutputParserFixtures): Promise<string[]> {
+  const { parser, schemaName, valid, invalid } = fixtures
+  const problems: string[] = [...checkOutputParserConformance(parser)]
+  if (problems.length > 0) return problems
+
+  const before = JSON.stringify(valid)
+  try {
+    const returned = await parser.parse({
+      value: valid,
+      schemaName,
+      signal: new AbortController().signal,
+    })
+    if (returned !== undefined && returned !== null && typeof returned !== 'object') {
+      problems.push(
+        'the parser answered the valid sample with a non-object: return the validated object, ' +
+          'or nothing at all to accept what it was given'
+      )
+    }
+    if (Array.isArray(returned)) {
+      problems.push('the parser answered the valid sample with an array rather than an object')
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    problems.push(`the parser refused the valid sample: ${message}`)
+  }
+  if (JSON.stringify(valid) !== before) {
+    problems.push(
+      'the parser mutated the value it was handed: that object is what the audit trail is ' +
+        'about to describe, so rewriting it in place makes the record describe something else'
+    )
+  }
+
+  let refused = false
+  try {
+    await parser.parse({ value: invalid, schemaName, signal: new AbortController().signal })
+  } catch {
+    refused = true
+  }
+  if (!refused) {
+    problems.push(
+      'the parser accepted the invalid sample: throwing is how a parser refuses, and one that ' +
+        'never refuses turns the whole validation rail into decoration'
+    )
+  }
+
+  const controller = new AbortController()
+  controller.abort()
+  try {
+    await parser.parse({ value: valid, schemaName, signal: controller.signal })
+    problems.push(
+      'the parser answered on an already-aborted signal: it must stop and reject instead, or a ' +
+        'disconnected client leaves it working for a request that no longer exists'
+    )
+  } catch {
+    // Correct: an aborted signal is not a request.
+  }
+  return problems
 }

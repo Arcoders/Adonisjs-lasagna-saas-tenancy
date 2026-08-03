@@ -1,0 +1,337 @@
+import { test } from '@japa/runner'
+import { compileExtractSchema } from '../../../../src/gateway/extract_schema.js'
+import {
+  extractWithRepair,
+  resolveExtractSettings,
+  validateStructuredOutput,
+  type StructuredOutputAttempt,
+} from '../../../../src/gateway/structured_output.js'
+import type { OutputParser } from '../../../../src/types/output_parser.js'
+
+/**
+ * The output side of the gateway: an answer is complete and valid, or it is a
+ * typed refusal, and there is nothing in between.
+ *
+ * The three refusals are kept apart on purpose. "The model never called the
+ * tool" is usually a prompt or a model that cannot force one; "the answer does
+ * not match" is a schema the model cannot satisfy; "an exact field came back as
+ * a number" is a cent about to go missing. One code for all three would have
+ * sent every one of those investigations to the same dead end.
+ */
+
+const SCHEMA = compileExtractSchema({
+  name: 'invoice',
+  schema: {
+    type: 'object',
+    properties: {
+      number: { type: 'string' },
+      total: { 'type': 'string', 'x-exact': true },
+    },
+    required: ['number', 'total'],
+  },
+})
+
+const settings = (over: Parameters<typeof resolveExtractSettings>[0] = undefined) =>
+  resolveExtractSettings(over)
+
+const validate = (raw: string, over?: Parameters<typeof resolveExtractSettings>[0]) =>
+  validateStructuredOutput({
+    schema: SCHEMA,
+    raw,
+    settings: settings(over),
+    signal: new AbortController().signal,
+    tenantId: 'tenant-1',
+  })
+
+/** A model that answers with a scripted sequence, one entry per attempt. */
+function scripted(script: readonly StructuredOutputAttempt[]) {
+  const seen: (string | null)[] = []
+  return {
+    seen,
+    call: async (input: { attempt: number; repair: { instruction: string } | null }) => {
+      seen.push(input.repair?.instruction ?? null)
+      return script[input.attempt - 1] ?? script[script.length - 1]!
+    },
+  }
+}
+
+test.group('behavior: validating one structured answer', () => {
+  test('accepts an answer that matches, and rebuilds it', async ({ assert }) => {
+    const outcome = await validate('{"number":"A-1","total":"1234.10","stray":"dropped"}')
+    assert.isTrue(outcome.ok)
+    // The rebuild is the same one the tool side uses: only declared keys survive.
+    if (outcome.ok) assert.deepEqual(outcome.value, { number: 'A-1', total: '1234.10' })
+  })
+
+  test('refuses an answer past the bound BEFORE parsing it', async ({ assert }) => {
+    const outcome = await validate(`{"number":"${'x'.repeat(64)}"}`, { maxOutputChars: 16 })
+    assert.isFalse(outcome.ok)
+    if (!outcome.ok && outcome.rejection === 'schema_invalid') {
+      assert.match(outcome.problems[0] ?? '', /longer than the 16-character bound/)
+    }
+  })
+
+  test('refuses text that is not JSON, and JSON that is not an object', async ({ assert }) => {
+    const notJson = await validate('I could not read the document')
+    assert.isFalse(notJson.ok)
+    const notObject = await validate('[{"number":"A-1"}]')
+    assert.isFalse(notObject.ok)
+  })
+
+  test('an exact field written as a number is its own rejection', async ({ assert }) => {
+    const outcome = await validate('{"number":"A-1","total":1234.10}')
+    assert.isFalse(outcome.ok)
+    if (!outcome.ok) assert.equal(outcome.rejection, 'exactness_violated')
+  })
+
+  test('a missing required field is a schema rejection, not an exactness one', async ({
+    assert,
+  }) => {
+    const outcome = await validate('{"number":"A-1"}')
+    assert.isFalse(outcome.ok)
+    if (!outcome.ok) assert.equal(outcome.rejection, 'schema_invalid')
+  })
+
+  test('drops a pollution key before anything else looks at the value', async ({ assert }) => {
+    const outcome = await validate('{"number":"A-1","total":"1.00","__proto__":{"bad":true}}')
+    assert.isTrue(outcome.ok)
+    assert.isUndefined(({} as Record<string, unknown>).bad)
+  })
+})
+
+test.group('behavior: the host’s own parseOutput', () => {
+  const parser = (parse: OutputParser['parse'], contractVersion?: number): OutputParser =>
+    contractVersion === undefined ? { parse } : { contractVersion, parse }
+
+  test('supersedes the subset checker, schema keywords included', async ({ assert }) => {
+    // The whole point of the escape hatch: a schema the subset refuses to enforce
+    // (`pattern`) is fine when the host brought its own validator.
+    const schema = compileExtractSchema({
+      name: 'invoice',
+      schema: { type: 'object', properties: { number: { type: 'string', pattern: '^A-' } } },
+    })
+    const outcome = await validateStructuredOutput({
+      schema,
+      raw: '{"number":"A-1"}',
+      settings: settings({ parseOutput: parser(({ value }) => value) }),
+      signal: new AbortController().signal,
+    })
+    assert.isTrue(outcome.ok)
+  })
+
+  test('does NOT supersede exactness, because the cent is gone before it runs', async ({
+    assert,
+  }) => {
+    let called = false
+    const outcome = await validate('{"number":"A-1","total":1234.10}', {
+      parseOutput: parser(({ value }) => {
+        called = true
+        return value
+      }),
+    })
+    assert.isFalse(outcome.ok)
+    if (!outcome.ok) assert.equal(outcome.rejection, 'exactness_violated')
+    assert.isFalse(
+      called,
+      'the parser must never be handed a value whose precision is already lost'
+    )
+  })
+
+  test('a throw is how it refuses, and the reason is carried without the value', async ({
+    assert,
+  }) => {
+    const outcome = await validate('{"number":"A-1","total":"1.00"}', {
+      parseOutput: parser(() => {
+        throw new Error('line total does not sum')
+      }),
+    })
+    assert.isFalse(outcome.ok)
+    if (!outcome.ok && outcome.rejection === 'schema_invalid') {
+      assert.match(outcome.problems[0] ?? '', /parseOutput rejected the answer: line total/)
+    }
+  })
+
+  test('nothing returned means accepted as it stands', async ({ assert }) => {
+    const outcome = await validate('{"number":"A-1","total":"1.00"}', {
+      parseOutput: parser(() => undefined),
+    })
+    assert.isTrue(outcome.ok)
+    if (outcome.ok) assert.deepEqual(outcome.value, { number: 'A-1', total: '1.00' })
+  })
+
+  test('what it returns is sanitized on the way back too', async ({ assert }) => {
+    const outcome = await validate('{"number":"A-1","total":"1.00"}', {
+      parseOutput: parser(() => JSON.parse('{"ok":true,"nested":{"__proto__":{"bad":true}}}')),
+    })
+    assert.isTrue(outcome.ok)
+    if (outcome.ok) assert.deepEqual(outcome.value, { ok: true, nested: {} })
+  })
+
+  test('a parser that hangs is the rail failing, not the answer', async ({ assert }) => {
+    // Folding this into "the model wrote garbage" would send somebody debugging a
+    // model that was working perfectly.
+    const outcome = await validate('{"number":"A-1","total":"1.00"}', {
+      parseOutput: parser(() => new Promise(() => {})),
+      parseTimeoutMs: 20,
+    })
+    assert.isFalse(outcome.ok)
+    if (!outcome.ok) {
+      assert.equal(outcome.rejection, 'unavailable')
+      if (outcome.rejection === 'unavailable') assert.match(outcome.detail, /within 20ms/)
+    }
+  })
+
+  test('an array return is not an object', async ({ assert }) => {
+    const outcome = await validate('{"number":"A-1","total":"1.00"}', {
+      parseOutput: parser(() => [1, 2]),
+    })
+    assert.isFalse(outcome.ok)
+  })
+})
+
+test.group('behavior: asking again, a bounded number of times', () => {
+  const run = (
+    script: readonly StructuredOutputAttempt[],
+    over?: Parameters<typeof resolveExtractSettings>[0]
+  ) => {
+    const model = scripted(script)
+    return extractWithRepair({
+      schema: SCHEMA,
+      settings: settings(over),
+      signal: new AbortController().signal,
+      tenantId: 'tenant-1',
+      call: model.call,
+    }).then((result) => ({ result, seen: model.seen }))
+  }
+
+  test('one attempt when the first answer is good', async ({ assert }) => {
+    const { result, seen } = await run([
+      { kind: 'arguments', raw: '{"number":"A","total":"1.00"}' },
+    ])
+    assert.isTrue(result.ok)
+    if (result.ok) assert.equal(result.attempts, 1)
+    assert.deepEqual(seen, [null])
+  })
+
+  test('a second attempt fixes it, and the re-ask names the field and the rule', async ({
+    assert,
+  }) => {
+    const { result, seen } = await run([
+      { kind: 'arguments', raw: '{"number":"A","total":1.5}' },
+      { kind: 'arguments', raw: '{"number":"A","total":"1.50"}' },
+    ])
+    assert.isTrue(result.ok)
+    if (result.ok) assert.equal(result.attempts, 2)
+    assert.match(seen[1] ?? '', /invoice\.total/)
+    assert.match(seen[1] ?? '', /must be written as strings/)
+  })
+
+  test('exhausted re-asks refuse with the LAST failure’s code', async ({ assert }) => {
+    const { result } = await run([{ kind: 'arguments', raw: '{"number":"A","total":1.5}' }])
+    assert.isFalse(result.ok)
+    if (!result.ok) {
+      assert.equal(result.code, 'output_exactness_violated')
+      assert.equal(result.attempts, 2)
+    }
+  })
+
+  test('a model that never calls the tool has its own code', async ({ assert }) => {
+    const { result, seen } = await run([
+      { kind: 'no_tool_call', detail: 'the model answered in prose' },
+    ])
+    assert.isFalse(result.ok)
+    if (!result.ok) assert.equal(result.code, 'output_tool_call_missing')
+    assert.match(seen[1] ?? '', /did not call the invoice tool/)
+  })
+
+  test('zero re-asks is a real posture: one call, then the refusal', async ({ assert }) => {
+    const { result, seen } = await run([{ kind: 'arguments', raw: 'not json' }], {
+      maxRepairAttempts: 0,
+    })
+    assert.isFalse(result.ok)
+    if (!result.ok) {
+      assert.equal(result.attempts, 1)
+      assert.equal(result.code, 'output_schema_invalid')
+    }
+    assert.lengthOf(seen, 1)
+  })
+
+  test('the ceiling holds even when config asks for more', async ({ assert }) => {
+    const { result, seen } = await run([{ kind: 'arguments', raw: 'not json' }], {
+      maxRepairAttempts: 99,
+    })
+    assert.isFalse(result.ok)
+    if (!result.ok) assert.equal(result.attempts, 4) // 1 + the ceiling of 3
+    assert.lengthOf(seen, 4)
+  })
+
+  test('a host validator that never answers stops the loop rather than paying again', async ({
+    assert,
+  }) => {
+    const model = scripted([{ kind: 'arguments', raw: '{"number":"A","total":"1.00"}' }])
+    const result = await extractWithRepair({
+      schema: SCHEMA,
+      settings: settings({
+        parseOutput: { parse: () => new Promise(() => {}) },
+        parseTimeoutMs: 20,
+      }),
+      signal: new AbortController().signal,
+      call: model.call,
+    })
+    assert.isFalse(result.ok)
+    if (!result.ok) {
+      assert.equal(result.code, 'output_parse_unavailable')
+      assert.equal(result.attempts, 1)
+    }
+    assert.lengthOf(model.seen, 1)
+  })
+
+  test('a client that hangs up does not buy a re-ask nobody will read', async ({ assert }) => {
+    const controller = new AbortController()
+    const model = scripted([{ kind: 'arguments', raw: 'not json' }])
+    const result = await extractWithRepair({
+      schema: SCHEMA,
+      settings: settings({ maxRepairAttempts: 3 }),
+      signal: controller.signal,
+      call: async (input) => {
+        controller.abort()
+        return model.call(input)
+      },
+    })
+    assert.isFalse(result.ok)
+    if (!result.ok) assert.equal(result.attempts, 1)
+  })
+})
+
+test.group('behavior: resolving the extract settings', () => {
+  test('absent config is the documented defaults', ({ assert }) => {
+    assert.deepEqual(resolveExtractSettings(undefined), {
+      maxOutputChars: 32_768,
+      maxRepairAttempts: 1,
+      parseTimeoutMs: 2_000,
+      parser: undefined,
+    })
+  })
+
+  test('every bound clamps toward strictness', ({ assert }) => {
+    const resolved = resolveExtractSettings({
+      maxOutputChars: 10_000_000,
+      maxRepairAttempts: 99,
+      parseTimeoutMs: 10_000_000,
+    })
+    assert.equal(resolved.maxOutputChars, 262_144)
+    assert.equal(resolved.maxRepairAttempts, 3)
+    assert.equal(resolved.parseTimeoutMs, 30_000)
+  })
+
+  test('nonsense falls back to the default rather than to nothing', ({ assert }) => {
+    const resolved = resolveExtractSettings({
+      maxOutputChars: -1,
+      maxRepairAttempts: -1,
+      parseTimeoutMs: 0.5,
+    })
+    assert.equal(resolved.maxOutputChars, 32_768)
+    assert.equal(resolved.maxRepairAttempts, 1)
+    assert.equal(resolved.parseTimeoutMs, 2_000)
+  })
+})

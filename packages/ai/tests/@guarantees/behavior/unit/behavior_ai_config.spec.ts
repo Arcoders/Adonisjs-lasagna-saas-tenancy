@@ -784,3 +784,84 @@ test.group('assertAiConfig: the image-input block', () => {
     )
   })
 })
+
+/** A config carrying an extract block, for the structured-output validation below. */
+function withExtract(extract: unknown): AiConfig {
+  return { ...validClaudeOnly(), extract } as AiConfig
+}
+
+test.group('behavior: the structured-output block', () => {
+  test('an absent or empty block is valid and means the documented defaults', ({ assert }) => {
+    // There is nothing here to switch validation ON, because validation is not
+    // optional. The block only carries who validates and how many times we ask.
+    assert.doesNotThrow(() => assertAiConfig(validClaudeOnly()))
+    assert.doesNotThrow(() => assertAiConfig(withExtract({})))
+  })
+
+  test('an unknown key aborts boot rather than switching a validator off', ({ assert }) => {
+    // `parseOutputs` would leave the host's own validator unused while the shipped
+    // subset checker quietly took over, which looks like working configuration and
+    // only shows up as documents that validate when the host believes they should not.
+    assert.throws(
+      () => assertAiConfig(withExtract({ parseOutputs: { parse: () => undefined } })),
+      /config\.ai\.extract\.parseOutputs is not a known option/
+    )
+    assert.throws(
+      () => assertAiConfig(withExtract({ maxRepairAttempt: 2 })),
+      /config\.ai\.extract\.maxRepairAttempt is not a known option/
+    )
+  })
+
+  test('every bound is refused out of range rather than quietly clamped', ({ assert }) => {
+    assert.throws(
+      () => assertAiConfig(withExtract({ maxRepairAttempts: 99 })),
+      /config\.ai\.extract\.maxRepairAttempts must be an integer between 0 and 3/
+    )
+    assert.throws(
+      () => assertAiConfig(withExtract({ maxRepairAttempts: -1 })),
+      /config\.ai\.extract\.maxRepairAttempts must be an integer between 0 and 3/
+    )
+    assert.throws(
+      () => assertAiConfig(withExtract({ parseTimeoutMs: 10_000_000 })),
+      /config\.ai\.extract\.parseTimeoutMs must be an integer between/
+    )
+    assert.throws(
+      () => assertAiConfig(withExtract({ maxOutputChars: 0 })),
+      /config\.ai\.extract\.maxOutputChars must be an integer between/
+    )
+  })
+
+  test('zero re-asks is a real posture, not an out-of-range value', ({ assert }) => {
+    assert.doesNotThrow(() => assertAiConfig(withExtract({ maxRepairAttempts: 0 })))
+  })
+
+  test('a parseOutput without a parse() method is named at boot', ({ assert }) => {
+    assert.throws(
+      () => assertAiConfig(withExtract({ parseOutput: {} })),
+      /config\.ai\.extract\.parseOutput\.parse must be a function/
+    )
+    assert.throws(
+      () => assertAiConfig(withExtract({ parseOutput: 'vine' })),
+      /config\.ai\.extract\.parseOutput, when set, must be an object/
+    )
+  })
+
+  test('a parser declaring a newer contract version aborts the boot', ({ assert }) => {
+    // The same answer the image preparer and the capability manifest give: better
+    // not to start than to start reading half of a seam.
+    assert.throws(
+      () =>
+        assertAiConfig(
+          withExtract({ parseOutput: { contractVersion: 99, parse: () => undefined } })
+        ),
+      /newer than the 1 this satellite implements/
+    )
+    assert.doesNotThrow(() =>
+      assertAiConfig(withExtract({ parseOutput: { contractVersion: 1, parse: () => undefined } }))
+    )
+    // Declaring none is the pre-versioning shape and stays allowed.
+    assert.doesNotThrow(() =>
+      assertAiConfig(withExtract({ parseOutput: { parse: () => undefined } }))
+    )
+  })
+})

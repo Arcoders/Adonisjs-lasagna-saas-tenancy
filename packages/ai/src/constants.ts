@@ -1083,6 +1083,75 @@ export const DEFAULT_AI_MAX_ONE_SHOT_CHARS = 262_144
  */
 export const MAX_AI_MAX_ONE_SHOT_CHARS = 1_048_576
 
+// --- Extraction: validating what the model wrote before a host believes it ---
+// A structured answer is a forced tool call whose arguments are the answer, so
+// these bound the same three things the tool-input side bounds (how much text is
+// parsed, how many times we ask again, how long a host validator may take) at
+// sizes an extraction actually needs.
+
+/**
+ * Default bound on the raw JSON text of one extraction, enforced BEFORE
+ * `JSON.parse`. Larger than the tool-argument bound because they are different
+ * shapes of thing: a tool call carries a handful of arguments, while an
+ * extraction carries the document. Tunable via `config.ai.extract.maxOutputChars`.
+ */
+export const DEFAULT_AI_MAX_EXTRACT_CHARS = 32_768
+
+/**
+ * Hard ceiling on the extraction parse bound. It matches the one-shot default,
+ * which is the real backstop upstream: text past that never accumulated in the
+ * first place, so a larger bound here would only be describing a string that
+ * cannot exist.
+ */
+export const MAX_AI_MAX_EXTRACT_CHARS = 262_144
+
+/**
+ * Default number of times an invalid answer is asked for again, on top of the
+ * first attempt. One, because the second attempt is where nearly all of the
+ * value is: a model that got the shape wrong once usually fixes it when told
+ * exactly which field was wrong, and a model that gets it wrong twice is
+ * answering a schema it cannot satisfy, which more attempts do not cure.
+ * Tunable via `config.ai.extract.maxRepairAttempts`.
+ */
+export const DEFAULT_AI_EXTRACT_REPAIR_ATTEMPTS = 1
+
+/**
+ * Hard ceiling on re-asks. Every one of them is a whole priced call against the
+ * same reservation, so this is a spend bound as much as a latency bound: at four
+ * total attempts a request that is going to fail has already cost four times
+ * what a request that succeeds does.
+ */
+export const MAX_AI_EXTRACT_REPAIR_ATTEMPTS = 3
+
+/**
+ * Default deadline for the host's `parseOutput`, in milliseconds. Validating a
+ * parsed object is arithmetic, not I/O; a validator that has not answered in two
+ * seconds is doing something else, and waiting holds the request and its cost
+ * reservation open for nothing. Tunable via `config.ai.extract.parseTimeoutMs`.
+ */
+export const DEFAULT_AI_OUTPUT_PARSE_TIMEOUT_MS = 2_000
+
+/** Hard ceiling on the `parseOutput` deadline. */
+export const MAX_AI_OUTPUT_PARSE_TIMEOUT_MS = 30_000
+
+/**
+ * Bound on the digits of a field marked exact.
+ *
+ * Not a policy about how big a number may be: it is a bound on what this package
+ * hands to a host's decimal library. Forty digits is beyond any real amount,
+ * quantity or rate, and short enough that an adversarial numeral is a rejection
+ * rather than work for whatever parses it next.
+ */
+export const MAX_AI_EXACT_NUMERAL_DIGITS = 40
+
+/**
+ * Ceiling on how deep an extraction schema may nest. The validator recurses in
+ * step with the schema, so bounding the schema at declaration time is what bounds
+ * the recursion at request time. Sixteen is far past any document shape and well
+ * short of a stack.
+ */
+export const MAX_AI_EXTRACT_SCHEMA_DEPTH = 16
+
 /**
  * Default fraction of the currency budget at which the response starts carrying a
  * warning header. A signal, never a refusal: the hard stop is the budget itself.

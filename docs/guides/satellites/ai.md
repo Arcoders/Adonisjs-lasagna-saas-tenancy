@@ -1143,6 +1143,125 @@ an EXIF block still in the returned JPEG, an aborted signal ignored, and an
 orientation never applied. `rotated` is optional and leaving it out skips the
 last one, which is the one worth checking. Supply it.
 
+## Structured output
+
+An answer with a shape is validated against that shape before anything believes
+it. This is not a switch: there is no configuration that turns it off, and the
+block below only decides *who* validates and how many times an invalid answer is
+asked for again.
+
+A schema is the same JSON Schema subset a tool declares, compiled once so a
+mistake in it is found where it was written rather than after a model call has
+been paid for:
+
+```ts
+import { compileExtractSchema } from '@adonisjs-lasagna/ai'
+
+export const INVOICE = compileExtractSchema({
+  name: 'invoice',
+  description: 'The header figures of a supplier invoice',
+  schema: {
+    type: 'object',
+    properties: {
+      number: { type: 'string', maxLength: 64 },
+      issuedOn: { type: 'string', maxLength: 10 },
+      total: { type: 'string', 'x-exact': true },
+    },
+    required: ['number', 'total'],
+  },
+})
+```
+
+### A total is a string, and that is not a style preference
+
+`JSON.parse('{"total":1234.10}')` produces a binary float, and the cent it loses
+is a reconciliation that does not balance. The parse happens before any validator
+can look, so nothing downstream can recover it. `x-exact` marks a field with
+numeric consequence: it must be declared `type: 'string'`, the model writes
+`"1234.10"`, and the digits reach you untouched for whatever decimal library you
+already trust.
+
+Three rules fall out of that, and all three are enforced:
+
+- A schema that marks a non-string field exact is refused at compile time. It
+  promises to protect a cent while asking for the shape that loses it.
+- An exact field that arrives as a JSON number is refused with its own code
+  (`output_exactness_violated`), never rounded and never accepted.
+- An exact field must be a plain decimal numeral: no exponent, no thousands
+  separator, no leading plus. Each of those is a string your decimal library
+  would either reject later or, worse, coerce.
+
+This satellite does no arithmetic on your numbers and is not going to. What it
+does is decline to destroy them on the way through.
+
+### Bring your own validator
+
+The shipped subset is deliberately small, and a keyword it cannot enforce is a
+refusal rather than a shrug. For a real schema (a discriminated union of document
+families, a field whose validity depends on another) supply `parseOutput`. It
+supersedes the subset checker exactly as a tool's `parseInput` does, runs under a
+deadline like every host callback here, and refuses by throwing:
+
+```ts
+extract: {
+  parseOutput: {
+    contractVersion: 1,
+    parse({ value, schemaName }) {
+      const parsed = invoiceValidator.validate(value) // vine, zod, yours
+      if (parsed.lines.reduce(sum, 0n) !== parsed.total) {
+        throw new Error(`${schemaName}: the lines do not sum to the total`)
+      }
+      return parsed
+    },
+  },
+  maxRepairAttempts: 1,
+}
+```
+
+What it does **not** supersede is the exactness rule, and it cannot: by the time
+your parser is handed the value, `JSON.parse` has already rounded the number.
+That check runs first, always.
+
+### Asking again, a bounded number of times
+
+An answer that does not validate is put back to the model with the reason (the
+field path, never the value), up to `maxRepairAttempts` times. The default is
+one, because the second attempt is where nearly all the value is; the ceiling is
+three, because every re-ask is a whole priced call. Zero is a real posture.
+
+Spent, the request is refused with a typed code rather than a partial object:
+
+| Refusal | Code | Status |
+|---|---|---|
+| The model never called the forced tool | `output_tool_call_missing` | 502, retryable |
+| The answer never matched its schema | `output_schema_invalid` | 502 |
+| An exact field came back as a number | `output_exactness_violated` | 502 |
+| Your own `parseOutput` never answered | `output_parse_unavailable` | 503, retryable |
+
+The last one is deliberately not a 502. A validator that timed out is an
+operator's rail not answering, and reading it as "the vendor misbehaved" sends
+somebody debugging a model that was working.
+
+### Check your parser
+
+The contract is executable, so run it against your implementation rather than
+reading it:
+
+```ts
+import { checkOutputParserBehavior } from '@adonisjs-lasagna/ai/testing'
+
+const problems = await checkOutputParserBehavior({
+  parser: invoiceParser,
+  schemaName: 'invoice',
+  valid: { number: 'A-1', total: '1234.10' },
+  invalid: { number: 'A-1' },
+})
+assert.deepEqual(problems, [])
+```
+
+Both samples are required. A validator that accepts everything passes every other
+check there is, and the invalid one is the only thing that catches it.
+
 ## Add a custom provider
 
 Implement `AIProviderContract` (declare `capabilities.streaming: true` and a

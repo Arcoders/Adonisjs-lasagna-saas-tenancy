@@ -25,7 +25,7 @@ export const AI_CAPABILITY_MANIFEST_VERSION = 1;
 export const AI_CONTRACT_VERSION = 2;
 
 // @public
-export const AI_ERROR_CODES: readonly ["provider_unavailable", "provider_not_allowed", "provider_circuit_open", "over_budget", "cost_price_unknown", "cost_cap_exceeded", "rate_limited", "rate_limit_unavailable", "config_missing", "byok_endpoint_blocked", "invalid_request", "idempotency_key_reused", "injection_detected", "rowscope_unsupported", "dimension_mismatch", "embedding_quota_exhausted", "tenant_scope_mismatch", "vector_store_unavailable", "embedding_metadata_scope_conflict", "embedding_seal_failed", "doc_fetch_blocked", "ingestion_denied", "ingestion_queue_unavailable", "retrieval_denied", "audit_write_failed", "memory_session_invalid", "residency_denied", "tool_unknown", "tool_denied", "tool_input_invalid", "tool_action_disabled", "tool_budget_exhausted", "too_many_concurrent", "tool_confirmation_required", "tool_confirmation_invalid", "tool_action_unavailable", "image_prepare_failed"];
+export const AI_ERROR_CODES: readonly ["provider_unavailable", "provider_not_allowed", "provider_circuit_open", "over_budget", "cost_price_unknown", "cost_cap_exceeded", "rate_limited", "rate_limit_unavailable", "config_missing", "byok_endpoint_blocked", "invalid_request", "idempotency_key_reused", "injection_detected", "rowscope_unsupported", "dimension_mismatch", "embedding_quota_exhausted", "tenant_scope_mismatch", "vector_store_unavailable", "embedding_metadata_scope_conflict", "embedding_seal_failed", "doc_fetch_blocked", "ingestion_denied", "ingestion_queue_unavailable", "retrieval_denied", "audit_write_failed", "memory_session_invalid", "residency_denied", "tool_unknown", "tool_denied", "tool_input_invalid", "tool_action_disabled", "tool_budget_exhausted", "too_many_concurrent", "tool_confirmation_required", "tool_confirmation_invalid", "tool_action_unavailable", "image_prepare_failed", "output_tool_call_missing", "output_schema_invalid", "output_exactness_violated", "output_parse_unavailable"];
 
 // @public
 export interface AIAuditConfig {
@@ -126,6 +126,7 @@ export interface AiConfig {
     deepseek?: AIProviderConfig;
     defaultProvider?: AIProviderName;
     embedding?: AIEmbeddingConfig;
+    extract?: AIExtractConfig;
     heartbeatMs?: number;
     idempotencyTtlMs?: number;
     // Warning: (ae-forgotten-export) The symbol "AIInjectionConfig" needs to be exported by the entry point index.d.ts
@@ -246,6 +247,14 @@ export class AIException extends Exception {
     readonly retryAfterSeconds?: number;
     // (undocumented)
     static readonly status = 400;
+}
+
+// @public
+export interface AIExtractConfig {
+    maxOutputChars?: number;
+    maxRepairAttempts?: number;
+    parseOutput?: OutputParser;
+    parseTimeoutMs?: number;
 }
 
 // @public
@@ -525,6 +534,20 @@ export class ClaudeProvider extends HttpAiProvider {
 }
 
 // @public
+export interface CompiledExtractSchema {
+    // (undocumented)
+    readonly description: string | undefined;
+    readonly exactFields: readonly string[];
+    // (undocumented)
+    readonly name: string;
+    readonly schema: Readonly<Record<string, unknown>>;
+    readonly wireSchema: Readonly<Record<string, unknown>>;
+}
+
+// @public
+export function compileExtractSchema(declaration: ExtractSchema): CompiledExtractSchema;
+
+// @public
 export class DeepSeekProvider extends OpenAICompatibleProvider {
     constructor(cfg: AIProviderConfig, deps?: AIProviderDeps);
 }
@@ -547,6 +570,13 @@ export class EmbeddingProviderRegistry {
     has(): boolean;
     register(provider: AIEmbeddingProviderContract): this;
     resolve(embedding: AIEmbeddingConfig): AIEmbeddingProviderContract;
+}
+
+// @public
+export interface ExtractSchema {
+    readonly description?: string | undefined;
+    readonly name: string;
+    readonly schema: Readonly<Record<string, unknown>>;
 }
 
 // @public
@@ -726,6 +756,23 @@ export interface OpenAiEmbeddingParams {
 }
 
 // @public
+export const OUTPUT_PARSER_CONTRACT_VERSION = 1;
+
+// @public
+export interface OutputParser {
+    readonly contractVersion?: number | undefined;
+    // (undocumented)
+    parse(request: OutputParseRequest): unknown | Promise<unknown>;
+}
+
+// @public
+export interface OutputParseRequest {
+    readonly schemaName: string;
+    readonly signal: AbortSignal;
+    readonly value: unknown;
+}
+
+// @public
 export interface PreparedImage {
     // (undocumented)
     readonly bytes: Uint8Array;
@@ -781,6 +828,9 @@ export interface StreamFragment {
     readonly tokens: number;
     readonly toolCall?: AIToolCall;
 }
+
+// @public
+export type StructuredOutputRejection = 'no_tool_call' | 'schema_invalid' | 'exactness_violated';
 
 // @public
 export interface TenantProviderSelection {

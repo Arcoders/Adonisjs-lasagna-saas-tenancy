@@ -14,9 +14,8 @@
  * A deadline that only cancels is not a deadline. A preparer that ignores its
  * `AbortSignal` and spins forever would hold the request, the cost reservation
  * and the connection for as long as it liked, so the wait is RACED against the
- * deadline rather than delegated to it. The abandoned work finishes into nothing;
- * that is the price of not being able to kill a promise, and it is much cheaper
- * than a held reservation.
+ * deadline rather than delegated to it (see {@link raceDeadline}, shared with
+ * every other host callback this package runs).
  *
  * Everything coming back across the seam is `unknown`. A preparer is host code,
  * host code has bugs, and this one is upstream of a bill: a returned object with
@@ -28,6 +27,7 @@
 import type { ImagePreparer, PreparedImage } from '../types/image_preparer.js'
 import type { AIImageRejectReason, VisionSettings } from './image_gate.js'
 import { matchImageSignature, readImageDimensions } from './image_gate.js'
+import { composeDeadlineSignal, raceDeadline } from './host_deadline.js'
 
 /**
  * What came of preparing one image. A discriminated union rather than a
@@ -81,11 +81,12 @@ export async function prepareImage(options: {
     return { ok: true, image: { bytes, mediaType, ...measured }, preparedByHost: false }
   }
 
-  const { signal: deadline, dispose } = composePrepareSignal(signal, settings.prepareTimeoutMs)
+  const { signal: deadline, dispose } = composeDeadlineSignal(signal, settings.prepareTimeoutMs)
   try {
     const returned: unknown = await raceDeadline(
       () => preparer.prepare({ bytes, mediaType, signal: deadline }),
-      deadline
+      deadline,
+      'image preparer'
     )
     return admitReturnedImage(returned, settings)
   } catch (error) {
@@ -159,63 +160,6 @@ function admitReturnedImage(returned: unknown, settings: VisionSettings): ImageP
     )
   }
   return { ok: true, image: { bytes, mediaType: actual, width, height }, preparedByHost: true }
-}
-
-/**
- * Wait for the preparer, but no longer than the signal. The work is not
- * cancellable from here (a promise cannot be killed), so it is abandoned rather
- * than awaited, and the listener is detached on both paths so a fast preparer
- * leaves nothing attached to a signal that outlives it.
- */
-function raceDeadline<T>(work: () => Promise<T>, signal: AbortSignal): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    if (signal.aborted) {
-      reject(new Error('image preparer aborted'))
-      return
-    }
-    const onAbort = (): void => reject(new Error('image preparer aborted'))
-    signal.addEventListener('abort', onAbort, { once: true })
-    Promise.resolve()
-      .then(work)
-      .then(
-        (value) => {
-          signal.removeEventListener('abort', onAbort)
-          resolve(value)
-        },
-        (error) => {
-          signal.removeEventListener('abort', onAbort)
-          reject(error)
-        }
-      )
-  })
-}
-
-/**
- * Compose the request's signal with the prepare deadline into one child signal.
- * It fires when the client disconnects, when the request's own deadline passes,
- * or when the preparer has had its time, and the preparer sees a single signal
- * rather than having to reason about which of ours it should watch.
- */
-function composePrepareSignal(
-  parent: AbortSignal,
-  timeoutMs: number
-): { signal: AbortSignal; dispose: () => void } {
-  const controller = new AbortController()
-  if (parent.aborted) {
-    controller.abort()
-    return { signal: controller.signal, dispose: () => {} }
-  }
-  const onAbort = (): void => controller.abort()
-  parent.addEventListener('abort', onAbort, { once: true })
-  const timer = setTimeout(() => controller.abort(), timeoutMs)
-  if (typeof timer.unref === 'function') timer.unref()
-  return {
-    signal: controller.signal,
-    dispose: () => {
-      clearTimeout(timer)
-      parent.removeEventListener('abort', onAbort)
-    },
-  }
 }
 
 function isPositiveInteger(value: number | undefined): value is number {

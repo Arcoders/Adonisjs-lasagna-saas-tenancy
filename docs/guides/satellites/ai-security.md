@@ -1,6 +1,6 @@
 ---
 title: AI security & threat model
-description: The AI satellite's consolidated threat model — 22 vectors mapped to their mitigation, the nine structural invariants, the fail-closed postures, the honest residual limits, and a production hardening checklist.
+description: The AI satellite's consolidated threat model — 22 vectors mapped to their mitigation, the fourteen structural invariants, the fail-closed postures, the honest residual limits, and a production hardening checklist.
 ---
 
 # AI security & threat model
@@ -9,7 +9,7 @@ This page is the consolidated threat model for `@adonisjs-lasagna/ai`. The
 [AI satellite guide](/guides/satellites/ai) is the how-to (config, routes,
 features); this page is the security posture behind it: the 22 threat vectors an
 AI feature adds to a multi-tenant SaaS, how the satellite closes each one, the
-nine invariants that make the guarantees structural, the postures you opt into,
+fourteen invariants that make the guarantees structural, the postures you opt into,
 and the residual risks stated plainly.
 
 The organising idea is that **isolation is structural, not detected**. The
@@ -59,9 +59,9 @@ hallucination is a quality property not an isolation fault, and a uniform 403 is
 deterministic property asserted by its red spec rather than a fault to inject. Those
 reasons are recorded in the coverage matrix so the gap is auditable, not silent.
 
-## The twelve invariants
+## The fourteen invariants
 
-The vectors above lean on twelve invariants. An invariant is a property the
+The vectors above lean on fourteen invariants. An invariant is a property the
 satellite holds structurally, and where one can be pinned by a source scan, a
 `check-ai-invariant-*` guard fails the build if a change breaks it.
 
@@ -79,6 +79,8 @@ satellite holds structurally, and where one can be pinned by a source scan, a
 | **I10** | No priced egress happens without a resolved price | The same closed egress set I9 pins runs the cost gate BEFORE it reserves anything, and `cost_gate.ts` is the only module that resolves or applies a price. An unpriced call is a fail-closed 402, never a free pass | [`check-ai-invariant-10`](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/scripts/check-ai-invariant-10.mjs) |
 | **I11** | Telemetry is content-free | Span names, span attribute keys and metric names are drawn from closed vocabularies declared in this package. No prompt, completion, retrieved document or tool argument reaches a span, a metric or a Prometheus label, and adding a key means editing the guard | [`check-ai-invariant-11`](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/scripts/check-ai-invariant-11.mjs) |
 | **I12** | A capability advertised as `enforce` is actually enforced | Every enforced capability in the regulatory manifest is decided by the module its descriptor names, and that module is reached from the single guard emission site. The failure this prevents is an operator reading a compliance report, seeing a control listed, and believing traffic is refused when nothing is checking | [`check-ai-invariant-12`](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/scripts/check-ai-invariant-12.mjs) |
+| **I13** | Every structured answer is validated against its schema before it leaves the gateway | An answer with a shape is bounded before it is parsed, rebuilt from the schema rather than spread, and checked by the shipped subset checker or the host's own `parseOutput`. A field marked `x-exact` must arrive as a string, and that check is the one a host validator cannot supersede: `JSON.parse` rounds a number before any validator sees it. An answer that never validates is a typed refusal, never a half-built object | [`check-ai-invariant-13`](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/scripts/check-ai-invariant-13.mjs) |
+| **I14** | `content` is always the textual projection of `parts` | A message carries text and, optionally, the full ordered content. One constructor mints a message with parts and derives its text, so the eight bounds that measure `content.length` stay correct when an image is in the request | [`check-ai-invariant-14`](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/scripts/check-ai-invariant-14.mjs) |
 
 ## OWASP LLM Top 10 (2025) coverage
 
@@ -376,7 +378,7 @@ emitter.on(IsthmusGuardTripped, ({ payload }) => {
 })
 ```
 
-The satellite ships 40 guards. Severity is the triage signal: `critical` is a
+The satellite ships 41 guards. Severity is the triage signal: `critical` is a
 would-be cross-tenant leak or an integrity break that was refused, `high` is a
 capability or authorization boundary, `warn` is a control that trips in normal
 operation and is watched by rate rather than per event.
@@ -428,6 +430,7 @@ They are marked below.
 | `guard.ai_tool_confirmation_unmatched` | warn | A confirmation token was presented and none authorized the call, or the one that did was already spent |
 | `guard.ai_injection_structural` | warn | A retrieved document or tool result forged a fence token; neutralized and reported (signal) |
 | `guard.ai_output_dlp_blocked` | warn | A built-in decidable output detector matched under `onMatch: 'block'`, so the stream was aborted rather than delivered (#10) |
+| `guard.ai_output_schema_invalid` | warn | A structured answer was not usable: no forced tool call, a value that does not match its schema, or a field marked exact that arrived as a JSON number (I13) |
 
 AI trips are counted per tenant on the `ai_guard_rejections` metric. They do not
 appear in the kernel's `multitenancy_isthmus_*` Prometheus counters, which render

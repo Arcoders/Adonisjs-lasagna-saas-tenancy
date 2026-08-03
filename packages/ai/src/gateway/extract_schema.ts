@@ -1,0 +1,184 @@
+/**
+ * An extraction schema, as the host declares it and as this package uses it.
+ *
+ * An extraction is a forced tool call whose arguments are the answer, so a
+ * schema here is the same JSON Schema subset a tool declares, plus one mark:
+ * `x-exact` on a field with numeric consequence. That mark is the whole reason
+ * this module compiles rather than just carrying the object around.
+ *
+ * Compiling happens once, away from the request path, and answers three
+ * questions the request path should never have to:
+ *
+ * 1. **Is the schema usable at all?** A root that is not an object, a field
+ *    marked exact while declared a number, a nesting depth past what the
+ *    validator will walk. Every one of those is a mistake in the declaration,
+ *    and finding it when the host writes it is worth more than finding it after
+ *    the model call has been paid for.
+ * 2. **Which fields are exact?** The list rides along because more than one
+ *    thing wants it: the re-ask names those fields when the model writes a
+ *    number, and the audit trail records which of them were filled.
+ * 3. **What goes on the wire?** `x-exact` is ours, not JSON Schema's, and a
+ *    provider that validates tool schemas strictly will reject a keyword it does
+ *    not know. So the compiled form carries a wire copy with every `x-`
+ *    annotation removed, and the serializer sends that. Stripping at
+ *    serialization time instead would mean remembering to, in each dialect,
+ *    forever.
+ *
+ * What compiling deliberately does NOT do is reject a keyword the subset checker
+ * cannot enforce. A host with a `parseOutput` is entitled to a schema the subset
+ * cannot express; the checker refuses those at validation time, when it is known
+ * whether a host validator is going to run instead.
+ */
+import { MAX_AI_EXTRACT_SCHEMA_DEPTH } from '../constants.js'
+import { EXACT_KEYWORD } from './schema_check.js'
+
+/** What a host declares. Named options, so a field added later is not a break. */
+export interface ExtractSchema {
+  /**
+   * The name the model is forced to call. It is a tool name on the wire, so it
+   * lives in the character set every dialect accepts, and it is what the audit
+   * row and the guard metadata record.
+   */
+  readonly name: string
+  /** What the model is told this schema is for. Optional; the prompt is the host's. */
+  readonly description?: string | undefined
+  /** The JSON Schema subset, with an object at the root. */
+  readonly schema: Readonly<Record<string, unknown>>
+}
+
+/** A declaration that has been checked, with everything derived from it. */
+export interface CompiledExtractSchema {
+  readonly name: string
+  readonly description: string | undefined
+  /** The schema as declared, annotations included. This is what validation walks. */
+  readonly schema: Readonly<Record<string, unknown>>
+  /** The same schema with `x-` annotations removed. This is what goes to a provider. */
+  readonly wireSchema: Readonly<Record<string, unknown>>
+  /** Dotted paths of every field marked exact, in declaration order. */
+  readonly exactFields: readonly string[]
+}
+
+/** Tool names every dialect accepts, and the bound each of them enforces. */
+const TOOL_NAME = /^[A-Za-z0-9_-]{1,64}$/
+
+/**
+ * Check a declaration and derive everything the request path needs from it.
+ *
+ * Throws `TypeError`, not an `AIException`: this is a host writing a schema, not
+ * a client sending a request, and the difference matters to whoever reads the
+ * stack. Boot is the right place to call it.
+ */
+export function compileExtractSchema(declaration: ExtractSchema): CompiledExtractSchema {
+  if (typeof declaration !== 'object' || declaration === null) {
+    throw new TypeError('compileExtractSchema: a schema declaration must be an object')
+  }
+  const { name, description, schema } = declaration
+
+  if (typeof name !== 'string' || !TOOL_NAME.test(name)) {
+    throw new TypeError(
+      `compileExtractSchema: the schema name must match ${TOOL_NAME.source}; it travels as a ` +
+        `tool name and every provider dialect bounds it`
+    )
+  }
+  if (description !== undefined && typeof description !== 'string') {
+    throw new TypeError(`compileExtractSchema: ${name}.description, when set, must be a string`)
+  }
+  if (typeof schema !== 'object' || schema === null || Array.isArray(schema)) {
+    throw new TypeError(`compileExtractSchema: ${name}.schema must be an object`)
+  }
+  if (schema.type !== 'object') {
+    throw new TypeError(
+      `compileExtractSchema: ${name}.schema must declare type: 'object' at the root; an ` +
+        `extraction answers with named fields, and every provider dialect requires it`
+    )
+  }
+  if (typeof schema.properties !== 'object' || schema.properties === null) {
+    throw new TypeError(
+      `compileExtractSchema: ${name}.schema must declare properties; a schema with none ` +
+        `validates nothing and would accept an empty answer as a complete one`
+    )
+  }
+
+  const exactFields: string[] = []
+  inspect(schema, name, name, exactFields, 0)
+
+  return {
+    name,
+    description,
+    schema,
+    wireSchema: stripAnnotations(schema) as Readonly<Record<string, unknown>>,
+    exactFields,
+  }
+}
+
+/**
+ * Walk the declaration, collecting exact fields and refusing a shape the
+ * validator could not honour. The depth bound is the one that matters at
+ * runtime: the validator recurses in step with the schema, so a schema bounded
+ * here is a recursion bounded there.
+ */
+function inspect(
+  node: unknown,
+  path: string,
+  schemaName: string,
+  exactFields: string[],
+  depth: number
+): void {
+  if (typeof node !== 'object' || node === null || Array.isArray(node)) return
+  if (depth > MAX_AI_EXTRACT_SCHEMA_DEPTH) {
+    throw new TypeError(
+      `compileExtractSchema: ${path} nests deeper than ${MAX_AI_EXTRACT_SCHEMA_DEPTH} levels; ` +
+        `the validator walks the schema, so its depth is what bounds the recursion`
+    )
+  }
+  const record = node as Record<string, unknown>
+
+  const mark = record[EXACT_KEYWORD]
+  if (mark !== undefined) {
+    if (typeof mark !== 'boolean') {
+      throw new TypeError(`compileExtractSchema: ${path}.${EXACT_KEYWORD} must be a boolean`)
+    }
+    if (mark) {
+      if (record.type !== 'string') {
+        throw new TypeError(
+          `compileExtractSchema: ${path} is marked ${EXACT_KEYWORD} but declares ` +
+            `type: ${JSON.stringify(record.type)}. A field with numeric consequence travels as ` +
+            `a string: JSON.parse turns 1234.10 into a float before any validator sees it, and ` +
+            `that lost cent is a reconciliation that does not balance, not a formatting detail`
+        )
+      }
+      exactFields.push(path === schemaName ? path : path.slice(schemaName.length + 1))
+    }
+  }
+
+  const properties = record.properties
+  if (typeof properties === 'object' && properties !== null) {
+    for (const [key, child] of Object.entries(properties as Record<string, unknown>)) {
+      inspect(child, `${path}.${key}`, schemaName, exactFields, depth + 1)
+    }
+  }
+  if (record.items !== undefined) {
+    inspect(record.items, `${path}[]`, schemaName, exactFields, depth + 1)
+  }
+}
+
+/**
+ * A deep copy with every `x-` annotation removed.
+ *
+ * A copy rather than a mutation because the declaration is the host's object and
+ * may well be a module-level constant; handing back a mutated version of
+ * somebody else's constant is the kind of thing that is discovered a long way
+ * from here.
+ */
+function stripAnnotations(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stripAnnotations)
+  if (typeof value === 'object' && value !== null) {
+    const out: Record<string, unknown> = {}
+    for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+      if (key.startsWith('x-')) continue
+      out[key] = stripAnnotations(child)
+    }
+    return out
+  }
+  return value
+}

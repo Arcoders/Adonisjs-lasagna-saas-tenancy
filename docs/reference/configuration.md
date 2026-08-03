@@ -381,6 +381,11 @@ the workflows, [AI tools](/guides/satellites/ai-tools) covers the tool block in 
 | `ai.vision.minImageLongEdgePx` | `number` | `512` | Minimum long edge for an image to be worth a call. Ceiling 8192. |
 | `ai.vision.signatures` | `AIImageSignature[]` | | Extra format signatures, checked before the built-in table. How a host accepts AVIF without a release. |
 | `ai.vision.models` | `string[]` | `[]` | The models this host declares can see, by exact id. A request carrying images against any other model is a 403. Empty means none: vision is off by omission, and a picture sent to a text model comes back as invented fields rather than an error. |
+| `ai.extract` | `AIExtractConfig` | | Structured output. Absent means the defaults, which already validate every answer against its schema. |
+| `ai.extract.parseOutput` | `OutputParser` | | The host's own output validator, for a schema the shipped subset cannot express. Supersedes the subset checker; never supersedes the exactness rule. |
+| `ai.extract.parseTimeoutMs` | `number` | `2000` | Deadline for `parseOutput`. Ceiling 30000. |
+| `ai.extract.maxRepairAttempts` | `number` | `1` | Re-asks on top of the first attempt when an answer does not validate. Ceiling 3; zero is a real posture, since every re-ask is a whole priced call. |
+| `ai.extract.maxOutputChars` | `number` | `32768` | Bound on the raw answer text, applied before it is parsed. Ceiling 262144. |
 | `ai.tools` | `AIToolsConfig` | | Tool / function calling. Default-deny; see the tools guide. |
 | `ai.tools.registry` | `AIToolHostDefinition[]` | | Statically declared tools. |
 | `ai.tools.resolveTools` | `AIToolResolver` | | Per-tenant dynamic tool resolution. |

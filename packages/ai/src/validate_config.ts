@@ -20,6 +20,7 @@ import type {
   AIToolHostDefinition,
   AIToolsConfig,
   AIVisionConfig,
+  AIExtractConfig,
 } from './define_config.js'
 import {
   AI_DLP_ACTIONS,
@@ -28,6 +29,9 @@ import {
   DEFAULT_AI_PROVIDER,
   MAX_AI_OUTPUT_OVERLAP_CHARS,
   MAX_AI_CHARS_PER_TOKEN,
+  MAX_AI_EXTRACT_REPAIR_ATTEMPTS,
+  MAX_AI_MAX_EXTRACT_CHARS,
+  MAX_AI_OUTPUT_PARSE_TIMEOUT_MS,
   MAX_AI_IMAGE_PREPARE_TIMEOUT_MS,
   MAX_AI_MAX_IMAGE_BYTES,
   MAX_AI_MAX_IMAGE_BYTES_PER_REQUEST,
@@ -47,6 +51,7 @@ import {
   MAX_TOOLS_PER_ROUND,
 } from './constants.js'
 import { IMAGE_PREPARER_CONTRACT_VERSION } from './types/image_preparer.js'
+import { OUTPUT_PARSER_CONTRACT_VERSION } from './types/output_parser.js'
 import { emitAiGuardEvent } from './isthmus/ai_guard_audit.js'
 import {
   AI_CAPABILITY_MANIFEST_VERSION,
@@ -164,6 +169,7 @@ export function assertAiConfig(config: AiConfig | undefined): void {
   }
   assertOutputDlpConfig(config.outputDlp)
   assertVisionConfig(config.vision)
+  assertExtractConfig(config.extract)
   if (
     config.acknowledgeUnbudgetedAiTokens !== undefined &&
     typeof config.acknowledgeUnbudgetedAiTokens !== 'boolean'
@@ -594,6 +600,93 @@ function assertBound(key: string, value: number | undefined, min: number, max: n
   if (value === undefined) return
   if (!Number.isInteger(value) || value < min || value > max) {
     fail(`[ai] config.ai.vision.${key} must be an integer between ${min} and ${max}`)
+  }
+}
+
+/** Every key `config.ai.extract` accepts. An unknown one aborts boot; see below. */
+const EXTRACT_KEYS: readonly string[] = [
+  'parseOutput',
+  'parseTimeoutMs',
+  'maxRepairAttempts',
+  'maxOutputChars',
+]
+
+/**
+ * The structured-output block, when present.
+ *
+ * The unknown-key rule earns its keep here as much as anywhere: `maxRepairAttempt`
+ * would silently restore the default and `parseOutputs` would silently leave the
+ * host's own validator switched off while the shipped subset checker quietly took
+ * over. Both look like working configuration, and the second one only shows up as
+ * documents that validate when the host believes they should not.
+ */
+function assertExtractConfig(extract: AIExtractConfig | undefined): void {
+  if (extract === undefined) return
+  if (typeof extract !== 'object' || extract === null) {
+    fail('[ai] config.ai.extract, when set, must be an object')
+  }
+  for (const key of Object.keys(extract)) {
+    if (!EXTRACT_KEYS.includes(key)) {
+      fail(
+        `[ai] config.ai.extract.${key} is not a known option (accepts: ${EXTRACT_KEYS.join(', ')}). ` +
+          `An unknown key is a typo more often than an extension, and a typo here turns a ` +
+          `validator off without any symptom until a wrong answer is believed.`
+      )
+    }
+  }
+
+  if (extract.parseOutput !== undefined) {
+    if (typeof extract.parseOutput !== 'object' || extract.parseOutput === null) {
+      fail('[ai] config.ai.extract.parseOutput, when set, must be an object with a parse() method')
+    }
+    if (typeof extract.parseOutput.parse !== 'function') {
+      fail(
+        '[ai] config.ai.extract.parseOutput.parse must be a function ' +
+          '({ value, schemaName, signal }) => unknown'
+      )
+    }
+    // A declared version NEWER than this satellite understands aborts the boot,
+    // the same answer the image preparer and the capability manifest give: better
+    // not to start than to start reading half of a seam.
+    const declaredVersion = extract.parseOutput.contractVersion
+    if (declaredVersion !== undefined) {
+      if (!Number.isInteger(declaredVersion) || declaredVersion < 1) {
+        fail(
+          '[ai] config.ai.extract.parseOutput.contractVersion, when set, must be a positive integer'
+        )
+      }
+      if (declaredVersion > OUTPUT_PARSER_CONTRACT_VERSION) {
+        fail(
+          `[ai] config.ai.extract.parseOutput declares contract version ${declaredVersion}, ` +
+            `newer than the ${OUTPUT_PARSER_CONTRACT_VERSION} this satellite implements; ` +
+            `upgrade the satellite rather than booting against a seam it cannot read`
+        )
+      }
+    }
+  }
+
+  assertExtractBound('parseTimeoutMs', extract.parseTimeoutMs, 1, MAX_AI_OUTPUT_PARSE_TIMEOUT_MS)
+  assertExtractBound('maxOutputChars', extract.maxOutputChars, 1, MAX_AI_MAX_EXTRACT_CHARS)
+  // Zero is allowed and means "one attempt, no re-asks", which is a real posture:
+  // a host that would rather see the failure than pay twice for it.
+  assertExtractBound(
+    'maxRepairAttempts',
+    extract.maxRepairAttempts,
+    0,
+    MAX_AI_EXTRACT_REPAIR_ATTEMPTS
+  )
+}
+
+/** One `config.ai.extract` bound: an integer inside its documented range, or a boot abort. */
+function assertExtractBound(
+  key: string,
+  value: number | undefined,
+  min: number,
+  max: number
+): void {
+  if (value === undefined) return
+  if (!Number.isInteger(value) || value < min || value > max) {
+    fail(`[ai] config.ai.extract.${key} must be an integer between ${min} and ${max}`)
   }
 }
 

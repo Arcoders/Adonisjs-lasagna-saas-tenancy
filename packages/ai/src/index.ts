@@ -32,6 +32,15 @@ export { IMAGE_PREPARER_CONTRACT_VERSION } from './types/image_preparer.js'
 // reason added in a later version must reach an existing default branch rather
 // than a compile error.
 export type { AIImageRejectReason, AIVisionRefusal, ImageDimensions } from './gateway/image_gate.js'
+// Structured output. Same reasoning as the image seam: a host cannot write
+// `parseOutput` without `OutputParser`, and cannot declare a schema whose exact
+// fields mean anything without the compiler that checks them.
+export type { AIExtractConfig } from './define_config.js'
+export type { OutputParser, OutputParseRequest } from './types/output_parser.js'
+export { OUTPUT_PARSER_CONTRACT_VERSION } from './types/output_parser.js'
+export { compileExtractSchema } from './gateway/extract_schema.js'
+export type { CompiledExtractSchema, ExtractSchema } from './gateway/extract_schema.js'
+export type { StructuredOutputRejection } from './gateway/structured_output.js'
 export type {
   AIComplianceConfig,
   ApplicableProfilesResolver,

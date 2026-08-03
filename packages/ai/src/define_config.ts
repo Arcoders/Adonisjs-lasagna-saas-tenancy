@@ -8,6 +8,7 @@ import type { FailurePolicy } from '@adonisjs-lasagna/saas-tenancy/services'
 import type { AiDlpAction, AiDlpDetector } from './constants.js'
 import type { AIToolDefinition } from './types/ai_provider_contract.js'
 import type { ImagePreparer } from './types/image_preparer.js'
+import type { OutputParser } from './types/output_parser.js'
 import type { AiAuditReplicationSink } from './gateway/audit_seam.js'
 import type { AIComplianceConfig } from './compliance/types.js'
 
@@ -464,6 +465,48 @@ export interface AIImageSignatureClause {
   readonly offset: number
   /** Hex bytes (`89504e47`). Case-insensitive; whitespace is ignored. */
   readonly hex: string
+}
+
+/**
+ * Structured output: how an answer with a shape is validated before a host
+ * believes it.
+ *
+ * Absent means the defaults, which are already the safe ones: the shipped
+ * JSON-Schema subset checker validates every answer, an invalid one is asked for
+ * again once, and a field the schema marks exact must arrive as a string. There
+ * is nothing here to switch validation ON, because validation is not optional;
+ * what this block does is let a host with its own validator use it, and let a
+ * host that knows its documents pay for more attempts than one.
+ *
+ * Every bound is a default with a hard ceiling, clamped toward strictness in two
+ * layers: boot refuses an out-of-range value, and the resolver clamps whatever
+ * reaches it.
+ */
+export interface AIExtractConfig {
+  /**
+   * The host's own output validator, for a schema the shipped subset cannot
+   * express (a discriminated union of document families, a field whose validity
+   * depends on another field). It SUPERSEDES the subset checker, exactly as a
+   * tool's `parseInput` does, because a host that has a validator has one.
+   *
+   * It does not supersede the exactness rule, and cannot: by the time it sees the
+   * value, `JSON.parse` has already rounded any number the schema marked exact.
+   */
+  parseOutput?: OutputParser
+  /** Deadline for `parseOutput`, in ms. Default 2000, ceiling 30000. */
+  parseTimeoutMs?: number
+  /**
+   * How many times an invalid answer is asked for again, on top of the first
+   * attempt. Default 1, ceiling 3, and zero is a real choice: every re-ask is a
+   * whole priced call, so this is a spend knob as much as a quality one.
+   */
+  maxRepairAttempts?: number
+  /**
+   * Bound on the raw answer text, applied before it is parsed. Default 32768,
+   * ceiling 262144. Larger than the tool-argument bound because an extraction
+   * carries the document rather than a handful of arguments.
+   */
+  maxOutputChars?: number
 }
 
 /**
@@ -1034,6 +1077,13 @@ export interface AiConfig {
    * strips their metadata. See {@link AIVisionConfig}.
    */
   vision?: AIVisionConfig
+  /**
+   * Structured output: the host's own validator, the deadline it runs under, and
+   * how many times an invalid answer is asked for again. Absent means the
+   * defaults, which already validate every answer against its schema. See
+   * {@link AIExtractConfig}.
+   */
+  extract?: AIExtractConfig
   /**
    * Per-tenant data residency / no-train posture. When set, a request
    * whose selected provider (chat) or embedding backend (embed / retrieve) is

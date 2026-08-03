@@ -1,0 +1,412 @@
+/**
+ * The minimal JSON-Schema subset checker, shared by everything in this package
+ * that has to believe a value a model wrote.
+ *
+ * It began life inside `tool_input.ts`, validating the arguments of a tool call,
+ * and it is the same problem on the way out: an extraction is a forced tool call
+ * whose arguments are the answer, so the value that comes back needs exactly the
+ * checks the value that went in needed. Generalising it rather than writing a
+ * second one is not tidiness. Two validators drift, and the day they disagree is
+ * the day one of them lets through what the other refuses, with nobody able to
+ * say which was right.
+ *
+ * Zero runtime dependency, on purpose: no ajv, no zod, no vine. A host with an
+ * opinion supplies its own validator through the seam its call site publishes
+ * (`parseInput` for a tool, `parseOutput` for an extraction), which is where a
+ * schema this subset cannot express belongs.
+ *
+ * The subset is fail-closed twice over. An unsupported keyword throws rather
+ * than being ignored, so a schema this checker cannot fully enforce is never
+ * quietly half-enforced; and the value is REBUILT from the schema's declared
+ * properties rather than filtered, which structurally drops `__proto__`,
+ * `constructor`, `prototype` and every undeclared key instead of hunting for
+ * them.
+ *
+ * ## Exactness, and why a total travels as a string
+ *
+ * `JSON.parse('{"total":1234.10}')` produces a binary float, and the cent it
+ * loses is not a formatting detail: it is a reconciliation that does not
+ * balance. The parse happens before any validator can look, so no amount of
+ * checking afterwards recovers it. The only place to fix it is the schema: a
+ * field with numeric consequence is declared `type: 'string'` and marked
+ * `x-exact`, the model writes `"1234.10"`, and the digits reach the host
+ * untouched.
+ *
+ * So `x-exact` on a non-string field is a schema fault, not a value fault, and
+ * it throws wherever it is found. This package does no domain arithmetic and is
+ * not going to; what it does is decline to destroy precision on the way
+ * through, which is the one thing only it can do.
+ */
+import { MAX_AI_EXACT_NUMERAL_DIGITS } from '../constants.js'
+
+/**
+ * Why a value (or the schema describing it) was refused. Callers map this to
+ * their own code: a tool call is `tool_input_invalid` whatever the kind, while
+ * an extraction distinguishes a shape mismatch from a lost cent, because an
+ * operator chasing "the model writes numbers where the schema says string" is
+ * chasing something a re-prompt or a schema fix ends, and a plain mismatch is
+ * not that.
+ */
+export type SchemaCheckErrorKind =
+  /** The value does not match a schema this checker can enforce. */
+  | 'shape'
+  /** The schema itself is unusable (unsupported keyword, contradictory exactness). */
+  | 'schema'
+  /** An exact field arrived as a JSON number, or as a string that is not a numeral. */
+  | 'exactness'
+
+/**
+ * A validation failure, carrying a message that names the field or the keyword
+ * and NEVER echoes the value. The message is safe to log and safe to return.
+ */
+export class SchemaCheckError extends Error {
+  readonly kind: SchemaCheckErrorKind
+
+  constructor(message: string, kind: SchemaCheckErrorKind = 'shape') {
+    super(message)
+    this.kind = kind
+  }
+}
+
+/** The keyword that marks a field as carrying numeric consequence. See the module docblock. */
+export const EXACT_KEYWORD = 'x-exact'
+
+const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
+const SUPPORTED_KEYWORDS = new Set([
+  'type',
+  'properties',
+  'required',
+  'enum',
+  'maxLength',
+  'minLength',
+  'minimum',
+  'maximum',
+  'items',
+  EXACT_KEYWORD,
+])
+
+// Pure annotations that constrain nothing; safe to ignore. `additionalProperties`
+// is ignorable because the reconstruction already drops every undeclared key.
+const IGNORED_KEYWORDS = new Set([
+  'description',
+  'title',
+  'default',
+  'examples',
+  '$schema',
+  '$id',
+  'additionalProperties',
+])
+
+/**
+ * A canonical decimal numeral: an optional minus, an integer part with no
+ * leading zeros, and an optional fractional part.
+ *
+ * Deliberately narrower than what `Number()` accepts. An exponent is where
+ * precision goes to die and no ledger writes one; a thousands separator is a
+ * locale leaking into data; a leading plus and a bare trailing dot are the model
+ * improvising. Every one of them is a string a host's decimal library would
+ * either reject later or, worse, coerce.
+ */
+const EXACT_NUMERAL = /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/
+
+/** Whether `text` is a numeral this package will hand to a host as an exact value. */
+export function isExactNumeral(text: string): boolean {
+  if (!EXACT_NUMERAL.test(text)) return false
+  let digits = 0
+  for (const char of text) {
+    if (char >= '0' && char <= '9') digits += 1
+  }
+  return digits > 0 && digits <= MAX_AI_EXACT_NUMERAL_DIGITS
+}
+
+/**
+ * Validate `value` against `schema` and hand back a prototype-safe rebuild of it.
+ *
+ * Named options rather than positionals: this is the reusable half, and a
+ * signature that cannot grow a parameter without breaking every caller is the
+ * thing the seam rule exists to prevent. Throws {@link SchemaCheckError}.
+ */
+export function validateAgainstSchema(options: {
+  readonly schema: unknown
+  readonly value: unknown
+  /** What to call the value in a message, e.g. `arguments` or `output`. */
+  readonly path: string
+}): unknown {
+  return walk(options.schema, options.value, options.path)
+}
+
+/**
+ * Recursively reconstruct `value` against `schema`, copying only declared, safe
+ * keys and validating the supported subset. Fail-closed: an unsupported schema
+ * keyword (`$ref`, `allOf`, `pattern`, `format`, ...) throws, so a schema this
+ * checker cannot fully enforce is never silently passed.
+ */
+function walk(schema: unknown, value: unknown, path: string): unknown {
+  if (typeof schema !== 'object' || schema === null || Array.isArray(schema)) {
+    throw new SchemaCheckError(`${path} has an invalid schema`, 'schema')
+  }
+  const node = schema as Record<string, unknown>
+  for (const key of Object.keys(node)) {
+    if (!SUPPORTED_KEYWORDS.has(key) && !IGNORED_KEYWORDS.has(key)) {
+      throw new SchemaCheckError(
+        `${path} uses an unsupported schema keyword: ${key.slice(0, 40)}`,
+        'schema'
+      )
+    }
+  }
+
+  // Before anything is measured against this node: a mark on a field that cannot
+  // carry one is a fault in the schema, whatever the value happens to be.
+  assertExactSchema(node, path)
+
+  if (Array.isArray(node.enum)) {
+    if (!node.enum.some((option) => option === value)) {
+      throw new SchemaCheckError(`${path} must be one of the allowed values`)
+    }
+  }
+
+  const type = node.type
+  switch (type) {
+    case 'object':
+      return walkObject(node, value, path)
+    case 'array':
+      return walkArray(node, value, path)
+    case 'string':
+      if (typeof value !== 'string') {
+        // An exact field is the one case where the wrong type gets its own kind
+        // AND its own sentence: a number here means the cent is already gone,
+        // which is a different conversation with an operator than a field of the
+        // wrong shape, and the message is what they read first.
+        if (isExactNode(node) && typeof value === 'number') {
+          throw new SchemaCheckError(
+            `${path} is marked ${EXACT_KEYWORD} and arrived as a JSON number, so its precision ` +
+              `was already lost in the parse; an exact field must be written as a string`,
+            'exactness'
+          )
+        }
+        throw new SchemaCheckError(`${path} must be a string`)
+      }
+      if (typeof node.maxLength === 'number' && value.length > node.maxLength) {
+        throw new SchemaCheckError(`${path} exceeds its maxLength`)
+      }
+      if (typeof node.minLength === 'number' && value.length < node.minLength) {
+        throw new SchemaCheckError(`${path} is shorter than its minLength`)
+      }
+      checkExactValue(node, value, path)
+      return value
+    case 'integer':
+      if (typeof value !== 'number' || !Number.isInteger(value)) {
+        throw new SchemaCheckError(`${path} must be an integer`)
+      }
+      checkRange(node, value, path)
+      return value
+    case 'number':
+      if (typeof value !== 'number' || !Number.isFinite(value)) {
+        throw new SchemaCheckError(`${path} must be a number`)
+      }
+      checkRange(node, value, path)
+      return value
+    case 'boolean':
+      if (typeof value !== 'boolean') throw new SchemaCheckError(`${path} must be a boolean`)
+      return value
+    case undefined:
+      // No declared type: accept the value once enum (if any) has passed, but if it
+      // is an object OR array still rebuild it prototype-safely, dropping any
+      // __proto__ / constructor / prototype own key at every level, exactly like the
+      // host-validator branch, so an untyped field is never a smuggled pollution gadget.
+      if (Array.isArray(value)) return deepSanitize(value)
+      if (typeof value === 'object' && value !== null) {
+        return walkObject(node, value, path)
+      }
+      return value
+    default:
+      throw new SchemaCheckError(`${path} declares an unsupported type`, 'schema')
+  }
+}
+
+function walkObject(node: Record<string, unknown>, value: unknown, path: string): unknown {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new SchemaCheckError(`${path} must be an object`)
+  }
+  const source = value as Record<string, unknown>
+  const properties = childProperties(node)
+  const required = Array.isArray(node.required) ? node.required : []
+
+  const out: Record<string, unknown> = {}
+  for (const key of Object.keys(properties)) {
+    if (DANGEROUS_KEYS.has(key)) continue // never reconstruct a polluting key
+    if (!Object.hasOwn(source, key)) continue
+    out[key] = walk(properties[key], source[key], `${path}.${key}`)
+  }
+  for (const req of required) {
+    // `Object.hasOwn`, not `in`: a required property whose name collides with an
+    // Object.prototype member (e.g. "toString") must not read as present via the
+    // prototype chain when the model actually omitted it.
+    if (typeof req === 'string' && !Object.hasOwn(out, req)) {
+      throw new SchemaCheckError(`${path} is missing the required property ${req.slice(0, 40)}`)
+    }
+  }
+  return out
+}
+
+function walkArray(node: Record<string, unknown>, value: unknown, path: string): unknown {
+  if (!Array.isArray(value)) throw new SchemaCheckError(`${path} must be an array`)
+  const itemsSchema = node.items
+  // No `items` schema to validate elements against: still rebuild each element
+  // prototype-safely rather than shallow-copy the raw parsed objects, so an element
+  // object's __proto__ / constructor / prototype own key is dropped at every level
+  // (a bare `[...value]` would leave them intact and hand them to the caller).
+  if (itemsSchema === undefined) return value.map(deepSanitize)
+  return value.map((item, i) => walk(itemsSchema, item, `${path}[${i}]`))
+}
+
+function checkRange(node: Record<string, unknown>, value: number, path: string): void {
+  if (typeof node.minimum === 'number' && value < node.minimum) {
+    throw new SchemaCheckError(`${path} is below its minimum`)
+  }
+  if (typeof node.maximum === 'number' && value > node.maximum) {
+    throw new SchemaCheckError(`${path} is above its maximum`)
+  }
+}
+
+/** Whether this node claims numeric consequence. */
+function isExactNode(node: Record<string, unknown>): boolean {
+  return node[EXACT_KEYWORD] === true
+}
+
+/**
+ * `x-exact` anywhere other than on a string is a contradiction: the mark exists
+ * to keep a value out of `JSON.parse`'s float, and every other type either goes
+ * through it or has no digits to lose. It throws where it is written rather than
+ * being ignored, because ignoring it would leave a schema author believing the
+ * cents are protected.
+ */
+function assertExactSchema(node: Record<string, unknown>, path: string): void {
+  const mark = node[EXACT_KEYWORD]
+  if (mark === undefined) return
+  if (typeof mark !== 'boolean') {
+    throw new SchemaCheckError(
+      `${path} declares ${EXACT_KEYWORD} as something other than a boolean`,
+      'schema'
+    )
+  }
+  if (mark && node.type !== 'string') {
+    throw new SchemaCheckError(
+      `${path} is marked ${EXACT_KEYWORD} but is not declared type: 'string'; a value with ` +
+        `numeric consequence travels as a string, because JSON.parse rounds a number before ` +
+        `any validator can look at it`,
+      'schema'
+    )
+  }
+}
+
+/** The leaf rule for a declared-string node: a marked field must be a numeral. */
+function checkExactValue(node: Record<string, unknown>, value: string, path: string): void {
+  if (!isExactNode(node)) return
+  if (!isExactNumeral(value)) {
+    throw new SchemaCheckError(
+      `${path} is marked ${EXACT_KEYWORD} and must be a plain decimal numeral of at most ` +
+        `${MAX_AI_EXACT_NUMERAL_DIGITS} digits (no exponent, no separators, no leading zeros)`,
+      'exactness'
+    )
+  }
+}
+
+/**
+ * Walk schema and value together looking ONLY for exactness faults.
+ *
+ * This exists because a host `parseOutput` supersedes the subset checker, which
+ * is what makes it an escape hatch worth having, and the exactness rule is the
+ * one thing that must not be superseded. Not out of distrust: by the time a host
+ * validator sees the value, `JSON.parse` has already turned `1234.10` into a
+ * float and the cent is gone. No validator, ours or theirs, can get it back. So
+ * the mark is checked against the RAW parsed value first, always, and the rest
+ * of the schema is whoever's job the host chose.
+ *
+ * It descends only what it understands (`properties`, `items`) and says nothing
+ * about anything else; a schema shape it cannot read is the validator's business,
+ * not this walk's.
+ */
+export function auditExactness(options: {
+  readonly schema: unknown
+  readonly value: unknown
+  readonly path: string
+}): string[] {
+  const problems: string[] = []
+  auditNode(options.schema, options.value, options.path, problems, 0)
+  return problems
+}
+
+function auditNode(
+  schema: unknown,
+  value: unknown,
+  path: string,
+  problems: string[],
+  depth: number
+): void {
+  if (depth > MAX_AUDIT_DEPTH) return
+  if (typeof schema !== 'object' || schema === null || Array.isArray(schema)) return
+  const node = schema as Record<string, unknown>
+
+  if (isExactNode(node)) {
+    if (typeof value === 'number') {
+      problems.push(
+        `${path} is marked ${EXACT_KEYWORD} and arrived as a JSON number, so its precision was ` +
+          `already lost in the parse; an exact field must be written as a string`
+      )
+    } else if (typeof value === 'string' && !isExactNumeral(value)) {
+      problems.push(
+        `${path} is marked ${EXACT_KEYWORD} and is not a plain decimal numeral of at most ` +
+          `${MAX_AI_EXACT_NUMERAL_DIGITS} digits`
+      )
+    }
+    return
+  }
+
+  const properties = childProperties(node)
+  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+    const source = value as Record<string, unknown>
+    for (const key of Object.keys(properties)) {
+      if (!Object.hasOwn(source, key)) continue
+      auditNode(properties[key], source[key], `${path}.${key}`, problems, depth + 1)
+    }
+  }
+  if (Array.isArray(value) && node.items !== undefined) {
+    value.forEach((item, i) => auditNode(node.items, item, `${path}[${i}]`, problems, depth + 1))
+  }
+}
+
+/**
+ * A backstop on the exactness walk only. The validator's own recursion is bounded
+ * by the schema, which is host-authored; this walk runs before it on a value that
+ * is not, so it declines to follow a schema deeper than anything real.
+ */
+const MAX_AUDIT_DEPTH = 32
+
+/** The `properties` map of a schema node, or an empty one. */
+function childProperties(node: Record<string, unknown>): Record<string, unknown> {
+  return typeof node.properties === 'object' && node.properties !== null
+    ? (node.properties as Record<string, unknown>)
+    : {}
+}
+
+/**
+ * Recursively rebuild `value`, dropping `__proto__` / `constructor` / `prototype`
+ * at every level. Used wherever a host validator runs instead of the subset
+ * checker (there is no schema whitelist in that branch), so the host never sees a
+ * pollution key even in a nested object.
+ */
+export function deepSanitize(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(deepSanitize)
+  if (value !== null && typeof value === 'object') {
+    const source = value as Record<string, unknown>
+    const out: Record<string, unknown> = {}
+    for (const key of Object.keys(source)) {
+      if (DANGEROUS_KEYS.has(key)) continue
+      out[key] = deepSanitize(source[key])
+    }
+    return out
+  }
+  return value
+}

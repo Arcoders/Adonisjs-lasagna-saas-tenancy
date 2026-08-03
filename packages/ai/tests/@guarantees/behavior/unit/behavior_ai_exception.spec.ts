@@ -103,6 +103,15 @@ test.group('AIException', () => {
       // identically until somebody deploys a fix, and that surfaces as a guard
       // rather than as a fatal code that would have mislabelled the transient case.
       image_prepare_failed: true,
+      // A model that would not call the forced tool often does on the next attempt.
+      output_tool_call_missing: true,
+      // These two were already re-asked the configured number of times against the
+      // same schema, so a client re-sending the identical request buys another round
+      // of the same refusal at full price.
+      output_schema_invalid: false,
+      output_exactness_violated: false,
+      // The host's own validator, not the model: same family as image_prepare_failed.
+      output_parse_unavailable: true,
     }
 
     // The table covers EXACTLY the code union, so a new code cannot ship without a

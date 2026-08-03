@@ -143,6 +143,12 @@ const CONFIG_SURFACE: readonly ConfigSurfaceRow[] = [
     sanityKeys: ['preparer', 'maxImageBytes', 'minImageLongEdgePx', 'signatures'],
   },
   {
+    interfaceName: 'AIExtractConfig',
+    configPath: 'config.ai.extract',
+    docPages: [CONFIG_REFERENCE, AI_DOC],
+    sanityKeys: ['parseOutput', 'maxRepairAttempts', 'maxOutputChars'],
+  },
+  {
     interfaceName: 'AICostConfig',
     configPath: 'config.ai.cost',
     docPages: [CONFIG_REFERENCE, AI_DOC],

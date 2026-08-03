@@ -37,6 +37,11 @@ import {
 } from '../../../../src/gateway/tool_confirmation.js'
 import type { AIToolHostDefinition } from '../../../../src/define_config.js'
 import { validateToolInput } from '../../../../src/gateway/tool_input.js'
+import { compileExtractSchema } from '../../../../src/gateway/extract_schema.js'
+import {
+  resolveExtractSettings,
+  validateStructuredOutput,
+} from '../../../../src/gateway/structured_output.js'
 import { buildToolLoopProducer } from '../../../../src/gateway/tool_loop.js'
 import TenantLivenessWatcher from '../../../../src/services/tenant_liveness_watcher.js'
 import AiActionLedger from '../../../../src/services/action_ledger.js'
@@ -114,6 +119,16 @@ const COST_LOOKUP = {
 }
 /** A price the host might plausibly write. Test data, never a real vendor number. */
 const SAMPLE_PRICE = { inputMicrosPerKToken: 3, outputMicrosPerKToken: 15 }
+
+/** One exact field is enough to exercise the rule the output guard exists for. */
+const INVOICE_SCHEMA = compileExtractSchema({
+  name: 'invoice',
+  schema: {
+    type: 'object',
+    properties: { total: { 'type': 'string', 'x-exact': true } },
+    required: ['total'],
+  },
+})
 
 const LEDGER_TENANT = '11111111-1111-4111-8111-111111111111'
 const LEDGER_KEY = 'f'.repeat(64)
@@ -863,6 +878,29 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
         tenant.id,
         createDlpStats()
       )({ overlap: '', fragment: 'order 4111111111111112 ok' }),
+  },
+  'guard.ai_output_schema_invalid': {
+    // A structured answer that does not match its schema. It emits without
+    // throwing: the caller gets a typed refusal to answer with, and the loop above
+    // it decides whether there is a re-ask left to spend.
+    trip: () =>
+      validateStructuredOutput({
+        schema: INVOICE_SCHEMA,
+        raw: '{"total":12.30}',
+        settings: resolveExtractSettings(undefined),
+        signal: new AbortController().signal,
+        tenantId: tenant.id,
+      }),
+    expectThrow: null,
+    // The same amount written the way an exact field must be written.
+    happy: () =>
+      validateStructuredOutput({
+        schema: INVOICE_SCHEMA,
+        raw: '{"total":"12.30"}',
+        settings: resolveExtractSettings(undefined),
+        signal: new AbortController().signal,
+        tenantId: tenant.id,
+      }),
   },
   'guard.ai_audit_chain_broken': {
     // A SIGNAL guard: a scheduled/alerting verify that found a break emits WITHOUT
