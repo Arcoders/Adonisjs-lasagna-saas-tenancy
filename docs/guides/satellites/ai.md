@@ -1020,6 +1020,7 @@ vision: {
   maxImageBytes: 4 * 1024 * 1024,
   maxImagesPerRequest: 4,
   minImageLongEdgePx: 512,
+  models: ['claude-sonnet-4-5-20260101'],   // the ones that can see
 },
 ```
 
@@ -1036,6 +1037,37 @@ bytes**, never the file name, because `request.file({ extnames })` reads the nam
 and a name is whatever the client typed. The signature table is extensible
 through `vision.signatures`, so accepting a format that did not exist when this
 library shipped is configuration rather than a release.
+
+### Which models may be sent a picture
+
+Three declarations have to agree before a picture reaches a provider, and they
+answer different questions:
+
+| Declaration | Who makes it | What it means |
+|---|---|---|
+| `config.ai.vision` | the operator | this deployment accepts pictures, and here is what one may cost |
+| `capabilities.vision` | the adapter | this dialect's serializer knows how to put an image on the wire |
+| `config.ai.vision.models` | the host | these specific models can read one |
+
+The third is the one that matters, and it is yours because it is the one that
+changes. A vendor publishes models that see and models that do not, under names
+that differ by a date suffix; a self-hosted OpenAI-compatible endpoint serves
+whatever was loaded onto it. A table shipped inside this library would be wrong
+the week after it shipped, so adding a vision model is a line of your config and
+never a version of this package.
+
+Ids match **exactly**. `claude-sonnet` does not cover
+`claude-sonnet-4-5-20260101`: a dated build is a different model with different
+capabilities, and prefix matching is how a text-only sibling gets admitted by
+accident.
+
+A request carrying images against a model that is not on the list is a **403**,
+never a quiet fall back to the text. That is the whole point of having the list.
+A text model handed a picture does not fail: it answers off the words around the
+picture, so a scan of a document comes back with confident, invented fields,
+which is worse than an error because it looks like an answer. Leave the list out
+and no model can be sent a picture, which is the same rule the block itself
+follows: silence is a no.
 
 ### The image preparer
 

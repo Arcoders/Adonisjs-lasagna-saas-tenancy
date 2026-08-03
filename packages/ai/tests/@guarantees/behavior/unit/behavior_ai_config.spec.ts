@@ -700,6 +700,29 @@ test.group('assertAiConfig: the image-input block', () => {
     )
   })
 
+  test('a preparer built against a NEWER contract aborts the boot', ({ assert }) => {
+    // The same answer capability negotiation gives: better not to start than to
+    // start understanding half of a seam. A host on a newer preparer upgrades the
+    // satellite; it does not get its calls silently read as version 1.
+    assert.throws(
+      () =>
+        assertAiConfig(
+          withVision({ preparer: { contractVersion: 99, prepare: async () => ({}) } })
+        ),
+      /declares contract version 99, newer than the 1 this satellite implements/
+    )
+    assert.throws(
+      () =>
+        assertAiConfig(withVision({ preparer: { contractVersion: 0, prepare: async () => ({}) } })),
+      /contractVersion, when set, must be a positive integer/
+    )
+    // Declaring none is the pre-versioning shape and still boots, exactly as an
+    // unversioned provider registers.
+    assert.doesNotThrow(() =>
+      assertAiConfig(withVision({ preparer: { prepare: async () => ({}) } }))
+    )
+  })
+
   test('a valid preparer and signature list pass', ({ assert }) => {
     assert.doesNotThrow(() =>
       assertAiConfig(
@@ -731,6 +754,33 @@ test.group('assertAiConfig: the image-input block', () => {
     assert.throws(
       () => assertAiConfig(bad([{ offset: 0, hex: 'fff' }])),
       /even number of hex digits/
+    )
+  })
+
+  test('the list of models that can see is a list of model ids', ({ assert }) => {
+    assert.doesNotThrow(() => assertAiConfig(withVision({ models: ['claude-sonnet-4-5'] })))
+    assert.doesNotThrow(() => assertAiConfig(withVision({ models: [] })))
+    assert.throws(
+      () => assertAiConfig(withVision({ models: 'claude-sonnet-4-5' })),
+      /config\.ai\.vision\.models, when set, must be an array/
+    )
+    assert.throws(
+      () => assertAiConfig(withVision({ models: ['ok', ''] })),
+      /config\.ai\.vision\.models\[1\] must be a non-empty model id/
+    )
+    assert.throws(
+      () => assertAiConfig(withVision({ models: [{ id: 'claude' }] })),
+      /config\.ai\.vision\.models\[0\] must be a non-empty model id/
+    )
+  })
+
+  test('a typo in the model list key aborts boot instead of switching vision off', ({ assert }) => {
+    // `visionModels` or `model` would leave the list empty, which fails closed and
+    // therefore has one symptom: every picture is refused, with a message pointing
+    // at a key the host believes it set.
+    assert.throws(
+      () => assertAiConfig(withVision({ visionModels: ['claude'] })),
+      /is not a known option/
     )
   })
 })

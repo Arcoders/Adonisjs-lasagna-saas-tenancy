@@ -1,0 +1,297 @@
+import { test } from '@japa/runner'
+import {
+  createOneShotCollector,
+  oneShotStreamTarget,
+  resolveOneShotChars,
+  runOneShot,
+} from '../../../../src/gateway/one_shot.js'
+import {
+  DEFAULT_AI_MAX_ONE_SHOT_CHARS,
+  MAX_AI_MAX_ONE_SHOT_CHARS,
+} from '../../../../src/constants.js'
+import type { StreamExtensionOptions } from '../../../../src/gateway/stream_extension.js'
+import type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'
+import {
+  FakeQuota,
+  codedError,
+  fakeTenant,
+  fragmentsProducer,
+  makeService as service,
+  testCircuitKey,
+} from '../../../helpers/stream_doubles.js'
+
+function opts(overrides: Partial<StreamExtensionOptions> = {}): StreamExtensionOptions {
+  return {
+    label: 'ai.one_shot',
+    tenant: fakeTenant,
+    quota: 'ai',
+    worstCase: 100,
+    circuitKey: testCircuitKey,
+    validateFragment: (f) => f,
+    ...overrides,
+  }
+}
+
+test.group('one shot: draining a stream into an answer', () => {
+  test('joins the fragments in order and reports what the call settled', async ({ assert }) => {
+    const { svc, quota } = service()
+    const fragments: StreamFragment[] = [
+      { data: 'he', tokens: 2 },
+      { data: 'llo', tokens: 3 },
+    ]
+
+    const result = await runOneShot({
+      spine: svc,
+      produce: fragmentsProducer(fragments),
+      stream: opts(),
+    })
+
+    assert.deepEqual(result, {
+      outcome: 'completed',
+      text: 'hello',
+      tokensSettled: 5,
+      fragments: 2,
+      modelVersion: undefined,
+    })
+    // The metering rail is the spine's, untouched: settle-after-write per fragment
+    // plus the teardown settle, exactly as a streamed call does it.
+    assert.deepEqual(quota.settles, [2, 5, 5])
+    assert.equal(quota.releases, 1)
+  })
+
+  test('collects prose only: a control frame reaches the client and not the answer', async ({
+    assert,
+  }) => {
+    const { svc } = service()
+    const fragments: StreamFragment[] = [
+      { data: '{"retrieved":1}', tokens: 0, event: 'sources' },
+      { data: 'the answer', tokens: 4 },
+      { data: 'calling a tool', tokens: 0, event: 'tool_call' },
+    ]
+
+    const result = await runOneShot({
+      spine: svc,
+      produce: fragmentsProducer(fragments),
+      stream: opts(),
+    })
+
+    assert.equal(result.outcome, 'completed')
+    if (result.outcome !== 'completed') return
+    assert.equal(result.text, 'the answer')
+    // All three were written: the allow-list decides what the ANSWER is, never
+    // what the stream carries.
+    assert.equal(result.fragments, 3)
+  })
+
+  test('a call that produced nothing is an empty answer, not a failure', async ({ assert }) => {
+    const { svc } = service()
+    const result = await runOneShot({ spine: svc, produce: fragmentsProducer([]), stream: opts() })
+    assert.equal(result.outcome, 'completed')
+    if (result.outcome === 'completed') assert.equal(result.text, '')
+  })
+
+  test('reports the model the provider said it ran', async ({ assert }) => {
+    const { svc } = service()
+    const result = await runOneShot({
+      spine: svc,
+      produce: fragmentsProducer([{ data: 'x', tokens: 1, modelVersion: 'dated-build-1' }]),
+      stream: opts(),
+    })
+    assert.equal(result.outcome, 'completed')
+    if (result.outcome === 'completed') assert.equal(result.modelVersion, 'dated-build-1')
+  })
+})
+
+test.group('one shot: the total bound', () => {
+  test('refuses the fragment that would cross the bound rather than growing past it', async ({
+    assert,
+  }) => {
+    const { svc } = service()
+    const fragments: StreamFragment[] = [
+      { data: 'aaaa', tokens: 1 },
+      { data: 'bbbb', tokens: 1 },
+      { data: 'cccc', tokens: 1 },
+    ]
+
+    const result = await runOneShot({
+      spine: svc,
+      produce: fragmentsProducer(fragments),
+      stream: opts(),
+      maxResponseChars: 6,
+    })
+
+    assert.equal(result.outcome, 'aborted')
+    if (result.outcome !== 'aborted') return
+    // The spine's own refusal path, unchanged: a rejected fragment aborts the call.
+    assert.equal(result.reason, 'fragment_rejected')
+    assert.isTrue(result.overBound)
+    // Never trimmed to the bound and never past it: the crossing fragment was
+    // refused whole, so what was held is what had already been admitted.
+    assert.equal(result.text, 'aaaa')
+    assert.isBelow(result.text.length, 6)
+  })
+
+  test('an exactly-full answer is admitted; the bound is a ceiling, not a fence', async ({
+    assert,
+  }) => {
+    const { svc } = service()
+    const result = await runOneShot({
+      spine: svc,
+      produce: fragmentsProducer([{ data: 'abcdef', tokens: 1 }]),
+      stream: opts(),
+      maxResponseChars: 6,
+    })
+    assert.equal(result.outcome, 'completed')
+    if (result.outcome === 'completed') assert.equal(result.text, 'abcdef')
+  })
+
+  test('a control frame is not charged against the bound', async ({ assert }) => {
+    const { svc } = service()
+    const fragments: StreamFragment[] = [
+      { data: 'a very long provenance payload', tokens: 0, event: 'sources' },
+      { data: 'short', tokens: 1 },
+    ]
+    const result = await runOneShot({
+      spine: svc,
+      produce: fragmentsProducer(fragments),
+      stream: opts(),
+      maxResponseChars: 8,
+    })
+    assert.equal(result.outcome, 'completed')
+    if (result.outcome === 'completed') assert.equal(result.text, 'short')
+  })
+
+  test('resolveOneShotChars falls back and clamps toward strictness', ({ assert }) => {
+    assert.equal(resolveOneShotChars(undefined), DEFAULT_AI_MAX_ONE_SHOT_CHARS)
+    assert.equal(resolveOneShotChars(0), DEFAULT_AI_MAX_ONE_SHOT_CHARS)
+    assert.equal(resolveOneShotChars(-1), DEFAULT_AI_MAX_ONE_SHOT_CHARS)
+    assert.equal(resolveOneShotChars(1.5), DEFAULT_AI_MAX_ONE_SHOT_CHARS)
+    assert.equal(resolveOneShotChars(1_000), 1_000)
+    assert.equal(resolveOneShotChars(MAX_AI_MAX_ONE_SHOT_CHARS * 4), MAX_AI_MAX_ONE_SHOT_CHARS)
+  })
+})
+
+test.group("one shot: the caller's gate keeps its say", () => {
+  test('a fragment the output gate rejects aborts the call and is not collected', async ({
+    assert,
+  }) => {
+    const { svc } = service()
+    const result = await runOneShot({
+      spine: svc,
+      produce: fragmentsProducer([
+        { data: 'fine', tokens: 1 },
+        { data: 'leaking', tokens: 1 },
+      ]),
+      stream: opts({ validateFragment: (f) => (f.data === 'leaking' ? null : f) }),
+    })
+
+    assert.equal(result.outcome, 'aborted')
+    if (result.outcome !== 'aborted') return
+    assert.equal(result.reason, 'fragment_rejected')
+    // Not this module's bound. A caller has to be able to tell the two apart:
+    // one is "the model wrote more than we hold", the other is "the gate caught a leak".
+    assert.isFalse(result.overBound)
+    assert.equal(result.text, 'fine')
+  })
+
+  test('a redacted fragment is collected as redacted, so the body matches the stream', async ({
+    assert,
+  }) => {
+    const { svc } = service()
+    const result = await runOneShot({
+      spine: svc,
+      produce: fragmentsProducer([{ data: 'card 4111111111111111', tokens: 1 }]),
+      stream: opts({ validateFragment: (f) => ({ ...f, data: f.data.replace(/\d/g, '*') }) }),
+    })
+    assert.equal(result.outcome, 'completed')
+    if (result.outcome === 'completed') assert.equal(result.text, 'card ****************')
+  })
+
+  test('the collector runs the inner gate exactly once per fragment', ({ assert }) => {
+    let calls = 0
+    const collector = createOneShotCollector({
+      validateFragment: (f) => {
+        calls += 1
+        return f
+      },
+      maxChars: 10,
+    })
+    collector.validateFragment({ data: 'ab', tokens: 1 })
+    collector.validateFragment({ data: 'cd', tokens: 1 })
+    assert.equal(calls, 2)
+    assert.equal(collector.text(), 'abcd')
+    assert.isFalse(collector.exceeded)
+  })
+})
+
+test.group('one shot: refusals and the socket', () => {
+  test('a pre-flight refusal comes back with its code and no answer', async ({ assert }) => {
+    const quota = new FakeQuota()
+    quota.reserveError = codedError('E_TENANT_QUOTA_EXCEEDED')
+    const { svc } = service(quota)
+
+    const result = await runOneShot({
+      spine: svc,
+      produce: fragmentsProducer([{ data: 'never dialed', tokens: 1 }]),
+      stream: opts(),
+    })
+
+    assert.deepEqual(result, { outcome: 'failed_preflight', error: 'over_budget' })
+  })
+
+  test('the discarding target commits nothing to a socket and disposes its wiring', async ({
+    assert,
+  }) => {
+    let disposed = false
+    const target = oneShotStreamTarget(() => ({
+      signal: new AbortController().signal,
+      dispose: () => {
+        disposed = true
+      },
+    }))
+    const { svc } = service()
+
+    const result = await runOneShot({
+      spine: svc,
+      produce: fragmentsProducer([{ data: 'body', tokens: 1 }]),
+      stream: opts(),
+      target,
+    })
+
+    assert.equal(result.outcome, 'completed')
+    assert.isTrue(disposed)
+    // The sink swallows every frame and never reports backpressure, so the spine's
+    // writer never waits on a drain that would not come.
+    assert.isTrue(target.sink.write('id: 1\nevent: token\ndata: body\n\n'))
+  })
+
+  test('a client that hangs up stops the call, exactly as it does for a stream', async ({
+    assert,
+  }) => {
+    const hangUp = new AbortController()
+    hangUp.abort()
+    const target = oneShotStreamTarget(() => ({ signal: hangUp.signal, dispose: () => {} }))
+    const { svc } = service()
+
+    const result = await runOneShot({
+      spine: svc,
+      produce: fragmentsProducer([{ data: 'unread', tokens: 1 }]),
+      stream: opts(),
+      target,
+    })
+
+    assert.equal(result.outcome, 'aborted')
+    if (result.outcome === 'aborted') assert.equal(result.reason, 'client_disconnect')
+  })
+
+  test('a target with no request wired never aborts on its own', async ({ assert }) => {
+    const { svc } = service()
+    const result = await runOneShot({
+      spine: svc,
+      produce: fragmentsProducer([{ data: 'x', tokens: 1 }]),
+      stream: opts(),
+      target: oneShotStreamTarget(),
+    })
+    assert.equal(result.outcome, 'completed')
+  })
+})

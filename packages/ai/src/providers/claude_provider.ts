@@ -27,7 +27,12 @@ export default class ClaudeProvider extends HttpAiProvider {
   // toAnthropicMessage), so it declares the optional tool-calling capability.
   // The chat controller refuses a tool loop against a provider that does not
   // declare it (a conditionally-required capability), never a silent drop.
-  override readonly capabilities: AICapabilities = { streaming: true, tools: true }
+  //
+  // `vision` is the SERIALIZER's ceiling: toAnthropicContentBlock emits the
+  // dialect's base64 image block, so the adapter can put a picture on the wire.
+  // Which of Anthropic's models may be sent one is the host's declaration, not
+  // this line's, because the answer changes with every model they publish.
+  override readonly capabilities: AICapabilities = { streaming: true, tools: true, vision: true }
 
   constructor(cfg: AIProviderConfig, deps: AIProviderDeps = defaultAiProviderDeps) {
     super(cfg, deps, DEFAULT_CLAUDE_MODEL)

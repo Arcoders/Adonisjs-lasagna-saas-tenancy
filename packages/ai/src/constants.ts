@@ -1062,6 +1062,27 @@ export const MAX_AI_IMAGE_PIXELS_PER_TOKEN = 10_000
 /** Tokens a published price is quoted per, matching how every vendor writes a price sheet. */
 export const AI_COST_TOKENS_PER_PRICE_UNIT = 1_000
 
+// --- One shot: the bound on an answer that is held rather than streamed ---
+// A streamed answer is bounded by the socket: each fragment is capped and every
+// byte leaves the process as it arrives. An answer a caller holds to return as a
+// body is not, so it gets a bound of its own, applied to the TOTAL.
+
+/**
+ * Default bound on the characters one drained call may accumulate. Roughly sixty
+ * thousand tokens of prose, which is above what any current model will produce in
+ * one answer, because this bound is not a policy about answer length: the token
+ * reservation is. It is the backstop for a provider that reports zero tokens per
+ * fragment and keeps writing, where the token rail would never trip.
+ */
+export const DEFAULT_AI_MAX_ONE_SHOT_CHARS = 262_144
+
+/**
+ * Hard ceiling on the one-shot bound. The accumulated answer sits in process
+ * memory for the life of the call, once per request in flight, so raising this is
+ * raising what a burst of concurrent extractions costs this process.
+ */
+export const MAX_AI_MAX_ONE_SHOT_CHARS = 1_048_576
+
 /**
  * Default fraction of the currency budget at which the response starts carrying a
  * warning header. A signal, never a refusal: the hard stop is the budget itself.

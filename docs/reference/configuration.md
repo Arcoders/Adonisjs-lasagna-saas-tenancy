@@ -380,6 +380,7 @@ the workflows, [AI tools](/guides/satellites/ai-tools) covers the tool block in 
 | `ai.vision.maxImageBytesPerRequest` | `number` | `8388608` | Bound on the COMBINED image bytes of one request. Ceiling 32 MiB. |
 | `ai.vision.minImageLongEdgePx` | `number` | `512` | Minimum long edge for an image to be worth a call. Ceiling 8192. |
 | `ai.vision.signatures` | `AIImageSignature[]` | | Extra format signatures, checked before the built-in table. How a host accepts AVIF without a release. |
+| `ai.vision.models` | `string[]` | `[]` | The models this host declares can see, by exact id. A request carrying images against any other model is a 403. Empty means none: vision is off by omission, and a picture sent to a text model comes back as invented fields rather than an error. |
 | `ai.tools` | `AIToolsConfig` | | Tool / function calling. Default-deny; see the tools guide. |
 | `ai.tools.registry` | `AIToolHostDefinition[]` | | Statically declared tools. |
 | `ai.tools.resolveTools` | `AIToolResolver` | | Per-tenant dynamic tool resolution. |

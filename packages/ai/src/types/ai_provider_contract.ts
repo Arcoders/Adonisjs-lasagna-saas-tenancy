@@ -180,6 +180,21 @@ export interface AICapabilities {
    * rather than silently dropping the tools.
    */
   readonly tools?: boolean
+  /**
+   * Whether the adapter can serialize image parts into its dialect. It is a
+   * CEILING, never the answer: vision belongs to the model, not to the vendor.
+   * Anthropic serves models that see and models that do not; an OpenAI-compatible
+   * endpoint serves whatever was loaded onto it. So an adapter declaring `true`
+   * says only that it knows how to put a picture on the wire, and which models may
+   * actually be sent one is the host's declaration (`config.ai.vision.models`,
+   * later the model catalog).
+   *
+   * Absent means no, and a request carrying images is refused rather than being
+   * quietly flattened to its text. A scan that silently drops the page it was
+   * asked to read returns invented fields, which is worse than a refusal because
+   * it looks like an answer.
+   */
+  readonly vision?: boolean
 }
 
 /**

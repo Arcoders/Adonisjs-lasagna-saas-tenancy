@@ -99,6 +99,7 @@ export interface AICapabilities {
     // (undocumented)
     readonly streaming: boolean;
     readonly tools?: boolean;
+    readonly vision?: boolean;
 }
 
 // @public (undocumented)
@@ -459,10 +460,14 @@ export interface AIVisionConfig {
     maxImageBytesPerRequest?: number;
     maxImagesPerRequest?: number;
     minImageLongEdgePx?: number;
+    models?: readonly string[];
     preparer?: ImagePreparer;
     prepareTimeoutMs?: number;
     signatures?: readonly AIImageSignature[];
 }
+
+// @public
+export type AIVisionRefusal = 'vision_disabled' | 'provider_cannot_serialize' | 'model_cannot_see' | (string & {});
 
 // @public
 export type ApplicableProfilesResolver = (tenant: TenantModelContract, ctx: HttpContext | null) => readonly string[] | Promise<readonly string[]>;

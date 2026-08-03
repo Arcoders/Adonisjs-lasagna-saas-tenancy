@@ -46,6 +46,7 @@ import {
   MAX_TOOL_TIMEOUT_MS,
   MAX_TOOLS_PER_ROUND,
 } from './constants.js'
+import { IMAGE_PREPARER_CONTRACT_VERSION } from './types/image_preparer.js'
 import { emitAiGuardEvent } from './isthmus/ai_guard_audit.js'
 import {
   AI_CAPABILITY_MANIFEST_VERSION,
@@ -471,6 +472,7 @@ const VISION_KEYS: readonly string[] = [
   'maxImageBytesPerRequest',
   'minImageLongEdgePx',
   'signatures',
+  'models',
 ]
 
 /**
@@ -510,6 +512,23 @@ function assertVisionConfig(vision: AIVisionConfig | undefined): void {
         '[ai] config.ai.vision.preparer.prepare must be a function ' +
           '({ bytes, mediaType, signal }) => Promise<PreparedImage>'
       )
+    }
+    // A declared version NEWER than this satellite understands aborts the boot,
+    // the same answer the capability manifest gives: better not to start than to
+    // start reading half of a seam. Declaring none is allowed and means the
+    // pre-versioning shape, exactly as an unversioned provider registers.
+    const declaredVersion = vision.preparer.contractVersion
+    if (declaredVersion !== undefined) {
+      if (!Number.isInteger(declaredVersion) || declaredVersion < 1) {
+        fail('[ai] config.ai.vision.preparer.contractVersion, when set, must be a positive integer')
+      }
+      if (declaredVersion > IMAGE_PREPARER_CONTRACT_VERSION) {
+        fail(
+          `[ai] config.ai.vision.preparer declares contract version ${declaredVersion}, ` +
+            `newer than the ${IMAGE_PREPARER_CONTRACT_VERSION} this satellite implements; ` +
+            `upgrade the satellite rather than booting against a seam it cannot read`
+        )
+      }
     }
   }
   assertBound('prepareTimeoutMs', vision.prepareTimeoutMs, 1, MAX_AI_IMAGE_PREPARE_TIMEOUT_MS)
@@ -552,6 +571,20 @@ function assertVisionConfig(vision: AIVisionConfig | undefined): void {
           fail(`${clauseAt}.hex must have an even number of hex digits (whole bytes)`)
         }
       })
+    })
+  }
+
+  if (vision.models !== undefined) {
+    if (!Array.isArray(vision.models)) {
+      fail(
+        '[ai] config.ai.vision.models, when set, must be an array of model ids that can see ' +
+          '(exact ids, the same strings a request names)'
+      )
+    }
+    vision.models.forEach((model, index) => {
+      if (typeof model !== 'string' || model.trim().length === 0) {
+        fail(`[ai] config.ai.vision.models[${index}] must be a non-empty model id`)
+      }
     })
   }
 }

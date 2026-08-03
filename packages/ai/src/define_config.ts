@@ -511,6 +511,20 @@ export interface AIVisionConfig {
    * the model catalog's answer, not this list's.
    */
   signatures?: readonly AIImageSignature[]
+  /**
+   * The models this host declares can see, by exact id. A request carrying images
+   * against any other model is refused 403, and an empty or absent list means no
+   * model can, which is the fail-closed default: sending a picture to a model that
+   * cannot read one buys a confident answer read off nothing.
+   *
+   * It lives here rather than in the library because the answer changes every time
+   * a vendor publishes a model, and a table shipped in a release is wrong the week
+   * after it ships. Adding a vision model is a host config change, never a version
+   * of this package. When the model catalog arrives it answers this question with
+   * everything else it knows about a model, and this list stays as the pre-catalog
+   * form of the same declaration.
+   */
+  models?: readonly string[]
 }
 
 /**

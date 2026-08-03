@@ -36,7 +36,13 @@ export default class OpenAICompatibleProvider extends HttpAiProvider {
   // (toOpenAiTool / toOpenAiMessage), so DeepSeek, Kimi and self-hosted backends
   // declare the optional tool-calling capability. The chat controller refuses a
   // tool loop against a provider that does not, never a silent drop.
-  override readonly capabilities: AICapabilities = { streaming: true, tools: true }
+  //
+  // `vision` is the SERIALIZER's ceiling: toOpenAiContentPart emits the dialect's
+  // `image_url` data-URL form, which every OpenAI-compatible endpoint with vision
+  // accepts. It says nothing about whether the model behind a given endpoint can
+  // see, which for a self-hosted backend depends on what was loaded onto it; that
+  // is the host's declaration.
+  override readonly capabilities: AICapabilities = { streaming: true, tools: true, vision: true }
   readonly #baseUrl: string
 
   constructor(

@@ -23,6 +23,13 @@ export interface MockAIProviderOptions {
   rounds?: StreamFragment[][]
   /** Whether it declares tool / function calling. Defaults to `true` when `rounds` is set, else absent. */
   tools?: boolean
+  /**
+   * Whether it declares the image-serializing ceiling. Default absent, which is
+   * the honest default for a mock that serializes nothing: a spec that wants a
+   * picture to reach the provider sets it, and a spec that wants the ceiling to
+   * refuse one leaves it alone.
+   */
+  vision?: boolean
   /** The declared contract version. Default undefined (registers with a warning). */
   contractVersion?: number
   /** Whether it declares streaming. Default `true`. Set `false` to test the presence gate. */
@@ -65,8 +72,11 @@ export default class MockAIProvider implements AIProviderContract {
     this.contractVersion = opts.contractVersion
     const streaming = opts.streaming ?? true
     const declaresTools = opts.tools ?? (opts.rounds !== undefined ? true : undefined)
-    this.capabilities =
-      declaresTools === undefined ? { streaming } : { streaming, tools: declaresTools }
+    this.capabilities = {
+      streaming,
+      ...(declaresTools === undefined ? {} : { tools: declaresTools }),
+      ...(opts.vision === undefined ? {} : { vision: opts.vision }),
+    }
     this.keyFingerprint = opts.keyFingerprint
     this.defaultModel = opts.defaultModel
     this.#fragments = opts.fragments ?? [{ data: 'hello', tokens: 1 }]

@@ -31,7 +31,7 @@ export { IMAGE_PREPARER_CONTRACT_VERSION } from './types/image_preparer.js'
 // The refusal vocabulary is published OPEN (§5D): a host renders these, and a
 // reason added in a later version must reach an existing default branch rather
 // than a compile error.
-export type { AIImageRejectReason, ImageDimensions } from './gateway/image_gate.js'
+export type { AIImageRejectReason, AIVisionRefusal, ImageDimensions } from './gateway/image_gate.js'
 export type {
   AIComplianceConfig,
   ApplicableProfilesResolver,

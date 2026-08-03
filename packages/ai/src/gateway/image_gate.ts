@@ -95,6 +95,8 @@ export interface VisionSettings {
   readonly minImageLongEdgePx: number
   readonly prepareTimeoutMs: number
   readonly signatures: readonly AIImageSignature[]
+  /** The model ids the host declared can see. Empty means none, and none is the default. */
+  readonly models: ReadonlySet<string>
 }
 
 /**
@@ -136,12 +138,91 @@ export function resolveVisionSettings(vision: AIVisionConfig | undefined): Visio
     // recognises differently. It cannot remove a built-in: the model's catalog
     // entry is what decides which formats are actually allowed through.
     signatures: [...hostSignatures, ...BUILTIN_AI_IMAGE_SIGNATURES],
+    models: new Set(vision?.models ?? []),
   }
 }
 
 function clamp(value: number | undefined, fallback: number, ceiling: number): number {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) return fallback
   return Math.min(value, ceiling)
+}
+
+/**
+ * Why a request carrying images was refused before a single byte was inspected.
+ * Open, like {@link AIImageRejectReason}, so a reason added later reaches a
+ * host's `default` branch rather than a compile error.
+ */
+export type AIVisionRefusal =
+  | 'vision_disabled'
+  | 'provider_cannot_serialize'
+  | 'model_cannot_see'
+  | (string & {})
+
+/** The verdict on whether this request may carry pictures at all. */
+export type AIVisionAdmission =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: AIVisionRefusal; readonly detail: string }
+
+/**
+ * Decide whether a request carrying images may be sent to this model.
+ *
+ * Three declarations have to agree, and they are three because they answer
+ * different questions. The rail (`config.ai.vision`) is the operator saying this
+ * deployment accepts pictures at all. The provider capability is the ADAPTER's
+ * ceiling: whether the code in this package knows how to put an image on that
+ * dialect's wire. The model list is the host saying which specific models can
+ * read one, which is the only one of the three that changes every time a vendor
+ * publishes something.
+ *
+ * Conflating them is the bug this shape exists to prevent. Vision is not a
+ * property of the vendor: Anthropic serves models that see and models that do
+ * not, and a self-hosted OpenAI-compatible endpoint serves whatever was loaded
+ * onto it. Treating "the adapter can serialize images" as "this model can read
+ * them" sends a picture to a text model, which does not fail. It answers, off
+ * the words around the picture, and an invented answer that looks like a reading
+ * is worse than a refusal.
+ *
+ * A request with no images is admitted whatever any of the three say, so the
+ * text path is byte-for-byte what it was before vision existed.
+ */
+export function admitVisionRequest(options: {
+  readonly imageCount: number
+  readonly provider: string
+  /** The adapter's declared ceiling (`capabilities.vision`). Absent is a no. */
+  readonly providerVision: boolean | undefined
+  /** The model that will actually be dialed, resolved default included. */
+  readonly model: string
+  readonly settings: VisionSettings
+}): AIVisionAdmission {
+  const { imageCount, provider, providerVision, model, settings } = options
+  if (imageCount <= 0) return { ok: true }
+
+  if (!settings.enabled) {
+    return {
+      ok: false,
+      reason: 'vision_disabled',
+      detail:
+        'this deployment accepts no images: config.ai.vision is not set, so no bound on ' +
+        'what a picture may cost has been chosen either',
+    }
+  }
+  if (providerVision !== true) {
+    return {
+      ok: false,
+      reason: 'provider_cannot_serialize',
+      detail: `the ${provider} adapter does not declare it can serialize images`,
+    }
+  }
+  if (!settings.models.has(model)) {
+    return {
+      ok: false,
+      reason: 'model_cannot_see',
+      detail:
+        `${model || '(no model named, and the provider declares no default)'} is not in ` +
+        'config.ai.vision.models, so this host has not declared it can read an image',
+    }
+  }
+  return { ok: true }
 }
 
 /**

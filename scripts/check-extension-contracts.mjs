@@ -105,8 +105,16 @@ const SURFACES = [
  * are exempt from the "every contract version is a documented surface" meta-check.
  * PLUGIN_API_CONTRACT_VERSION versions the definePlugin FACADE (guarded by
  * check-abi-boot-assertion's pluginApiVersion mirror), not an extension registry.
+ * IMAGE_PREPARER_CONTRACT_VERSION versions a seam a host hands over in CONFIG
+ * (`config.ai.vision.preparer`, the same shape as the price book), so there is no
+ * registry and no `register()` to gate. Its compatibility check lives where its
+ * declaration does, in `assertAiConfig` (a version newer than the satellite aborts
+ * the boot), and its executable contract is `checkImagePreparerConformance`.
  */
-const NON_SURFACE_CONTRACT_VERSIONS = new Set(['PLUGIN_API_CONTRACT_VERSION'])
+const NON_SURFACE_CONTRACT_VERSIONS = new Set([
+  'PLUGIN_API_CONTRACT_VERSION',
+  'IMAGE_PREPARER_CONTRACT_VERSION',
+])
 
 const DOCS = 'docs/guides/extensibility.md'
 const EXAMPLE = 'examples/api/app/providers/app_provider.ts'

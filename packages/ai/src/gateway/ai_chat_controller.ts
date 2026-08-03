@@ -60,6 +60,7 @@ import {
 } from './audit_seam.js'
 import AIException, { httpStatusForAiCode } from '../exceptions/ai_exception.js'
 import { aiMessage, requestImageParts } from './content_parts.js'
+import { admitVisionRequest, resolveVisionSettings } from './image_gate.js'
 import { assertNever } from '@adonisjs-lasagna/saas-tenancy/sdk'
 import type RetrievalService from '../services/retrieval_service.js'
 import type { VectorMatch } from '../services/vector_store_service.js'
@@ -618,6 +619,36 @@ export default class AiChatController {
         messages = injectMemoryTurns(messages, prior, resolveMemoryBudget(messages, ai))
       }
 
+      // 6b-vision. Whether this model may be sent a picture at all, before the
+      //     picture is priced and long before it is dialed. Three declarations have to
+      //     agree (the rail, the adapter's serializing ceiling, the host's list of
+      //     models that can see) and a request carrying images against a model this
+      //     host has not declared is a 403, never a quiet flattening to text: a scan
+      //     that silently dropped the page would answer off the words around it, and an
+      //     invented reading is worse than a refusal because it looks like an answer.
+      //
+      //     A text-only turn short-circuits on the image count, which is every chat
+      //     turn today: the chat body parser accepts string content only, so pictures
+      //     reach a provider through the extraction surface rather than this one. The
+      //     gate is here anyway, because the thing it must never be is a check the next
+      //     path that assembles messages forgets to make.
+      const images = requestImageParts(messages)
+      const visionVerdict = admitVisionRequest({
+        imageCount: images.length,
+        provider: provider.name,
+        providerVision: provider.capabilities.vision,
+        model: body.model ?? provider.defaultModel ?? '',
+        settings: resolveVisionSettings(ai?.vision),
+      })
+      if (!visionVerdict.ok) {
+        const refusal = new AIException(
+          'provider_not_allowed',
+          `this model cannot be sent images: ${visionVerdict.detail}`
+        )
+        if (await this.#failChatPreflight(ctx, auditBase, refusal)) return
+        throw refusal
+      }
+
       // 6b-cost. The currency cost gate, on the ASSEMBLED prompt and before any
       //     reservation. It sits here rather than earlier because this is the first point
       //     the real input side is known: retrieval and memory both add characters, and
@@ -638,7 +669,7 @@ export default class AiChatController {
                 // Images are priced by area, so they travel as geometry rather than
                 // being folded into the character count. Empty for a text-only
                 // request, which prices exactly as it did before vision existed.
-                images: requestImageParts(messages),
+                images,
                 // The RESOLVED cap, and for a tool loop the AGGREGATE cap, so the money hold
                 // matches the token hold rather than the per-round slice of it.
                 maxOutputTokens: toolPlan

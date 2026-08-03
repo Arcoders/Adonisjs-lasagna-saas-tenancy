@@ -77,6 +77,7 @@ export interface MockAIProviderOptions {
     streaming?: boolean;
     tools?: boolean;
     verifyConfigError?: Error;
+    vision?: boolean;
 }
 
 // @public
@@ -116,7 +117,7 @@ export interface MockEmbeddingProviderOptions {
 
 // Warnings were encountered during analysis:
 //
-// src/testing/mock_ai_provider.ts:57:21 - (ae-forgotten-export) The symbol "AIStreamRequest" needs to be exported by the entry point index.d.ts
+// src/testing/mock_ai_provider.ts:64:21 - (ae-forgotten-export) The symbol "AIStreamRequest" needs to be exported by the entry point index.d.ts
 // src/testing/mock_embedding_provider.ts:42:21 - (ae-forgotten-export) The symbol "AIEmbeddingRequest" needs to be exported by the entry point index.d.ts
 
 // (No @packageDocumentation comment for this package)
