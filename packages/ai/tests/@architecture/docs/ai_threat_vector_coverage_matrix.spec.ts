@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 
@@ -239,6 +239,7 @@ const MATRIX: VectorCoverage[] = [
 
 // The repo root, five levels up from tests/@architecture/docs/.
 const REPO_ROOT = fileURLToPath(new URL('../../../../../', import.meta.url))
+const SECURITY_DOC = join(REPO_ROOT, 'docs/guides/satellites/ai-security.md')
 
 function resolveOnDisk(repoRelative: string): boolean {
   return existsSync(join(REPO_ROOT, repoRelative))
@@ -268,6 +269,23 @@ test.group('architectural docs: AI threat-vector coverage matrix', () => {
       missing,
       [],
       `a mapped covering spec was renamed/deleted without updating the matrix:\n${missing.join('\n')}`
+    )
+  })
+
+  test('the published table lists exactly the vectors this matrix maps', ({ assert }) => {
+    // The link this spec was missing. It pinned the matrix against the specs on
+    // disk and never against the page a reader actually gets, so the security
+    // guide could (and did) go on citing a count from two waves earlier while
+    // every gate stayed green. With this, code and table move together; the prose
+    // that quotes the table is held to it by ai_doc_counts_documented.
+    const section = readFileSync(SECURITY_DOC, 'utf8').split('\n## The threat model')[1] ?? ''
+    const published = [...section.split('\n## ')[0]!.matchAll(/^\| *(\d+) *\|/gm)].map((m) =>
+      Number(m[1])
+    )
+    assert.deepEqual(
+      published,
+      MATRIX.map((row) => row.vector),
+      'the vector table in ai-security.md drifted from the coverage matrix'
     )
   })
 
