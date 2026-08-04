@@ -1,6 +1,7 @@
 import AIException from '../../exceptions/ai_exception.js'
 import type { AIToolCall, StreamFragment } from '../../types/ai_provider_contract.js'
 import { parseSseFrames } from './sse_frames.js'
+import { stopFragment } from './stop_reason.js'
 
 /** A streamed tool call accumulating across its delta chunks, keyed by `index`. */
 interface ToolCallAccumulator {
@@ -17,7 +18,10 @@ interface ToolCallAccumulator {
  * `choices[].delta.tool_calls[]` are accumulated by `index` and
  * emitted as one `tool_call` fragment per call when `finish_reason` is
  * `'tool_calls'`; a call that never received an id and name is discarded rather
- * than surfaced partial. The `data: [DONE]` sentinel ends the stream; an error
+ * than surfaced partial. The `finish_reason` is read WHOLE rather than only
+ * compared against `'tool_calls'`: this dialect has its own vocabulary
+ * (`length`, `content_filter`) and anything that is not a clean end is reported
+ * as one {@link stopFragment}, emitted last. The `data: [DONE]` sentinel ends the stream; an error
  * payload becomes a sanitized {@link AIException} (a classified code only, never
  * the upstream body); a malformed frame is skipped.
  */
@@ -30,9 +34,14 @@ export async function* parseOpenAiStream(
   // already yields rather than emitted as its own, so the fragment COUNT (and with
   // it the output bound and the SSE ids) is unchanged by recording it.
   let modelVersion: string | undefined
+  // Held rather than yielded where it is read. This dialect sends its usage in a
+  // chunk AFTER the one carrying `finish_reason`, and every token it meters is in
+  // that frame, so a stop emitted in place would let a consumer stop before the
+  // only number that says what the call cost. See {@link stopFragment}.
+  let pendingStop: string | undefined
 
   for await (const frame of parseSseFrames(source)) {
-    if (frame.data === '[DONE]') return
+    if (frame.data === '[DONE]') break
 
     const payload = tryParse(frame.data)
     if (payload === undefined) continue // malformed frame: skip, never crash
@@ -48,7 +57,8 @@ export async function* parseOpenAiStream(
     if (content) yield { data: content, tokens: 0, ...stamp }
 
     accumulateToolCalls(toolCalls, payload)
-    if (readFinishReason(payload) === 'tool_calls') {
+    const finishReason = readFinishReason(payload)
+    if (finishReason === 'tool_calls') {
       for (const call of finalizeToolCalls(toolCalls)) {
         yield { data: '', tokens: 0, event: 'tool_call', toolCall: call, ...stamp }
       }
@@ -60,7 +70,13 @@ export async function* parseOpenAiStream(
       yield { data: '', tokens: completion - reportedCompletionTokens, event: 'usage', ...stamp }
       reportedCompletionTokens = completion
     }
+
+    if (finishReason !== undefined) pendingStop = finishReason
   }
+
+  // Last, after every usage frame this stream had to offer.
+  const stop = stopFragment('openai', pendingStop, modelVersion)
+  if (stop) yield stop
 }
 
 /** The resolved model an OpenAI-compatible chunk carries, if present and sane. */

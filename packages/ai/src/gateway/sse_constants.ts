@@ -23,6 +23,14 @@ export const HEARTBEAT_FRAME = ':\n\n'
 export const TOOL_CONFIRMATION_EVENT = 'tool_confirmation_required'
 
 /**
+ * There is a fourth reserved event name, `STOP_EVENT`, and it is deliberately
+ * NOT here: it lives beside the classifier that produces it, in
+ * `providers/wire/stop_reason.ts`. This file is the vocabulary of frames that
+ * reach a socket, and that one never does: the streaming spine intercepts it,
+ * records why the model stopped, and drops it.
+ */
+
+/**
  * The SSE event carrying retrieval provenance: which documents a RAG turn
  * actually retrieved, as a JSON `{ retrieved, sources: [{ source, hash }] }`.
  * Written once, before the model's first token, so a host can judge grounding

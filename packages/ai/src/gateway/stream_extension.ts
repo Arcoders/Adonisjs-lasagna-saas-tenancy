@@ -24,6 +24,9 @@ import AIException, { type AIErrorCode } from '../exceptions/ai_exception.js'
 import type { StreamFragment } from '../types/ai_provider_contract.js'
 import { providerHealthCode } from '../services/provider_circuit.js'
 import type { ProviderCircuitKey, ProviderCircuitSeam } from '../services/provider_circuit.js'
+import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
+import { STOP_EVENT, isFatalStop } from '../providers/wire/stop_reason.js'
+import type { AiStopDisposition } from '../providers/wire/stop_reason.js'
 
 /** Produces the model's fragments; threads the composed abort into its transport. */
 export type StreamProducer = (signal: AbortSignal) => AsyncIterable<StreamFragment>
@@ -172,7 +175,18 @@ export interface StreamExtensionOptions {
   model?: string | undefined
 }
 
-/** Why a stream stopped after it committed (headers flushed). */
+/**
+ * Why a stream stopped after it committed (headers flushed).
+ *
+ * The four `model_*` reasons are the model's OWN stop reason, and they are named
+ * apart from the six that describe something we or the transport did. That
+ * separation is the point: an answer the model cut short at the output cap used
+ * to arrive here as a clean end, and the audit row said `completed`, which is a
+ * trail stating something untrue. They are four rather than one because the
+ * operator's next move differs for each: raise `maxTokens`, resume a paused
+ * turn, look at the prompt that was declined, or classify a word the vendor
+ * added.
+ */
 export type StreamAbortReason =
   | 'budget'
   | 'timeout'
@@ -180,6 +194,25 @@ export type StreamAbortReason =
   | 'client_disconnect'
   | 'fragment_rejected'
   | 'provider_error'
+  | 'model_truncated'
+  | 'model_paused'
+  | 'model_refused'
+  | 'model_stop_unknown'
+
+/**
+ * One stop disposition to the abort reason it becomes. Total over the
+ * disposition union by construction, so a disposition added to the wire
+ * classifier without a decision here is a compile error rather than a stop that
+ * quietly reads as a clean end, which is precisely the failure this whole item
+ * exists to remove. `normal` maps to `undefined`: nothing to report.
+ */
+const ABORT_REASON_BY_STOP: Record<AiStopDisposition, StreamAbortReason | undefined> = {
+  normal: undefined,
+  truncated: 'model_truncated',
+  paused: 'model_paused',
+  refused: 'model_refused',
+  unknown: 'model_stop_unknown',
+}
 
 /**
  * Why a stream never committed (resolved before headers, so a caller can set a
@@ -642,6 +675,15 @@ export default class StreamExtensionService {
       // the same reason the model version is: a host redactor that drops a fragment must
       // not be able to make a healthy provider look like it never answered.
       run.ttfbMs ??= Date.now() - run.dialedAt
+      // The stop fragment is server-internal: it is read here and never reaches the
+      // pipeline, the socket or the fragment count, so a client's frames and ids are
+      // exactly what they were before the model's stop reason was looked at.
+      if (fragment.event === STOP_EVENT) {
+        const verdict = await this.#onStopFragment(run, fragment)
+        if (verdict === 'refuse') return // pre-commit: the caller still gets a status
+        if (verdict === 'abort') break
+        continue
+      }
       const admitted = run.pipeline.admit(fragment)
       if (admitted === null) {
         this.#commit(run)
@@ -685,6 +727,60 @@ export default class StreamExtensionService {
     // written on the empty-stream path too. A failed write here changes nothing:
     // the stream is over and the terminal frame is the caller's to send.
     await this.#writePreamble(run)
+  }
+
+  /**
+   * Act on the model's own stop reason.
+   *
+   * Three outcomes, and the split is where the honesty is. A refusal (or a word
+   * this package has never seen) that arrives before a single byte was written
+   * is a `refuse`: nothing is committed, so the caller can still set a real
+   * status, and a 422 saying the model declined beats a 200 with an empty body.
+   * The same refusal AFTER bytes flowed is an `abort`: the socket is long past
+   * arguing, so it gets the in-band error frame every other post-commit failure
+   * gets, and the audit row now names the refusal instead of calling it a
+   * completed answer. A truncation or a pause is an `abort` with no error frame
+   * at all: those bytes are a real, paid-for, incomplete answer, and the client
+   * learns why from the terminal frame it already reads.
+   *
+   * No `failureCode` is set on any path, deliberately. A model that declines is
+   * a healthy provider doing its job, and counting it as a provider failure
+   * would let a tenant with a policy-tripping prompt open the circuit on a
+   * vendor that is working perfectly.
+   *
+   * A stop fragment carrying no disposition is treated as `unknown` rather than
+   * ignored: it can only come from a host provider, and a control frame we
+   * cannot read is exactly the case that must not resolve as a clean end.
+   */
+  async #onStopFragment(
+    run: StreamRun,
+    fragment: StreamFragment
+  ): Promise<'continue' | 'abort' | 'refuse'> {
+    const disposition = fragment.stopReason ?? 'unknown'
+    const reason = ABORT_REASON_BY_STOP[disposition]
+    if (reason === undefined) return 'continue' // a clean end, reported for no reason
+
+    if (isFatalStop(disposition)) {
+      emitAiGuardEvent('guard.ai_model_stop_unexpected', {
+        tenantId: run.tenantId,
+        // The vendor's own word, sanitized and bounded by the classifier. It is the
+        // whole value of the `unknown` arm: "a reason we do not know" is useless to
+        // whoever has to classify it, and `pause_turn_v2` is an afternoon's work.
+        metadata: { disposition, stopReason: fragment.data },
+      })
+      if (!run.committed) {
+        run.preflightError = 'output_stop_unexpected'
+        return 'refuse'
+      }
+      try {
+        await run.writer.writeErrorEvent('output_stop_unexpected')
+      } catch {
+        /* socket already gone */
+      }
+    }
+
+    run.reason = reason
+    return 'abort'
   }
 
   /**

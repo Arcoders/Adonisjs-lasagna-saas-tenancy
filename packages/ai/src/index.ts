@@ -81,6 +81,12 @@ export type {
   AIToolDefinition,
   StreamFragment,
 } from './types/ai_provider_contract.js'
+// A custom provider reports why its model stopped by yielding one STOP_EVENT
+// fragment carrying a disposition. Only the two names it takes to emit one are
+// published; which vendor word maps to which disposition is the shipped dialects'
+// business, and a host provider knows its own vocabulary better than we do.
+export { STOP_EVENT } from './providers/wire/stop_reason.js'
+export type { AiStopDisposition } from './providers/wire/stop_reason.js'
 // The single constructor that can mint a message whose `content` and `parts`
 // agree (I14), plus the narrowing helpers a host reads parts with. Published so
 // a host building a turn is never tempted to assemble the object literal itself.

@@ -69,7 +69,15 @@ import AiAuditAnomalyWatcher, {
   reportScheduledVerify,
 } from '../../../../src/services/ai_audit_anomaly_watcher.js'
 import AiComplianceService from '../../../../src/services/ai_compliance_service.js'
-import { testCircuit } from '../../../helpers/stream_doubles.js'
+import {
+  FakeStreamTarget,
+  fragmentsProducer,
+  makeService,
+  testCircuit,
+  testCircuitKey,
+} from '../../../helpers/stream_doubles.js'
+import { STOP_EVENT } from '../../../../src/providers/wire/stop_reason.js'
+import type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'
 import { fakeVectorEnv } from '../../../helpers/fake_vector_db.js'
 import { fakeAuditEnv, sampleAuditRow } from '../../../helpers/fake_audit_db.js'
 import type { AiConfig } from '../../../../src/define_config.js'
@@ -259,6 +267,22 @@ function complianceForMatrix(epochFails: boolean): AiComplianceService {
       },
       async del() {},
     }),
+  })
+}
+
+/**
+ * Drive one call through the streaming spine, which is where a model's own stop
+ * reason is read. The fragments stand in for what a wire parser emitted.
+ */
+async function spineStop(fragments: StreamFragment[]): Promise<unknown> {
+  const { svc } = makeService()
+  return svc.stream(new FakeStreamTarget(), fragmentsProducer(fragments), {
+    label: 'ai.chat',
+    tenant,
+    quota: 'aiTokens',
+    worstCase: 100,
+    circuitKey: testCircuitKey,
+    validateFragment: (fragment) => fragment,
   })
 }
 
@@ -901,6 +925,19 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
         signal: new AbortController().signal,
         tenantId: tenant.id,
       }),
+  },
+  'guard.ai_model_stop_unexpected': {
+    // A model that declined reaches the spine as the reserved stop fragment. It
+    // emits WITHOUT throwing: the spine resolves an outcome rather than raising,
+    // exactly as it does for every other refusal that arrives mid-call.
+    trip: () =>
+      spineStop([{ data: 'refusal', tokens: 0, event: STOP_EVENT, stopReason: 'refused' }]),
+    expectThrow: null,
+    // The output cap is the negative that earns this guard its precision: it is
+    // recorded on the audit row and handed to the caller, and a guard firing on
+    // it would be counting ordinary operation instead of refusals.
+    happy: () =>
+      spineStop([{ data: 'max_tokens', tokens: 0, event: STOP_EVENT, stopReason: 'truncated' }]),
   },
   'guard.ai_audit_chain_broken': {
     // A SIGNAL guard: a scheduled/alerting verify that found a break emits WITHOUT

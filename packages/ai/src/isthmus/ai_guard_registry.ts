@@ -683,6 +683,22 @@ export const AI_GUARD_REGISTRY = [
     nextReview: '2027-02-03',
   },
   {
+    id: 'guard.ai_model_stop_unexpected',
+    pillar: 'guard',
+    bugClass: 'unattributed-model-refusal',
+    failMode: 'closed',
+    phase: 'runtime',
+    event: 'isthmus:guard:ai_model_stop:rejected',
+    severity: 'warn',
+    evidence: {
+      kind: 'invariant',
+      ref: "A.6: the model declined to answer, or stopped for a reason this package has never classified, and the spine refused the call rather than recording it as a completed answer. Before this existed the stop reason was consulted for exactly one value (tool_use) and every other value fell through the clean-end path, so a refusal was audited as `completed` — a trail that states something untrue about what the model did, which is the one thing an audit trail may never do. Only the two FATAL dispositions trip it: a truncation at the output cap and a paused turn are ordinary operation, recorded on the row and handed to the caller without a guard event, because a guard that fires on the common case is a counter nobody reads. The vendor's own word rides the metadata, and that is the whole value of the `unknown` arm: the day a provider adds a reason, someone can classify it in an afternoon instead of wondering why answers went missing. Severity warn, the ai_tool_input_invalid posture: a model declining a prompt happens in ordinary operation and is watched by RATE",
+    },
+    guardFile: 'src/gateway/stream_extension.ts',
+    reviewed: '2026-08-04',
+    nextReview: '2027-02-04',
+  },
+  {
     id: 'guard.ai_audit_chain_broken',
     pillar: 'guard',
     bugClass: 'audit-integrity',

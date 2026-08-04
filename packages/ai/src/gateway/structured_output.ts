@@ -109,7 +109,16 @@ const CODE_BY_REJECTION: Record<StructuredOutputRejection, AIErrorCode> = {
   exactness_violated: 'output_exactness_violated',
 }
 
-/** What one call to the model produced, as the caller reports it to the loop. */
+/**
+ * What one call to the model produced, as the caller reports it to the loop.
+ *
+ * Two kinds, and there is deliberately no third for "the model declined". A
+ * refusal is not a bad answer to ask again for: re-asking buys the same refusal
+ * at full price, so the caller THROWS `output_stop_unexpected` (422, fatal)
+ * rather than reporting it here. The distinction is worth stating because
+ * `no_tool_call` is the tempting place to file it, and filing it there would
+ * spend every configured re-ask on a model that already said no.
+ */
 export type StructuredOutputAttempt =
   /** The forced tool came back; `raw` is its argument text, unparsed. */
   | { readonly kind: 'arguments'; readonly raw: string }

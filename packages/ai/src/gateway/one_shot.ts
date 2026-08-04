@@ -179,6 +179,13 @@ export type OneShotOutcome =
  * able to tell "the model wrote more than this host will hold" (its own bound,
  * worth surfacing as a bound) from "the output gate refused these bytes" (a
  * leak the gate caught), because they are different incidents.
+ *
+ * The `model_*` abort reasons deserve a caller's attention more than any other,
+ * and an extraction caller must treat every one of them as a failure. `text` on
+ * an abort is by definition partial, and partial prose that was going to be
+ * parsed into fields is the worst shape a failure can take: `model_truncated`
+ * hands back an object that looks whole and is missing whatever the output cap
+ * cut off. Only a `completed` outcome is an answer.
  */
 export async function runOneShot(options: {
   readonly spine: OneShotSpine

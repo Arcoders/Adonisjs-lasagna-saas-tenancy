@@ -1,6 +1,7 @@
 import AIException from '../../exceptions/ai_exception.js'
 import type { AIToolCall, StreamFragment } from '../../types/ai_provider_contract.js'
 import { parseSseFrames } from './sse_frames.js'
+import { stopFragment } from './stop_reason.js'
 
 /** A `tool_use` content block accumulating across its streamed deltas, keyed by block `index`. */
 interface ToolBlock {
@@ -20,7 +21,11 @@ interface ToolBlock {
  * `message_delta` reports `stop_reason: 'tool_use'`; a block that never reaches
  * `content_block_stop` is discarded rather than surfaced with partial arguments.
  * A round may carry both text and tool_use: the text streams live and the tool
- * calls follow at the stop. `message_stop` ends the stream; an `error` event
+ * calls follow at the stop. The stop reason itself is read WHOLE rather than
+ * only compared against `tool_use`: anything that is not a clean end (a refusal,
+ * the output cap, a pause, a word we have never seen) is reported as one
+ * {@link stopFragment}, emitted last, which is what stops a refusal from being
+ * recorded as a completed answer. `message_stop` ends the stream; an `error` event
  * becomes a sanitized {@link AIException} (a classified code only, never the
  * upstream body); a malformed data frame is skipped rather than crashing the pump.
  */
@@ -34,9 +39,12 @@ export async function* parseAnthropicStream(
   // keeps the fragment COUNT (and therefore the output bound and the SSE ids)
   // byte-for-byte what it was before this existed.
   let modelVersion: string | undefined
+  // Held rather than yielded where it is read, so it can be the LAST fragment of
+  // the stream. See the emission below for why that placement is load-bearing.
+  let pendingStop: string | undefined
 
   for await (const frame of parseSseFrames(source)) {
-    if (frame.event === 'message_stop' || frame.data === '[DONE]') return
+    if (frame.event === 'message_stop' || frame.data === '[DONE]') break
 
     if (frame.event === 'error') {
       throw toAnthropicException(frame.data)
@@ -75,14 +83,20 @@ export async function* parseAnthropicStream(
         yield { data: '', tokens: output - reportedOutputTokens, event: 'usage', ...stamp }
         reportedOutputTokens = output
       }
-      if (frame.event === 'message_delta' && readStopReason(payload) === 'tool_use') {
+      const stopReason = frame.event === 'message_delta' ? readStopReason(payload) : undefined
+      if (stopReason === 'tool_use') {
         for (const call of finalizeToolCalls(toolBlocks)) {
           yield { data: '', tokens: 0, event: 'tool_call', toolCall: call, ...stamp }
         }
         toolBlocks.clear() // consumed: never re-emit a call
       }
+      if (stopReason !== undefined) pendingStop = stopReason
     }
   }
+
+  // Last, always: see {@link stopFragment} for why the placement is not cosmetic.
+  const stop = stopFragment('anthropic', pendingStop, modelVersion)
+  if (stop) yield stop
 }
 
 function tryParse(data: string): Record<string, unknown> | undefined {

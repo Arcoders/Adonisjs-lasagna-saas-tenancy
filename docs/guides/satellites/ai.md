@@ -1002,6 +1002,47 @@ caller what happened (`completed`, `aborted` with a reason, or
 `maxTokens` cap becomes the reservation worst case: the provider must not
 exceed it and settle is clamped to it, so no fragment sequence can over-spend.
 
+## Why the model stopped
+
+Every provider says why it stopped generating, and that word decides whether what
+arrived is an answer. A model that declined, and a model that ran out of output
+budget mid-sentence, both look exactly like a short reply on the wire.
+
+The satellite reads the reason whole, in each vendor's own vocabulary, and turns
+it into one of four outcomes. Two of them are recorded and handed back to you:
+
+| What the model did | Abort reason | What you get |
+|---|---|---|
+| Stopped at the output cap | `model_truncated` | The bytes that arrived, and a row that does not call them a complete answer |
+| Paused expecting to be resumed | `model_paused` | The same, for a turn this package does not resume |
+
+Two of them refuse the call, with `output_stop_unexpected` (422, not retryable):
+
+| What the model did | Abort reason |
+|---|---|
+| Declined, or a content filter stopped it | `model_refused` |
+| Stopped for a word this package has never classified | `model_stop_unknown` |
+
+A refusal that arrives before a single byte was written resolves as
+`failed_preflight`, so the request gets a real 422 rather than an empty 200. One
+that arrives mid-stream gets the in-band `event: error` frame every other
+mid-stream refusal gets, and the audit row names the refusal.
+
+The last row is the one that ages well. When a vendor adds a stop reason, the
+request that meets it fails loudly and the new word lands in the
+`guard.ai_model_stop_unexpected` metadata, instead of being filed as a completed
+answer nobody had a reason to question.
+
+None of this costs a client a frame. The stop reason travels as a server-internal
+fragment that the spine reads and drops, so your SSE event names, ids and counts
+are unchanged; what changed is that the terminal frame and the audit row now tell
+the truth.
+
+If you drain a call into a body rather than a stream (extraction does), treat
+every `model_*` reason as a failure. Partial prose parsed into fields is the
+worst shape a failure can take: it looks like an object and is missing whatever
+the cap cut off.
+
 ## Image input
 
 A request may carry pictures once `config.ai.vision` exists. Absent, one is

@@ -112,6 +112,10 @@ test.group('AIException', () => {
       output_exactness_violated: false,
       // The host's own validator, not the model: same family as image_prepare_failed.
       output_parse_unavailable: true,
+      // A model that declined declines the identical prompt again; an unrecognized
+      // stop reason cannot be made meaningful by asking twice. Both need a change,
+      // not a backoff.
+      output_stop_unexpected: false,
     }
 
     // The table covers EXACTLY the code union, so a new code cannot ship without a

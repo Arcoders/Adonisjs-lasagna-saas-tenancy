@@ -1,4 +1,5 @@
 import type { AIProviderName } from '../define_config.js'
+import type { AiStopDisposition } from '../providers/wire/stop_reason.js'
 
 /**
  * The kind of one {@link AIContentPart}. Published OPEN on purpose: a host that
@@ -141,8 +142,8 @@ export interface AIStreamRequest {
  * One streamed fragment. `data` is the raw token text; `tokens` is the cost of
  * this fragment and MUST be >= 0; `id` is an optional monotonic SSE id for
  * `Last-Event-ID` resume; `event` is an optional SSE event name (defaults to
- * `'token'`, with `'usage'` and `'tool_call'` reserved). Readonly: a provider
- * hands back immutable fragments.
+ * `'token'`, with `'usage'`, `'tool_call'` and `'stop'` reserved). Readonly: a
+ * provider hands back immutable fragments.
  */
 export interface StreamFragment {
   readonly data: string
@@ -156,6 +157,17 @@ export interface StreamFragment {
    * by default.
    */
   readonly toolCall?: AIToolCall
+  /**
+   * Set when `event` is `'stop'`: what the model's own stop reason meant, with
+   * the vendor's sanitized word in `data`. Emitted only when the reason is
+   * something OTHER than a clean end, so a normal answer streams exactly the
+   * fragments it always did.
+   *
+   * A provider that reports no stop reason simply never emits the fragment, and
+   * the call is treated as a clean end — the only honest reading, since a
+   * provider that does not say why it stopped has told us nothing to act on.
+   */
+  readonly stopReason?: AiStopDisposition
   /**
    * The model identifier the provider reported for THIS response, when its wire
    * format carries one (`message_start.message.model` on Anthropic, `model` on

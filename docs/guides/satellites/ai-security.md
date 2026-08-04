@@ -378,7 +378,7 @@ emitter.on(IsthmusGuardTripped, ({ payload }) => {
 })
 ```
 
-The satellite ships 41 guards. Severity is the triage signal: `critical` is a
+The satellite ships 42 guards. Severity is the triage signal: `critical` is a
 would-be cross-tenant leak or an integrity break that was refused, `high` is a
 capability or authorization boundary, `warn` is a control that trips in normal
 operation and is watched by rate rather than per event.
@@ -431,6 +431,7 @@ They are marked below.
 | `guard.ai_injection_structural` | warn | A retrieved document or tool result forged a fence token; neutralized and reported (signal) |
 | `guard.ai_output_dlp_blocked` | warn | A built-in decidable output detector matched under `onMatch: 'block'`, so the stream was aborted rather than delivered (#10) |
 | `guard.ai_output_schema_invalid` | warn | A structured answer was not usable: no forced tool call, a value that does not match its schema, or a field marked exact that arrived as a JSON number (I13) |
+| `guard.ai_model_stop_unexpected` | warn | The model declined to answer, or stopped for a reason this package has never classified, so the call was refused instead of recorded as completed |
 
 AI trips are counted per tenant on the `ai_guard_rejections` metric. They do not
 appear in the kernel's `multitenancy_isthmus_*` Prometheus counters, which render

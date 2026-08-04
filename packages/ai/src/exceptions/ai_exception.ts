@@ -71,6 +71,9 @@ export const AI_ERROR_CODES = [
   'output_schema_invalid',
   'output_exactness_violated',
   'output_parse_unavailable',
+  // the model declined to answer, or stopped for a reason this package has never
+  // seen and therefore cannot call a completed answer
+  'output_stop_unexpected',
 ] as const
 
 export type AIErrorCode = (typeof AI_ERROR_CODES)[number]
@@ -190,6 +193,14 @@ const STATUS_BY_CODE: Record<AIErrorCode, number> = {
   // 503 like image_prepare_failed and for the same reason, and deliberately NOT a
   // 502, so "our validator is down" is never read as "the vendor is misbehaving".
   output_parse_unavailable: 503,
+  // 422, and deliberately not a 502 like the three above. Nothing malfunctioned:
+  // the model was asked something and it declined, or it stopped for a reason
+  // whose meaning this package cannot vouch for. The request was well-formed and
+  // the vendor was well-behaved, so blaming either would send an operator looking
+  // in the wrong place; what is unprocessable is the answer. It shares its status
+  // with idempotency_key_reused for the same reason: syntactically fine, and
+  // still not something we can act on.
+  output_stop_unexpected: 422,
 }
 
 /**
@@ -317,6 +328,12 @@ const RETRYABILITY: Record<AIErrorCode, 'fatal' | 'retryable'> = {
   // The rail, not the answer: a validator that timed out under load answers the
   // next attempt, exactly like image_prepare_failed.
   output_parse_unavailable: 'retryable',
+  // A model that declined declines the identical prompt again, so a backoff loop
+  // buys nothing but the same refusal at full price; the client's move is a
+  // different prompt or a different model. An unrecognized stop reason is fatal
+  // for a colder reason: a retry cannot make the word mean something, and the
+  // fix is a release that classifies it.
+  output_stop_unexpected: 'fatal',
 }
 
 /**
