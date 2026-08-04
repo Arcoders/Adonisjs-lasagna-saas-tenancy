@@ -208,6 +208,7 @@ const PROBE: ReportPosture = {
   replicationLag: null,
   residencyPinned: false,
   embeddingsConfigured: false,
+  extractionBodyInspected: false,
 }
 
 /** Every capability this module decides, for the invariant guard and its spec. */

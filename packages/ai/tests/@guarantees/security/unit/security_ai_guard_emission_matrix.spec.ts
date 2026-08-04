@@ -221,14 +221,17 @@ async function idempotencyReplay(content: string): Promise<unknown> {
     headerKey: 'retry-1',
   }
   await service.save(scope, {
-    v: 2,
+    v: 3,
+    kind: 'sse',
     op: service.operationMac(IDEMPOTENCY_ASK),
     frames: ['id: 1\nevent: token\ndata: thirty days\n\n'],
-    result: { tokensSettled: 3, fragments: 1, lastEventId: '1' },
+    lastEventId: '1',
+    result: { tokensSettled: 3, fragments: 1 },
   })
   return service.lookup(
     scope,
-    service.operationMac({ ...IDEMPOTENCY_ASK, messages: [{ role: 'user', content }] })
+    service.operationMac({ ...IDEMPOTENCY_ASK, messages: [{ role: 'user', content }] }),
+    { op: 'chat', kind: 'sse' }
   )
 }
 

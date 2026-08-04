@@ -14,6 +14,17 @@
 // `role: 'system' | 'user' | 'assistant'` TYPE union and the parse-time
 // allow-list are not flagged). Comments are ignored. Pure auditor exported for a
 // focused unit test; the runner scans the real files via git ls-files.
+//
+// Second clause, added with the host's extraction preamble: a standing
+// instruction the host supplies has to be DATA. The satellite may splice a host's
+// own turns without authoring one, which is what keeps the first clause honest
+// rather than merely satisfied; but the moment such an option becomes CALLABLE it
+// is a per-request system prompt, and a per-request system prompt is a supported
+// route for one tenant's document to arrive in the next tenant's instructions. The
+// first clause cannot see that, because the config file that would carry it is the
+// host's. So the declaration is scanned instead: in the AI config surface, an
+// option named `prompt` (or `…Prompt`) declared as a function, or as a type whose
+// name says it resolves per request, is refused.
 
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
@@ -30,6 +41,20 @@ function isComment(line) {
   const t = line.trim()
   return t.startsWith('//') || t.startsWith('*') || t.startsWith('/*')
 }
+
+/**
+ * A config option named `prompt` or `…Prompt`, declared with a type. The capture is
+ * everything after the colon up to the end of the line, which is where a function
+ * type would have to start.
+ */
+const PROMPT_OPTION = /^\s*(?:readonly\s+)?(\w*[Pp]rompt)\??\s*:\s*(.+)$/
+
+/**
+ * A type that computes rather than holds: an arrow signature, a bare function, or a
+ * named type whose whole job is to be called per request (the `…Resolver` /
+ * `…Provider` shape this package already uses for exactly that).
+ */
+const CALLABLE_TYPE = /^\(|=>|\bFunction\b|\w+(?:Resolver|Provider|Factory)\b/
 
 /**
  * Audit AI source files for I4 violations: a satellite-authored system-role
@@ -52,6 +77,30 @@ export function auditSystemPromptPurity(files) {
   return problems
 }
 
+/**
+ * Audit the AI config surface for I4's second clause: a standing instruction the
+ * host supplies must be a value, never something the satellite calls per request.
+ * Same `{ path, source }` shape and same pure contract as the scan above.
+ */
+export function auditStandingPromptPurity(files) {
+  const problems = []
+  for (const { path, source } of files) {
+    source.split('\n').forEach((line, i) => {
+      if (isComment(line)) return
+      const declaration = PROMPT_OPTION.exec(line)
+      if (declaration === null) return
+      const [, name, type] = declaration
+      if (!CALLABLE_TYPE.test(type.trim())) return
+      problems.push(
+        `${path}:${i + 1}: "${name}" is a standing instruction and must be declared as data, ` +
+          `not as "${type.trim()}" (I4). A prompt computed per request can carry one tenant's ` +
+          `content into another tenant's instructions, and no call site can make that safe.`
+      )
+    })
+  }
+  return problems
+}
+
 function run() {
   const paths = execFileSync('git', ['ls-files', 'packages/ai/src/**/*.ts'], {
     cwd: repoRoot,
@@ -65,7 +114,7 @@ function run() {
     path: rel,
     source: readFileSync(join(repoRoot, rel), 'utf8'),
   }))
-  const problems = auditSystemPromptPurity(files)
+  const problems = [...auditSystemPromptPurity(files), ...auditStandingPromptPurity(files)]
 
   if (problems.length > 0) {
     console.error(
@@ -75,7 +124,8 @@ function run() {
     process.exit(1)
   }
   console.log(
-    `check-ai-invariant-4: OK (${files.length} AI source file(s), no satellite-authored system prompt).`
+    `check-ai-invariant-4: OK (${files.length} AI source file(s), no satellite-authored system ` +
+      `prompt and no host prompt option that computes per request).`
   )
 }
 

@@ -122,18 +122,27 @@ test.group('contract: AI capability negotiation', (group) => {
   })
 
   test('a profile authored against a NEWER manifest is refused', () => {
+    // Both versions are read off the manifest rather than written down. Spelling them
+    // out made this spec fail the day the manifest advanced, which reads as the guard
+    // catching a regression when all that moved was the number it was pinned to.
     assertBootFails(
       withProfiles([profile({ manifestVersion: AI_CAPABILITY_MANIFEST_VERSION + 1 })]),
-      /authored against capability manifest v2, but this library publishes v1/
+      new RegExp(
+        `authored against capability manifest v${AI_CAPABILITY_MANIFEST_VERSION + 1}, ` +
+          `but this library publishes v${AI_CAPABILITY_MANIFEST_VERSION}`
+      )
     )
   })
 
   test('a profile authored against an OLDER manifest is accepted', ({ assert }) => {
-    // Only meaningful once the manifest has advanced past 1; until then the current
-    // version IS the oldest, and accepting it is the same assertion.
     assert.doesNotThrow(() =>
       assertAiConfig(withProfiles([profile({ manifestVersion: AI_CAPABILITY_MANIFEST_VERSION })]))
     )
+    if (AI_CAPABILITY_MANIFEST_VERSION > 1) {
+      // The real case, and the promise the manifest makes: ids are additive-only, so a
+      // profile written against v1 keeps working on every later library.
+      assert.doesNotThrow(() => assertAiConfig(withProfiles([profile({ manifestVersion: 1 })])))
+    }
   })
 
   test('a deprecated id resolves through its supersededBy alias', ({ assert }) => {

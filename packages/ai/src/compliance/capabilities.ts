@@ -48,6 +48,7 @@ export const AI_CAPABILITY_IDS = [
   'audit.replication.offsite',
   'telemetry.content_free',
   'output.dlp',
+  'extraction.body.dlp',
   'input.classifier',
   'training.optout',
   'disclosure.ai_interaction',
@@ -61,8 +62,10 @@ export type CapabilityId = (typeof AI_CAPABILITY_IDS)[number]
 /**
  * The manifest version a profile is authored against. Bumped when a capability is
  * added or deprecated, never when one changes meaning (which is forbidden).
+ *
+ * v2 adds `extraction.body.dlp`.
  */
-export const AI_CAPABILITY_MANIFEST_VERSION = 1
+export const AI_CAPABILITY_MANIFEST_VERSION = 2
 
 /** The parameter types an obligation may pass to a capability. Deliberately few. */
 export type CapabilityParamType = 'string' | 'string-list' | 'positive-int'
@@ -337,6 +340,25 @@ export const AI_CAPABILITY_MANIFEST: readonly CapabilityDescriptor[] = [
     since: 1,
   },
   {
+    id: 'extraction.body.dlp',
+    kind: 'enforce',
+    boundAt: 'src/compliance/evaluate.ts',
+    params: {
+      mode: {
+        type: 'string',
+        required: true,
+        describe:
+          "'exempt' requires that the detectors leave an extraction body alone, which is this " +
+          "library's default; 'inspected' requires that they run over it too. Both directions " +
+          'are writable on purpose, so a profile can demand the posture or forbid it.',
+      },
+    },
+    describe:
+      'Pins whether output inspection applies to the body of a structured extraction, as opposed ' +
+      'to a streamed completion.',
+    since: 2,
+  },
+  {
     id: 'input.classifier',
     kind: 'enforce',
     boundAt: 'src/compliance/evaluate.ts',
@@ -415,6 +437,7 @@ export type EnforceCapabilityId = Extract<
   | 'egress.model.pinned'
   | 'audit.chain'
   | 'output.dlp'
+  | 'extraction.body.dlp'
   | 'input.classifier'
 >
 

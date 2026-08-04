@@ -468,6 +468,19 @@ export interface AIImageSignatureClause {
 }
 
 /**
+ * One turn of the host's extraction preamble.
+ *
+ * Deliberately NOT {@link AIMessage}. An assistant turn in a standing preamble is a
+ * fabricated conversation the model is invited to continue, and a `parts` array
+ * would make the preamble carry images, which is a picture nobody priced and nobody
+ * bounded. Two roles, one string, and the host writes the role itself.
+ */
+export interface AIExtractPromptTurn {
+  readonly role: 'system' | 'user'
+  readonly content: string
+}
+
+/**
  * Structured output: how an answer with a shape is validated before a host
  * believes it.
  *
@@ -483,6 +496,50 @@ export interface AIImageSignatureClause {
  * reaches it.
  */
 export interface AIExtractConfig {
+  /**
+   * The instructions an extraction leads with: document families, formats, the
+   * vocabulary a field name means in this business. It is vocabulary, so wave 11
+   * already settled where it lives, and the answer was the host. A library that
+   * shipped the words "invoice" or "national identity card" would be shipping one
+   * country's paperwork to every tenant of every host, and would need a release the
+   * day a form changed.
+   *
+   * It is authored as TURNS rather than as a string, and the host writes each
+   * `role` itself, because that is what keeps I4 intact rather than merely
+   * unviolated on a technicality. I4 says the satellite never authors a
+   * system-role message, so that no value derived from a tenant can become a trusted
+   * instruction; splicing a host's own turns is the same thing this package already
+   * does with a client's, and `check-ai-invariant-4` stays green with no exemption.
+   *
+   * The second half of that guarantee is that this is DATA. Not a resolver, not a
+   * function of the request, not per-tenant: a static value read at boot, identical
+   * for every tenant of this deployment. A per-request preamble would be a supported
+   * route for one tenant's document to arrive in the next tenant's instructions, and
+   * no amount of care at the call site would make that safe. Boot refuses anything
+   * that is not a plain array of turns, and a spec pins that the option can never
+   * quietly become callable.
+   *
+   * Absent means the extraction leads with the schema alone, which works and is
+   * simply less accurate.
+   */
+  prompt?: readonly AIExtractPromptTurn[]
+  /**
+   * Whether the output DLP detectors also inspect an extraction BODY. Default
+   * `false`, and the default is the considered posture rather than an omission.
+   *
+   * A tenant declared the schema. Asking a model for a tax id and then masking the
+   * tax id costs a call and returns nothing usable, so redaction here is a
+   * contradiction rather than a defense, and the body ships whole. What is given
+   * back in exchange is that the durable record carries field NAMES and confidence
+   * and structurally cannot carry values (`summarizeExtraction`).
+   *
+   * Set it to `true` when a regulator, not a preference, requires every model output
+   * to be inspected. The consequence is the obvious one and it is yours to accept:
+   * extractions come back masked, which usually means unusable. Either way the
+   * choice is visible to a compliance profile through the `extraction.body.dlp`
+   * capability, so an obligation can demand this posture or forbid it.
+   */
+  inspectBody?: boolean
   /**
    * The host's own output validator, for a schema the shipped subset cannot
    * express (a discriminated union of document families, a field whose validity

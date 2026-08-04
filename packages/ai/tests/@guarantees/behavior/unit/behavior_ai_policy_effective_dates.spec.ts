@@ -19,6 +19,7 @@ const POSTURE: DeployPosture = {
   inputClassifier: false,
   residencyPinned: false,
   embeddingsConfigured: false,
+  extractionBodyInspected: false,
 }
 
 const FACTS: EgressFacts = {

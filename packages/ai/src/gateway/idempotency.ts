@@ -102,6 +102,16 @@ export function validateIdempotencyKeyHeader(header: string, tenantId?: string):
   return header
 }
 
+/**
+ * The operations that may hold an idempotency entry.
+ *
+ * Named rather than inlined because the same value has to reach two places that
+ * would otherwise drift: the operation MAC (so one key reused across two KINDS of
+ * ask is a conflict rather than a replay) and the conflict guard's metadata (so an
+ * operator reading `guard.ai_idempotency_conflict` learns which endpoint it was).
+ */
+export type AiOperationName = 'chat' | 'embedding' | 'retrieval' | 'extract'
+
 /** The scope one cached response is shared within. All four parts feed the MAC. */
 export interface AiIdempotencyScope {
   readonly tenantId: string
@@ -126,7 +136,7 @@ export interface AiIdempotencyScope {
  * exists to close, with no test going red.
  */
 export interface AiOperationDescriptor {
-  readonly op: 'chat' | 'embedding' | 'retrieval'
+  readonly op: AiOperationName
   readonly model: string | undefined
   /** The RESOLVED cap the provider is asked for, not the raw client ask. */
   readonly maxTokens: number
@@ -159,19 +169,46 @@ export function operationMac(opMacKey: Buffer, op: AiOperationDescriptor): strin
   return createHmac('sha256', opMacKey).update(canonical, 'utf8').digest('hex')
 }
 
-/** What a completed stream persists and a replay re-writes verbatim. */
-export interface CachedAiResponse {
-  /** Bumped to 2 when the operation MAC became required; a stored v1 is a plain miss. */
-  readonly v: 2
-  /** The {@link operationMac} of the operation that produced these frames. Required. */
+/**
+ * What every cached entry carries, whatever shape the answer had.
+ *
+ * `v` is the storage version and the ONLY compatibility mechanism: an entry at any
+ * other version is a plain miss, never a migration and never a conflict. That is
+ * affordable precisely because the replay window is one `idempotencyTtlMs` (60s by
+ * default), so a deploy that bumps the version crosses a cache that is cold within
+ * the minute and no client ever sees a spurious 422. The v1→v2 step (when the
+ * operation MAC became required) established the rule; v3 follows it.
+ */
+interface CachedAiResponseBase {
+  /** Bumped to 3 when a JSON body became a cacheable answer; a stored v1 or v2 is a plain miss. */
+  readonly v: 3
+  /** The {@link operationMac} of the operation that produced this answer. Required. */
   readonly op: string
-  /** The raw SSE frames in write order (heartbeats excluded), replayed byte for byte. */
-  readonly frames: readonly string[]
+  /**
+   * What a replay's audit row reports about the ORIGINAL call. Shared by both
+   * variants on purpose: a replayed answer has to be as visible in a spend
+   * reconciliation as a live one, and it is the same row either way.
+   */
   readonly result: {
     readonly tokensSettled: number
+    /** Streamed fragments. A one-shot body is never fragmented, so it reports 0. */
     readonly fragments: number
-    readonly lastEventId: string | undefined
   }
+}
+
+/**
+ * A streamed answer: the SSE frames, replayed byte for byte.
+ *
+ * Frames rather than reconstructed text because a replay has to be
+ * indistinguishable from the live stream down to the event ids, which is what lets
+ * a client resume one with `Last-Event-ID` after replaying the other.
+ */
+export interface CachedSseResponse extends CachedAiResponseBase {
+  readonly kind: 'sse'
+  /** The raw SSE frames in write order (heartbeats excluded), replayed byte for byte. */
+  readonly frames: readonly string[]
+  /** The last id written by the original stream. */
+  readonly lastEventId: string | undefined
   /**
    * The conversation-memory session token minted on this turn, if any.
    * Re-emitted as `X-Ai-Session` on replay so a client whose turn-1 connection
@@ -179,6 +216,52 @@ export interface CachedAiResponse {
    * re-minting an empty one and losing the persisted turn).
    */
   readonly sessionToken?: string | undefined
+}
+
+/**
+ * A one-shot answer: one JSON body, replayed byte for byte.
+ *
+ * The body is stored SERIALIZED rather than as a parsed object, and that is the
+ * same reasoning the frames variant runs on. A re-serialized object is not
+ * guaranteed to be the same bytes (key order survives a round trip today and is not
+ * promised to), and an extraction answer is exactly the kind of thing a client
+ * hashes or signs. Storing the string also keeps the byte cap honest, because the
+ * bytes measured are the bytes sent.
+ *
+ * `status` rides along because a cached answer is a whole HTTP response, and an
+ * operation whose success status is not 200 (a 202 for a batch, say) would
+ * otherwise replay with a different status than it originally returned.
+ */
+export interface CachedJsonResponse extends CachedAiResponseBase {
+  readonly kind: 'json'
+  /** The status the original response carried. Replayed as-is. */
+  readonly status: number
+  /** The serialized body, written verbatim. Never re-serialized from a parse. */
+  readonly body: string
+}
+
+/**
+ * A cached answer, discriminated by the shape a replay has to reproduce.
+ *
+ * The discriminant is belt AND braces: `op` is already inside the operation MAC, so
+ * an entry of the wrong shape cannot be reached under a matching MAC without a code
+ * change. It exists so the compiler, not a comment, stops an SSE replay path from
+ * being handed a body.
+ */
+export type CachedAiResponse = CachedSseResponse | CachedJsonResponse
+
+/** The shapes a caller can replay. Each caller declares the one it can handle. */
+export type CachedResponseKind = CachedAiResponse['kind']
+
+/**
+ * What a caller says it is looking for. Both parts are load-bearing: `kind` narrows
+ * the return type to the variant that caller can actually write, and `op` names the
+ * endpoint in the conflict guard's metadata, so a 422 is attributable instead of
+ * being reported as whichever operation happened to be written first.
+ */
+export interface AiCachedResponseExpectation<K extends CachedResponseKind> {
+  readonly op: AiOperationName
+  readonly kind: K
 }
 
 /**
@@ -266,7 +349,11 @@ export default class AiIdempotencyService {
    * would run and the client would keep believing it had retry safety it never
    * had. A violation has to be observable, not dissolved.
    */
-  async lookup(scope: AiIdempotencyScope, opMac: string): Promise<CachedAiResponse | null> {
+  async lookup<K extends CachedResponseKind>(
+    scope: AiIdempotencyScope,
+    opMac: string,
+    expect: AiCachedResponseExpectation<K>
+  ): Promise<Extract<CachedAiResponse, { kind: K }> | null> {
     // Only the store reads are guarded by the resilience policy; `parseCachedResponse`
     // stays outside it, so a corrupt cached JSON remains a plain miss (null) and never
     // rides the resilience path. Default fail-open resolves an outage to no replay; a
@@ -291,7 +378,7 @@ export default class AiIdempotencyService {
     if (cached.op !== opMac) {
       emitAiGuardEvent('guard.ai_idempotency_conflict', {
         tenantId: scope.tenantId,
-        metadata: { op: 'chat' },
+        metadata: { op: expect.op },
       })
       throw new AIException(
         'idempotency_key_reused',
@@ -299,7 +386,14 @@ export default class AiIdempotencyService {
           'operation. Retry with a fresh key, or re-send the original request.'
       )
     }
-    return cached
+    // Past the MAC check the shape is already implied: `op` is inside the MAC, so a
+    // chat entry cannot answer an extract lookup. A mismatch here therefore means a
+    // code change broke that correspondence, and the safe direction is the one this
+    // whole module runs on: no replay, run the operation normally. Throwing would
+    // turn a library bug into a client-visible 422 on a request that is perfectly
+    // valid.
+    if (cached.kind !== expect.kind) return null
+    return cached as Extract<CachedAiResponse, { kind: K }>
   }
 
   /**
@@ -374,27 +468,42 @@ export default class AiIdempotencyService {
   }
 }
 
-/** Parse + shape-check a stored entry; anything unexpected is a miss, never a throw. */
+/**
+ * Parse + shape-check a stored entry; anything unexpected is a miss, never a throw.
+ *
+ * Every branch is a MISS rather than a conflict, including the older versions. A
+ * stored v1 has no operation MAC and a stored v2 has no kind, so neither can be
+ * proved to belong to this operation; and the cache is cold within one
+ * idempotencyTtlMs (60s by default), so no drain is needed and nobody sees a
+ * spurious 422 across the deploy.
+ */
 function parseCachedResponse(raw: string): CachedAiResponse | null {
   try {
     const parsed = JSON.parse(raw)
     if (typeof parsed !== 'object' || parsed === null) return null
-    // A stored v1 entry has no operation MAC, so it can never be proved to belong to
-    // this operation. It is a plain MISS, never a conflict: the cache is cold within
-    // one idempotencyTtlMs (60s by default), so no drain is needed and nobody sees a
-    // spurious 422 across the deploy.
-    if (parsed.v !== 2) return null
+    if (parsed.v !== 3) return null
     if (typeof parsed.op !== 'string' || parsed.op.length === 0) return null
-    if (!Array.isArray(parsed.frames)) return null
-    if (!parsed.frames.every((frame: unknown) => typeof frame === 'string')) return null
     const result = parsed.result
     if (typeof result !== 'object' || result === null) return null
     if (typeof result.tokensSettled !== 'number' || typeof result.fragments !== 'number') {
       return null
     }
-    if (result.lastEventId !== undefined && typeof result.lastEventId !== 'string') return null
-    if (parsed.sessionToken !== undefined && typeof parsed.sessionToken !== 'string') return null
-    return parsed as CachedAiResponse
+    // The variant check is exhaustive by construction: an unknown `kind` falls
+    // through to the final `return null`, so a future variant written by a newer
+    // deploy is a miss on an older one rather than a half-read entry.
+    if (parsed.kind === 'sse') {
+      if (!Array.isArray(parsed.frames)) return null
+      if (!parsed.frames.every((frame: unknown) => typeof frame === 'string')) return null
+      if (parsed.lastEventId !== undefined && typeof parsed.lastEventId !== 'string') return null
+      if (parsed.sessionToken !== undefined && typeof parsed.sessionToken !== 'string') return null
+      return parsed as CachedSseResponse
+    }
+    if (parsed.kind === 'json') {
+      if (!Number.isInteger(parsed.status)) return null
+      if (typeof parsed.body !== 'string') return null
+      return parsed as CachedJsonResponse
+    }
+    return null
   } catch {
     return null
   }

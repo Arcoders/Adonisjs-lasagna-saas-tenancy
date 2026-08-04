@@ -21,6 +21,7 @@ import type {
   AIToolsConfig,
   AIVisionConfig,
   AIExtractConfig,
+  AIExtractPromptTurn,
 } from './define_config.js'
 import {
   AI_DLP_ACTIONS,
@@ -29,6 +30,8 @@ import {
   DEFAULT_AI_PROVIDER,
   MAX_AI_OUTPUT_OVERLAP_CHARS,
   MAX_AI_CHARS_PER_TOKEN,
+  MAX_AI_EXTRACT_PROMPT_CHARS,
+  MAX_AI_EXTRACT_PROMPT_TURNS,
   MAX_AI_EXTRACT_REPAIR_ATTEMPTS,
   MAX_AI_MAX_EXTRACT_CHARS,
   MAX_AI_OUTPUT_PARSE_TIMEOUT_MS,
@@ -605,11 +608,16 @@ function assertBound(key: string, value: number | undefined, min: number, max: n
 
 /** Every key `config.ai.extract` accepts. An unknown one aborts boot; see below. */
 const EXTRACT_KEYS: readonly string[] = [
+  'prompt',
+  'inspectBody',
   'parseOutput',
   'parseTimeoutMs',
   'maxRepairAttempts',
   'maxOutputChars',
 ]
+
+/** The roles a host may write in its extraction preamble. */
+const EXTRACT_PROMPT_ROLES: readonly string[] = ['system', 'user']
 
 /**
  * The structured-output block, when present.
@@ -633,6 +641,12 @@ function assertExtractConfig(extract: AIExtractConfig | undefined): void {
           `validator off without any symptom until a wrong answer is believed.`
       )
     }
+  }
+
+  assertExtractPrompt(extract.prompt)
+
+  if (extract.inspectBody !== undefined && typeof extract.inspectBody !== 'boolean') {
+    fail('[ai] config.ai.extract.inspectBody, when set, must be a boolean')
   }
 
   if (extract.parseOutput !== undefined) {
@@ -675,6 +689,71 @@ function assertExtractConfig(extract: AIExtractConfig | undefined): void {
     0,
     MAX_AI_EXTRACT_REPAIR_ATTEMPTS
   )
+}
+
+/**
+ * The host's extraction preamble, when present.
+ *
+ * The first check is the one that carries I4 rather than the ones that look like
+ * validation. `prompt` has to be DATA: a function here would be a per-request system
+ * prompt, and a per-request system prompt is a supported route for one tenant's
+ * document to become the next tenant's trusted instruction. The type already says
+ * so, but a host writes its config in a file TypeScript is happy to have inferred
+ * loosely, so boot says so too, by name, with the reason attached.
+ *
+ * The rest are bounds, and they are bounds on something re-sent on every extraction
+ * and every re-ask, so an unbounded preamble is a standing charge rather than a
+ * one-off mistake.
+ */
+function assertExtractPrompt(prompt: readonly AIExtractPromptTurn[] | undefined): void {
+  if (prompt === undefined) return
+  if (typeof prompt === 'function') {
+    fail(
+      '[ai] config.ai.extract.prompt must be a static array of turns, never a function. ' +
+        "A prompt computed per request could carry one tenant's document into the next " +
+        "tenant's instructions, which is the isolation invariant (I4) this option is shaped to keep."
+    )
+  }
+  if (!Array.isArray(prompt)) {
+    fail('[ai] config.ai.extract.prompt, when set, must be an array of { role, content } turns')
+  }
+  if (prompt.length === 0) {
+    fail(
+      '[ai] config.ai.extract.prompt, when set, must carry at least one turn. ' +
+        'Omit the option entirely to lead with the schema alone.'
+    )
+  }
+  if (prompt.length > MAX_AI_EXTRACT_PROMPT_TURNS) {
+    fail(
+      `[ai] config.ai.extract.prompt carries ${prompt.length} turns, over the ` +
+        `${MAX_AI_EXTRACT_PROMPT_TURNS} bound. A preamble is a standing instruction; ` +
+        `few-shot examples belong in the schema's own field descriptions.`
+    )
+  }
+  let total = 0
+  prompt.forEach((turn, index) => {
+    if (typeof turn !== 'object' || turn === null) {
+      fail(`[ai] config.ai.extract.prompt[${index}] must be a { role, content } object`)
+    }
+    if (!EXTRACT_PROMPT_ROLES.includes(turn.role)) {
+      fail(
+        `[ai] config.ai.extract.prompt[${index}].role must be one of ` +
+          `${EXTRACT_PROMPT_ROLES.join(', ')}. An assistant turn in a standing preamble is a ` +
+          `conversation that never happened, and the model is free to read it as one.`
+      )
+    }
+    if (typeof turn.content !== 'string' || turn.content.length === 0) {
+      fail(`[ai] config.ai.extract.prompt[${index}].content must be a non-empty string`)
+    }
+    total += turn.content.length
+  })
+  if (total > MAX_AI_EXTRACT_PROMPT_CHARS) {
+    fail(
+      `[ai] config.ai.extract.prompt is ${total} characters, over the ` +
+        `${MAX_AI_EXTRACT_PROMPT_CHARS} bound. The preamble is re-sent on every extraction ` +
+        `and every re-ask, so its length is paid for on every one of them.`
+    )
+  }
 }
 
 /** One `config.ai.extract` bound: an integer inside its documented range, or a boot abort. */

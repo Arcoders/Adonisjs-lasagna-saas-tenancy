@@ -835,6 +835,68 @@ test.group('behavior: the structured-output block', () => {
     assert.doesNotThrow(() => assertAiConfig(withExtract({ maxRepairAttempts: 0 })))
   })
 
+  test('the host writes its own preamble turns, roles included', ({ assert }) => {
+    assert.doesNotThrow(() =>
+      assertAiConfig(
+        withExtract({
+          prompt: [
+            { role: 'system', content: 'You read Moroccan supplier invoices.' },
+            { role: 'user', content: 'Amounts are in MAD unless the document says otherwise.' },
+          ],
+        })
+      )
+    )
+  })
+
+  test('a preamble computed per request aborts boot, by name and with the reason', ({ assert }) => {
+    // The I4 edge, and the one worth failing loudly: a function here is a system
+    // prompt that varies with the request, so one tenant's document could reach the
+    // next tenant's instructions. The type says so; a host's config file is exactly
+    // where TypeScript is happy to have inferred that away.
+    assert.throws(
+      () => assertAiConfig(withExtract({ prompt: () => [{ role: 'system', content: 'x' }] })),
+      /config\.ai\.extract\.prompt must be a static array of turns, never a function/
+    )
+    assert.throws(
+      () => assertAiConfig(withExtract({ prompt: { role: 'system', content: 'x' } })),
+      /config\.ai\.extract\.prompt, when set, must be an array/
+    )
+  })
+
+  test('an empty preamble is a mistake, not the same as omitting it', ({ assert }) => {
+    // An empty array reads as "I configured this"; it does exactly what no option at
+    // all does, which is the kind of setting an operator later swears was on.
+    assert.throws(() => assertAiConfig(withExtract({ prompt: [] })), /must carry at least one turn/)
+  })
+
+  test('an assistant turn in a standing preamble is refused', ({ assert }) => {
+    assert.throws(
+      () => assertAiConfig(withExtract({ prompt: [{ role: 'assistant', content: 'Sure.' }] })),
+      /config\.ai\.extract\.prompt\[0\]\.role must be one of system, user/
+    )
+    assert.throws(
+      () => assertAiConfig(withExtract({ prompt: [{ role: 'system', content: '' }] })),
+      /config\.ai\.extract\.prompt\[0\]\.content must be a non-empty string/
+    )
+    assert.throws(
+      () => assertAiConfig(withExtract({ prompt: ['just a string'] })),
+      /config\.ai\.extract\.prompt\[0\] must be a \{ role, content \} object/
+    )
+  })
+
+  test('the preamble is bounded in turns and in characters', ({ assert }) => {
+    const turn = { role: 'system', content: 'x' }
+    assert.throws(
+      () => assertAiConfig(withExtract({ prompt: Array.from({ length: 9 }, () => turn) })),
+      /carries 9 turns, over the 8 bound/
+    )
+    assert.throws(
+      () =>
+        assertAiConfig(withExtract({ prompt: [{ role: 'system', content: 'x'.repeat(16_385) }] })),
+      /is 16385 characters, over the 16384 bound/
+    )
+  })
+
   test('a parseOutput without a parse() method is named at boot', ({ assert }) => {
     assert.throws(
       () => assertAiConfig(withExtract({ parseOutput: {} })),

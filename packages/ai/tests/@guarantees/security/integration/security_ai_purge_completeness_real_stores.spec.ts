@@ -14,7 +14,7 @@ import VectorStoreService, {
 import AiIdempotencyService, {
   type AiIdempotencyScope,
   type AiOperationDescriptor,
-  type CachedAiResponse,
+  type CachedSseResponse,
 } from '../../../../src/gateway/idempotency.js'
 import {
   setupRealAudit,
@@ -80,7 +80,7 @@ const idemOperation: AiOperationDescriptor = {
   retrieve: undefined,
 }
 /** Filled in once the container-made service (and its APP_KEY-derived MAC) exists. */
-let cached: CachedAiResponse
+let cached: CachedSseResponse
 const idemScope: AiIdempotencyScope = {
   tenantId: tenant.id,
   principal: 'user-1',
@@ -123,10 +123,12 @@ test.group('AI purge-completeness across real stores', (group) => {
     new AiProvider(app).register?.()
     idempotency = await app.container.make(AiIdempotencyService)
     cached = {
-      v: 2,
+      v: 3,
+      kind: 'sse',
       op: idempotency.operationMac(idemOperation),
       frames: ['id: 1\nevent: token\ndata: real\n\n'],
-      result: { tokensSettled: 3, fragments: 1, lastEventId: '1' },
+      lastEventId: '1',
+      result: { tokensSettled: 3, fragments: 1 },
     }
     store = vectorStore()
     memory = memoryService()
@@ -173,7 +175,10 @@ test.group('AI purge-completeness across real stores', (group) => {
     // Pre-conditions: everything present.
     assert.equal(await store.count(tenant), 1)
     assert.lengthOf(await memory.load(tenant.id, memKey), 2)
-    assert.deepEqual(await idempotency.lookup(idemScope, cached.op), cached)
+    assert.deepEqual(
+      await idempotency.lookup(idemScope, cached.op, { op: 'chat', kind: 'sse' }),
+      cached
+    )
     const before = await writer.verify(tenant.id)
     assert.isTrue(before.ok)
     assert.equal(before.checked, 2)
@@ -186,7 +191,7 @@ test.group('AI purge-completeness across real stores', (group) => {
     assert.equal(await store.count(tenant), 0, 'embeddings erased')
     assert.lengthOf(await memory.load(tenant.id, memKey), 0, 'conversation memory erased')
     assert.isNull(
-      await idempotency.lookup(idemScope, cached.op),
+      await idempotency.lookup(idemScope, cached.op, { op: 'chat', kind: 'sse' }),
       'the epoch bump makes the pre-purge cached completion unreachable (no GDPR resurrection)'
     )
 

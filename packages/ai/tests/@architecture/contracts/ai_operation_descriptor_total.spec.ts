@@ -124,14 +124,47 @@ test.group('AI operation descriptor totality', () => {
     const source = read(IDEMPOTENCY)
     assert.match(
       source,
-      /readonly v:\s*2\b/,
-      'the cached entry version must be 2 (v1 entries carry no operation MAC)'
+      /readonly v:\s*3\b/,
+      'the cached entry version must be 3 (v1 carries no operation MAC, v2 no response kind)'
     )
     assert.match(source, /readonly op:\s*string\s*$/m, 'CachedAiResponse.op must be required')
     assert.match(
       source,
-      /async lookup\(\s*scope: AiIdempotencyScope,\s*opMac: string\s*\)/,
+      /async lookup<K extends CachedResponseKind>\(\s*scope: AiIdempotencyScope,\s*opMac: string,/,
       'lookup must take the operation MAC as a REQUIRED positional, never an option'
+    )
+    // The expectation is the second half of the same guarantee. Typed by the caller
+    // rather than inferred from the entry, so a caller that can only write frames
+    // cannot be handed a body: the narrowing is the compiler's, not a runtime check
+    // someone can forget to write.
+    assert.match(
+      source,
+      /expect: AiCachedResponseExpectation<K>\s*\)\s*:\s*Promise<Extract<CachedAiResponse, \{ kind: K \}> \| null>/,
+      'lookup must narrow its return type to the shape the caller declared it can replay'
+    )
+  })
+
+  test('every operation that can hold an entry names itself in one union', ({ assert }) => {
+    // The single fact two places depend on: the operation MAC (so one key across two
+    // kinds of ask conflicts instead of replaying) and the conflict guard's metadata
+    // (so a 422 says which endpoint it came from). Before this union the metadata was
+    // the literal 'chat', which was true only while chat was the sole caller.
+    const source = read(IDEMPOTENCY)
+    assert.match(
+      source,
+      /export type AiOperationName =/,
+      'the operations that may hold an entry must be one named union'
+    )
+    assert.match(
+      source,
+      /readonly op: AiOperationName/,
+      'AiOperationDescriptor.op must be that union, not a second inline copy of it'
+    )
+    assert.notMatch(
+      source,
+      /metadata: \{ op: '[a-z]+' \}/,
+      'the conflict guard must report the operation it was actually looking for, ' +
+        'never a hardcoded one'
     )
   })
 })

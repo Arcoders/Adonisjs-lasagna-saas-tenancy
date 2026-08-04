@@ -13,13 +13,13 @@ import type { TenantAccessAuthorizer } from '@adonisjs-lasagna/saas-tenancy/type
 import type { TenantModelContract } from '@adonisjs-lasagna/saas-tenancy/types';
 
 // @public
-export const AI_CAPABILITY_IDS: readonly ["egress.provider.allowlist", "egress.provider.local_only", "egress.classification.max", "egress.model.tier", "egress.model.pinned", "egress.model.capability", "egress.industry.restricted", "egress.algorithm.registered", "retention.max_age", "erasure.principal", "erasure.tenant", "erasure.source", "audit.chain", "audit.replication.offsite", "telemetry.content_free", "output.dlp", "input.classifier", "training.optout", "disclosure.ai_interaction", "disclosure.watermark", "provenance.sources", "explicability.required"];
+export const AI_CAPABILITY_IDS: readonly ["egress.provider.allowlist", "egress.provider.local_only", "egress.classification.max", "egress.model.tier", "egress.model.pinned", "egress.model.capability", "egress.industry.restricted", "egress.algorithm.registered", "retention.max_age", "erasure.principal", "erasure.tenant", "erasure.source", "audit.chain", "audit.replication.offsite", "telemetry.content_free", "output.dlp", "extraction.body.dlp", "input.classifier", "training.optout", "disclosure.ai_interaction", "disclosure.watermark", "provenance.sources", "explicability.required"];
 
 // @public
 export const AI_CAPABILITY_MANIFEST: readonly CapabilityDescriptor[];
 
 // @public
-export const AI_CAPABILITY_MANIFEST_VERSION = 1;
+export const AI_CAPABILITY_MANIFEST_VERSION = 2;
 
 // @public
 export const AI_CONTRACT_VERSION = 2;
@@ -251,10 +251,20 @@ export class AIException extends Exception {
 
 // @public
 export interface AIExtractConfig {
+    inspectBody?: boolean;
     maxOutputChars?: number;
     maxRepairAttempts?: number;
     parseOutput?: OutputParser;
     parseTimeoutMs?: number;
+    prompt?: readonly AIExtractPromptTurn[];
+}
+
+// @public
+export interface AIExtractPromptTurn {
+    // (undocumented)
+    readonly content: string;
+    // (undocumented)
+    readonly role: 'system' | 'user';
 }
 
 // @public

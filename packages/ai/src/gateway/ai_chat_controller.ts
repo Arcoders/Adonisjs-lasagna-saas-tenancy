@@ -22,7 +22,7 @@ import {
   validateIdempotencyKeyHeader,
   type AiIdempotencyScope,
   type AiOperationDescriptor,
-  type CachedAiResponse,
+  type CachedSseResponse,
 } from './idempotency.js'
 import { authorizeAiAccess, resolveRequestTenant, resolveRetrievalScope } from './access_gate.js'
 import {
@@ -342,9 +342,11 @@ export default class AiChatController {
     //    provider is ever consulted, and is audited as a preflight failure like the
     //    other fail-closed refusals.
     if (scope && opMac !== null) {
-      let cached: CachedAiResponse | null
+      let cached: CachedSseResponse | null
       try {
-        cached = await this.deps.idempotency.lookup(scope, opMac)
+        // `kind: 'sse'` is what this controller can replay: it writes frames to an
+        // open socket, so a body-shaped entry is not something it could serve.
+        cached = await this.deps.idempotency.lookup(scope, opMac, { op: 'chat', kind: 'sse' })
       } catch (error) {
         const auditPreflight = {
           tenantId: tenant.id,
@@ -882,13 +884,14 @@ export default class AiChatController {
         this.#finishSse(ctx, { outcome: 'completed' })
         if (scope && opMac !== null && !recorder.overflowed) {
           await this.deps.idempotency.save(scope, {
-            v: 2,
+            v: 3,
+            kind: 'sse',
             op: opMac,
             frames: recorder.frames(),
+            lastEventId: result.lastEventId,
             result: {
               tokensSettled: result.tokensSettled,
               fragments: result.fragments,
-              lastEventId: result.lastEventId,
             },
             // Carry the minted token so a turn-1 replay re-emits X-Ai-Session.
             sessionToken: mintedSessionToken,
@@ -1284,7 +1287,7 @@ export default class AiChatController {
    * frames the client already processed are skipped, honoring the SSE resume
    * contract instead of double-delivering them.
    */
-  #replay(ctx: HttpContext, cached: CachedAiResponse, lastEventId: string | undefined): void {
+  #replay(ctx: HttpContext, cached: CachedSseResponse, lastEventId: string | undefined): void {
     const res = ctx.response.response
     res.setHeader('X-Ai-Idempotent-Replay', '1')
     // Re-emit the minted session: a client whose turn-1 dropped

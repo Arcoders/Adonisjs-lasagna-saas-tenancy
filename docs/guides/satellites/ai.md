@@ -1235,6 +1235,44 @@ Three rules fall out of that, and all three are enforced:
 This satellite does no arithmetic on your numbers and is not going to. What it
 does is decline to destroy them on the way through.
 
+### The preamble is yours, and it is data
+
+A schema says what shape to answer in. It does not say that a `total` on your
+suppliers' invoices is written before tax, that a date on this form is
+day-first, or what a "bon de livraison" is. That is vocabulary, it is yours, and
+this library ships none of it: a package that knew the words would need a release
+the day a form changed.
+
+So the preamble is configuration, authored as turns with the roles written by
+you:
+
+```ts
+extract: {
+  prompt: [
+    {
+      role: 'system',
+      content:
+        'You read supplier invoices and delivery notes issued in Morocco. ' +
+        'Amounts are in MAD unless the document names another currency.',
+    },
+    { role: 'user', content: 'Dates on these forms are day-first: 03/04 is 3 April.' },
+  ],
+}
+```
+
+Two properties, and both are enforced rather than advised. Roles are yours to
+write because the satellite never authors a system-role message; it splices turns
+you wrote, exactly as it passes through the ones a client sends, so the isolation
+invariant (I4) holds with no exemption. And the option is **data**, never a
+function: a preamble computed per request would be a supported route for one
+tenant's document to arrive in the next tenant's instructions, so boot refuses a
+function here by name, and a guard refuses a declaration that could become one.
+
+It is bounded at 8 turns and 16384 characters, which is a spend bound before it
+is anything else: the preamble is re-sent on every extraction and on every
+re-ask. Few-shot examples belong in the schema's own field descriptions, where
+they are validated and versioned with the schema.
+
 ### Bring your own validator
 
 The shipped subset is deliberately small, and a keyword it cannot enforce is a

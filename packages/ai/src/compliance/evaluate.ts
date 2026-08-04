@@ -68,6 +68,18 @@ const DECIDERS: Record<EnforceCapabilityId, Decider> = {
     if (!required) return 'malformed_detectors'
     return required.every((d) => enabled.includes(d)) ? null : 'output_dlp_detector_missing'
   },
+  // The one capability whose two directions are both legitimate, so its parameter
+  // says which. A profile requiring 'inspected' refuses every egress on a deployment
+  // that exempts extraction bodies, exactly as requiring `audit.chain` refuses every
+  // egress on a deployment with the chain off: the posture is a property of the
+  // deployment, so it is non-compliant while it is up, not while it is extracting.
+  'extraction.body.dlp': (params, input) => {
+    const mode = typeof params.mode === 'string' ? params.mode : undefined
+    if (mode !== 'exempt' && mode !== 'inspected') return 'malformed_mode'
+    const inspected = input.posture.extractionBodyInspected
+    if (mode === 'inspected') return inspected ? null : 'extraction_body_not_inspected'
+    return inspected ? 'extraction_body_inspected' : null
+  },
   'input.classifier': (_params, input) =>
     input.posture.inputClassifier ? null : 'input_classifier_off',
 }

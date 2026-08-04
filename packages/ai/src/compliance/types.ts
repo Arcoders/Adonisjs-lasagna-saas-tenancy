@@ -135,6 +135,20 @@ export interface DeployPosture {
   readonly inputClassifier: boolean
   readonly residencyPinned: boolean
   readonly embeddingsConfigured: boolean
+  /**
+   * Whether the output DLP detectors also inspect an extraction body
+   * (`config.ai.extract.inspectBody`). Default false: a tenant declared the schema,
+   * so masking the fields it asked for is a contradiction rather than a defense, and
+   * what is given back instead is an audit note of field names and confidence that
+   * structurally cannot carry values.
+   *
+   * A deployment posture like {@link auditChain}, not a per-request fact, so a
+   * profile that requires the opposite refuses every egress rather than only the
+   * extractions. That is the same shape and the same reasoning: a deployment whose
+   * posture the profile forbids is non-compliant while it is up, not while it is
+   * extracting.
+   */
+  readonly extractionBodyInspected: boolean
 }
 
 /**

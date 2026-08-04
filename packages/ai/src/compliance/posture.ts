@@ -21,6 +21,11 @@ export function deployPosture(ai: AiConfig | undefined): DeployPosture {
     inputClassifier: typeof ai?.injection?.classifier === 'function',
     residencyPinned: typeof ai?.residency === 'function',
     embeddingsConfigured: ai?.embedding !== undefined,
+    // Absent reads as the documented default (exempt), which is the same answer an
+    // explicit `false` gives. Deliberately not "extraction is not configured, so the
+    // question does not arise": a profile is asking what this deployment WOULD do,
+    // and the honest answer is the posture it would run under.
+    extractionBodyInspected: ai?.extract?.inspectBody === true,
   }
 }
 

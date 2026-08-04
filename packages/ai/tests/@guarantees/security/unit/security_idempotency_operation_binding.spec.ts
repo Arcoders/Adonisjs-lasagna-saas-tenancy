@@ -6,7 +6,7 @@ import AiIdempotencyService, {
   type AiIdempotencyScope,
   type AiIdempotencyStore,
   type AiOperationDescriptor,
-  type CachedAiResponse,
+  type CachedSseResponse,
 } from '../../../../src/gateway/idempotency.js'
 import AIException from '../../../../src/exceptions/ai_exception.js'
 
@@ -61,14 +61,19 @@ const askOne: AiOperationDescriptor = {
   retrieve: undefined,
 }
 
-function cached(op: string): CachedAiResponse {
+function cached(op: string): CachedSseResponse {
   return {
-    v: 2,
+    v: 3,
+    kind: 'sse',
     op,
     frames: ['id: 1\nevent: token\ndata: thirty days\n\n'],
-    result: { tokensSettled: 3, fragments: 1, lastEventId: '1' },
+    lastEventId: '1',
+    result: { tokensSettled: 3, fragments: 1 },
   }
 }
+
+/** Every lookup here replays frames, so every one of them declares that shape. */
+const SSE = { op: 'chat', kind: 'sse' } as const
 
 test.group('idempotency operation binding', () => {
   test('the same key with different messages is refused, never replayed', async ({ assert }) => {
@@ -79,7 +84,7 @@ test.group('idempotency operation binding', () => {
     const macOne = svc.operationMac(askOne)
     await svc.save(scope, cached(macOne))
     assert.deepEqual(
-      await svc.lookup(scope, macOne),
+      await svc.lookup(scope, macOne, SSE),
       cached(macOne),
       'the honest retry still replays'
     )
@@ -93,7 +98,10 @@ test.group('idempotency operation binding', () => {
     }
     const macTwo = svc.operationMac(askTwo)
 
-    await assert.rejects(() => svc.lookup(scope, macTwo), /already used for a different operation/)
+    await assert.rejects(
+      () => svc.lookup(scope, macTwo, SSE),
+      /already used for a different operation/
+    )
   })
 
   test('the refusal is a 422 idempotency_key_reused, fatal', async ({ assert }) => {
@@ -104,7 +112,7 @@ test.group('idempotency operation binding', () => {
     const other = svc.operationMac({ ...askOne, model: 'model-b' })
     let caught: unknown
     try {
-      await svc.lookup(scope, other)
+      await svc.lookup(scope, other, SSE)
     } catch (error) {
       caught = error
     }
@@ -172,7 +180,7 @@ test.group('idempotency operation binding', () => {
       messages: [{ role: 'user', content: 'what is the refund policy' }],
       retrieve: undefined,
     }
-    assert.deepEqual(await svc.lookup(scope, svc.operationMac(rebuilt)), cached(mac))
+    assert.deepEqual(await svc.lookup(scope, svc.operationMac(rebuilt), SSE), cached(mac))
   })
 
   test('the MAC is keyed, not a bare digest of the prompt', ({ assert }) => {
@@ -191,23 +199,34 @@ test.group('idempotency operation binding', () => {
     )
   })
 
-  test('a stored v1 entry is a plain miss, never a conflict', async ({ assert }) => {
+  test('an entry from any previous version is a plain miss, never a conflict', async ({
+    assert,
+  }) => {
     const { store, data } = fakeStore()
     const svc = service(store)
     const key = svc.entryKey(scope, '0')
-    data.set(
-      `${scope.tenantId}|${key}`,
-      JSON.stringify({
-        v: 1,
-        frames: ['id: 1\nevent: token\ndata: stale\n\n'],
-        result: { tokensSettled: 1, fragments: 1, lastEventId: '1' },
-      })
-    )
+    const frames = ['id: 1\nevent: token\ndata: stale\n\n']
 
-    // Entries written by the previous version carry no operation MAC, so they can
-    // never be proved to match. Treating them as conflicts would 422 honest retries
-    // for one TTL after the deploy; treating them as misses simply re-runs them.
-    assert.isNull(await svc.lookup(scope, svc.operationMac(askOne)))
+    // v1 carries no operation MAC; v2 carries one but no response kind, so nothing
+    // in it says which shape those bytes are. Neither can be PROVED to answer this
+    // ask, and the rule that follows is the same for both. Treating them as
+    // conflicts would 422 honest retries for one TTL after the deploy; treating them
+    // as misses simply re-runs them, and the cache is cold within the minute.
+    for (const stale of [
+      { v: 1, frames, result: { tokensSettled: 1, fragments: 1, lastEventId: '1' } },
+      {
+        v: 2,
+        op: svc.operationMac(askOne),
+        frames,
+        result: { tokensSettled: 1, fragments: 1, lastEventId: '1' },
+      },
+    ]) {
+      data.set(`${scope.tenantId}|${key}`, JSON.stringify(stale))
+      assert.isNull(
+        await svc.lookup(scope, svc.operationMac(askOne), SSE),
+        `should miss on v${stale.v}`
+      )
+    }
   })
 
   test('the operation MAC never appears in the entry key', async ({ assert }) => {

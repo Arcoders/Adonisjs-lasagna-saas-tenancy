@@ -6,7 +6,8 @@ import AiIdempotencyService, {
   type AiIdempotencyScope,
   type AiIdempotencyStore,
   type AiOperationDescriptor,
-  type CachedAiResponse,
+  type CachedJsonResponse,
+  type CachedSseResponse,
 } from '../../../../src/gateway/idempotency.js'
 
 /**
@@ -14,6 +15,11 @@ import AiIdempotencyService, {
  * returns the exact frames, the epoch bump invalidates, and every store
  * failure degrades to "no replay" (fail-open), except the epoch-unreadable
  * privacy edge which also yields no replay.
+ *
+ * Both stored shapes are exercised. A streamed answer round-trips its frames; a
+ * one-shot answer round-trips its serialized body and its status. They share every
+ * rail below them (the MAC, the epoch, the byte cap, the outage behaviour), which is
+ * the point of one service holding both instead of a second cache growing next to it.
  */
 
 interface FakeEntry {
@@ -76,12 +82,37 @@ const OP_MAC = operationMac(
   operation
 )
 
-const completed: CachedAiResponse = {
-  v: 2,
+const completed: CachedSseResponse = {
+  v: 3,
+  kind: 'sse',
   op: OP_MAC,
   frames: ['id: 1\nevent: token\ndata: hola\n\n', 'id: 2\nevent: token\ndata: mundo\n\n'],
-  result: { tokensSettled: 7, fragments: 2, lastEventId: '2' },
+  lastEventId: '2',
+  result: { tokensSettled: 7, fragments: 2 },
 }
+
+/** What the caller of a streamed answer looks for. */
+const SSE = { op: 'chat', kind: 'sse' } as const
+
+/** The same ask under the one-shot operation, whose answer is a body rather than frames. */
+const extraction: AiOperationDescriptor = { ...operation, op: 'extract' }
+
+const EXTRACT_OP_MAC = operationMac(
+  deriveAiOperationMacKey(deriveAiIdempotencyMacKey('app-key-under-test')),
+  extraction
+)
+
+const extracted: CachedJsonResponse = {
+  v: 3,
+  kind: 'json',
+  op: EXTRACT_OP_MAC,
+  status: 200,
+  body: '{"total":"19.99","currency":"EUR"}',
+  result: { tokensSettled: 41, fragments: 0 },
+}
+
+/** What the caller of a one-shot answer looks for. */
+const JSON_BODY = { op: 'extract', kind: 'json' } as const
 
 test.group('idempotency replay round trip', () => {
   test('save then lookup returns the exact frames and result', async ({ assert }) => {
@@ -89,9 +120,36 @@ test.group('idempotency replay round trip', () => {
     const svc = makeService(store)
 
     await svc.save(scope, completed)
-    const replay = await svc.lookup(scope, OP_MAC)
+    const replay = await svc.lookup(scope, OP_MAC, SSE)
 
     assert.deepEqual(replay, completed)
+  })
+
+  test('a one-shot answer round-trips its body bytes and its status', async ({ assert }) => {
+    const { store } = fakeStore()
+    const svc = makeService(store)
+
+    await svc.save(scope, extracted)
+    const replay = await svc.lookup(scope, EXTRACT_OP_MAC, JSON_BODY)
+
+    assert.deepEqual(replay, extracted)
+    // The bytes, not an object that re-serializes to something equivalent: a client
+    // is free to hash what it received, and a replay it cannot hash the same way is
+    // not the same answer.
+    assert.equal(replay?.body, extracted.body)
+  })
+
+  test('two operations under one key never see each other', async ({ assert }) => {
+    const { store } = fakeStore()
+    const svc = makeService(store)
+    await svc.save(scope, completed)
+
+    // `op` rides the operation MAC, so the same Idempotency-Key used for a different
+    // KIND of ask is the reuse violation, surfaced rather than dissolved into a miss.
+    await assert.rejects(
+      () => svc.lookup(scope, EXTRACT_OP_MAC, JSON_BODY),
+      /already used for a different operation/
+    )
   })
 
   test('a different scope misses', async ({ assert }) => {
@@ -99,21 +157,25 @@ test.group('idempotency replay round trip', () => {
     const svc = makeService(store)
     await svc.save(scope, completed)
 
-    assert.isNull(await svc.lookup({ ...scope, principal: 'user-2' }, OP_MAC))
-    assert.isNull(await svc.lookup({ ...scope, headerKey: 'retry-2' }, OP_MAC))
+    assert.isNull(await svc.lookup({ ...scope, principal: 'user-2' }, OP_MAC, SSE))
+    assert.isNull(await svc.lookup({ ...scope, headerKey: 'retry-2' }, OP_MAC, SSE))
   })
 
   test('bumping the epoch makes every prior entry unreachable', async ({ assert }) => {
     const { store } = fakeStore()
     const svc = makeService(store)
     await svc.save(scope, completed)
-    assert.deepEqual(await svc.lookup(scope, OP_MAC), completed)
+    assert.deepEqual(await svc.lookup(scope, OP_MAC, SSE), completed)
 
     await svc.bumpEpoch(scope.tenantId)
 
-    assert.isNull(await svc.lookup(scope, OP_MAC), 'post-bump lookups must miss')
+    assert.isNull(await svc.lookup(scope, OP_MAC, SSE), 'post-bump lookups must miss')
     await svc.save(scope, completed)
-    assert.deepEqual(await svc.lookup(scope, OP_MAC), completed, 'the new epoch works normally')
+    assert.deepEqual(
+      await svc.lookup(scope, OP_MAC, SSE),
+      completed,
+      'the new epoch works normally'
+    )
   })
 
   test('the epoch bump is per tenant', async ({ assert }) => {
@@ -125,9 +187,9 @@ test.group('idempotency replay round trip', () => {
 
     await svc.bumpEpoch(scope.tenantId)
 
-    assert.isNull(await svc.lookup(scope, OP_MAC))
+    assert.isNull(await svc.lookup(scope, OP_MAC, SSE))
     assert.deepEqual(
-      await svc.lookup(otherTenant, OP_MAC),
+      await svc.lookup(otherTenant, OP_MAC, SSE),
       completed,
       'other tenants keep their cache'
     )
@@ -139,7 +201,7 @@ test.group('idempotency replay round trip', () => {
     await svc.save(scope, completed)
 
     fake.setFailGet(true)
-    assert.isNull(await svc.lookup(scope, OP_MAC))
+    assert.isNull(await svc.lookup(scope, OP_MAC, SSE))
   })
 
   test('a store write failure never fails the save call', async ({ assert }) => {
@@ -149,7 +211,7 @@ test.group('idempotency replay round trip', () => {
 
     await svc.save(scope, completed)
     fake.setFailSet(false)
-    assert.isNull(await svc.lookup(scope, OP_MAC), 'nothing was persisted, and nothing threw')
+    assert.isNull(await svc.lookup(scope, OP_MAC, SSE), 'nothing was persisted, and nothing threw')
   })
 
   test('an unreadable epoch yields no replay AND no save (the privacy direction)', async ({
@@ -160,7 +222,7 @@ test.group('idempotency replay round trip', () => {
     await svc.save(scope, completed)
 
     fake.setFailEpochOnly(true)
-    assert.isNull(await svc.lookup(scope, OP_MAC), 'cannot confirm the epoch, so no replay')
+    assert.isNull(await svc.lookup(scope, OP_MAC, SSE), 'cannot confirm the epoch, so no replay')
 
     await svc.save(scope, completed)
     assert.equal(
@@ -190,22 +252,50 @@ test.group('idempotency replay round trip', () => {
       '{}',
       // A v1 entry: no operation MAC, so it can never be proved to belong to this ask.
       JSON.stringify({ v: 1, frames: [], result }),
-      // v2 with the MAC field missing or empty is the same unprovable case.
-      JSON.stringify({ v: 2, frames: [], result }),
-      JSON.stringify({ v: 2, op: '', frames: [], result }),
+      // A v2 entry: it has a MAC but no kind, so nothing says which shape those bytes
+      // are. Same clean miss as v1, and for the same reason the version exists.
+      JSON.stringify({ v: 2, op: OP_MAC, frames: [], result }),
+      JSON.stringify({ v: 4, kind: 'sse', op: OP_MAC, frames: [], result }),
+      // v3 with the MAC field missing or empty is the unprovable case again.
+      JSON.stringify({ v: 3, kind: 'sse', frames: [], result }),
+      JSON.stringify({ v: 3, kind: 'sse', op: '', frames: [], result }),
+      // A kind nothing here can read: a newer deploy's variant, seen by an older one.
+      JSON.stringify({ v: 3, kind: 'batch', op: OP_MAC, result }),
       JSON.stringify({ v: 3, op: OP_MAC, frames: [], result }),
-      JSON.stringify({ v: 2, op: OP_MAC, frames: [1], result }),
-      JSON.stringify({ v: 2, op: OP_MAC, frames: [] }),
+      JSON.stringify({ v: 3, kind: 'sse', op: OP_MAC, frames: [1], result }),
+      JSON.stringify({ v: 3, kind: 'sse', op: OP_MAC }),
       JSON.stringify({
-        v: 2,
+        v: 3,
+        kind: 'sse',
         op: OP_MAC,
         frames: [],
         result: { tokensSettled: 'x', fragments: 0 },
       }),
+      // The body variant's own shape checks: a non-integer status and a body that is
+      // not already serialized are both unreplayable.
+      JSON.stringify({ v: 3, kind: 'json', op: OP_MAC, status: 200.5, body: '{}', result }),
+      JSON.stringify({ v: 3, kind: 'json', op: OP_MAC, status: 200, body: { a: 1 }, result }),
+      JSON.stringify({ v: 3, kind: 'json', op: OP_MAC, body: '{}', result }),
     ]) {
       fake.data.set(`${scope.tenantId}|${key}`, { value: raw, ttlMs: 60_000 })
-      assert.isNull(await svc.lookup(scope, OP_MAC), `should miss on: ${raw}`)
+      assert.isNull(await svc.lookup(scope, OP_MAC, SSE), `should miss on: ${raw}`)
     }
+  })
+
+  test('an entry of another shape is a miss, never a half-read replay', async ({ assert }) => {
+    const fake = fakeStore()
+    const svc = makeService(fake.store)
+
+    // Reachable only by writing it under the wrong caller's MAC by hand, which is
+    // exactly the code-change case the narrowing exists for: `op` is inside the MAC,
+    // so nothing a client sends can produce this. The caller that cannot write frames
+    // gets nothing rather than an entry it would have to guess at.
+    fake.data.set(`${scope.tenantId}|${svc.entryKey(scope, '0')}`, {
+      value: JSON.stringify({ ...extracted, op: OP_MAC }),
+      ttlMs: 60_000,
+    })
+
+    assert.isNull(await svc.lookup(scope, OP_MAC, SSE))
   })
 
   test('entries are written with the configured TTL and the epoch outlives them', async ({

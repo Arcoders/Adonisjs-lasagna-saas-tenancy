@@ -70,7 +70,7 @@ satellite holds structurally, and where one can be pinned by a source scan, a
 | **I1** | Vector indices are physically tenant-scoped, and the database enforces it | The store never hardcodes a location; it asks the active isolation driver `tableLocation(tenant)` where the tenant's embeddings live. Logical (`rowscope-pg`) placement is refused for inversion-sensitive data. Because that lookup and the ContextSeal both live in the layer a misrouted connection lives in, every row also carries a `tenant_binding` under a CHECK constraint and every statement names the tenant it is acting for, so a connection pointed at the wrong placement reads nothing, writes nothing and erases nothing | [`check-ai-invariant-1`](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/scripts/check-ai-invariant-1.mjs) |
 | **I2** | Conversation memory is encrypted at rest, tenant-bound, TTL-bounded | enc_v2 with its own secret class; sessions are HMAC-bound to (tenant, principal) and replayed as data, never a system directive | [`check-ai-invariant-2`](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/scripts/check-ai-invariant-2.mjs) |
 | **I3** | The cost governor is fail-closed | No provider call proceeds without an atomic reservation; actuals settle per chunk; over-budget is a hard stop with no estimate-only bypass | Runtime reserve/settle (no source-scan guard) |
-| **I4** | The model's context is tenant-pure | The system prompt carries no other tenant's data; RAG retrieval is tenant-scoped. Prompt injection is harmless by isolation, not "detected" | [`check-ai-invariant-4`](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/scripts/check-ai-invariant-4.mjs) |
+| **I4** | The model's context is tenant-pure | The system prompt carries no other tenant's data; RAG retrieval is tenant-scoped. Prompt injection is harmless by isolation, not "detected". The satellite never authors a system-role message, and a standing instruction a host supplies (`config.ai.extract.prompt`) is static data, never something computed per request: a preamble that took the request would be the same leak with the authorship moved | [`check-ai-invariant-4`](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/scripts/check-ai-invariant-4.mjs) |
 | **I5** | Every op is append-only audited with attribution | Immutability at the DB level (`BEFORE UPDATE`/`DELETE`/`TRUNCATE` triggers) + a per-tenant `seq`+`checksum` chain; non-PII metadata only | [`check-ai-invariant-5`](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/scripts/check-ai-invariant-5.mjs) |
 | **I6** | Provider credentials are per-tenant, encrypted, never logged | BYOK keys live encrypted; the key never appears in a prompt, error, metric or span; rotation reuses `tenant:secrets:reencrypt` | Secret-crypto discipline (no AI-specific guard) |
 | **I7** | Tool / function calling is tenant-scoped and least-privilege | A tool runs inside the active `tenancy.run()` scope behind a default-deny registry, with the ambient scope re-asserted before the bind and a per-tool authorization hook that denies unless the host wires it. Mutating tools are refused until explicitly enabled, and even then run only after a human confirms a signed challenge bound to the tenant, user, tool and arguments | [`check-ai-invariant-7`](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/scripts/check-ai-invariant-7.mjs) |
@@ -143,6 +143,37 @@ the fragment seam too, and its `chunk` is `overlap + fragment` rather than the b
 fragment. A redactor that throws or returns a non-string fails closed (the stream
 aborts, no un-redacted bytes). Because the gate runs upstream of the recording tee,
 whatever it emits is also what the idempotency cache and conversation memory store.
+
+**Structured extraction is exempt, deliberately.** A streamed completion is prose the
+model chose to write, so inspecting it costs nothing anyone asked for. A structured
+extraction is different in kind: the tenant declared a schema naming the fields it
+wants, and a fair number of those fields are exactly what the detectors match. Asking
+a model for a tax id and then masking the tax id spends a call to return something
+unusable, so it is a contradiction rather than a defense. The body ships whole.
+
+What replaces the redaction is a durable record that cannot carry a value. The audit
+note for an extraction is one entry per **declared** field, and the vocabulary comes
+from the host's schema rather than from the model's answer, so an undeclared key the
+model invented has nowhere to land. Each entry says whether the field was answered
+and how sure something that measured it was; nothing measures confidence yet, so it
+reads `null` rather than a fabricated score. There is no field a value could travel
+in, and a spec fails the build if one is ever added. That matters because the audit
+chain is append-only and replicated off-site: a value that leaks into it leaks into
+the one store designed never to be edited.
+
+The posture is a choice, so it is visible as one. `config.ai.extract.inspectBody`
+turns inspection on for extraction bodies too, and the `extraction.body.dlp`
+capability lets a regulatory profile **demand** either direction:
+
+```ts
+{ capability: 'extraction.body.dlp', params: { mode: 'inspected' } }
+```
+
+Like `audit.chain`, it is a deployment posture rather than a per-request fact, so a
+profile that requires the mode this deployment does not run refuses every egress, not
+only the extractions: a deployment whose posture the profile forbids is
+non-compliant while it is up. Two profiles demanding opposite modes deny each other,
+which is the honest outcome of asking for both.
 
 See [Inspect model output](/guides/satellites/ai#inspect-model-output) for the how-to.
 
@@ -287,6 +318,17 @@ mitigated but not eliminated, so decide how you bound each one.
 - **A capability is only as strong as the seam behind it.**
   `egress.provider.allowlist` checks provider identity, not endpoint geography,
   inheriting the residency limit below verbatim.
+- **No prompt is cached at the provider, and the shape that would allow it is already
+  law.** A provider-side prompt cache (`cache_control`, `prompt_cache_key`) is a
+  cross-tenant leak the moment a cached prefix can contain a tenant's data. Nothing in
+  this package sends one today. What changed with extraction is that a genuinely
+  tenant-free prefix now exists — the host's standing preamble plus the compiled
+  schema, identical for every tenant and re-sent on every call and every re-ask — so
+  the guard stopped forbidding the directives and started requiring the only safe
+  shape: one seam may mark a boundary, only over a prefix carrying a brand minted from
+  static config, and a cast to that brand anywhere else fails the build. The rule
+  landed before the saving on purpose, so there is nothing to retrofit the day a cache
+  is wired.
 
 - **The embedding tenant binding does not defend a compromised tenant credential.**
   It turns a misrouted connection (a leaked pooled connection, a wrong `search_path`)

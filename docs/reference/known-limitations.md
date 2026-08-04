@@ -64,6 +64,16 @@ design choices.
   provider's tax/invoice data for reporting only: no invoice numbering, no tax engine, no
   fiscal-compliance enforcement. Reconcile against your provider for accounting. See
   [Billing](/guides/satellites/billing).
+- **Retrieval is over text; images are input, not corpus.** An image can be the subject of a
+  request, priced by area and bounded before it is sent. It is never ingested, embedded or
+  retrieved: the corpus is text, so a picture is something you extract from, not a document
+  the model can be grounded against. Extract what you need from the image and ingest that.
+  See [AI](/guides/satellites/ai).
+- **An extraction body is not redacted.** The output DLP detectors do not run over the body of
+  a structured extraction, because masking the fields a tenant's own schema asked for returns
+  nothing usable. The record kept instead is field names and confidence, never values. Turn it
+  on with `ai.extract.inspectBody` when a regulator requires it, and expect masked results. See
+  [AI security](/guides/satellites/ai-security#llm05-improper-output-handling).
 
 ## Read next
 

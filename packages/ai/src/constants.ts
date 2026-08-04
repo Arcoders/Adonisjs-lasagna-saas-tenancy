@@ -1135,6 +1135,26 @@ export const DEFAULT_AI_OUTPUT_PARSE_TIMEOUT_MS = 2_000
 export const MAX_AI_OUTPUT_PARSE_TIMEOUT_MS = 30_000
 
 /**
+ * Bound on the turns a host's extraction preamble may carry.
+ *
+ * Small on purpose. A preamble is a standing instruction, not a scripted
+ * conversation, and a host reaching for a tenth turn is usually reconstructing a
+ * few-shot example set that belongs in the schema's own field descriptions, where
+ * it is validated, versioned with the schema and costed once.
+ */
+export const MAX_AI_EXTRACT_PROMPT_TURNS = 8
+
+/**
+ * Bound on the combined characters of the extraction preamble.
+ *
+ * This is a spend bound before it is a safety bound: the preamble is re-sent on
+ * every extraction and on every re-ask, so its characters are the one part of the
+ * request that is paid for over and over. 16 KiB is several pages of instructions,
+ * which is well past the point where more prose stops helping a model.
+ */
+export const MAX_AI_EXTRACT_PROMPT_CHARS = 16_384
+
+/**
  * Bound on the digits of a field marked exact.
  *
  * Not a policy about how big a number may be: it is a bound on what this package

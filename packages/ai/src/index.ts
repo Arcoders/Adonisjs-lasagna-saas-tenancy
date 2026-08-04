@@ -35,7 +35,7 @@ export type { AIImageRejectReason, AIVisionRefusal, ImageDimensions } from './ga
 // Structured output. Same reasoning as the image seam: a host cannot write
 // `parseOutput` without `OutputParser`, and cannot declare a schema whose exact
 // fields mean anything without the compiler that checks them.
-export type { AIExtractConfig } from './define_config.js'
+export type { AIExtractConfig, AIExtractPromptTurn } from './define_config.js'
 export type { OutputParser, OutputParseRequest } from './types/output_parser.js'
 export { OUTPUT_PARSER_CONTRACT_VERSION } from './types/output_parser.js'
 export { compileExtractSchema } from './gateway/extract_schema.js'
