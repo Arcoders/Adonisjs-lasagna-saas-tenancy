@@ -36,7 +36,7 @@ test.group('architectural: H2 provider prompt-cache shape', () => {
     const bad = 'messages: [{ role: "user", content, cache_control: { type: "ephemeral" } }]'
     const problems = auditProviderPromptCache([{ path: SERIALIZER, source: bad }])
     assert.lengthOf(problems, 1)
-    assert.match(problems[0], /may only be written in/)
+    assert.match(problems[0]!, /may only be written in/)
   })
 
   test('an OpenAI prompt_cache_key in a serializer is a violation', ({ assert }) => {
@@ -44,7 +44,7 @@ test.group('architectural: H2 provider prompt-cache shape', () => {
       { path: SERIALIZER, source: 'body.prompt_cache_key = fingerprint' },
     ])
     assert.lengthOf(problems, 1)
-    assert.match(problems[0], /prompt_cache_key/)
+    assert.match(problems[0]!, /prompt_cache_key/)
   })
 
   test('a comment mentioning cache_control is ignored', ({ assert }) => {
@@ -71,7 +71,7 @@ test.group('architectural: H2 provider prompt-cache shape', () => {
       'export function mark(blocks) { blocks[0].cache_control = { type: "ephemeral" } }'
     const problems = auditProviderPromptCache([{ path: PROMPT_CACHE_SEAM, source: noBrand }])
     assert.lengthOf(problems, 1)
-    assert.match(problems[0], /without declaring the TenantFreePrefix brand/)
+    assert.match(problems[0]!, /without declaring the TenantFreePrefix brand/)
   })
 
   test('a seam that declares the brand and marks nothing is refused as decoration', ({
@@ -83,7 +83,7 @@ test.group('architectural: H2 provider prompt-cache shape', () => {
       'export type TenantFreePrefix = readonly Block[] & { readonly __brand: unique symbol }'
     const problems = auditProviderPromptCache([{ path: PROMPT_CACHE_SEAM, source: inert }])
     assert.lengthOf(problems, 1)
-    assert.match(problems[0], /marks no cache boundary/)
+    assert.match(problems[0]!, /marks no cache boundary/)
   })
 
   test('the empty state passes, which is where the package is today', ({ assert }) => {
@@ -103,7 +103,7 @@ test.group('architectural: H2 the tenant-free brand cannot be forged', () => {
       { path: GATEWAY, source: 'return markCacheBoundary(body.document as TenantFreePrefix)' },
     ])
     assert.lengthOf(problems, 1)
-    assert.match(problems[0], /forges the one fact the prompt cache rests on/)
+    assert.match(problems[0]!, /forges the one fact the prompt cache rests on/)
   })
 
   test('the seam itself may mint the brand', ({ assert }) => {
