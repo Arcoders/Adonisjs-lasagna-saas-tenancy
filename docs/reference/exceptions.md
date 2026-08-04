@@ -41,6 +41,80 @@ when you want a custom response.
 | `IsolationConfigException` | `500` | `E_ISOLATION_CONFIG` | The isolation configuration is unusable (for example `isolation.driver` names a driver that was never registered). |
 | `IsthmusTenantMismatchException` | `500` | `E_ISTHMUS_TENANT_MISMATCH` | The active `tenancy.run()` scope and the HTTP request resolve DIFFERENT tenants for the same model query (context confusion). The [ContextSeal](/reference/isthmus#contextseal-scope) refuses to route and emits the critical `isthmus:seal:tenant:mismatch` event. Deliberate cross-tenant work belongs in a job or an explicit `{ connection }` option. |
 | `BillingException` | `400` | `E_BILLING` | A Stripe/billing error. Imported from `@adonisjs-lasagna/billing`. Carries a `billingCode` (see [Billing](/guides/satellites/billing)) and `isRetryable()`. |
+| `AIException` | varies | `E_AI` | Every refusal from the AI satellite. Imported from `@adonisjs-lasagna/ai`. The HTTP status comes from its `aiCode` rather than from the class, so catch the type and switch on the code. See [AI refusals](#ai-refusals) below. |
+
+## AI refusals
+
+`AIException` is one class over many refusals, so the status lives on the code:
+`exception.httpStatus` is pinned per `aiCode` and `exception.isRetryable()` says
+whether trying again is worth anything. Both are derived, never passed in, so a
+call site cannot invent a status for a code.
+
+```ts
+import { AIException } from '@adonisjs-lasagna/ai'
+
+try {
+  await extract(document)
+} catch (error) {
+  if (!(error instanceof AIException)) throw error
+  if (error.isRetryable()) return retryLater(error.retryAfterSeconds)
+  return respond(error.httpStatus, error.aiCode)
+}
+```
+
+The table below is complete, and it is kept complete by a spec rather than by
+whoever remembers: a code without a row here, a row naming a code that no longer
+exists, or a status written here that disagrees with the one the code actually
+carries all fail the build. That is the point of publishing it — an error nobody
+gave a code becomes a 500, and a 500 tells a caller nothing about what to do next.
+
+`fatal` means the same request will fail the same way, so retrying spends money to
+learn nothing. `retryable` means the failure was in the weather, not in the ask.
+
+| Code | Status | Retry | Refused because |
+|---|---|---|---|
+| `provider_unavailable` | `503` | retryable | The upstream provider could not be reached, or answered in a way this package cannot read. |
+| `provider_not_allowed` | `403` | fatal | The requested provider is not in `allowedProviders`, or the model was asked to look at an image without being declared able to see. |
+| `provider_circuit_open` | `503` | retryable | This satellite's own breaker over the provider is open, so it refused rather than dialing one it already knows is sick. Distinct from `provider_unavailable` because "our breaker held the door" and "the provider fell over" are different incidents. |
+| `over_budget` | `402` | fatal | The tenant's AI budget would be exceeded by this request. |
+| `cost_price_unknown` | `402` | fatal | The host price book has no price for the selected model (or no image parameter for a model that can see), so the egress cannot be metered. Refusing beats spending at an unknown rate. |
+| `cost_cap_exceeded` | `402` | fatal | The estimate for one request is over the per-request cap. |
+| `rate_limited` | `429` | retryable | The tenant's AI rate-limit window is spent. Carries `retryAfterSeconds`. |
+| `rate_limit_unavailable` | `503` | retryable | The rate-limit backend errored, and the rail is fail-closed. |
+| `config_missing` | `500` | fatal | The `ai` config block does not carry what this operation needs. An operator fault, not a caller's. |
+| `byok_endpoint_blocked` | `400` | fatal | A tenant-supplied provider endpoint failed the SSRF pin. |
+| `invalid_request` | `400` | fatal | The request body or an `Idempotency-Key` header failed a bound: a missing field, a value out of range, a header that is empty, oversized or not printable ASCII. |
+| `idempotency_key_reused` | `422` | fatal | One `Idempotency-Key` was presented for two different operations. Syntactically fine, contradicts what the key already stands for. |
+| `injection_detected` | `400` | fatal | The host's `InjectionClassifier` returned a block verdict. Defense in depth; the isolation control is I4. |
+| `rowscope_unsupported` | `400` | fatal | The tenant is on logical (`rowscope-pg`) placement, which this vector operation refuses to run on. |
+| `dimension_mismatch` | `400` | fatal | The embedding's dimension is not the one the index was created with. |
+| `embedding_quota_exhausted` | `402` | fatal | The tenant is over its embedding storage cap. |
+| `tenant_scope_mismatch` | `500` | fatal | The ambient tenancy scope and the request disagree. An internal invariant, never a caller's fault. |
+| `vector_store_unavailable` | `503` | retryable | The vector-store backend errored mid-query. |
+| `embedding_metadata_scope_conflict` | `400` | fatal | A metadata-scoped retrieval arrived while embedding metadata is encrypted, which cannot be satisfied. Refused rather than answered with zero rows. |
+| `embedding_seal_failed` | `503` | retryable | The content seal could not be applied at ingest, usually a KeyProvider outage. Fails closed rather than writing plaintext. |
+| `doc_fetch_blocked` | `400` | fatal | A document URL was blocked by the SSRF pin, or could not be fetched. |
+| `ingestion_denied` | `403` | fatal | The host's ingestion authorizer refused. |
+| `ingestion_queue_unavailable` | `503` | retryable | The tenant's queue could not take the job, and running inline would break the async contract the endpoint already promised. |
+| `retrieval_denied` | `403` | fatal | The host's retrieval authorizer refused. |
+| `audit_write_failed` | `503` | retryable | The audit chain could not commit. Fail-closed: no unrecorded operation proceeds. |
+| `memory_session_invalid` | `400` | fatal | The conversation-memory session token failed its HMAC, or belongs to another tenant or principal. |
+| `residency_denied` | `403` | fatal | The selected provider or embedding backend is outside the tenant's residency posture, or a regulatory profile refused the egress. |
+| `tool_unknown` | `400` | fatal | The model called a tool that is not in this tenant's registry. |
+| `tool_denied` | `403` | fatal | The host's `authorizeTool` refused this tool for this caller. |
+| `tool_input_invalid` | `400` | fatal | The tool arguments did not validate against the tool's schema. |
+| `tool_action_disabled` | `403` | fatal | A mutating tool was called while action tools are off. |
+| `tool_budget_exhausted` | `402` | fatal | The tool loop spent its round or token budget. |
+| `too_many_concurrent` | `429` | fatal | The tenant already has as many tool loops in flight as it is allowed. Fatal rather than retryable because the answer depends on other requests finishing, not on waiting a stated time. |
+| `tool_confirmation_required` | `428` | fatal | A mutating tool needs a human to confirm a signed challenge bound to tenant, user, tool and arguments. The client re-sends with the confirmation, which is a new request rather than a retry. |
+| `tool_confirmation_invalid` | `403` | fatal | The presented confirmation was forged, expired, or issued for something else. |
+| `tool_action_unavailable` | `503` | retryable | The at-most-once action ledger could not be reached, so the action cannot be proved unperformed. |
+| `image_prepare_failed` | `503` | retryable | The host's image preparer failed, hung past its deadline, or handed back something that is not the image it promised. |
+| `output_tool_call_missing` | `502` | retryable | The model did not call the tool it was forced to call. |
+| `output_schema_invalid` | `502` | fatal | The answer never matched its schema, including after the configured re-asks. |
+| `output_exactness_violated` | `502` | fatal | A field marked `x-exact` came back as a JSON number, which `JSON.parse` has already rounded. Never accepted, never re-rounded. |
+| `output_parse_unavailable` | `503` | retryable | The host's own `parseOutput` did not answer inside its deadline. Deliberately not a 502: an operator's rail not answering is not the vendor misbehaving. |
+| `output_stop_unexpected` | `422` | fatal | The model declined to answer, or stopped for a reason this package has never seen and therefore will not call a completed answer. |
 
 ## Handling patterns
 

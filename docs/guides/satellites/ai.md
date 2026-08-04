@@ -1321,6 +1321,10 @@ The last one is deliberately not a 502. A validator that timed out is an
 operator's rail not answering, and reading it as "the vendor misbehaved" sends
 somebody debugging a model that was working.
 
+Those four are the extraction slice of one table. Every refusal this satellite can
+answer with, its status and whether retrying is worth anything, is in the
+[AI refusals reference](/reference/exceptions#ai-refusals).
+
 ### Check your parser
 
 The contract is executable, so run it against your implementation rather than
