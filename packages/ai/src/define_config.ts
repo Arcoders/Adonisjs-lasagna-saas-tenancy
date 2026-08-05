@@ -9,7 +9,7 @@ import type { AiDlpAction, AiDlpDetector } from './constants.js'
 import type { AIToolDefinition } from './types/ai_provider_contract.js'
 import type { ImagePreparer } from './types/image_preparer.js'
 import type { OutputParser } from './types/output_parser.js'
-import type { ModelCatalogResolver } from './types/model_catalog.js'
+import type { AiModelCapability, ModelCatalogResolver } from './types/model_catalog.js'
 import type { AiAuditReplicationSink } from './gateway/audit_seam.js'
 import type { ExtractSchema } from './gateway/extract_schema.js'
 import type { AIComplianceConfig } from './compliance/types.js'
@@ -739,6 +739,28 @@ export interface AICostConfig {
 }
 
 /**
+ * One task this deployment offers, and what it demands of a model.
+ *
+ * The task vocabulary is the host's because an accounting product's tasks and a
+ * legal product's tasks have nothing in common, and a closed enumeration in a
+ * library is a list every deployment has to work around. The library never
+ * interprets these names: it matches what a task requires against what the
+ * catalog claims, by string equality, so a host's two halves have to agree with
+ * each other rather than with us.
+ */
+export interface AITaskDeclaration {
+  /**
+   * Capabilities a model must declare to serve this task. A model missing any of
+   * them is not a candidate, before anything is ranked, priced or dialed.
+   *
+   * Absent or empty is a real declaration and means the task narrows nothing: it
+   * exists so a request can NAME what it is doing, which is worth having on its
+   * own because the name lands in the audit trail.
+   */
+  requires?: readonly AiModelCapability[]
+}
+
+/**
  * The host-owned model catalog: which models this deployment has and what each
  * one can do.
  *
@@ -761,6 +783,20 @@ export interface AIModelsConfig {
    * router with nothing to rank.
    */
   catalog: ModelCatalogResolver
+  /**
+   * The tasks this deployment offers, by name.
+   *
+   * A request declares which one it is, and a name that is not here is refused
+   * rather than quietly run as the general default: a request that asked for
+   * something specific and got the general answer comes back looking like an
+   * answer, which is the worst shape a wrong route can take. A typo in a client's
+   * task name is the likeliest way that happens.
+   *
+   * A task named after an operation (`chat`, `extract`, `embedding`, `retrieval`)
+   * is how a host states what EVERY request of that kind needs, since that is the
+   * name a request with no task of its own resolves to.
+   */
+  tasks?: Readonly<Record<string, AITaskDeclaration>>
   /**
    * How long the resolver has to answer, in milliseconds. Defaults to
    * {@link DEFAULT_AI_MODEL_CATALOG_TIMEOUT_MS} and is capped at

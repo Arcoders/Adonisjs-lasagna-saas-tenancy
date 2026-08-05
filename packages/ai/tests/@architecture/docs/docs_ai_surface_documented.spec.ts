@@ -162,6 +162,12 @@ const CONFIG_SURFACE: readonly ConfigSurfaceRow[] = [
     sanityKeys: ['catalog', 'resolverTimeoutMs'],
   },
   {
+    interfaceName: 'AITaskDeclaration',
+    configPath: 'config.ai.models.tasks.<name>',
+    docPages: [CONFIG_REFERENCE, AI_DOC],
+    sanityKeys: ['requires'],
+  },
+  {
     interfaceName: 'ModelCatalogEntry',
     configPath: 'config.ai.models.catalog[]',
     docPages: [CONFIG_REFERENCE, AI_DOC],

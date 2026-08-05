@@ -1255,6 +1255,16 @@ export const MAX_AI_MODEL_CATALOG_TIMEOUT_MS = 30_000
  */
 export const MAX_AI_MODEL_CATALOG_ENTRIES = 512
 
+/**
+ * The longest task name a request may declare.
+ *
+ * A request-path bound rather than a config one: the name arrives on the wire, is
+ * matched against the host's declarations, and ends up in a refusal message an
+ * operator reads. A name longer than this is not a task, and matching it would be
+ * work done on a caller's say-so.
+ */
+export const MAX_AI_TASK_NAME_CHARS = 64
+
 // --- Streaming outcome counters ---
 // The spine emitted these four as inline string literals. They are named here
 // for the same reason every other metric name is: the Prometheus bridge maps

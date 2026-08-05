@@ -72,8 +72,8 @@ export type AiModelCapability =
  * being a candidate, which is what an open union would have bought.
  *
  * - `active`: routed to normally.
- * - `preview`: routed to only when a task asks for it by name, because a preview
- *   model changes under you and nobody should land on one by ranking.
+ * - `preview`: reached only when a request names the model itself, because a
+ *   preview model changes under you and nobody should land on one by ranking.
  * - `deprecated`: still routed to, and it warns, so the operator learns before
  *   the vendor's date rather than on it.
  * - `sunset`: not a candidate past its date. A request that names one by hand is

@@ -143,3 +143,127 @@ test.group('behavior: config.ai.models validation', () => {
     )
   })
 })
+
+/**
+ * The task vocabulary is checked EAGERLY, unlike the catalog, and the asymmetry
+ * is the point. The catalog is answered by a resolver at request time, where a
+ * malformed answer is a refusal a tenant pays for. These are literals in a file
+ * somebody edits, and boot is the cheapest place to reject them.
+ *
+ * The reach of that check is pinned here too, in both directions: shape and
+ * bounds are caught, and the spelling of a capability is deliberately NOT, because
+ * the vocabulary is the host's own and open. Whether anything can actually serve
+ * a task is the router's answer, against a catalog, not a list this file holds.
+ */
+test.group('behavior: config.ai.models.tasks validation', () => {
+  test('an absent vocabulary passes: declaring tasks is opt-in', ({ assert }) => {
+    assert.doesNotThrow(() => assertAiConfig(withModels({ catalog })))
+  })
+
+  test('a well-formed vocabulary passes, including a task that requires nothing', ({ assert }) => {
+    assert.doesNotThrow(() =>
+      assertAiConfig(
+        withModels({
+          catalog,
+          tasks: {
+            contract_review: { requires: ['reasoning', 'longContext'] },
+            triage: {},
+            summary: { requires: [] },
+          },
+        })
+      )
+    )
+  })
+
+  test('a vocabulary that is not an object is refused, arrays included', ({ assert }) => {
+    assert.throws(() => assertAiConfig(withModels({ catalog, tasks: [] })), /models\.tasks/)
+    assert.throws(() => assertAiConfig(withModels({ catalog, tasks: 'chat' })), /models\.tasks/)
+  })
+
+  test('a declaration that is not an object names the task it is in', ({ assert }) => {
+    assert.throws(
+      () => assertAiConfig(withModels({ catalog, tasks: { ocr: ['vision'] } })),
+      /models\.tasks\.ocr must be an object/
+    )
+  })
+
+  test('an unknown key inside a declaration aborts boot', ({ assert }) => {
+    assert.throws(
+      () => assertAiConfig(withModels({ catalog, tasks: { ocr: { require: ['vision'] } } })),
+      /models\.tasks\.ocr\.require is not a known option/
+    )
+  })
+
+  test('requires must be a list of non-empty capability names', ({ assert }) => {
+    assert.throws(
+      () => assertAiConfig(withModels({ catalog, tasks: { ocr: { requires: 'vision' } } })),
+      /models\.tasks\.ocr\.requires/
+    )
+    assert.throws(
+      () => assertAiConfig(withModels({ catalog, tasks: { ocr: { requires: [''] } } })),
+      /models\.tasks\.ocr\.requires/
+    )
+    assert.throws(
+      () => assertAiConfig(withModels({ catalog, tasks: { ocr: { requires: [1] } } })),
+      /models\.tasks\.ocr\.requires/
+    )
+  })
+
+  test('the same capability twice is named rather than quietly deduplicated', ({ assert }) => {
+    // Silently fixing a host's config is how a reader ends up believing the file
+    // says something it does not.
+    assert.throws(
+      () =>
+        assertAiConfig(withModels({ catalog, tasks: { ocr: { requires: ['vision', 'vision'] } } })),
+      /names the same capability twice/
+    )
+  })
+
+  test("a capability this package never heard of passes: the vocabulary is the host's", ({
+    assert,
+  }) => {
+    // Pinned, because the tempting change is to check these against a list. There
+    // is no list to check against: `AiModelCapability` is open by decision and the
+    // catalog admits the same strings, so a closed set here would refuse exactly
+    // the deployments the open union was written for. The cost is that a
+    // misspelling survives boot, and the router is what charges for it, by name.
+    assert.doesNotThrow(() =>
+      assertAiConfig(
+        withModels({ catalog, tasks: { notarize: { requires: ['seal_verification'] } } })
+      )
+    )
+  })
+
+  test('an empty task name is refused', ({ assert }) => {
+    assert.throws(
+      () => assertAiConfig(withModels({ catalog, tasks: { '': { requires: ['vision'] } } })),
+      /a task name must be between 1 and/
+    )
+  })
+
+  test('an over-long task name is refused', ({ assert }) => {
+    assert.throws(
+      () => assertAiConfig(withModels({ catalog, tasks: { ['x'.repeat(65)]: {} } })),
+      /a task name must be between 1 and/
+    )
+  })
+
+  test('a vocabulary past its ceiling is refused: the router matches every request against it', ({
+    assert,
+  }) => {
+    const many = Object.fromEntries(Array.from({ length: 65 }, (_, i) => [`t${i}`, {}]))
+    assert.throws(() => assertAiConfig(withModels({ catalog, tasks: many })), /past the 64 ceiling/)
+    const atCeiling = Object.fromEntries(Array.from({ length: 64 }, (_, i) => [`t${i}`, {}]))
+    assert.doesNotThrow(() => assertAiConfig(withModels({ catalog, tasks: atCeiling })))
+  })
+
+  test('a task demanding more than the requirement ceiling is a model id with extra steps', ({
+    assert,
+  }) => {
+    const requires = Array.from({ length: 17 }, (_, i) => `cap-${i}`)
+    assert.throws(
+      () => assertAiConfig(withModels({ catalog, tasks: { everything: { requires } } })),
+      /past the 16 ceiling/
+    )
+  })
+})

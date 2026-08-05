@@ -1519,6 +1519,50 @@ well-formed catalog of models nobody can dial, passes everything else. It also
 asks twice, because an operator's question is always "why this model and not that
 one" and the answer has to be the same one both times.
 
+### Declare your tasks
+
+A catalog says what your models can do. A task says what a piece of work needs,
+and `models.tasks` is where you write the two down in the same words:
+
+```ts
+import type { AITaskDeclaration } from '@adonisjs-lasagna/ai'
+
+export const tasks: Record<string, AITaskDeclaration> = {
+  invoice_extraction: { requires: ['vision'] },
+  contract_review: { requires: ['reasoning', 'longContext'] },
+  triage: {},
+}
+```
+
+The names are yours. An accounting product's tasks and a legal product's have
+nothing in common, so there is no enumeration in the library for you to work
+around, and `reasoning` means whatever you decided it means as long as both
+halves of your own config agree. `requires` is matched against
+`catalog[].capabilities` by string equality and nothing else.
+
+A task that requires nothing, like `triage` above, is a real declaration rather
+than a placeholder: the name alone is worth having, because it is what lands in
+the audit trail next to the spend.
+
+Name a task after an operation (`chat`, `extract`, `embedding`, `retrieval`) and
+you are stating what *every* request of that kind needs, which is the honest way
+to say "every chat here needs tools".
+
+<Callout type="info" title="Declared, not guessed">
+There is no classifier here, by decision. Reading the message for `/calculate|solve/`
+is a wall of expressions that speaks one language and is wrong on a single word,
+and asking a small model which model to ask doubles the latency and the spend
+before the first byte, to produce a routing decision no operator can reproduce.
+Being wrong about a task is not a missed label: it changes which vendor receives
+the document and what the call costs.
+</Callout>
+
+Boot checks the shape and the bounds, so `require` written for `requires` stops
+the deployment rather than becoming a task that mysteriously demands nothing. It
+does not check the spelling of a capability, because it cannot: your vocabulary
+is open, so `visoin` is indistinguishable from a name you invented. What answers
+that is the catalog, at the moment a requirement leaves nothing standing.
+
 ## Add a custom provider
 
 Implement `AIProviderContract` (declare `capabilities.streaming: true` and a

@@ -341,6 +341,7 @@ export type AiModelCapability = 'vision' | 'tools' | 'jsonMode' | 'reasoning' | 
 export interface AIModelsConfig {
     catalog: ModelCatalogResolver;
     resolverTimeoutMs?: number;
+    tasks?: Readonly<Record<string, AITaskDeclaration>>;
 }
 
 // @public
@@ -423,6 +424,11 @@ export interface AIStreamRequest {
         readonly name: string;
     };
     readonly tools?: readonly AIToolDefinition[];
+}
+
+// @public
+export interface AITaskDeclaration {
+    requires?: readonly AiModelCapability[];
 }
 
 // @public

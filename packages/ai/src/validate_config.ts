@@ -23,6 +23,7 @@ import type {
   AIExtractConfig,
   AIExtractPromptTurn,
   AIModelsConfig,
+  AITaskDeclaration,
 } from './define_config.js'
 import {
   AI_DLP_ACTIONS,
@@ -42,6 +43,7 @@ import {
   MAX_AI_MAX_IMAGES_PER_REQUEST,
   MAX_AI_MIN_IMAGE_LONG_EDGE_PX,
   MAX_AI_MODEL_CATALOG_TIMEOUT_MS,
+  MAX_AI_TASK_NAME_CHARS,
   MAX_AI_COST_CURRENCY_CHARS,
   MAX_AI_COST_REQUEST_MICROS,
   MAX_AI_PROVIDER_CIRCUIT_OPEN_MS,
@@ -816,7 +818,13 @@ function assertExtractBound(
 }
 
 /** Every key `config.ai.models` accepts. An unknown one aborts boot; see below. */
-const MODELS_KEYS: readonly string[] = ['catalog', 'resolverTimeoutMs']
+const MODELS_KEYS: readonly string[] = ['catalog', 'resolverTimeoutMs', 'tasks']
+
+/** Ceiling on declared tasks. A vocabulary, not a catalogue of every prompt somebody wrote. */
+const MAX_DECLARED_TASKS = 64
+
+/** Ceiling on what one task may demand. Past this the task is a model id with extra steps. */
+const MAX_TASK_REQUIREMENTS = 16
 
 /**
  * The model-catalog block, when present.
@@ -885,6 +893,87 @@ function assertModelsConfig(models: AIModelsConfig | undefined): void {
     models.resolverTimeoutMs,
     MAX_AI_MODEL_CATALOG_TIMEOUT_MS
   )
+  assertTaskDeclarations(models.tasks)
+}
+
+/**
+ * The task vocabulary, when declared.
+ *
+ * Unlike the catalog, this one IS checked eagerly, and the asymmetry is the
+ * point: the catalog is answered by a resolver at request time, where a
+ * malformed answer is a refusal a tenant pays for, while these are literals in a
+ * file somebody edits and boot is the cheapest place to reject them.
+ *
+ * What the check reaches is worth stating, because it is less than it looks.
+ * Shape and bounds, yes: `require` written for `requires` is otherwise a task
+ * that mysteriously demands nothing, which is the failure that looks like
+ * working software. The spelling of a capability, no, and not by omission: the
+ * vocabulary is the host's own and open by decision, so `visoin` is
+ * indistinguishable here from a name this deployment invented. What answers that
+ * is the router, against a resolved catalog, where a requirement nothing
+ * satisfies is a refusal that names it.
+ */
+function assertTaskDeclarations(
+  tasks: Readonly<Record<string, AITaskDeclaration>> | undefined
+): void {
+  if (tasks === undefined) return
+  if (typeof tasks !== 'object' || tasks === null || Array.isArray(tasks)) {
+    fail('[ai] config.ai.models.tasks, when set, must be an object keyed by task name')
+  }
+
+  const names = Object.keys(tasks)
+  if (names.length > MAX_DECLARED_TASKS) {
+    fail(
+      `[ai] config.ai.models.tasks declares ${names.length} tasks, past the ` +
+        `${MAX_DECLARED_TASKS} ceiling; a task vocabulary this large is a prompt library, and ` +
+        `the router matches every request against it`
+    )
+  }
+
+  for (const name of names) {
+    const at = `config.ai.models.tasks.${name}`
+    if (name.length === 0 || name.length > MAX_AI_TASK_NAME_CHARS) {
+      fail(
+        `[ai] a task name must be between 1 and ${MAX_AI_TASK_NAME_CHARS} characters; ` +
+          `"${name.slice(0, MAX_AI_TASK_NAME_CHARS)}" is not`
+      )
+    }
+    const declaration = tasks[name]
+    // An array reaches the key walk below and reports its indices as unknown
+    // options, which names the wrong mistake: the host wrote the requirements
+    // where the declaration goes, and being told `tasks.ocr.0` is not an option
+    // sends them looking for a key called `0`.
+    if (typeof declaration !== 'object' || declaration === null || Array.isArray(declaration)) {
+      fail(`[ai] ${at} must be an object, even when it requires nothing`)
+    }
+    for (const key of Object.keys(declaration)) {
+      if (key !== 'requires') {
+        fail(`[ai] ${at}.${key} is not a known option (accepts: requires)`)
+      }
+    }
+    const requires = declaration.requires
+    if (requires === undefined) continue
+    if (!Array.isArray(requires)) {
+      fail(`[ai] ${at}.requires, when set, must be an array of capability names`)
+    }
+    if (requires.length > MAX_TASK_REQUIREMENTS) {
+      fail(
+        `[ai] ${at}.requires declares ${requires.length} capabilities, past the ` +
+          `${MAX_TASK_REQUIREMENTS} ceiling; a task this specific is a model id with extra steps`
+      )
+    }
+    for (const capability of requires) {
+      if (typeof capability !== 'string' || capability.length === 0) {
+        fail(`[ai] ${at}.requires must contain only non-empty capability names`)
+      }
+    }
+    // A duplicate is harmless to match and a sign the list was edited twice, so it
+    // is named rather than deduplicated: silently fixing a host's config is how a
+    // reader ends up believing the file says something it does not.
+    if (new Set(requires).size !== requires.length) {
+      fail(`[ai] ${at}.requires names the same capability twice`)
+    }
+  }
 }
 
 /**

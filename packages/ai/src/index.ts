@@ -41,7 +41,7 @@ export { OUTPUT_PARSER_CONTRACT_VERSION } from './types/output_parser.js'
 // The model catalog. A host cannot write a resolver without the entry type, and
 // cannot declare a model's status without the union that says which four words
 // mean something. Same reasoning as the image and parser seams above.
-export type { AIModelsConfig } from './define_config.js'
+export type { AIModelsConfig, AITaskDeclaration } from './define_config.js'
 export type {
   AiModelCapability,
   AiModelStatus,
