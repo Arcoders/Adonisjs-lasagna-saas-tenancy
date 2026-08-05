@@ -7,3 +7,5 @@ export { checkImagePreparerConformance, checkImagePreparerBehavior } from './con
 export type { ImagePreparerFixtures } from './conformance.js'
 export { checkOutputParserConformance, checkOutputParserBehavior } from './conformance.js'
 export type { OutputParserFixtures } from './conformance.js'
+export { checkModelCatalogConformance, checkModelCatalogBehavior } from './conformance.js'
+export type { ModelCatalogFixtures } from './conformance.js'

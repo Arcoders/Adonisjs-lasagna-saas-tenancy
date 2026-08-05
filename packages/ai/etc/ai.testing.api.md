@@ -4,6 +4,8 @@
 
 ```ts
 
+import type { TenantModelContract } from '@adonisjs-lasagna/saas-tenancy/types';
+
 // Warning: (ae-forgotten-export) The symbol "AIEmbeddingProviderContract" needs to be exported by the entry point index.d.ts
 //
 // @public
@@ -21,6 +23,14 @@ export function checkImagePreparerBehavior(fixtures: ImagePreparerFixtures): Pro
 //
 // @public
 export function checkImagePreparerConformance(preparer: ImagePreparer): string[];
+
+// @public
+export function checkModelCatalogBehavior(fixtures: ModelCatalogFixtures): Promise<string[]>;
+
+// Warning: (ae-forgotten-export) The symbol "ModelCatalogResolver" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function checkModelCatalogConformance(catalog: ModelCatalogResolver): string[];
 
 // @public
 export function checkOutputParserBehavior(fixtures: OutputParserFixtures): Promise<string[]>;
@@ -121,6 +131,14 @@ export interface MockEmbeddingProviderOptions {
     model?: string;
     name?: AIProviderName;
     verifyConfigError?: Error;
+}
+
+// @public
+export interface ModelCatalogFixtures {
+    // (undocumented)
+    readonly catalog: ModelCatalogResolver;
+    readonly expectModel: string;
+    readonly tenant: TenantModelContract;
 }
 
 // @public

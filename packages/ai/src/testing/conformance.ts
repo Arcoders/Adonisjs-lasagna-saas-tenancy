@@ -4,6 +4,10 @@ import type { ImagePreparer, PreparedImage } from '../types/image_preparer.js'
 import { IMAGE_PREPARER_CONTRACT_VERSION } from '../types/image_preparer.js'
 import type { OutputParser } from '../types/output_parser.js'
 import { OUTPUT_PARSER_CONTRACT_VERSION } from '../types/output_parser.js'
+import type { ModelCatalogResolver } from '../types/model_catalog.js'
+import { MODEL_CATALOG_CONTRACT_VERSION } from '../types/model_catalog.js'
+import { admitModelCatalog } from '../services/model_catalog.js'
+import type { TenantModelContract } from '@adonisjs-lasagna/saas-tenancy/types'
 import {
   BUILTIN_AI_IMAGE_SIGNATURES,
   matchImageSignature,
@@ -421,4 +425,154 @@ export async function checkOutputParserBehavior(fixtures: OutputParserFixtures):
     // Correct: an aborted signal is not a request.
   }
   return problems
+}
+
+/**
+ * A pure conformance check for a host's model catalog resolver: the shape and the
+ * declared contract version, without calling it.
+ *
+ * The version rule is repeated here rather than left to boot validation because a
+ * host should be able to learn it from a unit spec, on the machine where the
+ * resolver is being written, rather than from a deploy that will not start.
+ *
+ * See {@link checkModelCatalogBehavior} for the half that matters more. A resolver
+ * can pass everything here and still hand back a catalog the router refuses.
+ */
+export function checkModelCatalogConformance(catalog: ModelCatalogResolver): string[] {
+  const problems: string[] = []
+  if (typeof catalog !== 'object' || catalog === null) {
+    return ['catalog must be an object with a resolve() method']
+  }
+  if (typeof catalog.resolve !== 'function') {
+    problems.push(
+      'catalog.resolve must be a function ({ tenant, signal }) => Promise<ModelCatalog>'
+    )
+  }
+  const version = catalog.contractVersion
+  if (version !== undefined) {
+    if (!Number.isInteger(version) || version < 0) {
+      problems.push('catalog.contractVersion, when declared, must be a non-negative integer')
+    } else if (version > MODEL_CATALOG_CONTRACT_VERSION) {
+      problems.push(
+        `catalog.contractVersion ${version} is newer than this package's ` +
+          `${MODEL_CATALOG_CONTRACT_VERSION}; upgrade the satellite rather than calling a seam it cannot read`
+      )
+    }
+  }
+  return problems
+}
+
+/** What a behavioral catalog run is given to work with. */
+export interface ModelCatalogFixtures {
+  readonly catalog: ModelCatalogResolver
+  /**
+   * The tenant to ask about. Required, because the seam is per tenant and a suite
+   * that made one up would be certifying a code path the deployment never runs: a
+   * resolver keyed on a tenant's own table answers differently, or throws, for a
+   * tenant that does not exist.
+   */
+  readonly tenant: TenantModelContract
+  /**
+   * A model id this deployment must declare for that tenant.
+   *
+   * Required, and it is the anti-inert half of this suite. Without it a resolver
+   * that returns a well-formed catalog of models nobody uses would pass, and so
+   * would one that ignores the tenant it was handed. Name a model you expect to
+   * be able to dial.
+   */
+  readonly expectModel: string
+}
+
+/**
+ * The behavioral half: call the resolver and check what comes back, using the
+ * same admission the router uses.
+ *
+ * Every assertion here corresponds to a way a working-looking resolver produces a
+ * failure somewhere else and gives no sign of it here. A malformed entry becomes
+ * a refusal on a request path rather than at boot, because a request path is
+ * where a catalog is read. A resolver whose answer changes between two calls a
+ * microsecond apart makes routing unexplainable: the operator's question is
+ * always "why this model and not that one", and the answer has to be the same one
+ * twice. A signal ignored means a disconnected client leaves a query running.
+ *
+ * Async, unlike the two provider suites, because none of that can be established
+ * by looking at the object.
+ */
+export async function checkModelCatalogBehavior(fixtures: ModelCatalogFixtures): Promise<string[]> {
+  const { catalog, tenant, expectModel } = fixtures
+  const problems: string[] = [...checkModelCatalogConformance(catalog)]
+  if (problems.length > 0) return problems
+
+  const first = await resolveOrExplain(catalog, tenant, problems, 'the catalog')
+  if (first === null) return problems
+
+  // The real validator, not a paraphrase of it. Whatever the router would refuse
+  // at request time is refused here, on the host's own machine, before a deploy.
+  const admitted = admitModelCatalog(first)
+  if (!admitted.ok) {
+    problems.push(`the catalog would be refused at request time: ${admitted.detail}`)
+    return problems
+  }
+
+  if (!admitted.models.some((entry) => entry.id === expectModel)) {
+    problems.push(
+      `the catalog declares no model "${expectModel}" for this tenant, so either the resolver is ` +
+        `not reading the tenant it was handed or that model cannot be dialed at all`
+    )
+  }
+
+  const second = await resolveOrExplain(catalog, tenant, problems, 'the catalog, asked again')
+  if (second !== null) {
+    const secondAdmitted = admitModelCatalog(second)
+    if (secondAdmitted.ok) {
+      const before = admitted.models.map((entry) => entry.id).sort()
+      const after = secondAdmitted.models.map((entry) => entry.id).sort()
+      if (before.join(' ') !== after.join(' ')) {
+        problems.push(
+          'two consecutive calls returned different models: routing is meant to be reproducible, ' +
+            'and an operator asking why a request chose one model has to get the same answer twice'
+        )
+      }
+    }
+  }
+
+  problems.push(...(await checkCatalogAbortHonored(catalog, tenant)))
+  return problems
+}
+
+async function resolveOrExplain(
+  catalog: ModelCatalogResolver,
+  tenant: TenantModelContract,
+  problems: string[],
+  label: string
+): Promise<unknown> {
+  try {
+    return await catalog.resolve({ tenant, signal: new AbortController().signal })
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    problems.push(`${label} threw instead of answering: ${message}`)
+    return null
+  }
+}
+
+/**
+ * A resolver handed an already-aborted signal must not answer. The signal is the
+ * only lever the satellite has over work it did not write, and one that ignores it
+ * keeps a query open for a request that no longer exists.
+ */
+async function checkCatalogAbortHonored(
+  catalog: ModelCatalogResolver,
+  tenant: TenantModelContract
+): Promise<string[]> {
+  const controller = new AbortController()
+  controller.abort()
+  try {
+    await catalog.resolve({ tenant, signal: controller.signal })
+    return [
+      'the catalog answered on an already-aborted signal: it must stop and reject instead, or a ' +
+        'disconnected client leaves a query running for a request that no longer exists',
+    ]
+  } catch {
+    return []
+  }
 }

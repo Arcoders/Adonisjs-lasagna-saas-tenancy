@@ -1426,6 +1426,99 @@ assert.deepEqual(problems, [])
 Both samples are required. A validator that accepts everything passes every other
 check there is, and the invalid one is the only thing that catches it.
 
+## Model catalog
+
+Which models this deployment has, and what each one can do, is yours to declare.
+The library ships no model table and never will: a bundled one is wrong the week
+a vendor publishes, wrong for every preview a customer is on, and wrong for every
+local model somebody runs under a name they chose. Adding a model is a change to
+your config, never a version of this package.
+
+```ts
+import { MODEL_CATALOG_CONTRACT_VERSION } from '@adonisjs-lasagna/ai'
+import type { ModelCatalogEntry, ModelCatalogResolver } from '@adonisjs-lasagna/ai'
+
+const CATALOG: ModelCatalogEntry[] = [
+  {
+    id: 'claude-sonnet-4-5',
+    provider: 'claude',
+    capabilities: ['vision', 'tools', 'jsonMode'],
+    maxInputTokens: 200_000,
+    maxOutputTokens: 8_192,
+    acceptedFormats: ['image/png', 'image/jpeg', 'image/webp'],
+    status: 'active',
+  },
+  {
+    id: 'claude-haiku-3',
+    provider: 'claude',
+    capabilities: ['tools'],
+    maxOutputTokens: 4_096,
+    status: 'sunset',
+    statusOn: '2027-01-01',
+  },
+]
+
+const models: ModelCatalogResolver = {
+  contractVersion: MODEL_CATALOG_CONTRACT_VERSION,
+  resolve: async ({ tenant, signal }) => ({ models: await lookupFor(tenant, signal) }),
+}
+```
+
+`configure` publishes a filled-in example to `app/ai/model_catalog.ts`, which is
+yours to edit and which the library never reads.
+
+`capabilities` are your own vocabulary. The router compares them by string
+equality against what a task asks for, so the only rule is that your two halves
+agree with each other. Two names the library derives on its own, so spell those
+exactly: a request carrying images needs `vision`, and one carrying tools needs
+`tools`.
+
+`status` decides who is routed where. `active` ranks normally, `preview` is
+reached only when a request names the model itself, `deprecated` is still routed
+to and warns, and `sunset` stops being a candidate on its `statusOn` date.
+Announce a sunset the day the vendor does and your operators get the whole window
+to move, instead of an outage on the morning it takes effect.
+
+Prices are not here. They stay in `cost.priceBook`, because there is exactly one
+place a price comes from: a number gated on and a number billed at must never be
+able to drift apart.
+
+<Callout type="info" title="The catalog is read per request, per tenant">
+It runs under a deadline (`models.resolverTimeoutMs`, default 2000) and the wait
+is raced rather than delegated, so a resolver that ignores its `AbortSignal`
+cannot hold the request open. Nothing is cached for you, exactly as with the
+price book: if your catalog is a database query, cache it in your own resolver
+where you can decide what stale means.
+</Callout>
+
+What comes back is not believed. Every entry is re-checked before anything routes
+on it, and a malformed one refuses the whole catalog rather than the row: routing
+on the subset that happened to parse would mean a typo quietly changes which model
+serves a tenant, at a different price, with nothing anywhere saying so.
+
+### Check your catalog
+
+The contract is executable, so run it against your resolver in a unit spec rather
+than reading it:
+
+```ts
+import { checkModelCatalogBehavior } from '@adonisjs-lasagna/ai/testing'
+
+const problems = await checkModelCatalogBehavior({
+  catalog: models,
+  tenant: await Tenant.findOrFail(someTenantId),
+  expectModel: 'claude-sonnet-4-5',
+})
+assert.deepEqual(problems, [])
+```
+
+It runs the real admission the request path runs, so anything it accepts here is
+accepted there. `expectModel` is required and is the check that matters: without
+it, a resolver that ignores the tenant it was handed, or one that returns a
+well-formed catalog of models nobody can dial, passes everything else. It also
+asks twice, because an operator's question is always "why this model and not that
+one" and the answer has to be the same one both times.
+
 ## Add a custom provider
 
 Implement `AIProviderContract` (declare `capabilities.streaming: true` and a

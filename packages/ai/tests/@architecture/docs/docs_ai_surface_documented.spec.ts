@@ -27,6 +27,7 @@ const AI_DOC = REPO_ROOT + 'docs/guides/satellites/ai.md'
 const CONFIG_REFERENCE = REPO_ROOT + 'docs/reference/configuration.md'
 const DEFINE_CONFIG = PKG_ROOT + 'src/define_config.ts'
 const COMPLIANCE_TYPES = PKG_ROOT + 'src/compliance/types.ts'
+const MODEL_CATALOG_TYPES = PKG_ROOT + 'src/types/model_catalog.ts'
 const TOOLS_SURFACE = PKG_ROOT + 'src/tools.ts'
 const PACKAGE_JSON = PKG_ROOT + 'package.json'
 
@@ -153,6 +154,19 @@ const CONFIG_SURFACE: readonly ConfigSurfaceRow[] = [
     configPath: 'config.ai.cost',
     docPages: [CONFIG_REFERENCE, AI_DOC],
     sanityKeys: ['priceBook', 'currency', 'maxRequestMicros'],
+  },
+  {
+    interfaceName: 'AIModelsConfig',
+    configPath: 'config.ai.models',
+    docPages: [CONFIG_REFERENCE, AI_DOC],
+    sanityKeys: ['catalog', 'resolverTimeoutMs'],
+  },
+  {
+    interfaceName: 'ModelCatalogEntry',
+    configPath: 'config.ai.models.catalog[]',
+    docPages: [CONFIG_REFERENCE, AI_DOC],
+    sanityKeys: ['id', 'provider', 'capabilities', 'status'],
+    declaredIn: MODEL_CATALOG_TYPES,
   },
   {
     interfaceName: 'AIToolsConfig',

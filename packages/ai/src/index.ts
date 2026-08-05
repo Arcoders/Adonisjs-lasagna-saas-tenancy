@@ -38,6 +38,23 @@ export type { AIImageRejectReason, AIVisionRefusal, ImageDimensions } from './ga
 export type { AIExtractConfig, AIExtractPromptTurn } from './define_config.js'
 export type { OutputParser, OutputParseRequest } from './types/output_parser.js'
 export { OUTPUT_PARSER_CONTRACT_VERSION } from './types/output_parser.js'
+// The model catalog. A host cannot write a resolver without the entry type, and
+// cannot declare a model's status without the union that says which four words
+// mean something. Same reasoning as the image and parser seams above.
+export type { AIModelsConfig } from './define_config.js'
+export type {
+  AiModelCapability,
+  AiModelStatus,
+  ModelCatalog,
+  ModelCatalogEntry,
+  ModelCatalogRequest,
+  ModelCatalogResolver,
+} from './types/model_catalog.js'
+export { MODEL_CATALOG_CONTRACT_VERSION } from './types/model_catalog.js'
+// Published OPEN (§5D), like the image gate's reject reasons: a host renders
+// these in an operator view, and a reason added later must land on an existing
+// default branch rather than break a build.
+export type { ModelCatalogRejectReason } from './services/model_catalog.js'
 export { compileExtractSchema } from './gateway/extract_schema.js'
 export type { CompiledExtractSchema, ExtractSchema } from './gateway/extract_schema.js'
 export type { StructuredOutputRejection } from './gateway/structured_output.js'

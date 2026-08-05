@@ -9,6 +9,7 @@ import type { AiDlpAction, AiDlpDetector } from './constants.js'
 import type { AIToolDefinition } from './types/ai_provider_contract.js'
 import type { ImagePreparer } from './types/image_preparer.js'
 import type { OutputParser } from './types/output_parser.js'
+import type { ModelCatalogResolver } from './types/model_catalog.js'
 import type { AiAuditReplicationSink } from './gateway/audit_seam.js'
 import type { ExtractSchema } from './gateway/extract_schema.js'
 import type { AIComplianceConfig } from './compliance/types.js'
@@ -738,6 +739,41 @@ export interface AICostConfig {
 }
 
 /**
+ * The host-owned model catalog: which models this deployment has and what each
+ * one can do.
+ *
+ * The same constitution as the price book, for the same reason. The library
+ * ships no model table and never will: a bundled one is wrong the week a vendor
+ * publishes, wrong for every preview a customer is on, and wrong for every local
+ * model somebody runs under a name they chose themselves. Being wrong here is not
+ * cosmetic, because it decides which model gets a tenant's document. So the host
+ * owns it, {@link AIModelsConfig.catalog} is how it is asked, and a source scan
+ * proves no model name crept into the package for us to maintain.
+ *
+ * Absent, behaviour is what it was before this block existed: the provider
+ * allow-list decides, a request runs against the provider's `defaultModel`, and
+ * nothing is routed by capability. That is the fail-closed default in the sense
+ * that matters, since routing that never happens cannot route wrong.
+ */
+export interface AIModelsConfig {
+  /**
+   * The catalog resolver. Required: a models block with no catalog would be a
+   * router with nothing to rank.
+   */
+  catalog: ModelCatalogResolver
+  /**
+   * How long the resolver has to answer, in milliseconds. Defaults to
+   * {@link DEFAULT_AI_MODEL_CATALOG_TIMEOUT_MS} and is capped at
+   * {@link MAX_AI_MODEL_CATALOG_TIMEOUT_MS}.
+   *
+   * The wait is raced rather than delegated, so a resolver that ignores its
+   * `AbortSignal` still cannot hold the request open. This number is what a
+   * request pays before anything has been chosen, reserved or dialed.
+   */
+  resolverTimeoutMs?: number
+}
+
+/**
  * A tenant's data-residency posture, resolved per tenant. Either
  * `local-only` (no remote egress: every provider and embedding backend whose
  * effective endpoint is not loopback is refused) or an explicit per-tenant
@@ -1178,6 +1214,14 @@ export interface AiConfig {
    * {@link AIExtractConfig}.
    */
   extract?: AIExtractConfig
+  /**
+   * The host-owned model catalog. Declares which models this deployment has,
+   * what each one can do, and where each one is in its life, so that adding a
+   * model is a change to your config rather than a version of this package.
+   * Absent means no capability routing at all, which is what every deployment
+   * did before this block existed. See {@link AIModelsConfig}.
+   */
+  models?: AIModelsConfig
   /**
    * Per-tenant data residency / no-train posture. When set, a request
    * whose selected provider (chat) or embedding backend (embed / retrieve) is

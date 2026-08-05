@@ -22,6 +22,7 @@ import type {
   AIVisionConfig,
   AIExtractConfig,
   AIExtractPromptTurn,
+  AIModelsConfig,
 } from './define_config.js'
 import {
   AI_DLP_ACTIONS,
@@ -40,6 +41,7 @@ import {
   MAX_AI_MAX_IMAGE_BYTES_PER_REQUEST,
   MAX_AI_MAX_IMAGES_PER_REQUEST,
   MAX_AI_MIN_IMAGE_LONG_EDGE_PX,
+  MAX_AI_MODEL_CATALOG_TIMEOUT_MS,
   MAX_AI_COST_CURRENCY_CHARS,
   MAX_AI_COST_REQUEST_MICROS,
   MAX_AI_PROVIDER_CIRCUIT_OPEN_MS,
@@ -56,6 +58,7 @@ import {
 import { compileExtractSchema } from './gateway/extract_schema.js'
 import { IMAGE_PREPARER_CONTRACT_VERSION } from './types/image_preparer.js'
 import { OUTPUT_PARSER_CONTRACT_VERSION } from './types/output_parser.js'
+import { MODEL_CATALOG_CONTRACT_VERSION } from './types/model_catalog.js'
 import { emitAiGuardEvent } from './isthmus/ai_guard_audit.js'
 import {
   AI_CAPABILITY_MANIFEST_VERSION,
@@ -174,6 +177,7 @@ export function assertAiConfig(config: AiConfig | undefined): void {
   assertOutputDlpConfig(config.outputDlp)
   assertVisionConfig(config.vision)
   assertExtractConfig(config.extract)
+  assertModelsConfig(config.models)
   if (
     config.acknowledgeUnbudgetedAiTokens !== undefined &&
     typeof config.acknowledgeUnbudgetedAiTokens !== 'boolean'
@@ -809,6 +813,78 @@ function assertExtractBound(
   if (!Number.isInteger(value) || value < min || value > max) {
     fail(`[ai] config.ai.extract.${key} must be an integer between ${min} and ${max}`)
   }
+}
+
+/** Every key `config.ai.models` accepts. An unknown one aborts boot; see below. */
+const MODELS_KEYS: readonly string[] = ['catalog', 'resolverTimeoutMs']
+
+/**
+ * The model-catalog block, when present.
+ *
+ * Only the SHAPE is checked here, which is this package's rule for every seam a
+ * host hands over: what the resolver returns is judged at request time, where a
+ * malformed answer is a refusal rather than a deploy that will not start. The one
+ * thing that is checked eagerly is the declared contract version, because a
+ * resolver built against a newer seam than this satellite implements is not
+ * something a request should discover.
+ *
+ * An unknown key aborts boot, the rule this package already applies to the vision
+ * and extract blocks and to capability parameters. It matters more here than
+ * anywhere: `resolveTimeoutMs` instead of `resolverTimeoutMs` would silently
+ * restore the default deadline, and `catalogue` instead of `catalog` would leave
+ * a deployment that believes it is routing by capability doing nothing of the
+ * kind, with no symptom until somebody reads a bill.
+ */
+function assertModelsConfig(models: AIModelsConfig | undefined): void {
+  if (models === undefined) return
+  if (typeof models !== 'object' || models === null) {
+    fail('[ai] config.ai.models, when set, must be an object')
+  }
+  for (const key of Object.keys(models)) {
+    if (!MODELS_KEYS.includes(key)) {
+      fail(
+        `[ai] config.ai.models.${key} is not a known option (accepts: ${MODELS_KEYS.join(', ')}). ` +
+          `An unknown key is a typo more often than an extension, and a typo here leaves a ` +
+          `deployment that believes it routes by capability doing nothing of the kind.`
+      )
+    }
+  }
+
+  if (typeof models.catalog !== 'object' || models.catalog === null) {
+    fail(
+      '[ai] config.ai.models.catalog is required and must be an object with a resolve() method; ' +
+        'the library ships no model table, so the host owns every model it can dial'
+    )
+  }
+  if (typeof models.catalog.resolve !== 'function') {
+    fail(
+      '[ai] config.ai.models.catalog.resolve must be a function ' +
+        '({ tenant, signal }) => Promise<ModelCatalog>'
+    )
+  }
+  // A declared version NEWER than this satellite understands aborts the boot, the
+  // same answer the capability manifest and the image preparer give: better not to
+  // start than to start reading half of a seam. Declaring none is allowed and means
+  // the pre-versioning shape, exactly as an unversioned provider registers.
+  const declaredVersion = models.catalog.contractVersion
+  if (declaredVersion !== undefined) {
+    if (!Number.isInteger(declaredVersion) || declaredVersion < 1) {
+      fail('[ai] config.ai.models.catalog.contractVersion, when set, must be a positive integer')
+    }
+    if (declaredVersion > MODEL_CATALOG_CONTRACT_VERSION) {
+      fail(
+        `[ai] config.ai.models.catalog declares contract version ${declaredVersion}, ` +
+          `newer than the ${MODEL_CATALOG_CONTRACT_VERSION} this satellite implements; ` +
+          `upgrade the satellite rather than booting against a seam it cannot read`
+      )
+    }
+  }
+
+  assertBoundedInteger(
+    'models.resolverTimeoutMs',
+    models.resolverTimeoutMs,
+    MAX_AI_MODEL_CATALOG_TIMEOUT_MS
+  )
 }
 
 /**

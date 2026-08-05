@@ -372,6 +372,18 @@ the workflows, [AI tools](/guides/satellites/ai-tools) covers the tool block in 
 | `ai.cost.softThresholdRatio` | `number` | `0.8` | Budget fraction past which responses carry a warning header. Refuses nothing. |
 | `ai.cost.charsPerTokenEstimate` | `number` | `4` | Input-token estimator divisor. Raising it is a boot abort: it under-reserves. |
 | `ai.cost.acknowledgeUnbudgeted` | `boolean` | `false` | Accept a configured governor with no `aiCostMicros` budget. Otherwise a boot abort. |
+| `ai.models` | `AIModelsConfig` | | The host-owned model catalog. Absent means no capability routing: the provider allow-list decides and a request runs against the provider's `defaultModel`, exactly as it did before this block existed. |
+| `ai.models.catalog` | `ModelCatalogResolver` | required | Host lookup of which models this tenant has and what each can do. Run under a deadline and raced, so a resolver that ignores its signal cannot hold the request. A throw, an overrun or a shape the package cannot read is a refusal, never a guess. |
+| `ai.models.catalog.contractVersion` | `number` | | The seam version the resolver was written against. A version newer than the satellite implements aborts boot rather than reading half a contract. |
+| `ai.models.resolverTimeoutMs` | `number` | `2000` | Deadline for the catalog resolver. Ceiling 30000. Paid before anything is chosen, reserved or dialed. |
+| `ai.models.catalog[].id` | `string` | required | The model id exactly as it goes on the wire. This is the string a request names. |
+| `ai.models.catalog[].provider` | `string` | required | Which registered provider dials it. Still subject to the provider allow-list and to residency. |
+| `ai.models.catalog[].capabilities` | `string[]` | required | What the model can do, in your own vocabulary. Matched by string equality against what a task asks for. Two names the library derives on its own: `vision` for a request carrying images, `tools` for one carrying tools. |
+| `ai.models.catalog[].maxInputTokens` | `number` | | The context window. Absent means unstated, and the router does not invent a bound nobody declared. |
+| `ai.models.catalog[].maxOutputTokens` | `number` | | The most output this model produces. A request asking for more is bounded to it. |
+| `ai.models.catalog[].acceptedFormats` | `string[]` | | Image media types this model accepts. Absent means whatever the image gate's own signature table admits. |
+| `ai.models.catalog[].status` | `'active' \| 'preview' \| 'deprecated' \| 'sunset'` | required | Where the model is in its life. `preview` is reached only by name, `deprecated` warns, `sunset` stops being a candidate on its date. |
+| `ai.models.catalog[].statusOn` | `string` | | The `YYYY-MM-DD` the status takes effect. A sunset dated ahead stays dialable until then, which is what turns a vendor's retirement into a window instead of an outage. |
 | `ai.vision` | `AIVisionConfig` | | Image input. Absent means a request carrying a picture is refused: fail-closed by omission, not by a flag. |
 | `ai.vision.preparer` | `ImagePreparer` | | Host seam that resizes, re-encodes, applies EXIF orientation and strips metadata. Contract only; `sharp` stays in the host. |
 | `ai.vision.prepareTimeoutMs` | `number` | `8000` | Deadline for the preparer. Ceiling 60000. |

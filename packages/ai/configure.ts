@@ -59,6 +59,18 @@ export default async function configure(command: Configure) {
       '(illustrative, non-authoritative, not legal advice; wire them into config.ai.compliance)'
   )
 
+  // An example model catalog, published on the same terms and for the same reason.
+  // Which models exist changes with the market rather than with a release, so the
+  // names live in the host's file and only the routing lives in the library. A new
+  // operator gets a shape to fill in instead of a blank resolver, and no vendor's
+  // model id ever becomes library code that their next deprecation would strand.
+  await codemods.makeUsingStub(pkgRoot, 'stubs/models/model_catalog.stub', {})
+  command.logger.info(
+    'published an example model catalog to app/ai/model_catalog.ts ' +
+      '(illustrative and already out of date; check every id against the vendor, ' +
+      'then wire it into config.ai.models.catalog)'
+  )
+
   await registerSatelliteInRcFile(codemods, manifest)
   printSatelliteManifest(command.logger, manifest)
 }

@@ -136,6 +136,7 @@ export interface AiConfig {
     maxTokens?: number;
     // Warning: (ae-forgotten-export) The symbol "AIMemoryConfig" needs to be exported by the entry point index.d.ts
     memory?: AIMemoryConfig;
+    models?: AIModelsConfig;
     // Warning: (ae-forgotten-export) The symbol "AIOutputDlpConfig" needs to be exported by the entry point index.d.ts
     outputDlp?: AIOutputDlpConfig;
     // Warning: (ae-forgotten-export) The symbol "AIProviderCircuitConfig" needs to be exported by the entry point index.d.ts
@@ -332,6 +333,18 @@ export type AiMiddlewareEntry = string | ((...args: any[]) => any) | {
     name?: string;
     handle: (...args: any[]) => any;
 };
+
+// @public
+export type AiModelCapability = 'vision' | 'tools' | 'jsonMode' | 'reasoning' | 'longContext' | 'embeddings' | (string & {});
+
+// @public
+export interface AIModelsConfig {
+    catalog: ModelCatalogResolver;
+    resolverTimeoutMs?: number;
+}
+
+// @public
+export type AiModelStatus = 'active' | 'preview' | 'deprecated' | 'sunset';
 
 // @public
 export interface AIProviderConfig {
@@ -666,6 +679,43 @@ export class KimiProvider extends OpenAICompatibleProvider {
 
 // @public
 export function messageImageParts(message: AIMessage): readonly AIImagePart[];
+
+// @public
+export const MODEL_CATALOG_CONTRACT_VERSION = 1;
+
+// @public
+export interface ModelCatalog {
+    // (undocumented)
+    readonly models: readonly ModelCatalogEntry[];
+}
+
+// @public
+export interface ModelCatalogEntry {
+    readonly acceptedFormats?: readonly string[];
+    readonly capabilities: readonly AiModelCapability[];
+    readonly id: string;
+    readonly maxInputTokens?: number;
+    readonly maxOutputTokens?: number;
+    readonly provider: string;
+    readonly status: AiModelStatus;
+    readonly statusOn?: string;
+}
+
+// @public
+export type ModelCatalogRejectReason = 'resolver_timeout' | 'resolver_failed' | 'resolver_returned_junk' | 'catalog_empty' | 'catalog_too_large' | 'entry_invalid' | 'duplicate_model' | (string & {});
+
+// @public
+export interface ModelCatalogRequest {
+    readonly signal: AbortSignal;
+    readonly tenant: TenantModelContract;
+}
+
+// @public
+export interface ModelCatalogResolver {
+    readonly contractVersion?: number | undefined;
+    // (undocumented)
+    resolve(request: ModelCatalogRequest): Promise<ModelCatalog> | ModelCatalog;
+}
 
 // @public
 export interface ModelPrice {

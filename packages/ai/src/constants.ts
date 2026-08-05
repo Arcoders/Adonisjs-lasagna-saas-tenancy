@@ -1222,6 +1222,39 @@ export const AI_COST_MICROS_METRIC = 'ai_cost_micros'
 export const AI_BUDGET_REMAINING_HEADER = 'X-Ai-Budget-Remaining'
 export const AI_BUDGET_WARNING_HEADER = 'X-Ai-Budget-Warning'
 
+// --- Capability routing: the bounds on reading the host's model catalog ---
+// Which models a deployment has is host data, so the only numbers that belong in
+// the library are the ones bounding how long we will wait for that data and how
+// much of it we will walk on a request path.
+
+/**
+ * Default deadline for the host's model catalog resolver. Two seconds, matching
+ * the policy resolver, because both answer the same kind of question at the same
+ * point in a request and a host that tuned one has already decided what it thinks
+ * a config lookup should cost. Tunable via `config.ai.models.resolverTimeoutMs`,
+ * clamped to {@link MAX_AI_MODEL_CATALOG_TIMEOUT_MS}.
+ */
+export const DEFAULT_AI_MODEL_CATALOG_TIMEOUT_MS = 2_000
+
+/**
+ * Hard ceiling on that deadline. A catalog lookup runs before a model is chosen
+ * and therefore before anything is reserved or dialed, so a host that lets it run
+ * for a minute has bought a minute of held connection for every request that will
+ * end in a refusal.
+ */
+export const MAX_AI_MODEL_CATALOG_TIMEOUT_MS = 30_000
+
+/**
+ * The most models this package will walk on a request path.
+ *
+ * Not configurable, and deliberately: the catalog is filtered and ranked once per
+ * request, so its size is latency every caller pays. A deployment past this many
+ * models is not describing what it can dial, it is shipping a vendor's whole
+ * price sheet, and the honest answer to that is a refusal rather than a request
+ * path that quietly gets slower as somebody's table grows.
+ */
+export const MAX_AI_MODEL_CATALOG_ENTRIES = 512
+
 // --- Streaming outcome counters ---
 // The spine emitted these four as inline string literals. They are named here
 // for the same reason every other metric name is: the Prometheus bridge maps
