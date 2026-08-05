@@ -452,11 +452,15 @@ export default class AiExtractController {
               ? {
                   cost: {
                     quota: plan.cost.quota,
-                    // Per attempt, not the aggregate: the gate held for every attempt
-                    // this request may make, and each one settles what it actually spent.
-                    worstCaseMicros: Math.ceil(
-                      plan.cost.worstCaseMicros / (1 + settings.maxRepairAttempts)
-                    ),
+                    // The whole figure the gate refused on, held by each attempt in
+                    // turn, and NOT the aggregate divided by the attempt count. The
+                    // division would have been wrong in the direction that hides money:
+                    // the input side is charged once per CALL rather than shared across
+                    // them, so a per-attempt slice under-reserves, and an under-reserve
+                    // is what the settle clamps to. Every attempt settles what it
+                    // actually spent and gives the rest back, so only one hold is ever
+                    // live and the ledger records the real number.
+                    worstCaseMicros: plan.cost.worstCaseMicros,
                     meter: plan.cost.meter,
                   },
                 }
