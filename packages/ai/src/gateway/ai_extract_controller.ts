@@ -312,11 +312,14 @@ export default class AiExtractController {
 
           const notes = summarizeExtraction(run.body.schema, outcome.value)
           const answered = notes.filter((note) => note.answered).length
-          const body = JSON.stringify({
+          // Serialized once, for the cache. The client is sent the OBJECT, so the
+          // live answer and a replay both reach the wire through one serializer
+          // rather than two that are only promised to agree.
+          const answer = {
             schema: run.body.schema.name,
             value: outcome.value,
             attempts: outcome.attempts,
-          })
+          }
 
           await this.#audit().append(
             auditEvent({
@@ -343,10 +346,10 @@ export default class AiExtractController {
             run.tenant.id,
             run.body.body,
             principal,
-            body,
+            JSON.stringify(answer),
             outcome.tokensSettled
           )
-          ctx.response.status(200).send(JSON.parse(body))
+          ctx.response.status(200).send(answer)
         },
       },
       auditFailure: async ({ tenant }, error) => {

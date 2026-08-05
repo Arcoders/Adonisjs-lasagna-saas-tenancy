@@ -33,6 +33,7 @@ const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
 const CIRCUIT = 'packages/ai/src/services/provider_circuit.ts'
 const SPINE = 'packages/ai/src/gateway/stream_extension.ts'
 const CHAT = 'packages/ai/src/gateway/ai_chat_controller.ts'
+const EXTRACT = 'packages/ai/src/gateway/ai_extract_controller.ts'
 const TOOL_LOOP = 'packages/ai/src/gateway/tool_loop.ts'
 const RETRIEVAL = 'packages/ai/src/services/retrieval_service.ts'
 const INGESTION = 'packages/ai/src/services/embedding_ingestion_service.ts'
@@ -44,13 +45,14 @@ const INGESTION = 'packages/ai/src/services/embedding_ingestion_service.ts'
  */
 const EGRESS_ROLES = new Map([
   [CHAT, 'delegates'],
+  [EXTRACT, 'delegates'],
   [TOOL_LOOP, 'delegates'],
   [RETRIEVAL, 'admits'],
   [INGESTION, 'admits'],
 ])
 
 /** Files that must exist for this guard to mean anything. A move must be loud, not silent. */
-const PINNED = [CIRCUIT, SPINE, CHAT, TOOL_LOOP, RETRIEVAL, INGESTION]
+const PINNED = [CIRCUIT, SPINE, CHAT, EXTRACT, TOOL_LOOP, RETRIEVAL, INGESTION]
 
 // A raw provider dial. `provider.stream(` / `.embed(` on an injected or resolved
 // provider, however it is reached (`this.deps.provider`, `deps.provider`, a local).
@@ -161,7 +163,12 @@ export function auditEgressAdmission(files) {
     }
 
     // 3. A delegating module proves it went through the gate by naming the circuit key.
-    if (role === 'delegates' && path === CHAT && !CIRCUIT_KEY.test(code)) {
+    //    Every delegating module, not one named file: the rule used to check chat alone,
+    //    which meant a module added to the set above inherited the exemption of never
+    //    having been thought about. The tool loop is the one exception and it is
+    //    structural rather than an excuse: it re-enters the provider INSIDE chat's single
+    //    pump, so the circuit key it would name is the one chat already handed over.
+    if (role === 'delegates' && path !== TOOL_LOOP && !CIRCUIT_KEY.test(code)) {
       problems.push(
         `${path}: hands a provider dial to the streaming spine without a circuitKey (I9)`
       )

@@ -46,6 +46,10 @@ const SELF_WRITTEN = [
     path: 'packages/ai/src/gateway/output_dlp.ts',
     why: 'the detector decodes a base64url segment to decide whether it looks like a JWT; the parse is the DETECTION, and its result is counted, never handed to a host',
   },
+  {
+    path: 'packages/ai/src/gateway/ai_extract_controller.ts',
+    why: 'the only parse here reads back an answer this package serialized itself, after validating it against the very schema this invariant is about: a replay re-sends bytes that already passed validateStructuredOutput, under a MAC that proves they answer the same ask. Re-validating them would check our own output against the schema it was accepted by, and would refuse a cached answer for a schema the host has since edited, which is a cache miss dressed as a model failure. The MODEL\'s output is parsed in structured_output.ts, where it is validated',
+  },
 ]
 
 const PARSE = /\bJSON\.parse\s*\(/

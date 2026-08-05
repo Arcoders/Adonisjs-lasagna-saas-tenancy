@@ -20,7 +20,7 @@ const outputCaller = {
   source: "JSON.parse(text)\nreturn validateAgainstSchema({ schema, value, path: 'out' })",
 }
 
-/** The two self-written envelopes the scan exempts by name, so it does not report them stale. */
+/** The self-written envelopes the scan exempts by name, so it does not report them stale. */
 const idempotency = {
   path: 'packages/ai/src/gateway/idempotency.ts',
   source: 'const parsed = JSON.parse(raw)',
@@ -29,8 +29,13 @@ const outputDlp = {
   path: 'packages/ai/src/gateway/output_dlp.ts',
   source: 'const parsed = JSON.parse(Buffer.from(segment, "base64url").toString("utf8"))',
 }
+/** The extraction reads back an answer it serialized itself, after validating it. */
+const extraction = {
+  path: 'packages/ai/src/gateway/ai_extract_controller.ts',
+  source: 'ctx.response.status(cached.status).send(JSON.parse(cached.body))',
+}
 
-const baseline = [validatorModule, toolCaller, outputCaller, idempotency, outputDlp]
+const baseline = [validatorModule, toolCaller, outputCaller, idempotency, outputDlp, extraction]
 
 test.group('architectural: I13 output-validation guard', () => {
   test('the validator plus two callers plus the named envelopes passes', ({ assert }) => {
@@ -45,7 +50,7 @@ test.group('architectural: I13 output-validation guard', () => {
     const problems = auditOutputValidation([
       ...baseline,
       {
-        path: 'packages/ai/src/gateway/ai_extract_controller.ts',
+        path: 'packages/ai/src/gateway/ai_summarise_controller.ts',
         source: 'const answer = JSON.parse(raw)\nreturn response.json(answer)',
       },
     ])
@@ -97,19 +102,37 @@ test.group('architectural: I13 output-validation guard', () => {
   test('an allowlist entry that no longer parses anything is reported stale', ({ assert }) => {
     // Otherwise the entry stops describing anything and the next module to take
     // that path inherits an exemption nobody granted.
-    const problems = auditOutputValidation([validatorModule, toolCaller, outputCaller, outputDlp])
+    const problems = auditOutputValidation([
+      validatorModule,
+      toolCaller,
+      outputCaller,
+      outputDlp,
+      extraction,
+    ])
     assert.lengthOf(problems, 1)
     assert.match(problems[0] ?? '', /no longer parses JSON in the gateway/)
   })
 
   test('a missing validator module fails rather than passing vacuously', ({ assert }) => {
-    const problems = auditOutputValidation([toolCaller, outputCaller, idempotency, outputDlp])
+    const problems = auditOutputValidation([
+      toolCaller,
+      outputCaller,
+      idempotency,
+      outputDlp,
+      extraction,
+    ])
     assert.lengthOf(problems, 1)
     assert.match(problems[0] ?? '', /missing; I13 has no validator/)
   })
 
   test('one caller means the generalisation was undone', ({ assert }) => {
-    const problems = auditOutputValidation([validatorModule, toolCaller, idempotency, outputDlp])
+    const problems = auditOutputValidation([
+      validatorModule,
+      toolCaller,
+      idempotency,
+      outputDlp,
+      extraction,
+    ])
     assert.lengthOf(problems, 1)
     assert.match(problems[0] ?? '', /fewer than two callers/)
   })

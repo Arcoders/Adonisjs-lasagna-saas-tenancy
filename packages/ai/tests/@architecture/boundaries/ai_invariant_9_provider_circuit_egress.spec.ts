@@ -7,6 +7,7 @@ import { auditEgressAdmission } from '../../../../../scripts/check-ai-invariant-
 const CIRCUIT = 'packages/ai/src/services/provider_circuit.ts'
 const SPINE = 'packages/ai/src/gateway/stream_extension.ts'
 const CHAT = 'packages/ai/src/gateway/ai_chat_controller.ts'
+const EXTRACT = 'packages/ai/src/gateway/ai_extract_controller.ts'
 const TOOL_LOOP = 'packages/ai/src/gateway/tool_loop.ts'
 const RETRIEVAL = 'packages/ai/src/services/retrieval_service.ts'
 const INGESTION = 'packages/ai/src/services/embedding_ingestion_service.ts'
@@ -30,6 +31,9 @@ function corpus(overrides: Record<string, string> = {}) {
       "this.#circuit.record(key, { kind: 'success', ttfbMs: 1 })",
     ].join('\n'),
     [CHAT]: 'const circuitKey = circuitKeyFor(provider)\nprovider.stream(request, signal)',
+    // A second delegating module, so the circuitKey rule is exercised as the rule it
+    // is (every delegate) rather than as a check on one named file.
+    [EXTRACT]: 'circuitKey: { provider: p.name }\nselection.provider.stream(request, signal)',
     [TOOL_LOOP]: 'for await (const f of deps.provider.stream(request, signal)) {}',
     [RETRIEVAL]: goodAdmitter,
     [INGESTION]: goodAdmitter,
