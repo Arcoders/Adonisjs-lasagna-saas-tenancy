@@ -181,6 +181,36 @@ const CONFIG_SURFACE: readonly ConfigSurfaceRow[] = [
     sanityKeys: ['registry', 'resolveTools', 'authorizeTool', 'actionTools', 'maxRounds'],
   },
   {
+    interfaceName: 'AIToolHostDefinition',
+    configPath: 'config.ai.tools.registry[]',
+    docPages: [CONFIG_REFERENCE, TOOLS_DOC],
+    sanityKeys: ['handler', 'requiresConfirmation', 'parseInput'],
+  },
+  {
+    interfaceName: 'ModelPrice',
+    configPath: 'config.ai.cost.priceBook',
+    docPages: [CONFIG_REFERENCE, AI_DOC],
+    sanityKeys: ['inputMicrosPerKToken', 'outputMicrosPerKToken'],
+  },
+  {
+    interfaceName: 'AIExtractPromptTurn',
+    configPath: 'config.ai.extract.prompt[]',
+    docPages: [CONFIG_REFERENCE, AI_DOC],
+    sanityKeys: ['role', 'content'],
+  },
+  {
+    interfaceName: 'AIImageSignature',
+    configPath: 'config.ai.vision.signatures[]',
+    docPages: [CONFIG_REFERENCE, SECURITY_DOC],
+    sanityKeys: ['mediaType', 'match'],
+  },
+  {
+    interfaceName: 'AIImageSignatureClause',
+    configPath: 'config.ai.vision.signatures[].match[]',
+    docPages: [CONFIG_REFERENCE, SECURITY_DOC],
+    sanityKeys: ['offset', 'hex'],
+  },
+  {
     interfaceName: 'AIComplianceConfig',
     configPath: 'config.ai.compliance',
     docPages: [CONFIG_REFERENCE, SECURITY_DOC],
@@ -201,6 +231,25 @@ const CONFIG_SURFACE: readonly ConfigSurfaceRow[] = [
     sanityKeys: ['id', 'framework', 'citation', 'requires'],
     declaredIn: COMPLIANCE_TYPES,
   },
+]
+
+/**
+ * Shapes declared in `define_config.ts` that a host never writes.
+ *
+ * Every other interface in that file is a declaration: something a deployment writes
+ * down once, which a reader has to be able to find documented in order to write at
+ * all. These three cross the seam the other way, at request time, as values this
+ * package hands the host or takes back from it. They are taught where their seam is
+ * taught, and filing them under a `config.` path no host ever types would document
+ * them in the one place nobody would look.
+ */
+const NOT_HOST_AUTHORED: readonly string[] = [
+  // Handed to `audit.onAnomaly` when a threshold trips.
+  'AIAnomalySummary',
+  // What a host's `injection.classifier` answers, once per request.
+  'InjectionVerdict',
+  // Handed to a tool handler, for the duration of one call.
+  'ToolContext',
 ]
 
 /**
@@ -292,21 +341,42 @@ test.group('Docs integrity: the nested config.ai surface', () => {
     })
   }
 
-  test('the table covers every nested config interface declared in define_config', ({ assert }) => {
-    // The meta-guard. Adding a config block without adding its row would otherwise leave
-    // the new block invisible to every gate, which is precisely the hole this spec exists
-    // to close, one wave later.
-    const declared = [...read(DEFINE_CONFIG).matchAll(/^export interface (AI\w*Config)\b/gm)].map(
+  test('the table covers every host-authored shape declared in define_config', ({ assert }) => {
+    // The meta-guard, and it used to read `AI\w*Config`, which made the NAME of a type
+    // stand in for whether a host has to write it. `AITaskDeclaration` was the first one
+    // to fall through: a nested authoring shape, declared, exported, and invisible to
+    // every gate on this page, which is how it arrived carrying an undocumented key.
+    // A reader who cannot find an option documented cannot write it, and what decides
+    // that is authorship, not a suffix.
+    const declared = [...read(DEFINE_CONFIG).matchAll(/^export interface (\w+)/gm)].map(
       (match) => match[1]!
     )
+    assert.isAbove(
+      declared.length,
+      20,
+      `the define_config parse returned ${declared.length} interfaces, so this guard is ` +
+        `about to pass over an empty set. Did the file move or the declarations change shape?`
+    )
+
+    const stale = NOT_HOST_AUTHORED.filter((name) => !declared.includes(name))
+    assert.deepEqual(
+      stale,
+      [],
+      `These exemptions name types define_config no longer declares, so they are covering ` +
+        `nothing and would keep covering nothing after a rename: ${stale.join(', ')}`
+    )
+
     const covered = new Set(CONFIG_SURFACE.map((row) => row.interfaceName))
-    const missing = declared.filter((name) => !covered.has(name))
+    const missing = declared.filter(
+      (name) => !covered.has(name) && !NOT_HOST_AUTHORED.includes(name)
+    )
 
     assert.deepEqual(
       missing,
       [],
-      `These config interfaces have no row in CONFIG_SURFACE, so nothing checks that ` +
-        `their options are documented: ${missing.join(', ')}`
+      `These shapes have no row in CONFIG_SURFACE, so nothing checks that a host can find ` +
+        `out how to write them: ${missing.join(', ')}. If one is handed to the host rather ` +
+        `than written by it, exempt it in NOT_HOST_AUTHORED with the reason.`
     )
   })
 })

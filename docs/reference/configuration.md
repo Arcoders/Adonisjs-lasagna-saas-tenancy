@@ -366,6 +366,10 @@ the workflows, [AI tools](/guides/satellites/ai-tools) covers the tool block in 
 | `ai.providerCircuit.reroute` | `boolean` | `false` | Allow an open circuit to re-route, re-entering the whole gate chain. |
 | `ai.cost` | `AICostConfig` | | The currency cost governor. Absent means inert: no estimate, no cost hold, no headers. |
 | `ai.cost.priceBook` | `ModelPriceResolver` | required | Host price lookup per `(provider, model)`. `null` is a fail-closed 402, never a free pass. |
+| `ai.cost.priceBook.inputMicrosPerKToken` | `number` | required | Micros per 1000 prompt tokens. Micros because input runs around three millionths of a unit per token and in cents every ordinary request rounds to zero; integers because the quota rail floors, so a fraction would be truncated somewhere nobody can see. |
+| `ai.cost.priceBook.outputMicrosPerKToken` | `number` | required | Micros per 1000 completion tokens. Zero for an embedding model. |
+| `ai.cost.priceBook.requestMicros` | `number` | `0` | A flat per-call charge, for a vendor that has one. |
+| `ai.cost.priceBook.imagePixelsPerToken` | `number` | | Pixels per input token, for a model that accepts images. A picture is priced off `width × height`, never off its bytes: estimating from base64 length overshoots by orders of magnitude and refuses tenants on `over_budget` who have spent nothing. A model sent an image with no divisor here is refused 402 `cost_price_unknown`, because the alternative is spending at a rate nobody stated. |
 | `ModelPrice.imagePixelsPerToken` | `number` | | Pixels per input token for a vision model. A request carrying an image against a price without it is a 402: an image is priced by area, never by byte count. |
 | `ai.cost.currency` | `string` | required | Opaque accounting label ('USD', 'MAD'). Printed, never converted. |
 | `ai.cost.maxRequestMicros` | `number` | | Hard per-request ceiling in micros, checked before any reservation. |
@@ -394,6 +398,10 @@ the workflows, [AI tools](/guides/satellites/ai-tools) covers the tool block in 
 | `ai.vision.maxImageBytesPerRequest` | `number` | `8388608` | Bound on the COMBINED image bytes of one request. Ceiling 32 MiB. |
 | `ai.vision.minImageLongEdgePx` | `number` | `512` | Minimum long edge for an image to be worth a call. Ceiling 8192. |
 | `ai.vision.signatures` | `AIImageSignature[]` | | Extra format signatures, checked before the built-in table. How a host accepts AVIF without a release. |
+| `ai.vision.signatures[].mediaType` | `string` | required | The media type these bytes mean, lower case (`image/avif`). |
+| `ai.vision.signatures[].match` | `AIImageSignatureClause[]` | required | Every clause must match for the signature to. A list rather than one prefix because a container format needs more than one: WEBP is `RIFF` at offset 0 and `WEBP` at offset 8, and a single-prefix table would either miss it or accept every RIFF file, audio included. |
+| `ai.vision.signatures[].match[].offset` | `number` | required | Byte offset the clause reads from. |
+| `ai.vision.signatures[].match[].hex` | `string` | required | Hex bytes expected there (`89504e47`). Case-insensitive, and whitespace is ignored so a long signature stays readable. |
 | `ai.vision.models` | `string[]` | `[]` | The models this host declares can see, by exact id. A request carrying images against any other model is a 403. Empty means none: vision is off by omission, and a picture sent to a text model comes back as invented fields rather than an error. |
 | `ai.extract` | `AIExtractConfig` | | Structured output. Absent means the defaults, which already validate every answer against its schema. |
 | `ai.extract.schemas` | `Record<string, ExtractSchema>` | | The extractions this deployment offers, by name. A request names one; it never carries a schema of its own, so a tenant cannot decide the shape of the ask, the size of the answer or the cost of the call. Each is compiled once at boot, and a malformed declaration fails start-up rather than a tenant's first document. Absent or empty leaves `POST /ai/extract` unmounted. |
