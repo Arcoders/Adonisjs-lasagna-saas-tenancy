@@ -97,8 +97,14 @@ test.group('AiRetrieveController behavior', () => {
 
   test('a missing query is a 400 before any retrieval', async ({ assert }) => {
     const { service, requests } = capturingRetrieval()
-    const { ctx } = fakeHttpContext({ tenant: fakeTenant, body: {}, auth: { user: { id: 'u1' } } })
-    await assert.rejects(() => build({}, service).retrieve(ctx), /query must be a non-empty string/)
+    const { ctx, responseFacade } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: {},
+      auth: { user: { id: 'u1' } },
+    })
+    await build({}, service).retrieve(ctx)
+    assert.equal(responseFacade.sentStatus, 400)
+    assert.deepEqual(responseFacade.sentBody, { error: 'invalid_request' })
     assert.lengthOf(requests, 0)
   })
 

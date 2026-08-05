@@ -84,21 +84,21 @@ test.group('AI no-content-leak in error / guard / audit surfaces', (group) => {
       providerFingerprint: 'fp',
       async retrieve() {},
     } as unknown as RetrievalService
-    const { ctx } = fakeHttpContext({
+    const audits: unknown[] = []
+    const { ctx, responseFacade } = fakeHttpContext({
       tenant: fakeTenant,
       body: { query: CANARY.repeat(2000) },
       auth: { user: { id: 'u1' } },
     })
-    let thrown: unknown
-    try {
-      await buildRetrieve(service).retrieve(ctx)
-    } catch (err) {
-      thrown = err
-    }
+    await buildRetrieve(service, audits).retrieve(ctx)
     await settle()
-    assert.instanceOf(thrown, AIException)
-    assert.equal((thrown as AIException).aiCode, 'invalid_request')
-    for (const [label, text] of surfaces({ thrown }))
+    // The refusal answers rather than escaping: the gate chain turns every typed
+    // refusal past the membership gate into its pinned status and its code, so the
+    // message that names the field stays in the log where it is useful and never
+    // reaches the client at all.
+    assert.equal(responseFacade.sentStatus, 400)
+    assert.deepEqual(responseFacade.sentBody, { error: 'invalid_request' })
+    for (const [label, text] of surfaces({ body: responseFacade.sentBody, audits }))
       assert.notInclude(text, CANARY, `${label} leaked the content`)
   })
 
@@ -159,21 +159,17 @@ test.group('AI no-content-leak in error / guard / audit surfaces', (group) => {
       providerFingerprint: 'fp',
       async ingest() {},
     } as unknown as EmbeddingIngestionService
-    const { ctx } = fakeHttpContext({
+    const audits: unknown[] = []
+    const { ctx, responseFacade } = fakeHttpContext({
       tenant: fakeTenant,
       body: { source: 'doc-1', input: [CANARY.repeat(3000)] },
       auth: { user: { id: 'u1' } },
     })
-    let thrown: unknown
-    try {
-      await buildEmbed(service).embed(ctx)
-    } catch (err) {
-      thrown = err
-    }
+    await buildEmbed(service, audits).embed(ctx)
     await settle()
-    assert.instanceOf(thrown, AIException)
-    assert.equal((thrown as AIException).aiCode, 'invalid_request')
-    for (const [label, text] of surfaces({ thrown }))
+    assert.equal(responseFacade.sentStatus, 400)
+    assert.deepEqual(responseFacade.sentBody, { error: 'invalid_request' })
+    for (const [label, text] of surfaces({ body: responseFacade.sentBody, audits }))
       assert.notInclude(text, CANARY, `${label} leaked the content`)
   })
 
@@ -184,24 +180,20 @@ test.group('AI no-content-leak in error / guard / audit surfaces', (group) => {
       providerFingerprint: 'fp',
       async ingest() {},
     } as unknown as EmbeddingIngestionService
-    const { ctx } = fakeHttpContext({
+    const audits: unknown[] = []
+    const { ctx, responseFacade } = fakeHttpContext({
       tenant: fakeTenant,
       body: { source: 'doc-1', input: [CANARY] },
       auth: { user: { id: 'u1' } },
     })
-    let thrown: unknown
-    try {
-      await buildEmbed(service, [], {
-        embedding: { authorizeIngestion: () => false } as never,
-      }).embed(ctx)
-    } catch (err) {
-      thrown = err
-    }
+    await buildEmbed(service, audits, {
+      embedding: { authorizeIngestion: () => false } as never,
+    }).embed(ctx)
     await settle()
-    assert.instanceOf(thrown, AIException)
-    assert.equal((thrown as AIException).aiCode, 'ingestion_denied')
+    assert.equal(responseFacade.sentStatus, 403)
+    assert.deepEqual(responseFacade.sentBody, { error: 'ingestion_denied' })
     assert.isAtLeast(guards.length, 1)
-    for (const [label, text] of surfaces({ thrown }))
+    for (const [label, text] of surfaces({ body: responseFacade.sentBody, audits }))
       assert.notInclude(text, CANARY, `${label} leaked the content`)
   })
 

@@ -55,8 +55,17 @@ test.group('AiEmbedController authorizes before spending', () => {
       authorizeAIAccess: () => true,
       embedding: { authorizeIngestion: () => false },
     } as unknown as AiConfig)
-    const { ctx } = fakeHttpContext({ tenant: fakeTenant, body, auth: { user: { id: 'u1' } } })
-    await assert.rejects(() => controller.embed(ctx), /Refusing the ingest/)
+    const { ctx, responseFacade } = fakeHttpContext({
+      tenant: fakeTenant,
+      body,
+      auth: { user: { id: 'u1' } },
+    })
+    // The write gate is one stage of the shared gate chain, so its refusal answers
+    // with the code's pinned status rather than escaping to the framework. The
+    // guarantee this spec exists for is the one below it: nothing was spent.
+    await controller.embed(ctx)
+    assert.equal(responseFacade.sentStatus, 403)
+    assert.deepEqual(responseFacade.sentBody, { error: 'ingestion_denied' })
     assert.equal(state.calls, 0)
   })
 })

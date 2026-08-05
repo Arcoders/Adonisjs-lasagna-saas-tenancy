@@ -6,6 +6,7 @@ import type TenantLivenessWatcher from '../services/tenant_liveness_watcher.js'
 import type AiRateLimiter from '../services/ai_rate_limiter.js'
 import { DISABLED_AI_RATE_LIMITER } from '../services/ai_rate_limiter.js'
 import { authorizeAiAccess, authorizeIngestion, resolveRequestTenant } from './access_gate.js'
+import { runAiGateChain } from './gate_chain.js'
 import { enforceEmbeddingResidency } from '../services/residency_gate.js'
 import type AiPolicyEngine from '../compliance/policy_engine.js'
 import {
@@ -63,135 +64,156 @@ export interface AiEmbedControllerDeps {
 }
 
 /**
- * The `/ai/embed` ingest choke point, mirroring the chat controller's
- * sequence: authorize FIRST (a denied caller reserves nothing), then the write
- * gate, then validate the body, rate-limit the provider key, and hand a
- * validated request to the ingestion service (which owns reserve/embed/store/
- * settle). Returns JSON, not SSE. Idempotency is durable at the store
- * (`UNIQUE(source, content_hash)`), so a retry re-embeds but never double-writes;
- * no `Idempotency-Key` header is required. Instantiated per request (stateless).
+ * The `/ai/embed` ingest choke point. The order it runs in is not written here: it
+ * declares its stages and {@link runAiGateChain} runs them in the one order every
+ * priced operation shares (authorize first, so a denied caller reserves nothing;
+ * the ingestion write gate before the body is read; the rate limit before any
+ * reservation; the intent row before the embedding egress). What is left here is
+ * what only an ingest knows.
+ *
+ * Returns JSON, not SSE. Idempotency is durable at the store (`UNIQUE(source,
+ * content_hash)`), so a retry re-embeds but never double-writes and no
+ * `Idempotency-Key` header is required. Instantiated per request (stateless).
  */
 export default class AiEmbedController {
   constructor(private readonly deps: AiEmbedControllerDeps) {}
 
   async embed(ctx: HttpContext): Promise<void> {
     const ai = this.deps.config
-
-    // 1. Tenant + membership gate + the ingestion write gate + data residency
-    //    (403s, before any cost). Residency refuses shipping documents
-    //    to a remote embedding backend when the tenant is `local-only`, before
-    //    the rate limiter, so a refused caller spends nothing.
-    const tenant = await resolveRequestTenant(ctx)
-    await authorizeAiAccess(ctx, tenant, ai)
-    await authorizeIngestion(ctx, tenant, ai?.embedding)
-    await enforceEmbeddingResidency(
-      tenant,
-      ai,
-      await this.deps.policyEngine?.forRequest(ctx, tenant)
-    )
-
-    // 2. Request validation (400s, still before any cost).
-    const body = parseEmbedBody(ctx.request.body(), ai?.embedding)
-    const offload = resolveIngestionOffload(ai?.embedding?.ingestion)
-    if (offloadConflictsWithInlineInput(body, offload)) {
-      // Refused rather than half-served. The job payload carries no document text,
-      // so the inline chunks have nowhere to travel: embedding them now and the
-      // document later would give one request two outcomes and two audit rows, and
-      // dropping them would lose caller data without saying so.
-      invalid('an async ingest takes a sourceUrl or an input array, not both')
-    }
     const principalHash = hashAuditPrincipal(resolvePrincipal(ctx, ai))
+    // Captured for the failure row, which may fire before the body was ever parsed
+    // (a denied ingestion gate refuses two stages earlier than that). Null then,
+    // and a null source hash on such a row is the truth: no document was named.
+    let requestedModel: string | null = null
+    let sourceHash: string | null = null
 
-    const auditBase = {
-      tenantId: tenant.id,
-      actorHash: principalHash,
-      sourceHash: hashAuditPrincipal(body.source),
-    }
-
-    const liveness = this.deps.liveness.acquire(tenant.id)
-    try {
-      // 3. Per-key request rate limit, before any reservation or byte.
-      await (this.deps.rateLimiter ?? DISABLED_AI_RATE_LIMITER).check({
-        op: 'embed',
-        tenantId: tenant.id,
-        fingerprint: this.deps.ingestion.providerFingerprint,
-      })
-
-      // 4. The durable intent row, FAIL-CLOSED, before the embedding egress. An
-      //    ingest reserves budget, ships documents to a remote backend and writes
-      //    rows; a crash between the provider call and the settled write would
-      //    otherwise leave no record that any of it happened.
-      await this.#audit().append({
-        ...auditBase,
-        model: body.model ?? null,
-        dimension: 0,
-        embeddingsCount: 0,
-        tokens: 0,
-        outcome: 'intent',
-        reason: null,
-        occurredAt: new Date().toISOString(),
-        latencyMs: null,
-      })
-
-      // 5a. The async branch. It reserves BEFORE it enqueues, so the 402 for a
-      //     tenant that cannot afford the work arrives instead of the 202, never
-      //     after it. A queue that will not take the job is a fail-closed 503:
-      //     running inline after promising a job id would re-impose the very
-      //     request deadline the offload exists to remove.
-      if (shouldOffload(body, offload) && this.deps.ingestionQueue) {
-        const jobId = await this.#submitOffloaded(tenant, body, principalHash)
-        ctx.response.status(202).send({ jobId, state: 'queued' })
-        return
-      }
-
-      // 5b. The fail-closed reserve/embed/store/settle machine.
-      const startedAt = Date.now()
-      const result = await this.deps.ingestion.ingest(
-        tenant,
-        {
-          source: body.source,
-          input: body.input,
-          sourceUrl: body.sourceUrl,
-          metadata: body.metadata,
-          model: body.model,
-          actorHash: principalHash,
+    await runAiGateChain<null, EmbedBody, null>({
+      op: 'embedding',
+      ctx,
+      config: ai,
+      policyEngine: this.deps.policyEngine,
+      liveness: this.deps.liveness,
+      stages: {
+        // The ingestion WRITE gate, past the membership gate: may this caller write
+        // to the tenant's vector index at all.
+        authorize: async ({ tenant }) => {
+          await authorizeIngestion(ctx, tenant, ai?.embedding)
+          return null
         },
-        liveness.signal
-      )
+        // Residency refuses shipping documents to a remote embedding backend when
+        // the tenant is `local-only`, before the rate limiter, so a refused caller
+        // spends nothing.
+        residency: ({ tenant, policy }) => enforceEmbeddingResidency(tenant, ai, policy),
+        validate: () => {
+          const body = parseEmbedBody(ctx.request.body(), ai?.embedding)
+          if (offloadConflictsWithInlineInput(body, this.#offload())) {
+            // Refused rather than half-served. The job payload carries no document
+            // text, so the inline chunks have nowhere to travel: embedding them now
+            // and the document later would give one request two outcomes and two
+            // audit rows, and dropping them would lose caller data without saying so.
+            invalid('an async ingest takes a sourceUrl or an input array, not both')
+          }
+          requestedModel = body.model ?? null
+          sourceHash = hashAuditPrincipal(body.source)
+          return body
+        },
+        // Durable at the store instead (`UNIQUE(source, content_hash)`), so a retry
+        // re-embeds but never double-writes and no Idempotency-Key is required.
+        replay: null,
+        rateLimit: ({ tenant }) =>
+          (this.deps.rateLimiter ?? DISABLED_AI_RATE_LIMITER).check({
+            op: 'embed',
+            tenantId: tenant.id,
+            fingerprint: this.deps.ingestion.providerFingerprint,
+          }),
+        // An ingest reserves inside its own reserve/embed/store/settle machine,
+        // which holds tokens rather than currency.
+        cost: null,
+        // The durable intent row, FAIL-CLOSED, before the embedding egress. An
+        // ingest reserves budget, ships documents to a remote backend and writes
+        // rows; a crash between the provider call and the settled write would
+        // otherwise leave no record that any of it happened.
+        intent: ({ tenant, body }) =>
+          this.#audit().append({
+            ...this.#auditBase(tenant.id, principalHash, body.source),
+            model: body.model ?? null,
+            dimension: 0,
+            embeddingsCount: 0,
+            tokens: 0,
+            outcome: 'intent',
+            reason: null,
+            occurredAt: new Date().toISOString(),
+            latencyMs: null,
+          }),
+        perform: async ({ tenant, body, signal }) => {
+          const auditBase = this.#auditBase(tenant.id, principalHash, body.source)
 
-      await this.#audit().append({
-        ...auditBase,
-        model: result.model,
-        dimension: result.dimension,
-        embeddingsCount: result.count,
-        tokens: result.tokens,
-        outcome: 'completed',
-        reason: null,
-        occurredAt: new Date().toISOString(),
-        latencyMs: Date.now() - startedAt,
-      })
-      ctx.response.status(200).send({
-        ids: result.ids,
-        count: result.count,
-        inserted: result.inserted,
-        model: result.model,
-        dimension: result.dimension,
-      })
-    } catch (error) {
-      await this.#auditFailure(auditBase, body.model ?? null, error)
-      if (error instanceof AIException) {
-        // A refusal that knows when it will stop refusing says so (the provider-health
-        // circuit is the one that does today), rather than leaving the client to guess.
-        if (error.retryAfterSeconds !== undefined) {
-          ctx.response.header('Retry-After', String(error.retryAfterSeconds))
-        }
-        ctx.response.status(error.httpStatus).send({ error: error.aiCode })
-        return
-      }
-      throw error
-    } finally {
-      liveness.dispose()
-    }
+          // The async branch. It reserves BEFORE it enqueues, so the 402 for a
+          // tenant that cannot afford the work arrives instead of the 202, never
+          // after it. A queue that will not take the job is a fail-closed 503:
+          // running inline after promising a job id would re-impose the very
+          // request deadline the offload exists to remove.
+          if (shouldOffload(body, this.#offload()) && this.deps.ingestionQueue) {
+            const jobId = await this.#submitOffloaded(tenant, body, principalHash)
+            ctx.response.status(202).send({ jobId, state: 'queued' })
+            return
+          }
+
+          const startedAt = Date.now()
+          const result = await this.deps.ingestion.ingest(
+            tenant,
+            {
+              source: body.source,
+              input: body.input,
+              sourceUrl: body.sourceUrl,
+              metadata: body.metadata,
+              model: body.model,
+              actorHash: principalHash,
+            },
+            signal
+          )
+
+          await this.#audit().append({
+            ...auditBase,
+            model: result.model,
+            dimension: result.dimension,
+            embeddingsCount: result.count,
+            tokens: result.tokens,
+            outcome: 'completed',
+            reason: null,
+            occurredAt: new Date().toISOString(),
+            latencyMs: Date.now() - startedAt,
+          })
+          ctx.response.status(200).send({
+            ids: result.ids,
+            count: result.count,
+            inserted: result.inserted,
+            model: result.model,
+            dimension: result.dimension,
+          })
+        },
+      },
+      auditFailure: ({ tenant }, error) =>
+        this.#auditFailure(
+          { tenantId: tenant.id, actorHash: principalHash, sourceHash },
+          requestedModel,
+          error
+        ),
+    })
+  }
+
+  /** The resolved offload posture. Read in two stages, so it is resolved in one place. */
+  #offload(): ReturnType<typeof resolveIngestionOffload> {
+    return resolveIngestionOffload(this.deps.config?.embedding?.ingestion)
+  }
+
+  /** The non-PII attribution base every embed row shares. */
+  #auditBase(
+    tenantId: string,
+    actorHash: string | null,
+    source: string
+  ): { tenantId: string; actorHash: string | null; sourceHash: string | null } {
+    return { tenantId, actorHash, sourceHash: hashAuditPrincipal(source) }
   }
 
   /**

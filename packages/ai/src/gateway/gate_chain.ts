@@ -1,0 +1,316 @@
+/**
+ * The one ordered gate chain every priced AI operation runs through.
+ *
+ * Until this module existed, each JSON operation wrote the sequence out by hand:
+ * resolve the tenant, authorize, resolve the governing policy, enforce residency,
+ * parse the body, rate-limit the key, take the liveness handle, price the call,
+ * write the intent row, do the work, and map a refusal onto a status and an audit
+ * row. Three copies, none of them checked against the others, and a fourth
+ * operation meant writing it a fourth time from memory.
+ *
+ * That is not a tidiness problem. **The order is the security.** The cost gate
+ * before the reservation, the intent row before the egress, residency before a
+ * model is chosen, authorization before anything a caller could spend. Those are
+ * decisions with reasons, and a decision that lives in three places is a decision
+ * that will eventually be made differently in one of them, in whichever copy the
+ * next author reads least carefully.
+ *
+ * So the order became data. {@link AI_GATE_ORDER} is the whole sequence, written
+ * once, in the order it runs. {@link AiGateStages} is a TOTAL record of the parts
+ * an operation supplies: every stage is a required key, and a stage an operation
+ * genuinely does not have is written `null` rather than left out. Adding a stage
+ * to the chain is therefore a compile error in every operation until each one has
+ * said what it does about it, which is the same technique the guard-emission
+ * matrix uses and for the same reason.
+ *
+ * ## What the chain owns, and what it deliberately does not
+ *
+ * It owns the order, the liveness handle's lifetime, and the failure path: one
+ * place where a typed refusal becomes its pinned status, its `Retry-After` when it
+ * has an honest one, its `{ error: <code> }` body and its attribution row. It does
+ * NOT own what any given stage does, and it does not own the success accounting:
+ * an embed settles rows and a retrieval settles matches, and folding those into a
+ * shared shape would have produced a lowest common denominator that fits nothing.
+ *
+ * ## Why chat is not on it
+ *
+ * Chat's chain is interleaved with the streaming spine: the reservation, the
+ * fragment gate, memory replay and the tool loop all live between its gates rather
+ * than after them. Migrating it would have meant rewriting the spine and the chain
+ * at once, and a refactor you cannot test one half of at a time is a bet, not a
+ * refactor. Chat's sequence is where this one was read from, and the two are kept
+ * honest by review rather than by the compiler. That is a stated limit, not an
+ * oversight.
+ */
+import type { HttpContext } from '@adonisjs/core/http'
+import type { TenantModelContract } from '@adonisjs-lasagna/saas-tenancy/types'
+import type AiPolicyEngine from '../compliance/policy_engine.js'
+import type { PolicyResolution } from '../compliance/policy_engine.js'
+import type TenantLivenessWatcher from '../services/tenant_liveness_watcher.js'
+import type { AiConfig } from '../define_config.js'
+import type { AiOperationName } from './idempotency.js'
+import AIException from '../exceptions/ai_exception.js'
+import { authorizeAiAccess, resolveRequestTenant } from './access_gate.js'
+
+/**
+ * The chain, in the order it runs. This constant IS the order: the composer walks
+ * nothing else, and `behavior_gate_chain_order.spec.ts` pins the observed sequence
+ * against it, so the list cannot become a comment that describes what the code used
+ * to do.
+ *
+ * Six of these are the composer's own and identical for every operation. The rest
+ * are the operation's, and why each one sits where it does:
+ *
+ * - `tenant` / `access` first, because a caller who may not be here must not be
+ *   able to spend, reserve, or even have their body parsed.
+ * - `policy` before anything that writes or refuses, because every audit row this
+ *   request writes stamps the resulting digest, and the first of them lands before
+ *   the provider is dialed. Resolved lazily at the egress gate instead, the intent
+ *   row would claim the call was ungoverned.
+ * - `authorize` (the operation's own gate: may this caller WRITE to the index, WHICH
+ *   documents may they see) before residency and parsing, for the same reason
+ *   `access` is first.
+ * - `residency` before a model is chosen or a byte is priced, because it decides
+ *   whether this egress may happen at all.
+ * - `validate` after all of that, because a 400 is cheaper to be wrong about than a
+ *   403 is, and because a body parsed for a caller who was going to be refused is
+ *   work done for nobody.
+ * - `replay` immediately after the body is known, because a cached answer must not
+ *   consume the rate-limit budget, take a hold, or reach a provider.
+ * - `rateLimit` before the liveness handle and before any reservation.
+ * - `liveness` next, so everything downstream shares one abort signal and one
+ *   disposal, whatever happens.
+ * - `cost` before the intent row, because the estimate is evidence ON that row.
+ * - `intent` immediately before `perform`, which is the whole point of it: no
+ *   intent on disk, no egress.
+ */
+export const AI_GATE_ORDER = [
+  'tenant',
+  'access',
+  'policy',
+  'authorize',
+  'residency',
+  'validate',
+  'replay',
+  'rateLimit',
+  'liveness',
+  'cost',
+  'intent',
+  'perform',
+] as const
+
+/** One step of {@link AI_GATE_ORDER}. */
+export type AiGateStage = (typeof AI_GATE_ORDER)[number]
+
+/**
+ * The stages the composer implements itself, identical for every operation. They
+ * are named rather than implied so a reader of {@link AI_GATE_ORDER} can tell at a
+ * glance which steps an operation gets a say in.
+ */
+export const AI_GATE_FIXED_STAGES = [
+  'tenant',
+  'access',
+  'policy',
+  'liveness',
+] as const satisfies readonly AiGateStage[]
+
+/** A stage an operation supplies. Everything in the order that is not fixed. */
+export type AiGateOpStage = Exclude<AiGateStage, (typeof AI_GATE_FIXED_STAGES)[number]>
+
+/**
+ * A stage may be synchronous. The audit seam's `append` is (the no-op sink returns
+ * nothing), and forcing a wrapper around it at every call site would be ceremony
+ * that adds a tick and hides nothing.
+ */
+type Awaitable<T> = T | Promise<T>
+
+/** What every stage knows: the request, who it is for, and what governs it. */
+export interface AiGateBase {
+  readonly ctx: HttpContext
+  readonly tenant: TenantModelContract
+  /** The resolved regulatory obligations, or undefined when no engine is wired. */
+  readonly policy: PolicyResolution | undefined
+}
+
+/** Past `authorize`: whatever that stage resolved rides along, typed. */
+export interface AiGateAuthorized<TAuth> extends AiGateBase {
+  readonly auth: TAuth
+}
+
+/** Past `validate`: the parsed body, typed by the operation. */
+export interface AiGateParsed<TAuth, TBody> extends AiGateAuthorized<TAuth> {
+  readonly body: TBody
+}
+
+/** Past `liveness`: the abort signal every downstream stage shares. */
+export interface AiGateLive<TAuth, TBody> extends AiGateParsed<TAuth, TBody> {
+  readonly signal: AbortSignal
+}
+
+/** Past `cost`: whatever pricing resolved, or null for an operation that prices elsewhere. */
+export interface AiGatePriced<TAuth, TBody, TCost> extends AiGateLive<TAuth, TBody> {
+  readonly cost: TCost
+}
+
+/**
+ * The parts one operation supplies, as a TOTAL record.
+ *
+ * Every key is required. A stage an operation does not have is `null`, written
+ * out, so the absence is a decision somebody made rather than a line nobody got to.
+ * A stage added to the chain is a compile error here until each operation says what
+ * it does about it.
+ */
+export interface AiGateStages<TAuth, TBody, TCost> {
+  /**
+   * The operation's own authorization, past the shared membership gate. Returns
+   * whatever it resolved (a document ACL, say); `null` for an operation whose only
+   * gate is membership.
+   */
+  readonly authorize: ((run: AiGateBase) => Promise<TAuth>) | null
+  /** Whether this egress may leave at all, given the tenant's posture and the policy. */
+  readonly residency: ((run: AiGateAuthorized<TAuth>) => Awaitable<void>) | null
+  /** Parse and bound the request body. Required: every operation has one. */
+  readonly validate: (run: AiGateAuthorized<TAuth>) => TBody | Promise<TBody>
+  /**
+   * Serve a cached answer. Returns true when it did, and the chain stops there
+   * having reserved nothing, called nothing and charged nothing.
+   */
+  readonly replay: ((run: AiGateParsed<TAuth, TBody>) => Promise<boolean>) | null
+  readonly rateLimit: ((run: AiGateParsed<TAuth, TBody>) => Awaitable<void>) | null
+  /**
+   * Price the call before anything is held. Returns the plan for the stages after
+   * it; `null` for an operation that prices inside its own service.
+   */
+  readonly cost: ((run: AiGateLive<TAuth, TBody>) => Promise<TCost>) | null
+  /** The durable pre-flight row. Fail-closed by being on the chain before `perform`. */
+  readonly intent: ((run: AiGatePriced<TAuth, TBody, TCost>) => Awaitable<void>) | null
+  /** The work, its settled attribution, and the response. Required. */
+  readonly perform: (run: AiGatePriced<TAuth, TBody, TCost>) => Promise<void>
+}
+
+/** Both directions of "these two describe the same set". Either gap resolves to `never`. */
+type MutuallyExhaustive<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never
+
+/**
+ * The tie between the order and the record, checked by the compiler.
+ *
+ * Without it the two could drift in the one way that would be silent: a stage added
+ * to {@link AI_GATE_ORDER} but never given a key here would be a step the composer
+ * has nothing to run for, and a key here with no place in the order would be a stage
+ * that never runs. Either is a compile error while this line exists, and neither is
+ * something a test could catch, because both are shapes rather than behaviours.
+ */
+const STAGES_COVER_THE_ORDER: MutuallyExhaustive<
+  keyof AiGateStages<unknown, unknown, unknown>,
+  AiGateOpStage
+> = true
+void STAGES_COVER_THE_ORDER
+
+/** One operation's whole chain: what it is, what it needs, and what it supplies. */
+export interface AiGateChain<TAuth, TBody, TCost> {
+  /** Names the endpoint in the conflict guard's metadata and in the operation MAC. */
+  readonly op: AiOperationName
+  readonly ctx: HttpContext
+  readonly config: AiConfig | undefined
+  /** Absent leaves the egress ungoverned by profile, exactly as before the engine existed. */
+  readonly policyEngine?: AiPolicyEngine | undefined
+  readonly liveness: TenantLivenessWatcher
+  readonly stages: AiGateStages<TAuth, TBody, TCost>
+  /**
+   * The operation's failure attribution, called once for any refusal past the
+   * membership gate, before the status is sent.
+   *
+   * It gets the tenant and the error, and nothing else on purpose. Each operation's
+   * audit event has its own frozen shape and its own idea of what is known at the
+   * point of failure, and a shared "failure context" would have had to be the union
+   * of all of them, mostly empty and mostly optional. A closure over the
+   * controller's own locals says exactly as much as that operation actually knows.
+   * The tenant is the one exception because the composer resolved it on the
+   * operation's behalf, and every attribution row needs it.
+   */
+  readonly auditFailure: (run: AiGateBase, error: unknown) => Promise<void>
+}
+
+/**
+ * Run one operation's chain.
+ *
+ * The failure path is the reason this is worth having in one place. Every refusal
+ * past the membership gate lands here: it is attributed through the operation's own
+ * seam, it answers with the code's pinned status and a `{ error: <code> }` body, and
+ * it carries a `Retry-After` when the refusal knows when it will stop refusing.
+ * Before this, an operation's residency and authorization refusals escaped to the
+ * framework's renderer with no audit row at all, while its rate-limit refusal a few
+ * lines later was caught and audited. Nobody decided that; it was just where two
+ * `try` blocks happened to start.
+ *
+ * A non-AIException is re-thrown untouched. A bug is not a refusal, and dressing one
+ * up as a tidy JSON error is how a 500 gets mistaken for a policy decision.
+ *
+ * The liveness handle is disposed in a `finally` covering everything after it, so a
+ * throw between the acquire and the work cannot leak the handle.
+ */
+export async function runAiGateChain<TAuth, TBody, TCost>(
+  chain: AiGateChain<TAuth, TBody, TCost>
+): Promise<void> {
+  const { ctx, config, stages } = chain
+
+  // `tenant` and `access`, outside the audited path. A caller the membership gate
+  // refuses is not a request that happened: it has no attribution to write, and
+  // writing one would let an unauthorized flood append to a hash-chained audit trail.
+  // Both throw TenantAccessForbiddenException, which is not an AIException and so is
+  // re-thrown by the handler below anyway; running them out here says why.
+  const tenant = await resolveRequestTenant(ctx)
+  await authorizeAiAccess(ctx, tenant, config)
+
+  // `policy`, resolved once and memoized on the request, so a later stage asking
+  // again gets the same answer rather than a second call to the host resolver. It
+  // decides nothing by itself: the refusal is the residency gate's, which keeps that
+  // guard to one emission site.
+  //
+  // Outside the audited path, like the two gates above it and for a different
+  // reason. A policy resolver that throws is the host's own rail failing, not a
+  // decision about this request, and there is nothing truthful to write down about a
+  // request whose governing obligations were never established. It surfaces as the
+  // 500 it is, which is what chat does with the same failure.
+  const policy = await chain.policyEngine?.forRequest(ctx, tenant)
+  const base: AiGateBase = { ctx, tenant, policy }
+
+  let liveness: { signal: AbortSignal; dispose: () => void } | undefined
+  try {
+    const auth = stages.authorize ? await stages.authorize(base) : (null as TAuth)
+    const authorized: AiGateAuthorized<TAuth> = { ...base, auth }
+
+    if (stages.residency) await stages.residency(authorized)
+
+    const body = await stages.validate(authorized)
+    const parsed: AiGateParsed<TAuth, TBody> = { ...authorized, body }
+
+    if (stages.replay && (await stages.replay(parsed))) return
+
+    if (stages.rateLimit) await stages.rateLimit(parsed)
+
+    liveness = chain.liveness.acquire(tenant.id)
+    const live: AiGateLive<TAuth, TBody> = { ...parsed, signal: liveness.signal }
+
+    const cost = stages.cost ? await stages.cost(live) : (null as TCost)
+    const priced: AiGatePriced<TAuth, TBody, TCost> = { ...live, cost }
+
+    if (stages.intent) await stages.intent(priced)
+
+    await stages.perform(priced)
+  } catch (error) {
+    await chain.auditFailure(base, error)
+    if (error instanceof AIException) {
+      // A refusal that knows when it will stop refusing says so (the provider-health
+      // circuit is the one that does today), rather than leaving the client to guess.
+      if (error.retryAfterSeconds !== undefined) {
+        ctx.response.header('Retry-After', String(error.retryAfterSeconds))
+      }
+      ctx.response.status(error.httpStatus).send({ error: error.aiCode })
+      return
+    }
+    throw error
+  } finally {
+    liveness?.dispose()
+  }
+}

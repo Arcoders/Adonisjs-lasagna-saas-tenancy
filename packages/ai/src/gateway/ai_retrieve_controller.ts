@@ -3,7 +3,8 @@ import type RetrievalService from '../services/retrieval_service.js'
 import type TenantLivenessWatcher from '../services/tenant_liveness_watcher.js'
 import type AiRateLimiter from '../services/ai_rate_limiter.js'
 import { DISABLED_AI_RATE_LIMITER } from '../services/ai_rate_limiter.js'
-import { authorizeAiAccess, resolveRequestTenant, resolveRetrievalScope } from './access_gate.js'
+import { resolveRetrievalScope } from './access_gate.js'
+import { runAiGateChain } from './gate_chain.js'
 import { enforceEmbeddingResidency } from '../services/residency_gate.js'
 import type AiPolicyEngine from '../compliance/policy_engine.js'
 import {
@@ -12,7 +13,7 @@ import {
   type AiRetrievalAuditSink,
 } from './audit_seam.js'
 import AIException from '../exceptions/ai_exception.js'
-import type { AiConfig, AIRetrievalConfig } from '../define_config.js'
+import type { AiConfig, AIRetrievalConfig, RetrievalScope } from '../define_config.js'
 import {
   DEFAULT_MAX_QUERY_CHARS,
   DEFAULT_RETRIEVAL_LIMIT,
@@ -39,95 +40,100 @@ export interface AiRetrieveControllerDeps {
 }
 
 /**
- * The `/ai/retrieve` choke point, mirroring the embed controller's
- * sequence: authorize FIRST (a denied caller spends nothing), then resolve the
- * per-user document ACL BEFORE any cost, then validate the body, rate-limit
- * the provider key, and hand a scoped request to the retrieval service (which
- * owns reserve/embed/search/settle). Returns JSON matches, not SSE.
- * Instantiated per request (stateless).
+ * The `/ai/retrieve` choke point. The order it runs in is not written here: it
+ * declares its stages and {@link runAiGateChain} runs them in the one order every
+ * priced operation shares (authorize first, so a denied caller spends nothing; the
+ * per-user document ACL before any cost; the body after that; the rate limit before
+ * any reservation; the intent row before the query-embed egress). What is left here
+ * is what only a retrieval knows.
+ *
+ * Returns JSON matches, not SSE. Instantiated per request (stateless).
  */
 export default class AiRetrieveController {
   constructor(private readonly deps: AiRetrieveControllerDeps) {}
 
   async retrieve(ctx: HttpContext): Promise<void> {
     const ai = this.deps.config
-
-    // 1. Tenant + membership gate + the per-user document ACL + data residency
-    //    (403s, before any cost). Residency refuses shipping the query
-    //    to a remote embedding backend when the tenant is `local-only`, before
-    //    the rate limiter, so a refused caller spends nothing.
-    const tenant = await resolveRequestTenant(ctx)
-    await authorizeAiAccess(ctx, tenant, ai)
-    const scope = await resolveRetrievalScope(ctx, tenant, ai)
-    await enforceEmbeddingResidency(
-      tenant,
-      ai,
-      await this.deps.policyEngine?.forRequest(ctx, tenant)
-    )
-
-    // 2. Request validation (400s, still before any cost).
-    const body = parseRetrieveBody(ctx.request.body(), ai?.retrieval)
     const principalHash = hashAuditPrincipal(resolvePrincipal(ctx, ai))
-    const auditBase = { tenantId: tenant.id, actorHash: principalHash }
+    // Captured for the failure row, which may fire before the body was ever parsed
+    // (a denied document ACL refuses two stages earlier than that). Null then, which
+    // is the truth: no model was asked for, because no ask was read.
+    let requestedModel: string | null = null
 
-    const liveness = this.deps.liveness.acquire(tenant.id)
-    try {
-      // 3. Per-key request rate limit, before any reservation or byte.
-      await (this.deps.rateLimiter ?? DISABLED_AI_RATE_LIMITER).check({
-        op: 'retrieve',
-        tenantId: tenant.id,
-        fingerprint: this.deps.retrieval.providerFingerprint,
-      })
+    await runAiGateChain<RetrievalScope, RetrieveBody, null>({
+      op: 'retrieval',
+      ctx,
+      config: ai,
+      policyEngine: this.deps.policyEngine,
+      liveness: this.deps.liveness,
+      stages: {
+        // The per-user document ACL: WHICH documents may this caller see, resolved
+        // before any cost and fail-closed when no hook is wired.
+        authorize: ({ tenant }) => resolveRetrievalScope(ctx, tenant, ai),
+        // Residency refuses shipping the query to a remote embedding backend when
+        // the tenant is `local-only`, before the rate limiter, so a refused caller
+        // spends nothing.
+        residency: ({ tenant, policy }) => enforceEmbeddingResidency(tenant, ai, policy),
+        validate: () => {
+          const body = parseRetrieveBody(ctx.request.body(), ai?.retrieval)
+          requestedModel = body.model ?? null
+          return body
+        },
+        replay: null,
+        rateLimit: ({ tenant }) =>
+          (this.deps.rateLimiter ?? DISABLED_AI_RATE_LIMITER).check({
+            op: 'retrieve',
+            tenantId: tenant.id,
+            fingerprint: this.deps.retrieval.providerFingerprint,
+          }),
+        // A retrieval prices itself inside the reserve/embed/search/settle machine,
+        // which holds tokens rather than currency, so there is nothing for the
+        // currency gate to do ahead of it.
+        cost: null,
+        // The durable intent row, FAIL-CLOSED, before the query-embed egress. A
+        // retrieval ships the query to a remote embedding backend and spends tokens
+        // for it, so the same reasoning as chat applies: no intent on disk, no egress.
+        intent: ({ tenant, body }) =>
+          this.#audit().append({
+            tenantId: tenant.id,
+            actorHash: principalHash,
+            model: body.model ?? null,
+            matchCount: 0,
+            tokens: 0,
+            outcome: 'intent',
+            reason: null,
+            occurredAt: new Date().toISOString(),
+            latencyMs: null,
+          }),
+        perform: async ({ tenant, auth: scope, body, signal }) => {
+          const startedAt = Date.now()
+          const result = await this.deps.retrieval.retrieve(
+            tenant,
+            { query: body.query, model: body.model, limit: body.limit, scope },
+            signal
+          )
 
-      // 4. The durable intent row, FAIL-CLOSED, before the query-embed egress. A
-      //    retrieval ships the query to a remote embedding backend and spends
-      //    tokens for it, so the same reasoning as chat applies: no intent on disk,
-      //    no egress.
-      await this.#audit().append({
-        ...auditBase,
-        model: body.model ?? null,
-        matchCount: 0,
-        tokens: 0,
-        outcome: 'intent',
-        reason: null,
-        occurredAt: new Date().toISOString(),
-        latencyMs: null,
-      })
-
-      // 5. The fail-closed reserve/embed/search/settle machine.
-      const startedAt = Date.now()
-      const result = await this.deps.retrieval.retrieve(
-        tenant,
-        { query: body.query, model: body.model, limit: body.limit, scope },
-        liveness.signal
-      )
-
-      await this.#audit().append({
-        ...auditBase,
-        model: result.model,
-        matchCount: result.matches.length,
-        tokens: result.tokens,
-        outcome: 'completed',
-        reason: null,
-        occurredAt: new Date().toISOString(),
-        latencyMs: Date.now() - startedAt,
-      })
-      ctx.response.status(200).send({ matches: result.matches })
-    } catch (error) {
-      await this.#auditFailure(auditBase, body.model ?? null, error)
-      if (error instanceof AIException) {
-        // A refusal that knows when it will stop refusing says so (the provider-health
-        // circuit is the one that does today), rather than leaving the client to guess.
-        if (error.retryAfterSeconds !== undefined) {
-          ctx.response.header('Retry-After', String(error.retryAfterSeconds))
-        }
-        ctx.response.status(error.httpStatus).send({ error: error.aiCode })
-        return
-      }
-      throw error
-    } finally {
-      liveness.dispose()
-    }
+          await this.#audit().append({
+            tenantId: tenant.id,
+            actorHash: principalHash,
+            model: result.model,
+            matchCount: result.matches.length,
+            tokens: result.tokens,
+            outcome: 'completed',
+            reason: null,
+            occurredAt: new Date().toISOString(),
+            latencyMs: Date.now() - startedAt,
+          })
+          ctx.response.status(200).send({ matches: result.matches })
+        },
+      },
+      auditFailure: ({ tenant }, error) =>
+        this.#auditFailure(
+          { tenantId: tenant.id, actorHash: principalHash },
+          requestedModel,
+          error
+        ),
+    })
   }
 
   #audit(): AiRetrievalAuditSink {

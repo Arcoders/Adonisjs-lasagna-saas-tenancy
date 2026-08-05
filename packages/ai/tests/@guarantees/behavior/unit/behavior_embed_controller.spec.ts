@@ -119,7 +119,12 @@ test.group('AiEmbedController', () => {
       liveness: new TenantLivenessWatcher(),
       config,
     })
-    const { ctx } = fakeHttpContext({ tenant: fakeTenant, body: { source: '', input: [] } })
-    await assert.rejects(() => controller.embed(ctx), /source must be a non-empty string/)
+    const { ctx, responseFacade } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { source: '', input: [] },
+    })
+    await controller.embed(ctx)
+    assert.equal(responseFacade.sentStatus, 400)
+    assert.deepEqual(responseFacade.sentBody, { error: 'invalid_request' })
   })
 })

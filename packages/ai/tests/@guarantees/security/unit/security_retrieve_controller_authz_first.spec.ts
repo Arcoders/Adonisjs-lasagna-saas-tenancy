@@ -59,8 +59,17 @@ test.group('AiRetrieveController authorizes before spending', () => {
         },
       },
     } as unknown as AiConfig)
-    const { ctx } = fakeHttpContext({ tenant: fakeTenant, body, auth: { user: { id: 'u1' } } })
-    await assert.rejects(() => controller.retrieve(ctx), /Refusing the retrieval/)
+    const { ctx, responseFacade } = fakeHttpContext({
+      tenant: fakeTenant,
+      body,
+      auth: { user: { id: 'u1' } },
+    })
+    // The document ACL is one stage of the shared gate chain, so its refusal answers
+    // with the code's pinned status rather than escaping to the framework. The
+    // guarantee this spec exists for is the one below it: nothing was spent.
+    await controller.retrieve(ctx)
+    assert.equal(responseFacade.sentStatus, 403)
+    assert.deepEqual(responseFacade.sentBody, { error: 'retrieval_denied' })
     assert.equal(state.calls, 0)
   })
 })

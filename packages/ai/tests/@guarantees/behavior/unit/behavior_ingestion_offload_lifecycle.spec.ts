@@ -225,14 +225,12 @@ test.group('behavior: the async ingestion offload submits', () => {
       auth: { user: { id: 'u1' } },
     })
 
-    // Thrown, like every other body-shape refusal in this controller: it happens
-    // before the audit/liveness frame opens, so the host's exception handler renders
-    // the AIException's own 400 rather than the controller writing a response.
-    await assert.rejects(
-      () => controller({ ingestion: service, queue }).embed(ctx),
-      /a sourceUrl or an input array, not both/
-    )
-    assert.isUndefined(responseFacade.sentStatus)
+    // Answered, like every other body-shape refusal in this controller: the shared
+    // gate chain maps a typed refusal onto its pinned status and its code, so the
+    // client reads the same `{ error }` shape here as it does from chat.
+    await controller({ ingestion: service, queue }).embed(ctx)
+    assert.equal(responseFacade.sentStatus, 400)
+    assert.deepEqual(responseFacade.sentBody, { error: 'invalid_request' })
     assert.deepEqual(timeline, [], 'a refused body costs nothing')
   })
 

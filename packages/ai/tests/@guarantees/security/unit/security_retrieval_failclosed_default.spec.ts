@@ -95,23 +95,19 @@ test.group('retrieval fail-closed default', (group) => {
       liveness: new TenantLivenessWatcher(),
       config: UNSCOPED,
     })
-    const { ctx } = fakeHttpContext({
+    const { ctx, responseFacade } = fakeHttpContext({
       tenant: fakeTenant,
       body: { query: 'refund policy' },
       auth: { user: { id: 'u1' } },
     })
 
-    let threw: unknown
-    try {
-      await controller.retrieve(ctx)
-    } catch (err) {
-      threw = err
-    }
+    await controller.retrieve(ctx)
     await settle()
 
-    assert.instanceOf(threw, AIException)
-    assert.equal((threw as AIException).aiCode, 'retrieval_denied')
-    assert.equal((threw as AIException).httpStatus, 403)
+    // The refusal is the gate chain's to answer with, so it is read off the response
+    // rather than caught: same code, same pinned 403, and now also an audit row.
+    assert.equal(responseFacade.sentStatus, 403)
+    assert.deepEqual(responseFacade.sentBody, { error: 'retrieval_denied' })
     assert.equal(state.calls, 0, 'a refused retrieval never reaches the reserve/embed machine')
     assert.lengthOf(captured, 1)
     assert.equal(captured[0]!.id, 'guard.ai_retrieval_denied')
