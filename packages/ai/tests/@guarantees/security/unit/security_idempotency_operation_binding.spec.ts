@@ -59,11 +59,13 @@ const askOne: AiOperationDescriptor = {
   maxTokens: 256,
   messages: [{ role: 'user', content: 'what is the refund policy' }],
   retrieve: undefined,
+  schema: undefined,
+  images: [],
 }
 
 function cached(op: string): CachedSseResponse {
   return {
-    v: 3,
+    v: 4,
     kind: 'sse',
     op,
     frames: ['id: 1\nevent: token\ndata: thirty days\n\n'],
@@ -179,6 +181,8 @@ test.group('idempotency operation binding', () => {
       maxTokens: 256,
       messages: [{ role: 'user', content: 'what is the refund policy' }],
       retrieve: undefined,
+      schema: undefined,
+      images: [],
     }
     assert.deepEqual(await svc.lookup(scope, svc.operationMac(rebuilt), SSE), cached(mac))
   })

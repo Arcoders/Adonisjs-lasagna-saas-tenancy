@@ -21,7 +21,7 @@ export interface AiAuditControllerDeps {
   config: AiConfig | undefined
 }
 
-const OPS: ReadonlySet<string> = new Set(['chat', 'embedding', 'retrieval', 'tool'])
+const OPS: ReadonlySet<string> = new Set(['chat', 'embedding', 'retrieval', 'extraction', 'tool'])
 const OUTCOMES: ReadonlySet<string> = new Set(['completed', 'aborted', 'failed_preflight'])
 
 export default class AiAuditController {

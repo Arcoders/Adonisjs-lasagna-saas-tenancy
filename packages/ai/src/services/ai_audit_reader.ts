@@ -78,6 +78,7 @@ const AI_AUDIT_OPS: ReadonlySet<AiAuditRow['op']> = new Set([
   'chat',
   'embedding',
   'retrieval',
+  'extraction',
   'tool',
 ])
 const AI_AUDIT_OUTCOMES: ReadonlySet<AiAuditRow['outcome']> = new Set([

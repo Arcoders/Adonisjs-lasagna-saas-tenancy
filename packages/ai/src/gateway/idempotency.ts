@@ -149,6 +149,24 @@ export interface AiOperationDescriptor {
    * design/ai-enterprise-hardening/07-request-integrity.md).
    */
   readonly retrieve: string | undefined
+  /**
+   * The extraction the client named, or undefined for every other operation. Bound
+   * because it decides what the model is forced to answer with: the same document
+   * asked for an invoice and asked for a delivery note is two different questions
+   * with two different answers, and one key must not replay the first as the second.
+   */
+  readonly schema: string | undefined
+  /**
+   * The digest of each image the request carries, in order. Empty for a text-only
+   * ask, which is every chat, embed and retrieval.
+   *
+   * Digests rather than the bytes, because this array is hashed and a MAC over
+   * megabytes of base64 would be paid on every request that carries a picture. The
+   * digest is already computed for the content part, so binding it here is free and
+   * a second photograph under one key is a conflict rather than a replay of the
+   * first one's reading.
+   */
+  readonly images: readonly string[]
 }
 
 /**
@@ -157,6 +175,11 @@ export interface AiOperationDescriptor {
  * a deliberate version bump rather than a silent hash change, and keyed rather
  * than a bare digest so a stored value is not an offline-dictionary handle on a
  * short prompt.
+ *
+ * The v4 bump is exactly that deliberate step: `schema` and `images` were appended
+ * when extraction arrived, so every previously stored MAC now describes a different
+ * array. Stored entries at the old version are a plain miss (see the storage version
+ * below), which is the whole reason the two have to move together.
  */
 export function operationMac(opMacKey: Buffer, op: AiOperationDescriptor): string {
   const canonical = JSON.stringify([
@@ -165,6 +188,8 @@ export function operationMac(opMacKey: Buffer, op: AiOperationDescriptor): strin
     Number(op.maxTokens),
     op.messages.map((message) => [message.role, message.content]),
     op.retrieve ?? null,
+    op.schema ?? null,
+    [...op.images],
   ])
   return createHmac('sha256', opMacKey).update(canonical, 'utf8').digest('hex')
 }
@@ -177,11 +202,19 @@ export function operationMac(opMacKey: Buffer, op: AiOperationDescriptor): strin
  * affordable precisely because the replay window is one `idempotencyTtlMs` (60s by
  * default), so a deploy that bumps the version crosses a cache that is cold within
  * the minute and no client ever sees a spurious 422. The v1→v2 step (when the
- * operation MAC became required) established the rule; v3 follows it.
+ * operation MAC became required) established the rule; v3 and v4 follow it.
+ *
+ * v4 is load-bearing rather than bookkeeping. The MAC gained two positions when
+ * extraction arrived, so every entry written before it computes a DIFFERENT MAC for
+ * the same ask. Left at v3 those entries would parse, look current, and mismatch the
+ * MAC, which is the one thing this module treats as a real violation: a client
+ * retrying across the deploy would have been answered 422 for a request that was
+ * perfectly valid. Bumping the version turns all of them into the plain miss they
+ * are. A MAC change and a version bump are one change, always.
  */
 interface CachedAiResponseBase {
-  /** Bumped to 3 when a JSON body became a cacheable answer; a stored v1 or v2 is a plain miss. */
-  readonly v: 3
+  /** Bumped to 4 when the MAC gained the extraction positions; an older stored entry is a plain miss. */
+  readonly v: 4
   /** The {@link operationMac} of the operation that produced this answer. Required. */
   readonly op: string
   /**
@@ -472,16 +505,16 @@ export default class AiIdempotencyService {
  * Parse + shape-check a stored entry; anything unexpected is a miss, never a throw.
  *
  * Every branch is a MISS rather than a conflict, including the older versions. A
- * stored v1 has no operation MAC and a stored v2 has no kind, so neither can be
- * proved to belong to this operation; and the cache is cold within one
- * idempotencyTtlMs (60s by default), so no drain is needed and nobody sees a
- * spurious 422 across the deploy.
+ * stored v1 has no operation MAC, a stored v2 has no kind, and a stored v3's MAC was
+ * computed over a shorter array, so none of them can be proved to belong to this
+ * operation; and the cache is cold within one idempotencyTtlMs (60s by default), so
+ * no drain is needed and nobody sees a spurious 422 across the deploy.
  */
 function parseCachedResponse(raw: string): CachedAiResponse | null {
   try {
     const parsed = JSON.parse(raw)
     if (typeof parsed !== 'object' || parsed === null) return null
-    if (parsed.v !== 3) return null
+    if (parsed.v !== 4) return null
     if (typeof parsed.op !== 'string' || parsed.op.length === 0) return null
     const result = parsed.result
     if (typeof result !== 'object' || result === null) return null

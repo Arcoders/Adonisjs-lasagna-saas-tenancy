@@ -87,7 +87,7 @@ export default class AiEmbedController {
     let requestedModel: string | null = null
     let sourceHash: string | null = null
 
-    await runAiGateChain<null, EmbedBody, null>({
+    await runAiGateChain<null, EmbedBody, null, null>({
       op: 'embedding',
       ctx,
       config: ai,
@@ -100,10 +100,6 @@ export default class AiEmbedController {
           await authorizeIngestion(ctx, tenant, ai?.embedding)
           return null
         },
-        // Residency refuses shipping documents to a remote embedding backend when
-        // the tenant is `local-only`, before the rate limiter, so a refused caller
-        // spends nothing.
-        residency: ({ tenant, policy }) => enforceEmbeddingResidency(tenant, ai, policy),
         validate: () => {
           const body = parseEmbedBody(ctx.request.body(), ai?.embedding)
           if (offloadConflictsWithInlineInput(body, this.#offload())) {
@@ -120,6 +116,13 @@ export default class AiEmbedController {
         // Durable at the store instead (`UNIQUE(source, content_hash)`), so a retry
         // re-embeds but never double-writes and no Idempotency-Key is required.
         replay: null,
+        // An ingest goes to the embedding backend the host configured; there is no
+        // per-request choice of provider or model to make.
+        select: null,
+        // Residency refuses shipping documents to a remote embedding backend when
+        // the tenant is `local-only`, before the rate limiter, so a refused caller
+        // spends nothing.
+        residency: ({ tenant, policy }) => enforceEmbeddingResidency(tenant, ai, policy),
         rateLimit: ({ tenant }) =>
           (this.deps.rateLimiter ?? DISABLED_AI_RATE_LIMITER).check({
             op: 'embed',

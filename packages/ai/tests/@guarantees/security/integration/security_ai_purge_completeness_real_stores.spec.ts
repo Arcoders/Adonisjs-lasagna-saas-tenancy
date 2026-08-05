@@ -78,6 +78,8 @@ const idemOperation: AiOperationDescriptor = {
   maxTokens: 256,
   messages: [{ role: 'user', content: 'real' }],
   retrieve: undefined,
+  schema: undefined,
+  images: [],
 }
 /** Filled in once the container-made service (and its APP_KEY-derived MAC) exists. */
 let cached: CachedSseResponse
@@ -123,7 +125,7 @@ test.group('AI purge-completeness across real stores', (group) => {
     new AiProvider(app).register?.()
     idempotency = await app.container.make(AiIdempotencyService)
     cached = {
-      v: 3,
+      v: 4,
       kind: 'sse',
       op: idempotency.operationMac(idemOperation),
       frames: ['id: 1\nevent: token\ndata: real\n\n'],

@@ -83,7 +83,7 @@ learn nothing. `retryable` means the failure was in the weather, not in the ask.
 | `rate_limit_unavailable` | `503` | retryable | The rate-limit backend errored, and the rail is fail-closed. |
 | `config_missing` | `500` | fatal | The `ai` config block does not carry what this operation needs. An operator fault, not a caller's. |
 | `byok_endpoint_blocked` | `400` | fatal | A tenant-supplied provider endpoint failed the SSRF pin. |
-| `invalid_request` | `400` | fatal | The request body or an `Idempotency-Key` header failed a bound: a missing field, a value out of range, a header that is empty, oversized or not printable ASCII. |
+| `invalid_request` | `400` | fatal | The request body or an `Idempotency-Key` header failed a bound: a missing field, a value out of range, a header that is empty, oversized or not printable ASCII. On `/ai/extract` it also covers a schema name this deployment does not declare, and a picture the image gate refused: bytes that match no known format, a declared media type the bytes contradict, an image or a request over its size budget, or a prepared image below the resolution worth a call. |
 | `idempotency_key_reused` | `422` | fatal | One `Idempotency-Key` was presented for two different operations. Syntactically fine, contradicts what the key already stands for. |
 | `injection_detected` | `400` | fatal | The host's `InjectionClassifier` returned a block verdict. Defense in depth; the isolation control is I4. |
 | `rowscope_unsupported` | `400` | fatal | The tenant is on logical (`rowscope-pg`) placement, which this vector operation refuses to run on. |

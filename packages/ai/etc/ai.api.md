@@ -77,7 +77,7 @@ export interface AiAuditRow {
     readonly modelVersion: string | null;
     readonly occurredAt: string;
     // (undocumented)
-    readonly op: 'chat' | 'embedding' | 'retrieval' | 'tool';
+    readonly op: 'chat' | 'embedding' | 'retrieval' | 'extraction' | 'tool';
     readonly outcome: 'intent' | 'completed' | 'aborted' | 'failed_preflight' | 'replayed';
     readonly policyDigest: string | null;
     // (undocumented)
@@ -257,6 +257,7 @@ export interface AIExtractConfig {
     parseOutput?: OutputParser;
     parseTimeoutMs?: number;
     prompt?: readonly AIExtractPromptTurn[];
+    schemas?: Readonly<Record<string, ExtractSchema>>;
 }
 
 // @public

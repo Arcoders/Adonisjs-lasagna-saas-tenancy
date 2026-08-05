@@ -131,6 +131,58 @@ export const noopRetrievalAuditSink: AiRetrievalAuditSink = {
 }
 
 /**
+ * The extraction choke point's attribution event. A PARALLEL event, not an
+ * extension of the others, frozen by its own spec.
+ *
+ * It is the one place the trade at the heart of an extraction is written down. The
+ * answer is NOT redacted by output DLP, because a tenant declared the schema and
+ * masking the field it asked for costs a call and returns nothing usable. What is
+ * given back for that is this row: it says which of the declared fields were
+ * answered, and it is structurally unable to say what any of them said. `schemaHash`
+ * is a one-way SHA-256 of the schema NAME, which is host vocabulary rather than
+ * tenant content, hashed anyway so every hashed column of the shared row means the
+ * same thing.
+ *
+ * `attempts` is here because each re-ask is a whole priced call, so a row reporting
+ * one number of tokens across three attempts would read as a mysteriously expensive
+ * extraction rather than an obviously repaired one.
+ */
+export interface AiExtractionAuditEvent {
+  readonly tenantId: string
+  readonly principalHash: string | null
+  readonly provider: string | null
+  readonly model: string | null
+  /** One-way SHA-256 of the declared schema's name. Never the document, never a field. */
+  readonly schemaHash: string | null
+  /** `intent` is the durable pre-flight row written before the extraction egress. */
+  readonly outcome: 'intent' | 'completed' | 'failed_preflight' | 'replayed'
+  readonly reason: string | null
+  readonly tokens: number
+  /** Model calls this extraction took, including the first. Every one of them was priced. */
+  readonly attempts: number
+  /** How many leaf fields the HOST'S schema declares. Never a key the model invented. */
+  readonly fieldsDeclared: number
+  /** How many of those the answer carried something for. Presence, never content. */
+  readonly fieldsAnswered: number
+  readonly idempotentReplay: boolean
+  readonly occurredAt: string
+  readonly modelVersion: string | null
+  /** Wall-clock milliseconds. Null on an intent row. */
+  readonly latencyMs: number | null
+  readonly estimatedCostMicros: number | null
+  readonly actualCostMicros: number | null
+}
+
+export interface AiExtractionAuditSink {
+  append(event: AiExtractionAuditEvent): Promise<void> | void
+}
+
+/** The audit-disabled fallback extraction sink (live: PgExtractionAuditSink). */
+export const noopExtractionAuditSink: AiExtractionAuditSink = {
+  append: () => {},
+}
+
+/**
  * The tool-execution choke point's attribution event. A PARALLEL event,
  * not an extension of the chat/embed/retrieval ones, frozen by its own spec: a tool
  * call carries a `toolName`, a `mode`, and the loop `round` the others do not. Every

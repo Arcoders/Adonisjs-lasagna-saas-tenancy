@@ -20,6 +20,8 @@ const operation: AiOperationDescriptor = {
   maxTokens: 256,
   messages: [{ role: 'user', content: 'real' }],
   retrieve: undefined,
+  schema: undefined,
+  images: [],
 }
 
 /**
@@ -28,7 +30,7 @@ const operation: AiOperationDescriptor = {
  */
 function completedFor(service: AiIdempotencyService): CachedSseResponse {
   return {
-    v: 3,
+    v: 4,
     kind: 'sse',
     op: service.operationMac(operation),
     frames: ['id: 1\nevent: token\ndata: real\n\n'],

@@ -296,12 +296,48 @@ dashboard has: AI routes are tenant-scoped and cost-bearing, so an unguarded
 mount is never legitimate. An empty middleware array counts as absent.
 </Callout>
 
-The single endpoint in this release is `POST {prefix}/chat`. It accepts a JSON
-body (`messages`, optional `model`, `maxTokens`, `sessionId`) and answers with
-an SSE stream of `token` frames followed by a terminal `done` frame naming the
-outcome. `Last-Event-ID` is honoured as a resume cursor. There is no GET or
-EventSource variant on purpose: EventSource cannot carry a body, so prompts
-would ride the query string straight into access logs.
+`POST {prefix}/chat` accepts a JSON body (`messages`, optional `model`,
+`maxTokens`, `sessionId`) and answers with an SSE stream of `token` frames
+followed by a terminal `done` frame naming the outcome. `Last-Event-ID` is
+honoured as a resume cursor. There is no GET or EventSource variant on purpose:
+EventSource cannot carry a body, so prompts would ride the query string straight
+into access logs.
+
+The rest answer JSON: `/embed` and `/embed/jobs/:id` (vector ingestion),
+`/retrieve` (similarity search), `/extract` (a document in, a validated object
+out), `/budget` and `/audit`. The last three are mounted only when the
+configuration they need is present.
+
+## The gate chain
+
+Every priced operation runs the same ordered chain of gates, and the order is the
+security rather than a coding convention. It is written down once, in
+`AI_GATE_ORDER`, and each operation declares which stages it has:
+
+| Stage | What it decides | Why it sits here |
+|---|---|---|
+| `tenant` | Which tenant this is | Nothing else can be decided without it |
+| `access` | May this caller use AI at all | A denied caller must not be able to spend, reserve, or have their body parsed |
+| `policy` | Which regulatory obligations govern this request | Every audit row stamps the resulting digest, and the first one lands before the provider is dialed |
+| `authorize` | The operation's own gate (may they write to the index, which documents may they see) | Same reason as `access` |
+| `validate` | Is the body well formed and within bounds | A body parsed for a caller who was going to be refused is work done for nobody |
+| `replay` | Was this exact ask already answered | A cached answer must not consume the rate limit, take a hold, or reach a provider |
+| `select` | Which provider and model | Residency judges a choice, and there is nothing to judge until one is made |
+| `residency` | May this egress leave, given the tenant's posture | Before the rate limit and long before any hold |
+| `rateLimit` | Is this key over its budget | Before the liveness handle and any reservation |
+| `liveness` | The abort signal everything downstream shares | So a hangup stops the work, whatever it is |
+| `cost` | What the worst case costs, and can this tenant afford it | The estimate is evidence on the intent row |
+| `intent` | The durable pre-flight row | No intent on disk, no egress |
+| `perform` | The work, its settled row and the response | |
+
+Chat is the one operation not on the chain: its gates are interleaved with the
+streaming spine, so it keeps its own copy of this sequence. That is a stated
+limit rather than an oversight, and the two are kept aligned by review.
+
+Every typed refusal past `access` answers with the code's pinned status and an
+`{ "error": "<code>" }` body, carries `Retry-After` when the refusal knows when
+it will stop refusing, and leaves an attribution row. The
+[AI refusals reference](/reference/exceptions#ai-refusals) lists every code.
 
 ## Authorize access
 
@@ -1191,27 +1227,72 @@ it. This is not a switch: there is no configuration that turns it off, and the
 block below only decides *who* validates and how many times an invalid answer is
 asked for again.
 
-A schema is the same JSON Schema subset a tool declares, compiled once so a
-mistake in it is found where it was written rather than after a model call has
-been paid for:
+A schema is the same JSON Schema subset a tool declares, and you declare the ones
+this deployment offers by name. Each is compiled at boot, so a mistake in one
+fails start-up rather than a tenant's first document:
 
 ```ts
-import { compileExtractSchema } from '@adonisjs-lasagna/ai'
-
-export const INVOICE = compileExtractSchema({
-  name: 'invoice',
-  description: 'The header figures of a supplier invoice',
-  schema: {
-    type: 'object',
-    properties: {
-      number: { type: 'string', maxLength: 64 },
-      issuedOn: { type: 'string', maxLength: 10 },
-      total: { type: 'string', 'x-exact': true },
+extract: {
+  schemas: {
+    invoice: {
+      name: 'invoice',
+      description: 'The header figures of a supplier invoice',
+      schema: {
+        type: 'object',
+        properties: {
+          number: { type: 'string', maxLength: 64 },
+          issuedOn: { type: 'string', maxLength: 10 },
+          total: { type: 'string', 'x-exact': true },
+        },
+        required: ['number', 'total'],
+      },
     },
-    required: ['number', 'total'],
   },
-})
+}
 ```
+
+A request names one of these; it never carries a schema of its own. That is
+load-bearing rather than a convenience: a client-supplied schema would let a
+tenant decide the shape of the ask, the size of the answer and the cost of the
+call at once, and would have to be compiled on the request path, where a deeply
+nested declaration is a walk somebody else pays for.
+
+### Calling it
+
+`POST /ai/extract` takes the document and the name of the schema to read it into.
+The route is mounted only when you declared at least one schema, for the same
+reason `/ai/budget` needs a cost governor: a route whose every answer is "no such
+schema" is worse than no route.
+
+```http
+POST /ai/extract
+Idempotency-Key: 0f6a…
+
+{
+  "schema": "invoice",
+  "text": "FACTURE N° 2026-118 …",
+  "images": [{ "mediaType": "image/jpeg", "data": "<base64>" }]
+}
+```
+
+Text, images, or both. An answer comes back as
+`{ schema, value, attempts }`, where `attempts` is how many model calls it took,
+because each re-ask is a whole priced call and an extraction that quietly cost
+three times what it looked like is a support ticket nobody can answer.
+
+Everything else is the machinery documented on this page, in the order the
+[gate chain](#the-gate-chain) runs it: the membership gate, the schema lookup,
+the idempotent replay, the model choice, residency on that choice, the rate
+limit, the picture rail, the cost gate, the fail-closed intent row, then the
+call. There is no partial answer: every failure is a typed refusal from the
+[AI refusals reference](/reference/exceptions#ai-refusals).
+
+What lands in the audit trail is one `extraction` row carrying which of the
+declared fields were answered and how many attempts it took, and structurally
+unable to carry what any of them said. That is the other half of the trade the
+`inspectBody` default makes: the body is not redacted, because masking the tax id
+a tenant asked for costs a call and returns nothing usable, so the durable record
+is field names rather than field values.
 
 ### A total is a string, and that is not a style preference
 

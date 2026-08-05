@@ -75,6 +75,8 @@ const operation: AiOperationDescriptor = {
   maxTokens: 256,
   messages: [{ role: 'user', content: 'hola' }],
   retrieve: undefined,
+  schema: undefined,
+  images: [],
 }
 
 const OP_MAC = operationMac(
@@ -83,7 +85,7 @@ const OP_MAC = operationMac(
 )
 
 const completed: CachedSseResponse = {
-  v: 3,
+  v: 4,
   kind: 'sse',
   op: OP_MAC,
   frames: ['id: 1\nevent: token\ndata: hola\n\n', 'id: 2\nevent: token\ndata: mundo\n\n'],
@@ -103,7 +105,7 @@ const EXTRACT_OP_MAC = operationMac(
 )
 
 const extracted: CachedJsonResponse = {
-  v: 3,
+  v: 4,
   kind: 'json',
   op: EXTRACT_OP_MAC,
   status: 200,
@@ -255,17 +257,20 @@ test.group('idempotency replay round trip', () => {
       // A v2 entry: it has a MAC but no kind, so nothing says which shape those bytes
       // are. Same clean miss as v1, and for the same reason the version exists.
       JSON.stringify({ v: 2, op: OP_MAC, frames: [], result }),
-      JSON.stringify({ v: 4, kind: 'sse', op: OP_MAC, frames: [], result }),
-      // v3 with the MAC field missing or empty is the unprovable case again.
-      JSON.stringify({ v: 3, kind: 'sse', frames: [], result }),
-      JSON.stringify({ v: 3, kind: 'sse', op: '', frames: [], result }),
+      // A v3 entry: well-formed, but its MAC was computed over a shorter descriptor
+      // array, so believing it would mean replaying an answer to a question we can no
+      // longer prove was the same one.
+      JSON.stringify({ v: 3, kind: 'sse', op: OP_MAC, frames: [], result }),
+      // The MAC field missing or empty is the unprovable case again.
+      JSON.stringify({ v: 4, kind: 'sse', frames: [], result }),
+      JSON.stringify({ v: 4, kind: 'sse', op: '', frames: [], result }),
       // A kind nothing here can read: a newer deploy's variant, seen by an older one.
-      JSON.stringify({ v: 3, kind: 'batch', op: OP_MAC, result }),
-      JSON.stringify({ v: 3, op: OP_MAC, frames: [], result }),
-      JSON.stringify({ v: 3, kind: 'sse', op: OP_MAC, frames: [1], result }),
-      JSON.stringify({ v: 3, kind: 'sse', op: OP_MAC }),
+      JSON.stringify({ v: 4, kind: 'batch', op: OP_MAC, result }),
+      JSON.stringify({ v: 4, op: OP_MAC, frames: [], result }),
+      JSON.stringify({ v: 4, kind: 'sse', op: OP_MAC, frames: [1], result }),
+      JSON.stringify({ v: 4, kind: 'sse', op: OP_MAC }),
       JSON.stringify({
-        v: 3,
+        v: 4,
         kind: 'sse',
         op: OP_MAC,
         frames: [],
@@ -273,9 +278,9 @@ test.group('idempotency replay round trip', () => {
       }),
       // The body variant's own shape checks: a non-integer status and a body that is
       // not already serialized are both unreplayable.
-      JSON.stringify({ v: 3, kind: 'json', op: OP_MAC, status: 200.5, body: '{}', result }),
-      JSON.stringify({ v: 3, kind: 'json', op: OP_MAC, status: 200, body: { a: 1 }, result }),
-      JSON.stringify({ v: 3, kind: 'json', op: OP_MAC, body: '{}', result }),
+      JSON.stringify({ v: 4, kind: 'json', op: OP_MAC, status: 200.5, body: '{}', result }),
+      JSON.stringify({ v: 4, kind: 'json', op: OP_MAC, status: 200, body: { a: 1 }, result }),
+      JSON.stringify({ v: 4, kind: 'json', op: OP_MAC, body: '{}', result }),
     ]) {
       fake.data.set(`${scope.tenantId}|${key}`, { value: raw, ttlMs: 60_000 })
       assert.isNull(await svc.lookup(scope, OP_MAC, SSE), `should miss on: ${raw}`)

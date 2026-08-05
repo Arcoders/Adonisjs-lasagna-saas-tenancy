@@ -10,6 +10,7 @@ import type { AIToolDefinition } from './types/ai_provider_contract.js'
 import type { ImagePreparer } from './types/image_preparer.js'
 import type { OutputParser } from './types/output_parser.js'
 import type { AiAuditReplicationSink } from './gateway/audit_seam.js'
+import type { ExtractSchema } from './gateway/extract_schema.js'
 import type { AIComplianceConfig } from './compliance/types.js'
 
 export type {
@@ -496,6 +497,42 @@ export interface AIExtractPromptTurn {
  * reaches it.
  */
 export interface AIExtractConfig {
+  /**
+   * The extractions this deployment offers, by name. A request NAMES one; it never
+   * carries a schema of its own, and that is the load-bearing half of this design
+   * rather than a convenience.
+   *
+   * A client-supplied schema would be a tenant deciding what the model is forced to
+   * answer with, which is the shape of the ask, the size of the answer and the cost
+   * of the call, all at once. It would also have to be compiled on the request path,
+   * where a deeply nested declaration is a walk somebody else pays for. Declared
+   * here, every schema is compiled once, refused at BOOT if it is malformed, and the
+   * only thing a request chooses is which of them applies.
+   *
+   * Absent (or empty) means the extraction route is not mounted at all, for the same
+   * reason `/ai/budget` is not mounted without a cost governor: a route whose every
+   * answer is "no such schema" is worse than no route.
+   *
+   * @example
+   *   schemas: {
+   *     invoice: {
+   *       name: 'invoice',
+   *       description: 'A supplier invoice',
+   *       schema: {
+   *         type: 'object',
+   *         properties: {
+   *           number: { type: 'string' },
+   *           // Money travels as a string: JSON.parse rounds a float before any
+   *           // validator sees it, and the lost cent is a reconciliation that
+   *           // does not balance.
+   *           total: { type: 'string', 'x-exact': true },
+   *         },
+   *         required: ['number', 'total'],
+   *       },
+   *     },
+   *   }
+   */
+  schemas?: Readonly<Record<string, ExtractSchema>>
   /**
    * The instructions an extraction leads with: document families, formats, the
    * vocabulary a field name means in this business. It is vocabulary, so wave 11

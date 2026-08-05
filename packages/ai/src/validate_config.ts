@@ -53,6 +53,7 @@ import {
   MAX_TOOL_TIMEOUT_MS,
   MAX_TOOLS_PER_ROUND,
 } from './constants.js'
+import { compileExtractSchema } from './gateway/extract_schema.js'
 import { IMAGE_PREPARER_CONTRACT_VERSION } from './types/image_preparer.js'
 import { OUTPUT_PARSER_CONTRACT_VERSION } from './types/output_parser.js'
 import { emitAiGuardEvent } from './isthmus/ai_guard_audit.js'
@@ -608,6 +609,7 @@ function assertBound(key: string, value: number | undefined, min: number, max: n
 
 /** Every key `config.ai.extract` accepts. An unknown one aborts boot; see below. */
 const EXTRACT_KEYS: readonly string[] = [
+  'schemas',
   'prompt',
   'inspectBody',
   'parseOutput',
@@ -643,6 +645,7 @@ function assertExtractConfig(extract: AIExtractConfig | undefined): void {
     }
   }
 
+  assertExtractSchemas(extract.schemas)
   assertExtractPrompt(extract.prompt)
 
   if (extract.inspectBody !== undefined && typeof extract.inspectBody !== 'boolean') {
@@ -689,6 +692,45 @@ function assertExtractConfig(extract: AIExtractConfig | undefined): void {
     0,
     MAX_AI_EXTRACT_REPAIR_ATTEMPTS
   )
+}
+
+/**
+ * The declared extractions, when present.
+ *
+ * The whole check is `compileExtractSchema`, run at boot on every one of them. It is
+ * strictly better than re-validating the shape here, because it is the SAME walk the
+ * request path relies on: a schema that compiles at boot is a schema that compiles on
+ * the request, and a schema that would have thrown mid-extraction throws at start-up
+ * instead, where a deploy fails visibly rather than a tenant's first invoice does.
+ *
+ * The compiled results are thrown away. Compiling is cheap, memoized per config object
+ * on the request path, and keeping them here would mean a second place that decides
+ * what a schema is.
+ */
+function assertExtractSchemas(schemas: AIExtractConfig['schemas']): void {
+  if (schemas === undefined) return
+  if (typeof schemas !== 'object' || schemas === null || Array.isArray(schemas)) {
+    fail('[ai] config.ai.extract.schemas, when set, must be an object keyed by schema name')
+  }
+  for (const [key, declaration] of Object.entries(schemas)) {
+    if (typeof declaration !== 'object' || declaration === null) {
+      fail(`[ai] config.ai.extract.schemas.${key} must be a { name, schema } declaration`)
+    }
+    // The key IS the name a request asks for, so a declaration whose `name` says
+    // something else would be reachable under one word and reported under another,
+    // in the audit row and in the re-ask the model reads.
+    if (declaration.name !== key) {
+      fail(
+        `[ai] config.ai.extract.schemas.${key} declares name "${String(declaration.name)}". ` +
+          `The key is what a request names and what the audit row records, so they have to agree.`
+      )
+    }
+    try {
+      compileExtractSchema(declaration)
+    } catch (error) {
+      fail(`[ai] config.ai.extract.schemas.${key}: ${(error as Error).message}`)
+    }
+  }
 }
 
 /**

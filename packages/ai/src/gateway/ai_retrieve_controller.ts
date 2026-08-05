@@ -60,7 +60,7 @@ export default class AiRetrieveController {
     // is the truth: no model was asked for, because no ask was read.
     let requestedModel: string | null = null
 
-    await runAiGateChain<RetrievalScope, RetrieveBody, null>({
+    await runAiGateChain<RetrievalScope, RetrieveBody, null, null>({
       op: 'retrieval',
       ctx,
       config: ai,
@@ -70,16 +70,19 @@ export default class AiRetrieveController {
         // The per-user document ACL: WHICH documents may this caller see, resolved
         // before any cost and fail-closed when no hook is wired.
         authorize: ({ tenant }) => resolveRetrievalScope(ctx, tenant, ai),
-        // Residency refuses shipping the query to a remote embedding backend when
-        // the tenant is `local-only`, before the rate limiter, so a refused caller
-        // spends nothing.
-        residency: ({ tenant, policy }) => enforceEmbeddingResidency(tenant, ai, policy),
         validate: () => {
           const body = parseRetrieveBody(ctx.request.body(), ai?.retrieval)
           requestedModel = body.model ?? null
           return body
         },
         replay: null,
+        // A query embed goes to the embedding backend the host configured; there is
+        // no per-request choice of provider or model to make.
+        select: null,
+        // Residency refuses shipping the query to a remote embedding backend when
+        // the tenant is `local-only`, before the rate limiter, so a refused caller
+        // spends nothing.
+        residency: ({ tenant, policy }) => enforceEmbeddingResidency(tenant, ai, policy),
         rateLimit: ({ tenant }) =>
           (this.deps.rateLimiter ?? DISABLED_AI_RATE_LIMITER).check({
             op: 'retrieve',

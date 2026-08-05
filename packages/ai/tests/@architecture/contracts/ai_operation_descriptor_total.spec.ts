@@ -21,18 +21,45 @@ import { fileURLToPath } from 'node:url'
  */
 
 const PKG_ROOT = fileURLToPath(new URL('../../../', import.meta.url))
-const CHAT_CONTROLLER = PKG_ROOT + 'src/gateway/ai_chat_controller.ts'
 const IDEMPOTENCY = PKG_ROOT + 'src/gateway/idempotency.ts'
 
 /**
- * Body fields deliberately NOT in the operation MAC. Each needs a reason, and the
- * reason has to be a property of the design rather than "we did not get to it".
+ * Every request body a cacheable operation parses, with the fields it is allowed
+ * NOT to bind into the MAC.
+ *
+ * One entry per operation that can hold a cache entry, because the maintenance bomb
+ * this spec defuses is per-operation: a client-controlled field added to any of
+ * these parsers and forgotten in the descriptor is a silent replay, and nothing else
+ * in the suite knows the two are supposed to correspond. Each exclusion needs a
+ * reason that is a property of the design rather than "we did not get to it".
  */
-const NOT_OPERATION_BOUND: Record<string, string> = {
-  sessionId:
-    'already MACed into the ENTRY KEY as part of the sharing scope (AiIdempotencyScope), ' +
-    'so a changed session moves the cache slot rather than conflicting within one',
-}
+const BODIES: readonly {
+  readonly file: string
+  readonly interfaceName: string
+  readonly knownFields: readonly string[]
+  readonly notOperationBound: Record<string, string>
+}[] = [
+  {
+    file: 'src/gateway/ai_chat_controller.ts',
+    interfaceName: 'ChatBody',
+    knownFields: ['messages', 'model', 'maxTokens', 'sessionId', 'retrieve'],
+    notOperationBound: {
+      sessionId:
+        'already MACed into the ENTRY KEY as part of the sharing scope (AiIdempotencyScope), ' +
+        'so a changed session moves the cache slot rather than conflicting within one',
+    },
+  },
+  {
+    file: 'src/gateway/ai_extract_controller.ts',
+    interfaceName: 'ExtractBody',
+    knownFields: ['schema', 'text', 'images', 'model', 'maxTokens'],
+    notOperationBound: {
+      text:
+        'bound through `messages`: the document text IS the single user turn the descriptor ' +
+        'carries, so two different documents already produce two different MACs',
+    },
+  },
+]
 
 const read = (path: string) => readFileSync(path, 'utf8')
 
@@ -67,51 +94,64 @@ function interfaceKeys(source: string, name: string): string[] {
 }
 
 test.group('AI operation descriptor totality', () => {
-  test('every client-supplied chat body field is bound into the operation MAC', ({ assert }) => {
-    const bodyKeys = interfaceKeys(read(CHAT_CONTROLLER), 'ChatBody')
+  test('every client-supplied body field is bound into the operation MAC', ({ assert }) => {
     const descriptorKeys = interfaceKeys(read(IDEMPOTENCY), 'AiOperationDescriptor')
-
-    // Sanity first: a parse that silently returned [] would make the check below
-    // pass over an empty set and this spec would guard nothing at all.
-    assert.includeMembers(
-      bodyKeys,
-      ['messages', 'model', 'maxTokens', 'sessionId', 'retrieve'],
-      'the ChatBody interface parse should surface its known fields'
-    )
     assert.includeMembers(
       descriptorKeys,
-      ['op', 'model', 'maxTokens', 'messages'],
+      ['op', 'model', 'maxTokens', 'messages', 'schema', 'images'],
       'the AiOperationDescriptor interface parse should surface its known fields'
     )
+    // The count, so an operation quietly dropped from BODIES cannot leave this test
+    // passing over one body while claiming to cover every cacheable one.
+    assert.isAtLeast(BODIES.length, 2)
 
-    const unbound = bodyKeys.filter(
-      (key) => !descriptorKeys.includes(key) && !Object.hasOwn(NOT_OPERATION_BOUND, key)
-    )
-    assert.deepEqual(
-      unbound,
-      [],
-      'These chat body fields are client-supplied but reach neither AiOperationDescriptor nor the ' +
-        'NOT_OPERATION_BOUND allowlist, so reusing one Idempotency-Key across two values of them ' +
-        `would silently replay the first answer: ${unbound.join(', ')}`
-    )
+    for (const body of BODIES) {
+      const bodyKeys = interfaceKeys(read(PKG_ROOT + body.file), body.interfaceName)
+      // Sanity first: a parse that silently returned [] would make the check below
+      // pass over an empty set and this spec would guard nothing at all.
+      assert.includeMembers(
+        bodyKeys,
+        [...body.knownFields],
+        `the ${body.interfaceName} interface parse should surface its known fields`
+      )
+
+      const unbound = bodyKeys.filter(
+        (key) => !descriptorKeys.includes(key) && !Object.hasOwn(body.notOperationBound, key)
+      )
+      assert.deepEqual(
+        unbound,
+        [],
+        `These ${body.interfaceName} fields are client-supplied but reach neither ` +
+          'AiOperationDescriptor nor the exclusion list, so reusing one Idempotency-Key across ' +
+          `two values of them would silently replay the first answer: ${unbound.join(', ')}`
+      )
+    }
   })
 
   test('every allowlisted exclusion carries a real reason', ({ assert }) => {
-    for (const [field, reason] of Object.entries(NOT_OPERATION_BOUND)) {
-      assert.isAbove(
-        reason.length,
-        40,
-        `the exclusion of "${field}" needs a written reason, not a placeholder`
-      )
+    for (const body of BODIES) {
+      for (const [field, reason] of Object.entries(body.notOperationBound)) {
+        assert.isAbove(
+          reason.length,
+          40,
+          `the exclusion of "${body.interfaceName}.${field}" needs a written reason, not a placeholder`
+        )
+      }
     }
   })
 
   test('the allowlist cannot outlive the fields it excuses', ({ assert }) => {
     // A stale entry is its own drift: it would silently excuse a field that no
     // longer exists, and hide the day a NEW field of the same name appears.
-    const bodyKeys = interfaceKeys(read(CHAT_CONTROLLER), 'ChatBody')
-    const stale = Object.keys(NOT_OPERATION_BOUND).filter((key) => !bodyKeys.includes(key))
-    assert.deepEqual(stale, [], `NOT_OPERATION_BOUND names fields ChatBody no longer has: ${stale}`)
+    for (const body of BODIES) {
+      const bodyKeys = interfaceKeys(read(PKG_ROOT + body.file), body.interfaceName)
+      const stale = Object.keys(body.notOperationBound).filter((key) => !bodyKeys.includes(key))
+      assert.deepEqual(
+        stale,
+        [],
+        `the exclusion list names fields ${body.interfaceName} no longer has: ${stale}`
+      )
+    }
   })
 
   test('the cached entry requires an operation MAC, so omission is a compile error', ({
@@ -124,8 +164,9 @@ test.group('AI operation descriptor totality', () => {
     const source = read(IDEMPOTENCY)
     assert.match(
       source,
-      /readonly v:\s*3\b/,
-      'the cached entry version must be 3 (v1 carries no operation MAC, v2 no response kind)'
+      /readonly v:\s*4\b/,
+      'the cached entry version must be 4 (v1 carries no operation MAC, v2 no response kind, ' +
+        'v3 a MAC over a shorter descriptor)'
     )
     assert.match(source, /readonly op:\s*string\s*$/m, 'CachedAiResponse.op must be required')
     assert.match(

@@ -68,15 +68,20 @@ import { authorizeAiAccess, resolveRequestTenant } from './access_gate.js'
  *   the provider is dialed. Resolved lazily at the egress gate instead, the intent
  *   row would claim the call was ungoverned.
  * - `authorize` (the operation's own gate: may this caller WRITE to the index, WHICH
- *   documents may they see) before residency and parsing, for the same reason
+ *   documents may they see) before the body is even read, for the same reason
  *   `access` is first.
- * - `residency` before a model is chosen or a byte is priced, because it decides
- *   whether this egress may happen at all.
  * - `validate` after all of that, because a 400 is cheaper to be wrong about than a
  *   403 is, and because a body parsed for a caller who was going to be refused is
  *   work done for nobody.
  * - `replay` immediately after the body is known, because a cached answer must not
- *   consume the rate-limit budget, take a hold, or reach a provider.
+ *   consume the rate-limit budget, take a hold, reach a provider, or even pick one.
+ * - `select` (which provider and model this call will use) before residency, because
+ *   residency judges a CHOICE and there is nothing to judge until one is made. This
+ *   is the honest reading of "residency before the model is chosen": the choice is a
+ *   declared step of the chain rather than something that happens inside the work,
+ *   so the gate after it cannot be skipped by an operation that forgot to ask.
+ * - `residency` on that choice, before the rate limit and long before any hold, so a
+ *   refused egress spends nothing at all.
  * - `rateLimit` before the liveness handle and before any reservation.
  * - `liveness` next, so everything downstream shares one abort signal and one
  *   disposal, whatever happens.
@@ -89,9 +94,10 @@ export const AI_GATE_ORDER = [
   'access',
   'policy',
   'authorize',
-  'residency',
   'validate',
   'replay',
+  'select',
+  'residency',
   'rateLimit',
   'liveness',
   'cost',
@@ -142,13 +148,18 @@ export interface AiGateParsed<TAuth, TBody> extends AiGateAuthorized<TAuth> {
   readonly body: TBody
 }
 
+/** Past `select`: which provider and model this call runs against, if it chooses one. */
+export interface AiGateSelected<TAuth, TBody, TSel> extends AiGateParsed<TAuth, TBody> {
+  readonly selection: TSel
+}
+
 /** Past `liveness`: the abort signal every downstream stage shares. */
-export interface AiGateLive<TAuth, TBody> extends AiGateParsed<TAuth, TBody> {
+export interface AiGateLive<TAuth, TBody, TSel> extends AiGateSelected<TAuth, TBody, TSel> {
   readonly signal: AbortSignal
 }
 
 /** Past `cost`: whatever pricing resolved, or null for an operation that prices elsewhere. */
-export interface AiGatePriced<TAuth, TBody, TCost> extends AiGateLive<TAuth, TBody> {
+export interface AiGatePriced<TAuth, TBody, TSel, TCost> extends AiGateLive<TAuth, TBody, TSel> {
   readonly cost: TCost
 }
 
@@ -160,15 +171,13 @@ export interface AiGatePriced<TAuth, TBody, TCost> extends AiGateLive<TAuth, TBo
  * A stage added to the chain is a compile error here until each operation says what
  * it does about it.
  */
-export interface AiGateStages<TAuth, TBody, TCost> {
+export interface AiGateStages<TAuth, TBody, TSel, TCost> {
   /**
    * The operation's own authorization, past the shared membership gate. Returns
    * whatever it resolved (a document ACL, say); `null` for an operation whose only
    * gate is membership.
    */
   readonly authorize: ((run: AiGateBase) => Promise<TAuth>) | null
-  /** Whether this egress may leave at all, given the tenant's posture and the policy. */
-  readonly residency: ((run: AiGateAuthorized<TAuth>) => Awaitable<void>) | null
   /** Parse and bound the request body. Required: every operation has one. */
   readonly validate: (run: AiGateAuthorized<TAuth>) => TBody | Promise<TBody>
   /**
@@ -176,16 +185,24 @@ export interface AiGateStages<TAuth, TBody, TCost> {
    * having reserved nothing, called nothing and charged nothing.
    */
   readonly replay: ((run: AiGateParsed<TAuth, TBody>) => Promise<boolean>) | null
-  readonly rateLimit: ((run: AiGateParsed<TAuth, TBody>) => Awaitable<void>) | null
+  /**
+   * Choose the provider and model this call runs against. `null` for an operation
+   * whose backend is not a per-request choice: an embed goes to the embedding
+   * backend the host configured, and there is nothing to pick.
+   */
+  readonly select: ((run: AiGateParsed<TAuth, TBody>) => Promise<TSel>) | null
+  /** Whether this egress may leave at all, given the tenant's posture and the choice. */
+  readonly residency: ((run: AiGateSelected<TAuth, TBody, TSel>) => Awaitable<void>) | null
+  readonly rateLimit: ((run: AiGateSelected<TAuth, TBody, TSel>) => Awaitable<void>) | null
   /**
    * Price the call before anything is held. Returns the plan for the stages after
    * it; `null` for an operation that prices inside its own service.
    */
-  readonly cost: ((run: AiGateLive<TAuth, TBody>) => Promise<TCost>) | null
+  readonly cost: ((run: AiGateLive<TAuth, TBody, TSel>) => Promise<TCost>) | null
   /** The durable pre-flight row. Fail-closed by being on the chain before `perform`. */
-  readonly intent: ((run: AiGatePriced<TAuth, TBody, TCost>) => Awaitable<void>) | null
+  readonly intent: ((run: AiGatePriced<TAuth, TBody, TSel, TCost>) => Awaitable<void>) | null
   /** The work, its settled attribution, and the response. Required. */
-  readonly perform: (run: AiGatePriced<TAuth, TBody, TCost>) => Promise<void>
+  readonly perform: (run: AiGatePriced<TAuth, TBody, TSel, TCost>) => Promise<void>
 }
 
 /** Both directions of "these two describe the same set". Either gap resolves to `never`. */
@@ -201,13 +218,13 @@ type MutuallyExhaustive<A, B> = [A] extends [B] ? ([B] extends [A] ? true : neve
  * something a test could catch, because both are shapes rather than behaviours.
  */
 const STAGES_COVER_THE_ORDER: MutuallyExhaustive<
-  keyof AiGateStages<unknown, unknown, unknown>,
+  keyof AiGateStages<unknown, unknown, unknown, unknown>,
   AiGateOpStage
 > = true
 void STAGES_COVER_THE_ORDER
 
 /** One operation's whole chain: what it is, what it needs, and what it supplies. */
-export interface AiGateChain<TAuth, TBody, TCost> {
+export interface AiGateChain<TAuth, TBody, TSel, TCost> {
   /** Names the endpoint in the conflict guard's metadata and in the operation MAC. */
   readonly op: AiOperationName
   readonly ctx: HttpContext
@@ -215,7 +232,7 @@ export interface AiGateChain<TAuth, TBody, TCost> {
   /** Absent leaves the egress ungoverned by profile, exactly as before the engine existed. */
   readonly policyEngine?: AiPolicyEngine | undefined
   readonly liveness: TenantLivenessWatcher
-  readonly stages: AiGateStages<TAuth, TBody, TCost>
+  readonly stages: AiGateStages<TAuth, TBody, TSel, TCost>
   /**
    * The operation's failure attribution, called once for any refusal past the
    * membership gate, before the status is sent.
@@ -249,8 +266,8 @@ export interface AiGateChain<TAuth, TBody, TCost> {
  * The liveness handle is disposed in a `finally` covering everything after it, so a
  * throw between the acquire and the work cannot leak the handle.
  */
-export async function runAiGateChain<TAuth, TBody, TCost>(
-  chain: AiGateChain<TAuth, TBody, TCost>
+export async function runAiGateChain<TAuth, TBody, TSel, TCost>(
+  chain: AiGateChain<TAuth, TBody, TSel, TCost>
 ): Promise<void> {
   const { ctx, config, stages } = chain
 
@@ -280,20 +297,23 @@ export async function runAiGateChain<TAuth, TBody, TCost>(
     const auth = stages.authorize ? await stages.authorize(base) : (null as TAuth)
     const authorized: AiGateAuthorized<TAuth> = { ...base, auth }
 
-    if (stages.residency) await stages.residency(authorized)
-
     const body = await stages.validate(authorized)
     const parsed: AiGateParsed<TAuth, TBody> = { ...authorized, body }
 
     if (stages.replay && (await stages.replay(parsed))) return
 
-    if (stages.rateLimit) await stages.rateLimit(parsed)
+    const selection = stages.select ? await stages.select(parsed) : (null as TSel)
+    const selected: AiGateSelected<TAuth, TBody, TSel> = { ...parsed, selection }
+
+    if (stages.residency) await stages.residency(selected)
+
+    if (stages.rateLimit) await stages.rateLimit(selected)
 
     liveness = chain.liveness.acquire(tenant.id)
-    const live: AiGateLive<TAuth, TBody> = { ...parsed, signal: liveness.signal }
+    const live: AiGateLive<TAuth, TBody, TSel> = { ...selected, signal: liveness.signal }
 
     const cost = stages.cost ? await stages.cost(live) : (null as TCost)
-    const priced: AiGatePriced<TAuth, TBody, TCost> = { ...live, cost }
+    const priced: AiGatePriced<TAuth, TBody, TSel, TCost> = { ...live, cost }
 
     if (stages.intent) await stages.intent(priced)
 

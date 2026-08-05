@@ -74,6 +74,7 @@ import { deriveAiToolConfirmationMacKey } from '../src/gateway/tool_confirmation
 import {
   PgChatAuditSink,
   PgEmbeddingAuditSink,
+  PgExtractionAuditSink,
   PgRetrievalAuditSink,
   PgToolAuditSink,
 } from '../src/gateway/audit_sinks.js'
@@ -440,6 +441,11 @@ export default definePlugin({
         PgRetrievalAuditSink,
         async (resolver) =>
           new PgRetrievalAuditSink(await resolver.make(AiAuditWriter), readPolicyDigest)
+      )
+      app.container.singleton(
+        PgExtractionAuditSink,
+        async (resolver) =>
+          new PgExtractionAuditSink(await resolver.make(AiAuditWriter), readPolicyDigest)
       )
       // The tool-execution audit sink. Registered here so it resolves
       // when the tool loop is wired live; it maps `op: 'tool'` rows onto

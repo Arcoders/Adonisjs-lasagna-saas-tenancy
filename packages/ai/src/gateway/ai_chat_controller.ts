@@ -884,7 +884,7 @@ export default class AiChatController {
         this.#finishSse(ctx, { outcome: 'completed' })
         if (scope && opMac !== null && !recorder.overflowed) {
           await this.deps.idempotency.save(scope, {
-            v: 3,
+            v: 4,
             kind: 'sse',
             op: opMac,
             frames: recorder.frames(),
@@ -1511,6 +1511,12 @@ function describeChat(body: ChatBody, worstCase: number): AiOperationDescriptor 
     retrieve: body.retrieve
       ? JSON.stringify([body.retrieve.query, body.retrieve.limit ?? null])
       : undefined,
+    // Neither is reachable from a chat body: the chat parser accepts string content
+    // only, so a picture reaches a provider through the extraction surface, and a
+    // chat forces no schema. Stated rather than omitted, because the descriptor is
+    // total on purpose and "this operation has none" is an answer.
+    schema: undefined,
+    images: [],
   }
 }
 

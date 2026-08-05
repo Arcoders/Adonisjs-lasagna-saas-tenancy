@@ -7,6 +7,8 @@ import type {
   AiEmbeddingAuditSink,
   AiRetrievalAuditEvent,
   AiRetrievalAuditSink,
+  AiExtractionAuditEvent,
+  AiExtractionAuditSink,
   AiToolAuditEvent,
   AiToolAuditSink,
 } from './audit_seam.js'
@@ -148,6 +150,52 @@ export class PgRetrievalAuditSink implements AiRetrievalAuditSink {
       modelVersion: null,
       latencyMs: event.latencyMs,
       ...UNPRICED,
+      policyDigest: this.policyDigest(),
+    }
+    await this.writer.append(row)
+  }
+}
+
+export class PgExtractionAuditSink implements AiExtractionAuditSink {
+  constructor(
+    private readonly writer: AiAuditWriter,
+    private readonly policyDigest: PolicyDigestReader = UNGOVERNED
+  ) {}
+
+  async append(event: AiExtractionAuditEvent): Promise<void> {
+    // The same checksum-preserving reuse the tool sink documents, for the same
+    // reason: `canonicalAuditFields` is POSITIONAL, so a new column would rebreak
+    // every historical row's chain. An extraction row therefore borrows three
+    // counters no extraction otherwise needs:
+    //   fieldsDeclared -> embeddingsCount
+    //   fieldsAnswered -> dimension
+    //   attempts       -> matchCount
+    // `op: 'extraction'` is the sole discriminator: do not read dimension,
+    // embeddingsCount or matchCount on such a row as a vector dimension, an
+    // embedding count, or a search match count. Documented in ai.md and pinned by
+    // security_audit_seam_extraction_non_pii_fields. Neither the document nor any
+    // extracted value is ever mapped in: the event upstream cannot carry one.
+    const row: AiAuditRow = {
+      tenantId: event.tenantId,
+      op: 'extraction',
+      outcome: event.outcome,
+      reason: event.reason,
+      principalHash: event.principalHash,
+      sourceHash: event.schemaHash,
+      provider: event.provider,
+      model: event.model,
+      tokens: event.tokens,
+      fragments: 0,
+      embeddingsCount: event.fieldsDeclared,
+      dimension: event.fieldsAnswered,
+      matchCount: event.attempts,
+      idempotentReplay: event.idempotentReplay,
+      occurredAt: event.occurredAt,
+      fieldsVersion: AI_AUDIT_FIELDS_VERSION,
+      modelVersion: event.modelVersion,
+      latencyMs: event.latencyMs,
+      estimatedCostMicros: event.estimatedCostMicros,
+      actualCostMicros: event.actualCostMicros,
       policyDigest: this.policyDigest(),
     }
     await this.writer.append(row)

@@ -11,6 +11,8 @@ import { assertAiMountAllowed, type MultitenancyAiRoutesOptions } from './routes
 import AiChatController from './gateway/ai_chat_controller.js'
 import AiPolicyEngine from './compliance/policy_engine.js'
 import AiEmbedController from './gateway/ai_embed_controller.js'
+import AiExtractController from './gateway/ai_extract_controller.js'
+import { hasExtractSchemas } from './gateway/extract_registry.js'
 import AiRetrieveController from './gateway/ai_retrieve_controller.js'
 import AiAuditController from './gateway/ai_audit_controller.js'
 import AiBudgetController from './gateway/ai_budget_controller.js'
@@ -29,6 +31,7 @@ import ToolExecutorService from './services/tool_executor.js'
 import {
   PgChatAuditSink,
   PgEmbeddingAuditSink,
+  PgExtractionAuditSink,
   PgRetrievalAuditSink,
 } from './gateway/audit_sinks.js'
 import type { MultitenancyConfigWithAi } from './define_config.js'
@@ -58,6 +61,9 @@ import type { MultitenancyConfigWithAi } from './define_config.js'
  *                         when `config.ai.embedding.ingestion.enabled` and the body names a sourceUrl)
  *   GET  /embed/jobs/:id  status of one offloaded ingest (404 when the offload is off)
  *   POST /retrieve        similarity search over the tenant vector store (JSON)
+ *   POST /extract         a document in, a schema-validated object out (JSON;
+ *                         `Idempotency-Key` honoured; mounted only when
+ *                         `config.ai.extract.schemas` declares at least one)
  *   GET  /budget    this tenant's currency budget position (JSON, free, cost governor only)
  *
  * This module imports Adonis service singletons (router/app/logger), so it is
@@ -181,6 +187,28 @@ export function multitenancyAiRoutes(options: MultitenancyAiRoutesOptions): void
       })
       return controller.retrieve(ctx)
     })
+    // Structured extraction. Mounted only when the host declared at least one schema,
+    // for the same reason /budget is mounted only with a cost governor: a route whose
+    // every answer is "no such schema" is worse than no route at all.
+    if (hasExtractSchemas(ai?.extract)) {
+      router.post('/extract', async (ctx) => {
+        const aiConfig = app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai
+        const controller = new AiExtractController({
+          stream: await app.container.make(StreamExtensionService),
+          registry: await app.container.make(AIProviderRegistry),
+          idempotency: await app.container.make(AiIdempotencyService),
+          liveness: await app.container.make(TenantLivenessWatcher),
+          rateLimiter: await app.container.make(AiRateLimiter),
+          audit:
+            aiConfig?.audit?.enabled !== false
+              ? await app.container.make(PgExtractionAuditSink)
+              : undefined,
+          policyEngine: aiConfig?.compliance ? await app.container.make(AiPolicyEngine) : undefined,
+          config: aiConfig,
+        })
+        return controller.extract(ctx)
+      })
+    }
     // The tenant's own view of its currency budget. Mounted only when the cost governor
     // is configured, for the same reason /ai/audit is mounted only when audit is on: a
     // route that exists solely to answer "not configured" is worse than no route.

@@ -79,7 +79,7 @@ function recordingChain(
   const liveness = new TenantLivenessWatcher()
 
   const run = () =>
-    runAiGateChain<'auth', 'body', 'cost'>({
+    runAiGateChain<'auth', 'body', 'selection', 'cost'>({
       op: 'extract',
       ctx,
       config: configThatRecords(trace),
@@ -90,9 +90,6 @@ function recordingChain(
           trace.push('authorize')
           return 'auth'
         },
-        residency: async () => {
-          trace.push('residency')
-        },
         validate: () => {
           trace.push('validate')
           if (overrides.validateThrows) throw overrides.validateThrows
@@ -101,6 +98,13 @@ function recordingChain(
         replay: async () => {
           trace.push('replay')
           return overrides.replayServes === true
+        },
+        select: async () => {
+          trace.push('select')
+          return 'selection'
+        },
+        residency: async () => {
+          trace.push('residency')
         },
         rateLimit: async () => {
           trace.push('rateLimit')
@@ -146,16 +150,16 @@ test.group('the AI gate chain runs the order it publishes', () => {
     const { run, responseFacade } = recordingChain(trace, { replayServes: true })
     await run()
 
-    assert.deepEqual(trace, [
-      'tenant',
-      'access',
-      'policy',
-      'authorize',
+    assert.deepEqual(trace, ['tenant', 'access', 'policy', 'authorize', 'validate', 'replay'])
+    for (const after of [
+      'select',
       'residency',
-      'validate',
-      'replay',
-    ])
-    for (const after of ['rateLimit', 'liveness', 'cost', 'intent', 'perform']) {
+      'rateLimit',
+      'liveness',
+      'cost',
+      'intent',
+      'perform',
+    ]) {
       assert.notInclude(trace, after, `${after} ran after a cache hit served the answer`)
     }
     // The replay wrote its own response; the chain added nothing to it.

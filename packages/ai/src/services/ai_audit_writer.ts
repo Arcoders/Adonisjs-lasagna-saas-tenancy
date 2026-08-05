@@ -86,7 +86,7 @@ export interface AiAuditWriterDeps {
  */
 export interface AiAuditRow {
   readonly tenantId: string
-  readonly op: 'chat' | 'embedding' | 'retrieval' | 'tool'
+  readonly op: 'chat' | 'embedding' | 'retrieval' | 'extraction' | 'tool'
   /**
    * `intent` is the durable pre-flight row written BEFORE an effect, and it is the
    * only outcome that is not a result. An `intent` with no later settled row is

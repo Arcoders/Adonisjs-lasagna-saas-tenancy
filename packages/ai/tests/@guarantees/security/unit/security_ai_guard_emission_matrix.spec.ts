@@ -195,6 +195,8 @@ const IDEMPOTENCY_ASK: AiOperationDescriptor = {
   maxTokens: 256,
   messages: [{ role: 'user', content: 'what is the refund policy' }],
   retrieve: undefined,
+  schema: undefined,
+  images: [],
 }
 
 /**
@@ -221,7 +223,7 @@ async function idempotencyReplay(content: string): Promise<unknown> {
     headerKey: 'retry-1',
   }
   await service.save(scope, {
-    v: 3,
+    v: 4,
     kind: 'sse',
     op: service.operationMac(IDEMPOTENCY_ASK),
     frames: ['id: 1\nevent: token\ndata: thirty days\n\n'],
