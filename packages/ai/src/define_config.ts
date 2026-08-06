@@ -770,7 +770,8 @@ export interface AITaskDeclaration {
  * model somebody runs under a name they chose themselves. Being wrong here is not
  * cosmetic, because it decides which model gets a tenant's document. So the host
  * owns it, {@link AIModelsConfig.catalog} is how it is asked, and a source scan
- * proves no model name crept into the package for us to maintain.
+ * (`check-ai-no-baked-models.mjs`) proves no model name crept into the package
+ * for us to maintain, beyond each provider's own overridable default.
  *
  * Absent, behaviour is what it was before this block existed: the provider
  * allow-list decides, a request runs against the provider's `defaultModel`, and

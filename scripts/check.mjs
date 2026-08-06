@@ -56,6 +56,7 @@ const GUARDS = [
   'check-ai-invariant-12.mjs',
   'check-ai-invariant-13.mjs',
   'check-ai-invariant-14.mjs',
+  'check-ai-no-baked-models.mjs',
   'check-ai-no-baked-pricing.mjs',
   'check-ai-no-baked-regulations.mjs',
   'check-ai-no-prompt-logging-for-training.mjs',

@@ -11,7 +11,8 @@
  * operator and a model that already exists.
  *
  * So the catalog is the host's, this is how it is asked, and a source scan
- * proves no model name crept into the package to be maintained by us.
+ * (`check-ai-no-baked-models.mjs`) proves no model name crept into the package
+ * to be maintained by us, beyond each provider's own overridable default.
  *
  * ## What an entry has to say, and why each part earns its place
  *
