@@ -42,6 +42,7 @@
     "build:starter": "npm run build --workspace create-lasagna-saas",
     "build:all": "npm run build && npm run build:crypto && npm run build:sso && npm run build:billing && npm run build:admin && npm run build:backup && npm run build:websockets && npm run build:reporting && npm run build:ai && npm run build:template && npm run build:test-kit && npm run build:doc-coverage && npm run build:starter",
     "typecheck": "npm run typecheck --workspaces --if-present",
+    "gate": "node scripts/gate.mjs",
     "lint": "eslint packages examples benchmarks",
     "lint:fix": "eslint packages examples benchmarks --fix",
     "test": "npm run test --workspace @adonisjs-lasagna/saas-tenancy",
