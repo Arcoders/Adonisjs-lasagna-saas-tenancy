@@ -334,13 +334,25 @@ settled row after it. No intent on disk, no egress. An intent with nothing after
 exactly what a process killed mid-stream looks like, and that is the point of the pair:
 it makes a crash visible instead of invisible.
 
-The audit REST endpoint filters `outcome` over `completed`, `aborted` and
-`failed_preflight` only, so find these through the export:
+Ask the audit endpoint for them directly:
+
+```
+GET /ai/audit?outcome=intent&from=<iso8601>
+```
+
+Or, when you want the whole window in one file rather than a page at a time:
 
 ```bash
 node ace tenant:ai:audit:export --tenant=<id> --from=<iso8601> --format=ndjson \
   | jq -c 'select(.outcome == "intent") | {seq, op, model, occurredAt}'
 ```
+
+<Callout type="info" title="If this returns everything">
+You are on a build from before the outcome vocabulary was shared with the writer. That
+version's endpoint knew three of the five outcomes, dropped an unrecognised one instead of
+refusing it, and answered with the whole trail. Use the export until you upgrade; a page
+of every row is not a page of orphans.
+</Callout>
 
 An orphan is not evidence that nothing happened. For chat, embed and retrieve the worst
 case is spend with no answer, and the reservation is released or expires. For a confirmed

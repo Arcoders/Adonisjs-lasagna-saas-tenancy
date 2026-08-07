@@ -6,6 +6,7 @@ import AiAuditController from '../../../../src/gateway/ai_audit_controller.js'
 import type AiAuditReader from '../../../../src/services/ai_audit_reader.js'
 import type { AiAuditQueryFilter } from '../../../../src/services/ai_audit_reader.js'
 import type { AiConfig } from '../../../../src/define_config.js'
+import { AI_AUDIT_OUTCOMES } from '../../../../src/services/ai_audit_writer.js'
 
 /**
  * The audit read route is default-deny and tenant-scoped. With no `authorizeAudit`
@@ -101,11 +102,34 @@ test.group('AiAuditController: default-deny gate', () => {
     assert.equal(calls[0]!.limit, 10)
   })
 
-  test('a malformed op query param is dropped before it reaches the reader', async ({ assert }) => {
+  test('a malformed op query param never reaches the reader', async ({ assert }) => {
+    // The property this has always been about: a hostile `op` must never be
+    // concatenated into SQL. It still holds, and it holds harder, because the
+    // request does not run at all.
+    //
+    // What changed is the mechanism. This used to assert the value was DROPPED and
+    // the query ran unfiltered, which satisfied the injection concern and created a
+    // quieter one: `?outcome=intent` was a value the controller's stale vocabulary
+    // did not recognise, so it was dropped too, and the caller got a 200 carrying
+    // every row in the trail. A filter that silently does not apply hands back a
+    // page that looks like an answer and a count that is wrong.
     const { controller, calls } = controllerWith({ enabled: true, authorizeAudit: () => true })
     const { ctx } = fakeCtx({ op: 'evil', outcome: 'nonsense' })
-    await controller.list(ctx)
-    assert.isUndefined(calls[0]!.op)
-    assert.isUndefined(calls[0]!.outcome)
+
+    await assert.rejects(() => controller.list(ctx), /op must be one of/)
+    assert.lengthOf(calls, 0, 'the reader is never called with a value it would have to drop')
+  })
+
+  test('every outcome the writer can produce can be asked for', async ({ assert }) => {
+    // The regression this closes. `intent` and `replayed` were unaskable for waves:
+    // the pre-flight row whose missing partner IS a crashed mid-effect, and the row
+    // that keeps a replayed answer visible in a spend reconciliation. Derived from
+    // the writer's own list, so a sixth outcome cannot quietly become unaskable.
+    for (const outcome of AI_AUDIT_OUTCOMES) {
+      const { controller, calls } = controllerWith({ enabled: true, authorizeAudit: () => true })
+      const { ctx } = fakeCtx({ outcome })
+      await controller.list(ctx)
+      assert.equal(calls[0]!.outcome, outcome, `?outcome=${outcome} must reach the reader`)
+    }
   })
 })

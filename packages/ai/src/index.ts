@@ -79,6 +79,13 @@ export type {
   RegulatoryProfile,
 } from './define_config.js'
 export type { AiAuditRow, AiAuditEntry } from './services/ai_audit_writer.js'
+// The two vocabularies `AiAuditRow` is written in terms of. Published because the
+// type is: without them a host reads `AiAuditRow['op']` and finds it pointing at
+// symbols it cannot name, which the api-extractor golden reports as a forgotten
+// export and is right to. They also happen to be exactly what a host building an
+// audit filter needs, and reading them beats hand-keeping a third copy, which is
+// the mistake this pair exists to have stopped making.
+export { AI_AUDIT_OPS, AI_AUDIT_OUTCOMES } from './services/ai_audit_writer.js'
 export { assertAiConfig } from './validate_config.js'
 // The capability manifest is public surface: a host authoring a regulatory profile
 // needs the id union to type it, and a tool that generates profiles needs the

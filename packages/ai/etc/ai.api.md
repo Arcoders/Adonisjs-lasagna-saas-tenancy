@@ -13,6 +13,12 @@ import type { TenantAccessAuthorizer } from '@adonisjs-lasagna/saas-tenancy/type
 import type { TenantModelContract } from '@adonisjs-lasagna/saas-tenancy/types';
 
 // @public
+export const AI_AUDIT_OPS: readonly ["chat", "embedding", "retrieval", "extraction", "tool"];
+
+// @public
+export const AI_AUDIT_OUTCOMES: readonly ["intent", "completed", "aborted", "failed_preflight", "replayed"];
+
+// @public
 export const AI_CAPABILITY_IDS: readonly ["egress.provider.allowlist", "egress.provider.local_only", "egress.classification.max", "egress.model.tier", "egress.model.pinned", "egress.model.capability", "egress.industry.restricted", "egress.algorithm.registered", "retention.max_age", "erasure.principal", "erasure.tenant", "erasure.source", "audit.chain", "audit.replication.offsite", "telemetry.content_free", "output.dlp", "extraction.body.dlp", "input.classifier", "training.optout", "disclosure.ai_interaction", "disclosure.watermark", "provenance.sources", "explicability.required"];
 
 // @public
@@ -80,8 +86,8 @@ export interface AiAuditRow {
     readonly modelVersion: string | null;
     readonly occurredAt: string;
     // (undocumented)
-    readonly op: 'chat' | 'embedding' | 'retrieval' | 'extraction' | 'tool';
-    readonly outcome: 'intent' | 'completed' | 'aborted' | 'failed_preflight' | 'replayed';
+    readonly op: (typeof AI_AUDIT_OPS)[number];
+    readonly outcome: (typeof AI_AUDIT_OUTCOMES)[number];
     readonly policyDigest: string | null;
     // (undocumented)
     readonly principalHash: string | null;

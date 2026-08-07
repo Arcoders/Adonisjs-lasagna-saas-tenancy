@@ -13,6 +13,8 @@ import {
 import type { ReplicationPosition } from './audit_replication.js'
 import {
   AI_AUDIT_COLUMNS,
+  AI_AUDIT_OPS,
+  AI_AUDIT_OUTCOMES,
   AI_AUDIT_FIELDS_VERSIONS,
   type AiAuditEntry,
   type AiAuditRow,
@@ -73,21 +75,17 @@ export interface AiAuditQueryResult {
   readonly limit: number
 }
 
-/** The valid `op` values, so a bound filter is validated against the union before it reaches SQL. */
-const AI_AUDIT_OPS: ReadonlySet<AiAuditRow['op']> = new Set([
-  'chat',
-  'embedding',
-  'retrieval',
-  'extraction',
-  'tool',
-])
-const AI_AUDIT_OUTCOMES: ReadonlySet<AiAuditRow['outcome']> = new Set([
-  'intent',
-  'completed',
-  'aborted',
-  'failed_preflight',
-  'replayed',
-])
+/**
+ * The valid `op` and `outcome` values, so a bound filter is validated against the
+ * union before it reaches SQL.
+ *
+ * Built from the writer's own value lists rather than retyped here. This file used
+ * to spell them out, and so did the REST controller, and one of the three copies
+ * fell behind: a vocabulary written down twice is a vocabulary that will eventually
+ * disagree with itself, and the disagreement here was silent.
+ */
+const OP_VALUES: ReadonlySet<AiAuditRow['op']> = new Set(AI_AUDIT_OPS)
+const OUTCOME_VALUES: ReadonlySet<AiAuditRow['outcome']> = new Set(AI_AUDIT_OUTCOMES)
 
 /** Clamp an untrusted integer into `[min, max]`, defaulting a non-integer (the pure.ts idiom). */
 function clampInt(value: unknown, min: number, max: number, fallback: number): number {
@@ -405,11 +403,11 @@ export default class AiAuditReader {
       bindings.push(filter.tenantId)
     }
     // A malformed op/outcome is dropped, never concatenated: the union is closed.
-    if (filter.op !== undefined && AI_AUDIT_OPS.has(filter.op)) {
+    if (filter.op !== undefined && OP_VALUES.has(filter.op)) {
       clauses.push('op = ?')
       bindings.push(filter.op)
     }
-    if (filter.outcome !== undefined && AI_AUDIT_OUTCOMES.has(filter.outcome)) {
+    if (filter.outcome !== undefined && OUTCOME_VALUES.has(filter.outcome)) {
       clauses.push('outcome = ?')
       bindings.push(filter.outcome)
     }

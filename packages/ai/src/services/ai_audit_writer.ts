@@ -76,6 +76,33 @@ export interface AiAuditWriterDeps {
 }
 
 /**
+ * The operations a row can belong to, and the outcomes it can carry, as VALUES.
+ *
+ * They are arrays rather than a union written inline because the union is not the
+ * only thing that needs them: the query surface has to decide whether a caller's
+ * `?op=` and `?outcome=` are words this trail uses at all, and a runtime check
+ * cannot read a type. Written twice, they drift, and they did: the REST controller
+ * carried a hand-written copy of the outcomes that was three long while the writer
+ * produced five, so `?outcome=intent` matched nothing in its list, was dropped
+ * without a word, and answered with every row in the trail. The caller counting
+ * orphaned intent rows got a number that looked like an answer.
+ *
+ * Declared here rather than beside the query surface because this is where a new
+ * outcome is invented. The union below is derived from these, so the value list and
+ * the type cannot say different things.
+ */
+export const AI_AUDIT_OPS = ['chat', 'embedding', 'retrieval', 'extraction', 'tool'] as const
+
+/** See {@link AI_AUDIT_OPS}. `intent` and `replayed` are the two the old copy was missing. */
+export const AI_AUDIT_OUTCOMES = [
+  'intent',
+  'completed',
+  'aborted',
+  'failed_preflight',
+  'replayed',
+] as const
+
+/**
  * The non-PII fields a choke point supplies (the union of the four frozen audit
  * events). Principal and source are one-way SHA-256 hashes; no prompt, response,
  * query, document, or tool-argument/result text is ever carried. Fields not
@@ -86,7 +113,7 @@ export interface AiAuditWriterDeps {
  */
 export interface AiAuditRow {
   readonly tenantId: string
-  readonly op: 'chat' | 'embedding' | 'retrieval' | 'extraction' | 'tool'
+  readonly op: (typeof AI_AUDIT_OPS)[number]
   /**
    * `intent` is the durable pre-flight row written BEFORE an effect, and it is the
    * only outcome that is not a result. An `intent` with no later settled row is
@@ -95,7 +122,7 @@ export interface AiAuditRow {
    * there is no intent to pair it with, but the client did receive an answer and
    * that has to be on the record.
    */
-  readonly outcome: 'intent' | 'completed' | 'aborted' | 'failed_preflight' | 'replayed'
+  readonly outcome: (typeof AI_AUDIT_OUTCOMES)[number]
   readonly reason: string | null
   readonly principalHash: string | null
   readonly sourceHash: string | null
