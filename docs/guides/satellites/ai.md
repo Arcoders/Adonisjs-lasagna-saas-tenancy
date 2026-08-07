@@ -170,15 +170,43 @@ Admission runs before the quota reservation, so a refused request holds no budge
 **Re-routing is off by default and, when on, is never a bare retry.**
 
 ```ts
-providerCircuit: { reroute: true },
+providerCircuit: {
+  reroute: true,
+  // Optional. Asked per tenant, and it can only narrow: absent means every tenant
+  // on this deployment may be re-routed, which is what `reroute: true` meant before
+  // this hook existed.
+  rerouteResolver: (tenant) => tenant.plan !== 'sovereign',
+},
 ```
 
 A silent retry against a second provider is a residency bypass wearing a resilience
 costume: the tenant's posture, the allow-list and every other gate were evaluated against
 the provider that was *selected*. With `reroute` on, a candidate re-enters the entire gate
-chain from the top, so a `config.ai.residency` posture naming one provider refuses the
-re-route with its own 403 rather than being quietly widened. If you want both, say so in
-both places.
+chain from the top, so a `config.ai.residency` posture is never quietly widened by a
+re-route. If you want both, say so in both places.
+
+How that refusal *looks* depends on whether you declared a model catalog, and it is worth
+knowing before an incident rather than during one. Without `config.ai.models`, a posture
+that refuses the candidate refuses the **request**, with its own loud `403`. With a
+catalog, the posture is a filter on the candidates instead: the request goes to a row the
+posture does approve, or, if the posture leaves nowhere to go, stays where it was and the
+breaker answers `503`. Equally safe either way — but on the second shape, a posture too
+narrow for your re-route config reads as an ordinary outage, so check
+`config.ai.residency` before you go hunting a vendor.
+
+The two switches answer different questions, which is why there are two. `reroute` is the
+**deployment** saying it is wired for a second vendor; `rerouteResolver` is a **tenant's own
+contract** saying their data may cross to one, which can mean another jurisdiction and a
+price sheet nobody quoted them. A resolver that throws, takes longer than a second, or
+answers with anything other than `true` reads as no. Note what that costs and what it does
+not: declining to re-route is not declining to serve. The request goes to the provider it
+was always going to use, and if that one really is down the breaker answers 503 with a
+`Retry-After`, which is the honest answer to an outage.
+
+**Moving to another model of the same provider is not a re-route.** The two are separated
+on purpose: the same vendor under the same contract in the same jurisdiction at the same
+price is routing, and it needs nobody's permission. Crossing to a different provider is
+the part that is a compliance event, and it is the only part `rerouteResolver` gates.
 
 The `ai_provider_circuit` doctor check reports the live posture: whether the breaker is
 enabled, whether re-routing is widening egress, and which circuits are open or probing.
@@ -1563,24 +1591,39 @@ does not check the spelling of a capability, because it cannot: your vocabulary
 is open, so `visoin` is indistinguishable from a name you invented. What answers
 that is the catalog, at the moment a requirement leaves nothing standing.
 
-### Routing: four filters, then an order you declared
+### Routing: five filters, then an order you declared
 
 With a catalog declared, `/ai/extract` stops running against whatever the
 provider's default model happens to be and starts choosing. The request says what
-it is for, and four hard filters decide who is eligible:
+it is for, and five filters decide who is eligible:
 
 1. **Capability.** Everything the task `requires`, plus what the request implies on
    its own: a request carrying pictures needs `vision`, and a model that lists its
    `acceptedFormats` has to accept the ones that arrived.
-2. **Residency and policy.** The tenant's posture and the regulatory profile,
-   judged on the same provider identity the residency gate already judges, through
-   the same code. The posture is resolved once per request, not once per candidate.
-3. **Status and health.** A `sunset` model past its date is not a candidate, a
-   `preview` model is reachable only by naming it, and one whose credential circuit
-   is open is out.
-4. **Budget.** Your price book. It is the only filter that costs a call per
+2. **Permission.** Whether an adapter is registered for the provider, whether it is
+   in `config.ai.allowedProviders`, whether that provider's block narrows to a set
+   of `allowedModels`, and then the tenant's residency posture and regulatory
+   profile, judged on the same provider identity the residency gate already judges,
+   through the same code. The posture is resolved once per request, not once per
+   candidate.
+3. **Status.** A `sunset` model past its date is not a candidate, and a `preview`
+   model is reachable only by naming it.
+4. **Health.** A model whose credential circuit is open is out. What replaces it may
+   be another model of the *same* provider freely; a *different* provider only where
+   the tenant consented. See [`rerouteResolver`](#stop-paying-for-a-provider-that-is-down).
+5. **Budget.** Your price book. It is the only filter that costs a call per
    candidate, so it runs last and lazily: candidates are probed in rank order and
    the first priced one wins, capped at eight probes.
+
+<Callout type="warning" title="Declaring a model does not allow its provider">
+A catalog row naming a provider that is not in `config.ai.allowedProviders` is
+refused with a **403 `provider_not_allowed`**, and it trips
+`guard.ai_provider_allowlist`. Registering an adapter is wiring; allow-listing it
+is you saying it may carry a tenant's prompt, and the two are separate sentences on
+purpose. For the built-in providers they always agree, because those are registered
+*from* the allow-list; for an adapter you registered yourself they do not, and this
+is the filter that keeps a catalog row from being enough to expose it.
+</Callout>
 
 Then the survivors are ranked:
 
@@ -1633,12 +1676,15 @@ the ones another gate owns so an operator is never sent to the wrong place:
 | `model_retired` | `410` | The named model is `sunset` and the date has passed. Never rerouted silently: being moved changes the answer and the bill at once. |
 | `model_catalog_unavailable` | `503` | Your resolver did not answer. |
 | `model_catalog_invalid` | `500` | Your resolver answered with something the package cannot read. |
+| `provider_not_allowed` | `403` | Every model that could serve this is served by a provider outside `config.ai.allowedProviders`. |
 
 Residency, health and budget refuse through the gates that already owned them, so
 "every model that could serve this is down" comes back as `provider_circuit_open`
 (503, with a `Retry-After`) and never as "no model is capable". Those are different
 incidents with different fixes, and the router is built so they can never be
-confused for each other.
+confused for each other. The candidate handed to those gates is the one that
+actually failed them, so the code you get back and the reason the request could not
+be served are always about the same model.
 
 A model the catalog declares `deprecated` on a date that has arrived is still
 routed to, and trips `guard.ai_model_deprecated`. It refuses nothing on purpose:

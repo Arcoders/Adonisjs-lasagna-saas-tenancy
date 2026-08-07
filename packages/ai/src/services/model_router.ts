@@ -10,40 +10,58 @@
  * numbers are marketing that expires the month after a release, baked into the one
  * decision that picks which vendor receives a tenant's document.
  *
- * So there are no weights here at all. Four hard filters decide who is eligible,
+ * So there are no weights here at all. Five filters decide who is eligible,
  * and a comparator the host declares as an ORDERED LIST of criteria decides which
  * of the eligible ones wins. The default list is `['preference']`, which means the
  * default router does exactly what the order of the host's own catalog says and
  * nothing cleverer.
  *
- * ## The four filters, and why they run in this order
+ * ## The five filters, and why they run in this order
  *
  * 1. **Capability.** The task's declared requirements, plus the ones a request
  *    implies on its own: pictures need `vision`, and a model that lists the
  *    formats it takes has to take the ones that arrived.
- * 2. **Residency and policy.** The tenant's posture and the regulatory profile,
+ * 2. **Permission.** Whether an adapter is registered, whether the deployment
+ *    allow-listed the provider at all, whether the provider block narrows to a set
+ *    of models, and then the tenant's residency posture and regulatory profile,
  *    judged on the same provider identity the existing gate judges, through the
  *    same code.
- * 3. **Status and health.** A retired model is not a candidate, a preview model is
- *    reachable only by name, and one whose credential circuit is open is out.
- * 4. **Budget.** The host price book, which is the only filter that costs a call
+ * 3. **Status.** A retired model is not a candidate and a preview model is reachable
+ *    only by name.
+ * 4. **Health.** A model whose credential circuit is open is out, and the model that
+ *    replaces it may be a different model of the SAME provider freely; a different
+ *    PROVIDER only where the tenant consented, because that one can mean another
+ *    jurisdiction and another price sheet. In practice a circuit is keyed on the
+ *    provider and its credential, so when one is open every model behind it goes out
+ *    together and this filter has no same-provider move available: every move it can
+ *    make is a crossing, and without consent it makes none. The rule is written at
+ *    the level it is because the other filters DO have same-provider moves, and they
+ *    make them without asking anybody.
+ * 5. **Budget.** The host price book, which is the only filter that costs a call
  *    per candidate, which is why it is last rather than third as the plan drafted
- *    it. All four are conjunctions, so the eligible set is identical either way;
+ *    it. They are all conjunctions, so the eligible set is identical either way;
  *    what changes is how many host calls are spent on models that a free filter
  *    was about to remove anyway. It is also applied lazily, in rank order, to a
  *    bounded number of probes.
  *
+ * The first three run per candidate in one pass. Ranking happens next, and health
+ * and budget run over the RANKED list, because both of them need to know which
+ * candidate this deployment actually prefers: for budget so the probe order is the
+ * preference order, and for health so that moving away from the preferred provider
+ * is recognisable as a re-route rather than just another row winning.
+ *
  * ## What this module refuses, and what it hands back to somebody else
  *
- * It refuses only what belongs to the catalog: a model this deployment does not
- * declare, one that cannot do the job, one that is retired. Those are
- * {@link RouteOutcome} failures and they become `model_not_available` (422) and
- * `model_retired` (410).
+ * It refuses only what belongs to the catalog and to the deployment's own opt-ins:
+ * a model this deployment does not declare, one that cannot do the job, one that is
+ * retired, one whose provider was never allow-listed. Those are
+ * {@link RouteOutcome} failures and they become `model_not_available` (422),
+ * `model_retired` (410) and `provider_not_allowed` (403).
  *
- * The other three filters DEMOTE rather than refuse. If some candidate passes all
- * four it is chosen, which is hard filtering and is the whole point. If none does,
- * the best hard-eligible candidate is returned anyway and the gate that owns that
- * refusal answers it: the residency gate emits its guard and its 403, the circuit
+ * The remaining filters DEMOTE rather than refuse. A candidate that passes every
+ * one of them is chosen, which is hard filtering and is the whole point. If none
+ * does, the candidate that failed the DEEPEST filter is returned anyway and the gate
+ * that owns that refusal answers it: the residency gate emits its guard and its 403, the circuit
  * emits its guard and its 503 with a `Retry-After`, the cost gate emits its guard
  * and its 402. Every one of those is a single-emission-site guard, and a router
  * that raised them itself would have made each of them two sites saying the same
@@ -82,24 +100,40 @@ import { MAX_AI_ROUTE_PRICE_PROBES } from '../constants.js'
 export const DEFAULT_AI_ROUTE_ORDER: readonly AiRouteCriterion[] = ['preference']
 
 /**
+ * Every reason this version of the router knows how to reject a candidate for, in
+ * the order the loop applies them.
+ *
+ * Listed as data rather than only as a union so the depth table below can be a
+ * TOTAL `Record` over it: a reason added later without deciding how far the
+ * candidate carrying it actually got is a compile error, not a candidate that
+ * silently sorts as if it had failed the very first filter.
+ */
+export const AI_ROUTE_REJECT_REASONS = [
+  'not_in_catalog',
+  'missing_capability',
+  'format_unsupported',
+  'provider_unregistered',
+  'provider_not_allowed',
+  'model_not_allowed',
+  'residency_refused',
+  'retired',
+  'preview_not_named',
+  'reroute_not_permitted',
+  'circuit_open',
+  'unpriced',
+] as const
+
+/** One of the reasons this version knows. See {@link AI_ROUTE_REJECT_REASONS}. */
+export type AiRouteRejectReason = (typeof AI_ROUTE_REJECT_REASONS)[number]
+
+/**
  * Why one candidate did not win.
  *
- * Open, like every refusal vocabulary here. The first six are this module's own and
- * refuse the request; the last four are observations about a gate that owns its own
+ * Open, like every refusal vocabulary here. Seven of them are this module's own and
+ * refuse the request; the rest are observations about a gate that owns its own
  * refusal, and they demote a candidate rather than answering for that gate.
  */
-export type RouteRejectReason =
-  | 'not_in_catalog'
-  | 'missing_capability'
-  | 'format_unsupported'
-  | 'preview_not_named'
-  | 'provider_unregistered'
-  | 'retired'
-  | 'model_not_allowed'
-  | 'residency_refused'
-  | 'circuit_open'
-  | 'unpriced'
-  | (string & {})
+export type RouteRejectReason = AiRouteRejectReason | (string & {})
 
 /** One candidate and why it lost. This is the explainable half of "explainable routing". */
 export interface RouteRejection {
@@ -135,6 +169,16 @@ export type RouteOutcome =
       readonly ok: false
       readonly reason: RouteRejectReason
       readonly detail: string
+      /**
+       * The provider of the candidate that carried {@link reason}, when one did.
+       *
+       * Undefined only for `not_in_catalog`, where no candidate was ever examined.
+       * It is here because a caller that turns this refusal into a guard event has
+       * to name the provider the event is about, and re-deriving it by scanning
+       * {@link rejected} for a matching reason would be the caller reimplementing
+       * the dominance rule that produced this field.
+       */
+      readonly provider: string | undefined
       readonly rejected: readonly RouteRejection[]
     }
 
@@ -151,11 +195,40 @@ export type RouteOutcome =
 export interface RouteSeams {
   /** Whether an adapter for this provider is registered at all. */
   readonly isProviderRegistered: (provider: string) => boolean
+  /**
+   * Whether this deployment's `allowedProviders` opted into this provider.
+   *
+   * Separate from registration on purpose, because the two answer different
+   * questions and only one of them is a decision. The built-in providers are
+   * registered FROM the allow-list, so for them the two agree by construction and
+   * this seam looks redundant; a host that registers a custom or BYOK adapter of
+   * its own registers it directly, and for that one they do not agree at all.
+   */
+  readonly isProviderAllowed: (provider: string) => boolean
   /** The provider block's `allowedModels`, or undefined when it narrows nothing. */
   readonly allowedModels: (provider: string) => readonly string[] | undefined
   /** Whether this tenant's posture and profile permit an egress to this provider. */
   readonly egressPermitted: (provider: string, model: string) => boolean
   readonly circuitState: (provider: string) => ProviderCircuitState
+  /**
+   * Whether this tenant consented to being moved to a DIFFERENT provider when the
+   * one this deployment prefers is unhealthy.
+   *
+   * Asked ONLY when the preferred provider has already been dropped for health.
+   * Routing across providers for any other reason (the price book covers one of
+   * them, the catalog ranks one higher) is the deployment's own configuration doing
+   * what it was written to do on a day when nothing is wrong, and it is not this
+   * tenant's to veto: residency already judged that provider on the way in.
+   *
+   * A thunk rather than a boolean because the answer is host code and the question
+   * only arises during an outage: resolving it eagerly would put a lookup into
+   * somebody's database on the hot path of every request in order to answer a
+   * question nobody asked. The router calls it AT MOST ONCE and caches the answer
+   * for the rest of the decision, so two candidates in one request can never be
+   * judged against two answers, which is the property that made a plain boolean
+   * tempting in the first place.
+   */
+  readonly rerouteAllowed: () => Promise<boolean>
   /**
    * Whether the price book covers this model for this tenant. Absent leaves the
    * budget filter inert, which is what an unconfigured cost governor means.
@@ -204,27 +277,47 @@ export interface RouteRequest {
  * "The candidate that got furthest" is then literally true, ties cannot exist
  * between two different conditions, and the answer no longer depends on the order
  * somebody wrote their config file in.
+ *
+ * `missing_capability` and `format_unsupported` were the last pair still sharing a
+ * number, on the reasoning that they come out of one function and one `continue`.
+ * They are two checkpoints inside it, they write two different refusal sentences,
+ * and a catalog holding one of each was picking which sentence the operator read by
+ * row order. They are numbered apart for the same reason as everything else.
  */
-const REACHED: Readonly<Record<string, number>> = {
+export const AI_ROUTE_REASON_DEPTH: Readonly<Record<AiRouteRejectReason, number>> = {
   not_in_catalog: 0,
   missing_capability: 1,
-  format_unsupported: 1,
-  provider_unregistered: 2,
-  model_not_allowed: 3,
-  residency_refused: 4,
-  retired: 5,
-  preview_not_named: 6,
-  circuit_open: 7,
-  unpriced: 8,
+  format_unsupported: 2,
+  provider_unregistered: 3,
+  provider_not_allowed: 4,
+  model_not_allowed: 5,
+  residency_refused: 6,
+  retired: 7,
+  preview_not_named: 8,
+  reroute_not_permitted: 9,
+  circuit_open: 10,
+  unpriced: 11,
 }
 
-/** The reasons that are the catalog's own to refuse. Everything else demotes. */
+/**
+ * The reasons that are the catalog's own to refuse. Everything else demotes.
+ *
+ * `provider_not_allowed` is on this list and the neighbouring `model_not_allowed`
+ * is not, which looks inconsistent and is the whole point. A model outside a
+ * provider's `allowedModels` is refused again downstream, by the adapter itself
+ * (`assertModelAllowed`, on every `stream`), so demoting it hands a live gate a
+ * candidate it will refuse. Nothing downstream re-checks `allowedProviders`: past
+ * this module the extract path dials whatever the catalog named. Demoting it would
+ * mean a provider the operator never opted into gets dialed the moment a catalog
+ * row names it, which is precisely what its guard exists to say cannot happen.
+ */
 const HARD_REASONS: ReadonlySet<string> = new Set([
   'not_in_catalog',
   'missing_capability',
   'format_unsupported',
   'preview_not_named',
   'provider_unregistered',
+  'provider_not_allowed',
   'retired',
 ])
 
@@ -253,26 +346,31 @@ export async function routeModel(options: {
       detail:
         `this deployment's model catalog declares no model "${clip(named ?? '')}"; ` +
         `name one it declares, or leave the field out and let the router choose`,
+      provider: undefined,
       rejected: [],
     }
   }
 
   const rejected: RouteRejection[] = []
-  const eligible: { readonly entry: ModelCatalogEntry; readonly index: number }[] = []
+  const survivors: { readonly entry: ModelCatalogEntry; readonly index: number }[] = []
   // The deepest filter any candidate reached before failing. It is what tells "no
   // model here can do this" apart from "every model that could is down": the
   // candidate that got furthest names the condition actually standing in the way,
   // and the shallower failures were never the blocker.
   let deepest = -1
   let dominant: RouteRejection | undefined
+  // The entry that carried the dominant reason, kept alongside it so the hand-back
+  // below can be that exact candidate rather than a second, independent search for
+  // "some candidate a downstream gate could refuse". See the tail of this function.
+  let blocked: ModelCatalogEntry | undefined
 
-  const drop = (entry: ModelCatalogEntry, reason: RouteRejectReason): void => {
+  const drop = (entry: ModelCatalogEntry, reason: AiRouteRejectReason): void => {
     const rejection: RouteRejection = { model: entry.id, provider: entry.provider, reason }
     rejected.push(rejection)
-    const reached = REACHED[reason] ?? 0
-    if (reached > deepest) {
-      deepest = reached
+    if (AI_ROUTE_REASON_DEPTH[reason] > deepest) {
+      deepest = AI_ROUTE_REASON_DEPTH[reason]
       dominant = rejection
+      blocked = entry
     }
   }
 
@@ -285,6 +383,13 @@ export async function routeModel(options: {
 
     if (!seams.isProviderRegistered(entry.provider)) {
       drop(entry, 'provider_unregistered')
+      continue
+    }
+    // Default-deny, here as well as at the tenant selection that chat goes through.
+    // Registering an adapter is wiring; allow-listing it is the operator saying it
+    // may carry a tenant's prompt, and a catalog row is not that sentence.
+    if (!seams.isProviderAllowed(entry.provider)) {
+      drop(entry, 'provider_not_allowed')
       continue
     }
     const allowed = seams.allowedModels(entry.provider)
@@ -308,62 +413,141 @@ export async function routeModel(options: {
       drop(entry, 'preview_not_named')
       continue
     }
-    if (seams.circuitState(entry.provider) !== 'closed') {
-      drop(entry, 'circuit_open')
+
+    survivors.push({ entry, index })
+  }
+
+  // Ranked BEFORE health, which is a change of order and not only of code. Health
+  // is not a tie-break, it is a fact about right now, and "which provider does this
+  // deployment prefer" has to be answered while everything is still standing. It is
+  // the answer that makes moving away from it recognisable as a re-route at all.
+  const ranked = [...survivors].sort((a, b) => compare(a, b, request.order, today))
+
+  // The provider this deployment would have run against if nothing were down: the
+  // top of its own declared order. Undefined only when nothing survived the filters.
+  const home = ranked[0]?.entry.provider
+
+  // The health and budget walk, in rank order, stopping at the first candidate that
+  // is both reachable and priced.
+  //
+  // Two different moves happen inside this loop and the distinction is the whole of
+  // C.4. Falling to another model OF THE SAME PROVIDER because the preferred one is
+  // unhealthy is routing: same vendor, same jurisdiction, same price sheet, same
+  // contract, and nobody has to be asked. Crossing to a DIFFERENT provider is
+  // re-routing, and that can mean another country and another bill, so it happens
+  // only where this tenant consented to it. Before this, the health filter did the
+  // second one silently: a catalog naming two providers with the first one's circuit
+  // open simply answered from the second, admitted, with no opt-in anywhere.
+  //
+  // Budget stays last for the reason the header gives: it is the only filter that
+  // costs a host call per candidate, and probing in rank order means a deployment
+  // whose price book covers everything spends exactly one.
+  //
+  // WHICH crossings need consent is the part that is easy to get one notch too wide,
+  // and one notch too wide is a regression rather than extra safety. Consent is about
+  // being moved BECAUSE SOMETHING BROKE. A deployment whose catalog names two
+  // providers and whose price book only covers the second one is not failing over
+  // when it routes there: it is doing exactly what its operator configured, on a day
+  // when nothing is wrong, and the tenant's own residency posture has already judged
+  // that provider on the way in. Gating that on an outage flag would answer 402
+  // `cost_price_unknown` for a request another declared model was there to serve, and
+  // it would put a lookup in the host's database on the hot path of a healthy day.
+  //
+  // So the question is asked only once a candidate of the preferred provider has
+  // actually been dropped for health, which is what `homeIsDown` records.
+  let homeIsDown = false
+  // Asked at most once, the first time an outage-driven crossing is actually on the
+  // table, and remembered for the rest of the decision. Both halves matter: a healthy
+  // request never asks at all, and a request that does ask cannot get two answers.
+  let consent: boolean | undefined
+  const mayCrossProviders = async (): Promise<boolean> => {
+    if (consent === undefined) consent = await seams.rerouteAllowed()
+    return consent
+  }
+
+  let probes = 0
+  for (const candidate of ranked) {
+    const crossing = candidate.entry.provider !== home
+    if (crossing && homeIsDown && !(await mayCrossProviders())) {
+      drop(candidate.entry, 'reroute_not_permitted')
       continue
     }
-
-    eligible.push({ entry, index })
+    if (seams.circuitState(candidate.entry.provider) !== 'closed') {
+      // Recorded before the drop, so the very next crossing candidate is judged
+      // against it. `ranked[0]` IS the home provider by construction, so a home
+      // candidate is always walked before any crossing one and this can never be
+      // read stale.
+      if (!crossing) homeIsDown = true
+      drop(candidate.entry, 'circuit_open')
+      continue
+    }
+    if (seams.isPriced === undefined) {
+      return { ok: true, choice: choose(candidate.entry, request.tenantId, today, true), rejected }
+    }
+    if (probes >= MAX_AI_ROUTE_PRICE_PROBES) break
+    probes += 1
+    if (await seams.isPriced(candidate.entry.provider, candidate.entry.id)) {
+      return { ok: true, choice: choose(candidate.entry, request.tenantId, today, true), rejected }
+    }
+    drop(candidate.entry, 'unpriced')
   }
 
-  if (eligible.length === 0) {
-    // Every candidate lost. If the deepest one lost to a filter that is somebody
-    // else's to refuse, hand that gate the best hard-eligible candidate and let it
-    // answer with its own code, its own guard and its own Retry-After.
-    if (dominant !== undefined && !HARD_REASONS.has(dominant.reason)) {
-      const fallback = bestHardEligible(candidates, request, seams, today)
-      if (fallback !== undefined) {
-        // Through `choose`, not hand-built. The hand-built version hardcoded
-        // `deprecated: false`, which was almost true and not quite: a HALF-OPEN
-        // circuit reads as not-closed here and is dropped, but the breaker admits
-        // one probe through it, so a fallback candidate really can go on to serve
-        // the request. When that candidate was deprecated, the one guard this
-        // module owns stayed silent on a call that succeeded.
-        return { ok: true, choice: choose(fallback, request.tenantId, today, false), rejected }
-      }
-    }
-    return {
-      ok: false,
-      reason: dominant?.reason ?? 'missing_capability',
-      detail: refusalDetail(dominant, requirements, named),
-      rejected,
-    }
+  // Nothing was both eligible and reachable. If the deepest failure belongs to a
+  // gate further down the chain, hand that gate THE CANDIDATE THAT FAILED IT and let
+  // it answer with its own code, its own guard and its own Retry-After.
+  //
+  // "The candidate that failed it" rather than "the first candidate that cleared the
+  // hard filters", which is what this used to search for separately. The two are the
+  // same row often enough to look equivalent and are not: with one row refused by
+  // residency and a later one whose circuit is open, the dominance rule says the
+  // outage is the blocker and 503 is the answer, while the separate search handed
+  // back the residency row and the client got a 403 about a posture that was never
+  // the reason the request could not be served. Carrying the entry alongside the
+  // reason makes the two agree by construction and deletes the second search.
+  //
+  // Every soft reason is reached only after the hard filters passed, so the entry
+  // handed back is always one this module already agreed was serviceable.
+  //
+  // The consent check is repeated on the hand-back, and repeating it is deliberate.
+  // Handing a soft refusal downstream hands over a candidate the chain may well go
+  // on to DIAL, so handing back a provider this tenant did not consent to crossing
+  // to would be the re-route happening through the back door, on the one path where
+  // nobody is looking. The depth numbers already make `reroute_not_permitted`
+  // unreachable as the dominant reason (a candidate can only be skipped for it after
+  // a home candidate was dropped deeper, for health or for price), so this line
+  // should never be what refuses. That is exactly why it is written down: a safety
+  // property that holds because of an ordinal in a table sixty lines up is one
+  // renumbering away from not holding, and this states it where it applies.
+  // Only an outage-driven crossing was ever gated, so only one is checked here. A
+  // candidate of another provider reached on a healthy day was never anybody's to
+  // consent to; one reached after the preferred provider went down was, and `consent`
+  // is read rather than re-asked because the walk cannot have gone there without
+  // asking first.
+  const handBackIsPermitted =
+    blocked !== undefined &&
+    (blocked.provider === home || home === undefined || !homeIsDown || consent === true)
+
+  if (
+    dominant !== undefined &&
+    blocked !== undefined &&
+    handBackIsPermitted &&
+    !HARD_REASONS.has(dominant.reason)
+  ) {
+    // Through `choose`, not hand-built. The hand-built version hardcoded
+    // `deprecated: false`, which was almost true and not quite: a HALF-OPEN circuit
+    // reads as not-closed here and is dropped, but the breaker admits one probe
+    // through it, so a fallback candidate really can go on to serve the request.
+    // When that candidate was deprecated, the one guard this module owns stayed
+    // silent on a call that succeeded.
+    return { ok: true, choice: choose(blocked, request.tenantId, today, false), rejected }
   }
-
-  const ranked = [...eligible].sort((a, b) => compare(a, b, request.order, today))
-
-  // The budget filter, lazily. Probing in rank order and stopping at the first
-  // priced candidate means the common deployment (a price book that covers
-  // everything) spends exactly one call, and a partial one falls to a model it can
-  // actually meter instead of answering 402 for a request another model would have
-  // served. A candidate nobody could price is not refused here: the cost gate does
-  // that, on the chain stage where the money is held.
-  if (seams.isPriced !== undefined) {
-    const probes = Math.min(ranked.length, MAX_AI_ROUTE_PRICE_PROBES)
-    for (let i = 0; i < probes; i += 1) {
-      const candidate = ranked[i]!
-      if (await seams.isPriced(candidate.entry.provider, candidate.entry.id)) {
-        return {
-          ok: true,
-          choice: choose(candidate.entry, request.tenantId, today, true),
-          rejected,
-        }
-      }
-      drop(candidate.entry, 'unpriced')
-    }
+  return {
+    ok: false,
+    reason: dominant?.reason ?? 'missing_capability',
+    detail: refusalDetail(dominant, requirements, named),
+    provider: dominant?.provider,
+    rejected,
   }
-
-  return { ok: true, choice: choose(ranked[0]!.entry, request.tenantId, today, true), rejected }
 }
 
 /**
@@ -391,36 +575,6 @@ function choose(
 }
 
 /**
- * The best candidate that cleared this module's OWN filters, ignoring the three a
- * downstream gate owns.
- *
- * It exists so a request that no model can serve for a reason somebody else
- * enforces still reaches that somebody. Ranked by nothing but catalog order: the
- * host's declared tie-breaks are for choosing between models that will run, and
- * this one is choosing which refusal a caller receives.
- */
-function bestHardEligible(
-  candidates: readonly ModelCatalogEntry[],
-  request: RouteRequest,
-  seams: RouteSeams,
-  today: string
-): ModelCatalogEntry | undefined {
-  return candidates.find((entry) => {
-    if (missingCapability(entry, request.requirements.requires, request.imageMediaTypes)) {
-      return false
-    }
-    // Registration is checked here too, and it is the one filter on this list that
-    // is not about the catalog. A provider with no adapter registered cannot refuse
-    // anything downstream: handing it back would turn a residency denial into a
-    // "provider not registered" 503 from the registry, which names the wrong fault.
-    if (!seams.isProviderRegistered(entry.provider)) return false
-    const status = effectiveStatus(entry, today)
-    if (status === 'sunset') return false
-    return !(status === 'preview' && request.named === undefined)
-  })
-}
-
-/**
  * What this entry cannot do, or undefined when it can do all of it.
  *
  * Two sources, and they are not the same kind of claim. The task's requirements
@@ -434,7 +588,7 @@ function missingCapability(
   entry: ModelCatalogEntry,
   requires: readonly AiModelCapability[],
   imageMediaTypes: readonly string[]
-): RouteRejectReason | undefined {
+): 'missing_capability' | 'format_unsupported' | undefined {
   const declared = new Set(entry.capabilities)
   for (const capability of requires) {
     if (!declared.has(capability)) return 'missing_capability'
@@ -593,6 +747,24 @@ function refusalDetail(
       return one
         ? `the model ${model} is served by a provider this deployment has not registered`
         : `every model that could serve this is served by a provider this deployment has not registered`
+    case 'provider_not_allowed':
+      return (
+        (one
+          ? `the model ${model} is served by a provider that is not in this deployment's ` +
+            `\`allowedProviders\``
+          : `every model that could serve this is served by a provider that is not in this ` +
+            `deployment's \`allowedProviders\``) +
+        `. Declaring a model in the catalog does not opt its provider in: allow-listing it is a ` +
+        `separate sentence somebody has to write`
+      )
+    case 'reroute_not_permitted':
+      // Unreachable as the dominant reason by construction, and written anyway: a
+      // refusal detail that says "no model available" for a re-route somebody
+      // declined to consent to would send an operator looking at their catalog.
+      return (
+        `the provider this deployment prefers for this cannot serve it right now, and this ` +
+        `tenant has not opted into being re-routed to a different provider`
+      )
     case 'format_unsupported':
       return one
         ? `the model ${model} does not accept the image formats this request carries`

@@ -52,14 +52,38 @@ export function aiProviderCircuitCheck(deps: AiProviderCircuitCheckDeps): Doctor
       }
 
       if (ai.providerCircuit?.reroute === true) {
+        const perTenant = ai.providerCircuit.rerouteResolver !== undefined
         issues.push({
           code: 'ai_provider_circuit_reroute_enabled',
           severity: 'info',
           message:
             'config.ai.providerCircuit.reroute is on: an open circuit may send a request to a ' +
             'second allow-listed provider. The candidate re-enters the whole gate chain, so a ' +
-            'residency posture that names one provider will refuse the re-route with a 403 ' +
-            'rather than let it through. Widen config.ai.residency if that is not what you want.',
+            'residency posture is never widened by a re-route. Without config.ai.models that ' +
+            'refusal is a loud 403 on the request; with a model catalog the posture filters the ' +
+            'candidates instead, so a posture that leaves nowhere to go shows up as an ordinary ' +
+            '503 outage rather than a 403. Widen config.ai.residency if that is not what you ' +
+            'want. ' +
+            (perTenant
+              ? 'config.ai.providerCircuit.rerouteResolver is wired, so each tenant is asked ' +
+                'first and one that answers no (or does not answer) is never moved.'
+              : 'No rerouteResolver is wired, so EVERY tenant may be moved to a second ' +
+                'provider. If some of them are contractually pinned to one vendor, wire ' +
+                'config.ai.providerCircuit.rerouteResolver and answer false for those.'),
+        })
+      } else if (ai.providerCircuit?.rerouteResolver !== undefined) {
+        // A resolver with the deployment switch off is inert, and inert in the safe
+        // direction: nothing is ever re-routed. Reported anyway, because the operator
+        // who wrote it believes re-routing is governed per tenant, and what is
+        // actually happening is that it never happens. Both of those are defensible
+        // postures and only one of them is the one they think they have.
+        issues.push({
+          code: 'ai_provider_circuit_reroute_resolver_inert',
+          severity: 'info',
+          message:
+            'config.ai.providerCircuit.rerouteResolver is wired but reroute is off, so it is ' +
+            'never called and no request is ever re-routed. That is the safe direction, not a ' +
+            'fault: set reroute to true if you meant the resolver to be the thing deciding.',
         })
       }
 

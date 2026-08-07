@@ -67,7 +67,19 @@ export type { ModelCatalogRejectReason } from './services/model_catalog.js'
 // which the api-extractor golden reports as a forgotten export and is right to.
 export type { AiOperationName } from './gateway/idempotency.js'
 export type { AiTaskName, TaskRejectReason } from './services/task_requirements.js'
-export type { RouteRejectReason, RouteRejection } from './services/model_router.js'
+// `AiRouteRejectReason` rides along for the same reason `AiOperationName` does:
+// `RouteRejectReason` is a union WITH it, so publishing only the open half gives a
+// host a type it cannot spell the closed half of, which the api-extractor golden
+// reports as a forgotten export and is right to.
+export type {
+  AiRouteRejectReason,
+  RouteRejectReason,
+  RouteRejection,
+} from './services/model_router.js'
+// And the array itself, because the type is derived FROM it: published without it,
+// the golden renders `AiRouteRejectReason` as an indexed access into a symbol a host
+// cannot import, which is a contract nobody can read. Same shape as `AI_ROUTE_CRITERIA`.
+export { AI_ROUTE_REJECT_REASONS } from './services/model_router.js'
 export { compileExtractSchema } from './gateway/extract_schema.js'
 export type { CompiledExtractSchema, ExtractSchema } from './gateway/extract_schema.js'
 export type { StructuredOutputRejection } from './gateway/structured_output.js'

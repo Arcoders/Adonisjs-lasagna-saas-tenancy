@@ -409,9 +409,42 @@ export interface AIProviderCircuitConfig {
    * When this is on, a re-route re-enters the whole gate chain from the top against the
    * candidate and is refused if any gate refuses it. Reusing the first provider's verdict
    * for a second provider stays forbidden, with or without this flag.
+   *
+   * This is the DEPLOYMENT switch. {@link rerouteResolver} narrows it per tenant.
    */
   reroute?: boolean
+  /**
+   * Whether a given tenant may be re-routed across providers. Consulted only when
+   * {@link reroute} is on, and it can only NARROW: absent means every tenant may be,
+   * which is what this flag meant before there was a resolver, so no deployment
+   * changes behaviour by upgrading.
+   *
+   * It exists because the two switches answer different questions. The flag is the
+   * operator saying the deployment is wired for it; this is the tenant's own
+   * contract saying their data may cross to a second vendor, which can mean a second
+   * jurisdiction and a price sheet nobody quoted them. One is capability, the other
+   * is consent, and an outage is the worst possible moment to be conflating them.
+   *
+   * A throw, a timeout, or an answer that is not exactly `true` reads as NO. Note
+   * what that does and does not cost: it does not refuse the request, it declines to
+   * MOVE it. The request goes to the provider it was always going to use, and if
+   * that one is genuinely down the breaker answers 503 with a `Retry-After`, which
+   * is the honest answer to an outage.
+   *
+   * @see RerouteResolver
+   */
+  rerouteResolver?: RerouteResolver
 }
+
+/**
+ * The per-tenant re-route consent hook. See
+ * {@link AIProviderCircuitConfig.rerouteResolver}.
+ *
+ * Bounded: it is raced against a fixed one-second deadline rather than merely
+ * cancelled, because it runs on a path where a provider is already timing out and a
+ * resolver that ignores its signal would add its own wait to that one.
+ */
+export type RerouteResolver = (tenant: TenantModelContract) => boolean | Promise<boolean>
 
 /**
  * What one model costs, in integer micro-units of the operator's accounting currency.

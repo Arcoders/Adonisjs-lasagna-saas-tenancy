@@ -364,6 +364,7 @@ the workflows, [AI tools](/guides/satellites/ai-tools) covers the tool block in 
 | `ai.providerCircuit.slowRateThreshold` | `number` | `0.5` | Fraction of the window that must be slow before the latency arm opens it. |
 | `ai.providerCircuit.openMs` | `number` | `30000` | How long it refuses before admitting one probe. Ceiling 600000. |
 | `ai.providerCircuit.reroute` | `boolean` | `false` | Allow an open circuit to re-route, re-entering the whole gate chain. |
+| `ai.providerCircuit.rerouteResolver` | `(tenant) => boolean \| Promise<boolean>` | — | Per-tenant consent that narrows `reroute`. Absent means every tenant may be re-routed. A throw, a timeout (1s) or a non-`true` answer means no. |
 | `ai.cost` | `AICostConfig` | | The currency cost governor. Absent means inert: no estimate, no cost hold, no headers. |
 | `ai.cost.priceBook` | `ModelPriceResolver` | required | Host price lookup per `(provider, model)`. `null` is a fail-closed 402, never a free pass. |
 | `ai.cost.priceBook.inputMicrosPerKToken` | `number` | required | Micros per 1000 prompt tokens. Micros because input runs around three millionths of a unit per token and in cents every ordinary request rounds to zero; integers because the quota rail floors, so a fraction would be truncated somewhere nobody can see. |

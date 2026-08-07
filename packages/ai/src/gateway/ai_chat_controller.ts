@@ -33,8 +33,24 @@ import {
   type CostBudgetSnapshot,
   type CostPlan,
 } from './cost_gate.js'
-import { enforceChatResidency, enforceEmbeddingResidency } from '../services/residency_gate.js'
+import {
+  enforceChatResidency,
+  enforceEmbeddingResidency,
+  judgeChatEgress,
+  resolveResidencyPosture,
+} from '../services/residency_gate.js'
+import { isModelPriced } from './cost_gate.js'
+import { resolveTaskRequirements } from '../services/task_requirements.js'
+import { resolveModelCatalog, resolveModelCatalogSettings } from '../services/model_catalog.js'
+import { DEFAULT_AI_ROUTE_ORDER, routeModel } from '../services/model_router.js'
+import { resolveRerouteConsent } from '../services/reroute_consent.js'
+import {
+  isProviderAllowListed,
+  providerAllowedModels,
+} from '../services/tenant_provider_selection.js'
 import type AiPolicyEngine from '../compliance/policy_engine.js'
+import type { PolicyResolution } from '../compliance/policy_engine.js'
+import type { ProviderCircuitState } from '../services/provider_circuit.js'
 import recordingStreamTarget from './recording_target.js'
 import {
   buildRetrievalContext,
@@ -198,6 +214,26 @@ interface ToolLoopPlan {
   readonly advertised: AIToolDefinition[]
   readonly toolsConfig: AIToolsConfig
   readonly executor: ToolLoopExecutor
+}
+
+/**
+ * Who this request runs against, once selection is done.
+ *
+ * `model` is present only when the SELECTION decided it, which today means a
+ * re-route that a declared catalog chose the destination for. Absent leaves the
+ * model exactly where it was, the request's own or the provider's default, so an
+ * ordinary chat turn resolves its model the way it always did.
+ *
+ * It is a pair rather than a bare provider because a model name belongs to the
+ * provider that serves it. Selection used to answer with the provider alone, and a
+ * re-route therefore carried the client's requested name across to a vendor that
+ * had never heard of it: the request that was supposed to survive one provider
+ * being down instead failed at the second one, and the failure was recorded against
+ * that second provider's circuit as though IT were unhealthy too.
+ */
+interface ChatSelection {
+  readonly provider: AIProviderContract
+  readonly model?: string | undefined
 }
 
 /**
@@ -391,7 +427,12 @@ export default class AiChatController {
     //    403 provider_not_allowed / 503 provider_unavailable / 500 config_missing),
     //    plus residency, plus the opt-in re-route when the selected provider's health
     //    circuit is open. Every one of those gates runs again for a re-route candidate.
-    const provider = await this.#selectProvider(ctx, tenant, ai, body.model ?? null)
+    const selection = await this.#selectProvider(ctx, tenant, ai, body.model ?? null)
+    const provider = selection.provider
+    // What actually gets dialed, from here down. Selection has the last word over
+    // the body: on the paths where they differ, the body names a model belonging to
+    // a provider this request is no longer going to.
+    const chosenModel = selection.model ?? body.model
     const circuitKey = circuitKeyFor(provider)
 
     // Attribution base, shared by the RAG-preflight failure paths and the
@@ -401,7 +442,13 @@ export default class AiChatController {
       tenantId: tenant.id,
       principalHash,
       provider: provider.name as string | null,
-      model: body.model ?? null,
+      // Selection's model when selection decided one, the request's own otherwise,
+      // and null when neither named one and the adapter's default is what runs. The
+      // point of preferring selection is that a row naming a model the request never
+      // reached is worse than a row naming none: it is what somebody reconciles a
+      // bill against. Null here still means "whatever that provider defaults to",
+      // which is what this column has always meant on a request that named nothing.
+      model: chosenModel ?? null,
       idempotentReplay: false,
     }
 
@@ -639,7 +686,7 @@ export default class AiChatController {
         imageCount: images.length,
         provider: provider.name,
         providerVision: provider.capabilities.vision,
-        model: body.model ?? provider.defaultModel ?? '',
+        model: chosenModel ?? provider.defaultModel ?? '',
         settings: resolveVisionSettings(ai?.vision),
       })
       if (!visionVerdict.ok) {
@@ -666,7 +713,7 @@ export default class AiChatController {
               {
                 tenant,
                 provider: provider.name,
-                model: body.model ?? provider.defaultModel ?? '',
+                model: chosenModel ?? provider.defaultModel ?? '',
                 promptChars: assembledPromptChars(messages),
                 // Images are priced by area, so they travel as geometry rather than
                 // being folded into the character count. Empty for a text-only
@@ -729,7 +776,7 @@ export default class AiChatController {
       // solely to a session a turn actually reached.
       if (mintedSessionToken) ctx.response.response.setHeader('X-Ai-Session', mintedSessionToken)
 
-      const request: AIStreamRequest = { messages, model: body.model, maxTokens: worstCase }
+      const request: AIStreamRequest = { messages, model: chosenModel, maxTokens: worstCase }
       startedAt = Date.now()
 
       // The producer + reservation. A tool request runs the multi-round loop
@@ -795,7 +842,7 @@ export default class AiChatController {
         // the host's call, and it now has the inputs to make it.
         preamble: buildSourcesFrame(provenance),
         provider: provider.name,
-        model: body.model,
+        model: chosenModel,
       })
     } finally {
       liveness.dispose()
@@ -950,18 +997,27 @@ export default class AiChatController {
    * vendor precisely when the first one was having a bad day. Reusing the first
    * provider's verdict for a second provider stays forbidden, flag or no flag.
    *
-   * A candidate whose residency refuses therefore refuses the REQUEST. It is not skipped
-   * in favour of a third option, because a silent walk down the allow-list is how a
-   * posture gets bypassed one provider at a time, and because an operator who turns
-   * re-routing on without widening residency should hear about it loudly rather than
-   * discover it in an audit.
+   * With no catalog declared, a candidate whose residency refuses therefore refuses the
+   * REQUEST. It is not skipped in favour of a third option, because a silent walk down
+   * the allow-list is how a posture gets bypassed one provider at a time, and because an
+   * operator who turns re-routing on without widening residency should hear about it
+   * loudly rather than discover it in an audit.
+   *
+   * With a catalog declared the destination comes from the router, and there the posture
+   * is a FILTER rather than a refusal: a row it refuses is dropped, and the request
+   * either goes to a row the posture does approve or, when the posture leaves nowhere to
+   * go, stays where it was and the breaker answers 503. That is the same safety with a
+   * different noise level, and the difference is worth knowing before an incident: an
+   * operator whose posture is too narrow for their re-route config sees an ordinary
+   * outage rather than a loud 403 telling them so. It is written here, on the doctor
+   * check and in the guide, because all three used to state only the first sentence.
    */
   async #selectProvider(
     ctx: HttpContext,
     tenant: TenantModelContract,
     ai: AiConfig | undefined,
     model: string | null
-  ): Promise<AIProviderContract> {
+  ): Promise<ChatSelection> {
     // Resolved once for the whole request and memoized on it, so the re-route branch
     // below re-evaluates the SAME obligations rather than calling the host resolver a
     // second time and risking two answers inside one request.
@@ -969,16 +1025,34 @@ export default class AiChatController {
     const selected = this.deps.registry.forTenant(tenant, ai)
     await enforceChatResidency(tenant, selected.name, ai, policy, model)
 
+    // Health first, and only then consent. A healthy request must not pay for a
+    // lookup in the host's database to answer a question it never asks: whether this
+    // tenant may be moved somewhere else only matters once somewhere else is on the
+    // table.
     const circuit = this.deps.circuit
-    if (!circuit.settings.reroute) return selected
-    if (circuit.state(circuitKeyFor(selected)) !== 'open') return selected
+    if (circuit.state(circuitKeyFor(selected)) !== 'open') return { provider: selected }
 
-    const candidate = this.#rerouteCandidate(selected.name, ai)
-    if (!candidate) return selected
+    // The deployment flag AND this tenant's own answer. The flag alone used to be
+    // the whole test, which made re-routing a property of the box rather than of the
+    // contract: every tenant on a deployment with the flag on could be moved to a
+    // second vendor, including the ones who are pinned to one by an agreement
+    // nobody encoded anywhere the request path could see.
+    if (!(await resolveRerouteConsent({ tenant, settings: circuit.settings }))) {
+      return { provider: selected }
+    }
+
+    const candidate = await this.#rerouteCandidate(tenant, selected, ai, policy, model)
+    if (!candidate) return { provider: selected }
 
     // The whole chain again, from the top, for the candidate. Residency throws its own
     // 403 here and that refusal is the client's answer.
-    await enforceChatResidency(tenant, candidate.name, ai, policy, model)
+    await enforceChatResidency(
+      tenant,
+      candidate.provider.name,
+      ai,
+      policy,
+      candidate.model ?? model
+    )
     try {
       this.deps.emitMetric?.(tenant.id, AI_PROVIDER_CIRCUIT_REROUTED_METRIC, 1)
     } catch {
@@ -988,23 +1062,145 @@ export default class AiChatController {
   }
 
   /**
-   * The first allow-listed, registered provider other than the selected one whose circuit
-   * is not open. Membership in `allowedProviders` is asserted explicitly rather than
-   * inferred from the loop, so the default-deny rule is visible at the point it applies.
+   * Where a re-route goes, and the model it runs when it gets there.
+   *
+   * Two paths, because a deployment that declared a model catalog has already said
+   * which models can do what and a deployment without one has said nothing.
+   *
+   * **With a catalog**, the candidate comes out of {@link routeModel}: the same
+   * capability, allow-list, residency, health and budget filters that pick a model
+   * for an extraction, on the same data, with the same reject reasons written to the
+   * same audit. That is the point of §C.4 in the plan, and the reason it is not a
+   * second implementation of "walk a list and take the first one that answers".
+   *
+   * **Without a catalog** it is the old walk down `allowedProviders`, with one rule
+   * added that should have been there from the start: a request that NAMED a model
+   * is not re-routed at all. Model names are provider-specific, so carrying
+   * `claude-opus-4-8` across to another vendor sends that vendor a name it has never
+   * heard of, and the outcome is a 400 from the second provider that gets recorded
+   * as a second provider failing. The catalog path does not need the rule, because
+   * asking the router for that exact name over the catalog already answers whether
+   * any other provider serves it.
+   *
+   * Nothing about this changes where a re-route is ALLOWED to go: the candidate
+   * re-enters the whole gate chain either way.
    */
-  #rerouteCandidate(
-    selectedName: string,
-    ai: AiConfig | undefined
-  ): AIProviderContract | undefined {
+  async #rerouteCandidate(
+    tenant: TenantModelContract,
+    selected: AIProviderContract,
+    ai: AiConfig | undefined,
+    policy: PolicyResolution | undefined,
+    model: string | null
+  ): Promise<ChatSelection | undefined> {
+    const models = ai?.models
+    if (models !== undefined)
+      return this.#catalogRerouteCandidate(tenant, selected, ai, policy, model)
+
+    if (model !== null) return undefined
     for (const name of ai?.allowedProviders ?? []) {
-      if (name === selectedName) continue
-      if (!(ai?.allowedProviders ?? []).includes(name)) continue
+      if (name === selected.name) continue
       const candidate = this.deps.registry.get(name)
       if (!candidate) continue
       if (this.deps.circuit.state(circuitKeyFor(candidate)) === 'open') continue
-      return candidate
+      return { provider: candidate }
     }
     return undefined
+  }
+
+  /**
+   * The re-route candidate a declared catalog names, or undefined to stay put.
+   *
+   * A failure of the CATALOG or the TASK seam means "stay put", never "refuse". This
+   * runs because a provider is already down, so a resolver that has also fallen over
+   * must not convert an outage the breaker knows how to report (503, with a
+   * `Retry-After`) into a different refusal about a rail the client cannot act on
+   * either.
+   *
+   * The residency posture is the one deliberate exception, and it is somebody else's
+   * rule meeting this one: `resolveResidencyPosture` is fail-closed for the whole
+   * REQUEST, because a posture that cannot be read is not a posture that can be
+   * assumed permissive. So a resolver that throws refuses with its own 403 here too,
+   * rather than being downgraded to "stay put" by the method it happens to be called
+   * from. It is resolved before the catalog so that refusal costs nothing.
+   */
+  async #catalogRerouteCandidate(
+    tenant: TenantModelContract,
+    selected: AIProviderContract,
+    ai: AiConfig | undefined,
+    policy: PolicyResolution | undefined,
+    model: string | null
+  ): Promise<ChatSelection | undefined> {
+    const models = ai?.models
+    if (models === undefined) return undefined
+
+    const task = resolveTaskRequirements({ declared: undefined, op: 'chat', models })
+    if (!task.ok) return undefined
+
+    // Before the catalog read, not after. It is the one call here that can refuse the
+    // request outright, so paying for a catalog fetch first would be buying data for a
+    // decision that is not going to be made.
+    const posture = await resolveResidencyPosture(tenant, ai)
+
+    const catalog = await resolveModelCatalog({
+      tenant,
+      models,
+      settings: resolveModelCatalogSettings(models),
+      signal: new AbortController().signal,
+    })
+    if (!catalog.ok) return undefined
+
+    const outcome = await routeModel({
+      models: catalog.models,
+      request: {
+        tenantId: tenant.id,
+        requirements: task.requirements,
+        // The model the client asked for, when it asked for one. Passing it means
+        // the router looks for THAT model rather than any model: a second provider
+        // that declares the same id (an OpenAI-compatible mirror of the same weights
+        // is the ordinary case) is a legitimate re-route that keeps the client's
+        // choice, and no other candidate can quietly take its place.
+        named: model ?? undefined,
+        imageMediaTypes: [],
+        order: models.route?.order ?? DEFAULT_AI_ROUTE_ORDER,
+      },
+      seams: {
+        isProviderRegistered: (name) => this.deps.registry.has(name),
+        isProviderAllowed: (name) => isProviderAllowListed(name, ai),
+        allowedModels: (name) => providerAllowedModels(name, ai),
+        egressPermitted: (name, candidateModel) =>
+          judgeChatEgress(posture, ai, policy, name, candidateModel) === undefined,
+        circuitState: (name) => this.#circuitState(name),
+        // Consent was established before this method was called, and re-asking the
+        // host the same question inside one request is the thing every other seam
+        // here is written to avoid.
+        rerouteAllowed: () => Promise.resolve(true),
+        ...(ai?.cost !== undefined
+          ? {
+              isPriced: (name, candidateModel) =>
+                isModelPriced(tenant, { provider: name, model: candidateModel }, ai),
+            }
+          : {}),
+      },
+    })
+
+    // `admitted: false` is the router handing a candidate to a downstream gate that
+    // is about to refuse it, which on a re-route means there is nowhere better to be.
+    if (!outcome.ok || !outcome.choice.admitted) return undefined
+    // The router can legitimately answer with the provider we are already on, when
+    // its circuit is half-open and the breaker is admitting a probe. That is not a
+    // re-route, so it is not reported as one.
+    if (outcome.choice.entry.provider === selected.name) return undefined
+
+    const provider = this.deps.registry.get(outcome.choice.entry.provider)
+    if (!provider) return undefined
+    return { provider, model: outcome.choice.entry.id }
+  }
+
+  /** The circuit state for a provider by name, or `closed` when it is not registered. */
+  #circuitState(providerName: string): ProviderCircuitState {
+    const provider = this.deps.registry.get(providerName)
+    if (provider === undefined) return 'closed'
+    return this.deps.circuit.state(circuitKeyFor(provider))
   }
 
   /**

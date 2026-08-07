@@ -1281,6 +1281,21 @@ export const MAX_AI_TASK_NAME_CHARS = 64
  */
 export const MAX_AI_ROUTE_PRICE_PROBES = 8
 
+/**
+ * How long the per-tenant re-route consent resolver has to answer, in milliseconds.
+ *
+ * Fixed rather than configurable, and one second rather than the two the catalog
+ * gets, because of when it is asked: the only reason anybody is reading it is that a
+ * provider has just been found unhealthy, so the request is already having a bad
+ * time and this number is added to a latency somebody is about to be paged about.
+ * A host whose consent lookup needs longer than a second is describing a lookup that
+ * wants a cache in front of it, not a longer deadline on the outage path.
+ *
+ * Running out of time answers NO, which costs a re-route that might have been
+ * permitted and never costs data leaving a jurisdiction it was promised to.
+ */
+export const MAX_AI_REROUTE_CONSENT_MS = 1_000
+
 // --- Streaming outcome counters ---
 // The spine emitted these four as inline string literals. They are named here
 // for the same reason every other metric name is: the Prometheus bridge maps

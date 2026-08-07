@@ -12,7 +12,7 @@ import {
   MAX_AI_PROVIDER_CIRCUIT_KEYS,
   MAX_AI_PROVIDER_CIRCUIT_OBSERVATIONS,
 } from '../constants.js'
-import type { AIProviderCircuitConfig } from '../define_config.js'
+import type { AIProviderCircuitConfig, RerouteResolver } from '../define_config.js'
 
 /**
  * The AI satellite's own circuit breaker over provider egress.
@@ -116,6 +116,16 @@ export interface ProviderCircuitSettings {
   readonly openMs: number
   /** Whether an open circuit may re-route to another allow-listed provider. Read by the gateway. */
   readonly reroute: boolean
+  /**
+   * The per-tenant consent hook that narrows {@link reroute}, when the host wired one.
+   *
+   * Resolved onto the settings rather than read out of `config.ai` at the point of
+   * use, so the flag and the hook that qualifies it come from ONE object. They were
+   * briefly read from two, and the two disagree in every test that builds a circuit
+   * with settings directly: the flag said re-routing was on and the consent lookup,
+   * reading the raw config, found no `providerCircuit` block at all and answered no.
+   */
+  readonly rerouteResolver: RerouteResolver | undefined
 }
 
 export interface ProviderCircuitDeps {
@@ -230,6 +240,7 @@ export function resolveProviderCircuitSettings(
     slowRateThreshold: config?.slowRateThreshold ?? DEFAULT_AI_PROVIDER_CIRCUIT_SLOW_RATE,
     openMs: config?.openMs ?? DEFAULT_AI_PROVIDER_CIRCUIT_OPEN_MS,
     reroute: config?.reroute === true,
+    rerouteResolver: config?.rerouteResolver,
   }
 }
 

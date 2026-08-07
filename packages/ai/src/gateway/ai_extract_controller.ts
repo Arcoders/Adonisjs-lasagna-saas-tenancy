@@ -54,10 +54,17 @@ import {
 } from '../services/residency_gate.js'
 import { enforceCostGate, isModelPriced, type CostPlan } from './cost_gate.js'
 import { resolveTaskRequirements } from '../services/task_requirements.js'
+import {
+  denyProviderNotAllowed,
+  isProviderAllowListed,
+  providerAllowedModels,
+} from '../services/tenant_provider_selection.js'
+import { resolveRerouteConsent } from '../services/reroute_consent.js'
 import { resolveModelCatalog, resolveModelCatalogSettings } from '../services/model_catalog.js'
 import { routeModel } from '../services/model_router.js'
 import { DEFAULT_AI_ROUTE_ORDER } from '../services/model_router.js'
 import type { ProviderCircuitState, ProviderHealthReader } from '../services/provider_circuit.js'
+import { resolveProviderCircuitSettings } from '../services/provider_circuit.js'
 import type { PolicyResolution } from '../compliance/policy_engine.js'
 import { resolveExtractSchema } from './extract_registry.js'
 import { summarizeExtraction } from './extract_audit.js'
@@ -491,10 +498,28 @@ export default class AiExtractController {
       },
       seams: {
         isProviderRegistered: (name) => this.deps.registry.has(name),
+        // Registration is not permission. The built-in providers are registered FROM
+        // the allow-list so for them the two agree, but a host that registers a
+        // custom or BYOK adapter of its own registers it directly, and before this
+        // seam existed a catalog row naming that provider was enough to have a
+        // tenant's document sent to it. Chat refused exactly this; extraction did not.
+        isProviderAllowed: (name) => isProviderAllowListed(name, ai),
         allowedModels: (name) => providerAllowedModels(name, ai),
         egressPermitted: (name, model) =>
           judgeChatEgress(posture, ai, policy, name, model) === undefined,
         circuitState: (name) => this.#circuitState(name),
+        // Passed as the thunk it is, so an extraction that routes to a healthy
+        // preferred provider (which is every extraction on a normal day) never
+        // calls the host's consent resolver at all.
+        // Resolved from the config rather than read off `deps.circuit`, which is
+        // deliberately the read-only health seam and has no settings to read. Same
+        // pure function the container's circuit was built with, on the same config
+        // block, so the two cannot say different things.
+        rerouteAllowed: () =>
+          resolveRerouteConsent({
+            tenant,
+            settings: resolveProviderCircuitSettings(ai?.providerCircuit),
+          }),
         ...(ai?.cost !== undefined
           ? {
               isPriced: (name, model) => isModelPriced(tenant, { provider: name, model }, ai),
@@ -504,6 +529,13 @@ export default class AiExtractController {
     })
 
     if (!outcome.ok) {
+      // The allow-list refusal goes through the one site that owns it, so this path
+      // emits the same guard with the same metadata as the tenant selection chat
+      // goes through, and an operator watching `guard.ai_provider_allowlist` sees
+      // both surfaces on one counter.
+      if (outcome.reason === 'provider_not_allowed' && outcome.provider !== undefined) {
+        denyProviderNotAllowed(tenant, outcome.provider)
+      }
       throw new AIException(
         outcome.reason === 'retired' ? 'model_retired' : 'model_not_available',
         outcome.detail
@@ -975,25 +1007,6 @@ function assembledChars(ask: ExtractAsk, ai: AiConfig | undefined): number {
   // prompt and it is charged.
   chars += JSON.stringify(ask.schema.wireSchema).length
   return chars
-}
-
-/**
- * The `allowedModels` of a provider's own config block, or undefined when it
- * narrows nothing.
- *
- * The router applies the same list the egress path applies, rather than letting a
- * candidate rank first and be refused by `assertModelAllowed` three stages later.
- * Two gates reading one declaration; the one that refuses is still the one that
- * always refused.
- */
-function providerAllowedModels(
-  providerName: string,
-  ai: AiConfig | undefined
-): readonly string[] | undefined {
-  const block = (ai as Record<string, { allowedModels?: string[] } | undefined> | undefined)?.[
-    providerName
-  ]
-  return block?.allowedModels
 }
 
 /** The resolved output cap: the client's ask, bounded by the host's ceiling. */

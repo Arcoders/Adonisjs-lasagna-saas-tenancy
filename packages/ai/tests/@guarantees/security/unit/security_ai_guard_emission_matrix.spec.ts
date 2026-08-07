@@ -311,9 +311,11 @@ function routeTo(entry: Partial<ModelCatalogEntry>): Promise<unknown> {
     },
     seams: {
       isProviderRegistered: () => true,
+      isProviderAllowed: () => true,
       allowedModels: () => undefined,
       egressPermitted: () => true,
       circuitState: () => 'closed',
+      rerouteAllowed: () => Promise.resolve(true),
     },
   })
 }

@@ -14,7 +14,7 @@ import ProviderCircuit, {
 import { FakeQuota, makeService, fakeTenant } from '../../../helpers/stream_doubles.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import AIException from '../../../../src/exceptions/ai_exception.js'
-import type { AiConfig } from '../../../../src/define_config.js'
+import type { AiConfig, RerouteResolver } from '../../../../src/define_config.js'
 
 /**
  * Re-routing around an open circuit, and the rule that makes it safe to have at all.
@@ -47,13 +47,17 @@ function mapStore(): AiIdempotencyStore {
 }
 
 /** A circuit already open on the primary provider, driven there through its error arm. */
-function circuitOpenOnPrimary(reroute: boolean): ProviderCircuit {
+function circuitOpenOnPrimary(options: {
+  reroute: boolean
+  rerouteResolver?: RerouteResolver | undefined
+}): ProviderCircuit {
   const circuit = new ProviderCircuit({
     settings: {
       ...resolveProviderCircuitSettings(undefined),
       volumeThreshold: 2,
       errorRateThreshold: 0.5,
-      reroute,
+      reroute: options.reroute,
+      rerouteResolver: options.rerouteResolver,
     },
   })
   circuit.record(KEY_A, { kind: 'failure', ttfbMs: 5, code: 'provider_unavailable' })
@@ -61,9 +65,13 @@ function circuitOpenOnPrimary(reroute: boolean): ProviderCircuit {
   return circuit
 }
 
-function build(options: { reroute: boolean; config?: Partial<AiConfig> }) {
+function build(options: {
+  reroute: boolean
+  rerouteResolver?: RerouteResolver | undefined
+  config?: Partial<AiConfig>
+}) {
   const quota = new FakeQuota()
-  const circuit = circuitOpenOnPrimary(options.reroute)
+  const circuit = circuitOpenOnPrimary(options)
   const { svc } = makeService(quota, undefined, circuit)
 
   const primary = new MockAIProvider({
@@ -188,5 +196,296 @@ test.group('security: re-routing around an open circuit is gated, never a bare r
 
     assert.equal(res.sentStatus, 503)
     assert.lengthOf(secondary.calls, 0)
+  })
+})
+
+test.group('security: the deployment may re-route, this tenant has to agree to it', () => {
+  // The flag alone used to be the whole test, which made re-routing a property of the
+  // BOX rather than of the contract. Every tenant on a deployment with it on could be
+  // moved to a second vendor, including the ones pinned to one by an agreement that
+  // exists in a PDF and nowhere the request path can see.
+
+  test('a tenant whose resolver says no is not moved, however open the circuit is', async ({
+    assert,
+  }) => {
+    const { controller, primary, secondary } = build({
+      reroute: true,
+      rerouteResolver: () => false,
+      config: { residency: () => ({ allowedProviders: ['claude', 'deepseek'] }) },
+    })
+    const { ctx, responseFacade: res } = fakeHttpContext({ tenant: fakeTenant, body })
+
+    await controller.chat(ctx)
+
+    assert.equal(
+      res.sentStatus,
+      503,
+      'declining to move is not declining to serve: the breaker answers'
+    )
+    assert.equal((res.sentBody as { error: string }).error, 'provider_circuit_open')
+    assert.lengthOf(primary.calls, 0)
+    assert.lengthOf(secondary.calls, 0, 'consent was withheld, so the second vendor never sees it')
+  })
+
+  test('a tenant whose resolver says yes is moved, same as before the hook existed', async ({
+    assert,
+  }) => {
+    const { controller, secondary } = build({
+      reroute: true,
+      rerouteResolver: () => true,
+      config: { residency: () => ({ allowedProviders: ['claude', 'deepseek'] }) },
+    })
+    const { ctx } = fakeHttpContext({ tenant: fakeTenant, body })
+
+    await controller.chat(ctx)
+
+    assert.lengthOf(secondary.calls, 1)
+  })
+
+  test('the tenant is the one asked, by identity', async ({ assert }) => {
+    // A resolver that cannot tell which tenant it is answering about is a resolver
+    // that can only answer for the deployment, which is the switch that already exists.
+    const seen: string[] = []
+    const { controller } = build({
+      reroute: true,
+      rerouteResolver: (tenant) => {
+        seen.push(tenant.id)
+        return true
+      },
+      config: { residency: () => ({ allowedProviders: ['claude', 'deepseek'] }) },
+    })
+    const { ctx } = fakeHttpContext({ tenant: fakeTenant, body })
+
+    await controller.chat(ctx)
+
+    assert.deepEqual(seen, [fakeTenant.id])
+  })
+
+  test('a resolver that throws refuses to move rather than assuming yes', async ({ assert }) => {
+    // Fail-closed, in the direction that matters. A broken consent lookup must not
+    // read as "move their data": it reads as "leave it where the contract put it",
+    // and the outage gets reported as an outage.
+    const { controller, secondary } = build({
+      reroute: true,
+      rerouteResolver: () => {
+        throw new Error('consent store is down')
+      },
+      config: { residency: () => ({ allowedProviders: ['claude', 'deepseek'] }) },
+    })
+    const { ctx, responseFacade: res } = fakeHttpContext({ tenant: fakeTenant, body })
+
+    await controller.chat(ctx)
+
+    assert.equal(res.sentStatus, 503)
+    assert.lengthOf(secondary.calls, 0)
+  })
+
+  test('an absent resolver keeps a deployment behaving exactly as it did', async ({ assert }) => {
+    // The compatibility promise. A deployment running with the flag on today must not
+    // change behaviour on the morning it upgrades, or the hook is a breaking change
+    // dressed as a feature.
+    const { controller, secondary } = build({
+      reroute: true,
+      config: { residency: () => ({ allowedProviders: ['claude', 'deepseek'] }) },
+    })
+    const { ctx } = fakeHttpContext({ tenant: fakeTenant, body })
+
+    await controller.chat(ctx)
+
+    assert.lengthOf(secondary.calls, 1)
+  })
+
+  test('with the deployment switch off, the resolver is never even called', async ({ assert }) => {
+    // What makes "the resolver can only narrow" true by construction rather than by
+    // everybody remembering to write the `&&`.
+    let asked = 0
+    const { controller, secondary } = build({
+      reroute: false,
+      rerouteResolver: () => {
+        asked += 1
+        return true
+      },
+    })
+    const { ctx } = fakeHttpContext({ tenant: fakeTenant, body })
+
+    await controller.chat(ctx)
+
+    assert.equal(
+      asked,
+      0,
+      'a tenant cannot consent their way onto a deployment that never opted in'
+    )
+    assert.lengthOf(secondary.calls, 0)
+  })
+
+  test('a request that NAMED a model is not re-routed without a catalog to say it exists', async ({
+    assert,
+  }) => {
+    // A model name belongs to the provider that serves it. Carrying the client's
+    // requested name across to a second vendor sends that vendor a name it has never
+    // heard of: the request that was supposed to survive one provider being down fails
+    // at the second one instead, and the failure is recorded against THAT provider's
+    // circuit as though it were unhealthy too. One outage becomes two.
+    //
+    // With no catalog, nothing in this deployment can say whether the second provider
+    // serves that model, so the honest move is not to guess. The breaker answers about
+    // the provider that is actually down.
+    const { controller, primary, secondary } = build({
+      reroute: true,
+      config: { residency: () => ({ allowedProviders: ['claude', 'deepseek'] }) },
+    })
+    const { ctx, responseFacade: res } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { ...body, model: 'claude-opus-4-8' },
+    })
+
+    await controller.chat(ctx)
+
+    assert.equal(res.sentStatus, 503)
+    assert.lengthOf(primary.calls, 0)
+    assert.lengthOf(
+      secondary.calls,
+      0,
+      "a second vendor must never be handed the first one's model name"
+    )
+  })
+
+  test('with a catalog, the destination AND the model both come from it', async ({ assert }) => {
+    // What §C.4 asked for: the alternative comes out of the catalog by capability
+    // rather than off a static walk down `allowedProviders`. It matters for more than
+    // tidiness. The static walk answered with a provider and left the model alone, so
+    // the model dialed at the second vendor was whatever the first one's default or
+    // the client's request said. Here the catalog names both, and the entry that was
+    // filtered for capability is the entry that runs.
+    const { controller, secondary } = build({
+      reroute: true,
+      rerouteResolver: () => true,
+      config: {
+        residency: () => ({ allowedProviders: ['claude', 'deepseek'] }),
+        models: {
+          catalog: {
+            resolve: () => ({
+              models: [
+                { id: 'claude-a', provider: 'claude', capabilities: [], status: 'active' },
+                { id: 'deepseek-b', provider: 'deepseek', capabilities: [], status: 'active' },
+              ],
+            }),
+          },
+        },
+      } as unknown as Partial<AiConfig>,
+    })
+    const { ctx } = fakeHttpContext({ tenant: fakeTenant, body })
+
+    await controller.chat(ctx)
+
+    assert.lengthOf(secondary.calls, 1)
+    assert.equal(
+      secondary.calls[0]!.request.model,
+      'deepseek-b',
+      "the second vendor is dialed with ITS model, not the first one's"
+    )
+  })
+
+  test('with a catalog that offers nowhere else to go, it stays put', async ({ assert }) => {
+    // The catalog is the authority on both paths. One that names only the provider
+    // that is down is a catalog saying there is no alternative, and inventing one from
+    // the allow-list behind its back would put the two sources of truth in conflict.
+    const { controller, secondary } = build({
+      reroute: true,
+      rerouteResolver: () => true,
+      config: {
+        residency: () => ({ allowedProviders: ['claude', 'deepseek'] }),
+        models: {
+          catalog: {
+            resolve: () => ({
+              models: [{ id: 'claude-a', provider: 'claude', capabilities: [], status: 'active' }],
+            }),
+          },
+        },
+      } as unknown as Partial<AiConfig>,
+    })
+    const { ctx, responseFacade: res } = fakeHttpContext({ tenant: fakeTenant, body })
+
+    await controller.chat(ctx)
+
+    assert.equal(res.sentStatus, 503)
+    assert.lengthOf(secondary.calls, 0)
+  })
+
+  test('a catalog resolver that is also down does not turn an outage into something else', async ({
+    assert,
+  }) => {
+    // This runs BECAUSE a provider is already down. A catalog resolver that has fallen
+    // over too must not convert an outage the breaker knows how to report, with a
+    // Retry-After the client can act on, into a refusal about a resolver the client
+    // has no way to do anything about.
+    const { controller, secondary } = build({
+      reroute: true,
+      rerouteResolver: () => true,
+      config: {
+        residency: () => ({ allowedProviders: ['claude', 'deepseek'] }),
+        models: {
+          catalog: {
+            resolve: () => {
+              throw new Error('catalog store unreachable')
+            },
+          },
+        },
+      } as unknown as Partial<AiConfig>,
+    })
+    const { ctx, responseFacade: res } = fakeHttpContext({ tenant: fakeTenant, body })
+
+    await controller.chat(ctx)
+
+    assert.equal(res.sentStatus, 503)
+    assert.equal((res.sentBody as { error: string }).error, 'provider_circuit_open')
+    assert.lengthOf(secondary.calls, 0)
+  })
+
+  test('a healthy provider never asks for consent at all', async ({ assert }) => {
+    // Health first, consent second. A normal request must not pay for a lookup in
+    // somebody's database to answer a question it never asks.
+    let asked = 0
+    const quota = new FakeQuota()
+    const circuit = new ProviderCircuit({
+      settings: {
+        ...resolveProviderCircuitSettings(undefined),
+        reroute: true,
+        rerouteResolver: () => {
+          asked += 1
+          return true
+        },
+      },
+    })
+    const { svc } = makeService(quota, undefined, circuit)
+    const primary = new MockAIProvider({
+      name: 'claude',
+      contractVersion: 2,
+      keyFingerprint: KEY_A.keyFingerprint,
+      fragments: [{ data: 'from-claude', tokens: 1 }],
+    })
+    const registry = new AIProviderRegistry()
+    registry.register(primary, { activate: true })
+    const controller = new AiChatController({
+      stream: svc,
+      registry,
+      idempotency: new AiIdempotencyService({
+        store: mapStore(),
+        macKey: deriveAiIdempotencyMacKey('test-app-key'),
+      }),
+      liveness: new TenantLivenessWatcher(),
+      circuit,
+      config: {
+        allowedProviders: ['claude'],
+        defaultProvider: 'claude',
+        authorizeAIAccess: () => true,
+      } as AiConfig,
+    })
+    const { ctx } = fakeHttpContext({ tenant: fakeTenant, body })
+
+    await controller.chat(ctx)
+
+    assert.lengthOf(primary.calls, 1)
+    assert.equal(asked, 0)
   })
 })

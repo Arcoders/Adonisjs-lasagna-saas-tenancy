@@ -191,7 +191,11 @@ than the response. Neither engine can widen the other: the final answer is resid
 
 `guard.ai_provider_allowlist` and `guard.ai_model_allowlist` are the same default-deny
 rule one level apart. Adding a provider never auto-exposes it and neither does adding a
-model, so the usual cause is a deploy that renamed one of them.
+model, so the usual cause is a deploy that renamed one of them. The second usual cause,
+on a deployment with `config.ai.models`, is a **catalog row naming a provider that is not
+in `allowedProviders`**: declaring a model does not opt its provider in, and the row is
+refused rather than dialed. Check the catalog your resolver returned before you go looking
+at the allow-list.
 
 ```bash
 node ace tenant:doctor --check=ai_compliance_policy

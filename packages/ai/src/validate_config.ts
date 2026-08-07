@@ -1380,6 +1380,9 @@ function assertProviderCircuitConfig(circuit: AIProviderCircuitConfig | undefine
       fail(`[ai] config.ai.providerCircuit.${flag}, when set, must be a boolean`)
     }
   }
+  if (circuit.rerouteResolver !== undefined && typeof circuit.rerouteResolver !== 'function') {
+    fail('[ai] config.ai.providerCircuit.rerouteResolver, when set, must be a function')
+  }
   assertBoundedInteger(
     'providerCircuit.windowMs',
     circuit.windowMs,

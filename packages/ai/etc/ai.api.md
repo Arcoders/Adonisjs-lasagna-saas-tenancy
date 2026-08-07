@@ -37,6 +37,9 @@ export const AI_ERROR_CODES: readonly ["provider_unavailable", "provider_not_all
 export const AI_ROUTE_CRITERIA: readonly ["preference", "status", "context", "capabilities"];
 
 // @public
+export const AI_ROUTE_REJECT_REASONS: readonly ["not_in_catalog", "missing_capability", "format_unsupported", "provider_unregistered", "provider_not_allowed", "model_not_allowed", "residency_refused", "retired", "preview_not_named", "reroute_not_permitted", "circuit_open", "unpriced"];
+
+// @public
 export interface AIAuditConfig {
     // Warning: (ae-forgotten-export) The symbol "AIAnomalyConfig" needs to be exported by the entry point index.d.ts
     anomaly?: AIAnomalyConfig;
@@ -429,6 +432,9 @@ export type AiRouteCriterion = 'preference' | 'status' | 'context' | 'capabiliti
 
 // @public
 export type AiRouteMiddleware = AiMiddlewareEntry | AiMiddlewareEntry[];
+
+// @public
+export type AiRouteRejectReason = (typeof AI_ROUTE_REJECT_REASONS)[number];
 
 // @public
 export type AiStopDisposition = 'normal' | 'truncated' | 'paused' | 'refused' | 'unknown';
@@ -917,7 +923,7 @@ export interface RouteRejection {
 }
 
 // @public
-export type RouteRejectReason = 'not_in_catalog' | 'missing_capability' | 'format_unsupported' | 'preview_not_named' | 'provider_unregistered' | 'retired' | 'model_not_allowed' | 'residency_refused' | 'circuit_open' | 'unpriced' | (string & {});
+export type RouteRejectReason = AiRouteRejectReason | (string & {});
 
 // @public
 export const STOP_EVENT = "stop";

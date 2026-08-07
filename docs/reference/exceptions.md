@@ -74,7 +74,7 @@ learn nothing. `retryable` means the failure was in the weather, not in the ask.
 | Code | Status | Retry | Refused because |
 |---|---|---|---|
 | `provider_unavailable` | `503` | retryable | The upstream provider could not be reached, or answered in a way this package cannot read. |
-| `provider_not_allowed` | `403` | fatal | The requested provider is not in `allowedProviders`, or the model was asked to look at an image without being declared able to see. |
+| `provider_not_allowed` | `403` | fatal | The requested provider is not in `allowedProviders` (whether it was resolved for the tenant or named by a model-catalog row), or the model was asked to look at an image without being declared able to see. |
 | `provider_circuit_open` | `503` | retryable | This satellite's own breaker over the provider is open, so it refused rather than dialing one it already knows is sick. Distinct from `provider_unavailable` because "our breaker held the door" and "the provider fell over" are different incidents. |
 | `over_budget` | `402` | fatal | The tenant's AI budget would be exceeded by this request. |
 | `cost_price_unknown` | `402` | fatal | The host price book has no price for the selected model (or no image parameter for a model that can see), so the egress cannot be metered. Refusing beats spending at an unknown rate. |
