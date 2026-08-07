@@ -164,9 +164,9 @@ test.group('AI operation descriptor totality', () => {
     const source = read(IDEMPOTENCY)
     assert.match(
       source,
-      /readonly v:\s*4\b/,
-      'the cached entry version must be 4 (v1 carries no operation MAC, v2 no response kind, ' +
-        'v3 a MAC over a shorter descriptor)'
+      /readonly v:\s*5\b/,
+      'the cached entry version must be 5 (v1 carries no operation MAC, v2 no response kind, ' +
+        'and a v3 or v4 MAC was computed over a shorter descriptor)'
     )
     assert.match(source, /readonly op:\s*string\s*$/m, 'CachedAiResponse.op must be required')
     assert.match(

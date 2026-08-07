@@ -121,7 +121,14 @@ function build(options: {
   const audits = options.audits ?? []
   const controller = new AiExtractController({
     stream: fakeSpine(),
-    registry: { forTenant: () => provider } as unknown as AIProviderRegistry,
+    // `has` and `get` are what the router resolves a catalog entry's provider
+    // through; `forTenant` is the no-catalog path. Both are wired so one harness
+    // drives both, and so a test cannot pass by taking the branch it did not mean to.
+    registry: {
+      forTenant: () => provider,
+      has: (name: string) => name === provider.name,
+      get: (name: string) => (name === provider.name ? provider : undefined),
+    } as unknown as AIProviderRegistry,
     idempotency: new AiIdempotencyService({
       store: { get: async () => undefined, set: async () => {} },
       macKey: Buffer.alloc(32, 7),
@@ -399,7 +406,14 @@ test.group('AiExtractController', () => {
           return { outcome: 'failed_preflight' as const, error: 'provider_circuit_open' as const }
         },
       } as unknown as StreamExtensionService,
-      registry: { forTenant: () => provider } as unknown as AIProviderRegistry,
+      // `has` and `get` are what the router resolves a catalog entry's provider
+      // through; `forTenant` is the no-catalog path. Both are wired so one harness
+      // drives both, and so a test cannot pass by taking the branch it did not mean to.
+      registry: {
+        forTenant: () => provider,
+        has: (name: string) => name === provider.name,
+        get: (name: string) => (name === provider.name ? provider : undefined),
+      } as unknown as AIProviderRegistry,
       idempotency: new AiIdempotencyService({
         store: { get: async () => undefined, set: async () => {} },
         macKey: Buffer.alloc(32, 7),
@@ -427,7 +441,14 @@ test.group('AiExtractController', () => {
           throw new TypeError('the spine is broken')
         },
       } as unknown as StreamExtensionService,
-      registry: { forTenant: () => provider } as unknown as AIProviderRegistry,
+      // `has` and `get` are what the router resolves a catalog entry's provider
+      // through; `forTenant` is the no-catalog path. Both are wired so one harness
+      // drives both, and so a test cannot pass by taking the branch it did not mean to.
+      registry: {
+        forTenant: () => provider,
+        has: (name: string) => name === provider.name,
+        get: (name: string) => (name === provider.name ? provider : undefined),
+      } as unknown as AIProviderRegistry,
       idempotency: new AiIdempotencyService({
         store: { get: async () => undefined, set: async () => {} },
         macKey: Buffer.alloc(32, 7),
@@ -449,5 +470,138 @@ test.group('AiExtractController', () => {
     // reader can see where the numbers above come from.
     assert.equal(new AIException('output_stop_unexpected', 'x').httpStatus, 422)
     assert.isFalse(new AIException('output_stop_unexpected', 'x').isRetryable())
+  })
+})
+
+/**
+ * The router, driven through the controller rather than in isolation.
+ *
+ * `behavior_model_router.spec.ts` owns the filters and the ranking as arithmetic.
+ * What only this file can prove is the wiring: that the model the router chose is
+ * the model the provider is actually dialed with, and that a task nobody declared
+ * refuses before anything is priced.
+ */
+const ROUTED = config({
+  models: {
+    catalog: {
+      resolve: () => ({
+        models: [
+          { id: 'routed-model', provider: 'claude', capabilities: ['tools'], status: 'active' },
+        ],
+      }),
+    },
+    tasks: { invoice_extraction: { requires: ['tools'] } },
+  },
+} as unknown as Partial<AiConfig>)
+
+test.group('AiExtractController with a model catalog', () => {
+  test('the provider is dialed with the model the router chose', async ({ assert }) => {
+    // The bug this pins is the expensive kind and leaves no trace. The router picks
+    // an entry, residency judges that entry and the cost gate prices it; sending the
+    // client's own `model` field to the provider would then let the adapter fall back
+    // to its default and dial a model nothing had gated or priced.
+    const { controller, requests } = build({
+      answers: ['{"number":"F-1","total":"10.00"}'],
+      ai: ROUTED,
+    })
+    const { ctx, responseFacade } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'FACTURE', task: 'invoice_extraction' },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await controller.extract(ctx)
+
+    assert.equal(responseFacade.sentStatus, 200)
+    assert.equal(requests[0]?.model, 'routed-model')
+  })
+
+  test('a task this deployment never declared is refused before anything is priced', async ({
+    assert,
+  }) => {
+    // Not the general default. A request that asked for something specific and quietly
+    // got the general answer comes back looking like an answer, and a typo in a
+    // client's task name is the likeliest way that happens.
+    const { controller, requests } = build({ answers: ['{}'], ai: ROUTED })
+    const { ctx, responseFacade } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'FACTURE', task: 'invoice_extractoin' },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await controller.extract(ctx)
+
+    assert.equal(responseFacade.sentStatus, 400)
+    assert.deepEqual(responseFacade.sentBody, { error: 'invalid_request' })
+    assert.lengthOf(requests, 0, 'nothing was dialed')
+  })
+
+  test('a catalog with nothing capable answers 422, not a guess', async ({ assert }) => {
+    const incapable = config({
+      models: {
+        catalog: {
+          resolve: () => ({
+            models: [{ id: 'text-only', provider: 'claude', capabilities: [], status: 'active' }],
+          }),
+        },
+        tasks: { invoice_extraction: { requires: ['tools'] } },
+      },
+    } as unknown as Partial<AiConfig>)
+    const { controller, requests } = build({ answers: ['{}'], ai: incapable })
+    const { ctx, responseFacade } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'FACTURE', task: 'invoice_extraction' },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await controller.extract(ctx)
+
+    assert.equal(responseFacade.sentStatus, 422)
+    assert.deepEqual(responseFacade.sentBody, { error: 'model_not_available' })
+    assert.lengthOf(requests, 0)
+  })
+
+  test('a resolver that throws is not read as an empty catalog', async ({ assert }) => {
+    // "The resolver is down" and "no model is capable" are different incidents with
+    // different operator actions, and 503 versus 422 is how they stay apart.
+    const broken = config({
+      models: {
+        catalog: {
+          resolve: () => {
+            throw new Error('catalog store down')
+          },
+        },
+      },
+    } as unknown as Partial<AiConfig>)
+    const { controller } = build({ answers: ['{}'], ai: broken })
+    const { ctx, responseFacade } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'FACTURE' },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await controller.extract(ctx)
+
+    assert.equal(responseFacade.sentStatus, 503)
+    assert.deepEqual(responseFacade.sentBody, { error: 'model_catalog_unavailable' })
+  })
+
+  test('a catalog the package cannot read is a different incident again', async ({ assert }) => {
+    const malformed = config({
+      models: {
+        catalog: { resolve: () => ({ models: [{ id: '', provider: 'claude' }] }) },
+      },
+    } as unknown as Partial<AiConfig>)
+    const { controller } = build({ answers: ['{}'], ai: malformed })
+    const { ctx, responseFacade } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'FACTURE' },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await controller.extract(ctx)
+
+    assert.equal(responseFacade.sentStatus, 500)
+    assert.deepEqual(responseFacade.sentBody, { error: 'model_catalog_invalid' })
   })
 })

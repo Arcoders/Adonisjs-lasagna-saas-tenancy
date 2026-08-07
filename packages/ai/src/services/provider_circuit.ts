@@ -92,6 +92,19 @@ export interface ProviderCircuitSeam {
   record(key: ProviderCircuitKey, outcome: ProviderOutcome): void
 }
 
+/**
+ * The read-only half, for a caller deciding where to route rather than whether to
+ * dial. It is deliberately a different seam from {@link ProviderCircuitSeam}: an
+ * egress path must hold something that can REFUSE, and a router must hold something
+ * that cannot, because a router asks about several credentials per request and
+ * `admit` would spend a recovering provider's one half-open probe on a candidate it
+ * was only considering.
+ */
+export interface ProviderHealthReader {
+  /** The effective state right now, without claiming the probe. See {@link ProviderCircuit.state}. */
+  state(key: ProviderCircuitKey): ProviderCircuitState
+}
+
 /** The resolved, bounded settings the circuit runs on. See {@link resolveProviderCircuitSettings}. */
 export interface ProviderCircuitSettings {
   readonly enabled: boolean

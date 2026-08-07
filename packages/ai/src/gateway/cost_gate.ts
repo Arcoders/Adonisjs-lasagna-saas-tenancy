@@ -331,6 +331,45 @@ export interface CostGateInput {
 }
 
 /**
+ * Whether the host's price book covers this model for this tenant.
+ *
+ * The router's budget filter, and the reason it is here rather than there: this is
+ * the only module in the package allowed to ask the price book anything (invariant
+ * I10 spends a scan on that), and moving one more caller into it would put the
+ * question in two places even though only one of them applies an answer.
+ *
+ * It returns a boolean and never the price, so nothing outside this file can hold
+ * one. `true` when the governor is not configured at all: a deployment with no
+ * price book has not declared any model unaffordable, and filtering every candidate
+ * out on a rail nobody turned on would be the opposite of inert.
+ *
+ * It emits NOTHING. A candidate the price book does not cover is a candidate that
+ * lost, not a request that was refused, and `guard.ai_cost_price_unknown` counts
+ * refusals. When the request really is unpriceable, {@link enforceCostGate} refuses
+ * it on the chain stage where the money is held, from the one emission site, with
+ * the model that was actually going to be dialed.
+ */
+export async function isModelPriced(
+  tenant: TenantModelContract,
+  lookup: { readonly provider: string; readonly model: string },
+  ai: AiConfig | undefined
+): Promise<boolean> {
+  const cost = ai?.cost
+  if (cost === undefined) return true
+  if (lookup.model.length === 0) return false
+  try {
+    return isModelPrice(await cost.priceBook(tenant, lookup))
+  } catch {
+    // A price book that throws for one model has told us nothing about that model,
+    // which is the same standing as answering null. It is not evidence about the
+    // others, so the walk continues rather than failing the whole route: if every
+    // candidate lands here, the cost gate refuses the request with the 402 and the
+    // guard it already owns.
+    return false
+  }
+}
+
+/**
  * The fail-closed pre-flight: resolve a price, estimate the worst case, check it against
  * the per-request cap, and hand back the plan the reservation is made from.
  *

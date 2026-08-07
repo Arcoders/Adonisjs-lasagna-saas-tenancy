@@ -81,6 +81,8 @@ import type { StreamFragment } from '../../../../src/types/ai_provider_contract.
 import { fakeVectorEnv } from '../../../helpers/fake_vector_db.js'
 import { fakeAuditEnv, sampleAuditRow } from '../../../helpers/fake_audit_db.js'
 import type { AiConfig } from '../../../../src/define_config.js'
+import { DEFAULT_AI_ROUTE_ORDER, routeModel } from '../../../../src/services/model_router.js'
+import type { ModelCatalogEntry } from '../../../../src/types/model_catalog.js'
 
 /** A minimal embedding chunk for the vector-store guard recipes. */
 const embChunk = (embedding: number[], contentHash = 'h') => ({
@@ -197,6 +199,7 @@ const IDEMPOTENCY_ASK: AiOperationDescriptor = {
   retrieve: undefined,
   schema: undefined,
   images: [],
+  task: undefined,
 }
 
 /**
@@ -223,7 +226,7 @@ async function idempotencyReplay(content: string): Promise<unknown> {
     headerKey: 'retry-1',
   }
   await service.save(scope, {
-    v: 4,
+    v: 5,
     kind: 'sse',
     op: service.operationMac(IDEMPOTENCY_ASK),
     frames: ['id: 1\nevent: token\ndata: thirty days\n\n'],
@@ -288,6 +291,30 @@ async function spineStop(fragments: StreamFragment[]): Promise<unknown> {
     worstCase: 100,
     circuitKey: testCircuitKey,
     validateFragment: (fragment) => fragment,
+  })
+}
+
+/**
+ * Route one request against a one-entry catalog. Everything but the entry's status
+ * is held constant, so the recipe's positive and negative differ in exactly the
+ * fact the guard is about.
+ */
+function routeTo(entry: Partial<ModelCatalogEntry>): Promise<unknown> {
+  return routeModel({
+    models: [{ id: 'model-a', provider: 'claude', capabilities: [], status: 'active', ...entry }],
+    request: {
+      tenantId: tenant.id,
+      requirements: { task: 'extract', requires: [], declared: false },
+      named: undefined,
+      imageMediaTypes: [],
+      order: DEFAULT_AI_ROUTE_ORDER,
+    },
+    seams: {
+      isProviderRegistered: () => true,
+      allowedModels: () => undefined,
+      egressPermitted: () => true,
+      circuitState: () => 'closed',
+    },
   })
 }
 
@@ -943,6 +970,19 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
     // it would be counting ordinary operation instead of refusals.
     happy: () =>
       spineStop([{ data: 'max_tokens', tokens: 0, event: STOP_EVENT, stopReason: 'truncated' }]),
+  },
+  'guard.ai_model_deprecated': {
+    // A SIGNAL guard, and the only one in this matrix that fires on a request that
+    // SUCCEEDS. A deprecated model still answers; refusing would break a deployment
+    // on a date the vendor picked. The event is how the operator finds out before
+    // the sunset rather than on the morning of it.
+    trip: () => routeTo({ status: 'deprecated' }),
+    expectThrow: null,
+    // The negative that makes it precise. A `deprecated` entry whose date has NOT
+    // arrived is an announcement, not a deprecation, and a guard that fired on it
+    // would cry every request for as long as the window the announcement exists to
+    // give.
+    happy: () => routeTo({ status: 'deprecated', statusOn: '2999-01-01' }),
   },
   'guard.ai_audit_chain_broken': {
     // A SIGNAL guard: a scheduled/alerting verify that found a break emits WITHOUT

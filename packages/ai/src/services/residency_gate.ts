@@ -74,8 +74,15 @@ function isResidencyPosture(value: unknown): value is ResidencyPosture {
 /**
  * Resolve the tenant's posture, fail-closed. Absent resolver ⇒ undefined
  * (residency unconstrained). A throw or malformed return refuses remote egress.
+ *
+ * Exported because the router judges a whole catalog against ONE posture: the
+ * resolver is host code and asking it once per candidate would turn a request into
+ * a fan-out against somebody's database, and worse, would let two candidates in one
+ * request be judged against two different answers. Resolve once, judge many, and a
+ * broken resolver still refuses the whole request here rather than quietly
+ * shrinking the candidate set.
  */
-async function resolvePosture(
+export async function resolveResidencyPosture(
   tenant: TenantModelContract,
   ai: AiConfig | undefined
 ): Promise<ResidencyPosture | undefined> {
@@ -124,21 +131,47 @@ export async function enforceChatResidency(
   policy?: PolicyResolution | undefined,
   model?: string | null
 ): Promise<void> {
-  const posture = await resolvePosture(tenant, ai)
+  const posture = await resolveResidencyPosture(tenant, ai)
+  const reason = judgeChatEgress(posture, ai, policy, providerName, model ?? null)
+  if (reason !== undefined) denyResidency(tenant, reason)
+}
+
+/**
+ * Whether this provider and model may be dialed, as a verdict: the refusing reason
+ * when they may not, undefined when they may. Emits nothing and throws nothing.
+ *
+ * This is the whole decision {@link enforceChatResidency} makes, with the guard and
+ * the 403 lifted off it. The split exists because the router asks the same question
+ * about every candidate in a catalog, and a candidate that loses is not a request
+ * that was refused: emitting `guard.ai_residency_denied` per rejected candidate
+ * would turn one refused request into a dozen guard events and make the counter
+ * read like a dozen refusals.
+ *
+ * Which is also why the router does not raise the 403 itself when EVERY candidate
+ * loses here. It hands the chain a candidate anyway and the residency stage refuses
+ * it through the function above, so the guard keeps exactly one emission site and
+ * the operator sees one event with the reason the request actually died of.
+ */
+export function judgeChatEgress(
+  posture: ResidencyPosture | undefined,
+  ai: AiConfig | undefined,
+  policy: PolicyResolution | undefined,
+  providerName: string,
+  model: string | null
+): string | undefined {
+  const endpointIsLoopback = isLoopbackEndpoint(providerBaseUrl(providerName, ai))
   if (posture !== undefined) {
     if ('mode' in posture) {
-      if (!isLoopbackEndpoint(providerBaseUrl(providerName, ai))) {
-        denyResidency(tenant, 'local_only_remote_provider')
-      }
+      if (!endpointIsLoopback) return 'local_only_remote_provider'
     } else if (!posture.allowedProviders.includes(providerName)) {
-      denyResidency(tenant, 'provider_not_in_residency')
+      return 'provider_not_in_residency'
     }
   }
-  enforcePolicy(tenant, ai, policy, {
+  return judgePolicy(ai, policy, {
     egress: 'chat',
     provider: providerName,
-    model: model ?? null,
-    endpointIsLoopback: isLoopbackEndpoint(providerBaseUrl(providerName, ai)),
+    model,
+    endpointIsLoopback,
   })
 }
 
@@ -155,7 +188,7 @@ export async function enforceEmbeddingResidency(
   ai: AiConfig | undefined,
   policy?: PolicyResolution | undefined
 ): Promise<void> {
-  const posture = await resolvePosture(tenant, ai)
+  const posture = await resolveResidencyPosture(tenant, ai)
   if (posture !== undefined && 'mode' in posture) {
     if (!isLoopbackEndpoint(ai?.embedding?.baseUrl)) {
       denyResidency(tenant, 'local_only_remote_embedding')
@@ -190,14 +223,24 @@ function enforcePolicy(
   policy: PolicyResolution | undefined,
   facts: EgressFacts
 ): void {
-  if (ai?.compliance === undefined || policy === undefined) return
-  if (!policy.ok) denyResidency(tenant, policy.reason)
+  const reason = judgePolicy(ai, policy, facts)
+  if (reason !== undefined) denyResidency(tenant, reason)
+}
+
+/** The policy pass as a verdict. See {@link judgeChatEgress} for why the two halves are split. */
+function judgePolicy(
+  ai: AiConfig | undefined,
+  policy: PolicyResolution | undefined,
+  facts: EgressFacts
+): string | undefined {
+  if (ai?.compliance === undefined || policy === undefined) return undefined
+  if (!policy.ok) return policy.reason
   const decision = policy.policy.evaluate(facts, deployPosture(ai))
-  if (decision.allowed) return
+  if (decision.allowed) return undefined
   // Report the FIRST refusal in sorted order, not all of them. The evaluator sorts, so
   // "first" is deterministic and two audits of the same request name the same
   // obligation; carrying the whole list would blow the 64-char metadata bound and turn
   // a refusal into a policy dump.
   const first = decision.refusedBy[0]
-  denyResidency(tenant, first ? `policy:${first.obligationId}:${first.reason}` : 'policy_denied')
+  return first ? `policy:${first.obligationId}:${first.reason}` : 'policy_denied'
 }

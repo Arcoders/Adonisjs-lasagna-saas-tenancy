@@ -22,6 +22,7 @@ import type {
   AIVisionConfig,
   AIExtractConfig,
   AIExtractPromptTurn,
+  AIModelRouteConfig,
   AIModelsConfig,
   AITaskDeclaration,
 } from './define_config.js'
@@ -60,7 +61,7 @@ import {
 import { compileExtractSchema } from './gateway/extract_schema.js'
 import { IMAGE_PREPARER_CONTRACT_VERSION } from './types/image_preparer.js'
 import { OUTPUT_PARSER_CONTRACT_VERSION } from './types/output_parser.js'
-import { MODEL_CATALOG_CONTRACT_VERSION } from './types/model_catalog.js'
+import { AI_ROUTE_CRITERIA, MODEL_CATALOG_CONTRACT_VERSION } from './types/model_catalog.js'
 import { emitAiGuardEvent } from './isthmus/ai_guard_audit.js'
 import {
   AI_CAPABILITY_MANIFEST_VERSION,
@@ -180,6 +181,7 @@ export function assertAiConfig(config: AiConfig | undefined): void {
   assertVisionConfig(config.vision)
   assertExtractConfig(config.extract)
   assertModelsConfig(config.models)
+  assertOneVisionDeclaration(config)
   if (
     config.acknowledgeUnbudgetedAiTokens !== undefined &&
     typeof config.acknowledgeUnbudgetedAiTokens !== 'boolean'
@@ -817,8 +819,44 @@ function assertExtractBound(
   }
 }
 
+/**
+ * Which models can see is declared once, in one place.
+ *
+ * `config.ai.vision.models` was the pre-catalog form of this question: a flat list
+ * of ids the host declared could read a picture, because the catalog did not exist
+ * yet. Now it does, and it answers the same question along with everything else it
+ * knows about a model, so a deployment that declares both has two doors onto one
+ * decision. Two doors onto one decision drift, and this one drifts into the
+ * expensive direction: a model added to the vision list and not to the catalog is
+ * a picture that never gets sent, and one added to the catalog and not to the
+ * list is a picture refused 403 by a rail nobody remembered was still on.
+ *
+ * Refusing at boot rather than picking a winner is the same call the rest of this
+ * file makes for an unknown key. Silently preferring the catalog would leave a
+ * vision list in a config file doing nothing, which is exactly the shape of a
+ * control an operator believes they still have.
+ *
+ * This landed with the router rather than with the catalog on purpose. Between
+ * those two waves the catalog was declared and not yet consulted, so refusing the
+ * pair then would have switched vision off in a deployment that had done
+ * everything right.
+ */
+function assertOneVisionDeclaration(config: AiConfig): void {
+  const listed = config.vision?.models
+  if (config.models === undefined || listed === undefined) return
+  fail(
+    '[ai] config.ai.vision.models and config.ai.models cannot both be set: both declare which ' +
+      'models can read a picture, and the two would drift. Move each id into its catalog entry ' +
+      'as a `vision` capability and drop config.ai.vision.models; the rest of the vision block ' +
+      '(the preparer and the bounds) stays exactly as it is.'
+  )
+}
+
 /** Every key `config.ai.models` accepts. An unknown one aborts boot; see below. */
-const MODELS_KEYS: readonly string[] = ['catalog', 'resolverTimeoutMs', 'tasks']
+const MODELS_KEYS: readonly string[] = ['catalog', 'resolverTimeoutMs', 'tasks', 'route']
+
+/** Every key `config.ai.models.route` accepts. */
+const ROUTE_KEYS: readonly string[] = ['order']
 
 /** Ceiling on declared tasks. A vocabulary, not a catalogue of every prompt somebody wrote. */
 const MAX_DECLARED_TASKS = 64
@@ -894,6 +932,68 @@ function assertModelsConfig(models: AIModelsConfig | undefined): void {
     MAX_AI_MODEL_CATALOG_TIMEOUT_MS
   )
   assertTaskDeclarations(models.tasks)
+  assertRouteConfig(models.route)
+}
+
+/**
+ * The comparator, when declared.
+ *
+ * Checked eagerly and against a CLOSED list, unlike the capability vocabulary two
+ * functions down, and the asymmetry is the same one the catalog and the tasks
+ * already have. A capability is the host's own word and this package only ever
+ * compares it to another of the host's own words, so it has no standing to spell
+ * it. A criterion is a branch in OUR comparator: a name we do not implement is
+ * one nothing can evaluate, and a router that silently ignored it would rank by
+ * an order nobody declared while the config file says otherwise.
+ */
+function assertRouteConfig(route: AIModelRouteConfig | undefined): void {
+  if (route === undefined) return
+  if (typeof route !== 'object' || route === null || Array.isArray(route)) {
+    fail('[ai] config.ai.models.route, when set, must be an object')
+  }
+  for (const key of Object.keys(route)) {
+    if (!ROUTE_KEYS.includes(key)) {
+      fail(
+        `[ai] config.ai.models.route.${key} is not a known option ` +
+          `(accepts: ${ROUTE_KEYS.join(', ')})`
+      )
+    }
+  }
+
+  const order = route.order
+  if (order === undefined) return
+  if (!Array.isArray(order)) {
+    fail(
+      '[ai] config.ai.models.route.order, when set, must be an array of criteria in the ' +
+        `order they apply (available: ${AI_ROUTE_CRITERIA.join(', ')})`
+    )
+  }
+  if (order.length > AI_ROUTE_CRITERIA.length) {
+    fail(
+      `[ai] config.ai.models.route.order lists ${order.length} criteria, more than the ` +
+        `${AI_ROUTE_CRITERIA.length} that exist, so at least one is repeated`
+    )
+  }
+  const seen = new Set<string>()
+  for (const criterion of order) {
+    if (typeof criterion !== 'string' || !AI_ROUTE_CRITERIA.includes(criterion as never)) {
+      fail(
+        `[ai] config.ai.models.route.order contains ${JSON.stringify(criterion)}, which is ` +
+          `none of ${AI_ROUTE_CRITERIA.join(', ')}`
+      )
+    }
+    // A repeat is not harmless-but-untidy, it is a statement that reads as a
+    // tie-break and cannot be one: the second application runs only on entries the
+    // first already declared equal, so it decides nothing. Whoever wrote it meant
+    // a different criterion.
+    if (seen.has(criterion)) {
+      fail(
+        `[ai] config.ai.models.route.order lists "${criterion}" twice; the second application ` +
+          `only ever sees entries the first called equal, so it can break no tie`
+      )
+    }
+    seen.add(criterion)
+  }
 }
 
 /**

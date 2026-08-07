@@ -83,6 +83,41 @@ export type AiModelCapability =
  */
 export type AiModelStatus = 'active' | 'preview' | 'deprecated' | 'sunset'
 
+/**
+ * One tie-break a host may declare, in the order it wants them applied.
+ *
+ * The router runs four hard filters and then ranks whatever survived. This is the
+ * whole ranking vocabulary, and the thing it deliberately does not contain is a
+ * weight. The design this was written against scored candidates 0.4 quality, 0.25
+ * cost, 0.20 latency, 0.15 preference: those numbers are business policy in the
+ * costume of a constant, and a deployment wanting a different trade-off would have
+ * been editing library source to get one.
+ *
+ * Every criterion is free, in the sense that it reads a field the host already
+ * wrote and calls nothing. That is why `cost` is not one of them: ranking by price
+ * would ask the price book about every candidate on every request, and the answer
+ * is one the host already holds, since it wrote both the price book and the order
+ * of this catalog.
+ *
+ * - `preference`: the order the entries appear in. Always applied last as well,
+ *   whatever the host declared, so the result is a total order rather than
+ *   whatever the engine's sort happens to do with a tie.
+ * - `status`: `active` before `deprecated`.
+ * - `context`: larger {@link ModelCatalogEntry.maxInputTokens} first. An entry
+ *   declaring none is neutral, never last: a bound nobody stated is not one this
+ *   package invents.
+ * - `capabilities`: fewer declared capabilities first, i.e. the least capable
+ *   model that still cleared every filter. The only price-shaped preference
+ *   available without asking the price book, and opt-in, which is the difference
+ *   between a criterion and a weight.
+ *
+ * Open, so a criterion added in a later version reaches a host's default branch.
+ */
+export type AiRouteCriterion = 'preference' | 'status' | 'context' | 'capabilities' | (string & {})
+
+/** The criteria this version implements. Boot validates a declared order against it. */
+export const AI_ROUTE_CRITERIA = ['preference', 'status', 'context', 'capabilities'] as const
+
 /** One model, as this deployment declares it. */
 export interface ModelCatalogEntry {
   /** The model id exactly as it goes on the wire. This is the string a request names. */

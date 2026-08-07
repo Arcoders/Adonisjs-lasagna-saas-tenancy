@@ -267,3 +267,95 @@ test.group('behavior: config.ai.models.tasks validation', () => {
     )
   })
 })
+
+test.group('behavior: config.ai.models.route validation', () => {
+  test('an absent order is the catalog order, and passes', ({ assert }) => {
+    assert.doesNotThrow(() => assertAiConfig(withModels({ catalog, route: {} })))
+    assert.doesNotThrow(() => assertAiConfig(withModels({ catalog })))
+  })
+
+  test('every implemented criterion is accepted, in any order', ({ assert }) => {
+    assert.doesNotThrow(() =>
+      assertAiConfig(
+        withModels({ catalog, route: { order: ['capabilities', 'status', 'context'] } })
+      )
+    )
+  })
+
+  test('an unknown criterion aborts boot rather than being ignored', ({ assert }) => {
+    // Checked against a CLOSED list, unlike the capability vocabulary, and the
+    // asymmetry is the point: a capability is the host's own word compared only to
+    // another of the host's own words, while a criterion is a branch in OUR
+    // comparator. Ignoring one would rank by an order nobody declared while the
+    // config file says otherwise.
+    assert.throws(
+      () => assertAiConfig(withModels({ catalog, route: { order: ['latency'] } })),
+      /which is none of preference, status, context, capabilities/
+    )
+  })
+
+  test('a repeated criterion aborts boot: it can break no tie', ({ assert }) => {
+    // Not untidy-but-harmless. The second application only ever sees entries the
+    // first called equal, so it decides nothing, and whoever wrote it meant a
+    // different criterion.
+    assert.throws(
+      () => assertAiConfig(withModels({ catalog, route: { order: ['status', 'status'] } })),
+      /lists "status" twice/
+    )
+  })
+
+  test('an unknown key under route aborts boot', ({ assert }) => {
+    assert.throws(
+      () => assertAiConfig(withModels({ catalog, route: { weights: { cost: 0.25 } } })),
+      /config\.ai\.models\.route\.weights is not a known option/
+    )
+  })
+
+  test('a non-array order is refused rather than coerced', ({ assert }) => {
+    assert.throws(
+      () => assertAiConfig(withModels({ catalog, route: { order: 'status' } })),
+      /must be an array of criteria/
+    )
+  })
+})
+
+test.group('behavior: which models can see is declared once', () => {
+  test('a catalog and a vision list together abort boot', ({ assert }) => {
+    // Two doors onto one decision drift, and this pair drifts expensively: a model
+    // added to the list and not the catalog is a picture that never gets sent, and
+    // one added to the catalog and not the list is a picture refused 403 by a rail
+    // nobody remembered was still on.
+    assert.throws(
+      () =>
+        assertAiConfig({
+          allowedProviders: ['claude'],
+          claude: { apiKey: 'k' },
+          models: { catalog },
+          vision: { models: ['claude-opus-4-8'] },
+        } as unknown as AiConfig),
+      /cannot both be set/
+    )
+  })
+
+  test('either one alone is fine, and so is the rest of the vision block beside a catalog', ({
+    assert,
+  }) => {
+    // The bounds and the preparer are not a second declaration of anything: they say
+    // how big a picture may be, not which model may read one.
+    assert.doesNotThrow(() =>
+      assertAiConfig({
+        allowedProviders: ['claude'],
+        claude: { apiKey: 'k' },
+        models: { catalog },
+        vision: { maxImageBytes: 1_000_000 },
+      } as unknown as AiConfig)
+    )
+    assert.doesNotThrow(() =>
+      assertAiConfig({
+        allowedProviders: ['claude'],
+        claude: { apiKey: 'k' },
+        vision: { models: ['claude-opus-4-8'] },
+      } as unknown as AiConfig)
+    )
+  })
+})

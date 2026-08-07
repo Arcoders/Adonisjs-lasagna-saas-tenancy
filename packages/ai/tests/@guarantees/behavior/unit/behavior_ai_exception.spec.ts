@@ -116,6 +116,15 @@ test.group('AIException', () => {
       // stop reason cannot be made meaningful by asking twice. Both need a change,
       // not a backoff.
       output_stop_unexpected: false,
+      // Capability routing. Three of the four are fatal because the thing standing in
+      // the way is a declaration somebody has to edit: a catalog with no capable model,
+      // a model the vendor retired, a catalog this package cannot read. The fourth is
+      // the odd one out and is the same shape as image_prepare_failed: an operator's
+      // rail did not answer, and it will on the next attempt.
+      model_not_available: false,
+      model_retired: false,
+      model_catalog_unavailable: true,
+      model_catalog_invalid: false,
     }
 
     // The table covers EXACTLY the code union, so a new code cannot ship without a

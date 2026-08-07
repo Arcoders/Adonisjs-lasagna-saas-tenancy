@@ -168,6 +168,12 @@ const CONFIG_SURFACE: readonly ConfigSurfaceRow[] = [
     sanityKeys: ['requires'],
   },
   {
+    interfaceName: 'AIModelRouteConfig',
+    configPath: 'config.ai.models.route',
+    docPages: [CONFIG_REFERENCE, AI_DOC],
+    sanityKeys: ['order'],
+  },
+  {
     interfaceName: 'ModelCatalogEntry',
     configPath: 'config.ai.models.catalog[]',
     docPages: [CONFIG_REFERENCE, AI_DOC],

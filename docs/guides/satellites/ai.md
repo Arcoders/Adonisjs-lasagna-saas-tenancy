@@ -1563,6 +1563,97 @@ does not check the spelling of a capability, because it cannot: your vocabulary
 is open, so `visoin` is indistinguishable from a name you invented. What answers
 that is the catalog, at the moment a requirement leaves nothing standing.
 
+### Routing: four filters, then an order you declared
+
+With a catalog declared, `/ai/extract` stops running against whatever the
+provider's default model happens to be and starts choosing. The request says what
+it is for, and four hard filters decide who is eligible:
+
+1. **Capability.** Everything the task `requires`, plus what the request implies on
+   its own: a request carrying pictures needs `vision`, and a model that lists its
+   `acceptedFormats` has to accept the ones that arrived.
+2. **Residency and policy.** The tenant's posture and the regulatory profile,
+   judged on the same provider identity the residency gate already judges, through
+   the same code. The posture is resolved once per request, not once per candidate.
+3. **Status and health.** A `sunset` model past its date is not a candidate, a
+   `preview` model is reachable only by naming it, and one whose credential circuit
+   is open is out.
+4. **Budget.** Your price book. It is the only filter that costs a call per
+   candidate, so it runs last and lazily: candidates are probed in rank order and
+   the first priced one wins, capped at eight probes.
+
+Then the survivors are ranked:
+
+```ts
+models: {
+  catalog: modelCatalog,
+  tasks,
+  route: { order: ['status', 'capabilities'] },
+}
+```
+
+The default is `['preference']` alone, which ranks by the order of your own
+catalog and nothing else. Catalog order is appended as the last tie-break whatever
+you write, so two identical requests always choose the same model.
+
+<Callout type="info" title="No weights, and no cost criterion">
+There is no scoring here: no `0.4` quality, no `0.25` cost, no table of benchmark
+numbers. Those weights are business policy in the costume of a constant, and a
+deployment that wanted a different trade-off would be editing library source to
+get one. `cost` is not a criterion either, and that is not an omission: you wrote
+the price book, so the order you wrote your catalog in is already where you say
+which model you would rather pay for. Re-deriving that would cost a call to your
+price book for every candidate on every request.
+</Callout>
+
+Declare a task with `task` on the request body:
+
+```ts
+await fetch('/ai/extract', {
+  method: 'POST',
+  body: JSON.stringify({ schema: 'invoice', task: 'invoice_extraction', text }),
+})
+```
+
+A name you did not declare is refused (`invalid_request`) rather than quietly run
+as the general default, because a request that asked for something specific and
+came back with the general answer looks like an answer. The task is bound into the
+idempotency MAC for the same reason: two tasks over one document are two questions
+answered by two different models at two different prices, and one key must never
+replay the first as the second.
+
+#### What a refusal means
+
+The failures the router owns are the catalog's own, and they are kept apart from
+the ones another gate owns so an operator is never sent to the wrong place:
+
+| Code | Status | What happened |
+| --- | --- | --- |
+| `model_not_available` | `422` | Nothing in the catalog can serve this, or the request named a model the catalog does not declare. |
+| `model_retired` | `410` | The named model is `sunset` and the date has passed. Never rerouted silently: being moved changes the answer and the bill at once. |
+| `model_catalog_unavailable` | `503` | Your resolver did not answer. |
+| `model_catalog_invalid` | `500` | Your resolver answered with something the package cannot read. |
+
+Residency, health and budget refuse through the gates that already owned them, so
+"every model that could serve this is down" comes back as `provider_circuit_open`
+(503, with a `Retry-After`) and never as "no model is capable". Those are different
+incidents with different fixes, and the router is built so they can never be
+confused for each other.
+
+A model the catalog declares `deprecated` on a date that has arrived is still
+routed to, and trips `guard.ai_model_deprecated`. It refuses nothing on purpose:
+a deprecated model still answers, and breaking a deployment on the vendor's date
+rather than yours would be the worse trade. What the event buys is that you learn
+about the sunset in advance instead of on the morning of it.
+
+<Callout type="warning" title="One declaration of which models can see">
+A deployment with `config.ai.models` may not also set `config.ai.vision.models`:
+both declare which models can read a picture, and boot refuses the pair rather
+than picking a winner. Move each id into its catalog entry as a `vision`
+capability and drop the list; the rest of the vision block (the preparer and the
+bounds) stays exactly as it is.
+</Callout>
+
 ## Add a custom provider
 
 Implement `AIProviderContract` (declare `capabilities.streaming: true` and a

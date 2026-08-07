@@ -184,6 +184,14 @@ export type AIVisionAdmission =
  *
  * A request with no images is admitted whatever any of the three say, so the
  * text path is byte-for-byte what it was before vision existed.
+ *
+ * The third declaration has two possible homes and exactly one is in force. A
+ * deployment with a model catalog says it there, as a `vision` capability, and the
+ * router has already refused every model without one by the time this runs; one
+ * without a catalog says it in `config.ai.vision.models`, which is the pre-catalog
+ * form of the same sentence. Declaring both aborts the boot, so `modelCanSee` is
+ * never a second opinion about the same fact: it is the caller naming which of the
+ * two declarations answered.
  */
 export function admitVisionRequest(options: {
   readonly imageCount: number
@@ -193,8 +201,15 @@ export function admitVisionRequest(options: {
   /** The model that will actually be dialed, resolved default included. */
   readonly model: string
   readonly settings: VisionSettings
+  /**
+   * Whether this model is declared able to read a picture, when something other
+   * than `settings.models` decided it. Absent falls back to that list, which is
+   * every caller that has no catalog.
+   */
+  readonly modelCanSee?: boolean | undefined
 }): AIVisionAdmission {
   const { imageCount, provider, providerVision, model, settings } = options
+  const modelCanSee = options.modelCanSee ?? settings.models.has(model)
   if (imageCount <= 0) return { ok: true }
 
   if (!settings.enabled) {
@@ -213,13 +228,14 @@ export function admitVisionRequest(options: {
       detail: `the ${provider} adapter does not declare it can serialize images`,
     }
   }
-  if (!settings.models.has(model)) {
+  if (!modelCanSee) {
     return {
       ok: false,
       reason: 'model_cannot_see',
       detail:
-        `${model || '(no model named, and the provider declares no default)'} is not in ` +
-        'config.ai.vision.models, so this host has not declared it can read an image',
+        `${model || '(no model named, and the provider declares no default)'} is not declared ` +
+        'able to read an image: give it the `vision` capability in the model catalog, or list ' +
+        'it in config.ai.vision.models when this deployment has no catalog',
     }
   }
   return { ok: true }

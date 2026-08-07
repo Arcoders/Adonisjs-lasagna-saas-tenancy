@@ -74,6 +74,13 @@ export const AI_ERROR_CODES = [
   // the model declined to answer, or stopped for a reason this package has never
   // seen and therefore cannot call a completed answer
   'output_stop_unexpected',
+  // capability routing: nothing in the host's catalog can serve this request, the
+  // model a request named has been retired, the catalog resolver did not answer,
+  // and the catalog it did answer with is not one this package can read
+  'model_not_available',
+  'model_retired',
+  'model_catalog_unavailable',
+  'model_catalog_invalid',
 ] as const
 
 export type AIErrorCode = (typeof AI_ERROR_CODES)[number]
@@ -201,6 +208,28 @@ const STATUS_BY_CODE: Record<AIErrorCode, number> = {
   // with idempotency_key_reused for the same reason: syntactically fine, and
   // still not something we can act on.
   output_stop_unexpected: 422,
+  // 422 and not 404: the route exists, the request is well-formed, and what cannot
+  // be processed is the combination of what it asked for and what this deployment
+  // declares it can dial. A 404 would say the endpoint is not there, which would
+  // send an integrator looking at their URL.
+  model_not_available: 422,
+  // The one 410 in this package, and it is what 410 is for: the model was here, the
+  // vendor announced its end, the date passed. A request that named it is told so
+  // rather than quietly rerouted, because being moved to a different model changes
+  // the answer and the bill at once and the caller would see neither happen.
+  model_retired: 410,
+  // The host's own catalog resolver did not answer, so nobody knows what this
+  // deployment may dial. Same 503 family as image_prepare_failed and
+  // tool_action_unavailable, and the same reason: the request is fine, an
+  // operator's rail is not, and it will answer on the next attempt.
+  model_catalog_unavailable: 503,
+  // Deliberately NOT merged with the one above, which is the whole reason the
+  // catalog reader keeps its two reject groups apart. "The resolver is down" is a
+  // page for whoever owns that database; "the catalog says something we cannot
+  // read" is a page for whoever edited the file, and it will not fix itself. A 500
+  // because the deployment's own declaration is the thing that is wrong, like
+  // config_missing.
+  model_catalog_invalid: 500,
 }
 
 /**
@@ -334,6 +363,16 @@ const RETRYABILITY: Record<AIErrorCode, 'fatal' | 'retryable'> = {
   // for a colder reason: a retry cannot make the word mean something, and the
   // fix is a release that classifies it.
   output_stop_unexpected: 'fatal',
+  // Retrying buys the same catalog and the same answer. The move is a different
+  // task, a different model, or a catalog entry somebody has to add.
+  model_not_available: 'fatal',
+  model_retired: 'fatal',
+  // The one retryable of the four: a resolver that timed out under load answers the
+  // next attempt, exactly like image_prepare_failed and output_parse_unavailable.
+  model_catalog_unavailable: 'retryable',
+  // A catalog this package cannot read reads the same way on every attempt until an
+  // operator edits it, so a backoff loop buys nothing.
+  model_catalog_invalid: 'fatal',
 }
 
 /**

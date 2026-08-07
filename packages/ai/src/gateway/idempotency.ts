@@ -167,6 +167,16 @@ export interface AiOperationDescriptor {
    * first one's reading.
    */
   readonly images: readonly string[]
+  /**
+   * The task the client declared, or undefined when it declared none.
+   *
+   * Bound because it decides which MODEL the request runs against, and therefore
+   * what the answer is and what it costs. Two requests with the same document and
+   * two different tasks are two different asks routed to two different models, and
+   * replaying the first as the second would hand a caller a cached answer produced
+   * by a model their request would never have reached.
+   */
+  readonly task: string | undefined
 }
 
 /**
@@ -176,10 +186,13 @@ export interface AiOperationDescriptor {
  * than a bare digest so a stored value is not an offline-dictionary handle on a
  * short prompt.
  *
- * The v4 bump is exactly that deliberate step: `schema` and `images` were appended
- * when extraction arrived, so every previously stored MAC now describes a different
- * array. Stored entries at the old version are a plain miss (see the storage version
- * below), which is the whole reason the two have to move together.
+ * The v4 bump was exactly that deliberate step: `schema` and `images` were appended
+ * when extraction arrived, so every previously stored MAC described a different
+ * array. v5 appends `task` for the same reason and a sharper one: the task decides
+ * which MODEL is chosen, so two asks that differ only in it are two asks answered
+ * by two different models at two different prices. Stored entries at the old
+ * version are a plain miss (see the storage version below), which is the whole
+ * reason the two have to move together.
  */
 export function operationMac(opMacKey: Buffer, op: AiOperationDescriptor): string {
   const canonical = JSON.stringify([
@@ -190,6 +203,7 @@ export function operationMac(opMacKey: Buffer, op: AiOperationDescriptor): strin
     op.retrieve ?? null,
     op.schema ?? null,
     [...op.images],
+    op.task ?? null,
   ])
   return createHmac('sha256', opMacKey).update(canonical, 'utf8').digest('hex')
 }
@@ -202,19 +216,20 @@ export function operationMac(opMacKey: Buffer, op: AiOperationDescriptor): strin
  * affordable precisely because the replay window is one `idempotencyTtlMs` (60s by
  * default), so a deploy that bumps the version crosses a cache that is cold within
  * the minute and no client ever sees a spurious 422. The v1→v2 step (when the
- * operation MAC became required) established the rule; v3 and v4 follow it.
+ * operation MAC became required) established the rule; v3, v4 and v5 follow it.
  *
- * v4 is load-bearing rather than bookkeeping. The MAC gained two positions when
- * extraction arrived, so every entry written before it computes a DIFFERENT MAC for
- * the same ask. Left at v3 those entries would parse, look current, and mismatch the
- * MAC, which is the one thing this module treats as a real violation: a client
- * retrying across the deploy would have been answered 422 for a request that was
- * perfectly valid. Bumping the version turns all of them into the plain miss they
- * are. A MAC change and a version bump are one change, always.
+ * Every one of them is load-bearing rather than bookkeeping. v4 appended the two
+ * extraction positions; v5 appends the declared task. Either way every entry
+ * written before the bump computes a DIFFERENT MAC for the same ask, and left at
+ * the old version those entries would parse, look current, and mismatch the MAC,
+ * which is the one thing this module treats as a real violation: a client retrying
+ * across the deploy would have been answered 422 for a request that was perfectly
+ * valid. Bumping the version turns all of them into the plain miss they are. A MAC
+ * change and a version bump are one change, always.
  */
 interface CachedAiResponseBase {
-  /** Bumped to 4 when the MAC gained the extraction positions; an older stored entry is a plain miss. */
-  readonly v: 4
+  /** Bumped to 5 when the MAC gained the declared task; an older stored entry is a plain miss. */
+  readonly v: 5
   /** The {@link operationMac} of the operation that produced this answer. Required. */
   readonly op: string
   /**
@@ -505,7 +520,7 @@ export default class AiIdempotencyService {
  * Parse + shape-check a stored entry; anything unexpected is a miss, never a throw.
  *
  * Every branch is a MISS rather than a conflict, including the older versions. A
- * stored v1 has no operation MAC, a stored v2 has no kind, and a stored v3's MAC was
+ * stored v1 has no operation MAC, a stored v2 has no kind, and a v3 or v4 MAC was
  * computed over a shorter array, so none of them can be proved to belong to this
  * operation; and the cache is cold within one idempotencyTtlMs (60s by default), so
  * no drain is needed and nobody sees a spurious 422 across the deploy.
@@ -514,7 +529,7 @@ function parseCachedResponse(raw: string): CachedAiResponse | null {
   try {
     const parsed = JSON.parse(raw)
     if (typeof parsed !== 'object' || parsed === null) return null
-    if (parsed.v !== 4) return null
+    if (parsed.v !== 5) return null
     if (typeof parsed.op !== 'string' || parsed.op.length === 0) return null
     const result = parsed.result
     if (typeof result !== 'object' || result === null) return null

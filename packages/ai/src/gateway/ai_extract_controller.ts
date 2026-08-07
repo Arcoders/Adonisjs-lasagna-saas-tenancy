@@ -47,8 +47,18 @@ import type AiIdempotencyService from './idempotency.js'
 import { validateIdempotencyKeyHeader, type AiIdempotencyScope } from './idempotency.js'
 import type AiPolicyEngine from '../compliance/policy_engine.js'
 import { runAiGateChain } from './gate_chain.js'
-import { enforceChatResidency } from '../services/residency_gate.js'
-import { enforceCostGate, type CostPlan } from './cost_gate.js'
+import {
+  enforceChatResidency,
+  judgeChatEgress,
+  resolveResidencyPosture,
+} from '../services/residency_gate.js'
+import { enforceCostGate, isModelPriced, type CostPlan } from './cost_gate.js'
+import { resolveTaskRequirements } from '../services/task_requirements.js'
+import { resolveModelCatalog, resolveModelCatalogSettings } from '../services/model_catalog.js'
+import { routeModel } from '../services/model_router.js'
+import { DEFAULT_AI_ROUTE_ORDER } from '../services/model_router.js'
+import type { ProviderCircuitState, ProviderHealthReader } from '../services/provider_circuit.js'
+import type { PolicyResolution } from '../compliance/policy_engine.js'
 import { resolveExtractSchema } from './extract_registry.js'
 import { summarizeExtraction } from './extract_audit.js'
 import {
@@ -95,6 +105,7 @@ import {
   AI_TOKENS_QUOTA,
   DEFAULT_AI_MAX_PROMPT_CHARS,
   DEFAULT_AI_MAX_TOKENS,
+  MAX_AI_TASK_NAME_CHARS,
 } from '../constants.js'
 
 /** An admitted upload: decoded, its format proved by its bytes, not yet prepared. */
@@ -113,6 +124,12 @@ interface ExtractBody {
   images: readonly AdmittedImage[]
   model?: string | undefined
   maxTokens?: number | undefined
+  /**
+   * What this request is FOR, named from `config.ai.models.tasks`. Carried raw and
+   * unvalidated: whether the name is one this deployment declared is the router's
+   * question, and answering it here would need the models block in the parser.
+   */
+  task?: string | undefined
 }
 
 /**
@@ -162,6 +179,13 @@ export interface AiExtractControllerDeps {
   audit?: AiExtractionAuditSink | undefined
   /** The regulatory-policy engine. Absent leaves the egress ungoverned, as before. */
   policyEngine?: AiPolicyEngine | undefined
+  /**
+   * The breaker's read-only view, for the router's health filter. Absent leaves that
+   * filter inert, which is what it means for a deployment that never routes: without
+   * a catalog there is one model and nothing to prefer it over, and the egress path
+   * still holds the real circuit and still refuses.
+   */
+  circuit?: ProviderHealthReader | undefined
 }
 
 /**
@@ -229,23 +253,28 @@ export default class AiExtractController {
         },
         replay: ({ tenant, body }) =>
           this.#replay(ctx, tenant.id, body.body, principal, auditEvent),
-        select: async ({ tenant, body }) => {
-          const provider = this.deps.registry.forTenant(tenant, ai)
+        select: async ({ tenant, policy, body }) => {
+          const routed = await this.#route(tenant, policy, body.body)
+          const provider = routed.provider
           providerName = provider.name
-          const model = body.body.model ?? provider.defaultModel ?? ''
+          const model = routed.model
+          requestedModel = model
 
           // Whether this model may be sent a picture at all, decided on the CHOICE
           // and before it is priced or dialed. Three declarations have to agree: the
-          // rail is on, the adapter can serialize an image, and the host listed this
-          // model as one that can see. A request carrying pictures against a model
-          // this host has not declared is a 403, never a quiet flattening to text,
-          // because an invented reading is worse than a refusal.
+          // rail is on, the adapter can serialize an image, and this model is
+          // declared able to read one. The third comes from the catalog when there
+          // is one and from `config.ai.vision.models` when there is not, which is
+          // why declaring both aborts the boot. A request carrying pictures against
+          // a model this host has not declared is a 403, never a quiet flattening to
+          // text, because an invented reading is worse than a refusal.
           const verdict = admitVisionRequest({
             imageCount: body.body.images.length,
             provider: provider.name,
             providerVision: provider.capabilities.vision,
             model,
             settings: resolveVisionSettings(ai?.vision),
+            ...(routed.modelCanSee !== undefined ? { modelCanSee: routed.modelCanSee } : {}),
           })
           if (!verdict.ok) {
             throw new AIException(
@@ -379,6 +408,132 @@ export default class AiExtractController {
   }
 
   /**
+   * Which provider and model this call runs against.
+   *
+   * Two paths, and the split is the whole compatibility story. A deployment with no
+   * `config.ai.models` gets exactly what it got before the router existed: the
+   * tenant's provider from the allow-list, and the model the request named or that
+   * provider's default. Nothing about that path changed, which is what lets the
+   * router ship without every existing deployment's extractions becoming 422s on
+   * the morning of the upgrade.
+   *
+   * A deployment WITH a catalog gets the router: its task is resolved, its catalog
+   * is read and believed only after validation, and the four filters run. What
+   * comes back is a model the host declared, or a refusal naming which of those
+   * steps could not be satisfied.
+   */
+  async #route(
+    tenant: TenantModelContract,
+    policy: PolicyResolution | undefined,
+    body: ExtractBody
+  ): Promise<{
+    readonly provider: AIProviderContract
+    readonly model: string
+    /** Whether the catalog answered the vision question, and what it said. */
+    readonly modelCanSee: boolean | undefined
+  }> {
+    const ai = this.deps.config
+    const models = ai?.models
+    if (models === undefined) {
+      const provider = this.deps.registry.forTenant(tenant, ai)
+      return {
+        provider,
+        model: body.model ?? provider.defaultModel ?? '',
+        modelCanSee: undefined,
+      }
+    }
+
+    // What this request is for. A malformed or undeclared name is `invalid_request`
+    // rather than a route to the general default: a request that asked for something
+    // specific and quietly got the general answer comes back looking like an answer,
+    // and a typo in a client's task name is the likeliest way that happens.
+    const task = resolveTaskRequirements({ declared: body.task, op: 'extract', models })
+    if (!task.ok) throw new AIException('invalid_request', task.detail)
+
+    // The catalog read happens here, before the liveness handle exists, so its only
+    // cancellation is its own deadline. That is a stated limit rather than an
+    // oversight: `select` runs before `liveness` because residency has to judge a
+    // choice and there is nothing to judge until one is made, and moving the handle
+    // earlier would mean holding it across a host call that has its own bound
+    // anyway. The bound is what keeps it honest (2s by default, 30s ceiling).
+    const catalog = await resolveModelCatalog({
+      tenant,
+      models,
+      settings: resolveModelCatalogSettings(models),
+      signal: new AbortController().signal,
+    })
+    if (!catalog.ok) {
+      // The two reject groups never merge. A resolver that did not answer is a page
+      // for whoever owns that database and fixes itself; a catalog that answered with
+      // something unreadable is a page for whoever edited the file and does not.
+      const unavailable = catalog.reason.startsWith('resolver_')
+      throw new AIException(
+        unavailable ? 'model_catalog_unavailable' : 'model_catalog_invalid',
+        `the model catalog could not be used: ${catalog.detail}`
+      )
+    }
+
+    // Resolved once for the whole catalog. Asking the host resolver per candidate
+    // would fan one request out across somebody's database, and worse, would let two
+    // candidates in one request be judged against two different answers. A broken
+    // resolver still refuses the whole request in here, fail-closed, exactly as it
+    // does at the residency stage.
+    const posture = await resolveResidencyPosture(tenant, ai)
+
+    const outcome = await routeModel({
+      models: catalog.models,
+      request: {
+        tenantId: tenant.id,
+        requirements: task.requirements,
+        named: body.model,
+        imageMediaTypes: body.images.map((image) => image.mediaType),
+        order: models.route?.order ?? DEFAULT_AI_ROUTE_ORDER,
+      },
+      seams: {
+        isProviderRegistered: (name) => this.deps.registry.has(name),
+        allowedModels: (name) => providerAllowedModels(name, ai),
+        egressPermitted: (name, model) =>
+          judgeChatEgress(posture, ai, policy, name, model) === undefined,
+        circuitState: (name) => this.#circuitState(name),
+        ...(ai?.cost !== undefined
+          ? {
+              isPriced: (name, model) => isModelPriced(tenant, { provider: name, model }, ai),
+            }
+          : {}),
+      },
+    })
+
+    if (!outcome.ok) {
+      throw new AIException(
+        outcome.reason === 'retired' ? 'model_retired' : 'model_not_available',
+        outcome.detail
+      )
+    }
+
+    // A model whose end has been announced and whose date has arrived still runs, and
+    // the router has already said so on `guard.ai_model_deprecated`.
+    const provider = this.deps.registry.get(outcome.choice.entry.provider)
+    if (!provider) {
+      // Unreachable through the router, which filters an unregistered provider out
+      // of both the eligible set and the fallback. Kept because the alternative to a
+      // named refusal here is a non-null assertion, and this file would rather say
+      // what it assumed.
+      throw new AIException(
+        'provider_unavailable',
+        `the catalog routes to provider "${outcome.choice.entry.provider}", which is not registered`
+      )
+    }
+    return {
+      provider,
+      model: outcome.choice.entry.id,
+      // The catalog answered it: the capability filter refused every entry without
+      // `vision` before this point, so a chosen entry either has it or the request
+      // carried no pictures at all.
+      modelCanSee: true,
+    }
+  }
+
+  /**
    * Ask, validate, and ask again a bounded number of times.
    *
    * The loop is `extractWithRepair`'s; what happens on each turn is here, and the
@@ -418,7 +573,15 @@ export default class AiExtractController {
       call: async ({ repair }): Promise<StructuredOutputAttempt> => {
         const request: AIStreamRequest = {
           messages: buildTurns(body, ai, schema, plan.images, repair),
-          ...(body.model !== undefined ? { model: body.model } : {}),
+          // The model the SELECTION resolved, never the one the body asked for. They
+          // were the same string before the router existed, so sending the body's was
+          // harmless then; with a catalog they are not. The router picks an entry, the
+          // residency gate judges that entry, the cost gate prices that entry, and
+          // sending the client's field here would then have let the provider fall back
+          // to its own default and dial a model nobody had gated or priced. Empty is
+          // left out rather than sent, because the provider's default is exactly what
+          // an empty selection means.
+          ...(selection.model.length > 0 ? { model: selection.model } : {}),
           maxTokens: worstCase,
           // The wire schema, never the declared one: `x-exact` is our keyword, and a
           // provider that validates tool schemas strictly rejects what it does not know.
@@ -506,6 +669,26 @@ export default class AiExtractController {
       throw new AIException(result.code, result.detail)
     }
     return { value: result.value, attempts: result.attempts, tokensSettled, modelVersion }
+  }
+
+  /**
+   * This provider's circuit state, keyed the way the egress path keys it.
+   *
+   * The credential is what a circuit is keyed on, not the provider name, so asking
+   * about the wrong key would answer about a circuit nobody dials. A provider that
+   * is not registered has no credential and therefore no circuit; the router has
+   * already dropped it by then, and `closed` is the truthful answer to "is the
+   * circuit for a thing that does not exist open".
+   */
+  #circuitState(providerName: string): ProviderCircuitState {
+    const circuit = this.deps.circuit
+    if (circuit === undefined) return 'closed'
+    const provider = this.deps.registry.get(providerName)
+    if (provider === undefined) return 'closed'
+    return circuit.state({
+      provider: providerName,
+      keyFingerprint: provider.keyFingerprint ?? providerName,
+    })
   }
 
   /**
@@ -656,7 +839,7 @@ export default class AiExtractController {
     const scope = this.#scope(ctx, tenantId, principal)
     if (!scope) return
     await this.deps.idempotency.save(scope, {
-      v: 4,
+      v: 5,
       kind: 'json',
       op: this.#opMac(body),
       status: 200,
@@ -695,6 +878,10 @@ export default class AiExtractController {
       retrieve: undefined,
       schema: body.schema,
       images: body.images.map((image) => imageDigest(image.bytes)),
+      // Bound because it decides which model runs the ask. The same document under
+      // two tasks is two different questions answered by two different models at two
+      // different prices, and one key must not replay the first as the second.
+      task: body.task,
     })
   }
 
@@ -790,6 +977,25 @@ function assembledChars(ask: ExtractAsk, ai: AiConfig | undefined): number {
   return chars
 }
 
+/**
+ * The `allowedModels` of a provider's own config block, or undefined when it
+ * narrows nothing.
+ *
+ * The router applies the same list the egress path applies, rather than letting a
+ * candidate rank first and be refused by `assertModelAllowed` three stages later.
+ * Two gates reading one declaration; the one that refuses is still the one that
+ * always refused.
+ */
+function providerAllowedModels(
+  providerName: string,
+  ai: AiConfig | undefined
+): readonly string[] | undefined {
+  const block = (ai as Record<string, { allowedModels?: string[] } | undefined> | undefined)?.[
+    providerName
+  ]
+  return block?.allowedModels
+}
+
 /** The resolved output cap: the client's ask, bounded by the host's ceiling. */
 function resolveWorstCase(requested: number | undefined, ai: AiConfig | undefined): number {
   const ceiling = ai?.maxTokens ?? DEFAULT_AI_MAX_TOKENS
@@ -875,6 +1081,17 @@ function parseExtractBody(raw: unknown, ai: AiConfig | undefined): ExtractBody {
   ) {
     invalid('maxTokens, when set, must be a positive integer')
   }
+  // Shape only. Whether the NAME is one this deployment declared is the task
+  // resolver's answer, and it needs the models block to give it; bounding the length
+  // here is what stops a caller making the router match a novel against a vocabulary.
+  if (
+    body.task !== undefined &&
+    (typeof body.task !== 'string' ||
+      body.task.length === 0 ||
+      body.task.length > MAX_AI_TASK_NAME_CHARS)
+  ) {
+    invalid(`task, when set, must be a string of 1 to ${MAX_AI_TASK_NAME_CHARS} characters`)
+  }
 
   return {
     schema: body.schema,
@@ -882,6 +1099,7 @@ function parseExtractBody(raw: unknown, ai: AiConfig | undefined): ExtractBody {
     images,
     model: body.model as string | undefined,
     maxTokens: body.maxTokens as number | undefined,
+    task: body.task as string | undefined,
   }
 }
 

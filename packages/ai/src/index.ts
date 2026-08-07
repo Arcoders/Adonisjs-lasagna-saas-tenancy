@@ -41,20 +41,33 @@ export { OUTPUT_PARSER_CONTRACT_VERSION } from './types/output_parser.js'
 // The model catalog. A host cannot write a resolver without the entry type, and
 // cannot declare a model's status without the union that says which four words
 // mean something. Same reasoning as the image and parser seams above.
-export type { AIModelsConfig, AITaskDeclaration } from './define_config.js'
+export type { AIModelRouteConfig, AIModelsConfig, AITaskDeclaration } from './define_config.js'
 export type {
   AiModelCapability,
   AiModelStatus,
+  AiRouteCriterion,
   ModelCatalog,
   ModelCatalogEntry,
   ModelCatalogRequest,
   ModelCatalogResolver,
 } from './types/model_catalog.js'
-export { MODEL_CATALOG_CONTRACT_VERSION } from './types/model_catalog.js'
+export { AI_ROUTE_CRITERIA, MODEL_CATALOG_CONTRACT_VERSION } from './types/model_catalog.js'
 // Published OPEN (§5D), like the image gate's reject reasons: a host renders
 // these in an operator view, and a reason added later must land on an existing
 // default branch rather than break a build.
 export type { ModelCatalogRejectReason } from './services/model_catalog.js'
+// The router's own vocabulary. A host reads these off an operator view that
+// explains a routing decision, so they are published for the same reason the
+// catalog's reject reasons are, and are open for the same reason. `routeModel`
+// itself is NOT exported: it is a decision this package makes on a request path,
+// not a helper a host calls, and publishing it would make the seams it judges
+// through part of the public contract.
+// `AiOperationName` rides along because `AiTaskName` is a union WITH it: published
+// without it, a host switching on a task name has a type it cannot spell half of,
+// which the api-extractor golden reports as a forgotten export and is right to.
+export type { AiOperationName } from './gateway/idempotency.js'
+export type { AiTaskName, TaskRejectReason } from './services/task_requirements.js'
+export type { RouteRejectReason, RouteRejection } from './services/model_router.js'
 export { compileExtractSchema } from './gateway/extract_schema.js'
 export type { CompiledExtractSchema, ExtractSchema } from './gateway/extract_schema.js'
 export type { StructuredOutputRejection } from './gateway/structured_output.js'

@@ -22,6 +22,7 @@ const operation: AiOperationDescriptor = {
   retrieve: undefined,
   schema: undefined,
   images: [],
+  task: undefined,
 }
 
 /**
@@ -30,7 +31,7 @@ const operation: AiOperationDescriptor = {
  */
 function completedFor(service: AiIdempotencyService): CachedSseResponse {
   return {
-    v: 4,
+    v: 5,
     kind: 'sse',
     op: service.operationMac(operation),
     frames: ['id: 1\nevent: token\ndata: real\n\n'],

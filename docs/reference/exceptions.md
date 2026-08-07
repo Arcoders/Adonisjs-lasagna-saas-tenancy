@@ -115,6 +115,10 @@ learn nothing. `retryable` means the failure was in the weather, not in the ask.
 | `output_exactness_violated` | `502` | fatal | A field marked `x-exact` came back as a JSON number, which `JSON.parse` has already rounded. Never accepted, never re-rounded. |
 | `output_parse_unavailable` | `503` | retryable | The host's own `parseOutput` did not answer inside its deadline. Deliberately not a 502: an operator's rail not answering is not the vendor misbehaving. |
 | `output_stop_unexpected` | `422` | fatal | The model declined to answer, or stopped for a reason this package has never seen and therefore will not call a completed answer. |
+| `model_not_available` | `422` | fatal | Nothing in this deployment's model catalog can serve the request: no model declares the capabilities the task requires, or the request named one the catalog does not declare. Not a `404`, because the route exists and the request is well-formed. |
+| `model_retired` | `410` | fatal | The request named a model the catalog declares `sunset`, and the date has passed. A retired model is never rerouted silently, because being moved to another one changes the answer and the bill at once. |
+| `model_catalog_unavailable` | `503` | retryable | The host's `config.ai.models.catalog` resolver threw or overran its deadline, so nobody knows what this deployment may dial. |
+| `model_catalog_invalid` | `500` | fatal | The catalog resolver answered with something this package cannot read (a row with no id, a duplicate model, an unknown status). Kept apart from the code above on purpose: that one is a database being down and fixes itself, this one is a file somebody edited and does not. |
 
 ## Handling patterns
 

@@ -204,6 +204,10 @@ export function multitenancyAiRoutes(options: MultitenancyAiRoutesOptions): void
               ? await app.container.make(PgExtractionAuditSink)
               : undefined,
           policyEngine: aiConfig?.compliance ? await app.container.make(AiPolicyEngine) : undefined,
+          // The read-only half of the breaker, for the router's health filter. The
+          // egress path still holds the real one and still refuses; this only decides
+          // where to route, and must never claim a recovering provider's half-open probe.
+          circuit: await app.container.make(ProviderCircuit),
           config: aiConfig,
         })
         return controller.extract(ctx)

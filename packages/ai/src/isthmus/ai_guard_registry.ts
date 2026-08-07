@@ -699,6 +699,22 @@ export const AI_GUARD_REGISTRY = [
     nextReview: '2027-02-04',
   },
   {
+    id: 'guard.ai_model_deprecated',
+    pillar: 'guard',
+    bugClass: 'capability-exposure',
+    failMode: 'open',
+    phase: 'runtime',
+    event: 'isthmus:guard:ai_model_deprecated:rejected',
+    severity: 'warn',
+    evidence: {
+      kind: 'invariant',
+      ref: 'C.3: the router chose a model whose catalog entry says `deprecated` and whose date has arrived. It is the only guard here that refuses nothing, and that is the entire design: a deprecated model still works, so refusing would break a deployment on a date the vendor chose rather than one the operator did. What it buys is that the operator learns BEFORE the sunset instead of on the morning of it, which is the difference between a scheduled config change and an outage. `sunset` past its date is the other half and needs no guard, because it is a refusal (`model_retired`, 410) that speaks for itself. Fail-mode open on purpose: a warning whose failure could break the request it warns about would be a worse trade than the warning is worth. Severity warn, the ai_model_stop_unexpected posture, for the same reason: this fires in ordinary operation and is watched by RATE',
+    },
+    guardFile: 'src/services/model_router.ts',
+    reviewed: '2026-08-06',
+    nextReview: '2027-02-06',
+  },
+  {
     id: 'guard.ai_audit_chain_broken',
     pillar: 'guard',
     bugClass: 'audit-integrity',

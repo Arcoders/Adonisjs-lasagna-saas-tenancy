@@ -77,6 +77,7 @@ const operation: AiOperationDescriptor = {
   retrieve: undefined,
   schema: undefined,
   images: [],
+  task: undefined,
 }
 
 const OP_MAC = operationMac(
@@ -85,7 +86,7 @@ const OP_MAC = operationMac(
 )
 
 const completed: CachedSseResponse = {
-  v: 4,
+  v: 5,
   kind: 'sse',
   op: OP_MAC,
   frames: ['id: 1\nevent: token\ndata: hola\n\n', 'id: 2\nevent: token\ndata: mundo\n\n'],
@@ -105,7 +106,7 @@ const EXTRACT_OP_MAC = operationMac(
 )
 
 const extracted: CachedJsonResponse = {
-  v: 4,
+  v: 5,
   kind: 'json',
   op: EXTRACT_OP_MAC,
   status: 200,
@@ -270,7 +271,7 @@ test.group('idempotency replay round trip', () => {
       JSON.stringify({ v: 4, kind: 'sse', op: OP_MAC, frames: [1], result }),
       JSON.stringify({ v: 4, kind: 'sse', op: OP_MAC }),
       JSON.stringify({
-        v: 4,
+        v: 5,
         kind: 'sse',
         op: OP_MAC,
         frames: [],

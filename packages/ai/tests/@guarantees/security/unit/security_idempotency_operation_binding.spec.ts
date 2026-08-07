@@ -61,11 +61,12 @@ const askOne: AiOperationDescriptor = {
   retrieve: undefined,
   schema: undefined,
   images: [],
+  task: undefined,
 }
 
 function cached(op: string): CachedSseResponse {
   return {
-    v: 4,
+    v: 5,
     kind: 'sse',
     op,
     frames: ['id: 1\nevent: token\ndata: thirty days\n\n'],
@@ -183,6 +184,7 @@ test.group('idempotency operation binding', () => {
       retrieve: undefined,
       schema: undefined,
       images: [],
+      task: undefined,
     }
     assert.deepEqual(await svc.lookup(scope, svc.operationMac(rebuilt), SSE), cached(mac))
   })

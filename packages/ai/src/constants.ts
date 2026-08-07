@@ -1265,6 +1265,22 @@ export const MAX_AI_MODEL_CATALOG_ENTRIES = 512
  */
 export const MAX_AI_TASK_NAME_CHARS = 64
 
+/**
+ * The most candidates the router asks the price book about on one request.
+ *
+ * The price book is host code, and a filter that consults it once per candidate is
+ * an amplifier: one request against a well-declared catalog would become dozens of
+ * calls into somebody's database. Probing in rank order and stopping at the first
+ * priced model means the ordinary deployment, whose price book covers everything,
+ * spends exactly one; the bound is what a deployment with a half-covered price
+ * book pays before the cost gate refuses the request properly.
+ *
+ * Not configurable for the same reason {@link MAX_AI_MODEL_CATALOG_ENTRIES} is
+ * not: it is latency on a path every caller shares, and a host that wants a
+ * different model chosen has a comparator for saying so.
+ */
+export const MAX_AI_ROUTE_PRICE_PROBES = 8
+
 // --- Streaming outcome counters ---
 // The spine emitted these four as inline string literals. They are named here
 // for the same reason every other metric name is: the Prometheus bridge maps

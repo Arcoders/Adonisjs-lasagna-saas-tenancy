@@ -9,7 +9,11 @@ import type { AiDlpAction, AiDlpDetector } from './constants.js'
 import type { AIToolDefinition } from './types/ai_provider_contract.js'
 import type { ImagePreparer } from './types/image_preparer.js'
 import type { OutputParser } from './types/output_parser.js'
-import type { AiModelCapability, ModelCatalogResolver } from './types/model_catalog.js'
+import type {
+  AiModelCapability,
+  AiRouteCriterion,
+  ModelCatalogResolver,
+} from './types/model_catalog.js'
 import type { AiAuditReplicationSink } from './gateway/audit_seam.js'
 import type { ExtractSchema } from './gateway/extract_schema.js'
 import type { AIComplianceConfig } from './compliance/types.js'
@@ -808,6 +812,32 @@ export interface AIModelsConfig {
    * request pays before anything has been chosen, reserved or dialed.
    */
   resolverTimeoutMs?: number
+  /**
+   * How the router ranks the models that survived its filters. See
+   * {@link AIModelRouteConfig}.
+   */
+  route?: AIModelRouteConfig
+}
+
+/**
+ * The comparator, declared rather than weighted.
+ *
+ * There is one option because there is one decision to make, and it is which
+ * tie-breaks to apply and in what order. The design this replaced took a weighted
+ * sum over benchmark scores shipped in the library; both halves of that are
+ * refused, and the reasoning is on {@link AiRouteCriterion}.
+ */
+export interface AIModelRouteConfig {
+  /**
+   * The tie-breaks, in the order they are applied. Defaults to `['preference']`,
+   * which ranks by the order of the catalog itself and nothing else: the only
+   * default that is not this package having an opinion about which model a
+   * deployment should prefer.
+   *
+   * Catalog order is appended as the final tie-break whatever this says, so the
+   * ranking is a total order and two identical requests choose the same model.
+   */
+  order?: readonly AiRouteCriterion[]
 }
 
 /**
