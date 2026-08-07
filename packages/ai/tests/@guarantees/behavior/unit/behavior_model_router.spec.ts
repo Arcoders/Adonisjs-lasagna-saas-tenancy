@@ -287,9 +287,7 @@ test.group('behavior: the model router', () => {
     assert.equal(chosen(outcome), 'current')
   })
 
-  test('context ranks the larger window first, and an undeclared one is neutral', async ({
-    assert,
-  }) => {
+  test('context ranks the larger window first, and an undeclared one last', async ({ assert }) => {
     assert.equal(
       chosen(
         await route({
@@ -302,9 +300,6 @@ test.group('behavior: the model router', () => {
       ),
       'big'
     )
-    // Neutral, never last. A bound nobody stated is not one this package invents, and
-    // sorting it to the back would invent it twice: once as "small", once as a reason
-    // the model lost.
     assert.equal(
       chosen(
         await route({
@@ -312,8 +307,61 @@ test.group('behavior: the model router', () => {
           order: ['context'],
         })
       ),
-      'unstated'
+      'big',
+      'a model that states no window cannot win a comparison about window size'
     )
+  })
+
+  test('context stays a comparator when a window is undeclared', async ({ assert }) => {
+    // The property the first version of this criterion did not have, and the reason
+    // it shipped wrong. Calling an undeclared window "neutral" and returning 0 read
+    // as principled and is not a strict weak ordering: small ties with unstated,
+    // unstated ties with big, and small loses to big. `Array.prototype.sort` is
+    // entitled to produce anything from that, and what it produced was the 8k model
+    // outranking the 200k one.
+    //
+    // Two entries can never expose it. Three can, in any order, which is why this
+    // walks all six.
+    const rows = {
+      small: entry({ id: 'small', maxInputTokens: 8_000 }),
+      unstated: entry({ id: 'unstated' }),
+      big: entry({ id: 'big', maxInputTokens: 200_000 }),
+    }
+    const permutations: (keyof typeof rows)[][] = [
+      ['small', 'unstated', 'big'],
+      ['small', 'big', 'unstated'],
+      ['unstated', 'small', 'big'],
+      ['unstated', 'big', 'small'],
+      ['big', 'small', 'unstated'],
+      ['big', 'unstated', 'small'],
+    ]
+    for (const order of permutations) {
+      const outcome = await route({
+        models: order.map((key) => rows[key]),
+        order: ['context'],
+      })
+      assert.equal(
+        chosen(outcome),
+        'big',
+        `the largest declared window must win whatever order the host wrote: ${order.join(', ')}`
+      )
+    }
+  })
+
+  test('status ranks on the status in EFFECT, not the word in the file', async ({ assert }) => {
+    // Every filter judges the effective status, so the comparator has to as well. A
+    // model declared deprecated from a date next year is active today by every other
+    // rule in this file, and ranking it behind a genuinely active one on the strength
+    // of a word that has not taken effect made the comparator disagree with the
+    // filters that had just admitted both.
+    const outcome = await route({
+      models: [
+        entry({ id: 'announced', status: 'deprecated', statusOn: '2099-01-01' }),
+        entry({ id: 'plain' }),
+      ],
+      order: ['status'],
+    })
+    assert.equal(chosen(outcome), 'announced', 'a deprecation that has not started is not one')
   })
 
   test('capabilities ranks the least capable model that still qualifies', async ({ assert }) => {
@@ -335,6 +383,53 @@ test.group('behavior: the model router', () => {
     const models = [entry({ id: 'written-first' }), entry({ id: 'written-second' })]
     for (const order of [['status'], ['context'], ['capabilities']] as AiRouteCriterion[][]) {
       assert.equal(chosen(await route({ models, order })), 'written-first', order.join())
+    }
+  })
+
+  test('which refusal a caller gets never depends on catalog row order', async ({ assert }) => {
+    // The defect an adversarial review found, and the reason every checkpoint now has
+    // its own ordinal instead of sharing a "stage" with another.
+    //
+    // Two reasons that shared a number meant the dominant one was whichever candidate
+    // the host happened to write first. A sunset row listed before a healthy model on
+    // an open breaker answered 410 Gone, which is FATAL, for a provider outage that
+    // clears on its own; listed after it, the same state answered the breaker's
+    // retryable 503. That is exactly the merge this module's docblock and the
+    // published guide both promise cannot happen.
+    const retired = entry({ id: 'old', status: 'sunset', statusOn: '2026-01-01' })
+    const healthy = entry({ id: 'new' })
+    for (const models of [
+      [retired, healthy],
+      [healthy, retired],
+    ]) {
+      const outcome = await route({ models, seams: { circuitState: () => 'open' } })
+      assert.isTrue(
+        outcome.ok,
+        'the breaker owns this refusal, so the router hands it a candidate either way'
+      )
+      assert.equal(chosen(outcome), 'new')
+    }
+
+    // Same shape one stage up: an unregistered provider is the router's own refusal,
+    // a residency denial is the residency gate's. Whichever row came first, the
+    // request has to reach the gate that actually blocked it, or its guard never
+    // fires and the caller is told the wrong thing.
+    const ghost = entry({ id: 'a', provider: 'ghost' })
+    const refused = entry({ id: 'b', provider: 'claude' })
+    for (const models of [
+      [ghost, refused],
+      [refused, ghost],
+    ]) {
+      const outcome = await route({
+        models,
+        seams: {
+          isProviderRegistered: (name) => name === 'claude',
+          egressPermitted: () => false,
+        },
+      })
+      assert.isTrue(outcome.ok, 'the residency gate owns this refusal, not the router')
+      assert.equal(chosen(outcome), 'b')
+      assert.isFalse(outcome.ok && outcome.choice.admitted)
     }
   })
 

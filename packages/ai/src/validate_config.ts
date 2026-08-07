@@ -968,10 +968,16 @@ function assertRouteConfig(route: AIModelRouteConfig | undefined): void {
         `order they apply (available: ${AI_ROUTE_CRITERIA.join(', ')})`
     )
   }
+  // The bound comes first so a hostile config cannot hand this a million entries to
+  // walk, and it does NOT claim to know which mistake was made. The old message said
+  // "so at least one is repeated", which is only true when every entry is a real
+  // criterion; a fifth entry that is simply not one of the four made the refusal name
+  // a cause that was not there and send the reader looking for a duplicate.
   if (order.length > AI_ROUTE_CRITERIA.length) {
     fail(
-      `[ai] config.ai.models.route.order lists ${order.length} criteria, more than the ` +
-        `${AI_ROUTE_CRITERIA.length} that exist, so at least one is repeated`
+      `[ai] config.ai.models.route.order lists ${order.length} entries and there are only ` +
+        `${AI_ROUTE_CRITERIA.length} criteria (${AI_ROUTE_CRITERIA.join(', ')}), so at least ` +
+        `one is repeated or is not a criterion`
     )
   }
   const seen = new Set<string>()

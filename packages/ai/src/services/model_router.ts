@@ -178,18 +178,44 @@ export interface RouteRequest {
   readonly order: readonly AiRouteCriterion[]
 }
 
-/** The filters, in the order they run. The index is what makes a dominant reason meaningful. */
-const STAGE_OF: Readonly<Record<string, number>> = {
+/**
+ * How far a candidate carrying this reason actually got, one distinct number per
+ * checkpoint, in the order the loop below runs them.
+ *
+ * The first version of this bucketed several reasons into one "stage", which read
+ * naturally and was wrong in a way that only shows up when you run it. Two reasons
+ * sharing a number meant the dominant one was decided by whichever candidate the
+ * host happened to write first in the catalog, and the two reasons sharing a
+ * number were never equivalent:
+ *
+ * `provider_unregistered` and `residency_refused` shared one. A catalog listing an
+ * unregistered provider before a residency-refused one answered 422
+ * `model_not_available` with a detail sentence that was false, and
+ * `guard.ai_residency_denied` never fired at all, because the router refused in
+ * `select` and the chain never reached the residency stage. Swapping the two rows,
+ * on identical state, produced the designed 403 and the guard.
+ *
+ * `retired` and `circuit_open` shared another. A sunset row listed before a healthy
+ * model on an open breaker answered 410 Gone, which is FATAL, for a provider outage
+ * that would have cleared on its own. That is precisely the merge this module's own
+ * docblock promises does not happen, and the published guide promises it too.
+ *
+ * So every checkpoint gets its own number and the comparison stays a strict `>`.
+ * "The candidate that got furthest" is then literally true, ties cannot exist
+ * between two different conditions, and the answer no longer depends on the order
+ * somebody wrote their config file in.
+ */
+const REACHED: Readonly<Record<string, number>> = {
   not_in_catalog: 0,
   missing_capability: 1,
   format_unsupported: 1,
-  model_not_allowed: 2,
   provider_unregistered: 2,
-  residency_refused: 2,
-  preview_not_named: 3,
-  retired: 3,
-  circuit_open: 3,
-  unpriced: 4,
+  model_not_allowed: 3,
+  residency_refused: 4,
+  retired: 5,
+  preview_not_named: 6,
+  circuit_open: 7,
+  unpriced: 8,
 }
 
 /** The reasons that are the catalog's own to refuse. Everything else demotes. */
@@ -243,9 +269,9 @@ export async function routeModel(options: {
   const drop = (entry: ModelCatalogEntry, reason: RouteRejectReason): void => {
     const rejection: RouteRejection = { model: entry.id, provider: entry.provider, reason }
     rejected.push(rejection)
-    const stage = STAGE_OF[reason] ?? 0
-    if (stage > deepest) {
-      deepest = stage
+    const reached = REACHED[reason] ?? 0
+    if (reached > deepest) {
+      deepest = reached
       dominant = rejection
     }
   }
@@ -297,11 +323,13 @@ export async function routeModel(options: {
     if (dominant !== undefined && !HARD_REASONS.has(dominant.reason)) {
       const fallback = bestHardEligible(candidates, request, seams, today)
       if (fallback !== undefined) {
-        return {
-          ok: true,
-          choice: { entry: fallback, admitted: false, deprecated: false },
-          rejected,
-        }
+        // Through `choose`, not hand-built. The hand-built version hardcoded
+        // `deprecated: false`, which was almost true and not quite: a HALF-OPEN
+        // circuit reads as not-closed here and is dropped, but the breaker admits
+        // one probe through it, so a fallback candidate really can go on to serve
+        // the request. When that candidate was deprecated, the one guard this
+        // module owns stayed silent on a call that succeeded.
+        return { ok: true, choice: choose(fallback, request.tenantId, today, false), rejected }
       }
     }
     return {
@@ -312,7 +340,7 @@ export async function routeModel(options: {
     }
   }
 
-  const ranked = [...eligible].sort((a, b) => compare(a, b, request.order))
+  const ranked = [...eligible].sort((a, b) => compare(a, b, request.order, today))
 
   // The budget filter, lazily. Probing in rank order and stopping at the first
   // priced candidate means the common deployment (a price book that covers
@@ -325,13 +353,17 @@ export async function routeModel(options: {
     for (let i = 0; i < probes; i += 1) {
       const candidate = ranked[i]!
       if (await seams.isPriced(candidate.entry.provider, candidate.entry.id)) {
-        return { ok: true, choice: choose(candidate.entry, request.tenantId, today), rejected }
+        return {
+          ok: true,
+          choice: choose(candidate.entry, request.tenantId, today, true),
+          rejected,
+        }
       }
       drop(candidate.entry, 'unpriced')
     }
   }
 
-  return { ok: true, choice: choose(ranked[0]!.entry, request.tenantId, today), rejected }
+  return { ok: true, choice: choose(ranked[0]!.entry, request.tenantId, today, true), rejected }
 }
 
 /**
@@ -342,7 +374,12 @@ export async function routeModel(options: {
  * from the returned flag, and then the guard would have as many emission sites as
  * there are operations that route.
  */
-function choose(entry: ModelCatalogEntry, tenantId: string, today: string): RouteChoice {
+function choose(
+  entry: ModelCatalogEntry,
+  tenantId: string,
+  today: string,
+  admitted: boolean
+): RouteChoice {
   const deprecated = effectiveStatus(entry, today) === 'deprecated'
   if (deprecated) {
     emitAiGuardEvent('guard.ai_model_deprecated', {
@@ -350,7 +387,7 @@ function choose(entry: ModelCatalogEntry, tenantId: string, today: string): Rout
       metadata: { model: clip(entry.id), provider: clip(entry.provider) },
     })
   }
-  return { entry, admitted: true, deprecated }
+  return { entry, admitted, deprecated }
 }
 
 /**
@@ -433,6 +470,18 @@ function effectiveStatus(entry: ModelCatalogEntry, today: string): ModelCatalogE
   return entry.status
 }
 
+/**
+ * The window an entry declares, or `-Infinity` when it declares none.
+ *
+ * A single total key rather than a branch, because the branch is what made the
+ * `context` criterion intransitive. Everything undeclared compares equal to
+ * everything else undeclared and below everything declared, which is the property
+ * a comparator has to have and the old "return 0 if either is missing" did not.
+ */
+function contextKey(entry: ModelCatalogEntry): number {
+  return entry.maxInputTokens ?? Number.NEGATIVE_INFINITY
+}
+
 /** `YYYY-MM-DD` in UTC, which is the same alphabet the catalog's `statusOn` is written in. */
 function isoDay(epochMs: number): string {
   return new Date(epochMs).toISOString().slice(0, 10)
@@ -442,10 +491,11 @@ function isoDay(epochMs: number): string {
 function compare(
   a: { readonly entry: ModelCatalogEntry; readonly index: number },
   b: { readonly entry: ModelCatalogEntry; readonly index: number },
-  order: readonly AiRouteCriterion[]
+  order: readonly AiRouteCriterion[],
+  today: string
 ): number {
   for (const criterion of order) {
-    const verdict = criterionVerdict(criterion, a.entry, b.entry, a.index, b.index)
+    const verdict = criterionVerdict(criterion, a.entry, b.entry, a.index, b.index, today)
     if (verdict !== 0) return verdict
   }
   // Appended unconditionally, whatever the host declared. Without it two entries
@@ -468,20 +518,38 @@ function criterionVerdict(
   a: ModelCatalogEntry,
   b: ModelCatalogEntry,
   aIndex: number,
-  bIndex: number
+  bIndex: number,
+  today: string
 ): number {
   switch (criterion) {
     case 'preference':
       return aIndex - bIndex
     case 'status':
-      return (STATUS_RANK[a.status] ?? 9) - (STATUS_RANK[b.status] ?? 9)
+      // The EFFECTIVE status, the same one every filter judges. Reading the raw
+      // declaration here made the comparator disagree with the filters that had just
+      // admitted these entries: a model declared `deprecated` from a date next year
+      // is active today by every other rule in this file, and this line was still
+      // ranking it behind a genuinely active one on the strength of a word that has
+      // not taken effect.
+      return (
+        (STATUS_RANK[effectiveStatus(a, today)] ?? 9) -
+        (STATUS_RANK[effectiveStatus(b, today)] ?? 9)
+      )
     case 'context':
-      // Bigger window first, and an entry that declares none is NEUTRAL rather than
-      // last. A bound nobody stated is not a bound this package invents, and
-      // sorting an undeclared window to the back would be inventing one twice: once
-      // as "small", and once as a reason a model lost.
-      if (a.maxInputTokens === undefined || b.maxInputTokens === undefined) return 0
-      return b.maxInputTokens - a.maxInputTokens
+      // Bigger window first, and an entry that declares none sorts LAST.
+      //
+      // The first version called an undeclared window neutral and returned 0, on the
+      // reasoning that a bound nobody stated is not a bound this package invents.
+      // The reasoning was fine and the implementation was not a comparator: with an
+      // 8k model, an undeclared one and a 200k one, the first two tie, the last two
+      // tie, and the outer pair does not, which is not a strict weak ordering.
+      // `Array.prototype.sort` is entitled to produce anything from that, and what
+      // it produced was the 8k model outranking the 200k one.
+      //
+      // Sorting undeclared last invents no number. It says only that a model which
+      // states no window cannot win a comparison about window size, which is the
+      // honest reading, and it is transitive.
+      return contextKey(b) - contextKey(a)
     case 'capabilities':
       // Fewer first: the least capable model that still cleared every filter. It is
       // the only price-shaped preference available without asking the price book,
