@@ -1,4 +1,5 @@
 import OpenAICompatibleEmbeddingProvider from '../providers/openai_compatible_embedding_provider.js'
+import { aiProviderDeps } from '../providers/base_provider.js'
 import type { AIEmbeddingProviderContract } from '../types/ai_embedding_contract.js'
 import type { AIEmbeddingConfig } from '../define_config.js'
 
@@ -40,8 +41,18 @@ export default class EmbeddingProviderRegistry {
    * The embedding provider to use: the host override if one is registered, else the
    * configured OpenAI-compatible backend (`baseUrl` validated at boot; a host points
    * it at OpenAI, Voyage, Jina, or a self-hosted endpoint, nothing is vendor-hardcoded).
+   *
+   * `selfHostedOrigins` is `config.ai.selfHosted.origins`, forwarded to the
+   * transport so an embedding endpoint the operator runs is reachable on the same
+   * terms as a chat one. A host OVERRIDE never receives it, and that is correct
+   * rather than an omission: an override is somebody else's provider object,
+   * already holding whatever transport it chose, and handing it this deployment's
+   * exemptions would apply them to calls this package cannot see.
    */
-  resolve(embedding: AIEmbeddingConfig): AIEmbeddingProviderContract {
+  resolve(
+    embedding: AIEmbeddingConfig,
+    selfHostedOrigins?: readonly string[]
+  ): AIEmbeddingProviderContract {
     return (
       this.#override ??
       new OpenAICompatibleEmbeddingProvider(
@@ -50,7 +61,8 @@ export default class EmbeddingProviderRegistry {
           baseUrl: embedding.baseUrl ?? '',
           defaultModel: embedding.defaultModel,
         },
-        embedding
+        embedding,
+        aiProviderDeps(selfHostedOrigins)
       )
     )
   }

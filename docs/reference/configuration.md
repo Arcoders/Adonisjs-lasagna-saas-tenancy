@@ -273,10 +273,12 @@ the workflows, [AI tools](/guides/satellites/ai-tools) covers the tool block in 
 | `ai.defaultProvider` | `string` | `'claude'` | The provider a tenant streams through. Must appear in `allowedProviders`. |
 | `ai.claude` / `ai.deepseek` / `ai.kimi` | `AIProviderConfig` | | Built-in provider blocks. Required when that provider is allow-listed. |
 | `ai.<provider>.apiKey` | `string` | required | The credential. Never logged, never in a prompt, never in an error. |
-| `ai.<provider>.baseUrl` | `string` | vendor default | BYOK or self-hosted endpoint, IP-pinned by the SSRF guard on every call. |
+| `ai.<provider>.baseUrl` | `string` | vendor default | BYOK or self-hosted endpoint. Must be HTTPS on a public address, and is IP-pinned by the SSRF guard on every call, **unless** its origin is declared in `ai.selfHosted.origins`. |
 | `ai.<provider>.defaultModel` | `string` | the adapter's built-in | Model used when the request names none. |
 | `ai.<provider>.allowedModels` | `string[]` | | Per-provider model allow-list, default-deny when set. |
 | `ai.<provider>.apiVersion` | `string` | vendor default | Wire API version header, where the vendor has one. |
+| `ai.selfHosted` | `AISelfHostedConfig` | absent | Model endpoints you run yourself. Absent means every AI egress stays pinned, exactly as before. |
+| `ai.selfHosted.origins` | `string[]` | required in the block | Exact origins (`scheme://host[:port]`, nothing after the host), matched whole with no wildcard or suffix rule. An endpoint whose origin is listed may be plain HTTP on a private or loopback address; everything else must be public HTTPS. Max 16. |
 | `ai.heartbeatMs` | `number` | `15000` | SSE heartbeat. Keep it below any upstream proxy idle timeout. |
 | `ai.timeoutMs` | `number` | none | Response deadline for one streamed call. |
 | `ai.maxTokens` | `number` | `1024` | Default per-request output cap, and the reservation worst case. |

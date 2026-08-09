@@ -57,6 +57,43 @@ export interface AIProviderConfig {
 }
 
 /**
+ * The model endpoints this deployment runs itself.
+ *
+ * Every AI egress goes through the kernel's IP-pinned fetch, which refuses a
+ * non-HTTPS URL and every loopback, private and link-local address. That is the
+ * right posture for a destination somebody else influences, and it is why a
+ * self-hosted model server was, until this block existed, unreachable: vLLM,
+ * Ollama and TGI speak the OpenAI wire format and would otherwise have worked,
+ * but they answer on `http://` at an address the pin exists to refuse. So did the
+ * `local-only` residency posture, which asks for an endpoint the transport could
+ * not dial.
+ *
+ * Declaring an origin here says: I run this, on my network, and I am vouching for
+ * it in the same file that holds my database password. That is a different claim
+ * from anything the pin protects against, and the alternative is worse rather
+ * than safer, because the only way to serve a model of your own today is to put a
+ * public certificate in front of it and push traffic that could have stayed on
+ * the internal network out onto the internet and back.
+ *
+ * What declaring an origin does NOT buy: redirects are still never followed,
+ * deadlines and cancellation still apply, the egress is still audited and still
+ * subject to every gate in the chain, and a request-supplied URL is never
+ * compared against this list. Only a `baseUrl` the operator wrote is.
+ */
+export interface AISelfHostedConfig {
+  /**
+   * Exact origins, each `scheme://host[:port]` with nothing after the host.
+   *
+   * Matched whole, with no wildcard and no suffix rule, so
+   * `http://vllm.internal:8000` admits neither `http://vllm.internal.example.com`
+   * nor a second port on the same host. Boot refuses an entry carrying a path,
+   * query, fragment or credentials rather than quietly ignoring the extra, since
+   * an operator who wrote one believes it narrows the grant and it would not.
+   */
+  origins: readonly string[]
+}
+
+/**
  * The vector-store / embedding block. Present when a host opts into
  * embeddings. It configures the single embedding provider (a generic
  * OpenAI-compatible backend by default) plus the storage shape. `dimension` is
@@ -1288,6 +1325,13 @@ export interface AiConfig {
    * On by default; absent means the defaults. See {@link AIProviderCircuitConfig}.
    */
   providerCircuit?: AIProviderCircuitConfig
+  /**
+   * Model endpoints this deployment runs itself, exempted from the pin's
+   * public-address requirement. Absent means every AI egress stays pinned exactly
+   * as it is today, so a deployment that dials vendors changes in no way. See
+   * {@link AISelfHostedConfig}.
+   */
+  selfHosted?: AISelfHostedConfig
   /**
    * The currency cost governor: a pre-flight estimate, a per-request cap and a
    * per-tenant currency budget on the kernel's quota rails. Absent means inert,

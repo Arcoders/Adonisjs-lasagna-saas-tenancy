@@ -1,7 +1,12 @@
 import { test } from '@japa/runner'
 import { Readable } from 'node:stream'
 import { resolvePinnedHttpsTarget } from '../../../../src/utils/url.js'
-import { pinnedLookup, safeFetch, SafeFetchError } from '../../../../src/utils/safe_fetch.js'
+import {
+  connectionFailureReason,
+  pinnedLookup,
+  safeFetch,
+  SafeFetchError,
+} from '../../../../src/utils/safe_fetch.js'
 
 /**
  * WS-4: the outbound seam's security decisions, tested deterministically (no
@@ -187,5 +192,68 @@ test.group('pinnedLookup — pins one validated address, honours Happy-Eyeballs'
       )
       assert.deepEqual(out, [{ address: '198.51.100.9', family: 6 }], `host=${host}`)
     }
+  })
+})
+
+test.group('a failed connection always reports a reason', () => {
+  /**
+   * The reason is the only durable record of why an outbound call failed:
+   * `WebhookService` persists it as the delivery's response body, crypto's
+   * `HttpKeyProvider` puts it in `keyprovider_unavailable`, and SSO's discovery
+   * does the same. It went missing the day pinning learned to hand the socket the
+   * whole validated address set, because Node's connect-multiple path rejects
+   * with an `AggregateError` whose own message is the empty string, and the
+   * handler interpolated only `.message`. Operators got
+   * `"safeFetch: https://hooks.example.com/receive "` — trailing space, no
+   * `ECONNREFUSED` — on essentially every real receiver, since a host with a
+   * single A record is the exception.
+   */
+  test('an aggregate failure reports the per-address reasons', ({ assert }) => {
+    const err = new AggregateError(
+      [
+        Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:9'), { code: 'ECONNREFUSED' }),
+        Object.assign(new Error('connect ECONNREFUSED ::1:9'), { code: 'ECONNREFUSED' }),
+      ],
+      ''
+    )
+    Object.assign(err, { code: 'ECONNREFUSED' })
+    assert.equal(
+      connectionFailureReason(err as Error & { code?: string; errors?: unknown }),
+      'connect ECONNREFUSED 127.0.0.1:9; connect ECONNREFUSED ::1:9'
+    )
+  })
+
+  test('identical per-address reasons collapse, and the list is bounded', ({ assert }) => {
+    // A public name can answer with eight records; eight copies of the same
+    // sentence is not diagnosis, it is a log bill.
+    const many = new AggregateError(
+      Array.from({ length: 8 }, (_, i) => new Error(`connect ETIMEDOUT 203.0.113.${i}:443`)),
+      ''
+    )
+    const reason = connectionFailureReason(many as Error & { code?: string; errors?: unknown })
+    assert.lengthOf(reason.split('; '), 4, 'at most four distinct reasons are reported')
+
+    const same = new AggregateError(
+      Array.from({ length: 8 }, () => new Error('connect ETIMEDOUT')),
+      ''
+    )
+    assert.equal(
+      connectionFailureReason(same as Error & { code?: string; errors?: unknown }),
+      'connect ETIMEDOUT'
+    )
+  })
+
+  test('the single-address shape is untouched, and code is the last resort', ({ assert }) => {
+    const plain = Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:9'), {
+      code: 'ECONNREFUSED',
+    })
+    assert.equal(connectionFailureReason(plain), 'connect ECONNREFUSED 127.0.0.1:9')
+
+    // No message and nothing to unwrap: the errno still says more than nothing.
+    const bare = Object.assign(new Error(''), { code: 'EHOSTUNREACH' })
+    assert.equal(connectionFailureReason(bare), 'EHOSTUNREACH')
+
+    const nameless = new Error('')
+    assert.equal(connectionFailureReason(nameless), 'connection failed')
   })
 })

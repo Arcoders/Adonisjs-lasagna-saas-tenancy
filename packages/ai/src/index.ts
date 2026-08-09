@@ -6,6 +6,7 @@ export type {
   AIProviderConfig,
   AIProviderName,
   AIRetrievalConfig,
+  AISelfHostedConfig,
   AIToolAuthorizer,
   AIToolHostDefinition,
   AIToolResolver,
@@ -162,7 +163,12 @@ export {
   KimiProvider,
 } from './providers/openai_compatible_provider.js'
 export type { OpenAICompatibleParams } from './providers/openai_compatible_provider.js'
-export { HttpAiProvider, defaultAiProviderDeps } from './providers/base_provider.js'
+// `aiProviderDeps` joins the pair because a host that writes its own provider
+// builds the deps itself, and the satellite never touches that object: without it
+// a host provider quietly dials through the default deps and is refused by the
+// pin at a self-hosted endpoint the operator had correctly declared. The
+// adversarial panel found exactly that, against a running listener.
+export { HttpAiProvider, aiProviderDeps, defaultAiProviderDeps } from './providers/base_provider.js'
 export type { AIProviderDeps } from './providers/base_provider.js'
 export { buildRetrievalContext } from './gateway/context_builder.js'
 export { default as OpenAICompatibleEmbeddingProvider } from './providers/openai_compatible_embedding_provider.js'

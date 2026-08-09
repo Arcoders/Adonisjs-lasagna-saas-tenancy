@@ -292,11 +292,88 @@ a header and increments a counter, and alerting is your stack's job.
 
 `allowedProviders` is a per-tenant default-deny list. Registering a new provider
 never auto-enables it for a tenant; the tenant must be allow-listed onto it. A
-provider block may set a `baseUrl` for a BYOK or self-hosted endpoint; that URL
-is validated against the SSRF guard at boot and, decisively, on every call (the
-per-call IP pin is the real boundary, not the boot-time check). The AI provider
-surface forbids the fetch escape hatches (`trustedHost`, `allowLoopback`) so a
-"local residency" configuration can never bypass the pin.
+provider block may set a `baseUrl` for a BYOK endpoint; that URL is validated at
+boot and, decisively, on every call, where the IP pin is the real boundary rather
+than the boot-time check. The AI provider surface forbids the kernel's fetch
+escape hatches (`trustedHost`, `allowLoopback`): those are scoped to a billing
+host list and to loopback, and neither describes what an AI endpoint is.
+
+The pin refuses plain HTTP and every loopback, private and link-local address, so
+a `baseUrl` pointing at a machine on your own network does not work by default and
+is not meant to. If that is what you are trying to configure, you want the next
+section, not this one.
+
+### Running a model you host yourself
+
+vLLM, Ollama and TGI speak the OpenAI wire format, so the built-in
+OpenAI-compatible provider already talks to them. What stops a stock deployment is
+the address: they answer over plain HTTP on loopback or a private range, which is
+exactly what the SSRF pin exists to refuse. Declaring the origin is how you say
+that the address is infrastructure you run.
+
+```ts
+ai: defineAiConfig({
+  // ...
+  selfHosted: {
+    // Exact origins: scheme, host, port, and nothing after the host.
+    origins: ['http://vllm.internal:8000'],
+  },
+  deepseek: {
+    // Required even when your server ignores it. Ollama and a stock vLLM accept
+    // any bearer token, but the satellite refuses to boot with an empty key: a
+    // key that is optional in config is a key that goes missing in production
+    // against the endpoints that DO check it. Give it a placeholder.
+    apiKey: env.get('VLLM_API_KEY', 'local'),
+    baseUrl: 'http://vllm.internal:8000/v1',
+  },
+}),
+```
+
+### What a declaration does and does not buy
+
+**A declared origin has to actually be internal.** It is resolved once and pinned
+exactly like any other egress, and the address requirement is *inverted* rather
+than dropped: the origin must resolve to loopback or a private range
+(`127.0.0.0/8`, `::1`, `10/8`, `172.16/12`, `192.168/16`, `fc00::/7`). A declared
+origin that resolves to a public address is refused, and so are link-local and
+cloud metadata, which are not public but are not your model server either.
+
+That last rule is the one that keeps this from being a way around the guard. If
+you declare a public vendor and point `baseUrl` at it over plain HTTP, the request
+never leaves: otherwise one config line would put your `Authorization: Bearer`
+header on the open internet in cleartext. It also means declaring a public HTTPS
+endpoint buys nothing, because that already works and never needed declaring.
+
+**Matching is exact.** The whole parsed origin, with no wildcard and no suffix
+rule, so `http://vllm.internal:8000` admits neither `http://vllm.internal.example.com`
+nor a second port on the same host. Boot refuses an entry carrying a path, query
+or credentials rather than ignoring the extra, because an operator who writes
+`.../v1` believes it narrows the grant to that path and it does not. At most 16
+origins, because this list is the deployment's whole answer to "which non-public
+endpoints may this process dial", and that answer should be short enough to read
+in one sitting.
+
+**Nothing else is relaxed.** Redirects are still never followed, deadlines and
+cancellation still apply, and the egress still passes every gate in the chain.
+
+**It is never consulted for a URL that came off a request.** The document fetch
+behind `/ai/ingest` is the case worth naming, because it takes a URL from the
+caller and is therefore the attacker-influenced destination the pin is actually
+for. It stays pinned whatever you declare here.
+
+The trust argument is worth stating, because "an SSRF allow-list" sounds like a
+hole. These origins come from the same file as your database password, and an
+attacker who can write that file does not need an SSRF bug. The alternative is
+genuinely worse: without this block the only way to serve a model of your own is
+to put a public certificate in front of it, which pushes traffic that could have
+stayed on the internal network out onto the internet and back.
+
+A note on residency: `local-only` asks for an endpoint on **loopback**
+specifically, not merely on an internal address. Declaring
+`http://vllm.internal:8000` makes that endpoint reachable but does not satisfy
+`local-only`, because a host on your network is still a hop off this machine.
+Declare `http://127.0.0.1:8000` and point `baseUrl` there if `local-only` is the
+posture you want.
 
 ## Mount the routes
 
@@ -1707,8 +1784,21 @@ Implement `AIProviderContract` (declare `capabilities.streaming: true` and a
 checks the contract version and then an unconditional streaming-presence gate, so
 a provider that does not declare streaming fail-closes at registration rather
 than degrading a streaming call at runtime. A provider streams through the
-kernel's pinned fetch, so a custom or self-hosted endpoint is still SSRF-checked
-and IP-pinned like the built-ins.
+kernel's fetch, so a custom endpoint is SSRF-checked and IP-pinned like the
+built-ins.
+
+If your provider talks to an endpoint you declared in
+`config.ai.selfHosted.origins`, build its transport deps with `aiProviderDeps`
+and pass them in. The satellite constructs the deps for the built-in providers,
+but a provider object **you** construct is one the satellite never touches, so
+without this it dials through the defaults and the pin refuses the very endpoint
+you correctly declared:
+
+```ts
+import { aiProviderDeps } from '@adonisjs-lasagna/ai'
+
+registry.register(new MyProvider(cfg, aiProviderDeps(aiConfig.selfHosted?.origins)))
+```
 
 ## Read next
 

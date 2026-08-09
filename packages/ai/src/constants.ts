@@ -1256,6 +1256,19 @@ export const MAX_AI_MODEL_CATALOG_TIMEOUT_MS = 30_000
 export const MAX_AI_MODEL_CATALOG_ENTRIES = 512
 
 /**
+ * The most self-hosted origins one deployment may declare.
+ *
+ * A boot-time bound rather than a request-path one: the list is read when a
+ * provider is built and compared by exact origin, so its size costs nothing per
+ * request. It is bounded anyway because of what the list IS. Every entry is an
+ * address exempted from the pin's range checks, so the list is the deployment's
+ * whole answer to "which non-public endpoints may this process dial", and that
+ * answer should be short enough for a reviewer to read in one sitting. A config
+ * that needs hundreds is not describing its own infrastructure any more.
+ */
+export const MAX_AI_SELF_HOSTED_ORIGINS = 16
+
+/**
  * The longest task name a request may declare.
  *
  * A request-path bound rather than a config one: the name arrives on the wire, is

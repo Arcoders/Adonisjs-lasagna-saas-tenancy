@@ -82,7 +82,7 @@ learn nothing. `retryable` means the failure was in the weather, not in the ask.
 | `rate_limited` | `429` | retryable | The tenant's AI rate-limit window is spent. Carries `retryAfterSeconds`. |
 | `rate_limit_unavailable` | `503` | retryable | The rate-limit backend errored, and the rail is fail-closed. |
 | `config_missing` | `500` | fatal | The `ai` config block does not carry what this operation needs. An operator fault, not a caller's. |
-| `byok_endpoint_blocked` | `400` | fatal | A tenant-supplied provider endpoint failed the SSRF pin. |
+| `byok_endpoint_blocked` | `400` | fatal | The configured provider endpoint (`ai.<provider>.baseUrl`, operator config) failed the SSRF pin: it resolved to a private or blocked address without being declared, or it was declared in `ai.selfHosted.origins` and resolved somewhere public. |
 | `invalid_request` | `400` | fatal | The request body or an `Idempotency-Key` header failed a bound: a missing field, a value out of range, a header that is empty, oversized or not printable ASCII. On `/ai/extract` it also covers a schema name this deployment does not declare, and a picture the image gate refused: bytes that match no known format, a declared media type the bytes contradict, an image or a request over its size budget, or a prepared image below the resolution worth a call. |
 | `idempotency_key_reused` | `422` | fatal | One `Idempotency-Key` was presented for two different operations. Syntactically fine, contradicts what the key already stands for. |
 | `injection_detected` | `400` | fatal | The host's `InjectionClassifier` returned a block verdict. Defense in depth; the isolation control is I4. |

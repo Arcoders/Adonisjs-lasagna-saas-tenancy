@@ -23,9 +23,42 @@ import type {
  */
 export interface AIProviderDeps {
   fetch: (url: string, opts: SafeFetchOptions) => Promise<Response>
+  /**
+   * The origins the operator declared in `config.ai.selfHosted.origins`, passed
+   * straight through to the transport.
+   *
+   * It rides on the deps rather than on {@link AIProviderConfig} because it is a
+   * property of the deployment, not of one vendor block, and because deps is the
+   * transport seam: a host that injects its own `fetch` is injecting the thing
+   * this list configures. Absent means every endpoint stays pinned, which is what
+   * a deployment dialing public vendors gets and wants.
+   */
+  allowedOrigins?: readonly string[]
 }
 
 export const defaultAiProviderDeps: AIProviderDeps = { fetch: safeFetch }
+
+/**
+ * Build the deps a provider dials through, carrying this deployment's declared
+ * self-hosted origins.
+ *
+ * Exported because a host that writes its own provider needs it. The satellite
+ * builds the deps for the built-ins, so those reach a self-hosted endpoint on
+ * their own; an object the HOST constructs is one the satellite never touches,
+ * and it would silently fall back to {@link defaultAiProviderDeps} and be refused
+ * by the pin. Handing them a one-liner beats a documentation note that says
+ * "remember to spread this", because the note is the thing that gets forgotten.
+ *
+ * An empty list is treated as no list, the same way the transport treats it, so
+ * the two cannot disagree about what an empty array means.
+ */
+export function aiProviderDeps(
+  allowedOrigins: readonly string[] | undefined,
+  base: AIProviderDeps = defaultAiProviderDeps
+): AIProviderDeps {
+  if (!allowedOrigins || allowedOrigins.length === 0) return base
+  return { ...base, allowedOrigins }
+}
 
 /** Read a web ReadableStream body as an async iterable of byte chunks. */
 export async function* streamBytes(
@@ -45,13 +78,28 @@ export async function* streamBytes(
 }
 
 /**
- * Shared HTTP+SSE provider base. It never passes `trustedHost`/`allowLoopback`
- * to the transport (they would bypass the SSRF pin), so a self-hosted `baseUrl`
- * is still IP-pinned; a private/metadata endpoint is rejected by the pin at call
- * time and surfaced as `byok_endpoint_blocked`. A non-2xx head becomes a
- * pre-first-byte `AIException` (429 -> rate_limited, else provider_unavailable)
- * so the gateway resolves a `failed_preflight` with the right status. The API key
- * is read from config, never logged and never placed in a prompt or an error.
+ * Shared HTTP+SSE provider base.
+ *
+ * It never passes `trustedHost`/`allowLoopback` to the transport. Those are the
+ * kernel's own escape hatches, scoped to a billing host allow-list and to
+ * loopback, and neither describes what an AI endpoint is; reaching for one here
+ * would put this package's egress posture in somebody else's list.
+ *
+ * A `baseUrl` is always pinned. What the operator's declaration changes, arriving
+ * as {@link AIProviderDeps.allowedOrigins}, is WHICH addresses the pin will
+ * accept, and it inverts the rule rather than dropping it: an undeclared endpoint
+ * must resolve public, and a declared one must resolve to loopback or a private
+ * range. So a private endpoint is refused as `byok_endpoint_blocked` when it was
+ * not declared, and a PUBLIC one is refused when it was, which is what stops a
+ * declaration from becoming a way to put an API key on the open internet in
+ * cleartext. Redirects and deadlines are enforced on both. The list only ever
+ * holds what an operator wrote in the config file; nothing derived from a tenant
+ * or a request is ever compared against it.
+ *
+ * A non-2xx head becomes a pre-first-byte `AIException` (429 -> rate_limited, else
+ * provider_unavailable) so the gateway resolves a `failed_preflight` with the
+ * right status. The API key is read from config, never logged and never placed in
+ * a prompt or an error.
  */
 export abstract class HttpAiProvider implements AIProviderContract {
   abstract readonly name: AIProviderName
@@ -121,6 +169,10 @@ export abstract class HttpAiProvider implements AIProviderContract {
         body: JSON.stringify(this.requestBody(request, model)),
         streaming: true,
         signal,
+        // Spread rather than set, because `exactOptionalPropertyTypes` refuses an
+        // explicit undefined here, and because "no list" and "an empty list" must
+        // reach the transport as the same thing: neither exempts anything.
+        ...(this.deps.allowedOrigins ? { allowedOrigins: this.deps.allowedOrigins } : {}),
       })
     } catch (error) {
       // The pin rejected the (BYOK) endpoint at call time: a non-retryable block,

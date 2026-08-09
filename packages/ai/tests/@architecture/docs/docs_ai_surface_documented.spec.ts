@@ -132,6 +132,12 @@ const CONFIG_SURFACE: readonly ConfigSurfaceRow[] = [
     sanityKeys: ['enabled', 'volumeThreshold', 'slowTtfbMs', 'reroute'],
   },
   {
+    interfaceName: 'AISelfHostedConfig',
+    configPath: 'config.ai.selfHosted',
+    docPages: [CONFIG_REFERENCE, AI_DOC],
+    sanityKeys: ['origins'],
+  },
+  {
     interfaceName: 'AIOutputDlpConfig',
     configPath: 'config.ai.outputDlp',
     docPages: [CONFIG_REFERENCE, SECURITY_DOC],

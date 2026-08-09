@@ -1,3 +1,8 @@
+import { isIP } from 'node:net'
+import {
+  isInternalAddressLiteral,
+  validateExternalHttpsUrl,
+} from '@adonisjs-lasagna/saas-tenancy/safe-fetch'
 import type {
   AiConfig,
   AIComplianceConfig,
@@ -16,6 +21,7 @@ import type {
   AIProviderName,
   AIResilienceConfig,
   AIRetrievalConfig,
+  AISelfHostedConfig,
   AIImageSignatureClause,
   AIToolHostDefinition,
   AIToolsConfig,
@@ -49,6 +55,7 @@ import {
   MAX_AI_COST_REQUEST_MICROS,
   MAX_AI_PROVIDER_CIRCUIT_OPEN_MS,
   MAX_AI_PROVIDER_CIRCUIT_WINDOW_MS,
+  MAX_AI_SELF_HOSTED_ORIGINS,
   MAX_AI_TOOL_ROUNDS,
   MAX_CONCURRENT_TOOL_LOOPS_PER_TENANT,
   MAX_EMBEDDING_DIM,
@@ -125,6 +132,11 @@ export function assertAiConfig(config: AiConfig | undefined): void {
     fail('[ai] config.ai must be an object')
   }
 
+  // Validated before anything that reads an endpoint, because every `baseUrl` is
+  // judged against it: a provider block may be plain HTTP only when its origin is
+  // one the operator declared here.
+  const selfHosted = assertSelfHostedConfig(config.selfHosted)
+
   assertAllowedProviders(config.allowedProviders)
   const allowed = new Set<AIProviderName>(config.allowedProviders)
 
@@ -138,7 +150,7 @@ export function assertAiConfig(config: AiConfig | undefined): void {
 
   for (const name of BUILTIN_PROVIDERS) {
     if (allowed.has(name)) {
-      assertProviderBlock(name, config[name])
+      assertProviderBlock(name, config[name], selfHosted)
     }
   }
 
@@ -195,7 +207,7 @@ export function assertAiConfig(config: AiConfig | undefined): void {
     fail('[ai] config.ai.acknowledgeUnscopedRetrieval, when set, must be a boolean')
   }
   assertRateLimit(config.rateLimit)
-  assertEmbeddingConfig(config.embedding)
+  assertEmbeddingConfig(config.embedding, selfHosted)
   assertInjectionConfig(config.injection)
   assertRetrievalConfig(config.retrieval)
   assertMemoryConfig(config.memory)
@@ -1481,7 +1493,10 @@ function assertIngestionConfig(ingestion: AIIngestionConfig | undefined): void {
  * must be a pgvector-indexable integer (1..2000), and the bounds are positive
  * integers.
  */
-function assertEmbeddingConfig(embedding: AIEmbeddingConfig | undefined): void {
+function assertEmbeddingConfig(
+  embedding: AIEmbeddingConfig | undefined,
+  selfHosted: readonly string[]
+): void {
   if (embedding === undefined) return
   if (typeof embedding !== 'object' || embedding === null) {
     fail('[ai] config.ai.embedding, when set, must be an object')
@@ -1496,7 +1511,7 @@ function assertEmbeddingConfig(embedding: AIEmbeddingConfig | undefined): void {
       '[ai] config.ai.embedding.baseUrl is required (the OpenAI-compatible /embeddings endpoint)'
     )
   }
-  assertHttpsUrl('config.ai.embedding.baseUrl', embedding.baseUrl)
+  assertEndpointUrl('config.ai.embedding.baseUrl', embedding.baseUrl, selfHosted)
   if (embedding.dimension !== undefined) {
     if (
       typeof embedding.dimension !== 'number' ||
@@ -1581,7 +1596,11 @@ function assertAllowedProviders(allowedProviders: AiConfig['allowedProviders']):
 }
 
 /** A built-in provider that is allow-listed must carry a valid config block. */
-function assertProviderBlock(name: string, block: AIProviderConfig | undefined): void {
+function assertProviderBlock(
+  name: string,
+  block: AIProviderConfig | undefined,
+  selfHosted: readonly string[]
+): void {
   if (!block || typeof block !== 'object') {
     fail(`[ai] provider "${name}" is allow-listed but config.ai.${name} is missing`)
   }
@@ -1595,7 +1614,7 @@ function assertProviderBlock(name: string, block: AIProviderConfig | undefined):
     fail(`[ai] config.ai.${name}.defaultModel, when set, must be a non-empty string`)
   }
   if (block.baseUrl !== undefined) {
-    assertHttpsUrl(`config.ai.${name}.baseUrl`, block.baseUrl)
+    assertEndpointUrl(`config.ai.${name}.baseUrl`, block.baseUrl, selfHosted)
   }
   if (block.allowedModels !== undefined) {
     if (
@@ -1610,8 +1629,142 @@ function assertProviderBlock(name: string, block: AIProviderConfig | undefined):
   }
 }
 
-/** A configured base URL must parse and be https (the SSRF guard rechecks the resolved IP at call time). */
-function assertHttpsUrl(label: string, value: unknown): void {
+/**
+ * The kernel refusal codes that a `config.ai.selfHosted.origins` entry can cure.
+ *
+ * Everything else the pin refuses is refused for a reason no declaration
+ * changes: link-local and cloud metadata are not model servers, CGN is a
+ * carrier's network, and reserved and multicast are not places anything is
+ * served from. Keyed on the code rather than re-derived from the host, because
+ * the code is what the classifier already decided and a second derivation is how
+ * boot ends up disagreeing with the transport.
+ */
+const DECLARABLE_HOST_REFUSALS: ReadonlySet<string> = new Set([
+  'url_blocks_loopback',
+  'url_blocks_private',
+])
+
+/**
+ * Validate `config.ai.selfHosted` and return the origins it declares, normalized.
+ *
+ * Returns the list rather than just asserting on it because every endpoint check
+ * downstream is judged against it, and a second walk of the same array is how the
+ * declaration an operator wrote and the one the transport honors drift apart.
+ * Absent means an empty list, which is the same thing as today: nothing is
+ * exempt and every endpoint has to be public HTTPS.
+ *
+ * Strict on shape on purpose. An entry with a path, a query or credentials reads
+ * to whoever wrote it like it narrows the grant to that path, and it does not:
+ * matching is on the origin. Silently ignoring the extra would leave somebody
+ * believing they permitted one route on a host when they permitted the host.
+ */
+function assertSelfHostedConfig(selfHosted: AISelfHostedConfig | undefined): readonly string[] {
+  if (selfHosted === undefined) return []
+  const at = '[ai] config.ai.selfHosted'
+  if (typeof selfHosted !== 'object' || selfHosted === null) {
+    fail(`${at}, when set, must be an object`)
+  }
+  if (!Array.isArray(selfHosted.origins) || selfHosted.origins.length === 0) {
+    fail(
+      `${at}.origins must be a non-empty array of exact origins ` +
+        `(e.g. ['http://vllm.internal:8000']); remove the block if you have none`
+    )
+  }
+  if (selfHosted.origins.length > MAX_AI_SELF_HOSTED_ORIGINS) {
+    fail(
+      `${at}.origins declares ${selfHosted.origins.length} origins, more than the ` +
+        `${MAX_AI_SELF_HOSTED_ORIGINS} allowed. This list is the deployment's whole answer to ` +
+        `which non-public endpoints it may dial, so it is meant to stay readable.`
+    )
+  }
+
+  const normalized: string[] = []
+  for (const entry of selfHosted.origins) {
+    if (typeof entry !== 'string' || entry.length === 0) {
+      fail(`${at}.origins entries must be non-empty strings`)
+    }
+    let url: URL
+    try {
+      url = new URL(entry)
+    } catch {
+      fail(`${at}.origins contains something that is not a URL: ${JSON.stringify(entry)}`)
+    }
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+      fail(`${at}.origins entries must be http or https (got ${url.protocol} in ${entry})`)
+    }
+    if (url.username !== '' || url.password !== '') {
+      fail(
+        `${at}.origins must not carry credentials (${JSON.stringify(entry)}). Matching is on the ` +
+          `origin, so the credentials would be ignored; put the key in the provider block.`
+      )
+    }
+    if ((url.pathname !== '' && url.pathname !== '/') || url.search !== '' || url.hash !== '') {
+      fail(
+        `${at}.origins entries must be a bare origin with no path, query or fragment ` +
+          `(${JSON.stringify(entry)}). Matching is on scheme + host + port, so anything after ` +
+          `the host does not narrow the grant and would be silently ignored. Write ` +
+          `${JSON.stringify(url.origin)} and put the path in the provider's baseUrl.`
+      )
+    }
+    // An address literal can be judged right here, and must be: this is the one
+    // shape of mistake that turns the block into the hole it is accused of being.
+    // A HOSTNAME cannot be judged without DNS, so the transport judges that one,
+    // off the same helper, and refuses to dial anything that resolves outside
+    // loopback or a private range. Either way a declared public endpoint is
+    // unreachable, so declaring one buys nothing.
+    // A metadata endpoint reached by NAME is refused here rather than only by the
+    // transport, because this list is what a reviewer reads to see which
+    // non-public endpoints a deployment permits, and an operator-blessed
+    // `metadata.google.internal` sitting in it is exactly the line that should
+    // never have been writable.
+    const asHttps = new URL(url.href)
+    asHttps.protocol = 'https:'
+    if (validateExternalHttpsUrl(asHttps.href) === 'url_blocks_metadata') {
+      fail(
+        `${at}.origins lists ${JSON.stringify(url.origin)}, a cloud metadata endpoint. That is ` +
+          `never a model server, and declaring it would not make it reachable: the transport ` +
+          `refuses it by name and by address.`
+      )
+    }
+    // Node keeps the brackets on an IPv6 literal hostname, and `isIP` says no to
+    // those, so strip them first. Same idiom as `residency_gate.ts`.
+    const bareHost = url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '')
+    if (isIP(bareHost) !== 0 && !isInternalAddressLiteral(url.hostname)) {
+      fail(
+        `${at}.origins lists ${JSON.stringify(url.origin)}, which is not an address on your own ` +
+          `network. This list exempts an origin from the pin's address rules, so it only accepts ` +
+          `loopback and the private ranges (127.0.0.0/8, ::1, 10/8, 172.16/12, 192.168/16, ` +
+          `fc00::/7). A public address needs no declaration because HTTPS to it already works, ` +
+          `and cloud metadata and link-local are refused on purpose.`
+      )
+    }
+    if (normalized.includes(url.origin)) {
+      fail(`${at}.origins lists ${JSON.stringify(url.origin)} more than once`)
+    }
+    normalized.push(url.origin)
+  }
+  return normalized
+}
+
+/**
+ * A configured endpoint must parse, and must be a PUBLIC HTTPS endpoint unless
+ * the operator declared its origin in `config.ai.selfHosted.origins`.
+ *
+ * Two things need declaring, not one, and getting that wrong is what let a
+ * deployment boot on a promise the transport would not keep. Plain HTTP is the
+ * obvious case. The other is an HTTPS endpoint on an internal address:
+ * `https://127.0.0.1:8443` sails through a scheme-only check and is then refused
+ * by the pin on every single request, forever, as a non-retryable 400. Boot is
+ * the only place that is cheap to notice.
+ *
+ * What boot can decide and the transport cannot: nothing, which is why this is
+ * the smaller half. What the transport can decide and boot cannot: whether a
+ * HOSTNAME resolves somewhere internal. That needs DNS, which is not reliably up
+ * when config is validated, so a name is accepted here and judged there. An
+ * address literal is judged in both places, off the same helper, so the two can
+ * never reach different verdicts about the same string.
+ */
+function assertEndpointUrl(label: string, value: unknown, selfHosted: readonly string[]): void {
   if (typeof value !== 'string') {
     fail(`[ai] ${label} must be a string`)
   }
@@ -1621,9 +1774,63 @@ function assertHttpsUrl(label: string, value: unknown): void {
   } catch {
     fail(`[ai] ${label} is not a valid URL: ${JSON.stringify(value)}`)
   }
-  if (url.protocol !== 'https:') {
-    fail(`[ai] ${label} must be https (got ${url.protocol})`)
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    // Before anything that quotes `url.origin` back at the operator: a
+    // non-special scheme has the literal origin "null", and an earlier version of
+    // this message cheerfully told them to add the string "null" to their config.
+    fail(
+      `[ai] ${label} must be an http or https URL (got ${url.protocol} in ` +
+        `${JSON.stringify(value)}). A missing scheme parses as one: "vllm.internal:8000" is read ` +
+        `as the scheme "vllm.internal:", so write "http://vllm.internal:8000".`
+    )
   }
+
+  if (selfHosted.includes(url.origin)) return
+
+  // What would the pin make of this, syntactically? `null` means an ordinary
+  // public HTTPS endpoint that needs nothing from anybody. Asking the kernel's
+  // own classifier rather than re-deriving a subset of it is what stops boot from
+  // being lenient about a class the transport refuses: an earlier version here
+  // only knew about loopback and private, so `https://169.254.169.254` booted
+  // green and then answered 400 on every request for the life of the process.
+  if (validateExternalHttpsUrl(value) === null) return
+
+  // Refused. There are two refusals with two different fixes, and telling them
+  // apart is the difference between an operator adding one config line and an
+  // operator chasing a certificate for an address that can never have one.
+  //
+  // Judge the HOST with the scheme normalised away. On an http URL the scheme
+  // check fires first and hides what the host is, so `http://metadata.google.internal`
+  // read as "just needs https" and boot cheerfully told the operator to declare
+  // the cloud metadata endpoint, which the transport then refuses forever.
+  const asHttps = new URL(url.href)
+  asHttps.protocol = 'https:'
+  const hostVerdict = validateExternalHttpsUrl(asHttps.href)
+  const bareHost = url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '')
+  // A literal is judged by the predicate the TRANSPORT will use, so the two
+  // cannot disagree. A name cannot be judged without DNS, so it is judged by
+  // what the kernel's classifier already said about it: unknown names are
+  // declarable, `localhost` is declarable, and the metadata hosts are not.
+  const declarable =
+    isIP(bareHost) !== 0
+      ? isInternalAddressLiteral(url.hostname)
+      : hostVerdict === null || DECLARABLE_HOST_REFUSALS.has(hostVerdict)
+  if (!declarable) {
+    fail(
+      `[ai] ${label} points at ${JSON.stringify(url.origin)}, an address the SSRF pin refuses and ` +
+        `that config.ai.selfHosted.origins cannot exempt: link-local, carrier-grade NAT, ` +
+        `multicast, reserved and cloud-metadata addresses are never a model endpoint. Only ` +
+        `loopback and the private ranges can be declared.`
+    )
+  }
+  fail(
+    `[ai] ${label} ${url.protocol === 'http:' ? 'is plain HTTP' : 'is not a public HTTPS endpoint'}` +
+      `, so it has to be declared. Add ${JSON.stringify(url.origin)} to ` +
+      `config.ai.selfHosted.origins to say the address is infrastructure you run, or point the ` +
+      `endpoint at a public HTTPS URL. Declaring it does not switch the guard off: the origin ` +
+      `still has to RESOLVE to a loopback or private address, so a public endpoint gains nothing ` +
+      `by being declared and can never be reached over cleartext.`
+  )
 }
 
 /** A tunable numeric knob, when present, must be a positive finite integer. */

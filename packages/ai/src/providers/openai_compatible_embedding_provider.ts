@@ -28,10 +28,11 @@ export interface OpenAiEmbeddingParams {
  * Jina, Cohere-compatible, and self-hosted). One adapter serves them all because
  * they share the wire format; only the name, base URL and model differ. It is
  * non-streaming (embeddings return in one JSON body) and posts through the
- * kernel's pinned `safeFetch`, so a self-hosted `baseUrl` is still IP-pinned:
- * a private/metadata endpoint is rejected by the pin and surfaced as
- * `byok_endpoint_blocked`. No vendor SDK, nothing hardcoded, the key is read
- * from config and never logged or placed in an error.
+ * kernel's `safeFetch`. A `baseUrl` is always IP-pinned; declaring its origin in
+ * `config.ai.selfHosted.origins` inverts which addresses the pin accepts rather
+ * than switching it off, so an undeclared private endpoint and a declared public
+ * one are both refused as `byok_endpoint_blocked`. No vendor SDK, nothing
+ * hardcoded, the key is read from config and never logged or placed in an error.
  */
 export default class OpenAICompatibleEmbeddingProvider implements AIEmbeddingProviderContract {
   readonly name: AIProviderName
@@ -99,6 +100,10 @@ export default class OpenAICompatibleEmbeddingProvider implements AIEmbeddingPro
         // encoding_format:'float' forces number-array vectors, never base64.
         body: JSON.stringify({ model, input, encoding_format: 'float' }),
         signal,
+        // Same rule as the chat side: present only when the operator declared
+        // origins, so a deployment dialing a public vendor is on the pinned path
+        // it has always been on.
+        ...(this.deps.allowedOrigins ? { allowedOrigins: this.deps.allowedOrigins } : {}),
       })
     } catch (error) {
       if (error instanceof SafeFetchError) {

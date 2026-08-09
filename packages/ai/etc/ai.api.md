@@ -166,6 +166,7 @@ export interface AiConfig {
     resilience?: AIResilienceConfig;
     resolvePrincipal?: (ctx: HttpContext) => string | number | null | undefined;
     retrieval?: AIRetrievalConfig;
+    selfHosted?: AISelfHostedConfig;
     timeoutMs?: number;
     tools?: AIToolsConfig;
     vision?: AIVisionConfig;
@@ -390,9 +391,13 @@ export interface AIProviderContract {
 
 // @public
 export interface AIProviderDeps {
+    allowedOrigins?: readonly string[];
     // (undocumented)
     fetch: (url: string, opts: SafeFetchOptions) => Promise<Response>;
 }
+
+// @public
+export function aiProviderDeps(allowedOrigins: readonly string[] | undefined, base?: AIProviderDeps): AIProviderDeps;
 
 // @public
 export type AIProviderName = 'claude' | 'deepseek' | 'kimi' | (string & {});
@@ -435,6 +440,11 @@ export type AiRouteMiddleware = AiMiddlewareEntry | AiMiddlewareEntry[];
 
 // @public
 export type AiRouteRejectReason = (typeof AI_ROUTE_REJECT_REASONS)[number];
+
+// @public
+export interface AISelfHostedConfig {
+    origins: readonly string[];
+}
 
 // @public
 export type AiStopDisposition = 'normal' | 'truncated' | 'paused' | 'refused' | 'unknown';
@@ -632,7 +642,7 @@ export class EmbeddingProviderRegistry {
     clear(): this;
     has(): boolean;
     register(provider: AIEmbeddingProviderContract): this;
-    resolve(embedding: AIEmbeddingConfig): AIEmbeddingProviderContract;
+    resolve(embedding: AIEmbeddingConfig, selfHostedOrigins?: readonly string[]): AIEmbeddingProviderContract;
 }
 
 // @public

@@ -130,6 +130,7 @@ import {
   type AiReplicationLagSample,
 } from '../src/isthmus/ai_metric_counters.js'
 import ClaudeProvider from '../src/providers/claude_provider.js'
+import { aiProviderDeps, type AIProviderDeps } from '../src/providers/base_provider.js'
 import { DeepSeekProvider, KimiProvider } from '../src/providers/openai_compatible_provider.js'
 import type { AIProviderContract } from '../src/types/ai_provider_contract.js'
 
@@ -342,7 +343,8 @@ export default definePlugin({
       const store = await resolver.make(VectorStoreService)
       const quota = await resolver.make(QuotaService)
       const metrics = await resolver.make(MetricsService)
-      const embedding = app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai?.embedding
+      const aiCfg = app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai
+      const embedding = aiCfg?.embedding
       if (!embedding) {
         throw new AIException(
           'config_missing',
@@ -351,13 +353,22 @@ export default definePlugin({
       }
       return new EmbeddingIngestionService({
         store,
-        provider: (await resolver.make(EmbeddingProviderRegistry)).resolve(embedding),
+        provider: (await resolver.make(EmbeddingProviderRegistry)).resolve(
+          embedding,
+          aiCfg?.selfHosted?.origins
+        ),
         quota,
         circuit: await resolver.make(ProviderCircuit),
+        // Deliberately the bare pinned fetch, with no self-hosted origins passed.
+        // This one fetches the DOCUMENT a caller asked us to ingest, so the URL
+        // comes off a request and is exactly the attacker-influenced destination
+        // the pin exists for. The operator's declaration covers the model
+        // endpoint they run, and must not become a way to aim ingestion at their
+        // own internal network.
         fetch: safeFetch,
         emitMetric: aiMetricSink(metrics),
         config: embedding,
-        aiConfig: app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai,
+        aiConfig: aiCfg,
       })
     })
     // The async ingestion offload's queue seam. The binding is inert until something
@@ -379,18 +390,22 @@ export default definePlugin({
       const store = await resolver.make(VectorStoreService)
       const quota = await resolver.make(QuotaService)
       const metrics = await resolver.make(MetricsService)
-      const embedding = app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai?.embedding
+      const aiCfg = app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai
+      const embedding = aiCfg?.embedding
       if (!embedding) {
         throw new AIException('config_missing', 'config.ai.embedding is required to use retrieval')
       }
       return new RetrievalService({
         store,
-        provider: (await resolver.make(EmbeddingProviderRegistry)).resolve(embedding),
+        provider: (await resolver.make(EmbeddingProviderRegistry)).resolve(
+          embedding,
+          aiCfg?.selfHosted?.origins
+        ),
         quota,
         circuit: await resolver.make(ProviderCircuit),
         emitMetric: aiMetricSink(metrics),
         config: embedding,
-        aiConfig: app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai,
+        aiConfig: aiCfg,
       })
     })
     // The append-only AI audit. On by default; a host opts out with
@@ -928,8 +943,14 @@ async function registerBuiltinProviders(
   if (!ai) return
   const registry = await app.container.make(AIProviderRegistry)
   const activeName = ai.defaultProvider ?? DEFAULT_AI_PROVIDER
+  // Built once and shared: the self-hosted origins are a property of the
+  // deployment, so every built-in provider dials on the same terms. Absent, this
+  // returns the exact object every provider got before, so nothing about a
+  // vendor-dialing deployment changes. Same helper a host calls for its own
+  // provider, so there is one construction of these deps and not two.
+  const deps: AIProviderDeps = aiProviderDeps(ai.selfHosted?.origins)
   for (const name of ai.allowedProviders) {
-    const provider = buildBuiltinProvider(name, ai)
+    const provider = buildBuiltinProvider(name, ai, deps)
     if (provider) registry.register(provider, { activate: provider.name === activeName })
   }
 }
@@ -1143,9 +1164,13 @@ async function buildMemoryEncryptionSeams(
 }
 
 /** Construct a built-in provider from its config block; custom names are host-registered. */
-function buildBuiltinProvider(name: string, ai: AiConfig): AIProviderContract | undefined {
-  if (name === 'claude' && ai.claude) return new ClaudeProvider(ai.claude)
-  if (name === 'deepseek' && ai.deepseek) return new DeepSeekProvider(ai.deepseek)
-  if (name === 'kimi' && ai.kimi) return new KimiProvider(ai.kimi)
+function buildBuiltinProvider(
+  name: string,
+  ai: AiConfig,
+  deps: AIProviderDeps
+): AIProviderContract | undefined {
+  if (name === 'claude' && ai.claude) return new ClaudeProvider(ai.claude, deps)
+  if (name === 'deepseek' && ai.deepseek) return new DeepSeekProvider(ai.deepseek, deps)
+  if (name === 'kimi' && ai.kimi) return new KimiProvider(ai.kimi, deps)
   return undefined
 }

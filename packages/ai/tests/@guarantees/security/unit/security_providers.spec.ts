@@ -2,8 +2,10 @@ import { test } from '@japa/runner'
 import { SafeFetchError } from '@adonisjs-lasagna/saas-tenancy/safe-fetch'
 import ClaudeProvider from '../../../../src/providers/claude_provider.js'
 import { DeepSeekProvider } from '../../../../src/providers/openai_compatible_provider.js'
+import OpenAICompatibleEmbeddingProvider from '../../../../src/providers/openai_compatible_embedding_provider.js'
+import { aiProviderDeps } from '../../../../src/providers/base_provider.js'
 import AIException from '../../../../src/exceptions/ai_exception.js'
-import { fakeFetch, sseResponse } from '../../../helpers/fake_fetch.js'
+import { fakeFetch, jsonResponse, sseResponse } from '../../../helpers/fake_fetch.js'
 import { collect } from '../../../helpers/sse_source.js'
 import type { AIStreamRequest } from '../../../../src/types/ai_provider_contract.js'
 
@@ -54,6 +56,55 @@ test.group('providers: SSRF boundary', () => {
     assert.isUndefined(calls[0]!.opts.trustedHost)
     assert.isUndefined(calls[0]!.opts.allowLoopback)
     assert.isTrue(calls[0]!.opts.streaming)
+    // A deployment that declared nothing must reach the transport with nothing
+    // declared. This is the "byte-for-byte as before" claim, asserted rather than
+    // promised.
+    assert.isUndefined(calls[0]!.opts.allowedOrigins)
+  })
+
+  test('a declared self-hosted origin reaches the transport, on chat and on embeddings', async ({
+    assert,
+  }) => {
+    // The line under test is one spread in `HttpAiProvider.post`, and until this
+    // spec existed NOTHING observed it: deleting it left 1854 ai tests, 1831 core
+    // tests, 60 guards and 12 api goldens green while every self-hosted
+    // deployment silently went back to being refused by the pin. An adversarial
+    // panel found that by mutation, which is a bad way to find out.
+    const origins = ['http://vllm.internal:8000']
+
+    const chat = fakeFetch(() =>
+      sseResponse('data: {"choices":[{"delta":{"content":"x"}}]}\n\ndata: [DONE]\n\n')
+    )
+    await collect(
+      new DeepSeekProvider(
+        { apiKey: 'k', baseUrl: 'http://vllm.internal:8000/v1' },
+        aiProviderDeps(origins, chat.deps)
+      ).stream(request, new AbortController().signal)
+    )
+    assert.deepEqual(chat.calls[0]!.opts.allowedOrigins, origins)
+
+    const embed = fakeFetch(() => jsonResponse({ data: [{ embedding: [0.1, 0.2] }] }))
+    await new OpenAICompatibleEmbeddingProvider(
+      { name: 'openai-compatible', baseUrl: 'http://vllm.internal:8000/v1' },
+      { apiKey: 'k' },
+      aiProviderDeps(origins, embed.deps)
+    ).embed({ input: ['hi'], model: 'm' }, new AbortController().signal)
+    assert.deepEqual(embed.calls[0]!.opts.allowedOrigins, origins)
+  })
+
+  test('aiProviderDeps treats an empty declaration as no declaration', async ({ assert }) => {
+    // The transport does too. Two places deciding what an empty array means is
+    // how they end up deciding differently.
+    const { deps, calls } = fakeFetch(() =>
+      sseResponse('data: {"choices":[{"delta":{"content":"x"}}]}\n\ndata: [DONE]\n\n')
+    )
+    await collect(
+      new DeepSeekProvider({ apiKey: 'k' }, aiProviderDeps([], deps)).stream(
+        request,
+        new AbortController().signal
+      )
+    )
+    assert.isUndefined(calls[0]!.opts.allowedOrigins)
   })
 
   test('a pin rejection of a BYOK endpoint surfaces as byok_endpoint_blocked', async ({

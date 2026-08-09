@@ -134,7 +134,10 @@ test.group('assertAiConfig', () => {
             baseUrl: 'http://api.deepseek.com',
           },
         }),
-      /baseUrl must be https/
+      // Still refused; the refusal now names the fix. An undeclared plain-HTTP
+      // endpoint has to be declared in config.ai.selfHosted.origins or served
+      // over HTTPS, and the message says which.
+      /baseUrl is plain HTTP, so it has to be declared/
     )
     assert.throws(
       () =>
@@ -287,7 +290,7 @@ test.group('assertAiConfig: the embedding block', () => {
   test('rejects a non-https baseUrl', ({ assert }) => {
     assert.throws(
       () => assertAiConfig(withEmbedding({ apiKey: 'k', baseUrl: 'http://api.openai.com/v1' })),
-      /config\.ai\.embedding\.baseUrl must be https/
+      /config\.ai\.embedding\.baseUrl is plain HTTP, so it has to be declared/
     )
   })
 
