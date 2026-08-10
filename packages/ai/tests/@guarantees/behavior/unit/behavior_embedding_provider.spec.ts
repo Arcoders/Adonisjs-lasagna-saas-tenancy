@@ -112,6 +112,31 @@ test.group('OpenAICompatibleEmbeddingProvider', () => {
     })
   })
 
+  test('a retryable SafeFetchError is an outage here too, not a blocked endpoint', async ({
+    assert,
+  }) => {
+    // The embedding path asks the same question about the same operator-configured
+    // endpoint as the chat path, so it has to answer it the same way. Two call sites
+    // with two rules is how they end up disagreeing on the day it matters.
+    const { SafeFetchError } = await import('@adonisjs-lasagna/saas-tenancy/safe-fetch')
+    const deps = {
+      async fetch() {
+        throw new SafeFetchError('network_error', 'ECONNREFUSED', true)
+      },
+    }
+    const provider = new OpenAICompatibleEmbeddingProvider(params, { apiKey: 'k' }, deps)
+    await assert.rejects(async () => {
+      try {
+        await provider.embed({ input: ['x'] }, new AbortController().signal)
+      } catch (error) {
+        assert.instanceOf(error, AIException)
+        assert.equal((error as AIException).aiCode, 'provider_unavailable')
+        assert.isTrue((error as AIException).isRetryable())
+        throw error
+      }
+    })
+  })
+
   test('a malformed response body is a provider_unavailable fault, not a silent bad vector', async ({
     assert,
   }) => {

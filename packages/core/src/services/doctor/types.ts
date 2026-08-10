@@ -67,6 +67,16 @@ export interface DoctorContext {
    * caller — e.g. a check unit test — omits it); the doctor service always sets it.
    */
   reconcileLedger?: boolean
+  /**
+   * Whether this run may make outbound network calls. See
+   * {@link DoctorRunOptions.allowNetworkProbes}: off unless the run granted it, so a
+   * check that forgets to look reads the safe answer rather than the convenient one.
+   *
+   * A check that dials MUST consult it and report that it did not probe, rather than
+   * skipping in silence. A diagnosis that says nothing about an endpoint is
+   * indistinguishable from one that found nothing wrong with it.
+   */
+  allowNetworkProbes?: boolean
 }
 
 /**
@@ -114,6 +124,24 @@ export interface DoctorRunOptions {
    * writes the ledger, only previews a relocation.
    */
   reconcileLedger?: boolean
+  /**
+   * Whether this run may make OUTBOUND network calls on behalf of a check.
+   *
+   * Off by default, and the default is the point. The check registry is not only a
+   * CLI: `GET /health/report` on the admin surface runs every registered check on
+   * every request, so a check that dials a third party turns one poll from a
+   * monitoring system into one call per provider per poll, forever, with no
+   * breaker in front of it. A satellite author cannot see that from inside their
+   * own check, and the first one to reach for the network would not find out until
+   * a vendor bill or a rate limit said so.
+   *
+   * So reaching the network is something a run GRANTS rather than something a
+   * check decides. `tenant:doctor` grants it, because a human typed it and is
+   * waiting — except under `--watch`, which is a loop on an interval and so is the
+   * same repeated-polling shape this flag exists to keep away from a third party.
+   * The admin HTTP surface never grants it.
+   */
+  allowNetworkProbes?: boolean
 }
 
 /**

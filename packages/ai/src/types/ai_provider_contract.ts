@@ -210,6 +210,48 @@ export interface AICapabilities {
 }
 
 /**
+ * Why a reachability probe ended, in a vocabulary an operator can act on.
+ *
+ * The split that matters is between the three that mean THE ENDPOINT ANSWERED and
+ * the three that mean nothing did, because those are different jobs. A model
+ * server that answers `401` is running and holding the wrong key; one that answers
+ * nothing is not running, or is not where the config says. The provider-health
+ * circuit already separates a slow call from a failed one by counting them apart,
+ * and this separates the failed ones by cause.
+ */
+export type AIProbeReason =
+  /** Answered 2xx. The endpoint is there and the credential is accepted. */
+  | 'ok'
+  /** Answered 401 or 403: the endpoint is there, the credential is not accepted. */
+  | 'unauthorized'
+  /** Answered some other non-2xx. The endpoint is there; not every server serves this path. */
+  | 'http_error'
+  /** Nothing answered: refused, reset, or a name that does not resolve. */
+  | 'unreachable'
+  /** Nothing answered inside the probe's deadline. */
+  | 'timeout'
+  /** The SSRF pin refused the endpoint. A config fault, permanently true until it is fixed. */
+  | 'endpoint_blocked'
+
+/**
+ * What a cheap, unpriced reachability probe found.
+ *
+ * `reachable` is the question the probe exists to answer and is deliberately NOT a
+ * synonym for `reason === 'ok'`: an endpoint that answers `401` is reachable. A
+ * caller deciding whether to page somebody about a box reads `reachable`; one
+ * writing the operator a sentence reads `reason`.
+ */
+export interface AIProviderProbe {
+  /** True when the endpoint answered at all, whatever it answered. */
+  readonly reachable: boolean
+  readonly reason: AIProbeReason
+  /** Wall-clock from the request leaving to the answer arriving, or to giving up. */
+  readonly latencyMs: number
+  /** The HTTP status, present exactly when something answered. */
+  readonly status?: number
+}
+
+/**
  * The contract every AI provider satisfies. A provider encapsulates one model
  * vendor's wire format and streams a completion as an async iterable of
  * fragments. It is the public extension seam: a host implements it to add a
@@ -271,4 +313,26 @@ export interface AIProviderContract {
    * every AI-initiated URL stays SSRF-checked.
    */
   stream(request: AIStreamRequest, signal: AbortSignal): AsyncIterable<StreamFragment>
+
+  /**
+   * Ask the endpoint whether it is there, cheaply and without generating a token.
+   *
+   * OPTIONAL, and absent means "cannot say" rather than "unhealthy": a provider
+   * written against an earlier contract keeps working, and the doctor reports it as
+   * unprobed instead of inventing a verdict. It exists for the deployment that runs
+   * its own model server, where "the endpoint is wrong" and "the model is loading"
+   * look identical from the outside and only one of them is worth waking up for.
+   *
+   * Three things it must NOT do, and each is a rule the guards enforce. It must not
+   * be admitted by the provider-health circuit: a probe is how you find out what the
+   * circuit is reacting to, so gating it behind an open circuit answers the question
+   * with the question. It must not reserve or spend quota, because it buys nothing.
+   * And it must not run on a request path: it is an operator action, and one probe
+   * per inbound request is an amplifier pointed at the vendor.
+   *
+   * `signal` carries the caller's deadline. Implementations return a verdict rather
+   * than throwing; a probe that threw would make "unreachable" indistinguishable
+   * from "the probe itself is broken".
+   */
+  probe?(signal: AbortSignal): Promise<AIProviderProbe>
 }

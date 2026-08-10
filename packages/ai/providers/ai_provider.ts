@@ -114,6 +114,7 @@ import {
   aiRetrievalGatePosture,
 } from '../src/services/ai_retrieval_gate_check.js'
 import { aiAuditCheck } from '../src/services/ai_audit_check.js'
+import { aiEndpointCheck } from '../src/services/ai_endpoint_check.js'
 import {
   aiEmbeddingBindingCheck,
   type BindingProbeClient,
@@ -617,6 +618,23 @@ export default definePlugin({
         getAiConfig: () => app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai,
         getDb: async () => (await resolveLucidDb(app)) as unknown as AuditDb,
         ...backofficeWiring(app),
+      })
+    )
+    // Ask the configured model endpoints whether they are there. Deliberately NOT
+    // part of verifyConfig: boot runs on every deploy and on every pod restart, and
+    // a network probe there would take the application down for as long as a model
+    // server takes to come back, which for a box loading weights is minutes. This is
+    // an operator action instead, run when somebody is already asking what is wrong.
+    doctor.register(
+      aiEndpointCheck({
+        getAiConfig: () => app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai,
+        getProviders: async () => {
+          const registry = await app.container.make(AIProviderRegistry)
+          return registry
+            .list()
+            .map((name) => registry.get(name))
+            .filter((provider): provider is AIProviderContract => provider !== undefined)
+        },
       })
     )
     // Keep the conversation-memory posture visible: memory binds a

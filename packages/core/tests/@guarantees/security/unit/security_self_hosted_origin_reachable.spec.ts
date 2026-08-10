@@ -1,7 +1,12 @@
 import { test } from '@japa/runner'
 import { createServer, type Server } from 'node:http'
 import { type AddressInfo } from 'node:net'
-import { pinnedLookupAll, safeFetch, SafeFetchError } from '../../../../src/utils/safe_fetch.js'
+import {
+  isPinRefusal,
+  pinnedLookupAll,
+  safeFetch,
+  SafeFetchError,
+} from '../../../../src/utils/safe_fetch.js'
 import { lookup } from 'node:dns/promises'
 import {
   allAddressesInternal,
@@ -298,6 +303,63 @@ test.group('safeFetch — operator-declared self-hosted origins', (group) => {
       assert.fail('the streaming/loopback combination must still be refused')
     } catch (error) {
       assert.equal((error as SafeFetchError).code, 'streaming_unsupported_mode')
+    }
+  })
+
+  /**
+   * Refusing to dial and failing to connect arrive as ONE class, and telling them
+   * apart is `retryable`'s whole job.
+   *
+   * Callers reached for `instanceof SafeFetchError` because it reads like the
+   * question they are asking, and it is not: it answered "this endpoint is blocked,
+   * permanently, fix your config" for a box that was merely switched off. Asserted
+   * against a real socket on both sides, because a double that throws whatever the
+   * test author imagined is exactly how the wrong model survived four call sites.
+   */
+  test('a connection the pin allowed and could not complete is NOT a refusal', async ({
+    assert,
+  }) => {
+    // A port the OS just handed out and immediately gave back, so nothing is on it.
+    const closed = await new Promise<number>((resolve) => {
+      const s = createServer()
+      s.listen(0, '127.0.0.1', () => {
+        const { port } = s.address() as AddressInfo
+        s.close(() => resolve(port))
+      })
+    })
+    const dead = `http://127.0.0.1:${closed}`
+
+    try {
+      await safeFetch(`${dead}/x`, { allowedOrigins: [dead] })
+      assert.fail('nothing is listening there')
+    } catch (error) {
+      assert.instanceOf(error, SafeFetchError)
+      assert.isTrue((error as SafeFetchError).retryable, 'a refused connection is transient')
+      assert.isFalse(
+        isPinRefusal(error),
+        'the guard dialed this address; it did not refuse it, and a caller must be able to tell'
+      )
+    }
+  })
+
+  test('and an address the pin would never dial IS a refusal', async ({ assert }) => {
+    // The other side of the same predicate. Cloud metadata is refused whatever the
+    // operator declares, and that refusal will be just as true on the next attempt.
+    try {
+      await safeFetch('http://169.254.169.254/latest/meta-data/', {
+        allowedOrigins: ['http://169.254.169.254'],
+      })
+      assert.fail('the pin must refuse cloud metadata')
+    } catch (error) {
+      assert.instanceOf(error, SafeFetchError)
+      assert.isFalse((error as SafeFetchError).retryable)
+      assert.isTrue(isPinRefusal(error))
+    }
+  })
+
+  test('and neither a foreign error nor a plain one is ever a refusal', async ({ assert }) => {
+    for (const value of [new Error('boom'), 'a string', null, undefined, { code: 'blocked' }]) {
+      assert.isFalse(isPinRefusal(value), String(value))
     }
   })
 })

@@ -124,6 +124,29 @@ test.group('providers: SSRF boundary', () => {
     }
   })
 
+  test('but a connection the pin ALLOWED and could not complete is an outage', async ({
+    assert,
+  }) => {
+    // `safeFetch` throws SafeFetchError for both, and `retryable` is the field that
+    // separates them. Reading the class alone answered a vendor's DNS blip with a
+    // fatal 400 naming the operator's own configuration, so a client that respects
+    // retryability stopped retrying something that would have cleared by itself.
+    for (const code of ['network_error', 'url_dns_failure']) {
+      const { deps } = fakeFetch(() => {
+        throw new SafeFetchError(code, `safeFetch: ${code}`, true)
+      })
+      const provider = new ClaudeProvider({ apiKey: 'k' }, deps)
+      try {
+        await drain(provider.stream(request, new AbortController().signal))
+        assert.fail('expected a throw')
+      } catch (err) {
+        assert.instanceOf(err, AIException)
+        assert.equal((err as AIException).aiCode, 'provider_unavailable', code)
+        assert.isTrue((err as AIException).isRetryable(), code)
+      }
+    }
+  })
+
   test('a model outside the per-provider allow-list is rejected', async ({ assert }) => {
     const { deps } = fakeFetch(() => sseResponse('data: [DONE]\n\n'))
     const provider = new DeepSeekProvider({ apiKey: 'k', allowedModels: ['deepseek-chat'] }, deps)

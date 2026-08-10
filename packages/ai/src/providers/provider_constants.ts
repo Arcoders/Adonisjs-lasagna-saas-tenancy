@@ -11,6 +11,15 @@ export const DEFAULT_ANTHROPIC_VERSION = '2023-06-01'
 export const DEFAULT_CLAUDE_MODEL = 'claude-opus-4-8'
 
 export const OPENAI_CHAT_COMPLETIONS_PATH = '/chat/completions'
+
+/**
+ * What the reachability probe asks for. Metadata rather than a completion, so it
+ * costs nothing and answers immediately even while a model server is still loading
+ * weights, which is precisely the state a probe has to be able to see through.
+ * Not every OpenAI-compatible server implements it; one that answers 404 has still
+ * answered, and the probe reports that as reachable.
+ */
+export const OPENAI_MODELS_PATH = '/models'
 export const OPENAI_EMBEDDINGS_PATH = '/embeddings'
 
 export const DEFAULT_DEEPSEEK_BASE_URL = 'https://api.deepseek.com'

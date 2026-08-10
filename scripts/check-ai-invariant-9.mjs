@@ -37,6 +37,7 @@ const EXTRACT = 'packages/ai/src/gateway/ai_extract_controller.ts'
 const TOOL_LOOP = 'packages/ai/src/gateway/tool_loop.ts'
 const RETRIEVAL = 'packages/ai/src/services/retrieval_service.ts'
 const INGESTION = 'packages/ai/src/services/embedding_ingestion_service.ts'
+const ENDPOINT_CHECK = 'packages/ai/src/services/ai_endpoint_check.ts'
 
 /**
  * The closed egress set: every module allowed to hold a provider dial, and what each one
@@ -49,14 +50,41 @@ const EGRESS_ROLES = new Map([
   [TOOL_LOOP, 'delegates'],
   [RETRIEVAL, 'admits'],
   [INGESTION, 'admits'],
+  [ENDPOINT_CHECK, 'diagnostic'],
 ])
 
+/** The plugin's boot file. Not an egress module: pinned so the corpus is provably reaching
+ *  outside `src/`, which for most of this guard's life it was not. */
+const PLUGIN = 'packages/ai/providers/ai_provider.ts'
+
 /** Files that must exist for this guard to mean anything. A move must be loud, not silent. */
-const PINNED = [CIRCUIT, SPINE, CHAT, EXTRACT, TOOL_LOOP, RETRIEVAL, INGESTION]
+const PINNED = [
+  CIRCUIT,
+  SPINE,
+  CHAT,
+  EXTRACT,
+  TOOL_LOOP,
+  RETRIEVAL,
+  INGESTION,
+  ENDPOINT_CHECK,
+  PLUGIN,
+]
 
 // A raw provider dial. `provider.stream(` / `.embed(` on an injected or resolved
 // provider, however it is reached (`this.deps.provider`, `deps.provider`, a local).
 const DIAL = /\bprovider\.(?:stream|embed)\s*\(/
+// The unpriced dial. A reachability probe generates no token and is deliberately NOT
+// admitted by the circuit, which is exactly why it needs its own rule rather than an
+// exemption: on a request path it would be one extra dial at the vendor per inbound
+// request, an amplifier with no breaker in front of it and nothing metering it.
+const PROBE = /\.probe\b/
+// A probe runs somebody else code, so it is bounded by a raced deadline rather than by
+// asking an AbortSignal nicely. See gateway/host_deadline.ts.
+const RACED = /\braceDeadline\s*\(/
+// A diagnostic check runs inside a registry that is ALSO an HTTP surface:
+// `GET /health/report` runs every registered check on every request. Reaching the
+// network is therefore something a RUN grants, not something a check decides.
+const GRANTED = /\ballowNetworkProbes\b/
 const ADMIT = /\bcircuit\.admit\s*\(/
 const RECORD = /\bcircuit\.record\s*\(/
 const RESERVE = /\bquota\.reserve\s*\(/
@@ -120,6 +148,49 @@ export function auditEgressAdmission(files) {
         `${path}:${lineOf(source, DIAL) + 1}: a provider dial outside the closed egress set (I9); ` +
           `admit through the provider circuit and add this module to EGRESS_ROLES with its role`
       )
+    }
+
+    // 1b. Same rule for the unpriced dial. A probe costs no tokens, which is what makes it
+    //     tempting to reach for on a request path; there it is an unmetered, un-breakered
+    //     call to the vendor once per inbound request.
+    if (role !== 'diagnostic' && PROBE.test(code)) {
+      problems.push(
+        `${path}:${lineOf(source, PROBE) + 1}: a reachability probe outside the closed egress set (I9); ` +
+          `a probe is an operator action, not a request-path call. Add this module to ` +
+          `EGRESS_ROLES as 'diagnostic' if it really is one`
+      )
+    }
+
+    // 1c. What 'diagnostic' owes. It is the one role that must NOT admit: a probe is how an
+    //     operator finds out what the circuit is reacting to, so gating it behind an open
+    //     circuit answers the question with the question. In exchange it must buy nothing,
+    //     and it must be bounded, because it runs host-supplied provider code.
+    if (role === 'diagnostic') {
+      if (ADMIT.test(code)) {
+        problems.push(
+          `${path}:${lineOf(source, ADMIT) + 1}: a diagnostic probe must not be admitted by the ` +
+            `circuit (I9); an open circuit would suppress the very report that explains it`
+        )
+      }
+      if (RESERVE.test(code)) {
+        problems.push(
+          `${path}:${lineOf(source, RESERVE) + 1}: a diagnostic probe must not reserve quota (I9); ` +
+            `it buys nothing, so it must cost nothing`
+        )
+      }
+      if (!RACED.test(code)) {
+        problems.push(
+          `${path}: a diagnostic probe must be bounded by raceDeadline (I9); it runs ` +
+            `host-supplied provider code, and a signal a provider ignores is not a deadline`
+        )
+      }
+      if (!GRANTED.test(code)) {
+        problems.push(
+          `${path}: a diagnostic probe must consult ctx.allowNetworkProbes (I9); the check ` +
+            `registry is also an HTTP surface, so without it one poll of /health/report ` +
+            `becomes one dial per provider, forever, with no breaker in front of it`
+        )
+      }
     }
 
     // 2. Absence must never be permission.
@@ -201,14 +272,54 @@ export function auditEgressAdmission(files) {
   return problems
 }
 
-function run() {
-  const paths = execFileSync('git', ['ls-files', 'packages/ai/src/**/*.ts'], {
-    cwd: repoRoot,
-    encoding: 'utf8',
-  })
-    .split('\n')
+/** The two directories that are harness rather than shipped code. */
+const NOT_SHIPPED = ['packages/ai/tests/', 'packages/ai/bin/']
+
+/**
+ * Which of the package's tracked files this guard reads. Stated by EXCLUSION on purpose,
+ * and both halves of that were paid for.
+ *
+ * `git ls-files 'packages/ai/src/**\/*.ts'` looks exhaustive and is not: a non-magic
+ * pathspec matches without FNM_PATHNAME, so the literal slash in `**\/` forces depth >= 2
+ * and every file directly under src/ is dropped. That silently excluded routes.ts, where a
+ * warmup route would go, and validate_config.ts, where a boot-time probe would go, from
+ * BOTH this guard's probe rules and the older provider-dial rule.
+ *
+ * Naming `src` instead was still an allow-list, and it missed the file most likely to grow
+ * a boot-time probe: `providers/ai_provider.ts`, the plugin's own boot hook, which lives
+ * outside src/ entirely. So the rule is now "everything this package ships", with the two
+ * harness directories named as the exceptions. A directory added next year is covered by
+ * having been added, rather than by somebody remembering this file.
+ *
+ * Exported so the corpus itself is testable. The corpus was wrong twice while every rule
+ * built on it stayed green, which is the failure a pure auditor cannot see.
+ */
+export function selectAuditedPaths(lines) {
+  return lines
     .map((line) => line.trim())
-    .filter(Boolean)
+    .filter((line) => line.endsWith('.ts'))
+    .filter((line) => !NOT_SHIPPED.some((prefix) => line.startsWith(prefix)))
+}
+
+/**
+ * The corpus this guard actually reads, git call included.
+ *
+ * The git call is INSIDE the tested boundary on purpose. Both times this corpus was
+ * wrong, the fault was in the argument handed to git, not in the filter applied
+ * afterwards, so a test that drives the filter alone would have passed on both
+ * occasions. Narrowing the pathspec here is the shape that has to go red.
+ */
+export function auditedCorpus() {
+  return selectAuditedPaths(
+    execFileSync('git', ['ls-files', 'packages/ai'], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+    }).split('\n')
+  )
+}
+
+function run() {
+  const paths = auditedCorpus()
 
   const files = paths.map((rel) => ({
     path: rel,

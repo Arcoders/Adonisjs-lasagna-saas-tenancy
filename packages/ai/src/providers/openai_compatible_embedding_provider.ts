@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { SafeFetchError } from '@adonisjs-lasagna/saas-tenancy/safe-fetch'
+import { isPinRefusal, SafeFetchError } from '@adonisjs-lasagna/saas-tenancy/safe-fetch'
 import { AI_CONTRACT_VERSION } from '../sdk/contract_version.js'
 import AIException from '../exceptions/ai_exception.js'
 import { assertModelAllowed } from './model_allowlist.js'
@@ -106,10 +106,21 @@ export default class OpenAICompatibleEmbeddingProvider implements AIEmbeddingPro
         ...(this.deps.allowedOrigins ? { allowedOrigins: this.deps.allowedOrigins } : {}),
       })
     } catch (error) {
-      if (error instanceof SafeFetchError) {
+      // Refused and unreachable arrive as the same class and are told apart by
+      // `retryable`, exactly as on the chat side. See base_provider.post: the class
+      // alone turned a transient network failure into a fatal 400 naming the
+      // operator's config.
+      if (isPinRefusal(error)) {
         throw new AIException('byok_endpoint_blocked', `${this.name} embedding endpoint blocked`, {
           cause: error,
         })
+      }
+      if (error instanceof SafeFetchError) {
+        throw new AIException(
+          'provider_unavailable',
+          `${this.name} embedding endpoint unreachable`,
+          { cause: error }
+        )
       }
       throw error
     }

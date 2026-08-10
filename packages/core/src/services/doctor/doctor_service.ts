@@ -76,6 +76,23 @@ export default class DoctorService {
     const selectedNames =
       options.checks && options.checks.length > 0 ? new Set(options.checks) : null
 
+    // `checks` is an ALLOW-list, and a name that matches nothing used to select
+    // nothing and report `ok`: zero checks run, zero errors counted, exit 0. That is
+    // the false-green shape this codebase spends its guards on, and it is worst
+    // exactly where it is most likely, a CI gate whose check name went stale after a
+    // rename. So an unknown name is loud. `--check=list` never reaches here; the
+    // command answers it before the run.
+    if (selectedNames) {
+      const registered = new Set([...this.#checks.values()].map((c) => c.name))
+      const unknown = [...selectedNames].filter((name) => !registered.has(name))
+      if (unknown.length > 0) {
+        throw new Error(
+          `doctor: no registered check named ${unknown.map((n) => `"${n}"`).join(', ')}. ` +
+            `Registered: ${[...registered].sort().join(', ') || '(none)'}.`
+        )
+      }
+    }
+
     const checks = [...this.#checks.values()].filter(
       (c) => !selectedNames || selectedNames.has(c.name)
     )
@@ -89,6 +106,10 @@ export default class DoctorService {
       repo,
       attemptFix: options.fix === true,
       reconcileLedger: options.reconcileLedger === true,
+      // `=== true` rather than a truthy read, so a caller that omits it (the admin
+      // `/health/report` handler, a check's own unit test) gets the safe answer
+      // rather than the convenient one. See DoctorRunOptions.allowNetworkProbes.
+      allowNetworkProbes: options.allowNetworkProbes === true,
     }
 
     const reports: DiagnosisReport[] = []

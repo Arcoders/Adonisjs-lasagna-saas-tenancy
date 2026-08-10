@@ -1,5 +1,9 @@
 import { createHash } from 'node:crypto'
-import { SafeFetchError, type SafeFetchOptions } from '@adonisjs-lasagna/saas-tenancy/safe-fetch'
+import {
+  isPinRefusal,
+  SafeFetchError,
+  type SafeFetchOptions,
+} from '@adonisjs-lasagna/saas-tenancy/safe-fetch'
 import AIException from '../exceptions/ai_exception.js'
 import type { AIErrorCode } from '../exceptions/ai_exception.js'
 import {
@@ -498,9 +502,19 @@ export default class EmbeddingIngestionService {
         // The kernel SSRF pin already counted this rejection; the satellite maps
         // it to a fatal 400 without a duplicate guard event (as base_provider does
         // for byok_endpoint_blocked), so this throw is not a satellite guard site.
+        //
+        // ONE code, two sentences. Unlike the provider endpoints, the remedy here
+        // does not change: the caller supplied this URL and has to supply a
+        // fetchable one either way, which is also why the non-ok branch below lands
+        // on the same code. But safeFetch throws this class for a connection it
+        // could not complete as well as for one it would not make, so saying "the
+        // SSRF guard blocked it" about a document host that was merely down is a
+        // sentence that sends somebody to read a security config for nothing.
         throw new AIException(
           'doc_fetch_blocked',
-          'the document URL was blocked by the SSRF guard',
+          isPinRefusal(error)
+            ? 'the document URL was blocked by the SSRF guard'
+            : 'the document URL could not be fetched',
           {
             cause: error,
           }

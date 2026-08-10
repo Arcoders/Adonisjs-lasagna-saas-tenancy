@@ -141,6 +141,28 @@ export class SafeFetchError extends Error {
   }
 }
 
+/**
+ * Whether a thrown error is this guard REFUSING a request, as opposed to the
+ * network failing to complete one.
+ *
+ * The class alone cannot tell those apart, and reaching for `instanceof` is the
+ * obvious mistake because it looks like it can. `safeFetch` throws
+ * `SafeFetchError` for both: `url_blocks_private` when it will not dial an
+ * address, and `network_error` / `url_dns_failure` when it tried and the box was
+ * not there. `retryable` is the field that separates them, set here for exactly
+ * that purpose, so a caller asks it rather than re-deriving a list of codes.
+ *
+ * Exported because every caller that must not confuse the two is outside this
+ * module, and each of them writes the difference down somewhere a person reads
+ * it: an AI provider choosing between "your endpoint is blocked" (a config fault,
+ * fatal) and "the vendor is unreachable" (an outage, retryable), a doctor check
+ * telling an operator which of those happened, a webhook delivery deciding
+ * whether to schedule another attempt.
+ */
+export function isPinRefusal(error: unknown): boolean {
+  return error instanceof SafeFetchError && error.retryable === false
+}
+
 /** How many distinct per-address reasons an aggregate failure is worth reporting. */
 const MAX_AGGREGATE_REASONS = 4
 
@@ -297,8 +319,16 @@ function nonPinnedInit(opts: SafeFetchOptions): RequestInit {
  * not treat as special (`foo://bar`) has the literal origin `"null"`, and so does
  * a malformed declaration, so without this two unrelated unparseable things would
  * compare equal and a garbage entry in the list would admit a garbage URL.
+ *
+ * Exported because the transport is not the only place that asks this question. A
+ * satellite reporting on an endpoint has to know whether the operator called it
+ * their own infrastructure, and answering it with a second comparison is how the
+ * two end up disagreeing about a trailing slash on the day it matters.
  */
-function matchesDeclaredOrigin(url: string, origins: readonly string[] | undefined): boolean {
+export function matchesDeclaredOrigin(
+  url: string,
+  origins: readonly string[] | undefined
+): boolean {
   if (!origins || origins.length === 0) return false
   let target: string
   try {

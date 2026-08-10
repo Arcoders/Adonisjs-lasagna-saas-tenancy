@@ -1269,6 +1269,18 @@ export const MAX_AI_MODEL_CATALOG_ENTRIES = 512
 export const MAX_AI_SELF_HOSTED_ORIGINS = 16
 
 /**
+ * How long one reachability probe may take before it is reported as a timeout.
+ *
+ * A constant rather than config, because there is no deployment for which a
+ * different number is right. The probe asks for model metadata, which a server
+ * answers out of memory: a box that is up replies in milliseconds even mid-load,
+ * and one that needs three seconds to say what models it has is a box the operator
+ * wants to hear about. Tuning this up would only convert "your endpoint is not
+ * answering" into "your doctor run takes longer and then says the same thing".
+ */
+export const AI_PROBE_DEADLINE_MS = 3_000
+
+/**
  * The longest task name a request may declare.
  *
  * A request-path bound rather than a config one: the name arrives on the wire, is

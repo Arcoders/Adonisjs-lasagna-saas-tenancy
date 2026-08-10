@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import {
+  isPinRefusal,
   safeFetch,
   SafeFetchError,
   type SafeFetchOptions,
@@ -11,6 +12,7 @@ import type { AIProviderConfig, AIProviderName } from '../define_config.js'
 import type {
   AICapabilities,
   AIProviderContract,
+  AIProviderProbe,
   AIStreamRequest,
   StreamFragment,
 } from '../types/ai_provider_contract.js'
@@ -175,14 +177,75 @@ export abstract class HttpAiProvider implements AIProviderContract {
         ...(this.deps.allowedOrigins ? { allowedOrigins: this.deps.allowedOrigins } : {}),
       })
     } catch (error) {
-      // The pin rejected the (BYOK) endpoint at call time: a non-retryable block,
-      // not a transient provider outage.
-      if (error instanceof SafeFetchError) {
+      // The pin REFUSED the (BYOK) endpoint at call time: a config fault that will
+      // never succeed, so it is fatal and keeps its own 400.
+      if (isPinRefusal(error)) {
         throw new AIException('byok_endpoint_blocked', `${this.name} endpoint blocked`, {
           cause: error,
         })
       }
+      // The same class, a different event. safeFetch throws SafeFetchError for a
+      // connection it could not complete as well as for one it would not make, so
+      // reading the class alone reported a vendor's DNS blip as a blocked endpoint:
+      // a fatal 400 naming the operator's config, for an outage that would have
+      // cleared on the next attempt. That is the retryable 503 it always was.
+      if (error instanceof SafeFetchError) {
+        throw new AIException('provider_unavailable', `${this.name} endpoint unreachable`, {
+          cause: error,
+        })
+      }
       throw error
+    }
+  }
+
+  /**
+   * The shared half of a reachability probe: one cheap GET over the same pinned
+   * transport, turned into a verdict instead of an exception.
+   *
+   * Here rather than in each subclass because the SSRF discipline is the part that
+   * must not be re-derived. A probe dials a URL that ultimately comes from config,
+   * which is the same surface `byok_endpoint_blocked` exists for, so it goes
+   * through `deps.fetch` carrying the operator's declared origins exactly like the
+   * streaming call does. A subclass supplies the path and nothing else.
+   *
+   * It never throws. A probe that threw would leave the caller unable to tell "the
+   * endpoint is not there" from "the probe is broken", which is the one distinction
+   * it exists to make. An abort is reported as a timeout on the strength of the
+   * signal rather than the error's name, because the transports disagree about what
+   * they throw and agree about the signal.
+   *
+   * The refusal and the failed connection arrive as the same class and are told
+   * apart by `isPinRefusal`. Getting that wrong is not cosmetic: a self-hosted box
+   * that is simply down is the case this whole check exists for, and reading the
+   * class alone reported it as an SSRF refusal, which sends an operator to audit
+   * DNS and their origin list when the fix is to start the model server.
+   */
+  protected async probeReachability(url: string, signal: AbortSignal): Promise<AIProviderProbe> {
+    const startedAt = Date.now()
+    const since = (): number => Date.now() - startedAt
+    try {
+      const res = await this.deps.fetch(url, {
+        method: 'GET',
+        headers: this.headers(),
+        signal,
+        // Same reasoning as `post`: absent and empty must reach the transport as the
+        // same thing, and `exactOptionalPropertyTypes` refuses an explicit undefined.
+        ...(this.deps.allowedOrigins ? { allowedOrigins: this.deps.allowedOrigins } : {}),
+      })
+      const reason: AIProviderProbe['reason'] =
+        res.status >= 200 && res.status < 300
+          ? 'ok'
+          : res.status === 401 || res.status === 403
+            ? 'unauthorized'
+            : 'http_error'
+      // Something answered, so the box is up whatever it said. That IS the question.
+      return { reachable: true, reason, latencyMs: since(), status: res.status }
+    } catch (error) {
+      if (signal.aborted) return { reachable: false, reason: 'timeout', latencyMs: since() }
+      if (isPinRefusal(error)) {
+        return { reachable: false, reason: 'endpoint_blocked', latencyMs: since() }
+      }
+      return { reachable: false, reason: 'unreachable', latencyMs: since() }
     }
   }
 

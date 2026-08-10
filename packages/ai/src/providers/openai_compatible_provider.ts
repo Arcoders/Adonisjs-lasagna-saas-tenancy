@@ -6,12 +6,14 @@ import {
   DEFAULT_KIMI_BASE_URL,
   DEFAULT_KIMI_MODEL,
   OPENAI_CHAT_COMPLETIONS_PATH,
+  OPENAI_MODELS_PATH,
 } from './provider_constants.js'
 import type { AIProviderConfig, AIProviderName } from '../define_config.js'
 import type {
   AICapabilities,
   AIContentPart,
   AIMessage,
+  AIProviderProbe,
   AIStreamRequest,
   AIToolDefinition,
   StreamFragment,
@@ -57,6 +59,17 @@ export default class OpenAICompatibleProvider extends HttpAiProvider {
 
   protected endpoint(): string {
     return `${this.#baseUrl}${OPENAI_CHAT_COMPLETIONS_PATH}`
+  }
+
+  /**
+   * Reachability, asked of the endpoint the operator configured rather than of the
+   * vendor's public one. This is the adapter self-hosted deployments run on, and
+   * the deployment it exists for is the one where `baseUrl` points at a box the
+   * operator owns: "is vLLM up" has an answer, and "is DeepSeek up" mostly has the
+   * answer "yes, your network is not".
+   */
+  async probe(signal: AbortSignal): Promise<AIProviderProbe> {
+    return this.probeReachability(`${this.#baseUrl}${OPENAI_MODELS_PATH}`, signal)
   }
 
   protected headers(): Record<string, string> {

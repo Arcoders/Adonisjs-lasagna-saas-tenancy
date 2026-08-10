@@ -121,6 +121,9 @@ export default class TenantDoctor extends BaseCommand {
       checks: this.check,
       fix: this.fix,
       reconcileLedger: this.reconcileLedger,
+      // A human typed this and is waiting for it, which is the whole difference
+      // between here and `GET /health/report`. See DoctorRunOptions.
+      allowNetworkProbes: true,
     })
 
     if (this.json) {
@@ -164,6 +167,12 @@ export default class TenantDoctor extends BaseCommand {
           tenants: this.tenant,
           checks: this.check,
           fix: false,
+          // Deliberately NOT granted here. `--watch` is a loop on an interval, which
+          // is the same repeated-polling shape the flag exists to keep away from a
+          // third party; a probe every tick is an amplifier with a human in front of
+          // it rather than a monitoring system. A network check says out loud that it
+          // did not probe, so the omission is visible in the watch render rather than
+          // looking like a clean result.
         })
         if (stop) break
         const totalMs = Date.now() - start
@@ -193,6 +202,7 @@ export default class TenantDoctor extends BaseCommand {
       tenants: this.tenant,
       checks: this.check,
       fix: false,
+      allowNetworkProbes: true,
     })
     this.#renderReports(detect)
 
@@ -222,6 +232,7 @@ export default class TenantDoctor extends BaseCommand {
       checks: confirmed,
       fix: true,
       reconcileLedger: this.reconcileLedger,
+      allowNetworkProbes: true,
     })
     this.#renderReports(result)
 

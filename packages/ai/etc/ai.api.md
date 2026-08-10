@@ -370,6 +370,21 @@ export type AiModelStatus = 'active' | 'preview' | 'deprecated' | 'sunset';
 export type AiOperationName = 'chat' | 'embedding' | 'retrieval' | 'extract';
 
 // @public
+export type AIProbeReason =
+/** Answered 2xx. The endpoint is there and the credential is accepted. */
+'ok'
+/** Answered 401 or 403: the endpoint is there, the credential is not accepted. */
+| 'unauthorized'
+/** Answered some other non-2xx. The endpoint is there; not every server serves this path. */
+| 'http_error'
+/** Nothing answered: refused, reset, or a name that does not resolve. */
+| 'unreachable'
+/** Nothing answered inside the probe's deadline. */
+| 'timeout'
+/** The SSRF pin refused the endpoint. A config fault, permanently true until it is fixed. */
+| 'endpoint_blocked';
+
+// @public
 export interface AIProviderConfig {
     allowedModels?: string[];
     apiKey: string;
@@ -385,6 +400,7 @@ export interface AIProviderContract {
     readonly defaultModel?: string | undefined;
     readonly keyFingerprint?: string | undefined;
     readonly name: AIProviderName;
+    probe?(signal: AbortSignal): Promise<AIProviderProbe>;
     stream(request: AIStreamRequest, signal: AbortSignal): AsyncIterable<StreamFragment>;
     verifyConfig(): Promise<void>;
 }
@@ -401,6 +417,15 @@ export function aiProviderDeps(allowedOrigins: readonly string[] | undefined, ba
 
 // @public
 export type AIProviderName = 'claude' | 'deepseek' | 'kimi' | (string & {});
+
+// @public
+export interface AIProviderProbe {
+    readonly latencyMs: number;
+    readonly reachable: boolean;
+    // (undocumented)
+    readonly reason: AIProbeReason;
+    readonly status?: number;
+}
 
 // @public
 export class AIProviderRegistry {
@@ -675,6 +700,7 @@ export abstract class HttpAiProvider implements AIProviderContract {
     abstract readonly name: AIProviderName;
     // (undocumented)
     protected abstract parseBody(source: AsyncIterable<Uint8Array>): AsyncIterable<StreamFragment>;
+    protected probeReachability(url: string, signal: AbortSignal): Promise<AIProviderProbe>;
     // (undocumented)
     protected abstract requestBody(request: AIStreamRequest, model: string): unknown;
     protected resolveModel(request: AIStreamRequest): string;
@@ -853,6 +879,7 @@ export class OpenAICompatibleProvider extends HttpAiProvider {
     readonly name: AIProviderName;
     // (undocumented)
     protected parseBody(source: AsyncIterable<Uint8Array>): AsyncIterable<StreamFragment>;
+    probe(signal: AbortSignal): Promise<AIProviderProbe>;
     // (undocumented)
     protected requestBody(request: AIStreamRequest, model: string): unknown;
 }
