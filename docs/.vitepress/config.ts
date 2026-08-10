@@ -184,6 +184,7 @@ const sidebar = [
           { text: 'Metrics', link: '/guides/satellites/metrics' },
           { text: 'Reporting', link: '/guides/satellites/reporting' },
           { text: 'AI', link: '/guides/satellites/ai' },
+          { text: 'AI models', link: '/guides/satellites/ai-models' },
           { text: 'AI security', link: '/guides/satellites/ai-security' },
           { text: 'AI tools', link: '/guides/satellites/ai-tools' },
           { text: 'AI runbook', link: '/guides/satellites/ai-runbook' },

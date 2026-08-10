@@ -368,6 +368,11 @@ genuinely worse: without this block the only way to serve a model of your own is
 to put a public certificate in front of it, which pushes traffic that could have
 stayed on the internal network out onto the internet and back.
 
+Once it is configured, ask whether it is actually there:
+`node ace tenant:doctor --check=ai_model_endpoint`. That check, the verdicts it
+reports and how to give a provider of your own a probe are in
+[AI models](/guides/satellites/ai-models).
+
 A note on residency: `local-only` asks for an endpoint on **loopback**
 specifically, not merely on an internal address. Declaring
 `http://vllm.internal:8000` makes that endpoint reachable but does not satisfy

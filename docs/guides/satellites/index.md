@@ -61,6 +61,7 @@ To build your own, see [Creating a satellite](/guides/cookbook/creating-a-satell
 <Callout type="note" title="Also documented in this section">
 [Backup](/guides/satellites/backup), [Admin](/guides/satellites/admin),
 [Reporting](/guides/satellites/reporting), [AI](/guides/satellites/ai),
+[AI models](/guides/satellites/ai-models),
 [AI security](/guides/satellites/ai-security), [AI tools](/guides/satellites/ai-tools),
 [AI runbook](/guides/satellites/ai-runbook) and
 [Crypto](/guides/satellites/crypto) appear in
@@ -70,8 +71,10 @@ above. Backup is an operational concern (`pg_dump` with retention tiers, shipped
 not a feature of its own; Reporting is the cross-tenant analytics layer that
 aggregates what the metrics pipeline writes into the backoffice schema; AI is the
 multi-provider streaming spine (`@adonisjs-lasagna/ai`) and ships no tenant table in
-this release; AI security is that satellite's consolidated threat model and hardening
-checklist; the AI runbook is what to do once one of the postures on that checklist
+this release; AI models is the operator's page for endpoints you host yourself and the
+reachability check that tells you whether they are there; AI security is that
+satellite's consolidated threat model and hardening checklist; the AI runbook is what
+to do once one of the postures on that checklist
 actually fires; Crypto is the field-level encryption mechanism
 (`@adonisjs-lasagna/crypto`), the keystone of the data-protection satellites. They
 live here because that's where you'll look for them.
