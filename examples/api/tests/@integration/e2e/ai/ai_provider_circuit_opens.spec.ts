@@ -1,5 +1,7 @@
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
+import app from '@adonisjs/core/services/app'
+import { resetAiProviderCircuit } from '@adonisjs-lasagna/ai/testing'
 import { createInstalledTenant, dropAllTenants } from '../_helpers.js'
 import { BROWNOUT_MARKER } from '#app/ai/brownout_mock_provider'
 
@@ -44,7 +46,16 @@ test.group('AI e2e — the provider circuit opens and refuses (W7)', (group) => 
   group.setup(async () => {
     ready = await pgvectorReady()
     await dropAllTenants()
+    // The breaker is a process-wide Map keyed on the credential fingerprint, and this
+    // demo has one credential, so every AI spec that ran before this group left its
+    // successes inside the same window. A rate over a window is exactly the thing that
+    // history moves: alone, four failures trip it; after its neighbours they do not, and
+    // the group's result becomes a property of the run order. Reset makes the window this
+    // group's own. Teardown resets too, because a group that fails partway through leaves
+    // the circuit OPEN for whatever runs next.
+    await resetAiProviderCircuit(app)
     return async () => {
+      await resetAiProviderCircuit(app)
       await dropAllTenants()
     }
   })
