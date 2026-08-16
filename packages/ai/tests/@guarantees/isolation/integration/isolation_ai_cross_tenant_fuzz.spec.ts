@@ -9,6 +9,7 @@ import VectorStoreService, {
   type VectorStoreDeps,
 } from '../../../../src/services/vector_store_service.js'
 import ConversationMemoryService from '../../../../src/services/conversation_memory_service.js'
+import { mapWithConcurrency } from '@adonisjs-lasagna/saas-tenancy/internal'
 import {
   createEmbeddingsTable,
   ensureVectorExtension,
@@ -89,21 +90,6 @@ function shuffle<T>(items: T[], rng: () => number): T[] {
   return items
 }
 
-async function runBounded<T>(
-  items: T[],
-  limit: number,
-  fn: (item: T) => Promise<void>
-): Promise<void> {
-  let idx = 0
-  async function worker(): Promise<void> {
-    while (idx < items.length) {
-      const item = items[idx++]!
-      await fn(item)
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
-}
-
 const query = { model: 'm', vector: [1, 0, 0, 0] }
 
 test.group(
@@ -167,7 +153,7 @@ test.group(
       }
       shuffle(work, mulberry32(0xa1_b2_c3))
 
-      await runBounded(work, CONCURRENCY, async (op) => {
+      await mapWithConcurrency(work, CONCURRENCY, async (op) => {
         const t = tenants[op.i]!
         const tag = `t${op.i}-${op.j}`
         if (op.kind === 'embed') {

@@ -9,3 +9,4 @@ export { checkOutputParserConformance, checkOutputParserBehavior } from './confo
 export type { OutputParserFixtures } from './conformance.js'
 export { checkModelCatalogConformance, checkModelCatalogBehavior } from './conformance.js'
 export type { ModelCatalogFixtures } from './conformance.js'
+export { resetAiProviderCircuit } from './reset_provider_circuit.js'

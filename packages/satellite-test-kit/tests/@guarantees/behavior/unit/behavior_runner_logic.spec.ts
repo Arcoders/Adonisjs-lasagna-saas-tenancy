@@ -34,8 +34,49 @@ test.group('isConnectionTerminated', () => {
     assert.isFalse(isConnectionTerminated(new Error('relation does not exist')))
   })
 
-  test('rejects a message that only contains the phrase later on', ({ assert }) => {
-    assert.isFalse(isConnectionTerminated('pg: Connection terminated'))
+  test('matches when a wrapper has PREFIXED the message', ({ assert }) => {
+    // This assertion used to read `isFalse`, and that was the bug: knex prepends the
+    // failing SQL to a query error, so the orphaned query-builder rejection this
+    // helper exists to swallow never matched the old start-anchored pattern, and the
+    // run exited 1 with every test passing. Both real shapes must match.
+    assert.isTrue(isConnectionTerminated('pg: Connection terminated'))
+    assert.isTrue(
+      isConnectionTerminated(
+        new Error('select * from "tenant_x"."notes" - Connection terminated unexpectedly')
+      )
+    )
+  })
+
+  test('still rejects a message that merely mentions the phrase mid-sentence', ({ assert }) => {
+    // The anchor moved to the end, it did not disappear. A sentence that goes on to
+    // say something else is not the teardown race.
+    assert.isFalse(
+      isConnectionTerminated('Connection terminated handling is covered by another test')
+    )
+  })
+
+  test('finds the phrase down a cause chain', ({ assert }) => {
+    // pg wraps, knex wraps again, and the string that names the condition is often
+    // not the outermost one.
+    const wrapped = new Error('insert into "audit" failed', {
+      cause: new Error('Connection terminated unexpectedly'),
+    })
+    assert.isTrue(isConnectionTerminated(wrapped))
+  })
+
+  test('finds it inside an AggregateError branch', ({ assert }) => {
+    const aggregate = new AggregateError(
+      [new Error('unrelated'), new Error('Connection terminated')],
+      'several failures'
+    )
+    assert.isTrue(isConnectionTerminated(aggregate))
+  })
+
+  test('a deep chain of unrelated causes is still not a match', ({ assert }) => {
+    // ANTI-INERT for the walk: it must find the phrase, not merely tolerate depth.
+    let deep = new Error('root cause: relation does not exist')
+    for (let i = 0; i < 5; i++) deep = new Error(`layer ${i}`, { cause: deep })
+    assert.isFalse(isConnectionTerminated(deep))
   })
 
   test('handles non-Error, non-string input', ({ assert }) => {

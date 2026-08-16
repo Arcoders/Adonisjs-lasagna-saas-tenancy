@@ -15,7 +15,7 @@
  */
 export interface SummaryLike {
   hasError: boolean
-  aggregates: { total: number }
+  aggregates: { total: number; skipped?: number }
 }
 
 /**
@@ -34,10 +34,40 @@ export interface SummaryLike {
  * the process-level handlers. So callers swallow this one specific error wherever
  * it fires and rethrow everything else.
  */
+const CONNECTION_TERMINATED = /Connection terminated(?: unexpectedly)?\.?\s*$/
+/** Cheap cycle and depth guard: a cause chain this deep is a bug, not a teardown race. */
+const MAX_CAUSE_DEPTH = 10
+
+/**
+ * Every message in an error's `cause` chain, including the branches of an
+ * `AggregateError`. pg wraps, knex wraps again, and the string that names the
+ * condition is often not the outermost one.
+ */
+function* messageChain(reason: unknown, depth = 0): Generator<string> {
+  if (depth > MAX_CAUSE_DEPTH) return
+  if (typeof reason === 'string') {
+    yield reason
+    return
+  }
+  if (!(reason instanceof Error)) return
+  yield reason.message
+  if (reason instanceof AggregateError && Array.isArray(reason.errors)) {
+    for (const inner of reason.errors) yield* messageChain(inner, depth + 1)
+  }
+  if (reason.cause !== undefined && reason.cause !== null) {
+    yield* messageChain(reason.cause, depth + 1)
+  }
+}
+
 export function isConnectionTerminated(reason: unknown): boolean {
-  const message =
-    reason instanceof Error ? reason.message : typeof reason === 'string' ? reason : ''
-  return /^Connection terminated/.test(message)
+  for (const message of messageChain(reason)) {
+    // Anchored at the END, not the start. knex prepends the failing SQL to a query
+    // error's message ("select * from x - Connection terminated unexpectedly"), so a
+    // start anchor missed exactly the orphaned query-builder rejection this exists
+    // for, and the run exited 1 with every test green.
+    if (CONNECTION_TERMINATED.test(message.trim())) return true
+  }
+  return false
 }
 
 /**
@@ -86,11 +116,33 @@ export function decideExit(input: {
   suiteGlobs: string[]
   fixtureRoot: string
   cwd: string
+  /**
+   * Fail the run if ANY test self-skipped. Off by default, because a dev without
+   * infrastructure should not be blocked. A job that has declared the tier
+   * mandatory turns it on, and then a skip is a failure rather than a quiet pass.
+   */
+  requireNoSkips?: boolean
 }): { code: number; reason?: string } {
   const { sawNonBenignProcessError, runnerEnded, summary, currentExitCode, allowEmpty } = input
 
   // A non-benign process error (or a rejected run) always fails.
   if (sawNonBenignProcessError) return { code: 1 }
+
+  // A skipped test is HONEST about itself (unlike an `assert.isTrue(true)`), but a
+  // run that was declared mandatory and skipped half its files still reports success,
+  // and success is the thing being claimed falsely. Checked here, once, rather than
+  // in each spec: a per-spec assertion only covers the specs somebody remembered to
+  // wire, and the tier grew from 2 files to 11 without anyone re-wiring it.
+  const skipped = summary?.aggregates.skipped ?? 0
+  if (input.requireNoSkips === true && runnerEnded && skipped > 0) {
+    return {
+      code: 1,
+      reason:
+        `satellite-test-kit: ${skipped} test(s) self-skipped on a run that was declared ` +
+        `mandatory. The faults are the test, so a tier that injected none is not a tier ` +
+        `that passed. Provide the infrastructure, or do not declare the run mandatory.`,
+    }
+  }
 
   // Fail loud when the run completed but matched zero specs. Self-skipping specs
   // still register (they count in aggregates.total), so this only trips on a

@@ -7,6 +7,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import type { TenantModelContract } from '@adonisjs-lasagna/saas-tenancy/types'
 import ToolExecutorService from '../../../../src/services/tool_executor.js'
 import type { AIToolHostDefinition, AIToolsConfig } from '../../../../src/define_config.js'
+import { mapWithConcurrency } from '@adonisjs-lasagna/saas-tenancy/internal'
 
 /**
  * A property-based cross-tenant fuzz over TOOL EXECUTION, mirroring
@@ -62,17 +63,6 @@ function shuffle<T>(items: T[], rng: () => number): T[] {
     ;[items[i], items[j]] = [items[j]!, items[i]!]
   }
   return items
-}
-
-async function runBounded<T>(items: T[], limit: number, fn: (item: T) => Promise<void>) {
-  let idx = 0
-  async function worker(): Promise<void> {
-    while (idx < items.length) {
-      const item = items[idx++]!
-      await fn(item)
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
 }
 
 /** Reads the tenant's own row, resolving its connection from the AMBIENT scope only. */
@@ -155,7 +145,7 @@ test.group('tool cross-tenant fuzz (real Postgres, interleaved)', (group) => {
     const failures: string[] = []
     const seen: { tenantId: string; secret: string }[] = []
 
-    await runBounded(work, CONCURRENCY, async (op) => {
+    await mapWithConcurrency(work, CONCURRENCY, async (op) => {
       const t = tenants[op.i]!
       const turn = await svc
         .forRequest(ctx, t.tenant, [readSecret])

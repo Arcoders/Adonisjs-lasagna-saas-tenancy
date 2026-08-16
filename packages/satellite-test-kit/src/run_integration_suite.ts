@@ -35,6 +35,14 @@ export interface RunIntegrationSuiteOptions {
    */
   allowEmpty?: boolean
   /**
+   * Fail the run if any test self-skipped. Off by default so a dev without
+   * infrastructure is not blocked; a job that declared this tier mandatory turns it
+   * on (see `faultInfraRequired`), and then skipping is a failure rather than a
+   * quiet pass. Checked once here rather than per spec, because a per-spec
+   * assertion only ever covers the specs somebody remembered to wire.
+   */
+  requireNoSkips?: boolean
+  /**
    * Narrow the run to one or more guarantees' `integration/` leaves (e.g.
    * `['isolation']`). When set it REPLACES `suiteGlobs`; an unknown guarantee is
    * rejected loudly. Used by `test:guarantee <category>`'s integration phase,
@@ -77,8 +85,16 @@ export async function runIntegrationSuite(options: RunIntegrationSuiteOptions): 
   const suiteDirectories = deriveSuiteDirectories(suiteGlobs)
 
   let sawNonBenignProcessError = false
+  // Swallowing this rejection is correct, but doing it INVISIBLY is why nobody has
+  // ever been able to name the orphaned writer: the run went green and the evidence
+  // went with it. Keep one sample and a count, and report them at the end.
+  const swallowed: { count: number; first?: unknown } = { count: 0 }
   const onProcessError = (reason: unknown): void => {
-    if (isConnectionTerminated(reason)) return
+    if (isConnectionTerminated(reason)) {
+      swallowed.count += 1
+      if (swallowed.first === undefined) swallowed.first = reason
+      return
+    }
     sawNonBenignProcessError = true
     // We are about to fail the run; surface the cause instead of hiding it.
     console.error(reason)
@@ -213,12 +229,25 @@ export async function runIntegrationSuite(options: RunIntegrationSuiteOptions): 
         summary = undefined
       }
 
+      // Report what was swallowed. This never changes the exit code — the whole point
+      // is that these are benign — but it leaves the orphaned writer's stack on the
+      // run that saw it, which is the only way anyone will ever fix the root cause.
+      if (swallowed.count > 0) {
+        console.error(
+          `[testkit] swallowed ${swallowed.count} benign "Connection terminated" rejection(s) ` +
+            `during teardown. These do not fail the run. They come from a fire-and-forget DB ` +
+            `write whose handler returned before it resolved; the first one's stack follows.`
+        )
+        console.error(swallowed.first)
+      }
+
       const { code, reason } = decideExit({
         sawNonBenignProcessError,
         runnerEnded,
         summary,
         currentExitCode: Number(process.exitCode ?? 0),
         allowEmpty: options.allowEmpty ?? false,
+        requireNoSkips: options.requireNoSkips ?? false,
         suiteGlobs,
         fixtureRoot: FIXTURE_ROOT.href,
         cwd: process.cwd(),

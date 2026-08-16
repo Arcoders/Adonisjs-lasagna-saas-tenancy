@@ -1,5 +1,9 @@
 import 'reflect-metadata'
-import { runIntegrationSuite, guaranteeGlobs } from '@adonisjs-lasagna/satellite-test-kit'
+import {
+  runIntegrationSuite,
+  guaranteeGlobs,
+  faultInfraRequired,
+} from '@adonisjs-lasagna/satellite-test-kit'
 
 // The AI satellite's fault-injection and chaos tier (@integration/fault_injection).
 // It boots through the shared satellite-test-kit (the same Ignitor and real Postgres
@@ -15,4 +19,7 @@ await runIntegrationSuite({
   fixtureRoot: new URL('../../core/tests/fixtures/', import.meta.url),
   suiteGlobs: guaranteeGlobs().fault,
   allowEmpty: true,
+  // A run that declared chaos mandatory must not report success having skipped the
+  // faults. Local runs without infrastructure still self-skip, as they should.
+  requireNoSkips: faultInfraRequired(),
 })

@@ -13,6 +13,7 @@ import {
   setupRealAudit,
 } from '../../helpers/real_audit_pg.js'
 import type { AuditDb } from '../../../src/services/ai_audit_writer.js'
+import { failLoudIfFaultInfraRequired } from '@adonisjs-lasagna/satellite-test-kit'
 
 /**
  * Fault-injection tier for off-site audit replication, against REAL Postgres.
@@ -85,7 +86,10 @@ test.group('fault: the off-site replication sink is down', (group) => {
   test('a dead sink writes no checkpoint at all, and the chain keeps committing', async ({
     assert,
   }) => {
-    if (!ready) return assert.isTrue(true, 'skipped: no Postgres')
+    if (!ready) {
+      failLoudIfFaultInfraRequired('Postgres is not reachable')
+      return assert.isTrue(true, 'skipped: no Postgres')
+    }
 
     const result = await replicator('dead').replicateTenant(tenantId)
     assert.isNotNull(result.failure)
@@ -111,7 +115,10 @@ test.group('fault: the off-site replication sink is down', (group) => {
   })
 
   test('a hanging sink fails on its deadline instead of stalling the run', async ({ assert }) => {
-    if (!ready) return assert.isTrue(true, 'skipped: no Postgres')
+    if (!ready) {
+      failLoudIfFaultInfraRequired('Postgres is not reachable')
+      return assert.isTrue(true, 'skipped: no Postgres')
+    }
 
     const result = await replicator('hangs').replicateTenant(tenantId)
 
@@ -120,7 +127,10 @@ test.group('fault: the off-site replication sink is down', (group) => {
   })
 
   test('once the sink recovers the same rows land and the lag reaches zero', async ({ assert }) => {
-    if (!ready) return assert.isTrue(true, 'skipped: no Postgres')
+    if (!ready) {
+      failLoudIfFaultInfraRequired('Postgres is not reachable')
+      return assert.isTrue(true, 'skipped: no Postgres')
+    }
 
     const result = await replicator('alive').replicateTenant(tenantId)
 
@@ -141,7 +151,10 @@ test.group('fault: the off-site replication sink is down', (group) => {
   })
 
   test('a second run with nothing new is a no-op, not a re-send', async ({ assert }) => {
-    if (!ready) return assert.isTrue(true, 'skipped: no Postgres')
+    if (!ready) {
+      failLoudIfFaultInfraRequired('Postgres is not reachable')
+      return assert.isTrue(true, 'skipped: no Postgres')
+    }
 
     const calls: string[] = []
     const quiet = new AiAuditReplicator({

@@ -13,6 +13,7 @@ import type { AIEmbeddingProviderContract } from '../../../src/types/ai_embeddin
 import { fakeHttpContext } from '../../helpers/fake_http_context.js'
 import { testCircuit } from '../../helpers/stream_doubles.js'
 import type { AiConfig } from '../../../src/define_config.js'
+import { failLoudIfFaultInfraRequired } from '@adonisjs-lasagna/satellite-test-kit'
 
 /**
  * Fault-injection tier for the async ingestion offload, covering the two ways it
@@ -113,6 +114,7 @@ test.group('the ingestion offload under a queue outage (real Redis, real quota)'
     assert,
   }) => {
     if (!ready) {
+      failLoudIfFaultInfraRequired('Redis is not reachable')
       assert.isTrue(true, 'skipped: Redis is not reachable')
       return
     }
@@ -159,6 +161,7 @@ test.group('the ingestion offload pins the document fetch at RUN time', (group) 
     assert,
   }) => {
     if (!ready) {
+      failLoudIfFaultInfraRequired('Redis is not reachable')
       assert.isTrue(true, 'skipped: Redis is not reachable')
       return
     }

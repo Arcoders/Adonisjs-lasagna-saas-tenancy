@@ -38,3 +38,4 @@ export { runUnitSuite } from './runner_entries.js'
 // fail-loud gate every satellite's real-PG helper uses to turn a would-be
 // self-skip into a hard failure when CI declares real Postgres mandatory.
 export { realPgRequired, failLoudIfRealPgRequired } from './real_pg.js'
+export { faultInfraRequired, failLoudIfFaultInfraRequired } from './fault_infra.js'

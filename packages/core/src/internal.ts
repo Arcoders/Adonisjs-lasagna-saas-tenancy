@@ -24,15 +24,22 @@
  * `/services` barrel top-level-awaits `app.booted` via redis, so a satellite
  * module loaded by a BARE unit runner must reach it through this app.booted-safe
  * subpath instead), `isProvisionableDriver` (a driver-capability probe),
- * `splitSqlStatementsTagged` (a niche SQL-import helper), the resolver-baseline
- * seam for the shared test harness, and the Isthmus emit/registry re-exports
- * that core's own integration specs consume.
+ * `splitSqlStatementsTagged` (a niche SQL-import helper), `mapWithConcurrency`
+ * (the bounded pool, see below), the resolver-baseline seam for the shared test
+ * harness, and the Isthmus emit/registry re-exports that core's own integration
+ * specs consume.
  */
 export { isUuidV4 } from './services/isolation/identifier.js'
 export { assertSafeIdentifier } from './isthmus/guarded_identifier.js'
 export { getActiveDriver } from './services/isolation/active_driver.js'
 export { isProvisionableDriver } from './services/isolation/driver.js'
 export { splitSqlStatementsTagged } from './utils/sql_splitter.js'
+// The bounded pool. Here rather than on a stable surface because its third-party
+// need has not appeared, and here rather than copied because it had been copied:
+// two satellite fuzz specs carried a literal `runBounded` whose pool size was
+// `Math.min(limit, items.length)`, so a limit of 0 mounted zero workers and
+// resolved having executed NOTHING — a silently green test. This one floors at 1.
+export { mapWithConcurrency } from './utils/concurrency.js'
 export { buildTestTenant } from './testing/builders.js'
 export type { BuildTestTenantOverrides } from './testing/builders.js'
 // Integration-isolation baseline for the resolver chain, consumed by the shared
