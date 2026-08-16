@@ -3,6 +3,34 @@ import type { TenantResolverStrategy } from '@adonisjs-lasagna/saas-tenancy/type
 import type { DeclarativeHooks } from '@adonisjs-lasagna/saas-tenancy/services'
 import { createMembershipAuthorizer } from '#app/security/membership_authorizer'
 
+// ─── The AI per-request cost ceiling, derived rather than picked ────
+// A per-request cap is only a control if a request this deployment ACCEPTS can
+// reach it. These bounds are named here, and set explicitly on `ai` below, so the
+// arithmetic runs on the numbers actually in force instead of on package defaults
+// this file never mentions.
+const AI_MAX_PROMPT_CHARS = 32_000
+const AI_MAX_OUTPUT_TOKENS = 1_024
+// The satellite's estimator divides prompt characters by this to get input tokens.
+const AI_CHARS_PER_TOKEN = 4
+// The only chat model the price book below covers, and therefore the priciest.
+const AI_CHAT_PRICE = { inputMicrosPerKToken: 2, outputMicrosPerKToken: 10, requestMicros: 1 }
+
+const perThousand = (units: number, micros: number) => Math.ceil((units * micros) / 1_000)
+
+// What the largest request the validator admits costs: a full prompt in, a full
+// completion out, both charged as though they happened. 28 micros with the numbers
+// above, against a cap that used to read 20_000 — a barrier no accepted request
+// could ever reach, so the demo published a control that never fired and the e2e
+// asserting a refusal could not pass. Three quarters leaves ordinary questions
+// (13 micros) well clear while the biggest ask is refused.
+const AI_WORST_CASE_MICROS =
+  AI_CHAT_PRICE.requestMicros +
+  perThousand(
+    Math.ceil(AI_MAX_PROMPT_CHARS / AI_CHARS_PER_TOKEN),
+    AI_CHAT_PRICE.inputMicrosPerKToken
+  ) +
+  perThousand(AI_MAX_OUTPUT_TOKENS, AI_CHAT_PRICE.outputMicrosPerKToken)
+
 /**
  * Full configuration exercising every optional block:
  *  - lifecycle hook (beforeProvision rejects non-.test emails to demo a hook aborting provisioning)
@@ -275,6 +303,9 @@ export default {
   ai: {
     allowedProviders: ['mock'],
     defaultProvider: 'mock',
+    // Named, not inherited: the per-request cap below is derived from these two.
+    maxPromptChars: AI_MAX_PROMPT_CHARS,
+    maxTokens: AI_MAX_OUTPUT_TOKENS,
     authorizeAIAccess: () => true,
     resolvePrincipal: (ctx: any) => ctx.request.header('x-ai-user') ?? null,
     rateLimit: { limit: 5, windowSeconds: 60 },
@@ -309,13 +340,17 @@ export default {
       // reason it would refuse an unknown chat model.
       priceBook: (_tenant: any, { model }: { provider: string; model: string }) =>
         ({
-          'mock-small': { inputMicrosPerKToken: 2, outputMicrosPerKToken: 10, requestMicros: 1 },
+          // The same entry the cap at the top of this file is derived from. One copy,
+          // so a price change moves the ceiling and the cap together.
+          'mock-small': AI_CHAT_PRICE,
           'mock-embedding-v1': { inputMicrosPerKToken: 1, outputMicrosPerKToken: 0 },
         })[model] ?? null,
       currency: 'DEMO',
       // A per-request ceiling, so one enormous ask cannot spend a whole day's budget in a
-      // single call the way a per-day budget alone would allow.
-      maxRequestMicros: 20_000,
+      // single call the way a per-day budget alone would allow. Derived from the worst
+      // case these bounds admit (see the top of this file); a cap above that ceiling is
+      // decoration.
+      maxRequestMicros: Math.ceil(AI_WORST_CASE_MICROS * 0.75),
       softThresholdRatio: 0.5,
     },
     // A demo output-redaction (DLP) hook: strip anything shaped like an SSN from

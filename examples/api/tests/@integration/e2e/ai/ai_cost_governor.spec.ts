@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
-import { createInstalledTenant, dropAllTenants } from '../_helpers.js'
+import { createInstalledTenant, dropAllTenants, waitFor } from '../_helpers.js'
 
 /**
  * The currency cost governor over the real HTTP gateway.
@@ -47,7 +47,11 @@ test.group('AI e2e — the currency cost governor (Wave 8)', (group) => {
     client,
     assert,
   }) => {
-    const t = await createInstalledTenant(client)
+    // `free` on purpose: this test asserts that plan's budget, and the helper hands
+    // out `pro` by default because the rest of the e2e tree needs its 10_000
+    // apiCallsPerDay. Asking for the plan here is cheaper than making every other
+    // spec live inside free's 50.
+    const t = await createInstalledTenant(client, { plan: 'free' })
 
     const res = await client
       .post('/ai/chat')
@@ -96,7 +100,10 @@ test.group('AI e2e — the currency cost governor (Wave 8)', (group) => {
       .headers(H(t.id, 'user-cost-c'))
       .json({
         // maxTokens is clamped by config.ai.maxTokens, so the prompt side is what pushes
-        // the estimate over the 20_000-micro cap here.
+        // the estimate over the cap. The cap is derived from the worst case those same
+        // bounds admit (config/multitenancy.ts), which is the only way this assertion can
+        // be reachable at all: a cap picked above that ceiling refuses nothing, and this
+        // request is the ceiling.
         messages: [{ role: 'user', content: 'x'.repeat(31_000) }],
       })
 
@@ -110,7 +117,8 @@ test.group('AI e2e — the currency cost governor (Wave 8)', (group) => {
   }) => {
     // A budget you cannot inspect is a budget you cannot trust. This reads the same keys
     // the rail holds against, so the answer cannot drift from the enforcement.
-    const t = await createInstalledTenant(client)
+    // `free` for the same reason as the first test: the numbers asserted are that plan's.
+    const t = await createInstalledTenant(client, { plan: 'free' })
 
     const before = await client.get('/ai/budget').headers(H(t.id, 'user-cost-d'))
     assert.equal(before.status(), 200)
@@ -151,18 +159,29 @@ test.group('AI e2e — the currency cost governor (Wave 8)', (group) => {
       .headers(H(t.id, 'user-cost-e'))
       .json({ messages: [{ role: 'user', content: 'audit me' }] })
 
-    const rows = await db.connection('public').rawQuery(
-      `SELECT outcome, estimated_cost_micros, actual_cost_micros
-           FROM backoffice.ai_audit_logs
-          WHERE tenant_id = ? AND op = 'chat'
-          ORDER BY seq ASC`,
-      [t.id]
-    )
-    const audit = (rows.rows ?? []) as {
+    // The settled row is written when the stream is reconciled, which is AFTER the last
+    // byte reaches the client: reading straight off the response saw the intent row and
+    // the settled one about fifty milliseconds later, so a bare query here is a race that
+    // reports "the governor never settled" whenever the machine is quick.
+    type AuditRow = {
       outcome: string
       estimated_cost_micros: string | number | null
       actual_cost_micros: string | number | null
-    }[]
+    }
+    const audit = await waitFor(
+      async () => {
+        const rows = await db.connection('public').rawQuery(
+          `SELECT outcome, estimated_cost_micros, actual_cost_micros
+               FROM backoffice.ai_audit_logs
+              WHERE tenant_id = ? AND op = 'chat'
+              ORDER BY seq ASC`,
+          [t.id]
+        )
+        const found = (rows.rows ?? []) as AuditRow[]
+        return found.some((row) => row.outcome === 'completed') ? found : null
+      },
+      { description: 'the settled audit row for the chat that just streamed' }
+    )
 
     const intent = audit.find((row) => row.outcome === 'intent')
     const completed = audit.find((row) => row.outcome === 'completed')
