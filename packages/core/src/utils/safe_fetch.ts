@@ -124,21 +124,83 @@ export interface SafeFetchOptions {
 }
 
 /**
- * Thrown when safeFetch refuses to make a request. `retryable` distinguishes a
- * transient resolution/timeout failure (the caller may retry, each attempt
- * re-validates) from a structural/security rejection (a blocked range, non-HTTPS,
- * an off-allowlist host) that will never succeed and must not be retried.
+ * Why a `safeFetch` call did not produce a response. This is the taxonomy the
+ * class carries itself, because callers kept re-deriving it and getting it wrong.
+ *
+ * `retryable` alone cannot express it: it answers "is another attempt worth
+ * making", and TWO different failures answer that with no. A pin refusal will
+ * never succeed because we will not dial the address; a TLS rejection will never
+ * succeed because the certificate does not validate. Those need opposite remedies
+ * from an operator (fix the allow-list vs fix the trust store) and they are not
+ * the same incident, so a boolean cannot be the discriminant.
+ */
+export type SafeFetchFailureKind =
+  /** The guard would not dial this address at all. Emits `guard.outbound_fetch`. */
+  | 'refused'
+  /** We dialled and nothing completed: DNS failure, connection refused, reset. */
+  | 'transient'
+  /** The box answered and the TLS handshake was rejected. It IS up. */
+  | 'tls'
+  /** Our own signal or `timeoutMs` cut the request. Nobody failed. */
+  | 'aborted'
+
+/**
+ * Thrown when safeFetch refuses to make a request, or cannot complete one.
+ *
+ * `retryable` says whether another attempt is worth making. `kind` says what
+ * happened, and is the field to branch on when the remedy differs; see
+ * {@link SafeFetchFailureKind}. `kind` defaults to the pre-taxonomy meaning of
+ * `retryable`, so every throw site that predates it keeps its exact behaviour.
  */
 export class SafeFetchError extends Error {
+  readonly kind: SafeFetchFailureKind
+
   constructor(
     public readonly code: string,
     message: string,
     public readonly retryable: boolean = false,
-    options?: ErrorOptions
+    options?: ErrorOptions & { kind?: SafeFetchFailureKind }
   ) {
     super(message, options)
     this.name = 'SafeFetchError'
+    this.kind = options?.kind ?? (retryable ? 'transient' : 'refused')
   }
+}
+
+/**
+ * Node's error codes for "the box answered, and TLS said no". Every one of these
+ * means a listener accepted the connection, so reporting them as "nothing is
+ * there" sends an operator to restart a server that is already running. They are
+ * NOT retryable: a certificate does not become trusted by asking again.
+ */
+const TLS_FAILURE_CODES = new Set([
+  'DEPTH_ZERO_SELF_SIGNED_CERT',
+  'SELF_SIGNED_CERT_IN_CHAIN',
+  'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+  'CERT_HAS_EXPIRED',
+  'CERT_NOT_YET_VALID',
+  'ERR_TLS_CERT_ALTNAME_INVALID',
+  'ERR_SSL_WRONG_VERSION_NUMBER',
+  'EPROTO',
+])
+
+/**
+ * Turn a transport-level failure into the taxonomy. Everything used to collapse
+ * into a retryable `network_error`, which made a self-signed certificate and an
+ * aborted request indistinguishable from a dead port.
+ */
+export function classifyTransportFailure(err: Error & { code?: string; name?: string }): {
+  code: string
+  retryable: boolean
+  kind: SafeFetchFailureKind
+} {
+  if (err.name === 'AbortError' || err.code === 'ABORT_ERR') {
+    return { code: 'request_aborted', retryable: false, kind: 'aborted' }
+  }
+  if (err.code !== undefined && TLS_FAILURE_CODES.has(err.code)) {
+    return { code: 'tls_error', retryable: false, kind: 'tls' }
+  }
+  return { code: 'network_error', retryable: true, kind: 'transient' }
 }
 
 /**
@@ -149,8 +211,14 @@ export class SafeFetchError extends Error {
  * obvious mistake because it looks like it can. `safeFetch` throws
  * `SafeFetchError` for both: `url_blocks_private` when it will not dial an
  * address, and `network_error` / `url_dns_failure` when it tried and the box was
- * not there. `retryable` is the field that separates them, set here for exactly
- * that purpose, so a caller asks it rather than re-deriving a list of codes.
+ * not there.
+ *
+ * This asks {@link SafeFetchFailureKind}, NOT `retryable`. It used to ask
+ * `retryable === false`, which was right only while those were the sole two
+ * outcomes. They are not: a TLS rejection and an abort are both un-retryable and
+ * neither is the guard refusing anything, so the boolean answered yes for two
+ * cases it should answer no for. A caller that needs those apart branches on
+ * `.kind`; this predicate stays a yes/no for the one question most callers have.
  *
  * Exported because every caller that must not confuse the two is outside this
  * module, and each of them writes the difference down somewhere a person reads
@@ -158,9 +226,14 @@ export class SafeFetchError extends Error {
  * fatal) and "the vendor is unreachable" (an outage, retryable), a doctor check
  * telling an operator which of those happened, a webhook delivery deciding
  * whether to schedule another attempt.
+ *
+ * A type predicate rather than a plain boolean, so a caller replacing an
+ * `instanceof` keeps the narrowing it had and can still read `.code` in the
+ * branch. Without that, swapping to the correct question costs you the type, and
+ * a rule that makes correct code harder to write is a rule people route around.
  */
-export function isPinRefusal(error: unknown): boolean {
-  return error instanceof SafeFetchError && error.retryable === false
+export function isPinRefusal(error: unknown): error is SafeFetchError {
+  return error instanceof SafeFetchError && error.kind === 'refused'
 }
 
 /** How many distinct per-address reasons an aggregate failure is worth reporting. */
@@ -561,12 +634,13 @@ function pinnedRequest(
       }
     )
     req.on('error', (err) => {
+      const { code, retryable, kind } = classifyTransportFailure(err)
       reject(
         new SafeFetchError(
-          'network_error',
+          code,
           `safeFetch: ${redactUrl(u.href)} ${connectionFailureReason(err)}`,
-          true,
-          { cause: err }
+          retryable,
+          { cause: err, kind }
         )
       )
     })

@@ -260,6 +260,24 @@ export function aiEndpointCheck(deps: AiEndpointCheckDeps): DoctorCheck {
           continue
         }
 
+        if (result.reason === 'tls_untrusted') {
+          // The one failure here where the box is demonstrably UP: something
+          // accepted the connection and then the handshake was rejected. Folding
+          // this into "nothing is listening" sent the on-call operator to restart a
+          // model server that was running fine, which is the exact mistake the
+          // reason type exists to prevent one level up.
+          issues.push({
+            code: 'ai_endpoint_tls_untrusted',
+            severity: 'error',
+            message: declared
+              ? `${provider.name}'s endpoint accepted the connection and the TLS handshake was rejected, so the server is running and it is the certificate that is the problem. Check that the certificate is valid for the name in the config and that this host trusts its issuer; a private CA has to be in this host's trust store. Do not restart the model server.`
+              : `${provider.name}'s endpoint accepted the connection and the TLS handshake was rejected. The server is up; the certificate or the TLS version is what failed.`,
+            scope: 'platform',
+            meta: detail,
+          })
+          continue
+        }
+
         // Nothing answered. The two ways of not answering get different sentences,
         // which is the entire reason the reason type distinguishes them: a refused
         // connection is a box that is not there, and a deadline is a box that is

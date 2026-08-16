@@ -3,7 +3,7 @@ import {
   LASAGNA_PLUGIN_API_VERSION,
   requestMacro,
 } from '@adonisjs-lasagna/saas-tenancy/plugin'
-import { safeFetch, SafeFetchError } from '@adonisjs-lasagna/saas-tenancy/safe-fetch'
+import { isPinRefusal, safeFetch } from '@adonisjs-lasagna/saas-tenancy/safe-fetch'
 
 /**
  * An app-owned plugin built on the SAME `definePlugin` facade the nine
@@ -42,7 +42,12 @@ export default definePlugin({
             )
             return { vehicleId, ok: res.ok, detail: await res.json().catch(() => null) }
           } catch (error) {
-            if (error instanceof SafeFetchError) {
+            // `isPinRefusal`, not `instanceof`: safeFetch throws the same class for a
+            // request it REFUSED to make and one it made and could not complete. The
+            // class check reported every outage as a security block, and it made the
+            // branch below dead code — the placeholder host never resolving is a DNS
+            // failure, which is a SafeFetchError too, so it never got here.
+            if (isPinRefusal(error)) {
               return {
                 vehicleId,
                 ok: false,

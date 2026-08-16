@@ -9,12 +9,21 @@
 // copy-paste — a wrong subpath or a renamed/removed export (e.g. importing billing
 // events from `/saas-tenancy/events` instead of `@adonisjs-lasagna/billing`).
 //
+// It ALSO gates on a second, narrower class: a fence that implements or extends one of
+// our contracts and gets the shape WRONG. Resolving the import is not enough when the
+// page is a "write your own driver/provider" guide — there the fence IS the file the
+// reader creates, and a missing abstract member or a mismatched signature is a compile
+// error in their app on the first build. These diagnostics name the TYPE
+// (`HttpAiProvider`), never the package, so they need their own rule rather than the
+// import filter below; the fence must import from `@adonisjs-lasagna/*` for it to apply.
+// Measured when the rule was added: 2 hits across 328 fences, both real, zero noise.
+//
 // What it does NOT gate on: the bodies of didactic fragments. Doc snippets reference
 // undeclared placeholders (`order`, `cart`), host-app aliases (`#models/user`), and
 // vendor libs the docs don't install; compiling those produces noise, not bugs. So a
 // small ambient prelude declares the ubiquitous bindings as `any`, each statement
 // fragment is wrapped in a function, and only diagnostics that name an
-// `@adonisjs-lasagna/*` module are treated as failures.
+// `@adonisjs-lasagna/*` module (or the conformance codes above) are treated as failures.
 //
 // Directive (place on its own line just above a fence):
 //   <!-- compile: skip -->   don't compile this fence (an intentionally-old "// Before"
@@ -118,7 +127,19 @@ for (const md of walk(DOCS)) {
     const rel = relative(DOCS, b.md).replace(/[\\/]/g, '__').replace(/\.md$/, '')
     const tmp = join(TMP, `${rel}__${idx}.ts`)
     writeFileSync(tmp, wrapped)
-    fileMeta.set(tmp, { md: b.md, startLine: b.startLine })
+    // `ours` decides whether the conformance rule APPLIES (a diagnostic about a type
+    // we do not own is not ours to gate). `implementsOurs` is narrower and is what
+    // the anti-inert counter measures: a fence that actually declares a class
+    // implementing or extending something. Counting `ours` there was wrong and
+    // measured 185 fences, nearly every page that imports us, so the counter could
+    // never have detected the emptiness it exists to detect.
+    const ours = /@adonisjs-lasagna\//.test(b.code)
+    fileMeta.set(tmp, {
+      md: b.md,
+      startLine: b.startLine,
+      ours,
+      implementsOurs: ours && /\bclass\s+\w+\s+(?:implements|extends)\s/.test(b.code),
+    })
     rootNames.push(tmp)
   })
 }
@@ -136,28 +157,64 @@ const IMPORT_ERROR_CODES = new Set([
   2614, // no exported member 'X' (use `import type`)
   2306, // file is not a module
 ])
+
+// "You implemented one of our contracts and got the shape wrong." Unlike the import
+// codes, these name the offending TYPE and not the package, so they are matched by code
+// against a fence that imports from us rather than by scanning the message text.
+const CONFORMANCE_ERROR_CODES = new Set([
+  2654, // non-abstract class is missing implementations of inherited abstract members
+  2515, // non-abstract class does not implement inherited abstract member
+  2420, // class incorrectly implements interface
+  2416, // property is not assignable to the same property in the base type
+  2739, // type is missing properties required by the implemented type
+  2741, // property is missing in type but required in the implemented type
+])
+
 const failures = []
+// Anti-inert counter: the conformance rule is vacuous unless some fence actually
+// implements one of our contracts. If that corpus ever empties (a refactor, a changed
+// extraction regex), the rule would pass by having nothing to check — which is the
+// silent-green this whole gate exists to prevent.
+let conformanceCorpus = 0
+for (const meta of fileMeta.values()) if (meta.implementsOurs) conformanceCorpus++
+
 for (const d of diagnostics) {
   if (!d.file) continue
   const meta = fileMeta.get(d.file.fileName.replace(/\//g, '\\')) ?? fileMeta.get(d.file.fileName)
   if (!meta) continue // prelude.d.ts or lib diagnostics
   const msg = ts.flattenDiagnosticMessageText(d.messageText, '\n')
-  if (!IMPORT_ERROR_CODES.has(d.code) || !/@adonisjs-lasagna\//.test(msg)) continue
+  const isImportDrift = IMPORT_ERROR_CODES.has(d.code) && /@adonisjs-lasagna\//.test(msg)
+  const isConformanceDrift = CONFORMANCE_ERROR_CODES.has(d.code) && meta.ours
+  if (!isImportDrift && !isConformanceDrift) continue
   const rel = relative(ROOT, meta.md).replace(/\\/g, '/')
   failures.push(`${rel} (fence at line ~${meta.startLine}): TS${d.code} ${msg}`)
 }
 
 const checked = total - skipped
-console.log(`docs code fences: ${total} total, ${skipped} skipped, ${checked} compiled`)
+console.log(
+  `docs code fences: ${total} total, ${skipped} skipped, ${checked} compiled ` +
+    `(${conformanceCorpus} implement an @adonisjs-lasagna contract)`
+)
+if (conformanceCorpus === 0) {
+  console.error(
+    '\ncheck-docs-code: no fence imports @adonisjs-lasagna/*, so the contract-conformance' +
+      '\nrule checked nothing. That is a broken extractor, not a clean docs tree.'
+  )
+  rmSync(TMP, { recursive: true, force: true })
+  process.exit(1)
+}
 if (failures.length) {
-  console.error(`\n${failures.length} broken @adonisjs-lasagna import(s) in docs:\n`)
+  console.error(`\n${failures.length} broken @adonisjs-lasagna example(s) in docs:\n`)
   for (const f of failures) console.error('  - ' + f)
   console.error(
-    '\nFix the example import (wrong subpath or renamed/removed export), or — for an' +
-      '\nintentionally-old "// Before" example — mark the fence with `<!-- compile: skip -->`.'
+    '\nFor an import: fix the subpath or the renamed/removed export. For a contract' +
+      '\n(TS2654/2515/2420/2416/2739/2741): the fence is the file a reader creates, so it' +
+      '\nmust implement the contract it claims — add the missing members or fix the' +
+      '\nsignature. For an intentionally-old "// Before" example, mark the fence with' +
+      '\n`<!-- compile: skip -->`.'
   )
   rmSync(TMP, { recursive: true, force: true })
   process.exit(1)
 }
 rmSync(TMP, { recursive: true, force: true })
-console.log('All @adonisjs-lasagna imports in docs resolve to real exports.')
+console.log('All @adonisjs-lasagna imports resolve, and every contract example implements it.')

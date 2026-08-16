@@ -289,10 +289,15 @@ export default class AcmeDriver implements BillingProviderContract {
   }
 
   async verifyConfig() {/* validate keys at boot */}
-  async ensureCustomer(tenant: TenantModelContract): Promise<Customer> {/* remote create */}
-  async createCheckoutSession(tenant, providerCustomerId, opts) {/* hosted URL */}
+  async ensureCustomer(tenant: TenantModelContract): Promise<Customer> {
+    throw new Error('remote create')
+  }
+  async createCheckoutSession(tenant, providerCustomerId, opts): Promise<{ url: string; id: string }> {
+    throw new Error('hosted URL')
+  }
   async parseWebhookEvent(rawBody: string, sig: string | null): Promise<BillingWebhookEvent> {
     // verify signature, then map native → canonical event type + neutral data
+    throw new Error('your signature check and mapper')
   }
   // capability-gated methods (reportUsage, createBillingPortalSession,
   // cancelSubscription, resolvePriceProduct, retrieveEvent) are optional.

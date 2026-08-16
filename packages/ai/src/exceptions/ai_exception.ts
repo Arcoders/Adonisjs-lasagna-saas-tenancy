@@ -21,6 +21,13 @@ export const AI_ERROR_CODES = [
   'rate_limit_unavailable',
   'config_missing',
   'byok_endpoint_blocked',
+  // the endpoint answered and the TLS handshake was rejected, so the box IS up and
+  // the remedy is a certificate or a trust store, never "start the server"
+  'byok_endpoint_untrusted',
+  // the caller's own signal (or our deadline) cut the dial before a first byte.
+  // Distinct from an outage because NOBODY failed, and a code that says otherwise
+  // feeds the provider breaker with ordinary "stop" clicks
+  'request_aborted',
   'invalid_request',
   // request integrity: one Idempotency-Key presented for two different operations
   'idempotency_key_reused',
@@ -111,6 +118,14 @@ const STATUS_BY_CODE: Record<AIErrorCode, number> = {
   rate_limit_unavailable: 503,
   config_missing: 500,
   byok_endpoint_blocked: 400,
+  // Same 400 as its sibling and for the same reason: an operator config fault the
+  // request can never talk its way out of. It is a SEPARATE code because the fix is
+  // a different one (trust the certificate, not widen the origin allow-list).
+  byok_endpoint_untrusted: 400,
+  // 499 is nginx's, not an RFC status, and inventing one here would leak into every
+  // client's status table. The caller hung up, so this response is read by nobody;
+  // what matters is that the code is fatal and is not a provider-health signal.
+  request_aborted: 400,
   invalid_request: 400,
   // One Idempotency-Key presented for two different operations. 422 rather than 400
   // or 409: the request is syntactically fine, the key just contradicts what it
@@ -278,6 +293,12 @@ const RETRYABILITY: Record<AIErrorCode, 'fatal' | 'retryable'> = {
   rate_limit_unavailable: 'retryable',
   config_missing: 'fatal',
   byok_endpoint_blocked: 'fatal',
+  // A certificate does not become trusted by asking again. Marking this retryable is
+  // what made a client hammer an endpoint whose handshake will never succeed.
+  byok_endpoint_untrusted: 'fatal',
+  // Retrying something the caller cancelled is the caller's decision to make afresh,
+  // not a backoff loop we prescribe.
+  request_aborted: 'fatal',
   invalid_request: 'fatal',
   // Re-sending the same key with the same different body is refused identically, so
   // retrying is a waste. The client's move is a fresh key, not a backoff.

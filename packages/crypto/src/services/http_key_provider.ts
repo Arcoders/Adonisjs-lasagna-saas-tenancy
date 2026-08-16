@@ -1,4 +1,4 @@
-import { safeFetch } from '@adonisjs-lasagna/saas-tenancy/safe-fetch'
+import { isPinRefusal, safeFetch, SafeFetchError } from '@adonisjs-lasagna/saas-tenancy/safe-fetch'
 import { CRYPTO_CONTRACT_VERSION } from '../sdk/contract_version.js'
 import CryptoException from '../exceptions/crypto_exception.js'
 import { emitCryptoGuardEvent } from '../isthmus/crypto_guard_audit.js'
@@ -63,10 +63,17 @@ export default abstract class HttpKeyProvider implements KeyProvider {
       })
     } catch (error) {
       emitCryptoGuardEvent('guard.crypto_keyprovider_unavailable')
-      throw new CryptoException(
-        'keyprovider_unavailable',
-        `[crypto] the '${this.name}' KeyProvider backend is unreachable or blocked by the SSRF pin: ${errorMessage(error)}`
-      )
+      // One code, because the caller's move is the same either way: this provider
+      // cannot serve a key right now and nothing encrypts until it can. The SENTENCE
+      // is not the same, and that is the half an operator acts on. "Unreachable or
+      // blocked" made them check both, and the two have nothing to do with each other.
+      //
+      // Branched on the kernel's taxonomy rather than on the two-valued predicate,
+      // because that predicate is only right about the FIRST case: a DNS failure is
+      // `transient`, so asking `isPinRefusal` put it in the else and reported that the
+      // backend "was dialed" when resolution failed before any socket existed. That is
+      // the same misdirection this split was written to remove.
+      throw new CryptoException('keyprovider_unavailable', describeFailure(this.name, error))
     }
     if (!response.ok) {
       emitCryptoGuardEvent('guard.crypto_keyprovider_unavailable')
@@ -94,6 +101,34 @@ export default abstract class HttpKeyProvider implements KeyProvider {
 }
 
 /** The message of an unknown thrown value (never key material). */
+/**
+ * One sentence per way the dial can fail, because each sends the operator somewhere
+ * different and this is read during a total encryption outage: nothing encrypts
+ * until a DEK can be wrapped, so the first sentence is the whole triage.
+ *
+ * DNS gets its own clause even though it shares `transient` with a dead socket. The
+ * remedies genuinely differ — a name that does not resolve from this host is egress
+ * DNS, not a sick KMS — and "was dialed" is simply untrue when resolution failed
+ * before a socket existed.
+ */
+function describeFailure(name: string, error: unknown): string {
+  const detail = errorMessage(error)
+  if (isPinRefusal(error)) {
+    return `[crypto] the '${name}' KeyProvider backend was refused by the SSRF pin, so nothing was dialed: ${detail}`
+  }
+  const kind = error instanceof SafeFetchError ? error.kind : undefined
+  if (kind === 'tls') {
+    return `[crypto] the '${name}' KeyProvider backend answered and the TLS handshake was rejected, so the service is up and its certificate or trust chain is not: ${detail}`
+  }
+  if (kind === 'aborted') {
+    return `[crypto] the '${name}' KeyProvider request was cut short by its deadline or a caller abort, so nothing is known about the backend: ${detail}`
+  }
+  if (error instanceof SafeFetchError && error.code === 'url_dns_failure') {
+    return `[crypto] the '${name}' KeyProvider backend name did not resolve from this host, so nothing was dialed: ${detail}`
+  }
+  return `[crypto] the '${name}' KeyProvider backend was dialed and did not serve a key: ${detail}`
+}
+
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }

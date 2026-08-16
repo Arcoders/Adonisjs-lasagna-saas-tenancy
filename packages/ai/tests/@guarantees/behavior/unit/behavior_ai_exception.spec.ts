@@ -64,6 +64,12 @@ test.group('AIException', () => {
       rate_limit_unavailable: true,
       config_missing: false,
       byok_endpoint_blocked: false,
+      // Both of these are un-retryable for reasons the boolean alone hides, and both
+      // exist because folding them into `provider_unavailable` (retryable, and a
+      // PROVIDER-HEALTH code) let a certificate fault be retried forever and let an
+      // ordinary "stop" click count toward opening a shared-key circuit.
+      byok_endpoint_untrusted: false,
+      request_aborted: false,
       invalid_request: false,
       // Re-sending the same key with the same conflicting body is refused identically:
       // the client's move is a fresh key, not a backoff.

@@ -5,7 +5,7 @@ import { emitIsthmusEvent } from '../isthmus/audit.js'
 import { readSecret, writeSecret } from '../utils/secret_at_rest.js'
 import { validateExternalHttpsUrl } from '../utils/url.js'
 import { readBooleanEnvFlag } from '../utils/env.js'
-import { safeFetch, SafeFetchError, type SafeFetchOptions } from '../utils/safe_fetch.js'
+import { isPinRefusal, safeFetch, type SafeFetchOptions } from '../utils/safe_fetch.js'
 import { DateTime } from 'luxon'
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 
@@ -319,10 +319,16 @@ export default class WebhookService {
       }
     } catch (err) {
       // A structural/security rejection (blocked private/metadata range, non-https,
-      // a host that rebound) is permanent: fail with no retry. A transient
-      // SafeFetchError (DNS hiccup, timeout, connection error) and any other error
-      // fall through to the normal retry path, where the next attempt re-validates.
-      if (err instanceof SafeFetchError && !err.retryable) {
+      // a host that rebound) is permanent: fail with no retry. Everything else — a
+      // DNS hiccup, a timeout, a rejected TLS handshake, an abort, any other error —
+      // falls through to the normal retry path, where the next attempt re-validates.
+      //
+      // Asked through the shared predicate rather than `!err.retryable`, which was
+      // this file's own copy of the question and is now wrong: a TLS rejection and an
+      // abort are un-retryable too, so the hand-rolled version would file a receiver's
+      // expired certificate under `blocked_unsafe_url` and tell an operator we refused
+      // an address we never objected to.
+      if (isPinRefusal(err)) {
         delivery.statusCode = null
         delivery.responseBody = `blocked_unsafe_url:${err.code}`
         delivery.status = 'failed'

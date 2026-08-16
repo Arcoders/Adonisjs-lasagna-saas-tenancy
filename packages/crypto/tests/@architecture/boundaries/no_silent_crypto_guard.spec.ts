@@ -14,6 +14,13 @@ import { CRYPTO_NO_SILENT_GUARD_ALLOWLIST } from '../../../src/isthmus/no_silent
  * convention cannot drift: from each `throw new` line, look FORWARD up to 4 non-comment
  * lines for the "refus…" message.
  *
+ * A refusal clears the bar three ways: its file is the registry's `guardFile` and
+ * emits, the THROW ITSELF is preceded by an emit of some other registered guard id
+ * (see `refusalHasAdjacentEmit` — one id legitimately has several emit sites), or
+ * the file is allowlisted with a written reason. Note which of those is per-file
+ * and which is per-site: the middle one is per-SITE on purpose, because a file that
+ * emits somewhere is not licensed to refuse silently everywhere else.
+ *
  * The second group pins the registry contract itself: guard files exist and emit,
  * every emit call in src references a registered id, ids and event names stay inside
  * the satellite-namespaced taxonomy, and evidence and review dates are real.
@@ -27,7 +34,38 @@ const REFUSAL = /refus/i
 const WINDOW = 4
 
 const REGISTERED_FILES = new Set<string>(CRYPTO_GUARD_REGISTRY.map((e) => e.guardFile))
+const REGISTERED_IDS = new Set<string>(CRYPTO_GUARD_REGISTRY.map((e) => e.id))
 const ALLOWED_FILES = new Set(CRYPTO_NO_SILENT_GUARD_ALLOWLIST.map((e) => e.path))
+const EMIT_CALL = /emitCryptoGuardEvent\(\s*'([^']+)'/g
+
+/** How far ABOVE a refusal throw its accompanying emit may sit. */
+const EMIT_WINDOW = 8
+
+/**
+ * Whether THIS refusal throw is accompanied by an emitted, registered guard.
+ *
+ * `guardFile` is single-valued, but one guard id legitimately has several emit
+ * sites: `guard.crypto_keyprovider_unavailable` is registered against the env
+ * provider and emitted three times from the HTTP one as well. Judging by file
+ * identity alone called the second site a silent rejection, which it is not — it
+ * emits the same registered guard immediately before it throws.
+ *
+ * The first version of this exemption asked a FILE-level question, and that was a
+ * hole rather than a fix: one emit anywhere excused EVERY refusal in the file, so a
+ * new silent refusal added to the crypto satellite's only HTTP egress base class
+ * would have shipped green with no Isthmus event and no audit row. The association
+ * between a throw and its emit was never checked, while the docblock claimed it
+ * was. It is checked now: the emit must sit within {@link EMIT_WINDOW} lines ABOVE
+ * this throw, mirroring the forward window that finds the site. An unregistered id
+ * still exempts nothing.
+ */
+function refusalHasAdjacentEmit(src: string, throwLine: number): boolean {
+  const lines = src.split('\n')
+  const from = Math.max(0, throwLine - 1 - EMIT_WINDOW)
+  const above = lines.slice(from, throwLine).join('\n')
+  const ids = [...above.matchAll(new RegExp(EMIT_CALL.source, 'g'))].map((m) => m[1]!)
+  return ids.length > 0 && ids.every((id) => REGISTERED_IDS.has(id))
+}
 
 function isComment(line: string): boolean {
   const t = line.trim()
@@ -56,7 +94,11 @@ test.group('architectural: no silent crypto guard', () => {
       if (sites.length === 0) continue
       if (ALLOWED_FILES.has(rel)) continue
       if (REGISTERED_FILES.has(rel) && src.includes('emitCryptoGuardEvent(')) continue
-      violations.push(`${rel}:${sites.join(',')}`)
+      // Per SITE, not per file: a file that emits somewhere is not thereby licensed
+      // to refuse silently everywhere else.
+      const unguarded = sites.filter((line) => !refusalHasAdjacentEmit(src, line))
+      if (unguarded.length === 0) continue
+      violations.push(`${rel}:${unguarded.join(',')}`)
     }
     assert.deepEqual(
       violations,
@@ -114,6 +156,73 @@ test.group('architectural: no silent crypto guard', () => {
     ]
     for (const s of flagged) assert.isAbove(refusalThrowSites(s).length, 0, `should flag:\n${s}`)
     for (const s of clean) assert.lengthOf(refusalThrowSites(s), 0, `should NOT flag:\n${s}`)
+  })
+
+  test('the exemption is per-site: an emit elsewhere in the file excuses nothing', ({ assert }) => {
+    // THE anti-inert test the first version of this exemption was missing. It only
+    // proved an invented id could not exempt, and said nothing about scope — so a
+    // file-wide check passed it while excusing every refusal in the file.
+    const realId = CRYPTO_GUARD_REGISTRY[0]!.id
+    const emitAtTop = [
+      `function a() {`,
+      `  emitCryptoGuardEvent('${realId}')`,
+      `}`,
+      ...Array.from({ length: EMIT_WINDOW + 4 }, () => `// padding`),
+      `function b() {`,
+      `  throw new CryptoException('x', 'refusing to do the thing')`,
+      `}`,
+    ].join('\n')
+
+    const sites = refusalThrowSites(emitAtTop)
+    assert.lengthOf(sites, 1, 'the refusal must still be detected')
+    assert.isFalse(
+      refusalHasAdjacentEmit(emitAtTop, sites[0]!),
+      'an emit in another function must not excuse a silent refusal in this one'
+    )
+
+    const emitAdjacent = [
+      `function b() {`,
+      `  emitCryptoGuardEvent('${realId}')`,
+      `  throw new CryptoException('x', 'refusing to do the thing')`,
+      `}`,
+    ].join('\n')
+    assert.isTrue(
+      refusalHasAdjacentEmit(emitAdjacent, refusalThrowSites(emitAdjacent)[0]!),
+      'ANTI-INERT: the adjacent case must still be excused, or the rule is unusable'
+    )
+  })
+
+  test('the second-emit-site exemption cannot be satisfied by inventing a guard id', ({
+    assert,
+  }) => {
+    // ANTI-INERT for `emitsRegisteredGuard`. The exemption exists so one registered
+    // guard may be emitted from more than one file; it must not become a way to
+    // silence the scan by emitting something that is not a guard at all.
+    const realId = CRYPTO_GUARD_REGISTRY[0]!.id
+    assert.isTrue(
+      refusalHasAdjacentEmit(
+        `emitCryptoGuardEvent('${realId}')
+throw new CryptoException('x','refusing')`,
+        2
+      ),
+      'a registered id is what the exemption is for'
+    )
+    assert.isFalse(
+      refusalHasAdjacentEmit(
+        `emitCryptoGuardEvent('guard.not_a_real_guard')
+throw new CryptoException('x','refusing')`,
+        2
+      ),
+      'an unregistered id must not exempt anything'
+    )
+    assert.isFalse(
+      refusalHasAdjacentEmit(
+        `emitCryptoGuardEvent('${realId}')\nemitCryptoGuardEvent('guard.made_up')\nthrow new CryptoException('x','refusing')`,
+        3
+      ),
+      'every emitted id has to be registered, not merely one of them'
+    )
+    assert.isFalse(refusalHasAdjacentEmit('no emit at all here', 1), 'silence exempts nothing')
   })
 })
 

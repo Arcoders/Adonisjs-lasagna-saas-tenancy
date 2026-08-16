@@ -83,6 +83,7 @@ silence.
 | `ai_endpoint_degraded` | `error` | An endpoint you **declared** as your own infrastructure answered `502`, `503` or `504`. | Something is listening and could not reach the model server behind it. Check that the model server is running and that the proxy in front of it points at the port it is actually on. |
 | `ai_endpoint_unauthorized` | `error` | The endpoint answered `401` or `403` to the probe, which used the configured credential. | Check the key. If completions still work, that endpoint authorizes the metadata path differently from the completions path. |
 | `ai_endpoint_unreachable` | `error` if declared, `warn` otherwise | Nothing answered: refused, reset, a name that does not resolve, or nothing within the deadline. The message tells those two apart. | For a declared origin, the box is down or is not where the config says. For a hosted vendor, this is usually the network in between and there is nothing in this config to change. |
+| `ai_endpoint_tls_untrusted` | `error` | Something accepted the connection and the TLS handshake was rejected: an expired or self-signed certificate, a private CA this host does not trust, or plaintext behind an `https:` origin. | The server is **running** — do not restart it. Check the certificate is valid for the name in the config and that this host trusts the issuer; a private CA has to be in this host's trust store. |
 | `ai_endpoint_blocked` | `error` | The SSRF pin refused the endpoint. | If the origin is not declared, declare it. If it **is** declared and was still refused, the address was rejected rather than the declaration: check what the name resolves to from this host. |
 | `ai_endpoint_unprobed` | `info` | The provider does not implement a probe. | Nothing, unless you wrote that provider. See below. |
 | `ai_endpoint_not_probed` | `info` | The run did not grant outbound calls. | Run the command above if you want an answer. |
@@ -126,15 +127,32 @@ path and nothing else:
 ```ts
 // app/ai/my_provider.ts
 import { HttpAiProvider } from '@adonisjs-lasagna/ai'
-import type { AIProviderProbe } from '@adonisjs-lasagna/ai'
+import type { AIProviderProbe, AIStreamRequest, StreamFragment } from '@adonisjs-lasagna/ai'
 
 export default class MyProvider extends HttpAiProvider {
+  readonly name = 'my-provider'
+
   // Whatever your constructor resolved from `cfg.baseUrl`, the same value
   // `endpoint()` builds the completions URL from.
   readonly #baseUrl: string = 'https://models.example.com/v1'
 
   async probe(signal: AbortSignal): Promise<AIProviderProbe> {
     return this.probeReachability(`${this.#baseUrl}/models`, signal)
+  }
+
+  // The members every provider already implements. Adding a probe changes none of
+  // them; see "Add a custom provider" in the AI guide for what belongs in each.
+  protected endpoint(): string {
+    return `${this.#baseUrl}/chat/completions`
+  }
+  protected headers(): Record<string, string> {
+    throw new Error('your auth headers')
+  }
+  protected requestBody(request: AIStreamRequest, model: string): unknown {
+    throw new Error('your wire shape')
+  }
+  protected parseBody(source: AsyncIterable<Uint8Array>): AsyncIterable<StreamFragment> {
+    throw new Error('your dialect parser')
   }
 }
 ```

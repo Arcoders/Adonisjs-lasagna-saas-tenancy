@@ -351,3 +351,41 @@ test.group('ai_model_endpoint: bounds', () => {
     assert.equal(issues[0]!.severity, 'error')
   })
 })
+
+test.group('the doctor tells a bad certificate apart from a dead port', () => {
+  test('a rejected TLS handshake reports the server as UP and blames the certificate', async ({
+    assert,
+  }) => {
+    // The regression this whole branch exists to prevent: a live model server behind
+    // a private CA reported with the same words as a closed port, which sends the
+    // on-call operator to restart something that is running fine.
+    const issues = await run(selfHosted, [provider('deepseek', answered('tls_untrusted'))])
+
+    assert.lengthOf(issues, 1)
+    assert.equal(issues[0]!.code, 'ai_endpoint_tls_untrusted')
+    assert.equal(issues[0]!.severity, 'error')
+    assert.include(
+      issues[0]!.message.toLowerCase(),
+      'do not restart',
+      'the remedy is the certificate, and the message has to say so out loud'
+    )
+    assert.notInclude(
+      issues[0]!.message.toLowerCase(),
+      'nothing is listening',
+      'something IS listening; that sentence belongs to the dead-port verdict'
+    )
+  })
+
+  test('ANTI-INERT: a dead port still reports unreachable, and the two never match', async ({
+    assert,
+  }) => {
+    // Without this the assertion above would pass on a check that had collapsed every
+    // verdict into the TLS one, which is the same bug pointing the other way.
+    const [tls] = await run(selfHosted, [provider('deepseek', answered('tls_untrusted'))])
+    const [dead] = await run(selfHosted, [provider('deepseek', answered('unreachable'))])
+
+    assert.equal(dead!.code, 'ai_endpoint_unreachable')
+    assert.notEqual(tls!.code, dead!.code)
+    assert.notEqual(tls!.message, dead!.message)
+  })
+})

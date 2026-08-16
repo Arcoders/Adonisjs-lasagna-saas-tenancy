@@ -232,6 +232,14 @@ export type AIProbeReason =
   | 'timeout'
   /** The SSRF pin refused the endpoint. A config fault, permanently true until it is fixed. */
   | 'endpoint_blocked'
+  /**
+   * A listener accepted the connection and the TLS handshake was rejected: a
+   * self-signed or expired certificate, a private CA the trust store does not carry,
+   * or plaintext behind an `https:` origin. Separate from `unreachable` because the
+   * box IS up, and telling an operator otherwise sends them to restart a healthy
+   * model server instead of fixing the certificate.
+   */
+  | 'tls_untrusted'
 
 /**
  * What a cheap, unpriced reachability probe found.

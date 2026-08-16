@@ -41,6 +41,7 @@ const GUARDS = [
   'check-bench-paths.mjs',
   'check-isthmus.mjs',
   'check-no-silent-catch.mjs',
+  'check-safe-fetch-classification.mjs',
   'check-satellite-migrations.mjs',
   'check-typecheck-covers-tests.mjs',
   'check-tenant-statuses.mjs',

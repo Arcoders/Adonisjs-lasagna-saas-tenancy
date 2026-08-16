@@ -186,7 +186,10 @@ test.group('Docs integrity: the AI runbook covers the guards it triages', () => 
   test('each stated severity matches the registry', ({ assert }) => {
     const drifted = severityClaims(read(RUNBOOK))
       .filter((claim) => REGISTERED.get(claim.id) !== claim.severity)
-      .map((claim) => `${claim.id} reads ${claim.severity}, the registry says ${REGISTERED.get(claim.id)}`)
+      .map(
+        (claim) =>
+          `${claim.id} reads ${claim.severity}, the registry says ${REGISTERED.get(claim.id)}`
+      )
     assert.deepEqual(
       drifted,
       [],
@@ -238,7 +241,8 @@ test.group('Docs integrity: every AI runbook entry stays actionable', () => {
       const missing = (['Guards', 'Metrics', 'Doctor check'] as const).filter(
         (label) => labelledRow(entry.body, label) === null
       )
-      if (missing.length > 0) incomplete.push(`"${entry.heading}" is missing: ${missing.join(', ')}`)
+      if (missing.length > 0)
+        incomplete.push(`"${entry.heading}" is missing: ${missing.join(', ')}`)
     }
     assert.deepEqual(
       incomplete,
@@ -259,7 +263,8 @@ test.group('Docs integrity: every AI runbook entry stays actionable', () => {
       const named = backticked(cell)
       if (named.length === 0) wrong.push(`"${entry.heading}" names no check`)
       for (const name of named) {
-        if (!known.has(name)) wrong.push(`"${entry.heading}" names ${name}, which no factory declares`)
+        if (!known.has(name))
+          wrong.push(`"${entry.heading}" names ${name}, which no factory declares`)
       }
     }
     assert.deepEqual(

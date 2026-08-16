@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { isPinRefusal, SafeFetchError } from '@adonisjs-lasagna/saas-tenancy/safe-fetch'
+import { SafeFetchError } from '@adonisjs-lasagna/saas-tenancy/safe-fetch'
 import { AI_CONTRACT_VERSION } from '../sdk/contract_version.js'
 import AIException from '../exceptions/ai_exception.js'
 import { assertModelAllowed } from './model_allowlist.js'
@@ -106,21 +106,38 @@ export default class OpenAICompatibleEmbeddingProvider implements AIEmbeddingPro
         ...(this.deps.allowedOrigins ? { allowedOrigins: this.deps.allowedOrigins } : {}),
       })
     } catch (error) {
-      // Refused and unreachable arrive as the same class and are told apart by
-      // `retryable`, exactly as on the chat side. See base_provider.post: the class
-      // alone turned a transient network failure into a fatal 400 naming the
-      // operator's config.
-      if (isPinRefusal(error)) {
-        throw new AIException('byok_endpoint_blocked', `${this.name} embedding endpoint blocked`, {
-          cause: error,
-        })
-      }
+      // The same four-way split as the chat side, and for the same reason: this
+      // egress is admitted by the SAME provider circuit, so mislabelling a failure
+      // here opens a breaker shared by every tenant on one operator key. Telling
+      // refusal from outage was only half of it — a rejected TLS handshake and a
+      // caller hang-up are un-retryable too, and folding them into the outage arm
+      // put a healthy provider's circuit at the mercy of a bad certificate or a
+      // cancelled request. See base_provider.post; these two must not diverge.
       if (error instanceof SafeFetchError) {
-        throw new AIException(
-          'provider_unavailable',
-          `${this.name} embedding endpoint unreachable`,
-          { cause: error }
-        )
+        switch (error.kind) {
+          case 'refused':
+            throw new AIException(
+              'byok_endpoint_blocked',
+              `${this.name} embedding endpoint blocked`,
+              { cause: error }
+            )
+          case 'tls':
+            throw new AIException(
+              'byok_endpoint_untrusted',
+              `${this.name} embedding endpoint certificate was not trusted`,
+              { cause: error }
+            )
+          case 'aborted':
+            throw new AIException('request_aborted', `${this.name} embedding request was aborted`, {
+              cause: error,
+            })
+          case 'transient':
+            throw new AIException(
+              'provider_unavailable',
+              `${this.name} embedding endpoint unreachable`,
+              { cause: error }
+            )
+        }
       }
       throw error
     }

@@ -177,22 +177,43 @@ export abstract class HttpAiProvider implements AIProviderContract {
         ...(this.deps.allowedOrigins ? { allowedOrigins: this.deps.allowedOrigins } : {}),
       })
     } catch (error) {
-      // The pin REFUSED the (BYOK) endpoint at call time: a config fault that will
-      // never succeed, so it is fatal and keeps its own 400.
-      if (isPinRefusal(error)) {
-        throw new AIException('byok_endpoint_blocked', `${this.name} endpoint blocked`, {
-          cause: error,
-        })
-      }
-      // The same class, a different event. safeFetch throws SafeFetchError for a
-      // connection it could not complete as well as for one it would not make, so
-      // reading the class alone reported a vendor's DNS blip as a blocked endpoint:
-      // a fatal 400 naming the operator's config, for an outage that would have
-      // cleared on the next attempt. That is the retryable 503 it always was.
+      // safeFetch fails in four ways and they are four different incidents, so this
+      // branches on `kind` rather than asking one yes/no question. Reading the class
+      // alone reported a vendor's DNS blip as a blocked endpoint; asking only
+      // `isPinRefusal` then folded a TLS rejection and an abort into "outage", which
+      // is worse, because `provider_unavailable` is a PROVIDER-HEALTH code and feeds
+      // the breaker that every tenant on this key streams through.
       if (error instanceof SafeFetchError) {
-        throw new AIException('provider_unavailable', `${this.name} endpoint unreachable`, {
-          cause: error,
-        })
+        switch (error.kind) {
+          // The pin REFUSED the (BYOK) endpoint at call time: a config fault that
+          // will never succeed, so it is fatal and keeps its own 400.
+          case 'refused':
+            throw new AIException('byok_endpoint_blocked', `${this.name} endpoint blocked`, {
+              cause: error,
+            })
+          // The box answered; TLS said no. Reporting this as an outage told the
+          // operator to restart a model server that was running fine, and told the
+          // client to retry a handshake that will never succeed.
+          case 'tls':
+            throw new AIException(
+              'byok_endpoint_untrusted',
+              `${this.name} endpoint certificate was not trusted`,
+              { cause: error }
+            )
+          // Nobody failed. This must not be a health code: a user pressing stop, a
+          // browser navigating away, or our own deadline firing while a self-hosted
+          // server loads weights would otherwise count toward opening the circuit.
+          case 'aborted':
+            throw new AIException('request_aborted', `${this.name} request was aborted`, {
+              cause: error,
+            })
+          // Dialled, nothing completed. An outage that may clear on the next
+          // attempt: the retryable 503 it always was.
+          case 'transient':
+            throw new AIException('provider_unavailable', `${this.name} endpoint unreachable`, {
+              cause: error,
+            })
+        }
       }
       throw error
     }
