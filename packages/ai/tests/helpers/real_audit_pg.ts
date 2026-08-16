@@ -12,10 +12,19 @@ import AiAuditWriter, {
  * Shared real-Postgres setup for the AI audit integration specs. The append-only
  * `backoffice.ai_audit_logs` table lives in the shared backoffice schema (created
  * by the kit bootstrap), but the kit does not run the satellite's migration, so
- * each spec provisions the table + the full trigger set inline in `group.setup`
- * and drops it in teardown. These specs self-skip when Postgres is unreachable and
- * run in CI. The writer targets the central connection (the backoffice schema
- * lives there and the writer's SQL is schema-qualified `backoffice.ai_audit_logs`).
+ * each spec provisions the table + the full trigger set inline in `group.setup`.
+ * These specs self-skip when Postgres is unreachable and run in CI. The writer
+ * targets the central connection (the backoffice schema lives there and the
+ * writer's SQL is schema-qualified `backoffice.ai_audit_logs`).
+ *
+ * Teardown restores the database to the state it was FOUND in, which is not the
+ * same as dropping. CI gives this tier its own database, but a developer's local
+ * `.env` usually points it at the same one the demo app uses, and there the table
+ * is owned by a migration. An unconditional drop left that migration's ledger row
+ * behind claiming a table that no longer existed, so `backoffice:setup` reported
+ * success while doing nothing and every AI e2e answered 503 with no way forward
+ * short of hand-written DDL. Borrowing a shared table is fine; not giving it back
+ * is what broke the next run.
  */
 
 export function centralConn(): string {
@@ -116,15 +125,29 @@ export async function createAiAuditTable(client: Client): Promise<void> {
   for (const sql of TRIGGERS) await client.rawQuery(sql)
 }
 
+/** Whether the chain table is there right now. `to_regclass` is null when it is not. */
+export async function aiAuditTableExists(client: Client): Promise<boolean> {
+  const res = await client.rawQuery(`SELECT to_regclass('backoffice.ai_audit_logs') AS tbl`)
+  return rowsOfResult(res)[0]?.tbl != null
+}
+
 /**
  * Provision the audit table and report readiness. Returns false (self-skip) when
  * Postgres or the backoffice schema is unavailable, true after the table + triggers
- * are created. Returns a cleanup thunk to drop the table.
+ * are created.
+ *
+ * The cleanup thunk puts EXISTENCE back the way it was: it drops the table on a
+ * database that did not have one, and re-creates it empty on a database that did.
+ * Rows cannot be preserved either way, because the append-only triggers forbid
+ * DELETE and TRUNCATE, so a clean chain per run costs a drop; the schema surviving
+ * is what keeps a co-tenant migration ledger honest. See the note at the top.
  */
 export async function setupRealAudit(): Promise<{ ready: boolean; cleanup: () => Promise<void> }> {
   const client = db.connection(centralConn())
+  let borrowed = false
   try {
     await client.rawQuery('SELECT 1')
+    borrowed = await aiAuditTableExists(client)
     await createAiAuditTable(client)
   } catch (error) {
     // Self-skip locally; hard-fail under REQUIRE_REAL_PG so a hardened runner
@@ -135,7 +158,13 @@ export async function setupRealAudit(): Promise<{ ready: boolean; cleanup: () =>
     )
     return { ready: false, cleanup: async () => {} }
   }
-  return { ready: true, cleanup: async () => dropAiAuditTable(client) }
+  return {
+    ready: true,
+    cleanup: async () => {
+      if (borrowed) await createAiAuditTable(client)
+      else await dropAiAuditTable(client)
+    },
+  }
 }
 
 /** A real writer over the central connection, optionally scoped for the ContextSeal. */
