@@ -139,6 +139,12 @@ test.group('AIException', () => {
       // above and output_parse_unavailable below.
       reference_unresolved: false,
       reference_check_unavailable: true,
+
+      // Cross-field rules, and the same split one rule over. A document that does
+      // not balance does not balance on the next attempt either; a rule that threw
+      // or timed out is the deployment's own code and answers again.
+      predicate_failed: false,
+      predicate_check_unavailable: true,
     }
 
     // The table covers EXACTLY the code union, so a new code cannot ship without a

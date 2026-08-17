@@ -1214,6 +1214,32 @@ export const DEFAULT_AI_REFERENCE_TIMEOUT_MS = 2_000
 export const MAX_AI_REFERENCE_TIMEOUT_MS = 30_000
 
 /**
+ * Ceiling on the host's name for a cross-field rule. Same reasoning as the `x-ref`
+ * kind above: it travels into guard metadata and an audit note, both bounded, so it
+ * is bounded where somebody can see it rather than truncated where nobody can.
+ */
+export const MAX_AI_FIELD_PREDICATE_NAME_CHARS = 64
+
+/**
+ * How many cross-field rules one deployment may declare.
+ *
+ * Unlike the reference budget this is a bound on the HOST's declaration rather than
+ * on the model's answer, because the rules are fixed at boot and the document cannot
+ * add any. It is here so the per-answer cost of the whole set stays a number
+ * somebody chose: every rule runs on every extraction it applies to, so an unbounded
+ * list is unbounded work on the request path.
+ */
+export const MAX_AI_FIELD_PREDICATES = 32
+
+/**
+ * Total deadline for running EVERY applicable rule on one answer, in ms. Total for
+ * the same reason the reference deadline is: per-rule multiplied by the rule count
+ * is the real worst case, and it is what a client waits through.
+ */
+export const DEFAULT_AI_PREDICATE_TIMEOUT_MS = 2_000
+export const MAX_AI_PREDICATE_TIMEOUT_MS = 30_000
+
+/**
  * Default fraction of the currency budget at which the response starts carrying a
  * warning header. A signal, never a refusal: the hard stop is the budget itself.
  */

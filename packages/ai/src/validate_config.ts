@@ -49,7 +49,10 @@ import {
   MAX_AI_MAX_IMAGE_BYTES_PER_REQUEST,
   MAX_AI_MAX_IMAGES_PER_REQUEST,
   MAX_AI_MIN_IMAGE_LONG_EDGE_PX,
+  MAX_AI_FIELD_PREDICATE_NAME_CHARS,
+  MAX_AI_FIELD_PREDICATES,
   MAX_AI_MODEL_CATALOG_TIMEOUT_MS,
+  MAX_AI_PREDICATE_TIMEOUT_MS,
   MAX_AI_REFERENCE_CONCURRENCY,
   MAX_AI_REFERENCES_PER_ANSWER,
   MAX_AI_REFERENCE_TIMEOUT_MS,
@@ -72,6 +75,8 @@ import { compileExtractSchema } from './gateway/extract_schema.js'
 import { IMAGE_PREPARER_CONTRACT_VERSION } from './types/image_preparer.js'
 import { OUTPUT_PARSER_CONTRACT_VERSION } from './types/output_parser.js'
 import { REFERENCE_RESOLVER_CONTRACT_VERSION } from './types/reference_resolver.js'
+import { FIELD_PREDICATE_CONTRACT_VERSION } from './types/field_predicate.js'
+import type { AIFieldPredicate } from './types/field_predicate.js'
 import { AI_ROUTE_CRITERIA, MODEL_CATALOG_CONTRACT_VERSION } from './types/model_catalog.js'
 import { emitAiGuardEvent } from './isthmus/ai_guard_audit.js'
 import {
@@ -644,6 +649,8 @@ const EXTRACT_KEYS: readonly string[] = [
   'maxReferences',
   'referenceConcurrency',
   'referenceTimeoutMs',
+  'predicates',
+  'predicateTimeoutMs',
 ]
 
 /** The roles a host may write in its extraction preamble. */
@@ -763,6 +770,17 @@ function assertExtractConfig(extract: AIExtractConfig | undefined): void {
     1,
     MAX_AI_REFERENCE_TIMEOUT_MS
   )
+
+  // The keys of `schemas` ARE the names a request asks for and the names a rule
+  // points at; the declaration check above already refused a key and a `name` that
+  // disagree, so reading the keys here is reading the one vocabulary.
+  assertFieldPredicates(extract.predicates, new Set(Object.keys(extract.schemas ?? {})))
+  assertExtractBound(
+    'predicateTimeoutMs',
+    extract.predicateTimeoutMs,
+    1,
+    MAX_AI_PREDICATE_TIMEOUT_MS
+  )
   // Zero is allowed and means "one attempt, no re-asks", which is a real posture:
   // a host that would rather see the failure than pay twice for it.
   assertExtractBound(
@@ -878,6 +896,112 @@ function assertExtractPrompt(prompt: readonly AIExtractPromptTurn[] | undefined)
 }
 
 /** One `config.ai.extract` bound: an integer inside its documented range, or a boot abort. */
+/**
+ * The cross-field rules, when present.
+ *
+ * Every check here is one a deployment would otherwise discover on a request, and
+ * two of them are worth naming. A rule without `onFail` is refused rather than
+ * defaulted, because both defaults are wrong to assume: `warn` ships a rule its
+ * author believed was enforced, and `block` turns a rule somebody added to observe
+ * into an outage. And a duplicate NAME is refused because the name is the whole
+ * identity of a rule downstream: it is what the refusal says, what the guard counts
+ * and what the audit note records, so two rules sharing one makes a report that
+ * cannot be read.
+ */
+function assertFieldPredicates(
+  predicates: readonly AIFieldPredicate[] | undefined,
+  declaredSchemaNames: ReadonlySet<string>
+): void {
+  if (predicates === undefined) return
+  if (!Array.isArray(predicates)) {
+    fail('[ai] config.ai.extract.predicates, when set, must be an array of rules')
+  }
+  if (predicates.length > MAX_AI_FIELD_PREDICATES) {
+    fail(
+      `[ai] config.ai.extract.predicates declares ${predicates.length} rules, over the ` +
+        `${MAX_AI_FIELD_PREDICATES} ceiling. Every rule runs on every extraction it applies ` +
+        `to, so the list is a bound on per-request work rather than a matter of taste.`
+    )
+  }
+
+  const seen = new Set<string>()
+  predicates.forEach((predicate, index) => {
+    const at = `config.ai.extract.predicates[${index}]`
+    if (typeof predicate !== 'object' || predicate === null) {
+      fail(`[ai] ${at} must be a { name, onFail, check } rule`)
+    }
+    if (typeof predicate.name !== 'string' || predicate.name.trim().length === 0) {
+      fail(
+        `[ai] ${at}.name must be a non-empty string. It is what the refusal names, what the ` +
+          `guard counts and what the audit note records, so it should read like something an ` +
+          `operator can act on.`
+      )
+    }
+    if (predicate.name.length > MAX_AI_FIELD_PREDICATE_NAME_CHARS) {
+      fail(`[ai] ${at}.name is longer than ${MAX_AI_FIELD_PREDICATE_NAME_CHARS} characters`)
+    }
+    if (seen.has(predicate.name)) {
+      fail(
+        `[ai] ${at}.name "${predicate.name}" is declared twice. A rule's name is its identity ` +
+          `in every report it appears in, so two rules cannot share one.`
+      )
+    }
+    seen.add(predicate.name)
+
+    if (predicate.onFail !== 'block' && predicate.onFail !== 'warn') {
+      fail(
+        `[ai] ${at}.onFail must be 'block' or 'warn'. There is no default, on purpose: 'warn' ` +
+          `would ship a rule its author believed was enforced, and 'block' would turn a rule ` +
+          `added to observe into an outage.`
+      )
+    }
+    if (typeof predicate.check !== 'function') {
+      fail(
+        `[ai] ${at}.check must be a function (value, { tenantId, schemaName, signal }) => ` +
+          `boolean | Promise<boolean>`
+      )
+    }
+    if (predicate.schemas !== undefined) {
+      if (!Array.isArray(predicate.schemas) || predicate.schemas.length === 0) {
+        fail(
+          `[ai] ${at}.schemas, when set, must be a non-empty array of schema names. Absent ` +
+            `means every schema; an empty array would mean none, which is a rule that cannot ` +
+            `run and is a typo every time.`
+        )
+      }
+      for (const name of predicate.schemas) {
+        if (typeof name !== 'string' || name.trim().length === 0) {
+          fail(`[ai] ${at}.schemas must contain non-empty schema names`)
+        }
+        // A rule pointed at a schema this deployment does not declare never runs, and
+        // it never says so. That is the failure mode this whole file exists to stop:
+        // configuration that looks like it is working.
+        if (!declaredSchemaNames.has(name)) {
+          fail(
+            `[ai] ${at}.schemas names "${name}", which is not declared in ` +
+              `config.ai.extract.schemas. A rule pointed at a schema that does not exist never ` +
+              `runs and never reports that it did not.`
+          )
+        }
+      }
+    }
+
+    const declaredVersion = predicate.contractVersion
+    if (declaredVersion !== undefined) {
+      if (!Number.isInteger(declaredVersion) || declaredVersion < 1) {
+        fail(`[ai] ${at}.contractVersion, when set, must be a positive integer`)
+      }
+      if (declaredVersion > FIELD_PREDICATE_CONTRACT_VERSION) {
+        fail(
+          `[ai] ${at} declares contract version ${declaredVersion}, newer than the ` +
+            `${FIELD_PREDICATE_CONTRACT_VERSION} this satellite implements; upgrade the ` +
+            `satellite rather than booting against a seam it cannot read`
+        )
+      }
+    }
+  })
+}
+
 function assertExtractBound(
   key: string,
   value: number | undefined,

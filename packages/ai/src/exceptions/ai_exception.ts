@@ -92,6 +92,10 @@ export const AI_ERROR_CODES = [
   // something the host cannot find, and the host's own lookup did not answer
   'reference_unresolved',
   'reference_check_unavailable',
+  // cross-field rules: the host's own rule over the whole extracted object said the
+  // answer is not internally consistent, or the rule itself never answered
+  'predicate_failed',
+  'predicate_check_unavailable',
 ] as const
 
 export type AIErrorCode = (typeof AI_ERROR_CODES)[number]
@@ -262,6 +266,16 @@ const STATUS_BY_CODE: Record<AIErrorCode, number> = {
   // against output_schema_invalid, so "our repository is down" is never read as
   // "the vendor is misbehaving".
   reference_check_unavailable: 503,
+  // The reference pair's argument, one rule over. The answer is well-shaped and the
+  // deployment's own rule says it is not internally consistent, so the reply is not
+  // usable and that is a 502. A 422 was the alternative and it is wrong here: 422
+  // says the REQUEST was unprocessable, and the request was a document plus a schema
+  // name, both of them fine. What failed arrived from the vendor.
+  predicate_failed: 502,
+  // The rule never answered: it threw, or the set ran past its deadline. That is the
+  // deployment's own code, so it gets the 503 its sibling gets, and an operator
+  // reading it goes and looks at their rule rather than at the model.
+  predicate_check_unavailable: 503,
 }
 
 /**
@@ -420,6 +434,16 @@ const RETRYABILITY: Record<AIErrorCode, 'fatal' | 'retryable'> = {
   // The rail, not the answer: a repository that timed out under load answers the
   // next attempt, exactly like output_parse_unavailable.
   reference_check_unavailable: 'retryable',
+  // The same document produces the same numbers, and the same numbers fail the same
+  // rule. The move is a corrected document or a corrected rule, never a backoff
+  // loop. Worth being explicit about why this is not re-askable: a model that read a
+  // 3 as an 8 might read it right on a second pass, but a rule that fails is just as
+  // often a document that is genuinely inconsistent, and spending attempts to find
+  // out which is a cost the caller did not agree to.
+  predicate_failed: 'fatal',
+  // A rule that timed out under load answers the next attempt, exactly like
+  // reference_check_unavailable and output_parse_unavailable.
+  predicate_check_unavailable: 'retryable',
 }
 
 /**

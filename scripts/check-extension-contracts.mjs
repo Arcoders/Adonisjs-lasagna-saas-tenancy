@@ -120,6 +120,10 @@ const SURFACES = [
  * function rather than as a field on an object. `assertAiConfig` reads it in the
  * same place and gives the same answer, so the sentence above holds for this one
  * too.
+ * FIELD_PREDICATE_CONTRACT_VERSION is the same class again
+ * (`config.ai.extract.predicates[]`), back to the object shape: each rule carries
+ * its own `contractVersion`, because the rules are declared independently and one
+ * written against an older revision should not be held to a number a neighbour set.
  */
 const NON_SURFACE_CONTRACT_VERSIONS = new Set([
   'PLUGIN_API_CONTRACT_VERSION',
@@ -127,6 +131,7 @@ const NON_SURFACE_CONTRACT_VERSIONS = new Set([
   'OUTPUT_PARSER_CONTRACT_VERSION',
   'MODEL_CATALOG_CONTRACT_VERSION',
   'REFERENCE_RESOLVER_CONTRACT_VERSION',
+  'FIELD_PREDICATE_CONTRACT_VERSION',
 ])
 
 const DOCS = 'docs/guides/extensibility.md'

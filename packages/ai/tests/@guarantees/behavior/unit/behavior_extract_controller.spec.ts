@@ -811,3 +811,191 @@ test.group('AiExtractController: references that have to exist', () => {
     assert.equal(calls, 1)
   })
 })
+
+/**
+ * Cross-field rules, wired.
+ *
+ * The runner is tested next door. What these pin is the wiring and the ORDER, which
+ * is the part a refactor breaks without failing anything else: rules run before
+ * references, so an answer that does not hang together costs no database lookups.
+ */
+test.group('AiExtractController: rules the answer has to satisfy', () => {
+  const answer = '{"number":"F-1","total":"10.00"}'
+
+  const withRules = (predicates: unknown, extra: Record<string, unknown> = {}) =>
+    config({
+      extract: { schemas: { invoice: INVOICE }, predicates, ...extra },
+    } as unknown as Partial<AiConfig>)
+
+  test('a blocking rule that fails refuses, naming the rule', async ({ assert }) => {
+    const { controller, audits } = build({
+      answers: [answer],
+      ai: withRules([{ name: 'lines-sum-to-total', onFail: 'block', check: () => false }]),
+    })
+    const { ctx, responseFacade } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'FACTURE' },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await controller.extract(ctx)
+
+    assert.equal(responseFacade.sentStatus, 502)
+    assert.deepEqual(responseFacade.sentBody, { error: 'predicate_failed' })
+    const failed = audits.at(-1)!
+    assert.equal(failed.outcome, 'failed_preflight')
+    assert.equal(failed.reason, 'predicate_failed')
+  })
+
+  test('a warning rule that fails ships the answer anyway', async ({ assert }) => {
+    const { controller } = build({
+      answers: [answer],
+      ai: withRules([{ name: 'vat-matches-rate', onFail: 'warn', check: () => false }]),
+    })
+    const { ctx, responseFacade } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'FACTURE' },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await controller.extract(ctx)
+
+    assert.equal(responseFacade.sentStatus, 200)
+  })
+
+  test('a rule that throws is the deployment’s own failure, not the model’s', async ({
+    assert,
+  }) => {
+    const { controller } = build({
+      answers: [answer],
+      ai: withRules([
+        {
+          name: 'lines-sum-to-total',
+          onFail: 'block',
+          check: () => {
+            throw new TypeError('cannot read amount of undefined')
+          },
+        },
+      ]),
+    })
+    const { ctx, responseFacade } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'FACTURE' },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await controller.extract(ctx)
+
+    assert.equal(responseFacade.sentStatus, 503)
+    assert.deepEqual(responseFacade.sentBody, { error: 'predicate_check_unavailable' })
+  })
+
+  test('rules run BEFORE references, so a failing rule costs no lookups', async ({ assert }) => {
+    // The order of the checks is the order of the costs. A rule is arithmetic over an
+    // object already in memory; a reference is a query against the host's database.
+    let lookups = 0
+    const ai = config({
+      extract: {
+        schemas: { invoice: INVOICE_WITH_REF },
+        predicates: [{ name: 'lines-sum-to-total', onFail: 'block', check: () => false }],
+        resolveReference: () => {
+          lookups++
+          return true
+        },
+      },
+    } as unknown as Partial<AiConfig>)
+    const { controller } = build({
+      answers: ['{"number":"F-1","total":"1.00","po":"PO-77"}'],
+      ai,
+    })
+    const { ctx, responseFacade } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'FACTURE' },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await controller.extract(ctx)
+
+    assert.equal(responseFacade.sentStatus, 502)
+    assert.deepEqual(responseFacade.sentBody, { error: 'predicate_failed' })
+    assert.equal(lookups, 0, 'the database was never dialed for an answer already refused')
+  })
+
+  test('a rule for another schema does not run', async ({ assert }) => {
+    let ran = 0
+    const ai = config({
+      extract: {
+        schemas: {
+          invoice: INVOICE,
+          delivery_note: {
+            name: 'delivery_note',
+            schema: { type: 'object', properties: { ref: { type: 'string' } } },
+          },
+        },
+        predicates: [
+          {
+            name: 'notes-only',
+            onFail: 'block',
+            schemas: ['delivery_note'],
+            check: () => {
+              ran++
+              return false
+            },
+          },
+        ],
+      },
+    } as unknown as Partial<AiConfig>)
+    const { controller } = build({ answers: [answer], ai })
+    const { ctx, responseFacade } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'FACTURE' },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await controller.extract(ctx)
+
+    assert.equal(responseFacade.sentStatus, 200)
+    assert.equal(ran, 0)
+  })
+
+  test('no rules declared changes nothing', async ({ assert }) => {
+    const { controller } = build({ answers: [answer] })
+    const { ctx, responseFacade } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'FACTURE' },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await controller.extract(ctx)
+
+    assert.equal(responseFacade.sentStatus, 200)
+  })
+
+  test('the rules run once, after the re-asks rather than inside them', async ({ assert }) => {
+    let ran = 0
+    const { controller, requests } = build({
+      answers: ['{"number":"F-1","total":10.0}', answer],
+      ai: withRules([
+        {
+          name: 'r',
+          onFail: 'block',
+          check: () => {
+            ran++
+            return true
+          },
+        },
+      ]),
+    })
+    const { ctx, responseFacade } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'FACTURE' },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await controller.extract(ctx)
+
+    assert.equal(responseFacade.sentStatus, 200)
+    assert.lengthOf(requests, 2, 'the first answer was re-asked')
+    assert.equal(ran, 1)
+  })
+})

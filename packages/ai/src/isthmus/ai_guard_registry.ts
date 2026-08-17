@@ -699,6 +699,22 @@ export const AI_GUARD_REGISTRY = [
     nextReview: '2027-02-17',
   },
   {
+    id: 'guard.ai_predicate_failed',
+    pillar: 'guard',
+    bugClass: 'inconsistent-model-output',
+    failMode: 'closed',
+    phase: 'runtime',
+    event: 'isthmus:guard:ai_predicate:rejected',
+    severity: 'warn',
+    evidence: {
+      kind: 'inherent-risk',
+      ref: "D.2: a host rule over the whole extracted object said the answer is not internally consistent, and the rule declared `onFail: 'block'`, so the extraction was refused. This is the check a schema cannot make and a human doing the job makes first: the lines add up to the total, the VAT matches the rate. It is what catches a model that read a 3 as an 8, because the SHAPE survives that misreading and only the arithmetic does not. Only a BLOCK trips this, the same line the output DLP guard draws: a rule declared `warn` refuses nothing and is recorded on the audit note instead, because a guard that fires without a refusal is how a reject counter stops meaning rejections. A rule that threw or ran past the deadline is deliberately NOT here either: that is predicate_check_unavailable (503), the deployment's own code failing rather than the model's answer. The metadata carries the rule NAMES, which are host vocabulary, and never a field value. Severity warn, the ai_output_schema_invalid posture: a supplier invoice that genuinely does not balance trips this in ordinary operation and is watched by RATE",
+    },
+    guardFile: 'src/gateway/field_predicates.ts',
+    reviewed: '2026-08-17',
+    nextReview: '2027-02-17',
+  },
+  {
     id: 'guard.ai_model_stop_unexpected',
     pillar: 'guard',
     bugClass: 'unattributed-model-refusal',

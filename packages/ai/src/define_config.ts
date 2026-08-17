@@ -10,6 +10,7 @@ import type { AIToolDefinition } from './types/ai_provider_contract.js'
 import type { ImagePreparer } from './types/image_preparer.js'
 import type { OutputParser } from './types/output_parser.js'
 import type { AIReferenceResolver } from './types/reference_resolver.js'
+import type { AIFieldPredicate } from './types/field_predicate.js'
 import type {
   AiModelCapability,
   AiRouteCriterion,
@@ -710,6 +711,26 @@ export interface AIExtractConfig {
    * is the real worst case, and it is what a client waits through.
    */
   referenceTimeoutMs?: number
+  /**
+   * Cross-field rules over the whole extracted object.
+   *
+   * A schema says the answer has a total and three lines; it cannot say the lines
+   * add up to the total, and that is the check which catches a model that read a 3
+   * as an 8. Each rule declares whether failing it BLOCKS the extraction or is
+   * merely recorded, because "the VAT looks wrong" and "the VAT is wrong" are
+   * different postures and only the host knows which one it is running.
+   *
+   * Absent means nothing is cross-checked, which is the same fail-open default the
+   * reference resolver has and for the same reason: there is no rule to fail closed
+   * against until somebody writes one.
+   */
+  predicates?: readonly AIFieldPredicate[]
+  /**
+   * Total deadline for running every applicable rule on one answer, in ms. Default
+   * 2000, ceiling 30000. Total rather than per-rule, because per-rule multiplied by
+   * the rule count is the real worst case a client waits through.
+   */
+  predicateTimeoutMs?: number
 }
 
 /**

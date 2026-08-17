@@ -420,6 +420,8 @@ the workflows, [AI tools](/guides/satellites/ai-tools) covers the tool block in 
 | `ai.extract.maxReferences` | `number` | `16` | How many references one answer may carry. Ceiling 64. An answer over it is refused rather than truncated, because resolving a prefix would report that everything resolved about an answer nobody finished checking. |
 | `ai.extract.referenceConcurrency` | `number` | `4` | How many lookups run at once. Ceiling 16. A dial on the load this seam puts on **your** database, which is why the satellite owns the fan-out instead of handing a resolver the whole list. |
 | `ai.extract.referenceTimeoutMs` | `number` | `2000` | Total deadline for resolving every reference on one answer, not per lookup. Ceiling 30000. Per-lookup multiplied by the budget is the real worst case, and it is what a client waits through. |
+| `ai.extract.predicates` | `AIFieldPredicate[]` | | Cross-field rules over the whole extracted object, the check a schema cannot make ("the lines add up to the total"). Each rule declares `onFail: 'block' \| 'warn'`; there is no default, because assuming either one ships a rule its author meant the other way. Ceiling 32 rules, since every one runs on every extraction it applies to. |
+| `ai.extract.predicateTimeoutMs` | `number` | `2000` | Total deadline for running every applicable rule on one answer, not per rule. Ceiling 30000. A set that does not finish cannot say anything about the answer, so it refuses. |
 | `ai.tools` | `AIToolsConfig` | | Tool / function calling. Default-deny; see the tools guide. |
 | `ai.tools.registry` | `AIToolHostDefinition[]` | | Statically declared tools. |
 | `ai.tools.resolveTools` | `AIToolResolver` | | Per-tenant dynamic tool resolution. |

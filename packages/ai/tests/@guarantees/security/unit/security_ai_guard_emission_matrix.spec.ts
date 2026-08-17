@@ -46,6 +46,10 @@ import {
   resolveReferences,
   resolveReferenceSettings,
 } from '../../../../src/gateway/reference_gate.js'
+import {
+  resolvePredicateSettings,
+  runFieldPredicates,
+} from '../../../../src/gateway/field_predicates.js'
 import { buildToolLoopProducer } from '../../../../src/gateway/tool_loop.js'
 import TenantLivenessWatcher from '../../../../src/services/tenant_liveness_watcher.js'
 import AiActionLedger from '../../../../src/services/action_ledger.js'
@@ -962,6 +966,32 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
         references: [{ path: 'poNumber', kind: 'purchase-order', value: 'PO-1' }],
         resolver: () => true,
         settings: resolveReferenceSettings(undefined),
+        tenantId: tenant.id,
+        schemaName: 'invoice',
+        signal: new AbortController().signal,
+      }),
+  },
+  'guard.ai_predicate_failed': {
+    // A blocking rule that does not hold. Like the two above it the runner answers
+    // with a verdict rather than throwing, so the emit here carries no exception.
+    trip: () =>
+      runFieldPredicates({
+        predicates: [{ name: 'lines-sum-to-total', onFail: 'block', check: () => false }],
+        value: { total: '10.00' },
+        settings: resolvePredicateSettings(undefined),
+        tenantId: tenant.id,
+        schemaName: 'invoice',
+        signal: new AbortController().signal,
+      }),
+    expectThrow: null,
+    // A rule declared `warn` that fails refuses nothing, so it must NOT emit. That
+    // is the same line the output DLP guard draws between block and observe, and it
+    // is what keeps this counter meaning rejections.
+    happy: () =>
+      runFieldPredicates({
+        predicates: [{ name: 'vat-matches-rate', onFail: 'warn', check: () => false }],
+        value: { total: '10.00' },
+        settings: resolvePredicateSettings(undefined),
         tenantId: tenant.id,
         schemaName: 'invoice',
         signal: new AbortController().signal,

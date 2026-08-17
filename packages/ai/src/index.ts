@@ -48,6 +48,12 @@ export type {
   AIReferenceResolver,
 } from './types/reference_resolver.js'
 export { REFERENCE_RESOLVER_CONTRACT_VERSION } from './types/reference_resolver.js'
+export type {
+  AIFieldPredicate,
+  AIFieldPredicateCheck,
+  AIFieldPredicateContext,
+} from './types/field_predicate.js'
+export { FIELD_PREDICATE_CONTRACT_VERSION } from './types/field_predicate.js'
 // The model catalog. A host cannot write a resolver without the entry type, and
 // cannot declare a model's status without the union that says which four words
 // mean something. Same reasoning as the image and parser seams above.

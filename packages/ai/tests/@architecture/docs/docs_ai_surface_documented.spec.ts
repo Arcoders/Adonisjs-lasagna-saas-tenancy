@@ -28,6 +28,7 @@ const CONFIG_REFERENCE = REPO_ROOT + 'docs/reference/configuration.md'
 const DEFINE_CONFIG = PKG_ROOT + 'src/define_config.ts'
 const COMPLIANCE_TYPES = PKG_ROOT + 'src/compliance/types.ts'
 const MODEL_CATALOG_TYPES = PKG_ROOT + 'src/types/model_catalog.ts'
+const FIELD_PREDICATE_TYPES = PKG_ROOT + 'src/types/field_predicate.ts'
 const TOOLS_SURFACE = PKG_ROOT + 'src/tools.ts'
 const PACKAGE_JSON = PKG_ROOT + 'package.json'
 
@@ -153,7 +154,13 @@ const CONFIG_SURFACE: readonly ConfigSurfaceRow[] = [
     interfaceName: 'AIExtractConfig',
     configPath: 'config.ai.extract',
     docPages: [CONFIG_REFERENCE, AI_DOC],
-    sanityKeys: ['parseOutput', 'maxRepairAttempts', 'maxOutputChars', 'resolveReference'],
+    sanityKeys: [
+      'parseOutput',
+      'maxRepairAttempts',
+      'maxOutputChars',
+      'resolveReference',
+      'predicates',
+    ],
   },
   {
     interfaceName: 'AICostConfig',
@@ -185,6 +192,13 @@ const CONFIG_SURFACE: readonly ConfigSurfaceRow[] = [
     docPages: [CONFIG_REFERENCE, AI_DOC],
     sanityKeys: ['id', 'provider', 'capabilities', 'status'],
     declaredIn: MODEL_CATALOG_TYPES,
+  },
+  {
+    interfaceName: 'AIFieldPredicate',
+    configPath: 'config.ai.extract.predicates[]',
+    docPages: [CONFIG_REFERENCE, AI_DOC],
+    sanityKeys: ['name', 'onFail', 'check'],
+    declaredIn: FIELD_PREDICATE_TYPES,
   },
   {
     interfaceName: 'AIToolsConfig',

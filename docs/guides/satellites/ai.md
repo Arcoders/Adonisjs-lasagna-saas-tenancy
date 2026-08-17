@@ -1516,6 +1516,54 @@ Those four are the extraction slice of one table. Every refusal this satellite c
 answer with, its status and whether retrying is worth anything, is in the
 [AI refusals reference](/reference/exceptions#ai-refusals).
 
+### Rules the answer has to satisfy
+
+A schema says the answer has a `total` and three `lines`, each a string of the right
+shape. It cannot say the lines add up to the total. That is the check a person doing
+this by hand makes first, and it is the one that catches a model that read a 3 as an
+8: the shape survives the misreading, the arithmetic does not.
+
+```ts
+// config/multitenancy.ts, under ai.extract
+predicates: [
+  {
+    name: 'lines-sum-to-total',
+    onFail: 'block',
+    schemas: ['invoice'],
+    check: (value) => {
+      const lines = value.lines as { amount: string }[]
+      const sum = lines.reduce((total, line) => total + Number(line.amount), 0)
+      return Math.abs(sum - Number(value.total)) < 0.005
+    },
+  },
+  { name: 'vat-matches-rate', onFail: 'warn', schemas: ['invoice'], check: checkVat },
+],
+predicateTimeoutMs: 2_000,
+```
+
+`onFail` has no default and that is deliberate. Both possible defaults are wrong to
+assume: `warn` would ship a rule its author believed was enforced, and `block` would
+turn a rule somebody added to observe into an outage. A blocking rule that fails
+refuses the extraction with `predicate_failed` (`502`, fatal) and trips
+`guard.ai_predicate_failed`. A warning rule that fails changes nothing about the
+response and is recorded, which is the whole point of declaring a rule you do not yet
+trust enough to enforce.
+
+Every applicable rule runs before anything is decided, so a refusal names the whole
+list rather than the first one. They run in declaration order, sequentially, under one
+**total** deadline: a rule is arithmetic over an object already in memory and the
+count is fixed by your config rather than by the document, so there is nothing here to
+fan out, and a deterministic order is what makes the report readable. A rule that
+throws or overruns is `predicate_check_unavailable` (`503`, retryable), because a set
+that did not finish cannot say anything about the answer.
+
+A rule naming no `schemas` applies to every one of them. Naming a schema you have not
+declared aborts the boot, because a rule pointed at a schema that does not exist never
+runs and never says so.
+
+Rules run **before** references, and that ordering is on purpose: an invoice whose
+lines do not add up is refused without a single query against your database.
+
 ### References that have to exist
 
 A validated answer is well-shaped, not true. The model reads an identifier off a

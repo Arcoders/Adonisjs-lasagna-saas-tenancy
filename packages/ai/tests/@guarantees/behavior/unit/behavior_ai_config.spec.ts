@@ -999,6 +999,134 @@ test.group('behavior: the structured-output block', () => {
     )
   })
 
+  test('a cross-field rule without onFail is refused rather than defaulted', ({ assert }) => {
+    // Both defaults are wrong to assume: 'warn' ships a rule its author believed was
+    // enforced, and 'block' turns a rule added to observe into an outage.
+    assert.throws(
+      () => assertAiConfig(withExtract({ predicates: [{ name: 'r', check: () => true }] })),
+      /predicates\[0\]\.onFail must be 'block' or 'warn'/
+    )
+    assert.throws(
+      () =>
+        assertAiConfig(
+          withExtract({ predicates: [{ name: 'r', onFail: 'refuse', check: () => true }] })
+        ),
+      /predicates\[0\]\.onFail must be 'block' or 'warn'/
+    )
+    assert.doesNotThrow(() =>
+      assertAiConfig(
+        withExtract({ predicates: [{ name: 'r', onFail: 'warn', check: () => true }] })
+      )
+    )
+  })
+
+  test('a rule needs a name that can be reported, and no two share one', ({ assert }) => {
+    const named = (name: unknown) => ({ name, onFail: 'block' as const, check: () => true })
+
+    assert.throws(
+      () => assertAiConfig(withExtract({ predicates: [named('')] })),
+      /predicates\[0\]\.name must be a non-empty string/
+    )
+    assert.throws(
+      () => assertAiConfig(withExtract({ predicates: [named('n'.repeat(65))] })),
+      /predicates\[0\]\.name is longer than 64 characters/
+    )
+    // The name is a rule's identity in the refusal, the guard metadata and the audit
+    // note, so two rules sharing one makes a report nobody can read.
+    assert.throws(
+      () => assertAiConfig(withExtract({ predicates: [named('same'), named('same')] })),
+      /predicates\[1\]\.name "same" is declared twice/
+    )
+  })
+
+  test('a rule without a callable check aborts the boot', ({ assert }) => {
+    assert.throws(
+      () => assertAiConfig(withExtract({ predicates: [{ name: 'r', onFail: 'block' }] })),
+      /predicates\[0\]\.check must be a function/
+    )
+    assert.throws(
+      () => assertAiConfig(withExtract({ predicates: 'lines-sum-to-total' })),
+      /config\.ai\.extract\.predicates, when set, must be an array/
+    )
+  })
+
+  test('a rule pointed at a schema this deployment does not declare aborts the boot', ({
+    assert,
+  }) => {
+    // It would never run and it would never say so, which is the failure this whole
+    // file exists to stop: configuration that looks like it is working.
+    const declared = {
+      schemas: {
+        invoice: {
+          name: 'invoice',
+          schema: { type: 'object', properties: { a: { type: 'string' } } },
+        },
+      },
+    }
+    assert.throws(
+      () =>
+        assertAiConfig(
+          withExtract({
+            ...declared,
+            predicates: [
+              { name: 'r', onFail: 'block', schemas: ['delivery_note'], check: () => true },
+            ],
+          })
+        ),
+      /names "delivery_note", which is not declared in config\.ai\.extract\.schemas/
+    )
+    assert.doesNotThrow(() =>
+      assertAiConfig(
+        withExtract({
+          ...declared,
+          predicates: [{ name: 'r', onFail: 'block', schemas: ['invoice'], check: () => true }],
+        })
+      )
+    )
+    // An empty array would mean "no schemas", which is a rule that cannot run.
+    assert.throws(
+      () =>
+        assertAiConfig(
+          withExtract({
+            ...declared,
+            predicates: [{ name: 'r', onFail: 'block', schemas: [], check: () => true }],
+          })
+        ),
+      /must be a non-empty array of schema names/
+    )
+  })
+
+  test('the rule list and its deadline are bounded', ({ assert }) => {
+    const many = Array.from({ length: 33 }, (_, i) => ({
+      name: `r${i}`,
+      onFail: 'warn' as const,
+      check: () => true,
+    }))
+    assert.throws(
+      () => assertAiConfig(withExtract({ predicates: many })),
+      /declares 33 rules, over the 32 ceiling/
+    )
+    assert.doesNotThrow(() => assertAiConfig(withExtract({ predicates: many.slice(0, 32) })))
+    assert.throws(
+      () => assertAiConfig(withExtract({ predicateTimeoutMs: 600_000 })),
+      /config\.ai\.extract\.predicateTimeoutMs must be an integer between 1 and 30000/
+    )
+  })
+
+  test('a rule declaring a newer contract version aborts the boot', ({ assert }) => {
+    const at = (version: unknown) => ({
+      name: 'r',
+      onFail: 'block' as const,
+      check: () => true,
+      contractVersion: version,
+    })
+    assert.throws(
+      () => assertAiConfig(withExtract({ predicates: [at(99)] })),
+      /newer than the 1 this satellite implements/
+    )
+    assert.doesNotThrow(() => assertAiConfig(withExtract({ predicates: [at(1)] })))
+  })
+
   test('a misspelled reference option is a typo, not an extension', ({ assert }) => {
     assert.throws(
       () => assertAiConfig(withExtract({ resolveReferences: () => true })),

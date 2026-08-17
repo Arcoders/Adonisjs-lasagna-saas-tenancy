@@ -70,6 +70,11 @@ import { resolveExtractSchema } from './extract_registry.js'
 import { summarizeExtraction } from './extract_audit.js'
 import { collectReferences, resolveReferences, resolveReferenceSettings } from './reference_gate.js'
 import {
+  resolvePredicateSettings,
+  runFieldPredicates,
+  selectPredicates,
+} from './field_predicates.js'
+import {
   extractWithRepair,
   resolveExtractSettings,
   type ExtractSettings,
@@ -702,12 +707,56 @@ export default class AiExtractController {
       throw new AIException(result.code, result.detail)
     }
 
-    // Shape, then substance. The answer matches its schema by this line; whether the
-    // identifiers in it name anything real is a different question, and the only one
-    // of the two this package can put to the host.
+    // Shape, then substance. The answer matches its schema by this line; whether it
+    // hangs together and whether the identifiers in it name anything real are two
+    // further questions, and both are the host's to answer.
+    //
+    // Rules before references, because the order of the checks is the order of the
+    // costs. A rule is arithmetic over an object already in memory; a reference is a
+    // query against the host's database. An invoice whose lines do not add up is
+    // refused without dialing the repository at all.
+    await this.#checkPredicates(tenant, schema, result.value, signal)
     await this.#checkReferences(tenant, schema, result.value, signal)
 
     return { value: result.value, attempts: result.attempts, tokensSettled, modelVersion }
+  }
+
+  /**
+   * Run the host's cross-field rules over the answer, or refuse it.
+   *
+   * Runs after validation and outside the repair loop, for the reference gate's
+   * reasons plus one of its own: a rule failing is as often a document that is
+   * genuinely inconsistent as it is a model that misread a digit, and spending an
+   * attempt to find out which is a cost the caller did not agree to.
+   *
+   * A rule that only warns changes nothing here. It is carried out on the verdict so
+   * the audit note can record it, which is the whole point of declaring a rule you
+   * do not yet trust enough to enforce.
+   */
+  async #checkPredicates(
+    tenant: TenantModelContract,
+    schema: CompiledExtractSchema,
+    value: Record<string, unknown>,
+    signal: AbortSignal
+  ): Promise<void> {
+    const extract = this.deps.config?.extract
+    const predicates = selectPredicates(extract?.predicates, schema.name)
+    if (predicates.length === 0) return
+
+    const verdict = await runFieldPredicates({
+      predicates,
+      value,
+      settings: resolvePredicateSettings(extract),
+      tenantId: tenant.id,
+      schemaName: schema.name,
+      signal,
+    })
+    if (verdict.ok) return
+
+    throw new AIException(
+      verdict.reason === 'unavailable' ? 'predicate_check_unavailable' : 'predicate_failed',
+      verdict.detail
+    )
   }
 
   /**
