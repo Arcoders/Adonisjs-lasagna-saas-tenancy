@@ -13,6 +13,7 @@
     "bench:isolation": "tsx src/http/isolation_index.ts",
     "bench:soak": "tsx src/soak/index.ts",
     "bench:resilience": "tsx src/resilience/index.ts",
+    "bench:load": "tsx src/load/index.ts",
     "bench:seed": "tsx src/harness/seed_cli.ts",
     "bench:report": "tsx src/harness/report.ts",
     "bench:check": "tsx src/harness/baseline.ts",

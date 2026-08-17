@@ -21,6 +21,7 @@ guarantee lives here, by benchmark, rather than as guarantee specs in the packag
 | 4 Memory | a booted headless app (the fixture) | connection budget (steady **and** honest burst under the 30s grace) + saturation/recovery, catalog-bloat curve via `search_path` | Postgres |
 | Isolation | the served fixture | **content-correlated** cross-tenant assertion under concurrency, on the real request path (ALS) — `isolationCheck` is a hard gate, and `errorRateCheck` (default ceiling 5% non-200) keeps a degraded run from passing it vacuously | Postgres + Redis |
 | Soak | a booted headless app | long-running churn; RSS/heap/backend/fd time series + `soakStableCheck` | Postgres |
+| Load | the served app under test (AI routes) + built AI package | AI pipeline p50/p95/p99: the cost estimator and the output window in process, the gate chain end to end under an RPS profile optionally composed with a fault window. **Harness only, no committed baseline** | nothing for the in-process half; a served app (+ Docker for faults) for the gate chain |
 | Resilience | the served fixture + Docker | Redis/Postgres `docker stop/start`; asserts the real fail policy (rate-limit 503 fail-closed) + recovery | Postgres + Redis + Docker |
 
 All three production isolation drivers are exercised: `schema-pg`, `database-pg`,
@@ -71,6 +72,15 @@ BENCH_DRIVER=schema-pg npm run bench:mem
 BENCH_DRIVER=schema-pg npm run bench:isolation          # cross-tenant assertion under load
 BENCH_ISO_SELFTEST=1 npm run bench:isolation            # negative control: must FAIL
 BENCH_DRIVER=schema-pg BENCH_SOAK_HOURS=0.1 npm run bench:soak
+
+# AI pipeline under load. The in-process half needs nothing; the gate chain needs an
+# app to point at, and says NOT RUN rather than reporting a half-measured tier:
+npm run bench:load
+BENCH_AI_BASE_URL=http://127.0.0.1:3333 BENCH_AI_TENANT=<uuid> npm run bench:load
+#   Read the status histogram first: the target's own rate limit will otherwise
+#   answer most of the run and you will be reading its latency, not the pipeline's.
+#   Compose a fault window onto the same clock with
+#   BENCH_AI_FAULT_CONTAINER=<name> BENCH_AI_FAULT_AT=6 BENCH_AI_FAULT_FOR=4.
 BENCH_RESILIENCE=1 BENCH_REDIS_CONTAINER=benchmarks-redis-1 \
   BENCH_PG_CONTAINER=benchmarks-postgres-1 npm run bench:resilience
 
