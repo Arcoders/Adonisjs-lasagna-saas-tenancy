@@ -188,6 +188,7 @@ const sidebar = [
           { text: 'AI security', link: '/guides/satellites/ai-security' },
           { text: 'AI tools', link: '/guides/satellites/ai-tools' },
           { text: 'AI runbook', link: '/guides/satellites/ai-runbook' },
+          { text: 'AI compliance', link: '/guides/satellites/ai-compliance' },
           { text: 'Crypto', link: '/guides/satellites/crypto' },
           { text: 'Quotas', link: '/guides/satellites/quotas' },
           { text: 'Billing', link: '/guides/satellites/billing' },
