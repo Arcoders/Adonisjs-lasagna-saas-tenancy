@@ -1516,6 +1516,53 @@ Those four are the extraction slice of one table. Every refusal this satellite c
 answer with, its status and whether retrying is worth anything, is in the
 [AI refusals reference](/reference/exceptions#ai-refusals).
 
+### References that have to exist
+
+A validated answer is well-shaped, not true. The model reads an identifier off a
+document, and it has no way whatsoever to know whether the thing that identifier
+names is real; a plausible purchase-order number belonging to nobody looks exactly
+like a correct one from here on.
+
+You can answer that, so mark the field with what it names and supply the lookup:
+
+```ts
+// The schema says what kind of thing the field refers to.
+poNumber: { type: 'string', 'x-ref': 'purchase-order' },
+```
+
+```ts
+// config/multitenancy.ts, under ai.extract
+resolveReference: async (reference, { tenantId, signal }) => {
+  // Your data, your query. Scoped to the tenant, or the lookup is a cross-tenant read.
+  if (reference.kind === 'purchase-order') return purchaseOrders.exists(tenantId, reference.value)
+  return false
+},
+maxReferences: 16,
+referenceConcurrency: 4,
+referenceTimeoutMs: 2_000,
+```
+
+A reference that does not resolve refuses the whole extraction, rather than riding
+along as a footnote: an answer whose identifiers do not exist is not a partly good
+answer, it is one nobody can act on. This ships because it is **decidable** — you
+either have that row or you do not. Scoring how likely an answer is to be
+hallucinated is not decidable, and this satellite deliberately does not pretend to.
+
+`x-ref` is inert without a resolver. That is fail-open and it is the only honest
+default: with no lookup there is no fact to fail closed against, and refusing every
+extraction that carries an annotation would punish you for marking your schema up
+before wiring the query.
+
+Three bounds are not optional, because this seam points from a model's output at
+your database. The budget is checked **before** anything is dialed, so an answer that
+was never going to be admitted costs no lookups; going over it refuses rather than
+truncates, since resolving the first sixteen and shrugging would report that
+everything resolved. The fan-out runs through a bounded pool rather than
+`Promise.all`, because a document with a thousand line items is otherwise an
+amplifier aimed at your own connection pool. And the deadline is **total**, not per
+lookup, because per-lookup times the budget is the real number a client waits
+through.
+
 ### Check your parser
 
 The contract is executable, so run it against your implementation rather than

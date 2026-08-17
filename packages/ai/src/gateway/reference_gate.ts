@@ -1,0 +1,224 @@
+import { mapWithConcurrency } from '@adonisjs-lasagna/saas-tenancy/internal'
+import {
+  DEFAULT_AI_MAX_REFERENCES,
+  DEFAULT_AI_REFERENCE_CONCURRENCY,
+  DEFAULT_AI_REFERENCE_TIMEOUT_MS,
+  MAX_AI_REFERENCE_CONCURRENCY,
+  MAX_AI_REFERENCES_PER_ANSWER,
+  MAX_AI_REFERENCE_TIMEOUT_MS,
+} from '../constants.js'
+import type { AIExtractConfig } from '../define_config.js'
+import type { CompiledExtractSchema, ReferenceField } from './extract_schema.js'
+import type { AIReference, AIReferenceResolver } from '../types/reference_resolver.js'
+import { composeDeadlineSignal, raceDeadline } from './host_deadline.js'
+
+/**
+ * Resolve every reference an answer carries, or refuse the answer.
+ *
+ * The model reads an identifier off a document and cannot know whether the thing it
+ * names exists. The host can. So a field marked `x-ref` is looked up before the
+ * answer ships, and one that does not resolve refuses the whole extraction rather
+ * than riding along as a warning nobody reads. That is the same admission test the
+ * DLP detectors passed: it is DECIDABLE. Scoring hallucination is not, and is still
+ * not shipped.
+ *
+ * This seam points from a model's output at a host's database, so it carries its
+ * bounds from the first day rather than growing them after an incident:
+ *
+ *  - **A budget.** More references than the deployment allows refuses the answer
+ *    instead of resolving a prefix. Truncating would report "everything resolved"
+ *    about an answer that was never fully checked, and the amplification it exists
+ *    to stop is exactly a document that carries a thousand line items.
+ *  - **Bounded concurrency**, `mapWithConcurrency` and never `Promise.all`. The
+ *    fan-out is the satellite's job precisely because a host handed the whole list
+ *    is the one deciding how hard to hit its own pool.
+ *  - **One total deadline**, raced. Per-lookup deadlines multiply by the budget into
+ *    a worst case nobody chose, and a resolver that hangs must not be able to hold a
+ *    request open: it degrades to a fail-closed refusal.
+ *
+ * Every failure here is fail-closed. A refused reference, a resolver that threw, and
+ * a deadline that fired are three different verdicts because the operator's move
+ * differs, but none of them lets the answer through.
+ */
+
+/** What resolution decided, as a verdict rather than a throw. */
+export type ReferenceVerdict =
+  | { readonly ok: true; readonly resolved: readonly ResolvedReference[] }
+  | { readonly ok: false; readonly reason: 'over_budget'; readonly detail: string }
+  | {
+      readonly ok: false
+      readonly reason: 'unresolved'
+      readonly detail: string
+      /** The reference that failed, for the guard and the audit note. Never its value. */
+      readonly at: { readonly path: string; readonly kind: string }
+    }
+  | { readonly ok: false; readonly reason: 'unavailable'; readonly detail: string }
+
+/** One reference and what became of it. Content-free: a path, a kind, a boolean. */
+export interface ResolvedReference {
+  readonly path: string
+  readonly kind: string
+}
+
+export interface ReferenceSettings {
+  readonly maxReferences: number
+  readonly concurrency: number
+  readonly timeoutMs: number
+}
+
+/** Clamp the host's numbers into the bounds this package will actually run. */
+export function resolveReferenceSettings(extract: AIExtractConfig | undefined): ReferenceSettings {
+  const clamp = (value: number | undefined, fallback: number, ceiling: number) => {
+    if (typeof value !== 'number' || !Number.isFinite(value)) return fallback
+    return Math.max(1, Math.min(Math.trunc(value), ceiling))
+  }
+  return {
+    maxReferences: clamp(
+      extract?.maxReferences,
+      DEFAULT_AI_MAX_REFERENCES,
+      MAX_AI_REFERENCES_PER_ANSWER
+    ),
+    concurrency: clamp(
+      extract?.referenceConcurrency,
+      DEFAULT_AI_REFERENCE_CONCURRENCY,
+      MAX_AI_REFERENCE_CONCURRENCY
+    ),
+    timeoutMs: clamp(
+      extract?.referenceTimeoutMs,
+      DEFAULT_AI_REFERENCE_TIMEOUT_MS,
+      MAX_AI_REFERENCE_TIMEOUT_MS
+    ),
+  }
+}
+
+/**
+ * Read every reference out of a validated answer, in declaration order.
+ *
+ * Walks the SCHEMA's reference fields rather than the answer's keys, so the set of
+ * things that can be looked up is fixed before the document arrives. An array level
+ * fans out to one reference per element, which is where a budget earns its keep.
+ *
+ * A path that is absent or is not a string contributes nothing: presence is the
+ * validator's job and it has already run, so a missing optional field here is a
+ * field the host did not require rather than something to refuse twice.
+ */
+export function collectReferences(
+  schema: CompiledExtractSchema,
+  value: unknown
+): readonly AIReference[] {
+  const out: AIReference[] = []
+  for (const field of schema.referenceFields) collectField(value, field, field.path.split('.'), out)
+  return out
+}
+
+function collectField(
+  node: unknown,
+  field: ReferenceField,
+  steps: readonly string[],
+  out: AIReference[]
+): void {
+  if (steps.length === 0) {
+    if (typeof node === 'string' && node.length > 0) {
+      out.push({ path: field.path, kind: field.kind, value: node })
+    }
+    return
+  }
+  const [head, ...rest] = steps
+  if (head === undefined) return
+  if (head.endsWith('[]')) {
+    const key = head.slice(0, -2)
+    const list = key === '' ? node : readKey(node, key)
+    if (!Array.isArray(list)) return
+    for (const element of list) collectField(element, field, rest, out)
+    return
+  }
+  collectField(readKey(node, head), field, rest, out)
+}
+
+function readKey(node: unknown, key: string): unknown {
+  if (typeof node !== 'object' || node === null || Array.isArray(node)) return undefined
+  return (node as Record<string, unknown>)[key]
+}
+
+/**
+ * Resolve a set of references under the deployment's bounds.
+ *
+ * The order of the checks is the order of the costs. The budget is checked before
+ * anything is dialed, so an answer that was never going to be admitted costs no
+ * lookups at all, which is the same reason the image gate admits a whole set before
+ * preparing any of it.
+ */
+export async function resolveReferences(options: {
+  readonly references: readonly AIReference[]
+  readonly resolver: AIReferenceResolver
+  readonly settings: ReferenceSettings
+  readonly tenantId: string
+  readonly schemaName: string
+  readonly signal: AbortSignal
+}): Promise<ReferenceVerdict> {
+  const { references, resolver, settings, tenantId, schemaName, signal } = options
+
+  if (references.length === 0) return { ok: true, resolved: [] }
+  if (references.length > settings.maxReferences) {
+    return {
+      ok: false,
+      reason: 'over_budget',
+      detail:
+        `the answer carries ${references.length} references and this deployment resolves at ` +
+        `most ${settings.maxReferences} per answer`,
+    }
+  }
+
+  const { signal: deadline, dispose } = composeDeadlineSignal(signal, settings.timeoutMs)
+  let outcome: readonly { reference: AIReference; resolved: unknown }[]
+  try {
+    outcome = await raceDeadline(
+      async () =>
+        mapWithConcurrency(references, settings.concurrency, async (reference) => ({
+          reference,
+          resolved: (await resolver(reference, {
+            tenantId,
+            schemaName,
+            signal: deadline,
+          })) as unknown,
+        })),
+      deadline,
+      'reference resolver'
+    )
+  } catch (error) {
+    // A throw and a deadline are the same verdict on purpose. Both mean the host's
+    // lookup did not answer, both are the host's rail rather than the model's
+    // answer, and an operator's move is the same in each case.
+    return {
+      ok: false,
+      reason: 'unavailable',
+      detail: `the reference resolver did not answer: ${(error as Error)?.message ?? 'unknown'}`,
+    }
+  } finally {
+    dispose()
+  }
+
+  for (const entry of outcome) {
+    // `!== true` rather than `=== false`: a resolver that answered with something
+    // other than a boolean has not said the reference exists, and fail-closed is
+    // what the rest of this gate does with every other kind of not-an-answer.
+    if (entry.resolved !== true) {
+      return {
+        ok: false,
+        reason: 'unresolved',
+        detail:
+          `${entry.reference.path} names a ${entry.reference.kind} that does not resolve for ` +
+          `this tenant`,
+        at: { path: entry.reference.path, kind: entry.reference.kind },
+      }
+    }
+  }
+
+  return {
+    ok: true,
+    resolved: outcome.map((entry) => ({
+      path: entry.reference.path,
+      kind: entry.reference.kind,
+    })),
+  }
+}

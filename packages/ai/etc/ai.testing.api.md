@@ -4,6 +4,7 @@
 
 ```ts
 
+import type { ApplicationService } from '@adonisjs/core/types';
 import type { TenantModelContract } from '@adonisjs-lasagna/saas-tenancy/types';
 
 // Warning: (ae-forgotten-export) The symbol "AIEmbeddingProviderContract" needs to be exported by the entry point index.d.ts
@@ -149,6 +150,9 @@ export interface OutputParserFixtures {
     readonly schemaName: string;
     readonly valid: Record<string, unknown>;
 }
+
+// @public
+export function resetAiProviderCircuit(app: ApplicationService): Promise<void>;
 
 // Warnings were encountered during analysis:
 //

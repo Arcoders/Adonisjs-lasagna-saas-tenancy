@@ -29,8 +29,8 @@
  * cannot express; the checker refuses those at validation time, when it is known
  * whether a host validator is going to run instead.
  */
-import { MAX_AI_EXTRACT_SCHEMA_DEPTH } from '../constants.js'
-import { EXACT_KEYWORD } from './schema_check.js'
+import { MAX_AI_EXTRACT_SCHEMA_DEPTH, MAX_AI_REFERENCE_KIND_CHARS } from '../constants.js'
+import { EXACT_KEYWORD, REF_KEYWORD } from './schema_check.js'
 
 /** What a host declares. Named options, so a field added later is not a break. */
 export interface ExtractSchema {
@@ -56,6 +56,18 @@ export interface CompiledExtractSchema {
   readonly wireSchema: Readonly<Record<string, unknown>>
   /** Dotted paths of every field marked exact, in declaration order. */
   readonly exactFields: readonly string[]
+  /**
+   * Every field marked `x-ref`, in declaration order, with the host's word for what
+   * it names. Derived at boot for the same reason `exactFields` is: the request path
+   * must never walk a schema to find out what to check.
+   */
+  readonly referenceFields: readonly ReferenceField[]
+}
+
+/** One field that names something the host has to be able to find. */
+export interface ReferenceField {
+  readonly path: string
+  readonly kind: string
 }
 
 /** Tool names every dialect accepts, and the bound each of them enforces. */
@@ -100,7 +112,8 @@ export function compileExtractSchema(declaration: ExtractSchema): CompiledExtrac
   }
 
   const exactFields: string[] = []
-  inspect(schema, name, name, exactFields, 0)
+  const referenceFields: ReferenceField[] = []
+  inspect(schema, name, name, { exactFields, referenceFields }, 0)
 
   return {
     name,
@@ -108,6 +121,7 @@ export function compileExtractSchema(declaration: ExtractSchema): CompiledExtrac
     schema,
     wireSchema: stripAnnotations(schema) as Readonly<Record<string, unknown>>,
     exactFields,
+    referenceFields,
   }
 }
 
@@ -121,7 +135,7 @@ function inspect(
   node: unknown,
   path: string,
   schemaName: string,
-  exactFields: string[],
+  collected: { exactFields: string[]; referenceFields: ReferenceField[] },
   depth: number
 ): void {
   if (typeof node !== 'object' || node === null || Array.isArray(node)) return
@@ -147,18 +161,44 @@ function inspect(
             `that lost cent is a reconciliation that does not balance, not a formatting detail`
         )
       }
-      exactFields.push(path === schemaName ? path : path.slice(schemaName.length + 1))
+      collected.exactFields.push(relativePath(path, schemaName))
     }
+  }
+
+  const ref = record[REF_KEYWORD]
+  if (ref !== undefined) {
+    if (typeof ref !== 'string' || ref.trim().length === 0) {
+      throw new TypeError(
+        `compileExtractSchema: ${path}.${REF_KEYWORD} must be a non-empty string naming what the ` +
+          `field refers to; it is what the resolver switches on, and a boolean would make one ` +
+          `resolver serve every kind of identifier by guessing from the path`
+      )
+    }
+    if (ref.length > MAX_AI_REFERENCE_KIND_CHARS) {
+      throw new TypeError(
+        `compileExtractSchema: ${path}.${REF_KEYWORD} is longer than ` +
+          `${MAX_AI_REFERENCE_KIND_CHARS} characters`
+      )
+    }
+    if (record.type !== 'string') {
+      throw new TypeError(
+        `compileExtractSchema: ${path} is marked ${REF_KEYWORD} but declares ` +
+          `type: ${JSON.stringify(record.type)}. An identifier travels as a string for the same ` +
+          `reason an exact field does: JSON.parse rounds a long numeric id, and a rounded id ` +
+          `resolves to the wrong row or to none`
+      )
+    }
+    collected.referenceFields.push({ path: relativePath(path, schemaName), kind: ref })
   }
 
   const properties = record.properties
   if (typeof properties === 'object' && properties !== null) {
     for (const [key, child] of Object.entries(properties as Record<string, unknown>)) {
-      inspect(child, `${path}.${key}`, schemaName, exactFields, depth + 1)
+      inspect(child, `${path}.${key}`, schemaName, collected, depth + 1)
     }
   }
   if (record.items !== undefined) {
-    inspect(record.items, `${path}[]`, schemaName, exactFields, depth + 1)
+    inspect(record.items, `${path}[]`, schemaName, collected, depth + 1)
   }
 }
 
@@ -181,4 +221,14 @@ function stripAnnotations(value: unknown): unknown {
     return out
   }
   return value
+}
+
+/**
+ * A path relative to the schema root, which is the vocabulary every derived list
+ * uses: the walk carries the schema name as its prefix, and nothing downstream
+ * wants it. One function, so exact fields and reference fields can never disagree
+ * about what a path looks like.
+ */
+function relativePath(path: string, schemaName: string): string {
+  return path === schemaName ? path : path.slice(schemaName.length + 1)
 }

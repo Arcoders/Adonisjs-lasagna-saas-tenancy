@@ -39,6 +39,15 @@ export type { AIImageRejectReason, AIVisionRefusal, ImageDimensions } from './ga
 export type { AIExtractConfig, AIExtractPromptTurn } from './define_config.js'
 export type { OutputParser, OutputParseRequest } from './types/output_parser.js'
 export { OUTPUT_PARSER_CONTRACT_VERSION } from './types/output_parser.js'
+// Reference resolution, for the same reason again: a host cannot write
+// `resolveReference` without the seam's own types, and `AIExtractConfig` names it,
+// so leaving it unexported would publish an option nobody can implement.
+export type {
+  AIReference,
+  AIReferenceContext,
+  AIReferenceResolver,
+} from './types/reference_resolver.js'
+export { REFERENCE_RESOLVER_CONTRACT_VERSION } from './types/reference_resolver.js'
 // The model catalog. A host cannot write a resolver without the entry type, and
 // cannot declare a model's status without the union that says which four words
 // mean something. Same reasoning as the image and parser seams above.

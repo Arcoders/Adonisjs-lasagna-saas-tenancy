@@ -71,6 +71,18 @@ export class SchemaCheckError extends Error {
 /** The keyword that marks a field as carrying numeric consequence. See the module docblock. */
 export const EXACT_KEYWORD = 'x-exact'
 
+/**
+ * The keyword that marks a field as naming something that has to exist, carrying the
+ * host's own word for what kind of thing it names. Beside `x-exact` because these two
+ * are the whole set of keywords this package adds to JSON Schema, and a reader looking
+ * for "what is ours" should find both in one place.
+ *
+ * Like `x-exact` it is stripped from the wire schema, so no provider is ever asked to
+ * understand it, and it is listed below so the validator does not refuse a schema for
+ * carrying it.
+ */
+export const REF_KEYWORD = 'x-ref'
+
 const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
 const SUPPORTED_KEYWORDS = new Set([
@@ -84,6 +96,7 @@ const SUPPORTED_KEYWORDS = new Set([
   'maximum',
   'items',
   EXACT_KEYWORD,
+  REF_KEYWORD,
 ])
 
 // Pure annotations that constrain nothing; safe to ignore. `additionalProperties`

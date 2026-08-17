@@ -9,6 +9,7 @@ import type { AiDlpAction, AiDlpDetector } from './constants.js'
 import type { AIToolDefinition } from './types/ai_provider_contract.js'
 import type { ImagePreparer } from './types/image_preparer.js'
 import type { OutputParser } from './types/output_parser.js'
+import type { AIReferenceResolver } from './types/reference_resolver.js'
 import type {
   AiModelCapability,
   AiRouteCriterion,
@@ -676,6 +677,39 @@ export interface AIExtractConfig {
    * carries the document rather than a handful of arguments.
    */
   maxOutputChars?: number
+  /**
+   * Says whether an identifier the model read off a document actually exists.
+   *
+   * Every field a schema marks `x-ref` is looked up through this before the answer
+   * ships, and one that does not resolve refuses the extraction (`reference_unresolved`)
+   * rather than riding along as a footnote. It is the decidable half of "is this
+   * answer true": the host either has that row or does not. Scoring how likely an
+   * answer is to be hallucinated is not decidable and is deliberately not shipped.
+   *
+   * Absent, `x-ref` marks are inert and nothing is looked up. That default is
+   * fail-open ON PURPOSE and it is the only one available: without a resolver there
+   * is no fact to fail closed against, and refusing every extraction carrying a
+   * marked field would punish a host for annotating its schema early.
+   */
+  resolveReference?: AIReferenceResolver
+  /**
+   * How many references one answer may carry. Default 16, ceiling 64. An answer
+   * over it is refused rather than truncated: resolving a prefix would report that
+   * everything resolved about an answer nobody finished checking.
+   */
+  maxReferences?: number
+  /**
+   * How many lookups run at once. Default 4, ceiling 16. This is a dial on the load
+   * the seam puts on the HOST's database, which is why it is bounded here rather
+   * than left to a resolver that would have to bound itself.
+   */
+  referenceConcurrency?: number
+  /**
+   * Total deadline for resolving every reference on one answer, in ms. Default 2000,
+   * ceiling 30000. Total rather than per-lookup: per-lookup multiplied by the budget
+   * is the real worst case, and it is what a client waits through.
+   */
+  referenceTimeoutMs?: number
 }
 
 /**

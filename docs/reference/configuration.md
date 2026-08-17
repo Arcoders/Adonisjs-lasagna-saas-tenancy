@@ -416,6 +416,10 @@ the workflows, [AI tools](/guides/satellites/ai-tools) covers the tool block in 
 | `ai.extract.parseTimeoutMs` | `number` | `2000` | Deadline for `parseOutput`. Ceiling 30000. |
 | `ai.extract.maxRepairAttempts` | `number` | `1` | Re-asks on top of the first attempt when an answer does not validate. Ceiling 3; zero is a real posture, since every re-ask is a whole priced call. |
 | `ai.extract.maxOutputChars` | `number` | `32768` | Bound on the raw answer text, applied before it is parsed. Ceiling 262144. |
+| `ai.extract.resolveReference` | `AIReferenceResolver` | | Says whether an identifier the model read off a document actually exists. Every field a schema marks `x-ref` is looked up through it, and one that does not resolve refuses the extraction rather than shipping an answer nobody can act on. Absent, `x-ref` marks are inert: without a resolver there is no fact to fail closed against. |
+| `ai.extract.maxReferences` | `number` | `16` | How many references one answer may carry. Ceiling 64. An answer over it is refused rather than truncated, because resolving a prefix would report that everything resolved about an answer nobody finished checking. |
+| `ai.extract.referenceConcurrency` | `number` | `4` | How many lookups run at once. Ceiling 16. A dial on the load this seam puts on **your** database, which is why the satellite owns the fan-out instead of handing a resolver the whole list. |
+| `ai.extract.referenceTimeoutMs` | `number` | `2000` | Total deadline for resolving every reference on one answer, not per lookup. Ceiling 30000. Per-lookup multiplied by the budget is the real worst case, and it is what a client waits through. |
 | `ai.tools` | `AIToolsConfig` | | Tool / function calling. Default-deny; see the tools guide. |
 | `ai.tools.registry` | `AIToolHostDefinition[]` | | Statically declared tools. |
 | `ai.tools.resolveTools` | `AIToolResolver` | | Per-tenant dynamic tool resolution. |

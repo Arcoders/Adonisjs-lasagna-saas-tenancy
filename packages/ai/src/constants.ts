@@ -1173,6 +1173,47 @@ export const MAX_AI_EXACT_NUMERAL_DIGITS = 40
 export const MAX_AI_EXTRACT_SCHEMA_DEPTH = 16
 
 /**
+ * Ceiling on the host's word for what a field refers to (`x-ref`). It travels into
+ * guard metadata and an audit note, both of which are bounded, so it is bounded at
+ * the declaration rather than truncated later where nobody would see it happen.
+ */
+export const MAX_AI_REFERENCE_KIND_CHARS = 64
+
+/**
+ * Ceiling on how many references one answer may carry into the host's resolver.
+ *
+ * This is the bound that matters most, because the seam it protects points from a
+ * MODEL at a host's database. Without it, a schema with an array of line items and
+ * a document with a thousand of them is one extraction turning into a thousand
+ * lookups: an amplifier whose input is a document somebody uploaded. An answer over
+ * the bound is refused rather than truncated, because resolving the first hundred
+ * and shrugging at the rest would report "every reference resolved" about an answer
+ * that was never fully checked.
+ *
+ * Tunable down by the host through `config.ai.extract.maxReferences`, never up.
+ */
+export const MAX_AI_REFERENCES_PER_ANSWER = 64
+
+/** Default reference budget when the host names none. */
+export const DEFAULT_AI_MAX_REFERENCES = 16
+
+/**
+ * How many reference lookups run at once. `mapWithConcurrency`, never `Promise.all`:
+ * the difference is whether a bounded pool queues against the host's connection pool
+ * or the whole answer arrives at it in one instant.
+ */
+export const DEFAULT_AI_REFERENCE_CONCURRENCY = 4
+export const MAX_AI_REFERENCE_CONCURRENCY = 16
+
+/**
+ * Total deadline for resolving EVERY reference on one answer, in ms. Total rather
+ * than per-lookup on purpose: a per-lookup deadline multiplied by the reference
+ * budget is the real worst case, and it is the number a client waits through.
+ */
+export const DEFAULT_AI_REFERENCE_TIMEOUT_MS = 2_000
+export const MAX_AI_REFERENCE_TIMEOUT_MS = 30_000
+
+/**
  * Default fraction of the currency budget at which the response starts carrying a
  * warning header. A signal, never a refusal: the hard stop is the budget itself.
  */
