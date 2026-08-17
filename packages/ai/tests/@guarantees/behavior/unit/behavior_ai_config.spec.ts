@@ -929,4 +929,84 @@ test.group('behavior: the structured-output block', () => {
       assertAiConfig(withExtract({ parseOutput: { parse: () => undefined } }))
     )
   })
+
+  test('a reference resolver that is not callable aborts the boot', ({ assert }) => {
+    // The one option in this block whose ABSENCE is meaningful rather than a
+    // default: it is what turns `x-ref` marks from annotation into a check.
+    // Something that is not callable is neither, and a deployment that believes it
+    // verifies references while calling nothing is the worst of the three states.
+    assert.throws(
+      () => assertAiConfig(withExtract({ resolveReference: 'purchaseOrders.exists' })),
+      /config\.ai\.extract\.resolveReference, when set, must be a function/
+    )
+    assert.throws(
+      () => assertAiConfig(withExtract({ resolveReference: true })),
+      /config\.ai\.extract\.resolveReference, when set, must be a function/
+    )
+    assert.doesNotThrow(() => assertAiConfig(withExtract({ resolveReference: () => true })))
+    // Absent is the documented fail-open default and must stay a valid config.
+    assert.doesNotThrow(() => assertAiConfig(withExtract({})))
+  })
+
+  test('a resolver declaring a newer contract version aborts the boot', ({ assert }) => {
+    // The seam is a bare function, so the version rides as a property on it. The
+    // answer is the parser's, the preparer's and the catalog's: better not to start
+    // than to start reading half of a seam.
+    const versioned = (version: unknown) => {
+      const resolver = () => true
+      return Object.assign(resolver, { contractVersion: version })
+    }
+
+    assert.throws(
+      () => assertAiConfig(withExtract({ resolveReference: versioned(99) })),
+      /newer than the 1 this satellite implements/
+    )
+    assert.throws(
+      () => assertAiConfig(withExtract({ resolveReference: versioned(0) })),
+      /resolveReference\.contractVersion, when set, must be a positive integer/
+    )
+    assert.doesNotThrow(() => assertAiConfig(withExtract({ resolveReference: versioned(1) })))
+    // Declaring none is the pre-versioning shape and stays allowed.
+    assert.doesNotThrow(() => assertAiConfig(withExtract({ resolveReference: () => true })))
+  })
+
+  test('the reference bounds are refused out of range rather than quietly clamped', ({
+    assert,
+  }) => {
+    // The gate clamps too, and the two are not redundant. An operator who wrote 500
+    // meant 500, and running 64 for the life of the deployment without saying so is
+    // how a budget stops being the number anybody believes.
+    assert.throws(
+      () => assertAiConfig(withExtract({ maxReferences: 500 })),
+      /config\.ai\.extract\.maxReferences must be an integer between 1 and 64/
+    )
+    assert.throws(
+      () => assertAiConfig(withExtract({ maxReferences: 0 })),
+      /config\.ai\.extract\.maxReferences must be an integer between 1 and 64/
+    )
+    assert.throws(
+      () => assertAiConfig(withExtract({ referenceConcurrency: 64 })),
+      /config\.ai\.extract\.referenceConcurrency must be an integer between 1 and 16/
+    )
+    assert.throws(
+      () => assertAiConfig(withExtract({ referenceTimeoutMs: 600_000 })),
+      /config\.ai\.extract\.referenceTimeoutMs must be an integer between 1 and 30000/
+    )
+    assert.doesNotThrow(() =>
+      assertAiConfig(
+        withExtract({ maxReferences: 64, referenceConcurrency: 16, referenceTimeoutMs: 30_000 })
+      )
+    )
+  })
+
+  test('a misspelled reference option is a typo, not an extension', ({ assert }) => {
+    assert.throws(
+      () => assertAiConfig(withExtract({ resolveReferences: () => true })),
+      /config\.ai\.extract\.resolveReferences is not a known option/
+    )
+    assert.throws(
+      () => assertAiConfig(withExtract({ maxReference: 8 })),
+      /config\.ai\.extract\.maxReference is not a known option/
+    )
+  })
 })

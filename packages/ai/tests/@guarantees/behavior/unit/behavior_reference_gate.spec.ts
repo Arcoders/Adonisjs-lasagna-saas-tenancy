@@ -1,0 +1,361 @@
+import { test } from '@japa/runner'
+import { compileExtractSchema } from '../../../../src/gateway/extract_schema.js'
+import {
+  collectReferences,
+  resolveReferenceSettings,
+  resolveReferences,
+} from '../../../../src/gateway/reference_gate.js'
+import type { AIReference, AIReferenceContext } from '../../../../src/types/reference_resolver.js'
+
+/**
+ * The gate that asks the host whether an identifier the model read is real.
+ *
+ * Two things are under test and they pull in opposite directions. One is the
+ * verdict: anything short of "yes, that exists" refuses the answer, and the three
+ * ways of falling short are told apart because an operator's move differs for each.
+ * The other is the cost, because this is the one seam in the package that points
+ * from a model's output straight at the host's database, and every bound here is a
+ * bound on what one document can make that database do.
+ *
+ * The bound tests are written against observable behaviour rather than against the
+ * implementation: how many times the resolver was called, how many were in flight
+ * at once, and how long the whole thing took. A test that asserted
+ * `mapWithConcurrency` was imported would stay green through the refactor that
+ * matters.
+ */
+
+const idle = new AbortController().signal
+const settings = resolveReferenceSettings(undefined)
+
+const reference = (index: number): AIReference => ({
+  path: 'lines[].sku',
+  kind: 'part',
+  value: `P-${index}`,
+})
+const many = (count: number): AIReference[] => Array.from({ length: count }, (_, i) => reference(i))
+
+const resolve = (options: {
+  references: readonly AIReference[]
+  resolver: (r: AIReference, c: AIReferenceContext) => boolean | Promise<boolean>
+  settings?: ReturnType<typeof resolveReferenceSettings>
+}) =>
+  resolveReferences({
+    references: options.references,
+    resolver: options.resolver,
+    settings: options.settings ?? settings,
+    tenantId: 'tenant-1',
+    schemaName: 'invoice',
+    signal: idle,
+  })
+
+const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
+
+test.group('the reference gate: reading references out of an answer', () => {
+  test('walks the schema and fans an array level out per element', ({ assert }) => {
+    const schema = compileExtractSchema({
+      name: 'claim',
+      schema: {
+        type: 'object',
+        properties: {
+          policy: { 'type': 'string', 'x-ref': 'policy' },
+          parts: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: { sku: { 'type': 'string', 'x-ref': 'part' } },
+            },
+          },
+        },
+      },
+    })
+
+    const found = collectReferences(schema, {
+      policy: 'POL-9',
+      parts: [{ sku: 'A' }, { sku: 'B' }, { sku: 'C' }],
+    })
+
+    assert.deepEqual(
+      found.map((r) => `${r.path}=${r.value}`),
+      ['policy=POL-9', 'parts[].sku=A', 'parts[].sku=B', 'parts[].sku=C']
+    )
+    // Two declarations, four lookups. This is precisely why a budget exists: the
+    // schema is fixed at boot and the ANSWER decides how much work it becomes.
+    assert.lengthOf(schema.referenceFields, 2)
+  })
+
+  test('a field the answer left out contributes nothing', ({ assert }) => {
+    const schema = compileExtractSchema({
+      name: 'invoice',
+      schema: {
+        type: 'object',
+        properties: {
+          po: { 'type': 'string', 'x-ref': 'purchase-order' },
+          note: { type: 'string' },
+        },
+      },
+    })
+
+    // Presence is the validator's job and it has already run by this point, so an
+    // optional field the host did not require is not something to refuse twice. A
+    // non-string is the same case: nothing to look up, and the compiler already
+    // refused a schema that declared one.
+    assert.lengthOf(collectReferences(schema, { note: 'no po on this one' }), 0)
+    assert.lengthOf(collectReferences(schema, { po: '' }), 0)
+    assert.lengthOf(collectReferences(schema, { po: 42 }), 0)
+    assert.lengthOf(collectReferences(schema, { po: 'PO-1' }), 1)
+  })
+})
+
+test.group('the reference gate: the verdict', () => {
+  test('an answer whose references all resolve passes, content-free', async ({ assert }) => {
+    const verdict = await resolve({ references: many(3), resolver: () => true })
+
+    assert.isTrue(verdict.ok)
+    if (!verdict.ok) return
+    // What comes back is a path and a kind per reference. The VALUE stays behind: it
+    // is the untrusted string that might be somebody's account number, and this list
+    // is what the audit trail is built from.
+    assert.deepEqual(
+      [...verdict.resolved],
+      [
+        { path: 'lines[].sku', kind: 'part' },
+        { path: 'lines[].sku', kind: 'part' },
+        { path: 'lines[].sku', kind: 'part' },
+      ]
+    )
+  })
+
+  test('the host is told which tenant and which schema it is answering for', async ({ assert }) => {
+    const seen: AIReferenceContext[] = []
+    await resolve({
+      references: many(1),
+      resolver: (_r, context) => {
+        seen.push(context)
+        return true
+      },
+    })
+
+    assert.lengthOf(seen, 1)
+    assert.equal(seen[0]!.tenantId, 'tenant-1')
+    assert.equal(seen[0]!.schemaName, 'invoice')
+  })
+
+  test('a lookup that says no refuses the answer, naming the field and never the value', async ({
+    assert,
+  }) => {
+    const verdict = await resolve({
+      references: [{ path: 'poNumber', kind: 'purchase-order', value: 'PO-SECRET-1' }],
+      resolver: () => false,
+    })
+
+    assert.isFalse(verdict.ok)
+    if (verdict.ok) return
+    assert.equal(verdict.reason, 'unresolved')
+    if (verdict.reason !== 'unresolved') return
+    assert.deepEqual(verdict.at, { path: 'poNumber', kind: 'purchase-order' })
+    assert.notInclude(verdict.detail, 'PO-SECRET-1')
+  })
+
+  test('anything that is not a yes is a no', async ({ assert }) => {
+    // A resolver that answered with a truthy string, a null, or nothing at all has
+    // not said the reference exists. Reading those as yes is the shape of bug that
+    // ships a fail-open gate: it looks like it is checking, and it admits.
+    for (const answer of ['yes', 1, null, undefined, {}]) {
+      const verdict = await resolve({
+        references: many(1),
+        resolver: () => answer as unknown as boolean,
+      })
+      assert.isFalse(verdict.ok, `admitted ${JSON.stringify(answer) ?? 'undefined'}`)
+      if (verdict.ok) continue
+      assert.equal(verdict.reason, 'unresolved')
+    }
+  })
+
+  test('a resolver that throws is the host’s rail, not the model’s answer', async ({ assert }) => {
+    const verdict = await resolve({
+      references: many(1),
+      resolver: () => {
+        throw new Error('connection pool exhausted')
+      },
+    })
+
+    assert.isFalse(verdict.ok)
+    if (verdict.ok) return
+    // Deliberately NOT `unresolved`. It becomes a 503 the caller may retry, and an
+    // operator reading it goes and looks at their own lookup instead of at the
+    // vendor. Still fail-closed: the answer does not ship either way.
+    assert.equal(verdict.reason, 'unavailable')
+  })
+
+  test('no references at all is a pass that costs nothing', async ({ assert }) => {
+    let calls = 0
+    const verdict = await resolve({
+      references: [],
+      resolver: () => {
+        calls++
+        return true
+      },
+    })
+
+    assert.isTrue(verdict.ok)
+    assert.equal(calls, 0)
+  })
+})
+
+test.group('the reference gate: the three bounds', () => {
+  test('an answer over the budget is refused before a single lookup is dialed', async ({
+    assert,
+  }) => {
+    let calls = 0
+    const verdict = await resolve({
+      references: many(settings.maxReferences + 1),
+      resolver: () => {
+        calls++
+        return true
+      },
+    })
+
+    assert.isFalse(verdict.ok)
+    if (verdict.ok) return
+    assert.equal(verdict.reason, 'over_budget')
+    // The whole point of the ordering. Refusing after resolving a prefix would both
+    // spend the lookups and report that everything resolved about an answer nobody
+    // finished checking, which is the amplification this bound exists to stop.
+    assert.equal(calls, 0)
+  })
+
+  test('never more lookups in flight than the deployment allows', async ({ assert }) => {
+    let inFlight = 0
+    let peak = 0
+    const bounded = resolveReferenceSettings({ referenceConcurrency: 3, referenceTimeoutMs: 5_000 })
+
+    const verdict = await resolve({
+      references: many(12),
+      settings: bounded,
+      resolver: async () => {
+        inFlight++
+        peak = Math.max(peak, inFlight)
+        await sleep(10)
+        inFlight--
+        return true
+      },
+    })
+
+    assert.isTrue(verdict.ok)
+    // Both directions matter. Over three would be a pool nobody chose pointed at the
+    // host's database; under three would mean the fan-out silently serialized, and a
+    // document with a thousand line items would then time out rather than resolve.
+    assert.equal(peak, 3)
+  })
+
+  test('the deadline is total, not per lookup', async ({ assert }) => {
+    // Ten lookups of 50ms, one at a time, is half a second of work under a 100ms
+    // budget. A per-lookup deadline would admit every one of them and hand the
+    // client the sum; this returns at the deadline instead.
+    const impatient = resolveReferenceSettings({
+      referenceConcurrency: 1,
+      referenceTimeoutMs: 100,
+    })
+    const startedAt = Date.now()
+    const verdict = await resolve({
+      references: many(10),
+      settings: impatient,
+      resolver: async () => {
+        await sleep(50)
+        return true
+      },
+    })
+    const elapsed = Date.now() - startedAt
+
+    assert.isFalse(verdict.ok)
+    if (verdict.ok) return
+    assert.equal(verdict.reason, 'unavailable')
+    // A wide margin on purpose: the assertion is about the shape of the bound, not
+    // about this machine's timers. 500ms is the serial sum, so anything comfortably
+    // under it proves the total deadline fired rather than each lookup's own.
+    assert.isBelow(elapsed, 400)
+  })
+
+  test('a resolver that hangs cannot hold the request open', async ({ assert }) => {
+    const patient = resolveReferenceSettings({ referenceTimeoutMs: 50 })
+    let handed: AbortSignal | undefined
+
+    const verdict = await resolve({
+      references: many(1),
+      settings: patient,
+      resolver: (_r, context) => {
+        handed = context.signal
+        return new Promise<boolean>(() => {})
+      },
+    })
+
+    assert.isFalse(verdict.ok)
+    if (verdict.ok) return
+    assert.equal(verdict.reason, 'unavailable')
+    // The deadline is enforced by racing it either way, but a query nobody cancelled
+    // keeps running against the host's own pool long after the request is gone. So
+    // the signal a resolver is handed has to have fired.
+    assert.isTrue(handed?.aborted)
+  })
+
+  test('a client that disconnected stops the lookups too', async ({ assert }) => {
+    const controller = new AbortController()
+    controller.abort()
+
+    let calls = 0
+    const verdict = await resolveReferences({
+      references: many(2),
+      resolver: () => {
+        calls++
+        return true
+      },
+      settings,
+      tenantId: 'tenant-1',
+      schemaName: 'invoice',
+      signal: controller.signal,
+    })
+
+    assert.isFalse(verdict.ok)
+    if (verdict.ok) return
+    assert.equal(verdict.reason, 'unavailable')
+    assert.equal(calls, 0)
+  })
+})
+
+test.group('the reference gate: the deployment’s numbers', () => {
+  test('defaults are the shipped ones', ({ assert }) => {
+    assert.deepEqual(resolveReferenceSettings(undefined), {
+      maxReferences: 16,
+      concurrency: 4,
+      timeoutMs: 2_000,
+    })
+  })
+
+  test('a number over the ceiling clamps rather than running what was written', ({ assert }) => {
+    // Boot validation refuses these outright; this is the backstop for a value that
+    // reaches the gate without passing through it, and it clamps DOWN in every case
+    // because every one of these numbers is a bound on load against the host.
+    assert.deepEqual(
+      resolveReferenceSettings({
+        maxReferences: 5_000,
+        referenceConcurrency: 500,
+        referenceTimeoutMs: 600_000,
+      }),
+      { maxReferences: 64, concurrency: 16, timeoutMs: 30_000 }
+    )
+  })
+
+  test('zero, a fraction and nonsense all land somewhere runnable', ({ assert }) => {
+    assert.deepEqual(
+      resolveReferenceSettings({
+        maxReferences: 0,
+        referenceConcurrency: 2.9,
+        referenceTimeoutMs: Number.NaN,
+      }),
+      // Zero references would refuse every marked answer while looking like a bound,
+      // a fraction truncates, and a number that is not one falls back to the default
+      // rather than to zero.
+      { maxReferences: 1, concurrency: 2, timeoutMs: 2_000 }
+    )
+  })
+})

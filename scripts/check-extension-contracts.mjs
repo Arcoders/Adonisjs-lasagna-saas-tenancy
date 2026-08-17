@@ -114,12 +114,19 @@ const SURFACES = [
  * aborts the boot), and their executable contracts are
  * `checkImagePreparerConformance`, `checkOutputParserConformance` and
  * `checkModelCatalogConformance`.
+ * REFERENCE_RESOLVER_CONTRACT_VERSION is the same config-seam class
+ * (`config.ai.extract.resolveReference`) with one difference worth writing down:
+ * the seam is a bare FUNCTION, so a host declares its version as a property on the
+ * function rather than as a field on an object. `assertAiConfig` reads it in the
+ * same place and gives the same answer, so the sentence above holds for this one
+ * too.
  */
 const NON_SURFACE_CONTRACT_VERSIONS = new Set([
   'PLUGIN_API_CONTRACT_VERSION',
   'IMAGE_PREPARER_CONTRACT_VERSION',
   'OUTPUT_PARSER_CONTRACT_VERSION',
   'MODEL_CATALOG_CONTRACT_VERSION',
+  'REFERENCE_RESOLVER_CONTRACT_VERSION',
 ])
 
 const DOCS = 'docs/guides/extensibility.md'

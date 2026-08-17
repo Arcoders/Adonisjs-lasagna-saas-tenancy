@@ -10,6 +10,7 @@ import {
 import type { AIExtractConfig } from '../define_config.js'
 import type { CompiledExtractSchema, ReferenceField } from './extract_schema.js'
 import type { AIReference, AIReferenceResolver } from '../types/reference_resolver.js'
+import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
 import { composeDeadlineSignal, raceDeadline } from './host_deadline.js'
 
 /**
@@ -160,6 +161,11 @@ export async function resolveReferences(options: {
 
   if (references.length === 0) return { ok: true, resolved: [] }
   if (references.length > settings.maxReferences) {
+    emitRejection(tenantId, schemaName, {
+      rejection: 'over_budget',
+      references: references.length,
+      budget: settings.maxReferences,
+    })
     return {
       ok: false,
       reason: 'over_budget',
@@ -203,6 +209,11 @@ export async function resolveReferences(options: {
     // other than a boolean has not said the reference exists, and fail-closed is
     // what the rest of this gate does with every other kind of not-an-answer.
     if (entry.resolved !== true) {
+      emitRejection(tenantId, schemaName, {
+        rejection: 'unresolved',
+        path: entry.reference.path,
+        kind: entry.reference.kind.slice(0, 64),
+      })
       return {
         ok: false,
         reason: 'unresolved',
@@ -221,4 +232,29 @@ export async function resolveReferences(options: {
       kind: entry.reference.kind,
     })),
   }
+}
+
+/**
+ * Report a refused answer on the guard rail, once per refusal.
+ *
+ * Only the two verdicts that are about the ANSWER emit. A resolver that threw or
+ * ran past its deadline does not: that is the host's own lookup failing, it
+ * reaches the caller as `reference_check_unavailable`, and counting an operator's
+ * outage on a guard named for the model's claims is how a dashboard starts
+ * telling them to go and read the wrong logs.
+ *
+ * The metadata is content-free by construction. A path and a kind are the host's
+ * own vocabulary, written in its schema; the VALUE the model answered with is
+ * exactly the untrusted string that might be somebody's account number, and it
+ * has no business on an event bus a host subscribes to for alerting.
+ */
+function emitRejection(
+  tenantId: string,
+  schemaName: string,
+  metadata: Readonly<Record<string, string | number>>
+): void {
+  emitAiGuardEvent('guard.ai_reference_unresolved', {
+    tenantId,
+    metadata: { schema: schemaName.slice(0, 64), ...metadata },
+  })
 }

@@ -107,4 +107,98 @@ test.group('behavior: compiling an extraction schema', () => {
     assert.deepEqual([...compiled.exactFields], [])
     assert.deepEqual(compiled.wireSchema, compiled.schema)
   })
+
+  test('every x-ref field is derived once, with the host’s own word for what it names', ({
+    assert,
+  }) => {
+    const compiled = compileExtractSchema({
+      name: 'claim',
+      schema: {
+        type: 'object',
+        properties: {
+          policy: { 'type': 'string', 'x-ref': 'policy' },
+          garage: {
+            type: 'object',
+            properties: { code: { 'type': 'string', 'x-ref': 'garage' } },
+          },
+          parts: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: { sku: { 'type': 'string', 'x-ref': 'part' } },
+            },
+          },
+        },
+      },
+    })
+
+    // Paths are relative to the schema root and array levels are written `[]`, which
+    // is what lets the gate fan one declaration out over however many elements the
+    // answer actually carried.
+    assert.deepEqual(
+      compiled.referenceFields.map((field) => `${field.path}:${field.kind}`),
+      ['policy:policy', 'garage.code:garage', 'parts[].sku:part']
+    )
+  })
+
+  test('the ref annotation never reaches the provider', ({ assert }) => {
+    // Same rule as x-exact: it is our keyword, and a provider that validates tool
+    // schemas strictly rejects what it does not know.
+    const compiled = compileExtractSchema({
+      name: 'invoice',
+      schema: {
+        type: 'object',
+        properties: { po: { 'type': 'string', 'x-ref': 'purchase-order' } },
+      },
+    })
+    assert.notInclude(JSON.stringify(compiled.wireSchema), 'x-ref')
+    assert.include(JSON.stringify(compiled.schema), 'x-ref')
+  })
+
+  test('refuses a ref mark that names nothing a resolver could switch on', ({ assert }) => {
+    for (const mark of [true, '', '   ']) {
+      assert.throws(
+        () =>
+          compileExtractSchema({
+            name: 'invoice',
+            schema: { type: 'object', properties: { po: { 'type': 'string', 'x-ref': mark } } },
+          }),
+        /must be a non-empty string naming what the/,
+        `accepted ${JSON.stringify(mark)}`
+      )
+    }
+    assert.throws(
+      () =>
+        compileExtractSchema({
+          name: 'invoice',
+          schema: {
+            type: 'object',
+            properties: { po: { 'type': 'string', 'x-ref': 'k'.repeat(65) } },
+          },
+        }),
+      /is longer than 64 characters/
+    )
+  })
+
+  test('refuses an identifier declared as a number', ({ assert }) => {
+    // The exactness argument, one field over: JSON.parse rounds a long numeric id
+    // before any resolver sees it, and a rounded id resolves to the wrong row or to
+    // none. Both failures look exactly like a model that made the number up.
+    assert.throws(
+      () =>
+        compileExtractSchema({
+          name: 'invoice',
+          schema: { type: 'object', properties: { po: { 'type': 'number', 'x-ref': 'po' } } },
+        }),
+      /marked x-ref but declares/
+    )
+  })
+
+  test('a schema with no ref field compiles to an empty list, not a missing one', ({ assert }) => {
+    const compiled = compileExtractSchema({
+      name: 'note',
+      schema: { type: 'object', properties: { text: { type: 'string' } } },
+    })
+    assert.deepEqual([...compiled.referenceFields], [])
+  })
 })

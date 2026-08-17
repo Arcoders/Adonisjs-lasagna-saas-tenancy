@@ -88,6 +88,10 @@ export const AI_ERROR_CODES = [
   'model_retired',
   'model_catalog_unavailable',
   'model_catalog_invalid',
+  // reference verification: an identifier the model read off a document names
+  // something the host cannot find, and the host's own lookup did not answer
+  'reference_unresolved',
+  'reference_check_unavailable',
 ] as const
 
 export type AIErrorCode = (typeof AI_ERROR_CODES)[number]
@@ -245,6 +249,19 @@ const STATUS_BY_CODE: Record<AIErrorCode, number> = {
   // because the deployment's own declaration is the thing that is wrong, like
   // config_missing.
   model_catalog_invalid: 500,
+  // A 502 for the same reason output_schema_invalid is one: the request was
+  // well-formed, we were well-behaved, and the answer that came back is not
+  // usable. An identifier that resolves to nothing is exactly that, and the
+  // over-budget case rides the same code because what it says is also about the
+  // answer (it carries more references than this deployment will check, so no
+  // statement about it can be made). A 404 would be wrong twice over: the route
+  // exists, and the thing that is missing belongs to the host, not to us.
+  reference_unresolved: 502,
+  // Not the model's failure at all: the host's own lookup never answered. A 503
+  // and deliberately NOT a 502, the same split output_parse_unavailable makes
+  // against output_schema_invalid, so "our repository is down" is never read as
+  // "the vendor is misbehaving".
+  reference_check_unavailable: 503,
 }
 
 /**
@@ -394,6 +411,15 @@ const RETRYABILITY: Record<AIErrorCode, 'fatal' | 'retryable'> = {
   // A catalog this package cannot read reads the same way on every attempt until an
   // operator edits it, so a backoff loop buys nothing.
   model_catalog_invalid: 'fatal',
+  // The same document read again produces the same identifier, and the same
+  // identifier resolves to nothing again. The move is a corrected document, a
+  // different schema, or a human looking at it, never a backoff loop; and an
+  // answer carrying more references than the budget allows carries exactly as
+  // many on the next attempt.
+  reference_unresolved: 'fatal',
+  // The rail, not the answer: a repository that timed out under load answers the
+  // next attempt, exactly like output_parse_unavailable.
+  reference_check_unavailable: 'retryable',
 }
 
 /**

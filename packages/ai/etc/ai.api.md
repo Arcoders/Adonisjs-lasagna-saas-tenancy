@@ -31,7 +31,7 @@ export const AI_CAPABILITY_MANIFEST_VERSION = 2;
 export const AI_CONTRACT_VERSION = 2;
 
 // @public
-export const AI_ERROR_CODES: readonly ["provider_unavailable", "provider_not_allowed", "provider_circuit_open", "over_budget", "cost_price_unknown", "cost_cap_exceeded", "rate_limited", "rate_limit_unavailable", "config_missing", "byok_endpoint_blocked", "byok_endpoint_untrusted", "request_aborted", "invalid_request", "idempotency_key_reused", "injection_detected", "rowscope_unsupported", "dimension_mismatch", "embedding_quota_exhausted", "tenant_scope_mismatch", "vector_store_unavailable", "embedding_metadata_scope_conflict", "embedding_seal_failed", "doc_fetch_blocked", "ingestion_denied", "ingestion_queue_unavailable", "retrieval_denied", "audit_write_failed", "memory_session_invalid", "residency_denied", "tool_unknown", "tool_denied", "tool_input_invalid", "tool_action_disabled", "tool_budget_exhausted", "too_many_concurrent", "tool_confirmation_required", "tool_confirmation_invalid", "tool_action_unavailable", "image_prepare_failed", "output_tool_call_missing", "output_schema_invalid", "output_exactness_violated", "output_parse_unavailable", "output_stop_unexpected", "model_not_available", "model_retired", "model_catalog_unavailable", "model_catalog_invalid"];
+export const AI_ERROR_CODES: readonly ["provider_unavailable", "provider_not_allowed", "provider_circuit_open", "over_budget", "cost_price_unknown", "cost_cap_exceeded", "rate_limited", "rate_limit_unavailable", "config_missing", "byok_endpoint_blocked", "byok_endpoint_untrusted", "request_aborted", "invalid_request", "idempotency_key_reused", "injection_detected", "rowscope_unsupported", "dimension_mismatch", "embedding_quota_exhausted", "tenant_scope_mismatch", "vector_store_unavailable", "embedding_metadata_scope_conflict", "embedding_seal_failed", "doc_fetch_blocked", "ingestion_denied", "ingestion_queue_unavailable", "retrieval_denied", "audit_write_failed", "memory_session_invalid", "residency_denied", "tool_unknown", "tool_denied", "tool_input_invalid", "tool_action_disabled", "tool_budget_exhausted", "too_many_concurrent", "tool_confirmation_required", "tool_confirmation_invalid", "tool_action_unavailable", "image_prepare_failed", "output_tool_call_missing", "output_schema_invalid", "output_exactness_violated", "output_parse_unavailable", "output_stop_unexpected", "model_not_available", "model_retired", "model_catalog_unavailable", "model_catalog_invalid", "reference_unresolved", "reference_check_unavailable"];
 
 // @public
 export const AI_ROUTE_CRITERIA: readonly ["preference", "status", "context", "capabilities"];
@@ -474,7 +474,10 @@ export interface AIReferenceContext {
 }
 
 // @public
-export type AIReferenceResolver = (reference: AIReference, context: AIReferenceContext) => boolean | Promise<boolean>;
+export interface AIReferenceResolver {
+    (reference: AIReference, context: AIReferenceContext): boolean | Promise<boolean>;
+    contractVersion?: number;
+}
 
 // @public
 export interface AIRetrievalConfig {

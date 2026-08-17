@@ -1563,6 +1563,24 @@ amplifier aimed at your own connection pool. And the deadline is **total**, not 
 lookup, because per-lookup times the budget is the real number a client waits
 through.
 
+Two refusals come out of this, and the split is whose failure it was. A reference
+your lookup answered `false` for, or an answer carrying more than the budget, is
+`reference_unresolved` (`502`, fatal) and trips `guard.ai_reference_unresolved`:
+the answer is not usable, and asking again buys the same identifier at full price.
+Your resolver throwing or running past the deadline is `reference_check_unavailable`
+(`503`, retryable) and trips nothing, because your own rail not answering is not the
+model misbehaving and does not belong in a counter named after its claims. Both are
+fail-closed. The guard event carries the field's path and kind, never its value.
+
+The lookup runs once, after the re-asks rather than inside them. A re-ask exists to
+fix a shape the model got wrong, and no amount of re-asking makes a purchase order
+exist.
+
+The seam is versioned like every other host callback here. Set
+`resolveReference.contractVersion = 1` to opt into the compatibility check, and a
+version this satellite does not implement aborts the boot instead of running half a
+seam. Declaring none is the pre-versioning shape and stays valid.
+
 ### Check your parser
 
 The contract is executable, so run it against your implementation rather than

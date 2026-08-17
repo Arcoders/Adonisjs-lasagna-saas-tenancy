@@ -9,6 +9,7 @@ import type StreamExtensionService from '../../../../src/gateway/stream_extensio
 import type AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'
 import type { AiExtractionAuditEvent } from '../../../../src/gateway/audit_seam.js'
 import type { AiConfig } from '../../../../src/define_config.js'
+import type { AIReference, AIReferenceContext } from '../../../../src/types/reference_resolver.js'
 import type {
   AIProviderContract,
   AIStreamRequest,
@@ -35,6 +36,21 @@ const INVOICE = {
       total: { 'type': 'string', 'x-exact': true },
     },
     required: ['number', 'total'],
+  },
+}
+
+/** The same invoice, with the purchase order marked as something the host can look up. */
+const INVOICE_WITH_REF = {
+  name: 'invoice',
+  description: 'A supplier invoice',
+  schema: {
+    type: 'object',
+    properties: {
+      number: { type: 'string' },
+      total: { 'type': 'string', 'x-exact': true },
+      po: { 'type': 'string', 'x-ref': 'purchase-order' },
+    },
+    required: ['number', 'total', 'po'],
   },
 }
 
@@ -603,5 +619,195 @@ test.group('AiExtractController with a model catalog', () => {
 
     assert.equal(responseFacade.sentStatus, 500)
     assert.deepEqual(responseFacade.sentBody, { error: 'model_catalog_invalid' })
+  })
+})
+
+/**
+ * References, wired.
+ *
+ * The gate itself is tested next door; what these pin is the wiring, which is the
+ * part a refactor breaks silently. Reverting the call in `#extract` leaves every
+ * other extraction test green: the answer still validates, the row still says
+ * `completed`, and the only difference is that a purchase order belonging to nobody
+ * now ships as a verified field.
+ */
+test.group('AiExtractController: references that have to exist', () => {
+  const withResolver = (resolveReference: unknown, extra: Record<string, unknown> = {}) =>
+    config({
+      extract: {
+        schemas: { invoice: INVOICE_WITH_REF },
+        resolveReference,
+        ...extra,
+      },
+    } as unknown as Partial<AiConfig>)
+
+  const answer = '{"number":"F-1","total":"1.00","po":"PO-77"}'
+
+  test('a resolved reference ships the answer, and the host is asked the right question', async ({
+    assert,
+  }) => {
+    const asked: { kind: string; value: string; tenantId: string; schemaName: string }[] = []
+    const { controller } = build({
+      answers: [answer],
+      ai: withResolver((reference: AIReference, context: AIReferenceContext) => {
+        asked.push({
+          kind: reference.kind,
+          value: reference.value,
+          tenantId: context.tenantId,
+          schemaName: context.schemaName,
+        })
+        return true
+      }),
+    })
+    const { ctx, responseFacade } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'FACTURE' },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await controller.extract(ctx)
+
+    assert.equal(responseFacade.sentStatus, 200)
+    assert.lengthOf(asked, 1)
+    assert.equal(asked[0]!.kind, 'purchase-order')
+    assert.equal(asked[0]!.value, 'PO-77')
+    assert.equal(asked[0]!.schemaName, 'invoice')
+    assert.equal(asked[0]!.tenantId, fakeTenant.id)
+  })
+
+  test('an identifier the host cannot find refuses the whole answer', async ({ assert }) => {
+    const { controller, audits } = build({ answers: [answer], ai: withResolver(() => false) })
+    const { ctx, responseFacade } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'FACTURE' },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await controller.extract(ctx)
+
+    // 502 and fatal, for the same reason output_schema_invalid is: the request was
+    // well-formed, we were well-behaved, and the answer is not usable. Re-asking
+    // buys the same identifier or an invented second one.
+    assert.equal(responseFacade.sentStatus, 502)
+    assert.deepEqual(responseFacade.sentBody, { error: 'reference_unresolved' })
+    const failed = audits.at(-1)!
+    assert.equal(failed.outcome, 'failed_preflight')
+    assert.equal(failed.reason, 'reference_unresolved')
+  })
+
+  test('a lookup that will not answer is the host’s outage, not the model’s fault', async ({
+    assert,
+  }) => {
+    const { controller } = build({
+      answers: [answer],
+      ai: withResolver(() => {
+        throw new Error('connection pool exhausted')
+      }),
+    })
+    const { ctx, responseFacade } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'FACTURE' },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await controller.extract(ctx)
+
+    assert.equal(responseFacade.sentStatus, 503)
+    assert.deepEqual(responseFacade.sentBody, { error: 'reference_check_unavailable' })
+  })
+
+  test('more references than the budget is refused, not truncated', async ({ assert }) => {
+    // One marked field, three elements: the budget is about what the ANSWER carries.
+    const listSchema = {
+      name: 'invoice',
+      schema: {
+        type: 'object',
+        properties: {
+          lines: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: { sku: { 'type': 'string', 'x-ref': 'part' } },
+            },
+          },
+        },
+        required: ['lines'],
+      },
+    }
+    let calls = 0
+    const ai = config({
+      extract: {
+        schemas: { invoice: listSchema },
+        maxReferences: 2,
+        resolveReference: () => {
+          calls++
+          return true
+        },
+      },
+    } as unknown as Partial<AiConfig>)
+    const { controller } = build({
+      answers: ['{"lines":[{"sku":"A"},{"sku":"B"},{"sku":"C"}]}'],
+      ai,
+    })
+    const { ctx, responseFacade } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'FACTURE' },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await controller.extract(ctx)
+
+    assert.equal(responseFacade.sentStatus, 502)
+    assert.deepEqual(responseFacade.sentBody, { error: 'reference_unresolved' })
+    assert.equal(calls, 0, 'an answer over the budget costs no lookups at all')
+  })
+
+  test('the marks are inert with no resolver, and that default is on the record', async ({
+    assert,
+  }) => {
+    // Fail-OPEN, and the only honest default: with no lookup there is no fact to
+    // fail closed against, and refusing every extraction that carries an annotation
+    // would punish a host for marking its schema up before wiring the query.
+    const { controller } = build({
+      answers: [answer],
+      ai: config({
+        extract: { schemas: { invoice: INVOICE_WITH_REF } },
+      } as unknown as Partial<AiConfig>),
+    })
+    const { ctx, responseFacade } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'FACTURE' },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await controller.extract(ctx)
+
+    assert.equal(responseFacade.sentStatus, 200)
+  })
+
+  test('the lookup runs once, after the re-asks rather than inside them', async ({ assert }) => {
+    // A re-ask exists to fix a shape the model got wrong, and the model cannot fix
+    // an identifier that does not exist. Running the lookup per attempt would put
+    // the host's database on the retry path, which is how one document with a
+    // thousand line items becomes N times a thousand queries.
+    let calls = 0
+    const { controller, requests } = build({
+      answers: ['{"number":"F-1","total":1.0,"po":"PO-77"}', answer],
+      ai: withResolver(() => {
+        calls++
+        return true
+      }),
+    })
+    const { ctx, responseFacade } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'FACTURE' },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await controller.extract(ctx)
+
+    assert.equal(responseFacade.sentStatus, 200)
+    assert.lengthOf(requests, 2, 'the first answer was re-asked')
+    assert.equal(calls, 1)
   })
 })

@@ -42,6 +42,10 @@ import {
   resolveExtractSettings,
   validateStructuredOutput,
 } from '../../../../src/gateway/structured_output.js'
+import {
+  resolveReferences,
+  resolveReferenceSettings,
+} from '../../../../src/gateway/reference_gate.js'
 import { buildToolLoopProducer } from '../../../../src/gateway/tool_loop.js'
 import TenantLivenessWatcher from '../../../../src/services/tenant_liveness_watcher.js'
 import AiActionLedger from '../../../../src/services/action_ledger.js'
@@ -936,6 +940,32 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
         tenant.id,
         createDlpStats()
       )({ overlap: '', fragment: 'order 4111111111111112 ok' }),
+  },
+  'guard.ai_reference_unresolved': {
+    // A lookup that says the identifier names nothing. Like the schema guard below,
+    // the gate answers with a verdict instead of throwing: the controller is what
+    // turns it into a typed refusal, so the emit here carries no exception.
+    trip: () =>
+      resolveReferences({
+        references: [{ path: 'poNumber', kind: 'purchase-order', value: 'PO-1' }],
+        resolver: () => false,
+        settings: resolveReferenceSettings(undefined),
+        tenantId: tenant.id,
+        schemaName: 'invoice',
+        signal: new AbortController().signal,
+      }),
+    expectThrow: null,
+    // The same reference, found. Resolving is the ordinary outcome of every
+    // extraction that ships, so a guard that fired here would count answers.
+    happy: () =>
+      resolveReferences({
+        references: [{ path: 'poNumber', kind: 'purchase-order', value: 'PO-1' }],
+        resolver: () => true,
+        settings: resolveReferenceSettings(undefined),
+        tenantId: tenant.id,
+        schemaName: 'invoice',
+        signal: new AbortController().signal,
+      }),
   },
   'guard.ai_output_schema_invalid': {
     // A structured answer that does not match its schema. It emits without

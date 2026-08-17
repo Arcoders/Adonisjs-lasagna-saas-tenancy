@@ -22,7 +22,14 @@
  * Versioned and run under a deadline, like every host callback this package runs.
  */
 
-/** The contract version this seam is at. A host declares it to opt into the compat check. */
+/**
+ * The contract version this seam is at. A host declares it to opt into the compat
+ * check, and `assertAiConfig` aborts the boot on a version newer than this one:
+ * better not to start than to start reading half of a seam. It is declared as a
+ * property on the resolver itself rather than as a config key, because the seam is
+ * a bare function and inventing an object wrapper to carry one number would make
+ * every host write more to say nothing.
+ */
 export const REFERENCE_RESOLVER_CONTRACT_VERSION = 1
 
 /** One reference read out of a validated answer. */
@@ -73,7 +80,13 @@ export interface AIReferenceContext {
  * (503, retryable) so an operator reading it goes looking at their lookup rather
  * than at the model. Both are fail-closed: neither one lets the answer through.
  */
-export type AIReferenceResolver = (
-  reference: AIReference,
-  context: AIReferenceContext
-) => boolean | Promise<boolean>
+export interface AIReferenceResolver {
+  /** `true` if this tenant has the thing the reference names, `false` if it does not. */
+  (reference: AIReference, context: AIReferenceContext): boolean | Promise<boolean>
+  /**
+   * The revision of this contract the resolver was written against, when it says.
+   * Optional, and absent is the pre-versioning shape rather than an error; a
+   * version NEWER than {@link REFERENCE_RESOLVER_CONTRACT_VERSION} aborts the boot.
+   */
+  contractVersion?: number
+}

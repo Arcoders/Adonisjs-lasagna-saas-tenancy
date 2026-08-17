@@ -131,6 +131,14 @@ test.group('AIException', () => {
       model_retired: false,
       model_catalog_unavailable: true,
       model_catalog_invalid: false,
+
+      // Reference verification, and the split is whose failure it was. An identifier
+      // that resolves to nothing resolves to nothing again on the next attempt, so
+      // the move is a corrected document rather than a backoff loop. The lookup not
+      // answering is the host's own rail, the same shape as model_catalog_unavailable
+      // above and output_parse_unavailable below.
+      reference_unresolved: false,
+      reference_check_unavailable: true,
     }
 
     // The table covers EXACTLY the code union, so a new code cannot ship without a

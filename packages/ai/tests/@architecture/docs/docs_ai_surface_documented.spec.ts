@@ -153,7 +153,7 @@ const CONFIG_SURFACE: readonly ConfigSurfaceRow[] = [
     interfaceName: 'AIExtractConfig',
     configPath: 'config.ai.extract',
     docPages: [CONFIG_REFERENCE, AI_DOC],
-    sanityKeys: ['parseOutput', 'maxRepairAttempts', 'maxOutputChars'],
+    sanityKeys: ['parseOutput', 'maxRepairAttempts', 'maxOutputChars', 'resolveReference'],
   },
   {
     interfaceName: 'AICostConfig',

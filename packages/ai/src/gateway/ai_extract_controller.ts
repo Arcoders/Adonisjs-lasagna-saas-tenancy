@@ -68,6 +68,7 @@ import { resolveProviderCircuitSettings } from '../services/provider_circuit.js'
 import type { PolicyResolution } from '../compliance/policy_engine.js'
 import { resolveExtractSchema } from './extract_registry.js'
 import { summarizeExtraction } from './extract_audit.js'
+import { collectReferences, resolveReferences, resolveReferenceSettings } from './reference_gate.js'
 import {
   extractWithRepair,
   resolveExtractSettings,
@@ -700,7 +701,60 @@ export default class AiExtractController {
     if (!result.ok) {
       throw new AIException(result.code, result.detail)
     }
+
+    // Shape, then substance. The answer matches its schema by this line; whether the
+    // identifiers in it name anything real is a different question, and the only one
+    // of the two this package can put to the host.
+    await this.#checkReferences(tenant, schema, result.value, signal)
+
     return { value: result.value, attempts: result.attempts, tokensSettled, modelVersion }
+  }
+
+  /**
+   * Resolve every reference the answer carries, or refuse the answer.
+   *
+   * Runs after validation and never during the repair loop, and that ordering is the
+   * decision worth naming. A re-ask exists to fix a shape the model got wrong, and
+   * the model cannot fix an identifier that does not exist: it would either invent a
+   * second one or hand back the same string, so spending an attempt on it buys a
+   * refusal at twice the price. It also keeps the host's database off the retry path
+   * entirely, which is what stops a document with a thousand line items from becoming
+   * N attempts times a thousand lookups.
+   *
+   * No resolver means the marks are inert. That is fail-open, on purpose and on the
+   * record in the config docblock: without a lookup there is no fact to fail closed
+   * against, and refusing every extraction that carries an annotation would punish a
+   * host for marking its schema up before wiring the query.
+   */
+  async #checkReferences(
+    tenant: TenantModelContract,
+    schema: CompiledExtractSchema,
+    value: Record<string, unknown>,
+    signal: AbortSignal
+  ): Promise<void> {
+    const extract = this.deps.config?.extract
+    const resolver = extract?.resolveReference
+    if (resolver === undefined) return
+
+    const verdict = await resolveReferences({
+      references: collectReferences(schema, value),
+      resolver,
+      settings: resolveReferenceSettings(extract),
+      tenantId: tenant.id,
+      schemaName: schema.name,
+      signal,
+    })
+    if (verdict.ok) return
+
+    // Two codes, and the split is whose failure it was. `unavailable` is the host's
+    // own lookup not answering, so it is a 503 an operator reads as their rail; the
+    // other two are about the answer, so they are the 502 that says the reply is not
+    // usable. Collapsing them would tell an operator to go and look at the model
+    // while their own repository is the thing that is down.
+    throw new AIException(
+      verdict.reason === 'unavailable' ? 'reference_check_unavailable' : 'reference_unresolved',
+      verdict.detail
+    )
   }
 
   /**

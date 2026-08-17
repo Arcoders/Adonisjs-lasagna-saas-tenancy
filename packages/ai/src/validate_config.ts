@@ -50,6 +50,9 @@ import {
   MAX_AI_MAX_IMAGES_PER_REQUEST,
   MAX_AI_MIN_IMAGE_LONG_EDGE_PX,
   MAX_AI_MODEL_CATALOG_TIMEOUT_MS,
+  MAX_AI_REFERENCE_CONCURRENCY,
+  MAX_AI_REFERENCES_PER_ANSWER,
+  MAX_AI_REFERENCE_TIMEOUT_MS,
   MAX_AI_TASK_NAME_CHARS,
   MAX_AI_COST_CURRENCY_CHARS,
   MAX_AI_COST_REQUEST_MICROS,
@@ -68,6 +71,7 @@ import {
 import { compileExtractSchema } from './gateway/extract_schema.js'
 import { IMAGE_PREPARER_CONTRACT_VERSION } from './types/image_preparer.js'
 import { OUTPUT_PARSER_CONTRACT_VERSION } from './types/output_parser.js'
+import { REFERENCE_RESOLVER_CONTRACT_VERSION } from './types/reference_resolver.js'
 import { AI_ROUTE_CRITERIA, MODEL_CATALOG_CONTRACT_VERSION } from './types/model_catalog.js'
 import { emitAiGuardEvent } from './isthmus/ai_guard_audit.js'
 import {
@@ -636,6 +640,10 @@ const EXTRACT_KEYS: readonly string[] = [
   'parseTimeoutMs',
   'maxRepairAttempts',
   'maxOutputChars',
+  'resolveReference',
+  'maxReferences',
+  'referenceConcurrency',
+  'referenceTimeoutMs',
 ]
 
 /** The roles a host may write in its extraction preamble. */
@@ -702,8 +710,59 @@ function assertExtractConfig(extract: AIExtractConfig | undefined): void {
     }
   }
 
+  // A resolver is the one option here whose absence is meaningful rather than a
+  // default: it is what turns `x-ref` marks from annotation into a check. Something
+  // that is not callable is neither, so it aborts the boot instead of leaving a
+  // deployment that believes it verifies references and never calls anything.
+  if (extract.resolveReference !== undefined) {
+    if (typeof extract.resolveReference !== 'function') {
+      fail(
+        '[ai] config.ai.extract.resolveReference, when set, must be a function ' +
+          '(reference, { tenantId, schemaName, signal }) => boolean | Promise<boolean>'
+      )
+    }
+    // The same compat check the parser, the preparer and the catalog get, on the
+    // only place a bare-function seam has to carry it. Declaring none is the
+    // pre-versioning shape and stays allowed; declaring one this satellite does not
+    // implement aborts the boot rather than running half a seam.
+    const declaredVersion = extract.resolveReference.contractVersion
+    if (declaredVersion !== undefined) {
+      if (!Number.isInteger(declaredVersion) || declaredVersion < 1) {
+        fail(
+          '[ai] config.ai.extract.resolveReference.contractVersion, when set, must be a ' +
+            'positive integer'
+        )
+      }
+      if (declaredVersion > REFERENCE_RESOLVER_CONTRACT_VERSION) {
+        fail(
+          `[ai] config.ai.extract.resolveReference declares contract version ${declaredVersion}, ` +
+            `newer than the ${REFERENCE_RESOLVER_CONTRACT_VERSION} this satellite implements; ` +
+            `upgrade the satellite rather than booting against a seam it cannot read`
+        )
+      }
+    }
+  }
+
   assertExtractBound('parseTimeoutMs', extract.parseTimeoutMs, 1, MAX_AI_OUTPUT_PARSE_TIMEOUT_MS)
   assertExtractBound('maxOutputChars', extract.maxOutputChars, 1, MAX_AI_MAX_EXTRACT_CHARS)
+  // The three reference bounds refuse at boot what the gate would otherwise clamp at
+  // request time. Both exist on purpose and they are not redundant: an operator who
+  // wrote 500 meant 500, and silently running 64 for the life of the deployment is
+  // how a budget stops being the number anybody believes. The clamp stays as the
+  // runtime backstop for a value that reaches the gate without passing through here.
+  assertExtractBound('maxReferences', extract.maxReferences, 1, MAX_AI_REFERENCES_PER_ANSWER)
+  assertExtractBound(
+    'referenceConcurrency',
+    extract.referenceConcurrency,
+    1,
+    MAX_AI_REFERENCE_CONCURRENCY
+  )
+  assertExtractBound(
+    'referenceTimeoutMs',
+    extract.referenceTimeoutMs,
+    1,
+    MAX_AI_REFERENCE_TIMEOUT_MS
+  )
   // Zero is allowed and means "one attempt, no re-asks", which is a real posture:
   // a host that would rather see the failure than pay twice for it.
   assertExtractBound(

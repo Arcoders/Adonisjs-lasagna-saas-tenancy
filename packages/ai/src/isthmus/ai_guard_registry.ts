@@ -683,6 +683,22 @@ export const AI_GUARD_REGISTRY = [
     nextReview: '2027-02-03',
   },
   {
+    id: 'guard.ai_reference_unresolved',
+    pillar: 'guard',
+    bugClass: 'unverified-model-claim',
+    failMode: 'closed',
+    phase: 'runtime',
+    event: 'isthmus:guard:ai_reference:rejected',
+    severity: 'warn',
+    evidence: {
+      kind: 'inherent-risk',
+      ref: "D.1: a field marked `x-ref` names something the host cannot find, so the extraction was refused instead of shipping an answer whose identifiers belong to nobody. Two reasons share the guard, told apart by the `rejection` metadata, on the same argument that puts three under ai_output_schema_invalid: both say the ANSWER is unusable, and both refuse it whole. `unresolved` is a lookup that came back false; `over_budget` is an answer carrying more references than this deployment will check, which is refused rather than truncated because resolving a prefix would report that everything resolved. A resolver that threw or ran past the deadline is deliberately NOT here: that is the host's own rail failing, it surfaces as reference_check_unavailable (503), and counting it as a model problem is how an operator ends up reading their own outage as a vendor one. Severity warn, the ai_output_schema_invalid posture, because a document that names a purchase order somebody already closed is ordinary operation and is watched by RATE; the counter is where a schema marked against the wrong repository shows up",
+    },
+    guardFile: 'src/gateway/reference_gate.ts',
+    reviewed: '2026-08-17',
+    nextReview: '2027-02-17',
+  },
+  {
     id: 'guard.ai_model_stop_unexpected',
     pillar: 'guard',
     bugClass: 'unattributed-model-refusal',
