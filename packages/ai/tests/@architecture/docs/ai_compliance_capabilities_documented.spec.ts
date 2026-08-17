@@ -87,7 +87,10 @@ test.group('the compliance guide documents the capability manifest', () => {
   })
 
   test('every capability id on the page is one the manifest publishes', ({ assert }) => {
-    const published = new Set(AI_CAPABILITY_MANIFEST.map((c) => c.id))
+    // Widened to `string`: the page is scanned as text, so what comes back is a
+    // string, and asking a `Set<CapabilityId>` whether it holds one is a compile
+    // error rather than the membership test this needs.
+    const published = new Set<string>(AI_CAPABILITY_MANIFEST.map((c) => c.id))
     // Only ids in the two tables are claims about the vocabulary. Prose elsewhere
     // legitimately names config paths and guard ids, which are not capabilities.
     const { enforce, attest } = tableSections(guide())
