@@ -614,9 +614,18 @@ jobs:
       - name: Test (fault injection) — chaos tier
         if: contains(github.event.head_commit.message, '[chaos]') || contains(github.event.pull_request.title, '[chaos]')
         continue-on-error: true
+        # REQUIRE_FAULT_INFRA turns a self-skip into a failure. The specs skip
+        # themselves when Postgres or Redis is missing, which is kind to a developer
+        # without infrastructure and indistinguishable, here, from a chaos tier that
+        # never injected anything. This job has the services, so a skip is a false
+        # green. `check-chaos-tiers-in-ci` keeps this list equal to the root
+        # `test:fault` chain: the AI tier was in that chain and not in this one.
+        env:
+          REQUIRE_FAULT_INFRA: '1'
         run: |
           npm run test:fault:run --workspace @adonisjs-lasagna/saas-tenancy
           npm run test:fault:run --workspace @adonisjs-lasagna/crypto
+          npm run test:fault:run --workspace @adonisjs-lasagna/ai
 
       # Satellite integration tiers boot through the shared satellite-test-kit,
       # proving the harness end to end on a real satellite. The step above ran
