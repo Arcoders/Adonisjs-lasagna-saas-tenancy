@@ -715,6 +715,22 @@ export const AI_GUARD_REGISTRY = [
     nextReview: '2027-02-17',
   },
   {
+    id: 'guard.ai_extraction_review_required',
+    pillar: 'guard',
+    bugClass: 'unreviewed-consequential-output',
+    failMode: 'closed',
+    phase: 'runtime',
+    event: 'isthmus:guard:ai_extraction_review:rejected',
+    severity: 'warn',
+    evidence: {
+      kind: 'inherent-risk',
+      ref: "D.3: a host review rule decided this extraction needs a person before it ships, so the answer was HELD rather than returned. It is the one guard here that does not mean something is wrong: the answer passed its schema, its cross-field rules and its references, and what stopped it is the deployment's own appetite, which no validation can ever speak to. It is still fail-closed and still a guard, because a request that was refused an answer must leave a trace, and because the rate is the number an operator actually wants: a review threshold set too low shows up as a queue of held documents and a person doing nothing but approving, and a threshold set too high shows up as a flat zero on a counter somebody expected to move. The metadata carries the rule NAMES that fired, which are host vocabulary, plus how many fired out of how many ran; it never carries the summary, because that sentence is written for one person about one document and a guard event goes somewhere with a different audience and a much longer memory. A rule that threw or ran past its deadline is deliberately NOT here: that is review_check_unavailable (503), the deployment's own code failing rather than a decision being made. Severity warn, the ai_predicate_failed posture, because holding an invoice over an approval limit is ordinary operation and is watched by RATE",
+    },
+    guardFile: 'src/gateway/review_gate.ts',
+    reviewed: '2026-08-23',
+    nextReview: '2027-02-23',
+  },
+  {
     id: 'guard.ai_model_stop_unexpected',
     pillar: 'guard',
     bugClass: 'unattributed-model-refusal',

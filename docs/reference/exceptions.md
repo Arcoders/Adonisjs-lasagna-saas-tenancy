@@ -108,8 +108,8 @@ learn nothing. `retryable` means the failure was in the weather, not in the ask.
 | `tool_action_disabled` | `403` | fatal | A mutating tool was called while action tools are off. |
 | `tool_budget_exhausted` | `402` | fatal | The tool loop spent its round or token budget. |
 | `too_many_concurrent` | `429` | fatal | The tenant already has as many tool loops in flight as it is allowed. Fatal rather than retryable because the answer depends on other requests finishing, not on waiting a stated time. |
-| `tool_confirmation_required` | `428` | fatal | A mutating tool needs a human to confirm a signed challenge bound to tenant, user, tool and arguments. The client re-sends with the confirmation, which is a new request rather than a retry. |
-| `tool_confirmation_invalid` | `403` | fatal | The presented confirmation was forged, expired, or issued for something else. |
+| `tool_confirmation_required` | `428` | fatal | A human has to agree before this goes ahead. Two surfaces raise it: a mutating tool, and an extraction a review rule decided needs a person. The response carries a signed challenge bound to tenant, user and the thing being agreed to; the client re-sends with the confirmation, which is a new request rather than a retry. |
+| `tool_confirmation_invalid` | `403` | fatal | The presented confirmation was forged, expired, or issued for something else. A tool confirmation and an extraction confirmation are minted under different keys, so neither can ever be spent on the other. |
 | `tool_action_unavailable` | `503` | retryable | The at-most-once action ledger could not be reached, so the action cannot be proved unperformed. |
 | `image_prepare_failed` | `503` | retryable | The host's image preparer failed, hung past its deadline, or handed back something that is not the image it promised. |
 | `output_tool_call_missing` | `502` | retryable | The model did not call the tool it was forced to call. |
@@ -121,6 +121,7 @@ learn nothing. `retryable` means the failure was in the weather, not in the ask.
 | `reference_check_unavailable` | `503` | retryable | Your own reference lookup threw or ran past its deadline. Deliberately not a `502`: your rail not answering is not the model misbehaving. |
 | `predicate_failed` | `502` | fatal | One or more of your cross-field rules declared `onFail: 'block'` do not hold for the extracted object. The refusal names them. Rules declared `warn` never produce this. |
 | `predicate_check_unavailable` | `503` | retryable | A cross-field rule threw, or the set ran past its deadline, so no statement about the answer could be made. Your code, not the model's. |
+| `review_check_unavailable` | `503` | retryable | A rule deciding whether this answer needs a person threw, or ran past its deadline, so it could not be decided. Your code, not the model, and the retry is worth making. |
 | `model_not_available` | `422` | fatal | Nothing in this deployment's model catalog can serve the request: no model declares the capabilities the task requires, or the request named one the catalog does not declare. Not a `404`, because the route exists and the request is well-formed. |
 | `model_retired` | `410` | fatal | The request named a model the catalog declares `sunset`, and the date has passed. A retired model is never rerouted silently, because being moved to another one changes the answer and the bill at once. |
 | `model_catalog_unavailable` | `503` | retryable | The host's `config.ai.models.catalog` resolver threw or overran its deadline, so nobody knows what this deployment may dial. |

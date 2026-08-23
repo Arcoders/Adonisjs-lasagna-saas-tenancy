@@ -16,7 +16,7 @@ import type { TenantModelContract } from '@adonisjs-lasagna/saas-tenancy/types';
 export const AI_AUDIT_OPS: readonly ["chat", "embedding", "retrieval", "extraction", "tool"];
 
 // @public
-export const AI_AUDIT_OUTCOMES: readonly ["intent", "completed", "aborted", "failed_preflight", "replayed"];
+export const AI_AUDIT_OUTCOMES: readonly ["intent", "completed", "aborted", "failed_preflight", "replayed", "held_for_review"];
 
 // @public
 export const AI_CAPABILITY_IDS: readonly ["egress.provider.allowlist", "egress.provider.local_only", "egress.classification.max", "egress.model.tier", "egress.model.pinned", "egress.model.capability", "egress.industry.restricted", "egress.algorithm.registered", "retention.max_age", "erasure.principal", "erasure.tenant", "erasure.source", "audit.chain", "audit.replication.offsite", "telemetry.content_free", "output.dlp", "extraction.body.dlp", "input.classifier", "training.optout", "disclosure.ai_interaction", "disclosure.watermark", "provenance.sources", "explicability.required"];
@@ -31,7 +31,7 @@ export const AI_CAPABILITY_MANIFEST_VERSION = 2;
 export const AI_CONTRACT_VERSION = 2;
 
 // @public
-export const AI_ERROR_CODES: readonly ["provider_unavailable", "provider_not_allowed", "provider_circuit_open", "over_budget", "cost_price_unknown", "cost_cap_exceeded", "rate_limited", "rate_limit_unavailable", "config_missing", "byok_endpoint_blocked", "byok_endpoint_untrusted", "request_aborted", "invalid_request", "idempotency_key_reused", "injection_detected", "rowscope_unsupported", "dimension_mismatch", "embedding_quota_exhausted", "tenant_scope_mismatch", "vector_store_unavailable", "embedding_metadata_scope_conflict", "embedding_seal_failed", "doc_fetch_blocked", "ingestion_denied", "ingestion_queue_unavailable", "retrieval_denied", "audit_write_failed", "memory_session_invalid", "residency_denied", "tool_unknown", "tool_denied", "tool_input_invalid", "tool_action_disabled", "tool_budget_exhausted", "too_many_concurrent", "tool_confirmation_required", "tool_confirmation_invalid", "tool_action_unavailable", "image_prepare_failed", "output_tool_call_missing", "output_schema_invalid", "output_exactness_violated", "output_parse_unavailable", "output_stop_unexpected", "model_not_available", "model_retired", "model_catalog_unavailable", "model_catalog_invalid", "reference_unresolved", "reference_check_unavailable", "predicate_failed", "predicate_check_unavailable"];
+export const AI_ERROR_CODES: readonly ["provider_unavailable", "provider_not_allowed", "provider_circuit_open", "over_budget", "cost_price_unknown", "cost_cap_exceeded", "rate_limited", "rate_limit_unavailable", "config_missing", "byok_endpoint_blocked", "byok_endpoint_untrusted", "request_aborted", "invalid_request", "idempotency_key_reused", "injection_detected", "rowscope_unsupported", "dimension_mismatch", "embedding_quota_exhausted", "tenant_scope_mismatch", "vector_store_unavailable", "embedding_metadata_scope_conflict", "embedding_seal_failed", "doc_fetch_blocked", "ingestion_denied", "ingestion_queue_unavailable", "retrieval_denied", "audit_write_failed", "memory_session_invalid", "residency_denied", "tool_unknown", "tool_denied", "tool_input_invalid", "tool_action_disabled", "tool_budget_exhausted", "too_many_concurrent", "tool_confirmation_required", "tool_confirmation_invalid", "tool_action_unavailable", "image_prepare_failed", "output_tool_call_missing", "output_schema_invalid", "output_exactness_violated", "output_parse_unavailable", "output_stop_unexpected", "model_not_available", "model_retired", "model_catalog_unavailable", "model_catalog_invalid", "reference_unresolved", "reference_check_unavailable", "predicate_failed", "predicate_check_unavailable", "review_check_unavailable"];
 
 // @public
 export const AI_ROUTE_CRITERIA: readonly ["preference", "status", "context", "capabilities"];
@@ -277,6 +277,8 @@ export interface AIExtractConfig {
     referenceConcurrency?: number;
     referenceTimeoutMs?: number;
     resolveReference?: AIReferenceResolver;
+    review?: readonly AIExtractReviewRule[];
+    reviewTimeoutMs?: number;
     schemas?: Readonly<Record<string, ExtractSchema>>;
 }
 
@@ -287,6 +289,28 @@ export interface AIExtractPromptTurn {
     // (undocumented)
     readonly role: 'system' | 'user';
 }
+
+// @public
+export type AIExtractReviewCheck = (value: Record<string, unknown>, context: AIExtractReviewContext) => boolean | Promise<boolean>;
+
+// @public
+export interface AIExtractReviewContext {
+    readonly schemaName: string;
+    readonly signal: AbortSignal;
+    readonly tenantId: string;
+}
+
+// @public
+export interface AIExtractReviewRule {
+    readonly contractVersion?: number;
+    readonly name: string;
+    readonly schemas?: readonly string[];
+    readonly summarize: AIExtractReviewSummary;
+    readonly when: AIExtractReviewCheck;
+}
+
+// @public
+export type AIExtractReviewSummary = (value: Record<string, unknown>, context: AIExtractReviewContext) => string;
 
 // @public
 export interface AIFieldPredicate {
@@ -727,6 +751,9 @@ export class EmbeddingProviderRegistry {
     register(provider: AIEmbeddingProviderContract): this;
     resolve(embedding: AIEmbeddingConfig, selfHostedOrigins?: readonly string[]): AIEmbeddingProviderContract;
 }
+
+// @public
+export const EXTRACT_REVIEW_CONTRACT_VERSION = 1;
 
 // @public
 export interface ExtractSchema {

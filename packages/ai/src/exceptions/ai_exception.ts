@@ -96,6 +96,9 @@ export const AI_ERROR_CODES = [
   // answer is not internally consistent, or the rule itself never answered
   'predicate_failed',
   'predicate_check_unavailable',
+  // human review: a host rule said this answer needs a person before it ships, or the
+  // rule that decides that never answered
+  'review_check_unavailable',
 ] as const
 
 export type AIErrorCode = (typeof AI_ERROR_CODES)[number]
@@ -276,6 +279,11 @@ const STATUS_BY_CODE: Record<AIErrorCode, number> = {
   // deployment's own code, so it gets the 503 its sibling gets, and an operator
   // reading it goes and looks at their rule rather than at the model.
   predicate_check_unavailable: 503,
+  // The rule deciding whether a person is needed never answered. Same 503 as its two
+  // siblings, and the same reading: this is the deployment's own code, not the model's.
+  // There is deliberately no code for review being REQUIRED, because that is not an
+  // error at all: it is a 428 carrying a challenge, and it is SENT rather than thrown.
+  review_check_unavailable: 503,
 }
 
 /**
@@ -444,6 +452,9 @@ const RETRYABILITY: Record<AIErrorCode, 'fatal' | 'retryable'> = {
   // A rule that timed out under load answers the next attempt, exactly like
   // reference_check_unavailable and output_parse_unavailable.
   predicate_check_unavailable: 'retryable',
+  // A rule that timed out under load answers the next attempt, and nothing about the
+  // request is wrong, so the client's retry is the right move rather than a wasted one.
+  review_check_unavailable: 'retryable',
 }
 
 /**

@@ -9,6 +9,15 @@ import type StreamExtensionService from '../../../../src/gateway/stream_extensio
 import type AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'
 import type { AiExtractionAuditEvent } from '../../../../src/gateway/audit_seam.js'
 import type { AiConfig } from '../../../../src/define_config.js'
+import type { AIExtractReviewRule } from '../../../../src/types/review_rule.js'
+import type AiActionLedger from '../../../../src/services/action_ledger.js'
+import {
+  deriveAiExtractConfirmationMacKey,
+  deriveAiToolConfirmationMacKey,
+  hashToolArgs,
+  mintToolConfirmation,
+} from '../../../../src/gateway/tool_confirmation.js'
+import { hashAuditPrincipal } from '../../../../src/gateway/audit_seam.js'
 import type { AIReference, AIReferenceContext } from '../../../../src/types/reference_resolver.js'
 import type {
   AIProviderContract,
@@ -132,6 +141,14 @@ function build(options: {
   answers: readonly (string | null)[]
   ai?: AiConfig
   audits?: AiExtractionAuditEvent[]
+  /** A store with a memory, for the tests where an answer is held and collected later. */
+  store?: {
+    get: (tenantId: string, key: string) => Promise<string | undefined>
+    set: (tenantId: string, key: string, payload: string) => Promise<void>
+  }
+  /** Present only where human review is meant to be wired. */
+  macKey?: Buffer
+  ledger?: AiActionLedger
 }) {
   const { provider, requests } = fakeProvider(options.answers)
   const audits = options.audits ?? []
@@ -146,9 +163,11 @@ function build(options: {
       get: (name: string) => (name === provider.name ? provider : undefined),
     } as unknown as AIProviderRegistry,
     idempotency: new AiIdempotencyService({
-      store: { get: async () => undefined, set: async () => {} },
+      store: options.store ?? { get: async () => undefined, set: async () => {} },
       macKey: Buffer.alloc(32, 7),
     }),
+    ...(options.macKey ? { confirmationMacKey: options.macKey } : {}),
+    ...(options.ledger ? { actionLedger: options.ledger } : {}),
     liveness: new TenantLivenessWatcher(),
     audit: { append: (event) => void audits.push(event) },
     config: options.ai ?? config(),
@@ -997,5 +1016,313 @@ test.group('AiExtractController: rules the answer has to satisfy', () => {
     assert.equal(responseFacade.sentStatus, 200)
     assert.lengthOf(requests, 2, 'the first answer was re-asked')
     assert.equal(ran, 1)
+  })
+})
+
+/**
+ * Human review: the answer is held, not refused, and the person who agrees gets back
+ * the bytes they agreed to.
+ *
+ * The property every test here circles is the one the design was rebuilt around. The
+ * provider contract carries no temperature and no seed, so re-extracting on the
+ * confirming turn would be an independent sample: a person could approve one number
+ * and the client receive another, and nothing in the system would notice. So the
+ * answer is held and the second turn collects it, which is why several of these tests
+ * queue a DIFFERENT second answer and assert it never appears.
+ */
+const REVIEW_KEY = deriveAiExtractConfirmationMacKey('an-app-key-for-review-specs-000!')
+
+/** A store with a memory, so a held answer can actually be collected later. */
+function memoryStore() {
+  const map = new Map<string, string>()
+  // The store is keyed per tenant AND per entry, which the ignore-everything double
+  // the other tests use never had to show. Getting this wrong reads as a held answer
+  // that cannot be collected, which is exactly the failure this group is about.
+  return {
+    get: async (tenantId: string, key: string) => map.get(`${tenantId}:${key}`),
+    set: async (tenantId: string, key: string, payload: string) => {
+      map.set(`${tenantId}:${key}`, payload)
+    },
+  }
+}
+
+/** A ledger double: the first claim on a key wins, later ones report a replay. */
+function fakeLedger() {
+  const claimed: string[] = []
+  const settled: string[] = []
+  const ledger = {
+    claim: async (_tenantId: string, effectKey: string) => {
+      if (claimed.includes(effectKey)) {
+        return { kind: 'replay' as const, state: 'settled' as const, result: 'released' }
+      }
+      claimed.push(effectKey)
+      return { kind: 'claimed' as const }
+    },
+    settle: async (_tenantId: string, effectKey: string) => {
+      settled.push(effectKey)
+    },
+    fail: async () => {},
+  } as unknown as AiActionLedger
+  return { ledger, claimed, settled }
+}
+
+/** The rule every test below uses: anything over ten thousand needs a person. */
+const OVER_LIMIT: AIExtractReviewRule = {
+  name: 'total-over-approval-limit',
+  when: (value) => Number(value.total) > 10_000,
+  summarize: (value) => `Invoice ${String(value.number)} for ${String(value.total)} needs approval`,
+}
+
+function reviewConfig(rules: readonly AIExtractReviewRule[] = [OVER_LIMIT]): AiConfig {
+  return config({
+    extract: { schemas: { invoice: INVOICE }, review: rules },
+  } as Partial<AiConfig>)
+}
+
+test.group('AiExtractController: human review', () => {
+  test('an answer over the threshold is held, and the challenge carries the host sentence', async ({
+    assert,
+  }) => {
+    const { ledger } = fakeLedger()
+    const { controller, audits } = build({
+      answers: ['{"number":"F-1","total":"14500.00"}'],
+      ai: reviewConfig(),
+      store: memoryStore(),
+      macKey: REVIEW_KEY,
+      ledger,
+    })
+    const { ctx, responseFacade } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'FACTURE' },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await controller.extract(ctx)
+
+    assert.equal(responseFacade.sentStatus, 428)
+    const sent = responseFacade.sentBody as Record<string, unknown>
+    assert.equal(sent.code, 'tool_confirmation_required')
+    assert.equal(sent.schema, 'invoice')
+    assert.deepEqual(sent.reasons, [
+      {
+        rule: 'total-over-approval-limit',
+        summary: 'Invoice F-1 for 14500.00 needs approval',
+      },
+    ])
+    assert.isString(sent.token)
+    // The answer itself is NOT on the wire. A challenge that carried the object would
+    // make the whole control decorative.
+    assert.notInclude(JSON.stringify(sent), '"value"')
+    // And the row says what really happened: the model ran, so this is neither a
+    // completed answer nor a refusal that spent nothing.
+    assert.deepEqual(
+      audits.map((event) => event.outcome),
+      ['intent', 'held_for_review']
+    )
+    assert.isAbove(audits[1]!.tokens, 0)
+  })
+
+  test('the confirming turn returns the HELD bytes and never calls the model again', async ({
+    assert,
+  }) => {
+    const store = memoryStore()
+    const { ledger, settled } = fakeLedger()
+    // A second answer is queued and must never be seen. If the confirming turn
+    // re-extracted, this is the value that would come back.
+    const held = build({
+      answers: ['{"number":"F-1","total":"14500.00"}', '{"number":"F-1","total":"99999.99"}'],
+      ai: reviewConfig(),
+      store,
+      macKey: REVIEW_KEY,
+      ledger,
+    })
+    const first = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'FACTURE' },
+      auth: { user: { id: 'u1' } },
+    })
+    await held.controller.extract(first.ctx)
+    const token = (first.responseFacade.sentBody as { token: string }).token
+
+    const second = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'FACTURE' },
+      auth: { user: { id: 'u1' } },
+      headers: { 'x-ai-extract-confirmation': token },
+    })
+    await held.controller.extract(second.ctx)
+
+    assert.equal(second.responseFacade.sentStatus, 200)
+    assert.deepEqual(second.responseFacade.sentBody, {
+      schema: 'invoice',
+      value: { number: 'F-1', total: '14500.00' },
+      attempts: 1,
+    })
+    // One provider call across both turns. This is the assertion the whole design
+    // exists for: the person approved 14500.00 and the client received 14500.00.
+    assert.lengthOf(held.requests, 1)
+    assert.lengthOf(settled, 1)
+  })
+
+  test('a token from one document does not release another', async ({ assert }) => {
+    const store = memoryStore()
+    const { ledger } = fakeLedger()
+    const held = build({
+      answers: ['{"number":"F-1","total":"14500.00"}', '{"number":"F-2","total":"20000.00"}'],
+      ai: reviewConfig(),
+      store,
+      macKey: REVIEW_KEY,
+      ledger,
+    })
+    const first = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'DOCUMENT ONE' },
+      auth: { user: { id: 'u1' } },
+    })
+    await held.controller.extract(first.ctx)
+    const token = (first.responseFacade.sentBody as { token: string }).token
+
+    // The token from document one, presented with document two's body. Without the
+    // request digest in the binding this would hand back document one's data.
+    const other = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'DOCUMENT TWO' },
+      auth: { user: { id: 'u1' } },
+      headers: { 'x-ai-extract-confirmation': token },
+    })
+    await held.controller.extract(other.ctx)
+    assert.equal(other.responseFacade.sentStatus, 403)
+    assert.deepEqual(other.responseFacade.sentBody, { error: 'tool_confirmation_invalid' })
+  })
+
+  test('a rule that does not fire changes nothing at all', async ({ assert }) => {
+    const { ledger } = fakeLedger()
+    const { controller, audits } = build({
+      answers: ['{"number":"F-1","total":"90.00"}'],
+      ai: reviewConfig(),
+      store: memoryStore(),
+      macKey: REVIEW_KEY,
+      ledger,
+    })
+    const { ctx, responseFacade } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'FACTURE' },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await controller.extract(ctx)
+
+    assert.equal(responseFacade.sentStatus, 200)
+    assert.deepEqual(
+      audits.map((event) => event.outcome),
+      ['intent', 'completed']
+    )
+  })
+
+  test('a firing rule with the machinery unwired refuses, and does NOT ship the answer', async ({
+    assert,
+  }) => {
+    // The failure that matters. A deployment with review declared but no key or no
+    // ledger must not quietly fall back to returning the document.
+    const { controller } = build({
+      answers: ['{"number":"F-1","total":"14500.00"}'],
+      ai: reviewConfig(),
+      store: memoryStore(),
+    })
+    const { ctx, responseFacade } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'FACTURE' },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await controller.extract(ctx)
+    assert.equal(responseFacade.sentStatus, 503)
+    assert.deepEqual(responseFacade.sentBody, { error: 'tool_action_unavailable' })
+  })
+
+  test('a rule that throws is the host rail failing, not the answer failing', async ({
+    assert,
+  }) => {
+    const { ledger } = fakeLedger()
+    const { controller } = build({
+      answers: ['{"number":"F-1","total":"14500.00"}'],
+      ai: reviewConfig([
+        {
+          name: 'broken-rule',
+          when: () => {
+            throw new Error('the limits table is unreachable')
+          },
+          summarize: () => 'never rendered',
+        },
+      ]),
+      store: memoryStore(),
+      macKey: REVIEW_KEY,
+      ledger,
+    })
+    const { ctx, responseFacade } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'FACTURE' },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await controller.extract(ctx)
+    assert.equal(responseFacade.sentStatus, 503)
+    assert.deepEqual(responseFacade.sentBody, { error: 'review_check_unavailable' })
+  })
+
+  test('a summarizer that returns nothing refuses rather than showing a blank', async ({
+    assert,
+  }) => {
+    const { ledger } = fakeLedger()
+    const { controller } = build({
+      answers: ['{"number":"F-1","total":"14500.00"}'],
+      ai: reviewConfig([{ name: 'silent-rule', when: () => true, summarize: () => '' }]),
+      store: memoryStore(),
+      macKey: REVIEW_KEY,
+      ledger,
+    })
+    const { ctx, responseFacade } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'FACTURE' },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await controller.extract(ctx)
+    assert.equal(responseFacade.sentStatus, 503)
+    assert.deepEqual(responseFacade.sentBody, { error: 'review_check_unavailable' })
+  })
+
+  test('a refusal AFTER the model ran is audited with what it really spent', async ({ assert }) => {
+    // Not strictly about review, and it is here because review is the third gate to
+    // sit after the call. The failure row used to report zero tokens and zero cost on
+    // the reasoning that a refusal spends nothing, which stopped being true the day
+    // the ANSWER started being judged.
+    const { ledger } = fakeLedger()
+    const { controller, audits } = build({
+      answers: ['{"number":"F-1","total":"14500.00"}'],
+      ai: reviewConfig([
+        {
+          name: 'broken-rule',
+          when: () => {
+            throw new Error('down')
+          },
+          summarize: () => 'never rendered',
+        },
+      ]),
+      store: memoryStore(),
+      macKey: REVIEW_KEY,
+      ledger,
+    })
+    const { ctx } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'FACTURE' },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await controller.extract(ctx)
+
+    const failure = audits.find((event) => event.outcome === 'failed_preflight')
+    assert.isDefined(failure)
+    assert.isAbove(failure!.tokens, 0)
   })
 })

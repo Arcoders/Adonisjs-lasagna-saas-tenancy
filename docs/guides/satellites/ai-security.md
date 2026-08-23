@@ -420,7 +420,7 @@ emitter.on(IsthmusGuardTripped, ({ payload }) => {
 })
 ```
 
-The satellite ships 45 guards. Severity is the triage signal: `critical` is a
+The satellite ships 46 guards. Severity is the triage signal: `critical` is a
 would-be cross-tenant leak or an integrity break that was refused, `high` is a
 capability or authorization boundary, `warn` is a control that trips in normal
 operation and is watched by rate rather than per event.
@@ -475,6 +475,7 @@ They are marked below.
 | `guard.ai_output_schema_invalid` | warn | A structured answer was not usable: no forced tool call, a value that does not match its schema, or a field marked exact that arrived as a JSON number (I13) |
 | `guard.ai_reference_unresolved` | warn | An extraction was refused because a field marked `x-ref` names something the host cannot find, or because the answer carries more references than the deployment checks (D.1). A resolver that threw or timed out is not here: that is `reference_check_unavailable`, the host's own rail |
 | `guard.ai_predicate_failed` | warn | A host cross-field rule declared `onFail: 'block'` does not hold for the extracted object, so the extraction was refused (D.2). A rule declared `warn` refuses nothing and never trips this; a rule that threw or timed out is `predicate_check_unavailable`. The metadata carries rule names, never a field value |
+| `guard.ai_extraction_review_required` | warn | A host review rule decided this extraction needs a person before it ships, so the answer was HELD and the response carries a signed challenge instead (D.3). The only guard here that does not mean something is wrong: the answer passed its schema, its rules and its references, and what stopped it is your own appetite. Watch the RATE: a flat zero means a threshold nobody reaches, and a rising line means somebody approving all day. Metadata carries rule names, never the summary and never a field value |
 | `guard.ai_model_stop_unexpected` | warn | The model declined to answer, or stopped for a reason this package has never classified, so the call was refused instead of recorded as completed |
 | `guard.ai_model_deprecated` | warn | The router chose a model the catalog declares `deprecated` on a date that has arrived. A **signal** guard: it refuses nothing, because a deprecated model still answers and breaking a deployment on the vendor's date rather than the operator's would be the worse trade. It is how the sunset is learned about in advance |
 

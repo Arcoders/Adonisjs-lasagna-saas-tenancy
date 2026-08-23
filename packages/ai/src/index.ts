@@ -54,6 +54,13 @@ export type {
   AIFieldPredicateContext,
 } from './types/field_predicate.js'
 export { FIELD_PREDICATE_CONTRACT_VERSION } from './types/field_predicate.js'
+export type {
+  AIExtractReviewCheck,
+  AIExtractReviewContext,
+  AIExtractReviewRule,
+  AIExtractReviewSummary,
+} from './types/review_rule.js'
+export { EXTRACT_REVIEW_CONTRACT_VERSION } from './types/review_rule.js'
 // The model catalog. A host cannot write a resolver without the entry type, and
 // cannot declare a model's status without the union that says which four words
 // mean something. Same reasoning as the image and parser seams above.

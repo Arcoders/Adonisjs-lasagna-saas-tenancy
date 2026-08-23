@@ -38,6 +38,7 @@ import {
 import type { AIToolHostDefinition } from '../../../../src/define_config.js'
 import { validateToolInput } from '../../../../src/gateway/tool_input.js'
 import { compileExtractSchema } from '../../../../src/gateway/extract_schema.js'
+import { resolveReviewSettings, runReviewRules } from '../../../../src/gateway/review_gate.js'
 import {
   resolveExtractSettings,
   validateStructuredOutput,
@@ -992,6 +993,45 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
         predicates: [{ name: 'vat-matches-rate', onFail: 'warn', check: () => false }],
         value: { total: '10.00' },
         settings: resolvePredicateSettings(undefined),
+        tenantId: tenant.id,
+        schemaName: 'invoice',
+        signal: new AbortController().signal,
+      }),
+  },
+  'guard.ai_extraction_review_required': {
+    // A rule that says a person is needed. The runner answers with a verdict rather
+    // than throwing, because holding an answer is not an error: the controller turns
+    // the verdict into a 428 carrying the challenge.
+    trip: () =>
+      runReviewRules({
+        rules: [
+          {
+            name: 'total-over-approval-limit',
+            when: () => true,
+            summarize: () => 'Invoice INV-1 for 250000.00 needs approval',
+          },
+        ],
+        value: { total: '250000.00' },
+        settings: resolveReviewSettings(undefined),
+        tenantId: tenant.id,
+        schemaName: 'invoice',
+        signal: new AbortController().signal,
+      }),
+    expectThrow: null,
+    // A rule that does not fire holds nothing, so it must NOT emit. Without this the
+    // counter would tick on every reviewed extraction rather than on every held one,
+    // and an operator watching the rate would be watching traffic.
+    happy: () =>
+      runReviewRules({
+        rules: [
+          {
+            name: 'total-over-approval-limit',
+            when: () => false,
+            summarize: () => 'never rendered',
+          },
+        ],
+        value: { total: '10.00' },
+        settings: resolveReviewSettings(undefined),
         tenantId: tenant.id,
         schemaName: 'invoice',
         signal: new AbortController().signal,

@@ -100,6 +100,10 @@ export const AI_AUDIT_OUTCOMES = [
   'aborted',
   'failed_preflight',
   'replayed',
+  // The extraction ran, cost real money and produced a real answer, and then a review
+  // rule held it for a person. Neither of the two neighbours would be true: 'completed'
+  // says the client got an answer, and 'failed_preflight' says nothing was spent.
+  'held_for_review',
 ] as const
 
 /**

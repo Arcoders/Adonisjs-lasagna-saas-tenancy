@@ -29,6 +29,7 @@ const DEFINE_CONFIG = PKG_ROOT + 'src/define_config.ts'
 const COMPLIANCE_TYPES = PKG_ROOT + 'src/compliance/types.ts'
 const MODEL_CATALOG_TYPES = PKG_ROOT + 'src/types/model_catalog.ts'
 const FIELD_PREDICATE_TYPES = PKG_ROOT + 'src/types/field_predicate.ts'
+const REVIEW_RULE_TYPES = PKG_ROOT + 'src/types/review_rule.ts'
 const TOOLS_SURFACE = PKG_ROOT + 'src/tools.ts'
 const PACKAGE_JSON = PKG_ROOT + 'package.json'
 
@@ -199,6 +200,13 @@ const CONFIG_SURFACE: readonly ConfigSurfaceRow[] = [
     docPages: [CONFIG_REFERENCE, AI_DOC],
     sanityKeys: ['name', 'onFail', 'check'],
     declaredIn: FIELD_PREDICATE_TYPES,
+  },
+  {
+    interfaceName: 'AIExtractReviewRule',
+    configPath: 'config.ai.extract.review[]',
+    docPages: [CONFIG_REFERENCE, AI_DOC],
+    sanityKeys: ['name', 'when', 'summarize'],
+    declaredIn: REVIEW_RULE_TYPES,
   },
   {
     interfaceName: 'AIToolsConfig',

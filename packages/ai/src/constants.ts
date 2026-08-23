@@ -1253,6 +1253,45 @@ export const DEFAULT_AI_PREDICATE_TIMEOUT_MS = 2_000
 export const MAX_AI_PREDICATE_TIMEOUT_MS = 30_000
 
 /**
+ * Ceiling on the host's name for a review rule. Same reasoning as the cross-field
+ * rule name above: it travels into guard metadata, an audit row and the challenge a
+ * client renders, all bounded, so it is bounded once here.
+ */
+export const MAX_AI_EXTRACT_REVIEW_RULE_NAME_CHARS = 64
+
+/**
+ * How many review rules one deployment may declare. A bound on the HOST's
+ * declaration rather than on the answer, exactly like the cross-field rule budget:
+ * every applicable rule runs on every extraction, so an unbounded list is unbounded
+ * work on the request path.
+ */
+export const MAX_AI_EXTRACT_REVIEW_RULES = 32
+
+/**
+ * Total deadline for deciding whether one answer needs a person, in ms.
+ *
+ * Its own number rather than the cross-field one, and that separation is the point.
+ * A rule that hangs must not decide the verdict for a rule of the other kind: "the
+ * answer could not be checked" and "we do not know whether a person is needed" are
+ * different refusals addressed to different people, and one shared raced deadline
+ * would let either wear the other's name.
+ */
+export const DEFAULT_AI_REVIEW_TIMEOUT_MS = 2_000
+export const MAX_AI_REVIEW_TIMEOUT_MS = 30_000
+
+/**
+ * The namespace a held extraction's confirmation is recorded under, in the ledger row
+ * and in guard metadata: `extract:<schema>`.
+ *
+ * Readability only, and that has to be said out loud because it looks like a control
+ * and is not one. A tool name is validated as non-empty and nothing else, so a host
+ * may legally register a tool called `extract:invoice`. What actually keeps the two
+ * token families apart is that they are minted under different HKDF domains, so one
+ * cannot verify against the other whatever any name string happens to say.
+ */
+export const AI_EXTRACT_REVIEW_NAME_PREFIX = 'extract:'
+
+/**
  * Default fraction of the currency budget at which the response starts carrying a
  * warning header. A signal, never a refusal: the hard stop is the budget itself.
  */

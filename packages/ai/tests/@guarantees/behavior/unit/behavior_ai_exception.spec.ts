@@ -145,6 +145,7 @@ test.group('AIException', () => {
       // or timed out is the deployment's own code and answers again.
       predicate_failed: false,
       predicate_check_unavailable: true,
+      review_check_unavailable: true,
     }
 
     // The table covers EXACTLY the code union, so a new code cannot ship without a

@@ -37,6 +37,9 @@ import {
 const MAC_SALT = Buffer.from('lasagna-ai:tool-confirmation:v1:key')
 const MAC_INFO = Buffer.from('confirmation-mac-key')
 
+/** The extraction-review domain. Frozen on the same terms as the tool one above. */
+const EXTRACT_MAC_SALT = Buffer.from('lasagna-ai:extract-confirmation:v1:key')
+
 /** Visible ASCII only: a token is an opaque server-minted string, not free text. */
 const PRINTABLE_TOKEN = /^[\x21-\x7E]+$/
 
@@ -47,6 +50,24 @@ const PRINTABLE_TOKEN = /^[\x21-\x7E]+$/
  */
 export function deriveAiToolConfirmationMacKey(appKey: string): Buffer {
   return Buffer.from(hkdfSync('sha256', Buffer.from(appKey, 'utf8'), MAC_SALT, MAC_INFO, 32))
+}
+
+/**
+ * Derive the 32-byte MAC key for a HELD EXTRACTION's confirmation. The fourth HKDF
+ * domain, and it exists because the alternative was a name check.
+ *
+ * A held extraction is recorded under `extract:<schema>`, which reads well and
+ * separates nothing: `isValidToolDefinition` requires a tool name to be a non-empty
+ * string and nothing more, so a host may legally register an action tool called
+ * `extract:invoice`. Under one key, that tool's confirmation and that schema's would
+ * be the same value, and a token minted to approve a mutation would release a held
+ * document, or the reverse. Under two, neither can verify against the other whatever
+ * any name says, and the separation holds without anybody having to remember it.
+ */
+export function deriveAiExtractConfirmationMacKey(appKey: string): Buffer {
+  return Buffer.from(
+    hkdfSync('sha256', Buffer.from(appKey, 'utf8'), EXTRACT_MAC_SALT, MAC_INFO, 32)
+  )
 }
 
 /**

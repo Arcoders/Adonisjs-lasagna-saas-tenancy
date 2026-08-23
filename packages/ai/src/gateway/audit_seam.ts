@@ -155,7 +155,7 @@ export interface AiExtractionAuditEvent {
   /** One-way SHA-256 of the declared schema's name. Never the document, never a field. */
   readonly schemaHash: string | null
   /** `intent` is the durable pre-flight row written before the extraction egress. */
-  readonly outcome: 'intent' | 'completed' | 'failed_preflight' | 'replayed'
+  readonly outcome: 'intent' | 'completed' | 'failed_preflight' | 'replayed' | 'held_for_review'
   readonly reason: string | null
   readonly tokens: number
   /** Model calls this extraction took, including the first. Every one of them was priced. */

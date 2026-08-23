@@ -11,6 +11,7 @@ import type { ImagePreparer } from './types/image_preparer.js'
 import type { OutputParser } from './types/output_parser.js'
 import type { AIReferenceResolver } from './types/reference_resolver.js'
 import type { AIFieldPredicate } from './types/field_predicate.js'
+import type { AIExtractReviewRule } from './types/review_rule.js'
 import type {
   AiModelCapability,
   AiRouteCriterion,
@@ -731,6 +732,37 @@ export interface AIExtractConfig {
    * the rule count is the real worst case a client waits through.
    */
   predicateTimeoutMs?: number
+  /**
+   * Which answers a person has to see before they ship.
+   *
+   * The rules next door judge the answer: does the identifier exist, do the lines add
+   * up. These judge nothing about it. They ask a question only you can answer, which
+   * is whether a number this size is one your business posts without somebody
+   * looking, and no amount of validation will ever speak to that.
+   *
+   * A rule that fires does not refuse the extraction. The answer is HELD: the
+   * response is a `428` carrying the sentence your rule wrote and a signed token, and
+   * re-sending the same request with that token in `X-Ai-Extract-Confirmation`
+   * returns the answer that was held. The model is not called a second time, so the
+   * value a person agreed to is byte-for-byte the value they get, and the extraction
+   * is paid for once.
+   *
+   * Absent means nothing is ever held, which is the same fail-open default the
+   * reference resolver and the cross-field rules have, and for the same reason: there
+   * is no threshold to hold against until somebody writes one.
+   */
+  review?: readonly AIExtractReviewRule[]
+  /**
+   * Total deadline for deciding whether one answer needs a person, in ms. Default
+   * 2000, ceiling 30000.
+   *
+   * Its own number rather than `predicateTimeoutMs`, and the separation is
+   * deliberate. A cross-field rule that hangs means the answer could not be checked;
+   * a review rule that hangs means nobody knows whether a person is needed. Both
+   * refuse, but they are addressed to different people, and one shared deadline would
+   * let either failure wear the other's name.
+   */
+  reviewTimeoutMs?: number
 }
 
 /**

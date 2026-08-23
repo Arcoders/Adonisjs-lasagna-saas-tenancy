@@ -56,6 +56,9 @@ import {
   MAX_AI_REFERENCE_CONCURRENCY,
   MAX_AI_REFERENCES_PER_ANSWER,
   MAX_AI_REFERENCE_TIMEOUT_MS,
+  MAX_AI_EXTRACT_REVIEW_RULES,
+  MAX_AI_EXTRACT_REVIEW_RULE_NAME_CHARS,
+  MAX_AI_REVIEW_TIMEOUT_MS,
   MAX_AI_TASK_NAME_CHARS,
   MAX_AI_COST_CURRENCY_CHARS,
   MAX_AI_COST_REQUEST_MICROS,
@@ -76,6 +79,8 @@ import { IMAGE_PREPARER_CONTRACT_VERSION } from './types/image_preparer.js'
 import { OUTPUT_PARSER_CONTRACT_VERSION } from './types/output_parser.js'
 import { REFERENCE_RESOLVER_CONTRACT_VERSION } from './types/reference_resolver.js'
 import { FIELD_PREDICATE_CONTRACT_VERSION } from './types/field_predicate.js'
+import { EXTRACT_REVIEW_CONTRACT_VERSION } from './types/review_rule.js'
+import type { AIExtractReviewRule } from './types/review_rule.js'
 import type { AIFieldPredicate } from './types/field_predicate.js'
 import { AI_ROUTE_CRITERIA, MODEL_CATALOG_CONTRACT_VERSION } from './types/model_catalog.js'
 import { emitAiGuardEvent } from './isthmus/ai_guard_audit.js'
@@ -651,6 +656,8 @@ const EXTRACT_KEYS: readonly string[] = [
   'referenceTimeoutMs',
   'predicates',
   'predicateTimeoutMs',
+  'review',
+  'reviewTimeoutMs',
 ]
 
 /** The roles a host may write in its extraction preamble. */
@@ -781,6 +788,8 @@ function assertExtractConfig(extract: AIExtractConfig | undefined): void {
     1,
     MAX_AI_PREDICATE_TIMEOUT_MS
   )
+  assertExtractReviewRules(extract.review, new Set(Object.keys(extract.schemas ?? {})))
+  assertExtractBound('reviewTimeoutMs', extract.reviewTimeoutMs, 1, MAX_AI_REVIEW_TIMEOUT_MS)
   // Zero is allowed and means "one attempt, no re-asks", which is a real posture:
   // a host that would rather see the failure than pay twice for it.
   assertExtractBound(
@@ -995,6 +1004,112 @@ function assertFieldPredicates(
         fail(
           `[ai] ${at} declares contract version ${declaredVersion}, newer than the ` +
             `${FIELD_PREDICATE_CONTRACT_VERSION} this satellite implements; upgrade the ` +
+            `satellite rather than booting against a seam it cannot read`
+        )
+      }
+    }
+  })
+}
+
+/**
+ * The rules that decide an answer needs a person, when present.
+ *
+ * The check that earns its keep here is `summarize`. It is the only thing standing
+ * between a person and their agreement, so a rule missing one would mean somebody
+ * being asked to approve a blank, and there is no honest default to fall back on: the
+ * satellite cannot describe a document it is forbidden to understand. Boot refuses it
+ * rather than the ninth invoice of the morning discovering it.
+ */
+function assertExtractReviewRules(
+  rules: readonly AIExtractReviewRule[] | undefined,
+  declaredSchemaNames: ReadonlySet<string>
+): void {
+  if (rules === undefined) return
+  if (!Array.isArray(rules)) {
+    fail('[ai] config.ai.extract.review, when set, must be an array of rules')
+  }
+  if (rules.length > MAX_AI_EXTRACT_REVIEW_RULES) {
+    fail(
+      `[ai] config.ai.extract.review declares ${rules.length} rules, over the ` +
+        `${MAX_AI_EXTRACT_REVIEW_RULES} ceiling. Every rule runs on every extraction it ` +
+        `applies to, so the list is a bound on per-request work rather than a matter of taste.`
+    )
+  }
+
+  const seen = new Set<string>()
+  rules.forEach((rule, index) => {
+    const at = `config.ai.extract.review[${index}]`
+    if (typeof rule !== 'object' || rule === null) {
+      fail(`[ai] ${at} must be a { name, when, summarize } rule`)
+    }
+    if (typeof rule.name !== 'string' || rule.name.trim().length === 0) {
+      fail(
+        `[ai] ${at}.name must be a non-empty string. It is what the challenge names, what ` +
+          `the guard counts and what the audit row records, so it should read like something ` +
+          `an operator can act on.`
+      )
+    }
+    if (rule.name.length > MAX_AI_EXTRACT_REVIEW_RULE_NAME_CHARS) {
+      fail(`[ai] ${at}.name is longer than ${MAX_AI_EXTRACT_REVIEW_RULE_NAME_CHARS} characters`)
+    }
+    if (seen.has(rule.name)) {
+      fail(
+        `[ai] ${at}.name "${rule.name}" is declared twice. A rule's name is its identity in ` +
+          `every report it appears in, so two rules cannot share one.`
+      )
+    }
+    seen.add(rule.name)
+
+    if (typeof rule.when !== 'function') {
+      fail(
+        `[ai] ${at}.when must be a function (value, { tenantId, schemaName, signal }) => ` +
+          `boolean | Promise<boolean>, returning true when this answer needs a person`
+      )
+    }
+    // No default is possible and none would be honest. A summary the satellite wrote
+    // would be a sentence about a document it is forbidden to understand, and an empty
+    // one is a person clicking approve on nothing at all.
+    if (typeof rule.summarize !== 'function') {
+      fail(
+        `[ai] ${at}.summarize must be a function (value, context) => string. It is the only ` +
+          `thing a person reads before agreeing, so it is required: this package cannot write ` +
+          `it for you, and an approval given against a blank is not an approval.`
+      )
+    }
+    if (rule.schemas !== undefined) {
+      if (!Array.isArray(rule.schemas) || rule.schemas.length === 0) {
+        fail(
+          `[ai] ${at}.schemas, when set, must be a non-empty array of schema names. Absent ` +
+            `means every schema; an empty array would mean none, which is a rule that cannot ` +
+            `run and is a typo every time.`
+        )
+      }
+      for (const name of rule.schemas) {
+        if (typeof name !== 'string' || name.trim().length === 0) {
+          fail(`[ai] ${at}.schemas must contain non-empty schema names`)
+        }
+        // A review rule pointed at a schema nobody declared never holds anything, and
+        // never says so. That is the whole failure mode this file exists to stop, and it
+        // is worse here than next door: what silently stops happening is human review.
+        if (!declaredSchemaNames.has(name)) {
+          fail(
+            `[ai] ${at}.schemas names "${name}", which is not declared in ` +
+              `config.ai.extract.schemas. A review rule pointed at a schema that does not ` +
+              `exist never runs, so nothing is ever held and nobody is ever asked.`
+          )
+        }
+      }
+    }
+
+    const declaredVersion = rule.contractVersion
+    if (declaredVersion !== undefined) {
+      if (!Number.isInteger(declaredVersion) || declaredVersion < 1) {
+        fail(`[ai] ${at}.contractVersion, when set, must be a positive integer`)
+      }
+      if (declaredVersion > EXTRACT_REVIEW_CONTRACT_VERSION) {
+        fail(
+          `[ai] ${at} declares contract version ${declaredVersion}, newer than the ` +
+            `${EXTRACT_REVIEW_CONTRACT_VERSION} this satellite implements; upgrade the ` +
             `satellite rather than booting against a seam it cannot read`
         )
       }

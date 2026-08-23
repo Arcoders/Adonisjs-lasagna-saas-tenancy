@@ -1655,6 +1655,90 @@ The seam is versioned like every other host callback here. Set
 version this satellite does not implement aborts the boot instead of running half a
 seam. Declaring none is the pre-versioning shape and stays valid.
 
+### Answers a person has to see
+
+The two gates above judge the answer: does the identifier exist, do the lines add up.
+This one judges nothing about it. There is nothing wrong with an invoice for two
+hundred thousand; it is simply not a number your business posts without somebody
+looking, and no amount of validation will ever say so.
+
+```ts
+// config/multitenancy.ts, under ai.extract
+review: [
+  {
+    name: 'total-over-approval-limit',
+    schemas: ['invoice'],
+    when: (value) => Number(value.total) > 10_000,
+    summarize: (value) => `Invoice ${value.number} for ${value.total} EUR needs approval`,
+  },
+],
+reviewTimeoutMs: 2_000,
+```
+
+`when` returns `true` to mean **this one needs a person**, which reads the right way
+round: you write "over ten thousand", not "at most ten thousand". `summarize` is
+required and there is no default, because the only sentence this package could write
+for you would be about a document it is deliberately unable to understand, and an
+approval given against a blank is not an approval.
+
+#### What the client sees
+
+A rule that fires does not refuse the extraction. The answer is **held**, and
+`POST {prefix}/extract` answers `428` with the challenge instead of `200` with the
+object:
+
+```json
+{
+  "code": "tool_confirmation_required",
+  "schema": "invoice",
+  "reasons": [
+    { "rule": "total-over-approval-limit", "summary": "Invoice INV-1 for 14500.00 EUR needs approval" }
+  ],
+  "token": "aitc1...",
+  "expiresAt": 1770000000000
+}
+```
+
+Show `summary` to the person deciding. When they agree, re-send **the same request**
+with the token in `X-Ai-Extract-Confirmation` and you get the held answer back with
+`200`.
+
+<Callout type="note" title="The model is not called twice">
+The confirming request returns the bytes that were held, not a fresh extraction. That
+is the whole design and not an optimisation. Nothing in the provider contract carries
+a temperature or a seed, so a second run would be an independent sample: the number a
+person approved and the number you received could differ, and nobody would ever see
+it. Holding the answer makes "they approved exactly this" true by construction, and it
+means the document is paid for once.
+</Callout>
+
+#### The parts that are load-bearing
+
+The token is bound to the tenant, to the person, to the schema and to the request, and
+it carries none of them on the wire: verification re-derives every one of them, so a
+token for another tenant or another user is not rejected, it is simply a different
+value. It is minted under its own key, separate from the one action tools use, so an
+extraction confirmation can never be spent on a mutation or the other way round.
+
+A held answer is stored the same way an idempotent replay is stored, with the same
+lifetime and the same erasure path, keyed so that only the holder of the token can
+address it.
+
+The audit trail records the hold as `held_for_review`, carrying what the extraction
+actually cost, because the model did run. Neither neighbour would be true: `completed`
+says the client got an answer and `failed_preflight` says nothing was spent. The
+release is a `completed` row metered at zero, since the money was counted once, on the
+hold.
+
+Rules run **after** the cross-field rules and the references, and that ordering is the
+point: an answer that does not hang together, or that names a purchase order nobody
+has, is refused without anybody being asked to look at it.
+
+A rule that throws or overruns is `review_check_unavailable` (`503`, retryable), and
+so is a `summarize` that throws or returns nothing. Failing closed there is
+deliberate: showing somebody a blank they might wave through is worse than making them
+try again.
+
 ### Check your parser
 
 The contract is executable, so run it against your implementation rather than

@@ -70,6 +70,23 @@ import { resolveExtractSchema } from './extract_registry.js'
 import { summarizeExtraction } from './extract_audit.js'
 import { collectReferences, resolveReferences, resolveReferenceSettings } from './reference_gate.js'
 import {
+  hashToolArgs,
+  mintToolConfirmation,
+  parseToolConfirmationHeader,
+  verifyToolConfirmation,
+  type ToolConfirmationBinding,
+} from './tool_confirmation.js'
+import {
+  resolveReviewSettings,
+  runReviewRules,
+  selectReviewRules,
+  type ReviewDemand,
+} from './review_gate.js'
+import { AI_EXTRACT_REVIEW_NAME_PREFIX } from '../constants.js'
+import { httpStatusForAiCode } from '../exceptions/ai_exception.js'
+import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
+import type AiActionLedger from '../services/action_ledger.js'
+import {
   resolvePredicateSettings,
   runFieldPredicates,
   selectPredicates,
@@ -199,6 +216,19 @@ export interface AiExtractControllerDeps {
    * still holds the real circuit and still refuses.
    */
   circuit?: ProviderHealthReader | undefined
+  /**
+   * The MAC key a held extraction's confirmation is minted and verified under. Its own
+   * HKDF domain, separate from the action-tool one, so neither family of token can ever
+   * be spent on the other. ABSENT MEANS NO REVIEW CAN BE HELD, which is why a review
+   * rule that fires without it refuses rather than shipping the answer.
+   */
+  confirmationMacKey?: Buffer | undefined
+  /**
+   * The durable record that an approval was given and spent. Absent, an answer cannot
+   * be held: a control whose whole purpose is to be shown to an auditor is not one to
+   * run without its evidence.
+   */
+  actionLedger?: AiActionLedger | undefined
 }
 
 /**
@@ -213,6 +243,14 @@ export default class AiExtractController {
     const principal = resolvePrincipal(ctx, ai)
     const principalHash = hashAuditPrincipal(principal)
     const settings = resolveExtractSettings(ai?.extract)
+    // Tokens for a HELD extraction, on their own header. Deliberately not the one the
+    // chat path uses: a client that echoed its tool token here would present something
+    // that cannot verify, and "presented but unmatched" is a refusal rather than a
+    // fresh challenge, so one stray header would lock that client out of ever being
+    // offered a review at all.
+    const confirmations = parseToolConfirmationHeader(
+      ctx.request.header('x-ai-extract-confirmation')
+    )
     // The attempts this request is allowed to make, and therefore the number of whole
     // priced calls the currency gate has to hold for.
     const totalAttempts = 1 + settings.maxRepairAttempts
@@ -224,6 +262,16 @@ export default class AiExtractController {
     let providerName: string | null = null
     let costPlan: CostPlan | null = null
     let attempts = 0
+    // What this request has actually spent by the time anything reads it. Hoisted out
+    // of the perform stage because a refusal AFTER the model ran is audited from
+    // auditFailure, which used to report zero on the reasoning that a refusal spends
+    // nothing. That was true when every refusal happened before the call, and it
+    // stopped being true the day the answer started being judged: a blocked
+    // cross-field rule, an identifier that resolves to nothing, and a review rule that
+    // could not decide are all refusals of an answer somebody already paid for. A row
+    // that reads zero there is not a rounding difference, it is a spend reconciliation
+    // that will never balance.
+    let tokensSettled = 0
 
     /**
      * One attribution row, with everything this request has learned so far already
@@ -264,8 +312,24 @@ export default class AiExtractController {
           requestedModel = body.model ?? null
           return { body, schema: compiled }
         },
+        // Two different things share this stage, and only one of them is a cache. A
+        // request carrying a confirmation is collecting an answer that already exists,
+        // so it is served here for the same reason a replay is: no selection, no
+        // pricing, no provider. It also suppresses the cache entirely, which is the
+        // livelock the chat path already paid for.
         replay: ({ tenant, body }) =>
-          this.#replay(ctx, tenant.id, body.body, principal, auditEvent),
+          confirmations.length > 0
+            ? this.#release(
+                ctx,
+                tenant,
+                body.schema,
+                body.body,
+                principal,
+                principalHash,
+                confirmations,
+                auditEvent
+              )
+            : this.#replay(ctx, tenant.id, body.body, principal, auditEvent),
         select: async ({ tenant, policy, body }) => {
           const routed = await this.#route(tenant, policy, body.body)
           const provider = routed.provider
@@ -351,6 +415,7 @@ export default class AiExtractController {
             ctx,
           })
           attempts = outcome.attempts
+          tokensSettled = outcome.tokensSettled
 
           const notes = summarizeExtraction(run.body.schema, outcome.value)
           const answered = notes.filter((note) => note.answered).length
@@ -361,6 +426,36 @@ export default class AiExtractController {
             schema: run.body.schema.name,
             value: outcome.value,
             attempts: outcome.attempts,
+          }
+          const costMicros =
+            run.cost.cost === null
+              ? null
+              : Math.min(run.cost.cost.meter(outcome.tokensSettled), run.cost.cost.worstCaseMicros)
+
+          // The last gate, and the only one that does not mean something is wrong. If a
+          // person has to see this, the answer is held here and the request ends with a
+          // challenge instead of an object.
+          const review = await this.#review(run.tenant, run.body.schema, outcome.value, run.signal)
+          if (review.required) {
+            await this.#hold(
+              ctx,
+              run.tenant,
+              run.body.schema,
+              run.body.body,
+              principal,
+              principalHash,
+              JSON.stringify(answer),
+              review.demands,
+              {
+                tokens: outcome.tokensSettled,
+                fieldsAnswered: answered,
+                latencyMs: Date.now() - startedAt,
+                modelVersion: outcome.modelVersion ?? null,
+                costMicros,
+              },
+              auditEvent
+            )
+            return
           }
 
           await this.#audit().append(
@@ -405,12 +500,17 @@ export default class AiExtractController {
               tenantId: tenant.id,
               outcome: 'failed_preflight',
               reason: code ?? 'error',
-              tokens: 0,
+              tokens: tokensSettled,
               fieldsAnswered: 0,
               idempotentReplay: false,
-              // A refusal spent nothing, so zero rather than null when the governor is
-              // configured: null would read as "never metered".
-              actualCostMicros: costPlan === null ? null : 0,
+              // What was really spent, which is zero for the refusals that happen before
+              // the model is dialed and is NOT zero for the ones that judge the answer.
+              // Zero rather than null when the governor is configured, because null
+              // would read as "never metered" rather than "metered at nothing".
+              actualCostMicros:
+                costPlan === null
+                  ? null
+                  : Math.min(costPlan.meter(tokensSettled), costPlan.worstCaseMicros),
             })
           )
         } catch {
@@ -913,6 +1013,291 @@ export default class AiExtractController {
       })
     }
     return parts
+  }
+
+  /**
+   * Does this answer need a person? Throws when nobody could decide.
+   *
+   * Runs last, after the cross-field rules and the references, and that ordering is
+   * the decision worth naming: an answer that does not hang together, or that names a
+   * purchase order nobody has, is refused without a human being asked to look at it.
+   * Asking somebody to approve a document we already know is wrong spends the scarcest
+   * thing in the system.
+   */
+  async #review(
+    tenant: TenantModelContract,
+    schema: CompiledExtractSchema,
+    value: Record<string, unknown>,
+    signal: AbortSignal
+  ): Promise<
+    | { readonly required: false }
+    | { readonly required: true; readonly demands: readonly ReviewDemand[] }
+  > {
+    const extract = this.deps.config?.extract
+    const rules = selectReviewRules(extract?.review, schema.name)
+    if (rules.length === 0) return { required: false }
+
+    const verdict = await runReviewRules({
+      rules,
+      value,
+      settings: resolveReviewSettings(extract),
+      tenantId: tenant.id,
+      schemaName: schema.name,
+      signal,
+    })
+    if (!verdict.ok) {
+      throw new AIException('review_check_unavailable', verdict.detail)
+    }
+    return verdict.required ? { required: true, demands: verdict.demands } : { required: false }
+  }
+
+  /**
+   * Hold the answer and put it to a person.
+   *
+   * The answer exists, it was paid for, and it is not going out yet. What travels
+   * instead is the sentence the host's rule wrote plus a token, and what stays behind
+   * is the answer itself, stored where an idempotent replay is stored: same store,
+   * same lifetime, same erasure path, keyed by the token's own MAC so that only
+   * whoever holds the token can address it.
+   *
+   * The 428 is SENT rather than thrown, and that is not a style choice. A throw would
+   * leave through `auditFailure`, which writes a preflight refusal, and this is the
+   * opposite of a preflight refusal: the model ran, the money is spent and an answer
+   * exists. The row has to say so.
+   */
+  async #hold(
+    ctx: HttpContext,
+    tenant: TenantModelContract,
+    schema: CompiledExtractSchema,
+    body: ExtractBody,
+    principal: string | null,
+    principalHash: string | null,
+    serialized: string,
+    demands: readonly ReviewDemand[],
+    spend: {
+      readonly tokens: number
+      readonly fieldsAnswered: number
+      readonly latencyMs: number
+      readonly modelVersion: string | null
+      readonly costMicros: number | null
+    },
+    auditEvent: (partial: AiExtractionAuditPart) => AiExtractionAuditEvent
+  ): Promise<void> {
+    const macKey = this.deps.confirmationMacKey
+    // Both halves have to be present before anything is held. Without the key there is
+    // no token to mint, and without the ledger there is no durable record that a person
+    // ever agreed, which for a control that exists to be shown to an auditor is the
+    // same as not having it. Retryable, because nothing about the request is wrong.
+    if (!macKey || this.deps.actionLedger === undefined) {
+      throw new AIException(
+        'tool_action_unavailable',
+        'Refusing to hold the extraction: the confirmation and record-keeping machinery is ' +
+          'not wired, so an approval could be neither verified nor recorded'
+      )
+    }
+    // A held answer is released to a PERSON, so it has to be held for one. An approval
+    // bound to nobody is one any session holding the token could spend.
+    if (principalHash === null || principal === null) {
+      throw new AIException(
+        'tool_denied',
+        'Refusing to hold the extraction: a review has to be attributable to a principal, ' +
+          'and none resolved'
+      )
+    }
+
+    const binding = this.#reviewBinding(tenant.id, principalHash, schema, body)
+    const minted = mintToolConfirmation(macKey, binding)
+
+    // Stored BEFORE the challenge goes out. A token whose answer was never written is
+    // one a person can approve and never collect, and the failure would land on them
+    // rather than here.
+    await this.deps.idempotency.save(
+      { tenantId: tenant.id, principal, sessionId: null, headerKey: minted.effectKey },
+      {
+        v: 5,
+        kind: 'json',
+        op: this.#opMac(body),
+        status: 200,
+        body: serialized,
+        result: { tokensSettled: spend.tokens, fragments: 0 },
+      }
+    )
+
+    await this.#audit().append(
+      auditEvent({
+        tenantId: tenant.id,
+        outcome: 'held_for_review',
+        reason: demands
+          .map((demand) => demand.rule)
+          .join(',')
+          .slice(0, 200),
+        tokens: spend.tokens,
+        fieldsAnswered: spend.fieldsAnswered,
+        idempotentReplay: false,
+        modelVersion: spend.modelVersion,
+        latencyMs: spend.latencyMs,
+        actualCostMicros: spend.costMicros,
+      })
+    )
+
+    ctx.response.status(httpStatusForAiCode('tool_confirmation_required')).send({
+      code: 'tool_confirmation_required',
+      schema: schema.name,
+      // The rule names and the host's own sentences, and nothing else. No field value
+      // travels here, which is what lets this response be logged like any other.
+      reasons: demands,
+      token: minted.token,
+      expiresAt: minted.expiresAt,
+    })
+  }
+
+  /**
+   * Release an answer a person agreed to, without calling the model again.
+   *
+   * This runs at the replay stage, so a confirming request never reaches selection,
+   * pricing or a provider: the answer it returns is the one that was held, byte for
+   * byte. That is the whole reason the answer is held rather than re-derived. Nothing
+   * in the provider contract carries a temperature or a seed, so a second extraction
+   * would be an independent sample, and a person would be approving one number while
+   * the client received another with no way for anyone to notice.
+   *
+   * Presenting a token also suppresses the ordinary idempotency cache, which the chat
+   * path learned the hard way: the cache keys on the client's own header and not on the
+   * token, so a client that keeps its `Idempotency-Key` across the confirming retry
+   * would be served its own challenge forever, and no error or metric would tell it
+   * apart from working.
+   */
+  async #release(
+    ctx: HttpContext,
+    tenant: TenantModelContract,
+    schema: CompiledExtractSchema,
+    body: ExtractBody,
+    principal: string | null,
+    principalHash: string | null,
+    confirmations: readonly string[],
+    auditEvent: (partial: AiExtractionAuditPart) => AiExtractionAuditEvent
+  ): Promise<boolean> {
+    const macKey = this.deps.confirmationMacKey
+    const ledger = this.deps.actionLedger
+    if (!macKey || ledger === undefined) {
+      throw new AIException(
+        'tool_action_unavailable',
+        'Refusing to release the extraction: the confirmation and record-keeping machinery ' +
+          'is not wired, so an approval could be neither verified nor recorded'
+      )
+    }
+    if (principalHash === null || principal === null) {
+      throw new AIException(
+        'tool_denied',
+        'Refusing to release the extraction: a review has to be attributable to a principal, ' +
+          'and none resolved'
+      )
+    }
+
+    const binding = this.#reviewBinding(tenant.id, principalHash, schema, body)
+    const verified = verifyToolConfirmation(macKey, confirmations, binding)
+    if (!verified) {
+      // Refused rather than re-challenged, the same posture the tool path takes and for
+      // the same reason: minting a fresh challenge for every token that does not match
+      // would let a client loop a person forever. The counter is where the drift shows.
+      emitAiGuardEvent('guard.ai_tool_confirmation_unmatched', {
+        tenantId: tenant.id,
+        metadata: {
+          tool: `${AI_EXTRACT_REVIEW_NAME_PREFIX}${schema.name}`.slice(0, 64),
+          presented: confirmations.length,
+        },
+      })
+      throw new AIException(
+        'tool_confirmation_invalid',
+        'Refusing to release the extraction: the confirmation presented does not authorize ' +
+          'this request'
+      )
+    }
+
+    const held = await this.deps.idempotency.lookup(
+      { tenantId: tenant.id, principal, sessionId: null, headerKey: verified.effectKey },
+      this.#opMac(body),
+      { op: 'extract', kind: 'json' }
+    )
+    if (!held) {
+      // The token verifies and the answer is gone, which means the hold outlived its
+      // storage. Fatal: re-presenting the same token cannot bring it back, and the
+      // honest instruction is to submit the document again rather than to retry.
+      throw new AIException(
+        'tool_confirmation_invalid',
+        'Refusing to release the extraction: the held answer is no longer available, so the ' +
+          'document has to be submitted again'
+      )
+    }
+
+    // The durable record that this approval was spent. Fail-closed on purpose: a
+    // release nobody can evidence is exactly what this control exists to prevent, so
+    // when the record cannot be written the answer stays held.
+    //
+    // A replay verdict does NOT refuse. For a mutation it must, because the effect may
+    // have landed and repeating it would double it. Releasing bytes a second time
+    // repeats nothing, and refusing would burn a person's approval over a dropped
+    // connection, leaving them to approve again an answer they never saw.
+    const claim = await ledger.claim(
+      tenant.id,
+      verified.effectKey,
+      `${AI_EXTRACT_REVIEW_NAME_PREFIX}${schema.name}`
+    )
+
+    ctx.response.status(held.status).send(JSON.parse(held.body))
+    if (claim.kind === 'claimed') await ledger.settle(tenant.id, verified.effectKey, 'released')
+
+    await this.#auditSafe(
+      auditEvent({
+        tenantId: tenant.id,
+        outcome: 'completed',
+        reason: claim.kind === 'claimed' ? 'review_released' : 'review_released_again',
+        tokens: held.result.tokensSettled,
+        // Counted once, on the hold. Zero here rather than null, because null would read
+        // as never metered rather than as metered at nothing.
+        fieldsAnswered: 0,
+        idempotentReplay: true,
+        estimatedCostMicros: this.deps.config?.cost ? 0 : null,
+        actualCostMicros: this.deps.config?.cost ? 0 : null,
+      })
+    )
+    return true
+  }
+
+  /**
+   * What a held extraction's confirmation is bound to.
+   *
+   * The arguments slot carries the REQUEST digest rather than the answer, and that is
+   * the load-bearing choice. Binding the answer would mean re-deriving it on the
+   * confirming turn, which means running the model again, and the model is not
+   * reproducible. Binding the request makes the binding derivable from the body alone.
+   * Which held answer a token addresses is settled by the token's own nonce: every mint
+   * carries a fresh one, its MAC is the storage key, and that key is unique.
+   *
+   * The name slot is namespaced for whoever reads the ledger row, never as a control.
+   * The two token families are kept apart by being minted under different keys.
+   */
+  #reviewBinding(
+    tenantId: string,
+    principalHash: string,
+    schema: CompiledExtractSchema,
+    body: ExtractBody
+  ): ToolConfirmationBinding {
+    const argsHash = hashToolArgs({ op: this.#opMac(body) })
+    if (argsHash === null) {
+      // Unreachable: the digest is one short string this file produced. Kept because
+      // the alternative to saying so is a non-null assertion on a security binding.
+      throw new AIException(
+        'invalid_request',
+        'Refusing the extraction: its request digest could not be bound to a confirmation'
+      )
+    }
+    return {
+      tenantId,
+      principalHash,
+      toolName: `${AI_EXTRACT_REVIEW_NAME_PREFIX}${schema.name}`,
+      argsHash,
+    }
   }
 
   /**

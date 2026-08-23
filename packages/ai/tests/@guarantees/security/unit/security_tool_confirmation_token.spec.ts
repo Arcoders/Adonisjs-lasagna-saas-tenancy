@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import {
   canonicalizeToolArgs,
+  deriveAiExtractConfirmationMacKey,
   deriveAiToolConfirmationMacKey,
   hashToolArgs,
   mintToolConfirmation,
@@ -301,6 +302,59 @@ test.group('argument canonicalization', () => {
     assert.equal(hashToolArgs({ a: 1, b: undefined }), hashToolArgs({ a: 1 }))
     // But an explicit null is a value somebody wrote, and it stays distinct.
     assert.notEqual(hashToolArgs({ a: 1, b: null }), hashToolArgs({ a: 1 }))
+  })
+})
+
+test.group('the two confirmation families cannot be spent on each other', () => {
+  // The separation is a KEY, not a name check, and this is the test that says so. The
+  // binding below is byte-identical in every field the MAC covers: same tenant, same
+  // principal, same name, same arguments. Only the HKDF domain differs. If the two
+  // salts were ever collapsed, both tokens would verify against both keys and this
+  // goes red, which is the whole point: a name check would pass this test while a host
+  // that legally registered a tool called `extract:invoice` had its mutation
+  // confirmations spendable on held documents.
+  const APP_KEY = 'one-app-key-behind-both-domains!'
+  const TOOL_KEY = deriveAiToolConfirmationMacKey(APP_KEY)
+  const EXTRACT_KEY = deriveAiExtractConfirmationMacKey(APP_KEY)
+  const SHARED: ToolConfirmationBinding = {
+    tenantId: 'tenant-a',
+    principalHash: 'principal-hash-1',
+    toolName: 'extract:invoice',
+    argsHash: hashToolArgs({ op: 'the-same-request' })!,
+  }
+
+  test('the two derived keys are different values', ({ assert }) => {
+    assert.notEqual(TOOL_KEY.toString('hex'), EXTRACT_KEY.toString('hex'))
+  })
+
+  test('a tool confirmation does not release a held extraction', ({ assert }) => {
+    const toolToken = mintToolConfirmation(TOOL_KEY, SHARED, NOW).token
+    assert.isNull(verifyToolConfirmation(EXTRACT_KEY, [toolToken], SHARED, NOW))
+  })
+
+  test('an extraction confirmation does not authorize a mutation', ({ assert }) => {
+    const extractToken = mintToolConfirmation(EXTRACT_KEY, SHARED, NOW).token
+    assert.isNull(verifyToolConfirmation(TOOL_KEY, [extractToken], SHARED, NOW))
+  })
+
+  test('each still verifies under its own key, so the test is not vacuous', ({ assert }) => {
+    // Without this, deriving both keys from a constant would pass the three above.
+    assert.isNotNull(
+      verifyToolConfirmation(
+        TOOL_KEY,
+        [mintToolConfirmation(TOOL_KEY, SHARED, NOW).token],
+        SHARED,
+        NOW
+      )
+    )
+    assert.isNotNull(
+      verifyToolConfirmation(
+        EXTRACT_KEY,
+        [mintToolConfirmation(EXTRACT_KEY, SHARED, NOW).token],
+        SHARED,
+        NOW
+      )
+    )
   })
 })
 
