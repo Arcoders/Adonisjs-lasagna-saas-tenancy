@@ -15,9 +15,67 @@ export type AiMiddlewareEntry =
 /** The middleware chain a host attaches to the AI routes: one entry or an array. */
 export type AiRouteMiddleware = AiMiddlewareEntry | AiMiddlewareEntry[]
 
+/**
+ * One operation a host may allow-list. `embed` covers both the ingest write and its
+ * job-status read, which are one controller with one wiring and are never useful
+ * apart.
+ *
+ * Spelled out as a union rather than derived from the catalogue below, unlike the
+ * router's reason vocabulary, because the catalogue deliberately stays internal: a
+ * host that could write `operations: [...AI_ROUTE_OPERATIONS]` would be back to a
+ * list that widens the day this package adds a route, which is the one property the
+ * option exists to prevent. A public type whose definition names a constant the
+ * public entry point does not export is also just a broken declaration to read.
+ */
+export type AiRouteOperation = 'chat' | 'embed' | 'retrieve' | 'extract' | 'budget' | 'audit'
+
+/**
+ * Every operation this satellite knows how to mount, in the order the routes are
+ * declared. Internal: it is the mount walk's order and the allow-list's vocabulary,
+ * not something a host composes with.
+ *
+ * Both directions of drift are closed, in the two places that can close them.
+ * `satisfies` refuses a name that is not an operation. An operation missing from the
+ * list is caught by the module-budget spec, which cross-checks this against the
+ * modules on disk and the dynamic imports `routes.ts` writes; and the loader table
+ * there is typed `Record<AiRouteOperation, ...>`, so an operation with no mount site
+ * does not compile in the first place.
+ */
+export const AI_ROUTE_OPERATIONS = [
+  'chat',
+  'embed',
+  'retrieve',
+  'extract',
+  'budget',
+  'audit',
+] as const satisfies readonly AiRouteOperation[]
+
 export interface MultitenancyAiRoutesOptions {
   /** Mount prefix for the AI routes. Default `/ai`. */
   prefix?: string
+  /**
+   * Which operations to mount. Omit it and every operation this version knows
+   * about is mounted, which is what a host that never names them already gets.
+   *
+   * Naming them is how a deployment stops paying for surface it does not use: an
+   * operation left out of the list is neither mounted NOR loaded, so its controller
+   * and services never reach the module graph at all.
+   *
+   * The property that makes an explicit list worth writing is what it does to the
+   * FUTURE. An operation this satellite adds in a later version does not appear on
+   * its own in a host that declared a list; new surface is opt-in, always, and
+   * upgrading the package cannot widen what a deployment exposes.
+   *
+   * Fail-closed on the ways a list can be wrong: an empty array refuses to mount
+   * (it asks for an AI gateway with no AI in it, which is a config bug every time,
+   * and silently mounting nothing turns it into a pile of 404s nobody can explain),
+   * and a name this version does not know refuses too, naming the vocabulary. A
+   * typo'd operation must never read as an operation deliberately left out.
+   *
+   * `extract` stays subject to `config.ai.extract.schemas` even when it is named:
+   * a route whose every answer is "no such schema" is worse than no route.
+   */
+  operations?: readonly AiRouteOperation[]
   /**
    * Middleware applied to every AI route: the host's chain, TenantGuard first
    * (so `request.tenant()` is resolved and lifecycle-checked) then its auth
@@ -112,4 +170,58 @@ export function assertAiMountAllowed(
     return { warning: aiMembershipGateRisk(ai) ?? undefined }
   }
   return {}
+}
+
+/**
+ * The operations a mount will actually register, from what the host asked for.
+ *
+ * Kept apart from {@link assertAiMountAllowed} because it answers a different
+ * question: that one decides whether mounting is safe at all, this one decides how
+ * much of the satellite exists afterwards. Both are fail-closed and both emit
+ * `guard.ai_route_mount` before they throw, so a deploy that dies on either still
+ * leaves the same audit trace.
+ *
+ * Pure, so the allow-list matrix unit-tests without the router service, and the set
+ * it returns is what `routes.ts` walks: an operation absent from it is never handed
+ * to the router and its module is never imported.
+ */
+export function resolveAiRouteOperations(
+  operations: readonly AiRouteOperation[] | undefined
+): ReadonlySet<AiRouteOperation> {
+  if (operations === undefined) return new Set(AI_ROUTE_OPERATIONS)
+
+  // A JS host, or a value built from something that turned out not to be a list.
+  // Without this, a bare string sails through as an iterable of characters and every
+  // operation silently disappears.
+  if (!Array.isArray(operations)) {
+    emitAiGuardEvent('guard.ai_route_mount', { metadata: { reason: 'operations_not_a_list' } })
+    throw new Error(
+      'multitenancyAiRoutes: `operations` must be an array of operation names, e.g. ' +
+        `{ operations: ['chat', 'budget'] }. Omit it entirely to mount all of ` +
+        `${AI_ROUTE_OPERATIONS.join(', ')}.`
+    )
+  }
+
+  if (operations.length === 0) {
+    emitAiGuardEvent('guard.ai_route_mount', { metadata: { reason: 'operations_empty' } })
+    throw new Error(
+      'multitenancyAiRoutes: Refusing to mount AI routes with an empty `operations` list. ' +
+        'Every AI request would 404 with nothing to explain why. Name the operations you ' +
+        `want (${AI_ROUTE_OPERATIONS.join(', ')}), omit the option to mount all of them, or ` +
+        'stop calling multitenancyAiRoutes.'
+    )
+  }
+
+  const known: readonly string[] = AI_ROUTE_OPERATIONS
+  const unknown = operations.filter((operation) => !known.includes(operation))
+  if (unknown.length > 0) {
+    emitAiGuardEvent('guard.ai_route_mount', { metadata: { reason: 'operations_unknown' } })
+    throw new Error(
+      `multitenancyAiRoutes: Unknown operation(s) in \`operations\`: ${unknown.join(', ')}. ` +
+        `This version knows ${AI_ROUTE_OPERATIONS.join(', ')}. A misspelled name must not ` +
+        'read as an operation you meant to leave out.'
+    )
+  }
+
+  return new Set(operations)
 }

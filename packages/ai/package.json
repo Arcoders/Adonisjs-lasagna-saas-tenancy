@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "description": "AI streaming gateway for Lasagna: a per-tenant, cost-metered, SSRF-pinned streaming spine with a pluggable provider contract (Claude, DeepSeek, Kimi).",
   "type": "module",
+  "sideEffects": false,
   "license": "MIT",
   "author": "Ismael Haytam Tanane",
   "publishConfig": {

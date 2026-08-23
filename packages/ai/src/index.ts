@@ -198,6 +198,7 @@ export type { OpenAiEmbeddingParams } from './providers/openai_compatible_embedd
 export type {
   AiMiddlewareEntry,
   AiRouteMiddleware,
+  AiRouteOperation,
   MultitenancyAiRoutesOptions,
 } from './routes/mount_gate.js'
 export { aiMembershipGateRisk, isAbsentAiMiddleware } from './routes/mount_gate.js'

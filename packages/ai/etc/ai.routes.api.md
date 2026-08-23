@@ -14,11 +14,15 @@ export type AiMiddlewareEntry = string | ((...args: any[]) => any) | {
 export type AiRouteMiddleware = AiMiddlewareEntry | AiMiddlewareEntry[];
 
 // @public
+export type AiRouteOperation = 'chat' | 'embed' | 'retrieve' | 'extract' | 'budget' | 'audit';
+
+// @public
 export function multitenancyAiRoutes(options: MultitenancyAiRoutesOptions): void;
 
 // @public (undocumented)
 export interface MultitenancyAiRoutesOptions {
     middleware: AiRouteMiddleware;
+    operations?: readonly AiRouteOperation[];
     prefix?: string;
 }
 

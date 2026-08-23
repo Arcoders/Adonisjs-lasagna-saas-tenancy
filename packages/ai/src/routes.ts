@@ -2,38 +2,13 @@ import router from '@adonisjs/core/services/router'
 import app from '@adonisjs/core/services/app'
 import logger from '@adonisjs/core/services/logger'
 import {
-  MetricsService,
-  QuotaService,
-  TelemetryService,
-} from '@adonisjs-lasagna/saas-tenancy/services'
-import { bridgeAiMetrics } from './isthmus/ai_metric_counters.js'
-import { assertAiMountAllowed, type MultitenancyAiRoutesOptions } from './routes/mount_gate.js'
-import AiChatController from './gateway/ai_chat_controller.js'
-import AiPolicyEngine from './compliance/policy_engine.js'
-import AiEmbedController from './gateway/ai_embed_controller.js'
-import AiExtractController from './gateway/ai_extract_controller.js'
+  AI_ROUTE_OPERATIONS,
+  assertAiMountAllowed,
+  resolveAiRouteOperations,
+  type AiRouteOperation,
+  type MultitenancyAiRoutesOptions,
+} from './routes/mount_gate.js'
 import { hasExtractSchemas } from './gateway/extract_registry.js'
-import AiRetrieveController from './gateway/ai_retrieve_controller.js'
-import AiAuditController from './gateway/ai_audit_controller.js'
-import AiBudgetController from './gateway/ai_budget_controller.js'
-import AiAuditReader from './services/ai_audit_reader.js'
-import StreamExtensionService from './gateway/stream_extension.js'
-import AiIdempotencyService from './gateway/idempotency.js'
-import EmbeddingIngestionService from './services/embedding_ingestion_service.js'
-import AiIngestionQueue from './services/ingestion_queue.js'
-import RetrievalService from './services/retrieval_service.js'
-import AIProviderRegistry from './services/ai_provider_registry.js'
-import ProviderCircuit from './services/provider_circuit.js'
-import TenantLivenessWatcher from './services/tenant_liveness_watcher.js'
-import AiRateLimiter from './services/ai_rate_limiter.js'
-import ConversationMemoryService from './services/conversation_memory_service.js'
-import ToolExecutorService from './services/tool_executor.js'
-import {
-  PgChatAuditSink,
-  PgEmbeddingAuditSink,
-  PgExtractionAuditSink,
-  PgRetrievalAuditSink,
-} from './gateway/audit_sinks.js'
 import type { MultitenancyConfigWithAi } from './define_config.js'
 
 /**
@@ -55,16 +30,25 @@ import type { MultitenancyConfigWithAi } from './define_config.js'
  * `ai_membership_gate` doctor check. The controller re-runs the gate per
  * request, so a mis-ordered chain still cannot stream unauthorized.
  *
- * Endpoints (relative to the prefix, default `/ai`):
- *   POST /chat            SSE stream (`Idempotency-Key` and `Last-Event-ID` honoured)
- *   POST /embed           ingest embeddings into the tenant vector store (JSON; 202 + jobId
- *                         when `config.ai.embedding.ingestion.enabled` and the body names a sourceUrl)
- *   GET  /embed/jobs/:id  status of one offloaded ingest (404 when the offload is off)
- *   POST /retrieve        similarity search over the tenant vector store (JSON)
- *   POST /extract         a document in, a schema-validated object out (JSON;
- *                         `Idempotency-Key` honoured; mounted only when
- *                         `config.ai.extract.schemas` declares at least one)
- *   GET  /budget    this tenant's currency budget position (JSON, free, cost governor only)
+ * Endpoints (relative to the prefix, default `/ai`), one per operation name a host
+ * may pass in `operations`:
+ *   chat     POST /chat            SSE stream (`Idempotency-Key` and `Last-Event-ID` honoured)
+ *   embed    POST /embed           ingest embeddings into the tenant vector store (JSON; 202 + jobId
+ *                                  when `config.ai.embedding.ingestion.enabled` and the body names
+ *                                  a sourceUrl)
+ *            GET  /embed/jobs/:id  status of one offloaded ingest (404 when the offload is off)
+ *   retrieve POST /retrieve        similarity search over the tenant vector store (JSON)
+ *   extract  POST /extract         a document in, a schema-validated object out (JSON;
+ *                                  `Idempotency-Key` honoured; mounted only when
+ *                                  `config.ai.extract.schemas` declares at least one)
+ *   budget   GET  /budget          this tenant's currency budget position (JSON, free)
+ *   audit    GET  /audit           the tenant-scoped audit read surface (admin-gated, SELECT-only)
+ *
+ * Each operation's wiring lives in its own module under `routes/operations/` and is
+ * loaded by the dynamic import below, never by this file. Mounting FIRES that import
+ * and does not await it, so boot never blocks on parsing a controller; the route
+ * closure awaits the same memoized promise, so the first request does not pay for it
+ * either. An operation left out of `operations` is neither mounted nor loaded.
  *
  * This module imports Adonis service singletons (router/app/logger), so it is
  * boot-unsafe BY DESIGN: import it from route files only, never from unit
@@ -75,178 +59,91 @@ export function multitenancyAiRoutes(options: MultitenancyAiRoutesOptions): void
   const { warning } = assertAiMountAllowed(options, ai)
   if (warning) logger.warn(warning)
 
+  const mounted = resolveAiRouteOperations(options.operations)
   const prefix = options.prefix ?? '/ai'
 
-  // Both embed routes are the same controller with the same wiring, so it is built
-  // in one place: the write path and the status read must agree on the offload's
-  // configuration, and two copies of this list would eventually not.
-  const buildEmbedController = async (): Promise<AiEmbedController> => {
-    const aiConfig = app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai
-    const metrics = await app.container.make(MetricsService)
-    return new AiEmbedController({
-      ingestion: await app.container.make(EmbeddingIngestionService),
-      liveness: await app.container.make(TenantLivenessWatcher),
-      rateLimiter: await app.container.make(AiRateLimiter),
-      audit:
-        aiConfig?.audit?.enabled !== false
-          ? await app.container.make(PgEmbeddingAuditSink)
-          : undefined,
-      policyEngine: aiConfig?.compliance ? await app.container.make(AiPolicyEngine) : undefined,
-      // Resolved only when the host turned the offload on, for the same reason the
-      // cost-budget seam is: a deployment that never queues an ingest should not
-      // hold a queue handle to prove it.
-      ingestionQueue: aiConfig?.embedding?.ingestion?.enabled
-        ? await app.container.make(AiIngestionQueue)
-        : undefined,
-      emitMetric: bridgeAiMetrics((tenantId, name, value) =>
-        metrics.emitMetric(tenantId, name, value)
-      ),
-      config: aiConfig,
-    })
+  // One entry per operation name, and the type is what keeps the two in step: a name
+  // added to AI_ROUTE_OPERATIONS with no mount site here does not compile, and a
+  // mount site with no name does not either. That matters more than it looks, because
+  // an operation missing from the union would be an operation no host could ever
+  // allow-list and every host would silently get.
+  const mount: Record<AiRouteOperation, () => void> = {
+    chat: () => {
+      const load = preload(() => import('./routes/operations/chat.js'))
+      router.post('/chat', async (ctx) => (await load()).chat(ctx))
+    },
+    embed: () => {
+      const load = preload(() => import('./routes/operations/embed.js'))
+      router.post('/embed', async (ctx) => (await load()).embed(ctx))
+      router.get('/embed/jobs/:id', async (ctx) => (await load()).jobStatus(ctx))
+    },
+    retrieve: () => {
+      const load = preload(() => import('./routes/operations/retrieve.js'))
+      router.post('/retrieve', async (ctx) => (await load()).retrieve(ctx))
+    },
+    extract: () => {
+      // Structured extraction. Mounted only when the host declared at least one schema,
+      // for the same reason /budget was once conditional: a route whose every answer is
+      // "no such schema" is worse than no route at all. Checked BEFORE the preload, so a
+      // deployment with no schemas does not load the extraction stack to not use it.
+      if (!hasExtractSchemas(ai?.extract)) return
+      const load = preload(() => import('./routes/operations/extract.js'))
+      router.post('/extract', async (ctx) => (await load()).extract(ctx))
+    },
+    budget: () => {
+      const load = preload(() => import('./routes/operations/budget.js'))
+      router.get('/budget', async (ctx) => (await load()).budget(ctx))
+    },
+    audit: () => {
+      const load = preload(() => import('./routes/operations/audit.js'))
+      router.get('/audit', async (ctx) => (await load()).audit(ctx))
+    },
   }
 
   const group = router.group(() => {
-    router.post('/chat', async (ctx) => {
-      const aiConfig = app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai
-      const metrics = await app.container.make(MetricsService)
-      const controller = new AiChatController({
-        stream: await app.container.make(StreamExtensionService),
-        registry: await app.container.make(AIProviderRegistry),
-        idempotency: await app.container.make(AiIdempotencyService),
-        liveness: await app.container.make(TenantLivenessWatcher),
-        circuit: await app.container.make(ProviderCircuit),
-        rateLimiter: await app.container.make(AiRateLimiter),
-        // The budget read seam behind X-Ai-Budget-Remaining. Resolved only when the
-        // cost governor is configured, so a host without one pays no extra Redis read.
-        costBudget: aiConfig?.cost ? await app.container.make(QuotaService) : undefined,
-        // RAG is opt-in and only usable with embeddings configured; resolve the
-        // retrieval service lazily so non-RAG chat is unaffected when they are off
-        // (making RetrievalService unconditionally would throw config_missing).
-        retrieval: aiConfig?.embedding ? await app.container.make(RetrievalService) : undefined,
-        // The DB-backed audit sinks, on unless the host opted out; the
-        // retrieval-audit sink follows the same lazy-embedding rule as `retrieval`.
-        audit:
-          aiConfig?.audit?.enabled !== false
-            ? await app.container.make(PgChatAuditSink)
-            : undefined,
-        retrievalAudit:
-          aiConfig?.embedding && aiConfig?.audit?.enabled !== false
-            ? await app.container.make(PgRetrievalAuditSink)
-            : undefined,
-        // Conversation memory, resolved lazily like retrieval: only a
-        // host that configured config.ai.memory pays for it (the service itself
-        // no-ops via `.enabled` if a stale reference is ever passed).
-        memory: aiConfig?.memory ? await app.container.make(ConversationMemoryService) : undefined,
-        // The tool executor, resolved lazily like memory: only a host
-        // that configured config.ai.tools pays for it; absent leaves chat tool-free
-        // with zero overhead (the plain provider.stream closure runs unchanged).
-        tools: aiConfig?.tools ? await app.container.make(ToolExecutorService) : undefined,
-        // The regulatory-policy engine, resolved lazily like the rest: only a host that
-        // configured config.ai.compliance pays for it, and its absence leaves every
-        // egress governed by residency alone, exactly as before.
-        policyEngine: aiConfig?.compliance ? await app.container.make(AiPolicyEngine) : undefined,
-        // The tool loop's drop/telemetry log (a maxToolsPerRound drop is logged,
-        // never silently capped). Routed to the app logger's warn.
-        log: (message) => logger.warn(message),
-        // Per-tenant metrics sink for `ai_output_redacted` (redactOutput) and the
-        // tool loop's `ai_tool_budget_exhausted`, bridged onto the fleet counters
-        // like every other AI sink so the two rails cannot drift apart.
-        emitMetric: bridgeAiMetrics((tenantId, name, value) =>
-          metrics.emitMetric(tenantId, name, value)
-        ),
-        // The root of the AI_SPAN taxonomy opens here, so the phases before the
-        // first streamed byte are inside the trace rather than invisible prologue.
-        withSpan: (name, attrs, fn) => TelemetryService.withSpan(name, attrs, fn),
-        config: aiConfig,
-      })
-      return controller.chat(ctx)
-    })
-    router.post('/embed', async (ctx) => {
-      return (await buildEmbedController()).embed(ctx)
-    })
-    // The async offload's read side. Mounted unconditionally (unlike /budget) and
-    // answering 404 when the offload is off: the id in the path is a client's own
-    // job id, so an unmounted route and a disabled feature would be the same 404 to
-    // it anyway, and one route that can always be called is easier to reason about
-    // than one whose existence depends on config.
-    router.get('/embed/jobs/:id', async (ctx) => {
-      return (await buildEmbedController()).jobStatus(ctx)
-    })
-    router.post('/retrieve', async (ctx) => {
-      const aiConfig = app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai
-      const controller = new AiRetrieveController({
-        retrieval: await app.container.make(RetrievalService),
-        liveness: await app.container.make(TenantLivenessWatcher),
-        rateLimiter: await app.container.make(AiRateLimiter),
-        audit:
-          aiConfig?.audit?.enabled !== false
-            ? await app.container.make(PgRetrievalAuditSink)
-            : undefined,
-        policyEngine: aiConfig?.compliance ? await app.container.make(AiPolicyEngine) : undefined,
-        config: aiConfig,
-      })
-      return controller.retrieve(ctx)
-    })
-    // Structured extraction. Mounted only when the host declared at least one schema,
-    // for the same reason /budget is mounted only with a cost governor: a route whose
-    // every answer is "no such schema" is worse than no route at all.
-    if (hasExtractSchemas(ai?.extract)) {
-      router.post('/extract', async (ctx) => {
-        const aiConfig = app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai
-        const controller = new AiExtractController({
-          stream: await app.container.make(StreamExtensionService),
-          registry: await app.container.make(AIProviderRegistry),
-          idempotency: await app.container.make(AiIdempotencyService),
-          liveness: await app.container.make(TenantLivenessWatcher),
-          rateLimiter: await app.container.make(AiRateLimiter),
-          audit:
-            aiConfig?.audit?.enabled !== false
-              ? await app.container.make(PgExtractionAuditSink)
-              : undefined,
-          policyEngine: aiConfig?.compliance ? await app.container.make(AiPolicyEngine) : undefined,
-          // The read-only half of the breaker, for the router's health filter. The
-          // egress path still holds the real one and still refuses; this only decides
-          // where to route, and must never claim a recovering provider's half-open probe.
-          circuit: await app.container.make(ProviderCircuit),
-          config: aiConfig,
-        })
-        return controller.extract(ctx)
-      })
+    // Walked in the catalogue's order rather than the host's, so two deployments that
+    // asked for the same operations register the same routes in the same order.
+    for (const operation of AI_ROUTE_OPERATIONS) {
+      if (mounted.has(operation)) mount[operation]()
     }
-    // The tenant's own view of its currency budget. Mounted only when the cost governor
-    // is configured, for the same reason /ai/audit is mounted only when audit is on: a
-    // route that exists solely to answer "not configured" is worse than no route.
-    router.get('/budget', async (ctx) => {
-      const aiConfig = app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai
-      const controller = new AiBudgetController({
-        quota: await app.container.make(QuotaService),
-        config: aiConfig,
-      })
-      return controller.show(ctx)
-    })
-    // The audit read/query surface: admin-gated (default-deny via
-    // config.ai.audit.authorizeAudit), tenant-scoped, SELECT-only. Mounted only when
-    // audit is on (a disabled-audit host has no chain to read); the AiAuditReader is
-    // registered only in that case, so guard the resolve.
-    router.get('/audit', async (ctx) => {
-      const aiConfig = app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai
-      // Audit disabled ⇒ there is no chain to read; the reader is not even registered.
-      if (aiConfig?.audit?.enabled === false) {
-        return ctx.response.notFound({ error: 'ai_audit_disabled' })
-      }
-      const controller = new AiAuditController({
-        reader: await app.container.make(AiAuditReader),
-        config: aiConfig,
-      })
-      return controller.list(ctx)
-    })
   })
   if (prefix) group.prefix(prefix)
   ;(group as any).use(options.middleware)
 }
 
+/**
+ * Start loading one operation's module now, and hand back the handle its route
+ * closures will await.
+ *
+ * The import is fired here and deliberately not awaited: mounting stays synchronous,
+ * which is what the router needs, and boot does not block on parsing a module graph
+ * no request has asked for yet. By the time a request arrives the module has almost
+ * always resolved, and a request that beats it simply awaits the same promise rather
+ * than triggering a second load.
+ *
+ * The `catch` is not swallowing anything. The closure awaits the SAME promise and
+ * still rejects there, where there is a request to answer with a 500 and a stack that
+ * names the route. It is here only because an unawaited rejection at mount time would
+ * take the process down instead, pointing at nothing.
+ */
+function preload<T>(load: () => Promise<T>): () => Promise<T> {
+  const pending = load()
+  pending.catch((error) => {
+    logger.error({ err: error }, 'multitenancy/ai: an AI operation module failed to load')
+  })
+  return () => pending
+}
+
+/**
+ * The TYPE of an operation name is public; the catalogue behind it deliberately is
+ * not. A host that could write `operations: [...AI_ROUTE_OPERATIONS]` would be back
+ * to a list that grows on its own the next time this package adds a route, which is
+ * the one property the option exists to prevent. Naming them costs a line and buys
+ * an upgrade that cannot widen the surface.
+ */
 export type {
   AiMiddlewareEntry,
   AiRouteMiddleware,
+  AiRouteOperation,
   MultitenancyAiRoutesOptions,
 } from './routes/mount_gate.js'

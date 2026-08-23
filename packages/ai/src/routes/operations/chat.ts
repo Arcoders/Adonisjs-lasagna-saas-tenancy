@@ -1,0 +1,88 @@
+import app from '@adonisjs/core/services/app'
+import logger from '@adonisjs/core/services/logger'
+import type { HttpContext } from '@adonisjs/core/http'
+import {
+  MetricsService,
+  QuotaService,
+  TelemetryService,
+} from '@adonisjs-lasagna/saas-tenancy/services'
+import { bridgeAiMetrics } from '../../isthmus/ai_metric_counters.js'
+import AiChatController from '../../gateway/ai_chat_controller.js'
+import AiPolicyEngine from '../../compliance/policy_engine.js'
+import StreamExtensionService from '../../gateway/stream_extension.js'
+import AiIdempotencyService from '../../gateway/idempotency.js'
+import RetrievalService from '../../services/retrieval_service.js'
+import AIProviderRegistry from '../../services/ai_provider_registry.js'
+import ProviderCircuit from '../../services/provider_circuit.js'
+import TenantLivenessWatcher from '../../services/tenant_liveness_watcher.js'
+import AiRateLimiter from '../../services/ai_rate_limiter.js'
+import ConversationMemoryService from '../../services/conversation_memory_service.js'
+import ToolExecutorService from '../../services/tool_executor.js'
+import { PgChatAuditSink, PgRetrievalAuditSink } from '../../gateway/audit_sinks.js'
+import type { MultitenancyConfigWithAi } from '../../define_config.js'
+
+/**
+ * `POST /ai/chat`, and everything it takes to build one.
+ *
+ * The wiring lives here rather than in `routes.ts` so that mounting the route does
+ * not mean loading it. This is by far the heaviest operation in the satellite (the
+ * streaming spine, the tool loop, the gate chain, the provider registry), and a host
+ * that mounts only `/ai/budget` has no business paying to parse any of it.
+ *
+ * Like `routes.ts`, this module imports Adonis service singletons and is therefore
+ * boot-unsafe BY DESIGN: it is reached through the dynamic import in `routes.ts`,
+ * which fires after the kernel exists, and never from a unit spec.
+ */
+export async function chat(ctx: HttpContext): Promise<void> {
+  const aiConfig = app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai
+  const metrics = await app.container.make(MetricsService)
+  const controller = new AiChatController({
+    stream: await app.container.make(StreamExtensionService),
+    registry: await app.container.make(AIProviderRegistry),
+    idempotency: await app.container.make(AiIdempotencyService),
+    liveness: await app.container.make(TenantLivenessWatcher),
+    circuit: await app.container.make(ProviderCircuit),
+    rateLimiter: await app.container.make(AiRateLimiter),
+    // The budget read seam behind X-Ai-Budget-Remaining. Resolved only when the
+    // cost governor is configured, so a host without one pays no extra Redis read.
+    costBudget: aiConfig?.cost ? await app.container.make(QuotaService) : undefined,
+    // RAG is opt-in and only usable with embeddings configured; resolve the
+    // retrieval service lazily so non-RAG chat is unaffected when they are off
+    // (making RetrievalService unconditionally would throw config_missing).
+    retrieval: aiConfig?.embedding ? await app.container.make(RetrievalService) : undefined,
+    // The DB-backed audit sinks, on unless the host opted out; the
+    // retrieval-audit sink follows the same lazy-embedding rule as `retrieval`.
+    audit:
+      aiConfig?.audit?.enabled !== false ? await app.container.make(PgChatAuditSink) : undefined,
+    retrievalAudit:
+      aiConfig?.embedding && aiConfig?.audit?.enabled !== false
+        ? await app.container.make(PgRetrievalAuditSink)
+        : undefined,
+    // Conversation memory, resolved lazily like retrieval: only a
+    // host that configured config.ai.memory pays for it (the service itself
+    // no-ops via `.enabled` if a stale reference is ever passed).
+    memory: aiConfig?.memory ? await app.container.make(ConversationMemoryService) : undefined,
+    // The tool executor, resolved lazily like memory: only a host
+    // that configured config.ai.tools pays for it; absent leaves chat tool-free
+    // with zero overhead (the plain provider.stream closure runs unchanged).
+    tools: aiConfig?.tools ? await app.container.make(ToolExecutorService) : undefined,
+    // The regulatory-policy engine, resolved lazily like the rest: only a host that
+    // configured config.ai.compliance pays for it, and its absence leaves every
+    // egress governed by residency alone, exactly as before.
+    policyEngine: aiConfig?.compliance ? await app.container.make(AiPolicyEngine) : undefined,
+    // The tool loop's drop/telemetry log (a maxToolsPerRound drop is logged,
+    // never silently capped). Routed to the app logger's warn.
+    log: (message) => logger.warn(message),
+    // Per-tenant metrics sink for `ai_output_redacted` (redactOutput) and the
+    // tool loop's `ai_tool_budget_exhausted`, bridged onto the fleet counters
+    // like every other AI sink so the two rails cannot drift apart.
+    emitMetric: bridgeAiMetrics((tenantId, name, value) =>
+      metrics.emitMetric(tenantId, name, value)
+    ),
+    // The root of the AI_SPAN taxonomy opens here, so the phases before the
+    // first streamed byte are inside the trace rather than invisible prologue.
+    withSpan: (name, attrs, fn) => TelemetryService.withSpan(name, attrs, fn),
+    config: aiConfig,
+  })
+  return controller.chat(ctx)
+}

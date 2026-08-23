@@ -517,6 +517,9 @@ export type AiRouteCriterion = 'preference' | 'status' | 'context' | 'capabiliti
 export type AiRouteMiddleware = AiMiddlewareEntry | AiMiddlewareEntry[];
 
 // @public
+export type AiRouteOperation = 'chat' | 'embed' | 'retrieve' | 'extract' | 'budget' | 'audit';
+
+// @public
 export type AiRouteRejectReason = (typeof AI_ROUTE_REJECT_REASONS)[number];
 
 // @public
@@ -864,6 +867,7 @@ export type ModelPriceResolver = (tenant: TenantModelContract, lookup: {
 // @public (undocumented)
 export interface MultitenancyAiRoutesOptions {
     middleware: AiRouteMiddleware;
+    operations?: readonly AiRouteOperation[];
     prefix?: string;
 }
 
