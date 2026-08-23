@@ -126,7 +126,7 @@ function tokenForCancel(): string {
     tenantId: TENANT.id,
     principalHash: PRINCIPAL_HASH,
     toolName: 'cancel_booking',
-    argsHash: hashToolArgs({}),
+    argsHash: hashToolArgs({})!,
   }
   return mintToolConfirmation(MAC_KEY, binding).token
 }

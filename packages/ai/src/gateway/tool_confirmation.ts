@@ -168,45 +168,83 @@ export function parseToolConfirmationHeader(raw: string | string[] | undefined):
 }
 
 /**
- * A stable string for a validated argument object, so the same arguments always hash
- * the same way.
+ * A stable string for a validated argument object, or `null` when this argument set
+ * cannot be written down faithfully.
  *
  * This is load-bearing, not housekeeping. The model re-proposes the action on the
  * confirming turn, and JSON key order is not guaranteed to survive that round trip.
  * If `{a:1,b:2}` and `{b:2,a:1}` hashed differently, confirmation would fail at
  * random and the feature would read as broken. So object keys are sorted; arrays keep
- * their order, since order is meaning there. Depth is bounded: the input has already
- * been through `validateToolInput`, but this must not be the place a hostile shape
- * can hang the single pump.
+ * their order, since order is meaning there.
+ *
+ * The `null` is the other half, and it is a security property rather than a
+ * convenience. What comes out of here becomes the `argsHash` inside a confirmation
+ * MAC, so two argument sets that canonicalize to the same text are two calls that one
+ * human approval authorizes. This used to substitute a sentinel for anything it could
+ * not represent: `"__depth__"` past the depth bound, `"__unsupported__"` for an exotic
+ * type, `null` for a non-finite number. Every one of those is a value an ordinary
+ * argument can also produce, so a model sending the literal string `__depth__` shared
+ * a hash with every subtree below the bound, and the arguments a human agreed to were
+ * not the arguments a token stood behind. A canonical form used as a binding has to be
+ * injective over what it accepts and refuse everything else, so the unrepresentable
+ * cases come back `null` and the caller refuses the call.
+ *
+ * Depth is still bounded, and the bound is still what keeps a cyclic or hostile shape
+ * from hanging the single pump. What changed at the bound is the answer: a refusal
+ * rather than a substitution.
  */
-export function canonicalizeToolArgs(value: unknown, depth: number = 0): string {
-  if (depth > AI_TOOL_ARGS_CANONICAL_MAX_DEPTH) return '"__depth__"'
-  if (value === null || value === undefined) return 'null'
-  if (typeof value === 'number') return Number.isFinite(value) ? JSON.stringify(value) : 'null'
+export function canonicalizeToolArgs(value: unknown, depth: number = 0): string | null {
+  if (depth > AI_TOOL_ARGS_CANONICAL_MAX_DEPTH) return null
+  if (value === null) return 'null'
+  if (typeof value === 'number') {
+    // NaN and Infinity cannot survive JSON.parse, so this is reachable only from a
+    // host parseInput. Both used to be written as `null`, which is the same text a
+    // real null produces, and an approval must not carry across that difference.
+    return Number.isFinite(value) ? JSON.stringify(value) : null
+  }
   if (typeof value === 'boolean' || typeof value === 'string') return JSON.stringify(value)
   if (Array.isArray(value)) {
-    return `[${value.map((item) => canonicalizeToolArgs(item, depth + 1)).join(',')}]`
+    const items: string[] = []
+    for (const item of value) {
+      // A hole or an explicit undefined IS JSON's null in an array position, and it is
+      // what every handler downstream reads, so treating the two alike is an
+      // equivalence between identical arguments rather than a collision between
+      // different ones.
+      const encoded = item === undefined ? 'null' : canonicalizeToolArgs(item, depth + 1)
+      if (encoded === null) return null
+      items.push(encoded)
+    }
+    return `[${items.join(',')}]`
   }
   if (typeof value === 'object') {
-    const entries = Object.keys(value as Record<string, unknown>)
-      .sort()
-      .map(
-        (key) =>
-          `${JSON.stringify(key)}:${canonicalizeToolArgs(
-            (value as Record<string, unknown>)[key],
-            depth + 1
-          )}`
-      )
+    const source = value as Record<string, unknown>
+    const entries: string[] = []
+    for (const key of Object.keys(source).sort()) {
+      const raw = source[key]
+      // An undefined property is dropped rather than written, exactly as
+      // JSON.stringify drops it: a handler reading `args.b` cannot tell `{b: undefined}`
+      // from `{}`, so these are one argument set and not two.
+      if (raw === undefined) continue
+      const encoded = canonicalizeToolArgs(raw, depth + 1)
+      if (encoded === null) return null
+      entries.push(`${JSON.stringify(key)}:${encoded}`)
+    }
     return `{${entries.join(',')}}`
   }
-  // A function, symbol or bigint cannot come out of validateToolInput; if one ever
-  // did, hashing it as a constant is the safe direction (it cannot match a token).
-  return '"__unsupported__"'
+  // A function, symbol or bigint cannot come out of validateToolInput, and a host
+  // parseInput that returns one has handed over something no MAC can stand behind.
+  return null
 }
 
-/** sha256 of the canonicalized arguments, hex. */
-export function hashToolArgs(args: Record<string, unknown>): string {
-  return createHmac('sha256', EMPTY_KEY).update(canonicalizeToolArgs(args)).digest('hex')
+/**
+ * sha256 of the canonicalized arguments, hex, or `null` when they cannot be
+ * canonicalized. A null here is not an error to log and carry on from: it means this
+ * call has no binding, so it has no confirmation, and the caller refuses it.
+ */
+export function hashToolArgs(args: Record<string, unknown>): string | null {
+  const canonical = canonicalizeToolArgs(args)
+  if (canonical === null) return null
+  return createHmac('sha256', EMPTY_KEY).update(canonical).digest('hex')
 }
 
 /**

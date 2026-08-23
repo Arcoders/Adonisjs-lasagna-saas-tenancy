@@ -165,7 +165,7 @@ const CONFIRM_BINDING = {
   tenantId: 't1',
   principalHash: 'principal-1',
   toolName: 'cancel_booking',
-  argsHash: hashToolArgs({ id: 'BK-1' }),
+  argsHash: hashToolArgs({ id: 'BK-1' })!,
 }
 
 /** An action ledger whose backoffice store is unreachable: the claim cannot be fenced. */
@@ -781,7 +781,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       resolveActionConfirmation(
         CONFIRM_TOOL,
         tenant.id,
-        CONFIRM_BINDING,
+        { kind: 'bound', binding: CONFIRM_BINDING },
         [mintToolConfirmation(CONFIRM_KEY, { ...CONFIRM_BINDING, toolName: 'other_tool' }).token],
         CONFIRM_KEY,
         true
@@ -792,7 +792,7 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       resolveActionConfirmation(
         CONFIRM_TOOL,
         tenant.id,
-        CONFIRM_BINDING,
+        { kind: 'bound', binding: CONFIRM_BINDING },
         [mintToolConfirmation(CONFIRM_KEY, CONFIRM_BINDING).token],
         CONFIRM_KEY,
         true

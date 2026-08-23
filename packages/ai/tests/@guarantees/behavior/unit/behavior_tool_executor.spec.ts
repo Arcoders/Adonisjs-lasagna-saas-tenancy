@@ -366,7 +366,7 @@ test.group('tool_executor: action tools (confirmation)', () => {
       tenantId: 't1',
       principalHash: PRINCIPAL,
       toolName: 'cancel_booking',
-      argsHash: hashToolArgs(args),
+      argsHash: hashToolArgs(args)!,
     }
   }
 

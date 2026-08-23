@@ -618,8 +618,21 @@ export const MAX_TOOL_CONFIRMATIONS_PER_REQUEST = MAX_TOOLS_PER_ROUND
 /** Bound on the host-authored argument summary a human reads before confirming. */
 export const AI_TOOL_ARGS_SUMMARY_MAX_CHARS = 500
 
-/** Depth bound while canonicalizing arguments for hashing (a cyclic or deep object must not hang the pump). */
-export const AI_TOOL_ARGS_CANONICAL_MAX_DEPTH = 8
+/**
+ * Depth bound while canonicalizing arguments for hashing, so a cyclic or deep object
+ * cannot hang the single pump.
+ *
+ * It was 8, and 8 was chosen when reaching the bound meant substituting a sentinel.
+ * Now reaching it means REFUSING the call, so the number stopped being a
+ * hash-precision knob and became an availability one: every legal argument set has to
+ * fit under it or a host loses a working tool. Tool arguments are bounded by
+ * CHARACTERS rather than by depth ({@link MAX_TOOL_ARGS_CHARS}), and an extracted
+ * object is bounded by its schema at {@link MAX_AI_EXTRACT_SCHEMA_DEPTH}, so the bound
+ * has to clear the deeper of those two with room to spare. Thirty-two matches the
+ * audit walker's own limit and still stops a cycle within microseconds, which is all
+ * the bound was ever for.
+ */
+export const AI_TOOL_ARGS_CANONICAL_MAX_DEPTH = 32
 
 /**
  * Per-tenant integer metrics for the confirmation flow.

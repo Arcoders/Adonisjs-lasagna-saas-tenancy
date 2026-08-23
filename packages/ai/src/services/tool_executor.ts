@@ -20,6 +20,7 @@ import {
   resolveActionConfirmation,
   resolveKnownTool,
 } from '../gateway/tool_gate.js'
+import type { ActionBindingAttempt } from '../gateway/tool_gate.js'
 import { validateToolInput } from '../gateway/tool_input.js'
 import { hashToolArgs } from '../gateway/tool_confirmation.js'
 import type AiActionLedger from './action_ledger.js'
@@ -383,13 +384,23 @@ export default class ToolExecutorService {
   ):
     | { kind: 'challenge'; challenge: ToolConfirmationChallenge }
     | { kind: 'run'; effectKey: string } {
-    const binding = principalHash
-      ? { tenantId: tenant.id, principalHash, toolName: tool.name, argsHash: hashToolArgs(args) }
-      : null
+    // Two ways there is no binding, kept apart all the way to the refusal. A null
+    // hash means the arguments cannot be canonicalized injectively, which is a
+    // different fact from an unauthenticated caller and has a different remedy.
+    const argsHash = hashToolArgs(args)
+    const attempt: ActionBindingAttempt =
+      principalHash === null
+        ? { kind: 'no_principal' }
+        : argsHash === null
+          ? { kind: 'unbindable_args' }
+          : {
+              kind: 'bound',
+              binding: { tenantId: tenant.id, principalHash, toolName: tool.name, argsHash },
+            }
     const decision = resolveActionConfirmation(
       tool,
       tenant.id,
-      binding,
+      attempt,
       confirmations,
       this.deps.confirmationMacKey,
       this.deps.actionLedger !== undefined

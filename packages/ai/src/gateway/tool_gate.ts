@@ -211,6 +211,24 @@ export type ActionConfirmation =
   | { readonly kind: 'challenge'; readonly minted: MintedConfirmation }
 
 /**
+ * What building this call's binding produced, as three members rather than one
+ * nullable binding.
+ *
+ * The two failures are kept apart because they are different refusals with different
+ * remedies. `no_principal` is a deployment that cannot say who is asking, and the fix
+ * is an authenticated caller. `unbindable_args` is an argument set
+ * {@link canonicalizeToolArgs} cannot write down injectively, and the fix is simpler
+ * arguments; reporting it as the first would send an operator to look at
+ * authentication while the real answer is that no MAC could stand behind this call.
+ * Collapsing two causes into one class is the shape this package has been burned by
+ * before, so the type refuses to allow it.
+ */
+export type ActionBindingAttempt =
+  | { readonly kind: 'bound'; readonly binding: ToolConfirmationBinding }
+  | { readonly kind: 'no_principal' }
+  | { readonly kind: 'unbindable_args' }
+
+/**
  * Decide the confirmation state of THIS action call. A read
  * tool never reaches here. Returns the state; the executor's plan phase runs no
  * effect off a `challenge`, so scanning a whole round through this cannot half-apply
@@ -222,6 +240,9 @@ export type ActionConfirmation =
  *   effect can be neither verified nor fenced. Nothing is wrong with the request.
  * - `tool_denied` (403, thrown): no principal resolved. A confirmation binds to a
  *   person, and one bound to nobody would be spendable by any session holding it.
+ * - `tool_input_invalid` (400, thrown): the arguments cannot be canonicalized, so
+ *   there is no value to bind. Minting anyway would hand back a token that authorizes
+ *   every other argument set sharing the same unrepresentable shape.
  * - `{ kind: 'challenge' }`: no token was presented at all. This is NOT a failure,
  *   it is the first turn of every action; the loop mints it into an SSE frame.
  * - `tool_confirmation_invalid` (403, thrown): a token WAS presented and none
@@ -239,7 +260,7 @@ export type ActionConfirmation =
 export function resolveActionConfirmation(
   tool: AIToolHostDefinition,
   tenantId: string,
-  binding: ToolConfirmationBinding | null,
+  attempt: ActionBindingAttempt,
   confirmations: readonly string[],
   macKey: Buffer | undefined,
   ledgerReady: boolean,
@@ -252,7 +273,7 @@ export function resolveActionConfirmation(
         'effect can be neither verified nor guaranteed to happen only once'
     )
   }
-  if (!binding) {
+  if (attempt.kind === 'no_principal') {
     emitAiGuardEvent('guard.ai_tool_denied', {
       tenantId,
       metadata: { tool: tool.name.slice(0, 64), reason: 'action_requires_principal' },
@@ -262,6 +283,18 @@ export function resolveActionConfirmation(
       'Refusing the action: it must be attributable to a principal, and none resolved'
     )
   }
+  if (attempt.kind === 'unbindable_args') {
+    emitAiGuardEvent('guard.ai_tool_input_invalid', {
+      tenantId,
+      metadata: { tool: tool.name.slice(0, 64), reason: 'args_not_canonicalizable' },
+    })
+    throw new AIException(
+      'tool_input_invalid',
+      'Refusing the action: its arguments cannot be written down injectively, so a ' +
+        'confirmation for them would authorize every other call that shares their shape'
+    )
+  }
+  const binding = attempt.binding
 
   const confirmed = verifyToolConfirmation(macKey, confirmations, binding, now)
   if (confirmed) return { kind: 'confirmed', confirmation: confirmed }
