@@ -58,6 +58,7 @@ function entry(seq: number, over: Partial<AiAuditEntry> = {}): AiAuditEntry {
     estimatedCostMicros: 1200,
     actualCostMicros: 900,
     policyDigest: null,
+    derivation: null,
     ...over,
   }
 }

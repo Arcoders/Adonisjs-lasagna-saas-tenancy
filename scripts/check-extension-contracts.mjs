@@ -124,6 +124,11 @@ const SURFACES = [
  * (`config.ai.extract.predicates[]`), back to the object shape: each rule carries
  * its own `contractVersion`, because the rules are declared independently and one
  * written against an older revision should not be held to a number a neighbour set.
+ * EXTRACT_REVIEW_CONTRACT_VERSION is that same shape once more
+ * (`config.ai.extract.review[]`), and `assertExtractReviewRules` reads each rule's
+ * declared version at boot and refuses one newer than this satellite implements. It
+ * is listed here rather than as a registry because a review rule is configuration a
+ * host writes, not an adapter a host registers.
  */
 const NON_SURFACE_CONTRACT_VERSIONS = new Set([
   'PLUGIN_API_CONTRACT_VERSION',
@@ -132,6 +137,7 @@ const NON_SURFACE_CONTRACT_VERSIONS = new Set([
   'MODEL_CATALOG_CONTRACT_VERSION',
   'REFERENCE_RESOLVER_CONTRACT_VERSION',
   'FIELD_PREDICATE_CONTRACT_VERSION',
+  'EXTRACT_REVIEW_CONTRACT_VERSION',
 ])
 
 const DOCS = 'docs/guides/extensibility.md'

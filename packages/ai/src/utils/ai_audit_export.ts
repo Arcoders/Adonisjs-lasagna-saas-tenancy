@@ -40,6 +40,15 @@ export interface AiAuditExportRecord {
   estimatedCostMicros: number | null
   actualCostMicros: number | null
   policyDigest: string | null
+  /**
+   * The derivation trace, as the JSON string it is persisted as.
+   *
+   * Present for the same reason `fieldsVersion` is: canonical fields v3 covers it, so
+   * a verifier that did not receive it could not re-walk a v3 row at all. Exporting it
+   * costs nothing in confidentiality, because it is structurally unable to carry a
+   * value; withholding it would cost the file its verifiability.
+   */
+  derivation: string | null
 }
 
 /** Stable column order, shared by the CSV header and every CSV row. */
@@ -72,6 +81,9 @@ export const AI_AUDIT_EXPORT_COLUMNS = [
   'estimatedCostMicros',
   'actualCostMicros',
   'policyDigest',
+  // Appended for the v3 bump, on the same rule the v2 columns follow: a consumer's
+  // column offsets stay valid, so an existing CSV pipeline keeps parsing.
+  'derivation',
 ] as const satisfies ReadonlyArray<keyof AiAuditExportRecord>
 
 /** Project a persisted entry onto the flat export record. Pure, so it unit-tests without a db. */
@@ -102,6 +114,7 @@ export function auditEntryToRecord(entry: AiAuditEntry): AiAuditExportRecord {
     estimatedCostMicros: entry.estimatedCostMicros,
     actualCostMicros: entry.actualCostMicros,
     policyDigest: entry.policyDigest,
+    derivation: entry.derivation,
   }
 }
 

@@ -171,6 +171,17 @@ export interface AiExtractionAuditEvent {
   readonly latencyMs: number | null
   readonly estimatedCostMicros: number | null
   readonly actualCostMicros: number | null
+  /**
+   * How this object came to be what it is, as JSON, or null when there is nothing to
+   * say or the account would not fit.
+   *
+   * Which fields were filled, how sure anything was, which rules were applied and
+   * which identifiers were checked. Structurally unable to carry a value: every path
+   * comes from the host's schema, every name from the host's config, and everything
+   * else is a boolean or a number. See `derivation_trace.ts` for why the raw model
+   * output is deliberately not here.
+   */
+  readonly derivation: string | null
 }
 
 export interface AiExtractionAuditSink {

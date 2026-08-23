@@ -1326,3 +1326,74 @@ test.group('AiExtractController: human review', () => {
     assert.isAbove(failure!.tokens, 0)
   })
 })
+
+test.group('AiExtractController: the derivation trace', () => {
+  test('a completed row accounts for the fields and the rules that ran', async ({ assert }) => {
+    const { controller, audits } = build({
+      answers: ['{"number":"F-1","total":"90.00"}'],
+      ai: config({
+        extract: {
+          schemas: { invoice: INVOICE },
+          predicates: [
+            { name: 'lines-sum-to-total', onFail: 'block', check: () => true },
+            { name: 'vat-matches-rate', onFail: 'warn', check: () => false },
+          ],
+        },
+      } as Partial<AiConfig>),
+    })
+    const { ctx } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: CANARY },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await controller.extract(ctx)
+
+    const completed = audits.find((event) => event.outcome === 'completed')
+    assert.isString(completed!.derivation)
+    const trace = JSON.parse(completed!.derivation!) as {
+      fields: { path: string }[]
+      rules: { name: string; held: boolean }[]
+    }
+    assert.deepEqual(
+      trace.fields.map((field) => field.path),
+      ['number', 'total']
+    )
+    // The warn that FAILED is on the record, which is the whole reason somebody
+    // declares a warn instead of a block.
+    assert.deepEqual(trace.rules, [
+      { name: 'lines-sum-to-total', onFail: 'block', held: true },
+      { name: 'vat-matches-rate', onFail: 'warn', held: false },
+    ] as unknown as { name: string; held: boolean }[])
+    // The intent row precedes the answer, so it has nothing to account for.
+    assert.isNull(audits.find((event) => event.outcome === 'intent')!.derivation)
+    // And nothing the document said is anywhere in it.
+    assert.notInclude(completed!.derivation!, CANARY)
+    assert.notInclude(completed!.derivation!, 'F-1')
+  })
+
+  test('a held row names the review rule that fired, never its sentence', async ({ assert }) => {
+    const { ledger } = fakeLedger()
+    const { controller, audits } = build({
+      answers: ['{"number":"F-1","total":"14500.00"}'],
+      ai: reviewConfig(),
+      store: memoryStore(),
+      macKey: REVIEW_KEY,
+      ledger,
+    })
+    const { ctx } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'FACTURE' },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await controller.extract(ctx)
+
+    const held = audits.find((event) => event.outcome === 'held_for_review')
+    const trace = JSON.parse(held!.derivation!) as { review: string[] }
+    assert.deepEqual(trace.review, ['total-over-approval-limit'])
+    // The sentence went to the person deciding and belongs to that moment. The amount
+    // it named must not survive in the trail.
+    assert.notInclude(held!.derivation!, '14500.00')
+  })
+})

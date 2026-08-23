@@ -115,8 +115,11 @@ test.group('security: policy digest', () => {
     assert.match(digest!, /^[0-9a-f]{64}$/)
   })
 
-  test('the digest column is covered by canonical fields v2', ({ assert }) => {
-    const row = (policyDigest_: string | null): AiAuditRow => ({
+  test('the digest column is covered by every canonical field set from v2 on', ({ assert }) => {
+    const row = (
+      policyDigest_: string | null,
+      fieldsVersion: AiAuditRow['fieldsVersion'] = 2
+    ): AiAuditRow => ({
       tenantId: 't1',
       op: 'chat',
       outcome: 'completed',
@@ -132,19 +135,30 @@ test.group('security: policy digest', () => {
       matchCount: 0,
       idempotentReplay: false,
       occurredAt: '2026-07-01T00:00:00.000Z',
-      fieldsVersion: 2,
+      fieldsVersion,
       modelVersion: null,
       latencyMs: 1,
       estimatedCostMicros: null,
       actualCostMicros: null,
       policyDigest: policyDigest_,
+      derivation: null,
     })
     const a = auditChecksum(row('a'.repeat(64)), 1, null)
     const b = auditChecksum(row('b'.repeat(64)), 1, null)
     const none = auditChecksum(row(null), 1, null)
     assert.notEqual(a, b, 'swapping the recorded policy must break the checksum')
     assert.notEqual(a, none)
-    assert.equal(AI_AUDIT_FIELDS_VERSION, 2)
+
+    // And under whatever set rows are written with TODAY, not only under the one this
+    // test was written against. Pinning the number here would have meant every future
+    // bump editing an assertion about the digest, which is how a coverage test quietly
+    // stops covering the version anybody is actually using.
+    const current = AI_AUDIT_FIELDS_VERSION
+    assert.notEqual(
+      auditChecksum(row('a'.repeat(64), current), 1, null),
+      auditChecksum(row('b'.repeat(64), current), 1, null),
+      `canonical fields v${current} must still cover the policy digest`
+    )
   })
 
   test('a v1 row still verifies after the v2 cutover', ({ assert }) => {
@@ -173,6 +187,7 @@ test.group('security: policy digest', () => {
       estimatedCostMicros: null,
       actualCostMicros: null,
       policyDigest: digest,
+      derivation: null,
     })
     assert.equal(canonicalAuditFields(v1(null), 7), canonicalAuditFields(v1('f'.repeat(64)), 7))
     assert.equal(auditChecksum(v1(null), 7, 'prev'), auditChecksum(v1('f'.repeat(64)), 7, 'prev'))

@@ -82,6 +82,8 @@ import {
   selectReviewRules,
   type ReviewDemand,
 } from './review_gate.js'
+import { buildDerivationTrace, type DerivationReference } from './derivation_trace.js'
+import type { PredicateOutcome } from './field_predicates.js'
 import { AI_EXTRACT_REVIEW_NAME_PREFIX } from '../constants.js'
 import { httpStatusForAiCode } from '../exceptions/ai_exception.js'
 import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
@@ -291,6 +293,10 @@ export default class AiExtractController {
       latencyMs: null,
       estimatedCostMicros: costPlan?.worstCaseMicros ?? null,
       actualCostMicros: null,
+      // Null unless a row has an account to give. An intent row is written before the
+      // model runs and a replay performs no derivation of its own, so both say null
+      // rather than inventing one.
+      derivation: null,
       ...partial,
     })
 
@@ -427,6 +433,15 @@ export default class AiExtractController {
             value: outcome.value,
             attempts: outcome.attempts,
           }
+          // Everything the gates learned, in host vocabulary. Built once and used by
+          // whichever of the two rows this request ends on.
+          const derivation = (review: readonly string[]) =>
+            buildDerivationTrace({
+              fields: notes,
+              rules: outcome.rules,
+              references: outcome.references,
+              review,
+            })
           const costMicros =
             run.cost.cost === null
               ? null
@@ -452,6 +467,7 @@ export default class AiExtractController {
                 latencyMs: Date.now() - startedAt,
                 modelVersion: outcome.modelVersion ?? null,
                 costMicros,
+                derivation: derivation(review.demands.map((demand) => demand.rule)),
               },
               auditEvent
             )
@@ -468,13 +484,8 @@ export default class AiExtractController {
               idempotentReplay: false,
               modelVersion: outcome.modelVersion ?? null,
               latencyMs: Date.now() - startedAt,
-              actualCostMicros:
-                run.cost.cost === null
-                  ? null
-                  : Math.min(
-                      run.cost.cost.meter(outcome.tokensSettled),
-                      run.cost.cost.worstCaseMicros
-                    ),
+              actualCostMicros: costMicros,
+              derivation: derivation([]),
             })
           )
 
@@ -695,6 +706,10 @@ export default class AiExtractController {
     readonly attempts: number
     readonly tokensSettled: number
     readonly modelVersion: string | undefined
+    /** What the cross-field rules did, for the derivation trace. Never a field value. */
+    readonly rules: readonly PredicateOutcome[]
+    /** Which identifiers were checked and what the host answered. Never their values. */
+    readonly references: readonly DerivationReference[]
   }> {
     const { settings, signal, ctx } = context
     const { body, schema } = ask
@@ -815,10 +830,17 @@ export default class AiExtractController {
     // costs. A rule is arithmetic over an object already in memory; a reference is a
     // query against the host's database. An invoice whose lines do not add up is
     // refused without dialing the repository at all.
-    await this.#checkPredicates(tenant, schema, result.value, signal)
-    await this.#checkReferences(tenant, schema, result.value, signal)
+    const rules = await this.#checkPredicates(tenant, schema, result.value, signal)
+    const references = await this.#checkReferences(tenant, schema, result.value, signal)
 
-    return { value: result.value, attempts: result.attempts, tokensSettled, modelVersion }
+    return {
+      value: result.value,
+      attempts: result.attempts,
+      tokensSettled,
+      modelVersion,
+      rules,
+      references,
+    }
   }
 
   /**
@@ -838,10 +860,10 @@ export default class AiExtractController {
     schema: CompiledExtractSchema,
     value: Record<string, unknown>,
     signal: AbortSignal
-  ): Promise<void> {
+  ): Promise<readonly PredicateOutcome[]> {
     const extract = this.deps.config?.extract
     const predicates = selectPredicates(extract?.predicates, schema.name)
-    if (predicates.length === 0) return
+    if (predicates.length === 0) return []
 
     const verdict = await runFieldPredicates({
       predicates,
@@ -851,7 +873,10 @@ export default class AiExtractController {
       schemaName: schema.name,
       signal,
     })
-    if (verdict.ok) return
+    // The rules that RAN come back either way, because the derivation trace has to say
+    // which ones were applied and a warn that failed is exactly the thing a host
+    // declared a warn in order to see later.
+    if (verdict.ok) return verdict.applied
 
     throw new AIException(
       verdict.reason === 'unavailable' ? 'predicate_check_unavailable' : 'predicate_failed',
@@ -880,10 +905,10 @@ export default class AiExtractController {
     schema: CompiledExtractSchema,
     value: Record<string, unknown>,
     signal: AbortSignal
-  ): Promise<void> {
+  ): Promise<readonly DerivationReference[]> {
     const extract = this.deps.config?.extract
     const resolver = extract?.resolveReference
-    if (resolver === undefined) return
+    if (resolver === undefined) return []
 
     const verdict = await resolveReferences({
       references: collectReferences(schema, value),
@@ -893,7 +918,16 @@ export default class AiExtractController {
       schemaName: schema.name,
       signal,
     })
-    if (verdict.ok) return
+    // Every identifier that was checked, with the answer the host gave. A reference
+    // that resolved is as much a fact worth keeping as one that did not: it is the
+    // evidence that the check ran at all.
+    if (verdict.ok) {
+      return verdict.resolved.map((reference) => ({
+        path: reference.path,
+        kind: reference.kind,
+        resolved: true,
+      }))
+    }
 
     // Two codes, and the split is whose failure it was. `unavailable` is the host's
     // own lookup not answering, so it is a 503 an operator reads as their rail; the
@@ -1080,6 +1114,7 @@ export default class AiExtractController {
       readonly latencyMs: number
       readonly modelVersion: string | null
       readonly costMicros: number | null
+      readonly derivation: string | null
     },
     auditEvent: (partial: AiExtractionAuditPart) => AiExtractionAuditEvent
   ): Promise<void> {
@@ -1137,6 +1172,9 @@ export default class AiExtractController {
         modelVersion: spend.modelVersion,
         latencyMs: spend.latencyMs,
         actualCostMicros: spend.costMicros,
+        // A held answer carries the fullest account of any row on this path: it names
+        // the review rules that fired alongside everything the earlier gates found.
+        derivation: spend.derivation,
       })
     )
 

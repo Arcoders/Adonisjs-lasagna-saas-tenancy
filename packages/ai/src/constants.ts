@@ -1292,6 +1292,22 @@ export const MAX_AI_REVIEW_TIMEOUT_MS = 30_000
 export const AI_EXTRACT_REVIEW_NAME_PREFIX = 'extract:'
 
 /**
+ * The derivation trace's own version, carried inside the JSON so a reader years from
+ * now knows which shape it is holding without consulting a release note.
+ */
+export const AI_DERIVATION_TRACE_VERSION = 1
+
+/**
+ * Bound on one serialized derivation trace.
+ *
+ * Reaching it drops the trace rather than truncating it, and that is the whole reason
+ * the number exists rather than a slice. Half an account of an extraction reads like a
+ * complete one while omitting the rule that mattered, and nobody looking at the row
+ * later can tell which it is. A null says plainly that there is no account.
+ */
+export const AI_DERIVATION_TRACE_MAX_CHARS = 16_384
+
+/**
  * Default fraction of the currency budget at which the response starts carrying a
  * warning header. A signal, never a refusal: the hard stop is the budget itself.
  */

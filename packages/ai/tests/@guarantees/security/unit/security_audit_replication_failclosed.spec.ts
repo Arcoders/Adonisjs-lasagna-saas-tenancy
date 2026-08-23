@@ -53,6 +53,7 @@ function entry(seq: number): AiAuditEntry {
     estimatedCostMicros: null,
     actualCostMicros: null,
     policyDigest: null,
+    derivation: null,
   }
 }
 

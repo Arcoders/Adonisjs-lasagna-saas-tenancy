@@ -70,6 +70,7 @@ export interface AiAuditEntry extends AiAuditRow {
 export interface AiAuditRow {
     // (undocumented)
     readonly actualCostMicros: number | null;
+    readonly derivation: string | null;
     // (undocumented)
     readonly dimension: number;
     // (undocumented)

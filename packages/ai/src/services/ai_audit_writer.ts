@@ -161,6 +161,15 @@ export interface AiAuditRow {
   readonly actualCostMicros: number | null
   /** Populated by the regulatory-profile engine: which obligations were in force for this request. */
   readonly policyDigest: string | null
+  /**
+   * How an extracted object came to be what it is, as JSON, or null.
+   *
+   * Only an extraction row carries one today, and the column is deliberately not
+   * general-purpose: what may go in it is fixed by `buildDerivationTrace`, which can
+   * describe an extraction without being able to quote it. A free-form details column
+   * on an append-only trail is how a trail becomes a copy of the documents.
+   */
+  readonly derivation: string | null
 }
 
 /** A persisted audit row: the input plus the chain fields the writer computed. */
@@ -202,6 +211,7 @@ export const AI_AUDIT_COLUMNS = [
   'estimated_cost_micros',
   'actual_cost_micros',
   'policy_digest',
+  'derivation',
 ] as const
 
 const MAX_APPEND_ATTEMPTS = 3
@@ -210,7 +220,7 @@ const MAX_APPEND_ATTEMPTS = 3
  * The canonical field-set versions. Additive only: a published version is never
  * repurposed, so a row written in 2026 still verifies in 2036.
  */
-export const AI_AUDIT_FIELDS_VERSIONS = [1, 2] as const
+export const AI_AUDIT_FIELDS_VERSIONS = [1, 2, 3] as const
 export type AiAuditFieldsVersion = (typeof AI_AUDIT_FIELDS_VERSIONS)[number]
 
 /**
@@ -261,10 +271,17 @@ export const CANONICAL_FIELD_SETS: Record<
     nullableInt(row.actualCostMicros),
     row.policyDigest ?? null,
   ],
+  // v3 adds the derivation trace, and it is inside the checksum for the same reason
+  // every other field is: an account of an extraction that could be edited afterwards
+  // without breaking the chain would be an account worth nothing. It leads with its
+  // own version marker, exactly as v2 does, so flipping a row's `fields_version`
+  // breaks its checksum instead of quietly re-reading it under a set it was never
+  // written with.
+  3: (row, seq) => [3, ...CANONICAL_FIELD_SETS[2](row, seq), row.derivation ?? null],
 }
 
 /** The current version every NEW row is written under. */
-export const AI_AUDIT_FIELDS_VERSION: AiAuditFieldsVersion = 2
+export const AI_AUDIT_FIELDS_VERSION: AiAuditFieldsVersion = 3
 
 /**
  * Coerce a nullable numeric column to a stable canonical value. `null` stays
@@ -380,6 +397,7 @@ function rowFromDb(db: Record<string, unknown>): AiAuditRow {
     estimatedCostMicros: numberFromDb(db.estimated_cost_micros),
     actualCostMicros: numberFromDb(db.actual_cost_micros),
     policyDigest: (db.policy_digest ?? null) as string | null,
+    derivation: (db.derivation ?? null) as string | null,
   }
 }
 
@@ -659,5 +677,6 @@ function entryColumns(entry: AiAuditEntry): Record<(typeof AI_AUDIT_COLUMNS)[num
     estimated_cost_micros: entry.estimatedCostMicros,
     actual_cost_micros: entry.actualCostMicros,
     policy_digest: entry.policyDigest,
+    derivation: entry.derivation,
   }
 }

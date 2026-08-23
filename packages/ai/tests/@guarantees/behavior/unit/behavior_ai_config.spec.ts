@@ -1,5 +1,6 @@
 import { test } from '@japa/runner'
 import { assertAiConfig } from '../../../../src/validate_config.js'
+import { EXTRACT_REVIEW_CONTRACT_VERSION } from '../../../../src/types/review_rule.js'
 import { defineAiConfig, type AiConfig } from '../../../../src/define_config.js'
 
 /** A minimal, valid config: only claude allow-listed with its block present. */
@@ -1135,6 +1136,96 @@ test.group('behavior: the structured-output block', () => {
     assert.throws(
       () => assertAiConfig(withExtract({ maxReference: 8 })),
       /config\.ai\.extract\.maxReference is not a known option/
+    )
+  })
+})
+
+test.group('behavior: the review rules that hold an answer for a person', () => {
+  const rule = (over: Record<string, unknown> = {}) => ({
+    name: 'total-over-approval-limit',
+    when: () => true,
+    summarize: () => 'needs approval',
+    ...over,
+  })
+  const schemas = {
+    invoice: {
+      name: 'invoice',
+      schema: { type: 'object', properties: { total: { type: 'string' } }, required: ['total'] },
+    },
+  }
+
+  test('a well-formed rule is accepted, and an absent block means nothing is ever held', ({
+    assert,
+  }) => {
+    assert.doesNotThrow(() => assertAiConfig(withExtract({ schemas })))
+    assert.doesNotThrow(() => assertAiConfig(withExtract({ schemas, review: [rule()] })))
+  })
+
+  test('summarize is REQUIRED, because there is no honest default for it', ({ assert }) => {
+    // The satellite cannot describe a document it is deliberately unable to
+    // understand, and an approval given against a blank is not an approval. So this is
+    // refused at boot rather than on the ninth invoice of the morning.
+    assert.throws(
+      () => assertAiConfig(withExtract({ schemas, review: [rule({ summarize: undefined })] })),
+      /summarize must be a function/
+    )
+  })
+
+  test('when is required and must be a function', ({ assert }) => {
+    assert.throws(
+      () => assertAiConfig(withExtract({ schemas, review: [rule({ when: 'yes' })] })),
+      /when must be a function/
+    )
+  })
+
+  test('a rule pointed at a schema nobody declared is refused', ({ assert }) => {
+    // Worse here than next door: what silently stops happening is human review.
+    assert.throws(
+      () => assertAiConfig(withExtract({ schemas, review: [rule({ schemas: ['receipt'] })] })),
+      /never runs, so nothing is ever held and nobody is ever asked/
+    )
+  })
+
+  test('two rules cannot share a name, since the name is what the challenge reports', ({
+    assert,
+  }) => {
+    assert.throws(
+      () => assertAiConfig(withExtract({ schemas, review: [rule(), rule()] })),
+      /is declared twice/
+    )
+  })
+
+  test('a rule written against a NEWER contract aborts the boot', ({ assert }) => {
+    // The check that makes EXTRACT_REVIEW_CONTRACT_VERSION load-bearing rather than a
+    // number in a docblock. Without it the constant would be a promise nothing keeps,
+    // which is exactly how the reference-resolver version shipped and had to be fixed.
+    assert.throws(
+      () =>
+        assertAiConfig(
+          withExtract({
+            schemas,
+            review: [rule({ contractVersion: EXTRACT_REVIEW_CONTRACT_VERSION + 1 })],
+          })
+        ),
+      /newer than the/
+    )
+    assert.doesNotThrow(() =>
+      assertAiConfig(
+        withExtract({
+          schemas,
+          review: [rule({ contractVersion: EXTRACT_REVIEW_CONTRACT_VERSION })],
+        })
+      )
+    )
+  })
+
+  test('the deadline is its own bound, separate from the cross-field one', ({ assert }) => {
+    assert.throws(
+      () => assertAiConfig(withExtract({ schemas, review: [rule()], reviewTimeoutMs: 0 })),
+      /reviewTimeoutMs/
+    )
+    assert.doesNotThrow(() =>
+      assertAiConfig(withExtract({ schemas, review: [rule()], reviewTimeoutMs: 5_000 }))
     )
   })
 })

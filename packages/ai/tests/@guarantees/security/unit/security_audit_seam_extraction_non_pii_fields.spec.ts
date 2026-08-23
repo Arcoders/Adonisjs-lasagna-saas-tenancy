@@ -35,6 +35,12 @@ import type {
 const PINNED_FIELDS = [
   'actualCostMicros',
   'attempts',
+  // v3 (D.4): how this object came to be what it is. It is on the pinned list rather
+  // than exempt from it because the freeze is the review: which fields were filled,
+  // which rules ran and which identifiers were checked, and structurally nothing a
+  // document could contribute a character to. The value-free property has its own
+  // spec next door.
+  'derivation',
   'estimatedCostMicros',
   'fieldsAnswered',
   'fieldsDeclared',
@@ -229,6 +235,7 @@ test.group('extraction audit seam non-PII contract', () => {
       latencyMs: 42,
       estimatedCostMicros: 100,
       actualCostMicros: 60,
+      derivation: '{"v":1,"fields":[],"rules":[],"references":[],"review":["r"]}',
     })
 
     const row = rows[0]!
@@ -242,5 +249,13 @@ test.group('extraction audit seam non-PII contract', () => {
     assert.equal(row.fragments, 0, 'a one-shot answer has no fragments')
     assert.equal(row.sourceHash, hashAuditPrincipal('invoice'))
     assert.equal(row.policyDigest, 'digest-1')
+    // The one field this sink carries that the other four have nothing to put in. A
+    // mapping that dropped it would leave every extraction with no account of itself
+    // and nothing would say so, because the row would still be well-formed.
+    assert.equal(
+      row.derivation,
+      '{"v":1,"fields":[],"rules":[],"references":[],"review":["r"]}',
+      'the derivation trace must survive the mapping onto the row'
+    )
   })
 })

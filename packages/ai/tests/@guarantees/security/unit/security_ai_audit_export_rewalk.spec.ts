@@ -45,6 +45,7 @@ const baseRow = (over: Partial<AiAuditRow> = {}): AiAuditRow => ({
   estimatedCostMicros: null,
   actualCostMicros: null,
   policyDigest: null,
+  derivation: null,
   ...over,
 })
 
@@ -98,6 +99,7 @@ function independentRewalk(records: AiAuditExportRecord[]): { ok: boolean; broke
       estimatedCostMicros: r.estimatedCostMicros,
       actualCostMicros: r.actualCostMicros,
       policyDigest: r.policyDigest,
+      derivation: r.derivation,
     }
     if (auditChecksum(row, r.seq, r.prevChecksum) !== r.checksum)
       return { ok: false, brokeAt: r.seq }

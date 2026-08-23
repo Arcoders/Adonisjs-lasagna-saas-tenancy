@@ -132,6 +132,7 @@ function entryFromDb(db: Record<string, unknown>): AiAuditEntry {
     estimatedCostMicros: readNullableNumber(db.estimated_cost_micros),
     actualCostMicros: readNullableNumber(db.actual_cost_micros),
     policyDigest: (db.policy_digest ?? null) as string | null,
+    derivation: (db.derivation ?? null) as string | null,
   }
 }
 

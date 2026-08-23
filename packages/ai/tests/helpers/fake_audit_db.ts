@@ -129,6 +129,7 @@ export function sampleAuditRow(over: Partial<AiAuditRow> = {}): AiAuditRow {
     estimatedCostMicros: null,
     actualCostMicros: null,
     policyDigest: null,
+    derivation: null,
     ...over,
   }
 }

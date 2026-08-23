@@ -68,6 +68,8 @@ const CREATE_TABLE = `
     estimated_cost_micros bigint,
     actual_cost_micros bigint,
     policy_digest char(64),
+    -- Canonical-fields v3 (Wave D, D.4). Mirrors 0006_add_ai_audit_derivation_column.stub.
+    derivation text,
     UNIQUE (tenant_id, seq)
   )`
 
@@ -201,6 +203,7 @@ export function auditRow(tenantId: string, over: Partial<AiAuditRow> = {}): AiAu
     estimatedCostMicros: null,
     actualCostMicros: null,
     policyDigest: null,
+    derivation: null,
     ...over,
   }
 }

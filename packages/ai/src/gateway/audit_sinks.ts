@@ -83,6 +83,7 @@ export class PgChatAuditSink implements AiGatewayAuditSink {
       estimatedCostMicros: event.estimatedCostMicros,
       actualCostMicros: event.actualCostMicros,
       policyDigest: this.policyDigest(),
+      derivation: null,
     }
     await this.writer.append(row)
   }
@@ -118,6 +119,7 @@ export class PgEmbeddingAuditSink implements AiEmbeddingAuditSink {
       latencyMs: event.latencyMs,
       ...UNPRICED,
       policyDigest: this.policyDigest(),
+      derivation: null,
     }
     await this.writer.append(row)
   }
@@ -151,6 +153,7 @@ export class PgRetrievalAuditSink implements AiRetrievalAuditSink {
       latencyMs: event.latencyMs,
       ...UNPRICED,
       policyDigest: this.policyDigest(),
+      derivation: null,
     }
     await this.writer.append(row)
   }
@@ -197,6 +200,10 @@ export class PgExtractionAuditSink implements AiExtractionAuditSink {
       estimatedCostMicros: event.estimatedCostMicros,
       actualCostMicros: event.actualCostMicros,
       policyDigest: this.policyDigest(),
+      // The one sink with an account to give: which fields were filled, which rules
+      // ran, which identifiers were checked. Every other row on this trail is a single
+      // operation with nothing to derive.
+      derivation: event.derivation,
     }
     await this.writer.append(row)
   }
@@ -243,6 +250,7 @@ export class PgToolAuditSink implements AiToolAuditSink {
       latencyMs: event.latencyMs,
       ...UNPRICED,
       policyDigest: this.policyDigest(),
+      derivation: null,
     }
     await this.writer.append(row)
   }

@@ -50,6 +50,10 @@ const EXPECTED_KEYS = [
   'estimatedCostMicros',
   'actualCostMicros',
   'policyDigest',
+  // v3 (D.4): the derivation trace. It belongs on a NON-PII list because it is
+  // structurally unable to carry a value: host schema paths, host rule names, booleans
+  // and numbers, and nothing a document could contribute a character to.
+  'derivation',
 ].sort()
 
 const RAW_PRINCIPAL = 'user-secret-42'

@@ -1078,6 +1078,41 @@ write, and its absence is itself the signal: an `intent` with nothing after it i
 what a process that died mid-call looks like. An idempotent replay performs no
 egress, so it writes a single `replayed` row instead of a pair.
 
+### How an extraction came to be what it is
+
+An extraction row carries one more thing, and it is the answer to the question an
+auditor actually asks: not "what did it say" but "how was it arrived at". The
+`derivation` column holds which of your declared fields were filled and how sure
+anything was of them, which cross-field rules ran and whether each held, which marked
+identifiers were checked and whether the host found them, and which review rules asked
+for a person.
+
+What it never holds is the answer. Keeping the raw model output "for forensics" is a
+common suggestion and this package refuses it, because a trail that stores the answer
+is a second copy of your documents, inheriting every retention obligation the
+originals have and none of their access controls. Every path in the trace comes from
+your schema, every rule name from your config, and everything else is a boolean or a
+number: there is no field a document could contribute a character to.
+
+It is inside the hash chain, not beside it, so the account of an extraction cannot be
+rewritten afterwards without breaking the row's checksum. That is what makes it
+evidence rather than a comment.
+
+An account that would not fit in 16 KB is dropped whole rather than truncated, and the
+column reads `null`. Half a trace looks exactly like a complete one while omitting the
+rule that mattered, and nobody reading the row later could tell which they were
+holding.
+
+<Callout type="warning" title="One migration for existing deployments">
+The column arrives with canonical fields **v3**. Re-run
+`node ace configure @adonisjs-lasagna/ai` to publish the new migration and then
+`node ace migration:run`. Rows written before it keep their own `fields_version` and
+keep verifying under the field set they were written with, so `tenant:ai:audit:verify`
+stays green across the cutover without a maintenance window. `ADD COLUMN` with no
+default is metadata-only on PostgreSQL 11 and later, so the migration is O(1) whatever
+the size of your history.
+</Callout>
+
 ```sql
 -- Orphan intents: a call was made whose outcome nobody recorded.
 SELECT a.tenant_id, a.seq, a.occurred_at, a.provider, a.model
