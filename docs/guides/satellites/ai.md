@@ -415,8 +415,34 @@ into access logs.
 
 The rest answer JSON: `/embed` and `/embed/jobs/:id` (vector ingestion),
 `/retrieve` (similarity search), `/extract` (a document in, a validated object
-out), `/budget` and `/audit`. The last three are mounted only when the
-configuration they need is present.
+out), `/budget` and `/audit`. `/extract` is mounted only when you have declared at
+least one schema, because a route whose every answer is "no such schema" is worse
+than no route; `/budget` and `/audit` are always mounted and answer at runtime
+according to what you configured.
+
+### Mount only the operations you use
+
+Omit `operations` and every operation this version knows about is mounted, which is
+what a host that never names them already gets. Name them and the rest are neither
+mounted **nor loaded**: their controllers and services never enter the module graph.
+
+```ts
+multitenancyAiRoutes({
+  middleware: [middleware.tenantGuard(), middleware.auth()],
+  operations: ['extract', 'audit'],
+})
+```
+
+The reason to write the list is what it does to the future. An operation this
+satellite adds in a later version does not appear on its own in a deployment that
+declared a list, so upgrading the package can never widen what you expose. New
+surface is opt-in, always.
+
+It is fail-closed on both ways a list can be wrong. An empty array refuses to mount,
+because it asks for an AI gateway with no AI in it and silently mounting nothing
+turns a config bug into a pile of 404s nobody can explain. A name this version does
+not know refuses too, naming the vocabulary it accepts, so a typo can never read as
+an operation you deliberately left out.
 
 ## The gate chain
 
