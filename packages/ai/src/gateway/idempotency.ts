@@ -527,9 +527,12 @@ export default class AiIdempotencyService {
    *   {@link AI_REVIEW_HOLD_TTL_MS} be derived from the token's life instead of
    *   inheriting a number that has nothing to do with it.
    *
-   * Throws `AIException('idempotency_store_unavailable')` rather than returning a
-   * boolean: a caller that must not proceed is better served by an exception it cannot
-   * ignore than by a result it can forget to read.
+   * Throws rather than returning a boolean: a caller that must not proceed is better
+   * served by an exception it cannot ignore than by a result it can forget to read.
+   * Two codes, because the two ways to fail want opposite things from the caller.
+   * `idempotency_store_unavailable` (503, retryable) is a rail that is down and will
+   * come back. `held_answer_too_large` (500, fatal) is the answer's own size, which
+   * a retry reproduces exactly while paying the provider again.
    */
   async saveDurable(
     scope: AiIdempotencyScope,
@@ -538,36 +541,87 @@ export default class AiIdempotencyService {
   ): Promise<void> {
     const payload = JSON.stringify(response)
     if (Buffer.byteLength(payload, 'utf8') > this.#maxBytes) {
+      // A DIFFERENT code from the two below, because this one is not an outage and
+      // never becomes one: the store is healthy and the answer still does not fit.
+      // Sharing `idempotency_store_unavailable` here told the caller to retry a thing
+      // that cannot succeed, and each retry re-runs the extraction at full price.
       throw new AIException(
-        'idempotency_store_unavailable',
+        'held_answer_too_large',
         'Refusing to hold the answer: it is larger than the idempotency store accepts, so ' +
-          'a confirmation minted for it could never be collected.'
+          'a confirmation minted for it could never be collected. Lower ai.extract.maxOutputChars.'
       )
     }
     // Fail-CLOSED on both reads and writes, deliberately against `save`'s contract and
     // against the host's configured read policy: there is no useful degraded mode for
     // "we told the client to come back for something we did not keep".
-    const epoch = await this.#currentEpoch(scope.tenantId, 'fail-closed')
-    if (epoch === null) {
+    //
+    // Both are wrapped, because fail-closed does NOT route through `fallback`: the
+    // kernel service throws DependencyUnavailableException and the passthrough default
+    // rethrows the raw store error (resilience_seam.ts documents both). A `fallback`
+    // that throws here would be dead code, and the AIException the docs promise would
+    // never reach the client or the audit row. This is the ai_rate_limiter.check()
+    // idiom: guard the store op, then map whatever the seam threw back into the AI
+    // code space so it stays total.
+    const epoch = await this.#epochForHold(scope.tenantId)
+    await this.#writeHold(scope, epoch, payload, options.ttlMs)
+  }
+
+  /** The epoch read of a durable write, with the seam's throw mapped into the AI code space. */
+  async #epochForHold(tenantId: string): Promise<string> {
+    let epoch: string | null
+    try {
+      epoch = await this.#currentEpoch(tenantId, 'fail-closed')
+    } catch {
       throw new AIException(
         'idempotency_store_unavailable',
         'Refusing to hold the answer: the idempotency store did not answer, so the held ' +
           'answer could not be addressed.'
       )
     }
-    await this.#runResilient<void>({
-      dependency: AI_RESILIENCE_DEPENDENCY_REDIS,
-      operation: AI_RESILIENCE_OP_IDEMPOTENCY_SAVE,
-      policy: 'fail-closed',
-      tenantId: scope.tenantId,
-      fallback: () => {
-        throw new AIException(
-          'idempotency_store_unavailable',
-          'Refusing to hold the answer: the idempotency store rejected the write.'
-        )
-      },
-      run: () => this.#store.set(scope.tenantId, this.entryKey(scope, epoch), payload, options.ttlMs),
-    })
+    // Reachable without a throw when the store answers with a non-string: `#currentEpoch`
+    // maps that to null rather than guessing an epoch, and guessing is what would serve
+    // a pre-purge entry after an erasure.
+    if (epoch === null) {
+      throw new AIException(
+        'idempotency_store_unavailable',
+        'Refusing to hold the answer: the idempotency store answered with something that ' +
+          'is not an epoch, so the held answer could not be addressed.'
+      )
+    }
+    return epoch
+  }
+
+  /** The write of a durable entry, with the seam's throw mapped into the AI code space. */
+  async #writeHold(
+    scope: AiIdempotencyScope,
+    epoch: string,
+    payload: string,
+    ttlMs: number
+  ): Promise<void> {
+    try {
+      await this.#runResilient<void>({
+        dependency: AI_RESILIENCE_DEPENDENCY_REDIS,
+        operation: AI_RESILIENCE_OP_IDEMPOTENCY_SAVE,
+        policy: 'fail-closed',
+        tenantId: scope.tenantId,
+        // Unreachable under fail-closed and kept only to satisfy the seam's shape. It
+        // throws rather than returning so that a future policy change cannot make a
+        // silent no-op the degraded behaviour of a write whose whole point is failing.
+        fallback: () => {
+          throw new AIException(
+            'idempotency_store_unavailable',
+            'Refusing to hold the answer: the idempotency store rejected the write.'
+          )
+        },
+        run: () => this.#store.set(scope.tenantId, this.entryKey(scope, epoch), payload, ttlMs),
+      })
+    } catch (error) {
+      if (error instanceof AIException) throw error
+      throw new AIException(
+        'idempotency_store_unavailable',
+        'Refusing to hold the answer: the idempotency store rejected the write.'
+      )
+    }
   }
 
   /**

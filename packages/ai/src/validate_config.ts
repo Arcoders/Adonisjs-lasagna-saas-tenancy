@@ -43,6 +43,8 @@ import {
   MAX_AI_EXTRACT_PROMPT_TURNS,
   MAX_AI_EXTRACT_REPAIR_ATTEMPTS,
   MAX_AI_MAX_EXTRACT_CHARS,
+  AI_IDEMPOTENCY_MAX_BYTES,
+  AI_HOLD_ENVELOPE_HEADROOM_BYTES,
   MAX_AI_OUTPUT_PARSE_TIMEOUT_MS,
   MAX_AI_IMAGE_PREPARE_TIMEOUT_MS,
   MAX_AI_MAX_IMAGE_BYTES,
@@ -790,6 +792,30 @@ function assertExtractConfig(extract: AIExtractConfig | undefined): void {
   )
   assertExtractReviewRules(extract.review, new Set(Object.keys(extract.schemas ?? {})))
   assertExtractBound('reviewTimeoutMs', extract.reviewTimeoutMs, 1, MAX_AI_REVIEW_TIMEOUT_MS)
+  // Only when review rules exist, because only a held answer goes through the
+  // idempotency store's byte cap. A host with no rules never holds anything and has
+  // no business being told to shrink its output for a control it does not use.
+  //
+  // The two ceilings are independent numbers that have to relate, and they were both
+  // 262_144: at the documented maximum a review was guaranteed to fail with
+  // `held_answer_too_large` after the provider had already been paid. This refuses
+  // that at boot instead. It cannot promise the converse (escaping and multi-byte
+  // characters are not boundable here), which is why the runtime code stays fatal.
+  const holdableChars = AI_IDEMPOTENCY_MAX_BYTES - AI_HOLD_ENVELOPE_HEADROOM_BYTES
+  if (
+    Array.isArray(extract.review) &&
+    extract.review.length > 0 &&
+    typeof extract.maxOutputChars === 'number' &&
+    extract.maxOutputChars > holdableChars
+  ) {
+    fail(
+      `[ai] config.ai.extract.maxOutputChars is ${extract.maxOutputChars}, but with review ` +
+        `rules configured an answer has to fit the idempotency store to be held for a ` +
+        `person, which leaves ${holdableChars} characters at most. As written, an ` +
+        `extraction at the limit is paid for and then refused with held_answer_too_large. ` +
+        `Lower maxOutputChars, or remove the review rules.`
+    )
+  }
   // Zero is allowed and means "one attempt, no re-asks", which is a real posture:
   // a host that would rather see the failure than pay twice for it.
   assertExtractBound(

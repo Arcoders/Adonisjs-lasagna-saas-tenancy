@@ -50,6 +50,22 @@ export const DEFAULT_AI_MAX_PROMPT_CHARS = 32_000
 export const AI_IDEMPOTENCY_MAX_BYTES = 262_144
 
 /**
+ * What the hold's envelope costs on top of the extracted answer itself: the outer
+ * `CachedAiResponse` fields, the inner `{schema, value, attempts}` wrapper, and the
+ * schema name. Used by the config validator to refuse an `extract.maxOutputChars`
+ * that, with review rules configured, could not be held even in the best case.
+ *
+ * Deliberately NOT presented as a guarantee that a maximal answer fits. The inner
+ * object is embedded in the outer one as a JSON *string*, so every quote in it is
+ * escaped, and a multi-byte character costs more bytes than characters. Neither is
+ * boundable by a constant. What this number buys is the elimination of the region
+ * where the arithmetic fails before any of that: the two ceilings used to be the
+ * same 262_144, so a host configured at the maximum was guaranteed a
+ * `held_answer_too_large` on every review, and the validator said nothing.
+ */
+export const AI_HOLD_ENVELOPE_HEADROOM_BYTES = 4_096
+
+/**
  * Hard bound on the `Idempotency-Key` header length. A longer (or empty, or
  * non-printable) key is a malformed request, rejected with a 400. Not
  * host-tunable: the bound protects the key-derivation input.

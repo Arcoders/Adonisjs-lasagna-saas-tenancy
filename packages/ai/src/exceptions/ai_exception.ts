@@ -36,6 +36,11 @@ export const AI_ERROR_CODES = [
   // tool_action_unavailable: that one is the action ledger, and an operator chasing a
   // dead Redis should not be sent to look at the ledger
   'idempotency_store_unavailable',
+  // the answer itself is too big to hold, which no retry and no healthy store changes.
+  // Split from idempotency_store_unavailable because that one names a rail that is
+  // down and says "come back": both are false here, and a client that believes them
+  // pays for the same extraction on every attempt of a loop that cannot terminate
+  'held_answer_too_large',
   // injection defense: a host InjectionClassifier returned a block verdict
   'injection_detected',
   // vector store
@@ -153,6 +158,11 @@ const STATUS_BY_CODE: Record<AIErrorCode, number> = {
   // the point, because the alternative is minting a confirmation for an answer nobody
   // kept and letting the person who approves it absorb the failure.
   idempotency_store_unavailable: 503,
+  // 500 like config_missing and model_catalog_invalid: nothing about the request is
+  // wrong and no rail is down, but the deployment cannot serve it as configured. The
+  // operator's move is to lower extract.maxOutputChars; the caller has none, which is
+  // why this is not a 4xx inviting them to change something.
+  held_answer_too_large: 500,
   // A host injection classifier's block verdict is a permanent client fault, like
   // invalid_request: the forged/manipulated input is a 400, not a retryable outage.
   injection_detected: 400,
@@ -355,6 +365,11 @@ const RETRYABILITY: Record<AIErrorCode, 'fatal' | 'retryable'> = {
   // Retryable: the store being down is a state of the deployment, not of the request.
   // The same document submitted again once Redis answers is held normally.
   idempotency_store_unavailable: 'retryable',
+  // Fatal, and the split from the line above exists for this word. Size is a property
+  // of the answer, so the same document produces the same oversized answer forever:
+  // a client following the documented `if (isRetryable()) retryLater(...)` pattern
+  // would pay the provider once per attempt, indefinitely, against a healthy store.
+  held_answer_too_large: 'fatal',
   // A blocked request never becomes correct on a retry of the IDENTICAL input, so a
   // block verdict is fatal (retrying the same manipulated prompt must be refused).
   injection_detected: 'fatal',

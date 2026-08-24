@@ -76,6 +76,9 @@ test.group('AIException', () => {
       idempotency_key_reused: false,
       // The store being unreachable is a state of the deployment, not of the request.
       idempotency_store_unavailable: true,
+      // The answer's own size, which a healthy store does not change and a retry
+      // reproduces exactly, having paid the provider again on the way.
+      held_answer_too_large: false,
       injection_detected: false,
       rowscope_unsupported: false,
       dimension_mismatch: false,

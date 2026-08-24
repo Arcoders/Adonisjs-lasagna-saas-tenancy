@@ -1,6 +1,10 @@
 import { test } from '@japa/runner'
 import { assertAiConfig } from '../../../../src/validate_config.js'
 import { EXTRACT_REVIEW_CONTRACT_VERSION } from '../../../../src/types/review_rule.js'
+import {
+  AI_IDEMPOTENCY_MAX_BYTES,
+  AI_HOLD_ENVELOPE_HEADROOM_BYTES,
+} from '../../../../src/constants.js'
 import { defineAiConfig, type AiConfig } from '../../../../src/define_config.js'
 
 /** A minimal, valid config: only claude allow-listed with its block present. */
@@ -1226,6 +1230,32 @@ test.group('behavior: the review rules that hold an answer for a person', () => 
     )
     assert.doesNotThrow(() =>
       assertAiConfig(withExtract({ schemas, review: [rule()], reviewTimeoutMs: 5_000 }))
+    )
+  })
+
+  test('an output ceiling too large to ever be held is refused at boot', ({ assert }) => {
+    // Two ceilings that have to relate were written independently and were both
+    // 262_144: an answer at the documented maximum could not fit the store that holds
+    // it, so every review on such a host was paid for and then refused. Boot is the
+    // only honest place to say so, because the runtime discovers it after the money.
+    const tooBig = AI_IDEMPOTENCY_MAX_BYTES - AI_HOLD_ENVELOPE_HEADROOM_BYTES + 1
+    assert.throws(
+      () => assertAiConfig(withExtract({ schemas, review: [rule()], maxOutputChars: tooBig })),
+      /maxOutputChars is \d+, but with review rules configured/
+    )
+    assert.doesNotThrow(() =>
+      assertAiConfig(withExtract({ schemas, review: [rule()], maxOutputChars: tooBig - 1 }))
+    )
+  })
+
+  test('the same ceiling is fine with no review rules, because nothing is held', ({ assert }) => {
+    // The bound belongs to the hold, not to extraction. A host that never holds an
+    // answer has no reason to shrink its output for a control it does not use, and a
+    // validator that punished it anyway would be inventing a limit.
+    const tooBig = AI_IDEMPOTENCY_MAX_BYTES - AI_HOLD_ENVELOPE_HEADROOM_BYTES + 1
+    assert.doesNotThrow(() => assertAiConfig(withExtract({ schemas, maxOutputChars: tooBig })))
+    assert.doesNotThrow(() =>
+      assertAiConfig(withExtract({ schemas, review: [], maxOutputChars: tooBig }))
     )
   })
 })

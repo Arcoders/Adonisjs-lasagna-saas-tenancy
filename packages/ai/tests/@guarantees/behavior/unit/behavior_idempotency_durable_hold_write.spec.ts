@@ -1,0 +1,207 @@
+import { test } from '@japa/runner'
+import AiIdempotencyService, {
+  deriveAiIdempotencyMacKey,
+  deriveAiOperationMacKey,
+  operationMac,
+  type AiIdempotencyScope,
+  type AiIdempotencyStore,
+  type AiOperationDescriptor,
+  type CachedJsonResponse,
+} from '../../../../src/gateway/idempotency.js'
+import AIException from '../../../../src/exceptions/ai_exception.js'
+
+/**
+ * `saveDurable` is the write behind the human-review hold, and the only write in the
+ * package that is allowed to fail the request. Everything it promises is a refusal,
+ * so nothing about it can be checked by observing a success.
+ *
+ * It shipped with no spec at all, and that is how three of its four branches came to
+ * be unreachable: the epoch check and the write's `fallback` both raised an
+ * `AIException` from inside a `fail-closed` run, which the resilience seam never
+ * calls (it calls `fallback` on fail-OPEN and throws otherwise, which its own
+ * docblock says). The documented 503 could only ever come from the byte cap, which
+ * is the one cause it describes wrongly.
+ *
+ * So these cases assert the CODE, not just that something was thrown. A raw store
+ * error escaping as itself and an `AIException` both fail a `rejects` assertion the
+ * same way, and only one of them reaches the client as the satellite's own error
+ * body and the audit row's reason.
+ */
+
+interface FakeEntry {
+  value: string
+  ttlMs: number
+}
+
+function fakeStore() {
+  const data = new Map<string, FakeEntry>()
+  let failGet = false
+  let failSet = false
+  let epochValue: string | undefined
+  const store: AiIdempotencyStore = {
+    async get(tenantId, key) {
+      if (failGet) throw new Error('redis down')
+      if (key === 'ai:idem:epoch' && epochValue !== undefined) return epochValue
+      return data.get(`${tenantId}|${key}`)?.value
+    },
+    async set(tenantId, key, value, ttlMs) {
+      if (failSet) throw new Error('redis down')
+      data.set(`${tenantId}|${key}`, { value, ttlMs })
+    },
+  }
+  return {
+    store,
+    data,
+    setFailGet: (v: boolean) => (failGet = v),
+    setFailSet: (v: boolean) => (failSet = v),
+    setEpochValue: (v: string | undefined) => (epochValue = v),
+  }
+}
+
+function makeService(store: AiIdempotencyStore, overrides: { maxBytes?: number } = {}) {
+  return new AiIdempotencyService({
+    store,
+    macKey: deriveAiIdempotencyMacKey('app-key-under-test'),
+    ttlMs: 60_000,
+    ...(overrides.maxBytes !== undefined ? { maxBytes: overrides.maxBytes } : {}),
+  })
+}
+
+const HOLD: AiIdempotencyScope = {
+  domain: 'hold',
+  tenantId: 'tenant-a',
+  principal: 'user-1',
+  sessionId: null,
+  headerKey: 'effect-key-1',
+}
+
+const operation: AiOperationDescriptor = {
+  op: 'extract',
+  model: 'test-model',
+  maxTokens: 256,
+  messages: [{ role: 'user', content: 'hola' }],
+  retrieve: undefined,
+  schema: undefined,
+  images: [],
+  task: undefined,
+}
+
+const OP_MAC = operationMac(
+  deriveAiOperationMacKey(deriveAiIdempotencyMacKey('app-key-under-test')),
+  operation
+)
+
+function held(body: string): CachedJsonResponse {
+  return {
+    v: 5,
+    kind: 'json',
+    op: OP_MAC,
+    status: 200,
+    body,
+    result: { tokensSettled: 11, fragments: 0 },
+  }
+}
+
+/** The code an AIException carries, or a description of whatever else was thrown. */
+async function codeOf(run: () => Promise<unknown>): Promise<string> {
+  try {
+    await run()
+  } catch (error) {
+    if (error instanceof AIException) return error.aiCode
+    return `NOT AN AIException: ${String(error)}`
+  }
+  return 'DID NOT THROW'
+}
+
+test.group('behavior: the durable hold write fails loudly and says which way', () => {
+  test('a store that rejects the write raises the store code, not the raw error', async ({
+    assert,
+  }) => {
+    const fake = fakeStore()
+    const service = makeService(fake.store)
+    fake.setFailSet(true)
+
+    assert.equal(
+      await codeOf(() => service.saveDurable(HOLD, held('{"total":42}'), { ttlMs: 360_000 })),
+      'idempotency_store_unavailable'
+    )
+  })
+
+  test('a store that cannot answer the epoch read raises the store code', async ({ assert }) => {
+    const fake = fakeStore()
+    const service = makeService(fake.store)
+    fake.setFailGet(true)
+
+    assert.equal(
+      await codeOf(() => service.saveDurable(HOLD, held('{"total":42}'), { ttlMs: 360_000 })),
+      'idempotency_store_unavailable'
+    )
+  })
+
+  test('an epoch that is not a string raises the store code rather than guessing one', async ({
+    assert,
+  }) => {
+    const fake = fakeStore()
+    const service = makeService(fake.store)
+    // The store contract says string | undefined. A store that breaks it must not be
+    // answered with a guessed epoch: after a purge, guessing serves pre-purge bytes.
+    fake.setEpochValue(7 as unknown as string)
+
+    assert.equal(
+      await codeOf(() => service.saveDurable(HOLD, held('{"total":42}'), { ttlMs: 360_000 })),
+      'idempotency_store_unavailable'
+    )
+  })
+
+  test('an answer over the byte cap is fatal and NOT the store code', async ({ assert }) => {
+    const fake = fakeStore()
+    const service = makeService(fake.store, { maxBytes: 200 })
+
+    const code = await codeOf(() =>
+      service.saveDurable(HOLD, held('x'.repeat(500)), { ttlMs: 360_000 })
+    )
+    assert.equal(code, 'held_answer_too_large')
+
+    // The split is the whole point: retrying an oversized answer re-runs the
+    // extraction at full price and fails identically, forever.
+    const exception = new AIException('held_answer_too_large', 'test')
+    assert.isFalse(exception.isRetryable())
+    assert.equal(exception.httpStatus, 500)
+  })
+
+  test('the store outage code stays retryable, which is what separates it', async ({ assert }) => {
+    const exception = new AIException('idempotency_store_unavailable', 'test')
+    assert.isTrue(exception.isRetryable())
+    assert.equal(exception.httpStatus, 503)
+  })
+
+  test('a healthy store keeps the entry at the lifetime the caller asked for', async ({
+    assert,
+  }) => {
+    const fake = fakeStore()
+    const service = makeService(fake.store)
+
+    await service.saveDurable(HOLD, held('{"total":42}'), { ttlMs: 360_000 })
+
+    // Reading the ttl the STORE received, not the one the constant holds: the hold's
+    // lifetime is only real if it survives the call. Nothing else in the suite
+    // observes it, because the controller's own store double drops the argument.
+    const entries = [...fake.data.values()]
+    assert.lengthOf(entries, 1)
+    assert.equal(entries[0]!.ttlMs, 360_000)
+  })
+
+  test('the durable write does not inherit the service replay window', async ({ assert }) => {
+    const fake = fakeStore()
+    const service = makeService(fake.store)
+
+    await service.saveDurable(HOLD, held('{"total":42}'), { ttlMs: 360_000 })
+
+    const entries = [...fake.data.values()]
+    assert.notEqual(
+      entries[0]!.ttlMs,
+      60_000,
+      'a hold parked at the 60s replay window expires while the person is still reading'
+    )
+  })
+})
