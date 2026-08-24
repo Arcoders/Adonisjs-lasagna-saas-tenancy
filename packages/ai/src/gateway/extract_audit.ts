@@ -57,13 +57,31 @@ export function summarizeExtraction(
   value: unknown,
   confidenceByPath?: ReadonlyMap<string, number>
 ): readonly ExtractedFieldNote[] {
-  const paths: string[] = []
-  collectPaths(schema.schema, '', paths, 0)
-  return paths.map((path) => ({
-    path,
-    answered: isAnswered(value, splitPath(path)),
-    confidence: confidenceByPath?.get(path) ?? null,
+  const leaves: LeafPath[] = []
+  collectPaths(schema.schema, '', [], leaves, 0)
+  return leaves.map((leaf) => ({
+    path: leaf.path,
+    answered: isAnswered(value, leaf.steps),
+    confidence: confidenceByPath?.get(leaf.path) ?? null,
   }))
+}
+
+/**
+ * A leaf of the declared schema, carrying BOTH the dotted name the audit row records
+ * and the steps a walker follows to reach it.
+ *
+ * The steps are built during the walk rather than parsed back out of the name,
+ * because the walk is where the structure is known exactly. Re-deriving them from the
+ * string meant a second grammar, and a second grammar disagreed: it stripped one `[]`
+ * from a name that carries one per array level, so `tables[][]` became a lookup of a
+ * property literally called `tables[]`, and every field under two or more array levels
+ * was recorded `answered: false` no matter what the model returned. That is the same
+ * defect, in a third copy, that `reference_gate` was fixed for; the fix there was to
+ * carry the structure instead of re-parsing it, and this is the rest of it.
+ */
+interface LeafPath {
+  readonly path: string
+  readonly steps: readonly string[]
 }
 
 /**
@@ -73,7 +91,13 @@ export function summarizeExtraction(
  * its depth bound: a schema that compiled is a schema this terminates on, and the
  * bound is on the SCHEMA, so the size of the document cannot move it.
  */
-function collectPaths(node: unknown, path: string, out: string[], depth: number): void {
+function collectPaths(
+  node: unknown,
+  path: string,
+  steps: readonly string[],
+  out: LeafPath[],
+  depth: number
+): void {
   if (typeof node !== 'object' || node === null || Array.isArray(node)) return
   if (depth > MAX_AI_EXTRACT_SCHEMA_DEPTH) return
   const record = node as Record<string, unknown>
@@ -81,23 +105,20 @@ function collectPaths(node: unknown, path: string, out: string[], depth: number)
   const properties = record.properties
   if (typeof properties === 'object' && properties !== null) {
     for (const [key, child] of Object.entries(properties as Record<string, unknown>)) {
-      collectPaths(child, path === '' ? key : `${path}.${key}`, out, depth + 1)
+      collectPaths(child, path === '' ? key : `${path}.${key}`, [...steps, key], out, depth + 1)
     }
     return
   }
   if (record.items !== undefined) {
-    collectPaths(record.items, `${path}[]`, out, depth + 1)
+    // One `[]` in the name and one step in the walk, per array level. They were only
+    // guaranteed to agree while there was one of them.
+    collectPaths(record.items, `${path}[]`, [...steps, '[]'], out, depth + 1)
     return
   }
   // A leaf: no properties to descend into and no element schema. The root itself is
   // never a leaf (compileExtractSchema requires an object at the root), so an empty
   // path here would be a schema with nothing in it, which has nothing to report.
-  if (path !== '') out.push(path)
-}
-
-/** A dotted path split into steps, where `[]` marks "descend into each element". */
-function splitPath(path: string): readonly string[] {
-  return path.split('.').flatMap((step) => (step.endsWith('[]') ? [step.slice(0, -2), '[]'] : step))
+  if (path !== '') out.push({ path, steps })
 }
 
 /**
