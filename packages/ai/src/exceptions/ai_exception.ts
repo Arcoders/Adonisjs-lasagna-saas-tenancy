@@ -31,6 +31,11 @@ export const AI_ERROR_CODES = [
   'invalid_request',
   // request integrity: one Idempotency-Key presented for two different operations
   'idempotency_key_reused',
+  // the idempotency store could not keep an entry something downstream was about to be
+  // told exists (the human-review hold). Its own rail, deliberately not merged with
+  // tool_action_unavailable: that one is the action ledger, and an operator chasing a
+  // dead Redis should not be sent to look at the ledger
+  'idempotency_store_unavailable',
   // injection defense: a host InjectionClassifier returned a block verdict
   'injection_detected',
   // vector store
@@ -143,6 +148,11 @@ const STATUS_BY_CODE: Record<AIErrorCode, number> = {
   // already stands for. Refusing beats the alternative of a silent cache miss, which
   // would run both operations and leave the client believing it had retry safety.
   idempotency_key_reused: 422,
+  // 503 like tool_action_unavailable and audit_write_failed: the request is fine, one
+  // of the operator's rails is not, and the next attempt can succeed. Refusing here is
+  // the point, because the alternative is minting a confirmation for an answer nobody
+  // kept and letting the person who approves it absorb the failure.
+  idempotency_store_unavailable: 503,
   // A host injection classifier's block verdict is a permanent client fault, like
   // invalid_request: the forged/manipulated input is a 400, not a retryable outage.
   injection_detected: 400,
@@ -342,6 +352,9 @@ const RETRYABILITY: Record<AIErrorCode, 'fatal' | 'retryable'> = {
   // Re-sending the same key with the same different body is refused identically, so
   // retrying is a waste. The client's move is a fresh key, not a backoff.
   idempotency_key_reused: 'fatal',
+  // Retryable: the store being down is a state of the deployment, not of the request.
+  // The same document submitted again once Redis answers is held normally.
+  idempotency_store_unavailable: 'retryable',
   // A blocked request never becomes correct on a retry of the IDENTICAL input, so a
   // block verdict is fatal (retrying the same manipulated prompt must be refused).
   injection_detected: 'fatal',

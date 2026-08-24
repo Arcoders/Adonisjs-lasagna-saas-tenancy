@@ -41,7 +41,7 @@ function completedFor(service: AiIdempotencyService): CachedSseResponse {
 }
 
 function scopeFor(tenantId: string): AiIdempotencyScope {
-  return { tenantId, principal: 'user-1', sessionId: 's1', headerKey: 'retry-int-1' }
+  return {domain: 'client', tenantId, principal: 'user-1', sessionId: 's1', headerKey: 'retry-int-1' }
 }
 
 /** Every lookup below replays frames, so every one of them declares that shape. */
@@ -90,13 +90,13 @@ test.group('idempotency cache on real Redis (integration)', (group) => {
     assert,
   }) => {
     const tenantId = '11111111-1111-4111-8111-11111111e001'
-    const userA: AiIdempotencyScope = {
+    const userA: AiIdempotencyScope = { domain: 'client',
       tenantId,
       principal: 'user-A',
       sessionId: 's1',
       headerKey: 'retry-int-1',
     }
-    const userB: AiIdempotencyScope = {
+    const userB: AiIdempotencyScope = { domain: 'client',
       tenantId,
       principal: 'user-B',
       sessionId: 's1',

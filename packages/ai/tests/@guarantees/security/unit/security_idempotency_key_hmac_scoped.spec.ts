@@ -23,6 +23,7 @@ function service(): AiIdempotencyService {
 }
 
 const base: AiIdempotencyScope = {
+  domain: 'client',
   tenantId: 'tenant-a',
   principal: 'user-1',
   sessionId: 'session-1',
@@ -34,6 +35,7 @@ test.group('idempotency key scoping', () => {
     const svc = service()
     const reference = svc.entryKey(base, '0')
     const variants: AiIdempotencyScope[] = [
+      { ...base, domain: 'hold' },
       { ...base, tenantId: 'tenant-b' },
       { ...base, principal: 'user-2' },
       { ...base, sessionId: 'session-2' },
@@ -42,6 +44,36 @@ test.group('idempotency key scoping', () => {
     ]
     const keys = new Set([reference, ...variants.map((scope) => svc.entryKey(scope, '0'))])
     assert.equal(keys.size, variants.length + 1, 'every variant must produce a distinct key')
+  })
+
+  test('a client key cannot address a hold, even when it is byte-identical', ({ assert }) => {
+    // The defect this pins, found by the wave-D panel: the human-review hold parked
+    // its answer under the confirmation token's MAC, and the client is handed that MAC
+    // in the clear as the token's fourth dot-segment. With one keyspace, re-sending the
+    // same body with `Idempotency-Key: <that MAC>` collected the held answer through the
+    // ordinary replay path, with no ledger claim and no release audit row.
+    //
+    // Stated as the property rather than the story: the ONLY difference between these
+    // two scopes is the domain, and they must still hash apart. Deleting the domain
+    // segment from the MAC input turns this red.
+    const svc = service()
+    const sharedKey = 'a'.repeat(64)
+    const asClient = svc.entryKey({ ...base, domain: 'client', headerKey: sharedKey }, '0')
+    const asHold = svc.entryKey({ ...base, domain: 'hold', headerKey: sharedKey }, '0')
+    assert.notEqual(asClient, asHold)
+  })
+
+  test('the domain is a leading segment, so it cannot be forged from a header value', ({
+    assert,
+  }) => {
+    // ANTI-INERT for the framing. A client controls only `headerKey`, and it is the LAST
+    // segment, so no header value can shift the domain: prefixing the header with
+    // "hold\n" (which `validateIdempotencyKeyHeader` would reject anyway, but the MAC
+    // must not depend on that) still lands in the client keyspace.
+    const svc = service()
+    const smuggled = svc.entryKey({ ...base, domain: 'client', headerKey: 'hold\nx' }, '0')
+    const real = svc.entryKey({ ...base, domain: 'hold', headerKey: 'x' }, '0')
+    assert.notEqual(smuggled, real)
   })
 
   test('the epoch segments the keyspace (the purge seam)', ({ assert }) => {

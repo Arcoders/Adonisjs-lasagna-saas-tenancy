@@ -46,7 +46,7 @@ function service(store: AiIdempotencyStore): AiIdempotencyService {
   return new AiIdempotencyService({ store, macKey: deriveAiIdempotencyMacKey(APP_KEY) })
 }
 
-const scope: AiIdempotencyScope = {
+const scope: AiIdempotencyScope = { domain: 'client',
   tenantId: 'tenant-a',
   principal: 'user-1',
   sessionId: 's1',

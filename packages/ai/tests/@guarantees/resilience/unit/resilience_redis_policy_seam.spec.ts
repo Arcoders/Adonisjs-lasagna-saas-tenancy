@@ -53,7 +53,7 @@ test.group('resilience: the three request-path reads share one policy seam', () 
       macKey: Buffer.alloc(32, 3),
     })
     assert.isNull(
-      await idem.lookup({ tenantId: 't-1', principal: 'p', headerKey: 'k' }, 'op-mac', {
+      await idem.lookup({domain: 'client', tenantId: 't-1', principal: 'p', headerKey: 'k' }, 'op-mac', {
         op: 'chat',
         kind: 'sse',
       })
@@ -89,7 +89,7 @@ test.group('resilience: the three request-path reads share one policy seam', () 
       resiliencePolicy: 'fail-closed',
     })
     await assert.rejects(() =>
-      idem.lookup({ tenantId: 't-1', principal: 'p', headerKey: 'k' }, 'op-mac', {
+      idem.lookup({domain: 'client', tenantId: 't-1', principal: 'p', headerKey: 'k' }, 'op-mac', {
         op: 'chat',
         kind: 'sse',
       })
@@ -145,7 +145,7 @@ test.group('resilience: the three request-path reads share one policy seam', () 
       macKey: Buffer.alloc(32, 3),
       runResilient: spy,
     })
-    await idem.lookup({ tenantId: 't-2', principal: 'p', headerKey: 'k' }, 'op-mac', {
+    await idem.lookup({domain: 'client', tenantId: 't-2', principal: 'p', headerKey: 'k' }, 'op-mac', {
       op: 'chat',
       kind: 'sse',
     })

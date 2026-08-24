@@ -586,6 +586,32 @@ export const TOOL_CONFIRMATION_TTL_MS = 300_000
 export const TOOL_ACTION_LEDGER_TTL_MS = 900_000
 
 /**
+ * Slack between the confirmation token's life and the life of the answer held for it.
+ *
+ * The hold is written strictly AFTER the token is minted, so even at parity the stored
+ * bytes already outlive the token by the width of that gap. The margin buys the rest:
+ * clock skew between the process that mints and the store that expires, and a slow
+ * write on a loaded Redis. Small on purpose, because every millisecond here is a
+ * millisecond longer that an extracted document sits in a cache.
+ */
+export const AI_REVIEW_HOLD_TTL_MARGIN_MS = 60_000
+
+/**
+ * How long an answer held for human review stays collectable.
+ *
+ * DERIVED, not written down, and that is the point. Before this existed the hold was
+ * parked at the idempotency service's own TTL, which defaults to 60 seconds while the
+ * challenge advertises {@link TOOL_CONFIRMATION_TTL_MS} of 300, so any person who took
+ * longer than a minute to read a summary and agree got a fatal "submit the document
+ * again" for an extraction that was already paid for. The house had already learned
+ * this lesson one door over ({@link TOOL_ACTION_LEDGER_TTL_MS}) and pinned it with an
+ * architectural spec over two independent numbers; deriving is strictly stronger,
+ * because there are no longer two numbers to drift apart. The spec stays anyway, to
+ * catch anyone who un-derives it.
+ */
+export const AI_REVIEW_HOLD_TTL_MS = TOOL_CONFIRMATION_TTL_MS + AI_REVIEW_HOLD_TTL_MARGIN_MS
+
+/**
  * The kernel `SECRET_CLASS` this package's confirmation MAC key is derived under
  * (`ai:tool-confirmation:v1`), so a leaked key is attributable to one domain and
  * rotating it cannot silently widen to another.

@@ -4,6 +4,7 @@ import {
   estimateInputTokens,
   estimateWorstCaseMicros,
   resolveCostSettings,
+  actualSpentMicros,
 } from '../../../../src/gateway/cost_gate.js'
 import { MAX_AI_CHARS_PER_TOKEN, MAX_AI_IMAGE_PIXELS_PER_TOKEN } from '../../../../src/constants.js'
 
@@ -244,5 +245,53 @@ test.group('behavior: the image side of the estimator', () => {
 
   test('the image estimator is total: no input shape throws', ({ assert }) => {
     assert.doesNotThrow(() => estimateImageTokens([{ width: Number.NaN, height: -1 }], Number.NaN))
+  })
+})
+
+/**
+ * What a refused request reports as actually spent.
+ *
+ * The rule looks like it should be `plan.meter(tokensSpent)` and that spelling is wrong
+ * at zero, because `meter` folds in the per-request fee and the entire estimated input
+ * charge. A refusal that never reached the provider was therefore audited with money
+ * nobody spent, on an append-only row, next to the estimate it is supposed to be
+ * compared against.
+ *
+ * These exist because a mutation survived without them: the controller-level tests pin
+ * tokens and attempts, but the unit harness wires no cost governor, so the branch was
+ * never evaluated by anything and reverting it to `meter(0)` stayed green.
+ */
+test.group('what a refusal reports as actually spent', () => {
+  // A plan whose fixed component is loud, so a zero-token reading cannot look like zero
+  // by accident.
+  const plan = { meter: (out: number) => 500 + out * 10, worstCaseMicros: 20_000 }
+
+  test('no governor configured reports null, never a fabricated zero', ({ assert }) => {
+    // Null and 0 say different things: "never metered" against "metered at nothing".
+    assert.isNull(actualSpentMicros(null, { attempts: 0, tokens: 0 }))
+    assert.isNull(actualSpentMicros(null, { attempts: 3, tokens: 900 }))
+  })
+
+  test('a refusal before the provider was dialed is zero, not the fixed fee', ({ assert }) => {
+    // The defect, stated: meter(0) is 500 here, and 500 micros were never spent.
+    assert.equal(plan.meter(0), 500)
+    assert.equal(actualSpentMicros(plan, { attempts: 0, tokens: 0 }), 0)
+  })
+
+  test('one attempt that produced nothing still owes the fee and the input', ({ assert }) => {
+    // ANTI-INERT for the case above. Zero tokens is NOT the trigger; zero attempts is.
+    // A call that was sent and came back empty spent the request fee and the input, so
+    // collapsing the rule to "no tokens means no money" is also wrong.
+    assert.equal(actualSpentMicros(plan, { attempts: 1, tokens: 0 }), 500)
+  })
+
+  test('a refusal after paid calls reports the metered figure', ({ assert }) => {
+    assert.equal(actualSpentMicros(plan, { attempts: 3, tokens: 120 }), 1_700)
+  })
+
+  test('the figure is clamped to what was reserved', ({ assert }) => {
+    // The row must never claim more was spent than was ever held, the same rule settle
+    // runs on.
+    assert.equal(actualSpentMicros(plan, { attempts: 2, tokens: 10_000 }), 20_000)
   })
 })

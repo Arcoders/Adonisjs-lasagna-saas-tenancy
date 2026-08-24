@@ -1397,3 +1397,130 @@ test.group('AiExtractController: the derivation trace', () => {
     assert.notInclude(held!.derivation!, '14500.00')
   })
 })
+
+/**
+ * What a refusal reports as spent, one case per gate that can refuse AFTER the model
+ * has been paid.
+ *
+ * There was a single test for this and it passed for the wrong reason. It drove a
+ * REVIEW rule, and review is the one post-answer gate that runs outside `#extract`,
+ * so it was the only case where the figures were ever assigned. Every other gate
+ * throws from inside `#extract`, skipped the assignment, and audited an answer that
+ * cost three model calls as zero tokens over zero attempts. A table with one row
+ * covered the one row that worked.
+ *
+ * Each case here is a gate that refuses after at least one paid call, so each must
+ * report tokens and attempts above zero. Reverting the meter to a binding assigned
+ * from `#extract`'s return turns all of them red at once, which is the property the
+ * old single test could not have.
+ */
+test.group('AiExtractController: a refusal after the model reports what it cost', () => {
+  const REFUSALS = [
+    {
+      label: 'a blocking cross-field rule that fails',
+      code: 'predicate_failed',
+      answers: ['{"number":"F-1","total":"90.00"}'],
+      extract: {
+        schemas: { invoice: INVOICE },
+        predicates: [{ name: 'lines-sum-to-total', onFail: 'block', check: () => false }],
+      },
+      minAttempts: 1,
+    },
+    {
+      label: 'a cross-field rule that throws',
+      code: 'predicate_check_unavailable',
+      answers: ['{"number":"F-1","total":"90.00"}'],
+      extract: {
+        schemas: { invoice: INVOICE },
+        predicates: [
+          {
+            name: 'lines-sum-to-total',
+            onFail: 'block',
+            check: () => {
+              throw new Error('down')
+            },
+          },
+        ],
+      },
+      minAttempts: 1,
+    },
+    {
+      label: 'an identifier the host cannot find',
+      code: 'reference_unresolved',
+      answers: ['{"number":"F-1","total":"1.00","po":"PO-77"}'],
+      extract: { schemas: { invoice: INVOICE_WITH_REF }, resolveReference: () => false },
+      minAttempts: 1,
+    },
+    {
+      label: 'a reference resolver that throws',
+      code: 'reference_check_unavailable',
+      answers: ['{"number":"F-1","total":"1.00","po":"PO-77"}'],
+      extract: {
+        schemas: { invoice: INVOICE_WITH_REF },
+        resolveReference: () => {
+          throw new Error('pool exhausted')
+        },
+      },
+      minAttempts: 1,
+    },
+    {
+      label: 'a repair loop that never produces a valid answer',
+      code: 'output_schema_invalid',
+      // Three answers the schema refuses: the first call plus every re-ask, all paid.
+      answers: ['{"number":1}', '{"number":2}', '{"number":3}'],
+      extract: { schemas: { invoice: INVOICE }, maxRepairAttempts: 2 },
+      // The one case that proves attempts is counted per call and not per request.
+      minAttempts: 2,
+    },
+  ] as const
+
+  for (const refusal of REFUSALS) {
+    test(`${refusal.label} is audited with the tokens and attempts it really used`, async ({
+      assert,
+    }) => {
+      const { controller, audits } = build({
+        answers: [...refusal.answers],
+        ai: config({ extract: refusal.extract } as unknown as Partial<AiConfig>),
+      })
+      const { ctx } = fakeHttpContext({
+        tenant: fakeTenant,
+        body: { schema: 'invoice', text: 'FACTURE' },
+        auth: { user: { id: 'u1' } },
+      })
+
+      await controller.extract(ctx)
+
+      const failure = audits.find((event) => event.outcome === 'failed_preflight')
+      assert.isDefined(failure, `expected a failure row for ${refusal.code}`)
+      assert.equal(failure!.reason, refusal.code)
+      assert.isAbove(failure!.tokens, 0, 'the model ran, so the row must not read zero tokens')
+      assert.isAtLeast(
+        failure!.attempts,
+        refusal.minAttempts,
+        'every started call is an attempt, including the one that was refused'
+      )
+    })
+  }
+
+  test('a refusal BEFORE the model is dialed still reports zero', async ({ assert }) => {
+    // ANTI-INERT for the pair above. If the meter reported something on every path the
+    // assertions would pass without meaning anything, so pin the other side: a schema
+    // this deployment does not declare never reaches a provider, and zero is the truth.
+    const { controller, audits } = build({
+      answers: ['{"number":"F-1","total":"90.00"}'],
+      ai: config({ extract: { schemas: { invoice: INVOICE } } } as unknown as Partial<AiConfig>),
+    })
+    const { ctx } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'nosuch', text: 'FACTURE' },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await controller.extract(ctx)
+
+    const failure = audits.find((event) => event.outcome === 'failed_preflight')
+    assert.isDefined(failure)
+    assert.equal(failure!.tokens, 0)
+    assert.equal(failure!.attempts, 0)
+  })
+})

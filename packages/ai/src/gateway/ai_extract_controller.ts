@@ -52,7 +52,12 @@ import {
   judgeChatEgress,
   resolveResidencyPosture,
 } from '../services/residency_gate.js'
-import { enforceCostGate, isModelPriced, type CostPlan } from './cost_gate.js'
+import {
+  actualSpentMicros,
+  enforceCostGate,
+  isModelPriced,
+  type CostPlan,
+} from './cost_gate.js'
 import { resolveTaskRequirements } from '../services/task_requirements.js'
 import {
   denyProviderNotAllowed,
@@ -134,6 +139,7 @@ import type {
   AIStreamRequest,
 } from '../types/ai_provider_contract.js'
 import {
+  AI_REVIEW_HOLD_TTL_MS,
   AI_TOKENS_QUOTA,
   DEFAULT_AI_MAX_PROMPT_CHARS,
   DEFAULT_AI_MAX_TOKENS,
@@ -175,6 +181,23 @@ interface ExtractBody {
 interface ExtractAsk {
   readonly body: ExtractBody
   readonly schema: CompiledExtractSchema
+}
+
+/**
+ * A request's running spend, mutable on purpose.
+ *
+ * The one thing on this request that must be readable from a `catch`, so it is the one
+ * thing that is not a return value. Every other figure the audit row carries describes
+ * what was decided, and a decision that threw was not made; tokens and attempts
+ * describe what was CONSUMED, and consumption is not undone by the throw that follows
+ * it.
+ *
+ * `tokens` is what the provider reported across every completed call. `attempts` is
+ * how many calls were started, including the one that failed.
+ */
+interface ExtractSpendMeter {
+  tokens: number
+  attempts: number
 }
 
 /** What `select` resolved: the provider this call runs against, and the model it names. */
@@ -263,17 +286,23 @@ export default class AiExtractController {
     let requestedModel: string | null = null
     let providerName: string | null = null
     let costPlan: CostPlan | null = null
-    let attempts = 0
-    // What this request has actually spent by the time anything reads it. Hoisted out
-    // of the perform stage because a refusal AFTER the model ran is audited from
-    // auditFailure, which used to report zero on the reasoning that a refusal spends
-    // nothing. That was true when every refusal happened before the call, and it
-    // stopped being true the day the answer started being judged: a blocked
-    // cross-field rule, an identifier that resolves to nothing, and a review rule that
-    // could not decide are all refusals of an answer somebody already paid for. A row
-    // that reads zero there is not a rounding difference, it is a spend reconciliation
-    // that will never balance.
-    let tokensSettled = 0
+    // What this request has actually spent by the time anything reads it.
+    //
+    // A MUTABLE METER rather than a pair of bindings assigned from `#extract`'s return,
+    // and the difference is the whole point. Hoisting the bindings was the first
+    // attempt at this and it did not work: the assignment sat immediately after
+    // `await this.#extract(...)`, so it only ran when `#extract` RETURNED, while every
+    // refusal it was written for throws from INSIDE it. A blocked cross-field rule, an
+    // identifier that resolves to nothing, a review rule that could not decide, the
+    // repair loop exhausted after three paid calls, an abort after the first token:
+    // all of them skipped the assignment and audited as zero tokens over zero
+    // attempts, for answers somebody had already paid for. The one spec that proved
+    // the fix worked happened to use a review rule, the single gate that runs after
+    // the assignment, so it was green on the only case that was never broken.
+    //
+    // Written at the moment the spend happens, it survives any throw, and there is
+    // exactly one holder of the number so there is nothing left to drift.
+    const spend: ExtractSpendMeter = { tokens: 0, attempts: 0 }
 
     /**
      * One attribution row, with everything this request has learned so far already
@@ -286,7 +315,7 @@ export default class AiExtractController {
       provider: providerName,
       model: requestedModel,
       schemaHash: schema ? hashAuditPrincipal(schema.name) : null,
-      attempts,
+      attempts: spend.attempts,
       fieldsDeclared: schema ? summarizeExtraction(schema, undefined).length : 0,
       occurredAt: new Date().toISOString(),
       modelVersion: null,
@@ -419,9 +448,8 @@ export default class AiExtractController {
             settings,
             signal: run.signal,
             ctx,
+            spend,
           })
-          attempts = outcome.attempts
-          tokensSettled = outcome.tokensSettled
 
           const notes = summarizeExtraction(run.body.schema, outcome.value)
           const answered = notes.filter((note) => note.answered).length
@@ -431,7 +459,7 @@ export default class AiExtractController {
           const answer = {
             schema: run.body.schema.name,
             value: outcome.value,
-            attempts: outcome.attempts,
+            attempts: spend.attempts,
           }
           // Everything the gates learned, in host vocabulary. Built once and used by
           // whichever of the two rows this request ends on.
@@ -445,7 +473,7 @@ export default class AiExtractController {
           const costMicros =
             run.cost.cost === null
               ? null
-              : Math.min(run.cost.cost.meter(outcome.tokensSettled), run.cost.cost.worstCaseMicros)
+              : Math.min(run.cost.cost.meter(spend.tokens), run.cost.cost.worstCaseMicros)
 
           // The last gate, and the only one that does not mean something is wrong. If a
           // person has to see this, the answer is held here and the request ends with a
@@ -462,7 +490,7 @@ export default class AiExtractController {
               JSON.stringify(answer),
               review.demands,
               {
-                tokens: outcome.tokensSettled,
+                tokens: spend.tokens,
                 fieldsAnswered: answered,
                 latencyMs: Date.now() - startedAt,
                 modelVersion: outcome.modelVersion ?? null,
@@ -479,7 +507,7 @@ export default class AiExtractController {
               tenantId: run.tenant.id,
               outcome: 'completed',
               reason: null,
-              tokens: outcome.tokensSettled,
+              tokens: spend.tokens,
               fieldsAnswered: answered,
               idempotentReplay: false,
               modelVersion: outcome.modelVersion ?? null,
@@ -495,7 +523,7 @@ export default class AiExtractController {
             run.body.body,
             principal,
             JSON.stringify(answer),
-            outcome.tokensSettled
+            spend.tokens
           )
           ctx.response.status(200).send(answer)
         },
@@ -511,17 +539,18 @@ export default class AiExtractController {
               tenantId: tenant.id,
               outcome: 'failed_preflight',
               reason: code ?? 'error',
-              tokens: tokensSettled,
+              tokens: spend.tokens,
               fieldsAnswered: 0,
               idempotentReplay: false,
               // What was really spent, which is zero for the refusals that happen before
               // the model is dialed and is NOT zero for the ones that judge the answer.
               // Zero rather than null when the governor is configured, because null
               // would read as "never metered" rather than "metered at nothing".
-              actualCostMicros:
-                costPlan === null
-                  ? null
-                  : Math.min(costPlan.meter(tokensSettled), costPlan.worstCaseMicros),
+              //
+              // The rule lives in `actualSpentMicros`, with the reason it is keyed on
+              // ATTEMPTS rather than tokens. In short: `meter(0)` is not zero, so the
+              // sentence above was claiming a property nothing implemented.
+              actualCostMicros: actualSpentMicros(costPlan, spend),
             })
           )
         } catch {
@@ -700,22 +729,26 @@ export default class AiExtractController {
       readonly settings: ExtractSettings
       readonly signal: AbortSignal
       readonly ctx: HttpContext
+      /**
+       * Where spend is recorded AS IT HAPPENS. Deliberately not returned instead: a
+       * returned figure is only readable when this method returns, and most of the
+       * ways it ends are throws. See the meter's declaration in `extract` for what
+       * that cost.
+       */
+      readonly spend: ExtractSpendMeter
     }
   ): Promise<{
     readonly value: Record<string, unknown>
-    readonly attempts: number
-    readonly tokensSettled: number
     readonly modelVersion: string | undefined
     /** What the cross-field rules did, for the derivation trace. Never a field value. */
     readonly rules: readonly PredicateOutcome[]
     /** Which identifiers were checked and what the host answered. Never their values. */
     readonly references: readonly DerivationReference[]
   }> {
-    const { settings, signal, ctx } = context
+    const { settings, signal, ctx, spend } = context
     const { body, schema } = ask
     const ai = this.deps.config
     const worstCase = resolveWorstCase(body.maxTokens, ai)
-    let tokensSettled = 0
     let modelVersion: string | undefined
 
     const result = await extractWithRepair({
@@ -724,6 +757,10 @@ export default class AiExtractController {
       signal,
       tenantId: tenant.id,
       call: async ({ repair }): Promise<StructuredOutputAttempt> => {
+        // Counted here, at the top, so an attempt that throws before it can return is
+        // still an attempt that happened. `extractWithRepair` sets its own counter on
+        // the same edge, so the two agree exactly on the path where both are readable.
+        spend.attempts += 1
         const request: AIStreamRequest = {
           messages: buildTurns(body, ai, schema, plan.images, repair),
           // The model the SELECTION resolved, never the one the body asked for. They
@@ -791,7 +828,10 @@ export default class AiExtractController {
           },
         })
 
-        tokensSettled += tokensOf(outcome)
+        // Before the two throws below, deliberately: a preflight refusal or an abort
+        // that already emitted usage fragments spent real tokens, and the row has to
+        // say so.
+        spend.tokens += tokensOf(outcome)
         modelVersion = modelVersionOf(outcome) ?? modelVersion
 
         if (outcome.outcome === 'failed_preflight') {
@@ -835,8 +875,6 @@ export default class AiExtractController {
 
     return {
       value: result.value,
-      attempts: result.attempts,
-      tokensSettled,
       modelVersion,
       rules,
       references,
@@ -1143,11 +1181,20 @@ export default class AiExtractController {
     const binding = this.#reviewBinding(tenant.id, principalHash, schema, body)
     const minted = mintToolConfirmation(macKey, binding)
 
-    // Stored BEFORE the challenge goes out. A token whose answer was never written is
-    // one a person can approve and never collect, and the failure would land on them
-    // rather than here.
-    await this.deps.idempotency.save(
-      { tenantId: tenant.id, principal, sessionId: null, headerKey: minted.effectKey },
+    // Stored BEFORE the challenge goes out, and through `saveDurable` rather than
+    // `save`, because the ordering only buys the property the sentence claims if the
+    // write can fail. `save` swallows an outage and an oversized payload and returns
+    // `void`, so the challenge used to go out on the strength of a call that could not
+    // report anything: the person read the summary, agreed, and got "submit the
+    // document again" for an answer that was never written. Now a store that did not
+    // take it refuses here, where the caller can simply retry, instead of there.
+    await this.deps.idempotency.saveDurable(
+      // `domain: 'hold'` is load-bearing, not decoration. `minted.effectKey` IS the
+      // token's MAC, and the client is handed the whole token, so in the client
+      // keyspace this address would be one the caller could type into an
+      // `Idempotency-Key` header and collect through the ordinary replay path,
+      // skipping the ledger claim and the release row.
+      { domain: 'hold', tenantId: tenant.id, principal, sessionId: null, headerKey: minted.effectKey },
       {
         v: 5,
         kind: 'json',
@@ -1155,7 +1202,11 @@ export default class AiExtractController {
         status: 200,
         body: serialized,
         result: { tokensSettled: spend.tokens, fragments: 0 },
-      }
+      },
+      // The hold's own lifetime, derived from the token's, not the replay cache's
+      // 60-second default. See AI_REVIEW_HOLD_TTL_MS for why that default made the
+      // whole control unusable at the only latency it exists to serve: a human one.
+      { ttlMs: AI_REVIEW_HOLD_TTL_MS }
     )
 
     await this.#audit().append(
@@ -1253,7 +1304,7 @@ export default class AiExtractController {
     }
 
     const held = await this.deps.idempotency.lookup(
-      { tenantId: tenant.id, principal, sessionId: null, headerKey: verified.effectKey },
+      { domain: 'hold', tenantId: tenant.id, principal, sessionId: null, headerKey: verified.effectKey },
       this.#opMac(body),
       { op: 'extract', kind: 'json' }
     )
@@ -1415,6 +1466,7 @@ export default class AiExtractController {
     const headerKey = ctx.request.header('idempotency-key')
     if (headerKey === undefined || principal === null) return null
     return {
+      domain: 'client',
       tenantId,
       principal,
       sessionId: null,

@@ -229,11 +229,12 @@ async function idempotencyReplay(content: string): Promise<unknown> {
     macKey: deriveAiIdempotencyMacKey('matrix-idempotency-app-key'),
   })
   const scope = {
+    domain: 'client',
     tenantId: 'tenant-1',
     principal: 'user-1',
     sessionId: null,
     headerKey: 'retry-1',
-  }
+  } as const
   await service.save(scope, {
     v: 5,
     kind: 'sse',

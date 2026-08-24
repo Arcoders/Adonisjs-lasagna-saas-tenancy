@@ -358,6 +358,7 @@ export default class AiChatController {
       const validated = validateIdempotencyKeyHeader(headerKey, tenant.id)
       if (principal !== null) {
         scope = {
+          domain: 'client',
           tenantId: tenant.id,
           principal,
           sessionId: body.sessionId ?? null,

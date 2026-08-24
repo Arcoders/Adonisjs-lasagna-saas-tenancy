@@ -111,6 +111,33 @@ export interface CostPlan {
   readonly meterInput: (actualInputTokens: number) => number
 }
 
+/**
+ * What a request that ended in a refusal ACTUALLY cost, in micros, or null when no
+ * governor was configured and there is therefore no number to report.
+ *
+ * Pulled out as a function because the rule is not obvious and used to be wrong. The
+ * tempting spelling is `plan.meter(tokensSpent)`, and it is wrong at zero: {@link
+ * CostPlan.meter} folds in the per-request fee and the whole estimated INPUT charge, so
+ * `meter(0)` is a positive number. On a request the provider never received, that is
+ * money nobody spent, written onto an append-only row as though they had, and set
+ * beside `estimatedCostMicros` on the same row it corrupts the estimate-versus-actual
+ * gap that is the only evidence the estimator is calibrated.
+ *
+ * So the question is not "how many tokens came back" but "was the provider dialed at
+ * all", and only an ATTEMPT count can answer it. Zero attempts is zero. One attempt
+ * that returned nothing still owes the fee and the input, because both were sent.
+ */
+export function actualSpentMicros(
+  plan: Pick<CostPlan, 'meter' | 'worstCaseMicros'> | null,
+  spend: { readonly attempts: number; readonly tokens: number }
+): number | null {
+  if (plan === null) return null
+  if (spend.attempts === 0) return 0
+  // Clamped to the reservation for the same reason `settle` is: the row must never
+  // claim more was spent than was ever held.
+  return Math.min(plan.meter(spend.tokens), plan.worstCaseMicros)
+}
+
 /** The quota rail a non-streaming hold runs on (structurally satisfied by QuotaService). */
 export interface CostQuotaRail {
   reserve(tenant: TenantModelContract, quota: string, worstCase: number): Promise<QuotaReservation>

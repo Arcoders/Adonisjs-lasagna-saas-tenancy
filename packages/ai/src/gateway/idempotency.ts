@@ -112,14 +112,40 @@ export function validateIdempotencyKeyHeader(header: string, tenantId?: string):
  */
 export type AiOperationName = 'chat' | 'embedding' | 'retrieval' | 'extract'
 
-/** The scope one cached response is shared within. All four parts feed the MAC. */
+/**
+ * Which keyspace an entry lives in. Closed and internal: the satellite decides it,
+ * a host never names it, and a client can never supply it.
+ *
+ * It exists because `headerKey` is client-supplied for `'client'` entries and
+ * satellite-derived for everything else, and without a separating segment the two
+ * collide the moment a satellite-derived key is a value the client has seen. That
+ * is not hypothetical: the human-review hold stored its answer under the
+ * confirmation token's MAC, which the client is handed in the clear as the token's
+ * fourth dot-segment, so re-sending the same body with `Idempotency-Key: <that MAC>`
+ * addressed the held answer through the ordinary replay path and collected it
+ * without the ledger claim and without the release audit row. The fix is a keyspace
+ * separation the caller cannot forget, not a convention it must remember.
+ */
+export type AiIdempotencyDomain =
+  /** Addressed by the client's own `Idempotency-Key` header. */
+  | 'client'
+  /** An answer parked by a gate for a later, authorized collection. Never client-addressable. */
+  | 'hold'
+
+/** The scope one cached response is shared within. All five parts feed the MAC. */
 export interface AiIdempotencyScope {
+  /**
+   * REQUIRED, with no default, so the compiler names every construction site. A
+   * default would silently put a new internal use back in the client's keyspace,
+   * which is the whole defect this field exists to make impossible.
+   */
+  readonly domain: AiIdempotencyDomain
   readonly tenantId: string
   /** The authenticated principal (config.ai.resolvePrincipal). Callers with no principal get no idempotency. */
   readonly principal: string
   /** Optional conversation/session discriminator (conversation memory owns real sessions). */
   readonly sessionId?: string | null
-  /** The validated Idempotency-Key header value. */
+  /** The validated Idempotency-Key header value, or the satellite-derived key for a non-client domain. */
   readonly headerKey: string
 }
 
@@ -372,10 +398,21 @@ export default class AiIdempotencyService {
     this.#outagePolicy = options.resiliencePolicy ?? DEFAULT_AI_RESILIENCE_IDEMPOTENCY_POLICY
   }
 
-  /** The entry key for a scope under an epoch. Pure; exposed for key-scoping specs. */
+  /**
+   * The entry key for a scope under an epoch. Pure; exposed for key-scoping specs.
+   *
+   * The domain leads the MAC input, so two scopes that agree on every other field
+   * still hash apart. `\n` separates the segments and none of them may contain one:
+   * the domain is a closed internal union, `tenantId` is a validated UUID, the
+   * principal is a hash, and `validateIdempotencyKeyHeader` rejects any header that
+   * is not printable ASCII. Without that, the separator itself would be the
+   * injection.
+   */
   entryKey(scope: AiIdempotencyScope, epoch: string): string {
     const mac = createHmac('sha256', this.#macKey)
-      .update(`${scope.tenantId}\n${scope.principal}\n${scope.sessionId ?? ''}\n${scope.headerKey}`)
+      .update(
+        `${scope.domain}\n${scope.tenantId}\n${scope.principal}\n${scope.sessionId ?? ''}\n${scope.headerKey}`
+      )
       .digest('hex')
     return `${KEY_PREFIX}:${epoch}:${mac}`
   }
@@ -448,6 +485,10 @@ export default class AiIdempotencyService {
    * Persist a completed response for replay. Silently skips when the payload
    * exceeds the byte cap or the store misbehaves: caching is best-effort and
    * must never fail a stream that already succeeded.
+   *
+   * Use {@link saveDurable} instead whenever something downstream will be told the
+   * entry exists. This one CANNOT report failure, by design, so a caller that acts on
+   * a successful return is acting on nothing.
    */
   async save(scope: AiIdempotencyScope, response: CachedAiResponse): Promise<void> {
     const payload = JSON.stringify(response)
@@ -464,6 +505,68 @@ export default class AiIdempotencyService {
       tenantId: scope.tenantId,
       fallback: () => undefined,
       run: () => this.#store.set(scope.tenantId, this.entryKey(scope, epoch), payload, this.#ttlMs),
+    })
+  }
+
+  /**
+   * Persist an entry that something downstream is about to be TOLD exists, with a
+   * lifetime the caller chooses, and fail loudly when it does not land.
+   *
+   * The mirror image of {@link save} in both respects, because the human-review hold
+   * needs the opposite of what a replay cache needs:
+   *
+   * - **It can fail.** `save` swallows an oversized payload and a store outage and
+   *   returns `void`, so a caller cannot tell a stored answer from a lost one. The
+   *   hold minted a confirmation token and returned a 428 on the strength of a call
+   *   that could not report anything, which meant a person could read a summary,
+   *   agree, and be told to submit the document again for an answer that was never
+   *   written. The failure landed on them, which is exactly what the ordering was
+   *   supposed to prevent.
+   * - **It sets its own TTL.** The service-wide `#ttlMs` is a replay window (60s by
+   *   default); an approval window is a human one. Passing it explicitly is what lets
+   *   {@link AI_REVIEW_HOLD_TTL_MS} be derived from the token's life instead of
+   *   inheriting a number that has nothing to do with it.
+   *
+   * Throws `AIException('idempotency_store_unavailable')` rather than returning a
+   * boolean: a caller that must not proceed is better served by an exception it cannot
+   * ignore than by a result it can forget to read.
+   */
+  async saveDurable(
+    scope: AiIdempotencyScope,
+    response: CachedAiResponse,
+    options: { readonly ttlMs: number }
+  ): Promise<void> {
+    const payload = JSON.stringify(response)
+    if (Buffer.byteLength(payload, 'utf8') > this.#maxBytes) {
+      throw new AIException(
+        'idempotency_store_unavailable',
+        'Refusing to hold the answer: it is larger than the idempotency store accepts, so ' +
+          'a confirmation minted for it could never be collected.'
+      )
+    }
+    // Fail-CLOSED on both reads and writes, deliberately against `save`'s contract and
+    // against the host's configured read policy: there is no useful degraded mode for
+    // "we told the client to come back for something we did not keep".
+    const epoch = await this.#currentEpoch(scope.tenantId, 'fail-closed')
+    if (epoch === null) {
+      throw new AIException(
+        'idempotency_store_unavailable',
+        'Refusing to hold the answer: the idempotency store did not answer, so the held ' +
+          'answer could not be addressed.'
+      )
+    }
+    await this.#runResilient<void>({
+      dependency: AI_RESILIENCE_DEPENDENCY_REDIS,
+      operation: AI_RESILIENCE_OP_IDEMPOTENCY_SAVE,
+      policy: 'fail-closed',
+      tenantId: scope.tenantId,
+      fallback: () => {
+        throw new AIException(
+          'idempotency_store_unavailable',
+          'Refusing to hold the answer: the idempotency store rejected the write.'
+        )
+      },
+      run: () => this.#store.set(scope.tenantId, this.entryKey(scope, epoch), payload, options.ttlMs),
     })
   }
 

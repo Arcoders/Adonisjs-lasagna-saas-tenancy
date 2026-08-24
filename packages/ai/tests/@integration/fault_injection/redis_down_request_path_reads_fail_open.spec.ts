@@ -99,7 +99,7 @@ test.group(
         runResilient: (opts) => new ResilienceService().run(opts),
       })
       assert.isNull(
-        await idem.lookup({ tenantId: `t-${suffix}`, principal: 'p', headerKey: 'k' }, 'op-mac', {
+        await idem.lookup({domain: 'client', tenantId: `t-${suffix}`, principal: 'p', headerKey: 'k' }, 'op-mac', {
           op: 'chat',
           kind: 'sse',
         })
@@ -121,7 +121,7 @@ test.group(
       })
       // A never-cached scope reads as no-replay on healthy Redis.
       assert.isNull(
-        await idem.lookup({ tenantId: `t-${suffix}`, principal: 'p', headerKey: 'k' }, 'op-mac', {
+        await idem.lookup({domain: 'client', tenantId: `t-${suffix}`, principal: 'p', headerKey: 'k' }, 'op-mac', {
           op: 'chat',
           kind: 'sse',
         })

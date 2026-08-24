@@ -74,6 +74,8 @@ test.group('AIException', () => {
       // Re-sending the same key with the same conflicting body is refused identically:
       // the client's move is a fresh key, not a backoff.
       idempotency_key_reused: false,
+      // The store being unreachable is a state of the deployment, not of the request.
+      idempotency_store_unavailable: true,
       injection_detected: false,
       rowscope_unsupported: false,
       dimension_mismatch: false,
