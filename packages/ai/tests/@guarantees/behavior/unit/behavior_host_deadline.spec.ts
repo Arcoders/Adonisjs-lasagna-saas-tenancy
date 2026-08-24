@@ -139,35 +139,83 @@ test.group('composeDeadlineSignal: dispose ends the seam rather than defusing it
     assert.isTrue(stopped, 'the abandoned lookups must be told the seam is over')
   })
 
-  test('dispose still clears the timer, so a disposed seam aborts once and stays quiet', async ({
-    assert,
-  }) => {
-    // ANTI-INERT for the abort. Aborting is not a licence to stop tidying up: a second
-    // abort from a timer that was never cleared would be invisible on the signal (abort
-    // is idempotent) but would keep a timer alive holding this closure.
-    const { signal, dispose } = composeDeadlineSignal(new AbortController().signal, 5)
-    let fires = 0
-    signal.addEventListener('abort', () => {
-      fires += 1
-    })
-    dispose()
-    await tick(25)
-    assert.equal(fires, 1, 'the cleared timer must not produce a second abort event')
+  test('dispose clears the timer it created', ({ assert }) => {
+    // ANTI-INERT for the abort, and it has to observe the CLEARING rather than the
+    // signal. Both halves of the tidy-up are invisible downstream once dispose aborts:
+    // a timer that was never cleared fires into an already-aborted controller, and
+    // abort is idempotent, so it dispatches nothing. This test used to count abort
+    // events and pass with `clearTimeout` deleted, while its own comment explained why
+    // that quantity could not show the leak.
+    const realSetTimeout = globalThis.setTimeout
+    const realClearTimeout = globalThis.clearTimeout
+    const created: unknown[] = []
+    const cleared: unknown[] = []
+    globalThis.setTimeout = ((...args: Parameters<typeof setTimeout>) => {
+      const handle = realSetTimeout(...args)
+      created.push(handle)
+      return handle
+    }) as typeof setTimeout
+    globalThis.clearTimeout = ((handle: Parameters<typeof clearTimeout>[0]) => {
+      cleared.push(handle)
+      return realClearTimeout(handle)
+    }) as typeof clearTimeout
+
+    try {
+      const { dispose } = composeDeadlineSignal(new AbortController().signal, 60_000)
+      assert.lengthOf(created, 1, 'the seam arms exactly one timer')
+      dispose()
+      assert.includeMembers(
+        cleared,
+        created,
+        'the timer the seam armed must be the timer it clears'
+      )
+    } finally {
+      globalThis.setTimeout = realSetTimeout
+      globalThis.clearTimeout = realClearTimeout
+    }
   })
 
-  test('dispose detaches from the parent, so a later parent abort changes nothing', ({
-    assert,
-  }) => {
-    // The other half of the tidy-up. Without the detach, a long-lived parent signal
-    // accumulates one listener per seam it ever ran.
+  test('dispose detaches the listener it attached to the parent', ({ assert }) => {
+    // The other half, observed the same way and for the same reason. Without the
+    // detach a long-lived parent accumulates one listener per seam it ever ran, and
+    // nothing about the child signal can show it: the leaked listener calls abort on
+    // a controller that is already aborted.
     const parent = new AbortController()
-    const { signal, dispose } = composeDeadlineSignal(parent.signal, 60_000)
+    const added: unknown[] = []
+    const removed: unknown[] = []
+    const realAdd = parent.signal.addEventListener.bind(parent.signal)
+    const realRemove = parent.signal.removeEventListener.bind(parent.signal)
+    parent.signal.addEventListener = ((
+      ...args: Parameters<AbortSignal['addEventListener']>
+    ) => {
+      if (args[0] === 'abort') added.push(args[1])
+      return realAdd(...args)
+    }) as AbortSignal['addEventListener']
+    parent.signal.removeEventListener = ((
+      ...args: Parameters<AbortSignal['removeEventListener']>
+    ) => {
+      if (args[0] === 'abort') removed.push(args[1])
+      return realRemove(...args)
+    }) as AbortSignal['removeEventListener']
+
+    const { dispose } = composeDeadlineSignal(parent.signal, 60_000)
+    assert.lengthOf(added, 1, 'the seam attaches exactly one abort listener')
+    dispose()
+    assert.includeMembers(removed, added, 'and detaches the one it attached')
+  })
+
+  test('a disposed seam still aborts exactly once for its consumer', async ({ assert }) => {
+    // What the two cases above deliberately do NOT assert, kept because it is a real
+    // property: whatever the tidy-up does, the host sees one abort and no more.
+    const parent = new AbortController()
+    const { signal, dispose } = composeDeadlineSignal(parent.signal, 5)
     let fires = 0
     signal.addEventListener('abort', () => {
       fires += 1
     })
     dispose()
     parent.abort()
+    await tick(25)
     assert.equal(fires, 1)
   })
 })
