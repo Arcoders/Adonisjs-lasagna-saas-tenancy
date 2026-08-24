@@ -64,10 +64,30 @@ export interface CompiledExtractSchema {
   readonly referenceFields: readonly ReferenceField[]
 }
 
+/**
+ * One hop of a compiled path: read `key`, then descend `arrayDepth` array levels.
+ *
+ * Emitted by the compile walk, which is also what builds the dotted string, so the
+ * two cannot disagree about what a path means. They used to. The walk appends one
+ * `[]` per `items` level, so an array of arrays compiles to `tables[][]`; the reader
+ * stripped exactly one suffix, looked for a property literally named `tables[]`, did
+ * not find it, and RETURNED — leaving the gate to report that the answer carried no
+ * identifiers at all. A grammar with two implementations is a grammar with two
+ * opinions, and this one failed open, so the second implementation is gone rather
+ * than corrected.
+ */
+export interface ExtractPathStep {
+  readonly key: string
+  /** Array levels to descend after reading `key`. Zero for a plain property. */
+  readonly arrayDepth: number
+}
+
 /** One field that names something the host has to be able to find. */
 export interface ReferenceField {
   readonly path: string
   readonly kind: string
+  /** The same path, pre-resolved, so the request path never parses a string. */
+  readonly steps: readonly ExtractPathStep[]
 }
 
 /** Tool names every dialect accepts, and the bound each of them enforces. */
@@ -113,7 +133,7 @@ export function compileExtractSchema(declaration: ExtractSchema): CompiledExtrac
 
   const exactFields: string[] = []
   const referenceFields: ReferenceField[] = []
-  inspect(schema, name, name, { exactFields, referenceFields }, 0)
+  inspect(schema, name, name, { exactFields, referenceFields }, 0, [])
 
   return {
     name,
@@ -136,7 +156,9 @@ function inspect(
   path: string,
   schemaName: string,
   collected: { exactFields: string[]; referenceFields: ReferenceField[] },
-  depth: number
+  depth: number,
+  /** The hops taken to reach `node`, built on the same edges that build `path`. */
+  steps: readonly ExtractPathStep[]
 ): void {
   if (typeof node !== 'object' || node === null || Array.isArray(node)) return
   if (depth > MAX_AI_EXTRACT_SCHEMA_DEPTH) {
@@ -188,18 +210,36 @@ function inspect(
           `resolves to the wrong row or to none`
       )
     }
-    collected.referenceFields.push({ path: relativePath(path, schemaName), kind: ref })
+    collected.referenceFields.push({ path: relativePath(path, schemaName), kind: ref, steps })
   }
 
   const properties = record.properties
   if (typeof properties === 'object' && properties !== null) {
     for (const [key, child] of Object.entries(properties as Record<string, unknown>)) {
-      inspect(child, `${path}.${key}`, schemaName, collected, depth + 1)
+      inspect(child, `${path}.${key}`, schemaName, collected, depth + 1, [
+        ...steps,
+        { key, arrayDepth: 0 },
+      ])
     }
   }
   if (record.items !== undefined) {
-    inspect(record.items, `${path}[]`, schemaName, collected, depth + 1)
+    // An `items` level descends INTO whatever the current step already reads, so it
+    // deepens that step rather than adding one. This is the edge that appends `[]` to
+    // the string, and doing both here is the point: one edge, one meaning.
+    inspect(record.items, `${path}[]`, schemaName, collected, depth + 1, deepenLast(steps))
   }
+}
+
+/**
+ * Add one array level to the last hop. An `items` at the root has no hop to deepen,
+ * and cannot arise either: `compileExtractSchema` refuses a schema whose root is not
+ * an object with properties. Returning the list untouched keeps that impossible case
+ * from becoming a crash in a compile step that runs at boot.
+ */
+function deepenLast(steps: readonly ExtractPathStep[]): readonly ExtractPathStep[] {
+  const last = steps[steps.length - 1]
+  if (last === undefined) return steps
+  return [...steps.slice(0, -1), { key: last.key, arrayDepth: last.arrayDepth + 1 }]
 }
 
 /**

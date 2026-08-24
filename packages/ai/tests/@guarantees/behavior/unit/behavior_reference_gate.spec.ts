@@ -359,3 +359,91 @@ test.group('the reference gate: the deployment’s numbers', () => {
     )
   })
 })
+
+/**
+ * Array nesting, which is where the reader and the compiler used to disagree.
+ *
+ * The compile walk appends one `[]` per `items` level, so a reference inside an array
+ * of arrays compiles to `tables[][]`. The reader re-derived the hops by splitting the
+ * dotted string and stripped exactly one suffix, so it went looking for a property
+ * literally named `tables[]`, found nothing, and returned. The gate then reported that
+ * the answer carried no identifiers, which is an affirmative statement, and a false
+ * one, on a control whose contract is that every marked field is checked before the
+ * answer ships.
+ *
+ * The reader no longer parses anything: the compiler emits the hops. These pin that
+ * the two agree at every nesting depth, in both directions.
+ */
+test.group('the reference gate: references under array nesting', () => {
+  const nested = (depth: number) => {
+    let node: Record<string, unknown> = { type: 'string', 'x-ref': 'sku' }
+    for (let i = 0; i < depth; i++) node = { type: 'array', items: node }
+    return compileExtractSchema({
+      name: 'catalogue',
+      schema: { type: 'object', properties: { tables: node }, required: ['tables'] },
+    })
+  }
+
+  test('a reference one array deep is collected', ({ assert }) => {
+    const refs = collectReferences(nested(1), { tables: ['A-1', 'A-2'] })
+    assert.deepEqual(
+      refs.map((r) => r.value),
+      ['A-1', 'A-2']
+    )
+  })
+
+  test('a reference TWO arrays deep is collected, one per leaf', ({ assert }) => {
+    // The defect. Before the compiler emitted the hops this returned [].
+    const refs = collectReferences(nested(2), { tables: [['A-1', 'A-2'], ['B-1']] })
+    assert.deepEqual(
+      refs.map((r) => r.value),
+      ['A-1', 'A-2', 'B-1']
+    )
+    // The reported path is still the compiled string, because that is what the audit
+    // note and the guard metadata quote.
+    assert.deepEqual(new Set(refs.map((r) => r.path)), new Set(['tables[][]']))
+  })
+
+  test('a reference THREE arrays deep is collected', ({ assert }) => {
+    // ANTI-INERT for a fix that only added one more level. The reader peels a depth,
+    // it does not special-case two.
+    const refs = collectReferences(nested(3), { tables: [[['A-1']], [['B-1', 'B-2']]] })
+    assert.deepEqual(
+      refs.map((r) => r.value),
+      ['A-1', 'B-1', 'B-2']
+    )
+  })
+
+  test('a shape that is not the nesting the schema declares collects nothing, quietly', ({
+    assert,
+  }) => {
+    // The other direction: the walk must not start inventing references out of a
+    // shallower answer. Presence is the validator's job and it has already run.
+    assert.lengthOf(collectReferences(nested(2), { tables: ['A-1'] }), 0)
+    assert.lengthOf(collectReferences(nested(2), { tables: [] }), 0)
+    assert.lengthOf(collectReferences(nested(2), {}), 0)
+  })
+
+  test('nesting under a named property still reads the property first', ({ assert }) => {
+    const schema = compileExtractSchema({
+      name: 'catalogue',
+      schema: {
+        type: 'object',
+        properties: {
+          page: {
+            type: 'object',
+            properties: {
+              rows: { type: 'array', items: { type: 'array', items: { type: 'string', 'x-ref': 'sku' } } },
+            },
+          },
+        },
+      },
+    })
+    const refs = collectReferences(schema, { page: { rows: [['A-1'], ['B-1']] } })
+    assert.deepEqual(
+      refs.map((r) => r.value),
+      ['A-1', 'B-1']
+    )
+    assert.deepEqual(new Set(refs.map((r) => r.path)), new Set(['page.rows[][]']))
+  })
+})

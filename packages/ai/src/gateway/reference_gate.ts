@@ -8,7 +8,11 @@ import {
   MAX_AI_REFERENCE_TIMEOUT_MS,
 } from '../constants.js'
 import type { AIExtractConfig } from '../define_config.js'
-import type { CompiledExtractSchema, ReferenceField } from './extract_schema.js'
+import type {
+  CompiledExtractSchema,
+  ExtractPathStep,
+  ReferenceField,
+} from './extract_schema.js'
 import type { AIReference, AIReferenceResolver } from '../types/reference_resolver.js'
 import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
 import { composeDeadlineSignal, raceDeadline } from './host_deadline.js'
@@ -108,32 +112,47 @@ export function collectReferences(
   value: unknown
 ): readonly AIReference[] {
   const out: AIReference[] = []
-  for (const field of schema.referenceFields) collectField(value, field, field.path.split('.'), out)
+  // `field.steps`, never `field.path.split('.')`. Re-deriving the hops here meant a
+  // second implementation of the compiler's path grammar, and the two disagreed the
+  // moment a reference sat under two array levels: `tables[][]` lost one suffix, the
+  // reader looked for a property literally named `tables[]`, found nothing and
+  // returned, and the answer shipped with the gate recording that it carried no
+  // identifiers to check. Fail-open on the gate whose whole contract is that every
+  // marked field is looked up. Now there is one producer and no parser.
+  for (const field of schema.referenceFields) collectField(value, field, field.steps, out)
   return out
 }
 
 function collectField(
   node: unknown,
   field: ReferenceField,
-  steps: readonly string[],
+  steps: readonly ExtractPathStep[],
   out: AIReference[]
 ): void {
-  if (steps.length === 0) {
+  const [head, ...rest] = steps
+  if (head === undefined) {
     if (typeof node === 'string' && node.length > 0) {
       out.push({ path: field.path, kind: field.kind, value: node })
     }
     return
   }
-  const [head, ...rest] = steps
-  if (head === undefined) return
-  if (head.endsWith('[]')) {
-    const key = head.slice(0, -2)
-    const list = key === '' ? node : readKey(node, key)
-    if (!Array.isArray(list)) return
-    for (const element of list) collectField(element, field, rest, out)
+  descend(readKey(node, head.key), head.arrayDepth, field, rest, out)
+}
+
+/** Peel `depth` array levels, fanning out at each, then continue with the next hop. */
+function descend(
+  node: unknown,
+  depth: number,
+  field: ReferenceField,
+  rest: readonly ExtractPathStep[],
+  out: AIReference[]
+): void {
+  if (depth === 0) {
+    collectField(node, field, rest, out)
     return
   }
-  collectField(readKey(node, head), field, rest, out)
+  if (!Array.isArray(node)) return
+  for (const element of node) descend(element, depth - 1, field, rest, out)
 }
 
 function readKey(node: unknown, key: string): unknown {
