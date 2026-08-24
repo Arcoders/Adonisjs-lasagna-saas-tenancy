@@ -117,6 +117,15 @@ export interface FakeResponseFacade {
   response: FakeServerResponse
   sentStatus: number | undefined
   sentBody: unknown
+  /**
+   * How many times a body was sent. `sentBody` keeps only the last one, which is
+   * enough to say WHAT a request answered and blind to a request answering TWICE.
+   * That blindness hid a real defect: a release that sent the answer and only then
+   * settled the ledger wrote a second response over the first when the settle threw,
+   * and a spec reading the final state saw the second and called it correct. Anything
+   * asserting a refusal happened INSTEAD of a delivery must assert this too.
+   */
+  sends: number
   /** Headers set through the facade (`Retry-After` and friends), lower-cased. */
   sentHeaders: Record<string, string>
   status(code: number): FakeResponseFacade
@@ -133,6 +142,7 @@ export function fakeHttpContext(options: FakeHttpContextOptions = {}) {
     response: res,
     sentStatus: undefined,
     sentBody: undefined,
+    sends: 0,
     sentHeaders: {},
     status(code: number) {
       this.sentStatus = code
@@ -140,6 +150,7 @@ export function fakeHttpContext(options: FakeHttpContextOptions = {}) {
     },
     send(body: unknown) {
       this.sentBody = body
+      this.sends += 1
       return this
     },
     header(name: string, value: string) {

@@ -1047,18 +1047,32 @@ function memoryStore() {
 }
 
 /** A ledger double: the first claim on a key wins, later ones report a replay. */
-function fakeLedger() {
+function fakeLedger(options: { settleFails?: () => boolean } = {}) {
   const claimed: string[] = []
   const settled: string[] = []
   const ledger = {
     claim: async (_tenantId: string, effectKey: string) => {
       if (claimed.includes(effectKey)) {
-        return { kind: 'replay' as const, state: 'settled' as const, result: 'released' }
+        // The replay state is DERIVED from whether a settle actually landed, like the
+        // real ledger's row. Hard-coding 'settled' made the claimed-but-unsettled row
+        // unrepresentable, which is the state a failed settle leaves behind.
+        return {
+          kind: 'replay' as const,
+          state: settled.includes(effectKey) ? ('settled' as const) : ('claimed' as const),
+          result: settled.includes(effectKey) ? 'released' : null,
+        }
       }
       claimed.push(effectKey)
       return { kind: 'claimed' as const }
     },
     settle: async (_tenantId: string, effectKey: string) => {
+      if (options.settleFails?.()) {
+        // What the real ledger throws: fail-closed, typed, retryable.
+        throw new AIException(
+          'tool_action_unavailable',
+          'Refusing the action: its at-most-once record could not be written'
+        )
+      }
       settled.push(effectKey)
     },
     fail: async () => {},
@@ -1522,5 +1536,316 @@ test.group('AiExtractController: a refusal after the model reports what it cost'
     assert.isDefined(failure)
     assert.equal(failure!.tokens, 0)
     assert.equal(failure!.attempts, 0)
+  })
+})
+
+/**
+ * A held turn 1 under the client's own `Idempotency-Key`.
+ *
+ * `perform` returned straight after the hold, so nothing was ever written under the
+ * caller's key, and the one request most likely to involve a slow human round trip
+ * was the one request with no retry safety at all. A 428 lost to a dropped connection
+ * cost a second extraction, a second `held_for_review` row, and a second token minted
+ * over an independently sampled answer, so which number the person approved depended
+ * on which of the two tokens they were shown.
+ */
+test.group('AiExtractController: a lost challenge is replayed, not re-extracted', () => {
+  const holdWith = (answers: readonly string[]) => {
+    const { ledger } = fakeLedger()
+    return build({
+      answers: [...answers],
+      ai: reviewConfig(),
+      store: memoryStore(),
+      macKey: REVIEW_KEY,
+      ledger,
+    })
+  }
+
+  const ask = (headers?: Record<string, string>) =>
+    fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'FACTURE' },
+      auth: { user: { id: 'u1' } },
+      ...(headers ? { headers } : {}),
+    })
+
+  test('the same key replays the same challenge and the same token', async ({ assert }) => {
+    // The second answer must never be seen. If the retry re-extracted, the token would
+    // be minted over 99999.99 and the person would approve a different number.
+    const held = holdWith(['{"number":"F-1","total":"14500.00"}', '{"number":"F-1","total":"99999.99"}'])
+
+    const first = ask({ 'idempotency-key': 'k-1' })
+    await held.controller.extract(first.ctx)
+    assert.equal(first.responseFacade.sentStatus, 428)
+    const token = (first.responseFacade.sentBody as { token: string }).token
+
+    const retry = ask({ 'idempotency-key': 'k-1' })
+    await held.controller.extract(retry.ctx)
+
+    assert.equal(retry.responseFacade.sentStatus, 428, 'the challenge replays as a challenge')
+    assert.deepEqual(retry.responseFacade.sentBody, first.responseFacade.sentBody)
+    assert.equal((retry.responseFacade.sentBody as { token: string }).token, token)
+    // The assertion the whole thing is for: one call to the provider across both turns.
+    assert.lengthOf(held.requests, 1)
+    // And exactly one hold on the record, not two.
+    assert.lengthOf(
+      held.audits.filter((event) => event.outcome === 'held_for_review'),
+      1
+    )
+  })
+
+  test('the replayed token still releases the answer that was held', async ({ assert }) => {
+    // The challenge is only worth replaying if what comes back still works. Collect
+    // with the token from the RETRY, which is the one a client that lost the first
+    // response would actually hold.
+    const held = holdWith(['{"number":"F-1","total":"14500.00"}', '{"number":"F-1","total":"99999.99"}'])
+
+    const first = ask({ 'idempotency-key': 'k-1' })
+    await held.controller.extract(first.ctx)
+    const retry = ask({ 'idempotency-key': 'k-1' })
+    await held.controller.extract(retry.ctx)
+    const token = (retry.responseFacade.sentBody as { token: string }).token
+
+    const release = ask({ 'x-ai-extract-confirmation': token })
+    await held.controller.extract(release.ctx)
+
+    assert.equal(release.responseFacade.sentStatus, 200)
+    assert.deepEqual(release.responseFacade.sentBody, {
+      schema: 'invoice',
+      value: { number: 'F-1', total: '14500.00' },
+      attempts: 1,
+    })
+    assert.lengthOf(held.requests, 1)
+  })
+
+  test('a DIFFERENT document under the same key is refused, never handed the challenge', async ({
+    assert,
+  }) => {
+    // ANTI-INERT. Saving the challenge must not turn the key into a wildcard: the
+    // stored `op` binds the request digest, so a second document under a reused key is
+    // the ordinary conflict, not a free token for an answer it never produced.
+    const held = holdWith(['{"number":"F-1","total":"14500.00"}', '{"number":"F-2","total":"14500.00"}'])
+
+    await held.controller.extract(ask({ 'idempotency-key': 'k-1' }).ctx)
+
+    const other = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'A DIFFERENT DOCUMENT' },
+      auth: { user: { id: 'u1' } },
+      headers: { 'idempotency-key': 'k-1' },
+    })
+    await held.controller.extract(other.ctx)
+
+    assert.equal(other.responseFacade.sentStatus, 422)
+    assert.deepEqual(other.responseFacade.sentBody, { error: 'idempotency_key_reused' })
+  })
+
+  test('no key means no replay, and the model runs again', async ({ assert }) => {
+    // The other direction: idempotency is opt-in per request, and a caller that sends
+    // no key gets what it asked for rather than a cached challenge it never addressed.
+    const held = holdWith(['{"number":"F-1","total":"14500.00"}', '{"number":"F-2","total":"14500.00"}'])
+
+    await held.controller.extract(ask().ctx)
+    await held.controller.extract(ask().ctx)
+
+    assert.lengthOf(held.requests, 2)
+  })
+})
+
+/**
+ * The order in which a release refuses.
+ *
+ * `settle` fails closed with a typed 503 and the gate chain RENDERS an AIException as
+ * the response, so settling AFTER the send meant writing a second response over one
+ * already on the wire and skipping the `completed` row. The trail recorded a failure
+ * for a delivery that had happened, and the claim stayed at `claimed` until the ledger
+ * TTL reaped it, leaving no evidence at all.
+ */
+test.group('AiExtractController: a release refuses before it delivers', () => {
+  const holdAndRelease = async (settleFails: () => boolean) => {
+    const { ledger, settled } = fakeLedger({ settleFails })
+    const harness = build({
+      answers: ['{"number":"F-1","total":"14500.00"}'],
+      ai: reviewConfig(),
+      store: memoryStore(),
+      macKey: REVIEW_KEY,
+      ledger,
+    })
+    const first = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'FACTURE' },
+      auth: { user: { id: 'u1' } },
+    })
+    await harness.controller.extract(first.ctx)
+    const token = (first.responseFacade.sentBody as { token: string }).token
+    const release = () =>
+      fakeHttpContext({
+        tenant: fakeTenant,
+        body: { schema: 'invoice', text: 'FACTURE' },
+        auth: { user: { id: 'u1' } },
+        headers: { 'x-ai-extract-confirmation': token },
+      })
+    return { ...harness, settled, release }
+  }
+
+  test('a settle that fails refuses instead of delivering, and writes no completed row', async ({
+    assert,
+  }) => {
+    const h = await holdAndRelease(() => true)
+    const attempt = h.release()
+    await h.controller.extract(attempt.ctx)
+
+    assert.equal(attempt.responseFacade.sentStatus, 503)
+    assert.deepEqual(attempt.responseFacade.sentBody, { error: 'tool_action_unavailable' })
+    // ONCE. Reading only the final state cannot tell a refusal from a delivery that was
+    // overwritten by one: sending the answer and then settling wrote 200 and then 503
+    // over it, and every assertion above still passed. The count is what makes this
+    // guard bite, and it is the whole defect in one number.
+    assert.equal(attempt.responseFacade.sends, 1, 'the answer must not go out before the settle')
+    assert.lengthOf(
+      h.audits.filter((event) => event.outcome === 'completed'),
+      0
+    )
+  })
+
+  test('a retry after a failed settle finishes the claimed row and is the FIRST release', async ({
+    assert,
+  }) => {
+    // The half that keying on `claim.kind` alone got wrong. The first attempt claimed
+    // and could not settle, so the row sits at `claimed`; only a later attempt reading
+    // the replay verdict can finish it, and that delivery is the first to complete, not
+    // a repeat of one.
+    let broken = true
+    const h = await holdAndRelease(() => broken)
+    await h.controller.extract(h.release().ctx)
+    broken = false
+
+    const retry = h.release()
+    await h.controller.extract(retry.ctx)
+
+    assert.equal(retry.responseFacade.sentStatus, 200)
+    assert.deepEqual(retry.responseFacade.sentBody, {
+      schema: 'invoice',
+      value: { number: 'F-1', total: '14500.00' },
+      attempts: 1,
+    })
+    assert.lengthOf(h.settled, 1)
+    const completed = h.audits.filter((event) => event.outcome === 'completed')
+    assert.lengthOf(completed, 1)
+    assert.equal(completed[0]!.reason, 'review_released')
+  })
+
+  test('a release AFTER a settled one is reported as a repeat', async ({ assert }) => {
+    // ANTI-INERT for the reason above. `review_released_again` still has to happen for
+    // the case it was written for, or the distinction is decorative.
+    const h = await holdAndRelease(() => false)
+    await h.controller.extract(h.release().ctx)
+    const second = h.release()
+    await h.controller.extract(second.ctx)
+
+    assert.equal(second.responseFacade.sentStatus, 200)
+    const completed = h.audits.filter((event) => event.outcome === 'completed')
+    assert.lengthOf(completed, 2)
+    assert.deepEqual(
+      completed.map((event) => event.reason),
+      ['review_released', 'review_released_again']
+    )
+    // Settled exactly once across both, which is what the fence is for.
+    assert.lengthOf(h.settled, 1)
+  })
+})
+
+/**
+ * A rule is a question, not an edit.
+ *
+ * The rules used to receive the live extracted object with nothing stopping a write.
+ * The derivation trace, the answered-field count and the serialized answer are all
+ * taken from that object, so a rule that normalised a field in passing made the
+ * account and the answer two snapshots of different things.
+ */
+test.group('AiExtractController: host rules cannot rewrite the answer', () => {
+  const withPredicate = (
+    schema: Record<string, unknown>,
+    answer: string,
+    check: (value: Record<string, unknown>) => boolean
+  ) => {
+    const harness = build({
+      answers: [answer],
+      ai: config({
+        extract: {
+          schemas: { invoice: schema },
+          predicates: [{ name: 'rule-under-test', onFail: 'block', check }],
+        },
+      } as unknown as Partial<AiConfig>),
+    })
+    const call = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'FACTURE' },
+      auth: { user: { id: 'u1' } },
+    })
+    return { ...harness, call }
+  }
+
+  const NESTED = {
+    name: 'invoice',
+    description: 'An invoice whose identifiers sit one level down',
+    schema: {
+      type: 'object',
+      properties: {
+        head: {
+          type: 'object',
+          properties: { number: { type: 'string' } },
+          required: ['number'],
+        },
+      },
+      required: ['head'],
+    },
+  }
+
+  test('a rule that writes to the answer is the deployment own failure', async ({ assert }) => {
+    const h = withPredicate(INVOICE, '{"number":"F-1","total":"90.00"}', (value) => {
+      // The realistic shape of this mistake: normalise before comparing.
+      value.total = String(value.total).trim()
+      return true
+    })
+    await h.controller.extract(h.call.ctx)
+
+    assert.equal(h.call.responseFacade.sentStatus, 503)
+    assert.deepEqual(h.call.responseFacade.sentBody, { error: 'predicate_check_unavailable' })
+    const failure = h.audits.find((event) => event.outcome === 'failed_preflight')
+    assert.equal(failure!.reason, 'predicate_check_unavailable')
+  })
+
+  test('nested objects are frozen too, not just the top level', async ({ assert }) => {
+    // ANTI-INERT for the depth. A shallow freeze would leave every nested object
+    // writable, which is exactly where a line-items normaliser writes.
+    const h = withPredicate(NESTED, '{"head":{"number":"F-1"}}', (value) => {
+      const head = value.head as Record<string, unknown>
+      head.number = 'REWRITTEN'
+      return true
+    })
+    await h.controller.extract(h.call.ctx)
+
+    assert.equal(h.call.responseFacade.sentStatus, 503)
+    assert.deepEqual(h.call.responseFacade.sentBody, { error: 'predicate_check_unavailable' })
+  })
+
+  test('a rule that only reads is unaffected, and the answer ships unchanged', async ({
+    assert,
+  }) => {
+    // The other direction, so the freeze cannot be mistaken for "rules are broken now".
+    const h = withPredicate(
+      INVOICE,
+      '{"number":"F-1","total":"90.00"}',
+      (value) => Number(value.total) < 1_000
+    )
+    await h.controller.extract(h.call.ctx)
+
+    assert.equal(h.call.responseFacade.sentStatus, 200)
+    assert.deepEqual(h.call.responseFacade.sentBody, {
+      schema: 'invoice',
+      value: { number: 'F-1', total: '90.00' },
+      attempts: 1,
+    })
   })
 })

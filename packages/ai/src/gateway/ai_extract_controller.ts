@@ -517,14 +517,11 @@ export default class AiExtractController {
             })
           )
 
-          await this.#save(
-            ctx,
-            run.tenant.id,
-            run.body.body,
-            principal,
-            JSON.stringify(answer),
-            spend.tokens
-          )
+          await this.#save(ctx, run.tenant.id, run.body.body, principal, {
+            status: 200,
+            body: JSON.stringify(answer),
+            tokensSettled: spend.tokens,
+          })
           ctx.response.status(200).send(answer)
         },
       },
@@ -861,6 +858,24 @@ export default class AiExtractController {
     if (!result.ok) {
       throw new AIException(result.code, result.detail)
     }
+
+    // Frozen before any host code sees it, and deeply, because the rules below run
+    // against the LIVE object and nothing stopped one from writing to it.
+    //
+    // A rule is a question, not an edit, and the difference is not cosmetic here. The
+    // derivation trace and the answered-field count are computed from this object, and
+    // the bytes held for a person and the bytes sent to the client are serialized from
+    // it later, so a rule that normalises a field in passing (trimming a total before
+    // comparing it, say) makes the account and the answer it claims to describe two
+    // snapshots of different objects. A rule that deletes a key ships an answer that no
+    // longer satisfies the schema it was validated against, which defeats I13 after the
+    // fact, since the validator has already run.
+    //
+    // Freezing rather than cloning per rule: one pass over a bounded object instead of
+    // one copy per rule, and a write becomes a loud TypeError under strict mode rather
+    // than a silent divergence. The rule's own failure path then reports it as what it
+    // is, a broken deployment rule.
+    deepFreeze(result.value)
 
     // Shape, then substance. The answer matches its schema by this line; whether it
     // hangs together and whether the identifiers in it name anything real are two
@@ -1229,7 +1244,7 @@ export default class AiExtractController {
       })
     )
 
-    ctx.response.status(httpStatusForAiCode('tool_confirmation_required')).send({
+    const challenge = {
       code: 'tool_confirmation_required',
       schema: schema.name,
       // The rule names and the host's own sentences, and nothing else. No field value
@@ -1237,7 +1252,29 @@ export default class AiExtractController {
       reasons: demands,
       token: minted.token,
       expiresAt: minted.expiresAt,
+    }
+
+    // The challenge is saved under the CLIENT's key, exactly as an answer is, and this
+    // used to be missing: `perform` returned straight after the hold, so nothing was
+    // ever written under the caller's `Idempotency-Key`. A 428 lost to a dropped
+    // connection or a proxy timeout therefore replayed as a whole second extraction:
+    // the provider charged again, a second `held_for_review` row appeared, and a second
+    // token was minted over an independently sampled answer, so which of the two
+    // numbers the person approved depended on which token they happened to be shown.
+    // That is the precise failure `Idempotency-Key` exists to prevent, on the one
+    // request most likely to involve a slow human round trip.
+    //
+    // Serialized once and sent from the same object, so a replay and the original reach
+    // the wire through one serializer rather than two that are only promised to agree.
+    // Replaying it hands back the SAME token, which is right: one hold, one token, and
+    // the ledger still decides that it may be spent only once.
+    await this.#save(ctx, tenant.id, body, principal, {
+      status: httpStatusForAiCode('tool_confirmation_required'),
+      body: JSON.stringify(challenge),
+      tokensSettled: spend.tokens,
     })
+
+    ctx.response.status(httpStatusForAiCode('tool_confirmation_required')).send(challenge)
   }
 
   /**
@@ -1333,14 +1370,31 @@ export default class AiExtractController {
       `${AI_EXTRACT_REVIEW_NAME_PREFIX}${schema.name}`
     )
 
-    ctx.response.status(held.status).send(JSON.parse(held.body))
-    if (claim.kind === 'claimed') await ledger.settle(tenant.id, verified.effectKey, 'released')
+    // Settle BEFORE the response goes out, not after, and the order is the whole point.
+    // `settle` fails closed with a typed 503, and the gate chain RENDERS an AIException
+    // as the response, so throwing it after `send` meant writing a second response over
+    // one already on the wire and skipping the `completed` row entirely. The trail then
+    // recorded a failure for a delivery that had happened, and the claim stayed
+    // unsettled until the ledger TTL reaped it, leaving no evidence at all: exactly the
+    // "release nobody can evidence" this branch is fail-closed against. Failing first
+    // costs the caller a retry; failing last costs the record.
+    //
+    // Settled whenever the row is still `claimed`, which is NOT the same as "this call
+    // claimed it". A previous attempt that claimed and then could not settle leaves the
+    // record at `claimed`, and only a later attempt reading the replay verdict can
+    // finish it. Keying on `claim.kind` alone left that row unsettled forever.
+    const unsettled = claim.kind === 'claimed' || claim.state === 'claimed'
+    if (unsettled) await ledger.settle(tenant.id, verified.effectKey, 'released')
 
     await this.#auditSafe(
       auditEvent({
         tenantId: tenant.id,
         outcome: 'completed',
-        reason: claim.kind === 'claimed' ? 'review_released' : 'review_released_again',
+        // `again` describes a delivery that already SUCCEEDED, which the ledger state
+        // answers and `claim.kind` does not: a retry after a settle failure is the
+        // first delivery to complete, and calling it a repeat would misreport the one
+        // row an auditor reads to reconcile holds against releases.
+        reason: unsettled ? 'review_released' : 'review_released_again',
         tokens: held.result.tokensSettled,
         // Counted once, on the hold. Zero here rather than null, because null would read
         // as never metered rather than as metered at nothing.
@@ -1350,6 +1404,11 @@ export default class AiExtractController {
         actualCostMicros: this.deps.config?.cost ? 0 : null,
       })
     )
+
+    // Last, once everything that could refuse has already run. `#auditSafe` swallows a
+    // write failure by design (the writer trips its own guard and the seq gap stands),
+    // so putting the row above this line costs nothing and buys the ordering.
+    ctx.response.status(held.status).send(JSON.parse(held.body))
     return true
   }
 
@@ -1442,8 +1501,12 @@ export default class AiExtractController {
     tenantId: string,
     body: ExtractBody,
     principal: string | null,
-    serialized: string,
-    tokensSettled: number
+    /**
+     * The whole response to replay, status included. A 428 challenge is saved here
+     * exactly like a 200 answer: `CachedJsonResponse` carries a status precisely so an
+     * operation whose outcome is not 200 replays as what it was.
+     */
+    response: { readonly status: number; readonly body: string; readonly tokensSettled: number }
   ): Promise<void> {
     const scope = this.#scope(ctx, tenantId, principal)
     if (!scope) return
@@ -1451,9 +1514,9 @@ export default class AiExtractController {
       v: 5,
       kind: 'json',
       op: this.#opMac(body),
-      status: 200,
-      body: serialized,
-      result: { tokensSettled, fragments: 0 },
+      status: response.status,
+      body: response.body,
+      result: { tokensSettled: response.tokensSettled, fragments: 0 },
     })
   }
 
@@ -1533,6 +1596,20 @@ const CODE_BY_ABORT: Record<StreamAbortReason, AIErrorCode> = {
   model_paused: 'output_stop_unexpected',
   model_refused: 'output_stop_unexpected',
   model_stop_unknown: 'output_stop_unexpected',
+}
+
+/**
+ * Freeze an extracted answer, and everything under it, in place.
+ *
+ * Bounded by construction: the object came out of `validateAgainstSchema`, so its depth
+ * is capped by the compiled schema's depth and its size by the output cap. There is
+ * nothing here to guard against a cycle either, for the same reason: it was parsed from
+ * JSON, which cannot express one.
+ */
+function deepFreeze(value: unknown): void {
+  if (typeof value !== 'object' || value === null || Object.isFrozen(value)) return
+  Object.freeze(value)
+  for (const child of Object.values(value as Record<string, unknown>)) deepFreeze(child)
 }
 
 /** Tokens settled by one drained call, whatever its outcome. */
