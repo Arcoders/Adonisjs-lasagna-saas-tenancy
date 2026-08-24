@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import {
   decideExit,
+  decideUnitExit,
   deriveSuiteDirectories,
   isConnectionTerminated,
   resolveSpecImport,
@@ -197,5 +198,92 @@ test.group('decideExit', () => {
       summary: summaryWith({ aggregates: { total: 0 } }),
     })
     assert.deepEqual(out, { code: 0 })
+  })
+})
+
+/**
+ * The UNIT runner's fold. Its whole reason to exist separately from `decideExit`
+ * is the branch it does NOT have, so the load-bearing test here is the one that
+ * proves a clean pass is never downgraded to 0. Reintroducing that downgrade is
+ * the one-line mutation that would put the unit runner back to swallowing an
+ * unexplained exit 1, which is the failure nobody could name for want of any
+ * record of it.
+ */
+test.group('decideUnitExit', () => {
+  const base = {
+    sawProcessError: false,
+    runnerEnded: true,
+    summary: summaryWith() as SummaryLike | undefined,
+    currentExitCode: 0,
+    allowEmpty: false,
+    suiteGlobs: ['tests/@guarantees/**/unit/**/*.spec.ts'],
+    cwd: '/app/packages/ai',
+  }
+
+  test('a clean pass keeps japa exit code and is never downgraded', ({ assert }) => {
+    // The mutation this kills: copying decideExit's
+    // `if (runnerEnded && summary && !summary.hasError) return { code: 0 }`.
+    // Every test passed AND japa still flagged 1, which on a path with no database
+    // can only be a real unhandled rejection.
+    const out = decideUnitExit({ ...base, currentExitCode: 1 })
+    assert.deepEqual(out, { code: 1 })
+  })
+
+  test('a clean pass with a clean code stays 0', ({ assert }) => {
+    assert.deepEqual(decideUnitExit(base), { code: 0 })
+  })
+
+  test('a process-level error fails even when every test passed', ({ assert }) => {
+    const out = decideUnitExit({ ...base, sawProcessError: true, currentExitCode: 0 })
+    assert.equal(out.code, 1)
+    assert.match(out.reason ?? '', /process-level error/)
+    assert.match(out.reason ?? '', /no benign teardown race/)
+  })
+
+  test('zero specs fails loud and names the globs and the cwd', ({ assert }) => {
+    const out = decideUnitExit({
+      ...base,
+      summary: summaryWith({ aggregates: { total: 0 } }),
+    })
+    assert.equal(out.code, 1)
+    assert.match(out.reason ?? '', /0 tests ran/)
+    assert.match(out.reason ?? '', /tests\/@guarantees/)
+    assert.match(out.reason ?? '', /\/app\/packages\/ai/)
+    assert.match(out.reason ?? '', /allowEmpty:true/)
+  })
+
+  test('allowEmpty lets a zero-spec run pass', ({ assert }) => {
+    const out = decideUnitExit({
+      ...base,
+      allowEmpty: true,
+      summary: summaryWith({ aggregates: { total: 0 } }),
+    })
+    assert.deepEqual(out, { code: 0 })
+  })
+
+  test('a run that aborted early keeps japa exit code rather than reading a stale summary', ({
+    assert,
+  }) => {
+    const out = decideUnitExit({
+      ...base,
+      runnerEnded: false,
+      summary: summaryWith({ aggregates: { total: 0 } }),
+      currentExitCode: 1,
+    })
+    assert.deepEqual(out, { code: 1 })
+  })
+
+  test('an unreadable summary keeps japa exit code', ({ assert }) => {
+    const out = decideUnitExit({ ...base, summary: undefined, currentExitCode: 3 })
+    assert.deepEqual(out, { code: 3 })
+  })
+
+  test('test failures keep japa exit code', ({ assert }) => {
+    const out = decideUnitExit({
+      ...base,
+      summary: summaryWith({ hasError: true }),
+      currentExitCode: 1,
+    })
+    assert.deepEqual(out, { code: 1 })
   })
 })

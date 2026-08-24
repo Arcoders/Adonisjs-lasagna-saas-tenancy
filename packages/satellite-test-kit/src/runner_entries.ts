@@ -2,7 +2,8 @@
 // 6+ byte-identical copies collapse to one call and the harness globs live in a
 // single place (`guarantees.ts`). Side-effectful (calls `run()`); like
 // `run_integration_suite.ts` it is NOT in the kit's coverage include: its only
-// logic is the glob selection, which is unit-tested in `guaranteeGlobs`.
+// logic is the glob selection, which is unit-tested in `guaranteeGlobs`, and the
+// exit fold, which is unit-tested in `decideUnitExit`.
 //
 // Boot-safe: imports only `@japa/runner` / `@japa/assert` (no `@adonisjs/*`
 // service touches `app.booted` at import time), and is reached from the no-build
@@ -12,6 +13,16 @@ import { configure, processCLIArgs, run } from '@japa/runner'
 import { assert } from '@japa/assert'
 import { guaranteeGlobs, type GuaranteeGlobsOptions } from './guarantees.js'
 import { resolveOrderedSpecFiles } from './spec_order.js'
+import { decideUnitExit } from './runner_logic.js'
+
+export interface RunUnitSuiteOptions extends GuaranteeGlobsOptions {
+  /**
+   * Allow a run that matched no spec files to pass. Off by default: a glob that
+   * matches nothing reports no error and would otherwise exit 0 having verified
+   * nothing, which is the most expensive kind of green there is.
+   */
+  allowEmpty?: boolean
+}
 
 /**
  * Run a package's unit suite: the guarantee unit-leaf specs plus, when
@@ -27,13 +38,69 @@ import { resolveOrderedSpecFiles } from './spec_order.js'
  * reporter (spec locally, spec+github under GitHub Actions, dot under an AI
  * agent); forcing `activated: ['spec']` would drop the CI GitHub annotations,
  * and there is no `@japa/spec-reporter` plugin in this repo to import.
+ *
+ * The exit code is recomputed in `.finally` rather than left to japa, for the two
+ * reasons written on {@link decideUnitExit}: japa's exceptions monitor flips the
+ * run to exit 1 on any unhandled rejection WITHOUT naming it, and a run that
+ * matched zero specs exits 0. The integration runner grew both fixes and the unit
+ * runner, which is the one every package actually calls, never got either.
  */
-export function runUnitSuite(options: GuaranteeGlobsOptions = {}): void {
+export function runUnitSuite(options: RunUnitSuiteOptions = {}): void {
   processCLIArgs(process.argv.splice(2))
   const globs = guaranteeGlobs(options).unit
+  const cwd = process.cwd()
+
+  // Observed, never swallowed. Unlike the integration path there is no benign
+  // rejection here, so the handler's whole job is to make sure the next
+  // occurrence names itself instead of vanishing into a bare exit 1.
+  let sawProcessError = false
+  const onProcessError = (reason: unknown): void => {
+    sawProcessError = true
+    console.error('[testkit] unit run: process-level error, printed where it fired:')
+    console.error(reason)
+  }
+  process.on('unhandledRejection', onProcessError)
+  process.on('uncaughtException', onProcessError)
+
+  // Captured so `.finally` can read the authoritative result. `runner:end` fires
+  // only when execution reached a clean end, so it doubles as proof the run
+  // completed rather than aborting early.
+  let capturedRunner: { getSummary(): { hasError: boolean; aggregates: { total: number } } } | undefined
+  let runnerEnded = false
+  const captureRunner = ({ runner, emitter }: { runner: any; emitter: any }): void => {
+    capturedRunner = runner
+    emitter.on('runner:end', () => {
+      runnerEnded = true
+    })
+  }
+
   configure({
-    files: () => resolveOrderedSpecFiles(globs, process.cwd()),
-    plugins: [assert()],
+    files: () => resolveOrderedSpecFiles(globs, cwd),
+    plugins: [assert(), captureRunner],
   })
-  run()
+
+  void Promise.resolve(run()).finally(() => {
+    let summary: { hasError: boolean; aggregates: { total: number } } | undefined
+    try {
+      summary = capturedRunner?.getSummary()
+    } catch {
+      summary = undefined
+    }
+
+    const { code, reason } = decideUnitExit({
+      sawProcessError,
+      runnerEnded,
+      summary,
+      currentExitCode: Number(process.exitCode ?? 0),
+      allowEmpty: options.allowEmpty ?? false,
+      suiteGlobs: globs,
+      cwd,
+    })
+
+    if (reason !== undefined) console.error(reason)
+    // `process.exitCode`, not `process.exit()`: there is no pg handle to escape
+    // from on this path, and letting the process end on its own keeps the
+    // reporter's last writes from being truncated on Windows.
+    process.exitCode = code
+  })
 }
