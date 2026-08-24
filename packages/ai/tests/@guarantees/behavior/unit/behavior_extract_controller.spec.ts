@@ -111,13 +111,20 @@ function fakeProvider(answers: readonly (string | null)[]): {
 }
 
 /** The spine, reduced to what a one-shot needs: run the producer, count what it emitted. */
-function fakeSpine(): StreamExtensionService {
+function fakeSpine(refuseBeforeDial?: string): StreamExtensionService {
   return {
     async stream(
       target: unknown,
       produce: (signal: AbortSignal) => AsyncIterable<StreamFragment>,
       options: { validateFragment: (f: StreamFragment) => StreamFragment | null }
     ) {
+      // What an open provider circuit, a tripped tenant breaker or a refused reserve
+      // look like: the producer is never iterated, so nothing is sent and nothing is
+      // owed. The real spine decides this before any byte, which is exactly why the
+      // controller's own attempt counter cannot see it.
+      if (refuseBeforeDial !== undefined) {
+        return { outcome: 'failed_preflight' as const, error: refuseBeforeDial }
+      }
       let tokens = 0
       let fragments = 0
       for await (const fragment of produce(new AbortController().signal)) {
@@ -149,11 +156,13 @@ function build(options: {
   /** Present only where human review is meant to be wired. */
   macKey?: Buffer
   ledger?: AiActionLedger
+  /** Makes the spine refuse before any byte, the way an open circuit does. */
+  refuseBeforeDial?: string
 }) {
   const { provider, requests } = fakeProvider(options.answers)
   const audits = options.audits ?? []
   const controller = new AiExtractController({
-    stream: fakeSpine(),
+    stream: fakeSpine(options.refuseBeforeDial),
     // `has` and `get` are what the router resolves a catalog entry's provider
     // through; `forTenant` is the no-catalog path. Both are wired so one harness
     // drives both, and so a test cannot pass by taking the branch it did not mean to.
@@ -1536,6 +1545,96 @@ test.group('AiExtractController: a refusal after the model reports what it cost'
     assert.isDefined(failure)
     assert.equal(failure!.tokens, 0)
     assert.equal(failure!.attempts, 0)
+  })
+})
+
+/**
+ * What the audit row says a refusal COST, with a governor actually configured.
+ *
+ * Every other controller group runs with `cost` absent, so `enforceCostGate` returns
+ * null and `actualCostMicros` is null on every row: the branch that decides the number
+ * is never evaluated by anything. That is not a gap in coverage, it is a gap in
+ * meaning. Round 1 fixed the metering rule and its mutant survived a fully green
+ * suite for exactly this reason; round 2 then found the fixed rule reading the wrong
+ * counter, which the same blind spot hid a second time.
+ *
+ * So these wire a price book, and they assert money.
+ */
+test.group('AiExtractController: what a refusal cost, with a governor wired', () => {
+  /** Loud fixed component, so a zero cannot be mistaken for an arithmetic accident. */
+  const withCost = (extract: unknown) =>
+    config({
+      extract,
+      cost: {
+        priceBook: () => ({
+          inputMicrosPerKToken: 1_000,
+          outputMicrosPerKToken: 2_000,
+          requestMicros: 500,
+        }),
+      },
+    } as unknown as Partial<AiConfig>)
+
+  test('a spine refusal before any byte is audited at zero, not at the request fee', async ({
+    assert,
+  }) => {
+    // The defect round 2 found. `attempts` is incremented at the top of the call
+    // closure, before the spine is asked anything, so a refusal that never dialed
+    // still looked like one attempt, and `meter(0)` is the request fee plus the whole
+    // estimated input charge. During a five-minute provider outage a thousand refused
+    // extractions wrote a thousand charges nobody made, onto an append-only trail,
+    // beside the estimate they are the only check on.
+    const { controller, audits } = build({
+      answers: ['{"number":"F-1","total":"90.00"}'],
+      ai: withCost({ schemas: { invoice: INVOICE } }),
+      refuseBeforeDial: 'provider_circuit_open',
+    })
+    const { ctx } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'FACTURE' },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await controller.extract(ctx)
+
+    const failure = audits.find((event) => event.outcome === 'failed_preflight')
+    assert.isDefined(failure)
+    assert.equal(failure!.reason, 'provider_circuit_open')
+    assert.equal(failure!.actualCostMicros, 0, 'a call that never left the process costs nothing')
+    // The two counters disagreeing IS the fix: one attempt was started, zero dialed.
+    // Without this line the case passes for a controller that simply never counts.
+    assert.equal(failure!.attempts, 1, 'the attempt was started, which is what attempts means')
+    assert.isNotNull(failure!.estimatedCostMicros)
+  })
+
+  test('a refusal after a real call is audited at what the call actually spent', async ({
+    assert,
+  }) => {
+    // ANTI-INERT for the case above: if the meter reported zero on every path, the
+    // assertion there would hold for a broken implementation. A blocking rule refuses
+    // AFTER the model answered, so this row must carry a positive figure.
+    const { controller, audits } = build({
+      answers: ['{"number":"F-1","total":"90.00"}'],
+      ai: withCost({
+        schemas: { invoice: INVOICE },
+        predicates: [{ name: 'lines-sum-to-total', onFail: 'block', check: () => false }],
+      }),
+    })
+    const { ctx } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'FACTURE' },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await controller.extract(ctx)
+
+    const failure = audits.find((event) => event.outcome === 'failed_preflight')
+    assert.isDefined(failure)
+    assert.equal(failure!.reason, 'predicate_failed')
+    assert.isAbove(
+      failure!.actualCostMicros ?? 0,
+      0,
+      'the provider was dialed and answered, so the row owes the fee and the input'
+    )
   })
 })
 

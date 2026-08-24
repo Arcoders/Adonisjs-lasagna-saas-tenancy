@@ -194,10 +194,20 @@ interface ExtractAsk {
  *
  * `tokens` is what the provider reported across every completed call. `attempts` is
  * how many calls were started, including the one that failed.
+ *
+ * `dialed` is a THIRD number rather than a use of `attempts`, because money asks a
+ * different question than the audit row does. "How many times did we try" and "how
+ * many times did a request actually leave this process" are the same number right up
+ * until the spine refuses one before any byte, which is the case where the difference
+ * is the whole point: a circuit that held the door costs nothing, and `attempts`
+ * cannot say so because it is incremented before the spine is even consulted. One
+ * counter answering two questions is how a five-minute provider outage wrote a
+ * thousand phantom charges onto an append-only trail.
  */
 interface ExtractSpendMeter {
   tokens: number
   attempts: number
+  dialed: number
 }
 
 /** What `select` resolved: the provider this call runs against, and the model it names. */
@@ -302,7 +312,7 @@ export default class AiExtractController {
     //
     // Written at the moment the spend happens, it survives any throw, and there is
     // exactly one holder of the number so there is nothing left to drift.
-    const spend: ExtractSpendMeter = { tokens: 0, attempts: 0 }
+    const spend: ExtractSpendMeter = { tokens: 0, attempts: 0, dialed: 0 }
 
     /**
      * One attribution row, with everything this request has learned so far already
@@ -829,6 +839,13 @@ export default class AiExtractController {
         // that already emitted usage fragments spent real tokens, and the row has to
         // say so.
         spend.tokens += tokensOf(outcome)
+        // `failed_preflight` is the spine's own word for "refused before any byte":
+        // the provider circuit was open, the tenant breaker was, or a reserve said no.
+        // Every other outcome means a request left the process, so the per-request fee
+        // and the input charge are owed even when nothing came back. This is the only
+        // place that can tell the two apart, because the counter above it is
+        // incremented before the spine has been asked anything.
+        if (outcome.outcome !== 'failed_preflight') spend.dialed += 1
         modelVersion = modelVersionOf(outcome) ?? modelVersion
 
         if (outcome.outcome === 'failed_preflight') {

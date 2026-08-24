@@ -124,15 +124,18 @@ export interface CostPlan {
  * gap that is the only evidence the estimator is calibrated.
  *
  * So the question is not "how many tokens came back" but "was the provider dialed at
- * all", and only an ATTEMPT count can answer it. Zero attempts is zero. One attempt
- * that returned nothing still owes the fee and the input, because both were sent.
+ * all". It reads `dialed` and not `attempts` for that reason: an attempt is counted
+ * when the call closure is entered, which happens before the spine decides whether to
+ * dial, so a request refused by an open circuit or an exhausted budget is one attempt
+ * that cost exactly nothing. Zero dials is zero. One dial that returned nothing still
+ * owes the fee and the input, because both were sent.
  */
 export function actualSpentMicros(
   plan: Pick<CostPlan, 'meter' | 'worstCaseMicros'> | null,
-  spend: { readonly attempts: number; readonly tokens: number }
+  spend: { readonly dialed: number; readonly tokens: number }
 ): number | null {
   if (plan === null) return null
-  if (spend.attempts === 0) return 0
+  if (spend.dialed === 0) return 0
   // Clamped to the reservation for the same reason `settle` is: the row must never
   // claim more was spent than was ever held.
   return Math.min(plan.meter(spend.tokens), plan.worstCaseMicros)
