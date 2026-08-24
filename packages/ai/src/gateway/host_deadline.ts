@@ -55,9 +55,27 @@ export function raceDeadline<T>(
  * Compose a request's signal with one seam's deadline into a single child signal.
  *
  * It fires when the client disconnects, when the request's own deadline passes,
- * or when this seam has had its time, and the callback sees ONE signal rather
- * than having to reason about which of ours it should watch. `dispose` must be
+ * when this seam has had its time, or when the seam is over. `dispose` must be
  * called on every path, or a slow request leaves a timer and a listener behind.
+ *
+ * That fourth case is the whole reason `dispose` ABORTS rather than only tidying
+ * up, and it used to be missing. Clearing the timer and detaching the parent
+ * listener without aborting leaves the child signal permanently DEFUSED: it can no
+ * longer fire on the deadline, because the timer is gone, nor on a client
+ * disconnect, because the listener is gone. Every one of the three promises above
+ * became false at exactly the moment the seam gave up on the callback.
+ *
+ * Which matters because giving up does not stop anything. `raceDeadline` abandons
+ * the work rather than killing it, so a host callback is still running, and the
+ * fan-out seam makes that concrete: `mapWithConcurrency` hands each worker a
+ * `while` loop over a shared cursor, so one rejected lookup leaves the other
+ * workers pulling items and querying the host's database, holding a signal that
+ * can never tell them to stop, after the request has already answered.
+ *
+ * Aborting on the success path too, deliberately. `dispose` means the seam is
+ * over, and anything still running under a finished seam's signal should be told
+ * so. Every caller reads `deadline.aborted` inside its `catch`, which runs before
+ * the `finally`, so no existing timeout diagnosis is affected.
  */
 export function composeDeadlineSignal(
   parent: AbortSignal,
@@ -77,6 +95,11 @@ export function composeDeadlineSignal(
     dispose: () => {
       clearTimeout(timer)
       parent.removeEventListener('abort', onAbort)
+      // Last, and never omitted. A reason rather than a bare abort so a host
+      // callback that inspects `signal.reason` can tell "your seam is over" from
+      // "the client hung up", which are the same event to it but different
+      // incidents to whoever reads the logs.
+      controller.abort(new Error('host_seam_closed'))
     },
   }
 }
