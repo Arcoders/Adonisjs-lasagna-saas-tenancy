@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { readFileSync } from 'node:fs'
 import {
   AI_MAX_RESIDUAL_TTL_MS,
   AI_REVIEW_HOLD_TTL_MARGIN_MS,
@@ -73,31 +74,64 @@ test.group('architectural: what a confirmation points at outlives the confirmati
  * they could turn did not reach the most content-dense entry of the lot.
  */
 test.group('architectural: nothing outlives the published retention bound', () => {
-  test('the bound covers the longest lifetime the package writes', ({ assert }) => {
-    assert.isAtLeast(
-      AI_MAX_RESIDUAL_TTL_MS,
-      AI_REVIEW_HOLD_TTL_MS,
-      'the hold is the longest-lived entry, so a bound below it is not a bound'
-    )
-  })
+  // TWO of the four cases here used to be tautologies and are gone rather than
+  // reworded. `AI_MAX_RESIDUAL_TTL_MS` is DEFINED as `AI_REVIEW_HOLD_TTL_MS`, so
+  // `isAtLeast(bound, hold)` was `X >= X` and `equal(bound, hold)` was `X === X`:
+  // neither could fail for any change to the package, and both survived raising the
+  // hold's margin to an hour. A comparison between a constant and itself is not an
+  // assertion, and leaving it in place named after the property it does not check is
+  // worse than having nothing, because the docblock then cites it as the mechanism.
+  //
+  // What is left are the two facts that live in files which never meet, plus the
+  // published number. The enforcement itself is not here at all — it is
+  // `assertResidualBound`, driven through a real write in the durable-hold spec, which
+  // is the only place a bound can actually be observed to bind.
 
   test('the host knob cannot be configured past the bound', ({ assert }) => {
-    // MAX_IDEMPOTENCY_TTL_MS is the validator's ceiling on `ai.idempotencyTtlMs`.
-    // Both are retention, so one has to contain the other; which one is larger is the
-    // fact that has to stay true, and it is a fact about two files that never meet.
+    // `MAX_IDEMPOTENCY_TTL_MS` is the validator's ceiling on `ai.idempotencyTtlMs`, in
+    // validate_config.ts; the bound is in constants.ts. Two independently written
+    // numbers that have to stay in one order, which is the shape of thing this tier is
+    // for. Reversing them means a host can configure retention past what the package
+    // will let itself write, and the write would then throw at runtime.
     assert.isAtLeast(AI_MAX_RESIDUAL_TTL_MS, MAX_IDEMPOTENCY_TTL_MS)
-  })
-
-  test('the bound is not slack enough to be meaningless', ({ assert }) => {
-    // ANTI-INERT. A bound set to a year satisfies every assertion above and bounds
-    // nothing. It has to stay pinned to what is actually written, which is the hold.
-    assert.equal(AI_MAX_RESIDUAL_TTL_MS, AI_REVIEW_HOLD_TTL_MS)
   })
 
   test('the documented number is the one the code enforces', ({ assert }) => {
     // The bound only means something if it is the number published to operators.
-    // docs/reference/configuration.md states it; this pins the value that page has to
-    // agree with, so raising the constant without revisiting the page fails here.
+    // docs/reference/configuration.md states six minutes; this pins the value that page
+    // has to agree with, so raising the constant without revisiting the page fails here.
     assert.equal(AI_MAX_RESIDUAL_TTL_MS, 360_000)
+  })
+
+  test('the bound governs CONTENT, and the one longer-lived key carries none', ({ assert }) => {
+    // The epoch key is written with a 24-hour lifetime, far past the bound, and it does
+    // not go through `assertResidualBound`. That is deliberate and it is the reason the
+    // bound is worded as it is: the epoch is a pointer, a random hex string that is the
+    // purge seam itself, and reaping it early would make every pre-purge entry
+    // reachable again — the exact opposite of what the bound exists for.
+    //
+    // So the property is not "no key lives longer" but "nothing that CARRIES REQUEST OR
+    // RESPONSE BYTES lives longer", and this pins the one exemption by name so a second
+    // long-lived key cannot quietly join it.
+    const source = readFileSync(
+      new URL('../../../src/gateway/idempotency.ts', import.meta.url),
+      'utf8'
+    )
+    // The lifetime is the last argument of each `#store.set(...)`. Read per line rather
+    // than by one regex, because `entryKey(scope, epoch)` sits inside the argument list
+    // and any pattern that tries to span it silently matches nothing — which would make
+    // this whole case pass by finding no writers at all.
+    const lifetimes = source
+      .split('\n')
+      .filter((line) => line.includes('#store.set('))
+      .map((line) => line.slice(0, line.lastIndexOf(')')).split(',').at(-1)!.trim())
+
+    assert.lengthOf(lifetimes, 3, 'the writers this case reasons about, so a new one is visible')
+    assert.deepEqual(
+      lifetimes.filter((ttl) => ttl !== 'ttlMs'),
+      ['epochTtl'],
+      'a new writer with its own lifetime has to be considered against the published bound'
+    )
+    assert.include(source, 'EPOCH_KEY, epoch, epochTtl', 'and the exemption is the epoch pointer')
   })
 })

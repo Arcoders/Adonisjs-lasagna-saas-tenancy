@@ -50,20 +50,32 @@ export const DEFAULT_AI_MAX_PROMPT_CHARS = 32_000
 export const AI_IDEMPOTENCY_MAX_BYTES = 262_144
 
 /**
- * What the hold's envelope costs on top of the extracted answer itself: the outer
- * `CachedAiResponse` fields, the inner `{schema, value, attempts}` wrapper, and the
- * schema name. Used by the config validator to refuse an `extract.maxOutputChars`
- * that, with review rules configured, could not be held even in the best case.
- *
- * Deliberately NOT presented as a guarantee that a maximal answer fits. The inner
- * object is embedded in the outer one as a JSON *string*, so every quote in it is
- * escaped, and a multi-byte character costs more bytes than characters. Neither is
- * boundable by a constant. What this number buys is the elimination of the region
- * where the arithmetic fails before any of that: the two ceilings used to be the
- * same 262_144, so a host configured at the maximum was guaranteed a
- * `held_answer_too_large` on every review, and the validator said nothing.
+ * The FIXED part of what a hold's envelope costs: the outer `CachedAiResponse` keys,
+ * the inner `{schema, value, attempts}` wrapper, the operation MAC, and the schema
+ * name. Generous, because it is a rounding allowance and not a measurement.
  */
 export const AI_HOLD_ENVELOPE_HEADROOM_BYTES = 4_096
+
+/**
+ * The MULTIPLICATIVE part, which the first version of this bound left out and which is
+ * the part that actually decides whether an answer fits.
+ *
+ * The inner object is embedded in the outer envelope as a JSON *string*, so
+ * `JSON.stringify` escapes every quote it contains — and a serialized JSON document is
+ * mostly quotes. On top of that the cap is on BYTES and the limit is on CHARACTERS, so
+ * any non-ASCII text costs two bytes per character before escaping is counted at all.
+ * A flat allowance cannot express either, and a flat 4 KB blessed the exact
+ * configuration the validator's own error message recommends: ~258_000 characters of
+ * ordinary `{"key":"value"}` JSON serializes past the cap and is refused with
+ * `held_answer_too_large` on every document, after the provider has been paid.
+ *
+ * Two is the factor, and what it buys is stated rather than implied: it covers full
+ * escaping of every character, or accented Latin text at two bytes each. It does NOT
+ * cover a document that is largely four-byte characters, and no constant here could
+ * without cutting the usable limit to a quarter of what almost every host needs. That
+ * residue is why the runtime refusal stays, and stays fatal.
+ */
+export const AI_HOLD_ENVELOPE_BYTES_PER_CHAR = 2
 
 /**
  * Hard bound on the `Idempotency-Key` header length. A longer (or empty, or

@@ -1445,11 +1445,20 @@ export default class AiExtractController {
       auditEvent({
         tenantId: tenant.id,
         outcome: 'completed',
-        // `again` describes a delivery that already SUCCEEDED, which only the settle
-        // can answer: a retry after a settle failure IS the first delivery to
-        // complete, and one of two simultaneous releases is not. Both readings were
-        // wrong before, in opposite directions, and both misreport the one row an
-        // auditor reads to reconcile holds against releases.
+        // `again` describes a delivery that already succeeded, and the settle is the
+        // only thing that can answer it: a retry after a settle that moved nothing IS
+        // the first delivery to complete, and one of two simultaneous releases is not.
+        //
+        // One case it CANNOT answer, stated here rather than left implied. A settle
+        // whose UPDATE commits and then throws on the way back leaves the row settled
+        // by a request that never delivered, so the attempt that does deliver reads a
+        // settled row and reports itself a repeat. The hold then has no first-delivery
+        // row at all. That is indistinguishable from inside this process, and the
+        // alternative reading — trusting the claim's verdict — produces TWO of them on
+        // a much more common path, so this is the direction the ambiguity is resolved
+        // in. The failed attempt's own `tool_action_unavailable` row is what an auditor
+        // reconciles against; the pair is recoverable from the trail, a duplicated
+        // first delivery is not.
         reason: finishedIt ? 'review_released' : 'review_released_again',
         tokens: held.result.tokensSettled,
         // Counted once, on the hold. Zero here rather than null, because null would read
@@ -1523,7 +1532,23 @@ export default class AiExtractController {
   ): Promise<boolean> {
     const scope = this.#scope(ctx, tenantId, principal)
     if (!scope) return false
-    const cached = await this.deps.idempotency.lookup(scope, this.#opMac(body), {
+    // `lookupDurable`, for the same reason the hold read uses it, and this is the
+    // sibling that was left behind when that one was fixed.
+    //
+    // The replay cache's default is fail-open, justified by "a skipped replay is safe,
+    // the stream simply runs again". That is true of a chat stream and false of an
+    // extraction: running again pays the provider a second time, which is the precise
+    // thing an `Idempotency-Key` is presented to prevent. It is worse than that when
+    // the cached entry is a 428 review challenge, because the re-run mints a SECOND
+    // confirmation over an independently sampled answer while the first is still
+    // spendable — two live capabilities over two different numbers.
+    //
+    // A false miss here cannot be told from a real one, so the read refuses instead of
+    // guessing: a store outage becomes a retryable 503 and the same key works a moment
+    // later. The cost is stated plainly rather than hidden: while the store is down,
+    // extractions that PRESENT a key are refused. A request without one never reaches
+    // this line, so nothing that declined retry safety is affected by it.
+    const cached = await this.deps.idempotency.lookupDurable(scope, this.#opMac(body), {
       op: 'extract',
       kind: 'json',
     })

@@ -215,6 +215,55 @@ test.group('behavior: the durable hold write fails loudly and says which way', (
     assert.equal(fake.data.size, 1)
   })
 
+  test('the durable READ refuses on an outage instead of reporting "not there"', async ({
+    assert,
+  }) => {
+    // The mirror of the write, and the half that was missing: a hold read on the replay
+    // cache's fail-open policy degrades to null, which the caller cannot tell from an
+    // expired entry and answers with a FATAL 403. Nothing is allowed to hand a durable
+    // caller "there is nothing here" on doubt.
+    const fake = fakeStore()
+    const service = makeService(fake.store)
+    await service.saveDurable(HOLD, held('{"total":42}'), { ttlMs: 360_000 })
+    fake.setFailGet(true)
+
+    assert.equal(
+      await codeOf(() => service.lookupDurable(HOLD, OP_MAC, { op: 'extract', kind: 'json' })),
+      'idempotency_store_unavailable'
+    )
+  })
+
+  test('the durable read refuses an epoch that is not a string', async ({ assert }) => {
+    // The branch a round-3 lens found reachable by no spec at all. `#currentEpoch` maps
+    // a store that breaks its contract to null rather than guessing, and under
+    // fail-closed returning null to the caller would be the one answer it must never be
+    // given: after a purge, a guessed epoch serves pre-purge bytes.
+    const fake = fakeStore()
+    const service = makeService(fake.store)
+    fake.setEpochValue(7 as unknown as string)
+
+    assert.equal(
+      await codeOf(() => service.lookupDurable(HOLD, OP_MAC, { op: 'extract', kind: 'json' })),
+      'idempotency_store_unavailable'
+    )
+  })
+
+  test('a healthy durable read still returns the entry, and a real miss is still null', async ({
+    assert,
+  }) => {
+    // ANTI-INERT for both cases above: a read that threw on everything would satisfy
+    // them and be useless, and a genuine absence has to stay distinguishable from an
+    // outage, since only one of the two is worth retrying.
+    const fake = fakeStore()
+    const service = makeService(fake.store)
+
+    assert.isNull(await service.lookupDurable(HOLD, OP_MAC, { op: 'extract', kind: 'json' }))
+
+    await service.saveDurable(HOLD, held('{"total":42}'), { ttlMs: 360_000 })
+    const found = await service.lookupDurable(HOLD, OP_MAC, { op: 'extract', kind: 'json' })
+    assert.equal(found?.body, '{"total":42}')
+  })
+
   test('the durable write does not inherit the service replay window', async ({ assert }) => {
     const fake = fakeStore()
     const service = makeService(fake.store)

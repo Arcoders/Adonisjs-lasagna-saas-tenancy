@@ -45,6 +45,7 @@ import {
   MAX_AI_MAX_EXTRACT_CHARS,
   AI_IDEMPOTENCY_MAX_BYTES,
   AI_HOLD_ENVELOPE_HEADROOM_BYTES,
+  AI_HOLD_ENVELOPE_BYTES_PER_CHAR,
   MAX_AI_OUTPUT_PARSE_TIMEOUT_MS,
   MAX_AI_IMAGE_PREPARE_TIMEOUT_MS,
   MAX_AI_MAX_IMAGE_BYTES,
@@ -810,7 +811,10 @@ function assertExtractConfig(extract: AIExtractConfig | undefined): void {
   // `held_answer_too_large` after the provider had already been paid. This refuses
   // that at boot instead. It cannot promise the converse (escaping and multi-byte
   // characters are not boundable here), which is why the runtime code stays fatal.
-  const holdableChars = AI_IDEMPOTENCY_MAX_BYTES - AI_HOLD_ENVELOPE_HEADROOM_BYTES
+  const holdableChars = Math.floor(
+    (AI_IDEMPOTENCY_MAX_BYTES - AI_HOLD_ENVELOPE_HEADROOM_BYTES) /
+      AI_HOLD_ENVELOPE_BYTES_PER_CHAR
+  )
   if (
     Array.isArray(extract.review) &&
     extract.review.length > 0 &&

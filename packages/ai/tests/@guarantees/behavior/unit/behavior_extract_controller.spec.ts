@@ -1857,6 +1857,37 @@ test.group('AiExtractController: a lost challenge is replayed, not re-extracted'
     assert.notEqual(store.ttls[0], AI_REVIEW_HOLD_TTL_MS)
   })
 
+  test('a store that cannot answer on the RETRY refuses, rather than extracting twice', async ({
+    assert,
+  }) => {
+    // The sibling read that was left fail-open when the hold's was fixed, and the more
+    // dangerous of the two. A blip on the retry path reads as "no challenge was
+    // cached", so the whole chain runs again: a second provider charge, a second
+    // held_for_review row, and a second token minted over an independently sampled
+    // answer while the first is still spendable. Two live capabilities over two
+    // different numbers is exactly what caching the challenge was introduced to stop.
+    let down = false
+    const held = holdWith(['{"number":"F-1","total":"14500.00"}', '{"number":"F-1","total":"99999.99"}'], {
+      failGet: () => down,
+    })
+
+    await held.controller.extract(ask({ 'idempotency-key': 'k-1' }).ctx)
+    assert.lengthOf(held.requests, 1)
+
+    down = true
+    const retry = ask({ 'idempotency-key': 'k-1' })
+    await held.controller.extract(retry.ctx)
+
+    assert.equal(retry.responseFacade.sentStatus, 503)
+    assert.deepEqual(retry.responseFacade.sentBody, { error: 'idempotency_store_unavailable' })
+    assert.lengthOf(held.requests, 1, 'the provider must not be dialed a second time')
+    assert.lengthOf(
+      held.audits.filter((event) => event.outcome === 'held_for_review'),
+      1,
+      'and there must not be a second hold to approve'
+    )
+  })
+
   test('a store that cannot answer during a release is a retryable outage, not a dead token', async ({
     assert,
   }) => {

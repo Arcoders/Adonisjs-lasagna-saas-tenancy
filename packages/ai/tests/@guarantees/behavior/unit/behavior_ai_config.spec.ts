@@ -4,6 +4,7 @@ import { EXTRACT_REVIEW_CONTRACT_VERSION } from '../../../../src/types/review_ru
 import {
   AI_IDEMPOTENCY_MAX_BYTES,
   AI_HOLD_ENVELOPE_HEADROOM_BYTES,
+  AI_HOLD_ENVELOPE_BYTES_PER_CHAR,
 } from '../../../../src/constants.js'
 import { defineAiConfig, type AiConfig } from '../../../../src/define_config.js'
 
@@ -1233,18 +1234,62 @@ test.group('behavior: the review rules that hold an answer for a person', () => 
     )
   })
 
+  // The boundary as a LITERAL. The first version of these cases computed it from the
+  // same constants the validator uses — `MAX_BYTES - HEADROOM + 1` — which made every
+  // assertion true for any value of those constants: setting the headroom to 1 restored
+  // the whole defect with the suite green. A guard that moves with the thing it guards
+  // is not a guard. If this number has to change, that is a decision someone makes here,
+  // in the open, and weighs against the docs.
+  const HOLDABLE_CHARS = 129_024
+
+  test('the holdable ceiling is the number this package has decided on', ({ assert }) => {
+    // Pinned against the arithmetic so the two cannot drift apart silently, and pinned
+    // as a literal so the arithmetic cannot be changed without saying so here.
+    assert.equal(
+      HOLDABLE_CHARS,
+      Math.floor(
+        (AI_IDEMPOTENCY_MAX_BYTES - AI_HOLD_ENVELOPE_HEADROOM_BYTES) /
+          AI_HOLD_ENVELOPE_BYTES_PER_CHAR
+      )
+    )
+    // And the shape of the bound, which is the part that was wrong: dividing, not
+    // subtracting. The answer is embedded in the envelope as a JSON string, so escaping
+    // is per character rather than a flat allowance, and a purely subtractive bound
+    // blessed configurations that failed on every document.
+    assert.isAbove(AI_HOLD_ENVELOPE_BYTES_PER_CHAR, 1, 'a factor of one is a flat bound again')
+  })
+
   test('an output ceiling too large to ever be held is refused at boot', ({ assert }) => {
     // Two ceilings that have to relate were written independently and were both
     // 262_144: an answer at the documented maximum could not fit the store that holds
     // it, so every review on such a host was paid for and then refused. Boot is the
     // only honest place to say so, because the runtime discovers it after the money.
-    const tooBig = AI_IDEMPOTENCY_MAX_BYTES - AI_HOLD_ENVELOPE_HEADROOM_BYTES + 1
     assert.throws(
-      () => assertAiConfig(withExtract({ schemas, review: [rule()], maxOutputChars: tooBig })),
+      () =>
+        assertAiConfig(
+          withExtract({ schemas, review: [rule()], maxOutputChars: HOLDABLE_CHARS + 1 })
+        ),
       /maxOutputChars is \d+, but with review rules configured/
     )
     assert.doesNotThrow(() =>
-      assertAiConfig(withExtract({ schemas, review: [rule()], maxOutputChars: tooBig - 1 }))
+      assertAiConfig(withExtract({ schemas, review: [rule()], maxOutputChars: HOLDABLE_CHARS }))
+    )
+  })
+
+  test('the recommended value in the error message is one the validator accepts', ({ assert }) => {
+    // The message tells an operator what to use. It quoted a number that the bound
+    // itself refused to honour in practice, which is how the first version of this
+    // guard could be green while the config it recommended failed on every document.
+    let message = ''
+    try {
+      assertAiConfig(withExtract({ schemas, review: [rule()], maxOutputChars: HOLDABLE_CHARS + 1 }))
+    } catch (error) {
+      message = String((error as Error).message)
+    }
+    const recommended = Number(/leaves (\d+) characters/.exec(message)?.[1])
+    assert.isFinite(recommended)
+    assert.doesNotThrow(() =>
+      assertAiConfig(withExtract({ schemas, review: [rule()], maxOutputChars: recommended }))
     )
   })
 
@@ -1252,10 +1297,11 @@ test.group('behavior: the review rules that hold an answer for a person', () => 
     // The bound belongs to the hold, not to extraction. A host that never holds an
     // answer has no reason to shrink its output for a control it does not use, and a
     // validator that punished it anyway would be inventing a limit.
-    const tooBig = AI_IDEMPOTENCY_MAX_BYTES - AI_HOLD_ENVELOPE_HEADROOM_BYTES + 1
-    assert.doesNotThrow(() => assertAiConfig(withExtract({ schemas, maxOutputChars: tooBig })))
     assert.doesNotThrow(() =>
-      assertAiConfig(withExtract({ schemas, review: [], maxOutputChars: tooBig }))
+      assertAiConfig(withExtract({ schemas, maxOutputChars: HOLDABLE_CHARS + 1 }))
+    )
+    assert.doesNotThrow(() =>
+      assertAiConfig(withExtract({ schemas, review: [], maxOutputChars: HOLDABLE_CHARS + 1 }))
     )
   })
 })
