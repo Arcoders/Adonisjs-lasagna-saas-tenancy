@@ -900,8 +900,14 @@ export default class AiChatController {
      * at the estimate while `ai_cost_estimate_clamped` climbs, which is exactly the pair a
      * reader needs to diagnose it after the fact.
      */
-    const actualCostMicros = (tokensSettled: number): number | null =>
-      costPlan === null ? null : Math.min(costPlan.meter(tokensSettled), costPlan.worstCaseMicros)
+    // What the SPINE settled, not a second metering of the tokens it reports. The
+    // difference is not cosmetic: `meter` folds in the per-request fee and the whole
+    // estimated input charge, and re-deriving it here produced a number that agreed
+    // with the rail only by coincidence. The extract path was moved off this exact
+    // expression and this file was not opened, which is how the same defect survived
+    // one door down.
+    const actualCostMicros = (spentMicros: number | undefined): number | null =>
+      costPlan === null ? null : (spentMicros ?? 0)
 
     // 7. Resolution. Committed outcomes end the SSE stream with a terminal `done`
     //    frame. Every path lands one attribution event on the audit seam.
@@ -922,9 +928,14 @@ export default class AiChatController {
           tokensSettled: 0,
           fragments: 0,
           modelVersion: null,
-          // A pre-flight refusal spent nothing, so zero rather than null: null would read
-          // as "not metered", and this request WAS metered, at nothing.
-          actualCostMicros: costPlan === null ? null : 0,
+          // NOT hard-coded zero. `failed_preflight` is returned from two places in the
+          // spine: before any byte, where nothing was sent and zero is the truth, and
+          // after the producer dialed the provider and the call failed before the first
+          // fragment — where `#settleAndRelease` has already charged the fee plus the
+          // whole input estimate. Only the spine can tell them apart, so it reports the
+          // figure and this reads it. Hard-coding zero recorded a free request for money
+          // the vendor billed, on an append-only row, throughout a provider incident.
+          actualCostMicros: actualCostMicros(result.spentMicros),
         })
         return
       }
@@ -964,7 +975,7 @@ export default class AiChatController {
           tokensSettled: result.tokensSettled,
           fragments: result.fragments,
           modelVersion: result.modelVersion ?? null,
-          actualCostMicros: actualCostMicros(result.tokensSettled),
+          actualCostMicros: actualCostMicros(result.spentMicros),
         })
         return
       }
@@ -977,7 +988,7 @@ export default class AiChatController {
           tokensSettled: result.tokensSettled,
           fragments: result.fragments,
           modelVersion: result.modelVersion ?? null,
-          actualCostMicros: actualCostMicros(result.tokensSettled),
+          actualCostMicros: actualCostMicros(result.spentMicros),
         })
         return
       }

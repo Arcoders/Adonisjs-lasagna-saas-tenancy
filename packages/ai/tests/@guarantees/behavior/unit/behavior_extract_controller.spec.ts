@@ -1717,6 +1717,77 @@ test.group('AiExtractController: what a refusal cost, with a governor wired', ()
     assert.equal(failure!.tokens, 0, 'nothing was produced, which is why meter(0) applies')
   })
 
+  test('a repair loop reports the SUM of what each attempt spent', async ({ assert }) => {
+    // Two properties in one case, because they fail together and neither had a guard.
+    //
+    // The sum: `spend.micros` accumulates with `+=`, and nothing pinned that. Changing
+    // it to `=` keeps only the last attempt and stays green against every other case
+    // here, since they all make exactly one call.
+    //
+    // And the reason summing is right at all: the per-request fee is charged per CALL,
+    // so three attempts owe it three times. Any expression of the form
+    // `meter(totalTokens)` folds it in once and cannot produce this number — which is
+    // what the completed and held rows were still computing after the failure row had
+    // been moved off it.
+    const { controller, audits } = build({
+      answers: ['{"number":1}', '{"number":2}', '{"number":3}'],
+      ai: withCost({ schemas: { invoice: INVOICE }, maxRepairAttempts: 2 }),
+    })
+    const { ctx } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'FACTURE' },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await controller.extract(ctx)
+
+    const failure = audits.find((event) => event.outcome === 'failed_preflight')
+    assert.isDefined(failure)
+    assert.equal(failure!.reason, 'output_schema_invalid')
+    assert.isAtLeast(failure!.attempts, 3, 'three paid calls, which is the point of the case')
+
+    // Each attempt settles the fee plus its own input charge, so the total is strictly
+    // more than any single attempt and strictly more than one metering of the tokens.
+    const perAttemptFloor = 500
+    assert.isAtLeast(
+      failure!.actualCostMicros ?? 0,
+      perAttemptFloor * 3,
+      'the fee is owed once per call, so keeping only the last attempt under-reports it'
+    )
+  })
+
+  test('a COMPLETED row after re-asks reports the sum too, not one metering', async ({
+    assert,
+  }) => {
+    // The case that separates the two expressions, and the reason the previous one
+    // could not: with a single call, `meter(tokens)` and "what the spine settled" are
+    // the same number, so every other case here passes either way. A repair loop that
+    // eventually SUCCEEDS is the shape where they diverge — three calls, three fees —
+    // and it lands on the completed row, which is the row that kept the old derivation
+    // after the failure row had been moved off it.
+    const { controller, audits } = build({
+      answers: ['{"number":1}', '{"number":2}', '{"number":"F-1","total":"90.00"}'],
+      ai: withCost({ schemas: { invoice: INVOICE }, maxRepairAttempts: 2 }),
+    })
+    const { ctx, responseFacade } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'FACTURE' },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await controller.extract(ctx)
+    assert.equal(responseFacade.sentStatus, 200)
+
+    const completed = audits.find((event) => event.outcome === 'completed')
+    assert.isDefined(completed)
+    assert.equal(completed!.attempts, 3)
+    assert.isAtLeast(
+      completed!.actualCostMicros ?? 0,
+      500 * 3,
+      'three calls owe the per-request fee three times; one metering folds it in once'
+    )
+  })
+
   test('a refusal after a real call is audited at what the call actually spent', async ({
     assert,
   }) => {

@@ -488,10 +488,13 @@ export default class AiExtractController {
               references: outcome.references,
               review,
             })
-          const costMicros =
-            run.cost.cost === null
-              ? null
-              : Math.min(run.cost.cost.meter(spend.tokens), run.cost.cost.worstCaseMicros)
+          // The SAME reading the failure row uses. This line kept the derivation that
+          // `actualSpentMicros` was extracted to replace, so one commit could declare
+          // `Math.min(meter(tokens), worstCase)` wrong and leave it computing the
+          // completed and held rows: it re-meters instead of reading what the spine
+          // actually settled, and across a repair loop it folds the per-request fee once
+          // when the fee is charged per call.
+          const costMicros = actualSpentMicros(run.cost.cost, spend)
 
           // The last gate, and the only one that does not mean something is wrong. If a
           // person has to see this, the answer is held here and the request ends with a
