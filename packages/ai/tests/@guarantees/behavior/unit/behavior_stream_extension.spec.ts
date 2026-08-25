@@ -40,6 +40,8 @@ test.group('StreamExtensionService: happy path', () => {
       // A provider that reports no model identifier leaves it undefined rather
       // than inventing one; the audit column then reads null, which is honest.
       modelVersion: undefined,
+      // Relayed from the run: undefined with no governor wired.
+      spentMicros: undefined,
     })
     assert.isTrue(target.flushed)
     assert.equal(

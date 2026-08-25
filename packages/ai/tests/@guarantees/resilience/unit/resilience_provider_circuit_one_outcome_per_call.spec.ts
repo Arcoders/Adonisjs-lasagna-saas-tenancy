@@ -173,7 +173,7 @@ test.group('resilience: exactly one circuit observation per logical call', () =>
 
     const result = await svc.stream(new FakeStreamTarget(), refused, opts())
 
-    assert.deepEqual(result, { outcome: 'failed_preflight', error: 'provider_not_allowed' })
+    assert.deepEqual(result, { outcome: 'failed_preflight', error: 'provider_not_allowed', spentMicros: undefined })
     assert.lengthOf(outcomes, 0)
   })
 

@@ -144,6 +144,7 @@ import {
   DEFAULT_AI_MAX_PROMPT_CHARS,
   DEFAULT_AI_MAX_TOKENS,
   MAX_AI_TASK_NAME_CHARS,
+  TOOL_CONFIRMATION_TTL_MS,
 } from '../constants.js'
 
 /** An admitted upload: decoded, its format proved by its bytes, not yet prepared. */
@@ -195,19 +196,26 @@ interface ExtractAsk {
  * `tokens` is what the provider reported across every completed call. `attempts` is
  * how many calls were started, including the one that failed.
  *
- * `dialed` is a THIRD number rather than a use of `attempts`, because money asks a
- * different question than the audit row does. "How many times did we try" and "how
- * many times did a request actually leave this process" are the same number right up
- * until the spine refuses one before any byte, which is the case where the difference
- * is the whole point: a circuit that held the door costs nothing, and `attempts`
- * cannot say so because it is incremented before the spine is even consulted. One
- * counter answering two questions is how a five-minute provider outage wrote a
- * thousand phantom charges onto an append-only trail.
+ * `micros` is what the spine REPORTED it settled, summed across attempts, and it is
+ * reported rather than re-derived here for a reason worth stating, because two
+ * successive attempts to derive it were both wrong.
+ *
+ * Deriving it from `attempts` over-reported: an attempt is counted before the spine is
+ * consulted, so an open circuit audited a fixed fee for a call that never left. Adding
+ * a `dialed` counter keyed on `outcome !== 'failed_preflight'` then under-reported,
+ * because that tag names TWO situations — refused before any byte, and dialed then
+ * failed before the first fragment — and the second has already been charged by
+ * `#settleAndRelease`. Metering the cumulative tokens here was wrong a third way: the
+ * per-request fee is charged once per CALL, so folding it once across a repair loop
+ * loses the fee of every re-ask.
+ *
+ * The spine is the only thing that knows, so it is now the thing that says. Summed,
+ * because each attempt holds and settles its own reservation in turn.
  */
 interface ExtractSpendMeter {
   tokens: number
   attempts: number
-  dialed: number
+  micros: number
 }
 
 /** What `select` resolved: the provider this call runs against, and the model it names. */
@@ -312,7 +320,7 @@ export default class AiExtractController {
     //
     // Written at the moment the spend happens, it survives any throw, and there is
     // exactly one holder of the number so there is nothing left to drift.
-    const spend: ExtractSpendMeter = { tokens: 0, attempts: 0, dialed: 0 }
+    const spend: ExtractSpendMeter = { tokens: 0, attempts: 0, micros: 0 }
 
     /**
      * One attribution row, with everything this request has learned so far already
@@ -839,13 +847,9 @@ export default class AiExtractController {
         // that already emitted usage fragments spent real tokens, and the row has to
         // say so.
         spend.tokens += tokensOf(outcome)
-        // `failed_preflight` is the spine's own word for "refused before any byte":
-        // the provider circuit was open, the tenant breaker was, or a reserve said no.
-        // Every other outcome means a request left the process, so the per-request fee
-        // and the input charge are owed even when nothing came back. This is the only
-        // place that can tell the two apart, because the counter above it is
-        // incremented before the spine has been asked anything.
-        if (outcome.outcome !== 'failed_preflight') spend.dialed += 1
+        // What the spine settled for THIS attempt, summed. Not inferred from the
+        // outcome tag: see ExtractSpendMeter for the two readings that were wrong.
+        spend.micros += outcome.spentMicros ?? 0
         modelVersion = modelVersionOf(outcome) ?? modelVersion
 
         if (outcome.outcome === 'failed_preflight') {
@@ -1289,17 +1293,22 @@ export default class AiExtractController {
       status: httpStatusForAiCode('tool_confirmation_required'),
       body: JSON.stringify(challenge),
       tokensSettled: spend.tokens,
-      // The hold's lifetime, NOT the replay window. The line above fixed the challenge
-      // not being saved at all; it was then saved at the service's 60-second default
-      // while the token it carries advertises 300 seconds and the answer it addresses
-      // lives 360, so the protection expired four minutes before the thing it
-      // protects. A 428 lost at t=90s replayed as a whole second extraction: a second
-      // provider charge, a second held_for_review row, and a second token minted over
-      // an independently sampled answer — with the first still verifying, because the
-      // binding is over the tenant, principal, schema and body, all identical. Two
-      // live capabilities over two different numbers, and which one the person
-      // approves depends on which one they were shown.
-      ttlMs: AI_REVIEW_HOLD_TTL_MS,
+      // The TOKEN's lifetime. Not the service replay window, which expired four
+      // minutes before the thing it protects and let a lost 428 become a second paid
+      // extraction with a second live confirmation. And not the HOLD's, which is the
+      // over-correction that replaced it: the hold outlives the token on purpose, so
+      // caching the challenge for that long serves a 428 whose token has already
+      // expired. The client would then present it, `verifyToolConfirmation` would skip
+      // it, and `#release` would answer `tool_confirmation_invalid` — 403, fatal,
+      // "submit the document again" — while the answer sat in the store, collectable.
+      // A wasted human approval on top of the extraction.
+      //
+      // What this entry is worth is exactly what the token inside it is worth, so
+      // that is what it lives. The two lifetimes this method writes are asserted
+      // against each other in `behavior_extract_controller.spec.ts` by reading the
+      // ttl the STORE received, which is the only place a call site's number is
+      // visible; the architecture spec next door can only pin the constants' order.
+      ttlMs: TOOL_CONFIRMATION_TTL_MS,
     })
 
     ctx.response.status(httpStatusForAiCode('tool_confirmation_required')).send(challenge)

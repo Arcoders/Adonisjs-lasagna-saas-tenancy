@@ -14,6 +14,7 @@ import {
   AI_TOKENS_QUOTA,
 } from '../../../../src/constants.js'
 import type { AiConfig } from '../../../../src/define_config.js'
+import AIException from '../../../../src/exceptions/ai_exception.js'
 import {
   FakeStreamTarget,
   codedError,
@@ -178,8 +179,60 @@ test.group('security: the currency and token reservations are ordered and never 
       (await streamOptions(quota, costConfig())) as never
     )
 
-    assert.deepEqual(result, { outcome: 'failed_preflight', error: 'over_budget' })
+    assert.deepEqual(result, { outcome: 'failed_preflight', error: 'over_budget', spentMicros: 0 })
     assert.notInclude(quota.calls.join(','), `reserve:${AI_TOKENS_QUOTA}`)
+  })
+
+  test('a refusal AFTER the dial reports what the rail was actually charged', async ({
+    assert,
+  }) => {
+    // The spine returns `failed_preflight` from TWO places, and only it can tell them
+    // apart. Step 1 refuses before any byte and hands the whole hold back, so nothing is
+    // owed. Step 3 returns the same tag when the run never committed - the producer was
+    // iterated, the provider was reached, and the call threw before the first content
+    // fragment - and by then `#settleAndRelease` has already charged meter(0): the
+    // per-request fee plus the whole estimated input charge, which the vendor bills.
+    //
+    // A caller cannot distinguish those from the tag. Two successive attempts to guess
+    // shipped, one over-reporting refusals that never dialed and one under-reporting
+    // these, so the figure is now reported rather than inferred. This is the guard on
+    // the REPORTING half: the controller's own spec runs against a spine double and
+    // cannot see this line at all.
+    const quota = new OrderingQuota()
+    const svc = makeStream(quota)
+    const producer = async function* (): AsyncIterable<StreamFragment> {
+      throw new AIException('provider_unavailable', 'provider 503 before any byte')
+    }
+
+    const result = await svc.stream(
+      new FakeStreamTarget(),
+      producer,
+      (await streamOptions(quota, costConfig())) as never
+    )
+
+    assert.equal(result.outcome, 'failed_preflight')
+    assert.isAbove(
+      result.outcome === 'failed_preflight' ? (result.spentMicros ?? 0) : 0,
+      0,
+      'the provider was reached and the hold was settled, so this must not report zero'
+    )
+  })
+
+  test('a refusal BEFORE the dial reports zero, with a governor wired', async ({ assert }) => {
+    // ANTI-INERT for the case above, and the half that has to stay true: reporting a
+    // positive figure on every refusal would restore the phantom charges the whole
+    // exercise started from. Same governor, same assertions, opposite arm.
+    const quota = new OrderingQuota()
+    quota.reserveErrors.set(AI_COST_QUOTA, codedError('E_TENANT_QUOTA_EXCEEDED'))
+    const svc = makeStream(quota)
+
+    const result = await svc.stream(
+      new FakeStreamTarget(),
+      fragmentsProducer([{ data: 'never reached', tokens: 1 }]),
+      (await streamOptions(quota, costConfig())) as never
+    )
+
+    assert.deepEqual(result, { outcome: 'failed_preflight', error: 'over_budget', spentMicros: 0 })
   })
 
   test('a release that itself fails is counted, not thrown', async ({ assert }) => {

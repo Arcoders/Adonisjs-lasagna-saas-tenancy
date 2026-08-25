@@ -73,7 +73,7 @@ test.group('security: an open provider circuit refuses without a fallback', () =
 
     const result = await svc.stream(new FakeStreamTarget(), produce, opts({ circuitKey: KEY }))
 
-    assert.deepEqual(result, { outcome: 'failed_preflight', error: 'provider_circuit_open' })
+    assert.deepEqual(result, { outcome: 'failed_preflight', error: 'provider_circuit_open', spentMicros: 0 })
     assert.equal(calls.pulls, 0, 'the producer must never be pulled')
     assert.lengthOf(quota.settles, 0)
     assert.equal(quota.reserveCalls, 0, 'an open circuit must cost zero reserved budget')

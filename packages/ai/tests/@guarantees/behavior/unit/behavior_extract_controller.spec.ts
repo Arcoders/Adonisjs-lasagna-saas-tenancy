@@ -6,6 +6,7 @@ import AIException from '../../../../src/exceptions/ai_exception.js'
 import {
   AI_REVIEW_HOLD_TTL_MS,
   DEFAULT_AI_IDEMPOTENCY_TTL_MS,
+  TOOL_CONFIRMATION_TTL_MS,
 } from '../../../../src/constants.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import { fakeTenant } from '../../../helpers/stream_doubles.js'
@@ -115,19 +116,62 @@ function fakeProvider(answers: readonly (string | null)[]): {
 }
 
 /** The spine, reduced to what a one-shot needs: run the producer, count what it emitted. */
-function fakeSpine(refuseBeforeDial?: string): StreamExtensionService {
+/**
+ * A refusal the spine can produce. BOTH shapes, because `failed_preflight` names two
+ * situations and modelling only one is how a real defect stayed green.
+ *
+ * `afterDialing: false` is step 1: an open provider circuit, a tripped tenant breaker,
+ * a reserve that said no. The producer is never iterated, nothing is sent, and the cost
+ * hold is handed back whole, so nothing is owed.
+ *
+ * `afterDialing: true` is step 3, which returns the SAME tag when the run never
+ * committed: the producer WAS iterated, the provider was reached, and the call threw or
+ * refused before the first content fragment. `#settleAndRelease` has already run and
+ * charged the per-request fee plus the whole estimated input charge. A double that only
+ * ever produced the first shape let the controller report zero for money that moved.
+ */
+interface SpineRefusal {
+  error: string
+  afterDialing?: boolean
+}
+
+function fakeSpine(refusal?: SpineRefusal): StreamExtensionService {
   return {
     async stream(
       target: unknown,
       produce: (signal: AbortSignal) => AsyncIterable<StreamFragment>,
-      options: { validateFragment: (f: StreamFragment) => StreamFragment | null }
+      options: {
+        validateFragment: (f: StreamFragment) => StreamFragment | null
+        cost?: { meter: (tokens: number) => number; worstCaseMicros: number }
+      }
     ) {
-      // What an open provider circuit, a tripped tenant breaker or a refused reserve
-      // look like: the producer is never iterated, so nothing is sent and nothing is
-      // owed. The real spine decides this before any byte, which is exactly why the
-      // controller's own attempt counter cannot see it.
-      if (refuseBeforeDial !== undefined) {
-        return { outcome: 'failed_preflight' as const, error: refuseBeforeDial }
+      // What the real spine settles, modelled rather than stubbed: `#settleCost` is
+      // `Math.min(cost.meter(cumulative), cost.worstCaseMicros)`, and it runs in a
+      // `finally`, so every arm below reports through this.
+      const settled = (tokens: number) =>
+        options.cost === undefined
+          ? undefined
+          : Math.min(options.cost.meter(tokens), options.cost.worstCaseMicros)
+
+      if (refusal !== undefined) {
+        if (refusal.afterDialing === true) {
+          // Iterating the producer IS the dial. One pull is enough: the real arm is
+          // "the provider was reached and nothing committed".
+          const iterator = produce(new AbortController().signal)[Symbol.asyncIterator]()
+          try {
+            await iterator.next()
+          } catch {
+            /* the dial failed, which is the case being modelled */
+          }
+          return {
+            outcome: 'failed_preflight' as const,
+            error: refusal.error,
+            // Zero output tokens, so this is meter(0): the fee plus the whole
+            // estimated input charge, which the vendor bills and the rail debited.
+            spentMicros: settled(0),
+          }
+        }
+        return { outcome: 'failed_preflight' as const, error: refusal.error, spentMicros: 0 }
       }
       let tokens = 0
       let fragments = 0
@@ -143,6 +187,7 @@ function fakeSpine(refuseBeforeDial?: string): StreamExtensionService {
         fragments,
         lastEventId: undefined,
         modelVersion: 'claude-test-1',
+        spentMicros: settled(tokens),
       }
     },
   } as unknown as StreamExtensionService
@@ -163,13 +208,13 @@ function build(options: {
   /** Present only where human review is meant to be wired. */
   macKey?: Buffer
   ledger?: AiActionLedger
-  /** Makes the spine refuse before any byte, the way an open circuit does. */
-  refuseBeforeDial?: string
+  /** Makes the spine refuse. See SpineRefusal: both arms, not just the cheap one. */
+  refusal?: SpineRefusal
 }) {
   const { provider, requests } = fakeProvider(options.answers)
   const audits = options.audits ?? []
   const controller = new AiExtractController({
-    stream: fakeSpine(options.refuseBeforeDial),
+    stream: fakeSpine(options.refusal),
     // `has` and `get` are what the router resolves a catalog entry's provider
     // through; `forTenant` is the no-catalog path. Both are wired so one harness
     // drives both, and so a test cannot pass by taking the branch it did not mean to.
@@ -1607,7 +1652,7 @@ test.group('AiExtractController: what a refusal cost, with a governor wired', ()
     const { controller, audits } = build({
       answers: ['{"number":"F-1","total":"90.00"}'],
       ai: withCost({ schemas: { invoice: INVOICE } }),
-      refuseBeforeDial: 'provider_circuit_open',
+      refusal: { error: 'provider_circuit_open' },
     })
     const { ctx } = fakeHttpContext({
       tenant: fakeTenant,
@@ -1625,6 +1670,51 @@ test.group('AiExtractController: what a refusal cost, with a governor wired', ()
     // Without this line the case passes for a controller that simply never counts.
     assert.equal(failure!.attempts, 1, 'the attempt was started, which is what attempts means')
     assert.isNotNull(failure!.estimatedCostMicros)
+  })
+
+  test('a refusal the spine made AFTER dialing is audited at what it was charged', async ({
+    assert,
+  }) => {
+    // Round 3's finding, and the inverse of round 2's. `failed_preflight` is returned a
+    // second time from step 3 of the spine whenever the run never committed — after the
+    // producer dialed the provider and the call threw, timed out, or came back with a
+    // refusal stop before the first content fragment. `#settleAndRelease` has already
+    // run by then and charged meter(0): the per-request fee plus the whole estimated
+    // input charge. The vendor bills it and the tenant's budget is debited.
+    //
+    // The fix that stopped over-reporting refusals that never dialed started
+    // under-reporting these, which is the direction that hides money: across a provider
+    // incident every request that actually reached the provider records zero, and the
+    // reconciliation cannot close. The spine now reports what it settled instead of the
+    // controller guessing from a tag that cannot answer.
+    const { controller, audits } = build({
+      answers: ['{"number":"F-1","total":"90.00"}'],
+      ai: withCost({ schemas: { invoice: INVOICE } }),
+      refusal: { error: 'provider_unavailable', afterDialing: true },
+    })
+    const { ctx } = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: 'FACTURE' },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await controller.extract(ctx)
+
+    const failure = audits.find((event) => event.outcome === 'failed_preflight')
+    assert.isDefined(failure)
+    assert.equal(failure!.reason, 'provider_unavailable')
+    assert.isAbove(
+      failure!.actualCostMicros ?? 0,
+      0,
+      'the provider was reached and the rail was debited, so the row must not read zero'
+    )
+    // Pinning the VALUE, not just "above zero", is what stops a later change from
+    // reporting some other positive number and still passing. 531 is the 500-micro
+    // request fee plus the estimated input charge for this prompt: `meter(0)` is not
+    // the fee alone, which is the whole reason a zero-token call is not a free one.
+    assert.equal(failure!.actualCostMicros, 531)
+    assert.isAbove(531 - 500, 0, 'the input side is charged too, not just the flat fee')
+    assert.equal(failure!.tokens, 0, 'nothing was produced, which is why meter(0) applies')
   })
 
   test('a refusal after a real call is audited at what the call actually spent', async ({
@@ -1733,11 +1823,23 @@ test.group('AiExtractController: a lost challenge is replayed, not re-extracted'
     //
     // No configuration closed it either: the host knob tops out at exactly the token's
     // life, and raising it lengthens the window for every response on the service.
+    //
+    // The first correction over-shot and gave the challenge the HOLD's lifetime, which
+    // is longer than the token's on purpose. That served a 428 whose token had already
+    // expired: presented, skipped by the verifier, and answered with a fatal 403 while
+    // the answer was still collectable — a wasted human approval on top of the
+    // extraction. The entry is worth what the token inside it is worth.
     const held = holdWith(['{"number":"F-1","total":"14500.00"}'])
     await held.controller.extract(ask({ 'idempotency-key': 'k-1' }).ctx)
 
-    // Two writes: the hold, then the challenge. Both belong to the review window.
-    assert.deepEqual(held.store.ttls, [AI_REVIEW_HOLD_TTL_MS, AI_REVIEW_HOLD_TTL_MS])
+    // Two writes, two different lifetimes, and the difference is the point: the answer
+    // has to outlive the token, and the challenge must not.
+    assert.deepEqual(held.store.ttls, [AI_REVIEW_HOLD_TTL_MS, TOOL_CONFIRMATION_TTL_MS])
+    assert.isAbove(
+      AI_REVIEW_HOLD_TTL_MS,
+      TOOL_CONFIRMATION_TTL_MS,
+      'if these ever meet, one of the two assertions above stops meaning anything'
+    )
   })
 
   test('an ordinary answer still gets the ordinary replay window', async ({ assert }) => {

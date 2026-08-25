@@ -151,6 +151,8 @@ export type OneShotOutcome =
       readonly tokensSettled: number
       readonly fragments: number
       readonly modelVersion: string | undefined
+      /** What this call cost, in micros, or undefined with no governor. Settled, not estimated. */
+      readonly spentMicros: number | undefined
     }
   | {
       readonly outcome: 'aborted'
@@ -162,8 +164,19 @@ export type OneShotOutcome =
       readonly tokensSettled: number
       readonly fragments: number
       readonly modelVersion: string | undefined
+      /** What this call cost before it was abandoned. An abort still spends. */
+      readonly spentMicros: number | undefined
     }
-  | { readonly outcome: 'failed_preflight'; readonly error: AIErrorCode }
+  | {
+      readonly outcome: 'failed_preflight'
+      readonly error: AIErrorCode
+      /**
+       * What the refused call already cost, in micros, or undefined with no governor.
+       * See the spine's own field: this tag names two situations, one of which has
+       * been billed, and no caller can tell them apart without being told.
+       */
+      readonly spentMicros: number | undefined
+    }
 
 /**
  * Run one call to completion and hand back its text.
@@ -207,13 +220,17 @@ export async function runOneShot(options: {
   )
 
   if (result.outcome === 'failed_preflight') {
-    return { outcome: 'failed_preflight', error: result.error }
+    // Relayed, not recomputed. This is the one figure a caller cannot derive from the
+    // outcome: the tag covers both "never dialed" and "dialed and failed before the
+    // first byte", and only the second has already been charged.
+    return { outcome: 'failed_preflight', error: result.error, spentMicros: result.spentMicros }
   }
   const base = {
     text: collector.text(),
     tokensSettled: result.tokensSettled,
     fragments: result.fragments,
     modelVersion: result.modelVersion,
+    spentMicros: result.spentMicros,
   }
   if (result.outcome === 'aborted') {
     return { outcome: 'aborted', reason: result.reason, overBound: collector.exceeded, ...base }

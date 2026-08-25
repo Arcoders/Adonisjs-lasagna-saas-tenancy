@@ -112,33 +112,36 @@ export interface CostPlan {
 }
 
 /**
- * What a request that ended in a refusal ACTUALLY cost, in micros, or null when no
- * governor was configured and there is therefore no number to report.
+ * What a request ACTUALLY cost, in micros, or null when no governor was configured and
+ * there is therefore no number to report.
  *
- * Pulled out as a function because the rule is not obvious and used to be wrong. The
- * tempting spelling is `plan.meter(tokensSpent)`, and it is wrong at zero: {@link
- * CostPlan.meter} folds in the per-request fee and the whole estimated INPUT charge, so
- * `meter(0)` is a positive number. On a request the provider never received, that is
- * money nobody spent, written onto an append-only row as though they had, and set
- * beside `estimatedCostMicros` on the same row it corrupts the estimate-versus-actual
- * gap that is the only evidence the estimator is calibrated.
+ * It is a shape, not a calculation, and it took three wrong calculations to get here.
+ * The figure is what the SPINE settled, summed over the attempts this request made,
+ * because the spine is the only thing that knows: it holds the reservation, meters the
+ * egress, and settles it in a `finally` that runs on every path including the ones that
+ * throw. Every attempt to re-derive that number from what the controller could see was
+ * wrong in a different direction.
  *
- * So the question is not "how many tokens came back" but "was the provider dialed at
- * all". It reads `dialed` and not `attempts` for that reason: an attempt is counted
- * when the call closure is entered, which happens before the spine decides whether to
- * dial, so a request refused by an open circuit or an exhausted budget is one attempt
- * that cost exactly nothing. Zero dials is zero. One dial that returned nothing still
- * owes the fee and the input, because both were sent.
+ * `plan.meter(tokensSpent)` is wrong at zero: {@link CostPlan.meter} folds in the
+ * per-request fee and the whole estimated INPUT charge, so `meter(0)` is positive. On a
+ * request the provider never received that is money nobody spent, written onto an
+ * append-only row beside the `estimatedCostMicros` it is supposed to be compared
+ * against. Keying it on an attempt COUNT was wrong the other way twice over: an attempt
+ * is counted before the spine is consulted, and the spine's `failed_preflight` covers
+ * both "refused before any byte" and "dialed, then failed before the first fragment" —
+ * the second of which has already been billed. And metering cumulative tokens once
+ * loses the per-request fee of every re-ask in a repair loop, since that fee is charged
+ * per CALL.
+ *
+ * So there is no inference left here. Null means unmetered; a number means that is what
+ * the reservations settled at.
  */
 export function actualSpentMicros(
   plan: Pick<CostPlan, 'meter' | 'worstCaseMicros'> | null,
-  spend: { readonly dialed: number; readonly tokens: number }
+  spend: { readonly micros: number }
 ): number | null {
   if (plan === null) return null
-  if (spend.dialed === 0) return 0
-  // Clamped to the reservation for the same reason `settle` is: the row must never
-  // claim more was spent than was ever held.
-  return Math.min(plan.meter(spend.tokens), plan.worstCaseMicros)
+  return spend.micros
 }
 
 /** The quota rail a non-streaming hold runs on (structurally satisfied by QuotaService). */

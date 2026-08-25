@@ -52,6 +52,10 @@ test.group('one shot: draining a stream into an answer', () => {
       tokensSettled: 5,
       fragments: 2,
       modelVersion: undefined,
+      // Relayed from the spine. Undefined here because no governor is wired, which is
+      // "nothing was metered" and not "nothing was spent"; the difference is the whole
+      // reason this figure is reported rather than derived by the caller.
+      spentMicros: undefined,
     })
     // The metering rail is the spine's, untouched: settle-after-write per fragment
     // plus the teardown settle, exactly as a streamed call does it.
@@ -236,7 +240,7 @@ test.group('one shot: refusals and the socket', () => {
       stream: opts(),
     })
 
-    assert.deepEqual(result, { outcome: 'failed_preflight', error: 'over_budget' })
+    assert.deepEqual(result, { outcome: 'failed_preflight', error: 'over_budget', spentMicros: 0 })
   })
 
   test('the discarding target commits nothing to a socket and disposes its wiring', async ({

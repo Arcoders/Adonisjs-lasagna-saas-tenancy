@@ -261,50 +261,37 @@ test.group('behavior: the image side of the estimator', () => {
  * tokens and attempts, but the unit harness wires no cost governor, so the branch was
  * never evaluated by anything and reverting it to `meter(0)` stayed green.
  */
-test.group('what a refusal reports as actually spent', () => {
-  // A plan whose fixed component is loud, so a zero-token reading cannot look like zero
-  // by accident.
+test.group('what a request reports as actually spent', () => {
+  // A plan whose fixed component is loud, so a zero cannot look like zero by accident.
   const plan = { meter: (out: number) => 500 + out * 10, worstCaseMicros: 20_000 }
 
   test('no governor configured reports null, never a fabricated zero', ({ assert }) => {
     // Null and 0 say different things: "never metered" against "metered at nothing".
-    assert.isNull(actualSpentMicros(null, { dialed: 0, tokens: 0 }))
-    assert.isNull(actualSpentMicros(null, { dialed: 3, tokens: 900 }))
+    assert.isNull(actualSpentMicros(null, { micros: 0 }))
+    assert.isNull(actualSpentMicros(null, { micros: 900 }))
   })
 
-  test('a refusal before the provider was dialed is zero, not the fixed fee', ({ assert }) => {
-    // The defect, stated: meter(0) is 500 here, and 500 micros were never spent.
+  test('a governor configured reports what the spine settled, verbatim', ({ assert }) => {
+    // Verbatim is the property. Three separate attempts to re-derive this number from
+    // what the controller could see were each wrong in a different direction, so this
+    // function's whole job now is to NOT compute anything.
+    assert.equal(actualSpentMicros(plan, { micros: 0 }), 0)
+    assert.equal(actualSpentMicros(plan, { micros: 500 }), 500)
+    assert.equal(actualSpentMicros(plan, { micros: 1_700 }), 1_700)
+  })
+
+  test('it does not re-meter, so the fee of a re-ask is not lost', ({ assert }) => {
+    // ANTI-INERT, and the case the old spelling got wrong even when it looked right:
+    // `meter` folds the per-request fee in ONCE, but the fee is charged per CALL.
+    // Three attempts at 500 each is 1_500, which no single meter(totalTokens) produces.
     assert.equal(plan.meter(0), 500)
-    assert.equal(actualSpentMicros(plan, { dialed: 0, tokens: 0 }), 0)
+    assert.equal(actualSpentMicros(plan, { micros: 1_500 }), 1_500)
   })
 
-  test('one attempt that produced nothing still owes the fee and the input', ({ assert }) => {
-    // ANTI-INERT for the case above. Zero tokens is NOT the trigger; zero DIALS is.
-    // A call that was sent and came back empty spent the request fee and the input, so
-    // collapsing the rule to "no tokens means no money" is also wrong.
-    assert.equal(actualSpentMicros(plan, { dialed: 1, tokens: 0 }), 500)
-  })
-
-  test('a refusal after paid calls reports the metered figure', ({ assert }) => {
-    assert.equal(actualSpentMicros(plan, { dialed: 3, tokens: 120 }), 1_700)
-  })
-
-  test('the figure is clamped to what was reserved', ({ assert }) => {
-    // The row must never claim more was spent than was ever held, the same rule settle
-    // runs on.
-    assert.equal(actualSpentMicros(plan, { dialed: 2, tokens: 10_000 }), 20_000)
-  })
-
-  test('it reads the dial count, and an attempt is not a dial', ({ assert }) => {
-    // The distinction this function turns on, pinned as a type-level fact rather than
-    // left to the call site: an attempt is counted when the call closure is entered,
-    // which is before the spine decides whether to dial at all. Round 2 found the
-    // counter answering the audit row's question instead of this one, so a provider
-    // outage that refused a thousand requests wrote a thousand fixed fees.
-    //
-    // Passing an `attempts` this function must ignore is the assertion: if it ever
-    // reads that field again, this reads 500 instead of 0.
-    const refusedBeforeDial = { dialed: 0, tokens: 0, attempts: 1 }
-    assert.equal(actualSpentMicros(plan, refusedBeforeDial), 0)
+  test('it does not clamp to one call reservation', ({ assert }) => {
+    // The old clamp was right for a single call and wrong across a repair loop: each
+    // attempt holds and settles its own reservation, so the sum legitimately exceeds
+    // any one of them, and clamping hid exactly the spend a loop runs up.
+    assert.equal(actualSpentMicros(plan, { micros: 45_000 }), 45_000)
   })
 })

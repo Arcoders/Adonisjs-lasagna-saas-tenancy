@@ -34,7 +34,7 @@ test.group('StreamExtensionService: pre-flight failures (no bytes)', () => {
     breaker.open = true
     const target = new FakeStreamTarget()
     const result = await svc.stream(target, fragmentsProducer([{ data: 'x', tokens: 1 }]), opts())
-    assert.deepEqual(result, { outcome: 'failed_preflight', error: 'provider_unavailable' })
+    assert.deepEqual(result, { outcome: 'failed_preflight', error: 'provider_unavailable', spentMicros: 0 })
     assert.isFalse(target.flushed)
     assert.equal(target.output, '')
   })
@@ -44,7 +44,7 @@ test.group('StreamExtensionService: pre-flight failures (no bytes)', () => {
     quota.reserveError = codedError('E_TENANT_QUOTA_EXCEEDED')
     const { svc } = service(quota)
     const result = await svc.stream(new FakeStreamTarget(), fragmentsProducer([]), opts())
-    assert.deepEqual(result, { outcome: 'failed_preflight', error: 'over_budget' })
+    assert.deepEqual(result, { outcome: 'failed_preflight', error: 'over_budget', spentMicros: 0 })
   })
 
   test('reserve on a Redis outage -> failed_preflight rate_limit_unavailable', async ({
@@ -54,7 +54,7 @@ test.group('StreamExtensionService: pre-flight failures (no bytes)', () => {
     quota.reserveError = codedError('E_DEPENDENCY_UNAVAILABLE')
     const { svc } = service(quota)
     const result = await svc.stream(new FakeStreamTarget(), fragmentsProducer([]), opts())
-    assert.deepEqual(result, { outcome: 'failed_preflight', error: 'rate_limit_unavailable' })
+    assert.deepEqual(result, { outcome: 'failed_preflight', error: 'rate_limit_unavailable', spentMicros: 0 })
   })
 
   test('a provider 429 before the first byte -> failed_preflight rate_limited', async ({
@@ -66,7 +66,15 @@ test.group('StreamExtensionService: pre-flight failures (no bytes)', () => {
     }
     const target = new FakeStreamTarget()
     const result = await svc.stream(target, producer, opts())
-    assert.deepEqual(result, { outcome: 'failed_preflight', error: 'rate_limited' })
+    // The DIALED arm: the producer was iterated and threw. No governor here, so the
+    // spine reports undefined rather than 0 — 'nothing was metered', not 'nothing was
+    // spent'. The two read the same on this path and must not be conflated on the one
+    // where a cost hold exists and has already been settled.
+    assert.deepEqual(result, {
+      outcome: 'failed_preflight',
+      error: 'rate_limited',
+      spentMicros: undefined,
+    })
     assert.isFalse(target.flushed)
   })
 
@@ -78,7 +86,7 @@ test.group('StreamExtensionService: pre-flight failures (no bytes)', () => {
       throw new AIException('provider_unavailable', 'provider 503')
     }
     const result = await svc.stream(new FakeStreamTarget(), producer, opts())
-    assert.deepEqual(result, { outcome: 'failed_preflight', error: 'provider_unavailable' })
+    assert.deepEqual(result, { outcome: 'failed_preflight', error: 'provider_unavailable', spentMicros: undefined })
   })
 
   test('a fatal producer refusal keeps its own code, not a retryable provider_unavailable', async ({
@@ -94,7 +102,7 @@ test.group('StreamExtensionService: pre-flight failures (no bytes)', () => {
       }
       const target = new FakeStreamTarget()
       const result = await svc.stream(target, producer, opts())
-      assert.deepEqual(result, { outcome: 'failed_preflight', error: code })
+      assert.deepEqual(result, { outcome: 'failed_preflight', error: code, spentMicros: undefined })
       assert.isFalse(target.flushed, 'a pre-commit refusal leaves headers unsent')
     }
   })

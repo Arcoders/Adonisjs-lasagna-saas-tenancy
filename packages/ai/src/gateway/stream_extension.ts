@@ -236,6 +236,8 @@ export type StreamResult =
       lastEventId: string | undefined
       /** What the provider reported it ran, if it reported anything. See {@link StreamFragment.modelVersion}. */
       modelVersion: string | undefined
+      /** What this call cost, in micros, or undefined with no governor. Settled, not estimated. */
+      spentMicros: number | undefined
     }
   | {
       outcome: 'aborted'
@@ -244,8 +246,33 @@ export type StreamResult =
       fragments: number
       lastEventId: string | undefined
       modelVersion: string | undefined
+      /** What this call cost before it was abandoned. An abort still spends. */
+      spentMicros: number | undefined
     }
-  | { outcome: 'failed_preflight'; error: StreamPreflightError }
+  | {
+      outcome: 'failed_preflight'
+      error: StreamPreflightError
+      /**
+       * What this call actually cost, in micros, or undefined when no governor was
+       * configured. Reported rather than inferred, because `failed_preflight` names
+       * TWO situations and only the spine can tell them apart.
+       *
+       * Step 1 refuses before any byte: an open circuit, a tripped breaker, a reserve
+       * that said no. Nothing was sent and the hold is handed back whole, so this is 0.
+       *
+       * Step 3 returns the same tag when `committed` is false, which happens AFTER the
+       * producer dialed the provider and the call threw, timed out, or came back with
+       * a refusal stop before the first content fragment. `#settleAndRelease` has
+       * already run by then and charged `meter(0)` — the per-request fee plus the whole
+       * estimated input charge — so this is positive, and the vendor bills it.
+       *
+       * A caller cannot distinguish those from the tag, and one that guesses gets it
+       * wrong in whichever direction it guessed: counting the tag as "never dialed"
+       * under-reports real money, and counting it as a dial invents charges during an
+       * outage. Both readings shipped, one after the other, before this field existed.
+       */
+      spentMicros: number | undefined
+    }
 
 /**
  * Adapt a real request into a {@link StreamTarget}: the SSE sink is the Node
@@ -409,7 +436,11 @@ export default class StreamExtensionService {
     // 1. Pre-flight, before any byte. A failure resolves failed_preflight so the
     //    caller can still set an HTTP status.
     const pre = await this.#preflight(options)
-    if ('failed' in pre) return { outcome: 'failed_preflight', error: pre.failed }
+    // Nothing was reserved that survives this return:  releases whatever
+    // it held before refusing, so zero is a fact here rather than a default.
+    if ('failed' in pre) {
+      return { outcome: 'failed_preflight', error: pre.failed, spentMicros: 0 }
+    }
 
     // 2. Set up the collaborators + the four-way composed abort, then pump.
     const run = this.#setup(target, options, pre.reservation, pre.cost)
@@ -440,13 +471,22 @@ export default class StreamExtensionService {
 
     // 3. Assemble the result from what the run recorded.
     if (!run.committed) {
-      return { outcome: 'failed_preflight', error: run.preflightError ?? 'provider_unavailable' }
+      // The dialed-and-failed arm: the producer was iterated and the provider was
+      // reached, then the call threw or refused before the first content fragment.
+      // `#settleAndRelease` already ran in the finally above, so whatever it charged
+      // is spent, and `settledMicros` is that figure rather than an inference from it.
+      return {
+        outcome: 'failed_preflight',
+        error: run.preflightError ?? 'provider_unavailable',
+        spentMicros: run.cost?.settledMicros,
+      }
     }
     const base = {
       tokensSettled: run.pipeline.cumulative,
       fragments: run.pipeline.count,
       lastEventId: run.writer.lastEventId,
       modelVersion: run.modelVersion,
+      spentMicros: run.cost?.settledMicros,
     }
     return run.reason === undefined
       ? { outcome: 'completed', ...base }
