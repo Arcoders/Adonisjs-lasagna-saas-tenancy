@@ -1,10 +1,12 @@
 import { test } from '@japa/runner'
 import {
+  AI_MAX_RESIDUAL_TTL_MS,
   AI_REVIEW_HOLD_TTL_MARGIN_MS,
   AI_REVIEW_HOLD_TTL_MS,
   TOOL_ACTION_LEDGER_TTL_MS,
   TOOL_CONFIRMATION_TTL_MS,
 } from '../../../src/constants.js'
+import { MAX_IDEMPOTENCY_TTL_MS } from '../../../src/validate_config.js'
 
 /**
  * Everything a confirmation token points at has to outlive the token.
@@ -56,5 +58,46 @@ test.group('architectural: what a confirmation points at outlives the confirmati
     // happens to be correct today, which is the point — it would be correct until the
     // next time somebody edits the token's TTL and not this one.
     assert.equal(AI_REVIEW_HOLD_TTL_MS, TOOL_CONFIRMATION_TTL_MS + AI_REVIEW_HOLD_TTL_MARGIN_MS)
+  })
+})
+
+/**
+ * The other direction, which the group above did not cover and which cost a finding.
+ *
+ * Everything up there says a lifetime must be LONG ENOUGH. Nothing said any of them
+ * must be short enough, and the review hold quietly became the longest-lived thing the
+ * package writes: 360 seconds, past the 300-second ceiling the config validator
+ * refuses to let a host exceed and whose written purpose is bounding exactly this
+ * window. A purge makes cached bytes unreachable; only a TTL reaps them. So the number
+ * a DPO was given was smaller than the number the package actually kept, and the knob
+ * they could turn did not reach the most content-dense entry of the lot.
+ */
+test.group('architectural: nothing outlives the published retention bound', () => {
+  test('the bound covers the longest lifetime the package writes', ({ assert }) => {
+    assert.isAtLeast(
+      AI_MAX_RESIDUAL_TTL_MS,
+      AI_REVIEW_HOLD_TTL_MS,
+      'the hold is the longest-lived entry, so a bound below it is not a bound'
+    )
+  })
+
+  test('the host knob cannot be configured past the bound', ({ assert }) => {
+    // MAX_IDEMPOTENCY_TTL_MS is the validator's ceiling on `ai.idempotencyTtlMs`.
+    // Both are retention, so one has to contain the other; which one is larger is the
+    // fact that has to stay true, and it is a fact about two files that never meet.
+    assert.isAtLeast(AI_MAX_RESIDUAL_TTL_MS, MAX_IDEMPOTENCY_TTL_MS)
+  })
+
+  test('the bound is not slack enough to be meaningless', ({ assert }) => {
+    // ANTI-INERT. A bound set to a year satisfies every assertion above and bounds
+    // nothing. It has to stay pinned to what is actually written, which is the hold.
+    assert.equal(AI_MAX_RESIDUAL_TTL_MS, AI_REVIEW_HOLD_TTL_MS)
+  })
+
+  test('the documented number is the one the code enforces', ({ assert }) => {
+    // The bound only means something if it is the number published to operators.
+    // docs/reference/configuration.md states it; this pins the value that page has to
+    // agree with, so raising the constant without revisiting the page fails here.
+    assert.equal(AI_MAX_RESIDUAL_TTL_MS, 360_000)
   })
 })

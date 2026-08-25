@@ -77,11 +77,19 @@ class FakeLedgerDb implements ActionLedgerDb {
           if (this.failOn === 'update') throw dropped()
           const [result, effectKey, tenantId] = bindings as [string | null, string, string]
           const row = this.rows.get(effectKey)
-          if (row && row.tenantId === tenantId) {
-            row.state = sql.includes("'settled'") ? 'settled' : 'failed'
+          // The settle carries `AND state = 'claimed'`, and honouring it here is not
+          // optional: the caller now reads the affected count to learn whether IT was
+          // the delivery that finished the hold, so a double that updates
+          // unconditionally would report every concurrent release as the first one and
+          // agree with the ledger this file exists to disprove.
+          const guarded = sql.includes("state = 'claimed'")
+          const matches = row !== undefined && row.tenantId === tenantId
+          const eligible = matches && (!guarded || row.state === 'claimed')
+          if (eligible) {
+            row.state = sql.includes("SET state = 'settled'") ? 'settled' : 'failed'
             row.result = result
           }
-          return { rowCount: row ? 1 : 0, rows: [] }
+          return { rowCount: eligible ? 1 : 0, rows: [] }
         }
 
         if (sql.includes('DELETE')) {
@@ -132,6 +140,41 @@ test.group('action ledger: at-most-once', () => {
     // retried with the same token. It must NOT fire again.
     const second = await ledger.claim(TENANT, KEY, 'cancel_booking')
     assert.equal(second.kind, 'replay')
+  })
+
+  test('exactly one settle is told it finished the row', async ({ assert }) => {
+    // The fence answers "did this call happen at most once". This answers the other
+    // question a caller has: "was it MINE". Two requests presenting one confirmation
+    // at the same instant both see a claimed row, because the claim's replay verdict
+    // is a separate read that resolves before the winner settles. Only the conditional
+    // UPDATE can arbitrate, so it reports whether it moved anything.
+    const db = new FakeLedgerDb()
+    const ledger = ledgerWith(db)
+
+    await ledger.claim(TENANT, KEY, 'cancel_booking')
+    assert.isTrue(await ledger.settle(TENANT, KEY, '{"ok":true}'))
+    assert.isFalse(
+      await ledger.settle(TENANT, KEY, '{"ok":true}'),
+      'a second settle moved nothing, and must not claim it did'
+    )
+  })
+
+  test('a settle cannot turn a recorded failure into a success', async ({ assert }) => {
+    // Found on the way to the fix above, and worse than what it was fixing: the UPDATE
+    // matched on the key alone, so a late settle rewrote a `failed` row as `settled`.
+    // That is the one direction a record of what happened must never move — a handler
+    // that threw may still have written, which is exactly why `fail` exists as its own
+    // state instead of being folded into "not settled".
+    const db = new FakeLedgerDb()
+    const ledger = ledgerWith(db)
+
+    await ledger.claim(TENANT, KEY, 'cancel_booking')
+    await ledger.fail(TENANT, KEY, 'handler threw')
+
+    assert.isFalse(await ledger.settle(TENANT, KEY, '{"ok":true}'))
+
+    const replay = await ledger.claim(TENANT, KEY, 'cancel_booking')
+    assert.equal(replay.kind === 'replay' ? replay.state : null, 'failed')
   })
 
   test('a settled effect replays its recorded result instead of re-running', async ({ assert }) => {

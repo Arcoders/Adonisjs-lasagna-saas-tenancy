@@ -628,6 +628,27 @@ export const AI_REVIEW_HOLD_TTL_MARGIN_MS = 60_000
 export const AI_REVIEW_HOLD_TTL_MS = TOOL_CONFIRMATION_TTL_MS + AI_REVIEW_HOLD_TTL_MARGIN_MS
 
 /**
+ * The longest ANY entry this package writes can outlive a purge. The retention bound
+ * an operator or a DPO is entitled to be told, and the one this package can defend.
+ *
+ * It exists because there were two ceilings and only one of them was published. The
+ * config validator caps the host's `ai.idempotencyTtlMs` at five minutes, and says
+ * why: a completed response's bytes are PII, a purge makes them UNREACHABLE rather
+ * than deleted, and this TTL is what reaps them. True, and then the review hold was
+ * given a longer, package-chosen lifetime that no host could see, could not configure,
+ * and that the published number did not cover. A host shrinking `idempotencyTtlMs` to
+ * ten seconds for privacy changed nothing about the single most content-dense thing
+ * the package stores.
+ *
+ * So the bound is stated once, here, as the maximum over every writer, and it is
+ * enforced rather than described: `save` and `saveDurable` refuse a longer lifetime,
+ * and an architectural spec pins that no writer's TTL exceeds it. If a future entry
+ * needs to live longer, this number moves and the documented retention bound moves
+ * with it, which is the point of having somewhere for it to move.
+ */
+export const AI_MAX_RESIDUAL_TTL_MS = AI_REVIEW_HOLD_TTL_MS
+
+/**
  * The kernel `SECRET_CLASS` this package's confirmation MAC key is derived under
  * (`ai:tool-confirmation:v1`), so a leaked key is attributable to one domain and
  * rotating it cannot silently widen to another.

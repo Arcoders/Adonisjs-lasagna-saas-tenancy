@@ -159,18 +159,30 @@ export default class AiActionLedger {
    * Fail-closed like the claim: an effect that fired but could not be recorded as
    * settled leaves a row at `claimed`, which reads as "unknown", not as "safe to
    * retry". That is the honest state, and it is why there is no auto-retry.
+   *
+   * Returns whether THIS call is the one that moved the row out of `claimed`. Two
+   * requests presenting the same confirmation at once both read `claimed` — the
+   * claim's own lookup is a second statement, so the loser sees the winner's row
+   * before the winner has settled it — and a caller deriving "was this the first
+   * delivery" from that read has both of them answering yes. The database can answer
+   * it and a read cannot, so it is answered here.
+   *
+   * The `state = 'claimed'` guard also stops a settle from overwriting a row that was
+   * recorded `failed`. Without it, a late settle turned a recorded failure into a
+   * success, which is the one direction an append-only trail must never move.
    */
-  async settle(tenantId: string, effectKey: string, result: string | null): Promise<void> {
+  async settle(tenantId: string, effectKey: string, result: string | null): Promise<boolean> {
     this.#assertScope(tenantId)
     const client = await this.#client()
     try {
       // safe-sql: #table is qualified via qualifyBackofficeTable (validates the schema); every value is a ? bind.
-      await client.rawQuery(
+      const updated = await client.rawQuery(
         `UPDATE ${this.#table}
             SET state = 'settled', result = ?, settled_at = now()
-          WHERE effect_key = ? AND tenant_id = ?`,
+          WHERE effect_key = ? AND tenant_id = ? AND state = 'claimed'`,
         [result, effectKey, tenantId]
       )
+      return rowCount(updated) > 0
     } catch (error) {
       this.#failClosed(tenantId, 'settle', error)
     }

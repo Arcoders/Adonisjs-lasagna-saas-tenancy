@@ -3,6 +3,10 @@ import AiExtractController from '../../../../src/gateway/ai_extract_controller.j
 import TenantLivenessWatcher from '../../../../src/services/tenant_liveness_watcher.js'
 import AiIdempotencyService from '../../../../src/gateway/idempotency.js'
 import AIException from '../../../../src/exceptions/ai_exception.js'
+import {
+  AI_REVIEW_HOLD_TTL_MS,
+  DEFAULT_AI_IDEMPOTENCY_TTL_MS,
+} from '../../../../src/constants.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import { fakeTenant } from '../../../helpers/stream_doubles.js'
 import type StreamExtensionService from '../../../../src/gateway/stream_extension.js'
@@ -151,7 +155,10 @@ function build(options: {
   /** A store with a memory, for the tests where an answer is held and collected later. */
   store?: {
     get: (tenantId: string, key: string) => Promise<string | undefined>
-    set: (tenantId: string, key: string, payload: string) => Promise<void>
+    // The ttl is in the signature on purpose. It used to be dropped here, which made
+    // every entry's lifetime unobservable in the whole package and hid a challenge
+    // saved at the 60-second replay window while its token advertised 300.
+    set: (tenantId: string, key: string, payload: string, ttlMs: number) => Promise<void>
   }
   /** Present only where human review is meant to be wired. */
   macKey?: Buffer
@@ -1042,16 +1049,24 @@ test.group('AiExtractController: rules the answer has to satisfy', () => {
 const REVIEW_KEY = deriveAiExtractConfirmationMacKey('an-app-key-for-review-specs-000!')
 
 /** A store with a memory, so a held answer can actually be collected later. */
-function memoryStore() {
+function memoryStore(options: { failGet?: () => boolean } = {}) {
   const map = new Map<string, string>()
-  // The store is keyed per tenant AND per entry, which the ignore-everything double
-  // the other tests use never had to show. Getting this wrong reads as a held answer
-  // that cannot be collected, which is exactly the failure this group is about.
+  // Every write's lifetime, kept in the order they were written. The double used to
+  // declare `set` with THREE parameters, so the ttl argument was dropped on the floor
+  // and no spec in the package could observe how long anything lived. That is how the
+  // 428 challenge came to be saved at the 60-second replay window while the token it
+  // carries lives 300 seconds, with the whole hold group green.
+  const ttls: number[] = []
   return {
-    get: async (tenantId: string, key: string) => map.get(`${tenantId}:${key}`),
-    set: async (tenantId: string, key: string, payload: string) => {
+    get: async (tenantId: string, key: string) => {
+      if (options.failGet?.() === true) throw new Error('redis down')
+      return map.get(`${tenantId}:${key}`)
+    },
+    set: async (tenantId: string, key: string, payload: string, ttlMs: number) => {
+      ttls.push(ttlMs)
       map.set(`${tenantId}:${key}`, payload)
     },
+    ttls,
   }
 }
 
@@ -1082,7 +1097,13 @@ function fakeLedger(options: { settleFails?: () => boolean } = {}) {
           'Refusing the action: its at-most-once record could not be written'
         )
       }
+      // The real UPDATE is conditional on the row still being `claimed`, so it reports
+      // whether THIS call moved it. Modelling that here rather than always returning
+      // true is what lets a second release be told it was not the first: the double
+      // has to have the property the caller now depends on.
+      if (settled.includes(effectKey)) return false
       settled.push(effectKey)
+      return true
     },
     fail: async () => {},
   } as unknown as AiActionLedger
@@ -1649,15 +1670,19 @@ test.group('AiExtractController: what a refusal cost, with a governor wired', ()
  * on which of the two tokens they were shown.
  */
 test.group('AiExtractController: a lost challenge is replayed, not re-extracted', () => {
-  const holdWith = (answers: readonly string[]) => {
+  const holdWith = (answers: readonly string[], storeOptions: { failGet?: () => boolean } = {}) => {
     const { ledger } = fakeLedger()
-    return build({
-      answers: [...answers],
-      ai: reviewConfig(),
-      store: memoryStore(),
-      macKey: REVIEW_KEY,
-      ledger,
-    })
+    const store = memoryStore(storeOptions)
+    return {
+      ...build({
+        answers: [...answers],
+        ai: reviewConfig(),
+        store,
+        macKey: REVIEW_KEY,
+        ledger,
+      }),
+      store,
+    }
   }
 
   const ask = (headers?: Record<string, string>) =>
@@ -1691,6 +1716,77 @@ test.group('AiExtractController: a lost challenge is replayed, not re-extracted'
       held.audits.filter((event) => event.outcome === 'held_for_review'),
       1
     )
+  })
+
+  test('the challenge is kept as long as the answer it points at, not for the replay window', async ({
+    assert,
+  }) => {
+    // Round 2's critical finding. Saving the challenge at all was the first fix; it
+    // was then saved through the ordinary best-effort path, which hard-codes the
+    // service's 60-second replay window, while the token it carries advertises 300
+    // seconds and the hold it addresses lives 360. So the retry protection expired
+    // four minutes before the thing it protects, and a 428 lost at t=90s replayed as
+    // a whole second extraction: a second charge, a second held_for_review row, and a
+    // second token over an independently sampled answer, with the FIRST token still
+    // verifying — the binding is over tenant, principal, schema and body, identical
+    // for both mints. Two live capabilities over two different numbers.
+    //
+    // No configuration closed it either: the host knob tops out at exactly the token's
+    // life, and raising it lengthens the window for every response on the service.
+    const held = holdWith(['{"number":"F-1","total":"14500.00"}'])
+    await held.controller.extract(ask({ 'idempotency-key': 'k-1' }).ctx)
+
+    // Two writes: the hold, then the challenge. Both belong to the review window.
+    assert.deepEqual(held.store.ttls, [AI_REVIEW_HOLD_TTL_MS, AI_REVIEW_HOLD_TTL_MS])
+  })
+
+  test('an ordinary answer still gets the ordinary replay window', async ({ assert }) => {
+    // ANTI-INERT. Handing every write the review lifetime would satisfy the case above
+    // and would quietly six-fold the retention of every cached answer in the
+    // deployment, which is the opposite mistake and the one a DPO would find.
+    const store = memoryStore()
+    const { controller } = build({
+      answers: ['{"number":"F-1","total":"1.00"}'],
+      store,
+    })
+    await controller.extract(ask({ 'idempotency-key': 'k-2' }).ctx)
+
+    assert.deepEqual(store.ttls, [DEFAULT_AI_IDEMPOTENCY_TTL_MS])
+    assert.notEqual(store.ttls[0], AI_REVIEW_HOLD_TTL_MS)
+  })
+
+  test('a store that cannot answer during a release is a retryable outage, not a dead token', async ({
+    assert,
+  }) => {
+    // The hold is WRITTEN fail-closed because there is no useful degraded mode for
+    // "come back for something we did not keep", and was then READ on the replay
+    // cache's fail-open policy, whose degraded value is null. `#release` cannot tell
+    // that null from an expired entry, so it took the fatal branch: a 403 telling the
+    // person the answer is gone and the document must be submitted again, burning a
+    // paid extraction and a human decision while the hold sat in the store,
+    // collectable, for another four minutes. A blip is now a 503 and the same token
+    // works a moment later.
+    let down = false
+    const held = holdWith(['{"number":"F-1","total":"14500.00"}'], { failGet: () => down })
+
+    const first = ask({ 'idempotency-key': 'k-1' })
+    await held.controller.extract(first.ctx)
+    const token = (first.responseFacade.sentBody as { token: string }).token
+
+    down = true
+    const release = ask({ 'x-ai-extract-confirmation': token })
+    await held.controller.extract(release.ctx)
+
+    assert.equal(release.responseFacade.sentStatus, 503)
+    assert.deepEqual(release.responseFacade.sentBody, {
+      error: 'idempotency_store_unavailable',
+    })
+
+    // And the token is still good: the whole point of not answering 403.
+    down = false
+    const retry = ask({ 'x-ai-extract-confirmation': token })
+    await held.controller.extract(retry.ctx)
+    assert.equal(retry.responseFacade.sentStatus, 200)
   })
 
   test('the replayed token still releases the answer that was held', async ({ assert }) => {
@@ -1850,6 +1946,46 @@ test.group('AiExtractController: a release refuses before it delivers', () => {
       ['review_released', 'review_released_again']
     )
     // Settled exactly once across both, which is what the fence is for.
+    assert.lengthOf(h.settled, 1)
+  })
+
+  test('two releases at the same instant produce ONE first delivery', async ({ assert }) => {
+    // The case the sequential pair above cannot reach, and the one the claim's verdict
+    // gets wrong. A double-clicked approve, or a client retrying on timeout while the
+    // first request is still in flight: both `claim` calls resolve before either
+    // settles, so the loser's replay verdict reads `claimed` — the winner's row, not
+    // yet settled — and deriving "was I first" from that has both answering yes. One
+    // hold then reconciles against two first deliveries.
+    //
+    // Only the conditional UPDATE can arbitrate, so this asserts the reasons rather
+    // than the count: two `completed` rows is correct and expected, because both
+    // requests really did deliver the bytes. What must not happen is two of them
+    // claiming to be the delivery that finished the hold.
+    const h = await holdAndRelease(() => false)
+    const first = h.release()
+    const second = h.release()
+
+    await Promise.all([
+      h.controller.extract(first.ctx),
+      h.controller.extract(second.ctx),
+    ])
+
+    assert.equal(first.responseFacade.sentStatus, 200)
+    assert.equal(second.responseFacade.sentStatus, 200)
+
+    const reasons = h.audits
+      .filter((event) => event.outcome === 'completed')
+      .map((event) => event.reason)
+    assert.lengthOf(reasons, 2)
+    assert.lengthOf(
+      reasons.filter((reason) => reason === 'review_released'),
+      1,
+      'exactly one delivery finished the hold, whatever the read said'
+    )
+    assert.lengthOf(
+      reasons.filter((reason) => reason === 'review_released_again'),
+      1
+    )
     assert.lengthOf(h.settled, 1)
   })
 })

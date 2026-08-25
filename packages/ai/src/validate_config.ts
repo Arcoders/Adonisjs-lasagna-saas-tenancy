@@ -96,8 +96,17 @@ import {
 /** The built-in providers that require a matching config block when allow-listed. */
 const BUILTIN_PROVIDERS = ['claude', 'deepseek', 'kimi'] as const
 
-/** Ceiling for the idempotency replay TTL (5 min): bounds the post-purge residual-PII window. */
-const MAX_IDEMPOTENCY_TTL_MS = 300_000
+/**
+ * Ceiling for the HOST-CONFIGURABLE idempotency replay TTL (5 min).
+ *
+ * It used to say it bounded the post-purge residual-PII window, which was not true
+ * once the review hold started writing a longer, package-chosen lifetime that no host
+ * could see or configure. The window is bounded by `AI_MAX_RESIDUAL_TTL_MS`, which is
+ * the maximum over every writer and the number the docs publish; this one bounds only
+ * what an operator may ask for. Exported so an architectural spec can pin that the two
+ * stay in the right order rather than drifting in files that never meet.
+ */
+export const MAX_IDEMPOTENCY_TTL_MS = 300_000
 /** Ceiling for a single purge batch's statement_timeout (10 min). */
 const MAX_PURGE_STATEMENT_TIMEOUT_MS = 600_000
 /** Ceiling for the host `applicableProfiles` deadline (30s), so a resolver cannot hold a request open. */

@@ -1289,6 +1289,17 @@ export default class AiExtractController {
       status: httpStatusForAiCode('tool_confirmation_required'),
       body: JSON.stringify(challenge),
       tokensSettled: spend.tokens,
+      // The hold's lifetime, NOT the replay window. The line above fixed the challenge
+      // not being saved at all; it was then saved at the service's 60-second default
+      // while the token it carries advertises 300 seconds and the answer it addresses
+      // lives 360, so the protection expired four minutes before the thing it
+      // protects. A 428 lost at t=90s replayed as a whole second extraction: a second
+      // provider charge, a second held_for_review row, and a second token minted over
+      // an independently sampled answer — with the first still verifying, because the
+      // binding is over the tenant, principal, schema and body, all identical. Two
+      // live capabilities over two different numbers, and which one the person
+      // approves depends on which one they were shown.
+      ttlMs: AI_REVIEW_HOLD_TTL_MS,
     })
 
     ctx.response.status(httpStatusForAiCode('tool_confirmation_required')).send(challenge)
@@ -1357,15 +1368,23 @@ export default class AiExtractController {
       )
     }
 
-    const held = await this.deps.idempotency.lookup(
+    // `lookupDurable`, not `lookup`: the miss below is FATAL, so this read is not
+    // allowed to answer "not there" when what happened is "the store did not answer".
+    // The hold is written fail-closed for that exact reason and was read on the replay
+    // cache's fail-open policy, which turned a Redis blip during an approval into a
+    // permanent 403 that burned a paid extraction and a human decision while the
+    // answer sat in the store for another four minutes. An outage now raises a
+    // retryable 503 and the same token works a moment later.
+    const held = await this.deps.idempotency.lookupDurable(
       { domain: 'hold', tenantId: tenant.id, principal, sessionId: null, headerKey: verified.effectKey },
       this.#opMac(body),
       { op: 'extract', kind: 'json' }
     )
     if (!held) {
-      // The token verifies and the answer is gone, which means the hold outlived its
-      // storage. Fatal: re-presenting the same token cannot bring it back, and the
-      // honest instruction is to submit the document again rather than to retry.
+      // Past the line above, this is a real absence: the entry expired, or a purge
+      // rotated the epoch out from under it. Fatal, because re-presenting the same
+      // token cannot bring back bytes that are gone, and the honest instruction is to
+      // submit the document again rather than to retry.
       throw new AIException(
         'tool_confirmation_invalid',
         'Refusing to release the extraction: the held answer is no longer available, so the ' +
@@ -1400,18 +1419,29 @@ export default class AiExtractController {
     // claimed it". A previous attempt that claimed and then could not settle leaves the
     // record at `claimed`, and only a later attempt reading the replay verdict can
     // finish it. Keying on `claim.kind` alone left that row unsettled forever.
-    const unsettled = claim.kind === 'claimed' || claim.state === 'claimed'
-    if (unsettled) await ledger.settle(tenant.id, verified.effectKey, 'released')
+    const stillClaimed = claim.kind === 'claimed' || claim.state === 'claimed'
+    // The SETTLE decides which delivery was the first to complete, not the claim's
+    // verdict, because that verdict comes from a read that races. Two requests
+    // presenting one token at the same time — a double-clicked approve, a retry on
+    // timeout — both find the row at `claimed`, since the loser reads it before the
+    // winner has settled. Deriving "first delivery" from that read had both of them
+    // answering yes and writing a first-delivery row, so one hold reconciled against
+    // two completions. The UPDATE is conditional on `claimed`, so exactly one call can
+    // be told it moved the row, and the database is the only thing that can say so.
+    const finishedIt = stillClaimed
+      ? await ledger.settle(tenant.id, verified.effectKey, 'released')
+      : false
 
     await this.#auditSafe(
       auditEvent({
         tenantId: tenant.id,
         outcome: 'completed',
-        // `again` describes a delivery that already SUCCEEDED, which the ledger state
-        // answers and `claim.kind` does not: a retry after a settle failure is the
-        // first delivery to complete, and calling it a repeat would misreport the one
-        // row an auditor reads to reconcile holds against releases.
-        reason: unsettled ? 'review_released' : 'review_released_again',
+        // `again` describes a delivery that already SUCCEEDED, which only the settle
+        // can answer: a retry after a settle failure IS the first delivery to
+        // complete, and one of two simultaneous releases is not. Both readings were
+        // wrong before, in opposite directions, and both misreport the one row an
+        // auditor reads to reconcile holds against releases.
+        reason: finishedIt ? 'review_released' : 'review_released_again',
         tokens: held.result.tokensSettled,
         // Counted once, on the hold. Zero here rather than null, because null would read
         // as never metered rather than as metered at nothing.
@@ -1523,18 +1553,31 @@ export default class AiExtractController {
      * exactly like a 200 answer: `CachedJsonResponse` carries a status precisely so an
      * operation whose outcome is not 200 replays as what it was.
      */
-    response: { readonly status: number; readonly body: string; readonly tokensSettled: number }
+    response: {
+      readonly status: number
+      readonly body: string
+      readonly tokensSettled: number
+      /**
+       * How long this entry has to stay collectable, when the service's replay window
+       * is the wrong answer. Only the 428 challenge passes it: see the call site.
+       */
+      readonly ttlMs?: number
+    }
   ): Promise<void> {
     const scope = this.#scope(ctx, tenantId, principal)
     if (!scope) return
-    await this.deps.idempotency.save(scope, {
-      v: 5,
-      kind: 'json',
-      op: this.#opMac(body),
-      status: response.status,
-      body: response.body,
-      result: { tokensSettled: response.tokensSettled, fragments: 0 },
-    })
+    await this.deps.idempotency.save(
+      scope,
+      {
+        v: 5,
+        kind: 'json',
+        op: this.#opMac(body),
+        status: response.status,
+        body: response.body,
+        result: { tokensSettled: response.tokensSettled, fragments: 0 },
+      },
+      response.ttlMs === undefined ? {} : { ttlMs: response.ttlMs }
+    )
   }
 
   /**

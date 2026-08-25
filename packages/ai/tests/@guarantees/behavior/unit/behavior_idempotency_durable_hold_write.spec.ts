@@ -9,6 +9,7 @@ import AiIdempotencyService, {
   type CachedJsonResponse,
 } from '../../../../src/gateway/idempotency.js'
 import AIException from '../../../../src/exceptions/ai_exception.js'
+import { AI_MAX_RESIDUAL_TTL_MS } from '../../../../src/constants.js'
 
 /**
  * `saveDurable` is the write behind the human-review hold, and the only write in the
@@ -189,6 +190,29 @@ test.group('behavior: the durable hold write fails loudly and says which way', (
     const entries = [...fake.data.values()]
     assert.lengthOf(entries, 1)
     assert.equal(entries[0]!.ttlMs, 360_000)
+  })
+
+  test('a lifetime past the published retention bound is refused, not clamped', async ({
+    assert,
+  }) => {
+    // The bound is what a DPO is told: bytes a purge makes unreachable are only reaped
+    // by their TTL, so the longest TTL the package writes IS the retention window.
+    // Refusing rather than clamping is deliberate — a hold silently shortened to fit
+    // is the original defect (the answer reaped while the person was still reading)
+    // reintroduced by the guard meant to prevent a different one.
+    const fake = fakeStore()
+    const service = makeService(fake.store)
+
+    await assert.rejects(
+      () => service.saveDurable(HOLD, held('{"total":42}'), { ttlMs: AI_MAX_RESIDUAL_TTL_MS + 1 }),
+      /AI_MAX_RESIDUAL_TTL_MS/
+    )
+    assert.equal(fake.data.size, 0, 'and nothing is written')
+
+    // ANTI-INERT: the bound itself is allowed, so this is a ceiling and not an
+    // off-by-one that forbids the only lifetime the package actually uses.
+    await service.saveDurable(HOLD, held('{"total":42}'), { ttlMs: AI_MAX_RESIDUAL_TTL_MS })
+    assert.equal(fake.data.size, 1)
   })
 
   test('the durable write does not inherit the service replay window', async ({ assert }) => {

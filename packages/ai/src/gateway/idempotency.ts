@@ -4,6 +4,7 @@ import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
 import {
   AI_IDEMPOTENCY_KEY_MAX_LENGTH,
   AI_IDEMPOTENCY_MAX_BYTES,
+  AI_MAX_RESIDUAL_TTL_MS,
   AI_RESILIENCE_DEPENDENCY_REDIS,
   AI_RESILIENCE_OP_IDEMPOTENCY_LOOKUP,
   AI_RESILIENCE_OP_IDEMPOTENCY_SAVE,
@@ -21,6 +22,29 @@ import type { FailurePolicy } from '@adonisjs-lasagna/saas-tenancy/services'
  * still maps to `'0'` (never bumped).
  */
 const EPOCH_STORE_OUTAGE = Symbol('ai_idempotency_epoch_store_outage')
+
+/**
+ * Every write goes through here, so the published retention bound is a property of
+ * the code rather than a sentence in a document.
+ *
+ * A caller asking for longer is a programming error, not a runtime condition: the two
+ * lifetimes this package writes are both derived from constants, so the only way to
+ * exceed the bound is to add a third and forget that a purge cannot delete what a TTL
+ * has not yet reaped. It throws plainly rather than clamping, because a hold silently
+ * shortened to fit is the original defect (an answer reaped while the person was still
+ * reading) reintroduced by the guard meant to prevent a different one.
+ */
+function assertResidualBound(ttlMs: number): number {
+  if (ttlMs > AI_MAX_RESIDUAL_TTL_MS) {
+    throw new Error(
+      `ai idempotency: refusing a ${ttlMs}ms entry. AI_MAX_RESIDUAL_TTL_MS is ` +
+        `${AI_MAX_RESIDUAL_TTL_MS}ms and it is the retention bound this package publishes: ` +
+        `bytes a purge makes unreachable are only reaped by their TTL. Raise the constant ` +
+        `and the documented bound together, or use a shorter lifetime.`
+    )
+  }
+  return ttlMs
+}
 
 /**
  * Idempotent replay for completed streams: unlike billing's dedup-only
@@ -439,17 +463,75 @@ export default class AiIdempotencyService {
     opMac: string,
     expect: AiCachedResponseExpectation<K>
   ): Promise<Extract<CachedAiResponse, { kind: K }> | null> {
+    return this.#read(scope, opMac, expect, this.#outagePolicy)
+  }
+
+  /**
+   * The same read, but an outage RAISES instead of resolving to "not there".
+   *
+   * The mirror of {@link saveDurable}, and it exists for the same entry. The review
+   * hold is written fail-closed on the grounds that there is no useful degraded mode
+   * for "we told the client to come back for something we did not keep" — and then it
+   * was read on the replay cache's policy, which defaults to fail-open and whose
+   * degraded value is null. The caller cannot tell that null from an expired entry, so
+   * a Redis blip during an approval was read as "the answer is gone", answered with a
+   * FATAL 403 telling the person to submit the document again, and the paid extraction
+   * plus the human decision were both discarded while the hold sat in the store,
+   * collectable, for another four minutes.
+   *
+   * Fail-open is right for a replay cache, where a skipped replay simply runs the
+   * operation again. A hold cannot run again: that is the whole reason it is a hold.
+   * So this one refuses with a retryable 503 and lets the person try the same token in
+   * a moment, which is the outcome the fatal branch was meant to be reserved for.
+   */
+  async lookupDurable<K extends CachedResponseKind>(
+    scope: AiIdempotencyScope,
+    opMac: string,
+    expect: AiCachedResponseExpectation<K>
+  ): Promise<Extract<CachedAiResponse, { kind: K }> | null> {
+    try {
+      return await this.#read(scope, opMac, expect, 'fail-closed')
+    } catch (error) {
+      // A key-reuse violation is a decision this read made, not a rail that failed,
+      // and it must keep its own code all the way out.
+      if (error instanceof AIException) throw error
+      throw new AIException(
+        'idempotency_store_unavailable',
+        'The held answer could not be read: the idempotency store did not answer. The ' +
+          'confirmation is still valid, so this can be tried again.'
+      )
+    }
+  }
+
+  async #read<K extends CachedResponseKind>(
+    scope: AiIdempotencyScope,
+    opMac: string,
+    expect: AiCachedResponseExpectation<K>,
+    policy: FailurePolicy
+  ): Promise<Extract<CachedAiResponse, { kind: K }> | null> {
     // Only the store reads are guarded by the resilience policy; `parseCachedResponse`
     // stays outside it, so a corrupt cached JSON remains a plain miss (null) and never
-    // rides the resilience path. Default fail-open resolves an outage to no replay; a
-    // host `fail-closed` override lets the outage throw (a 503), which is the whole
-    // point of routing this through a policy instead of a swallow-everything catch.
-    const epoch = await this.#currentEpoch(scope.tenantId, this.#outagePolicy)
-    if (epoch === null) return null
+    // rides the resilience path. Fail-open resolves an outage to no replay; fail-closed
+    // lets the outage throw, which is the whole point of routing this through a policy
+    // instead of a swallow-everything catch.
+    const epoch = await this.#currentEpoch(scope.tenantId, policy)
+    if (epoch === null) {
+      // Under fail-closed this is the store answering with something that is not an
+      // epoch. Returning null would hand the durable caller the one answer it must
+      // never be given on doubt: "there is nothing here".
+      if (policy === 'fail-closed') {
+        throw new AIException(
+          'idempotency_store_unavailable',
+          'The held answer could not be addressed: the idempotency store answered with ' +
+            'something that is not an epoch.'
+        )
+      }
+      return null
+    }
     const raw = await this.#runResilient<string | undefined | null>({
       dependency: AI_RESILIENCE_DEPENDENCY_REDIS,
       operation: AI_RESILIENCE_OP_IDEMPOTENCY_LOOKUP,
-      policy: this.#outagePolicy,
+      policy,
       tenantId: scope.tenantId,
       fallback: () => null,
       run: () => this.#store.get(scope.tenantId, this.entryKey(scope, epoch)),
@@ -489,8 +571,19 @@ export default class AiIdempotencyService {
    * Use {@link saveDurable} instead whenever something downstream will be told the
    * entry exists. This one CANNOT report failure, by design, so a caller that acts on
    * a successful return is acting on nothing.
+   *
+   * `ttlMs` overrides the service's replay window for one entry. It exists for the
+   * 428 review challenge, which is best-effort like any cached response but has to
+   * outlive the token it carries: replaying the challenge is the only thing that
+   * stops a lost 428 from becoming a second paid extraction with a second live
+   * confirmation over an independently sampled answer. Absent, the service window
+   * applies, which is right for every ordinary answer.
    */
-  async save(scope: AiIdempotencyScope, response: CachedAiResponse): Promise<void> {
+  async save(
+    scope: AiIdempotencyScope,
+    response: CachedAiResponse,
+    options: { readonly ttlMs?: number } = {}
+  ): Promise<void> {
     const payload = JSON.stringify(response)
     if (Buffer.byteLength(payload, 'utf8') > this.#maxBytes) return
     // Save is best-effort by contract (it must never fail a stream that already
@@ -498,13 +591,14 @@ export default class AiIdempotencyService {
     // both the epoch read and the write skip silently on an outage.
     const epoch = await this.#currentEpoch(scope.tenantId, 'fail-open')
     if (epoch === null) return
+    const ttlMs = assertResidualBound(options.ttlMs ?? this.#ttlMs)
     await this.#runResilient<void>({
       dependency: AI_RESILIENCE_DEPENDENCY_REDIS,
       operation: AI_RESILIENCE_OP_IDEMPOTENCY_SAVE,
       policy: 'fail-open',
       tenantId: scope.tenantId,
       fallback: () => undefined,
-      run: () => this.#store.set(scope.tenantId, this.entryKey(scope, epoch), payload, this.#ttlMs),
+      run: () => this.#store.set(scope.tenantId, this.entryKey(scope, epoch), payload, ttlMs),
     })
   }
 
@@ -563,7 +657,7 @@ export default class AiIdempotencyService {
     // idiom: guard the store op, then map whatever the seam threw back into the AI
     // code space so it stays total.
     const epoch = await this.#epochForHold(scope.tenantId)
-    await this.#writeHold(scope, epoch, payload, options.ttlMs)
+    await this.#writeHold(scope, epoch, payload, assertResidualBound(options.ttlMs))
   }
 
   /** The epoch read of a durable write, with the seam's throw mapped into the AI code space. */
