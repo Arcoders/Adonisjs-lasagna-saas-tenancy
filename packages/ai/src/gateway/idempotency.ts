@@ -431,6 +431,25 @@ export default class AiIdempotencyService {
    * principal is a hash, and `validateIdempotencyKeyHeader` rejects any header that
    * is not printable ASCII. Without that, the separator itself would be the
    * injection.
+   *
+   * CHANGING WHAT GOES INTO THIS MAC IS A DEPLOYMENT EVENT, not a refactor. Every
+   * address moves at once, so during a rolling deploy the two binaries cannot see each
+   * other's entries. For a `client` entry that is a cold cache and nobody notices. For
+   * a `hold` it is not: the address is held for six minutes BY A PERSON, and the miss
+   * path is `tool_confirmation_invalid` — 403, fatal, "submit the document again". So
+   * every approval that crosses versions during the rollout burns an extraction the
+   * tenant already paid for, and it reads as expired tokens rather than as a deploy.
+   *
+   * Two ways out, and the choice is the only thing that needs thinking about:
+   *
+   *  - Drain the review window. Holds live at most {@link AI_MAX_RESIDUAL_TTL_MS}, so a
+   *    rollout that starts with no outstanding 428s and finishes inside one window
+   *    cannot strand anything.
+   *  - Or ship the read before the write: teach the new binary to look a hold up under
+   *    both addresses, deploy that, change the write in the release after.
+   *
+   * Adding `domain` was itself such a change, and it was safe only because it predates
+   * any published release. The next one will look equally harmless.
    */
   entryKey(scope: AiIdempotencyScope, epoch: string): string {
     const mac = createHmac('sha256', this.#macKey)
