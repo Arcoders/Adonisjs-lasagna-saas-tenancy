@@ -368,11 +368,9 @@ test.group('behavior: the durable hold write fails loudly and says which way', (
 
     await assert.rejects(
       () =>
-        service.save(
-          { ...HOLD, domain: 'client' },
-          held('{"total":42}'),
-          { ttlMs: AI_MAX_RESIDUAL_TTL_MS + 1 }
-        ),
+        service.save({ ...HOLD, domain: 'client' }, held('{"total":42}'), {
+          ttlMs: AI_MAX_RESIDUAL_TTL_MS + 1,
+        }),
       /AI_MAX_RESIDUAL_TTL_MS/
     )
     assert.equal(fake.data.size, 0, 'and nothing is written')
@@ -403,6 +401,53 @@ test.group('behavior: the durable hold write fails loudly and says which way', (
 
     await service.save({ ...HOLD, domain: 'client' }, held('{"total":42}'))
     assert.equal(fake.data.size, 0, 'nothing stored, and nothing thrown')
+  })
+
+  test('each reader refuses in its own words, including through the epoch branch', async ({
+    assert,
+  }) => {
+    // The one thing folding the two reads together ADDED was a per-caller sentence, and
+    // nothing pinned it: every case asserts `aiCode`, so swapping the two strings was a
+    // green mutation. They say opposite things to an operator reading a log. The durable
+    // read is called with a confirmation in hand, so it says the confirmation is still
+    // valid and the request can be retried; the replay check is called with nothing in
+    // hand, and telling that caller a confirmation is valid describes a capability it
+    // never had.
+    //
+    // Driven through the EPOCH branch on purpose. That branch hard-coded the durable
+    // wording for both callers, and it is reachable by the replay check as soon as a
+    // host sets `resilience.idempotency.policy: 'fail-closed'` — so the caller that
+    // never holds a confirmation was the one being told it had one.
+    // A store that answers the epoch read with something that is not an epoch at all.
+    // Not a JSON string — `#currentEpoch` takes any string as the epoch, which is
+    // right — but a non-string, which is the only thing that reaches this branch. It
+    // is the branch both readers share, and it spoke for only one of them.
+    const store: AiIdempotencyStore = {
+      async get(_tenantId, key) {
+        return key === EPOCH_KEY ? ({ not: 'an epoch' } as unknown as string) : undefined
+      },
+      async set() {},
+    }
+
+    const durable = makeService(store)
+    const durableError = await durable
+      .lookupDurable(HOLD, OP_MAC, { op: 'extract', kind: 'json' })
+      .then(() => null)
+      .catch((error: AIException) => error)
+    assert.match(durableError!.message, /confirmation is still valid/)
+    assert.match(durableError!.message, /not an epoch/, 'and it keeps the diagnostic')
+
+    const replay = makeService(store, { resiliencePolicy: 'fail-closed' })
+    const replayError = await replay
+      .lookup({ ...HOLD, domain: 'client' }, OP_MAC, { op: 'extract', kind: 'json' })
+      .then(() => null)
+      .catch((error: AIException) => error)
+    assert.match(replayError!.message, /replay could not be checked/)
+    assert.notMatch(
+      replayError!.message,
+      /confirmation is still valid/,
+      'a replay check holds no confirmation, so it must not claim one is valid'
+    )
   })
 
   test('a fail-closed write a seam quietly falls back on still refuses', async ({ assert }) => {

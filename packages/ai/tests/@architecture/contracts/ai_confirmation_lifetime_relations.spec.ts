@@ -80,9 +80,7 @@ test.group('architectural: what a confirmation points at outlives the confirmati
  * far a line-oriented scan can be trusted: it reads text, and a docblock is text.
  */
 function codeLines(source: string): string[] {
-  return source
-    .split('\n')
-    .filter((line) => !/^\s*(\/\/|\/?\*)/.test(line))
+  return source.split('\n').filter((line) => !/^\s*(\/\/|\/?\*)/.test(line))
 }
 
 test.group('architectural: nothing outlives the published retention bound', () => {

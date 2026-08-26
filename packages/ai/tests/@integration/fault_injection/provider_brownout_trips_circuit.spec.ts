@@ -5,7 +5,7 @@ import { getConfig } from '@adonisjs-lasagna/saas-tenancy'
 import { executeExtension, ExtensionTimeoutError } from '@adonisjs-lasagna/saas-tenancy/services'
 import type { TenantModelContract } from '@adonisjs-lasagna/saas-tenancy/types'
 import StreamExtensionService from '../../../src/gateway/stream_extension.js'
-import type { StreamExtensionOptions } from '../../../src/gateway/stream_extension.js'
+import type { StreamExtensionOptions, StreamResult } from '../../../src/gateway/stream_extension.js'
 import ProviderCircuit, {
   resolveProviderCircuitSettings,
   type ProviderCircuitKey,
@@ -186,15 +186,23 @@ test.group('AI provider brownout: the circuit opens and stops the spend', (group
       'the refused call'
     )
 
-    // `spentMicros` is spelled out rather than omitted: the field arrived on this union
-    // after this spec was written, and a chaos tier that only runs opt-in is exactly
-    // where a stale shape sits unnoticed. Undefined is the answer here because these
-    // options wire no governor, which is a different statement from "priced at zero".
-    assert.deepEqual(refused, {
+    // ANNOTATED, and that is the point of the annotation rather than tidiness. This tier
+    // is opt-in and needs real Postgres and Redis, so it is exactly where a stale shape
+    // sits unnoticed: `spentMicros` arrived on this union after the case was written, and
+    // the assertion was wrong for as long as nobody ran it. `assert.deepEqual` takes
+    // `any` on both sides, so nothing was going to catch that — but a variable declared
+    // as the union is checked by the same `tsc --noEmit` the per-change gate already
+    // runs, which does not need the tier to run at all. A field added to `StreamResult`
+    // now fails the gate here.
+    //
+    // `undefined` because these options wire no governor, which is a different statement
+    // from "priced at zero".
+    const expected: StreamResult = {
       outcome: 'failed_preflight',
       error: 'provider_circuit_open',
       spentMicros: undefined,
-    })
+    }
+    assert.deepEqual(refused, expected)
     assert.equal(dials, 4, 'the provider must not be dialed again')
     assert.equal(quota.reserveCalls, reservesBefore, 'and no budget may be held for it')
     assert.equal(c.retryAfterSeconds(KEY), 1)

@@ -1,9 +1,7 @@
 import { test } from '@japa/runner'
 import AiExtractController from '../../../../src/gateway/ai_extract_controller.js'
 import TenantLivenessWatcher from '../../../../src/services/tenant_liveness_watcher.js'
-import AiIdempotencyService, {
-  remainingLifetimeMs,
-} from '../../../../src/gateway/idempotency.js'
+import AiIdempotencyService, { remainingLifetimeMs } from '../../../../src/gateway/idempotency.js'
 import AIException from '../../../../src/exceptions/ai_exception.js'
 import {
   AI_REVIEW_HOLD_TTL_MS,
@@ -174,21 +172,21 @@ function fakeSpine(refusal?: SpineRefusal): StreamExtensionService {
           }
         }
         // `settled(0)`, not a flat 0. The real spine reports `undefined` here when no
-      // governor is wired — "nobody was pricing" rather than "priced at nothing" — and
-      // this double kept the flat value the source stopped using. Both consumers happen
-      // to decide the no-governor case from their own plan reference, so nothing reads
-      // it wrongly today; a double that models the union incorrectly is how the next
-      // caller gets told the wrong thing by its own tests.
-      // Not `settled(0)`: that METERS, and metering folds in the request fee and the
-      // whole estimated input charge, which is the POST-dial arm's answer. Nothing left
-      // the process here and the reservation went back whole, so the spend really is
-      // zero — but only for a caller that wired a governor. Without one the real spine
-      // says `undefined`, "nobody was pricing", and this double said 0 to everyone.
-      return {
-        outcome: 'failed_preflight' as const,
-        error: refusal.error,
-        spentMicros: options.cost === undefined ? undefined : 0,
-      }
+        // governor is wired — "nobody was pricing" rather than "priced at nothing" — and
+        // this double kept the flat value the source stopped using. Both consumers happen
+        // to decide the no-governor case from their own plan reference, so nothing reads
+        // it wrongly today; a double that models the union incorrectly is how the next
+        // caller gets told the wrong thing by its own tests.
+        // Not `settled(0)`: that METERS, and metering folds in the request fee and the
+        // whole estimated input charge, which is the POST-dial arm's answer. Nothing left
+        // the process here and the reservation went back whole, so the spend really is
+        // zero — but only for a caller that wired a governor. Without one the real spine
+        // says `undefined`, "nobody was pricing", and this double said 0 to everyone.
+        return {
+          outcome: 'failed_preflight' as const,
+          error: refusal.error,
+          spentMicros: options.cost === undefined ? undefined : 0,
+        }
       }
       let tokens = 0
       let fragments = 0
@@ -1232,11 +1230,40 @@ const OVER_LIMIT: AIExtractReviewRule = {
   summarize: (value) => `Invoice ${String(value.number)} for ${String(value.total)} needs approval`,
 }
 
-function reviewConfig(rules: readonly AIExtractReviewRule[] = [OVER_LIMIT]): AiConfig {
+/**
+ * Loud fixed component, so a zero cannot be mistaken for an arithmetic accident.
+ *
+ * Named rather than inlined because the cases below compare an audited figure
+ * AGAINST it. Written as a literal in the assertion, it made a comparison between
+ * two literals — true forever, blind to the price book it claimed to be reading.
+ */
+const REQUEST_FEE_MICROS = 500
+
+function reviewConfig(
+  rules: readonly AIExtractReviewRule[] = [OVER_LIMIT],
+  /**
+   * A governor, off by default. It is a parameter rather than always-on because no spec
+   * in this package crossed the two dimensions until now: the review configs wired no
+   * `cost`, and every money case wired no `review`, so `#hold`'s `actualCostMicros` was
+   * only ever observed as `null === null`. Hard-coding it to null, or to zero, or
+   * deleting the sum that feeds it, left the whole suite green.
+   */
+  cost?: AiConfig['cost']
+): AiConfig {
   return config({
     extract: { schemas: { invoice: INVOICE }, review: rules },
+    ...(cost === undefined ? {} : { cost }),
   } as Partial<AiConfig>)
 }
+
+/** The price book the money group uses, so a held row is priced by the same rules. */
+const REVIEW_PRICE_BOOK = {
+  priceBook: () => ({
+    inputMicrosPerKToken: 1_000,
+    outputMicrosPerKToken: 2_000,
+    requestMicros: REQUEST_FEE_MICROS,
+  }),
+} as unknown as AiConfig['cost']
 
 test.group('AiExtractController: human review', () => {
   test('an answer over the threshold is held, and the challenge carries the host sentence', async ({
@@ -1697,14 +1724,6 @@ test.group('AiExtractController: a refusal after the model reports what it cost'
  * So these wire a price book, and they assert money.
  */
 test.group('AiExtractController: what a refusal cost, with a governor wired', () => {
-  /**
-   * Loud fixed component, so a zero cannot be mistaken for an arithmetic accident.
-   *
-   * Named rather than inlined because the cases below compare an audited figure
-   * AGAINST it. Written as a literal in the assertion, it made a comparison between
-   * two literals — true forever, blind to the price book it claimed to be reading.
-   */
-  const REQUEST_FEE_MICROS = 500
   const withCost = (extract: unknown) =>
     config({
       extract,
@@ -1951,7 +1970,10 @@ test.group('AiExtractController: a lost challenge is replayed, not re-extracted'
   test('the same key replays the same challenge and the same token', async ({ assert }) => {
     // The second answer must never be seen. If the retry re-extracted, the token would
     // be minted over 99999.99 and the person would approve a different number.
-    const held = holdWith(['{"number":"F-1","total":"14500.00"}', '{"number":"F-1","total":"99999.99"}'])
+    const held = holdWith([
+      '{"number":"F-1","total":"14500.00"}',
+      '{"number":"F-1","total":"99999.99"}',
+    ])
 
     const first = ask({ 'idempotency-key': 'k-1' })
     await held.controller.extract(first.ctx)
@@ -2082,6 +2104,38 @@ test.group('AiExtractController: a lost challenge is replayed, not re-extracted'
     assert.isTrue(new AIException('tool_action_unavailable', 't').isRetryable())
   })
 
+  test('a held answer reports what it actually cost, when a governor is wired', async ({
+    assert,
+  }) => {
+    // The dimension nothing crossed. Every review case in this file wired no `cost`, and
+    // every money case wired no `review`, so the `held_for_review` row's own
+    // `actualCostMicros` was only ever compared as null against null. Three separate
+    // mutations of the source survived that: returning null from the cost helper,
+    // hard-coding zero into this row, and deleting the `+=` that accumulates the spend.
+    //
+    // A held answer is the one row on this path that carries the money, because the
+    // release row deliberately records zero — counted once, on the hold. So if this row
+    // is wrong, the extraction is unpriced everywhere, against a quota already debited.
+    const { ledger } = fakeLedger()
+    const held = build({
+      answers: ['{"number":"F-1","total":"14500.00"}'],
+      ai: reviewConfig([OVER_LIMIT], REVIEW_PRICE_BOOK),
+      store: memoryStore(),
+      macKey: REVIEW_KEY,
+      ledger,
+    })
+    await held.controller.extract(ask({ 'idempotency-key': 'k-1' }).ctx)
+
+    const row = held.audits.find((event) => event.outcome === 'held_for_review')
+    assert.isDefined(row, 'the answer was held, so there is a row to price')
+    assert.isNotNull(row!.actualCostMicros, 'a governor priced this call; null means nobody did')
+    // At least the fixed fee, read from the price book rather than restated: the model
+    // ran and the provider was paid, so any figure below the per-request charge is one
+    // that lost the call. Zero and null are the two values the surviving mutations
+    // produced, and both are excluded here.
+    assert.isAtLeast(row!.actualCostMicros!, REQUEST_FEE_MICROS)
+  })
+
   test('an audit outage leaves nothing collectable, because the row comes first', async ({
     assert,
   }) => {
@@ -2100,18 +2154,18 @@ test.group('AiExtractController: a lost challenge is replayed, not re-extracted'
     //
     // With the append first, an audit outage refuses BEFORE the address the client
     // would come back to exists, so there is nothing to collect and no token in play.
-    const held = holdWith(['{"number":"F-1","total":"14500.00"}'], {}, {
-      failAuditOn: 'held_for_review',
-    })
+    const held = holdWith(
+      ['{"number":"F-1","total":"14500.00"}'],
+      {},
+      {
+        failAuditOn: 'held_for_review',
+      }
+    )
     const attempt = ask({ 'idempotency-key': 'k-1' })
     await held.controller.extract(attempt.ctx)
 
     assert.equal(attempt.responseFacade.sentStatus, 503)
-    assert.equal(
-      attempt.responseFacade.sends,
-      1,
-      'and the 428 never went out ahead of the refusal'
-    )
+    assert.equal(attempt.responseFacade.sends, 1, 'and the 428 never went out ahead of the refusal')
     // ONE write reached the store: the hold. The challenge — the address a retry would
     // be served from — was never written, so the retry re-extracts into a fresh and
     // fully audited hold instead of collecting an answer nothing recorded.
@@ -2129,7 +2183,10 @@ test.group('AiExtractController: a lost challenge is replayed, not re-extracted'
     // already tripped its own guard, and re-auditing an audit outage only double-trips
     // it. That is exactly why the ordering has to do the work — with the append last,
     // this same silence covered a capability that HAD been handed out.
-    assert.lengthOf(held.audits.filter((event) => event.outcome === 'failed_preflight'), 0)
+    assert.lengthOf(
+      held.audits.filter((event) => event.outcome === 'failed_preflight'),
+      0
+    )
   })
 
   test('a challenge the store will not take refuses, instead of promising a retry', async ({
@@ -2214,9 +2271,12 @@ test.group('AiExtractController: a lost challenge is replayed, not re-extracted'
     // answer while the first is still spendable. Two live capabilities over two
     // different numbers is exactly what caching the challenge was introduced to stop.
     let down = false
-    const held = holdWith(['{"number":"F-1","total":"14500.00"}', '{"number":"F-1","total":"99999.99"}'], {
-      failGet: () => down,
-    })
+    const held = holdWith(
+      ['{"number":"F-1","total":"14500.00"}', '{"number":"F-1","total":"99999.99"}'],
+      {
+        failGet: () => down,
+      }
+    )
 
     await held.controller.extract(ask({ 'idempotency-key': 'k-1' }).ctx)
     assert.lengthOf(held.requests, 1)
@@ -2273,7 +2333,10 @@ test.group('AiExtractController: a lost challenge is replayed, not re-extracted'
     // The challenge is only worth replaying if what comes back still works. Collect
     // with the token from the RETRY, which is the one a client that lost the first
     // response would actually hold.
-    const held = holdWith(['{"number":"F-1","total":"14500.00"}', '{"number":"F-1","total":"99999.99"}'])
+    const held = holdWith([
+      '{"number":"F-1","total":"14500.00"}',
+      '{"number":"F-1","total":"99999.99"}',
+    ])
 
     const first = ask({ 'idempotency-key': 'k-1' })
     await held.controller.extract(first.ctx)
@@ -2299,7 +2362,10 @@ test.group('AiExtractController: a lost challenge is replayed, not re-extracted'
     // ANTI-INERT. Saving the challenge must not turn the key into a wildcard: the
     // stored `op` binds the request digest, so a second document under a reused key is
     // the ordinary conflict, not a free token for an answer it never produced.
-    const held = holdWith(['{"number":"F-1","total":"14500.00"}', '{"number":"F-2","total":"14500.00"}'])
+    const held = holdWith([
+      '{"number":"F-1","total":"14500.00"}',
+      '{"number":"F-2","total":"14500.00"}',
+    ])
 
     await held.controller.extract(ask({ 'idempotency-key': 'k-1' }).ctx)
 
@@ -2318,7 +2384,10 @@ test.group('AiExtractController: a lost challenge is replayed, not re-extracted'
   test('no key means no replay, and the model runs again', async ({ assert }) => {
     // The other direction: idempotency is opt-in per request, and a caller that sends
     // no key gets what it asked for rather than a cached challenge it never addressed.
-    const held = holdWith(['{"number":"F-1","total":"14500.00"}', '{"number":"F-2","total":"14500.00"}'])
+    const held = holdWith([
+      '{"number":"F-1","total":"14500.00"}',
+      '{"number":"F-2","total":"14500.00"}',
+    ])
 
     await held.controller.extract(ask().ctx)
     await held.controller.extract(ask().ctx)
@@ -2445,10 +2514,7 @@ test.group('AiExtractController: a release refuses before it delivers', () => {
     const first = h.release()
     const second = h.release()
 
-    await Promise.all([
-      h.controller.extract(first.ctx),
-      h.controller.extract(second.ctx),
-    ])
+    await Promise.all([h.controller.extract(first.ctx), h.controller.extract(second.ctx)])
 
     assert.equal(first.responseFacade.sentStatus, 200)
     assert.equal(second.responseFacade.sentStatus, 200)

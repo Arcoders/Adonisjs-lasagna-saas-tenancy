@@ -595,7 +595,7 @@ export default class AiIdempotencyService {
     message: string
   ): Promise<Extract<CachedAiResponse, { kind: K }> | null> {
     try {
-      return await this.#read(scope, opMac, expect, policy)
+      return await this.#read(scope, opMac, expect, policy, message)
     } catch (error) {
       // A key-reuse violation is a decision this read made, not a rail that failed,
       // and it must keep its own code all the way out.
@@ -608,7 +608,17 @@ export default class AiIdempotencyService {
     scope: AiIdempotencyScope,
     opMac: string,
     expect: AiCachedResponseExpectation<K>,
-    policy: FailurePolicy
+    policy: FailurePolicy,
+    /**
+     * The caller's own sentence, carried one frame further than the mapping above.
+     * This branch used to state the DURABLE caller's wording unconditionally, and the
+     * replay-check caller reaches it too the moment a host sets
+     * `resilience.idempotency.policy: 'fail-closed'` — so a client whose replay lookup
+     * hit a bad epoch was told "the confirmation is still valid" when it had no
+     * confirmation at all. Parameterising the mapping and not this was stopping one
+     * frame short of where the sharing actually is.
+     */
+    message: string
   ): Promise<Extract<CachedAiResponse, { kind: K }> | null> {
     // Only the store reads are guarded by the resilience policy; `parseCachedResponse`
     // stays outside it, so a corrupt cached JSON remains a plain miss (null) and never
@@ -623,8 +633,7 @@ export default class AiIdempotencyService {
       if (policy === 'fail-closed') {
         throw new AIException(
           'idempotency_store_unavailable',
-          'The held answer could not be addressed: the idempotency store answered with ' +
-            'something that is not an epoch.'
+          `${message} (the store answered with something that is not an epoch)`
         )
       }
       return null
@@ -692,7 +701,13 @@ export default class AiIdempotencyService {
     // both the epoch read and the write skip silently on an outage.
     const epoch = await this.#currentEpoch(scope.tenantId, 'fail-open')
     if (epoch === null) return
-    await this.#writeEntry(scope, epoch, payload, { ttlMs: options.ttlMs ?? this.#ttlMs }, 'fail-open')
+    await this.#writeEntry(
+      scope,
+      epoch,
+      payload,
+      { ttlMs: options.ttlMs ?? this.#ttlMs },
+      'fail-open'
+    )
   }
 
   /**

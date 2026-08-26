@@ -57,12 +57,7 @@ import {
   judgeChatEgress,
   resolveResidencyPosture,
 } from '../services/residency_gate.js'
-import {
-  actualSpentMicros,
-  enforceCostGate,
-  isModelPriced,
-  type CostPlan,
-} from './cost_gate.js'
+import { actualSpentMicros, enforceCostGate, isModelPriced, type CostPlan } from './cost_gate.js'
 import { resolveTaskRequirements } from '../services/task_requirements.js'
 import {
   denyProviderNotAllowed,
@@ -1245,7 +1240,13 @@ export default class AiExtractController {
       // keyspace this address would be one the caller could type into an
       // `Idempotency-Key` header and collect through the ordinary replay path,
       // skipping the ledger claim and the release row.
-      { domain: 'hold', tenantId: tenant.id, principal, sessionId: null, headerKey: minted.effectKey },
+      {
+        domain: 'hold',
+        tenantId: tenant.id,
+        principal,
+        sessionId: null,
+        headerKey: minted.effectKey,
+      },
       {
         v: 5,
         kind: 'json',
@@ -1433,7 +1434,13 @@ export default class AiExtractController {
     // answer sat in the store for another four minutes. An outage now raises a
     // retryable 503 and the same token works a moment later.
     const held = await this.deps.idempotency.lookupDurable(
-      { domain: 'hold', tenantId: tenant.id, principal, sessionId: null, headerKey: verified.effectKey },
+      {
+        domain: 'hold',
+        tenantId: tenant.id,
+        principal,
+        sessionId: null,
+        headerKey: verified.effectKey,
+      },
       this.#opMac(body),
       { op: 'extract', kind: 'json' }
     )
