@@ -1,9 +1,9 @@
 import { test } from '@japa/runner'
-import AiExtractController, {
-  challengeLifetimeMs,
-} from '../../../../src/gateway/ai_extract_controller.js'
+import AiExtractController from '../../../../src/gateway/ai_extract_controller.js'
 import TenantLivenessWatcher from '../../../../src/services/tenant_liveness_watcher.js'
-import AiIdempotencyService from '../../../../src/gateway/idempotency.js'
+import AiIdempotencyService, {
+  remainingLifetimeMs,
+} from '../../../../src/gateway/idempotency.js'
 import AIException from '../../../../src/exceptions/ai_exception.js'
 import {
   AI_REVIEW_HOLD_TTL_MS,
@@ -173,7 +173,22 @@ function fakeSpine(refusal?: SpineRefusal): StreamExtensionService {
             spentMicros: settled(0),
           }
         }
-        return { outcome: 'failed_preflight' as const, error: refusal.error, spentMicros: 0 }
+        // `settled(0)`, not a flat 0. The real spine reports `undefined` here when no
+      // governor is wired — "nobody was pricing" rather than "priced at nothing" — and
+      // this double kept the flat value the source stopped using. Both consumers happen
+      // to decide the no-governor case from their own plan reference, so nothing reads
+      // it wrongly today; a double that models the union incorrectly is how the next
+      // caller gets told the wrong thing by its own tests.
+      // Not `settled(0)`: that METERS, and metering folds in the request fee and the
+      // whole estimated input charge, which is the POST-dial arm's answer. Nothing left
+      // the process here and the reservation went back whole, so the spend really is
+      // zero — but only for a caller that wired a governor. Without one the real spine
+      // says `undefined`, "nobody was pricing", and this double said 0 to everyone.
+      return {
+        outcome: 'failed_preflight' as const,
+        error: refusal.error,
+        spentMicros: options.cost === undefined ? undefined : 0,
+      }
       }
       let tokens = 0
       let fragments = 0
@@ -210,6 +225,14 @@ function build(options: {
   /** Present only where human review is meant to be wired. */
   macKey?: Buffer
   ledger?: AiActionLedger
+  /**
+   * Makes the audit writer throw, which every extract spec in this package was
+   * previously unable to do: the sink was a bare recorder, so the one ordering claim
+   * `#hold` makes about it — that a row is written before anything collectable exists
+   * — was exercised by nothing. The real writer is fail-closed and throws
+   * `audit_write_failed` on any write failure.
+   */
+  failAuditOn?: AiExtractionAuditEvent['outcome']
   /** Makes the spine refuse. See SpineRefusal: both arms, not just the cheap one. */
   refusal?: SpineRefusal
 }) {
@@ -232,7 +255,14 @@ function build(options: {
     ...(options.macKey ? { confirmationMacKey: options.macKey } : {}),
     ...(options.ledger ? { actionLedger: options.ledger } : {}),
     liveness: new TenantLivenessWatcher(),
-    audit: { append: (event) => void audits.push(event) },
+    audit: {
+      append: (event) => {
+        if (options.failAuditOn !== undefined && event.outcome === options.failAuditOn) {
+          throw new AIException('audit_write_failed', 'the audit store did not answer')
+        }
+        audits.push(event)
+      },
+    },
     config: options.ai ?? config(),
   })
   return { controller, requests, audits }
@@ -1097,7 +1127,12 @@ const REVIEW_KEY = deriveAiExtractConfirmationMacKey('an-app-key-for-review-spec
 
 /** A store with a memory, so a held answer can actually be collected later. */
 function memoryStore(
-  options: { failGet?: () => boolean; failSet?: () => boolean; delaySetMs?: number } = {}
+  options: {
+    failGet?: (key: string) => boolean
+    delayGetMs?: number
+    failSet?: () => boolean
+    delaySetMs?: number
+  } = {}
 ) {
   const map = new Map<string, string>()
   // Every write's lifetime, kept in the order they were written. The double used to
@@ -1106,9 +1141,29 @@ function memoryStore(
   // 428 challenge came to be saved at the 60-second replay window while the token it
   // carries lives 300 seconds, with the whole hold group green.
   const ttls: number[] = []
+  // And every write's DEATH, as an absolute instant. A ttl alone cannot express "this
+  // entry outlives the token it carries", because that property is about when the two
+  // clocks started, not about how big either number is: a lifetime resolved a round
+  // trip before the write and one resolved at the write differ by the round trip and
+  // are both a plausible-looking ttl. Recording `now + ttl` at the moment of the `set`
+  // is the only shape that lets an assertion compare an entry against a deadline.
+  const deaths: number[] = []
   return {
     get: async (tenantId: string, key: string) => {
-      if (options.failGet?.() === true) throw new Error('redis down')
+      // Reads cost time too, and that is load-bearing rather than realism for its own
+      // sake. The epoch read sits between a lifetime resolved by the CALLER and the
+      // write it applies to, so it is exactly the term a deadline resolved at the write
+      // removes. With only the write delayed, the fixed code and the defect land within
+      // microseconds of each other and no assertion can tell them apart.
+      if (options.delayGetMs !== undefined) {
+        await new Promise((resolve) => setTimeout(resolve, options.delayGetMs))
+      }
+      // Per KEY, not wholesale. A store that fails every read cannot express a partial
+      // outage, and an entry read reaches the epoch first, so a wholesale double sends
+      // every one of these specs down the epoch branch and none down the branch it was
+      // written for. Round 4 found three specs that had never reached their own subject
+      // this way.
+      if (options.failGet?.(key) === true) throw new Error('redis down')
       return map.get(`${tenantId}:${key}`)
     },
     set: async (tenantId: string, key: string, payload: string, ttlMs: number) => {
@@ -1122,9 +1177,11 @@ function memoryStore(
       }
       if (options.failSet?.() === true) throw new Error('redis down')
       ttls.push(ttlMs)
+      deaths.push(Date.now() + ttlMs)
       map.set(`${tenantId}:${key}`, payload)
     },
     ttls,
+    deaths,
   }
 }
 
@@ -1863,7 +1920,10 @@ test.group('AiExtractController: what a refusal cost, with a governor wired', ()
 test.group('AiExtractController: a lost challenge is replayed, not re-extracted', () => {
   const holdWith = (
     answers: readonly string[],
-    storeOptions: { failGet?: () => boolean; failSet?: () => boolean; delaySetMs?: number } = {}
+    // DERIVED from the double rather than restated. A second copy of this shape is how
+    // an option the store grows stays invisible to every case that goes through here.
+    storeOptions: Parameters<typeof memoryStore>[0] = {},
+    buildOptions: { failAuditOn?: AiExtractionAuditEvent['outcome'] } = {}
   ) => {
     const { ledger } = fakeLedger()
     const store = memoryStore(storeOptions)
@@ -1874,6 +1934,7 @@ test.group('AiExtractController: a lost challenge is replayed, not re-extracted'
         store,
         macKey: REVIEW_KEY,
         ledger,
+        ...buildOptions,
       }),
       store,
     }
@@ -1939,8 +2000,12 @@ test.group('AiExtractController: a lost challenge is replayed, not re-extracted'
     // fail-closed hold write, and formerly an audit insert) was time the entry outlived
     // it by. So the write's lifetime is what is LEFT of the token, and the store here
     // takes 40ms per write precisely so the two stop being the same number.
-    const held = holdWith(['{"number":"F-1","total":"14500.00"}'], { delaySetMs: 40 })
-    await held.controller.extract(ask({ 'idempotency-key': 'k-1' }).ctx)
+    const held = holdWith(['{"number":"F-1","total":"14500.00"}'], {
+      delaySetMs: 40,
+      delayGetMs: 200,
+    })
+    const attempt = ask({ 'idempotency-key': 'k-1' })
+    await held.controller.extract(attempt.ctx)
 
     // Two writes, two different lifetimes, and the difference is the point: the answer
     // has to outlive the token, and the challenge must not.
@@ -1952,7 +2017,35 @@ test.group('AiExtractController: a lost challenge is replayed, not re-extracted'
       TOOL_CONFIRMATION_TTL_MS,
       'anchored at the write, this is exactly the constant and the entry outlives its token'
     )
-    assert.isAbove(challengeTtl, TOOL_CONFIRMATION_TTL_MS - 10_000, 'and it is not the hold, or zero')
+
+    // The property itself, and it names no constant. The entry must die no later than
+    // the token it carries, and not meaningfully before it either: the challenge is
+    // read from the response, so this compares what the STORE was told against what the
+    // CLIENT was promised, with nothing in between that a mutation could satisfy by
+    // agreeing with itself.
+    //
+    // The previous pair of assertions was a ten-second-wide band around a forty
+    // millisecond effect, so `Date.now() + 9_000` at the resolution site passed both
+    // while making the cached 428 expire nine seconds BEFORE its token — a retry in
+    // that gap misses the cache and runs a second paid extraction with a second live
+    // confirmation, which is the double mint this entry exists to prevent.
+    const promised = (attempt.responseFacade.sentBody as { expiresAt: number }).expiresAt
+    // 120ms sits between the two worlds and is derived from neither. Resolved at the
+    // write, the entry dies one WRITE latency past the token (40ms here) — the residue
+    // of a store that speaks in durations, which no code in this package can remove.
+    // Resolved by the caller, as it was, it dies one write AND one epoch READ past it
+    // (240ms here), because the read happens in between. The gap between 40 and 240 is
+    // what this case exists to see, so the store is told to make both cost real time.
+    assert.isAtMost(
+      held.store.deaths[1]!,
+      promised + 120,
+      'the cached challenge must not outlive the token it hands out'
+    )
+    assert.isAtLeast(
+      held.store.deaths[1]!,
+      promised - 250,
+      'nor die meaningfully before it, which would silently reopen the double mint'
+    )
     // The ordering read from what the STORE received, not from the constants. The
     // version of this line that compared `AI_REVIEW_HOLD_TTL_MS` against
     // `TOOL_CONFIRMATION_TTL_MS` asserted nothing about the controller at all: the
@@ -1972,7 +2065,7 @@ test.group('AiExtractController: a lost challenge is replayed, not re-extracted'
     // two adjacent lines of `#hold`. It is a free function for exactly that reason —
     // an unreachable branch is the shape of thing this package keeps finding broken,
     // and here it is three arguments and three cases.
-    assert.equal(challengeLifetimeMs(1_000, 400), 600)
+    assert.equal(remainingLifetimeMs(1_000, 400), 600)
 
     // Zero and past-zero both refuse. Clamping instead would be worse than it looks:
     // several stores read a ttl of 0 as "no expiry", so the entry the retention bound
@@ -1980,13 +2073,63 @@ test.group('AiExtractController: a lost challenge is replayed, not re-extracted'
     for (const now of [1_000, 1_200]) {
       let code = 'DID NOT THROW'
       try {
-        challengeLifetimeMs(1_000, now)
+        remainingLifetimeMs(1_000, now)
       } catch (error) {
         code = error instanceof AIException ? error.aiCode : `NOT AN AIException: ${error}`
       }
       assert.equal(code, 'tool_action_unavailable', `at now=${now}`)
     }
     assert.isTrue(new AIException('tool_action_unavailable', 't').isRetryable())
+  })
+
+  test('an audit outage leaves nothing collectable, because the row comes first', async ({
+    assert,
+  }) => {
+    // The ordering claim `#hold` makes, driven rather than asserted about itself.
+    //
+    // The previous commit put the audit append LAST so that the challenge write became
+    // the last thing that could fail, reasoning that a row announcing a review nobody
+    // was offered is worse than no row. The mirror is worse and it is reachable:
+    // `auditFailure` writes nothing when the failing code is `audit_write_failed`, so
+    // an outage AFTER the challenge had landed left no row of either kind while the
+    // client walked away with a live token in a durably cached 428. The retry replays
+    // it, a person approves, `#release` succeeds, and the trail reads intent ->
+    // replayed -> completed: a release with no request. `held_for_review` is also the
+    // only row on this path carrying the extraction's cost, model, latency and
+    // derivation, so the money vanished with it against a debited quota.
+    //
+    // With the append first, an audit outage refuses BEFORE the address the client
+    // would come back to exists, so there is nothing to collect and no token in play.
+    const held = holdWith(['{"number":"F-1","total":"14500.00"}'], {}, {
+      failAuditOn: 'held_for_review',
+    })
+    const attempt = ask({ 'idempotency-key': 'k-1' })
+    await held.controller.extract(attempt.ctx)
+
+    assert.equal(attempt.responseFacade.sentStatus, 503)
+    assert.equal(
+      attempt.responseFacade.sends,
+      1,
+      'and the 428 never went out ahead of the refusal'
+    )
+    // ONE write reached the store: the hold. The challenge — the address a retry would
+    // be served from — was never written, so the retry re-extracts into a fresh and
+    // fully audited hold instead of collecting an answer nothing recorded.
+    assert.lengthOf(
+      held.store.ttls,
+      1,
+      'the challenge must not be stored once the row that accounts for it could not be'
+    )
+    assert.lengthOf(
+      held.audits.filter((event) => event.outcome === 'held_for_review'),
+      0,
+      'the append is what failed, so of course no row landed'
+    )
+    // And no failure row either, which is correct rather than an oversight: the writer
+    // already tripped its own guard, and re-auditing an audit outage only double-trips
+    // it. That is exactly why the ordering has to do the work — with the append last,
+    // this same silence covered a capability that HAD been handed out.
+    assert.lengthOf(held.audits.filter((event) => event.outcome === 'failed_preflight'), 0)
   })
 
   test('a challenge the store will not take refuses, instead of promising a retry', async ({
@@ -2014,16 +2157,32 @@ test.group('AiExtractController: a lost challenge is replayed, not re-extracted'
 
     assert.equal(first.responseFacade.sentStatus, 503)
     assert.deepEqual(first.responseFacade.sentBody, { error: 'idempotency_store_unavailable' })
+    // ONE send. `sentStatus` and `sentBody` keep only the LAST write, so a version that
+    // sent the 428 first and then refused over the top reads identically here — and the
+    // defect is precisely that the client would already be holding the token. This
+    // package has been bitten by that shape once before, in `#release`, which is why
+    // the facade counts at all; a guard about "refused INSTEAD of delivered" that reads
+    // the last state rather than counting is not a guard.
+    assert.equal(
+      first.responseFacade.sends,
+      1,
+      'the challenge must never go out before the store has agreed to keep it'
+    )
     assert.lengthOf(
       held.audits.filter((event) => event.outcome === 'held_for_review'),
-      0,
-      'and no row claims a person was asked, because the 428 never went out'
+      1,
+      'the row was written first, on purpose: evidence before capability'
     )
-    // The ordering that buys the line above: the challenge write is the last thing in
-    // `#hold` that can fail, so a request that put nothing to a person leaves one row
-    // saying it failed and none saying it asked. The money still shows up, because the
-    // spend meter is written when the spend happens rather than assembled from a
-    // return value that a throw skips.
+    // The ordering, and it is the opposite of what the previous commit chose. Putting
+    // the append last made the challenge write the last thing that could fail, so no
+    // row could ever announce a review nobody was offered — but the mirror is reachable
+    // and worse: `auditFailure` writes nothing when the code is `audit_write_failed`,
+    // so an audit outage after the challenge landed left NO row of either kind while
+    // the client held a live token, and the eventual release audited as a release with
+    // no request. Over-reporting a control that fired is the conservative direction for
+    // an audit trail; under-reporting one inverts what the trail is for. The money
+    // still shows up either way, because the spend meter is written when the spend
+    // happens rather than assembled from a return value that a throw skips.
     const failure = held.audits.find((event) => event.outcome === 'failed_preflight')
     assert.isDefined(failure)
     assert.equal(failure!.reason, 'idempotency_store_unavailable')

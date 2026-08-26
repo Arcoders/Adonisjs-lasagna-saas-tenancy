@@ -258,7 +258,8 @@ export type StreamResult =
        * TWO situations and only the spine can tell them apart.
        *
        * Step 1 refuses before any byte: an open circuit, a tripped breaker, a reserve
-       * that said no. Nothing was sent and the hold is handed back whole, so this is 0.
+       * that said no. Nothing was sent and the hold is handed back whole, so this is 0
+       * with a governor wired and `undefined` without one, like every other arm.
        *
        * Step 3 returns the same tag when `committed` is false, which happens AFTER the
        * producer dialed the provider and the call threw, timed out, or came back with
@@ -436,8 +437,9 @@ export default class StreamExtensionService {
     // 1. Pre-flight, before any byte. A failure resolves failed_preflight so the
     //    caller can still set an HTTP status.
     const pre = await this.#preflight(options)
-    // Nothing was reserved that survives this return:  releases whatever
-    // it held before refusing, so zero is a fact here rather than a default.
+    // Nothing was reserved that survives this return: `#preflight` releases whatever
+    // it held before refusing, so zero is a fact here rather than a default — for a
+    // caller that wired a governor. Without one there is no zero to state.
     if ('failed' in pre) {
       // `undefined` when no governor is configured, and 0 when one is: the two values
       // this field's own docblock defines, told apart by the only fact that separates

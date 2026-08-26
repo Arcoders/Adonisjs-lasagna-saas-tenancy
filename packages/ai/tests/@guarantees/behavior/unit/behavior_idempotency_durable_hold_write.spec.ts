@@ -405,6 +405,36 @@ test.group('behavior: the durable hold write fails loudly and says which way', (
     assert.equal(fake.data.size, 0, 'nothing stored, and nothing thrown')
   })
 
+  test('a fail-closed write a seam quietly falls back on still refuses', async ({ assert }) => {
+    // The mirror of the case above, and it was missing while its twin was being added.
+    //
+    // The two halves of the single entry writer disagreed about whether an injected
+    // seam can be trusted. The fail-open half was hardened against one that throws;
+    // the fail-closed half had its equivalent defence deleted in the same commit, on
+    // the grounds that the seam's docblock says fail-closed throws rather than calling
+    // `fallback`. But the whole reason the other half is guarded is that a docblock is
+    // not a mechanism, and this is the half where a silent success is unrecoverable: a
+    // durable write that resolves having written nothing hands out a live token for a
+    // hold that is not in the store, and the person who approves it is told to submit
+    // the document again.
+    //
+    // No spec anywhere in the package drove a seam that CALLS `fallback`, so this
+    // direction was invisible in both halves.
+    const fake = fakeStore()
+    const service = makeService(fake.store, {
+      runResilient: async (opts) => {
+        if (opts.operation === AI_RESILIENCE_OP_IDEMPOTENCY_SAVE) return opts.fallback()
+        return opts.run()
+      },
+    })
+
+    await assert.rejects(
+      () => service.saveDurable(HOLD, held('{"total":42}'), { ttlMs: 360_000 }),
+      /idempotency store/i
+    )
+    assert.equal(fake.data.size, 0, 'and it really did not land, which is why it must refuse')
+  })
+
   test('the durable write does not inherit the service replay window', async ({ assert }) => {
     const fake = fakeStore()
     const service = makeService(fake.store)

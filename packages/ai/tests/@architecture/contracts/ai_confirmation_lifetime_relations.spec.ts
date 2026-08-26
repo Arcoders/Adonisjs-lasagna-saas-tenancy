@@ -143,7 +143,10 @@ test.group('architectural: nothing outlives the published retention bound', () =
       ['epochTtl'],
       'a new writer with its own lifetime has to be considered against the published bound'
     )
-    assert.include(source, 'EPOCH_KEY, epoch, epochTtl', 'and the exemption is the epoch pointer')
+    assert.isTrue(
+      codeLines(source).some((line) => line.includes('EPOCH_KEY, epoch, epochTtl')),
+      'and the exemption is the epoch pointer'
+    )
   })
 
   test('the bound has ONE call site, so no writer can be quietly excused from it', ({ assert }) => {
@@ -169,8 +172,14 @@ test.group('architectural: nothing outlives the published retention bound', () =
     )
 
     assert.lengthOf(calls, 1, 'the bound belongs to the single entry writer, and to nothing else')
-    assert.include(calls[0]!, 'const bounded = assertResidualBound(ttlMs)')
+    // And it wraps the RESOLUTION, not a number the caller already reduced. A lifetime
+    // may arrive as a deadline, and a deadline resolved outside this call would be
+    // bounded before the resolution rather than after it — the bound would then be
+    // measuring something the store never receives.
+    assert.include(calls[0]!, 'assertResidualBound(resolveEntryLifetimeMs(lifetime))')
     // And it is the value that reaches the store, not a second one computed beside it.
-    assert.include(source, 'payload, bounded)')
+    // Read from `codeLines`, not the raw file: a docblock is free to quote this line,
+    // and a scan that counts what the prose says is the defect this tier exists to stop.
+    assert.isTrue(codeLines(source).some((line) => line.includes('payload, bounded)')))
   })
 })

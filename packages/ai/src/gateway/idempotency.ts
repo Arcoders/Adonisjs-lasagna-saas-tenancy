@@ -55,6 +55,47 @@ function assertResidualBound(ttlMs: number): number {
 }
 
 /**
+ * How long an entry lives: a DURATION, or the instant it must not outlive.
+ *
+ * The two are not interchangeable and the difference is a defect this package has now
+ * shipped three fixes for. A duration is right for a lifetime that begins when the
+ * write happens — the ordinary replay window, the review hold. A deadline is right for
+ * an entry that carries something minted elsewhere with a clock already running, and
+ * for those a duration is wrong by however long the code in between took: every
+ * millisecond of it is time the entry outlives the thing it carries.
+ */
+export type AiEntryLifetime = { readonly ttlMs: number } | { readonly notAfter: number }
+
+/**
+ * What is left of a deadline, refusing rather than clamping when nothing is.
+ *
+ * Two reasons that point the same way. An entry that carries a capability already dead
+ * is a guaranteed wasted approval, and a store lifetime of zero or less is not a short
+ * entry: several stores read it as "no expiry", so the one entry the retention bound
+ * most wants reaped would be the one that never is. Retryable, because nothing about
+ * the request is wrong.
+ *
+ * Pure and two-argument on purpose. The branch is unreachable from a unit test through
+ * a controller — it needs the deadline to pass between two adjacent lines — and a
+ * branch no spec can reach is the shape of thing this package keeps finding broken.
+ */
+export function remainingLifetimeMs(notAfter: number, now: number): number {
+  const remaining = notAfter - now
+  if (remaining <= 0) {
+    throw new AIException(
+      'tool_action_unavailable',
+      'Refusing to hold the extraction: the confirmation expired before it could be issued'
+    )
+  }
+  return remaining
+}
+
+/** {@link AiEntryLifetime} as a number of milliseconds, resolved against the clock now. */
+function resolveEntryLifetimeMs(lifetime: AiEntryLifetime): number {
+  return 'ttlMs' in lifetime ? lifetime.ttlMs : remainingLifetimeMs(lifetime.notAfter, Date.now())
+}
+
+/**
  * Idempotent replay for completed streams: unlike billing's dedup-only
  * ledger, this CACHES THE RESPONSE, so a client retry under the same
  * `Idempotency-Key` returns the same bytes without a second reservation or
@@ -651,7 +692,7 @@ export default class AiIdempotencyService {
     // both the epoch read and the write skip silently on an outage.
     const epoch = await this.#currentEpoch(scope.tenantId, 'fail-open')
     if (epoch === null) return
-    await this.#writeEntry(scope, epoch, payload, options.ttlMs ?? this.#ttlMs, 'fail-open')
+    await this.#writeEntry(scope, epoch, payload, { ttlMs: options.ttlMs ?? this.#ttlMs }, 'fail-open')
   }
 
   /**
@@ -683,7 +724,7 @@ export default class AiIdempotencyService {
   async saveDurable(
     scope: AiIdempotencyScope,
     response: CachedAiResponse,
-    options: { readonly ttlMs: number }
+    options: AiEntryLifetime
   ): Promise<void> {
     const payload = JSON.stringify(response)
     if (Buffer.byteLength(payload, 'utf8') > this.#maxBytes) {
@@ -710,7 +751,7 @@ export default class AiIdempotencyService {
     // idiom: guard the store op, then map whatever the seam threw back into the AI
     // code space so it stays total.
     const epoch = await this.#epochForHold(scope.tenantId)
-    await this.#writeEntry(scope, epoch, payload, options.ttlMs, 'fail-closed')
+    await this.#writeEntry(scope, epoch, payload, options, 'fail-closed')
   }
 
   /** The epoch read of a durable write, with the seam's throw mapped into the AI code space. */
@@ -749,29 +790,49 @@ export default class AiIdempotencyService {
    * architectural scan reads the last argument of `#store.set(`, which is still called
    * `ttlMs` with the assertion gone. There is nothing to remove now.
    *
-   * The bound is applied BEFORE the try, deliberately. It reports a programming error
-   * and must escape as itself; mapping it to the store's outage code would tell a
-   * caller to retry a call that cannot succeed, which is the exact confusion the
-   * oversize branch of {@link saveDurable} exists to avoid.
+   * The lifetime is resolved HERE rather than by the caller, and that is the point of
+   * taking an {@link AiEntryLifetime} instead of a number. A deadline resolved before
+   * `saveDurable` was called spent the epoch read inside its own window, so the entry
+   * outlived what it carried by a Redis round trip — the same defect the deadline was
+   * introduced to remove, one term smaller. By here the epoch read is done and only the
+   * seam's own overhead and the `set` itself remain, which is irreducible while the
+   * store speaks in durations rather than absolute expiries.
+   *
+   * Both rules are applied BEFORE the try, deliberately. They report a programming
+   * error and a dead capability respectively, and both must escape as themselves;
+   * mapping either to the store's outage code would tell a caller to retry a call that
+   * cannot succeed, which is the exact confusion the oversize branch of
+   * {@link saveDurable} exists to avoid.
    */
   async #writeEntry(
     scope: AiIdempotencyScope,
     epoch: string,
     payload: string,
-    ttlMs: number,
+    lifetime: AiEntryLifetime,
     policy: FailurePolicy
   ): Promise<void> {
-    const bounded = assertResidualBound(ttlMs)
+    const bounded = assertResidualBound(resolveEntryLifetimeMs(lifetime))
     try {
       await this.#runResilient<void>({
         dependency: AI_RESILIENCE_DEPENDENCY_REDIS,
         operation: AI_RESILIENCE_OP_IDEMPOTENCY_SAVE,
         policy,
         tenantId: scope.tenantId,
-        // Reached only under fail-open, where a skipped write IS the contract. Under
+        // Under fail-open a skipped write IS the contract, so this returns. Under
         // fail-closed the seam throws instead of calling this, which its own docblock
-        // says, so the version of this that threw an AIException here was dead code.
-        fallback: () => undefined,
+        // says — but a seam is an injected collaborator, and the swallow eleven lines
+        // below exists precisely because this package does not rest a promise on one
+        // honouring its contract. The same doubt cuts both ways: a seam that routes
+        // fail-closed failures through `fallback` would otherwise turn a lost durable
+        // write into a success, hand out a live token for a hold that was never
+        // stored, and reproduce the defect `saveDurable` exists to make impossible.
+        fallback: () => {
+          if (policy === 'fail-open') return undefined
+          throw new AIException(
+            'idempotency_store_unavailable',
+            'Refusing to hold the answer: the idempotency store rejected the write.'
+          )
+        },
         run: () => this.#store.set(scope.tenantId, this.entryKey(scope, epoch), payload, bounded),
       })
     } catch (error) {

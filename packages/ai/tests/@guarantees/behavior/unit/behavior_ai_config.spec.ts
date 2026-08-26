@@ -1280,8 +1280,12 @@ test.group('behavior: the review rules that hold an answer for a person', () => 
     // the ceiling without raising the factor fails here; and the ASCII case is measured
     // too, so a factor inflated until nothing fits would show up as a ceiling far below
     // what the store could hold.
-    const answer = JSON.stringify({ v: '本'.repeat(HOLDABLE_CHARS - 12) })
-    assert.isAtMost(answer.length, HOLDABLE_CHARS, 'the answer is inside the blessed ceiling')
+    // `{"v":"…"}` is eight characters of frame, so this lands EXACTLY on the ceiling.
+    // It used to be twelve, making the answer `HOLDABLE_CHARS - 4` and the assertion
+    // below `X - 4 <= X`: unfalsifiable for any value of the ceiling, which is the same
+    // self-measuring shape the constant above it was rewritten to get rid of.
+    const answer = JSON.stringify({ v: '本'.repeat(HOLDABLE_CHARS - 8) })
+    assert.equal(answer.length, HOLDABLE_CHARS, 'measured AT the ceiling, not below it')
 
     const envelope = JSON.stringify({
       v: 5,
@@ -1295,6 +1299,29 @@ test.group('behavior: the review rules that hold an answer for a person', () => 
       Buffer.byteLength(envelope, 'utf8'),
       AI_IDEMPOTENCY_MAX_BYTES,
       'a document the validator accepted must be one the store can actually take'
+    )
+
+    // THE OTHER HALF, which the comment above this case used to claim and the file did
+    // not contain. Fitting is only half of right: a factor inflated until almost
+    // nothing fits also fits, and it costs every host with review rules a ceiling far
+    // below what the store can hold. Raising the factor to six and the literal to
+    // 43_008 — the joint edit anyone re-tuning this makes, since the two are pinned
+    // against each other — left every assertion in this file green while silently
+    // halving what a host may extract.
+    //
+    // So the OTHER direction is stated as a property of the outcome: a ceiling the
+    // package blesses has to use most of what the store can actually take. Refusing a
+    // document the store would have accepted costs the host real capability, and it is
+    // invisible — nothing fails, the limit is just quietly lower than it needed to be.
+    //
+    // At a factor of three the worst realistic document fills 98% of the cap, which is
+    // what a bound tuned to the data looks like. At six it fills 49%, at four 74%: both
+    // "fit", and both throw away room the assertion above can never notice.
+    const used = Buffer.byteLength(envelope, 'utf8') / AI_IDEMPOTENCY_MAX_BYTES
+    assert.isAtLeast(
+      used,
+      0.75,
+      'a blessed ceiling that leaves a quarter of the store unused is refusing documents for nothing'
     )
   })
 
