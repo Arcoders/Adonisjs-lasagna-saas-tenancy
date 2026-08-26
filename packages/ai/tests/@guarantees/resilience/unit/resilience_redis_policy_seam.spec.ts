@@ -53,10 +53,14 @@ test.group('resilience: the three request-path reads share one policy seam', () 
       macKey: Buffer.alloc(32, 3),
     })
     assert.isNull(
-      await idem.lookup({domain: 'client', tenantId: 't-1', principal: 'p', headerKey: 'k' }, 'op-mac', {
-        op: 'chat',
-        kind: 'sse',
-      })
+      await idem.lookup(
+        { domain: 'client', tenantId: 't-1', principal: 'p', headerKey: 'k' },
+        'op-mac',
+        {
+          op: 'chat',
+          kind: 'sse',
+        }
+      )
     )
 
     // Rate limit fails CLOSED to a 503 rate_limit_unavailable.
@@ -89,7 +93,7 @@ test.group('resilience: the three request-path reads share one policy seam', () 
       resiliencePolicy: 'fail-closed',
     })
     await assert.rejects(() =>
-      idem.lookup({domain: 'client', tenantId: 't-1', principal: 'p', headerKey: 'k' }, 'op-mac', {
+      idem.lookup({ domain: 'client', tenantId: 't-1', principal: 'p', headerKey: 'k' }, 'op-mac', {
         op: 'chat',
         kind: 'sse',
       })
@@ -145,10 +149,14 @@ test.group('resilience: the three request-path reads share one policy seam', () 
       macKey: Buffer.alloc(32, 3),
       runResilient: spy,
     })
-    await idem.lookup({domain: 'client', tenantId: 't-2', principal: 'p', headerKey: 'k' }, 'op-mac', {
-      op: 'chat',
-      kind: 'sse',
-    })
+    await idem.lookup(
+      { domain: 'client', tenantId: 't-2', principal: 'p', headerKey: 'k' },
+      'op-mac',
+      {
+        op: 'chat',
+        kind: 'sse',
+      }
+    )
 
     const limiter = new AiRateLimiter({
       consume: async () => ({ count: 1 }),

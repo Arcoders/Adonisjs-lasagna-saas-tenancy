@@ -84,7 +84,8 @@ const idemOperation: AiOperationDescriptor = {
 }
 /** Filled in once the container-made service (and its APP_KEY-derived MAC) exists. */
 let cached: CachedSseResponse
-const idemScope: AiIdempotencyScope = { domain: 'client',
+const idemScope: AiIdempotencyScope = {
+  domain: 'client',
   tenantId: tenant.id,
   principal: 'user-1',
   sessionId: 's1',

@@ -26,11 +26,15 @@ const kitRoot = resolve(here, '../../../..')
 const entryUrl = pathToFileURL(join(kitRoot, 'src/runner_entries.js')).href
 
 /** A throwaway package inside the repo, so node resolves @japa/* from the root. */
-function scratchRun(options: {
-  specs: Record<string, string>
-  allowEmpty?: boolean
-}): { status: number; stderr: string; stdout: string } {
-  const dir = join(kitRoot, `.tmp-runner-wiring-${process.pid}-${Math.random().toString(36).slice(2)}`)
+function scratchRun(options: { specs: Record<string, string>; allowEmpty?: boolean }): {
+  status: number
+  stderr: string
+  stdout: string
+} {
+  const dir = join(
+    kitRoot,
+    `.tmp-runner-wiring-${process.pid}-${Math.random().toString(36).slice(2)}`
+  )
   try {
     for (const [relative, source] of Object.entries(options.specs)) {
       const file = join(dir, relative)

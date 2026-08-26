@@ -8,11 +8,7 @@ import {
   MAX_AI_REFERENCE_TIMEOUT_MS,
 } from '../constants.js'
 import type { AIExtractConfig } from '../define_config.js'
-import type {
-  CompiledExtractSchema,
-  ExtractPathStep,
-  ReferenceField,
-} from './extract_schema.js'
+import type { CompiledExtractSchema, ExtractPathStep, ReferenceField } from './extract_schema.js'
 import type { AIReference, AIReferenceResolver } from '../types/reference_resolver.js'
 import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
 import { composeDeadlineSignal, raceDeadline } from './host_deadline.js'

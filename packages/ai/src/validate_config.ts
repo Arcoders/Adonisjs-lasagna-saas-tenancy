@@ -812,8 +812,7 @@ function assertExtractConfig(extract: AIExtractConfig | undefined): void {
   // that at boot instead. It cannot promise the converse (escaping and multi-byte
   // characters are not boundable here), which is why the runtime code stays fatal.
   const holdableChars = Math.floor(
-    (AI_IDEMPOTENCY_MAX_BYTES - AI_HOLD_ENVELOPE_HEADROOM_BYTES) /
-      AI_HOLD_ENVELOPE_BYTES_PER_CHAR
+    (AI_IDEMPOTENCY_MAX_BYTES - AI_HOLD_ENVELOPE_HEADROOM_BYTES) / AI_HOLD_ENVELOPE_BYTES_PER_CHAR
   )
   if (
     Array.isArray(extract.review) &&

@@ -34,7 +34,11 @@ test.group('StreamExtensionService: pre-flight failures (no bytes)', () => {
     breaker.open = true
     const target = new FakeStreamTarget()
     const result = await svc.stream(target, fragmentsProducer([{ data: 'x', tokens: 1 }]), opts())
-    assert.deepEqual(result, { outcome: 'failed_preflight', error: 'provider_unavailable', spentMicros: undefined })
+    assert.deepEqual(result, {
+      outcome: 'failed_preflight',
+      error: 'provider_unavailable',
+      spentMicros: undefined,
+    })
     assert.isFalse(target.flushed)
     assert.equal(target.output, '')
   })
@@ -44,7 +48,11 @@ test.group('StreamExtensionService: pre-flight failures (no bytes)', () => {
     quota.reserveError = codedError('E_TENANT_QUOTA_EXCEEDED')
     const { svc } = service(quota)
     const result = await svc.stream(new FakeStreamTarget(), fragmentsProducer([]), opts())
-    assert.deepEqual(result, { outcome: 'failed_preflight', error: 'over_budget', spentMicros: undefined })
+    assert.deepEqual(result, {
+      outcome: 'failed_preflight',
+      error: 'over_budget',
+      spentMicros: undefined,
+    })
   })
 
   test('reserve on a Redis outage -> failed_preflight rate_limit_unavailable', async ({
@@ -54,7 +62,11 @@ test.group('StreamExtensionService: pre-flight failures (no bytes)', () => {
     quota.reserveError = codedError('E_DEPENDENCY_UNAVAILABLE')
     const { svc } = service(quota)
     const result = await svc.stream(new FakeStreamTarget(), fragmentsProducer([]), opts())
-    assert.deepEqual(result, { outcome: 'failed_preflight', error: 'rate_limit_unavailable', spentMicros: undefined })
+    assert.deepEqual(result, {
+      outcome: 'failed_preflight',
+      error: 'rate_limit_unavailable',
+      spentMicros: undefined,
+    })
   })
 
   test('a provider 429 before the first byte -> failed_preflight rate_limited', async ({
@@ -86,7 +98,11 @@ test.group('StreamExtensionService: pre-flight failures (no bytes)', () => {
       throw new AIException('provider_unavailable', 'provider 503')
     }
     const result = await svc.stream(new FakeStreamTarget(), producer, opts())
-    assert.deepEqual(result, { outcome: 'failed_preflight', error: 'provider_unavailable', spentMicros: undefined })
+    assert.deepEqual(result, {
+      outcome: 'failed_preflight',
+      error: 'provider_unavailable',
+      spentMicros: undefined,
+    })
   })
 
   test('a fatal producer refusal keeps its own code, not a retryable provider_unavailable', async ({

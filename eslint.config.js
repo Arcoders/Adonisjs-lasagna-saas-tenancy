@@ -1,8 +1,11 @@
 import { configApp } from '@adonisjs/eslint-config'
 
 export default [
-  // Never lint compiled output or coverage artifacts.
-  { ignores: ['**/build/**', '**/coverage/**'] },
+  // Never lint compiled output, coverage artifacts, or generated code.
+  // `.adonisjs/` is the framework's codegen directory: it is gitignored and untracked,
+  // so linting it reported formatting errors in a file nobody can fix and that is
+  // rewritten on every `ace` run. It was 17 of the 55 errors this gate reported.
+  { ignores: ['**/build/**', '**/coverage/**', '**/.adonisjs/**'] },
   ...configApp(),
   {
     // Scope to TypeScript sources only — mirror configApp so this block does

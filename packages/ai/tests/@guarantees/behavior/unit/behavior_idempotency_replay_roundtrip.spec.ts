@@ -61,7 +61,8 @@ function makeService(store: AiIdempotencyStore, overrides: { maxBytes?: number }
   })
 }
 
-const scope: AiIdempotencyScope = { domain: 'client',
+const scope: AiIdempotencyScope = {
+  domain: 'client',
   tenantId: 'tenant-a',
   principal: 'user-1',
   sessionId: 's1',

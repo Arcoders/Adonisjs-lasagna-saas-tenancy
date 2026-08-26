@@ -185,9 +185,7 @@ test.group('composeDeadlineSignal: dispose ends the seam rather than defusing it
     const removed: unknown[] = []
     const realAdd = parent.signal.addEventListener.bind(parent.signal)
     const realRemove = parent.signal.removeEventListener.bind(parent.signal)
-    parent.signal.addEventListener = ((
-      ...args: Parameters<AbortSignal['addEventListener']>
-    ) => {
+    parent.signal.addEventListener = ((...args: Parameters<AbortSignal['addEventListener']>) => {
       if (args[0] === 'abort') added.push(args[1])
       return realAdd(...args)
     }) as AbortSignal['addEventListener']

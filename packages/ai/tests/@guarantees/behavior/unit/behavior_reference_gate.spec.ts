@@ -376,7 +376,7 @@ test.group('the reference gate: the deployment’s numbers', () => {
  */
 test.group('the reference gate: references under array nesting', () => {
   const nested = (depth: number) => {
-    let node: Record<string, unknown> = { type: 'string', 'x-ref': 'sku' }
+    let node: Record<string, unknown> = { 'type': 'string', 'x-ref': 'sku' }
     for (let i = 0; i < depth; i++) node = { type: 'array', items: node }
     return compileExtractSchema({
       name: 'catalogue',
@@ -433,7 +433,10 @@ test.group('the reference gate: references under array nesting', () => {
           page: {
             type: 'object',
             properties: {
-              rows: { type: 'array', items: { type: 'array', items: { type: 'string', 'x-ref': 'sku' } } },
+              rows: {
+                type: 'array',
+                items: { type: 'array', items: { 'type': 'string', 'x-ref': 'sku' } },
+              },
             },
           },
         },
