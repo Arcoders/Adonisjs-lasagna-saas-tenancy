@@ -33,6 +33,14 @@ const EPOCH_STORE_OUTAGE = Symbol('ai_idempotency_epoch_store_outage')
  * has not yet reaped. It throws plainly rather than clamping, because a hold silently
  * shortened to fit is the original defect (an answer reaped while the person was still
  * reading) reintroduced by the guard meant to prevent a different one.
+ *
+ * It is called from exactly one place, `#writeEntry`, and that is what makes it a
+ * mechanism instead of a habit. While `save` and `saveDurable` each applied it to
+ * their own argument, deleting either call left the suite green: no spec drove a
+ * lifetime past the bound through `save`, and the architectural scan that claimed to
+ * cover this reads the LAST ARGUMENT of each `#store.set(` — still literally `ttlMs`
+ * once the assertion around it is gone. Folding it into the single writer removes the
+ * mutation rather than testing for it.
  */
 function assertResidualBound(ttlMs: number): number {
   if (ttlMs > AI_MAX_RESIDUAL_TTL_MS) {
@@ -482,7 +490,21 @@ export default class AiIdempotencyService {
     opMac: string,
     expect: AiCachedResponseExpectation<K>
   ): Promise<Extract<CachedAiResponse, { kind: K }> | null> {
-    return this.#read(scope, opMac, expect, this.#outagePolicy)
+    // Mapped, not raw. The policy here is the HOST's (`resilience.idempotency.policy`),
+    // and a host that chose `fail-closed` was getting the kernel's own
+    // `DependencyUnavailableException` straight out of this call: not an `AIException`,
+    // so the gate chain did not render it as one of this package's refusals, no AI
+    // audit row was written for it, and the client saw a generic 503 with none of the
+    // code that tells it whether retrying is worth anything. The refusal is the host's
+    // decision and stands; only its shape was wrong.
+    return this.#readMapped(
+      scope,
+      opMac,
+      expect,
+      this.#outagePolicy,
+      'A replay could not be checked: the idempotency store did not answer. This can be ' +
+        'tried again.'
+    )
   }
 
   /**
@@ -508,17 +530,36 @@ export default class AiIdempotencyService {
     opMac: string,
     expect: AiCachedResponseExpectation<K>
   ): Promise<Extract<CachedAiResponse, { kind: K }> | null> {
+    return this.#readMapped(
+      scope,
+      opMac,
+      expect,
+      'fail-closed',
+      'The held answer could not be read: the idempotency store did not answer. The ' +
+        'confirmation is still valid, so this can be tried again.'
+    )
+  }
+
+  /**
+   * The read, with whatever the resilience seam threw mapped back into the AI code
+   * space. Under `fail-open` nothing reaches the catch, so this is the identity; under
+   * `fail-closed` it is the difference between one of this package's refusals and a
+   * kernel exception nobody downstream is expecting.
+   */
+  async #readMapped<K extends CachedResponseKind>(
+    scope: AiIdempotencyScope,
+    opMac: string,
+    expect: AiCachedResponseExpectation<K>,
+    policy: FailurePolicy,
+    message: string
+  ): Promise<Extract<CachedAiResponse, { kind: K }> | null> {
     try {
-      return await this.#read(scope, opMac, expect, 'fail-closed')
+      return await this.#read(scope, opMac, expect, policy)
     } catch (error) {
       // A key-reuse violation is a decision this read made, not a rail that failed,
       // and it must keep its own code all the way out.
       if (error instanceof AIException) throw error
-      throw new AIException(
-        'idempotency_store_unavailable',
-        'The held answer could not be read: the idempotency store did not answer. The ' +
-          'confirmation is still valid, so this can be tried again.'
-      )
+      throw new AIException('idempotency_store_unavailable', message)
     }
   }
 
@@ -610,15 +651,7 @@ export default class AiIdempotencyService {
     // both the epoch read and the write skip silently on an outage.
     const epoch = await this.#currentEpoch(scope.tenantId, 'fail-open')
     if (epoch === null) return
-    const ttlMs = assertResidualBound(options.ttlMs ?? this.#ttlMs)
-    await this.#runResilient<void>({
-      dependency: AI_RESILIENCE_DEPENDENCY_REDIS,
-      operation: AI_RESILIENCE_OP_IDEMPOTENCY_SAVE,
-      policy: 'fail-open',
-      tenantId: scope.tenantId,
-      fallback: () => undefined,
-      run: () => this.#store.set(scope.tenantId, this.entryKey(scope, epoch), payload, ttlMs),
-    })
+    await this.#writeEntry(scope, epoch, payload, options.ttlMs ?? this.#ttlMs, 'fail-open')
   }
 
   /**
@@ -661,7 +694,8 @@ export default class AiIdempotencyService {
       throw new AIException(
         'held_answer_too_large',
         'Refusing to hold the answer: it is larger than the idempotency store accepts, so ' +
-          'a confirmation minted for it could never be collected. Lower ai.extract.maxOutputChars.'
+          'a confirmation minted for it could never be collected. Lower ' +
+          'ai.extract.maxOutputChars, or shorten what the review rules write.'
       )
     }
     // Fail-CLOSED on both reads and writes, deliberately against `save`'s contract and
@@ -676,7 +710,7 @@ export default class AiIdempotencyService {
     // idiom: guard the store op, then map whatever the seam threw back into the AI
     // code space so it stays total.
     const epoch = await this.#epochForHold(scope.tenantId)
-    await this.#writeHold(scope, epoch, payload, assertResidualBound(options.ttlMs))
+    await this.#writeEntry(scope, epoch, payload, options.ttlMs, 'fail-closed')
   }
 
   /** The epoch read of a durable write, with the seam's throw mapped into the AI code space. */
@@ -704,31 +738,47 @@ export default class AiIdempotencyService {
     return epoch
   }
 
-  /** The write of a durable entry, with the seam's throw mapped into the AI code space. */
-  async #writeHold(
+  /**
+   * The only place an ENTRY is written, under either policy, and therefore the only
+   * place the retention bound has to be remembered.
+   *
+   * There used to be two writers with the same six lines and one difference, and each
+   * applied {@link assertResidualBound} to its own argument. That made the bound a
+   * convention rather than a mechanism: removing it from `save` left every spec green,
+   * because no case drove an over-long lifetime through the best-effort path and the
+   * architectural scan reads the last argument of `#store.set(`, which is still called
+   * `ttlMs` with the assertion gone. There is nothing to remove now.
+   *
+   * The bound is applied BEFORE the try, deliberately. It reports a programming error
+   * and must escape as itself; mapping it to the store's outage code would tell a
+   * caller to retry a call that cannot succeed, which is the exact confusion the
+   * oversize branch of {@link saveDurable} exists to avoid.
+   */
+  async #writeEntry(
     scope: AiIdempotencyScope,
     epoch: string,
     payload: string,
-    ttlMs: number
+    ttlMs: number,
+    policy: FailurePolicy
   ): Promise<void> {
+    const bounded = assertResidualBound(ttlMs)
     try {
       await this.#runResilient<void>({
         dependency: AI_RESILIENCE_DEPENDENCY_REDIS,
         operation: AI_RESILIENCE_OP_IDEMPOTENCY_SAVE,
-        policy: 'fail-closed',
+        policy,
         tenantId: scope.tenantId,
-        // Unreachable under fail-closed and kept only to satisfy the seam's shape. It
-        // throws rather than returning so that a future policy change cannot make a
-        // silent no-op the degraded behaviour of a write whose whole point is failing.
-        fallback: () => {
-          throw new AIException(
-            'idempotency_store_unavailable',
-            'Refusing to hold the answer: the idempotency store rejected the write.'
-          )
-        },
-        run: () => this.#store.set(scope.tenantId, this.entryKey(scope, epoch), payload, ttlMs),
+        // Reached only under fail-open, where a skipped write IS the contract. Under
+        // fail-closed the seam throws instead of calling this, which its own docblock
+        // says, so the version of this that threw an AIException here was dead code.
+        fallback: () => undefined,
+        run: () => this.#store.set(scope.tenantId, this.entryKey(scope, epoch), payload, bounded),
       })
     } catch (error) {
+      // `save` promises never to fail a stream that already succeeded, and that promise
+      // should not rest on an injected seam honouring its own contract. A fail-open
+      // write that throws anyway is swallowed here, where the promise is made.
+      if (policy === 'fail-open') return
       if (error instanceof AIException) throw error
       throw new AIException(
         'idempotency_store_unavailable',

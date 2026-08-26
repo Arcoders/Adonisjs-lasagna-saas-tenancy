@@ -9,7 +9,12 @@ import AiIdempotencyService, {
   type CachedJsonResponse,
 } from '../../../../src/gateway/idempotency.js'
 import AIException from '../../../../src/exceptions/ai_exception.js'
-import { AI_MAX_RESIDUAL_TTL_MS } from '../../../../src/constants.js'
+import {
+  AI_MAX_RESIDUAL_TTL_MS,
+  AI_RESILIENCE_OP_IDEMPOTENCY_SAVE,
+} from '../../../../src/constants.js'
+import type { RunResilient } from '../../../../src/services/resilience_seam.js'
+import type { FailurePolicy } from '@adonisjs-lasagna/saas-tenancy/services'
 
 /**
  * `saveDurable` is the write behind the human-review hold, and the only write in the
@@ -34,15 +39,30 @@ interface FakeEntry {
   ttlMs: number
 }
 
+const EPOCH_KEY = 'ai:idem:epoch'
+
+/**
+ * A store whose reads fail PER KEY, which is the part every double in this package
+ * was missing.
+ *
+ * `setFailGet(true)` everywhere else means "every get throws", and a read reaches the
+ * epoch before it reaches the entry. So `#currentEpoch` always threw first and the
+ * entry read's own policy was exercised by nothing: the three cases below that claim
+ * to guard the durable read never got past the first line of it, and switching that
+ * second read to `fail-open` left the whole suite green. A double that fails wholesale
+ * cannot express the interleaving that matters — here, a store healthy enough to
+ * answer where the entry lives and not healthy enough to hand it over, which is what a
+ * partial outage or a single hot key looks like.
+ */
 function fakeStore() {
   const data = new Map<string, FakeEntry>()
-  let failGet = false
+  let failGet: (key: string) => boolean = () => false
   let failSet = false
   let epochValue: string | undefined
   const store: AiIdempotencyStore = {
     async get(tenantId, key) {
-      if (failGet) throw new Error('redis down')
-      if (key === 'ai:idem:epoch' && epochValue !== undefined) return epochValue
+      if (failGet(key)) throw new Error('redis down')
+      if (key === EPOCH_KEY && epochValue !== undefined) return epochValue
       return data.get(`${tenantId}|${key}`)?.value
     },
     async set(tenantId, key, value, ttlMs) {
@@ -53,18 +73,31 @@ function fakeStore() {
   return {
     store,
     data,
-    setFailGet: (v: boolean) => (failGet = v),
+    setFailGet: (v: boolean) => (failGet = () => v),
+    /** Fail the ENTRY read only, leaving the epoch answerable. */
+    setFailEntryGet: (v: boolean) => (failGet = (key) => v && key !== EPOCH_KEY),
     setFailSet: (v: boolean) => (failSet = v),
     setEpochValue: (v: string | undefined) => (epochValue = v),
   }
 }
 
-function makeService(store: AiIdempotencyStore, overrides: { maxBytes?: number } = {}) {
+function makeService(
+  store: AiIdempotencyStore,
+  overrides: {
+    maxBytes?: number
+    resiliencePolicy?: FailurePolicy
+    runResilient?: RunResilient
+  } = {}
+) {
   return new AiIdempotencyService({
     store,
     macKey: deriveAiIdempotencyMacKey('app-key-under-test'),
     ttlMs: 60_000,
     ...(overrides.maxBytes !== undefined ? { maxBytes: overrides.maxBytes } : {}),
+    ...(overrides.resiliencePolicy !== undefined
+      ? { resiliencePolicy: overrides.resiliencePolicy }
+      : {}),
+    ...(overrides.runResilient !== undefined ? { runResilient: overrides.runResilient } : {}),
   })
 }
 
@@ -262,6 +295,114 @@ test.group('behavior: the durable hold write fails loudly and says which way', (
     await service.saveDurable(HOLD, held('{"total":42}'), { ttlMs: 360_000 })
     const found = await service.lookupDurable(HOLD, OP_MAC, { op: 'extract', kind: 'json' })
     assert.equal(found?.body, '{"total":42}')
+  })
+
+  test('the durable read refuses when the EPOCH answers and the entry read fails', async ({
+    assert,
+  }) => {
+    // The case none of the three above could express. They fail every get, so
+    // `#currentEpoch` throws on the first line and the entry read is never reached:
+    // switching its policy to `fail-open` left all of them green while restoring the
+    // defect they are named for. Here the store is healthy enough to say where the
+    // entry lives and not healthy enough to hand it over — a partial outage, an
+    // evicted key, a hot slot — and that is the read whose degraded value is the null
+    // a durable caller must never be given.
+    const fake = fakeStore()
+    const service = makeService(fake.store)
+    await service.saveDurable(HOLD, held('{"total":42}'), { ttlMs: 360_000 })
+    fake.setFailEntryGet(true)
+
+    assert.equal(
+      await codeOf(() => service.lookupDurable(HOLD, OP_MAC, { op: 'extract', kind: 'json' })),
+      'idempotency_store_unavailable'
+    )
+  })
+
+  test('the same failure on the REPLAY read degrades to no replay, which is its contract', async ({
+    assert,
+  }) => {
+    // The other half of the same interleaving, and the reason the policy is a
+    // parameter rather than a constant. A replay cache that cannot read simply runs
+    // the operation again; only the durable read has no second chance. If this one
+    // ever starts throwing, a Redis blip takes down every request that carries an
+    // Idempotency-Key.
+    const fake = fakeStore()
+    const service = makeService(fake.store)
+    await service.saveDurable(HOLD, held('{"total":42}'), { ttlMs: 360_000 })
+    fake.setFailEntryGet(true)
+
+    assert.isNull(await service.lookup(HOLD, OP_MAC, { op: 'extract', kind: 'json' }))
+  })
+
+  test('a fail-closed host gets this package own code out of the replay read', async ({
+    assert,
+  }) => {
+    // `resilience.idempotency.policy: 'fail-closed'` is a supported host choice, and
+    // the refusal it asks for was arriving as the kernel's DependencyUnavailableException
+    // instead of an AIException: not rendered by the gate chain as one of this
+    // package's refusals, no AI audit row, and a 503 body carrying no code for the
+    // client to branch on. The decision to refuse is the host's and stands; the shape
+    // of it was wrong.
+    const fake = fakeStore()
+    const service = makeService(fake.store, { resiliencePolicy: 'fail-closed' })
+    await service.saveDurable(HOLD, held('{"total":42}'), { ttlMs: 360_000 })
+    fake.setFailEntryGet(true)
+
+    assert.equal(
+      await codeOf(() => service.lookup(HOLD, OP_MAC, { op: 'extract', kind: 'json' })),
+      'idempotency_store_unavailable'
+    )
+  })
+
+  test('the retention bound binds the BEST-EFFORT write too, not only the durable one', async ({
+    assert,
+  }) => {
+    // The bound had a call site in each writer and a spec behind only one of them, so
+    // deleting it from `save` left the suite green — and the architectural scan that
+    // claims to cover this reads the last argument of each `#store.set(`, which is
+    // still spelled `ttlMs` once the assertion around it is gone. Both writers share
+    // one `#writeEntry` now, and this drives the bound through the path that had no
+    // driver, so removing it fails here as well as next door.
+    const fake = fakeStore()
+    const service = makeService(fake.store)
+
+    await assert.rejects(
+      () =>
+        service.save(
+          { ...HOLD, domain: 'client' },
+          held('{"total":42}'),
+          { ttlMs: AI_MAX_RESIDUAL_TTL_MS + 1 }
+        ),
+      /AI_MAX_RESIDUAL_TTL_MS/
+    )
+    assert.equal(fake.data.size, 0, 'and nothing is written')
+
+    // ANTI-INERT, and the property that makes the refusal safe to put on a
+    // best-effort path: an ordinary save is nowhere near the bound and still lands.
+    await service.save({ ...HOLD, domain: 'client' }, held('{"total":42}'))
+    assert.equal(fake.data.size, 1)
+  })
+
+  test('a fail-open write that throws anyway is still swallowed', async ({ assert }) => {
+    // `save` promises never to fail a stream that already succeeded, and that promise
+    // should not rest on an injected resilience seam honouring its own contract. The
+    // kernel service returns `fallback()` under fail-open; a host one that throws is a
+    // contract violation, and it must not turn into a 500 on a request whose answer
+    // was already produced and paid for.
+    //
+    // The seam has to throw for the WRITE only. Failing every operation would take the
+    // epoch read down first and prove nothing about the write, which is the same trap
+    // the wholesale-failing store double fell into.
+    const fake = fakeStore()
+    const service = makeService(fake.store, {
+      runResilient: async (opts) => {
+        if (opts.operation === AI_RESILIENCE_OP_IDEMPOTENCY_SAVE) throw new Error('seam broke')
+        return opts.run()
+      },
+    })
+
+    await service.save({ ...HOLD, domain: 'client' }, held('{"total":42}'))
+    assert.equal(fake.data.size, 0, 'nothing stored, and nothing thrown')
   })
 
   test('the durable write does not inherit the service replay window', async ({ assert }) => {

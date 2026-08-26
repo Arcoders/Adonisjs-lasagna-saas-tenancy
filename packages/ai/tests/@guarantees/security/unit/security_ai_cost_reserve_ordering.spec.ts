@@ -235,6 +235,37 @@ test.group('security: the currency and token reservations are ordered and never 
     assert.deepEqual(result, { outcome: 'failed_preflight', error: 'over_budget', spentMicros: 0 })
   })
 
+  test('the same refusal WITHOUT a governor says undefined, not zero', async ({ assert }) => {
+    // The third value this field can hold, and the one arm that used to get it wrong.
+    // `undefined` means nobody was pricing the call; 0 means somebody was and it came
+    // to nothing. A flat 0 here collapsed the two, so the type said "a governor priced
+    // this at zero" on a deployment that has no governor at all.
+    //
+    // It read correctly by luck: both callers decide the no-governor case from their
+    // OWN plan reference and never consult this field for it. That is not a property
+    // to rely on — it holds until a third caller believes the type. Asserted beside
+    // the governor case above deliberately, because the pair is the meaning: pinning
+    // either one alone is satisfied by a constant.
+    const quota = new OrderingQuota()
+    quota.reserveErrors.set(AI_TOKENS_QUOTA, codedError('E_TENANT_QUOTA_EXCEEDED'))
+    const svc = makeStream(quota)
+
+    const options = (await streamOptions(quota, costConfig())) as Record<string, unknown>
+    delete options.cost
+
+    const result = await svc.stream(
+      new FakeStreamTarget(),
+      fragmentsProducer([{ data: 'never reached', tokens: 1 }]),
+      options as never
+    )
+
+    assert.deepEqual(result, {
+      outcome: 'failed_preflight',
+      error: 'over_budget',
+      spentMicros: undefined,
+    })
+  })
+
   test('a release that itself fails is counted, not thrown', async ({ assert }) => {
     // Any single failed release is harmless: the reservation TTL expires the hold with no
     // reaper and no reconciliation job. The counter is how a PATTERN stays visible, and

@@ -1,5 +1,7 @@
 import { test } from '@japa/runner'
-import AiExtractController from '../../../../src/gateway/ai_extract_controller.js'
+import AiExtractController, {
+  challengeLifetimeMs,
+} from '../../../../src/gateway/ai_extract_controller.js'
 import TenantLivenessWatcher from '../../../../src/services/tenant_liveness_watcher.js'
 import AiIdempotencyService from '../../../../src/gateway/idempotency.js'
 import AIException from '../../../../src/exceptions/ai_exception.js'
@@ -1094,7 +1096,9 @@ test.group('AiExtractController: rules the answer has to satisfy', () => {
 const REVIEW_KEY = deriveAiExtractConfirmationMacKey('an-app-key-for-review-specs-000!')
 
 /** A store with a memory, so a held answer can actually be collected later. */
-function memoryStore(options: { failGet?: () => boolean } = {}) {
+function memoryStore(
+  options: { failGet?: () => boolean; failSet?: () => boolean; delaySetMs?: number } = {}
+) {
   const map = new Map<string, string>()
   // Every write's lifetime, kept in the order they were written. The double used to
   // declare `set` with THREE parameters, so the ttl argument was dropped on the floor
@@ -1108,6 +1112,15 @@ function memoryStore(options: { failGet?: () => boolean } = {}) {
       return map.get(`${tenantId}:${key}`)
     },
     set: async (tenantId: string, key: string, payload: string, ttlMs: number) => {
+      // A write that takes real time, so a lifetime anchored at the WRITE and one
+      // anchored at the mint stop being the same number. Without it the challenge's
+      // ttl is `TOOL_CONFIRMATION_TTL_MS` either way in a unit run, and an assertion
+      // on the constant is green for both — including the version where a slow hold
+      // write leaves the cached 428 outliving the token inside it.
+      if (options.delaySetMs !== undefined) {
+        await new Promise((resolve) => setTimeout(resolve, options.delaySetMs))
+      }
+      if (options.failSet?.() === true) throw new Error('redis down')
       ttls.push(ttlMs)
       map.set(`${tenantId}:${key}`, payload)
     },
@@ -1627,7 +1640,14 @@ test.group('AiExtractController: a refusal after the model reports what it cost'
  * So these wire a price book, and they assert money.
  */
 test.group('AiExtractController: what a refusal cost, with a governor wired', () => {
-  /** Loud fixed component, so a zero cannot be mistaken for an arithmetic accident. */
+  /**
+   * Loud fixed component, so a zero cannot be mistaken for an arithmetic accident.
+   *
+   * Named rather than inlined because the cases below compare an audited figure
+   * AGAINST it. Written as a literal in the assertion, it made a comparison between
+   * two literals — true forever, blind to the price book it claimed to be reading.
+   */
+  const REQUEST_FEE_MICROS = 500
   const withCost = (extract: unknown) =>
     config({
       extract,
@@ -1635,7 +1655,7 @@ test.group('AiExtractController: what a refusal cost, with a governor wired', ()
         priceBook: () => ({
           inputMicrosPerKToken: 1_000,
           outputMicrosPerKToken: 2_000,
-          requestMicros: 500,
+          requestMicros: REQUEST_FEE_MICROS,
         }),
       },
     } as unknown as Partial<AiConfig>)
@@ -1713,7 +1733,17 @@ test.group('AiExtractController: what a refusal cost, with a governor wired', ()
     // request fee plus the estimated input charge for this prompt: `meter(0)` is not
     // the fee alone, which is the whole reason a zero-token call is not a free one.
     assert.equal(failure!.actualCostMicros, 531)
-    assert.isAbove(531 - 500, 0, 'the input side is charged too, not just the flat fee')
+    // The input side, read from the ROW rather than restated as arithmetic. The line
+    // that used to sit here was `isAbove(531 - 500, 0)`, which is `31 > 0`: two
+    // literals, unfalsifiable by any change to this package, and carrying a message
+    // claiming to guard exactly the property it could not see. Deleting the whole
+    // input side of the price book left it green. It is the same class of thing this
+    // suite deleted two of next door, written as arithmetic instead of as `X >= X`.
+    assert.isAbove(
+      failure!.actualCostMicros ?? 0,
+      REQUEST_FEE_MICROS,
+      'meter(0) is the fee PLUS the estimated input charge, which is why a zero-token call is not free'
+    )
     assert.equal(failure!.tokens, 0, 'nothing was produced, which is why meter(0) applies')
   })
 
@@ -1748,7 +1778,7 @@ test.group('AiExtractController: what a refusal cost, with a governor wired', ()
 
     // Each attempt settles the fee plus its own input charge, so the total is strictly
     // more than any single attempt and strictly more than one metering of the tokens.
-    const perAttemptFloor = 500
+    const perAttemptFloor = REQUEST_FEE_MICROS
     assert.isAtLeast(
       failure!.actualCostMicros ?? 0,
       perAttemptFloor * 3,
@@ -1783,7 +1813,7 @@ test.group('AiExtractController: what a refusal cost, with a governor wired', ()
     assert.equal(completed!.attempts, 3)
     assert.isAtLeast(
       completed!.actualCostMicros ?? 0,
-      500 * 3,
+      REQUEST_FEE_MICROS * 3,
       'three calls owe the per-request fee three times; one metering folds it in once'
     )
   })
@@ -1831,7 +1861,10 @@ test.group('AiExtractController: what a refusal cost, with a governor wired', ()
  * on which of the two tokens they were shown.
  */
 test.group('AiExtractController: a lost challenge is replayed, not re-extracted', () => {
-  const holdWith = (answers: readonly string[], storeOptions: { failGet?: () => boolean } = {}) => {
+  const holdWith = (
+    answers: readonly string[],
+    storeOptions: { failGet?: () => boolean; failSet?: () => boolean; delaySetMs?: number } = {}
+  ) => {
     const { ledger } = fakeLedger()
     const store = memoryStore(storeOptions)
     return {
@@ -1900,17 +1933,101 @@ test.group('AiExtractController: a lost challenge is replayed, not re-extracted'
     // expired: presented, skipped by the verifier, and answered with a fatal 403 while
     // the answer was still collectable — a wasted human approval on top of the
     // extraction. The entry is worth what the token inside it is worth.
-    const held = holdWith(['{"number":"F-1","total":"14500.00"}'])
+    //
+    // The second correction is the anchor. `TOOL_CONFIRMATION_TTL_MS` starts the clock
+    // at the WRITE, and the token started its at the mint; everything in between (the
+    // fail-closed hold write, and formerly an audit insert) was time the entry outlived
+    // it by. So the write's lifetime is what is LEFT of the token, and the store here
+    // takes 40ms per write precisely so the two stop being the same number.
+    const held = holdWith(['{"number":"F-1","total":"14500.00"}'], { delaySetMs: 40 })
     await held.controller.extract(ask({ 'idempotency-key': 'k-1' }).ctx)
 
     // Two writes, two different lifetimes, and the difference is the point: the answer
     // has to outlive the token, and the challenge must not.
-    assert.deepEqual(held.store.ttls, [AI_REVIEW_HOLD_TTL_MS, TOOL_CONFIRMATION_TTL_MS])
-    assert.isAbove(
-      AI_REVIEW_HOLD_TTL_MS,
+    assert.lengthOf(held.store.ttls, 2)
+    assert.equal(held.store.ttls[0], AI_REVIEW_HOLD_TTL_MS, 'the hold keeps its full life')
+    const challengeTtl = held.store.ttls[1]!
+    assert.isBelow(
+      challengeTtl,
       TOOL_CONFIRMATION_TTL_MS,
-      'if these ever meet, one of the two assertions above stops meaning anything'
+      'anchored at the write, this is exactly the constant and the entry outlives its token'
     )
+    assert.isAbove(challengeTtl, TOOL_CONFIRMATION_TTL_MS - 10_000, 'and it is not the hold, or zero')
+    // The ordering read from what the STORE received, not from the constants. The
+    // version of this line that compared `AI_REVIEW_HOLD_TTL_MS` against
+    // `TOOL_CONFIRMATION_TTL_MS` asserted nothing about the controller at all: the
+    // first is DEFINED as the second plus a margin, so it reduced to "the margin is
+    // positive" and would have held with both call sites writing the wrong numbers.
+    assert.isAbove(
+      held.store.ttls[0]!,
+      challengeTtl,
+      'the answer has to outlive the token, or an approval lands on nothing'
+    )
+  })
+
+  test('what is left of the token is what the entry gets, and nothing left refuses', ({
+    assert,
+  }) => {
+    // The branch the case above cannot reach: five minutes would have to pass between
+    // two adjacent lines of `#hold`. It is a free function for exactly that reason —
+    // an unreachable branch is the shape of thing this package keeps finding broken,
+    // and here it is three arguments and three cases.
+    assert.equal(challengeLifetimeMs(1_000, 400), 600)
+
+    // Zero and past-zero both refuse. Clamping instead would be worse than it looks:
+    // several stores read a ttl of 0 as "no expiry", so the entry the retention bound
+    // most wants reaped would be the one that never is.
+    for (const now of [1_000, 1_200]) {
+      let code = 'DID NOT THROW'
+      try {
+        challengeLifetimeMs(1_000, now)
+      } catch (error) {
+        code = error instanceof AIException ? error.aiCode : `NOT AN AIException: ${error}`
+      }
+      assert.equal(code, 'tool_action_unavailable', `at now=${now}`)
+    }
+    assert.isTrue(new AIException('tool_action_unavailable', 't').isRetryable())
+  })
+
+  test('a challenge the store will not take refuses, instead of promising a retry', async ({
+    assert,
+  }) => {
+    // The write half of the double mint, and the half that was left undone. Hardening
+    // the READ of this entry closed the retry path from one side; the write stayed on
+    // `save`, which returns void after silently skipping an outage OR an oversized
+    // payload. So the client was handed a 428 inviting a retry that nothing had agreed
+    // to serve, and the retry re-extracted: a second charge, a second hold, a second
+    // live token over an independently sampled answer.
+    //
+    // The oversized case is not even intermittent — a host with long review summaries
+    // loses retry safety on every 428 it ever sends, with nothing anywhere saying so.
+    let writes = 0
+    const held = holdWith(['{"number":"F-1","total":"14500.00"}'], {
+      // The HOLD lands; the challenge does not. That ordering is the one that matters:
+      // it is the state where an answer exists, a token was minted for it, and the
+      // address the client would come back to was never written.
+      failSet: () => ++writes > 1,
+    })
+
+    const first = ask({ 'idempotency-key': 'k-1' })
+    await held.controller.extract(first.ctx)
+
+    assert.equal(first.responseFacade.sentStatus, 503)
+    assert.deepEqual(first.responseFacade.sentBody, { error: 'idempotency_store_unavailable' })
+    assert.lengthOf(
+      held.audits.filter((event) => event.outcome === 'held_for_review'),
+      0,
+      'and no row claims a person was asked, because the 428 never went out'
+    )
+    // The ordering that buys the line above: the challenge write is the last thing in
+    // `#hold` that can fail, so a request that put nothing to a person leaves one row
+    // saying it failed and none saying it asked. The money still shows up, because the
+    // spend meter is written when the spend happens rather than assembled from a
+    // return value that a throw skips.
+    const failure = held.audits.find((event) => event.outcome === 'failed_preflight')
+    assert.isDefined(failure)
+    assert.equal(failure!.reason, 'idempotency_store_unavailable')
+    assert.isAtLeast(failure!.tokens, 1, 'the model ran, and the row has to say so')
   })
 
   test('an ordinary answer still gets the ordinary replay window', async ({ assert }) => {

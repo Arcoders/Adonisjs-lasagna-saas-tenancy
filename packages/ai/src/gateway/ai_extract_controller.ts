@@ -44,7 +44,11 @@ import type TenantLivenessWatcher from '../services/tenant_liveness_watcher.js'
 import type AiRateLimiter from '../services/ai_rate_limiter.js'
 import { DISABLED_AI_RATE_LIMITER } from '../services/ai_rate_limiter.js'
 import type AiIdempotencyService from './idempotency.js'
-import { validateIdempotencyKeyHeader, type AiIdempotencyScope } from './idempotency.js'
+import {
+  validateIdempotencyKeyHeader,
+  type AiIdempotencyScope,
+  type CachedJsonResponse,
+} from './idempotency.js'
 import type AiPolicyEngine from '../compliance/policy_engine.js'
 import { runAiGateChain } from './gate_chain.js'
 import {
@@ -239,6 +243,38 @@ type AiExtractionAuditPart = Pick<
   'tenantId' | 'outcome' | 'reason' | 'tokens' | 'fieldsAnswered' | 'idempotentReplay'
 > &
   Partial<AiExtractionAuditEvent>
+
+/**
+ * How long the cached 428 gets to live: what is LEFT of the token it carries.
+ *
+ * Anchored at the mint rather than at the write, which is the difference between a
+ * challenge that expires with its token and one that outlives it by however long the
+ * fail-closed hold write took. Passing the constant here started the clock at the
+ * write; every millisecond in between was time the entry would still answer a retry
+ * with a capability the verifier has already stopped accepting, and the client would
+ * spend a human approval to be told 403.
+ *
+ * A non-positive remainder refuses instead of clamping, for two reasons that point the
+ * same way. A dead token handed out is a guaranteed wasted approval, and a store
+ * lifetime of zero or less is not a short entry: several stores read it as "no
+ * expiry", so the one entry the retention bound most wants reaped would be the one
+ * that never expires. Retryable, because nothing about the request is wrong.
+ *
+ * A free function, and this is deliberate: the branch is unreachable from a unit test
+ * through the controller (it needs five minutes to pass between two adjacent lines),
+ * and a branch no spec can reach is the shape of thing this package keeps finding
+ * broken. Here it is three arguments and three cases.
+ */
+export function challengeLifetimeMs(expiresAt: number, now: number): number {
+  const remaining = expiresAt - now
+  if (remaining <= 0) {
+    throw new AIException(
+      'tool_action_unavailable',
+      'Refusing to hold the extraction: the confirmation expired before it could be issued'
+    )
+  }
+  return remaining
+}
 
 export interface AiExtractControllerDeps {
   stream: StreamExtensionService
@@ -1175,6 +1211,14 @@ export default class AiExtractController {
    * leave through `auditFailure`, which writes a preflight refusal, and this is the
    * opposite of a preflight refusal: the model ran, the money is spent and an answer
    * exists. The row has to say so.
+   *
+   * The refusals this method DOES throw are ordered against that. Every one of them
+   * happens before the `held_for_review` row is appended, so a request that failed to
+   * put anything to a person leaves one row saying it failed and none claiming it
+   * asked. That ordering is why the challenge write moved above the audit append: it is
+   * the last thing that can fail, and a row announcing a review nobody was ever
+   * offered is worse than no row. The money is still reported either way — the spend
+   * meter is written when the spend happens, not assembled from the return value.
    */
   async #hold(
     ctx: HttpContext,
@@ -1248,26 +1292,6 @@ export default class AiExtractController {
       { ttlMs: AI_REVIEW_HOLD_TTL_MS }
     )
 
-    await this.#audit().append(
-      auditEvent({
-        tenantId: tenant.id,
-        outcome: 'held_for_review',
-        reason: demands
-          .map((demand) => demand.rule)
-          .join(',')
-          .slice(0, 200),
-        tokens: spend.tokens,
-        fieldsAnswered: spend.fieldsAnswered,
-        idempotentReplay: false,
-        modelVersion: spend.modelVersion,
-        latencyMs: spend.latencyMs,
-        actualCostMicros: spend.costMicros,
-        // A held answer carries the fullest account of any row on this path: it names
-        // the review rules that fired alongside everything the earlier gates found.
-        derivation: spend.derivation,
-      })
-    )
-
     const challenge = {
       code: 'tool_confirmation_required',
       schema: schema.name,
@@ -1288,31 +1312,71 @@ export default class AiExtractController {
     // That is the precise failure `Idempotency-Key` exists to prevent, on the one
     // request most likely to involve a slow human round trip.
     //
+    // DURABLE, and this is the half that was left undone. Hardening the READ of this
+    // entry closed the retry path and left the write on `save`, which returns `void`
+    // after silently skipping an outage OR an oversized payload — so the same double
+    // mint was still reachable from the other side, and the oversized case is not even
+    // intermittent: a host whose review summaries are long loses retry safety on every
+    // 428 it ever sends, with nothing anywhere saying so. The hold and the challenge
+    // are two halves of one commit, and a commit half of which can silently vanish is
+    // not a commit.
+    //
+    // The price, stated rather than hidden: if this write cannot land, the request is
+    // refused with a retryable 503 instead of handing out a token whose replay is a
+    // promise the store never accepted. The client retries and pays for a second
+    // extraction — which is exactly what the silent path cost anyway — but it is never
+    // holding two live capabilities over two different numbers, and the failure is in
+    // an audit row instead of nowhere.
+    //
     // Serialized once and sent from the same object, so a replay and the original reach
     // the wire through one serializer rather than two that are only promised to agree.
     // Replaying it hands back the SAME token, which is right: one hold, one token, and
     // the ledger still decides that it may be spent only once.
-    await this.#save(ctx, tenant.id, body, principal, {
+    const remainingMs = challengeLifetimeMs(minted.expiresAt, Date.now())
+
+    await this.#saveDurable(ctx, tenant.id, body, principal, {
       status: httpStatusForAiCode('tool_confirmation_required'),
       body: JSON.stringify(challenge),
       tokensSettled: spend.tokens,
-      // The TOKEN's lifetime. Not the service replay window, which expired four
-      // minutes before the thing it protects and let a lost 428 become a second paid
-      // extraction with a second live confirmation. And not the HOLD's, which is the
-      // over-correction that replaced it: the hold outlives the token on purpose, so
-      // caching the challenge for that long serves a 428 whose token has already
-      // expired. The client would then present it, `verifyToolConfirmation` would skip
-      // it, and `#release` would answer `tool_confirmation_invalid` — 403, fatal,
-      // "submit the document again" — while the answer sat in the store, collectable.
-      // A wasted human approval on top of the extraction.
+      // The TOKEN's lifetime, measured from the same instant the token was. Not the
+      // service replay window, which expired four minutes before the thing it protects
+      // and let a lost 428 become a second paid extraction with a second live
+      // confirmation. And not the HOLD's, which is the over-correction that replaced
+      // it: the hold outlives the token on purpose, so caching the challenge for that
+      // long serves a 428 whose token has already expired. The client would then
+      // present it, `verifyToolConfirmation` would skip it, and `#release` would answer
+      // `tool_confirmation_invalid` — 403, fatal, "submit the document again" — while
+      // the answer sat in the store, collectable. A wasted human approval on top of the
+      // extraction.
       //
-      // What this entry is worth is exactly what the token inside it is worth, so
-      // that is what it lives. The two lifetimes this method writes are asserted
-      // against each other in `behavior_extract_controller.spec.ts` by reading the
-      // ttl the STORE received, which is the only place a call site's number is
-      // visible; the architecture spec next door can only pin the constants' order.
-      ttlMs: TOOL_CONFIRMATION_TTL_MS,
+      // Anchored at `expiresAt` rather than passing the constant, because the constant
+      // starts the clock HERE and the token started its clock at the mint. Everything
+      // in between — the fail-closed hold write, and formerly the audit insert — is
+      // time the entry would have outlived the token by, which is the same defect in
+      // miniature: a cached 428 whose token is already dead answers a retry with a
+      // capability that cannot be spent.
+      ttlMs: remainingMs,
     })
+
+    await this.#audit().append(
+      auditEvent({
+        tenantId: tenant.id,
+        outcome: 'held_for_review',
+        reason: demands
+          .map((demand) => demand.rule)
+          .join(',')
+          .slice(0, 200),
+        tokens: spend.tokens,
+        fieldsAnswered: spend.fieldsAnswered,
+        idempotentReplay: false,
+        modelVersion: spend.modelVersion,
+        latencyMs: spend.latencyMs,
+        actualCostMicros: spend.costMicros,
+        // A held answer carries the fullest account of any row on this path: it names
+        // the review rules that fired alongside everything the earlier gates found.
+        derivation: spend.derivation,
+      })
+    )
 
     ctx.response.status(httpStatusForAiCode('tool_confirmation_required')).send(challenge)
   }
@@ -1605,16 +1669,57 @@ export default class AiExtractController {
     if (!scope) return
     await this.deps.idempotency.save(
       scope,
-      {
-        v: 5,
-        kind: 'json',
-        op: this.#opMac(body),
-        status: response.status,
-        body: response.body,
-        result: { tokensSettled: response.tokensSettled, fragments: 0 },
-      },
+      this.#entry(body, response),
       response.ttlMs === undefined ? {} : { ttlMs: response.ttlMs }
     )
+  }
+
+  /**
+   * The same write, for an entry something downstream is TOLD exists.
+   *
+   * A completed answer's entry is a convenience: losing it costs a replay, and failing
+   * the request to report that would fail a stream that already succeeded. The 428
+   * challenge is not a convenience — it is the address the client is sent back to, and
+   * a challenge that silently did not land turns the retry it invites into a second
+   * paid extraction with a second live token.
+   *
+   * `ttlMs` is required here and optional next door, which is the whole difference
+   * expressed in the signature: an entry something depends on has a lifetime that was
+   * reasoned about, and inheriting the replay window by omission is exactly how this
+   * challenge came to expire four minutes before the token it carries.
+   */
+  async #saveDurable(
+    ctx: HttpContext,
+    tenantId: string,
+    body: ExtractBody,
+    principal: string | null,
+    response: {
+      readonly status: number
+      readonly body: string
+      readonly tokensSettled: number
+      readonly ttlMs: number
+    }
+  ): Promise<void> {
+    const scope = this.#scope(ctx, tenantId, principal)
+    if (!scope) return
+    await this.deps.idempotency.saveDurable(scope, this.#entry(body, response), {
+      ttlMs: response.ttlMs,
+    })
+  }
+
+  /** The stored shape both writes share, so the two cannot drift into two envelopes. */
+  #entry(
+    body: ExtractBody,
+    response: { readonly status: number; readonly body: string; readonly tokensSettled: number }
+  ): CachedJsonResponse {
+    return {
+      v: 5,
+      kind: 'json',
+      op: this.#opMac(body),
+      status: response.status,
+      body: response.body,
+      result: { tokensSettled: response.tokensSettled, fragments: 0 },
+    }
   }
 
   /**

@@ -73,6 +73,18 @@ test.group('architectural: what a confirmation points at outlives the confirmati
  * a DPO was given was smaller than the number the package actually kept, and the knob
  * they could turn did not reach the most content-dense entry of the lot.
  */
+/**
+ * Source lines with comments dropped, because both scans below match on a code pattern
+ * and both of those patterns are things the file also TALKS about. Writing down why a
+ * writer is exempt made the count of writers wrong, which is a fair warning about how
+ * far a line-oriented scan can be trusted: it reads text, and a docblock is text.
+ */
+function codeLines(source: string): string[] {
+  return source
+    .split('\n')
+    .filter((line) => !/^\s*(\/\/|\/?\*)/.test(line))
+}
+
 test.group('architectural: nothing outlives the published retention bound', () => {
   // TWO of the four cases here used to be tautologies and are gone rather than
   // reworded. `AI_MAX_RESIDUAL_TTL_MS` is DEFINED as `AI_REVIEW_HOLD_TTL_MS`, so
@@ -121,17 +133,44 @@ test.group('architectural: nothing outlives the published retention bound', () =
     // than by one regex, because `entryKey(scope, epoch)` sits inside the argument list
     // and any pattern that tries to span it silently matches nothing — which would make
     // this whole case pass by finding no writers at all.
-    const lifetimes = source
-      .split('\n')
+    const lifetimes = codeLines(source)
       .filter((line) => line.includes('#store.set('))
       .map((line) => line.slice(0, line.lastIndexOf(')')).split(',').at(-1)!.trim())
 
-    assert.lengthOf(lifetimes, 3, 'the writers this case reasons about, so a new one is visible')
+    assert.lengthOf(lifetimes, 2, 'the writers this case reasons about, so a new one is visible')
     assert.deepEqual(
-      lifetimes.filter((ttl) => ttl !== 'ttlMs'),
+      lifetimes.filter((ttl) => ttl !== 'bounded'),
       ['epochTtl'],
       'a new writer with its own lifetime has to be considered against the published bound'
     )
     assert.include(source, 'EPOCH_KEY, epoch, epochTtl', 'and the exemption is the epoch pointer')
+  })
+
+  test('the bound has ONE call site, so no writer can be quietly excused from it', ({ assert }) => {
+    // What this case is worth, and what the one above is not.
+    //
+    // Reading the last argument of `#store.set(` cannot see whether that argument was
+    // bounded. It is spelled `ttlMs` whether or not an assertion produced it, so
+    // deleting `assertResidualBound` from the best-effort writer — which is exactly
+    // what happened, and where a caller was added afterwards — left this file green.
+    // The scan measured the name of a variable, not the property the group is named
+    // for.
+    //
+    // The property is now structural: there is one writer of an entry, it applies the
+    // bound itself, and the two public writes are policy arguments to it. So the
+    // assertion to make is that the call site count is ONE. Two means somebody added a
+    // second write path, and the bound became a convention again.
+    const source = readFileSync(
+      new URL('../../../src/gateway/idempotency.ts', import.meta.url),
+      'utf8'
+    )
+    const calls = codeLines(source).filter(
+      (line) => line.includes('assertResidualBound(') && !line.includes('function ')
+    )
+
+    assert.lengthOf(calls, 1, 'the bound belongs to the single entry writer, and to nothing else')
+    assert.include(calls[0]!, 'const bounded = assertResidualBound(ttlMs)')
+    // And it is the value that reaches the store, not a second one computed beside it.
+    assert.include(source, 'payload, bounded)')
   })
 })

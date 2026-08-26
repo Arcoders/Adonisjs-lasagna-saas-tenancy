@@ -439,7 +439,19 @@ export default class StreamExtensionService {
     // Nothing was reserved that survives this return:  releases whatever
     // it held before refusing, so zero is a fact here rather than a default.
     if ('failed' in pre) {
-      return { outcome: 'failed_preflight', error: pre.failed, spentMicros: 0 }
+      // `undefined` when no governor is configured, and 0 when one is: the two values
+      // this field's own docblock defines, told apart by the only fact that separates
+      // them. A flat 0 here said "a governor priced this call at nothing", which is a
+      // different claim from "nobody was pricing", and it made this the one arm of the
+      // three where the field meant something else. Both callers happen to decide the
+      // no-governor case from their OWN plan reference, so nothing read it wrongly
+      // today — which is precisely the kind of luck that stops holding the moment a
+      // third caller trusts the type.
+      return {
+        outcome: 'failed_preflight',
+        error: pre.failed,
+        spentMicros: options.cost === undefined ? undefined : 0,
+      }
     }
 
     // 2. Set up the collaborators + the four-way composed abort, then pump.

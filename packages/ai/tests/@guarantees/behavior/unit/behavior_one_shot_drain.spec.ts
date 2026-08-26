@@ -240,7 +240,7 @@ test.group('one shot: refusals and the socket', () => {
       stream: opts(),
     })
 
-    assert.deepEqual(result, { outcome: 'failed_preflight', error: 'over_budget', spentMicros: 0 })
+    assert.deepEqual(result, { outcome: 'failed_preflight', error: 'over_budget', spentMicros: undefined })
   })
 
   test('the discarding target commits nothing to a socket and disposes its wiring', async ({

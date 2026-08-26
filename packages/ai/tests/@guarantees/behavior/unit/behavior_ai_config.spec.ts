@@ -1240,7 +1240,7 @@ test.group('behavior: the review rules that hold an answer for a person', () => 
   // the whole defect with the suite green. A guard that moves with the thing it guards
   // is not a guard. If this number has to change, that is a decision someone makes here,
   // in the open, and weighs against the docs.
-  const HOLDABLE_CHARS = 129_024
+  const HOLDABLE_CHARS = 86_016
 
   test('the holdable ceiling is the number this package has decided on', ({ assert }) => {
     // Pinned against the arithmetic so the two cannot drift apart silently, and pinned
@@ -1257,6 +1257,45 @@ test.group('behavior: the review rules that hold an answer for a person', () => 
     // is per character rather than a flat allowance, and a purely subtractive bound
     // blessed configurations that failed on every document.
     assert.isAbove(AI_HOLD_ENVELOPE_BYTES_PER_CHAR, 1, 'a factor of one is a flat bound again')
+    // And the size of it, which is derived and not chosen. `maxOutputChars` counts
+    // UTF-16 code units and the most UTF-8 bytes one of those can cost is three, so
+    // anything smaller leaves a whole script out. Two left out CJK — three bytes per
+    // character, exactly — and blessed a ceiling that produced `held_answer_too_large`
+    // on every Japanese or Chinese document, fatally, after paying the provider.
+    assert.isAtLeast(
+      AI_HOLD_ENVELOPE_BYTES_PER_CHAR,
+      3,
+      'a CJK character is three bytes, so a factor of two refuses every CJK document'
+    )
+  })
+
+  test('a CJK answer at the blessed ceiling actually fits the store', ({ assert }) => {
+    // The property the constant exists for, checked against the serializer instead of
+    // against the constant. A boot check that blesses a configuration is worth exactly
+    // what the worst document it blesses is worth, and the previous factor blessed one
+    // that could not be written: this builds the envelope at the ceiling out of
+    // three-byte characters and weighs it.
+    //
+    // Two anti-inert halves. The factor's own arithmetic is not consulted, so raising
+    // the ceiling without raising the factor fails here; and the ASCII case is measured
+    // too, so a factor inflated until nothing fits would show up as a ceiling far below
+    // what the store could hold.
+    const answer = JSON.stringify({ v: '本'.repeat(HOLDABLE_CHARS - 12) })
+    assert.isAtMost(answer.length, HOLDABLE_CHARS, 'the answer is inside the blessed ceiling')
+
+    const envelope = JSON.stringify({
+      v: 5,
+      kind: 'json',
+      op: 'a'.repeat(64),
+      status: 200,
+      body: answer,
+      result: { tokensSettled: 1, fragments: 0 },
+    })
+    assert.isAtMost(
+      Buffer.byteLength(envelope, 'utf8'),
+      AI_IDEMPOTENCY_MAX_BYTES,
+      'a document the validator accepted must be one the store can actually take'
+    )
   })
 
   test('an output ceiling too large to ever be held is refused at boot', ({ assert }) => {

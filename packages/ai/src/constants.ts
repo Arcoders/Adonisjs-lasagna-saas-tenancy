@@ -63,19 +63,35 @@ export const AI_HOLD_ENVELOPE_HEADROOM_BYTES = 4_096
  * The inner object is embedded in the outer envelope as a JSON *string*, so
  * `JSON.stringify` escapes every quote it contains — and a serialized JSON document is
  * mostly quotes. On top of that the cap is on BYTES and the limit is on CHARACTERS, so
- * any non-ASCII text costs two bytes per character before escaping is counted at all.
+ * any non-ASCII text costs two or three bytes per character before escaping is counted
+ * at all.
  * A flat allowance cannot express either, and a flat 4 KB blessed the exact
  * configuration the validator's own error message recommends: ~258_000 characters of
  * ordinary `{"key":"value"}` JSON serializes past the cap and is refused with
  * `held_answer_too_large` on every document, after the provider has been paid.
  *
- * Two is the factor, and what it buys is stated rather than implied: it covers full
- * escaping of every character, or accented Latin text at two bytes each. It does NOT
- * cover a document that is largely four-byte characters, and no constant here could
- * without cutting the usable limit to a quarter of what almost every host needs. That
- * residue is why the runtime refusal stays, and stays fatal.
+ * Three, and it is derived rather than picked. `maxOutputChars` counts JS characters,
+ * which are UTF-16 code units, and the most UTF-8 bytes one of those can cost is
+ * three. Astral characters look like the exception and are not: they cost four bytes
+ * but occupy TWO code units, so they are two bytes per character and cheaper than CJK.
+ * Escaping does not beat it either, since the two escapes `JSON.stringify` emits for
+ * ordinary text — `\"` and `\\` — are two bytes each.
+ *
+ * The previous factor was two, chosen as "full escaping, or accented Latin", and the
+ * gap it left was not exotic: every CJK character is exactly three bytes. A host
+ * extracting Japanese or Chinese documents was blessed at boot with a ceiling that
+ * produced `held_answer_too_large` on every single document, fatally, after paying the
+ * provider — the same failure the divisive bound was introduced to stop, for a share of
+ * the world's documents that is not a corner case. Arabic and accented Latin are two
+ * bytes and were always covered, which is part of why it read as safe.
+ *
+ * What it still does NOT cover is a document dense in CONTROL characters, which escape
+ * to `\u00XX` at six bytes each. That is pathological rather than regional — a model
+ * would have to emit them into an extracted value — and pricing for it would cut the
+ * usable ceiling to a seventh. That residue is why the runtime refusal stays, and
+ * stays fatal.
  */
-export const AI_HOLD_ENVELOPE_BYTES_PER_CHAR = 2
+export const AI_HOLD_ENVELOPE_BYTES_PER_CHAR = 3
 
 /**
  * Hard bound on the `Idempotency-Key` header length. A longer (or empty, or
