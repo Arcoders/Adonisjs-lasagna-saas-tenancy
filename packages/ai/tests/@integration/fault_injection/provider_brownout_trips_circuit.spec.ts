@@ -186,7 +186,15 @@ test.group('AI provider brownout: the circuit opens and stops the spend', (group
       'the refused call'
     )
 
-    assert.deepEqual(refused, { outcome: 'failed_preflight', error: 'provider_circuit_open' })
+    // `spentMicros` is spelled out rather than omitted: the field arrived on this union
+    // after this spec was written, and a chaos tier that only runs opt-in is exactly
+    // where a stale shape sits unnoticed. Undefined is the answer here because these
+    // options wire no governor, which is a different statement from "priced at zero".
+    assert.deepEqual(refused, {
+      outcome: 'failed_preflight',
+      error: 'provider_circuit_open',
+      spentMicros: undefined,
+    })
     assert.equal(dials, 4, 'the provider must not be dialed again')
     assert.equal(quota.reserveCalls, reservesBefore, 'and no budget may be held for it')
     assert.equal(c.retryAfterSeconds(KEY), 1)
