@@ -780,6 +780,89 @@ export interface AIExtractConfig {
  * clamped toward strictness in two layers: boot refuses an out-of-range value,
  * and the resolver clamps whatever reaches it.
  */
+/**
+ * What a host declares about the companion device session.
+ *
+ * The whole feature is off unless `enabled` is true, and off means the routes are
+ * never mounted rather than mounted and answering 404: a deployment that has not
+ * decided who may hand a document to a session should not be serving the endpoint
+ * that accepts one.
+ */
+export interface AICompanionConfig {
+  /**
+   * Whether the companion routes are mounted at all. Default false. A host that
+   * lists `companion` in `multitenancyAiRoutes({ operations })` and leaves this
+   * false gets no route, because the operation list says which surfaces this
+   * deployment CAN serve and this says whether it does.
+   */
+  enabled?: boolean
+  /**
+   * The host's policy on one phone handoff, run after the token has been burned
+   * and the session read, so it is given a session that really exists and the
+   * owner it belongs to. Return false to refuse. A hook that throws or overruns
+   * its deadline is a refusal, never a 500, the same reading `authorizeAIAccess`
+   * already has.
+   *
+   * Optional in the type and REQUIRED in practice: mounting the companion routes
+   * without it, or without `acknowledgeNoCompanionGate`, refuses at boot. The
+   * handoff runs outside the membership gate every other AI route sits behind, so
+   * a deployment has to say out loud which control replaces it.
+   */
+  authorizeHandoff?: CompanionHandoffAuthorizer
+  /**
+   * Acknowledge, explicitly, that the handoff is authorized by the pairing token
+   * alone. Only then will the mount proceed without `authorizeHandoff`. It exists
+   * so the posture is a written decision rather than an omission nobody noticed.
+   */
+  acknowledgeNoCompanionGate?: boolean
+  /**
+   * Media types a payload may be, by DETECTED type. The bytes decide; a declared
+   * content type is never believed. Absent or empty accepts every format the
+   * package can name from its leading bytes, which is the built-in signature table
+   * plus whatever `config.ai.vision.signatures` adds.
+   */
+  acceptedMediaTypes?: readonly string[]
+  /** How long a session stays open, in ms. Default 300000, ceiling 360000. */
+  sessionTtlMs?: number
+  /**
+   * How long the pairing token is spendable, in ms. Default 120000, ceiling
+   * 300000, and validated to stay strictly below the resolved session TTL: a token
+   * that outlives the session it addresses is a credential for nothing.
+   */
+  tokenTtlMs?: number
+  /** Concurrent companion streams one principal may hold. Default 2, ceiling 8. */
+  maxStreamsPerUser?: number
+  /** Bytes one payload may carry, before base64. Default 262144, ceiling 1048576. */
+  payloadMaxBytes?: number
+  /**
+   * Per-tenant, per-session rate limit on the phone's POST, as hits per minute.
+   * Default 12, ceiling 240. It bounds the only unauthenticated write surface in
+   * the package, and it is what makes the token-invalid guard meaningful: an alarm
+   * anyone can hold on permanently is not a detection control.
+   */
+  handoffPerMinute?: number
+}
+
+/**
+ * The host's decision on one handoff. Named options with a `contractVersion`, so a
+ * later field is an addition rather than a break, and an `AbortSignal` because it
+ * runs under a deadline: a hook that hangs holds a Redis subscriber and a lease
+ * slot for the whole session.
+ */
+export type CompanionHandoffAuthorizer = (options: {
+  readonly contractVersion: 1
+  readonly ctx: HttpContext
+  readonly tenant: TenantModelContract
+  /** The session the token was minted for, already read and verified to exist. */
+  readonly sessionId: string
+  /** One-way hash of the principal that opened the session, or null. Never the principal. */
+  readonly principalHash: string | null
+  /** The DETECTED media type, decided from the leading bytes. */
+  readonly mediaType: string
+  readonly byteLength: number
+  readonly signal: AbortSignal
+}) => boolean | Promise<boolean>
+
 export interface AIVisionConfig {
   /**
    * The host's image preparer: resize, re-encode, apply EXIF orientation, strip
@@ -1445,6 +1528,14 @@ export interface AiConfig {
    * {@link AIExtractConfig}.
    */
   extract?: AIExtractConfig
+  /**
+   * The companion device session: a phone contributes one payload to a session a
+   * desktop already has open, over SSE plus Redis pub/sub. Absent means the routes
+   * are never mounted, which is the fail-closed default for the only surface in
+   * this package a request can reach without the host's auth chain. See
+   * {@link AICompanionConfig}.
+   */
+  companion?: AICompanionConfig
   /**
    * The host-owned model catalog. Declares which models this deployment has,
    * what each one can do, and where each one is in its life, so that adding a

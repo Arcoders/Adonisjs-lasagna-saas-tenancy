@@ -31,6 +31,7 @@ import type {
   AIModelRouteConfig,
   AIModelsConfig,
   AITaskDeclaration,
+  AICompanionConfig,
 } from './define_config.js'
 import {
   AI_DLP_ACTIONS,
@@ -76,6 +77,13 @@ import {
   MAX_TOOL_RESULT_CHARS,
   MAX_TOOL_TIMEOUT_MS,
   MAX_TOOLS_PER_ROUND,
+  DEFAULT_AI_COMPANION_SESSION_TTL_MS,
+  DEFAULT_AI_COMPANION_TOKEN_TTL_MS,
+  MAX_AI_COMPANION_HANDOFF_PER_MINUTE,
+  MAX_AI_COMPANION_PAYLOAD_BYTES,
+  MAX_AI_COMPANION_SESSION_TTL_MS,
+  MAX_AI_COMPANION_STREAMS_PER_USER,
+  MAX_AI_COMPANION_TOKEN_TTL_MS,
 } from './constants.js'
 import { compileExtractSchema } from './gateway/extract_schema.js'
 import { IMAGE_PREPARER_CONTRACT_VERSION } from './types/image_preparer.js'
@@ -217,6 +225,7 @@ export function assertAiConfig(config: AiConfig | undefined): void {
   }
   assertOutputDlpConfig(config.outputDlp)
   assertVisionConfig(config.vision)
+  assertCompanionConfig(config.companion)
   assertExtractConfig(config.extract)
   assertModelsConfig(config.models)
   assertOneVisionDeclaration(config)
@@ -520,6 +529,105 @@ function assertOutputDlpConfig(dlp: AIOutputDlpConfig | undefined): void {
 }
 
 /** Every key `config.ai.vision` accepts. An unknown one aborts boot; see below. */
+const COMPANION_KEYS: readonly string[] = [
+  'enabled',
+  'authorizeHandoff',
+  'acknowledgeNoCompanionGate',
+  'acceptedMediaTypes',
+  'sessionTtlMs',
+  'tokenTtlMs',
+  'maxStreamsPerUser',
+  'payloadMaxBytes',
+  'handoffPerMinute',
+]
+
+/**
+ * The companion block, when present.
+ *
+ * Two of these checks are cross-field, and both refuse a configuration that would
+ * be discovered only by a person holding a phone. A token that outlives its session
+ * is a credential addressing a key that is already gone; a session that outlives the
+ * published retention bound is a promise this package has told operators it keeps.
+ */
+function assertCompanionConfig(companion: AICompanionConfig | undefined): void {
+  if (companion === undefined) return
+  if (typeof companion !== 'object' || companion === null) {
+    fail('[ai] config.ai.companion, when set, must be an object')
+  }
+  for (const key of Object.keys(companion)) {
+    if (!COMPANION_KEYS.includes(key)) {
+      fail(
+        `[ai] config.ai.companion.${key} is not a known option (accepts: ${COMPANION_KEYS.join(', ')}). ` +
+          `An unknown key is a typo more often than an extension, and a typo here turns a ` +
+          `bound off on the one surface a request reaches without your auth chain.`
+      )
+    }
+  }
+  if (companion.enabled !== undefined && typeof companion.enabled !== 'boolean') {
+    fail('[ai] config.ai.companion.enabled, when set, must be a boolean')
+  }
+  if (companion.authorizeHandoff !== undefined && typeof companion.authorizeHandoff !== 'function') {
+    fail(
+      '[ai] config.ai.companion.authorizeHandoff, when set, must be a function ' +
+        '({ ctx, tenant, sessionId, principalHash, mediaType, byteLength, signal }) => boolean'
+    )
+  }
+  if (
+    companion.acknowledgeNoCompanionGate !== undefined &&
+    typeof companion.acknowledgeNoCompanionGate !== 'boolean'
+  ) {
+    fail('[ai] config.ai.companion.acknowledgeNoCompanionGate, when set, must be a boolean')
+  }
+  if (companion.acceptedMediaTypes !== undefined) {
+    if (!Array.isArray(companion.acceptedMediaTypes)) {
+      fail('[ai] config.ai.companion.acceptedMediaTypes, when set, must be an array of strings')
+    }
+    for (const entry of companion.acceptedMediaTypes) {
+      if (typeof entry !== 'string' || entry.trim().length === 0) {
+        fail('[ai] config.ai.companion.acceptedMediaTypes entries must be non-empty strings')
+      }
+    }
+  }
+
+  assertBoundedInteger(
+    'companion.sessionTtlMs',
+    companion.sessionTtlMs,
+    MAX_AI_COMPANION_SESSION_TTL_MS
+  )
+  assertBoundedInteger('companion.tokenTtlMs', companion.tokenTtlMs, MAX_AI_COMPANION_TOKEN_TTL_MS)
+  assertBoundedInteger(
+    'companion.maxStreamsPerUser',
+    companion.maxStreamsPerUser,
+    MAX_AI_COMPANION_STREAMS_PER_USER
+  )
+  assertBoundedInteger(
+    'companion.payloadMaxBytes',
+    companion.payloadMaxBytes,
+    MAX_AI_COMPANION_PAYLOAD_BYTES
+  )
+  assertBoundedInteger(
+    'companion.handoffPerMinute',
+    companion.handoffPerMinute,
+    MAX_AI_COMPANION_HANDOFF_PER_MINUTE
+  )
+
+  // The cross-field rule, checked against the RESOLVED values rather than the
+  // declared ones, so a host that sets only one of the two is judged on what will
+  // actually run. A token is a capability to write into a session; outliving it
+  // means the phone gets a refusal it cannot act on, minutes after the desk said
+  // the pairing was live.
+  const sessionTtl = companion.sessionTtlMs ?? DEFAULT_AI_COMPANION_SESSION_TTL_MS
+  const tokenTtl = companion.tokenTtlMs ?? DEFAULT_AI_COMPANION_TOKEN_TTL_MS
+  if (tokenTtl >= sessionTtl) {
+    fail(
+      `[ai] config.ai.companion.tokenTtlMs is ${tokenTtl} and the session lives ${sessionTtl}. ` +
+        `A pairing token that outlives its session addresses a key that is already gone, so ` +
+        `every late handoff is refused after the phone has taken the photograph. Lower ` +
+        `tokenTtlMs, or raise sessionTtlMs.`
+    )
+  }
+}
+
 const VISION_KEYS: readonly string[] = [
   'preparer',
   'prepareTimeoutMs',

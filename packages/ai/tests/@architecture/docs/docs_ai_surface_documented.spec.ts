@@ -25,6 +25,7 @@ const TOOLS_DOC = REPO_ROOT + 'docs/guides/satellites/ai-tools.md'
 const SECURITY_DOC = REPO_ROOT + 'docs/guides/satellites/ai-security.md'
 const AI_DOC = REPO_ROOT + 'docs/guides/satellites/ai.md'
 const CONFIG_REFERENCE = REPO_ROOT + 'docs/reference/configuration.md'
+const COMPANION_DOC = REPO_ROOT + 'docs/guides/satellites/ai-companion-session.md'
 const DEFINE_CONFIG = PKG_ROOT + 'src/define_config.ts'
 const COMPLIANCE_TYPES = PKG_ROOT + 'src/compliance/types.ts'
 const MODEL_CATALOG_TYPES = PKG_ROOT + 'src/types/model_catalog.ts'
@@ -162,6 +163,12 @@ const CONFIG_SURFACE: readonly ConfigSurfaceRow[] = [
       'resolveReference',
       'predicates',
     ],
+  },
+  {
+    interfaceName: 'AICompanionConfig',
+    configPath: 'config.ai.companion',
+    docPages: [CONFIG_REFERENCE, COMPANION_DOC],
+    sanityKeys: ['enabled', 'authorizeHandoff', 'sessionTtlMs', 'maxStreamsPerUser'],
   },
   {
     interfaceName: 'AICostConfig',

@@ -63,6 +63,7 @@ To build your own, see [Creating a satellite](/guides/cookbook/creating-a-satell
 [Reporting](/guides/satellites/reporting), [AI](/guides/satellites/ai),
 [AI models](/guides/satellites/ai-models),
 [AI security](/guides/satellites/ai-security), [AI tools](/guides/satellites/ai-tools),
+[AI companion session](/guides/satellites/ai-companion-session),
 [AI runbook](/guides/satellites/ai-runbook),
 [AI compliance](/guides/satellites/ai-compliance) and
 [Crypto](/guides/satellites/crypto) appear in

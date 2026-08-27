@@ -187,6 +187,7 @@ const sidebar = [
           { text: 'AI models', link: '/guides/satellites/ai-models' },
           { text: 'AI security', link: '/guides/satellites/ai-security' },
           { text: 'AI tools', link: '/guides/satellites/ai-tools' },
+          { text: 'AI companion session', link: '/guides/satellites/ai-companion-session' },
           { text: 'AI runbook', link: '/guides/satellites/ai-runbook' },
           { text: 'AI compliance', link: '/guides/satellites/ai-compliance' },
           { text: 'Crypto', link: '/guides/satellites/crypto' },
