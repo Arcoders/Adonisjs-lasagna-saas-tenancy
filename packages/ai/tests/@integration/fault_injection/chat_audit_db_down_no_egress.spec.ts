@@ -8,7 +8,11 @@ import TenantLivenessWatcher from '../../../src/services/tenant_liveness_watcher
 import AiIdempotencyService, {
   deriveAiIdempotencyMacKey,
 } from '../../../src/gateway/idempotency.js'
-import AiAuditWriter, { type AuditDb } from '../../../src/services/ai_audit_writer.js'
+import AiAuditWriter, {
+  AI_AUDIT_FIELDS_VERSION,
+  AI_AUDIT_FIELDS_VERSIONS,
+  type AuditDb,
+} from '../../../src/services/ai_audit_writer.js'
 import { PgChatAuditSink } from '../../../src/gateway/audit_sinks.js'
 import MockAIProvider from '../../../src/testing/mock_ai_provider.js'
 import { makeService, fakeTenant, testCircuit } from '../../helpers/stream_doubles.js'
@@ -146,10 +150,26 @@ test.group('AI chat audit DB down: no durable intent, no egress (real Postgres)'
     )
     // Both rows are written under the current field set, and the chain over them
     // verifies, which is what makes the pair evidence rather than two log lines.
+    //
+    // Against the constant rather than a literal. The literal said 2, the writer has
+    // been at 3 since the derivation columns landed twenty-five commits ago, and this
+    // tier does not run in the gate, so the only thing the number pinned was the date
+    // somebody last ran it by hand. What the case is actually about is that a row
+    // records the field set it was WRITTEN under and that the reader still accepts it,
+    // and both of those survive a version bump; the version's own value is pinned where
+    // it is decided, next to the migration that has to accompany it.
     assert.deepEqual(
       rows.map((row) => Number(row.fields_version)),
-      [2, 2]
+      [AI_AUDIT_FIELDS_VERSION, AI_AUDIT_FIELDS_VERSION],
+      'both rows carry the field set the writer is at'
     )
+    for (const row of rows) {
+      assert.include(
+        AI_AUDIT_FIELDS_VERSIONS as readonly number[],
+        Number(row.fields_version),
+        'a row this reader cannot read back is an audit row nobody can use'
+      )
+    }
     const verify = await writerFor(getConfig().backofficeSchemaName).verify(TENANT_ID)
     assert.isTrue(verify.ok)
     assert.equal(verify.checked, 2)
