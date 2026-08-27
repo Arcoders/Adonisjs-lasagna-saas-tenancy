@@ -3,6 +3,7 @@ import AiIdempotencyService, {
   deriveAiIdempotencyMacKey,
   deriveAiOperationMacKey,
   operationMac,
+  remainingLifetimeMs,
   type AiIdempotencyScope,
   type AiIdempotencyStore,
   type AiOperationDescriptor,
@@ -448,6 +449,24 @@ test.group('behavior: the durable hold write fails loudly and says which way', (
       /confirmation is still valid/,
       'a replay check holds no confirmation, so it must not claim one is valid'
     )
+  })
+
+  test('a clock that stepped backwards refuses in this package own words', async ({ assert }) => {
+    // The deadline path resolves against the wall clock, so it can produce a remainder
+    // LONGER than anything this package retains — an NTP correction or a snapshot
+    // restore between the mint and the write. `assertResidualBound` downstream throws a
+    // plain `Error`, which is the right reading for a duration derived from constants
+    // and the wrong one for a value a moving clock produced: it escaped the gate chain
+    // as an untyped framework 500, with no code for the client to branch on and no audit
+    // row naming a refusal. Typed and retryable now, because nothing about the request
+    // is wrong and the next attempt will very likely succeed.
+    assert.throws(
+      () => remainingLifetimeMs(Date.now() + AI_MAX_RESIDUAL_TTL_MS + 60_000, Date.now()),
+      /clock on this host moved/
+    )
+    // ANTI-INERT: a remainder inside the bound is returned, not refused, so the case
+    // above cannot be satisfied by a function that refuses everything.
+    assert.isAbove(remainingLifetimeMs(1_000, 400), 0)
   })
 
   test('a fail-closed write a seam quietly falls back on still refuses', async ({ assert }) => {

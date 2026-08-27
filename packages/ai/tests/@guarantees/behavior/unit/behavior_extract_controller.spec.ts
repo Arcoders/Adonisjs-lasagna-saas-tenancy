@@ -2104,6 +2104,65 @@ test.group('AiExtractController: a lost challenge is replayed, not re-extracted'
     assert.isTrue(new AIException('tool_action_unavailable', 't').isRetryable())
   })
 
+  test('one extraction is billed on one row, even when the challenge write then fails', async ({
+    assert,
+  }) => {
+    // Round 6, found by five independent reviewers and introduced by round 5's own fix.
+    //
+    // Moving the `held_for_review` append above the challenge write was right, and the
+    // reviewers that walked every failure boundary agreed. But it created a pairing that
+    // could not happen before: the settling row lands, the challenge write throws, and
+    // the gate chain's `auditFailure` reports the SAME mutable meter again. Two rows, one
+    // extraction, the same non-zero figure — and the row set carries no correlation
+    // column, so nothing tells an operator they are one request. Summing
+    // `actual_cost_micros` against the vendor invoice then over-bills the tenant by the
+    // whole cost of every extraction that hit the window, in a burst, correlated with a
+    // Redis incident.
+    //
+    // `actual_cost_micros` is counted once. `#release` and `#replay` both hard-code zero
+    // with that reason written at the line; this is the one site that could not know
+    // whether it was first.
+    const { ledger } = fakeLedger()
+    let writes = 0
+    const held = build({
+      answers: ['{"number":"F-1","total":"14500.00"}'],
+      ai: reviewConfig([OVER_LIMIT], REVIEW_PRICE_BOOK),
+      // The hold lands; the challenge does not. That is the window.
+      store: memoryStore({ failSet: () => ++writes > 1 }),
+      macKey: REVIEW_KEY,
+      ledger,
+    })
+    await held.controller.extract(ask({ 'idempotency-key': 'k-1' }).ctx)
+
+    const settling = held.audits.find((event) => event.outcome === 'held_for_review')
+    const failure = held.audits.find((event) => event.outcome === 'failed_preflight')
+    assert.isDefined(settling, 'the row was written before the challenge, on purpose')
+    assert.isDefined(failure, 'and the challenge write failed after it')
+
+    assert.isAtLeast(
+      settling!.actualCostMicros!,
+      REQUEST_FEE_MICROS,
+      'the settling row carries the money, because it got there first'
+    )
+    assert.equal(
+      failure!.actualCostMicros,
+      0,
+      'and the failure row accounts for none of it a second time'
+    )
+    // Zero, not null: null means no governor ever priced this, which is a different
+    // claim and one an operator reconciling a bill reads differently. Both are asserted
+    // because pinning only the first is satisfied by returning null.
+    assert.isNotNull(failure!.actualCostMicros)
+
+    // The property itself, stated as the sum an operator would actually compute.
+    const billed = held.audits.reduce((total, event) => total + (event.actualCostMicros ?? 0), 0)
+    assert.equal(
+      billed,
+      settling!.actualCostMicros,
+      'the trail must bill one extraction once, whatever rows it took to describe it'
+    )
+  })
+
   test('a held answer reports what it actually cost, when a governor is wired', async ({
     assert,
   }) => {

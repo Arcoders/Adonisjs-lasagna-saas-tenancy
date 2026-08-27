@@ -215,6 +215,47 @@ interface ExtractSpendMeter {
   tokens: number
   attempts: number
   micros: number
+  /**
+   * Whether a row has already told the trail what this request spent.
+   *
+   * `actual_cost_micros` is a COUNTED-ONCE quantity, which is why `#release` and
+   * `#replay` hard-code 0 with the reason written at the line. Tokens are not: they are
+   * restated across rows on purpose, so an auditor can see how big each row's call was.
+   *
+   * The latch exists because a settling row and a failure row can both be written for
+   * one request. That pairing became reachable when the `held_for_review` append moved
+   * above the challenge write: the append lands, the challenge write throws, and the
+   * gate chain's `auditFailure` reports the same meter again. Two rows, one extraction,
+   * the same non-zero figure, and no correlation column to tell an operator they are one
+   * request. Summing the column then bills the tenant twice for the same call.
+   */
+  costReported: boolean
+}
+
+/**
+ * The rows that ACCOUNT for this request's spend, as opposed to the ones that restate it
+ * as zero. Named rather than inlined so a new outcome has to be classified deliberately.
+ */
+const SETTLING_OUTCOMES: ReadonlySet<AiExtractionAuditEvent['outcome']> = new Set([
+  'completed',
+  'held_for_review',
+])
+
+/**
+ * What a FAILURE row may claim this request spent.
+ *
+ * Zero once a settling row has taken it, and zero rather than null because the two mean
+ * different things here and both are read: null is "no governor was ever pricing this",
+ * zero is "priced, and this row accounts for none of it". That is the same distinction
+ * `#release` and `#replay` encode by hand, applied at the one place that could not know
+ * whether it was first.
+ */
+function unreportedCostMicros(
+  plan: Pick<CostPlan, 'meter' | 'worstCaseMicros'> | null,
+  spend: ExtractSpendMeter
+): number | null {
+  if (plan === null) return null
+  return spend.costReported ? 0 : spend.micros
 }
 
 /** What `select` resolved: the provider this call runs against, and the model it names. */
@@ -319,32 +360,42 @@ export default class AiExtractController {
     //
     // Written at the moment the spend happens, it survives any throw, and there is
     // exactly one holder of the number so there is nothing left to drift.
-    const spend: ExtractSpendMeter = { tokens: 0, attempts: 0, micros: 0 }
+    const spend: ExtractSpendMeter = { tokens: 0, attempts: 0, micros: 0, costReported: false }
 
     /**
      * One attribution row, with everything this request has learned so far already
      * on it. Written as a builder because the same row is emitted from four places
      * that know different amounts, and threading ten fields through each of them is
      * how one of them ends up omitting the one that mattered.
+     *
+     * It is also where the spend is claimed. Every row this request writes is built
+     * here, so this is the one place that cannot be forgotten by a row site added later
+     * — and the alternative, marking it at each append, is exactly the "four places that
+     * know different amounts" this builder exists to stop. Claiming at BUILD rather than
+     * after the append is safe because the writer's only failure is `audit_write_failed`,
+     * and `auditFailure` writes nothing at all for that code.
      */
-    const auditEvent = (partial: AiExtractionAuditPart): AiExtractionAuditEvent => ({
-      principalHash,
-      provider: providerName,
-      model: requestedModel,
-      schemaHash: schema ? hashAuditPrincipal(schema.name) : null,
-      attempts: spend.attempts,
-      fieldsDeclared: schema ? summarizeExtraction(schema, undefined).length : 0,
-      occurredAt: new Date().toISOString(),
-      modelVersion: null,
-      latencyMs: null,
-      estimatedCostMicros: costPlan?.worstCaseMicros ?? null,
-      actualCostMicros: null,
-      // Null unless a row has an account to give. An intent row is written before the
-      // model runs and a replay performs no derivation of its own, so both say null
-      // rather than inventing one.
-      derivation: null,
-      ...partial,
-    })
+    const auditEvent = (partial: AiExtractionAuditPart): AiExtractionAuditEvent => {
+      if (SETTLING_OUTCOMES.has(partial.outcome)) spend.costReported = true
+      return {
+        principalHash,
+        provider: providerName,
+        model: requestedModel,
+        schemaHash: schema ? hashAuditPrincipal(schema.name) : null,
+        attempts: spend.attempts,
+        fieldsDeclared: schema ? summarizeExtraction(schema, undefined).length : 0,
+        occurredAt: new Date().toISOString(),
+        modelVersion: null,
+        latencyMs: null,
+        estimatedCostMicros: costPlan?.worstCaseMicros ?? null,
+        actualCostMicros: null,
+        // Null unless a row has an account to give. An intent row is written before the
+        // model runs and a replay performs no derivation of its own, so both say null
+        // rather than inventing one.
+        derivation: null,
+        ...partial,
+      }
+    }
 
     await runAiGateChain<null, ExtractAsk, ExtractSelection, ExtractPlan>({
       op: 'extract',
@@ -567,7 +618,7 @@ export default class AiExtractController {
               // The rule lives in `actualSpentMicros`, with the reason it is keyed on
               // ATTEMPTS rather than tokens. In short: `meter(0)` is not zero, so the
               // sentence above was claiming a property nothing implemented.
-              actualCostMicros: actualSpentMicros(costPlan, spend),
+              actualCostMicros: unreportedCostMicros(costPlan, spend),
             })
           )
         } catch {

@@ -87,6 +87,20 @@ export function remainingLifetimeMs(notAfter: number, now: number): number {
       'Refusing to hold the extraction: the confirmation expired before it could be issued'
     )
   }
+  // And a remainder LONGER than anything this package retains, which means the wall
+  // clock stepped backwards between the mint and this line — an NTP correction or a
+  // snapshot restore. Typed and retryable, deliberately, because `assertResidualBound`
+  // downstream throws a plain `Error`: it reports a programming error, which is the
+  // right reading for a duration derived from constants and the wrong one for a
+  // deadline resolved against a clock that can move. Letting it get there turned a
+  // clock step into an untyped framework 500 with no code for the client to branch on.
+  if (remaining > AI_MAX_RESIDUAL_TTL_MS) {
+    throw new AIException(
+      'tool_action_unavailable',
+      'Refusing to hold the extraction: the confirmation outlives the retention bound, ' +
+        'which means the clock on this host moved. This can be tried again.'
+    )
+  }
   return remaining
 }
 
