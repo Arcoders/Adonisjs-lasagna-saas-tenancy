@@ -654,6 +654,29 @@ export async function enforceCostGate(
 }
 
 /**
+ * Whether this plan has any money to hold.
+ *
+ * A host may price a model at nothing, and `enforceCostGate` accepts a zero rate on
+ * purpose: a self-hosted endpoint in an otherwise-priced catalog costs the tenant
+ * nothing per token, and that is a price rather than the absence of one. The whole
+ * estimate then comes out at zero.
+ *
+ * The reservation rail refuses a hold of zero, and it is right to: `QuotaService.reserve`
+ * demands a positive integer because a hold of nothing is a caller bug everywhere else,
+ * and the throw that says so is an untyped `Error` with no code. Reaching it turned a
+ * free model into `rate_limit_unavailable`, a retryable 503 on every request forever,
+ * pointing the operator at the rate limiter while the cause sat in the price book.
+ *
+ * So a zero plan places no hold, and nothing is lost by not placing one: `settle` clamps
+ * to its reservation, so a hold of zero could record nothing even if something were
+ * somehow metered against it. The plan itself stays, so the trail still reports a
+ * governed request that cost zero rather than an ungoverned one that reports null.
+ */
+export function hasCostToHold(plan: Pick<CostPlan, 'worstCaseMicros'> | null): boolean {
+  return plan !== null && plan.worstCaseMicros > 0
+}
+
+/**
  * Place the currency hold for a non-streaming egress, or return `null` when the governor
  * is inert. `null` is the whole of the "cost is not configured" path: the caller reserves
  * its tokens exactly as it always did and nothing else changes.
@@ -669,7 +692,10 @@ export async function holdCost(
   plan: CostPlan | null,
   emitMetric: (tenantId: string, name: string, value: number) => void = () => {}
 ): Promise<CostHold | null> {
-  if (plan === null) return null
+  // Nothing configured, or nothing to hold. Both mean the caller reserves its tokens
+  // exactly as it always did and settles no money, which for a zero-priced model is
+  // the whole of the correct behaviour.
+  if (plan === null || !hasCostToHold(plan)) return null
   const reservation = await rail.reserve(tenant, plan.quota, plan.worstCaseMicros)
   return resumeCostHold(rail, tenant, plan, reservation, emitMetric)
 }

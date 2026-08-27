@@ -27,6 +27,7 @@ import type { ProviderCircuitKey, ProviderCircuitSeam } from '../services/provid
 import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
 import { STOP_EVENT, isFatalStop } from '../providers/wire/stop_reason.js'
 import type { AiStopDisposition } from '../providers/wire/stop_reason.js'
+import { hasCostToHold } from './cost_gate.js'
 import type { CostMeter, CostProgress } from './cost_gate.js'
 
 /** Produces the model's fragments; threads the composed abort into its transport. */
@@ -555,7 +556,11 @@ export default class StreamExtensionService {
     }
 
     let cost: HeldCost | undefined
-    if (options.cost) {
+    // A hold of zero is not placed. A host may price a model at nothing, and the
+    // reservation rail refuses a zero hold with an untyped throw that this method would
+    // have read as `rate_limit_unavailable`: a retryable 503 on every request to that
+    // model, forever, naming the wrong subsystem. See `hasCostToHold`.
+    if (options.cost && hasCostToHold(options.cost)) {
       try {
         cost = {
           reservation: await this.#quota.reserve(

@@ -267,6 +267,12 @@ with **402 `cost_price_unknown`** before anything is reserved. Admitting it woul
 unbounded, invisible spend outside the very budget the block exists to be. Keep the price
 book and `allowedModels` in step: a model you allow but do not price now fails closed.
 
+**A model priced at zero is served, not refused.** Rates of `0` are a price, which is
+the honest description of a self-hosted endpoint in an otherwise-priced catalog: the
+request is governed, its audit row reports a cost of zero rather than a null, and no
+currency hold is placed because there is nothing to hold. Only a price book that
+answers `null`, throws, or returns a malformed shape is an unpriced model.
+
 The input side is estimated as `ceil(promptChars / 4)` over the assembled prompt, and
 `settle` then corrects it from the provider's actuals. The estimate is deliberately biased
 high, which is why `charsPerTokenEstimate` may be lowered but never raised: a larger

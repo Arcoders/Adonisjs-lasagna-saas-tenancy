@@ -395,3 +395,88 @@ test.group('security: the non-streaming currency hold obeys the same rules', () 
     assert.deepEqual(quota.calls, [])
   })
 })
+
+/**
+ * A model the host prices at NOTHING.
+ *
+ * `enforceCostGate` accepts a zero rate deliberately: a self-hosted endpoint in an
+ * otherwise-priced catalog costs the tenant nothing per token, which is a price and not
+ * the absence of one. The estimate then comes out at zero, and a hold of zero is what
+ * `QuotaService.reserve` refuses, correctly, with an untyped `Error`.
+ *
+ * Every step after that read it wrongly. `classifyReserveError` looks for a `code`,
+ * finds none, and falls back to `rate_limit_unavailable`, so the request 503s as
+ * retryable. Nothing about it is transient: every request to that model fails the same
+ * way forever, and the audit row sends the operator to the rate limiter while the cause
+ * is in the price book. The one posture a self-hosted deployment most wants was the one
+ * that could not run.
+ */
+test.group('security: a model priced at zero is served, not refused forever', () => {
+  const FREE = () =>
+    ({
+      allowedProviders: ['claude'],
+      cost: {
+        priceBook: () => ({ inputMicrosPerKToken: 0, outputMicrosPerKToken: 0 }),
+        currency: 'TEST',
+      },
+    }) as unknown as AiConfig
+
+  test('the plan is real and priced at zero, and it places no currency hold', async ({
+    assert,
+  }) => {
+    const quota = new OrderingQuota()
+    const plan = await enforceCostGate(LOOKUP, FREE())
+
+    // A plan, not a null: the request IS governed, and the trail says it cost zero
+    // rather than saying nobody was pricing it.
+    assert.isNotNull(plan)
+    assert.equal(plan!.worstCaseMicros, 0)
+
+    const hold = await holdCost(quota, tenant, plan)
+    assert.isNull(hold)
+    assert.deepEqual(quota.calls, [], 'a hold of nothing is never asked for')
+  })
+
+  test('a stream against a free model runs, and reserves only its tokens', async ({ assert }) => {
+    const quota = new OrderingQuota()
+    const svc = makeStream(quota)
+    const plan = await enforceCostGate(LOOKUP, FREE())
+
+    const result = await svc.stream(
+      new FakeStreamTarget(),
+      fragmentsProducer([{ data: 'hola', tokens: 4 }]),
+      {
+        label: 'ai:chat',
+        tenant,
+        quota: AI_TOKENS_QUOTA,
+        worstCase: 1_000,
+        circuitKey: testCircuitKey,
+        validateFragment: (f: StreamFragment) => f,
+        cost: { quota: plan!.quota, worstCaseMicros: plan!.worstCaseMicros, meter: plan!.meter },
+      } as never
+    )
+
+    assert.equal(result.outcome, 'completed')
+    assert.deepEqual(
+      quota.calls.filter((call) => call.startsWith('reserve:')),
+      [`reserve:${AI_TOKENS_QUOTA}:1000`],
+      'the token rail still holds; the currency rail has nothing to hold'
+    )
+    assert.notInclude(
+      quota.calls.join(' '),
+      `settle:${AI_COST_QUOTA}`,
+      'and nothing is settled against a reservation that was never placed'
+    )
+  })
+
+  test('a priced model is unaffected, which is what makes the case a case', async ({ assert }) => {
+    // ANTI-INERT. Skipping the hold whenever the plan exists would read as this test
+    // passing while every governed request went unreserved.
+    const quota = new OrderingQuota()
+    const plan = await enforceCostGate(LOOKUP, costConfig())
+    assert.isAbove(plan!.worstCaseMicros, 0)
+    const hold = await holdCost(quota, tenant, plan)
+    assert.isNotNull(hold)
+    assert.deepEqual(quota.calls, [`reserve:${AI_COST_QUOTA}:${plan!.worstCaseMicros}`])
+  })
+})
