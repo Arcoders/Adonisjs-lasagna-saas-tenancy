@@ -9,6 +9,7 @@ import {
   DEFAULT_AI_CHARS_PER_TOKEN,
   DEFAULT_AI_COST_SOFT_THRESHOLD,
   MAX_AI_CHARS_PER_TOKEN,
+  MAX_AI_COST_CALLS_PER_REQUEST,
   MAX_AI_IMAGE_PIXELS_PER_TOKEN,
 } from '../constants.js'
 import type { AICostConfig, AiConfig, ModelPrice } from '../define_config.js'
@@ -79,6 +80,20 @@ export interface CostEstimateInput {
   readonly price: ModelPrice
   /** The images riding this request, if any. Priced by area, never by byte count. */
   readonly images?: readonly CostImage[]
+  /**
+   * How many whole provider calls this request is ALLOWED to make. One unless the
+   * caller runs a loop: an extraction is one attempt plus its re-asks, a tool-using
+   * chat is one call per round.
+   *
+   * It multiplies the whole per-call figure rather than the output side, and that
+   * distinction is the reason it exists. Multiplying `maxOutputTokens` by the loop
+   * count (which is what both callers used to do) scales one of the three terms and
+   * leaves the other two charged once, while every call in the loop pays the request
+   * fee and the whole input charge again. The estimate then sits below what the
+   * request can actually commit, and since `settle` clamps to the reservation, the
+   * spend past it simply stops being recorded.
+   */
+  readonly calls?: number
 }
 
 /**
@@ -100,7 +115,16 @@ export type CostMeter = (cumulativeOutputTokens: number) => number
  */
 export interface CostPlan {
   readonly quota: string
-  /** The pre-flight worst-case estimate, in micros. What gets reserved. */
+  /**
+   * The pre-flight worst-case estimate for the WHOLE request, in micros. What gets
+   * reserved.
+   *
+   * Whole request, not one call: a request that is allowed to make several (an
+   * extraction's re-asks, a tool loop's rounds) reserves what all of them together
+   * can commit. {@link meter} is the other half of that pair and reads per CALL, so
+   * a caller that settles once per call settles against a hold big enough for every
+   * one of them.
+   */
   readonly worstCaseMicros: number
   /** Estimated input tokens, folded into every {@link meter} reading. Recorded for calibration. */
   readonly inputTokens: number
@@ -272,11 +296,13 @@ export function estimateWorstCaseMicros(input: CostEstimateInput): number {
   const outputTokens = Number.isFinite(input.maxOutputTokens)
     ? Math.max(0, Math.floor(input.maxOutputTokens))
     : 0
-  return (
+  const perCall =
     priceFloor(input.price.requestMicros) +
     perThousand(inputTokens, input.price.inputMicrosPerKToken) +
     perThousand(outputTokens, input.price.outputMicrosPerKToken)
-  )
+  // Whole calls, so the whole figure. Every term of it is charged again by the next
+  // call in a loop, including the two that do not vary with the answer's length.
+  return perCall * resolveCalls(input.calls)
 }
 
 /**
@@ -296,6 +322,22 @@ function perThousand(tokens: number, microsPerKToken: number): number {
   const rate = priceFloor(microsPerKToken)
   if (rate === 0 || tokens <= 0) return 0
   return Math.ceil((tokens * rate) / AI_COST_TOKENS_PER_PRICE_UNIT)
+}
+
+/**
+ * How many calls to price, coerced.
+ *
+ * Absent or unreadable means one, which is what every single-shot caller means by
+ * saying nothing. A finite value is floored to a whole call, never below one, and
+ * never above {@link MAX_AI_COST_CALLS_PER_REQUEST}, which is derived from the two
+ * loop ceilings so configuration cannot reach it. The clamp is unreachable from a
+ * validated config on purpose: it is here so a caller bug produces a bounded number
+ * rather than `NaN` micros, which would pass the per-request cap comparison and then
+ * reserve nothing readable.
+ */
+function resolveCalls(calls: number | undefined): number {
+  if (typeof calls !== 'number' || !Number.isFinite(calls)) return 1
+  return Math.min(Math.max(1, Math.floor(calls)), MAX_AI_COST_CALLS_PER_REQUEST)
 }
 
 /** A price component, coerced to a non-negative finite number. A malformed one is caught earlier. */
@@ -361,6 +403,8 @@ export interface CostGateInput {
    * the priced result is byte-for-byte what it was.
    */
   readonly images?: readonly CostImage[]
+  /** How many whole provider calls this request may make. See {@link CostEstimateInput.calls}. */
+  readonly calls?: number
 }
 
 /**
@@ -478,6 +522,7 @@ export async function enforceCostGate(
     charsPerTokenEstimate: settings.charsPerTokenEstimate,
     price,
     images,
+    ...(input.calls !== undefined ? { calls: input.calls } : {}),
   }
   const inputTokens = estimateTotalInputTokens(estimate)
   const worstCaseMicros = estimateWorstCaseMicros(estimate)

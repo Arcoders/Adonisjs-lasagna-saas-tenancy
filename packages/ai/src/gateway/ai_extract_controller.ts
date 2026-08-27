@@ -487,10 +487,15 @@ export default class AiExtractController {
               model: selection.model,
               promptChars: assembledChars(body, ai),
               images: images.map((image) => ({ width: image.width, height: image.height })),
-              // The AGGREGATE cap, like the tool loop's: every re-ask this request may
-              // make is a whole priced call, so the hold matches what the request can
-              // actually spend rather than the first slice of it.
-              maxOutputTokens: resolveWorstCase(body.body.maxTokens, ai) * totalAttempts,
+              // One attempt's output cap, and the attempt COUNT beside it. The two
+              // together are the aggregate; multiplying the output cap by the count
+              // was not, and that is the whole of the bug this replaced. Each attempt
+              // settles its own `meter()`, which folds the request fee and the entire
+              // input charge in again every time, so a request allowed four attempts
+              // can commit four fees and four input charges while an output-scaled
+              // estimate had reserved one of each.
+              maxOutputTokens: resolveWorstCase(body.body.maxTokens, ai),
+              calls: totalAttempts,
             },
             ai
           )

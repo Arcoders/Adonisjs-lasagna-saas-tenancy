@@ -6,7 +6,13 @@ import {
   resolveCostSettings,
   actualSpentMicros,
 } from '../../../../src/gateway/cost_gate.js'
-import { MAX_AI_CHARS_PER_TOKEN, MAX_AI_IMAGE_PIXELS_PER_TOKEN } from '../../../../src/constants.js'
+import {
+  MAX_AI_CHARS_PER_TOKEN,
+  MAX_AI_COST_CALLS_PER_REQUEST,
+  MAX_AI_EXTRACT_REPAIR_ATTEMPTS,
+  MAX_AI_IMAGE_PIXELS_PER_TOKEN,
+  MAX_AI_TOOL_ROUNDS,
+} from '../../../../src/constants.js'
 
 /**
  * The estimator is the entire arithmetic surface of the currency governor, and it is a
@@ -84,6 +90,85 @@ test.group('behavior: the currency cost estimator', () => {
       price: { ...PRICE, requestMicros: 50 },
     })
     assert.equal(micros, 62)
+  })
+
+  test('a request allowed several calls is priced for several WHOLE calls', ({ assert }) => {
+    const one = {
+      promptChars: 4_000,
+      maxOutputTokens: 1_000,
+      charsPerTokenEstimate: 4,
+      price: { ...PRICE, requestMicros: 7 },
+    }
+    // 7 fee + 2 input + 10 output.
+    assert.equal(estimateWorstCaseMicros(one), 19)
+    assert.equal(
+      estimateWorstCaseMicros({ ...one, calls: 4 }),
+      76,
+      'four calls owe the fee and the input charge four times, not once'
+    )
+
+    // The shape this replaced, and the reason a spec has to separate them: multiplying
+    // the OUTPUT cap by the loop count scales one of the three terms. It reads like an
+    // aggregate and is short of one by (calls - 1) x (fee + input charge) — money the
+    // request can commit and the reservation never held.
+    const outputScaledOnly = estimateWorstCaseMicros({ ...one, maxOutputTokens: 4_000 })
+    assert.equal(outputScaledOnly, 49)
+    assert.equal(
+      76 - outputScaledOnly,
+      3 * (7 + 2),
+      'the gap is exactly the three extra fees and input charges the old spelling dropped'
+    )
+  })
+
+  test('the call count is bounded, and never reads as fewer calls than one', ({ assert }) => {
+    const one = {
+      promptChars: 4_000,
+      maxOutputTokens: 1_000,
+      charsPerTokenEstimate: 4,
+      price: PRICE,
+    }
+    const single = estimateWorstCaseMicros(one)
+
+    for (const calls of [undefined, 1, 0, -3, Number.NaN, Number.POSITIVE_INFINITY]) {
+      assert.equal(
+        estimateWorstCaseMicros({ ...one, ...(calls === undefined ? {} : { calls }) }),
+        single,
+        'anything that is not a readable count of calls prices as the one call every caller means'
+      )
+    }
+    assert.equal(
+      estimateWorstCaseMicros({ ...one, calls: 2.9 }),
+      single * 2,
+      'a fraction of a call is not a call'
+    )
+    assert.equal(
+      estimateWorstCaseMicros({ ...one, calls: MAX_AI_COST_CALLS_PER_REQUEST + 5 }),
+      single * MAX_AI_COST_CALLS_PER_REQUEST,
+      'the backstop clamps rather than producing a number nobody bounded'
+    )
+  })
+
+  test('the call ceiling covers everything a validated config can ask for', ({ assert }) => {
+    // The anti-inert half of the clamp above, and the reason the ceiling is DERIVED
+    // rather than typed. A literal here would be correct on the day it was written and
+    // silently wrong the day either loop ceiling is raised: the estimator would clamp a
+    // legal request down to fewer calls than it may make, which under-reserves exactly
+    // the longest and most expensive requests. These two are the only multi-call shapes
+    // in the package, so pricing each at its own maximum has to be unclamped.
+    const one = {
+      promptChars: 4_000,
+      maxOutputTokens: 1_000,
+      charsPerTokenEstimate: 4,
+      price: PRICE,
+    }
+    const single = estimateWorstCaseMicros(one)
+    for (const calls of [MAX_AI_EXTRACT_REPAIR_ATTEMPTS + 1, MAX_AI_TOOL_ROUNDS]) {
+      assert.equal(
+        estimateWorstCaseMicros({ ...one, calls }),
+        single * calls,
+        `pricing ${calls} calls must not be clamped: a config can legally ask for them`
+      )
+    }
   })
 
   test('a sub-micro fraction rounds UP, never to zero', ({ assert }) => {

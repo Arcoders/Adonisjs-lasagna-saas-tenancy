@@ -375,7 +375,7 @@ the workflows, [AI tools](/guides/satellites/ai-tools) covers the tool block in 
 | `ai.cost.priceBook.imagePixelsPerToken` | `number` | | Pixels per input token, for a model that accepts images. A picture is priced off `width × height`, never off its bytes: estimating from base64 length overshoots by orders of magnitude and refuses tenants on `over_budget` who have spent nothing. A model sent an image with no divisor here is refused 402 `cost_price_unknown`, because the alternative is spending at a rate nobody stated. |
 | `ModelPrice.imagePixelsPerToken` | `number` | | Pixels per input token for a vision model. A request carrying an image against a price without it is a 402: an image is priced by area, never by byte count. |
 | `ai.cost.currency` | `string` | required | Opaque accounting label ('USD', 'MAD'). Printed, never converted. |
-| `ai.cost.maxRequestMicros` | `number` | | Hard per-request ceiling in micros, checked before any reservation. |
+| `ai.cost.maxRequestMicros` | `number` | | Hard per-request ceiling in micros, checked before any reservation. A request that may make several calls (an extraction’s re-asks, a tool loop’s rounds) is measured across all of them. |
 | `ai.cost.softThresholdRatio` | `number` | `0.8` | Budget fraction past which responses carry a warning header. Refuses nothing. |
 | `ai.cost.charsPerTokenEstimate` | `number` | `4` | Input-token estimator divisor. Raising it is a boot abort: it under-reserves. |
 | `ai.cost.acknowledgeUnbudgeted` | `boolean` | `false` | Accept a configured governor with no `aiCostMicros` budget. Otherwise a boot abort. |

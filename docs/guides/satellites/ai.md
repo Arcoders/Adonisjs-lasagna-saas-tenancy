@@ -1560,6 +1560,14 @@ field path, never the value), up to `maxRepairAttempts` times. The default is
 one, because the second attempt is where nearly all the value is; the ceiling is
 three, because every re-ask is a whole priced call. Zero is a real posture.
 
+A whole priced call is also how it is reserved. Each attempt pays the request fee
+and the entire input charge again, so the hold the cost gate places covers every
+attempt the request is allowed to make rather than the first one, and
+`maxRequestMicros` therefore bounds the extraction rather than a slice of it.
+Raising `maxRepairAttempts` raises what one request may commit by the same
+multiple: a ceiling set against a single attempt starts refusing once the same
+document is allowed four.
+
 Spent, the request is refused with a typed code rather than a partial object:
 
 | Refusal | Code | Status |

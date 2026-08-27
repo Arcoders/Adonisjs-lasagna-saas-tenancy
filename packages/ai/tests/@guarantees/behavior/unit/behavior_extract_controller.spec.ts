@@ -1862,6 +1862,81 @@ test.group('AiExtractController: what a refusal cost, with a governor wired', ()
     )
   })
 
+  test('the hold covers every attempt the request is allowed to make', async ({ assert }) => {
+    // The invariant, stated as the two rows can show it: what the request RESERVED is
+    // never less than what its attempts SETTLED. It was false for every repair loop,
+    // and the reason it never showed is that the output side of the estimate usually
+    // dwarfs the rest. A long document inverts that, which is the ordinary shape of an
+    // extraction: 24 000 characters of invoice against a 1024-token answer, so the
+    // input charge and the request fee are most of the bill and both are owed once per
+    // CALL. `settle` clamps to the reservation, so the overrun does not overspend, it
+    // stops being recorded: the budget reads healthy while the tenant is billed past a
+    // ceiling the gate presents as per-request.
+    const document = 'FACTURE '.repeat(3_000)
+
+    // One attempt, priced and settled. The baseline both halves are measured against.
+    const single = build({
+      answers: ['{"number":"F-1","total":"90.00"}'],
+      ai: withCost({ schemas: { invoice: INVOICE }, maxRepairAttempts: 0 }),
+    })
+    const first = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: document },
+      auth: { user: { id: 'u1' } },
+    })
+    await single.controller.extract(first.ctx)
+    assert.equal(first.responseFacade.sentStatus, 200)
+    const once = single.audits.find((event) => event.outcome === 'completed')
+    assert.isDefined(once)
+    assert.equal(once!.attempts, 1)
+
+    // The same document and the same price book, allowed three attempts and using all
+    // three. Nothing about the prompt the gate priced has changed: the cost stage runs
+    // once, before any attempt, so the per-call figure is identical to the run above.
+    const looped = build({
+      answers: ['{"number":1}', '{"number":2}', '{"number":3}'],
+      ai: withCost({ schemas: { invoice: INVOICE }, maxRepairAttempts: 2 }),
+    })
+    const second = fakeHttpContext({
+      tenant: fakeTenant,
+      body: { schema: 'invoice', text: document },
+      auth: { user: { id: 'u1' } },
+    })
+    await looped.controller.extract(second.ctx)
+    const thrice = looped.audits.find((event) => event.outcome === 'failed_preflight')
+    assert.isDefined(thrice)
+    assert.equal(thrice!.attempts, 3)
+
+    // Three calls cost three times one call, exactly, because each one settles the fee
+    // plus the whole input charge plus its own output.
+    assert.equal(
+      thrice!.actualCostMicros,
+      (once!.actualCostMicros ?? 0) * 3,
+      'each attempt is a whole priced call, so three of them cost three times one'
+    )
+    // So the estimate has to scale the same way. This is the equality the old spelling
+    // could not produce: it scaled the output term alone and left the fee and the input
+    // charge reserved once.
+    assert.equal(
+      thrice!.estimatedCostMicros,
+      (once!.estimatedCostMicros ?? 0) * 3,
+      'the reservation for three attempts is three whole calls, not one call with a longer answer'
+    )
+    assert.isAtLeast(
+      thrice!.estimatedCostMicros ?? 0,
+      thrice!.actualCostMicros ?? 0,
+      'a request may never commit more than the reservation the gate admitted it on'
+    )
+    // Anti-inert: the case is only worth anything while the fixed side dominates. If a
+    // later change shrinks the document or inflates the output cap, the equality above
+    // starts holding for the broken arithmetic too and this stops guarding anything.
+    assert.isAbove(
+      (once!.actualCostMicros ?? 0) * 2,
+      (once!.estimatedCostMicros ?? 0) - (once!.actualCostMicros ?? 0),
+      'the fixed side must outweigh the unused output allowance, or the case cannot fail'
+    )
+  })
+
   test('a COMPLETED row after re-asks reports the sum too, not one metering', async ({
     assert,
   }) => {
