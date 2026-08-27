@@ -43,6 +43,10 @@ const SELF_WRITTEN = [
     why: 'the cached-response envelope is written by this package, versioned, and a version it does not recognise is a clean cache miss rather than a partial reading',
   },
   {
+    path: 'packages/ai/src/gateway/companion_envelope.ts',
+    why: 'the companion session record is written by this package, versioned, and read through one total parser in which every violation is a plain null; nothing a model produced passes through it. The bytes a PHONE supplied are not parsed here at all: they are inspected as bytes by the image gate before they are ever serialized into this envelope',
+  },
+  {
     path: 'packages/ai/src/gateway/output_dlp.ts',
     why: 'the detector decodes a base64url segment to decide whether it looks like a JWT; the parse is the DETECTION, and its result is counted, never handed to a host',
   },

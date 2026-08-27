@@ -29,13 +29,26 @@ const outputDlp = {
   path: 'packages/ai/src/gateway/output_dlp.ts',
   source: 'const parsed = JSON.parse(Buffer.from(segment, "base64url").toString("utf8"))',
 }
+/** The companion session record: written by this package, versioned, read totally. */
+const companion = {
+  path: 'packages/ai/src/gateway/companion_envelope.ts',
+  source: 'value = JSON.parse(raw)',
+}
 /** The extraction reads back an answer it serialized itself, after validating it. */
 const extraction = {
   path: 'packages/ai/src/gateway/ai_extract_controller.ts',
   source: 'ctx.response.status(cached.status).send(JSON.parse(cached.body))',
 }
 
-const baseline = [validatorModule, toolCaller, outputCaller, idempotency, outputDlp, extraction]
+const baseline = [
+  validatorModule,
+  toolCaller,
+  outputCaller,
+  idempotency,
+  outputDlp,
+  extraction,
+  companion,
+]
 
 test.group('architectural: I13 output-validation guard', () => {
   test('the validator plus two callers plus the named envelopes passes', ({ assert }) => {
@@ -108,6 +121,7 @@ test.group('architectural: I13 output-validation guard', () => {
       outputCaller,
       outputDlp,
       extraction,
+      companion,
     ])
     assert.lengthOf(problems, 1)
     assert.match(problems[0] ?? '', /no longer parses JSON in the gateway/)
@@ -120,6 +134,7 @@ test.group('architectural: I13 output-validation guard', () => {
       idempotency,
       outputDlp,
       extraction,
+      companion,
     ])
     assert.lengthOf(problems, 1)
     assert.match(problems[0] ?? '', /missing; I13 has no validator/)
@@ -132,6 +147,7 @@ test.group('architectural: I13 output-validation guard', () => {
       idempotency,
       outputDlp,
       extraction,
+      companion,
     ])
     assert.lengthOf(problems, 1)
     assert.match(problems[0] ?? '', /fewer than two callers/)

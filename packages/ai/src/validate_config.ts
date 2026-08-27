@@ -566,7 +566,10 @@ function assertCompanionConfig(companion: AICompanionConfig | undefined): void {
   if (companion.enabled !== undefined && typeof companion.enabled !== 'boolean') {
     fail('[ai] config.ai.companion.enabled, when set, must be a boolean')
   }
-  if (companion.authorizeHandoff !== undefined && typeof companion.authorizeHandoff !== 'function') {
+  if (
+    companion.authorizeHandoff !== undefined &&
+    typeof companion.authorizeHandoff !== 'function'
+  ) {
     fail(
       '[ai] config.ai.companion.authorizeHandoff, when set, must be a function ' +
         '({ ctx, tenant, sessionId, principalHash, mediaType, byteLength, signal }) => boolean'

@@ -38,9 +38,12 @@ test.group('security: the companion read and write capabilities are separate', (
   test('the handle verifies for its owner and for nobody else', ({ assert }) => {
     const minted = mintCompanionSession(KEY, { tenantId: 't1', userMac: OWNER })
 
-    assert.deepEqual(verifyCompanionHandle(KEY, minted.handle, { tenantId: 't1', userMac: OWNER }), {
-      sessionId: minted.sessionId,
-    })
+    assert.deepEqual(
+      verifyCompanionHandle(KEY, minted.handle, { tenantId: 't1', userMac: OWNER }),
+      {
+        sessionId: minted.sessionId,
+      }
+    )
 
     // A different principal in the same tenant. This is the attack: an attacker who
     // read the session id out of a log presenting it as themselves.
@@ -55,7 +58,9 @@ test.group('security: the companion read and write capabilities are separate', (
       'a tenant is inside the MAC, so the same id in another tenant is a different value'
     )
     // Another deployment's key.
-    assert.isNull(verifyCompanionHandle(OTHER_KEY, minted.handle, { tenantId: 't1', userMac: OWNER }))
+    assert.isNull(
+      verifyCompanionHandle(OTHER_KEY, minted.handle, { tenantId: 't1', userMac: OWNER })
+    )
   })
 
   test('a bare session id is not a handle', ({ assert }) => {
@@ -168,7 +173,7 @@ test.group('security: the companion read and write capabilities are separate', (
       'id.ZZZZ',
       'id.' + 'f'.repeat(63),
       'id.' + 'f'.repeat(65),
-      'id\n.'+ 'f'.repeat(64),
+      'id\n.' + 'f'.repeat(64),
       undefined as unknown as string,
       42 as unknown as string,
     ]) {
@@ -185,7 +190,10 @@ test.group('security: the companion read and write capabilities are separate', (
     // email. Newline-joined rather than concatenated, so two different pairs cannot
     // produce one MAC: without it, ('t1a', 'lice') and ('t1', 'alice') collide.
     assert.notEqual(companionUserMac(KEY, 't1a', 'lice'), companionUserMac(KEY, 't1', 'alice'))
-    assert.notEqual(companionUserMac(KEY, 't1', 'alice'), companionUserMac(OTHER_KEY, 't1', 'alice'))
+    assert.notEqual(
+      companionUserMac(KEY, 't1', 'alice'),
+      companionUserMac(OTHER_KEY, 't1', 'alice')
+    )
     assert.match(companionUserMac(KEY, 't1', 'alice'), /^[0-9a-f]{64}$/)
     assert.notInclude(companionUserMac(KEY, 't1', 'alice'), 'alice')
   })
