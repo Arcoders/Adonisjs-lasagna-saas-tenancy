@@ -165,8 +165,7 @@ test.group('AI mount gate', (group) => {
     // rule that only closed the audit half would leave the same hole open.
     for (const appKey of [undefined, '']) {
       assert.throws(
-        () =>
-          assertAiExtractReviewEvidenced({ ai: aiWithReview([OVER_LIMIT]), appKey }),
+        () => assertAiExtractReviewEvidenced({ ai: aiWithReview([OVER_LIMIT]), appKey }),
         /APP_KEY is absent/
       )
     }
