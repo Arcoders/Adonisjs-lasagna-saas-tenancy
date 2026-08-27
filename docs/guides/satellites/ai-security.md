@@ -437,7 +437,7 @@ They are marked below.
 | `guard.ai_audit_chain_broken` | critical | A scheduled verify found a checksum, seq-gap or prev-link break in the audit chain (signal) |
 | `guard.ai_provider_allowlist` | high | A provider is resolved outside the tenant's default-deny allow-list (G12) |
 | `guard.ai_model_allowlist` | high | A request names a model outside the per-provider allow-list (G12) |
-| `guard.ai_route_mount` | high | AI routes are mounted without a middleware chain or membership gate (G4, at boot) |
+| `guard.ai_route_mount` | high | AI routes are mounted without a middleware chain or membership gate, or `/ai/extract` declares review rules with no `APP_KEY` or no audit block to evidence an approval (G4, at boot) |
 | `guard.ai_streaming_capability` | high | A non-streaming provider is registered, which would break mid-stream cost control (at boot) |
 | `guard.ai_memory_session_invalid` | high | A supplied `sessionId`'s MAC does not verify against the current principal (G6 hijack/pre-seed) |
 | `guard.ai_residency_denied` | high | A provider or embedding backend is outside the tenant's residency allow-list (#7/#15) |

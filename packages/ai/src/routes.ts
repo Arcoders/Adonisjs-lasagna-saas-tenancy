@@ -3,6 +3,7 @@ import app from '@adonisjs/core/services/app'
 import logger from '@adonisjs/core/services/logger'
 import {
   AI_ROUTE_OPERATIONS,
+  assertAiExtractReviewEvidenced,
   assertAiMountAllowed,
   resolveAiRouteOperations,
   type AiRouteOperation,
@@ -87,6 +88,11 @@ export function multitenancyAiRoutes(options: MultitenancyAiRoutesOptions): void
       // "no such schema" is worse than no route at all. Checked BEFORE the preload, so a
       // deployment with no schemas does not load the extraction stack to not use it.
       if (!hasExtractSchemas(ai?.extract)) return
+      // A review rule with nothing to evidence it refuses the boot rather than the
+      // hundredth paid extraction. Here rather than in `validate_config` because the
+      // rule only applies to a deployment that actually serves this route, and because
+      // one of its two halves is an environment variable rather than config.
+      assertAiExtractReviewEvidenced({ ai, appKey: process.env.APP_KEY })
       const load = preload(() => import('./routes/operations/extract.js'))
       router.post('/extract', async (ctx) => (await load()).extract(ctx))
     },

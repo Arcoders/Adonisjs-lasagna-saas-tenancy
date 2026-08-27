@@ -1782,6 +1782,14 @@ so is a `summarize` that throws or returns nothing. Failing closed there is
 deliberate: showing somebody a blank they might wave through is worse than making them
 try again.
 
+Review needs two things it does not own: `APP_KEY`, to bind an approval with, and the
+audit block, to record that one was given. Declaring a rule without either **refuses
+the boot**, naming which half is missing. It refuses rather than warns because the
+alternative is what the code used to do: run the model, debit the quota, and then
+refuse the hold with a retryable 503 that would never succeed, leaving no row and no
+guard event. An approval nobody can evidence is not a control, and a control that
+bills for its own absence is worse than not having one.
+
 ### Check your parser
 
 The contract is executable, so run it against your implementation rather than

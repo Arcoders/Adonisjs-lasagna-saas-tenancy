@@ -173,6 +173,55 @@ export function assertAiMountAllowed(
 }
 
 /**
+ * A review rule and the machinery that makes one mean something, checked together.
+ *
+ * `config.ai.extract.review` says some answers must be seen by a person before they
+ * ship. Holding one takes two things the extraction path does not own: a key to bind
+ * the approval with, derived from `APP_KEY`, and the action ledger that records the
+ * approval was given, which is switched off with the audit block. Missing either, the
+ * controller refuses the hold with `tool_action_unavailable` AFTER the model has run
+ * and the quota has been debited: a 503 the client is told to retry, on a request that
+ * will fail identically forever, with no audit row and no guard event to say why. The
+ * tenant pays for every attempt.
+ *
+ * So it is refused here instead, in the same breath as the mount, for exactly the harm
+ * `validate_config` already refuses `maxOutputChars` above the holdable ceiling for:
+ * paid for and then refused, by a rule fixed at boot. Both halves are asked at once
+ * because either one alone leaves the same hole, and this is the only place that can
+ * see both.
+ *
+ * Only when `extract` is actually being mounted with schemas declared: a host that
+ * mounts no extraction cannot reach the hold, and refusing its boot over a block it
+ * does not serve would be the noise that gets guards disabled.
+ */
+export function assertAiExtractReviewEvidenced(input: {
+  readonly ai: AiConfig | undefined
+  /** `process.env.APP_KEY`, passed in so the rule stays a pure function of its inputs. */
+  readonly appKey: string | undefined
+}): void {
+  const review = input.ai?.extract?.review
+  if (!Array.isArray(review) || review.length === 0) return
+
+  const auditOff = input.ai?.audit?.enabled === false
+  const noKey = input.appKey === undefined || input.appKey.length === 0
+  if (!auditOff && !noKey) return
+
+  const reason = auditOff ? 'review_without_audit' : 'review_without_app_key'
+  emitAiGuardEvent('guard.ai_route_mount', { metadata: { reason } })
+  throw new Error(
+    'multitenancyAiRoutes: Refusing to mount /ai/extract: config.ai.extract.review declares ' +
+      `${review.length} review rule(s), but ` +
+      (auditOff
+        ? 'config.ai.audit.enabled is false, so there is no ledger to record that a person ' +
+          'agreed. '
+        : 'APP_KEY is absent, so there is no key to bind an approval with. ') +
+      'An extraction that fires a rule would be charged to the tenant and then refused with ' +
+      'a retryable 503, on every attempt, with nothing written down. Turn the audit block on ' +
+      '(and set APP_KEY), or remove config.ai.extract.review.'
+  )
+}
+
+/**
  * The operations a mount will actually register, from what the host asked for.
  *
  * Kept apart from {@link assertAiMountAllowed} because it answers a different

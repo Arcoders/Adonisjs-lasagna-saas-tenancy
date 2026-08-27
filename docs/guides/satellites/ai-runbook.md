@@ -649,6 +649,13 @@ routes; the kernel's equivalent gate only warns, which is too weak here. Pass
 principal exists, and either wire `config.ai.authorizeAIAccess` or record
 `acknowledgeNoMembershipGate: true` to state the posture deliberately.
 
+It also refuses when `config.ai.extract.review` declares rules and the machinery that
+makes an approval evidenceable is missing: no `APP_KEY` to bind the approval with, or
+`config.ai.audit.enabled: false` so no ledger records it. The reason field says which
+half (`review_without_app_key` or `review_without_audit`). Left running, every
+extraction that fires a rule is charged to the tenant and then refused with a
+retryable 503 that never succeeds, with nothing written down anywhere.
+
 `guard.ai_streaming_capability` means a provider was registered that cannot stream.
 `guard.ai_config_invalid` names the malformed key directly.
 
