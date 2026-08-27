@@ -11,6 +11,7 @@ import {
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import { fakeTenant } from '../../../helpers/stream_doubles.js'
 import type StreamExtensionService from '../../../../src/gateway/stream_extension.js'
+import type { CostMeter } from '../../../../src/gateway/cost_gate.js'
 import type AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'
 import type { AiExtractionAuditEvent } from '../../../../src/gateway/audit_seam.js'
 import type { AiConfig } from '../../../../src/define_config.js'
@@ -142,7 +143,7 @@ function fakeSpine(refusal?: SpineRefusal): StreamExtensionService {
       produce: (signal: AbortSignal) => AsyncIterable<StreamFragment>,
       options: {
         validateFragment: (f: StreamFragment) => StreamFragment | null
-        cost?: { meter: (tokens: number) => number; worstCaseMicros: number }
+        cost?: { meter: CostMeter; worstCaseMicros: number }
       }
     ) {
       // What the real spine settles, modelled rather than stubbed: `#settleCost` is
@@ -151,7 +152,15 @@ function fakeSpine(refusal?: SpineRefusal): StreamExtensionService {
       const settled = (tokens: number) =>
         options.cost === undefined
           ? undefined
-          : Math.min(options.cost.meter(tokens), options.cost.worstCaseMicros)
+          : Math.min(
+              // The real settle's argument, not a bare token count: an extraction makes
+              // one provider call per attempt, so it reports the one call the meter
+              // prices by default. A double still passing the number the meter used to
+              // take reads every field of the object as undefined and settles NaN,
+              // which is how the shape of a settle stops being tested at all.
+              options.cost.meter({ outputTokens: tokens }),
+              options.cost.worstCaseMicros
+            )
 
       if (refusal !== undefined) {
         if (refusal.afterDialing === true) {

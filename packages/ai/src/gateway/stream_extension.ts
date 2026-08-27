@@ -27,6 +27,7 @@ import type { ProviderCircuitKey, ProviderCircuitSeam } from '../services/provid
 import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
 import { STOP_EVENT, isFatalStop } from '../providers/wire/stop_reason.js'
 import type { AiStopDisposition } from '../providers/wire/stop_reason.js'
+import type { CostMeter, CostProgress } from './cost_gate.js'
 
 /** Produces the model's fragments; threads the composed abort into its transport. */
 export type StreamProducer = (signal: AbortSignal) => AsyncIterable<StreamFragment>
@@ -117,8 +118,18 @@ export interface StreamCostReservation {
   quota: string
   /** The pre-flight worst-case estimate, in micros. */
   worstCaseMicros: number
-  /** Cumulative output tokens to cumulative micros, closed over the resolved price. */
-  meter: (cumulativeOutputTokens: number) => number
+  /** Progress to cumulative micros, closed over the resolved price. */
+  meter: CostMeter
+  /**
+   * What the PRODUCER has actually sent, read once at settle. Absent for a producer
+   * that makes one provider call, which is every producer but the tool loop.
+   *
+   * It is a thunk rather than a value because the number is not known when the hold is
+   * placed: the loop decides how many rounds it needs while the stream is already
+   * live. The spine never interprets it, it only hands it to the meter, so the pricing
+   * choke stays where invariant I10 pins it.
+   */
+  callProgress?: () => Pick<CostProgress, 'calls' | 'extraPromptChars'>
 }
 
 export interface StreamExtensionOptions {
@@ -339,7 +350,8 @@ interface StreamRun {
 interface HeldCost {
   readonly reservation: QuotaReservation
   readonly worstCaseMicros: number
-  readonly meter: (cumulativeOutputTokens: number) => number
+  readonly meter: CostMeter
+  readonly callProgress: (() => Pick<CostProgress, 'calls' | 'extraPromptChars'>) | undefined
   /** Set once when a settle would have exceeded the hold, so the clamp is counted once per stream. */
   clamped: boolean
   /** Highest micros figure actually handed to `settle`, for the outcome metric. */
@@ -553,6 +565,7 @@ export default class StreamExtensionService {
           ),
           worstCaseMicros: options.cost.worstCaseMicros,
           meter: options.cost.meter,
+          callProgress: options.cost.callProgress,
           clamped: false,
           settledMicros: 0,
         }
@@ -607,7 +620,13 @@ export default class StreamExtensionService {
   async #settleCost(run: StreamRun): Promise<void> {
     const cost = run.cost
     if (!cost) return
-    const micros = cost.meter(run.pipeline.cumulative)
+    // The producer's own account of what it sent, when it keeps one. A tool loop dials
+    // once per round and grows its prompt as it goes, and neither number is visible from
+    // the fragments: the spine sees output tokens and nothing else.
+    const micros = cost.meter({
+      outputTokens: run.pipeline.cumulative,
+      ...(cost.callProgress?.() ?? {}),
+    })
     if (micros > cost.worstCaseMicros && !cost.clamped) {
       cost.clamped = true
       this.#metric(run.tenantId, AI_COST_ESTIMATE_CLAMPED_METRIC, 1)

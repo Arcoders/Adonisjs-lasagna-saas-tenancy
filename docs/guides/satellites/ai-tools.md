@@ -149,6 +149,17 @@ quota reservation for the whole loop (`maxTokens × maxRounds`), so a runaway lo
 the tenant's `aiTokens` budget rather than multiplying it. Hitting a ceiling mid-loop
 ends the stream in-band with `tool_budget_exhausted`; the text already streamed stands.
 
+The **currency** budget counts the same loop as what the vendor sees, which is one
+call per round rather than one call. Each round pays the request fee and the whole
+input side again, against a prompt that has grown by the model's previous answers and
+the tool results collected so far, so the hold covers `maxRounds` whole calls plus
+that growth at the ceilings above. Three consequences worth knowing before you raise
+anything: `maxRequestMicros` is measured across the whole loop, so a cap set for a
+plain chat can refuse a tool request; raising `maxRounds` raises the hold
+quadratically rather than linearly, because every extra round re-sends every earlier
+one; and `maxToolResultChars` is a spend bound as much as a size bound. Whatever the
+rounds do not really carry is given back at settle.
+
 ## What the client sees
 
 A tool call is announced on the SSE stream as a `tool_call` frame carrying the name

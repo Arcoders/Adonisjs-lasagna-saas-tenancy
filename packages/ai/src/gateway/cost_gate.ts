@@ -94,14 +94,60 @@ export interface CostEstimateInput {
    * spend past it simply stops being recorded.
    */
   readonly calls?: number
+  /**
+   * The most one call may leave in the NEXT call's prompt, for a request that makes
+   * several. Ignored when {@link calls} is one, because there is no next call.
+   *
+   * A tool loop grows its own prompt: every round re-sends the model's previous answers
+   * and every tool result collected so far, and the vendor charges input on all of it
+   * again. The growth is triangular rather than linear, which is why it is expressed
+   * per call and summed here instead of being handed over as one number each caller
+   * had to work out for itself. Both halves come from ceilings the host already set,
+   * so this is the worst case a validated configuration permits, and `settle` gives
+   * back whatever the rounds did not really carry.
+   */
+  readonly carryPerCall?: {
+    /** Output tokens one call may leave behind, i.e. the answer it just produced. */
+    readonly outputTokens: number
+    /** Characters one call may add beyond that, i.e. the tool results it collected. */
+    readonly chars: number
+  }
 }
 
 /**
- * Cumulative micros for a call that has produced `outputTokens` so far, on top of a fixed
- * input side that was known before the call. Closed over the resolved price, so a caller
- * meters progress without ever holding a price.
+ * What a request has ACTUALLY sent, as the meter reads it. Named rather than positional
+ * because two of its three members were added after the first, and a positional meter
+ * could not have grown to carry them without breaking every caller.
  */
-export type CostMeter = (cumulativeOutputTokens: number) => number
+export interface CostProgress {
+  /** Cumulative OUTPUT tokens reported so far, across every call this request has made. */
+  readonly outputTokens: number
+  /**
+   * How many provider calls have been DIALED. Absent means one, which is what a
+   * single-shot caller means by saying nothing.
+   *
+   * Zero is a real answer here, unlike in the estimate: a producer that was aborted
+   * before it reached the provider dialed nothing, and charging it the request fee
+   * plus a whole input side would put money nobody spent on an append-only row.
+   */
+  readonly calls?: number
+  /**
+   * Characters this request appended to the prompt AFTER its first call, summed over
+   * every later call that re-sent them.
+   *
+   * A tool loop is the shape that needs it: round two carries the model's own answer
+   * and the tool results, round three carries both rounds' worth, and the vendor
+   * charges input on every one of them. Absent for a single-call request, whose whole
+   * input side was known before it started.
+   */
+  readonly extraPromptChars?: number
+}
+
+/**
+ * Cumulative micros for a request at the progress it has reached. Closed over the
+ * resolved price, so a caller meters progress without ever holding a price.
+ */
+export type CostMeter = (progress: CostProgress) => number
 
 /**
  * One request's resolved cost position: the quota to hold against, the worst case to
@@ -129,7 +175,14 @@ export interface CostPlan {
   /** Estimated input tokens, folded into every {@link meter} reading. Recorded for calibration. */
   readonly inputTokens: number
   readonly currency: string
-  /** Cumulative output tokens to cumulative micros. For a streamed completion. */
+  /**
+   * Progress to cumulative micros, for a streamed completion.
+   *
+   * It prices what {@link CostProgress} describes: the request fee and the whole input
+   * side once per CALL, the appended prompt of a loop's later calls, and the output
+   * tokens produced. A caller that reports nothing but its output tokens is metered as
+   * the one call it is, which is every caller that does not loop.
+   */
   readonly meter: CostMeter
   /** Actual input tokens to micros, ignoring the estimate. For an embedding egress. */
   readonly meterInput: (actualInputTokens: number) => number
@@ -302,7 +355,28 @@ export function estimateWorstCaseMicros(input: CostEstimateInput): number {
     perThousand(outputTokens, input.price.outputMicrosPerKToken)
   // Whole calls, so the whole figure. Every term of it is charged again by the next
   // call in a loop, including the two that do not vary with the answer's length.
-  return perCall * resolveCalls(input.calls)
+  const calls = resolveCalls(input.calls)
+  return (
+    perCall * calls +
+    perThousand(carriedInputTokens(input, calls), input.price.inputMicrosPerKToken)
+  )
+}
+
+/**
+ * The prompt a looping request re-sends to itself, in tokens, over all of its calls.
+ *
+ * Call `i` carries what the `i - 1` calls before it produced, so the total is
+ * `carry x (1 + 2 + ... + (calls - 1))`, the triangular number. Charging `carry x calls`
+ * would over-reserve by nearly a factor of two on a long loop, and charging it once
+ * would leave most of the growth unreserved. Neither is the shape of the bill.
+ */
+function carriedInputTokens(input: CostEstimateInput, calls: number): number {
+  const carry = input.carryPerCall
+  if (carry === undefined || calls < 2) return 0
+  const perCall =
+    Math.max(0, Number.isFinite(carry.outputTokens) ? Math.floor(carry.outputTokens) : 0) +
+    estimateInputTokens(carry.chars, input.charsPerTokenEstimate)
+  return perCall * ((calls * (calls - 1)) / 2)
 }
 
 /**
@@ -338,6 +412,22 @@ function perThousand(tokens: number, microsPerKToken: number): number {
 function resolveCalls(calls: number | undefined): number {
   if (typeof calls !== 'number' || !Number.isFinite(calls)) return 1
   return Math.min(Math.max(1, Math.floor(calls)), MAX_AI_COST_CALLS_PER_REQUEST)
+}
+
+/**
+ * How many calls to BILL, coerced.
+ *
+ * Deliberately not {@link resolveCalls}, and the difference is zero. An estimate is a
+ * ceiling on a request that has not run, and no request makes fewer than one call, so
+ * zero there would be a hold of nothing. A meter reports a request that HAS run, and
+ * a producer aborted before it reached the provider really did dial nothing: charging
+ * it the request fee and a whole input side would write money nobody spent onto an
+ * append-only row, which is a mistake this package has already made three ways.
+ */
+function dialedCalls(calls: number | undefined): number {
+  if (calls === undefined) return 1
+  if (!Number.isFinite(calls)) return 1
+  return Math.min(Math.max(0, Math.floor(calls)), MAX_AI_COST_CALLS_PER_REQUEST)
 }
 
 /** A price component, coerced to a non-negative finite number. A malformed one is caught earlier. */
@@ -405,6 +495,8 @@ export interface CostGateInput {
   readonly images?: readonly CostImage[]
   /** How many whole provider calls this request may make. See {@link CostEstimateInput.calls}. */
   readonly calls?: number
+  /** What each call leaves in the next one's prompt. See {@link CostEstimateInput.carryPerCall}. */
+  readonly carryPerCall?: CostEstimateInput['carryPerCall']
 }
 
 /**
@@ -523,6 +615,7 @@ export async function enforceCostGate(
     price,
     images,
     ...(input.calls !== undefined ? { calls: input.calls } : {}),
+    ...(input.carryPerCall !== undefined ? { carryPerCall: input.carryPerCall } : {}),
   }
   const inputTokens = estimateTotalInputTokens(estimate)
   const worstCaseMicros = estimateWorstCaseMicros(estimate)
@@ -543,8 +636,17 @@ export async function enforceCostGate(
     worstCaseMicros,
     inputTokens,
     currency: settings.currency,
-    meter: (cumulativeOutputTokens: number) =>
-      fixedMicros + perThousand(cumulativeOutputTokens, price.outputMicrosPerKToken),
+    meter: (progress: CostProgress) =>
+      // The fixed side once per CALL. A loop re-enters the provider with the whole
+      // conversation, so the vendor charges the request fee and the entire input side
+      // again on every round; folding them in once priced a five-round answer as a
+      // one-round one and left the difference off the tenant's budget entirely.
+      fixedMicros * dialedCalls(progress.calls) +
+      perThousand(
+        estimateInputTokens(progress.extraPromptChars ?? 0, settings.charsPerTokenEstimate),
+        price.inputMicrosPerKToken
+      ) +
+      perThousand(progress.outputTokens, price.outputMicrosPerKToken),
     meterInput: (actualInputTokens: number) =>
       requestMicros +
       perThousand(Math.max(0, Math.floor(actualInputTokens)), price.inputMicrosPerKToken),

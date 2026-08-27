@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import type { CostProgress } from '../../../../src/gateway/cost_gate.js'
 import {
   estimateImageTokens,
   estimateInputTokens,
@@ -118,6 +119,50 @@ test.group('behavior: the currency cost estimator', () => {
       3 * (7 + 2),
       'the gap is exactly the three extra fees and input charges the old spelling dropped'
     )
+  })
+
+  test('a loop is charged for the prompt it re-sends to itself, triangularly', ({ assert }) => {
+    const base = {
+      promptChars: 4_000,
+      maxOutputTokens: 1_000,
+      charsPerTokenEstimate: 4,
+      price: PRICE,
+    }
+    // One round leaves 100 output tokens and 400 characters (another 100 tokens) for
+    // the next, so each later round re-sends 200 tokens more than the one before it.
+    const carryPerCall = { outputTokens: 100, chars: 400 }
+    const carriedTokens = 200
+
+    assert.equal(
+      estimateWorstCaseMicros({ ...base, carryPerCall }),
+      estimateWorstCaseMicros(base),
+      'one call has no next call, so it carries nothing'
+    )
+
+    // Two calls: the second carries one round's worth. Four calls: 1 + 2 + 3 of them.
+    for (const [calls, triangle] of [
+      [2, 1],
+      [3, 3],
+      [4, 6],
+    ] as const) {
+      assert.equal(
+        estimateWorstCaseMicros({ ...base, calls, carryPerCall }),
+        estimateWorstCaseMicros({ ...base, calls }) +
+          Math.ceil((carriedTokens * triangle * PRICE.inputMicrosPerKToken) / 1_000),
+        `${calls} calls re-send ${triangle} rounds' worth of their own output`
+      )
+    }
+
+    // The two shapes it would be easy to write instead, both wrong and in opposite
+    // directions. Charging the carry once leaves most of a long loop's growth
+    // unreserved, and `settle` clamps rather than correcting; charging it per call
+    // over-reserves by nearly half on a four-round loop, which refuses requests a
+    // host's per-request cap was meant to admit.
+    const four = estimateWorstCaseMicros({ ...base, calls: 4, carryPerCall })
+    const flat = estimateWorstCaseMicros({ ...base, calls: 4 })
+    const perCallCharge = Math.ceil((carriedTokens * PRICE.inputMicrosPerKToken) / 1_000)
+    assert.isAbove(four, flat + perCallCharge, 'once is not enough')
+    assert.isBelow(four, flat + perCallCharge * 4 * 4, 'nor is it charged to every call again')
   })
 
   test('the call count is bounded, and never reads as fewer calls than one', ({ assert }) => {
@@ -348,7 +393,10 @@ test.group('behavior: the image side of the estimator', () => {
  */
 test.group('what a request reports as actually spent', () => {
   // A plan whose fixed component is loud, so a zero cannot look like zero by accident.
-  const plan = { meter: (out: number) => 500 + out * 10, worstCaseMicros: 20_000 }
+  const plan = {
+    meter: ({ outputTokens }: CostProgress) => 500 + outputTokens * 10,
+    worstCaseMicros: 20_000,
+  }
 
   test('no governor configured reports null, never a fabricated zero', ({ assert }) => {
     // Null and 0 say different things: "never metered" against "metered at nothing".
@@ -369,7 +417,7 @@ test.group('what a request reports as actually spent', () => {
     // ANTI-INERT, and the case the old spelling got wrong even when it looked right:
     // `meter` folds the per-request fee in ONCE, but the fee is charged per CALL.
     // Three attempts at 500 each is 1_500, which no single meter(totalTokens) produces.
-    assert.equal(plan.meter(0), 500)
+    assert.equal(plan.meter({ outputTokens: 0 }), 500)
     assert.equal(actualSpentMicros(plan, { micros: 1_500 }), 1_500)
   })
 

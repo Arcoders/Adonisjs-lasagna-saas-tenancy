@@ -7,6 +7,7 @@ import type {
   ToolConfirmationChallenge,
   ToolLoopExecutor,
 } from '../gateway/tool_loop.js'
+import { resolveMaxToolResultChars } from '../gateway/tool_loop.js'
 import type { EmitMetric } from '../gateway/stream_extension.js'
 import { noopToolAuditSink, type AiToolAuditSink } from '../gateway/audit_seam.js'
 import { aiMessage } from '../gateway/content_parts.js'
@@ -161,11 +162,7 @@ export default class ToolExecutorService {
     confirmations: readonly string[]
   ): Promise<ToolCallPlan> {
     const toolsConfig = this.deps.getToolsConfig()
-    const maxResultChars = clamp(
-      toolsConfig?.maxToolResultChars,
-      DEFAULT_MAX_TOOL_RESULT_CHARS,
-      MAX_TOOL_RESULT_CHARS
-    )
+    const maxResultChars = resolveMaxToolResultChars(toolsConfig?.maxToolResultChars)
     const startedAt = Date.now()
     this.#metric(tenant.id, AI_TOOL_CALLS_METRIC, 1)
 

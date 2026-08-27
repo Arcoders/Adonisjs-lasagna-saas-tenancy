@@ -7,7 +7,14 @@ import {
   type EmitMetric,
   type WithSpan,
 } from './stream_extension.js'
-import { buildToolLoopProducer, resolveMaxRounds, type ToolLoopExecutor } from './tool_loop.js'
+import {
+  buildToolLoopProducer,
+  resolveMaxRounds,
+  resolveMaxToolResultChars,
+  resolveMaxToolsPerRound,
+  type ToolLoopExecutor,
+  type ToolLoopUsage,
+} from './tool_loop.js'
 import { advertisedTools, resolveToolRegistry } from './tool_gate.js'
 import { parseToolConfirmationHeader } from './tool_confirmation.js'
 import type ToolExecutorService from '../services/tool_executor.js'
@@ -720,11 +727,25 @@ export default class AiChatController {
                 // being folded into the character count. Empty for a text-only
                 // request, which prices exactly as it did before vision existed.
                 images,
-                // The RESOLVED cap, and for a tool loop the AGGREGATE cap, so the money hold
-                // matches the token hold rather than the per-round slice of it.
-                maxOutputTokens: toolPlan
-                  ? worstCase * resolveMaxRounds(toolPlan.toolsConfig.maxRounds)
-                  : worstCase,
+                // One round's output cap, with the round COUNT and the prompt growth
+                // beside it. Multiplying the cap by the rounds was not the aggregate:
+                // it scaled the output term and left the request fee and the whole
+                // input side reserved once for a request that pays both on every
+                // round. A tool loop also grows its own prompt, re-sending the model's
+                // answers and the tool results it collected, so the carry is what the
+                // ceilings this host set allow one round to leave for the next.
+                maxOutputTokens: worstCase,
+                ...(toolPlan
+                  ? {
+                      calls: resolveMaxRounds(toolPlan.toolsConfig.maxRounds),
+                      carryPerCall: {
+                        outputTokens: worstCase,
+                        chars:
+                          resolveMaxToolsPerRound(toolPlan.toolsConfig.maxToolsPerRound) *
+                          resolveMaxToolResultChars(toolPlan.toolsConfig.maxToolResultChars),
+                      },
+                    }
+                  : {}),
               },
               ai
             )
@@ -788,10 +809,15 @@ export default class AiChatController {
       // single per-request reservation.
       let produce: StreamProducer = (signal) => provider.stream(request, signal)
       let reservationWorstCase = worstCase
+      // What the loop actually did, filled in as it runs and read once at settle. A
+      // plain chat leaves it null and is metered as the single call it is.
+      let toolUsage: ToolLoopUsage | null = null
       if (toolPlan) {
         const maxRounds = resolveMaxRounds(toolPlan.toolsConfig.maxRounds)
         reservationWorstCase = worstCase * maxRounds
+        toolUsage = { calls: 0, extraPromptChars: 0 }
         produce = buildToolLoopProducer({
+          usage: toolUsage,
           tenantId: tenant.id,
           provider,
           baseRequest: request,
@@ -830,6 +856,9 @@ export default class AiChatController {
               quota: costPlan.quota,
               worstCaseMicros: costPlan.worstCaseMicros,
               meter: costPlan.meter,
+              // Read once, in the settle. `toolUsage` is captured rather than copied
+              // because the loop is still filling it in while the stream runs.
+              ...(toolUsage === null ? {} : { callProgress: () => toolUsage as ToolLoopUsage }),
             }
           : undefined,
         circuitKey,

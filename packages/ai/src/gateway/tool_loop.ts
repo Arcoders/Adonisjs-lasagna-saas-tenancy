@@ -14,9 +14,11 @@ import {
   AI_TOOL_BUDGET_EXHAUSTED_METRIC,
   DEFAULT_AI_MAX_TOOL_ROUNDS,
   DEFAULT_MAX_TOOLS_PER_ROUND,
+  DEFAULT_MAX_TOOL_RESULT_CHARS,
   MAX_AI_TOOL_ROUNDS,
   MAX_TOOLS_PER_ROUND,
   MAX_TOOL_CALLS_PER_REQUEST,
+  MAX_TOOL_RESULT_CHARS,
 } from '../constants.js'
 import { TOOL_CONFIRMATION_EVENT } from './sse_constants.js'
 
@@ -75,6 +77,36 @@ export interface ToolLoopExecutor {
 /** The per-round rate-limit hook. Called before rounds >= 2; a throw ends the loop in-band. */
 export type OnBeforeRound = (round: number) => Promise<void>
 
+/**
+ * Where the loop records what it actually sent, so the currency settle can price it.
+ *
+ * Mutable and owned by the caller, because the two things that need it live on
+ * opposite sides of the pump: the loop learns the numbers while the stream is running,
+ * and the spine reads them once, in the `finally` that settles. A return value cannot
+ * cross that boundary, since most of the ways a stream ends are throws.
+ *
+ * Neither number is derivable from the fragments. The spine counts output tokens and
+ * sees nothing else, so without this a five-round answer settles as a one-round one.
+ */
+export interface ToolLoopUsage {
+  /**
+   * Provider calls DIALED. Incremented before each round's `stream()`, because the
+   * vendor's request fee and input charge are committed by the dial rather than by
+   * what comes back.
+   */
+  calls: number
+  /**
+   * Characters this request has re-sent beyond its first round's prompt, summed over
+   * the rounds that re-sent them.
+   *
+   * Round two carries the model's own answer and the tool results, round three carries
+   * both rounds' worth, and the vendor charges input on every one of them. Counted the
+   * same way the cost gate counted the original prompt, as `content` characters, so
+   * the two halves of the input side are measured by the same ruler.
+   */
+  extraPromptChars: number
+}
+
 /** Everything {@link buildToolLoopProducer} needs. Ceilings are resolved values; the loop clamps defensively. */
 export interface ToolLoopDeps {
   /** The resolved request tenant id, for the `guard.ai_tool_budget_exhausted` trip. */
@@ -107,6 +139,8 @@ export interface ToolLoopDeps {
   readonly log?: ((message: string) => void) | undefined
   /** Per-tenant integer metrics; used for `ai_tool_budget_exhausted`. Optional; default no-op. */
   readonly emitMetric?: EmitMetric | undefined
+  /** Where the loop records the calls and the prompt growth it is billed for. */
+  readonly usage?: ToolLoopUsage | undefined
 }
 
 /**
@@ -132,11 +166,7 @@ export interface ToolLoopDeps {
  */
 export function buildToolLoopProducer(deps: ToolLoopDeps): StreamProducer {
   const maxRounds = resolveMaxRounds(deps.maxRounds)
-  const maxToolsPerRound = resolveCeiling(
-    deps.maxToolsPerRound,
-    DEFAULT_MAX_TOOLS_PER_ROUND,
-    MAX_TOOLS_PER_ROUND
-  )
+  const maxToolsPerRound = resolveMaxToolsPerRound(deps.maxToolsPerRound)
   const maxToolCallsPerRequest = resolveCeiling(
     deps.maxToolCallsPerRequest,
     MAX_TOOL_CALLS_PER_REQUEST,
@@ -146,9 +176,21 @@ export function buildToolLoopProducer(deps: ToolLoopDeps): StreamProducer {
   return async function* toolLoop(signal: AbortSignal): AsyncIterable<StreamFragment> {
     const messages: AIMessage[] = [...deps.baseRequest.messages]
     let totalToolCalls = 0
+    // What every round after the first re-sends: the turns this loop appended to the
+    // prompt it was given. Tracked here rather than re-measured from `messages`,
+    // because the base prompt was already priced and charging it twice would be the
+    // mirror of the error this counter exists to fix.
+    let appendedChars = 0
 
     for (let round = 1; round <= maxRounds; round++) {
       if (signal.aborted) return
+      // Billed at the dial, before anything can go wrong with the round: the vendor
+      // charges a request fee and the whole input side for a call it accepted,
+      // whatever it then answers.
+      if (deps.usage) {
+        deps.usage.calls += 1
+        deps.usage.extraPromptChars += appendedChars
+      }
 
       // (1) Per-round rate limit: rounds >= 2 consult the limiter so
       //     the denial-of-wallet rail counts every upstream call. A denial throws
@@ -235,7 +277,13 @@ export function buildToolLoopProducer(deps: ToolLoopDeps): StreamProducer {
       //      if any, plus exactly the calls we will answer), then run each and append
       //      its fenced result. The assistant turn's calls MUST match the results, or
       //      a re-injected turn is malformed (a tool_use with no tool_result).
-      messages.push(aiMessage({ role: 'assistant', content: assistantText, toolCalls: toExecute }))
+      const assistantTurn = aiMessage({
+        role: 'assistant',
+        content: assistantText,
+        toolCalls: toExecute,
+      })
+      messages.push(assistantTurn)
+      appendedChars += assistantTurn.content.length
       for (const plan of planned) {
         if (signal.aborted) return
         if (plan.kind !== 'run') continue // unreachable: challenges returned above
@@ -251,7 +299,9 @@ export function buildToolLoopProducer(deps: ToolLoopDeps): StreamProducer {
             'the request reached its maximum total number of tool calls'
           )
         }
-        messages.push(await plan.run())
+        const result = await plan.run()
+        messages.push(result)
+        appendedChars += result.content.length
       }
       // Loop to round + 1 with the extended message history.
     }
@@ -306,6 +356,23 @@ function resolveCeiling(value: number | undefined, fallback: number, ceiling: nu
  */
 export function resolveMaxRounds(value: number | undefined): number {
   return resolveCeiling(value, DEFAULT_AI_MAX_TOOL_ROUNDS, MAX_AI_TOOL_ROUNDS)
+}
+
+/**
+ * The per-result truncation ceiling, resolved once for everyone who needs it.
+ *
+ * Two callers, and they have to agree: the executor truncates a tool's answer to it,
+ * and the cost gate reserves for a round that carries the most a round may carry. Two
+ * clamps of the same config field would let a raised ceiling reach the prompt without
+ * reaching the reservation, which under-reserves precisely the requests that grow.
+ */
+export function resolveMaxToolResultChars(value: number | undefined): number {
+  return resolveCeiling(value, DEFAULT_MAX_TOOL_RESULT_CHARS, MAX_TOOL_RESULT_CHARS)
+}
+
+/** Max tools executed in one round, resolved. The other half of a round's prompt growth. */
+export function resolveMaxToolsPerRound(value: number | undefined): number {
+  return resolveCeiling(value, DEFAULT_MAX_TOOLS_PER_ROUND, MAX_TOOLS_PER_ROUND)
 }
 
 /** Best-effort `ai_tool_budget_exhausted` metric beside the guard trip; never breaks the throw. */
