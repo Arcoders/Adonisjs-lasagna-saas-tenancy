@@ -21,8 +21,9 @@ export function aiComplianceCheck(deps: AiComplianceCheckDeps): DoctorCheck {
   return {
     name: 'ai_compliance',
     description:
-      'Reports the purge posture: Redis reachability for memory / response-cache erasure, and any ' +
-      'keyPrefix the prefix-aware SCAN must honor so a prefixed deployment does not silently erase nothing.',
+      'Reports the purge posture: Redis reachability for the erasure of memory, companion sessions ' +
+      'and the response-cache epoch, and any keyPrefix the prefix-aware SCAN must honor so a prefixed ' +
+      'deployment does not silently erase nothing.',
     async run(): Promise<DiagnosisIssue[]> {
       if (!deps.getAiConfig()) return []
       let redis: AiRedisProbe
@@ -35,8 +36,9 @@ export function aiComplianceCheck(deps: AiComplianceCheckDeps): DoctorCheck {
             code: 'ai_compliance_redis_unreachable',
             severity: 'warn',
             message:
-              'Redis is unreachable: conversation-memory purge and the response-cache epoch bump ' +
-              '(tenant:ai:purge, and the auto-purge on tenant destroy / anonymize) cannot run until it recovers.',
+              'Redis is unreachable: the conversation-memory purge, the companion-session purge and the ' +
+              'response-cache epoch bump (tenant:ai:purge, and the auto-purge on tenant destroy / ' +
+              'anonymize) cannot run until it recovers.',
           },
         ]
       }
@@ -47,8 +49,9 @@ export function aiComplianceCheck(deps: AiComplianceCheckDeps): DoctorCheck {
             code: 'ai_compliance_redis_key_prefix',
             severity: 'info',
             message:
-              `Redis keyPrefix "${keyPrefix}" is set: the memory purge prepends it to its SCAN ` +
-              'MATCH so a right-to-erasure is not a silent no-op. No action needed; this confirms the path is active.',
+              `Redis keyPrefix "${keyPrefix}" is set: both Redis-resident purges (memory and companion ` +
+              'sessions) prepend it to their SCAN MATCH so a right-to-erasure is not a silent no-op. ' +
+              'No action needed; this confirms the path is active.',
           },
         ]
       }

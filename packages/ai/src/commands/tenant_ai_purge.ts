@@ -9,9 +9,9 @@ import AiComplianceService, { type PurgeSummary } from '../services/ai_complianc
 import VectorStoreService from '../services/vector_store_service.js'
 
 /**
- * Operator-privileged erasure of a tenant's AI data: conversation
- * memory + the response-cache epoch + embeddings. Composes the existing purge
- * seams through `AiComplianceService`, records the admin action in the audit log
+ * Operator-privileged erasure of a tenant's AI data: the response-cache epoch,
+ * conversation memory, companion device sessions and embeddings. Composes the existing
+ * purge seams through `AiComplianceService`, records the admin action in the audit log
  * (best-effort), and reports an HONEST per-step summary. Scopes:
  *
  *   tenant:ai:purge --tenant <uuid> --force              # everything for a tenant
@@ -26,7 +26,7 @@ import VectorStoreService from '../services/vector_store_service.js'
 export default class TenantAiPurge extends BaseCommand {
   static readonly commandName = 'tenant:ai:purge'
   static readonly description =
-    'Erase a tenant, principal, or document AI data (memory + response cache + embeddings) for GDPR'
+    'Erase a tenant, principal, or document AI data (memory + response cache + companion sessions + embeddings) for GDPR'
   static readonly options: CommandOptions = { startApp: true }
 
   @flags.string({ flagName: 'tenant', description: 'Tenant id (uuid) to purge (required)' })
@@ -34,7 +34,8 @@ export default class TenantAiPurge extends BaseCommand {
 
   @flags.string({
     flagName: 'principal',
-    description: 'Purge only this principal (per-user GDPR erasure: memory + their embeddings)',
+    description:
+      'Purge only this principal (per-user GDPR erasure: memory, companion sessions and their embeddings)',
   })
   declare principal?: string
 
@@ -112,7 +113,8 @@ export default class TenantAiPurge extends BaseCommand {
     // routine DSAR path and do not require --force.
     if (scope === 'tenant' && !this.force) {
       const ok = await this.prompt.confirm(
-        `Purge ALL AI data (memory + cache + embeddings) for tenant ${tenant.id}? This cannot be undone.`
+        `Purge ALL AI data (memory + cache + companion sessions + embeddings) for tenant ${tenant.id}? ` +
+          `This cannot be undone.`
       )
       if (!ok) {
         this.logger.info('Aborted.')
@@ -156,7 +158,9 @@ export default class TenantAiPurge extends BaseCommand {
     }
     this.logger.info(
       `[dry-run] scope=${scope} tenant=${tenant.id}: would delete ${embeddings} embedding(s); ` +
-        `conversation memory and the response cache would also be cleared. No changes were made.`
+        `conversation memory, companion device sessions and the response cache would also be ` +
+        `cleared (Redis-resident, not counted here: a preview must not SCAN the keyspace). ` +
+        `No changes were made.`
     )
   }
 

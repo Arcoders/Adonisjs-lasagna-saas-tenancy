@@ -12,11 +12,12 @@ import {
 } from '../../../../src/isthmus/ai_guard_audit.js'
 
 /**
- * The compliance orchestrator: the raw-vs-hash asymmetry (memory keys the
- * raw principal, embeddings its SHA-256 actor), the bumpEpoch GATE (a failed
- * rotation aborts the deletes), the honest per-step summary on a partial failure,
- * the concurrent-purge lock, and the non-throwing auto-purge that
- * emits `guard.ai_auto_purge_failed`.
+ * The compliance orchestrator: the way three stores identify the same person
+ * differently (memory keys the raw principal, embeddings its SHA-256 actor,
+ * companion sessions either of two forms), the bumpEpoch GATE (a failed rotation
+ * aborts the deletes), the honest per-step summary on a partial failure, the
+ * concurrent-purge lock, and the non-throwing auto-purge that emits
+ * `guard.ai_auto_purge_failed`.
  */
 
 const tenant = { id: 'tenant-c' } as unknown as TenantModelContract
@@ -54,6 +55,21 @@ class FakeVector {
   }
 }
 
+class FakeCompanion {
+  purgeTenantCalls: string[] = []
+  purgeUserCalls: Array<{ tenantId: string; principal: string }> = []
+  throwOnTenant = false
+  async purgeTenant(tenantId: string): Promise<number> {
+    this.purgeTenantCalls.push(tenantId)
+    if (this.throwOnTenant) throw new Error('companion store down')
+    return 7
+  }
+  async purgeUser(tenantId: string, principal: string): Promise<number> {
+    this.purgeUserCalls.push({ tenantId, principal })
+    return 6
+  }
+}
+
 class FakeIdempotency {
   bumpCalls: string[] = []
   fail = false
@@ -66,6 +82,7 @@ class FakeIdempotency {
 function build(over: Partial<AiComplianceDeps> = {}) {
   const memory = new FakeMemory()
   const vectorStore = new FakeVector()
+  const companion = new FakeCompanion()
   const idempotency = new FakeIdempotency()
   const metrics: Array<{ name: string; value: number }> = []
   const audits: Array<Record<string, unknown>> = []
@@ -74,6 +91,7 @@ function build(over: Partial<AiComplianceDeps> = {}) {
     memory: memory as never,
     vectorStore: vectorStore as never,
     idempotency: idempotency as never,
+    companion,
     runScoped: (_t, fn) => fn(),
     embeddingsEnabled: true,
     getRedis: async () => ({
@@ -96,6 +114,7 @@ function build(over: Partial<AiComplianceDeps> = {}) {
     svc: new AiComplianceService(deps),
     memory,
     vectorStore,
+    companion,
     idempotency,
     metrics,
     audits,
@@ -126,31 +145,70 @@ test.group('behavior: AiComplianceService', (group) => {
     assert.notEqual(vectorStore.deleteByActorArgs[0], 'user-123') // never the raw value
   })
 
-  test('purgeTenant runs epoch, memory, embeddings in order with an ok summary', async ({
+  test('purgeUser hands the companion seam the raw principal, because it derives two forms', async ({
     assert,
   }) => {
-    const { svc, idempotency, memory, vectorStore } = build()
+    // The companion record carries a keyed MAC of the principal AND its plain hash,
+    // and matches on either, so this seam is the one place that needs the raw value
+    // to derive from. Handing it the hash instead would silently halve the match.
+    const { svc, companion } = build()
+    await svc.purgeUser(tenant, 'user-123')
+    assert.deepEqual(companion.purgeUserCalls, [{ tenantId: 'tenant-c', principal: 'user-123' }])
+  })
+
+  test('a companion step is emitted even when the principal has no embeddings to erase', async ({
+    assert,
+  }) => {
+    // The embeddings branch returns early on a null actor hash. A companion step
+    // written below that line would stop being emitted the day that branch is
+    // reachable, and nobody would see it go: the summary would simply be shorter.
+    const { svc, companion } = build({ embeddingsEnabled: false })
+    const summary = await svc.purgeUser(tenant, 'user-123')
+    assert.lengthOf(companion.purgeUserCalls, 1)
+    assert.deepEqual(
+      summary.steps.map((s) => s.step),
+      ['epoch', 'memory', 'companion', 'embeddings']
+    )
+  })
+
+  test('purgeTenant runs epoch, memory, companion, embeddings in order with an ok summary', async ({
+    assert,
+  }) => {
+    const { svc, idempotency, memory, companion, vectorStore } = build()
     const summary = await svc.purgeTenant(tenant)
     assert.isTrue(summary.ok)
     assert.deepEqual(idempotency.bumpCalls, ['tenant-c'])
     assert.deepEqual(memory.purgeTenantCalls, ['tenant-c'])
+    assert.deepEqual(companion.purgeTenantCalls, ['tenant-c'])
     assert.equal(vectorStore.purgeTenantCalls, 1)
     assert.deepEqual(
       summary.steps.map((s) => [s.step, s.status, s.count]),
       [
         ['epoch', 'ok', undefined],
         ['memory', 'ok', 3],
+        ['companion', 'ok', 7],
         ['embeddings', 'ok', 5],
       ]
     )
   })
 
+  test('both Redis families report their keys on one counter', async ({ assert }) => {
+    // Memory removed 3 and companion 7, and an operator asking what this erasure
+    // actually took out of Redis should read 10 from one series rather than having
+    // to know there are two.
+    const { svc, metrics } = build()
+    await svc.purgeTenant(tenant)
+    const keys = metrics.filter((m) => m.name === 'ai_purge_keys_deleted')
+    assert.deepEqual(keys, [{ name: 'ai_purge_keys_deleted', value: 10 }])
+  })
+
   test('a failed bumpEpoch GATES the deletes (nothing else attempted)', async ({ assert }) => {
-    const { svc, idempotency, memory, vectorStore } = build()
+    const { svc, idempotency, memory, companion, vectorStore } = build()
     idempotency.fail = true
     const summary = await svc.purgeTenant(tenant)
     assert.isFalse(summary.ok)
     assert.deepEqual(memory.purgeTenantCalls, []) // never called
+    assert.deepEqual(companion.purgeTenantCalls, []) // never called
     assert.equal(vectorStore.purgeTenantCalls, 0) // never called
     assert.deepEqual(
       summary.steps.map((s) => [s.step, s.status]),
@@ -158,19 +216,43 @@ test.group('behavior: AiComplianceService', (group) => {
     )
   })
 
-  test('a memory failure does not stop embeddings (best-effort-continue, honest summary E22)', async ({
+  test('a memory failure does not stop the stores after it (best-effort-continue, honest summary)', async ({
     assert,
   }) => {
-    const { svc, memory, vectorStore } = build()
+    const { svc, memory, companion, vectorStore } = build()
     memory.throwOnTenant = true
     const summary = await svc.purgeTenant(tenant)
     assert.isFalse(summary.ok)
+    assert.deepEqual(companion.purgeTenantCalls, ['tenant-c']) // companion still purged
     assert.equal(vectorStore.purgeTenantCalls, 1) // embeddings still purged
     assert.deepEqual(
       summary.steps.map((s) => [s.step, s.status]),
       [
         ['epoch', 'ok'],
         ['memory', 'failed'],
+        ['companion', 'ok'],
+        ['embeddings', 'ok'],
+      ]
+    )
+  })
+
+  test('a companion failure does not stop embeddings either, and it flips the summary', async ({
+    assert,
+  }) => {
+    // The mirror of the memory case. Without it, a companion step that threw could
+    // abort the sweep of the store after it and the suite would stay green, because
+    // nothing else asserts on what still runs when this one fails.
+    const { svc, companion, vectorStore } = build()
+    companion.throwOnTenant = true
+    const summary = await svc.purgeTenant(tenant)
+    assert.isFalse(summary.ok)
+    assert.equal(vectorStore.purgeTenantCalls, 1)
+    assert.deepEqual(
+      summary.steps.map((s) => [s.step, s.status]),
+      [
+        ['epoch', 'ok'],
+        ['memory', 'ok'],
+        ['companion', 'failed'],
         ['embeddings', 'ok'],
       ]
     )
@@ -221,10 +303,17 @@ test.group('behavior: AiComplianceService', (group) => {
     )
   })
 
-  test('autoPurge on a healthy store purges memory + epoch only, no guard', async ({ assert }) => {
-    const { svc, memory, vectorStore } = build()
+  test('autoPurge clears every Redis-resident store and nothing else, with no guard', async ({
+    assert,
+  }) => {
+    // Dropping the tenant schema takes the embeddings with it, so the lifecycle path
+    // deliberately never calls the vector store. Redis is NOT dropped with the
+    // schema, which is why both of the stores living there have to be cleared here
+    // or they outlive the tenant.
+    const { svc, memory, companion, vectorStore } = build()
     await svc.autoPurge(tenant, 'tenant_anonymized')
     assert.deepEqual(memory.purgeTenantCalls, ['tenant-c'])
+    assert.deepEqual(companion.purgeTenantCalls, ['tenant-c'])
     assert.equal(vectorStore.purgeTenantCalls, 0)
     assert.isEmpty(snapshotAiGuardCounters().rejected)
   })

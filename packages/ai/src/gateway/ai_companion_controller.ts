@@ -399,12 +399,17 @@ export default class AiCompanionController {
       })
       if (outcome !== 'written') {
         // A write that did not land is not an error the phone can act on differently,
-        // but the three reasons are three different things to an operator, so the
-        // metric keeps them apart and the refusal code stays honest.
-        this.#emit(
-          tenant.id,
-          aiCompanionPayloadMetric(outcome === 'unreadable' ? 'unreadable' : 'tombstoned')
-        )
+        // but the reasons are different things to an operator, so the refusal code
+        // stays honest and the metric names the reason ONLY when there is one.
+        //
+        // `no_session` deliberately emits nothing here. It is an ordinary expiry or a
+        // key already gone, and the catch below counts it as `refused` like any other
+        // refusal. Folding it into `tombstoned` would file every timed-out scan under
+        // "an erasure swept this session", which is the one label on this family an
+        // auditor might act on.
+        if (outcome === 'unreadable' || outcome === 'tombstoned') {
+          this.#emit(tenant.id, aiCompanionPayloadMetric(outcome))
+        }
         throw new AIException(
           outcome === 'unreadable' ? 'companion_payload_unreadable' : 'companion_session_invalid',
           outcome === 'unreadable'

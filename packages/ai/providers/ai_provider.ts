@@ -98,6 +98,8 @@ import AiComplianceService from '../src/services/ai_compliance_service.js'
 import AiCompanionBus from '../src/services/companion_bus.js'
 import AiCompanionLimiter from '../src/services/companion_limiter.js'
 import AiCompanionSessionStore from '../src/services/companion_session.js'
+import { companionUserMac, deriveAiCompanionMacKey } from '../src/gateway/companion_token.js'
+import { hashAuditPrincipal } from '../src/gateway/audit_seam.js'
 import ToolExecutorService from '../src/services/tool_executor.js'
 import {
   aiAuditReplicationControl,
@@ -602,9 +604,9 @@ export default definePlugin({
         actionLedger: auditOn ? await resolver.make(AiActionLedger) : undefined,
       })
     })
-    // The compliance orchestrator. Composes the purge seams (memory +
-    // vector + idempotency epoch) into GDPR-grade erasure, records the admin
-    // action via the KERNEL audit best-effort, and runs vector work inside
+    // The compliance orchestrator. Composes the purge seams (memory + companion
+    // sessions + vector + idempotency epoch) into GDPR-grade erasure, records the
+    // admin action via the KERNEL audit best-effort, and runs vector work inside
     // `tenancy.run` so the raw-SQL ContextSeal actively protects. Stateful only
     // through its injected seams: a container singleton.
     app.container.singleton(AiComplianceService, async (resolver) => {
@@ -612,6 +614,7 @@ export default definePlugin({
       const memory = await resolver.make(ConversationMemoryService)
       const vectorStore = await resolver.make(VectorStoreService)
       const idempotency = await resolver.make(AiIdempotencyService)
+      const companionStore = await resolver.make(AiCompanionSessionStore)
       const metrics = await resolver.make(MetricsService)
       const logger = await resolver.make('logger')
       const auditEnabled = ai?.audit?.enabled !== false
@@ -619,6 +622,24 @@ export default definePlugin({
         memory,
         vectorStore,
         idempotency,
+        // The MAC key is derived here, per call, rather than captured when the
+        // singleton is built. A purge run after an APP_KEY rotation then matches
+        // records written under the new key without waiting for a restart. The
+        // sessions written under the PREVIOUS key are still reached, by their
+        // rotation-proof `principalHash`, which is why the store matches on both.
+        companion: {
+          purgeTenant: (tenantId) => companionStore.purgeTenant({ tenantId }),
+          purgeUser: (tenantId, principal) =>
+            companionStore.purgeUser({
+              tenantId,
+              owner: companionUserMac(
+                deriveAiCompanionMacKey(requireAppKey()),
+                tenantId,
+                principal
+              ),
+              principalHash: hashAuditPrincipal(principal),
+            }),
+        },
         // Bind the tenant as the active scope so the vector ContextSeal protects.
         runScoped: (tenant, fn) => tenancy.run(tenant, fn),
         embeddingsEnabled: ai?.embedding !== undefined,

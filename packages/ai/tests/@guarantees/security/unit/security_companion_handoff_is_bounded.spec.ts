@@ -275,6 +275,31 @@ test.group('security: the bytes decide the media type, never the header', () => 
     assert.equal(stored!.rev, 1, 'a landed payload bumps the revision the client de-dupes on')
   })
 
+  test('a session that merely expired is not counted as an erasure', async ({ assert }) => {
+    // `tombstoned` is the one label on this family an auditor might act on: it says an
+    // erasure had already swept the session. A handoff arriving after an ordinary TTL
+    // expiry is a timed-out scan, not that, and it reaches the operator as `refused`
+    // like every other refusal.
+    const harness = companionHarness()
+    const opened = await openCompanionSession(harness)
+    // Take the record out from under the write the way an expiry would, leaving the
+    // token spendable so the handoff gets as far as the write.
+    harness.redis.values.delete(companionSessionKey(COMPANION_TENANT.id, opened.sessionId))
+    const fake = handoffContext({
+      token: opened.token,
+      sessionId: opened.sessionId,
+      data: PNG_BASE64,
+      contentType: 'image/png',
+    })
+    await harness.controller.handoff(fake.ctx)
+
+    const payloadMetrics = harness.metrics
+      .filter((metric) => metric.name.startsWith('ai_companion_payloads_'))
+      .map((metric) => metric.name)
+    assert.notInclude(payloadMetrics, 'ai_companion_payloads_tombstoned')
+    assert.include(payloadMetrics, 'ai_companion_payloads_refused')
+  })
+
   test('a declared type that disagrees with the bytes is refused', async ({ assert }) => {
     const harness = companionHarness()
     const opened = await openCompanionSession(harness)

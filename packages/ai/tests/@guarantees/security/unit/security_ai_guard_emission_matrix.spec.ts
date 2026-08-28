@@ -291,6 +291,14 @@ function complianceForMatrix(epochFails: boolean): AiComplianceService {
         if (epochFails) throw new Error('epoch store down')
       },
     } as never,
+    companion: {
+      async purgeTenant() {
+        return 0
+      },
+      async purgeUser() {
+        return 0
+      },
+    },
     runScoped: (_t, fn) => fn(),
     embeddingsEnabled: false,
     getRedis: async () => ({

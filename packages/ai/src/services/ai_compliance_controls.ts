@@ -92,7 +92,8 @@ export const aiRightToErasureControl: ComplianceControl = attestationControl(
   {
     hostResponsibility:
       'Wire your data-subject-request workflow to `tenant:ai:purge --principal <id>`, and keep ' +
-      'resolvePrincipal STABLE: erasure keys to the principal id as it was at ingest (the actor hash is one-way).',
+      'resolvePrincipal STABLE: erasure keys to the principal id as it was at ingest (the actor hash is ' +
+      'one-way, and the companion-session MAC is derived from the same value).',
   }
 )
 

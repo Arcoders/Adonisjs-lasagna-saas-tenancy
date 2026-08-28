@@ -157,14 +157,16 @@ function decide(
       return {
         status: 'satisfied',
         evidence:
-          'tenant:ai:purge --tenant erases conversation memory, the response cache and embeddings for a ' +
-          'tenant, and an auto-purge clears the Redis-resident data when a tenant is destroyed or anonymized.',
+          'tenant:ai:purge --tenant erases conversation memory, companion device sessions, the response ' +
+          'cache and embeddings for a tenant, and an auto-purge clears the Redis-resident data (memory, ' +
+          'companion sessions and the cache epoch) when a tenant is destroyed or anonymized.',
       }
     case 'erasure.principal':
       return {
         status: 'satisfied',
         evidence:
-          "tenant:ai:purge --principal erases one end user's memory sessions and the embeddings they ingested.",
+          "tenant:ai:purge --principal erases one end user's memory sessions, their companion device " +
+          'sessions and the embeddings they ingested.',
       }
     case 'erasure.source':
       return posture.embeddingsConfigured

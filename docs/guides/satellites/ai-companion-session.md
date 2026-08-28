@@ -27,6 +27,8 @@ A session is a short-lived token and one payload, which is what Redis with a TTL
 for. There is no migration to run and nothing to purge on a schedule: an abandoned
 session is gone within its own TTL because nothing renewed it. The longest a session
 can live is the retention bound this package publishes for everything it writes.
+An erasure somebody asks for is a different thing, and it is covered:
+[on request](#erasure-on-request).
 </Callout>
 
 ## The three requests
@@ -216,10 +218,42 @@ delivery. If the phone never posted there is no handoff row at all.
 
 | Signal | What it means |
 |---|---|
-| `ai_companion_sessions{outcome="expired"}` climbing | Sessions open and nothing is posted. Usually a QR your page is building wrong. |
-| `ai_companion_payloads{outcome="unreadable"}` climbing | A rolling deploy is in flight and one build wrote an envelope the other cannot read. It should subside as the rollout finishes. |
-| `ai_companion_bus{outcome="reconciled"}` climbing | Pub/sub is not delivering on this pod and the heartbeat's reconcile read is doing the work instead. Delivery still happens, roughly a heartbeat late. |
+| `ai_companion_session_endings_total{outcome="expired"}` climbing | Sessions open and nothing is posted. Usually a QR your page is building wrong. |
+| `ai_companion_payloads_total{outcome="unreadable"}` climbing | A rolling deploy is in flight and one build wrote an envelope the other cannot read. It should subside as the rollout finishes. |
+| `ai_companion_bus_total{outcome="reconciled"}` climbing | Pub/sub is not delivering on this pod and the heartbeat's reconcile read is doing the work instead. Delivery still happens, roughly a heartbeat late. |
 | `guard.ai_companion_token_invalid` | A token was presented that does not resolve. Alert on the **counter**, not the event: this guard is `count-only` precisely because it fires on an endpoint anybody can reach. |
+
+### Erasure on request
+
+TTLs answer "this will not accumulate". They do not answer "erase mine now", so the
+companion session is a step of the GDPR purge like every other store:
+
+```bash
+node ace tenant:ai:purge --tenant=<id> --principal=<userId>   # one person
+node ace tenant:ai:purge --tenant=<id> --force                # the whole tenant
+```
+
+A tenant purge sweeps three key families: the session records, the pairing tokens and
+the per-principal stream leases. A per-user purge reads the session records to find
+that person's, because the key layout is forced by what the phone can know: it holds a
+tenant, a session id and a token, and can never know who owns the session, so the owner
+lives inside the record rather than in the key.
+
+Two things it deliberately does not do, both worth knowing before an audit asks:
+
+- **Pairing tokens are erased at tenant scope only.** A token record is the value `1`
+  under a key made of a random session id and a MAC of a random nonce. It names nobody,
+  it links to nobody once the record holding the owner is gone, and it expires within
+  the token TTL. After a per-user erasure it addresses a session that no longer exists
+  and resolves to a clean `companion_token_invalid`.
+- **The erasure mark survives the sweep that wrote it.** A purge stamps a high-water
+  mark first, so a handoff already in flight while the sweep runs is dropped rather than
+  re-filling a record about to be deleted. Deleting that mark along with everything else
+  would reopen the window it exists to close.
+
+The narrower race, a handoff that had already read its record before the mark was
+written, is closed by the write itself: the payload write is update-only, so it cannot
+re-create a key an erasure has removed.
 
 ## Honest limits
 

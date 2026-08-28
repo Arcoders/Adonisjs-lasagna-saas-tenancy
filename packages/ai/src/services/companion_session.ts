@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { assertSafeIdentifier } from '@adonisjs-lasagna/saas-tenancy/sdk'
 import {
   AI_COMPANION_CHANNEL_PREFIX,
   AI_COMPANION_LEASE_KEY_PREFIX,
@@ -8,6 +9,7 @@ import {
   AI_RESILIENCE_DEPENDENCY_REDIS,
   AI_RESILIENCE_OP_COMPANION_READ,
   AI_RESILIENCE_OP_COMPANION_WRITE,
+  MAX_AI_COMPANION_SESSION_TTL_MS,
 } from '../constants.js'
 import {
   COMPANION_ENVELOPE_VERSION,
@@ -18,6 +20,12 @@ import {
 } from '../gateway/companion_envelope.js'
 import AIException from '../exceptions/ai_exception.js'
 import type { AiRedisCompanion } from './redis_seam.js'
+import {
+  deletedCountOf,
+  scanDelete,
+  withDeletedCount,
+  type RedisKeyFilter,
+} from './redis_keyspace.js'
 
 /**
  * Where a companion session lives, which is Redis and nothing else.
@@ -89,6 +97,42 @@ export function companionTombstoneKey(tenantId: string, userMac?: string): strin
   return userMac === undefined
     ? `${AI_COMPANION_TOMBSTONE_KEY_PREFIX}:${tenantId}`
     : `${AI_COMPANION_TOMBSTONE_KEY_PREFIX}:${tenantId}:${userMac}`
+}
+
+/**
+ * The session family of one tenant, as a `SCAN MATCH` glob.
+ *
+ * The tenant id is asserted rather than trusted, and that is the one line here that
+ * matters: a glob is the only place in this module where an identifier stops being a
+ * key segment and becomes a PATTERN. An id carrying `*` would widen the match past
+ * its own tenant, which in a delete is a cross-tenant erasure, so the assertion sits
+ * in the builder where nobody can route around it rather than at each call site where
+ * somebody eventually forgets.
+ */
+export function companionSessionScanPattern(tenantId: string): string {
+  assertSafeIdentifier(tenantId, 'tenant id')
+  return `${AI_COMPANION_SESSION_KEY_PREFIX}:${tenantId}:*`
+}
+
+/**
+ * Every key family a TENANT-scoped erasure sweeps, as globs.
+ *
+ * Three, not four, and the missing one is deliberate: the tombstone family is armed by
+ * the purge itself and must survive it. A convenient-looking `ai:cmp:*:<tenant>:*`
+ * would have covered all four in one pattern and quietly deleted the high-water mark
+ * the sweep depends on, leaving in-flight writes free to land behind it.
+ *
+ * Listing the families instead of globbing the discriminator also means adding a fifth
+ * family is a decision somebody makes here, in a function whose whole subject is what
+ * gets erased, rather than something a wildcard silently absorbs or silently misses.
+ */
+export function companionTenantScanPatterns(tenantId: string): readonly string[] {
+  assertSafeIdentifier(tenantId, 'tenant id')
+  return [
+    `${AI_COMPANION_SESSION_KEY_PREFIX}:${tenantId}:*`,
+    `${AI_COMPANION_TOKEN_KEY_PREFIX}:${tenantId}:*`,
+    `${AI_COMPANION_LEASE_KEY_PREFIX}:${tenantId}:*`,
+  ]
 }
 
 /** Why a write did not land. Each one is a different answer to the client. */
@@ -229,15 +273,30 @@ export default class AiCompanionSessionStore {
       rev: record.rev + 1,
       payload: options.payload,
     }
-    await this.#run(options.tenantId, AI_RESILIENCE_OP_COMPANION_WRITE, async () => {
-      const redis = await this.#deps.redis()
-      await redis.set(
-        companionSessionKey(options.tenantId, options.sessionId),
-        serializeCompanionSession(next),
-        'PX',
-        remainingMs
-      )
-    })
+    const written = await this.#run(
+      options.tenantId,
+      AI_RESILIENCE_OP_COMPANION_WRITE,
+      async () => {
+        const redis = await this.#deps.redis()
+        return redis.set(
+          companionSessionKey(options.tenantId, options.sessionId),
+          serializeCompanionSession(next),
+          'PX',
+          remainingMs,
+          // XX: update only. This whole method is a read-modify-write, and an erasure
+          // that lands between the read above and this line would otherwise be undone
+          // by it. The record would come back, payload and all, and live out the rest
+          // of its TTL with nobody able to see it had been erased. The tombstone cannot
+          // close that particular window, because the tombstone is read up there with
+          // the record, before the delete happens. `XX` closes it at the only moment
+          // that can decide it, which is the write itself, and it costs one flag.
+          'XX'
+        )
+      }
+    )
+    // The key was gone by the time the write went out: expired, or erased under us.
+    // Either way there is no session left to attach to, which is what the phone is told.
+    if (written === null) return 'no_session'
     return 'written'
   }
 
@@ -249,6 +308,177 @@ export default class AiCompanionSessionStore {
     return this.#run(options.tenantId, AI_RESILIENCE_OP_COMPANION_WRITE, async () => {
       const redis = await this.#deps.redis()
       return redis.del(companionSessionKey(options.tenantId, options.sessionId))
+    })
+  }
+
+  /**
+   * Erase every companion key a tenant owns. Returns how many keys went.
+   *
+   * Tombstone first, then the sweep, and the order is the whole point. A big tenant's
+   * sweep is not instantaneous, and for as long as it runs a phone can still post to a
+   * session the sweep has not reached yet; the high-water mark is what makes that write
+   * land as `tombstoned` instead of quietly re-filling a record about to be deleted.
+   * (The narrower window, an attach that already read its record before the mark was
+   * written, is closed by the `XX` on that write, not here. Two windows, two
+   * mechanisms, neither one sufficient alone.)
+   *
+   * The mark is armed for the CEILING session lifetime rather than the configured one,
+   * because a purge does not know what TTL each live session was opened under and the
+   * ceiling is the only value that covers all of them. It costs one short-lived key.
+   */
+  async purgeTenant(options: { readonly tenantId: string }): Promise<number> {
+    const { tenantId } = options
+    // The patterns are built FIRST because building them is what validates the tenant
+    // id. Arming the mark before that would leave a key behind under whatever string
+    // the caller passed, on a purge that then refused to run at all.
+    const patterns = companionTenantScanPatterns(tenantId)
+    await this.#writeTombstone(tenantId)
+    return this.#sweep(tenantId, patterns)
+  }
+
+  /**
+   * Erase one principal's companion sessions within a tenant (right to erasure).
+   *
+   * The session family is keyed by session id with the owner inside the record, so
+   * this is a SCAN plus one MGET per page rather than a pattern delete. That cost is
+   * structural, not an oversight: the phone knows a tenant, a session id and a token,
+   * and could never construct a key that carried the owner.
+   *
+   * A record is this principal's if EITHER identifier matches, and carrying two is
+   * worth the line it costs. `owner` is a MAC over (tenant, principal) keyed by the
+   * app key, which is what makes it safe to use as a key segment; `principalHash` is a
+   * plain SHA-256, which is what makes it survive an app-key rotation. Matching on the
+   * MAC alone would silently miss every session opened before a rotation, and matching
+   * on the hash alone would tie the erasure to a value the audit trail chose for other
+   * reasons. Either one on its own is a right-to-erasure with a hole in it.
+   *
+   * A stored record this build cannot parse FAILS the step rather than being skipped
+   * or deleted. Skipping it would under-erase and still report `ok`; deleting it would
+   * destroy a third party's live session on the strength of a record we admittedly
+   * could not read. Failing is the only answer that is neither, and it is a rolling
+   * deploy that causes it, so the retry an operator runs after the rollout succeeds.
+   * The sweep still finishes first, so the failure is reported alongside a true count
+   * of what was erased rather than instead of it.
+   *
+   * Two things are deliberately NOT erased here, both stated so an auditor reads a
+   * decision rather than a gap:
+   *
+   *  - The pairing tokens of the matched sessions. A token record is the value `'1'`
+   *    under a key made of a random session id and a MAC of a random nonce: it names
+   *    nobody, it links to nobody once the record holding the owner is gone, and it
+   *    expires within the token TTL, which is minutes. It is erased at tenant scope,
+   *    where the pattern reaches it for free.
+   *  - Any lease held under a PREVIOUS app key, for the same rotation reason as above.
+   *    A lease is a sorted set of session ids under a MAC, it holds no content, and it
+   *    expires within one lease window.
+   *
+   * Deleting the lease does hand that principal their concurrency slots back while any
+   * stream of theirs is still live, so for up to one heartbeat they could open more
+   * streams than the cap allows. That is accepted rather than overlooked: the lease is
+   * a key made of their MAC, so leaving it would be leaving user-linked data behind,
+   * and the next refresh re-stamps the live streams and closes the gap on its own.
+   */
+  async purgeUser(options: {
+    readonly tenantId: string
+    readonly owner: string
+    readonly principalHash: string | null
+  }): Promise<number> {
+    const { tenantId, owner, principalHash } = options
+    const pattern = companionSessionScanPattern(tenantId)
+    await this.#writeTombstone(tenantId, owner)
+    // Recorded rather than thrown, and the difference matters. A throw from inside the
+    // predicate would travel out through the resilience runner, which treats any throw
+    // from the work it wraps as the DEPENDENCY failing: the refusal would arrive as
+    // `companion_unavailable` and would count against the Redis breaker, so a rolling
+    // deploy would read as an outage and could trip a circuit on a store that is fine.
+    // Finishing the sweep first is also strictly better for the person asking: every
+    // record we CAN attribute is erased before the operator is told to retry.
+    let unreadable = false
+    const sessions = await this.#sweep(tenantId, [pattern], (_, raw) => {
+      // Gone between the SCAN and the MGET: a TTL expired, so there is nothing left to
+      // erase and nothing to report. Not the unreadable case.
+      if (raw === null) return false
+      const record = parseCompanionSession(raw)
+      if (record === null) {
+        unreadable = true
+        return false
+      }
+      // The null guard is the difference between a second matcher and a bug: a
+      // record with no principal recorded would otherwise match every purge whose
+      // caller had no principal either.
+      if (record.owner === owner) return true
+      return principalHash !== null && record.principalHash === principalHash
+    })
+    if (unreadable) {
+      throw withDeletedCount(
+        new AIException(
+          'companion_payload_unreadable',
+          'A stored companion session was written by a build this one cannot read, so its ' +
+            'owner could not be established. Nothing was erased for it; retry once the ' +
+            'rollout has finished.'
+        ),
+        sessions
+      )
+    }
+    // The lease delete is the one step outside the sweep, so it has to carry the
+    // sessions already removed out with it by hand. Without this, a Redis that died
+    // between the two would report a purge that deleted nothing when it had in fact
+    // erased every session record.
+    try {
+      const leases = await this.#run(tenantId, AI_RESILIENCE_OP_COMPANION_WRITE, async () => {
+        const redis = await this.#deps.redis()
+        return redis.del(companionLeaseKey(tenantId, owner))
+      })
+      return sessions + leases
+    } catch (error) {
+      throw withDeletedCount(error, sessions + deletedCountOf(error))
+    }
+  }
+
+  /**
+   * Run one or more prefix-correct sweeps, reporting the total removed.
+   *
+   * The partial count is threaded by hand across patterns because it has to survive
+   * two hops: `scanDelete` stamps what it managed to delete onto the raw error, and
+   * `#run` then wraps that error in the typed refusal every store failure comes out
+   * as. Without the re-stamp, a tenant purge that swept sessions and then failed on
+   * tokens would report zero, and an operator would read a partial erasure as one that
+   * never started.
+   */
+  async #sweep(
+    tenantId: string,
+    patterns: readonly string[],
+    keep?: RedisKeyFilter
+  ): Promise<number> {
+    let deleted = 0
+    for (const pattern of patterns) {
+      try {
+        deleted += await this.#run(tenantId, AI_RESILIENCE_OP_COMPANION_WRITE, async () => {
+          const redis = await this.#deps.redis()
+          return keep ? scanDelete({ redis, pattern, keep }) : scanDelete({ redis, pattern })
+        })
+      } catch (error) {
+        throw withDeletedCount(error, deleted + deletedCountOf(error))
+      }
+    }
+    return deleted
+  }
+
+  /**
+   * Stamp an erasure high-water mark, tenant-wide or for one owner.
+   *
+   * Fail-closed by riding through `#run`: a purge that could not arm the guard is
+   * reported as failed rather than proceeding to delete with the door open behind it.
+   */
+  async #writeTombstone(tenantId: string, owner?: string): Promise<void> {
+    await this.#run(tenantId, AI_RESILIENCE_OP_COMPANION_WRITE, async () => {
+      const redis = await this.#deps.redis()
+      await redis.set(
+        companionTombstoneKey(tenantId, owner),
+        String(this.#now()),
+        'PX',
+        MAX_AI_COMPANION_SESSION_TTL_MS
+      )
     })
   }
 

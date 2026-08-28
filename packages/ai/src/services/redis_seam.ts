@@ -4,16 +4,23 @@
  * the eager core `/services` barrel, and so a command typo is a compile error
  * instead of hiding behind `Promise<any>`.
  *
- * The three request-path Redis consumers use DISJOINT command slices, so rather than
- * one wide type that would force every test double to implement commands it never
- * calls, each seam is typed with only the slice it uses (interface segregation):
- * {@link AiRedisMemory} for the conversation-memory list ops, {@link AiRedisLock} for
- * the purge dedup lock, {@link AiRedisProbe} for the read-only doctor probe.
+ * Each consumer is typed with only the slice it uses (interface segregation), so a
+ * test double implements the commands that consumer issues rather than ioredis:
+ * {@link AiRedisMemory} for the conversation-memory list ops, {@link AiRedisCompanion}
+ * for the companion session, {@link AiRedisLock} for the purge dedup lock,
+ * {@link AiRedisProbe} for the read-only doctor probe.
+ *
+ * The two slices that own erasable data share one base, `RedisKeyspaceReader`, and
+ * that overlap is deliberate rather than an accident of convenience: it is the exact
+ * surface the shared prefix-correct sweep takes, so a family that could not be swept
+ * correctly cannot compile against it. Everything else stays disjoint.
  * {@link AiRedisLike} is their union, the full surface the real binding provides.
  * ioredis's `Redis` (and the RedisManager that proxies to it) satisfies every slice
  * structurally; the signatures are deliberately the Promise-returning, callback-free
  * overloads the satellite issues.
  */
+
+import type { RedisKeyspaceReader } from './redis_keyspace.js'
 
 /**
  * The pipeline surface the memory append relies on: RPUSH + LTRIM + PEXPIRE chained,
@@ -28,34 +35,23 @@ export interface AiRedisPipeline {
   exec(): Promise<Array<[Error | null, unknown]> | null>
 }
 
-/** The list + SCAN + pipeline + tombstone-SET slice the conversation memory uses. */
-export interface AiRedisMemory {
+/**
+ * The list + pipeline + tombstone-SET slice the conversation memory uses, on top of
+ * the sweep surface every purgeable family shares.
+ *
+ * Extending {@link RedisKeyspaceReader} rather than re-declaring `scan`/`mget`/`del`/
+ * `unlink`/`options` is what makes "this family can be swept correctly" a compile-time
+ * fact: the shared sweep in `redis_keyspace.ts` takes that type, so a slice that
+ * dropped one of those commands would fail to typecheck at the purge rather than
+ * return a cheerful zero at runtime.
+ */
+export interface AiRedisMemory extends RedisKeyspaceReader {
   /** Read a session's memory turns (`LRANGE key 0 -1`). */
   lrange(key: string, start: number, stop: number): Promise<string[]>
-  /** Read the tenant/user purge tombstones (`MGET`); a missing key reads as `null`. */
-  mget(...keys: string[]): Promise<Array<string | null>>
   /** Open a pipeline for the atomic memory append (RPUSH + LTRIM + PEXPIRE). */
   pipeline(): AiRedisPipeline
-  /** Delete session/tombstone keys; the purge reads the removed count. */
-  del(...keys: string[]): Promise<number>
-  /**
-   * UNLINK (lazy delete). Optional because not every backend exposes it, so the
-   * purge feature-detects it (`typeof redis.unlink === 'function'`) and falls back
-   * to DEL.
-   */
-  unlink?(...keys: string[]): Promise<number>
-  /** Cursor scan, always called as `SCAN cursor MATCH pattern COUNT n`. */
-  scan(
-    cursor: string | number,
-    matchToken: 'MATCH',
-    pattern: string,
-    countToken: 'COUNT',
-    count: number
-  ): Promise<[cursor: string, elements: string[]]>
   /** SET a tombstone key with `PX ttl` (the erasure re-population guard). */
   set(key: string, value: string, ...args: Array<string | number>): Promise<'OK' | null>
-  /** Connection options; the prefix-aware purge reads `options.keyPrefix` off it. */
-  options?: { keyPrefix?: unknown }
 }
 
 /**
@@ -90,13 +86,23 @@ export interface AiRedisZPipeline {
  * shapes are copied verbatim rather than tidied: `subscribe` returns void and
  * registers its handler only once the round trip lands, which is a race the bus
  * above this seam has to sequence rather than wish away.
+ *
+ * It widens {@link RedisKeyspaceReader} for the same reason the memory slice does: a
+ * companion session is a family somebody has a right to have erased, and the erasure
+ * needs `SCAN` to find records the phone-facing key layout cannot address directly
+ * plus `MGET` to read the owner out of each one. Inheriting that surface rather than
+ * listing it keeps the two purgeable families provably sweepable by the same code.
+ * `del` therefore arrives from that base already typed `Promise<number>`, which the
+ * companion needs for more than a purge: the removed count IS its single-use fence
+ * (`AiCompanionSessionStore.claimToken`), because Redis executes the delete
+ * single-threaded and exactly one racing caller can observe `1`. Widening that return
+ * to `unknown`, as {@link AiRedisLock} deliberately does for a lock that ignores it,
+ * would lose the whole guarantee to a cast.
  */
-export interface AiRedisCompanion {
+export interface AiRedisCompanion extends RedisKeyspaceReader {
   get(key: string): Promise<string | null>
   /** Always called as `SET key value PX ttl` (plus `NX` on a mint). */
   set(key: string, value: string, ...args: Array<string | number>): Promise<'OK' | null>
-  /** The removed count, which is the single-use fence. Never widened. */
-  del(...keys: string[]): Promise<number>
   zrem(key: string, ...members: string[]): Promise<number>
   pipeline(): AiRedisZPipeline
   publish(channel: string, message: string): Promise<number>
@@ -106,8 +112,6 @@ export interface AiRedisCompanion {
     options?: { onSubscription?: (count: number) => void; onError?: (error: unknown) => void }
   ): void
   unsubscribe(channel: string, handler?: (message: string) => void): Promise<unknown>
-  /** Connection options; the prefix-aware purge reads `options.keyPrefix` off it. */
-  options?: { keyPrefix?: unknown }
 }
 
 /** The `SET NX PX` / `DEL` slice the per-tenant purge dedup lock uses. */

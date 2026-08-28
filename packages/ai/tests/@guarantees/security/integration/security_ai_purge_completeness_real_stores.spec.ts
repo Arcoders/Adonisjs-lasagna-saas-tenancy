@@ -7,6 +7,8 @@ import type { TenantModelContract } from '@adonisjs-lasagna/saas-tenancy/types'
 import AiProvider from '../../../../providers/ai_provider.js'
 import AiComplianceService from '../../../../src/services/ai_compliance_service.js'
 import ConversationMemoryService from '../../../../src/services/conversation_memory_service.js'
+import AiCompanionSessionStore from '../../../../src/services/companion_session.js'
+import type { AiRedisCompanion } from '../../../../src/services/redis_seam.js'
 import VectorStoreService, {
   type VectorDb,
   type VectorStoreDeps,
@@ -32,11 +34,15 @@ import {
 /**
  * Purge-completeness on the REAL stores. After
  * `AiComplianceService.purgeTenant`, a scan of every PII store must find ZERO
- * residue (embeddings gone, memory gone, the idempotency cache epoch bumped so a
- * pre-purge cached completion is unreachable), while the immutable, non-PII audit
- * chain SURVIVES (erasure of PII must not destroy the tamper-evident record).
- * Validates the purge end to end against pgvector + Redis + Postgres. Self-skips when
- * pgvector/Redis/Postgres are unavailable, runs in CI.
+ * residue (embeddings gone, memory gone, companion sessions gone, the idempotency
+ * cache epoch bumped so a pre-purge cached completion is unreachable), while the
+ * immutable, non-PII audit chain SURVIVES (erasure of PII must not destroy the
+ * tamper-evident record). Validates the purge end to end against pgvector + Redis +
+ * Postgres. Self-skips when pgvector/Redis/Postgres are unavailable, runs in CI.
+ *
+ * Every store this purge touches has to be SEEDED here, not just asserted empty.
+ * An empty store that was never filled reads exactly like an erased one, so a
+ * store nobody seeded is a store this spec silently stops covering.
  */
 const DIM = 4
 const suffix = randomUUID().replace(/-/g, '').slice(0, 12)
@@ -92,9 +98,40 @@ const idemScope: AiIdempotencyScope = {
   headerKey: 'retry-1e',
 }
 
+/** A stand-in owner MAC: this spec exercises the sweep, not the key schedule. */
+const COMPANION_OWNER = 'c'.repeat(64)
+const companionSessionId = randomUUID()
+
+/** Every companion key of this tenant, read straight off Redis rather than through the store. */
+async function companionKeys(): Promise<string[]> {
+  // The container types this binding as `never` in a bare spec, the same reason the
+  // readiness probe below casts to reach `ping`.
+  const redis = (await app.container.make('redis')) as unknown as Pick<AiRedisCompanion, 'scan'>
+  const found: string[] = []
+  for (const family of ['s', 't', 'l', 'tomb']) {
+    let cursor = '0'
+    do {
+      const [next, keys] = await redis.scan(
+        cursor,
+        'MATCH',
+        `ai:cmp:${family}:${tenant.id}*`,
+        'COUNT',
+        500
+      )
+      cursor = next
+      found.push(...keys)
+    } while (cursor !== '0')
+  }
+  // The tombstone is armed BY the purge and has to survive it, so it is excluded
+  // from the residue check rather than from the scan: a scan that never looked at
+  // it could not tell a surviving tombstone from a missing one.
+  return found.filter((key) => !key.startsWith('ai:cmp:tomb:')).sort()
+}
+
 test.group('AI purge-completeness across real stores', (group) => {
   let store: VectorStoreService
   let memory: ConversationMemoryService
+  let companion: AiCompanionSessionStore
   let idempotency: AiIdempotencyService
   let compliance: AiComplianceService
   let memKey: string
@@ -136,10 +173,18 @@ test.group('AI purge-completeness across real stores', (group) => {
     }
     store = vectorStore()
     memory = memoryService()
+    companion = new AiCompanionSessionStore({ redis: () => app.container.make('redis') })
     compliance = new AiComplianceService({
       memory,
       vectorStore: store,
       idempotency,
+      // The owner MAC is a fixed buffer here rather than a derivation, because what
+      // this spec is checking is the sweep, not the key schedule.
+      companion: {
+        purgeTenant: (tenantId) => companion.purgeTenant({ tenantId }),
+        purgeUser: (tenantId) =>
+          companion.purgeUser({ tenantId, owner: COMPANION_OWNER, principalHash: null }),
+      },
       runScoped: (_t, fn) => fn(),
       embeddingsEnabled: true,
       getRedis: () => app.container.make('redis'),
@@ -171,6 +216,15 @@ test.group('AI purge-completeness across real stores', (group) => {
     memKey = storageKey
     await memory.append(tenant.id, memKey, { user: 'q', assistant: 'a' })
     await idempotency.save(idemScope, cached)
+    await companion.open({
+      tenantId: tenant.id,
+      sessionId: companionSessionId,
+      tokenMac: 'a'.repeat(64),
+      owner: COMPANION_OWNER,
+      principalHash: null,
+      sessionTtlMs: 60_000,
+      tokenTtlMs: 60_000,
+    })
 
     const writer = realWriter(tenant.id)
     await writer.append(auditRow(tenant.id))
@@ -179,6 +233,11 @@ test.group('AI purge-completeness across real stores', (group) => {
     // Pre-conditions: everything present.
     assert.equal(await store.count(tenant), 1)
     assert.lengthOf(await memory.load(tenant.id, memKey), 2)
+    assert.isDefined(
+      await companion.read({ tenantId: tenant.id, sessionId: companionSessionId }),
+      'the companion session is present before the purge'
+    )
+    assert.isNotEmpty(await companionKeys(), 'the companion key families are present')
     assert.deepEqual(
       await idempotency.lookup(idemScope, cached.op, { op: 'chat', kind: 'sse' }),
       cached
@@ -194,6 +253,18 @@ test.group('AI purge-completeness across real stores', (group) => {
     // Completeness: every PII store is empty.
     assert.equal(await store.count(tenant), 0, 'embeddings erased')
     assert.lengthOf(await memory.load(tenant.id, memKey), 0, 'conversation memory erased')
+    assert.isUndefined(
+      await companion.read({ tenantId: tenant.id, sessionId: companionSessionId }),
+      'the companion session record erased'
+    )
+    // The record read above only covers the session family. This scans the keyspace
+    // itself, so a pairing token or a lease left behind fails here rather than
+    // waiting out its TTL unnoticed.
+    assert.deepEqual(
+      await companionKeys(),
+      [],
+      'no companion key of any family survives a tenant purge'
+    )
     assert.isNull(
       await idempotency.lookup(idemScope, cached.op, { op: 'chat', kind: 'sse' }),
       'the epoch bump makes the pre-purge cached completion unreachable (no GDPR resurrection)'

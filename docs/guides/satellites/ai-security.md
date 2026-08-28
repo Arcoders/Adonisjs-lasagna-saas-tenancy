@@ -500,7 +500,7 @@ taxonomy and budget semantics.
 | `ai_retrieval_gate` | The retrieval document-ACL posture (`retrievalFilter` wired, acknowledged tenant-wide, or fail-closed) |
 | `ai_audit` | That `backoffice.ai_audit_logs` exists and the app role is not a superuser |
 | `ai_memory` | The conversation-memory principal posture (enabled-but-no-principal memory is inert) |
-| `ai_compliance` | Redis reachability for the memory and cache-epoch purge, plus a `keyPrefix` confirmation (read-only, never bumps the epoch) |
+| `ai_compliance` | Redis reachability for the memory, companion-session and cache-epoch purges, plus a `keyPrefix` confirmation (read-only, never bumps the epoch) |
 | `ai_compliance_policy` | Regulatory-profile drift: obligations whose in-force window has already closed (present in config, enforcing nothing) and capability ids that are deprecated (working today through an alias, gone at the next major) |
 | `ai_provider_circuit` | Whether the provider-health breaker is enabled, whether opt-in re-routing is widening where prompts may go, and which credential circuits are open or probing right now (by opaque circuit token, never by key fingerprint) |
 | `pgvector_extension` | That the `vector` extension is installed in the dedicated `extensions` schema (which schema-pg tenant connections append to their `search_path`) where the tenant's data resolves it, and the app role is not a superuser (G14) |
@@ -517,7 +517,9 @@ memory adds `ai_memory_unreadable`, `ai_memory_persist_failed`,
 per-tenant DEK path) `ai_memory_dek_unavailable` when a KeyProvider outage degrades
 a read to empty; the gated encrypted-embeddings path adds
 `ai_embedding_content_undecryptable` when a row is dropped from a search because it
-will not open; compliance adds the `ai_purge_*` family and `ai_auto_purge_failures`;
+will not open; compliance adds the `ai_purge_*` family and `ai_auto_purge_failures`; the companion
+device session adds `ai_companion_sessions_*`, `ai_companion_payloads_*` and
+`ai_companion_bus_*`, one counter per outcome in each vocabulary;
 an optional `redactOutput` hook adds `ai_output_redacted` (how many output fragments
 it changed or aborted); the built-in output detectors add one counter each
 (`ai_output_dlp_pan_luhn`, `ai_output_dlp_iban_mod97`, `ai_output_dlp_private_key_block`,
@@ -553,8 +555,14 @@ these; query the per-tenant table when an alert asks "who".
 | `ai_provider_circuit_events_total` | counter | `event` (`refused`, `rerouted`) |
 | `ai_guard_rejections_total` | counter | `guard`, `pillar`, `severity` |
 | `ai_anomaly_total` | counter | none |
+| `ai_ingestion_total` | counter | `outcome` (`submitted`, `completed`, `failed`; submitted minus the other two is the in-flight backlog) |
+| `ai_companion_sessions_total` | counter | `outcome` (`opened`, `resumed`, `refused`; these partition the attach attempts) |
+| `ai_companion_session_endings_total` | counter | `outcome` (`delivered`, `expired`, `disconnected`, `unavailable`) for streams that opened |
+| `ai_companion_payloads_total` | counter | `outcome` (`accepted`, `refused`, `unreadable`, `tombstoned`) |
+| `ai_companion_bus_total` | counter | `outcome` (`subscribed`, `lost`, `reconciled`) |
 | `ai_provider_circuits` | gauge | `provider`, `state` |
 | `ai_provider_observations` | gauge | `provider`, `kind` (`observed`, `failed`, `slow`) |
+| `ai_audit_replication_lag_seq` | gauge | `kind` (`worst`, `tenants_behind`); **absent** when no replication destination is wired |
 
 Read the two "subset" rows literally. A client disconnect increments `ai_errors_total`
 **and** `ai_stream_disconnects_total`, so subtract rather than add when you want real
@@ -649,8 +657,9 @@ node ace tenant:ai:audit:verify              # every tenant; exit 1 on the first
 node ace tenant:ai:audit:verify --tenant=<id> --json
 ```
 
-**Erase on request.** GDPR erasure composes the purge seams (cache epoch, then
-memory, then embeddings) with an honest per-step summary:
+**Erase on request.** GDPR erasure composes the purge seams in order, cache epoch
+first, then conversation memory, then companion device sessions, then embeddings,
+with an honest per-step summary:
 
 ```bash
 node ace tenant:ai:purge --tenant=<id> --principal=<userId>   # one user, Art.17

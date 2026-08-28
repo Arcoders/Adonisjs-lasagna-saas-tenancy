@@ -1043,7 +1043,9 @@ that would remove the per-turn round-trip is deferred to that go. Until then, le
 </Callout>
 
 > Erasing a user's memory (`ai:mem:<tenant>:<userMac>:*`) or a whole tenant's is a
-> per-user / per-tenant `SCAN`+`DEL`, wired into the compliance purge in WS-AI-9.
+> per-user / per-tenant `SCAN`+`DEL`, wired into the compliance purge. Companion
+> device sessions (`ai:cmp:*`) are swept by the same shared, prefix-correct code,
+> as their own step of that purge.
 
 ## Audit
 

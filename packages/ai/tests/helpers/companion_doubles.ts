@@ -22,6 +22,15 @@ import { fakeHttpContext } from './fake_http_context.js'
  * real expiry, a DEL that returns a removed COUNT (the single-use fence depends on
  * that number, not on a boolean), a sorted set with real scores, and a pub/sub pair
  * whose subscribe lands asynchronously the way the framework's does.
+ *
+ * It also honours `SET ... XX`, and that one is load-bearing rather than completeness
+ * for its own sake. A fake that ignored `XX` would happily create the key a real
+ * Redis would refuse to, so the write that must not resurrect an erased session would
+ * pass here and resurrect it in production.
+ *
+ * `unlink` is deliberately ABSENT. The sweep feature-detects it and falls back to
+ * `del`, so leaving it off is what keeps the fallback path exercised rather than
+ * assumed.
  */
 
 /** A Map-backed `AiRedisCompanion`, with a clock the spec drives. */
@@ -70,6 +79,9 @@ export class FakeCompanionRedis {
     this.commands.push(`set:${key}`)
     this.#reap()
     if (args.includes('NX') && this.values.has(key)) return null
+    // Update-only. A real Redis refuses this when the key is gone, and the companion
+    // payload write depends on that refusal to avoid re-creating an erased session.
+    if (args.includes('XX') && !this.values.has(key)) return null
     this.values.set(key, value)
     const px = args.indexOf('PX')
     if (px >= 0) this.expiries.set(key, this.now + Number(args[px + 1]))
@@ -82,10 +94,43 @@ export class FakeCompanionRedis {
     this.#reap()
     let removed = 0
     for (const key of keys) {
-      if (this.values.delete(key)) removed += 1
+      // A lease is a sorted set, so a purge that only looked at the string map would
+      // report deleting it and leave it sitting there.
+      if (this.values.delete(key) || this.sets.delete(key)) removed += 1
       this.expiries.delete(key)
     }
     return removed
+  }
+
+  async mget(...keys: string[]): Promise<Array<string | null>> {
+    this.#guard()
+    this.commands.push(`mget:${keys.join(',')}`)
+    this.#reap()
+    return keys.map((key) => this.values.get(key) ?? null)
+  }
+
+  /**
+   * One-shot SCAN: every match in a single page, cursor straight back to `'0'`.
+   *
+   * A paging fake would be a better imitation and a worse test. What the sweep has to
+   * get right is the cursor loop and the prefix arithmetic, and a spec that wants to
+   * pin either of those should say so with a double built for it rather than rely on
+   * this one happening to page.
+   */
+  async scan(
+    cursor: string | number,
+    _matchToken: 'MATCH',
+    pattern: string,
+    _countToken: 'COUNT',
+    _count: number
+  ): Promise<[cursor: string, elements: string[]]> {
+    this.#guard()
+    this.commands.push(`scan:${pattern}`)
+    this.#reap()
+    if (String(cursor) !== '0') return ['0', []]
+    const matcher = globToRegExp(pattern)
+    const keys = [...this.values.keys(), ...this.sets.keys()].filter((key) => matcher.test(key))
+    return ['0', [...new Set(keys)]]
   }
 
   async zrem(key: string, ...members: string[]): Promise<number> {
@@ -147,6 +192,14 @@ export class FakeCompanionRedis {
     const deadline = this.expiries.get(key)
     return deadline === undefined ? undefined : deadline - this.now
   }
+}
+
+/** Redis glob to RegExp: `*` and `?` are wildcards, everything else is literal. */
+function globToRegExp(pattern: string): RegExp {
+  const body = [...pattern]
+    .map((ch) => (ch === '*' ? '.*' : ch === '?' ? '.' : ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+    .join('')
+  return new RegExp(`^${body}$`)
 }
 
 /** The four-command sorted-set pipeline the lease issues, resolving the way ioredis does. */

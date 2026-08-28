@@ -1,7 +1,9 @@
 import { test } from '@japa/runner'
 import {
   AI_METRICS_SATELLITE,
+  aiBoundFamilyNames,
   aiMetricFamilies,
+  aiMetricFamilyHelp,
   aiMetricFamilyNames,
   bridgeAiMetrics,
   countAiMetric,
@@ -14,6 +16,12 @@ import {
   emitAiGuardEvent,
 } from '../../../../src/isthmus/ai_guard_audit.js'
 import {
+  AI_COMPANION_BUS_OUTCOMES,
+  AI_COMPANION_PAYLOAD_OUTCOMES,
+  AI_COMPANION_SESSION_OUTCOMES,
+  aiCompanionBusMetric,
+  aiCompanionPayloadMetric,
+  aiCompanionSessionMetric,
   AI_COST_ESTIMATE_CLAMPED_METRIC,
   AI_COST_MICROS_METRIC,
   AI_COST_SOFT_THRESHOLD_METRIC,
@@ -255,6 +263,107 @@ test.group('AI Prometheus families', (group) => {
       'subsets of it',
       'the help text has to say the outcomes are not a partition'
     )
+  })
+
+  test('the companion families partition their events by outcome', ({ assert }) => {
+    // Three families rather than one, because a shared `outcome` label would collide
+    // on the word `refused`: a refused SESSION is a desktop that could not open a
+    // stream, a refused PAYLOAD is a phone whose upload the gate turned away. One
+    // series meaning both would answer neither question.
+    countAiMetric(aiCompanionSessionMetric('refused'), 2)
+    countAiMetric(aiCompanionSessionMetric('opened'), 5)
+    countAiMetric(aiCompanionPayloadMetric('refused'), 3)
+    countAiMetric(aiCompanionBusMetric('reconciled'), 1)
+    const families = aiMetricFamilies()
+
+    assert.deepEqual(
+      [...familyNamed(families, 'ai_companion_sessions_total')!.samples].sort((a, b) =>
+        a.labels.outcome! < b.labels.outcome! ? -1 : 1
+      ),
+      [
+        { labels: { outcome: 'opened' }, value: 5 },
+        { labels: { outcome: 'refused' }, value: 2 },
+      ]
+    )
+    assert.deepEqual(familyNamed(families, 'ai_companion_payloads_total')!.samples, [
+      { labels: { outcome: 'refused' }, value: 3 },
+    ])
+    assert.deepEqual(familyNamed(families, 'ai_companion_bus_total')!.samples, [
+      { labels: { outcome: 'reconciled' }, value: 1 },
+    ])
+  })
+
+  test('one companion stream never counts twice inside one family', ({ assert }) => {
+    // A stream emits into the session vocabulary TWICE: once when it opens and once
+    // when it ends. Both on one family would make sum(rate(...)) report twice the
+    // session rate, which is the same double count ai_errors and ai_stream_disconnects
+    // are kept apart to avoid. This is the assertion that keeps them apart: it fails
+    // the moment somebody folds the endings back onto the starts.
+    countAiMetric(aiCompanionSessionMetric('opened'), 1)
+    countAiMetric(aiCompanionSessionMetric('delivered'), 1)
+    const families = aiMetricFamilies()
+    const starts = familyNamed(families, 'ai_companion_sessions_total')!
+    const endings = familyNamed(families, 'ai_companion_session_endings_total')!
+    assert.deepEqual(starts.samples, [{ labels: { outcome: 'opened' }, value: 1 }])
+    assert.deepEqual(endings.samples, [{ labels: { outcome: 'delivered' }, value: 1 }])
+    for (const family of [starts, endings]) {
+      assert.equal(
+        family.samples.reduce((sum, sample) => sum + sample.value, 0),
+        1,
+        `${family.name} counted one stream more than once`
+      )
+    }
+  })
+
+  test('the payload family says its outcomes are not a partition', ({ assert }) => {
+    // A refused handoff emits its REASON and then `refused` from the catch, so the
+    // four values overlap on purpose, exactly like the tool family. The help text is
+    // the only place a dashboard author can learn that before adding them up.
+    countAiMetric(aiCompanionPayloadMetric('tombstoned'), 1)
+    countAiMetric(aiCompanionPayloadMetric('refused'), 1)
+    assert.include(
+      familyNamed(aiMetricFamilies(), 'ai_companion_payloads_total')!.help,
+      'subsets of refused'
+    )
+  })
+
+  test('every outcome any companion vocabulary declares reaches a family', ({ assert }) => {
+    // The bindings are derived from the vocabularies, so this is the test that keeps
+    // the derivation honest: a member added to a vocabulary without a binding would
+    // emit a per-tenant counter that silently never reaches a scrape, and nothing
+    // else in the suite would notice, because a metric with no binding is DROPPED
+    // rather than rejected.
+    const cases = [
+      ...AI_COMPANION_SESSION_OUTCOMES.map((o) => aiCompanionSessionMetric(o)),
+      ...AI_COMPANION_PAYLOAD_OUTCOMES.map((o) => aiCompanionPayloadMetric(o)),
+      ...AI_COMPANION_BUS_OUTCOMES.map((o) => aiCompanionBusMetric(o)),
+    ]
+    const unbridged = cases.filter((name) => !isBridgedAiMetric(name))
+    assert.deepEqual(
+      unbridged,
+      [],
+      `these companion counters reach the per-tenant rail and no Prometheus family: ${unbridged.join(', ')}`
+    )
+    // Anti-inert: a matcher that answered true for anything would pass the line above
+    // while binding nothing at all.
+    assert.isFalse(isBridgedAiMetric('ai_companion_sessions_invented'))
+  })
+
+  test('every family the BINDINGS can produce carries help text', ({ assert }) => {
+    // Deliberately driven from the bindings, not from `aiMetricFamilyNames()`. That
+    // list IS the help table's keys, so asking it whether every family has help is
+    // circular and can never fail. The drift worth catching runs the other way: a
+    // family bound with no help entry, which reaches the scrape with a bare HELP line
+    // and is missing from every list the docs and the other specs consult.
+    const unhelped = aiBoundFamilyNames().filter(
+      (name) => aiMetricFamilyHelp(name).trim().length === 0
+    )
+    assert.deepEqual(unhelped, [], `families bound with no help text: ${unhelped.join(', ')}`)
+    assert.isAbove(aiBoundFamilyNames().length, 10, 'anti-inert: the binding table was read')
+    // And every bound family really is declared, so the two lists cannot drift apart
+    // in the other direction either.
+    const undeclared = aiBoundFamilyNames().filter((name) => !aiMetricFamilyNames().includes(name))
+    assert.deepEqual(undeclared, [])
   })
 
   test('a failing per-tenant sink still counts on the fleet rail', ({ assert }) => {

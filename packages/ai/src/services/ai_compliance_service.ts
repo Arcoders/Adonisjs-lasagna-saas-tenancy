@@ -13,8 +13,8 @@ import type { TenantModelContract } from '@adonisjs-lasagna/saas-tenancy/types'
  *
  * Design (locked across three reviews):
  *  - `bumpEpoch` runs FIRST (the cache gate: it neutralizes the most-live PII,
- *    the raw response frames, and is verifiably fail-closed). Then memory, then
- *    embeddings. Every step is best-effort-CONTINUE with an HONEST per-step
+ *    the raw response frames, and is verifiably fail-closed). Then memory, then the
+ *    companion sessions beside it in Redis, then embeddings. Every step is best-effort-CONTINUE with an HONEST per-step
  *    summary (`ok` | `failed` | `skipped`), so a failure in one store never
  *    silently skips the others and never falsely claims success. All
  *    deletes are idempotent, so a non-zero exit + retry converges.
@@ -43,7 +43,7 @@ export const AI_AUTO_PURGE_FAILURES_METRIC = 'ai_auto_purge_failures'
 const PURGE_LOCK_TTL_MS = 10 * 60 * 1000
 
 export type PurgeScope = 'tenant' | 'user' | 'source'
-export type PurgeStepName = 'epoch' | 'memory' | 'embeddings'
+export type PurgeStepName = 'epoch' | 'memory' | 'embeddings' | 'companion'
 export type PurgeStepStatus = 'ok' | 'failed' | 'skipped'
 
 /** One step of a purge, with its outcome: the honest, PII-free unit of the summary. */
@@ -71,10 +71,35 @@ export interface AiCompliancePurgeOptions {
   readonly verifyChain?: boolean
 }
 
+/**
+ * The companion session store, reduced to the two calls an erasure makes.
+ *
+ * A narrow seam rather than the store itself, and that is not tidiness. A user-scoped
+ * companion erasure has to turn a raw principal into the keyed MAC the record was
+ * written under, and the key for that MAC lives with the app key in the provider, not
+ * in the store. Naming the seam by what it does lets the provider close over the
+ * derivation once, keeps this service free of any crypto it would only be passing
+ * through, and gives a spec two functions to fake instead of a Redis client.
+ *
+ * Required, not optional, and never gated on `config.ai.companion.enabled`. A host
+ * that turns the feature off still has whatever sessions were written while it was
+ * on, and every one of them is somebody's document. A purge that skipped them because
+ * a flag reads false today would leave exactly the data an erasure request is about.
+ * The cost of running it against a tenant that never used the feature is three SCANs
+ * that match nothing.
+ */
+export interface AiCompanionPurgeSeam {
+  /** Erase every companion key a tenant owns. Returns keys removed. */
+  purgeTenant(tenantId: string): Promise<number>
+  /** Erase one principal's companion sessions within a tenant. Returns keys removed. */
+  purgeUser(tenantId: string, principal: string): Promise<number>
+}
+
 export interface AiComplianceDeps {
   readonly memory: ConversationMemoryService
   readonly vectorStore: VectorStoreService
   readonly idempotency: AiIdempotencyService
+  readonly companion: AiCompanionPurgeSeam
   /** Run `fn` with `tenant` bound as the active tenancy scope (kernel `tenancy.run`), so the vector ContextSeal actively protects. */
   readonly runScoped: <T>(tenant: TenantModelContract, fn: () => Promise<T>) => Promise<T>
   /** Whether embeddings are configured; when false the vector step is skipped (no table to purge). */
@@ -106,7 +131,7 @@ export default class AiComplianceService {
     this.#deps = deps
   }
 
-  /** Erase ALL of a tenant's AI data: cache epoch, conversation memory, and every embedding. */
+  /** Erase ALL of a tenant's AI data: cache epoch, conversation memory, companion sessions, and every embedding. */
   async purgeTenant(
     tenant: TenantModelContract,
     opts: AiCompliancePurgeOptions = {}
@@ -120,6 +145,7 @@ export default class AiComplianceService {
         await this.#step(steps, 'epoch', () => this.#deps.idempotency.bumpEpoch(tenant.id))
         if (!this.#gateOpen(steps)) return
         await this.#step(steps, 'memory', () => this.#deps.memory.purgeTenant(tenant.id))
+        await this.#step(steps, 'companion', () => this.#deps.companion.purgeTenant(tenant.id))
         await this.#embeddingsStep(steps, () =>
           this.#deps.runScoped(tenant, () => this.#deps.vectorStore.purgeTenant(tenant))
         )
@@ -128,10 +154,14 @@ export default class AiComplianceService {
   }
 
   /**
-   * Per-user right-to-erasure. Memory keys off the RAW principal; embeddings key
-   * off its SHA-256 `actor` hash. The two stores deliberately key off different
-   * forms, so one value must NOT feed both (or one erasure silently no-ops).
-   * The caller passes the raw principal.
+   * Per-user right-to-erasure, across three stores that identify the same person
+   * three different ways.
+   *
+   * Memory keys off the RAW principal. Embeddings key off its SHA-256 `actor` hash.
+   * Companion sessions carry BOTH a keyed MAC of the principal and that same hash
+   * inside the record, and match on either. One value must not be made to feed all
+   * three, or two of the erasures silently no-op while the summary says `ok`. The
+   * caller passes the raw principal and each seam derives what it needs.
    */
   async purgeUser(
     tenant: TenantModelContract,
@@ -149,6 +179,12 @@ export default class AiComplianceService {
         if (!this.#gateOpen(steps)) return
         await this.#step(steps, 'memory', () =>
           this.#deps.memory.purgeUser(tenant.id, rawPrincipal)
+        )
+        // Above the embeddings block on purpose: the `no_principal` branch below
+        // returns early, so a companion step written after it would silently stop
+        // being emitted the day that branch is reachable.
+        await this.#step(steps, 'companion', () =>
+          this.#deps.companion.purgeUser(tenant.id, rawPrincipal)
         )
         if (actorHash === null) {
           steps.push({ step: 'embeddings', status: 'skipped', code: 'no_principal' })
@@ -180,9 +216,11 @@ export default class AiComplianceService {
   }
 
   /**
-   * The tenant-lifecycle auto-purge. Redis-resident data ONLY (cache
-   * epoch + memory): on `tenant_deleted` the schema is already dropped (so no
-   * vector call), and on `tenant_anonymized` embeddings are kept by design.
+   * The tenant-lifecycle auto-purge. Redis-resident data ONLY (the cache epoch,
+   * conversation memory and companion sessions): on `tenant_deleted` the schema is
+   * already dropped (so no vector call), and on `tenant_anonymized` embeddings are
+   * kept by design. Redis is not dropped with the schema, so anything living there
+   * outlives the tenant unless this clears it.
    * NON-throwing (the core command already committed), but a
    * failure emits `guard.ai_auto_purge_failed` + a metric so it is never silent.
    */
@@ -195,6 +233,7 @@ export default class AiComplianceService {
       await this.#step(steps, 'epoch', () => this.#deps.idempotency.bumpEpoch(tenant.id))
       if (this.#gateOpen(steps)) {
         await this.#step(steps, 'memory', () => this.#deps.memory.purgeTenant(tenant.id))
+        await this.#step(steps, 'companion', () => this.#deps.companion.purgeTenant(tenant.id))
       }
       const ok = steps.every((s) => s.status !== 'failed')
       this.#metric(tenant.id, AI_PURGE_TOTAL_METRIC, 1)
@@ -305,8 +344,14 @@ export default class AiComplianceService {
     const ok = steps.every((s) => s.status !== 'failed')
     this.#metric(tenant.id, AI_PURGE_TOTAL_METRIC, 1)
     if (!ok) this.#metric(tenant.id, AI_PURGE_FAILURES_METRIC, 1)
-    const memoryKeys = steps.find((s) => s.step === 'memory')?.count ?? 0
-    if (memoryKeys > 0) this.#metric(tenant.id, AI_PURGE_KEYS_DELETED_METRIC, memoryKeys)
+    // Memory and companion keys land on ONE counter rather than two, because the
+    // counter answers "how much did this erasure actually remove from Redis" and
+    // splitting it would mean an operator adding two series to ask that. A partial
+    // count from a failed step is included deliberately: it is what was deleted.
+    const redisKeys =
+      (steps.find((s) => s.step === 'memory')?.count ?? 0) +
+      (steps.find((s) => s.step === 'companion')?.count ?? 0)
+    if (redisKeys > 0) this.#metric(tenant.id, AI_PURGE_KEYS_DELETED_METRIC, redisKeys)
     const embDeleted = steps.find((s) => s.step === 'embeddings')?.count ?? 0
     if (scope === 'user' && embDeleted > 0) {
       this.#metric(tenant.id, AI_DELETE_BY_ACTOR_COUNT_METRIC, embDeleted)

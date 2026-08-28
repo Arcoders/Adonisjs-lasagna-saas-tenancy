@@ -30,7 +30,7 @@
     },
     {
       "commandName": "tenant:ai:purge",
-      "description": "Erase a tenant, principal, or document AI data (memory + response cache + embeddings) for GDPR",
+      "description": "Erase a tenant, principal, or document AI data (memory + response cache + companion sessions + embeddings) for GDPR",
       "help": "Scopes: --tenant <uuid> --force (all); --tenant <uuid> --principal <id> (one user); --tenant <uuid> --source <key> (one document). --dry-run previews and writes nothing.",
       "namespace": "tenant",
       "aliases": [],
@@ -47,7 +47,7 @@
           "flagName": "principal",
           "required": false,
           "type": "string",
-          "description": "Purge only this principal (per-user GDPR erasure: memory + their embeddings)"
+          "description": "Purge only this principal (per-user GDPR erasure: memory, companion sessions and their embeddings)"
         },
         {
           "name": "source",

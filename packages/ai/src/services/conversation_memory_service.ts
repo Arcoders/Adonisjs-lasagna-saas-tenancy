@@ -11,6 +11,7 @@ import {
   DEFAULT_MEMORY_TTL_MS,
 } from '../constants.js'
 import type { AiRedisMemory } from './redis_seam.js'
+import { scanDelete } from './redis_keyspace.js'
 import { runResilientPassthrough, type RunResilient } from './resilience_seam.js'
 import type { FailurePolicy } from '@adonisjs-lasagna/saas-tenancy/services'
 
@@ -392,38 +393,16 @@ export default class ConversationMemoryService {
 
   /**
    * SCAN-delete every key matching `pattern` (an `ai:mem:...` glob), returning the
-   * count removed. Loops to cursor `'0'` so a live keyspace is fully swept.
+   * count removed.
    *
-   * keyPrefix-correct: ioredis applies a configured `keyPrefix` to
-   * writes and to `del`/`unlink` args, but NOT to a `SCAN MATCH`. So the MATCH is
-   * prefixed manually, and the prefix is stripped off each returned key before
-   * `unlink` (which re-applies it). Otherwise a prefixed deployment would match
-   * nothing and silently purge zero keys (a right-to-erasure that did nothing).
-   * A prefix we cannot resolve throws (fail-closed), never a false zero. On a
-   * mid-scan store error the partial count rides on the thrown error so the caller
-   * can still report "N deleted (partial)".
+   * The sweep itself lives in `redis_keyspace.ts` because the companion session is a
+   * second key family with the same erasure obligation, and the part that is easy to
+   * get wrong (ioredis prefixes a `del` argument but not a `SCAN MATCH`) must not
+   * exist twice. A copy that drifts is how one of two families quietly stops being
+   * purged while both report `ok`.
    */
   async #scanDelete(pattern: string): Promise<number> {
-    const redis = await this.#deps.getRedis()
-    const prefix = resolveKeyPrefix(redis)
-    const match = prefix + pattern
-    let cursor = '0'
-    let deleted = 0
-    try {
-      do {
-        const [next, keys] = await redis.scan(cursor, 'MATCH', match, 'COUNT', 1000)
-        cursor = next
-        if (keys.length > 0) {
-          const bare = prefix ? keys.map((k: string) => stripPrefix(k, prefix)) : keys
-          deleted += await unlinkAll(redis, bare)
-        }
-      } while (cursor !== '0')
-    } catch (error) {
-      if (error && typeof error === 'object')
-        (error as { deletedCount?: number }).deletedCount = deleted
-      throw error
-    }
-    return deleted
+    return scanDelete({ redis: await this.#deps.getRedis(), pattern })
   }
 
   /**
@@ -473,46 +452,6 @@ function timingSafeEqualHex(a: string, b: string): boolean {
   const bufB = Buffer.from(b, 'hex')
   if (bufA.length === 0 || bufA.length !== bufB.length) return false
   return timingSafeEqual(bufA, bufB)
-}
-
-/**
- * The configured ioredis `keyPrefix`, so a `SCAN MATCH` can be prefixed manually.
- * A real ioredis always exposes `options.keyPrefix` (default `''`);
- * a client with no `options` concept does not prefix, so `''`. Only a malformed
- * (present but non-string) keyPrefix is unresolvable, and a purge that could
- * silently miss prefixed keys must fail loudly, not return a false zero.
- */
-function resolveKeyPrefix(redis: { options?: { keyPrefix?: unknown } }): string {
-  const prefix = redis?.options?.keyPrefix
-  if (prefix === undefined || prefix === null) return ''
-  if (typeof prefix !== 'string') {
-    throw new Error(
-      '[ai] refusing the memory purge: the Redis keyPrefix is set to a non-string value, so a ' +
-        'SCAN MATCH could silently miss prefixed keys (a right-to-erasure that erased nothing).'
-    )
-  }
-  return prefix
-}
-
-/** Strip a known prefix so a SCAN-returned (prefixed) key can be handed to `del`/`unlink` (which re-apply it). */
-function stripPrefix(key: string, prefix: string): string {
-  return key.startsWith(prefix) ? key.slice(prefix.length) : key
-}
-
-/** `UNLINK` a batch (non-blocking on the server), falling back to `DEL` on a pre-4.0 Redis. Returns the count. */
-async function unlinkAll(
-  redis: {
-    unlink?: (...keys: string[]) => Promise<number>
-    del: (...keys: string[]) => Promise<number>
-  },
-  keys: string[]
-): Promise<number> {
-  try {
-    if (typeof redis.unlink === 'function') return await redis.unlink(...keys)
-  } catch {
-    // UNLINK is Redis 4+; fall through to DEL.
-  }
-  return redis.del(...keys)
 }
 
 /** Parse a tombstone value (ms since epoch) to a number; 0 when absent or malformed. */

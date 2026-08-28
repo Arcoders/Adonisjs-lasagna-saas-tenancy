@@ -6,7 +6,14 @@ import type { ProviderCircuitSample } from '../services/provider_circuit.js'
 import {
   AI_ANOMALY_METRIC,
   AI_AUDIT_REPLICATION_LAG_METRIC,
+  AI_COMPANION_BUS_OUTCOMES,
+  AI_COMPANION_PAYLOAD_OUTCOMES,
+  AI_COMPANION_SESSION_OUTCOMES,
   AI_DLP_DETECTORS,
+  aiCompanionBusMetric,
+  aiCompanionPayloadMetric,
+  aiCompanionSessionMetric,
+  type AiCompanionSessionOutcome,
   AI_OUTPUT_DLP_METRICS,
   AI_COST_ESTIMATE_CLAMPED_METRIC,
   AI_COST_MICROS_METRIC,
@@ -97,8 +104,66 @@ const DLP_BINDINGS: Readonly<Record<string, FamilyBinding>> = Object.fromEntries
   ])
 )
 
+/**
+ * A session outcome and the family it belongs on.
+ *
+ * The split is the point, and it is not cosmetic. One companion stream emits TWICE
+ * into this vocabulary: once when it opens (`opened` or `resumed`) and once when it
+ * ends (`delivered`, `expired`, `disconnected` or `unavailable`). Putting all seven on
+ * one family would make `sum(rate(ai_companion_sessions_total[5m]))` report twice the
+ * session rate, which is the same double count the spine's errors and disconnects are
+ * kept apart to avoid. Split, each family's label values genuinely partition its
+ * events: an attach either opens, resumes or is refused, and a stream that opened ends
+ * exactly one way.
+ *
+ * A total `Record` over the union rather than two hand-kept arrays, so a member added
+ * to the vocabulary is a COMPILE error here instead of a series that quietly lands on
+ * whichever family a `map` happened to build.
+ */
+const SESSION_FAMILY = {
+  opened: 'ai_companion_sessions_total',
+  resumed: 'ai_companion_sessions_total',
+  refused: 'ai_companion_sessions_total',
+  delivered: 'ai_companion_session_endings_total',
+  expired: 'ai_companion_session_endings_total',
+  disconnected: 'ai_companion_session_endings_total',
+  unavailable: 'ai_companion_session_endings_total',
+} as const satisfies Record<AiCompanionSessionOutcome, string>
+
+/**
+ * The companion bindings, derived from the outcome vocabularies the feature already
+ * declares rather than written out fourteen times.
+ *
+ * Each vocabulary is a compile-time literal, so `outcome` can take exactly seven, four
+ * and three values, and a fifteenth series can only appear by somebody editing a
+ * vocabulary. That is the same cardinality argument the DLP table makes, and it is what
+ * lets these carry a label at all: a label whose values come from a closed list in this
+ * package is bounded by construction, where one built from request input is a
+ * cardinality bomb.
+ *
+ * Sessions, payloads and the bus stay separate families because they answer different
+ * questions and a shared `outcome` label would collide on the word `refused`. A refused
+ * SESSION is a desktop that could not open a stream; a refused PAYLOAD is a phone whose
+ * upload the gate turned away. Folding them would make one series that means neither.
+ */
+const COMPANION_BINDINGS: Readonly<Record<string, FamilyBinding>> = Object.fromEntries([
+  ...AI_COMPANION_SESSION_OUTCOMES.map((outcome) => [
+    aiCompanionSessionMetric(outcome),
+    { family: SESSION_FAMILY[outcome], labels: { outcome } },
+  ]),
+  ...AI_COMPANION_PAYLOAD_OUTCOMES.map((outcome) => [
+    aiCompanionPayloadMetric(outcome),
+    { family: 'ai_companion_payloads_total', labels: { outcome } },
+  ]),
+  ...AI_COMPANION_BUS_OUTCOMES.map((outcome) => [
+    aiCompanionBusMetric(outcome),
+    { family: 'ai_companion_bus_total', labels: { outcome } },
+  ]),
+])
+
 const FAMILY_BINDINGS: Readonly<Record<string, FamilyBinding>> = {
   ...DLP_BINDINGS,
+  ...COMPANION_BINDINGS,
   [AI_REQUESTS_METRIC]: { family: 'ai_requests_total', labels: {} },
   [AI_TOKENS_TOTAL_METRIC]: { family: 'ai_tokens_total', labels: {} },
   [AI_ERRORS_METRIC]: { family: 'ai_errors_total', labels: {} },
@@ -182,6 +247,14 @@ const FAMILY_HELP: Readonly<Record<string, string>> = {
   ai_ingestion_total:
     'Async ingestion offload jobs by outcome. submitted counts enqueued ingests; completed and failed count finished jobs, so submitted minus the other two is the in-flight backlog, not a discrepancy.',
   ai_anomaly_total: 'Guard-trip velocity anomalies detected.',
+  ai_companion_sessions_total:
+    'Companion desktop attaches that STARTED a stream: opened counts a new session, resumed an existing one. refused counts one specific refusal, the per-principal live-stream cap, and nothing else: every other way an attach can be turned away is a guard, so read those on ai_guard_rejections_total. Sums to attaches that started plus cap refusals, not to attaches attempted.',
+  ai_companion_session_endings_total:
+    'How companion streams that DID open ended. Deliberately a second family rather than more outcomes on ai_companion_sessions_total, because one stream contributes to both and a single family would report twice the session count. expired means a desktop waited out its session and no phone ever posted.',
+  ai_companion_payloads_total:
+    'Phone handoffs by outcome. accepted and refused partition the handoffs; unreadable and tombstoned are subsets of refused that name WHY, so do not add the four together. tombstoned means the write arrived after an erasure had already swept its session, which is the mechanism working rather than a fault. unreadable also fires on the desktop read path, where it means a rolling deploy wrote a record this build cannot open.',
+  ai_companion_bus_total:
+    'What the pub/sub bus reported about itself on THIS pod. lost and reconciled climbing together is a pod whose subscriber detached and is now serving companion sessions by polling, which no doctor check can see: tenant:doctor runs in a CLI process whose bus never subscribed to anything.',
   ai_guard_rejections_total: 'AI guard trips by guard id and severity.',
   ai_provider_circuits: 'Tracked provider circuits by state (process-local).',
   ai_provider_observations:
@@ -441,4 +514,33 @@ export function isBridgedAiMetric(name: string): boolean {
 /** The families this satellite can ever export, for the docs and the anti-drift spec. */
 export function aiMetricFamilyNames(): string[] {
   return Object.keys(FAMILY_HELP).sort()
+}
+
+/**
+ * The families the BINDING table can produce, which is a different question.
+ *
+ * `aiMetricFamilyNames` reads the help table, so asking it whether every family has
+ * help is circular: a name is on that list precisely because somebody wrote help for
+ * it. The drift worth catching runs the other way, a family bound with no help entry,
+ * and only the bindings can see it. That family is exported on the next scrape with a
+ * bare HELP line and is missing from every list the docs and the specs consult.
+ *
+ * Derived families (guard rejections, provider circuits, replication lag) are not in
+ * the binding table at all, so they are not here either. They are declared directly in
+ * `aiMetricFamilies`, and the help table is where they get their text.
+ */
+export function aiBoundFamilyNames(): string[] {
+  return [...new Set(Object.values(FAMILY_BINDINGS).map((binding) => binding.family))].sort()
+}
+
+/**
+ * The help text of one declared family, or `''` for a name that is not one.
+ *
+ * A reader rather than the table, so a spec can walk every DECLARED family and check
+ * it has help. The check inside `aiMetricFamilies` cannot do that: it only sees the
+ * families a caller happened to produce, so a family bound with no help renders a bare
+ * HELP line in the scrape and no test ever meets it.
+ */
+export function aiMetricFamilyHelp(name: string): string {
+  return FAMILY_HELP[name] ?? ''
 }

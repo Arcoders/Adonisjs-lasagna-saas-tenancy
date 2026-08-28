@@ -563,7 +563,7 @@ can only mean that exact token already fired.
 | What | Where |
 |---|---|
 | **Guards** | `guard.ai_companion_token_invalid` (high), `guard.ai_companion_payload_rejected` (warn) |
-| **Metrics** | `ai_guard_rejections`, `ai_companion_payloads{outcome="refused"}`, `ai_companion_sessions{outcome="expired"}` |
+| **Metrics** | `ai_guard_rejections_total`, `ai_companion_payloads_total{outcome="refused"}`, `ai_companion_session_endings_total{outcome="expired"}` |
 | **Doctor check** | `ai_companion_gate` |
 
 Read this one on the **counter**, never on the event. `guard.ai_companion_token_invalid`
@@ -585,7 +585,7 @@ up as `rate_limited` refusals as well; a rising token-invalid counter with no ra
 refusals beside it is more likely a client bug, usually a page that re-posts the same
 token on a retry after the first attempt already burned it.
 
-`ai_companion_sessions{outcome="expired"}` climbing at the same time is a different
+`ai_companion_session_endings_total{outcome="expired"}` climbing at the same time is a different
 incident wearing the same clothes: sessions are being opened and nothing is ever posted
 into them. That is almost always a QR the host page is building wrong, and no token ever
 reaches this service to be refused.
@@ -604,7 +604,7 @@ one are two rows with the same session hash, and no row at all means nothing arr
 | What | Where |
 |---|---|
 | **Guards** | `guard.ai_companion_session_invalid` (high), `guard.ai_companion_stream_cap` (warn) |
-| **Metrics** | `ai_guard_rejections`, `ai_companion_sessions{outcome="refused"}`, `ai_companion_bus{outcome="reconciled"}` |
+| **Metrics** | `ai_guard_rejections_total`, `ai_companion_sessions_total{outcome="refused"}`, `ai_companion_bus_total{outcome="reconciled"}` |
 | **Doctor check** | `ai_companion_gate` |
 
 This one fires on the AUTHENTICATED side, which is what makes it worth a page rather
@@ -628,7 +628,7 @@ rotated: every live handle was minted under the old key and none of them verify 
 somebody with several tabs open. It counts across replicas rather than per pod, so the
 number an operator sees is the number that was configured.
 
-`ai_companion_bus{outcome="reconciled"}` climbing is the third signal on this page and
+`ai_companion_bus_total{outcome="reconciled"}` climbing is the third signal on this page and
 means neither of the above: pub/sub is not delivering on that pod and the heartbeat's
 reconcile read is doing the work instead. Delivery still happens, roughly a heartbeat
 late. There is deliberately no doctor check for it, because `tenant:doctor` runs in a
@@ -695,11 +695,18 @@ node ace tenant:doctor --check=ai_compliance
 ```
 
 Re-run the purge explicitly, with `--dry-run` first so you see the per-step summary
-before anything is deleted. `ai_compliance_redis_unreachable` is the usual cause, because
-the cache epoch bump and the memory erasure both go through Redis;
-`ai_compliance_redis_key_prefix` is the confirmation that the memory purge is prepending
-your `keyPrefix` to its `SCAN MATCH`, which is what stops a right-to-erasure from being a
-silent no-op against a namespace nothing lives in.
+before anything is deleted. The dry run prints a preview line and writes nothing; the
+real run is the one that prints the per-step summary, four rows in order: `epoch`,
+`memory`, `companion`, `embeddings`. `ai_compliance_redis_unreachable` is the usual cause, because three of
+those four go through Redis (the cache epoch bump, the memory erasure and the
+companion-session sweep); `ai_compliance_redis_key_prefix` is the confirmation that both
+Redis sweeps are prepending your `keyPrefix` to their `SCAN MATCH`, which is what stops a
+right-to-erasure from being a silent no-op against a namespace nothing lives in.
+
+A `companion` row reading `failed [companion_payload_unreadable]` means one stored
+session was written by a build this one cannot read, which happens during a rolling
+deploy. Nothing was erased for that record and nothing was destroyed on a guess; re-run
+the purge once the rollout has finished.
 
 The immutable audit chain survives a purge by design. There is no content in it to
 erase, which is exactly why erasure never has to chase data into an append-only log.
