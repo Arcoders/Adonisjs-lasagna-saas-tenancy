@@ -41,6 +41,7 @@ const PKG_ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 const REPO_ROOT = fileURLToPath(new URL('../../../../../', import.meta.url))
 const RUNBOOK = join(REPO_ROOT, 'docs', 'guides', 'satellites', 'ai-runbook.md')
 const SERVICES_DIR = join(PKG_ROOT, 'src', 'services')
+const ISTHMUS_DIR = join(PKG_ROOT, 'src', 'isthmus')
 const CONSTANTS = join(PKG_ROOT, 'src', 'constants.ts')
 
 const read = (path: string) => readFileSync(path, 'utf8')
@@ -152,6 +153,14 @@ function metricNames(): string[] {
   const sources = [read(CONSTANTS)]
   for (const file of readdirSync(SERVICES_DIR)) {
     if (file.endsWith('.ts')) sources.push(read(join(SERVICES_DIR, file)))
+  }
+  // The isthmus directory too, and it is not a tidiness fix. `ai_guard_rejections`
+  // is declared there, and it is the ONLY thing an operator can alert on for a guard
+  // classified `count-only`: those never broadcast an event, by design, so a runbook
+  // entry for one has to name that counter or name nothing. Leaving this directory
+  // out made the page unable to say the one true thing about them.
+  for (const file of readdirSync(ISTHMUS_DIR)) {
+    if (file.endsWith('.ts')) sources.push(read(join(ISTHMUS_DIR, file)))
   }
   for (const source of sources) {
     for (const match of source.matchAll(/_METRIC(?:S)?\s*(?::[^=]+)?=\s*'(ai_[a-z0-9_]+)'/g)) {

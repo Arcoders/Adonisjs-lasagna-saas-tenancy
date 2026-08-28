@@ -410,6 +410,13 @@ export interface AIResilienceConfig {
   idempotency?: { policy?: FailurePolicy }
   /** Per-key rate-limit consume. Default `fail-closed` (a blind cost limiter must not pass; an outage is a 503 `rate_limit_unavailable`). */
   rateLimit?: { policy?: FailurePolicy }
+  /**
+   * Companion session reads and writes. Default `fail-closed`, which costs nothing
+   * here: the whole feature is Redis-resident, so a fail-open branch would pretend
+   * to serve a session whose entire state is gone. An outage is a 503
+   * `companion_unavailable`.
+   */
+  companion?: { policy?: FailurePolicy }
 }
 
 /**

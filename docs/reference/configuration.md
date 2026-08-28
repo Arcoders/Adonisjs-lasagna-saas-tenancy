@@ -353,6 +353,7 @@ the workflows, [AI tools](/guides/satellites/ai-tools) covers the tool block in 
 | `ai.resilience.memory` | `{ policy }` | `fail-open` | A lost history degrades gracefully, bounded by the TTL. |
 | `ai.resilience.idempotency` | `{ policy }` | `fail-open` | A skipped replay is safe. |
 | `ai.resilience.rateLimit` | `{ policy }` | `fail-closed` | A blind cost limiter must not pass. |
+| `ai.resilience.companion` | `{ policy }` | `fail-closed` | Companion session reads and writes. Fail-closed costs nothing here: the whole feature is Redis-resident, so failing open would pretend to serve a session whose state is gone. An outage answers `companion_unavailable`. |
 | `ai.injection` | `AIInjectionConfig` | | Input-side prompt-injection detection. Defense-in-depth, never the boundary. |
 | `ai.injection.classifier` | `InjectionClassifier` | | Host classifier. A `block` verdict refuses with 400 before any spend. |
 | `ai.injection.onError` | `'open' \| 'closed'` | `'open'` | What a classifier's own failure does. |

@@ -11,6 +11,8 @@ import type {
   AiExtractionAuditSink,
   AiToolAuditEvent,
   AiToolAuditSink,
+  AiCompanionAuditEvent,
+  AiCompanionAuditSink,
 } from './audit_seam.js'
 
 /**
@@ -243,6 +245,51 @@ export class PgToolAuditSink implements AiToolAuditSink {
       embeddingsCount: 0,
       dimension: 0,
       matchCount: event.round,
+      idempotentReplay: false,
+      occurredAt: event.occurredAt,
+      fieldsVersion: AI_AUDIT_FIELDS_VERSION,
+      modelVersion: null,
+      latencyMs: event.latencyMs,
+      ...UNPRICED,
+      policyDigest: this.policyDigest(),
+      derivation: null,
+    }
+    await this.writer.append(row)
+  }
+}
+
+export class PgCompanionAuditSink implements AiCompanionAuditSink {
+  constructor(
+    private readonly writer: AiAuditWriter,
+    private readonly policyDigest: PolicyDigestReader = UNGOVERNED
+  ) {}
+
+  async append(event: AiCompanionAuditEvent): Promise<void> {
+    // The same checksum-preserving reuse the tool sink documents, and for the same
+    // reason: `canonicalAuditFields` is POSITIONAL, so a new column would rebreak
+    // every historical row's chain. A companion row borrows three neutral fields no
+    // companion row otherwise needs:
+    //   stage     -> provider   ('handoff' | 'delivery'; there is no LLM provider)
+    //   mediaType -> model      (the DETECTED media type, never a model name)
+    //   rev       -> matchCount (which payload revision, reusing retrieval's counter)
+    // `op: 'companion'` is the sole discriminator: do not read provider, model or
+    // matchCount on such a row as a provider, a model, or a search match count. The
+    // session hash goes in `sourceHash`, which is where every other op's correlating
+    // hash already lives, so the three rows of one handoff join without a new column.
+    const row: AiAuditRow = {
+      tenantId: event.tenantId,
+      op: 'companion',
+      outcome: event.outcome,
+      reason: event.reason,
+      principalHash: event.principalHash,
+      sourceHash: event.sessionHash,
+      provider: event.stage,
+      model: event.mediaType,
+      tokens: 0,
+      fragments: 0,
+      embeddingsCount: 0,
+      dimension: 0,
+      matchCount: event.rev,
       idempotentReplay: false,
       occurredAt: event.occurredAt,
       fieldsVersion: AI_AUDIT_FIELDS_VERSION,

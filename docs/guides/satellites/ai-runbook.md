@@ -558,6 +558,83 @@ call was about to happen, and the ledger row proves that it did. Its `effect_key
 confirmation token's own MAC and every mint carries a fresh nonce, so a conflict there
 can only mean that exact token already fired.
 
+### Companion pairing tokens being refused
+
+| What | Where |
+|---|---|
+| **Guards** | `guard.ai_companion_token_invalid` (high), `guard.ai_companion_payload_rejected` (warn) |
+| **Metrics** | `ai_guard_rejections`, `ai_companion_payloads{outcome="refused"}`, `ai_companion_sessions{outcome="expired"}` |
+| **Doctor check** | `ai_companion_gate` |
+
+Read this one on the **counter**, never on the event. `guard.ai_companion_token_invalid`
+is classified `count-only` precisely because the handoff is the one route in this
+package an anonymous caller can reach: if it broadcast, somebody could flood it and
+consume the shared high-severity dispatch budget, taking every other high guard's
+alerting down with it. So there is no `IsthmusGuardTripped` to subscribe to here. Alert
+on `ai_guard_rejections` for this tenant instead.
+
+A trickle is ordinary. A token dies in two minutes and is burned by the first use, so a
+person who scans a stale QR produces exactly one of these and re-pairs. What is worth
+paging on is a sustained rate against one tenant, because that is the shape of somebody
+replaying tokens lifted from an access log, and the whole reason a live credential is
+allowed to ride a QR URL at all is that this counter makes reuse loud.
+
+Before you assume an attack, check the rate limit is doing its job. The handoff is
+bounded at `ai.companion.handoffPerMinute` per tenant and session, so a real flood shows
+up as `rate_limited` refusals as well; a rising token-invalid counter with no rate-limit
+refusals beside it is more likely a client bug, usually a page that re-posts the same
+token on a retry after the first attempt already burned it.
+
+`ai_companion_sessions{outcome="expired"}` climbing at the same time is a different
+incident wearing the same clothes: sessions are being opened and nothing is ever posted
+into them. That is almost always a QR the host page is building wrong, and no token ever
+reaches this service to be refused.
+
+```bash
+node ace tenant:doctor --check=ai_companion_gate
+node ace tenant:ai:audit --op=companion
+```
+
+The doctor check reports the posture and the two bounds a token is spent under. The
+audit query is what answers "did the phone ever post": a refused handoff and an accepted
+one are two rows with the same session hash, and no row at all means nothing arrived.
+
+### Companion sessions somebody else's
+
+| What | Where |
+|---|---|
+| **Guards** | `guard.ai_companion_session_invalid` (high), `guard.ai_companion_stream_cap` (warn) |
+| **Metrics** | `ai_guard_rejections`, `ai_companion_sessions{outcome="refused"}`, `ai_companion_bus{outcome="reconciled"}` |
+| **Doctor check** | `ai_companion_gate` |
+
+This one fires on the AUTHENTICATED side, which is what makes it worth a page rather
+than a counter. A session handle is `<sessionId>.<mac>`, minted by this service, and the
+two halves never travel apart in any client documented here. A handle that does not
+verify is therefore not a client bug, it is a request presenting a read capability that
+was not issued to the principal making it, and the asset behind it is a document
+somebody photographed.
+
+An expired session does NOT trip it. Expiry answers `companion_session_invalid` with no
+guard event at all, which is deliberate: the common case must not bury the rare one.
+
+Start from the principal. The trip carries a tenant and a reason (`handle_unverified`
+means the MAC did not check out, `owner_mismatch` means it did but the record belongs to
+somebody else), and the audit trail's `companion` rows carry a hashed principal you can
+join against the desktop rows for the same session. If the reason is `handle_unverified`
+across many sessions at once and nothing else is wrong, check whether `APP_KEY` was
+rotated: every live handle was minted under the old key and none of them verify any more.
+
+`guard.ai_companion_stream_cap` beside it is usually unrelated and usually benign,
+somebody with several tabs open. It counts across replicas rather than per pod, so the
+number an operator sees is the number that was configured.
+
+`ai_companion_bus{outcome="reconciled"}` climbing is the third signal on this page and
+means neither of the above: pub/sub is not delivering on that pod and the heartbeat's
+reconcile read is doing the work instead. Delivery still happens, roughly a heartbeat
+late. There is deliberately no doctor check for it, because `tenant:doctor` runs in a
+CLI process whose bus never subscribed to anything and would report green while every
+serving pod was degraded.
+
 ### Async ingestion refusing submissions
 
 | What | Where |

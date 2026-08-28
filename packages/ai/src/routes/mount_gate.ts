@@ -27,7 +27,14 @@ export type AiRouteMiddleware = AiMiddlewareEntry | AiMiddlewareEntry[]
  * option exists to prevent. A public type whose definition names a constant the
  * public entry point does not export is also just a broken declaration to read.
  */
-export type AiRouteOperation = 'chat' | 'embed' | 'retrieve' | 'extract' | 'budget' | 'audit'
+export type AiRouteOperation =
+  | 'chat'
+  | 'embed'
+  | 'retrieve'
+  | 'extract'
+  | 'budget'
+  | 'audit'
+  | 'companion'
 
 /**
  * Every operation this satellite knows how to mount, in the order the routes are
@@ -48,6 +55,7 @@ export const AI_ROUTE_OPERATIONS = [
   'extract',
   'budget',
   'audit',
+  'companion',
 ] as const satisfies readonly AiRouteOperation[]
 
 export interface MultitenancyAiRoutesOptions {
@@ -89,6 +97,33 @@ export interface MultitenancyAiRoutesOptions {
    * mount.
    */
   middleware: AiRouteMiddleware
+  /**
+   * Wiring the `companion` operation needs and no other operation has. Required
+   * whenever companion is mounted and `config.ai.companion.enabled` is true.
+   */
+  companion?: AiCompanionRouteOptions
+}
+
+/** The companion operation's own wiring. See {@link MultitenancyAiRoutesOptions.companion}. */
+export interface AiCompanionRouteOptions {
+  /**
+   * The chain the phone's `POST {prefix}/companion/handoff` runs under.
+   *
+   * It is a SECOND chain, separate from `middleware`, because the phone's request
+   * cannot run the first one: there is no session, no auth header and no principal
+   * on it, and the body is raw bytes rather than the JSON a tenant-scoped AI chain
+   * normally forces. Adonis route groups have no exclusion API, so a route that
+   * needs a different chain has to be declared outside the group, which is what
+   * this option pays for.
+   *
+   * REQUIRED rather than optional, for the reason `middleware` is: the alternative
+   * is an unauthenticated, body-carrying route mounted with nothing in front of it
+   * because somebody left a field out. What the chain owes is written down in the
+   * companion guide, and the most important part is a parser body limit at or below
+   * `config.ai.companion.payloadMaxBytes`. The controller refuses an over-length
+   * payload, but a controller only runs once the parser has already read the bytes.
+   */
+  handoffMiddleware: AiRouteMiddleware
 }
 
 /**
@@ -219,6 +254,84 @@ export function assertAiExtractReviewEvidenced(input: {
       'a retryable 503, on every attempt, with nothing written down. Turn the audit block on ' +
       '(and set APP_KEY), or remove config.ai.extract.review.'
   )
+}
+
+/**
+ * The shared no-companion-gate risk text, the same shape {@link aiMembershipGateRisk}
+ * has: one wording for the mount-time warning and the `ai_companion_gate` doctor
+ * check. Null when the posture is safe, or when the feature is switched off.
+ */
+export function aiCompanionGateRisk(ai: AiConfig | undefined): string | null {
+  const companion = ai?.companion
+  if (!companion || companion.enabled !== true) return null
+  if (typeof companion.authorizeHandoff === 'function') return null
+  if (companion.acknowledgeNoCompanionGate === true) {
+    return (
+      'multitenancy/ai: config.ai.companion.acknowledgeNoCompanionGate is true, so the phone ' +
+      'handoff is authorized by the pairing token alone. It is the one mounted AI route that ' +
+      'does not run authorizeAIAccess, because there is no principal on it. Wire ' +
+      'config.ai.companion.authorizeHandoff to add a policy of your own.'
+    )
+  }
+  return (
+    'multitenancy/ai: config.ai.companion.authorizeHandoff is not set and ' +
+    'acknowledgeNoCompanionGate is not true. The companion handoff is default-deny and refuses ' +
+    'to mount in this posture.'
+  )
+}
+
+/**
+ * The companion operation's own mount gate.
+ *
+ * It exists because the handoff is the one route this package mounts outside the
+ * membership gate, and the two ways that can go wrong are both silent. A missing
+ * `handoffMiddleware` would leave an unauthenticated route with no chain in front of
+ * it and no body limit, discovered when somebody posts a gigabyte. A missing
+ * `authorizeHandoff` would leave the pairing token as the only control, which is a
+ * defensible posture but not one anybody should arrive at by omission.
+ *
+ * So both are asked at the mount, in the same breath, and the second one takes the
+ * `acknowledgeNoMembershipGate` shape: you may have it, you have to say so.
+ *
+ * Returns the acknowledged-posture warning for the caller to log, exactly as
+ * {@link assertAiMountAllowed} does.
+ */
+export function assertCompanionMountAllowed(
+  options: MultitenancyAiRoutesOptions,
+  ai: AiConfig | undefined
+): { warning?: string | undefined } {
+  if (isAbsentAiMiddleware(options.companion?.handoffMiddleware)) {
+    emitAiGuardEvent('guard.ai_route_mount', {
+      metadata: { reason: 'companion_middleware_missing' },
+    })
+    throw new Error(
+      'multitenancyAiRoutes: Refusing to mount the companion routes without ' +
+        '`companion.handoffMiddleware`. The phone posts raw bytes with no principal, so it ' +
+        'cannot run the chain the other AI routes run and is declared outside their group. ' +
+        'Pass a chain that accepts the media types you allow and caps the request body at or ' +
+        'below config.ai.companion.payloadMaxBytes.'
+    )
+  }
+
+  const companion = ai?.companion
+  if (
+    typeof companion?.authorizeHandoff !== 'function' &&
+    companion?.acknowledgeNoCompanionGate !== true
+  ) {
+    emitAiGuardEvent('guard.ai_route_mount', { metadata: { reason: 'companion_no_gate' } })
+    throw new Error(
+      'multitenancyAiRoutes: Refusing to mount the companion routes without a handoff gate. ' +
+        'The phone request carries no principal, so config.ai.authorizeAIAccess never sees it. ' +
+        'Set config.ai.companion.authorizeHandoff (false/throw means refuse), or acknowledge ' +
+        'the token-only posture explicitly with ' +
+        'config.ai.companion.acknowledgeNoCompanionGate = true.'
+    )
+  }
+
+  if (typeof companion?.authorizeHandoff !== 'function') {
+    return { warning: aiCompanionGateRisk(ai) ?? undefined }
+  }
+  return {}
 }
 
 /**

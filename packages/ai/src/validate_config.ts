@@ -1790,9 +1790,9 @@ function assertAuditConfig(audit: AIAuditConfig | undefined): void {
 
 /**
  * The resilience block, when present: each of `memory` / `idempotency` /
- * `rateLimit` is an optional object whose only field is a `policy` that must be
- * `'fail-open'` or `'fail-closed'`. Absent fields default to today's semantics, so a
- * host only sets this to override a per-operation posture.
+ * `rateLimit` / `companion` is an optional object whose only field is a `policy`
+ * that must be `'fail-open'` or `'fail-closed'`. Absent fields default to today's
+ * semantics, so a host only sets this to override a per-operation posture.
  */
 function assertResilienceConfig(resilience: AIResilienceConfig | undefined): void {
   if (resilience === undefined) return
@@ -1802,6 +1802,7 @@ function assertResilienceConfig(resilience: AIResilienceConfig | undefined): voi
   assertResiliencePolicyBlock('memory', resilience.memory)
   assertResiliencePolicyBlock('idempotency', resilience.idempotency)
   assertResiliencePolicyBlock('rateLimit', resilience.rateLimit)
+  assertResiliencePolicyBlock('companion', resilience.companion)
 }
 
 /** One `config.ai.resilience.<op>` block: an object whose optional `policy` is a valid FailurePolicy. */

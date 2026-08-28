@@ -223,10 +223,22 @@ const STAGES_COVER_THE_ORDER: MutuallyExhaustive<
 > = true
 void STAGES_COVER_THE_ORDER
 
+/**
+ * What names an operation running on this chain.
+ *
+ * A superset of {@link AiOperationName} rather than that type itself, because that
+ * one is defined as the operations that may hold an IDEMPOTENCY ENTRY, and the
+ * companion attach holds none: it is a stream that waits for a phone, with no body
+ * worth replaying and nothing that could be charged twice. Widening the idempotency
+ * union instead would also have offered hosts a task name for an operation that
+ * never picks a model.
+ */
+export type AiGateOperationName = AiOperationName | 'companion'
+
 /** One operation's whole chain: what it is, what it needs, and what it supplies. */
 export interface AiGateChain<TAuth, TBody, TSel, TCost> {
   /** Names the endpoint in the conflict guard's metadata and in the operation MAC. */
-  readonly op: AiOperationName
+  readonly op: AiGateOperationName
   readonly ctx: HttpContext
   readonly config: AiConfig | undefined
   /** Absent leaves the egress ungoverned by profile, exactly as before the engine existed. */

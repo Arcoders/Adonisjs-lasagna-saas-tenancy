@@ -151,6 +151,27 @@ test.group('AIException', () => {
       predicate_failed: false,
       predicate_check_unavailable: true,
       review_check_unavailable: true,
+
+      // The companion session, where five of the eight are fatal for the same plain
+      // reason: an identical retry changes nothing about them. A principal does not
+      // appear, a burned token does not come back, an expired session stays expired,
+      // a file does not shrink, and bytes do not become another format. The cap is
+      // fatal too, and that is the one worth pausing on: it reads like rate_limited
+      // but is not, because what frees a slot is another stream ending rather than
+      // the passage of a stated amount of time, which is exactly the argument
+      // too_many_concurrent already carries.
+      companion_denied: false,
+      companion_session_invalid: false,
+      companion_token_invalid: false,
+      companion_too_many_streams: false,
+      companion_payload_too_large: false,
+      companion_payload_unsupported: false,
+      // The two that a retry really does resolve, kept apart on purpose. Both say
+      // come back, but only the first is a rolling-deploy artefact that stops by
+      // itself as the rollout finishes, and folding it into the outage code would
+      // bury it inside the Redis alert.
+      companion_payload_unreadable: true,
+      companion_unavailable: true,
     }
 
     // The table covers EXACTLY the code union, so a new code cannot ship without a

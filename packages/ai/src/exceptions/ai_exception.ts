@@ -109,6 +109,28 @@ export const AI_ERROR_CODES = [
   // human review: a host rule said this answer needs a person before it ships, or the
   // rule that decides that never answered
   'review_check_unavailable',
+  // companion device session: the desktop opened a stream without a principal, or the
+  // host's own handoff hook refused the phone
+  'companion_denied',
+  // the session named by a request is unknown, expired, or owned by somebody else
+  'companion_session_invalid',
+  // the pairing token was absent, malformed, expired, or already spent. There is one
+  // code for all four on purpose: telling a caller WHICH would say whether a session
+  // exists, on the one route in this package anybody can reach
+  'companion_token_invalid',
+  // the per-principal cap on live companion streams is full
+  'companion_too_many_streams',
+  // the payload is bigger than this deployment accepts, or its declared length is
+  'companion_payload_too_large',
+  // the leading bytes are not a media type this deployment accepts, or the host's own
+  // classifier refused them
+  'companion_payload_unsupported',
+  // a stored session was written by a build this one cannot read, which is a rolling
+  // deploy rather than a loss. Kept apart from companion_unavailable so an operator
+  // watches it subside as the rollout finishes instead of hunting a Redis alert
+  'companion_payload_unreadable',
+  // the companion state lives entirely in Redis, and Redis is not answering
+  'companion_unavailable',
 ] as const
 
 export type AIErrorCode = (typeof AI_ERROR_CODES)[number]
@@ -304,6 +326,36 @@ const STATUS_BY_CODE: Record<AIErrorCode, number> = {
   // There is deliberately no code for review being REQUIRED, because that is not an
   // error at all: it is a 428 carrying a challenge, and it is SENT rather than thrown.
   review_check_unavailable: 503,
+  // No principal on the desktop attach, or the host's authorizeHandoff said no. A 403
+  // for both, because both are "you may not", and the companion stream refuses a null
+  // principal rather than degrading: the cap is per user and the session has an owner,
+  // so with nobody there is no cap key and nobody to compare against on reattach.
+  companion_denied: 403,
+  // A 400 rather than a 404, and the reason is the same one the memory session has:
+  // 404 would confirm which session ids exist to anyone who can call the route.
+  companion_session_invalid: 400,
+  // A capability was presented and did not match, which is the reading
+  // tool_confirmation_invalid already has. 401 would invite a WWW-Authenticate dance
+  // that has no meaning here: there is no realm to re-authenticate against, the token
+  // is spent, and the only move is to re-pair.
+  companion_token_invalid: 403,
+  // The same 429 too_many_concurrent takes, and fatal for the same reason: what frees
+  // a slot is another stream ending, not the passage of a stated amount of time.
+  companion_too_many_streams: 429,
+  // The one status in this family that is not borrowed. 413 is exactly what it says,
+  // and a client on a phone with the document in hand can act on it (photograph at a
+  // lower resolution) in a way a generic 400 would not let it.
+  companion_payload_too_large: 413,
+  // The bytes are not what this deployment accepts. Split from the size refusal
+  // because the two need different UI on the same screen.
+  companion_payload_unsupported: 415,
+  // A rolling deploy, not an outage. The 503 is the honest status because the answer
+  // really is "come back", but it is its own CODE so an operator can watch it subside
+  // as the rollout finishes rather than reading it as Redis being sick.
+  companion_payload_unreadable: 503,
+  // The fail-closed companion policy met a dependency that is not answering. Same 503
+  // family as every other dependency refusal in this package.
+  companion_unavailable: 503,
 }
 
 /**
@@ -483,6 +535,24 @@ const RETRYABILITY: Record<AIErrorCode, 'fatal' | 'retryable'> = {
   // A rule that timed out under load answers the next attempt, and nothing about the
   // request is wrong, so the client's retry is the right move rather than a wasted one.
   review_check_unavailable: 'retryable',
+  // Nothing about an identical retry changes any of these five. A principal does not
+  // appear, a spent token does not come back, a session that expired stays expired, a
+  // file does not shrink, and bytes do not become a different format.
+  companion_denied: 'fatal',
+  companion_session_invalid: 'fatal',
+  companion_token_invalid: 'fatal',
+  companion_payload_too_large: 'fatal',
+  companion_payload_unsupported: 'fatal',
+  // The cap is full because other streams are live. Fatal for the reason
+  // too_many_concurrent is: the client has to close a tab, and a backoff loop against
+  // a cap is a client spending attempts on a condition only it can change.
+  companion_too_many_streams: 'fatal',
+  // The two where a retry genuinely changes the outcome, and they are kept apart on
+  // purpose. Both say come back, but only the first is a rolling-deploy artefact that
+  // stops on its own, and folding it into the outage code would hide it inside the
+  // Redis alert.
+  companion_payload_unreadable: 'retryable',
+  companion_unavailable: 'retryable',
 }
 
 /**

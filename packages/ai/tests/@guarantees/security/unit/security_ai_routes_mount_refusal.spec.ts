@@ -1,7 +1,9 @@
 import { test } from '@japa/runner'
 import type { IsthmusGuardTrippedPayload } from '@adonisjs-lasagna/saas-tenancy/types'
 import {
+  aiCompanionGateRisk,
   aiMembershipGateRisk,
+  assertCompanionMountAllowed,
   assertAiExtractReviewEvidenced,
   assertAiMountAllowed,
   isAbsentAiMiddleware,
@@ -11,7 +13,7 @@ import {
   __resetAiGuardRateLimit,
   __setAiGuardDispatcherForTests,
 } from '../../../../src/isthmus/ai_guard_audit.js'
-import type { AIExtractConfig, AiConfig } from '../../../../src/define_config.js'
+import type { AICompanionConfig, AIExtractConfig, AiConfig } from '../../../../src/define_config.js'
 import type { AIExtractReviewRule } from '../../../../src/types/review_rule.js'
 
 /**
@@ -22,6 +24,10 @@ import type { AIExtractReviewRule } from '../../../../src/types/review_rule.js'
  */
 
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve))
+
+function aiWithCompanion(companion: AICompanionConfig): AiConfig {
+  return aiWith({ companion })
+}
 
 function aiWith(overrides: Partial<AiConfig> = {}): AiConfig {
   return { allowedProviders: ['claude'], ...overrides } as AiConfig
@@ -200,5 +206,76 @@ test.group('AI mount gate', (group) => {
       /WITHOUT a membership gate/
     )
     assert.match(aiMembershipGateRisk(aiWith())!, /refuse to mount/)
+  })
+
+  test('the companion mount refuses without a chain for the phone', async ({ assert }) => {
+    // The one route in this package an anonymous caller can reach. Mounting it with
+    // nothing in front of it is not a posture a deployment should be able to reach by
+    // leaving a field out, and the chain is also where the parser body limit lives:
+    // the controller refuses an over-length payload, but only after the parser has
+    // already read every byte of it.
+    for (const companion of [undefined, { handoffMiddleware: [] }]) {
+      assert.throws(
+        () =>
+          assertCompanionMountAllowed(
+            { middleware: ['tenantGuard'], ...(companion ? { companion } : {}) },
+            aiWithCompanion({ enabled: true, acknowledgeNoCompanionGate: true })
+          ),
+        /companion\.handoffMiddleware/
+      )
+    }
+    await settle()
+    assert.lengthOf(captured, 2)
+    for (const payload of captured) {
+      assert.equal(payload.metadata.reason, 'companion_middleware_missing')
+    }
+  })
+
+  test('and refuses a token-only posture nobody wrote down', async ({ assert }) => {
+    assert.throws(
+      () =>
+        assertCompanionMountAllowed(
+          { middleware: ['tenantGuard'], companion: { handoffMiddleware: ['raw'] } },
+          aiWithCompanion({ enabled: true })
+        ),
+      /without a handoff gate/
+    )
+    await settle()
+    assert.lengthOf(captured, 1)
+    assert.equal(captured[0]!.metadata.reason, 'companion_no_gate')
+  })
+
+  test('an acknowledged token-only posture mounts, with a warning', async ({ assert }) => {
+    const acknowledged = assertCompanionMountAllowed(
+      { middleware: ['tenantGuard'], companion: { handoffMiddleware: ['raw'] } },
+      aiWithCompanion({ enabled: true, acknowledgeNoCompanionGate: true })
+    )
+    assert.match(acknowledged.warning!, /authorized by the pairing token alone/)
+
+    // A wired hook mounts silently, which is the point of the distinction: the
+    // warning exists to keep an ACCEPTED risk visible, not to nag a correct config.
+    const wired = assertCompanionMountAllowed(
+      { middleware: ['tenantGuard'], companion: { handoffMiddleware: ['raw'] } },
+      aiWithCompanion({ enabled: true, authorizeHandoff: () => true })
+    )
+    assert.isUndefined(wired.warning)
+    await settle()
+    assert.lengthOf(captured, 0, 'a permitted posture must not emit')
+  })
+
+  test('aiCompanionGateRisk is silent for a deployment that never turned it on', ({ assert }) => {
+    // ANTI-INERT. The whole feature is off by default, and a risk sentence about a
+    // route that is not mounted is the noise that gets a doctor check ignored.
+    assert.isNull(aiCompanionGateRisk(undefined))
+    assert.isNull(aiCompanionGateRisk(aiWith()))
+    assert.isNull(aiCompanionGateRisk(aiWithCompanion({ enabled: false })))
+    assert.isNull(
+      aiCompanionGateRisk(aiWithCompanion({ enabled: true, authorizeHandoff: () => true }))
+    )
+    assert.match(
+      aiCompanionGateRisk(aiWithCompanion({ enabled: true, acknowledgeNoCompanionGate: true }))!,
+      /pairing token alone/
+    )
+    assert.match(aiCompanionGateRisk(aiWithCompanion({ enabled: true }))!, /refuses\s+to mount/)
   })
 })

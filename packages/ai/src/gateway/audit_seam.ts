@@ -244,6 +244,53 @@ export const noopToolAuditSink: AiToolAuditSink = {
 }
 
 /**
+ * The companion handoff's attribution event.
+ *
+ * It exists because the whole feature lives in Redis under a TTL measured in
+ * minutes. Without a row, "my scan never arrived" has no answer at all once that TTL
+ * has passed: no session, no payload, and nothing to say whether a phone ever posted.
+ * Three rows tell the three stories apart, correlated by `sessionHash`, and the
+ * absence of a handoff row is itself the answer when the phone never posted.
+ *
+ * Every field is non-PII. `principalHash` and `sessionHash` are one-way SHA-256, and
+ * the payload's bytes never appear: what is recorded is the media type the LEADING
+ * BYTES turned out to be, which is a format name rather than content.
+ */
+export interface AiCompanionAuditEvent {
+  readonly tenantId: string
+  /** The desktop's principal, hashed. Null on a handoff row: the phone has none. */
+  readonly principalHash: string | null
+  /** One-way hash of the session id, the same on all three rows so they correlate. */
+  readonly sessionHash: string
+  /** Which half of the handoff this row is about. */
+  readonly stage: 'handoff' | 'delivery'
+  /**
+   * `completed` is an accepted handoff or a delivered payload. `failed_preflight` is
+   * a refusal, with the refusal code in `reason`. `aborted` is a stream that ended
+   * with nothing delivered, which is the row that separates "nobody scanned" from
+   * "the desktop went away".
+   */
+  readonly outcome: 'completed' | 'failed_preflight' | 'aborted'
+  /** The refusal code, or how a stream ended. Never a value from the payload. */
+  readonly reason: string | null
+  /** The DETECTED media type, never the declared one. Null on a refusal that never read bytes. */
+  readonly mediaType: string | null
+  /** The payload revision this row is about, or 0 when there is none. */
+  readonly rev: number
+  readonly occurredAt: string
+  readonly latencyMs: number | null
+}
+
+export interface AiCompanionAuditSink {
+  append(event: AiCompanionAuditEvent): Promise<void> | void
+}
+
+/** The audit-disabled fallback companion sink (live: PgCompanionAuditSink). */
+export const noopCompanionAuditSink: AiCompanionAuditSink = {
+  append: () => {},
+}
+
+/**
  * One contiguous, chain-ordered range of one tenant's audit rows, handed to the
  * host's off-site replication sink.
  *

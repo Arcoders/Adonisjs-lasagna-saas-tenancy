@@ -49,7 +49,8 @@ desktop needs to build the QR.
 `POST /ai/companion/handoff` is the phone's, and it is the only route in this
 satellite reachable without your auth chain. It authenticates with the pairing token
 and nothing else. It is mounted outside the guarded group, under a middleware chain
-you declare, because a chain that forces a JSON body cannot accept a photograph.
+you declare, because the phone's request has no session, no auth header and no
+principal for your ordinary chain to work with.
 
 ## The desktop side
 
@@ -64,7 +65,10 @@ const response = await fetch('/ai/companion', {
 for await (const frame of readSse(response.body)) {
   if (frame.event === 'ready') {
     const { sessionId, token, handle, expiresAt } = JSON.parse(frame.data)
-    showQr(`https://app.example.com/scan?s=${sessionId}&t=${token}`)
+    // `token` is present only when this request OPENED a session. A resume carries
+    // none, because a second live pairing token for one session is a second phone
+    // that can overwrite the first one's document.
+    if (token) showQr(`https://app.example.com/scan?s=${sessionId}&t=${token}`)
     localStorage.setItem('companion.handle', handle)
   }
   if (frame.event === 'payload') {
@@ -117,12 +121,18 @@ await fetch('/ai/companion/handoff', {
   method: 'POST',
   headers: {
     'x-ai-companion-token': token,
-    'content-type': 'image/jpeg',
     'x-ai-companion-session': sessionId,
+    'content-type': 'application/json',
   },
-  body: photoBlob,
+  body: JSON.stringify({ data: base64OfThePhoto }),
 })
 ```
+
+The payload is base64 inside a JSON body, the same shape `/ai/extract` takes its
+images in, and the reason is what it does to your middleware chain: the handoff needs
+its own chain (see below), and a plain JSON parser with a byte limit is something you
+can write in one line. `ai.companion.payloadMaxBytes` bounds the DECODED bytes, so
+budget about a third more for the request itself.
 
 The token reaches the phone inside a URL, because a QR code is a URL and there is no
 other way to hand a credential to a device the desktop cannot talk to. That hop is
@@ -133,9 +143,11 @@ than on a request line every default access-log format records.
 
 <Callout type="warning" title="The handoff chain is yours, and it owes a body limit">
 `multitenancyAiRoutes({ companion: { handoffMiddleware } })` is required when the
-companion routes are mounted. Give it a chain that accepts raw bytes and that caps
-the request body at or below `ai.companion.payloadMaxBytes`. The satellite refuses an
-over-length body, but by then your parser has already read it.
+companion routes are mounted. Give it a chain that parses a JSON body and caps it at
+or above `ai.companion.payloadMaxBytes` plus base64 overhead. Cap it: the satellite
+refuses an over-length payload, but by then your parser has already read every byte.
+This is also the chain that stands in for the auth middleware the other AI routes run,
+so anything you want in front of an anonymous request belongs here.
 </Callout>
 
 ## The security posture

@@ -5,6 +5,9 @@ import {
   AI_COMPANION_SESSION_KEY_PREFIX,
   AI_COMPANION_TOKEN_KEY_PREFIX,
   AI_COMPANION_TOMBSTONE_KEY_PREFIX,
+  AI_RESILIENCE_DEPENDENCY_REDIS,
+  AI_RESILIENCE_OP_COMPANION_READ,
+  AI_RESILIENCE_OP_COMPANION_WRITE,
 } from '../constants.js'
 import {
   COMPANION_ENVELOPE_VERSION,
@@ -13,6 +16,7 @@ import {
   type CompanionPayload,
   type CompanionSessionRecord,
 } from '../gateway/companion_envelope.js'
+import AIException from '../exceptions/ai_exception.js'
 import type { AiRedisCompanion } from './redis_seam.js'
 
 /**
@@ -123,7 +127,7 @@ export default class AiCompanionSessionStore {
       rev: 0,
       payload: null,
     }
-    await this.#run(options.tenantId, 'ai.companion.write', async () => {
+    await this.#run(options.tenantId, AI_RESILIENCE_OP_COMPANION_WRITE, async () => {
       const redis = await this.#deps.redis()
       await redis.set(
         companionSessionKey(options.tenantId, options.sessionId),
@@ -156,7 +160,7 @@ export default class AiCompanionSessionStore {
     readonly tenantId: string
     readonly sessionId: string
   }): Promise<CompanionSessionRecord | null | undefined> {
-    const raw = await this.#run(options.tenantId, 'ai.companion.read', async () => {
+    const raw = await this.#run(options.tenantId, AI_RESILIENCE_OP_COMPANION_READ, async () => {
       const redis = await this.#deps.redis()
       return redis.get(companionSessionKey(options.tenantId, options.sessionId))
     })
@@ -179,10 +183,14 @@ export default class AiCompanionSessionStore {
     readonly sessionId: string
     readonly tokenMac: string
   }): Promise<boolean> {
-    const removed = await this.#run(options.tenantId, 'ai.companion.write', async () => {
-      const redis = await this.#deps.redis()
-      return redis.del(companionTokenKey(options.tenantId, options.sessionId, options.tokenMac))
-    })
+    const removed = await this.#run(
+      options.tenantId,
+      AI_RESILIENCE_OP_COMPANION_WRITE,
+      async () => {
+        const redis = await this.#deps.redis()
+        return redis.del(companionTokenKey(options.tenantId, options.sessionId, options.tokenMac))
+      }
+    )
     return removed === 1
   }
 
@@ -221,7 +229,7 @@ export default class AiCompanionSessionStore {
       rev: record.rev + 1,
       payload: options.payload,
     }
-    await this.#run(options.tenantId, 'ai.companion.write', async () => {
+    await this.#run(options.tenantId, AI_RESILIENCE_OP_COMPANION_WRITE, async () => {
       const redis = await this.#deps.redis()
       await redis.set(
         companionSessionKey(options.tenantId, options.sessionId),
@@ -238,7 +246,7 @@ export default class AiCompanionSessionStore {
     readonly tenantId: string
     readonly sessionId: string
   }): Promise<number> {
-    return this.#run(options.tenantId, 'ai.companion.write', async () => {
+    return this.#run(options.tenantId, AI_RESILIENCE_OP_COMPANION_WRITE, async () => {
       const redis = await this.#deps.redis()
       return redis.del(companionSessionKey(options.tenantId, options.sessionId))
     })
@@ -250,7 +258,7 @@ export default class AiCompanionSessionStore {
    * right-to-erasure cannot tolerate being wrong about.
    */
   async #erasedAfter(tenantId: string, record: CompanionSessionRecord): Promise<boolean> {
-    const marks = await this.#run(tenantId, 'ai.companion.read', async () => {
+    const marks = await this.#run(tenantId, AI_RESILIENCE_OP_COMPANION_READ, async () => {
       const redis = await this.#deps.redis()
       return Promise.all([
         redis.get(companionTombstoneKey(tenantId)),
@@ -265,10 +273,36 @@ export default class AiCompanionSessionStore {
     return false
   }
 
+  /**
+   * Every store operation goes through here, and every failure comes out as one
+   * typed refusal.
+   *
+   * The mapping is not decoration. The injected runner is the kernel's
+   * `ResilienceService.run` in production, which throws its own
+   * `DependencyUnavailableException` on a fail-closed policy, and the local
+   * passthrough default rethrows the raw driver error instead. Two different
+   * exception types for one condition, neither of which the AI gate chain knows how
+   * to render, so a Redis blip would reach a client as a 500 through one path and as
+   * a kernel 503 through the other. Catching here and rethrowing `companion_unavailable`
+   * is what makes the answer the same either way, and it is the belt-and-braces shape
+   * the idempotency store already uses rather than trusting a seam's docblock.
+   *
+   * An `AIException` is passed through untouched, so a refusal a caller raised inside
+   * a run keeps its own code.
+   */
   async #run<T>(tenantId: string, operation: string, run: () => Promise<T>): Promise<T> {
     const runner = this.#deps.runResilient
-    if (!runner) return run()
-    return runner({ dependency: 'redis', operation, tenantId, run })
+    try {
+      if (!runner) return await run()
+      return await runner({ dependency: AI_RESILIENCE_DEPENDENCY_REDIS, operation, tenantId, run })
+    } catch (error) {
+      if (error instanceof AIException) throw error
+      throw new AIException(
+        'companion_unavailable',
+        'The companion session store is not answering. Nothing was written; try again.',
+        { cause: error }
+      )
+    }
   }
 
   #now(): number {

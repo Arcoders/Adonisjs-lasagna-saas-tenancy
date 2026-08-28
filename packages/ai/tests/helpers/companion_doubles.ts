@@ -1,0 +1,422 @@
+import type { HttpContext } from '@adonisjs/core/http'
+import type { TenantModelContract } from '@adonisjs-lasagna/saas-tenancy/types'
+import AiCompanionController from '../../src/gateway/ai_companion_controller.js'
+import CompanionStreamRunner from '../../src/gateway/companion_stream.js'
+import AiCompanionSessionStore from '../../src/services/companion_session.js'
+import AiCompanionLimiter from '../../src/services/companion_limiter.js'
+import AiCompanionBus from '../../src/services/companion_bus.js'
+import TenantLivenessWatcher from '../../src/services/tenant_liveness_watcher.js'
+import type AiRateLimiter from '../../src/services/ai_rate_limiter.js'
+import type { AiCompanionAuditEvent, AiCompanionAuditSink } from '../../src/gateway/audit_seam.js'
+import type { AiRedisCompanion } from '../../src/services/redis_seam.js'
+import type { AiConfig } from '../../src/define_config.js'
+import { companionUserMac, deriveAiCompanionMacKey } from '../../src/gateway/companion_token.js'
+import { fakeHttpContext } from './fake_http_context.js'
+
+/**
+ * The doubles the companion specs share.
+ *
+ * One Redis fake rather than one per spec, because the companion flow spans four key
+ * families and a channel, and a per-spec double that models three of them is how a
+ * spec ends up asserting against a store that cannot express the bug. This one has
+ * real expiry, a DEL that returns a removed COUNT (the single-use fence depends on
+ * that number, not on a boolean), a sorted set with real scores, and a pub/sub pair
+ * whose subscribe lands asynchronously the way the framework's does.
+ */
+
+/** A Map-backed `AiRedisCompanion`, with a clock the spec drives. */
+export class FakeCompanionRedis {
+  readonly values = new Map<string, string>()
+  readonly expiries = new Map<string, number>()
+  readonly sets = new Map<string, Map<string, number>>()
+  readonly published: { channel: string; message: string }[] = []
+  readonly handlers = new Map<string, Set<(message: string) => void>>()
+  /**
+   * Every key-taking command, in order.
+   *
+   * It is here so a spec can say "this request never reached the store" rather than
+   * "this request was refused". Those are different claims, and only the first one
+   * can tell a bound that runs BEFORE any work from one that runs after: both answer
+   * the same status, so a spec reading only the status passes either way.
+   */
+  readonly commands: string[] = []
+  now = 1_000_000
+  /** Flip to make every command throw, which is what an outage looks like from here. */
+  down = false
+
+  #guard(): void {
+    if (this.down) throw new Error('companion redis is down')
+  }
+
+  #reap(): void {
+    for (const [key, deadline] of this.expiries) {
+      if (deadline <= this.now) {
+        this.expiries.delete(key)
+        this.values.delete(key)
+        this.sets.delete(key)
+      }
+    }
+  }
+
+  async get(key: string): Promise<string | null> {
+    this.#guard()
+    this.commands.push(`get:${key}`)
+    this.#reap()
+    return this.values.get(key) ?? null
+  }
+
+  async set(key: string, value: string, ...args: Array<string | number>): Promise<'OK' | null> {
+    this.#guard()
+    this.commands.push(`set:${key}`)
+    this.#reap()
+    if (args.includes('NX') && this.values.has(key)) return null
+    this.values.set(key, value)
+    const px = args.indexOf('PX')
+    if (px >= 0) this.expiries.set(key, this.now + Number(args[px + 1]))
+    return 'OK'
+  }
+
+  async del(...keys: string[]): Promise<number> {
+    this.#guard()
+    this.commands.push(`del:${keys.join(',')}`)
+    this.#reap()
+    let removed = 0
+    for (const key of keys) {
+      if (this.values.delete(key)) removed += 1
+      this.expiries.delete(key)
+    }
+    return removed
+  }
+
+  async zrem(key: string, ...members: string[]): Promise<number> {
+    this.#guard()
+    const set = this.sets.get(key)
+    if (!set) return 0
+    let removed = 0
+    for (const member of members) {
+      if (set.delete(member)) removed += 1
+    }
+    return removed
+  }
+
+  pipeline(): FakeCompanionPipeline {
+    return new FakeCompanionPipeline(this)
+  }
+
+  async publish(channel: string, message: string): Promise<number> {
+    this.#guard()
+    this.published.push({ channel, message })
+    for (const handler of this.handlers.get(channel) ?? []) handler(message)
+    return 1
+  }
+
+  subscribe(
+    channel: string,
+    handler: (message: string) => void,
+    options?: { onSubscription?: (count: number) => void; onError?: (error: unknown) => void }
+  ): void {
+    // Landing on a later turn, exactly as the framework's connection does: it
+    // registers its handler inside the round trip's continuation, which is the race
+    // the bus above this seam exists to sequence.
+    queueMicrotask(() => {
+      let set = this.handlers.get(channel)
+      if (!set) {
+        set = new Set()
+        this.handlers.set(channel, set)
+      }
+      set.add(handler)
+      options?.onSubscription?.(set.size)
+    })
+  }
+
+  async unsubscribe(channel: string, handler?: (message: string) => void): Promise<unknown> {
+    const set = this.handlers.get(channel)
+    if (!set) return 0
+    if (handler) set.delete(handler)
+    else set.clear()
+    if (set.size === 0) this.handlers.delete(channel)
+    return 1
+  }
+
+  /** How many members a lease set holds right now, expired ones included. */
+  cardOf(key: string): number {
+    return this.sets.get(key)?.size ?? 0
+  }
+
+  ttlOf(key: string): number | undefined {
+    const deadline = this.expiries.get(key)
+    return deadline === undefined ? undefined : deadline - this.now
+  }
+}
+
+/** The four-command sorted-set pipeline the lease issues, resolving the way ioredis does. */
+export class FakeCompanionPipeline {
+  readonly #ops: Array<() => [Error | null, unknown]> = []
+  constructor(private readonly redis: FakeCompanionRedis) {}
+
+  #set(key: string): Map<string, number> {
+    let set = this.redis.sets.get(key)
+    if (!set) {
+      set = new Map()
+      this.redis.sets.set(key, set)
+    }
+    return set
+  }
+
+  zremrangebyscore(key: string, _min: string | number, max: string | number): this {
+    this.#ops.push(() => {
+      const set = this.#set(key)
+      for (const [member, score] of [...set]) {
+        if (score <= Number(max)) set.delete(member)
+      }
+      return [null, 1]
+    })
+    return this
+  }
+
+  zadd(key: string, score: string | number, member: string): this {
+    this.#ops.push(() => {
+      this.#set(key).set(member, Number(score))
+      return [null, 1]
+    })
+    return this
+  }
+
+  zcard(key: string): this {
+    this.#ops.push(() => [null, this.#set(key).size])
+    return this
+  }
+
+  pexpire(key: string, milliseconds: number): this {
+    this.#ops.push(() => {
+      this.redis.expiries.set(key, this.redis.now + milliseconds)
+      return [null, 1]
+    })
+    return this
+  }
+
+  async exec(): Promise<Array<[Error | null, unknown]> | null> {
+    if (this.redis.down) {
+      // ioredis RESOLVES on a backend fault and reports per-command tuples rather
+      // than rejecting, which is the shape the limiter has to read by hand.
+      return this.#ops.map(() => [new Error('companion redis is down'), null])
+    }
+    return this.#ops.map((op) => op())
+  }
+}
+
+/** Every audit row a spec's controller wrote, in order. */
+export class RecordingCompanionAudit implements AiCompanionAuditSink {
+  readonly rows: AiCompanionAuditEvent[] = []
+  append(event: AiCompanionAuditEvent): void {
+    this.rows.push(event)
+  }
+}
+
+export const COMPANION_TENANT = { id: 'tenant-1' } as unknown as TenantModelContract
+/** Any 32+ character string works; the MAC derivation only needs bytes. */
+export const COMPANION_APP_KEY = 'companion-matrix-app-key-000000000!'
+
+/** The smallest config that lets the companion routes run: enabled, and a gate acknowledged. */
+export function companionConfig(overrides: Partial<AiConfig> = {}): AiConfig {
+  return {
+    acknowledgeNoMembershipGate: true,
+    resolvePrincipal: () => 'person-1',
+    companion: { enabled: true, acknowledgeNoCompanionGate: true },
+    ...overrides,
+  } as AiConfig
+}
+
+export interface CompanionHarness {
+  controller: AiCompanionController
+  redis: FakeCompanionRedis
+  store: AiCompanionSessionStore
+  limiter: AiCompanionLimiter
+  bus: AiCompanionBus
+  audit: RecordingCompanionAudit
+  metrics: { tenantId: string; name: string; value: number }[]
+}
+
+/**
+ * A controller wired to the real store, limiter, bus and runner over one fake Redis.
+ *
+ * Real collaborators on purpose. A spec that hands the controller a stubbed store
+ * proves what the controller SAYS, never what the store does with it, and this is a
+ * flow whose whole security argument lives in the interaction between the two: the
+ * burn is a removed count, the cap is a sorted set, and the delivery is a record read.
+ */
+export function companionHarness(
+  options: {
+    config?: AiConfig
+    redis?: FakeCompanionRedis
+    appKey?: string | undefined
+    runExtensionThrows?: boolean
+    rateLimiter?: AiRateLimiter
+  } = {}
+): CompanionHarness {
+  const redis = options.redis ?? new FakeCompanionRedis()
+  const connect = async () => redis as unknown as AiRedisCompanion
+  const metrics: { tenantId: string; name: string; value: number }[] = []
+  const emitMetric = (tenantId: string, name: string, value: number) => {
+    metrics.push({ tenantId, name, value })
+  }
+
+  const store = new AiCompanionSessionStore({ redis: connect, now: () => redis.now })
+  const limiter = new AiCompanionLimiter({ redis: connect, now: () => redis.now })
+  const bus = new AiCompanionBus({ redis: connect })
+  const audit = new RecordingCompanionAudit()
+
+  const controller = new AiCompanionController({
+    store,
+    bus,
+    limiter,
+    runner: new CompanionStreamRunner({ sessions: store, bus, emitMetric, now: () => redis.now }),
+    liveness: new TenantLivenessWatcher(),
+    config: options.config ?? companionConfig(),
+    appKey: 'appKey' in options ? options.appKey : COMPANION_APP_KEY,
+    audit,
+    ...(options.rateLimiter ? { rateLimiter: options.rateLimiter } : {}),
+    runExtension: async (fn) => {
+      if (options.runExtensionThrows) throw new Error('the host hook ran past its deadline')
+      return fn(new AbortController().signal)
+    },
+    emitMetric,
+  })
+
+  return { controller, redis, store, limiter, bus, audit, metrics }
+}
+
+/** A request for the phone's handoff: two headers and a base64 body. */
+export function handoffContext(options: {
+  token?: string | undefined
+  sessionId?: string | undefined
+  data?: string | undefined
+  contentType?: string | undefined
+  tenant?: TenantModelContract | null
+}): ReturnType<typeof fakeHttpContext> {
+  const headers: Record<string, string> = {
+    'content-type': options.contentType ?? 'application/json',
+  }
+  if (options.token !== undefined) headers['x-ai-companion-token'] = options.token
+  if (options.sessionId !== undefined) headers['x-ai-companion-session'] = options.sessionId
+  return fakeHttpContext({
+    tenant: options.tenant === undefined ? COMPANION_TENANT : options.tenant,
+    headers,
+    body: options.data === undefined ? {} : { data: options.data },
+  })
+}
+
+/** A request for the desktop's attach, opening a session or resuming one. */
+export function attachContext(
+  options: { handle?: string; lastEventId?: string; tenant?: TenantModelContract | null } = {}
+): ReturnType<typeof fakeHttpContext> {
+  const headers: Record<string, string> = {}
+  if (options.lastEventId !== undefined) headers['last-event-id'] = options.lastEventId
+  return fakeHttpContext({
+    tenant: options.tenant === undefined ? COMPANION_TENANT : options.tenant,
+    headers,
+    body: options.handle === undefined ? {} : { handle: options.handle },
+  })
+}
+
+/** Base64 of a one-pixel PNG. Real leading bytes, so the signature match is real. */
+export const PNG_BASE64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+
+/** Base64 of bytes that match no signature this package knows. */
+export const NOT_AN_IMAGE_BASE64 = Buffer.from('this is plain text, not an image').toString(
+  'base64'
+)
+
+/**
+ * Run an attach and hang up once the ready frame is actually on the socket.
+ *
+ * Waiting for the FRAME rather than for a fixed number of turns is what makes this
+ * deterministic. The disconnect listener is registered inside the runner, which is
+ * several awaits past the start of `attach` (the session write and the lease
+ * acquisition are both round trips), so a hangup fired on a turn count races that
+ * registration: too early and the close event lands before anything is listening,
+ * the composed signal never aborts, and the spec hangs until the runner's timeout
+ * rather than failing on what it meant to assert.
+ */
+export async function attachAndHangUp(
+  harness: CompanionHarness,
+  fake: ReturnType<typeof fakeHttpContext>
+): Promise<void> {
+  const running = harness.controller.attach(fake.ctx as HttpContext)
+  const opened = await waitUntil(
+    () => fake.res.output.includes('event: ready') || fake.responseFacade.sends > 0
+  )
+  // A refusal answers with a status instead of a stream, and there is nothing to
+  // hang up on. Awaiting the handler is the whole assertion in that case.
+  if (opened && fake.responseFacade.sends === 0) fake.rawRequest.emitClose()
+  await running
+}
+
+/** Yield until the predicate holds, or give up. Returns whether it held. */
+export async function waitUntil(predicate: () => boolean, turns = 200): Promise<boolean> {
+  for (let i = 0; i < turns; i++) {
+    if (predicate()) return true
+    await new Promise<void>((resolve) => setImmediate(resolve))
+  }
+  return predicate()
+}
+
+/** Let every queued microtask and the fake's deferred subscribe run. */
+export async function settleTurns(times = 8): Promise<void> {
+  for (let i = 0; i < times; i++) {
+    await new Promise<void>((resolve) => setImmediate(resolve))
+  }
+}
+
+/** The three identifiers a `ready` frame hands the desktop. */
+export interface OpenedCompanion {
+  readonly sessionId: string
+  readonly handle: string
+  readonly token: string
+}
+
+/** Every SSE frame written to a fake response, as `{ event, data }`. */
+export function sseFrames(output: string): { event: string; data: string }[] {
+  const frames: { event: string; data: string }[] = []
+  for (const block of output.split('\n\n')) {
+    const event = /^event: (.+)$/m.exec(block)
+    if (!event) continue
+    const data = [...block.matchAll(/^data: (.*)$/gm)].map((m) => m[1]).join('\n')
+    frames.push({ event: event[1]!, data })
+  }
+  return frames
+}
+
+/**
+ * Open a real session by running an attach to its ready frame, then hanging up.
+ *
+ * The session outlives the stream: it is a Redis record with its own TTL, and the
+ * stream ending only gives the lease back. That is exactly the state a phone posts
+ * into, so it is the right starting point for a handoff spec.
+ */
+export async function openCompanionSession(
+  harness: CompanionHarness,
+  options: { holdLease?: boolean } = {}
+): Promise<OpenedCompanion> {
+  const fake = attachContext()
+  await attachAndHangUp(harness, fake)
+  const ready = sseFrames(fake.res.output).find((frame) => frame.event === 'ready')
+  if (!ready) throw new Error('the attach wrote no ready frame; the harness is not wired')
+  const opened = JSON.parse(ready.data) as OpenedCompanion
+
+  if (options.holdLease) {
+    // A second tab of the SAME principal, still live. The lease set is keyed on the
+    // user MAC, so this is what fills a slot without holding a promise open for the
+    // rest of the spec.
+    const macKey = deriveAiCompanionMacKey(COMPANION_APP_KEY)
+    await harness.limiter.acquire({
+      tenantId: COMPANION_TENANT.id,
+      userMac: companionUserMac(macKey, COMPANION_TENANT.id, 'person-1'),
+      sessionId: 'another-live-stream',
+      cap: 8,
+      leaseTtlMs: 45_000,
+    })
+  }
+  return opened
+}

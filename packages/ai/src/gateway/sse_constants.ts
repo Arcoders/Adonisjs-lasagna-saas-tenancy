@@ -41,3 +41,29 @@ export const TOOL_CONFIRMATION_EVENT = 'tool_confirmation_required'
  * bibliography never becomes part of the persisted assistant turn.
  */
 export const SOURCES_EVENT = 'sources'
+
+/**
+ * The first frame of a companion stream: `{ sessionId, token, handle, expiresAt }`.
+ *
+ * Written immediately after the headers flush rather than at the first interesting
+ * thing that happens, because the interesting thing is a person picking up a phone
+ * and it may be a minute away. A desktop cannot render its QR without this frame, so
+ * a stream that withheld it until something arrived would be a blank screen for the
+ * whole pairing wait, on a socket idle long enough for a proxy to reap it.
+ */
+export const COMPANION_READY_EVENT = 'ready'
+
+/**
+ * A companion payload landing on the desktop: `{ rev, mediaType, byteLength, data }`.
+ *
+ * `rev` counts payloads in the SESSION, which is the only number that survives a
+ * reconnect: SSE ids count frames on one connection, so two connections stamp the
+ * same document with different ids. Delivery is at-least-once by design, because
+ * every ambiguous case re-emits, and `rev` is what lets a client tell a re-emit from
+ * a second scan.
+ *
+ * Like the two events above it is deliberately NOT {@link DEFAULT_EVENT}: a
+ * companion stream carries no model output at all, and a base64 document folded into
+ * a persisted assistant turn would be the worst possible reading of these bytes.
+ */
+export const COMPANION_PAYLOAD_EVENT = 'payload'

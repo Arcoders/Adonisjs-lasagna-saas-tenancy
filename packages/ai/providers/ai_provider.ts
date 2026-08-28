@@ -45,7 +45,9 @@ import {
   AI_MEMORY_DEK_UNAVAILABLE_METRIC,
   DEFAULT_AI_MEMORY_ENCRYPTION,
   DEFAULT_AI_PROVIDER,
+  DEFAULT_AI_RESILIENCE_COMPANION_POLICY,
   DEFAULT_EMBEDDING_DIM,
+  aiCompanionBusMetric,
 } from '../src/constants.js'
 import AIProviderRegistry from '../src/services/ai_provider_registry.js'
 import ProviderCircuit, {
@@ -73,6 +75,7 @@ import AiActionLedger, { type ActionLedgerDb } from '../src/services/action_ledg
 import { deriveAiToolConfirmationMacKey } from '../src/gateway/tool_confirmation.js'
 import {
   PgChatAuditSink,
+  PgCompanionAuditSink,
   PgEmbeddingAuditSink,
   PgExtractionAuditSink,
   PgRetrievalAuditSink,
@@ -92,6 +95,9 @@ import ConversationMemoryService, {
   type ConversationMemoryDeps,
 } from '../src/services/conversation_memory_service.js'
 import AiComplianceService from '../src/services/ai_compliance_service.js'
+import AiCompanionBus from '../src/services/companion_bus.js'
+import AiCompanionLimiter from '../src/services/companion_limiter.js'
+import AiCompanionSessionStore from '../src/services/companion_session.js'
 import ToolExecutorService from '../src/services/tool_executor.js'
 import {
   aiAuditReplicationControl,
@@ -104,6 +110,7 @@ import { aiCompliancePolicyCheck } from '../src/services/ai_compliance_policy_ch
 import AiPolicyEngine, { policyDigestOf } from '../src/compliance/policy_engine.js'
 import { generateComplianceControls } from '../src/compliance/generated_controls.js'
 import { aiMembershipGateCheck } from '../src/services/ai_membership_gate_check.js'
+import { aiCompanionCheck } from '../src/services/ai_companion_check.js'
 import { aiBudgetCheck, assertAiTokensBudgetOrAbort } from '../src/services/ai_budget_check.js'
 import {
   aiCostBudgetCheck,
@@ -278,6 +285,50 @@ export default definePlugin({
         warn: (message) => logger.warn(message),
       })
     })
+    // The companion device session, all three parts of it. They share the host's
+    // one Redis connection through the same `'redis'` binding the rate limiter and
+    // conversation memory use, so the satellite adds no connection of its own.
+    //
+    // The BUS in particular has to be a container singleton rather than a per-request
+    // object, and that is not a style preference. It holds the process-wide refcount
+    // of who is listening to which channel: one instance per stream would each think
+    // it was the only listener, and the first stream to end would unsubscribe a
+    // channel the others were still using.
+    app.container.singleton(AiCompanionBus, async (resolver) => {
+      const metrics = await resolver.make(MetricsService)
+      const emit = aiMetricSink(metrics)
+      return new AiCompanionBus({
+        redis: () => app.container.make('redis'),
+        emitMetric: (tenantId, outcome) => emit(tenantId, aiCompanionBusMetric(outcome), 1),
+      })
+    })
+    app.container.singleton(AiCompanionSessionStore, () => {
+      const ai = app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai
+      const resilience = new ResilienceService()
+      return new AiCompanionSessionStore({
+        redis: () => app.container.make('redis'),
+        // Fail-closed by default, which costs nothing here: the whole feature is
+        // Redis-resident, so a fail-open branch would pretend to serve a session
+        // whose entire state is gone. The fallback is never reached under that
+        // policy and is written as a throw rather than a value, so a host that
+        // switches to fail-open gets a typed refusal instead of a silent empty.
+        runResilient: (opts) =>
+          resilience.run({
+            ...opts,
+            policy: ai?.resilience?.companion?.policy ?? DEFAULT_AI_RESILIENCE_COMPANION_POLICY,
+            fallback: () => {
+              throw new AIException(
+                'companion_unavailable',
+                'The companion session store is not answering.'
+              )
+            },
+          }),
+      })
+    })
+    app.container.singleton(
+      AiCompanionLimiter,
+      () => new AiCompanionLimiter({ redis: () => app.container.make('redis') })
+    )
     // The streaming integrator resolves its quota + breaker seams from the
     // container, never new-ing them (the platform rule).
     app.container.singleton(StreamExtensionService, async (resolver) => {
@@ -471,6 +522,15 @@ export default definePlugin({
         async (resolver) =>
           new PgToolAuditSink(await resolver.make(AiAuditWriter), readPolicyDigest)
       )
+      // The companion handoff's three rows. The same writer as everything else,
+      // because the point of the trail is that one query answers across operations:
+      // without a row, "my scan never arrived" has no answer at all once the Redis
+      // TTL has passed.
+      app.container.singleton(
+        PgCompanionAuditSink,
+        async (resolver) =>
+          new PgCompanionAuditSink(await resolver.make(AiAuditWriter), readPolicyDigest)
+      )
       // The read/query + export side of the audit trail. SELECT-only
       // over the chain table, plus the additive checkpoint table; the SAME injected
       // tenancy deps as the writer, so it inherits the qualified-table + re-assert
@@ -586,6 +646,13 @@ export default definePlugin({
     const doctor = await app.container.make(DoctorService)
     doctor.register(
       aiMembershipGateCheck(() => app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai)
+    )
+    // The same question one route over, because the companion handoff is the one AI
+    // route with no principal on it and therefore the one the membership gate above
+    // cannot speak for. Registered unconditionally; the check returns nothing at all
+    // when the feature is off.
+    doctor.register(
+      aiCompanionCheck(() => app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai)
     )
     // Keep the cost-metering posture visible too: an unbudgeted aiTokens quota
     // leaves the endpoint unmetered (denial of wallet). The check reports the

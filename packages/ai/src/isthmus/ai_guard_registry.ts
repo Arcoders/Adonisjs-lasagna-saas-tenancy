@@ -48,6 +48,20 @@ interface AiGuardRegistryEntryShape {
   readonly phase: IsthmusPhase
   readonly event: `isthmus:guard:ai_${string}:rejected`
   readonly severity: IsthmusSeverity
+  /**
+   * How a trip reaches the outside world. Omit it (the default, `'broadcast'`) for a
+   * guard that fires rarely and whose event a host may want in real time.
+   *
+   * Set `'count-only'` for a guard an unauthenticated caller can trip at will. The
+   * trip is still fully recorded, because the counters and the per-tenant metric sit
+   * ahead of the limiter in the shared emit machinery, but it never broadcasts. That
+   * matters because the dispatch budget is shared PER SEVERITY across the whole
+   * satellite: without this, somebody hammering one open endpoint would exhaust the
+   * high-severity window and silence the other sixteen high guards for every tenant
+   * on the pod. The kernel's emit path reads this field already, so classifying a
+   * guard here is the whole fix and no call site can forget it.
+   */
+  readonly dispatchPolicy?: 'broadcast' | 'count-only'
   /** Required, non-empty: why this guard exists. */
   readonly evidence: IsthmusEvidence
   /** Path of the module containing the throw site(s), relative to packages/ai/. */
@@ -794,6 +808,71 @@ export const AI_GUARD_REGISTRY = [
     reviewed: '2026-07-19',
     nextReview: '2027-01-19',
   },
+  {
+    id: 'guard.ai_companion_token_invalid',
+    pillar: 'guard',
+    bugClass: 'capability-replay',
+    failMode: 'closed',
+    phase: 'runtime',
+    event: 'isthmus:guard:ai_companion_token_invalid:rejected',
+    severity: 'high',
+    dispatchPolicy: 'count-only',
+    evidence: {
+      kind: 'invariant',
+      ref: 'E: a pairing token was presented that does not resolve to a live key, which is the one signal that says a token leaked and somebody tried to spend it again. The whole argument for letting a live credential ride a QR code URL is that reuse is LOUD rather than silent, so this counter is the control that argument rests on. It is count-only because the endpoint behind it is the only one in this package reachable without a principal: an attacker who could broadcast from it would exhaust the shared high-severity dispatch window and silence every other high guard on the pod for every tenant, which is the same flood that would bury the real replay. The trip is still counted and still bridged to the per-tenant metric, so alert on the COUNTER. The rate limit in front of the route is what keeps that counter a signal rather than a volume knob an anonymous caller holds down',
+    },
+    guardFile: 'src/gateway/ai_companion_controller.ts',
+    reviewed: '2026-08-28',
+    nextReview: '2027-02-28',
+  },
+  {
+    id: 'guard.ai_companion_session_invalid',
+    pillar: 'guard',
+    bugClass: 'missing-authorization',
+    failMode: 'closed',
+    phase: 'runtime',
+    event: 'isthmus:guard:ai_companion_session_invalid:rejected',
+    severity: 'high',
+    evidence: {
+      kind: 'invariant',
+      ref: 'E: a desktop presented a session handle whose MAC does not verify against the tenant and principal making the request. A companion session holds a document somebody photographed, so a handle that does not verify is somebody trying to read a scan that is not theirs, not a client bug: the handle is server-minted and its two halves are never separated in any client this package documents. Distinct from the token guard next door because this one fires on an AUTHENTICATED route behind the host middleware chain, so a burst of it names a principal and is worth broadcasting rather than merely counting. An expired session is NOT this guard: expiry is ordinary and answers companion_session_invalid with no trip',
+    },
+    guardFile: 'src/gateway/ai_companion_controller.ts',
+    reviewed: '2026-08-28',
+    nextReview: '2027-02-28',
+  },
+  {
+    id: 'guard.ai_companion_stream_cap',
+    pillar: 'guard',
+    bugClass: 'resource-exhaustion',
+    failMode: 'closed',
+    phase: 'runtime',
+    event: 'isthmus:guard:ai_companion_stream_cap:rejected',
+    severity: 'warn',
+    evidence: {
+      kind: 'invariant',
+      ref: 'E: one principal asked for more concurrent companion streams than the deployment allows. Each live stream is a held socket, a Redis subscription and a lease, so the cap is what stops one account from turning open tabs into pod capacity. Severity warn, the ai_access posture: a person with four tabs open is ordinary operation and this is watched by RATE rather than by a page. The count is a Redis lease set rather than a process-local number, so the refusal means the same thing on a four-replica deployment as on one, and it can over-refuse under a cross-replica race at exactly the cap but never over-admit',
+    },
+    guardFile: 'src/gateway/ai_companion_controller.ts',
+    reviewed: '2026-08-28',
+    nextReview: '2027-02-28',
+  },
+  {
+    id: 'guard.ai_companion_payload_rejected',
+    pillar: 'guard',
+    bugClass: 'untrusted-input',
+    failMode: 'closed',
+    phase: 'runtime',
+    event: 'isthmus:guard:ai_companion_payload_rejected:rejected',
+    severity: 'warn',
+    evidence: {
+      kind: 'invariant',
+      ref: "E: a payload was refused on its size, on what its leading bytes turned out to be, or by the host's own classifyPayload hook. The bytes decide the media type and the declared content type is never believed, so this is the guard that fires when a request claims image/jpeg and carries something else. Severity warn because a phone sending an unexpected format is ordinary, and because the refusal is already visible to the person holding the phone: the value here is the RATE, which is what tells an operator that a legitimate format is being turned away rather than that somebody is probing",
+    },
+    guardFile: 'src/gateway/ai_companion_controller.ts',
+    reviewed: '2026-08-28',
+    nextReview: '2027-02-28',
+  },
 ] as const satisfies readonly AiGuardRegistryEntryShape[]
 
 /** Compile-time union of all registered AI guard ids. */
@@ -808,6 +887,28 @@ export type AiGuardRegistryEntry = (typeof AI_GUARD_REGISTRY)[number]
 const BY_ID = new Map<AiGuardId, AiGuardRegistryEntry>(
   AI_GUARD_REGISTRY.map((entry) => [entry.id, entry])
 )
+
+/**
+ * The registry read as its SHAPE rather than as its literals.
+ *
+ * `as const satisfies` gives every entry a literal type carrying only the keys that
+ * entry actually wrote, which is what makes the id union exact. The cost is that an
+ * OPTIONAL field is not on the union at all unless every entry declares it, so a
+ * reader asking "what is this guard's dispatch policy" cannot ask the union without
+ * a cast. One widened view, assigned once, keeps that reader honest.
+ */
+const SHAPED: readonly AiGuardRegistryEntryShape[] = AI_GUARD_REGISTRY
+
+/**
+ * How this guard's trip reaches the outside world, with the default spelled out.
+ *
+ * Omitting the field means `'broadcast'`, and that default lives here rather than at
+ * each reader, because a reader that guessed differently would decide that a guard
+ * classified attacker-reachable may broadcast after all.
+ */
+export function aiGuardDispatchPolicy(id: AiGuardId): 'broadcast' | 'count-only' {
+  return SHAPED.find((entry) => entry.id === id)?.dispatchPolicy ?? 'broadcast'
+}
 
 /** Look up a registry entry by id. Ids are compile-checked, so a miss is a programming error. */
 export function aiGuardEntry(id: AiGuardId): AiGuardRegistryEntry {

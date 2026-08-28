@@ -5,6 +5,7 @@ import {
   AI_ROUTE_OPERATIONS,
   assertAiExtractReviewEvidenced,
   assertAiMountAllowed,
+  assertCompanionMountAllowed,
   resolveAiRouteOperations,
   type AiRouteOperation,
   type MultitenancyAiRoutesOptions,
@@ -44,6 +45,11 @@ import type { MultitenancyConfigWithAi } from './define_config.js'
  *                                  `config.ai.extract.schemas` declares at least one)
  *   budget   GET  /budget          this tenant's currency budget position (JSON, free)
  *   audit    GET  /audit           the tenant-scoped audit read surface (admin-gated, SELECT-only)
+ *   companion POST /companion      the desktop's SSE channel for a phone handoff (mounted only
+ *                                  when `config.ai.companion.enabled`)
+ *             POST /companion/handoff  the phone's one payload. Declared OUTSIDE the guarded
+ *                                  group under `options.companion.handoffMiddleware`, because
+ *                                  the phone carries no principal and posts raw bytes
  *
  * Each operation's wiring lives in its own module under `routes/operations/` and is
  * loaded by the dynamic import below, never by this file. Mounting FIRES that import
@@ -62,6 +68,33 @@ export function multitenancyAiRoutes(options: MultitenancyAiRoutesOptions): void
 
   const mounted = resolveAiRouteOperations(options.operations)
   const prefix = options.prefix ?? '/ai'
+
+  // The companion operation is the one that cannot be registered entirely from
+  // inside the group, because half of it must not run the group's middleware: the
+  // phone carries no session, no auth header and no principal, and its body is a
+  // photograph rather than the JSON a tenant-scoped chain forces. Adonis route
+  // groups have no exclusion API, so the only shape available is to declare that
+  // route outside the group with its own chain, which is what the billing satellite
+  // already does for its webhook.
+  //
+  // So the phone route is registered here, at the fully-spelled path, and the mount
+  // table below registers the desktop route relatively inside the group. One
+  // operation, one module, one dynamic import: the split is in the wiring, not in
+  // the code that answers.
+  const companionMounted = mounted.has('companion') && ai?.companion?.enabled === true
+  let mountCompanionAttach: (() => void) | undefined
+  if (companionMounted) {
+    const { warning: companionWarning } = assertCompanionMountAllowed(options, ai)
+    if (companionWarning) logger.warn(companionWarning)
+    const load = preload(() => import('./routes/operations/companion.js'))
+    const handoff = router.post(`${prefix}/companion/handoff`, async (ctx) =>
+      (await load()).handoff(ctx)
+    )
+    ;(handoff as any).use(options.companion!.handoffMiddleware)
+    mountCompanionAttach = () => {
+      router.post('/companion', async (ctx) => (await load()).attach(ctx))
+    }
+  }
 
   // One entry per operation name, and the type is what keeps the two in step: a name
   // added to AI_ROUTE_OPERATIONS with no mount site here does not compile, and a
@@ -103,6 +136,15 @@ export function multitenancyAiRoutes(options: MultitenancyAiRoutesOptions): void
     audit: () => {
       const load = preload(() => import('./routes/operations/audit.js'))
       router.get('/audit', async (ctx) => (await load()).audit(ctx))
+    },
+    companion: () => {
+      // Conditional on `config.ai.companion.enabled`, for the reason `/extract` is
+      // conditional on having schemas: a deployment that has not decided who may
+      // hand a document to a session should not be serving the endpoint that
+      // accepts one, and a route whose every answer is "this feature is off" is
+      // worse than no route. The phone's half was already registered above, along
+      // with the gate that refuses this mount without a handoff chain.
+      mountCompanionAttach?.()
     },
   }
 
@@ -148,6 +190,7 @@ function preload<T>(load: () => Promise<T>): () => Promise<T> {
  * an upgrade that cannot widen the surface.
  */
 export type {
+  AiCompanionRouteOptions,
   AiMiddlewareEntry,
   AiRouteMiddleware,
   AiRouteOperation,

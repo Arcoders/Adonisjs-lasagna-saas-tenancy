@@ -91,7 +91,19 @@ export interface AiAuditWriterDeps {
  * outcome is invented. The union below is derived from these, so the value list and
  * the type cannot say different things.
  */
-export const AI_AUDIT_OPS = ['chat', 'embedding', 'retrieval', 'extraction', 'tool'] as const
+export const AI_AUDIT_OPS = [
+  'chat',
+  'embedding',
+  'retrieval',
+  'extraction',
+  'tool',
+  // The companion handoff. It reuses the neutral columns exactly as `tool` does, so
+  // the positional checksum chain stays byte-identical and no migration is owed: the
+  // `op` column is a plain string with no check constraint. It earns a place here
+  // because the whole feature lives in Redis under a six-minute TTL, so without a row
+  // the question "my scan never arrived" has no answer at all once the state is gone.
+  'companion',
+] as const
 
 /** See {@link AI_AUDIT_OPS}. `intent` and `replayed` are the two the old copy was missing. */
 export const AI_AUDIT_OUTCOMES = [

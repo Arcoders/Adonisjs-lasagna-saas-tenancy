@@ -11,7 +11,11 @@ import {
   __resetAiGuardRateLimit,
   __setAiGuardDispatcherForTests,
 } from '../../../../src/isthmus/ai_guard_audit.js'
-import { AI_GUARD_REGISTRY, type AiGuardId } from '../../../../src/isthmus/ai_guard_registry.js'
+import {
+  AI_GUARD_REGISTRY,
+  aiGuardDispatchPolicy,
+  type AiGuardId,
+} from '../../../../src/isthmus/ai_guard_registry.js'
 import { resolveTenantProviderSelection } from '../../../../src/services/tenant_provider_selection.js'
 import {
   authorizeAiAccess,
@@ -85,6 +89,16 @@ import {
   testCircuit,
   testCircuitKey,
 } from '../../../helpers/stream_doubles.js'
+import {
+  NOT_AN_IMAGE_BASE64,
+  PNG_BASE64,
+  attachAndHangUp,
+  attachContext,
+  companionConfig,
+  companionHarness,
+  handoffContext,
+  openCompanionSession,
+} from '../../../helpers/companion_doubles.js'
 import { STOP_EVENT } from '../../../../src/providers/wire/stop_reason.js'
 import type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'
 import { fakeVectorEnv } from '../../../helpers/fake_vector_db.js'
@@ -1136,6 +1150,97 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
       watcher.acquire('tenant-1')
     },
   },
+
+  // The four companion recipes all drive the REAL controller over the real store,
+  // limiter and bus, because every one of these guards fires on the interaction
+  // between them rather than on a value the controller computes by itself. They are
+  // also the only recipes here that do not throw: both handlers answer a refusal with
+  // a status rather than letting it escape, which is what `expectThrow: null` says.
+  'guard.ai_companion_token_invalid': {
+    trip: async () => {
+      const harness = companionHarness()
+      // A well-formed token that was never minted. It addresses a key that is not
+      // there, so the burn removes nothing, which is the whole fence.
+      const fake = handoffContext({
+        token: 'aicp1.' + 'a'.repeat(64),
+        sessionId: 'ses-nobody-minted',
+        data: PNG_BASE64,
+      })
+      await harness.controller.handoff(fake.ctx)
+    },
+    expectThrow: null,
+    happy: async () => {
+      const harness = companionHarness()
+      const opened = await openCompanionSession(harness)
+      const fake = handoffContext({
+        token: opened.token,
+        sessionId: opened.sessionId,
+        data: PNG_BASE64,
+      })
+      await harness.controller.handoff(fake.ctx)
+    },
+  },
+  'guard.ai_companion_session_invalid': {
+    trip: async () => {
+      const harness = companionHarness()
+      // A handle whose MAC does not verify for this principal. Both halves are
+      // demanded, so a plausible-looking id with a wrong MAC resolves to nothing.
+      const fake = attachContext({
+        handle: `11111111-1111-4111-8111-111111111111.${'b'.repeat(64)}`,
+      })
+      await harness.controller.attach(fake.ctx)
+    },
+    expectThrow: null,
+    happy: async () => {
+      const harness = companionHarness()
+      const opened = await openCompanionSession(harness)
+      await attachAndHangUp(harness, attachContext({ handle: opened.handle }))
+    },
+  },
+  'guard.ai_companion_stream_cap': {
+    trip: async () => {
+      const harness = companionHarness({
+        config: companionConfig({
+          companion: { enabled: true, acknowledgeNoCompanionGate: true, maxStreamsPerUser: 1 },
+        }),
+      })
+      // One live lease already held by another stream of the same principal. The
+      // lease set is keyed on the user MAC, so filling it is what a second tab does.
+      await openCompanionSession(harness, { holdLease: true })
+      const fake = attachContext()
+      await harness.controller.attach(fake.ctx)
+    },
+    expectThrow: null,
+    happy: async () => {
+      const harness = companionHarness()
+      await attachAndHangUp(harness, attachContext())
+    },
+  },
+  'guard.ai_companion_payload_rejected': {
+    trip: async () => {
+      const harness = companionHarness()
+      const opened = await openCompanionSession(harness)
+      // A valid token spent on bytes that match no signature. The declared content
+      // type is not consulted, which is the rule this guard exists to enforce.
+      const fake = handoffContext({
+        token: opened.token,
+        sessionId: opened.sessionId,
+        data: NOT_AN_IMAGE_BASE64,
+      })
+      await harness.controller.handoff(fake.ctx)
+    },
+    expectThrow: null,
+    happy: async () => {
+      const harness = companionHarness()
+      const opened = await openCompanionSession(harness)
+      const fake = handoffContext({
+        token: opened.token,
+        sessionId: opened.sessionId,
+        data: PNG_BASE64,
+      })
+      await harness.controller.handoff(fake.ctx)
+    },
+  },
 }
 
 function registryIds(): AiGuardId[] {
@@ -1200,15 +1305,26 @@ test.group('AI guard emission matrix: trip + happy', (group) => {
         )
       }
 
-      assert.lengthOf(captured, 1, `${id}: expected exactly one dispatch`)
-      assert.equal(captured[0]!.id, id)
-      assert.equal(captured[0]!.severity, entry.severity)
-      assert.equal(captured[0]!.event, entry.event)
-      assert.equal(captured[0]!.pillar, 'guard')
+      if (aiGuardDispatchPolicy(id) === 'count-only') {
+        // A guard classified count-only is ATTACKER-REACHABLE, so it is recorded on
+        // the counters and never broadcast: an anonymous flood must not be able to
+        // consume its severity's shared dispatch window and silence every other
+        // guard at that severity. The counter assertions below are what an operator
+        // alerts on for these, and they run for every guard either way.
+        assert.lengthOf(captured, 0, `${id}: a count-only guard must never broadcast`)
+      } else {
+        assert.lengthOf(captured, 1, `${id}: expected exactly one dispatch`)
+        assert.equal(captured[0]!.id, id)
+        assert.equal(captured[0]!.severity, entry.severity)
+        assert.equal(captured[0]!.event, entry.event)
+        assert.equal(captured[0]!.pillar, 'guard')
 
-      // Metadata values stay short (the guards truncate to <= 64 chars).
-      for (const value of Object.values(captured[0]!.metadata)) {
-        if (typeof value === 'string') assert.isAtMost(value.length, 64, `${id}: metadata too long`)
+        // Metadata values stay short (the guards truncate to <= 64 chars).
+        for (const value of Object.values(captured[0]!.metadata)) {
+          if (typeof value === 'string') {
+            assert.isAtMost(value.length, 64, `${id}: metadata too long`)
+          }
+        }
       }
 
       const snapshot = snapshotAiGuardCounters()
@@ -1280,6 +1396,50 @@ test.group('AI guard audit: budgets, drops and the metric bridge', (group) => {
       [{ severity: 'warn', reason: 'rate_limited', value: 1 }],
       'the over-budget dispatch is a counted drop'
     )
+  })
+
+  test('the guard on the unauthenticated route cannot starve the other high guards', async ({
+    assert,
+  }) => {
+    // The property the count-only classification exists for, asserted WITHOUT reading
+    // the classification. That matters: the matrix above branches on
+    // `dispatchPolicy`, so it derives its expectation from the very field under test
+    // and stays green whichever way that field is set. A guard that takes its
+    // boundary from the constant it is testing is not a guard.
+    //
+    // What is actually at stake: the dispatch budget is shared per SEVERITY across the
+    // whole satellite. `guard.ai_companion_token_invalid` is `high` and sits on the one
+    // route in this package an anonymous caller can reach, so if it broadcast, somebody
+    // could spend the entire high window on it and every other high guard on the pod
+    // would stop alerting for every tenant. The token guard is also the one control the
+    // decision to put a live credential in a QR code rests on, so burying it is not a
+    // detail.
+    const budget = ISTHMUS_BUDGETS.high
+    for (let i = 0; i < budget * 3; i++) {
+      emitAiGuardEvent('guard.ai_companion_token_invalid', {
+        tenantId: 't1',
+        metadata: { presented: true },
+      })
+    }
+    await settle()
+    assert.lengthOf(captured, 0, 'the flood never reached the dispatch window at all')
+
+    // And the window is untouched, which is the half that matters to everybody else:
+    // a co-severity guard still gets through after the flood.
+    emitAiGuardEvent('guard.ai_provider_allowlist', { tenantId: 't1' })
+    await settle()
+    assert.lengthOf(captured, 1, 'another high guard still dispatches after the flood')
+    assert.equal(captured[0]!.id, 'guard.ai_provider_allowlist')
+
+    // The flood is still fully RECORDED, which is what an operator alerts on. A guard
+    // that neither broadcasts nor counts would be a control that does nothing.
+    const snapshot = snapshotAiGuardCounters()
+    assert.equal(
+      snapshot.rejected.find((r) => r.id === 'guard.ai_companion_token_invalid')?.value,
+      budget * 3,
+      'every trip is on the counter even though none of them broadcast'
+    )
+    assert.deepEqual(snapshot.dropped, [], 'and none of them counts as a dropped dispatch')
   })
 
   test('an async-rejecting dispatcher lands in dropped{no_emitter}', async ({ assert }) => {
