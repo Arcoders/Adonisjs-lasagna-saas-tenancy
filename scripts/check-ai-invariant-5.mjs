@@ -335,6 +335,42 @@ export function auditAppendOnlyAudit(files) {
 }
 
 /**
+ * The structural half of the sinks rule, and the half that actually holds.
+ *
+ * Each sink builds `const row: AiAuditRow = { ... }`: an ANNOTATED object literal,
+ * so TypeScript's excess-property check rejects a key the row type does not have,
+ * and the writer then maps field by field into the closed `AI_AUDIT_COLUMNS` list.
+ * A raw prompt cannot become a column through either. The `PII_KEY` line scan
+ * above is a third and much weaker layer -- it only sees the `stem:` form -- so
+ * what is worth guarding is not a longer list of forbidden words but the two edits
+ * that would switch the real layers off: casting instead of annotating, and
+ * spreading the event instead of naming its fields.
+ *
+ * @param {string} source
+ * @returns {string[]}
+ */
+export function auditSinkConstruction(source) {
+  const problems = []
+  const annotated = [...source.matchAll(/const\s+\w+\s*:\s*AiAuditRow\s*=\s*\{/g)].length
+  if (annotated === 0) {
+    problems.push(
+      `${SINKS_PATH}: no sink builds an annotated 'AiAuditRow' literal (I5, #14); the excess-property check is what keeps a value-shaped key out of a row, and it only applies to an annotated literal`
+    )
+  }
+  if (/as\s+(?:unknown\s+as\s+)?AiAuditRow/.test(source)) {
+    problems.push(
+      `${SINKS_PATH}: a row is CAST to AiAuditRow rather than annotated (I5, #14); a cast turns the excess-property check off, which is the one thing stopping a key the row type does not have`
+    )
+  }
+  for (const spread of source.matchAll(/\.\.\.\s*(event|payload|request|body|input)\b/g)) {
+    problems.push(
+      `${SINKS_PATH}: a sink spreads '${spread[1]}' into a row (I5, #14); a spread is not excess-property checked, so name the fields instead`
+    )
+  }
+  return problems
+}
+
+/**
  * Find every migration stub that builds the audit table, by reading the directory.
  *
  * Derived rather than listed, for the reason the sibling DDL-drift guard already
@@ -372,11 +408,13 @@ function run() {
 
   const sinksAbs = join(repoRoot, SINKS_PATH)
   const sinks = existsSync(sinksAbs)
-  if (sinks) files.push({ path: SINKS_PATH, source: readFileSync(sinksAbs, 'utf8') })
+  const sinksSource = sinks ? readFileSync(sinksAbs, 'utf8') : ''
+  if (sinks) files.push({ path: SINKS_PATH, source: sinksSource })
 
   const problems = [
     ...auditDiscovery({ createStubs, sinks, rawStubs }),
     ...auditAppendOnlyAudit(files),
+    ...(sinks ? auditSinkConstruction(sinksSource) : []),
   ]
 
   if (problems.length > 0) {

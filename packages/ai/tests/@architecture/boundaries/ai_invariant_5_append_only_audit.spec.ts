@@ -4,10 +4,12 @@ import { test } from '@japa/runner'
 // must replicate the full DB-trigger set (incl. the statement-level TRUNCATE) and
 // carry EXACTLY the reviewed non-PII column allowlist, and the sinks must never map
 // a PII-stem key into a persisted row.
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import {
   auditAppendOnlyAudit,
   auditDiscovery,
+  auditSinkConstruction,
   classify,
   discoverAuditStubs,
   ALLOWED_COLUMNS,
@@ -143,6 +145,42 @@ test.group('architectural: the I5 guard can still find what it audits', () => {
     const { files } = discoverAuditStubs(REPO_ROOT)
     const problems = auditAppendOnlyAudit(files)
     assert.deepEqual(problems, [])
+  })
+
+  test('every sink still builds an annotated AiAuditRow literal', ({ assert }) => {
+    // The anti-inert check on the structural rule. The `PII_KEY` line scan is a
+    // weak third layer (it only sees the `stem:` form); what actually keeps a
+    // value out of a row is the excess-property check on an ANNOTATED literal plus
+    // the writer's field-by-field mapping into a closed column list. If the sinks
+    // were ever rewritten to a different idiom, the rule below would be guarding
+    // an idiom nothing uses, so this asserts the idiom is still there.
+    const source = readFileSync(
+      fileURLToPath(new URL('../../../src/gateway/audit_sinks.ts', import.meta.url)),
+      'utf8'
+    )
+    const annotated = [...source.matchAll(/const\s+\w+\s*:\s*AiAuditRow\s*=\s*\{/g)].length
+    assert.isAtLeast(
+      annotated,
+      6,
+      'the audit sinks stopped building annotated AiAuditRow literals; the excess-property check that keeps a value-shaped key out of a row does not apply to a cast or a spread'
+    )
+    assert.deepEqual(auditSinkConstruction(source), [])
+  })
+
+  test('casting to AiAuditRow instead of annotating is a violation', ({ assert }) => {
+    const problems = auditSinkConstruction(
+      `const row = { tenantId: e.tenantId, prompt: e.text } as AiAuditRow`
+    )
+    assert.isAbove(problems.length, 0)
+    assert.isTrue(problems.some((p: string) => /CAST to AiAuditRow/.test(p)))
+  })
+
+  test('spreading the event into a row is a violation', ({ assert }) => {
+    // A spread is not excess-property checked, so it is the other way the type
+    // stops being the guard.
+    const problems = auditSinkConstruction(`const row: AiAuditRow = { ...event, op: 'chat' }`)
+    assert.lengthOf(problems, 1)
+    assert.match(problems[0]!, /spreads 'event'/)
   })
 
   test('a create stub that nobody can find is a violation, never a skip', ({ assert }) => {
