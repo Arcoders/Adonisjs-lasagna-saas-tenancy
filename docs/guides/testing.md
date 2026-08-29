@@ -34,9 +34,13 @@ one place.
 All five guarantees and both harness leaves are present in every package, so the
 tree reads the same everywhere. A slot with no specs yet carries a short
 `README.md` so the directory is tracked and self-documenting; run
-`npm run scaffold:tests` to materialize the skeleton for a new package. The chaos
-tier (`@integration/fault_injection`) and the fixture app (`tests/fixtures`) live
-only in core, because no satellite has its own fault runner or Ignitor fixture.
+`npm run scaffold:tests` to materialize the skeleton for a new package. The
+fixture app (`tests/fixtures`) lives only in core, because no satellite has its
+own Ignitor fixture. Two tiers sit outside every gating run and are opt-in per
+package: the chaos tier (`@integration/fault_injection`), carried by core,
+`crypto` and `ai`, and the scored evaluation tier (`@integration/evals`), carried
+by `ai`. Each has its own runner and its own env gate that turns a self-skip into
+a hard failure on a job that declared it mandatory.
 `examples/api` keeps the full-scenario suite under `tests/@integration/e2e/`
 (plus `hardening/`) and is the demo's only tier.
 

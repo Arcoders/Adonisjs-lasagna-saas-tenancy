@@ -618,7 +618,7 @@ jobs:
         # themselves when Postgres or Redis is missing, which is kind to a developer
         # without infrastructure and indistinguishable, here, from a chaos tier that
         # never injected anything. This job has the services, so a skip is a false
-        # green. `check-chaos-tiers-in-ci` keeps this list equal to the root
+        # green. `check-optional-tiers-in-ci` keeps this list equal to the root
         # `test:fault` chain: the AI tier was in that chain and not in this one.
         env:
           REQUIRE_FAULT_INFRA: '1'
@@ -626,6 +626,26 @@ jobs:
           npm run test:fault:run --workspace @adonisjs-lasagna/saas-tenancy
           npm run test:fault:run --workspace @adonisjs-lasagna/crypto
           npm run test:fault:run --workspace @adonisjs-lasagna/ai
+
+      # Scored evaluation tier (@integration/evals): asks a real model to read a
+      # golden corpus and reports precision and recall per family. It ALWAYS skips
+      # here, and deliberately so — the corpus is git-ignored (it is made of real
+      # documents) and the provider key costs money per run, so neither input
+      # exists in this repository's CI.
+      #
+      # It still earns a step. What it proves is that the tier LOADS: the runner
+      # boots, the glob matches, the corpus loader parses its directory and the
+      # specs self-skip cleanly. Those are exactly the things that rot between the
+      # rare runs that do have a corpus, and finding them broken on the day
+      # somebody has one is the expensive ordering.
+      #
+      # REQUIRE_EVAL_SET is therefore NOT set, and `check-optional-tiers-in-ci`
+      # fails if anyone adds it: arming a gate whose inputs are absent by design
+      # would make every run red forever. A corpus owner sets it in their own job.
+      - name: Test (model evaluation) — evals tier
+        continue-on-error: true
+        run: |
+          npm run test:evals:run --workspace @adonisjs-lasagna/ai
 
       # Satellite integration tiers boot through the shared satellite-test-kit,
       # proving the harness end to end on a real satellite. The step above ran
