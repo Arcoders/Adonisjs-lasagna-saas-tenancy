@@ -2,76 +2,78 @@ import { test } from '@japa/runner'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { columnOps, discoverAuditStubs } from '../../../../../scripts/check-ai-invariant-5.mjs'
 
 /**
- * The AI real-Postgres audit helper (`tests/helpers/real_audit_pg.ts`) provisions
- * the append-only `backoffice.ai_audit_logs` table + its trigger set inline (the
- * kit bootstrap does not own it, and the table is append-only so it cannot be
- * truncated between groups. Each spec drops + recreates it). That inline DDL
- * mirrors the shipped migration stub, so this guard pins the two together the same
- * way core's `behavior_bootstrap_ddl_drift` pins the backoffice mirror: every
- * column the stub defines, and the append-only trigger set, must appear in the
- * helper. When it fails, the stub changed and the helper did not, so the audit
- * integration tier would run against a stale shape.
+ * Every in-repo copy of the `backoffice.ai_audit_logs` DDL has to carry the shape
+ * the shipped stubs define.
+ *
+ * There are two copies and they exist for different reasons. The real-Postgres
+ * audit helper (`tests/helpers/real_audit_pg.ts`) provisions the table inline
+ * because the kit bootstrap does not own it and the table is append-only, so it
+ * cannot be truncated between groups. The demo app carries the stubs as real
+ * backoffice migrations so its e2e suite runs against the schema the writer
+ * actually expects. Both are mirrors, and a mirror nobody pins goes stale.
+ *
+ * The demo copy did. Wave D added `derivation` to the stub and to the helper, and
+ * not to `examples/api/database/migrations/backoffice/`. The writer's INSERT names
+ * every column of `AI_AUDIT_COLUMNS` unconditionally, so on a database provisioned
+ * by `backoffice:setup` alone, every audit append is a 42703 and every AI route
+ * fails closed. It stayed hidden because the AI integration and chaos tiers drop
+ * and recreate the table FROM THE HELPER, which was correct: any machine that had
+ * run those tiers had a good table and a green e2e suite, and the demo's own
+ * migration ledger was the only thing telling the truth.
+ *
+ * The column parser is imported from the I5 guard rather than written here for the
+ * third time. The two hand-rolled copies both captured `[a-z_]+`, so neither could
+ * see a column whose name contains a digit -- a guard blind in exactly the way the
+ * thing it guards must not be.
  */
 
 const HELPER = fileURLToPath(new URL('../../helpers/real_audit_pg.ts', import.meta.url))
-const STUB = fileURLToPath(
-  new URL('../../../stubs/migrations/0001_create_ai_audit_logs_table.stub', import.meta.url)
+const REPO_ROOT = fileURLToPath(new URL('../../../../../', import.meta.url))
+const DEMO_MIGRATIONS = fileURLToPath(
+  new URL('../../../../../examples/api/database/migrations/backoffice/', import.meta.url)
 )
-const STUBS_DIR = fileURLToPath(new URL('../../../stubs/migrations/', import.meta.url))
 
 /**
- * Every LATER stub that alters `ai_audit_logs`, DERIVED from the directory rather
- * than listed.
+ * The columns the shipped stubs end up defining: the create folded with every
+ * alter, in ordinal order, derived from the directory rather than listed.
  *
- * The helper creates the table in one statement, so its shape has to be the create
- * plus every alter, and a new alter stub that nobody mirrored is exactly the drift
- * this guard exists for. It was a hand-written list, which meant the one drift it
- * could not see was the one where somebody adds an alter stub and does not add it
- * here: the guard would pass, the helper would be stale, and the audit integration
- * tier would run against a shape that no longer exists. Reading the directory makes
- * a new stub join the guard by existing.
+ * A stub that nobody added to a hand-written list is exactly the drift a list
+ * cannot see. Reading the directory makes a new stub join this guard by existing.
  */
-const ALTER_STUBS = readdirSync(STUBS_DIR)
-  .filter((name) => name.endsWith('.stub'))
-  .map((name) => join(STUBS_DIR, name))
-  .filter((path) => {
-    const source = readFileSync(path, 'utf8')
-    return source.includes("tableName = 'ai_audit_logs'") && source.includes('alterTable(')
-  })
-
-const COLUMN_METHODS = [
-  'uuid',
-  'string',
-  'text',
-  'boolean',
-  'jsonb',
-  'integer',
-  'bigInteger',
-  'smallint',
-  'specificType',
-  'timestamp',
-  'date',
-  'datetime',
-]
-function schemaBuilderColumns(source: string): string[] {
-  const up = source.split(/async up\(\)/)[1]?.split(/async down\(\)/)[0] ?? ''
-  const col = new RegExp(`table\\.(?:${COLUMN_METHODS.join('|')})\\('([a-z_]+)'`, 'g')
-  return [...up.matchAll(col)].map((m) => m[1]!)
+function stubColumns(): string[] {
+  const { files } = discoverAuditStubs(REPO_ROOT)
+  const present = new Set<string>()
+  for (const file of files) {
+    for (const op of columnOps(file.source)) {
+      if (op.op === 'drop') present.delete(op.name)
+      else present.add(op.name)
+    }
+  }
+  return [...present]
 }
 
-test.group('AI test-kit DDL stays in sync with the shipped migration stub', () => {
-  test('the ai_audit_logs stub table + append-only triggers match the integration helper', ({
-    assert,
-  }) => {
-    const stub = readFileSync(STUB, 'utf8')
-    const helper = readFileSync(HELPER, 'utf8')
+/** Every demo backoffice migration that touches the audit table, concatenated. */
+function demoAuditDdl(): string {
+  return readdirSync(DEMO_MIGRATIONS)
+    .filter((name) => name.endsWith('.ts'))
+    .map((name) => readFileSync(join(DEMO_MIGRATIONS, name), 'utf8'))
+    .filter((source) => source.includes('ai_audit_logs'))
+    .join('\n')
+}
 
-    const columns = [
-      ...schemaBuilderColumns(stub),
-      ...ALTER_STUBS.flatMap((path) => schemaBuilderColumns(readFileSync(path, 'utf8'))),
-    ]
+const MIRRORS = [
+  { label: 'packages/ai/tests/helpers/real_audit_pg.ts', read: () => readFileSync(HELPER, 'utf8') },
+  { label: 'examples/api/database/migrations/backoffice/', read: demoAuditDdl },
+]
+
+test.group('AI audit DDL stays in sync across every in-repo copy', () => {
+  test('the derived stub column set is real, not an empty list', ({ assert }) => {
+    // The anti-inert check. Every assertion below is a loop over this list, so a
+    // parse that silently returned nothing would make the whole guard vacuous.
+    const columns = stubColumns()
     assert.includeMembers(
       columns,
       [
@@ -83,25 +85,45 @@ test.group('AI test-kit DDL stays in sync with the shipped migration stub', () =
         'outcome',
         'principal_hash',
         'occurred_at',
-        // From 0004: if the alter-stub parse silently returned [], the loop below
-        // would pass over the create-stub columns alone and guard nothing new.
+        // From 0004 and 0006: if the alter stubs stopped being discovered, the
+        // create-stub columns alone would still satisfy the loops below and guard
+        // nothing new. These two members are what makes that show up here.
         'fields_version',
-        'policy_digest',
-        // From 0006, and it doubles as the anti-inert check on the derived list: if
-        // the directory walk ever returned nothing, this member would go missing and
-        // the guard would say so instead of quietly guarding the create stub alone.
         'derivation',
       ],
-      'ai_audit_logs stub parse looks wrong: check the schema-builder regex'
+      'ai_audit_logs stub parse looks wrong: check discoverAuditStubs / columnOps'
     )
-    for (const column of columns) {
-      assert.match(
-        helper,
-        new RegExp(`\\b${column}\\b`),
-        `the ai_audit_logs stub defines "${column}" but tests/helpers/real_audit_pg.ts does not mirror it`
-      )
-    }
+  })
 
+  test('every stub column appears in every in-repo mirror', ({ assert }) => {
+    const columns = stubColumns()
+    for (const mirror of MIRRORS) {
+      const source = mirror.read()
+      assert.isNotEmpty(
+        source,
+        `${mirror.label}: no DDL for ai_audit_logs was found, so this mirror is being checked against nothing`
+      )
+      for (const column of columns) {
+        assert.match(
+          source,
+          new RegExp(`\\b${column}\\b`),
+          `the ai_audit_logs stubs define "${column}" and ${mirror.label} does not mirror it; the writer's INSERT names every column, so one missing column fails every audit append closed`
+        )
+      }
+    }
+  })
+
+  test('the append-only trigger set survives in the stub and in the helper', ({ assert }) => {
+    // Only the helper: the demo gets its triggers by running the stub's own DDL
+    // through its 0018 migration, and the trigger text is asserted there by the
+    // same fragments.
+    const stub = readFileSync(
+      fileURLToPath(
+        new URL('../../../stubs/migrations/0001_create_ai_audit_logs_table.stub', import.meta.url)
+      ),
+      'utf8'
+    )
+    const helper = readFileSync(HELPER, 'utf8')
     const triggerFragments = [
       'ai_audit_logs_no_mutate',
       'ai_audit_logs_no_update',

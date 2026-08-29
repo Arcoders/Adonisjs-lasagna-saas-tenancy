@@ -32,9 +32,34 @@ node ace configure @adonisjs-lasagna/ai
 ```
 
 `@adonisjs-lasagna/saas-tenancy` (the core) and `@adonisjs/core` are required
-peers. `node ace configure` registers the provider in `adonisrc.ts`. There is no
-`migration:run` step in this release; the AI satellite publishes no migrations
-yet.
+peers. `node ace configure` registers the provider in `adonisrc.ts` and publishes
+the satellite's migrations, which land in two places and so take two runs:
+
+```bash
+node ace migration:run --connection=backoffice
+node ace tenant:migrate
+```
+
+Four tables land in the shared **backoffice** schema, because all four have to
+outlive the tenants they describe:
+
+| Table | What it holds |
+| --- | --- |
+| `ai_audit_logs` | The append-only, hash-chained attribution row for every egress. See [Audit](#audit) |
+| `ai_action_ledger` | The at-most-once fence for a confirmed action tool. See [AI tools](/guides/satellites/ai-tools) |
+| `ai_audit_checkpoints` | Archive anchors for the chain |
+| `ai_audit_replication_checkpoints` | Off-site anchors. See [Get the chain off the box that can drop it](#get-the-chain-off-the-box-that-can-drop-it) |
+
+One table lands in **each tenant's own** schema, because its rows are tenant data
+rather than a record about the tenant:
+
+| Table | What it holds |
+| --- | --- |
+| `ai_embeddings` | The vector store. Needs the `vector` extension first: see [Provision pgvector](#vector-store-embeddings) |
+
+Skipping `tenant:migrate` is the failure worth naming, because it does not look
+like a missing migration: `/ai/embed` and every retrieval fail on a relation that
+is not there, one tenant at a time.
 
 ## Configure
 

@@ -32,8 +32,13 @@ node ace configure @adonisjs-lasagna/ai
 
 `@adonisjs-lasagna/saas-tenancy` (the core) is a required peer, along with
 `@adonisjs/core` (already present in a typical Adonis app). `node ace configure`
-registers the provider in `adonisrc.ts`. There is no `migration:run` step in this
-release; the AI satellite publishes no migrations yet.
+registers the provider in `adonisrc.ts` and publishes the satellite's migrations,
+which land in two places and so take two runs:
+
+```bash
+node ace migration:run --connection=backoffice   # ai_audit_logs, ai_action_ledger, and the two checkpoint tables
+node ace tenant:migrate                          # ai_embeddings, in each tenant's own schema
+```
 
 ## Configure
 
