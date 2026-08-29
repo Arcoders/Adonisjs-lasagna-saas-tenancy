@@ -1,7 +1,7 @@
 import AIException from '../../exceptions/ai_exception.js'
 import type { AIToolCall, StreamFragment } from '../../types/ai_provider_contract.js'
 import { parseSseFrames } from './sse_frames.js'
-import { stopFragment } from './stop_reason.js'
+import { sanitizeModelVersion, stopFragment } from './stop_reason.js'
 
 /** A `tool_use` content block accumulating across its streamed deltas, keyed by block `index`. */
 interface ToolBlock {
@@ -116,7 +116,7 @@ function readText(payload: Record<string, unknown>): string | undefined {
 /** The resolved model off a `message_start` frame (`message.model`), if present and sane. */
 function readModelVersion(payload: Record<string, unknown>): string | undefined {
   const model = (payload.message as { model?: unknown } | undefined)?.model
-  return typeof model === 'string' && model.length > 0 && model.length <= 128 ? model : undefined
+  return sanitizeModelVersion(typeof model === 'string' ? model : undefined)
 }
 
 function readOutputTokens(payload: Record<string, unknown>): number | undefined {

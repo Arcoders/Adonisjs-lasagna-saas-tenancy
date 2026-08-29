@@ -1,7 +1,7 @@
 import AIException from '../../exceptions/ai_exception.js'
 import type { AIToolCall, StreamFragment } from '../../types/ai_provider_contract.js'
 import { parseSseFrames } from './sse_frames.js'
-import { stopFragment } from './stop_reason.js'
+import { sanitizeModelVersion, stopFragment } from './stop_reason.js'
 
 /** A streamed tool call accumulating across its delta chunks, keyed by `index`. */
 interface ToolCallAccumulator {
@@ -82,7 +82,7 @@ export async function* parseOpenAiStream(
 /** The resolved model an OpenAI-compatible chunk carries, if present and sane. */
 function readModelVersion(payload: Record<string, unknown>): string | undefined {
   const model = payload.model
-  return typeof model === 'string' && model.length > 0 && model.length <= 128 ? model : undefined
+  return sanitizeModelVersion(typeof model === 'string' ? model : undefined)
 }
 
 function tryParse(data: string): Record<string, unknown> | undefined {

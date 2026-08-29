@@ -25,7 +25,7 @@ import type { StreamFragment } from '../types/ai_provider_contract.js'
 import { providerHealthCode } from '../services/provider_circuit.js'
 import type { ProviderCircuitKey, ProviderCircuitSeam } from '../services/provider_circuit.js'
 import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
-import { STOP_EVENT, isFatalStop } from '../providers/wire/stop_reason.js'
+import { STOP_EVENT, isFatalStop, sanitizeModelVersion } from '../providers/wire/stop_reason.js'
 import type { AiStopDisposition } from '../providers/wire/stop_reason.js'
 import { hasCostToHold } from './cost_gate.js'
 import type { CostMeter, CostProgress } from './cost_gate.js'
@@ -748,7 +748,10 @@ export default class StreamExtensionService {
       // Read the reported model off the RAW fragment, before the output gate, so a
       // host redactor that rewrites or drops a fragment cannot erase the record of
       // which model answered. It is provider metadata, never content.
-      run.modelVersion ??= fragment.modelVersion
+      // Bounded HERE rather than once per adapter: the two shipped SSE parsers had
+      // the bound and every other provider -- a host's own contract implementation --
+      // did not, and the audit column it lands in is a varchar(255).
+      run.modelVersion ??= sanitizeModelVersion(fragment.modelVersion)
       // Time to first fragment, measured on the RAW fragment before the output gate, for
       // the same reason the model version is: a host redactor that drops a fragment must
       // not be able to make a healthy provider look like it never answered.

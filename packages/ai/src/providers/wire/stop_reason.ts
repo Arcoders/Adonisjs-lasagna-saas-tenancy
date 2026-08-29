@@ -114,6 +114,32 @@ export function sanitizeStopReason(raw: string): string {
   return kept.slice(0, MAX_RAW_STOP_REASON_CHARS)
 }
 
+const MAX_MODEL_VERSION_CHARS = 128
+
+/**
+ * The model a provider SAID it ran, or nothing when what it said is not a model
+ * version.
+ *
+ * Out of bounds means dropped, never truncated, which is the same rule
+ * {@link sanitizeStopReason}'s neighbours already follow for provider text: half
+ * an identifier reads exactly like a whole one to whoever queries the column
+ * later, so recording nothing is the only honest answer. The audit column is
+ * nullable precisely so "the provider did not say" is expressible.
+ *
+ * This lives here, and is applied where a fragment is ADOPTED rather than once
+ * per adapter, because the bound existed twice as a bare `128` inside the two
+ * shipped SSE parsers and nowhere on the seam. Every provider those two do not
+ * parse -- a host's own `AIProviderContract`, which this package documents and
+ * the self-hosted wave exists to support -- reached the writer unbounded, and the
+ * column is a `varchar(255)`. A gateway that reports its model as a full route
+ * string would have made every request a 22001 on the audit insert, which is
+ * fail-closed: a 503 handed back after the model had already been paid for.
+ */
+export function sanitizeModelVersion(raw: string | undefined): string | undefined {
+  if (raw === undefined) return undefined
+  return raw.length > 0 && raw.length <= MAX_MODEL_VERSION_CHARS ? raw : undefined
+}
+
 /**
  * Build the stop fragment for a reason, or nothing at all when the model ended
  * cleanly (or never said why, which is the only honest reading of silence).
