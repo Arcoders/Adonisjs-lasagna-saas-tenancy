@@ -1,13 +1,13 @@
 ---
 title: AI security & threat model
-description: The AI satellite's consolidated threat model — 22 vectors mapped to their mitigation, the fourteen structural invariants, the fail-closed postures, the honest residual limits, and a production hardening checklist.
+description: The AI satellite's consolidated threat model — 27 vectors mapped to their mitigation, the fourteen structural invariants, the fail-closed postures, the honest residual limits, and a production hardening checklist.
 ---
 
 # AI security & threat model
 
 This page is the consolidated threat model for `@adonisjs-lasagna/ai`. The
 [AI satellite guide](/guides/satellites/ai) is the how-to (config, routes,
-features); this page is the security posture behind it: the 22 threat vectors an
+features); this page is the security posture behind it: the 27 threat vectors an
 AI feature adds to a multi-tenant SaaS, how the satellite closes each one, the
 fourteen invariants that make the guarantees structural, the postures you opt into,
 and the residual risks stated plainly.
@@ -20,7 +20,7 @@ has nothing foreign to retrieve, and every store is physically tenant-scoped
 (**I1**). The mitigations below reinforce that boundary; they are not a filter in
 front of a shared pool.
 
-## The threat model: 22 vectors
+## The threat model: 27 vectors
 
 Every vector below maps to a red-first covering spec in the test suite. The
 mapping is pinned by an anti-drift matrix
@@ -53,11 +53,23 @@ mitigation holds.
 | 20 | Misrouted connection reaching another tenant's embeddings | The ContextSeal and the placement lookup both live in the application layer, which is the layer a leaked pooled connection or a wrong `search_path` lives in: from inside the process nothing looks inconsistent. So every embedding row carries a `tenant_binding`, a CHECK constraint pins each physical table to one tenant, and every statement names the tenant it believes it is acting for. A misrouted read matches nothing, a misrouted write is refused by Postgres, and a misrouted erasure destroys nothing. Not a defense against a compromised tenant credential | I1 | [binding misroute](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/packages/ai/tests/@guarantees/security/unit/security_embedding_binding_misroute.spec.ts) |
 | 21 | Queued ingestion as a data store and an SSRF bypass | Moving a `sourceUrl` ingest onto the tenant's queue puts a second copy of the work somewhere with its own retention, and it splits the SSRF pin from the connection it protects. Both are closed by the payload: it carries a closed set of fields with no document text (the document is re-fetched in the job, so Redis never holds one) and no resolved address (so the pin is evaluated when the worker dials, never inherited from submit, which is what a DNS-rebinding flip between the two would need). Reservations are placed before the 202 and settled by the job; residency and the regulatory policy are re-run inside it, because a tenant's posture can change while a job waits | I1 | [payload has no document text](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/packages/ai/tests/@guarantees/security/unit/security_ingestion_payload_no_document_text.spec.ts) |
 | 22 | Audit evidence dies with the box that holds it | The chain is hash-linked and the DB triggers refuse UPDATE/DELETE/TRUNCATE for every role, but a superuser can DROP the triggers, the table, or the machine, and detection whose only copy is on the dropped box is not evidence. `tenant:ai:audit:replicate` streams each tenant's unconfirmed rows in chain order to a host-owned sink and advances a receipted high-water mark ONLY on a confirmed batch, so a report can state that every row up to seq N exists off-box under receipt R. The bytes are byte-identical to `tenant:ai:audit:export`, so the off-site copy re-verifies under the same chain walk; a failed or hung sink never advances the mark and trips `guard.ai_audit_replication_failed`; and `ai_audit_replication_lag_seq` plus the `ai_audit` doctor check keep the lag visible. Moves the evidence, never prevents the tamper | I5 | [checkpoint never advances unconfirmed](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/packages/ai/tests/@guarantees/security/unit/security_audit_replication_failclosed.spec.ts) |
+| 23 | Adversarial instruction printed inside an image | A picture is `parts` data on a `user` message and never a system directive, so the I4 rule that makes retrieved text harmless covers pixels on the same terms. Vision is default-deny and three declarations have to agree — the host names which models may be sent a picture, the provider must declare the capability, and the adapter must serialize parts — because a text model handed a picture does not error, it answers off the words around it, and an invented answer is worse than a refusal. The leading bytes decide the media type, size, count and dimension bounds run before the call, and a structured answer is rebuilt from its schema (I13), so an instruction the model read cannot change the shape of what ships | I4, I13 | [vision admission](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/packages/ai/tests/@guarantees/security/unit/security_vision_admission.spec.ts), [bytes, not names](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/packages/ai/tests/@guarantees/security/unit/security_image_admission.spec.ts) |
+| 24 | An extraction body no detector ever reads | The output DLP detectors inspect the chat stream; on `/ai/extract` they are off unless the host sets `extract.inspectBody`, and that default is a considered posture rather than an omission — masking the tax id a tenant declared in its own schema costs a call and returns nothing usable. What always runs is the mandatory I8 byte bound and the host `redactOutput` seam. The posture is published as the `extraction.body.dlp` capability so a regulatory profile can require the opposite instead of discovering the default, and the audit row is the other half of the trade: it records which declared fields were answered and structurally cannot record what they said | I8, I5 | [posture is published](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/packages/ai/tests/@guarantees/behavior/unit/behavior_extraction_dlp_posture_capability.spec.ts) |
+| 25 | Re-routing after a provider fails, as a residency leak | An open circuit is exactly the moment a request wants to move, and moving it can mean another company in another country under a verdict the first provider's gate produced. Re-routing is off by default. Turned on, it is a per-tenant consent read where only an explicit yes is a yes: a resolver that throws, hangs or answers anything else means "do not move this tenant's data", and that answer serves the request where it was always going rather than refusing it. The alternative provider re-enters the WHOLE gate chain — residency, provider and model allow-lists, regulatory policy — instead of inheriting the first one's verdict. `ai_provider_circuit_events_total{event="rerouted"}` counts every move, and the `ai_provider_circuit` doctor check reports when re-routing is widening where prompts may go | I4, I9 | [re-routed, re-gated](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/packages/ai/tests/@guarantees/security/unit/security_provider_circuit_reroute_regated.spec.ts) |
+| 26 | The reference resolver as an amplifier pointed at the host | `x-ref` is the one seam in this package that points from a model's output straight at the host's own database, so a document carrying a thousand line items is a thousand lookups somebody else pays for. Three bounds shipped with the seam rather than after an incident: a per-answer budget that refuses an over-budget answer instead of resolving a prefix and reporting "everything resolved" about an answer nobody fully checked; bounded concurrency (`mapWithConcurrency`, never `Promise.all`), because the side holding the whole list is the side deciding how hard to hit the host's pool; and ONE total deadline, raced, since per-lookup deadlines multiply by the budget into a worst case nobody chose. All three failures are fail-closed and told apart (`over_budget`, `unresolved`, `unavailable`) because the operator's move differs, and each carries a path and a kind, never a value | I13 | [reference gate](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/packages/ai/tests/@guarantees/behavior/unit/behavior_reference_gate.spec.ts) |
+| 27 | An anonymous write into somebody else's open session | The companion handoff is the only route this package mounts that an unauthenticated caller can reach, and the pairing token travels inside a QR code, which is a URL, which is a log line. So the session hands out TWO capabilities that never collapse into each other: a single-use WRITE token for the phone, claimed by one atomic `DEL` whose removed count exactly one caller can observe and dead in minutes, and a READ handle `<sessionId>.<mac>` for the desktop with both halves demanded, so a bare session id is never a capability. Order is the rest of it — the rate limit runs BEFORE the token is judged, so the token-invalid guard is not an alarm an anonymous caller can hold down permanently, and the burn runs before the host's `authorizeHandoff`, so a caller who presented no valid capability never gets a lookup pointed at the deployment's database. The payload is bounded and its media type is decided by its leading bytes, the token guard is `count-only` so an avalanche on the one open endpoint cannot exhaust the shared `high` dispatch budget and blind the other guards, and retention is Redis TTL, with `tenant:ai:purge` erasing all three key families | I5 | [two capabilities](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/packages/ai/tests/@guarantees/security/unit/security_companion_capabilities_are_separate.spec.ts), [bounded handoff](https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/blob/master/packages/ai/tests/@guarantees/security/unit/security_companion_handoff_is_bounded.spec.ts) |
 
-Vectors 9 and 17 carry no chaos/fault spec by design, each for a stated reason:
-hallucination is a quality property not an isolation fault, and a uniform 403 is a
-deterministic property asserted by its red spec rather than a fault to inject. Those
-reasons are recorded in the coverage matrix so the gap is auditable, not silent.
+Vectors 9, 17, 23, 24 and 26 carry no chaos/fault spec by design, each for a
+stated reason.
+Hallucination (#9) is a quality property, not an isolation fault. A uniform 403 (#17)
+is a deterministic property asserted by its red spec rather than a fault to inject.
+An instruction printed in an image (#23) and an un-inspected extraction body (#24) are
+properties of content, and no dependency can be taken down that would change either
+verdict. The reference resolver (#26) does have a fault worth injecting, a host
+resolver that hangs or throws, but it is the deployment's own function rather than an
+external service, so it is injected inside the red spec, which is the only place the
+raced total deadline is observable. Every reason is recorded in the coverage matrix, so
+each gap is auditable rather than silent.
 
 ## The fourteen invariants
 
@@ -84,7 +96,7 @@ satellite holds structurally, and where one can be pinned by a source scan, a
 
 ## OWASP LLM Top 10 (2025) coverage
 
-The 22 vectors above are Lasagna's own taxonomy. This table crosswalks them to the
+The 27 vectors above are Lasagna's own taxonomy. This table crosswalks them to the
 industry-standard [OWASP Top 10 for LLM Applications (2025)](https://genai.owasp.org/),
 so a security review can map its checklist onto what the satellite enforces. The
 posture is stated honestly per row: some categories are closed by construction, and a
@@ -92,16 +104,16 @@ couple carry documented residuals in [Honest limits](#honest-limits).
 
 | OWASP (2025) | Vectors | Invariant(s) | How the satellite addresses it |
 |---|---|---|---|
-| **LLM01** Prompt Injection | #1, #10 | I4, I2 | Retrieved and memory content is fenced `user`-role data, never a system directive; injection is harmless by isolation, not "detected". |
-| **LLM02** Sensitive Information Disclosure | #14, #15, #17 | I5, I6 | Non-PII hash-chained audit; a `residency` egress allow-list plus a no-prompt-logging guard; uniform errors; the optional `redactOutput` output DLP seam. |
+| **LLM01** Prompt Injection | #1, #10, #23 | I4, I2 | Retrieved and memory content is fenced `user`-role data, never a system directive; injection is harmless by isolation, not "detected". An instruction printed inside an image is the same class and gets the same answer: a picture rides as `parts` on a `user` message, nothing reads the pixels, and the control is that obeying it can only produce content. |
+| **LLM02** Sensitive Information Disclosure | #14, #15, #17, #24, #25, #27 | I5, I6 | Non-PII hash-chained audit; a `residency` egress allow-list plus a no-prompt-logging guard; uniform errors; the optional `redactOutput` output DLP seam. Re-routing off an open circuit never inherits the first provider's verdict, so an availability decision cannot quietly become an egress one; the extraction body's DLP posture is published as a capability rather than assumed; and a companion session is two separate capabilities, so a session id read off a log line is not a read handle to somebody's scan. |
 | **LLM03** Supply Chain | provider trust | I6 | No model artifacts are loaded (providers are remote APIs); per-tenant encrypted BYOK keys; SSRF-pinned egress. Provider-SDK trust is a stated residual. |
 | **LLM04** Data & Model Poisoning | #3 | I1 | Ingestion is authorized with per-row provenance (source, actor) and rollback-by-source; physical tenant isolation bounds the blast radius. |
-| **LLM05** Improper Output Handling | #8 | I8 | A mandatory per-fragment output bound on every response path, plus the optional host `redactOutput` DLP seam (below). |
+| **LLM05** Improper Output Handling | #8, #24 | I8 | A mandatory per-fragment output bound on every response path, plus the optional host `redactOutput` DLP seam (below). The detector stage is the one part that is opt-in for an extraction body, and which way a deployment set it is readable from its capability manifest. |
 | **LLM06** Excessive Agency | #12 | I7 | Least agency by default: the registry is default-deny, `authorizeTool` denies unless wired, and every call is scoped, argument-validated and audited. Agency is bounded by construction — mutating (`action`) tools run only after a human confirms a signed challenge, behind a kill-switch that is off by default, so a write is never the model's decision alone; and the loop is capped in rounds, calls per round, calls per request, per-tool timeout, and concurrent loops per tenant. Confirmation stops autonomy, not the injection itself: the mitigation is agency, not persuasion. See [AI tools](/guides/satellites/ai-tools). |
 | **LLM07** System Prompt Leakage | #8 | I4, I8 | The system prompt carries no secret, key, or tenant data (authorization lives in code, not the prompt); output handling never discloses it. |
 | **LLM08** Vector & Embedding Weaknesses | #3, #16, #18, #20 | I1 | Physically tenant-scoped vectors via `tableLocation` + ContextSeal + `guard.ai_scope_mismatch`; a per-row tenant binding under a CHECK constraint so a misrouted connection fails at the database rather than in the layer the misroute lives in; `rowscope-pg` refused; a per-plan `embeddingCount` quota. |
 | **LLM09** Misinformation | #9 | — | Cross-tenant leakage is 0 by construction (I4); the residual is model hallucination, a quality risk, not isolation. Documented as an honest limit. |
-| **LLM10** Unbounded Consumption | #2, #13 | I3 | Fail-closed `aiTokens` reserve/settle, an operator ceiling, a per-key request rate limit, and prompt/context bounds. |
+| **LLM10** Unbounded Consumption | #2, #13, #26, #27 | I3 | Fail-closed `aiTokens` reserve/settle, an operator ceiling, a per-key request rate limit, and prompt/context bounds. Two seams consume something other than tokens and carry their own bounds: reference resolution spends the host's database (a per-answer budget, bounded concurrency, one raced total deadline), and the companion handoff spends an unauthenticated endpoint (a rate limit ahead of the token check, a bounded payload, and a per-user cap on concurrent streams). |
 
 ### LLM05: improper output handling
 
@@ -374,6 +386,17 @@ mitigated but not eliminated, so decide how you bound each one.
   (tenant-pure context) and the mandatory I8 output bound are the guarantee. A
   redactor that throws or returns a non-string fails closed (the stream aborts, no
   un-redacted bytes reach the client, cache, or memory).
+- **A companion payload is bounded, never inspected, and is not model output.** The
+  bytes a phone hands to an open session are a document somebody deliberately sent
+  from their own device into their own session, so what applies to them is a byte bound
+  and a media type read off the leading bytes rather than believed from a header. The
+  output DLP window is not one of those rails, and the omission is a scope statement
+  rather than an oversight: that window exists to look at what a MODEL produced, and
+  masking a document a user asked to move is the same contradiction the extraction body
+  already settled. It would also buy nothing measurable, because the payload travels
+  base64 and the detectors are defined over text the encoding does not preserve, so the
+  walk is a byte cost against zero signal. What the model then says about the payload is
+  model output, leaves on the chat path, and passes the whole output gate on the way.
 - **Retrieval provenance reports what was retrieved, not whether it was used.** The
   `sources` SSE frame lists the document keys and content hashes a RAG turn
   retrieved. It says nothing about grounding: judging whether the answer actually

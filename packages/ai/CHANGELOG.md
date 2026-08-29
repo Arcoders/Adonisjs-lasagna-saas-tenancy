@@ -307,6 +307,90 @@ Added:
     guard both pins the validated IP and refuses redirects (the DNS-rebind /
     302-bypass classes are closed on the AI path), and injection / incident handling
     is deliberately harmless-by-isolation (I4), not regex detection.
+- **The companion device session**: a second device contributes one payload to a
+  session already open on the first — a phone photographing a document into a desktop
+  chat — over the SSE spine and Redis pub/sub that already existed. No migration: the
+  whole thing is a short-lived token and a last payload, which is what Redis with a TTL
+  is for, and a table would only add a sweep of expired rows that Redis does by itself.
+  - **Two capabilities that are deliberately not the same thing.** The phone gets a
+    WRITE token: one payload, one session, burned at first use by a single atomic `DEL`
+    whose removed count exactly one caller can observe, and dead in minutes. It is
+    designed to survive being written into a log, because it reaches the phone inside a
+    QR code and a QR code is a URL. The desktop gets a READ handle,
+    `<sessionId>.<mac>`, with both halves demanded, so a bare session id lifted from an
+    access log is not a capability. The two MACs are domain-separated and a purpose
+    label is part of the input rather than a suffix on the output.
+  - **`config.ai.companion`**, off by default. Every bound is a named constant with a
+    ceiling rather than a clamp, so a host that writes a number out of range learns at
+    boot instead of discovering at runtime that its number was quietly replaced:
+    `sessionTtlMs`, `tokenTtlMs`, `maxStreamsPerUser`, `payloadMaxBytes`,
+    `handoffPerMinute`, `acceptedMediaTypes`. One cross-field rule is checked against
+    the RESOLVED values rather than the declared ones, so a host that sets only one of
+    the two is judged on what will actually run: a pairing token that lives as long as
+    its session addresses a key that is already gone, so every late handoff would be
+    refused after the phone had taken the photograph.
+  - **`POST /ai/companion/handoff`, the one route this package mounts that an
+    unauthenticated caller can reach**, declared with its full path OUTSIDE the guarded
+    group and mounted only under a host `handoffMiddleware`: a chain that accepts the
+    media types the deployment allows and caps the body at or below `payloadMaxBytes`,
+    which is the JSON-parser exemption this route needs and the reason the mount asks
+    for it rather than assuming it. Order is the security property, and each step is
+    there because
+    running it later would give something away: the rate limit (keyed on tenant plus
+    pairing id) runs BEFORE the token is judged, so the token-invalid guard is not an
+    alarm an anonymous caller can hold down permanently; the burn runs before the
+    host's `authorizeHandoff`, so a caller who presented no valid capability never gets
+    a lookup pointed at the deployment's own database; and the payload's media type is
+    decided by its leading bytes through the same `admitImageBytes` the vision path
+    uses, so a declared `image/jpeg` carrying something else is refused.
+  - **`POST /ai/companion`, the desktop's stream**, inside the guarded group and
+    through `runAiGateChain` like every other operation, with its own runner rather
+    than the streaming spine (there is no provider call, no token to meter and no
+    output to bound; it reuses `SseWriter` and nothing else). Delivery is
+    at-least-once and every ambiguous case re-emits, so the frame carries `rev` and the
+    client dedupes — one fewer key, one fewer write, and no cursor comparing SSE ids
+    that came from two different numbering origins.
+  - **The state, in three services.** `CompanionBus` keeps one stable handler identity
+    per channel and sequences every subscribe/unsubscribe through a per-channel promise
+    chain, observing readiness instead of assuming it, so a stream that ends before its
+    SUBSCRIBE lands cannot leave a permanent entry behind. `CompanionLimiter` holds the
+    per-user stream cap in a lease ZSET that re-arms its `PEXPIRE` on every refresh,
+    not only on acquire, so the cap does not quietly disappear after the last acquire.
+    `AiCompanionSessionStore` fences the single-use claim, tells the three read states
+    apart, and writes a tombstone on erasure.
+  - **A mount gate, in the shape the membership gate already had.** Listing `companion`
+    in `multitenancyAiRoutes({ operations })` without `handoffMiddleware` or without a
+    handoff authorizer refuses to mount, and the only opt-out is explicit and visible
+    through the `ai_companion_gate` doctor check.
+  - **Eight error codes** (`companion_denied`, `companion_session_invalid`,
+    `companion_token_invalid`, `companion_too_many_streams`,
+    `companion_payload_too_large`, `companion_payload_unsupported`,
+    `companion_payload_unreadable`, `companion_unavailable`), each with its own status
+    through the single `httpStatusForAiCode` table, and **four guards**. The token
+    guard is classified `count-only`: it is the one guard reachable without a
+    principal, so it records on the counter and never broadcasts, and an anonymous
+    flood therefore cannot exhaust the shared high-severity dispatch window and blind
+    the other seventeen high guards. That classification needed `dispatchPolicy` on the
+    AI registry shape, which the kernel already read.
+  - **`companion` joins `AI_AUDIT_OPS`** with rows at handoff-refused,
+    handoff-accepted and delivery, so "my scan never arrived" has an answer once the
+    session's few minutes of Redis TTL have passed. No migration: `op` is an
+    unconstrained string
+    and the neutral columns keep the checksum chain byte-identical.
+  - **Erasure and metrics.** `tenant:ai:purge` grows a `companion` step that erases all
+    three key families, and the `keyPrefix`-correct sweep it needs was lifted out of
+    conversation memory into a shared `redis_keyspace` module, because ioredis prefixes
+    a `DEL` but not a `SCAN MATCH`. Four Prometheus families ship with it —
+    `ai_companion_sessions_total`, `ai_companion_session_endings_total`,
+    `ai_companion_payloads_total` and `ai_companion_bus_total` — kept as two families
+    rather than one because a stream emits at open AND at close, and one family would
+    have counted every session twice. The bus family is the only thing that can see a
+    detached subscriber degrade a pod to polling; a doctor check structurally cannot,
+    because `tenant:doctor` runs in an ace process whose bus never subscribed to
+    anything.
+  - **The guide** (`docs/guides/satellites/ai-companion-session.md`), the guard,
+    doctor-check, metric and error-code rows on the security page, a runbook section
+    per `high` guard, and threat vector #27.
 
 Documentation correction (per the ARCHITECTURE.md correction path): the design
 doc's living sections now record the Isthmus integration decision (satellite

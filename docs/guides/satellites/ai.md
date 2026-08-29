@@ -20,7 +20,7 @@ Kimi), and the fail-closed `POST /ai/chat` SSE endpoint with a membership gate,
 idempotent replays and mid-stream suspension handling. Building on the same
 choke point: the per-tenant vector store, retrieval (RAG), encrypted conversation
 memory, an append-only audit of every op, and GDPR-grade erasure with data
-residency. For the consolidated threat model behind all of it (the 22 vectors,
+residency. For the consolidated threat model behind all of it (the 27 vectors,
 the invariants, and a production hardening checklist), see
 [AI security & threat model](/guides/satellites/ai-security).
 

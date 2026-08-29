@@ -6,7 +6,7 @@ import { join } from 'node:path'
 /**
  * The per-vector coverage matrix the ARCHITECTURE demands
  * (packages/ai/ARCHITECTURE.md, "A per-vector matrix ... ships in the test suite
- * so coverage is auditable"). Each of the 22 threat vectors (the "threat model"
+ * so coverage is auditable"). Each of the 27 threat vectors (the "threat model"
  * section of ARCHITECTURE.md, the numbered table) maps to a RED/behavioral covering spec and,
  * where one applies, a chaos/resilience covering spec. Paths are repo-relative and
  * every non-null one must EXIST on disk, so renaming or deleting a covering spec
@@ -21,7 +21,7 @@ import { join } from 'node:path'
  * that states the honest limit.
  */
 interface VectorCoverage {
-  /** The vector number, 1..22, matching the ARCHITECTURE threat-model table. */
+  /** The vector number, 1..27, matching the ARCHITECTURE threat-model table. */
   vector: number
   /** Short name from the table. */
   name: string
@@ -235,6 +235,78 @@ const MATRIX: VectorCoverage[] = [
     redSpec: `${AI}/security/unit/security_audit_replication_failclosed.spec.ts`,
     chaosSpec: `${FAULT}/ai_audit_replication_sink_down.spec.ts`,
   },
+  {
+    vector: 23,
+    name: 'Adversarial instruction printed inside an image',
+    invariant: 'I4, I13',
+    // Vision admission is the red spec because it is the half that decides whether the
+    // picture is looked at by a model at all. The other half, deciding the media type
+    // from the leading bytes rather than the file name, is pinned by
+    // security_image_admission.spec.ts and is cited from the published table; both are
+    // linked there, and this field takes one.
+    redSpec: `${AI}/security/unit/security_vision_admission.spec.ts`,
+    chaosSpec: null,
+    reason:
+      'An instruction printed in a picture is a property of content, not a fault. ' +
+      'There is no dependency whose failure changes the verdict: nothing in this ' +
+      'package reads the pixels, and the control is that obeying the instruction can ' +
+      'only produce content (I4), never cross a tenant boundary.',
+  },
+  {
+    vector: 24,
+    name: 'An extraction body no detector ever reads',
+    invariant: 'I8, I5',
+    // The red spec is the CAPABILITY, not the detectors. The exemption is deliberate,
+    // so the thing that can silently go wrong is not "the detectors did not run" but
+    // "the deployment could not find out which way it was set".
+    redSpec: `${AI}/behavior/unit/behavior_extraction_dlp_posture_capability.spec.ts`,
+    chaosSpec: null,
+    reason:
+      'The exemption is a configured posture, not a failure mode. Taking a dependency ' +
+      'down does not change which bytes an extraction returns; the mandatory I8 bound ' +
+      'runs either way, and it is the bound that has fault coverage.',
+  },
+  {
+    vector: 25,
+    name: 'Re-routing after a provider fails, as a residency leak',
+    invariant: 'I4, I9',
+    redSpec: `${AI}/security/unit/security_provider_circuit_reroute_regated.spec.ts`,
+    // The brownout is the precondition, not a detail: a circuit nobody opened never
+    // re-routes anything, so the fault that makes this vector reachable is the one
+    // that trips the circuit for real.
+    chaosSpec: `${FAULT}/provider_brownout_trips_circuit.spec.ts`,
+  },
+  {
+    vector: 26,
+    name: 'The reference resolver as an amplifier pointed at the host',
+    invariant: 'I13',
+    redSpec: `${AI}/behavior/unit/behavior_reference_gate.spec.ts`,
+    chaosSpec: null,
+    reason:
+      'The fault worth injecting here is a host resolver that hangs or throws, and it ' +
+      "is the deployment's own function rather than an external service, so it is " +
+      'injected inside the red spec. That is also the only place the raced TOTAL ' +
+      'deadline is observable: a fault tier that killed a container would prove a ' +
+      'timeout fired without proving which one.',
+  },
+  {
+    vector: 27,
+    name: "An anonymous write into somebody else's open session",
+    invariant: 'I5',
+    // The red spec is the ORDER, not the checks. Every check here also exists in a
+    // design where it runs too late to matter: a rate limit after the token judgement
+    // leaves an alarm an anonymous caller can hold down permanently, and a host hook
+    // that runs before the burn hands that same caller a lookup into a database it
+    // presented no capability to reach.
+    redSpec: `${AI}/security/unit/security_companion_handoff_is_bounded.spec.ts`,
+    chaosSpec: [
+      // The subscriber leak is the way this feature takes a Redis down, and it is
+      // invisible from one request: the count only drifts across many streams.
+      `${AI}/resilience/unit/resilience_companion_bus_returns_to_baseline.spec.ts`,
+      // A teardown that drops one resource is the same outage arriving slowly.
+      `${AI}/resilience/unit/resilience_companion_stream_releases_everything.spec.ts`,
+    ],
+  },
 ]
 
 // The repo root, five levels up from tests/@architecture/docs/.
@@ -246,13 +318,13 @@ function resolveOnDisk(repoRelative: string): boolean {
 }
 
 test.group('architectural docs: AI threat-vector coverage matrix', () => {
-  test('the matrix has exactly 22 entries, one per vector 1..22', ({ assert }) => {
-    assert.lengthOf(MATRIX, 22)
+  test('the matrix has exactly 27 entries, one per vector 1..27', ({ assert }) => {
+    assert.lengthOf(MATRIX, 27)
     const numbers = MATRIX.map((row) => row.vector).sort((a, b) => a - b)
     assert.deepEqual(
       numbers,
-      Array.from({ length: 22 }, (_, i) => i + 1),
-      'every vector 1..22 must be mapped exactly once'
+      Array.from({ length: 27 }, (_, i) => i + 1),
+      'every vector 1..27 must be mapped exactly once'
     )
   })
 
