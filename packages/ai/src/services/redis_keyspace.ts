@@ -196,7 +196,11 @@ export async function unlinkAll(
   redis: Pick<RedisKeyspace, 'del' | 'unlink'>,
   keys: string[]
 ): Promise<number> {
-  if (typeof redis.unlink === 'function') return await redis.unlink(...keys)
+  try {
+    if (typeof redis.unlink === 'function') return await redis.unlink(...keys)
+  } catch {
+    // UNLINK is Redis 4+; fall through to DEL.
+  }
   return redis.del(...keys)
 }
 

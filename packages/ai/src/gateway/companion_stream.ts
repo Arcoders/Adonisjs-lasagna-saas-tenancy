@@ -303,9 +303,23 @@ export default class CompanionStreamRunner {
             // user's slot back a little early. Ending a live stream over it would be
             // the worse trade.
           }
-        })().finally(() => {
-          inFlight = undefined
-        })
+        })()
+          .catch(() => {
+            // A tick that rejected has already lost the socket or the store: the only
+            // work in it that is not guarded by its own catch is the reconcile read and
+            // the frame it writes, and both fail for the same reason. The disconnect
+            // signal and the deadline are what end the stream, so there is nothing to
+            // decide here.
+            //
+            // What there IS to prevent is the rejection escaping. `inFlight` only gets a
+            // handler attached in the finally below, which runs when the REQUEST ends,
+            // and a stream waiting on a phone lives for minutes. Between the throw and
+            // that finally the rejection is unhandled, and Node's default takes the
+            // whole process down for one dead client.
+          })
+          .finally(() => {
+            inFlight = undefined
+          })
         inFlight = tick
       }, heartbeatMs)
       if (typeof heartbeat.unref === 'function') heartbeat.unref()
