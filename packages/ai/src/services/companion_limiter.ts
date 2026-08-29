@@ -1,5 +1,12 @@
 import { companionLeaseKey } from './companion_session.js'
+import type { CompanionResilienceRun } from './companion_session.js'
 import type { AiRedisCompanion } from './redis_seam.js'
+import AIException from '../exceptions/ai_exception.js'
+import {
+  AI_RESILIENCE_DEPENDENCY_REDIS,
+  AI_RESILIENCE_OP_COMPANION_READ,
+  AI_RESILIENCE_OP_COMPANION_WRITE,
+} from '../constants.js'
 
 /**
  * How many companion streams one principal may hold at once, counted across every
@@ -38,6 +45,21 @@ import type { AiRedisCompanion } from './redis_seam.js'
 
 export interface CompanionLimiterDeps {
   readonly redis: () => Promise<AiRedisCompanion>
+  /**
+   * The same policy runner the session store takes, for the same reason.
+   *
+   * The cap is a Redis op on the request path, so an outage has to reach the client
+   * as the refusal the rest of this feature uses. Without it the raw connection error
+   * escapes, and the gate chain re-throws a non-`AIException` untouched on purpose: a
+   * bug is not a refusal. One Redis going away would then answer a retryable 503 on
+   * the phone's side of the pairing and a 500 on the desktop's.
+   *
+   * Note what it must NOT collapse to. An unreadable count is read as being at the
+   * cap below, and that is right for a count the backend answered oddly. It is wrong
+   * for a backend that is gone: "close a tab and try again" is advice that cannot
+   * work, and it hides an outage behind a number the operator will go looking for.
+   */
+  readonly runResilient?: (<T>(options: CompanionResilienceRun<T>) => Promise<T>) | undefined
   readonly now?: (() => number) | undefined
 }
 
@@ -75,11 +97,10 @@ export default class AiCompanionLimiter {
     readonly leaseTtlMs: number
   }): Promise<CompanionAdmission> {
     const key = companionLeaseKey(options.tenantId, options.userMac)
-    const live = await this.#stamp(key, options.sessionId, options.leaseTtlMs)
+    const live = await this.#stamp(options.tenantId, key, options.sessionId, options.leaseTtlMs)
 
     if (live > options.cap) {
-      const redis = await this.#deps.redis()
-      await redis.zrem(key, options.sessionId)
+      await this.#drop(options.tenantId, key, options.sessionId)
       return { ok: false, live, cap: options.cap }
     }
 
@@ -90,13 +111,12 @@ export default class AiCompanionLimiter {
       lease: {
         refresh: async () => {
           if (released) return
-          await this.#stamp(key, options.sessionId, options.leaseTtlMs)
+          await this.#stamp(options.tenantId, key, options.sessionId, options.leaseTtlMs)
         },
         release: async () => {
           if (released) return
           released = true
-          const redis = await this.#deps.redis()
-          await redis.zrem(key, options.sessionId)
+          await this.#drop(options.tenantId, key, options.sessionId)
         },
       },
     }
@@ -110,24 +130,70 @@ export default class AiCompanionLimiter {
    * for the refresh to lose the PEXPIRE and for the cap to disappear silently a
    * lease window later.
    */
-  async #stamp(key: string, sessionId: string, leaseTtlMs: number): Promise<number> {
+  async #stamp(
+    tenantId: string,
+    key: string,
+    sessionId: string,
+    leaseTtlMs: number
+  ): Promise<number> {
     const now = this.#deps.now?.() ?? Date.now()
-    const redis = await this.#deps.redis()
-    const results = await redis
-      .pipeline()
-      .zremrangebyscore(key, '-inf', now)
-      .zadd(key, now + leaseTtlMs, sessionId)
-      .zcard(key)
-      .pexpire(key, leaseTtlMs)
-      .exec()
+    const results = await this.#run(tenantId, AI_RESILIENCE_OP_COMPANION_WRITE, async () => {
+      const redis = await this.#deps.redis()
+      return redis
+        .pipeline()
+        .zremrangebyscore(key, '-inf', now)
+        .zadd(key, now + leaseTtlMs, sessionId)
+        .zcard(key)
+        .pexpire(key, leaseTtlMs)
+        .exec()
+    })
 
     // `exec` RESOLVES on a backend fault and reports per-command tuples, so a count
     // is only believable when the pipeline really answered. An unreadable answer is
     // treated as "at the cap": this is a fail-closed control, and admitting an
     // unbounded number of sockets because a count could not be read is the one
-    // outcome it exists to prevent.
+    // outcome it exists to prevent. A pipeline that REJECTED never reaches here; that
+    // is not an odd answer, it is no backend, and it left through `#run` as its own
+    // refusal rather than as a lie about how many streams somebody holds.
     const card = results?.[2]
     if (!card || card[0] !== null || typeof card[1] !== 'number') return Number.POSITIVE_INFINITY
     return card[1]
+  }
+
+  /**
+   * Take this stream out of the set, on a refusal or on a release.
+   *
+   * On the refusal path it is what stops a retried 429 from ratcheting the count. On
+   * the release path it gives the slot back before the TTL would have, and its caller
+   * is a teardown that swallows: an outage there costs one lease window, because the
+   * score expires whether or not anybody removed the member.
+   */
+  async #drop(tenantId: string, key: string, sessionId: string): Promise<void> {
+    await this.#run(tenantId, AI_RESILIENCE_OP_COMPANION_READ, async () => {
+      const redis = await this.#deps.redis()
+      return redis.zrem(key, sessionId)
+    })
+  }
+
+  /**
+   * One Redis touch, under the host's policy, ending in a refusal the gate renders.
+   *
+   * The same shape the session store uses, including re-throwing an `AIException`
+   * that already came out typed: a fail-closed fallback raises the code itself, and
+   * wrapping it again would bury the original cause under an identical second layer.
+   */
+  async #run<T>(tenantId: string, operation: string, run: () => Promise<T>): Promise<T> {
+    const runner = this.#deps.runResilient
+    try {
+      if (!runner) return await run()
+      return await runner({ dependency: AI_RESILIENCE_DEPENDENCY_REDIS, operation, tenantId, run })
+    } catch (error) {
+      if (error instanceof AIException) throw error
+      throw new AIException(
+        'companion_unavailable',
+        'The companion stream cap cannot be read. Nothing was admitted; try again.',
+        { cause: error }
+      )
+    }
   }
 }

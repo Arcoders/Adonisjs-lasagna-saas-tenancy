@@ -327,10 +327,28 @@ export default definePlugin({
           }),
       })
     })
-    app.container.singleton(
-      AiCompanionLimiter,
-      () => new AiCompanionLimiter({ redis: () => app.container.make('redis') })
-    )
+    app.container.singleton(AiCompanionLimiter, () => {
+      const ai = app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai
+      const resilience = new ResilienceService()
+      return new AiCompanionLimiter({
+        redis: () => app.container.make('redis'),
+        // The cap reads the SAME Redis under the SAME policy as the store above, and
+        // it is wired here rather than left bare so one outage cannot answer two
+        // different ways: a 503 the client is told to retry when the phone posts, and
+        // a 500 when the desktop attaches a second later.
+        runResilient: (opts) =>
+          resilience.run({
+            ...opts,
+            policy: ai?.resilience?.companion?.policy ?? DEFAULT_AI_RESILIENCE_COMPANION_POLICY,
+            fallback: () => {
+              throw new AIException(
+                'companion_unavailable',
+                'The companion stream cap cannot be read.'
+              )
+            },
+          }),
+      })
+    })
     // The streaming integrator resolves its quota + breaker seams from the
     // container, never new-ing them (the platform rule).
     app.container.singleton(StreamExtensionService, async (resolver) => {

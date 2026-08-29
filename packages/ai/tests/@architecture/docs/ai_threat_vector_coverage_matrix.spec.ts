@@ -305,6 +305,12 @@ const MATRIX: VectorCoverage[] = [
       `${AI}/resilience/unit/resilience_companion_bus_returns_to_baseline.spec.ts`,
       // A teardown that drops one resource is the same outage arriving slowly.
       `${AI}/resilience/unit/resilience_companion_stream_releases_everything.spec.ts`,
+      // The same baseline against the REAL binding, where PUBLISH answering with a
+      // receiver count is the server's opinion rather than the bus's own.
+      `${AI}/resilience/integration/resilience_companion_bus_real_redis.spec.ts`,
+      // And the outage itself: what an unauthenticated caller is told, and whether
+      // the pairing token survived to be spent once the backend came back.
+      `${FAULT}/companion_redis_down_mid_session.spec.ts`,
     ],
   },
 ]
