@@ -310,6 +310,20 @@ export default {
     resolvePrincipal: (ctx: any) => ctx.request.header('x-ai-user') ?? null,
     rateLimit: { limit: 5, windowSeconds: 60 },
     audit: { enabled: true },
+    // The companion device session: a phone contributes one payload to a session a
+    // desktop already has open. On here because the mount is the part of it worth
+    // demonstrating — the handoff is the one route this package puts OUTSIDE the
+    // guarded group, and the only way to see that is to reach it without a tenant
+    // guard in front. `handoffPerMinute` is tuned small for the same reason the
+    // breaker above is: the e2e has to be able to reach the limit it asserts.
+    companion: {
+      enabled: true,
+      // Open for the demo, exactly as `authorizeAIAccess` is. The point of the hook
+      // is that the mount refuses to boot without an answer either way; a deployment
+      // that means "token only" writes `acknowledgeNoCompanionGate` instead.
+      authorizeHandoff: () => true,
+      handoffPerMinute: 4,
+    },
     // The provider-health breaker, tuned small so the e2e can actually reach it inside
     // the demo's own 5-requests-per-minute rate limit. Production defaults are 20
     // observations over 60s and a 30s open window; the shape is identical.

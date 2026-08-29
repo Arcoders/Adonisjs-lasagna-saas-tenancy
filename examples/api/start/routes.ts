@@ -65,7 +65,30 @@ multitenancyReportingRoutes({
 // POST /ai/chat (SSE), /ai/embed, /ai/retrieve. TenantGuard FIRST per the mount
 // contract; config.ai.authorizeAIAccess is the per-request membership gate. The
 // demo runs fully offline through the mock providers registered in AppProvider.
-multitenancyAiRoutes({ middleware: [middleware.tenantGuard()] })
+// The companion handoff needs a SECOND chain, and the mount refuses to boot without
+// one. The phone carries no session, no auth header and no principal, so it cannot
+// run the chain above; a route that needs a different chain has to be declared
+// outside the group, because Adonis route groups have no exclusion API. What this
+// chain owes in production is a parser body limit at or below
+// `config.ai.companion.payloadMaxBytes`, since the controller only gets to refuse an
+// over-length payload once the parser has already read the bytes. The demo resolves
+// the tenant and stops there, which is what the phone's request can actually satisfy.
+//
+// The marker below is not decoration. While the group chain and the handoff chain
+// happen to be the same middleware, NOTHING observable distinguishes "declared
+// outside the group with its own chain" from "declared inside it" — so an e2e
+// asserting the split would pass in a build where the restructure had been undone,
+// which is the one failure this mount shape exists to prevent. The group stamps a
+// header; the phone's route must come back without it.
+const aiGroupChainMarker = async (ctx: any, next: () => Promise<void>) => {
+  ctx.response.header('x-demo-ai-group-chain', '1')
+  await next()
+}
+
+multitenancyAiRoutes({
+  middleware: [middleware.tenantGuard(), aiGroupChainMarker],
+  companion: { handoffMiddleware: [middleware.tenantGuard()] },
+})
 
 /* ─── Impersonation verify probe ─────────────────────────────────────────── */
 // Echoes the verified impersonation context attached by ImpersonationMiddleware,
