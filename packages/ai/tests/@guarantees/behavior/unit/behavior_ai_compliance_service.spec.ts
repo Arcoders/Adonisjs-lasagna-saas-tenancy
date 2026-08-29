@@ -84,6 +84,23 @@ function build(over: Partial<AiComplianceDeps> = {}) {
   const vectorStore = new FakeVector()
   const companion = new FakeCompanion()
   const idempotency = new FakeIdempotency()
+  // The two backoffice stores. Counting fakes rather than no-ops, so a spec can
+  // assert the purge actually reached them: `backoffice` survives the tenant
+  // schema drop, so a step nobody runs leaves the rows behind forever.
+  const feedback = {
+    calls: [] as string[],
+    async purgeTenant(id: string) {
+      feedback.calls.push(id)
+      return 1
+    },
+  }
+  const actionLedger = {
+    calls: [] as string[],
+    async purgeTenant(id: string) {
+      actionLedger.calls.push(id)
+      return 1
+    },
+  }
   const metrics: Array<{ name: string; value: number }> = []
   const audits: Array<Record<string, unknown>> = []
   const lockStore = new Set<string>()
@@ -92,6 +109,8 @@ function build(over: Partial<AiComplianceDeps> = {}) {
     vectorStore: vectorStore as never,
     idempotency: idempotency as never,
     companion,
+    feedback,
+    actionLedger,
     runScoped: (_t, fn) => fn(),
     embeddingsEnabled: true,
     getRedis: async () => ({
@@ -115,6 +134,8 @@ function build(over: Partial<AiComplianceDeps> = {}) {
     memory,
     vectorStore,
     companion,
+    feedback,
+    actionLedger,
     idempotency,
     metrics,
     audits,
@@ -165,21 +186,30 @@ test.group('behavior: AiComplianceService', (group) => {
     const { svc, companion } = build({ embeddingsEnabled: false })
     const summary = await svc.purgeUser(tenant, 'user-123')
     assert.lengthOf(companion.purgeUserCalls, 1)
+    // No `feedback` and no `action_ledger`, and that is correct rather than a gap:
+    // neither table has a principal column, so per-user erasure has nothing to
+    // target in them. Neither carries a personal identifier either, which is the
+    // same fact from the other side.
     assert.deepEqual(
       summary.steps.map((s) => s.step),
       ['epoch', 'memory', 'companion', 'embeddings']
     )
   })
 
-  test('purgeTenant runs epoch, memory, companion, embeddings in order with an ok summary', async ({
+  test('purgeTenant runs every store in order, backoffice included, with an ok summary', async ({
     assert,
   }) => {
-    const { svc, idempotency, memory, companion, vectorStore } = build()
+    const { svc, idempotency, memory, companion, feedback, actionLedger, vectorStore } = build()
     const summary = await svc.purgeTenant(tenant)
     assert.isTrue(summary.ok)
     assert.deepEqual(idempotency.bumpCalls, ['tenant-c'])
     assert.deepEqual(memory.purgeTenantCalls, ['tenant-c'])
     assert.deepEqual(companion.purgeTenantCalls, ['tenant-c'])
+    // The two backoffice stores. `backoffice` survives the tenant schema drop, so a
+    // step nobody runs leaves those rows behind for good; the action ledger shipped
+    // exactly that way, with a purgeTenant nobody called.
+    assert.deepEqual(feedback.calls, ['tenant-c'])
+    assert.deepEqual(actionLedger.calls, ['tenant-c'])
     assert.equal(vectorStore.purgeTenantCalls, 1)
     assert.deepEqual(
       summary.steps.map((s) => [s.step, s.status, s.count]),
@@ -187,6 +217,8 @@ test.group('behavior: AiComplianceService', (group) => {
         ['epoch', 'ok', undefined],
         ['memory', 'ok', 3],
         ['companion', 'ok', 7],
+        ['feedback', 'ok', 1],
+        ['action_ledger', 'ok', 1],
         ['embeddings', 'ok', 5],
       ]
     )
@@ -231,6 +263,8 @@ test.group('behavior: AiComplianceService', (group) => {
         ['epoch', 'ok'],
         ['memory', 'failed'],
         ['companion', 'ok'],
+        ['feedback', 'ok'],
+        ['action_ledger', 'ok'],
         ['embeddings', 'ok'],
       ]
     )
@@ -253,6 +287,8 @@ test.group('behavior: AiComplianceService', (group) => {
         ['epoch', 'ok'],
         ['memory', 'ok'],
         ['companion', 'failed'],
+        ['feedback', 'ok'],
+        ['action_ledger', 'ok'],
         ['embeddings', 'ok'],
       ]
     )

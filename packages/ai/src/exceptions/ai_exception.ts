@@ -78,6 +78,10 @@ export const AI_ERROR_CODES = [
   'tool_confirmation_required',
   'tool_confirmation_invalid',
   'tool_action_unavailable',
+  // correction loop: the store that records which fields a human had to fix is
+  // unreachable, so the correction is refused rather than dropped
+  'extraction_feedback_unavailable',
+  'extraction_feedback_invalid',
   // image input: the host's image preparer failed, hung past its deadline, or
   // handed back something that is not the image it promised
   'image_prepare_failed',
@@ -247,6 +251,15 @@ const STATUS_BY_CODE: Record<AIErrorCode, number> = {
   tool_confirmation_required: 428,
   tool_confirmation_invalid: 403,
   tool_action_unavailable: 503,
+  // Same family and the same reasoning: the request is fine, an operator's store is
+  // not answering, and the client should try again rather than change anything.
+  extraction_feedback_unavailable: 503,
+  // A 403 rather than a 400. The handle did not verify, which means the correction
+  // is claiming an extraction, a tenant, or a model that this deployment did not
+  // mint. That is a refused claim, not a malformed field, and it must not be
+  // detailed further: naming which part failed would turn the refusal into an
+  // oracle for forging the next one.
+  extraction_feedback_invalid: 403,
   // A host image preparer that failed, hung, or returned junk is a 503 rather than a
   // 500 or a 400: nothing is wrong with the library and nothing is wrong with what
   // the client sent, an operator-installed seam is not answering. Same family as
@@ -478,6 +491,11 @@ const RETRYABILITY: Record<AIErrorCode, 'fatal' | 'retryable'> = {
   // The opposite of the two above: the ledger is unreachable, the request is fine,
   // retrying once it recovers is exactly right.
   tool_action_unavailable: 'retryable',
+  // The store is unreachable and nothing about the correction is wrong.
+  extraction_feedback_unavailable: 'retryable',
+  // Fatal: a handle that does not verify will not verify on a retry either, and
+  // inviting one would be inviting a client to hammer a MAC.
+  extraction_feedback_invalid: 'fatal',
   // Retryable, though the honest version is "retryable, and if it keeps happening it
   // is a deploy and not a backoff". A preparer that timed out under load succeeds on
   // the next attempt; one that returns junk fails identically until somebody fixes

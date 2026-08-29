@@ -64,6 +64,7 @@ const GUARDS = [
   'check-ai-no-provider-prompt-cache.mjs',
   'check-ai-architecture-doc.mjs',
   'check-optional-tiers-in-ci.mjs',
+  'check-ai-purge-covers-stores.mjs',
   'check-crypto-invariant-1.mjs',
   'check-crypto-invariant-2.mjs',
   'check-crypto-invariant-3.mjs',

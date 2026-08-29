@@ -6,6 +6,8 @@ import { getConfig } from '@adonisjs-lasagna/saas-tenancy'
 import type { TenantModelContract } from '@adonisjs-lasagna/saas-tenancy/types'
 import AiProvider from '../../../../providers/ai_provider.js'
 import AiComplianceService from '../../../../src/services/ai_compliance_service.js'
+import AiExtractionFeedback from '../../../../src/services/extraction_feedback.js'
+import AiActionLedger from '../../../../src/services/action_ledger.js'
 import ConversationMemoryService from '../../../../src/services/conversation_memory_service.js'
 import AiCompanionSessionStore from '../../../../src/services/companion_session.js'
 import type { AiRedisCompanion } from '../../../../src/services/redis_seam.js'
@@ -185,6 +187,11 @@ test.group('AI purge-completeness across real stores', (group) => {
         purgeUser: (tenantId) =>
           companion.purgeUser({ tenantId, owner: COMPANION_OWNER, principalHash: null }),
       },
+      // The REAL services, not stubs. `backoffice` is shared and survives the
+      // tenant schema drop, so these two are the stores most able to leave residue
+      // behind, and a fake here would prove only that the step was called.
+      feedback: await app.container.make(AiExtractionFeedback),
+      actionLedger: await app.container.make(AiActionLedger),
       runScoped: (_t, fn) => fn(),
       embeddingsEnabled: true,
       getRedis: () => app.container.make('redis'),

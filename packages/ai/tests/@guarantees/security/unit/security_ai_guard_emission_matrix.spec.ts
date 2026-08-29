@@ -58,6 +58,7 @@ import {
 import { buildToolLoopProducer } from '../../../../src/gateway/tool_loop.js'
 import TenantLivenessWatcher from '../../../../src/services/tenant_liveness_watcher.js'
 import AiActionLedger from '../../../../src/services/action_ledger.js'
+import AiExtractionFeedback from '../../../../src/services/extraction_feedback.js'
 import AiIngestionQueue from '../../../../src/services/ingestion_queue.js'
 import AiAuditReplicator from '../../../../src/services/ai_audit_replicator.js'
 import type AiAuditReader from '../../../../src/services/ai_audit_reader.js'
@@ -213,6 +214,44 @@ function ledgerWithHealthyStore(): AiActionLedger {
   })
 }
 
+/** The correction store, failing and healthy. Same shape as the ledger pair above. */
+function feedbackWithFailingStore(): AiExtractionFeedback {
+  return new AiExtractionFeedback({
+    getDb: async () => ({
+      connection: () => ({
+        rawQuery: async () => {
+          throw new Error('read ECONNRESET')
+        },
+      }),
+    }),
+    connectionName: 'primary',
+    schemaName: 'backoffice',
+    activeScopeTenantId: () => undefined,
+  })
+}
+
+function feedbackWithHealthyStore(): AiExtractionFeedback {
+  return new AiExtractionFeedback({
+    getDb: async () => ({
+      connection: () => ({
+        rawQuery: async () => ({ rowCount: 1, rows: [] }),
+      }),
+    }),
+    connectionName: 'primary',
+    schemaName: 'backoffice',
+    activeScopeTenantId: () => undefined,
+  })
+}
+
+/** One corrected field, the smallest submission that reaches the store. */
+const FEEDBACK_EXTRACTION = {
+  nonce: 'nonce-1',
+  schemaName: 'invoice',
+  provider: 'claude',
+  model: null,
+  modelVersion: null,
+}
+
 /** The seeded operation for the idempotency-conflict recipes. */
 const IDEMPOTENCY_ASK: AiOperationDescriptor = {
   op: 'chat',
@@ -291,6 +330,16 @@ function complianceForMatrix(epochFails: boolean): AiComplianceService {
         if (epochFails) throw new Error('epoch store down')
       },
     } as never,
+    feedback: {
+      async purgeTenant() {
+        return 0
+      },
+    },
+    actionLedger: {
+      async purgeTenant() {
+        return 0
+      },
+    },
     companion: {
       async purgeTenant() {
         return 0
@@ -828,6 +877,20 @@ const TRIP_MATRIX: Record<AiGuardId, TripRecipe> = {
     trip: () => ledgerWithFailingStore().claim(LEDGER_TENANT, LEDGER_KEY, 'cancel_booking'),
     expectThrow: /at-most-once record could not be written/,
     happy: () => ledgerWithHealthyStore().claim(LEDGER_TENANT, LEDGER_KEY, 'cancel_booking'),
+  },
+  'guard.ai_extraction_feedback_unavailable': {
+    // The correction store is unreachable, so the submission is refused rather than
+    // dropped: a hit rate that silently loses failures drifts toward reporting that
+    // the model is fine, which is the one way this metric misleads.
+    trip: () =>
+      feedbackWithFailingStore().record(LEDGER_TENANT, FEEDBACK_EXTRACTION, [
+        { path: 'total', confidence: null },
+      ]),
+    expectThrow: /correction could not be recorded/,
+    happy: () =>
+      feedbackWithHealthyStore().record(LEDGER_TENANT, FEEDBACK_EXTRACTION, [
+        { path: 'total', confidence: null },
+      ]),
   },
   'guard.ai_ingestion_queue_unavailable': {
     // The tenant queue will not take the offloaded ingest, so the submit is refused

@@ -72,6 +72,9 @@ import AiAuditAnomalyWatcher, {
 import { AI_AUDIT_ANCHOR_TIMEOUT_MS } from '../src/constants.js'
 import type { AIAnomalySummary } from '../src/define_config.js'
 import AiActionLedger, { type ActionLedgerDb } from '../src/services/action_ledger.js'
+import AiExtractionFeedback, {
+  type ExtractionFeedbackDb,
+} from '../src/services/extraction_feedback.js'
 import { deriveAiToolConfirmationMacKey } from '../src/gateway/tool_confirmation.js'
 import {
   PgChatAuditSink,
@@ -485,6 +488,35 @@ export default definePlugin({
     // connection (via the `'lucid.db'` alias, like the vector store) + the active
     // tenancy scope (the ContextSeal raw SQL bypasses); the three sinks map the
     // frozen choke-point events onto it. Singletons, stateful only through the db.
+    // The two tenant-keyed stores this package owns in the SHARED backoffice
+    // schema. Both are registered UNCONDITIONALLY, and that is a correction: the
+    // action ledger used to be registered only when audit was on, because the tool
+    // executor is its only reader. But it is not its only reader any more — the
+    // GDPR purge deletes from both, and a purge must work on a deployment that
+    // turned audit off. Registering a singleton is lazy, so a deployment that
+    // never uses action tools pays nothing for having it available.
+    //
+    // They matter together for a second reason: `backoffice` is shared and is NOT
+    // dropped by `tenant:purge-expired`, so a row keyed by `tenant_id` here
+    // outlives the tenant exactly the way a Redis key does.
+    app.container.singleton(AiActionLedger, () => {
+      const { connectionName, schemaName } = backofficeWiring(app)
+      return new AiActionLedger({
+        getDb: async () => (await resolveLucidDb(app)) as unknown as ActionLedgerDb,
+        connectionName,
+        schemaName,
+        activeScopeTenantId: () => tenancy.currentId(),
+      })
+    })
+    app.container.singleton(AiExtractionFeedback, () => {
+      const { connectionName, schemaName } = backofficeWiring(app)
+      return new AiExtractionFeedback({
+        getDb: async () => (await resolveLucidDb(app)) as unknown as ExtractionFeedbackDb,
+        connectionName,
+        schemaName,
+        activeScopeTenantId: () => tenancy.currentId(),
+      })
+    })
     const audit = app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai?.audit
     if (audit?.enabled !== false) {
       app.container.singleton(AiAuditWriter, () => {
@@ -499,19 +531,6 @@ export default definePlugin({
           // SIEM/WORM stream. Best-effort, after the canonical commit.
           getDestinations: () => app.container.make(AuditLogDestinationRegistry),
           runExtension: executeExtension,
-        })
-      })
-      // The at-most-once action ledger. It fences a confirmed
-      // action's effect with a claim row in the shared backoffice schema, wired the
-      // same way as the audit writer. Registered only when audit is on, because the
-      // executor consults it only for action tools and those require audit (below).
-      app.container.singleton(AiActionLedger, () => {
-        const { connectionName, schemaName } = backofficeWiring(app)
-        return new AiActionLedger({
-          getDb: async () => (await resolveLucidDb(app)) as unknown as ActionLedgerDb,
-          connectionName,
-          schemaName,
-          activeScopeTenantId: () => tenancy.currentId(),
         })
       })
       app.container.singleton(
@@ -658,6 +677,12 @@ export default definePlugin({
               principalHash: hashAuditPrincipal(principal),
             }),
         },
+        // The two backoffice-resident stores. Required deps rather than optional
+        // ones, so the compiler names this site the day a third is added: the
+        // ledger shipped a `purgeTenant` documented as "the purge seam" and went
+        // its whole life with no caller, and every purge summary still said ok.
+        feedback: await resolver.make(AiExtractionFeedback),
+        actionLedger: await resolver.make(AiActionLedger),
         // Bind the tenant as the active scope so the vector ContextSeal protects.
         runScoped: (tenant, fn) => tenancy.run(tenant, fn),
         embeddingsEnabled: ai?.embedding !== undefined,

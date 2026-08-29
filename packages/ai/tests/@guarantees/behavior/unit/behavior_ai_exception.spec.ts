@@ -51,6 +51,10 @@ test.group('AIException', () => {
     const RETRYABLE: Record<AIErrorCode, boolean> = {
       provider_unavailable: true,
       provider_not_allowed: false,
+      // The correction store is unreachable and nothing about the correction is
+      // wrong, so retry. A handle that failed to verify never will, so do not.
+      extraction_feedback_unavailable: true,
+      extraction_feedback_invalid: false,
       // Our own breaker refused. It closes itself once the provider recovers and the
       // refusal says roughly when, so retrying is exactly the right move.
       provider_circuit_open: true,

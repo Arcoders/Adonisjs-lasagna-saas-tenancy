@@ -116,6 +116,7 @@ import {
 } from './image_gate.js'
 import { prepareImage } from './image_prepare.js'
 import { buildExtractTurns } from './extract_turns.js'
+import { mintExtractionHandle, type ExtractionResolution } from './extraction_handle.js'
 import { boundedFragmentGate, composeOutputGate } from './output_gate.js'
 import { createDlpStats } from './output_dlp.js'
 import type { OutputWindowStats } from './output_window.js'
@@ -306,6 +307,14 @@ export interface AiExtractControllerDeps {
    * rule that fires without it refuses rather than shipping the answer.
    */
   confirmationMacKey?: Buffer | undefined
+  /**
+   * The MAC key the extraction handle is signed with. Absent ⇒ the answer carries
+   * no `resolution` block and the correction loop is simply off for this
+   * deployment, which is the honest reading of "no APP_KEY to sign with": a handle
+   * nobody can verify is worse than no handle, because a correction filed against
+   * an unverifiable one still lands in the metric.
+   */
+  handleMacKey?: Buffer | undefined
   /**
    * The durable record that an approval was given and spent. Absent, an answer cannot
    * be held: a control whose whole purpose is to be shown to an auditor is not one to
@@ -529,10 +538,26 @@ export default class AiExtractController {
           // Serialized once, for the cache. The client is sent the OBJECT, so the
           // live answer and a replay both reach the wire through one serializer
           // rather than two that are only promised to agree.
+          // Additive, and the whole reason a correction can name an extraction. The
+          // three model fields are what the router actually resolved, so a hit rate
+          // read later is per model rather than per deployment; the handle's tag
+          // covers them, so a host cannot file a correction against a model that
+          // did not answer. Serialized into the cached body too, so an idempotent
+          // replay hands back the SAME handle: the same extraction, corrected once.
+          const resolution: ExtractionResolution | undefined = this.deps.handleMacKey
+            ? mintExtractionHandle(this.deps.handleMacKey, {
+                tenantId: run.tenant.id,
+                schemaName: run.body.schema.name,
+                provider: run.selection.provider.name,
+                model: run.selection.model.length > 0 ? run.selection.model : null,
+                modelVersion: outcome.modelVersion ?? null,
+              })
+            : undefined
           const answer = {
             schema: run.body.schema.name,
             value: outcome.value,
             attempts: spend.attempts,
+            ...(resolution ? { resolution } : {}),
           }
           // Everything the gates learned, in host vocabulary. Built once and used by
           // whichever of the two rows this request ends on.

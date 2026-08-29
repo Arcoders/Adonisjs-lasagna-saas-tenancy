@@ -553,6 +553,22 @@ export const AI_GUARD_REGISTRY = [
     nextReview: '2027-01-17',
   },
   {
+    id: 'guard.ai_extraction_feedback_unavailable',
+    pillar: 'guard',
+    bugClass: 'silent-data-loss',
+    failMode: 'closed',
+    phase: 'runtime',
+    event: 'isthmus:guard:ai_extraction_feedback_unavailable:rejected',
+    severity: 'warn',
+    evidence: {
+      kind: 'invariant',
+      ref: 'Wave F correction loop: a human corrected a field the model filled and the record of that failure could not be written, so the submission is refused rather than dropped. Refusing is the right direction even though the correction itself already landed in the host database: a hit rate that silently loses failures drifts toward reporting that the model is fine, which is the one way this metric becomes actively misleading. Severity warn rather than high because no request path and no mutation depends on it — what is down is measurement, not service',
+    },
+    guardFile: 'src/services/extraction_feedback.ts',
+    reviewed: '2026-08-30',
+    nextReview: '2027-02-28',
+  },
+  {
     id: 'guard.ai_ingestion_queue_unavailable',
     pillar: 'guard',
     bugClass: 'unavailable-dependency',

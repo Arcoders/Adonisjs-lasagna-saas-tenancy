@@ -443,7 +443,7 @@ emitter.on(IsthmusGuardTripped, ({ payload }) => {
 })
 ```
 
-The satellite ships 50 guards. Severity is the triage signal: `critical` is a
+The satellite ships 51 guards. Severity is the triage signal: `critical` is a
 would-be cross-tenant leak or an integrity break that was refused, `high` is a
 capability or authorization boundary, `warn` is a control that trips in normal
 operation and is watched by rate rather than per event.
@@ -469,6 +469,7 @@ They are marked below.
 | `guard.ai_tool_unknown` | high | The model named a tool outside the tenant's registry (default-deny) |
 | `guard.ai_tool_action_disabled` | high | A mutating `mode: 'action'` tool was called with the kill-switch off (LLM06) |
 | `guard.ai_action_ledger_unavailable` | high | The at-most-once fence for a confirmed action could not be written, so the effect is refused |
+| `guard.ai_extraction_feedback_unavailable` | warn | The correction loop's store could not be written, so a human's correction is refused rather than silently dropped |
 | `guard.ai_ingestion_queue_unavailable` | high | The tenant queue would not take an offloaded ingest, so the submit is refused 503 rather than quietly running inline and breaking the contract a 202 already promised |
 | `guard.ai_audit_replication_failed` | high | An off-site audit batch was not confirmed (the sink threw, ran past its deadline, or returned an unusable receipt), so the replication checkpoint did not advance and those rows are still only in this database |
 | `guard.ai_injection_detected` | high | A host `InjectionClassifier` returned a block verdict on an input turn (LLM01) |

@@ -40,8 +40,8 @@ node ace migration:run --connection=backoffice
 node ace tenant:migrate
 ```
 
-Four tables land in the shared **backoffice** schema, because all four have to
-outlive the tenants they describe:
+Five tables land in the shared **backoffice** schema, because every one of them
+has to outlive the tenants they describe:
 
 | Table | What it holds |
 | --- | --- |
@@ -49,6 +49,7 @@ outlive the tenants they describe:
 | `ai_action_ledger` | The at-most-once fence for a confirmed action tool. See [AI tools](/guides/satellites/ai-tools) |
 | `ai_audit_checkpoints` | Archive anchors for the chain |
 | `ai_audit_replication_checkpoints` | Off-site anchors. See [Get the chain off the box that can drop it](#get-the-chain-off-the-box-that-can-drop-it) |
+| `ai_extraction_feedback` | One row per extracted field a human later corrected: the field's name and the model's own confidence, never its value. This is the correction loop's numerator |
 
 One table lands in **each tenant's own** schema, because its rows are tenant data
 rather than a record about the tenant:

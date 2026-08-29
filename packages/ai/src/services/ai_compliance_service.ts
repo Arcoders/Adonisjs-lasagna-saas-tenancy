@@ -43,7 +43,13 @@ export const AI_AUTO_PURGE_FAILURES_METRIC = 'ai_auto_purge_failures'
 const PURGE_LOCK_TTL_MS = 10 * 60 * 1000
 
 export type PurgeScope = 'tenant' | 'user' | 'source'
-export type PurgeStepName = 'epoch' | 'memory' | 'embeddings' | 'companion'
+export type PurgeStepName =
+  | 'epoch'
+  | 'memory'
+  | 'embeddings'
+  | 'companion'
+  | 'feedback'
+  | 'action_ledger'
 export type PurgeStepStatus = 'ok' | 'failed' | 'skipped'
 
 /** One step of a purge, with its outcome: the honest, PII-free unit of the summary. */
@@ -95,11 +101,35 @@ export interface AiCompanionPurgeSeam {
   purgeUser(tenantId: string, principal: string): Promise<number>
 }
 
+/**
+ * A backoffice-resident store that a tenant erasure must clear.
+ *
+ * These are the ones the tenant schema drop does NOT take with it. `backoffice`
+ * is shared and survives `tenant:purge-expired`, so a row keyed by `tenant_id`
+ * there outlives the tenant exactly the way a Redis key does — which is why the
+ * lifecycle auto-purge has to clear them too, and why it is no longer accurate to
+ * describe that path as Redis-only.
+ *
+ * REQUIRED on the deps rather than optional, deliberately. An optional purge seam
+ * is one nobody notices is unwired: the action ledger shipped a `purgeTenant`
+ * documented as "the purge seam" and went the whole of its life with no caller,
+ * so a tenant erasure left its rows behind and every summary said `ok`. Requiring
+ * it makes the compiler name every construction site the day a store is added.
+ */
+export interface AiBackofficePurgeSeam {
+  /** Erase every row a tenant owns in this store. Returns rows removed. */
+  purgeTenant(tenantId: string): Promise<number>
+}
+
 export interface AiComplianceDeps {
   readonly memory: ConversationMemoryService
   readonly vectorStore: VectorStoreService
   readonly idempotency: AiIdempotencyService
   readonly companion: AiCompanionPurgeSeam
+  /** The correction loop's store (`backoffice.ai_extraction_feedback`). */
+  readonly feedback: AiBackofficePurgeSeam
+  /** The action-tool at-most-once ledger (`backoffice.ai_action_ledger`). */
+  readonly actionLedger: AiBackofficePurgeSeam
   /** Run `fn` with `tenant` bound as the active tenancy scope (kernel `tenancy.run`), so the vector ContextSeal actively protects. */
   readonly runScoped: <T>(tenant: TenantModelContract, fn: () => Promise<T>) => Promise<T>
   /** Whether embeddings are configured; when false the vector step is skipped (no table to purge). */
@@ -131,7 +161,15 @@ export default class AiComplianceService {
     this.#deps = deps
   }
 
-  /** Erase ALL of a tenant's AI data: cache epoch, conversation memory, companion sessions, and every embedding. */
+  /**
+   * Erase ALL of a tenant's AI data: cache epoch, conversation memory, companion
+   * sessions, every embedding, the extraction corrections and the action ledger.
+   *
+   * The last two are backoffice-resident, so unlike the tenant schema they are not
+   * carried away by `tenant:purge-expired` and have to be deleted by name. The
+   * hash-chained audit log is the one store that deliberately survives: it is
+   * non-PII evidence that something happened, and the docs say so.
+   */
   async purgeTenant(
     tenant: TenantModelContract,
     opts: AiCompliancePurgeOptions = {}
@@ -146,6 +184,10 @@ export default class AiComplianceService {
         if (!this.#gateOpen(steps)) return
         await this.#step(steps, 'memory', () => this.#deps.memory.purgeTenant(tenant.id))
         await this.#step(steps, 'companion', () => this.#deps.companion.purgeTenant(tenant.id))
+        await this.#step(steps, 'feedback', () => this.#deps.feedback.purgeTenant(tenant.id))
+        await this.#step(steps, 'action_ledger', () =>
+          this.#deps.actionLedger.purgeTenant(tenant.id)
+        )
         await this.#embeddingsStep(steps, () =>
           this.#deps.runScoped(tenant, () => this.#deps.vectorStore.purgeTenant(tenant))
         )
@@ -216,11 +258,15 @@ export default class AiComplianceService {
   }
 
   /**
-   * The tenant-lifecycle auto-purge. Redis-resident data ONLY (the cache epoch,
-   * conversation memory and companion sessions): on `tenant_deleted` the schema is
-   * already dropped (so no vector call), and on `tenant_anonymized` embeddings are
-   * kept by design. Redis is not dropped with the schema, so anything living there
-   * outlives the tenant unless this clears it.
+   * The tenant-lifecycle auto-purge: everything that OUTLIVES the tenant schema.
+   *
+   * On `tenant_deleted` the schema is already dropped, so there is no vector call,
+   * and on `tenant_anonymized` embeddings are kept by design. What is left is
+   * everything stored somewhere the drop does not reach: Redis (the cache epoch,
+   * conversation memory, companion sessions) and the shared `backoffice` schema
+   * (the extraction corrections and the action ledger). This used to say
+   * "Redis-resident data ONLY", which was true when it was written and stopped
+   * being true the moment this package put a tenant-keyed row in backoffice.
    * NON-throwing (the core command already committed), but a
    * failure emits `guard.ai_auto_purge_failed` + a metric so it is never silent.
    */
@@ -234,6 +280,10 @@ export default class AiComplianceService {
       if (this.#gateOpen(steps)) {
         await this.#step(steps, 'memory', () => this.#deps.memory.purgeTenant(tenant.id))
         await this.#step(steps, 'companion', () => this.#deps.companion.purgeTenant(tenant.id))
+        await this.#step(steps, 'feedback', () => this.#deps.feedback.purgeTenant(tenant.id))
+        await this.#step(steps, 'action_ledger', () =>
+          this.#deps.actionLedger.purgeTenant(tenant.id)
+        )
       }
       const ok = steps.every((s) => s.status !== 'failed')
       this.#metric(tenant.id, AI_PURGE_TOTAL_METRIC, 1)

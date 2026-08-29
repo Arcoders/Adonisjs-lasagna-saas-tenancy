@@ -1,0 +1,130 @@
+{{{
+  exports({ to: app.migrationsPath(`${Date.now()}_create_ai_extraction_feedback_table.ts`) })
+}}}
+import { BaseSchema } from '@adonisjs/lucid/schema'
+
+export default class extends BaseSchema {
+  protected tableName = 'ai_extraction_feedback'
+
+  async up() {
+    // The human half of the correction loop.
+    //
+    // The MODEL's half already exists and is already persisted: \`extract_audit.ts\`
+    // records, per extraction, which declared fields were answered and how sure
+    // anything was of them, and \`derivation_trace.ts\` writes that into the audit
+    // row's \`derivation\` column. What was missing is the other side of the
+    // comparison: that a person later CHANGED one of those fields, which is the
+    // only evidence that the model got it wrong.
+    //
+    // It cannot go in the audit row. That table is append-only by DB trigger, so
+    // a later "and a human corrected field X" is physically impossible to add,
+    // and making it possible would dismantle the property the audit chain exists
+    // for. Hence a table of its own.
+    //
+    // WHAT A ROW MEANS, and it is narrower than it looks: "for this extraction,
+    // the model's answer at this field was not the one that was kept". It is not
+    // "a human edited a form". A human who edits the same field four times has
+    // not made the model four times wrong, which is why the unique key below is
+    // per (extraction, field) and the insert is ON CONFLICT DO NOTHING.
+    //
+    // NAME AND CONFIDENCE, NEVER THE VALUE. There is no column a value could
+    // travel in, and that is structural rather than a rule somebody follows: the
+    // path comes from the HOST'S SCHEMA (enumerated before the document ever
+    // arrived) and the only other things recorded are a number and some ids.
+    // A corrected tax id is exactly the kind of thing that must not end up in a
+    // second store, and here there is nowhere to put it.
+    this.schema.withSchema('backoffice').createTable(this.tableName, (table) => {
+      table.uuid('id').primary().defaultTo(this.db.rawQuery('gen_random_uuid()').knexQuery)
+      table.uuid('tenant_id').notNullable()
+
+      // The nonce half of the extraction handle the answer carried. The tag is
+      // NOT stored: it is recomputed from this nonce and the model fields below,
+      // so the table holds nothing that could be replayed as a valid handle.
+      table.string('extraction_nonce').notNullable()
+
+      // What answered, so the rate can be read per model. Frozen at the moment of
+      // the extraction, not looked up later: a model that has since been
+      // reconfigured must not have its history rewritten under it.
+      table.string('schema_name').notNullable()
+      table.string('provider').notNullable()
+      table.string('model').nullable()
+      table.string('model_version').nullable()
+
+      // The declared, INDEX-FREE path (\`lines[].amount\`, never \`lines[3].amount\`).
+      // That is the deliberate grain: the useful fact is "this model is bad at the
+      // line-item total", not "it was wrong about the fourth row". It is also the
+      // same notation the audit row's derivation uses, so numerator and
+      // denominator are keyed alike. A second, index-carrying grammar exists in
+      // \`schema_check.ts\` for validation messages; the two must not be mixed.
+      table.string('field_path').notNullable()
+
+      // What the model reported it was, if anything did. Null is the normal value
+      // and it is not a low score: it means nothing measured this. A fabricated
+      // number here would read exactly like a measured one later.
+      table.decimal('confidence', 5, 4).nullable()
+
+      table.timestamp('created_at', { useTz: true }).notNullable().defaultTo(this.now())
+
+      // The dedup key, and the reason the metric can be trusted: a form submitted
+      // twice, a retried request, or two operators fixing the same field all
+      // collapse to one row.
+      table.unique(
+        ['tenant_id', 'extraction_nonce', 'field_path'],
+        'ai_extraction_feedback_field_uq'
+      )
+      // Reading the rate per model, and the per-tenant purge.
+      table.index(['tenant_id', 'schema_name', 'model'], 'ai_extraction_feedback_model_idx')
+      table.index(['tenant_id'], 'ai_extraction_feedback_tenant_idx')
+    })
+
+    // Append-only against REWRITES, but deliberately NOT against deletion, and the
+    // difference from \`ai_audit_logs\` is the point rather than an oversight.
+    //
+    // UPDATE is forbidden because a recorded failure that can be edited is not a
+    // measurement: the one direction this table must never move is a miss quietly
+    // becoming a hit. TRUNCATE is forbidden because it crosses every tenant at
+    // once, which is never what anybody meant.
+    //
+    // DELETE is ALLOWED, because this table joins the GDPR purge and the audit
+    // chain does not. The audit chain survives an erasure as immutable, non-PII
+    // evidence that something happened; this is quality telemetry about a tenant's
+    // own documents, so when that tenant is erased it goes with them. A trigger
+    // that blocked DELETE would have made \`tenant:ai:purge\` unable to finish,
+    // which is a compliance bug wearing the costume of a strictness.
+    this.defer(async (db) => {
+      await db.rawQuery(\`
+        CREATE OR REPLACE FUNCTION backoffice.ai_extraction_feedback_immutable()
+        RETURNS TRIGGER AS $$
+        BEGIN
+          RAISE EXCEPTION 'ai_extraction_feedback is insert-only; UPDATE/TRUNCATE is forbidden';
+        END;
+        $$ LANGUAGE plpgsql;
+      \`)
+      await db.rawQuery(\`
+        DROP TRIGGER IF EXISTS ai_extraction_feedback_no_update ON backoffice.ai_extraction_feedback;
+        CREATE TRIGGER ai_extraction_feedback_no_update
+          BEFORE UPDATE ON backoffice.ai_extraction_feedback
+          FOR EACH ROW EXECUTE FUNCTION backoffice.ai_extraction_feedback_immutable();
+      \`)
+      await db.rawQuery(\`
+        DROP TRIGGER IF EXISTS ai_extraction_feedback_no_truncate ON backoffice.ai_extraction_feedback;
+        CREATE TRIGGER ai_extraction_feedback_no_truncate
+          BEFORE TRUNCATE ON backoffice.ai_extraction_feedback
+          FOR EACH STATEMENT EXECUTE FUNCTION backoffice.ai_extraction_feedback_immutable();
+      \`)
+    })
+  }
+
+  async down() {
+    this.defer(async (db) => {
+      await db.rawQuery(
+        'DROP TRIGGER IF EXISTS ai_extraction_feedback_no_update ON backoffice.ai_extraction_feedback'
+      )
+      await db.rawQuery(
+        'DROP TRIGGER IF EXISTS ai_extraction_feedback_no_truncate ON backoffice.ai_extraction_feedback'
+      )
+      await db.rawQuery('DROP FUNCTION IF EXISTS backoffice.ai_extraction_feedback_immutable()')
+    })
+    this.schema.withSchema('backoffice').dropTable(this.tableName)
+  }
+}
