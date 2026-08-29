@@ -57,9 +57,7 @@ export function summarizeExtraction(
   value: unknown,
   confidenceByPath?: ReadonlyMap<string, number>
 ): readonly ExtractedFieldNote[] {
-  const leaves: LeafPath[] = []
-  collectPaths(schema.schema, '', [], leaves, 0)
-  return leaves.map((leaf) => ({
+  return extractSchemaLeaves(schema).map((leaf) => ({
     path: leaf.path,
     answered: isAnswered(value, leaf.steps),
     confidence: confidenceByPath?.get(leaf.path) ?? null,
@@ -79,9 +77,24 @@ export function summarizeExtraction(
  * defect, in a third copy, that `reference_gate` was fixed for; the fix there was to
  * carry the structure instead of re-parsing it, and this is the rest of it.
  */
-interface LeafPath {
+export interface ExtractSchemaLeaf {
   readonly path: string
   readonly steps: readonly string[]
+}
+
+/**
+ * The declared leaves of a compiled schema, in declaration order.
+ *
+ * Exported because a SECOND reader of these paths now exists: the evaluation
+ * harness scores a model's answer field by field, and it needs exactly the names
+ * the audit row already uses. Re-deriving them there would have been the third
+ * copy of this walk, and the previous two disagreed with each other — which is
+ * the whole reason the docblock above exists. One walk, one grammar.
+ */
+export function extractSchemaLeaves(schema: CompiledExtractSchema): readonly ExtractSchemaLeaf[] {
+  const leaves: ExtractSchemaLeaf[] = []
+  collectPaths(schema.schema, '', [], leaves, 0)
+  return leaves
 }
 
 /**
@@ -95,7 +108,7 @@ function collectPaths(
   node: unknown,
   path: string,
   steps: readonly string[],
-  out: LeafPath[],
+  out: ExtractSchemaLeaf[],
   depth: number
 ): void {
   if (typeof node !== 'object' || node === null || Array.isArray(node)) return

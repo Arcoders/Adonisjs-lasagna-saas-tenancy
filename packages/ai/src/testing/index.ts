@@ -10,3 +10,22 @@ export type { OutputParserFixtures } from './conformance.js'
 export { checkModelCatalogConformance, checkModelCatalogBehavior } from './conformance.js'
 export type { ModelCatalogFixtures } from './conformance.js'
 export { resetAiProviderCircuit } from './reset_provider_circuit.js'
+// Scoring for the evaluation tier. Public because a host's own corpus is the only
+// honest way to choose between models, and the choosing happens in the host.
+export {
+  scoreExtraction,
+  aggregateEvalScores,
+  countFields,
+  evalPrecision,
+  evalRecall,
+  evalF1,
+} from './eval_score.js'
+export type {
+  EvalComparison,
+  EvalOutcome,
+  EvalExpectation,
+  EvalCounts,
+  EvalFieldScore,
+  EvalDocumentScore,
+  EvalReport,
+} from './eval_score.js'

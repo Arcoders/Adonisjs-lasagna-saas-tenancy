@@ -115,7 +115,7 @@ import {
   resolveVisionSettings,
 } from './image_gate.js'
 import { prepareImage } from './image_prepare.js'
-import { aiMessage } from './content_parts.js'
+import { buildExtractTurns } from './extract_turns.js'
 import { boundedFragmentGate, composeOutputGate } from './output_gate.js'
 import { createDlpStats } from './output_dlp.js'
 import type { OutputWindowStats } from './output_window.js'
@@ -835,7 +835,13 @@ export default class AiExtractController {
         // the same edge, so the two agree exactly on the path where both are readable.
         spend.attempts += 1
         const request: AIStreamRequest = {
-          messages: buildTurns(body, ai, schema, plan.images, repair),
+          messages: buildExtractTurns({
+            text: body.text,
+            prompt: ai?.extract?.prompt,
+            schema,
+            images: plan.images,
+            repair,
+          }),
           // The model the SELECTION resolved, never the one the body asked for. They
           // were the same string before the router existed, so sending the body's was
           // harmless then; with a catalog they are not. The router picks an entry, the
@@ -1869,38 +1875,6 @@ function tokensOf(outcome: OneShotOutcome): number {
 /** What the provider reported it ran, when it reported anything. */
 function modelVersionOf(outcome: OneShotOutcome): string | undefined {
   return outcome.outcome === 'failed_preflight' ? undefined : outcome.modelVersion
-}
-
-/**
- * The turns one attempt sends: the host's standing preamble, the document, and on a
- * re-ask what was wrong with the last answer.
- *
- * The host writes its own preamble roles (I4), so nothing here authors a system
- * turn. The document travels as a user turn, and its images ride as PARTS of that
- * turn rather than as turns of their own, so a caller's text and pictures stay one
- * document rather than becoming a conversation the model is invited to continue.
- */
-function buildTurns(
-  body: ExtractBody,
-  ai: AiConfig | undefined,
-  schema: CompiledExtractSchema,
-  images: readonly AIImagePart[],
-  repair: RepairInstruction | null
-): readonly AIMessage[] {
-  const turns: AIMessage[] = []
-  for (const turn of ai?.extract?.prompt ?? []) {
-    turns.push(aiMessage({ role: turn.role, content: turn.content }))
-  }
-
-  const parts: AIContentPart[] = []
-  const text =
-    body.text ?? `Read the attached document and answer by calling the ${schema.name} tool.`
-  parts.push({ kind: 'text', text })
-  for (const image of images) parts.push(image)
-  turns.push(aiMessage({ role: 'user', parts }))
-
-  if (repair) turns.push(aiMessage({ role: 'user', content: repair.instruction }))
-  return turns
 }
 
 /** What the assembled prompt costs in characters. Images are priced by area, not text. */

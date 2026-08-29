@@ -42,3 +42,8 @@ packages/ai/SEAMS.md
 
 # Data-protection satellite ARCHITECTURE docs are kept local (the design bundle in design/ is the tracked source).
 packages/crypto/ARCHITECTURE.md
+
+# The AI evaluation corpus. The DOCUMENTS are somebody's real papers, so they stay
+# out of the repository; the expectations next to them (expected/*.json) are a
+# reviewed decision and are tracked. See packages/ai/tests/@integration/evals/README.md.
+packages/ai/tests/@integration/evals/golden/

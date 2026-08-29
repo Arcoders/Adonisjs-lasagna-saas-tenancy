@@ -7,6 +7,9 @@
 import type { ApplicationService } from '@adonisjs/core/types';
 import type { TenantModelContract } from '@adonisjs-lasagna/saas-tenancy/types';
 
+// @public
+export function aggregateEvalScores(scores: readonly EvalDocumentScore[]): EvalReport;
+
 // Warning: (ae-forgotten-export) The symbol "AIEmbeddingProviderContract" needs to be exported by the entry point index.d.ts
 //
 // @public
@@ -40,6 +43,74 @@ export function checkOutputParserBehavior(fixtures: OutputParserFixtures): Promi
 //
 // @public
 export function checkOutputParserConformance(parser: OutputParser): string[];
+
+// @public
+export function countFields(fields: readonly EvalFieldScore[]): EvalCounts;
+
+// @public
+export type EvalComparison = 'exact' | 'normalized';
+
+// @public
+export interface EvalCounts {
+    readonly absent: number;
+    readonly exactMismatches: number;
+    readonly hits: number;
+    readonly misses: number;
+    readonly spurious: number;
+    readonly wrong: number;
+}
+
+// @public
+export interface EvalDocumentScore {
+    // (undocumented)
+    readonly counts: EvalCounts;
+    readonly document: string;
+    // (undocumented)
+    readonly family: string;
+    // (undocumented)
+    readonly fields: readonly EvalFieldScore[];
+    // (undocumented)
+    readonly schema: string;
+}
+
+// @public
+export interface EvalExpectation {
+    readonly comparisons?: Readonly<Record<string, EvalComparison>> | undefined;
+    readonly family: string;
+    readonly schema: string;
+    readonly value: unknown;
+}
+
+// @public
+export function evalF1(counts: EvalCounts): number | null;
+
+// @public
+export interface EvalFieldScore {
+    readonly at: string;
+    readonly exact: boolean;
+    // (undocumented)
+    readonly outcome: EvalOutcome;
+    readonly path: string;
+}
+
+// @public
+export type EvalOutcome = 'hit' | 'miss' | 'wrong' | 'spurious' | 'absent';
+
+// @public
+export function evalPrecision(counts: EvalCounts): number | null;
+
+// @public
+export function evalRecall(counts: EvalCounts): number | null;
+
+// @public
+export interface EvalReport {
+    readonly byFamily: ReadonlyMap<string, EvalCounts>;
+    readonly byPath: ReadonlyMap<string, EvalCounts>;
+    // (undocumented)
+    readonly documents: readonly EvalDocumentScore[];
+    // (undocumented)
+    readonly overall: EvalCounts;
+}
 
 // @public
 export interface ImagePreparerFixtures {
@@ -154,8 +225,17 @@ export interface OutputParserFixtures {
 // @public
 export function resetAiProviderCircuit(app: ApplicationService): Promise<void>;
 
+// @public
+export function scoreExtraction(input: {
+    readonly document: string;
+    readonly schema: CompiledExtractSchema;
+    readonly expected: EvalExpectation;
+    readonly actual: unknown;
+}): EvalDocumentScore;
+
 // Warnings were encountered during analysis:
 //
+// src/testing/eval_score.ts:175:3 - (ae-forgotten-export) The symbol "CompiledExtractSchema" needs to be exported by the entry point index.d.ts
 // src/testing/mock_ai_provider.ts:64:21 - (ae-forgotten-export) The symbol "AIStreamRequest" needs to be exported by the entry point index.d.ts
 // src/testing/mock_embedding_provider.ts:42:21 - (ae-forgotten-export) The symbol "AIEmbeddingRequest" needs to be exported by the entry point index.d.ts
 
