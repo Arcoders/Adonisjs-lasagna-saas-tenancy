@@ -33,8 +33,11 @@ export const ARCHITECTURE_TIERS = ['boundaries', 'contracts', 'docs'] as const
  * The sub-tiers under `tests/@integration/`. `drivers` is gated on every
  * integration run; `fault_injection` is the slow chaos tier with its own
  * runner. `e2e` is the demo-app full-scenario tier (only `examples/api`).
+ * `evals` scores a real model against a golden corpus and needs both that
+ * corpus and provider credentials, so it too has its own runner and is never
+ * part of a gating run.
  */
-export const INTEGRATION_TIERS = ['drivers', 'fault_injection', 'e2e'] as const
+export const INTEGRATION_TIERS = ['drivers', 'fault_injection', 'e2e', 'evals'] as const
 
 /**
  * The directories allowed at the top of a package's `tests/`. The `@`-prefixed
@@ -67,6 +70,8 @@ export interface GuaranteeGlobsOptions {
   integrationDirs?: string[]
   /** `@integration/<dir>` directory holding the slow chaos tier, run by its own runner. Default `'fault_injection'`. */
   faultDir?: string
+  /** `@integration/<dir>` directory holding the scored evaluation tier, run by its own runner. Default `'evals'`. */
+  evalsDir?: string
 }
 
 export interface GuaranteeGlobs {
@@ -76,6 +81,8 @@ export interface GuaranteeGlobs {
   integration: string[]
   /** Stack harness (chaos, non-gating): only the `@integration/<faultDir>` tier. */
   fault: string[]
+  /** Stack harness (scored evaluation, non-gating): only the `@integration/<evalsDir>` tier. */
+  evals: string[]
   /** Per-guarantee globs, split by harness, for `test:guarantee <category>`. */
   guarantee(category: string): { unit: string[]; integration: string[] }
 }
@@ -88,6 +95,7 @@ export interface GuaranteeGlobs {
 export function guaranteeGlobs(options: GuaranteeGlobsOptions = {}): GuaranteeGlobs {
   const integrationDirs = options.integrationDirs ?? ['drivers']
   const faultDir = options.faultDir ?? 'fault_injection'
+  const evalsDir = options.evalsDir ?? 'evals'
   return {
     unit: [
       'tests/@guarantees/**/unit/**/*.spec.ts',
@@ -98,6 +106,7 @@ export function guaranteeGlobs(options: GuaranteeGlobsOptions = {}): GuaranteeGl
       ...integrationDirs.map((dir) => `tests/@integration/${dir}/**/*.spec.ts`),
     ],
     fault: [`tests/@integration/${faultDir}/**/*.spec.ts`],
+    evals: [`tests/@integration/${evalsDir}/**/*.spec.ts`],
     guarantee(category: string) {
       return {
         unit: [`tests/@guarantees/${category}/unit/**/*.spec.ts`],

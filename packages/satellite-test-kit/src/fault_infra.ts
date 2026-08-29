@@ -11,7 +11,7 @@
 //
 // A job that has declared chaos mandatory sets `REQUIRE_FAULT_INFRA=1`. Same shape
 // and reasoning as `REQUIRE_REAL_PG`, because the failure it prevents is identical:
-// green is not the same as verified.
+// green is not the same as verified. The shape itself is `required_run.ts`.
 //
 // TWO MECHANISMS, and the difference matters. This helper is the per-site one, and
 // on its own it only covers the sites that call it — which is exactly how a claim
@@ -24,11 +24,18 @@
 //
 // So: use this helper when a spec wants to explain WHICH dependency was missing;
 // rely on `requireNoSkips` for the guarantee that nothing skipped at all.
+import { requiredRun } from './required_run.js'
+
+const POLICY = requiredRun('REQUIRE_FAULT_INFRA', {
+  proof: 'fault-injection proof',
+  because:
+    'A required chaos run must not self-skip: the faults are the test, and a tier ' +
+    'that injected none is not a tier that passed.',
+})
 
 /** True when a job declared a real fault-injection run mandatory (`REQUIRE_FAULT_INFRA=1`). */
 export function faultInfraRequired(): boolean {
-  const v = process.env.REQUIRE_FAULT_INFRA
-  return v === '1' || v === 'true'
+  return POLICY.required()
 }
 
 /**
@@ -38,10 +45,5 @@ export function faultInfraRequired(): boolean {
  * cannot run (Postgres unreachable, Redis unreachable, ...).
  */
 export function failLoudIfFaultInfraRequired(detail: string): void {
-  if (!faultInfraRequired()) return
-  throw new Error(
-    `REQUIRE_FAULT_INFRA is set, but a fault-injection proof cannot run: ${detail}. ` +
-      `A required chaos run must not self-skip: the faults are the test, and a tier ` +
-      `that injected none is not a tier that passed. Refusing to pass by skipping.`
-  )
+  POLICY.failLoudIfRequired(detail)
 }

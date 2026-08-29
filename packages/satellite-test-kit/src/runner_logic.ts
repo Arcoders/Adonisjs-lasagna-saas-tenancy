@@ -120,6 +120,13 @@ export function decideExit(input: {
    * Fail the run if ANY test self-skipped. Off by default, because a dev without
    * infrastructure should not be blocked. A job that has declared the tier
    * mandatory turns it on, and then a skip is a failure rather than a quiet pass.
+   *
+   * Tier-neutral on purpose. Three tiers set it now from three different env
+   * gates (REQUIRE_REAL_PG, REQUIRE_FAULT_INFRA, REQUIRE_EVAL_SET), so the
+   * failure it prints cannot name faults: an evaluation run told to provide
+   * "the infrastructure" for a missing corpus sends the reader to the wrong
+   * problem. What names the specific prerequisite is the per-site
+   * `failLoudIf*Required` helper.
    */
   requireNoSkips?: boolean
 }): { code: number; reason?: string } {
@@ -139,8 +146,9 @@ export function decideExit(input: {
       code: 1,
       reason:
         `satellite-test-kit: ${skipped} test(s) self-skipped on a run that was declared ` +
-        `mandatory. The faults are the test, so a tier that injected none is not a tier ` +
-        `that passed. Provide the infrastructure, or do not declare the run mandatory.`,
+        `mandatory. Whatever this tier could not reach IS the test, so a run that ` +
+        `skipped it is not a run that passed. Provide what it needs, or do not declare ` +
+        `the run mandatory.`,
     }
   }
 

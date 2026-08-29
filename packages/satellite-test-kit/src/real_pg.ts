@@ -9,11 +9,22 @@
 // would-be self-skip into a HARD failure instead. Otherwise a PG-less,
 // non-CREATEDB, or otherwise hardened runner ships the crown-jewel real-PG proofs
 // green by silently skipping them (green ≠ verified).
+//
+// The mechanism is `required_run.ts`, shared with the chaos and evaluation gates;
+// what stays here is the wording, because the reason a skip is unacceptable is
+// different for each of the three.
+import { requiredRun } from './required_run.js'
+
+const POLICY = requiredRun('REQUIRE_REAL_PG', {
+  proof: 'real-Postgres proof',
+  because:
+    'A required real-PG integration/e2e run must not self-skip ' +
+    '(see .github/workflows/ci.yml).',
+})
 
 /** True when a CI job declared a real Postgres run mandatory (`REQUIRE_REAL_PG=1`). */
 export function realPgRequired(): boolean {
-  const v = process.env.REQUIRE_REAL_PG
-  return v === '1' || v === 'true'
+  return POLICY.required()
 }
 
 /**
@@ -22,10 +33,5 @@ export function realPgRequired(): boolean {
  * reason the real-PG proof cannot run (PG unreachable, role lacks CREATEDB, ...).
  */
 export function failLoudIfRealPgRequired(detail: string): void {
-  if (!realPgRequired()) return
-  throw new Error(
-    `REQUIRE_REAL_PG is set, but a real-Postgres proof cannot run: ${detail}. ` +
-      `A required real-PG integration/e2e run must not self-skip ` +
-      `(see .github/workflows/ci.yml). Refusing to pass by skipping.`
-  )
+  POLICY.failLoudIfRequired(detail)
 }

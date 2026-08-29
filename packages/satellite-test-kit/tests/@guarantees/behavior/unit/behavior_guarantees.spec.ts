@@ -60,6 +60,25 @@ test.group('guaranteeGlobs', () => {
     ])
   })
 
+  test('evals is the scored tier only, with an overridable dir', ({ assert }) => {
+    assert.deepEqual(guaranteeGlobs().evals, ['tests/@integration/evals/**/*.spec.ts'])
+    assert.deepEqual(guaranteeGlobs({ evalsDir: 'scored' }).evals, [
+      'tests/@integration/scored/**/*.spec.ts',
+    ])
+  })
+
+  test('neither non-gating tier can reach the gating integration run', ({ assert }) => {
+    // The property that matters more than either glob on its own: a scored
+    // evaluation costs provider money and a chaos run injects real faults, so
+    // whatever those globs say, `integration` must not select them. Asserting the
+    // two globs separately would still pass if `evals` were appended here.
+    const globs = guaranteeGlobs()
+    for (const glob of globs.integration) {
+      assert.notInclude(glob, 'fault_injection')
+      assert.notInclude(glob, 'evals')
+    }
+  })
+
   test('guarantee(category) splits by harness leaf', ({ assert }) => {
     assert.deepEqual(guaranteeGlobs().guarantee('isolation'), {
       unit: ['tests/@guarantees/isolation/unit/**/*.spec.ts'],

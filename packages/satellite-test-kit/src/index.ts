@@ -39,3 +39,8 @@ export { runUnitSuite } from './runner_entries.js'
 // self-skip into a hard failure when CI declares real Postgres mandatory.
 export { realPgRequired, failLoudIfRealPgRequired } from './real_pg.js'
 export { faultInfraRequired, failLoudIfFaultInfraRequired } from './fault_infra.js'
+export { evalSetRequired, failLoudIfEvalSetRequired } from './eval_set.js'
+// The shape all three of the above are instances of. Exported so a satellite that
+// grows a fourth env-gated tier builds it rather than copying it a fourth time.
+export { requiredRun } from './required_run.js'
+export type { RequiredRunPolicy, RequiredRunCopy } from './required_run.js'
