@@ -43,6 +43,9 @@ import type { MultitenancyConfigWithAi } from './define_config.js'
  *   extract  POST /extract         a document in, a schema-validated object out (JSON;
  *                                  `Idempotency-Key` honoured; mounted only when
  *                                  `config.ai.extract.schemas` declares at least one)
+ *            POST /extract/feedback  a person corrected a field the model filled: the
+ *                                  paths only, never the values (JSON, free; mounted
+ *                                  with /extract)
  *   budget   GET  /budget          this tenant's currency budget position (JSON, free)
  *   audit    GET  /audit           the tenant-scoped audit read surface (admin-gated, SELECT-only)
  *   companion POST /companion      the desktop's SSE channel for a phone handoff (mounted only
@@ -128,6 +131,12 @@ export function multitenancyAiRoutes(options: MultitenancyAiRoutesOptions): void
       assertAiExtractReviewEvidenced({ ai, appKey: process.env.APP_KEY })
       const load = preload(() => import('./routes/operations/extract.js'))
       router.post('/extract', async (ctx) => (await load()).extract(ctx))
+      // The correction loop's write side. Same module, same condition, same block,
+      // and deliberately NOT its own operation name: a correction is meaningless
+      // without the extraction it corrects, so a host that allow-lists `extract`
+      // gets both or neither rather than being able to serve answers it has no way
+      // to be told are wrong.
+      router.post('/extract/feedback', async (ctx) => (await load()).extractFeedback(ctx))
     },
     budget: () => {
       const load = preload(() => import('./routes/operations/budget.js'))

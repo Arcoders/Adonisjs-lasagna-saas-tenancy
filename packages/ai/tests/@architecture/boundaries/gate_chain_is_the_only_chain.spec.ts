@@ -65,6 +65,10 @@ const ALLOWLIST: ReadonlyArray<{ path: string; why: string }> = [
     path: 'src/gateway/ai_budget_controller.ts',
     why: 'Reads the tenant own budget position. A free, side-effect-free read: nothing to price, hold, replay or attribute, so the chain would be twelve stages of null around one query.',
   },
+  {
+    path: 'src/gateway/ai_feedback_controller.ts',
+    why: 'Records that a person corrected a field. No model call, so nothing to route, price, hold, reserve, replay or attribute to an egress; the chain would be twelve stages of null around one insert. It is a WRITE rather than a read, which is the one thing that would normally argue for the rate-limit stage, but the write is bounded STRUCTURALLY instead: the handle must carry a valid MAC (so the caller made a real extraction), every path must be a declared leaf of that schema, and (tenant, nonce, path) is unique. The ceiling is therefore the tenant own extractions times their own declared fields, which no rate limit would tighten.',
+  },
 ]
 
 const ALLOWED = new Set(ALLOWLIST.map((entry) => entry.path))

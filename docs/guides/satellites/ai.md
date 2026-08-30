@@ -1481,9 +1481,73 @@ Idempotency-Key: 0f6a…
 ```
 
 Text, images, or both. An answer comes back as
-`{ schema, value, attempts }`, where `attempts` is how many model calls it took,
-because each re-ask is a whole priced call and an extraction that quietly cost
-three times what it looked like is a support ticket nobody can answer.
+`{ schema, value, attempts, resolution }`, where `attempts` is how many model
+calls it took, because each re-ask is a whole priced call and an extraction that
+quietly cost three times what it looked like is a support ticket nobody can
+answer.
+
+`resolution` names what answered and hands you a handle:
+
+```json
+{
+  "handle": "kZ8f…​.Qb2r…",
+  "provider": "claude",
+  "model": "…",
+  "modelVersion": "…"
+}
+```
+
+Keep it with the answer. It is the only way to tell us later that one of these
+fields was wrong, and it is what makes the [correction
+loop](#the-correction-loop) possible. It is present whenever `APP_KEY` is set;
+without a key there is nothing to sign a handle with, and an unverifiable handle
+is worse than none.
+
+### The correction loop
+
+Nothing your telemetry measures tells you whether the answers were RIGHT. Latency,
+tokens and error rates all measure drift: they say the answers changed, never that
+they were true. The one moment a live system learns the truth is when a person
+looks at the document and edits a field the model filled in.
+
+`POST /ai/extract/feedback` records that moment. Send back the `resolution` you
+were given and the paths that were changed:
+
+```http
+POST /ai/extract/feedback
+
+{
+  "schema": "invoice",
+  "resolution": { "handle": "kZ8f…​.Qb2r…", "provider": "claude", "model": "…", "modelVersion": "…" },
+  "paths": ["total", "lines[].amount"]
+}
+```
+
+Paths are the schema's own dotted names, with one `[]` per array level and **no
+indices**. That grain is deliberate: the fact worth acting on is "this model is
+bad at the line-item total", not "it was wrong about the fourth row".
+
+You get back `{ recorded, submitted }`. They differ when a correction was already
+known, because `(extraction, field)` is unique: a form saved twice, a retried
+request and two people fixing the same field all collapse to one row. A person who
+edits the same field four times has not made the model four times wrong.
+
+The route is free — no reservation, no model call — because a host who corrects
+diligently must not pay more than one who never does. It takes **paths only,
+never values**: the corrected value stays in your database, and there is no column
+here it could travel in. What is stored is the field name, the model that answered
+and the model's own confidence.
+
+Refusals worth knowing about: the handle is signed over your tenant, the schema
+and the model that answered, so a correction filed against a model that did not
+run, another tenant's extraction, or a different schema is a `403`
+`extraction_feedback_invalid`. A path that is not a declared field of that schema
+is a `400`. And if the store is unreachable the submission is refused with
+`extraction_feedback_unavailable` rather than dropped: a hit rate that silently
+loses failures drifts toward telling you the model is fine.
+
+The rows are deleted by `tenant:ai:purge`, unlike the audit chain, which survives
+on purpose.
 
 Everything else is the machinery documented on this page, in the order the
 [gate chain](#the-gate-chain) runs it: the membership gate, the schema lookup,
