@@ -285,6 +285,9 @@ the workflows, [AI tools](/guides/satellites/ai-tools) covers the tool block in 
 | `ai.maxPromptChars` | `number` | `32000` | Bound on the combined request `messages[].content`. |
 | `ai.idempotencyTtlMs` | `number` | `60000` | How long a completed response stays replayable. Capped at 5 minutes. This is the knob, not the retention bound: an answer held for human review is written with its own lifetime, derived from the confirmation token's, so the longest any AI-cached bytes survive a purge is **6 minutes** (`AI_MAX_RESIDUAL_TTL_MS`). Lowering this value shortens ordinary replays and does not shorten a review hold. |
 | `ai.rateLimit` | `{ limit, windowSeconds }` | | Per-tenant, per-provider-key request rate. A different rail from the token budget. |
+| `ai.semanticCache` | `{ enabled, ttlMs? }` | | The SHARED answer cache: one tenant's answer served to the next person who asks the same question. Absent means off. |
+| `ai.semanticCache.enabled` | `boolean` | | Required, with no default. Writing the block is not the same as asking for answer sharing, so the boot check refuses a block that does not say. |
+| `ai.semanticCache.ttlMs` | `number` | `120000` | How long a shared answer stays servable, which is the staleness window. Capped at 5 minutes, and by the 6-minute `AI_MAX_RESIDUAL_TTL_MS` at the moment of the write. |
 | `ai.authorizeAIAccess` | `(ctx, tenant) => boolean` | | The AI membership gate. Routes refuse to mount without it unless acknowledged. |
 | `ai.acknowledgeNoMembershipGate` | `boolean` | `false` | Explicitly mount without a membership gate. Stays visible in the doctor report. |
 | `ai.resolvePrincipal` | `(ctx) => string \| number \| null` | `@adonisjs/auth` user id | The stable per-user id idempotency, audit and memory all bind to. |

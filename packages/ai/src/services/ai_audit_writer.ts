@@ -116,6 +116,13 @@ export const AI_AUDIT_OUTCOMES = [
   // rule held it for a person. Neither of the two neighbours would be true: 'completed'
   // says the client got an answer, and 'failed_preflight' says nothing was spent.
   'held_for_review',
+  // The semantic cache served an answer computed for a DIFFERENT caller. Distinct from
+  // 'replayed', which is a caller's own answer returned to them: the difference is a
+  // retry versus a disclosure, and it is the only fact that makes this feature
+  // auditable at all. Like 'held_for_review' and the 'companion' op, this is a new
+  // VALUE in an existing column, so `canonicalAuditFields` stays byte-identical, the
+  // positional checksum chain is unbroken and no migration is owed.
+  'shared_replay',
 ] as const
 
 /**

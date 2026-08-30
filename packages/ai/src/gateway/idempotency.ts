@@ -218,6 +218,25 @@ export type AiIdempotencyDomain =
   | 'client'
   /** An answer parked by a gate for a later, authorized collection. Never client-addressable. */
   | 'hold'
+  /**
+   * Addressed by the ASK itself: `headerKey` is the operation MAC, so the entry's
+   * address IS a digest of what was asked rather than a name the client chose.
+   *
+   * This is the only domain whose entries are shared ACROSS principals, and the
+   * separation matters more here than anywhere else in this union. A `client` entry
+   * is one caller's own answer handed back to that caller; a `semantic` entry is
+   * somebody else's answer handed to a stranger who asked the same thing. The two
+   * must never be reachable through one address: `domain` leads the MAC, so they are
+   * not, and a client that guessed an operation MAC and sent it as its
+   * `Idempotency-Key` lands in the `client` keyspace where it can only ever collect
+   * its own work. That is the same class of separation the `hold` domain was added
+   * for, after a confirmation token's MAC turned out to be client-addressable.
+   *
+   * The sharing is only sound because the request was PROVEN principal-invariant
+   * before an entry was written or read; `gateway/semantic_cache.ts` owns that proof
+   * and nothing else may mint this domain.
+   */
+  | 'semantic'
 
 /** The scope one cached response is shared within. All five parts feed the MAC. */
 export interface AiIdempotencyScope {

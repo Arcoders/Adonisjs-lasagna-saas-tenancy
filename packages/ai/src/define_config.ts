@@ -961,6 +961,57 @@ export interface AIVisionConfig {
 }
 
 /**
+ * The shared answer cache: one tenant's answer, served to the next person who asks
+ * the same question.
+ *
+ * READ THIS BEFORE TURNING IT ON. Every other cache in this package hands a caller
+ * back their OWN earlier answer. This one hands them somebody else's, and that is not
+ * a detail of the implementation, it is the entire saving. Two consequences follow and
+ * neither is avoidable by being careful:
+ *
+ *  - A stale answer is served to a paying customer for as long as {@link ttlMs}. The
+ *    corpus can change, a document can be deleted, a price can move; nothing in the
+ *    window notices.
+ *  - It is the one place where guessing happens on the request path, which the rest of
+ *    this package refuses to do. The guess is narrow (byte-identical asks only) and is
+ *    fenced by a proof that the request is principal-invariant, but it is a guess.
+ *
+ * What makes it safe enough to offer at all is that the fence is STRUCTURAL rather
+ * than remembered. A request is only shared when it carries no retrieval ask, no
+ * session, no tool loop and no confirmation token, because each of those makes the
+ * answer depend on WHO asked; and an architectural spec asserts that every field of
+ * the request body has been classified one way or the other, so a field added later
+ * cannot widen the cache by being overlooked. See `gateway/semantic_cache.ts`.
+ *
+ * Erasure is inherited rather than bolted on: entries live in the tenant's idempotency
+ * keyspace under the rotatable epoch segment, and every purge path (tenant, user,
+ * source, lifecycle) already rotates that epoch as its FIRST step, fail-closed. A
+ * per-user erasure therefore drops the whole tenant's shared cache, which is the
+ * correct trade: a shared entry cannot be attributed to one person, so the only honest
+ * erasure is all of it.
+ */
+export interface AiSemanticCacheConfig {
+  /**
+   * Turn the shared cache on. REQUIRED with no default, on purpose.
+   *
+   * Every other optional block in this config treats presence as intent, and that is
+   * right for a block that only tunes something. This one changes who may receive
+   * whose answer, so writing the block must not be enough: a host that added it to set
+   * a TTL, or copied it from an example, has said nothing about whether it wants
+   * answer sharing. The boot check refuses a block that does not say.
+   */
+  enabled: boolean
+  /**
+   * How long a shared answer stays servable, in ms. Default 120000, ceiling 300000,
+   * and under the package-wide residual bound of six minutes that the docs publish.
+   *
+   * This is the staleness window, stated plainly: for this long, a question whose
+   * right answer has changed will keep being answered the old way.
+   */
+  ttlMs?: number
+}
+
+/**
  * The host's price book, and the only place a price ever comes from.
  *
  * The library ships no vendor price table and never will. A bundled one is wrong the week
@@ -1496,6 +1547,14 @@ export interface AiConfig {
    * exists to absorb client retries, not to be a response store.
    */
   idempotencyTtlMs?: number
+  /**
+   * The shared answer cache, addressed by a digest of the ask rather than by a
+   * client's `Idempotency-Key`. Absent means off, byte-for-byte as before it existed.
+   * See {@link AiSemanticCacheConfig}, and read its docblock before enabling it: this
+   * is the one feature here that can hand a customer an answer computed for somebody
+   * else.
+   */
+  semanticCache?: AiSemanticCacheConfig
   /**
    * Upper bound on the combined `messages[].content` length of one request,
    * in characters. Default 32000. A request over the bound is rejected with

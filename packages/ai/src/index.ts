@@ -22,6 +22,11 @@ export type {
 // from a docs table. The api-extractor golden said so out loud, as a forgotten-export
 // note on the published AiConfig.
 export type { AICostConfig, ModelPrice, ModelPriceResolver } from './define_config.js'
+// The shared answer cache. Exported for the same reason as the cost surface above,
+// and with more at stake: a host typing this block is deciding whether its tenants'
+// users may receive each other's answers, and it should be able to read the contract
+// it is agreeing to from its own editor rather than from a table.
+export type { AiSemanticCacheConfig } from './define_config.js'
 // Image input. The seam types are here rather than importable only in theory: a
 // host cannot write `preparer` without `ImagePreparer`, and the AICostConfig
 // omission the golden caught taught that "reachable from AiConfig" is not the

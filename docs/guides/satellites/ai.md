@@ -557,6 +557,93 @@ conflict is a detection rather than a guarantee; set the idempotency resilience
 policy to `fail-closed` if you need the refusal to be reliable.
 </Callout>
 
+## The shared answer cache
+
+Idempotent replays hand a caller back their own earlier answer. The shared answer
+cache hands them somebody else's: when two people in one tenant ask the same
+question, the second is served the first's answer without a provider call. That is
+the entire saving, and it is also the entire risk, so it is off unless you say
+otherwise and the block refuses to be written ambiguously.
+
+```ts
+// config/multitenancy.ts
+ai: {
+  semanticCache: {
+    // Required. Writing the block is not the same as asking for answer sharing,
+    // so there is no default and boot fails if this is missing.
+    enabled: true,
+    // The staleness window. Default 120000, capped at 5 minutes.
+    ttlMs: 120_000,
+  },
+}
+```
+
+A request is only shared when its answer cannot depend on **who asked**. That is a
+stricter test than "the requests are identical", and the difference is the whole
+safety argument. A retrieval ask is bound into the cache address, but the document
+ACL resolves per user *after* the lookup, so two colleagues can send byte-identical
+requests and be entitled to different documents. Sharing on identical bytes alone
+would hand one of them the other's documents with no error and no metric.
+
+So four things disqualify a request, and each one is a way the answer depends on the
+caller rather than on the question:
+
+| Disqualifier | Why the answer would differ |
+|---|---|
+| A `retrieve` block | The document ACL is resolved per user after the lookup. |
+| A `sessionId` | Conversation memory replays prior turns belonging to one caller. |
+| `config.ai.tools` configured | The tool registry resolves per caller and tools act under the caller's authority. |
+| An `X-Ai-Tool-Confirmation` header | A confirming request is never cacheable at all. |
+
+The tools row is deliberately coarse: a deployment that configures tools gets no
+answer sharing on chat, whether or not a given request would have advertised one.
+Resolving the registry to find out costs a per-caller call, and it would have to run
+before the cheapest possible cache lookup, which is the opposite of the point.
+
+<Callout type="warning" title="This is the one place an answer is guessed">
+Everything else in this satellite refuses to guess on the request path. This feature
+guesses that two byte-identical asks deserve one answer, and for up to `ttlMs` it
+will keep serving an answer whose right value has changed. If a stale reply would be
+a correctness problem in your product rather than a cosmetic one, leave it off: the
+per-caller `Idempotency-Key` replay gives you retry safety with none of this risk.
+</Callout>
+
+<Callout type="info" title="A shared answer carries no session">
+A request with no `sessionId` mints a new conversation session, and the token comes
+back on `X-Ai-Session`. That token is a capability over one caller's history, so it is
+stripped from the shared copy: a shared hit returns the answer and no session header.
+The caller gets an answer rather than a conversation, which is the honest description
+of what a shared entry is. Their own `Idempotency-Key` replay still returns the token,
+because that entry really is theirs.
+</Callout>
+
+### What it costs you to audit
+
+A shared hit writes an audit row with outcome `shared_replay`, which is a different
+outcome from `replayed` on purpose. `replayed` means a caller received their own
+earlier answer; `shared_replay` means they received one computed for somebody else.
+That is the difference between a retry and a disclosure, and it is the question an
+investigation actually asks, so it is a value you can filter on rather than a boolean
+you have to join to a timestamp.
+
+The `ai_semantic_cache_total` metric family counts `hit` and `miss` over the requests
+that were **eligible** to be shared. Requests that were disqualified are counted by
+neither, so the ratio is a real hit rate rather than a measure of how much of your
+traffic carries a session.
+
+### Erasure
+
+Shared entries live in the tenant's idempotency keyspace under a rotatable epoch
+segment, and every purge path rotates that epoch as its first step, fail-closed. A
+tenant purge, a per-user erasure, a per-document erasure and the tenant-lifecycle
+auto-purge therefore all drop the whole tenant's shared cache.
+
+Dropping all of it for one person's erasure is the correct trade rather than a
+limitation. A shared entry cannot be attributed to one person: the question came from
+one caller and the answer has since been served to others, so there is no subset that
+is "theirs" to remove. Every entry is also gone within `AI_MAX_RESIDUAL_TTL_MS`
+(6 minutes) regardless, which is the retention bound this package publishes.
+
 ## Suspension mid-stream
 
 A `TenantSuspended` or `TenantDeleted` event aborts that tenant's in-flight

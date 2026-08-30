@@ -573,6 +573,7 @@ these; query the per-tenant table when an alert asks "who".
 | `ai_stream_disconnects_total` | counter | none (a **subset** of `ai_errors_total`) |
 | `ai_cost_micros_total` | counter | none |
 | `ai_cost_events_total` | counter | `event` (`estimate_clamped`, `reserve_orphaned`, `soft_threshold`) |
+| `ai_semantic_cache_total` | counter | `outcome` (`hit`, `miss`) |
 | `ai_tool_calls_total` | counter | `outcome` (`attempted`, and its subsets `error`, `denied`, `budget_exhausted`) |
 | `ai_output_guarded_total` | counter | `kind` (redaction and injection signals) |
 | `ai_output_dlp_total` | counter | `detector` (the five built-ins; counts **spans matched**, not streams) |

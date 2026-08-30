@@ -33,6 +33,12 @@ import {
 } from './idempotency.js'
 import { authorizeAiAccess, resolveRequestTenant, resolveRetrievalScope } from './access_gate.js'
 import {
+  decideSemanticCacheSharing,
+  resolveSemanticCacheTtlMs,
+  semanticCacheScope,
+  shareableEntry,
+} from './semantic_cache.js'
+import {
   enforceCostGate,
   readCostBudget,
   resolveCostSettings,
@@ -125,6 +131,8 @@ import {
   AI_BUDGET_REMAINING_HEADER,
   AI_BUDGET_WARNING_HEADER,
   AI_COST_SOFT_THRESHOLD_METRIC,
+  AI_SEMANTIC_CACHE_HIT_METRIC,
+  AI_SEMANTIC_CACHE_MISS_METRIC,
 } from '../constants.js'
 
 /** The chat request body. Everything else in the body is ignored. */
@@ -374,23 +382,66 @@ export default class AiChatController {
       }
     }
 
+    // 3c. The SHARED answer cache. A separate decision from the client's own replay
+    //     scope above, and a stricter one: that scope hands a caller back their own
+    //     answer, this one hands them somebody else's. It is only taken when the
+    //     request has been proven principal-invariant, because the operation MAC binds
+    //     the ASK and deliberately not the resolved document ACL, so byte-identical
+    //     requests from two colleagues are not the same question.
+    const sharing = decideSemanticCacheSharing({
+      config: ai?.semanticCache,
+      principal,
+      sessionId: body.sessionId ?? null,
+      hasRetrieval: body.retrieve !== undefined,
+      mayUseTools: Boolean(this.deps.tools && ai?.tools),
+      hasToolConfirmation: confirmations.length > 0,
+    })
+
     // 3b. The operation MAC: what the client actually asked for, as opposed to the
-    //     scope the answer may be shared within. Computed once and used for both the
-    //     lookup and the save, so a key reused for a different ask is refused rather
-    //     than replayed. Only computed when there is a scope, so a non-idempotent
-    //     request pays nothing.
-    const opMac = scope ? this.deps.idempotency.operationMac(describeChat(body, worstCase)) : null
+    //     scope the answer may be shared within. Computed once and used for every
+    //     lookup and every save, so a key reused for a different ask is refused rather
+    //     than replayed. Only computed when something will address an entry with it,
+    //     so a request that is neither idempotent nor shareable pays nothing.
+    const opMac =
+      scope || sharing.shareable
+        ? this.deps.idempotency.operationMac(describeChat(body, worstCase))
+        : null
+
+    // The shared entry's address IS the MAC, so this scope carries no client-chosen
+    // name at all and no principal: that is what lets the next person asking the same
+    // question find it.
+    const sharedScope =
+      sharing.shareable && opMac !== null
+        ? semanticCacheScope({ tenantId: tenant.id, operationMac: opMac })
+        : null
 
     // 4. Replay: same bytes, no reservation, no provider call, no charge. A
     //    key-reuse conflict throws here (422 idempotency_key_reused), before the
     //    provider is ever consulted, and is audited as a preflight failure like the
     //    other fail-closed refusals.
-    if (scope && opMac !== null) {
+    // The caller's OWN entry is consulted before the shared one, and the order is
+    // load-bearing rather than tidy. An `Idempotency-Key` is a promise this package
+    // made about retry safety; satisfying it with an answer computed for somebody else
+    // would keep the promise's letter and break the thing it was made for. A caller
+    // with their own entry sitting there must be served that one.
+    const replaySources: readonly {
+      readonly scope: AiIdempotencyScope
+      readonly outcome: 'replayed' | 'shared_replay'
+    }[] = [
+      ...(scope !== null ? [{ scope, outcome: 'replayed' as const }] : []),
+      ...(sharedScope !== null ? [{ scope: sharedScope, outcome: 'shared_replay' as const }] : []),
+    ]
+
+    for (const source of replaySources) {
+      if (opMac === null) break
       let cached: CachedSseResponse | null
       try {
         // `kind: 'sse'` is what this controller can replay: it writes frames to an
         // open socket, so a body-shaped entry is not something it could serve.
-        cached = await this.deps.idempotency.lookup(scope, opMac, { op: 'chat', kind: 'sse' })
+        cached = await this.deps.idempotency.lookup(source.scope, opMac, {
+          op: 'chat',
+          kind: 'sse',
+        })
       } catch (error) {
         const auditPreflight = {
           tenantId: tenant.id,
@@ -404,16 +455,21 @@ export default class AiChatController {
       }
       if (cached) {
         this.#replay(ctx, cached, ctx.request.header('last-event-id'))
+        if (source.outcome === 'shared_replay') {
+          this.deps.emitMetric?.(tenant.id, AI_SEMANTIC_CACHE_HIT_METRIC, 1)
+        }
         // A replay performs no egress, so it writes no intent row. It still writes
         // a row of its own: the client received an answer, and without this the
         // operation-bound cache and the intent/settle pair would combine into a
-        // blind spot where a served response left no evidence at all.
+        // blind spot where a served response left no evidence at all. `outcome`
+        // distinguishes the caller's own answer from a shared one, which is the
+        // difference between a retry and a disclosure.
         await this.#auditSafe({
           tenantId: tenant.id,
           principalHash,
           provider: null,
           model: body.model ?? null,
-          outcome: 'replayed',
+          outcome: source.outcome,
           reason: null,
           tokensSettled: cached.result.tokensSettled,
           fragments: cached.result.fragments,
@@ -429,6 +485,9 @@ export default class AiChatController {
         })
         return
       }
+    }
+    if (sharedScope !== null) {
+      this.deps.emitMetric?.(tenant.id, AI_SEMANTIC_CACHE_MISS_METRIC, 1)
     }
 
     // 5. Provider selection (default-deny; AIException statuses propagate:
@@ -970,8 +1029,8 @@ export default class AiChatController {
       }
       case 'completed': {
         this.#finishSse(ctx, { outcome: 'completed' })
-        if (scope && opMac !== null && !recorder.overflowed) {
-          await this.deps.idempotency.save(scope, {
+        if (opMac !== null && !recorder.overflowed) {
+          const entry = {
             v: 5,
             kind: 'sse',
             op: opMac,
@@ -983,7 +1042,19 @@ export default class AiChatController {
             },
             // Carry the minted token so a turn-1 replay re-emits X-Ai-Session.
             sessionToken: mintedSessionToken,
-          })
+          } as const satisfies CachedSseResponse
+          if (scope !== null) await this.deps.idempotency.save(scope, entry)
+          // The shared copy is the same ANSWER under its own TTL, which is a staleness
+          // window rather than a retry window, and with every per-caller artifact
+          // projected out. `shareableEntry` is what stops the minted conversation
+          // token riding along: a shareable request carries no `sessionId`, so memory
+          // mints one for it, and replaying that token to the next caller would hand
+          // them somebody else's conversation rather than somebody else's answer.
+          if (sharedScope !== null) {
+            await this.deps.idempotency.save(sharedScope, shareableEntry(entry), {
+              ttlMs: resolveSemanticCacheTtlMs(ai?.semanticCache),
+            })
+          }
         }
         // Persist the completed exchange. Gated on !overflowed so the
         // frames are complete; best-effort inside `append`, so it never fails an

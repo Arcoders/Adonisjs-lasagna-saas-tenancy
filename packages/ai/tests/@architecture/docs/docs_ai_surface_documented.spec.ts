@@ -153,6 +153,12 @@ const CONFIG_SURFACE: readonly ConfigSurfaceRow[] = [
     sanityKeys: ['preparer', 'maxImageBytes', 'minImageLongEdgePx', 'signatures'],
   },
   {
+    interfaceName: 'AiSemanticCacheConfig',
+    configPath: 'config.ai.semanticCache',
+    docPages: [CONFIG_REFERENCE, AI_DOC],
+    sanityKeys: ['enabled', 'ttlMs'],
+  },
+  {
     interfaceName: 'AIDocumentsConfig',
     configPath: 'config.ai.documents',
     docPages: [CONFIG_REFERENCE, AI_DOC],

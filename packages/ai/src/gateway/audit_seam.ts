@@ -26,8 +26,24 @@ export interface AiGatewayAuditEvent {
    * pair with, but the client did receive an answer and that belongs on the
    * record. Without it, Wave 6's replay and Wave 15's intent rows would combine
    * into a blind spot neither closes alone.
+   *
+   * `shared_replay` is the semantic cache's hit, and it is a SEPARATE outcome from
+   * `replayed` rather than a flag on it because the two differ in the one way an
+   * investigation cares about. A `replayed` row says a caller received their own
+   * earlier answer to their own earlier question. A `shared_replay` row says they
+   * received an answer computed for SOMEBODY ELSE. That is the difference between a
+   * retry and a disclosure, and "who was served whose answer" is not a question
+   * anybody should have to reconstruct by joining a boolean to a timestamp. Folding
+   * it into `replayed` would have made the one failure mode this feature can have
+   * unqueryable in the only store that keeps a record of it.
    */
-  readonly outcome: 'intent' | 'completed' | 'aborted' | 'failed_preflight' | 'replayed'
+  readonly outcome:
+    | 'intent'
+    | 'completed'
+    | 'aborted'
+    | 'failed_preflight'
+    | 'replayed'
+    | 'shared_replay'
   readonly reason: string | null
   readonly tokensSettled: number
   readonly fragments: number

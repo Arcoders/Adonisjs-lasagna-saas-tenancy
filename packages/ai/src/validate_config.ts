@@ -11,6 +11,7 @@ import type {
   RegulatoryProfile,
   AIAuditConfig,
   AICostConfig,
+  AiSemanticCacheConfig,
   AIEmbeddingConfig,
   AIIngestionConfig,
   AIInjectionConfig,
@@ -125,6 +126,18 @@ const BUILTIN_PROVIDERS = ['claude', 'deepseek', 'kimi'] as const
  * stay in the right order rather than drifting in files that never meet.
  */
 export const MAX_IDEMPOTENCY_TTL_MS = 300_000
+/**
+ * Ceiling for the HOST-CONFIGURABLE semantic-cache TTL (5 min).
+ *
+ * The same number as {@link MAX_IDEMPOTENCY_TTL_MS} and for the same reason, not by
+ * coincidence: both bound what an OPERATOR may ask for, and both sit under
+ * `AI_MAX_RESIDUAL_TTL_MS`, which is the maximum over every writer and the number the
+ * docs publish to a DPO. A semantic entry is a derived copy of one person's question
+ * and another person's answer, so it is exactly the kind of residue that bound exists
+ * to cap. Exported for the same architectural spec, which pins the ordering between
+ * files that never meet.
+ */
+export const MAX_AI_SEMANTIC_CACHE_TTL_MS = 300_000
 /** Ceiling for a single purge batch's statement_timeout (10 min). */
 const MAX_PURGE_STATEMENT_TIMEOUT_MS = 600_000
 /** Ceiling for the host `applicableProfiles` deadline (30s), so a resolver cannot hold a request open. */
@@ -260,6 +273,7 @@ export function assertAiConfig(config: AiConfig | undefined): void {
   assertResilienceConfig(config.resilience)
   assertProviderCircuitConfig(config.providerCircuit)
   assertCostConfig(config.cost)
+  assertSemanticCacheConfig(config.semanticCache)
   assertToolsConfig(config.tools)
   assertComplianceConfig(config.compliance)
 }
@@ -1634,6 +1648,58 @@ function assertTaskDeclarations(
     if (new Set(requires).size !== requires.length) {
       fail(`[ai] ${at}.requires names the same capability twice`)
     }
+  }
+}
+
+/** Every key `config.ai.semanticCache` accepts. An unknown one aborts boot, as everywhere else. */
+const SEMANTIC_CACHE_KEYS: readonly string[] = ['enabled', 'ttlMs']
+
+/**
+ * The shared answer cache, when present.
+ *
+ * `enabled` is REQUIRED and has no default, which breaks this file's usual habit of
+ * treating a present block as intent. The break is deliberate and it is the whole
+ * posture of the feature: every other optional block only tunes something, so writing
+ * it can safely mean wanting it. This one decides whether one tenant's users may
+ * receive each other's answers. A host that wrote the block to set a TTL, or lifted it
+ * from an example, has expressed no opinion at all about answer sharing, and reading
+ * one into their config is exactly the kind of quiet default that ends with a customer
+ * holding somebody else's reply. Neither direction is a safe guess, so we refuse to
+ * guess, which is the same reasoning `applicableProfiles[].onFail` is validated under.
+ *
+ * `ttlMs` is a staleness window rather than a performance knob, and it is bounded
+ * twice: by {@link MAX_AI_SEMANTIC_CACHE_TTL_MS} here, and by `AI_MAX_RESIDUAL_TTL_MS`
+ * at the moment of the write, which is the retention bound the docs publish to a DPO.
+ * The second is not redundant. This one bounds what an operator may ASK for; that one
+ * bounds what any writer in the package may actually store, and it is the number a
+ * data-protection answer is written against.
+ */
+function assertSemanticCacheConfig(cache: AiSemanticCacheConfig | undefined): void {
+  if (cache === undefined) return
+  if (typeof cache !== 'object' || cache === null) {
+    fail('[ai] config.ai.semanticCache, when set, must be an object')
+  }
+  for (const key of Object.keys(cache)) {
+    if (!SEMANTIC_CACHE_KEYS.includes(key)) {
+      fail(
+        `[ai] config.ai.semanticCache.${key} is not a known option (accepts: ` +
+          `${SEMANTIC_CACHE_KEYS.join(', ')}). An unknown key is a typo more often than ` +
+          `an extension, and a typo in this block is one that leaves answer sharing in ` +
+          `whatever state the host did not choose.`
+      )
+    }
+  }
+  if (typeof cache.enabled !== 'boolean') {
+    fail(
+      '[ai] config.ai.semanticCache.enabled must be true or false. There is no default, ' +
+        "on purpose: this block decides whether one tenant's users may be served each " +
+        "other's answers, and writing the block is not the same as asking for that. " +
+        'Say `enabled: false` to configure it without turning it on.'
+    )
+  }
+  if (cache.ttlMs !== undefined) {
+    assertPositiveInteger('semanticCache.ttlMs', cache.ttlMs)
+    assertBoundedInteger('semanticCache.ttlMs', cache.ttlMs, MAX_AI_SEMANTIC_CACHE_TTL_MS)
   }
 }
 
