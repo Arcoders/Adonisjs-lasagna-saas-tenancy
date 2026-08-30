@@ -42,6 +42,17 @@ export const AI_AUTO_PURGE_FAILURES_METRIC = 'ai_auto_purge_failures'
 /** How long the per-tenant purge dedup lock lives (long enough to cover a big batched erasure). */
 const PURGE_LOCK_TTL_MS = 10 * 60 * 1000
 
+/**
+ * The purge's own dedup lock namespace.
+ *
+ * A named constant rather than a literal spelled twice, because every Redis namespace
+ * this package writes has to be declarable: `check-ai-purge-covers-stores` discovers
+ * them from `const NAME = 'ai:…'` and requires a written erasure decision for each, and
+ * a key assembled inline is one the guard cannot see and nobody has decided about. This
+ * one survives an erasure, which is recorded there with its reason.
+ */
+const PURGE_LOCK_KEY_PREFIX = 'ai:purge:lock'
+
 export type PurgeScope = 'tenant' | 'user' | 'source'
 export type PurgeStepName =
   | 'epoch'
@@ -475,7 +486,13 @@ export default class AiComplianceService {
   async #acquireLock(tenantId: string): Promise<'acquired' | 'held' | 'unavailable'> {
     try {
       const redis = await this.#deps.getRedis()
-      const res = await redis.set(`ai:purge:lock:${tenantId}`, '1', 'NX', 'PX', PURGE_LOCK_TTL_MS)
+      const res = await redis.set(
+        `${PURGE_LOCK_KEY_PREFIX}:${tenantId}`,
+        '1',
+        'NX',
+        'PX',
+        PURGE_LOCK_TTL_MS
+      )
       return res === 'OK' ? 'acquired' : 'held'
     } catch {
       // Redis down: proceed WITHOUT the lock rather than block a lawful erasure.
@@ -487,7 +504,7 @@ export default class AiComplianceService {
   async #releaseLock(tenantId: string): Promise<void> {
     try {
       const redis = await this.#deps.getRedis()
-      await redis.del(`ai:purge:lock:${tenantId}`)
+      await redis.del(`${PURGE_LOCK_KEY_PREFIX}:${tenantId}`)
     } catch {
       // Best-effort: a stale lock self-expires at PURGE_LOCK_TTL_MS.
     }

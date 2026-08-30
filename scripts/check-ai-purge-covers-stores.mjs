@@ -26,6 +26,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
+import { readTrackedFiles } from './lib/tracked-files.mjs'
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url))
 const NAME = 'check-ai-purge-covers-stores'
@@ -63,7 +64,104 @@ const COVERAGE = {
   },
 }
 
+/**
+ * The reviewed decision for each REDIS key family, on exactly the same terms.
+ *
+ * Redis is the half this guard could not see, and the gap was the shape of the next
+ * defect rather than a hypothetical one. Tables are discovered from migration stubs,
+ * which means a store that keeps its state in Redis registered with nothing at all:
+ * `PurgeStepName` could gain a member, lose a caller, or never gain one, and the
+ * discovery half would still report a clean sweep of the tables it does see. The
+ * satellite keeps conversation memory, companion sessions and every cached response
+ * in Redis, so "the stores this guard covers" and "the stores an erasure must reach"
+ * were two different sets.
+ *
+ * A family is a namespace declared as a constant, which is how this package already
+ * writes them, and the granularity is deliberately the declared constant rather than
+ * a whole prefix tree: `ai:cmp:tomb` is a separate decision from `ai:cmp:s` precisely
+ * because the tombstone is armed BY the purge and must survive it, and a coverage map
+ * that lumped them together would have recorded the opposite of what the code does.
+ */
+const REDIS_COVERAGE = {
+  'ai:idem': {
+    kind: 'purged',
+    step: 'epoch',
+    note: 'includes every semantic-cache entry: both ride this namespace under the epoch segment',
+  },
+  'ai:idem:epoch': {
+    kind: 'survives',
+    why: 'the rotation pointer the purge itself writes. Deleting it would restore the default epoch and make every pre-purge entry reachable again, which is the exact opposite of erasing them',
+  },
+  'ai:mem': { kind: 'purged', step: 'memory' },
+  'ai:cmp:s': { kind: 'purged', step: 'companion' },
+  'ai:cmp:t': { kind: 'purged', step: 'companion' },
+  'ai:cmp:l': { kind: 'purged', step: 'companion' },
+  'ai:cmp:tomb': {
+    kind: 'survives',
+    why: 'the erasure high-water mark, armed by the purge and depended on by it. Sweeping it would leave in-flight writes free to land behind the sweep, which is why companionTenantScanPatterns lists three families and not four',
+  },
+  'ai:cmp:ch': {
+    kind: 'survives',
+    why: 'a pub/sub channel name rather than a stored key. Redis holds no data for a channel with no subscriber, so an erasure has nothing here to remove and deleting the name is not a thing that exists',
+  },
+  'ai:purge:lock': {
+    kind: 'survives',
+    why: "the purge's own per-tenant dedup lock, written and released by the purge itself and carrying no tenant data beyond the id. Erasing it mid-run is how a second purge would start on top of the first",
+  },
+}
+
 const problems = []
+
+/**
+ * Every Redis namespace the package DECLARES, as `<constant name> -> <prefix>`.
+ *
+ * Discovered from `const NAME = 'ai:…'` across the AI sources rather than read out of
+ * one file, because two of them do not live in `constants.ts`: the idempotency prefix
+ * and its epoch key are module-local to `gateway/idempotency.ts`. A discovery that
+ * only read the constants file would have reported a clean sweep while missing the
+ * namespace that holds every cached response, which is the failure mode this whole
+ * guard exists to refuse.
+ */
+function discoverRedisFamilies(files) {
+  const found = new Map()
+  for (const { path, source } of files) {
+    for (const match of source.matchAll(/\bconst\s+(\w+)\s*=\s*'(ai:[a-z0-9_:]*)'/g)) {
+      found.set(match[2], { constant: match[1], path })
+    }
+  }
+  return found
+}
+
+/**
+ * Redis keys BUILT in source, so a namespace nobody declared cannot hide.
+ *
+ * The signal is a template literal that starts with `ai:` and interpolates something:
+ * that is a key being assembled out of a bare string instead of out of a declared
+ * prefix. It separates cleanly from the other things that say `ai:` in this package,
+ * which are resilience labels (`label: 'ai:chat'`, no interpolation) and HKDF salts
+ * (`'lasagna-ai:…'`, which does not start with the namespace).
+ *
+ * Without this half the coverage map would only ever be as complete as the
+ * declarations, and the first store to skip declaring one would be invisible in
+ * exactly the way a Redis store already was.
+ */
+function discoverUndeclaredKeys(files, declared) {
+  const out = []
+  for (const { path, source } of files) {
+    const lines = source.split('\n')
+    for (const [index, line] of lines.entries()) {
+      if (line.trim().startsWith('*') || line.trim().startsWith('//')) continue
+      for (const match of line.matchAll(/`(ai:[a-z0-9_:]*):\$\{/g)) {
+        const built = match[1]
+        const covered = [...declared.keys()].some(
+          (prefix) => built === prefix || built.startsWith(`${prefix}:`)
+        )
+        if (!covered) out.push({ path, line: index + 1, prefix: built })
+      }
+    }
+  }
+  return out
+}
 
 /**
  * The backoffice tables CREATED by the published stubs.
@@ -162,6 +260,76 @@ for (const [table, entry] of Object.entries(COVERAGE)) {
   }
 }
 
+// ---- The Redis half, on the same terms as the tables above. -------------------
+const aiSources = readTrackedFiles(ROOT, {
+  subject: 'ai sources (redis key families)',
+  dirs: ['packages/ai/src'],
+})
+const families = discoverRedisFamilies(aiSources)
+if (families.size === 0) {
+  problems.push(
+    `no Redis key namespaces found in packages/ai/src. An empty target set is a violation, ` +
+      `not a pass: it is what a renamed constant or a changed declaration shape looks like`
+  )
+}
+
+for (const [prefix, { constant, path }] of families) {
+  if (!Object.hasOwn(REDIS_COVERAGE, prefix)) {
+    problems.push(
+      `${path} declares the Redis namespace '${prefix}' (${constant}) and REDIS_COVERAGE in ` +
+        `this guard says nothing about it. Decide: record { kind: 'purged', step } naming the ` +
+        `PurgeStepName that sweeps it, or { kind: 'survives', why } saying why an erasure ` +
+        `leaves it. A store in Redis outlives the tenant exactly the way a backoffice row does`
+    )
+  }
+}
+for (const prefix of Object.keys(REDIS_COVERAGE)) {
+  if (!families.has(prefix)) {
+    problems.push(
+      `REDIS_COVERAGE names '${prefix}', which no constant declares any more. Remove the entry`
+    )
+  }
+}
+
+for (const [prefix, entry] of Object.entries(REDIS_COVERAGE)) {
+  if (!families.has(prefix)) continue
+  if (entry.kind === 'survives') {
+    if (typeof entry.why !== 'string' || entry.why.trim().length < 40) {
+      problems.push(
+        `the Redis namespace '${prefix}' is marked as surviving a purge with no real reason ` +
+          `written down`
+      )
+    }
+    continue
+  }
+  if (!new RegExp(`'${entry.step}'`).test(compliance)) {
+    problems.push(
+      `the Redis namespace '${prefix}' claims purge step '${entry.step}', which is not a PurgeStepName`
+    )
+    continue
+  }
+  for (const [label, body] of [
+    ['purgeTenant', purgeTenantBody],
+    ['autoPurge', autoPurgeBody],
+  ]) {
+    if (body !== null && !body.includes(`'${entry.step}'`)) {
+      problems.push(
+        `the Redis namespace '${prefix}' claims purge step '${entry.step}', but ${label} never ` +
+          `runs it. Redis is not carried away by the tenant schema drop, so a key here outlives ` +
+          `the tenant unless a step deletes it by name`
+      )
+    }
+  }
+}
+
+for (const { path, line, prefix } of discoverUndeclaredKeys(aiSources, families)) {
+  problems.push(
+    `${path}:${line}: builds the Redis key '${prefix}:…' out of a bare string rather than a ` +
+      `declared namespace constant, so no coverage decision exists for it and this guard ` +
+      `cannot see it. Declare it as a constant and give it a REDIS_COVERAGE entry`
+  )
+}
+
 if (problems.length > 0) {
   console.error(`${NAME}: FAILED`)
   for (const p of problems) console.error(`  - ${p}`)
@@ -169,7 +337,10 @@ if (problems.length > 0) {
 }
 
 const purged = Object.values(COVERAGE).filter((e) => e.kind === 'purged').length
+const redisPurged = Object.values(REDIS_COVERAGE).filter((e) => e.kind === 'purged').length
 console.log(
   `${NAME}: OK (${tables.size} backoffice table(s) created by stubs; ${purged} purged in both ` +
-    `paths, ${tables.size - purged} surviving with a written reason).`
+    `paths, ${tables.size - purged} surviving with a written reason. ${families.size} Redis ` +
+    `namespace(s) declared; ${redisPurged} purged in both paths, ` +
+    `${families.size - redisPurged} surviving with a written reason).`
 )
