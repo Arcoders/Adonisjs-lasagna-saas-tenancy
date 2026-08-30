@@ -8,6 +8,7 @@ import type { FailurePolicy } from '@adonisjs-lasagna/saas-tenancy/services'
 import type { AiDlpAction, AiDlpDetector } from './constants.js'
 import type { AIToolDefinition } from './types/ai_provider_contract.js'
 import type { ImagePreparer } from './types/image_preparer.js'
+import type { DocumentPaginator } from './types/document_paginator.js'
 import type { OutputParser } from './types/output_parser.js'
 import type { AIReferenceResolver } from './types/reference_resolver.js'
 import type { AIFieldPredicate } from './types/field_predicate.js'
@@ -870,6 +871,35 @@ export type CompanionHandoffAuthorizer = (options: {
   readonly signal: AbortSignal
 }) => boolean | Promise<boolean>
 
+/**
+ * Reading multi-page documents, by contract.
+ *
+ * The seam is the whole of it: this package does not parse a PDF and is not
+ * going to, because doing it well means a parser and a parser is one of the
+ * larger attack surfaces a program can choose to own. The host brings whatever
+ * it already trusts; the satellite keeps the bounds.
+ *
+ * Every bound here is a MONEY bound before it is a performance one. A page is
+ * prompt, and an image page is priced by area.
+ */
+export interface AIDocumentsConfig {
+  /**
+   * The host's document paginator. Without one, a document that is not already
+   * an image is refused rather than best-guessed: an unpaginated PDF is a blob
+   * this package cannot open, and sending its header to a model would be a paid
+   * call whose answer can only be invented.
+   */
+  paginator?: DocumentPaginator
+  /** Bound on pages read from one document. Default 10, ceiling 200. */
+  maxPages?: number
+  /** Bound on characters of ONE text page. Default 20000, ceiling 200000. */
+  maxPageChars?: number
+  /** Bound on characters contributed by the whole document. Default 120000, ceiling 2000000. */
+  maxDocumentChars?: number
+  /** Deadline for the paginator, in ms. Default 15000, ceiling 120000. */
+  paginateTimeoutMs?: number
+}
+
 export interface AIVisionConfig {
   /**
    * The host's image preparer: resize, re-encode, apply EXIF orientation, strip
@@ -1528,6 +1558,8 @@ export interface AiConfig {
    * strips their metadata. See {@link AIVisionConfig}.
    */
   vision?: AIVisionConfig
+  /** Multi-page documents, read through the host's paginator. See {@link AIDocumentsConfig}. */
+  documents?: AIDocumentsConfig
   /**
    * Structured output: the host's own validator, the deadline it runs under, and
    * how many times an invalid answer is asked for again. Absent means the

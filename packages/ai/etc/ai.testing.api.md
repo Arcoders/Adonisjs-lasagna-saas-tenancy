@@ -21,6 +21,14 @@ export function checkAIEmbeddingProviderConformance(provider: AIEmbeddingProvide
 export function checkAIProviderConformance(provider: AIProviderContract): string[];
 
 // @public
+export function checkDocumentPaginatorBehavior(fixtures: DocumentPaginatorFixtures): Promise<string[]>;
+
+// Warning: (ae-forgotten-export) The symbol "DocumentPaginator" needs to be exported by the entry point index.d.ts
+//
+// @public
+export function checkDocumentPaginatorConformance(paginator: DocumentPaginator): string[];
+
+// @public
 export function checkImagePreparerBehavior(fixtures: ImagePreparerFixtures): Promise<string[]>;
 
 // Warning: (ae-forgotten-export) The symbol "ImagePreparer" needs to be exported by the entry point index.d.ts
@@ -46,6 +54,17 @@ export function checkOutputParserConformance(parser: OutputParser): string[];
 
 // @public
 export function countFields(fields: readonly EvalFieldScore[]): EvalCounts;
+
+// @public
+export interface DocumentPaginatorFixtures {
+    // (undocumented)
+    readonly paginator: DocumentPaginator;
+    readonly sample: {
+        readonly bytes: Uint8Array;
+        readonly mediaType: string;
+        readonly expectPages: number;
+    };
+}
 
 // @public
 export type EvalComparison = 'exact' | 'normalized';

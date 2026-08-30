@@ -13,7 +13,7 @@ import type { TenantAccessAuthorizer } from '@adonisjs-lasagna/saas-tenancy/type
 import type { TenantModelContract } from '@adonisjs-lasagna/saas-tenancy/types';
 
 // @public
-export const AI_AUDIT_OPS: readonly ["chat", "embedding", "retrieval", "extraction", "tool"];
+export const AI_AUDIT_OPS: readonly ["chat", "embedding", "retrieval", "extraction", "tool", "companion"];
 
 // @public
 export const AI_AUDIT_OUTCOMES: readonly ["intent", "completed", "aborted", "failed_preflight", "replayed", "held_for_review"];
@@ -31,7 +31,7 @@ export const AI_CAPABILITY_MANIFEST_VERSION = 2;
 export const AI_CONTRACT_VERSION = 2;
 
 // @public
-export const AI_ERROR_CODES: readonly ["provider_unavailable", "provider_not_allowed", "provider_circuit_open", "over_budget", "cost_price_unknown", "cost_cap_exceeded", "rate_limited", "rate_limit_unavailable", "config_missing", "byok_endpoint_blocked", "byok_endpoint_untrusted", "request_aborted", "invalid_request", "idempotency_key_reused", "idempotency_store_unavailable", "held_answer_too_large", "injection_detected", "rowscope_unsupported", "dimension_mismatch", "embedding_quota_exhausted", "tenant_scope_mismatch", "vector_store_unavailable", "embedding_metadata_scope_conflict", "embedding_seal_failed", "doc_fetch_blocked", "ingestion_denied", "ingestion_queue_unavailable", "retrieval_denied", "audit_write_failed", "memory_session_invalid", "residency_denied", "tool_unknown", "tool_denied", "tool_input_invalid", "tool_action_disabled", "tool_budget_exhausted", "too_many_concurrent", "tool_confirmation_required", "tool_confirmation_invalid", "tool_action_unavailable", "image_prepare_failed", "output_tool_call_missing", "output_schema_invalid", "output_exactness_violated", "output_parse_unavailable", "output_stop_unexpected", "model_not_available", "model_retired", "model_catalog_unavailable", "model_catalog_invalid", "reference_unresolved", "reference_check_unavailable", "predicate_failed", "predicate_check_unavailable", "review_check_unavailable"];
+export const AI_ERROR_CODES: readonly ["provider_unavailable", "provider_not_allowed", "provider_circuit_open", "over_budget", "cost_price_unknown", "cost_cap_exceeded", "rate_limited", "rate_limit_unavailable", "config_missing", "byok_endpoint_blocked", "byok_endpoint_untrusted", "request_aborted", "invalid_request", "idempotency_key_reused", "idempotency_store_unavailable", "held_answer_too_large", "injection_detected", "rowscope_unsupported", "dimension_mismatch", "embedding_quota_exhausted", "tenant_scope_mismatch", "vector_store_unavailable", "embedding_metadata_scope_conflict", "embedding_seal_failed", "doc_fetch_blocked", "ingestion_denied", "ingestion_queue_unavailable", "retrieval_denied", "audit_write_failed", "memory_session_invalid", "residency_denied", "tool_unknown", "tool_denied", "tool_input_invalid", "tool_action_disabled", "tool_budget_exhausted", "too_many_concurrent", "tool_confirmation_required", "tool_confirmation_invalid", "tool_action_unavailable", "extraction_feedback_unavailable", "extraction_feedback_invalid", "image_prepare_failed", "output_tool_call_missing", "output_schema_invalid", "output_exactness_violated", "output_parse_unavailable", "output_stop_unexpected", "model_not_available", "model_retired", "model_catalog_unavailable", "model_catalog_invalid", "reference_unresolved", "reference_check_unavailable", "predicate_failed", "predicate_check_unavailable", "review_check_unavailable", "companion_denied", "companion_session_invalid", "companion_token_invalid", "companion_too_many_streams", "companion_payload_too_large", "companion_payload_unsupported", "companion_payload_unreadable", "companion_unavailable"];
 
 // @public
 export const AI_ROUTE_CRITERIA: readonly ["preference", "status", "context", "capabilities"];
@@ -134,10 +134,14 @@ export interface AiConfig {
     audit?: AIAuditConfig;
     authorizeAIAccess?: TenantAccessAuthorizer;
     claude?: AIProviderConfig;
+    // Warning: (ae-forgotten-export) The symbol "AICompanionConfig" needs to be exported by the entry point index.d.ts
+    companion?: AICompanionConfig;
     compliance?: AIComplianceConfig;
     cost?: AICostConfig;
     deepseek?: AIProviderConfig;
     defaultProvider?: AIProviderName;
+    // Warning: (ae-forgotten-export) The symbol "AIDocumentsConfig" needs to be exported by the entry point index.d.ts
+    documents?: AIDocumentsConfig;
     embedding?: AIEmbeddingConfig;
     extract?: AIExtractConfig;
     heartbeatMs?: number;
@@ -542,7 +546,7 @@ export type AiRouteCriterion = 'preference' | 'status' | 'context' | 'capabiliti
 export type AiRouteMiddleware = AiMiddlewareEntry | AiMiddlewareEntry[];
 
 // @public
-export type AiRouteOperation = 'chat' | 'embed' | 'retrieve' | 'extract' | 'budget' | 'audit';
+export type AiRouteOperation = 'chat' | 'embed' | 'retrieve' | 'extract' | 'budget' | 'audit' | 'companion';
 
 // @public
 export type AiRouteRejectReason = (typeof AI_ROUTE_REJECT_REASONS)[number];
@@ -642,7 +646,7 @@ export interface AIToolsConfig {
     toolTimeoutMs?: number;
 }
 
-// @public
+// @public (undocumented)
 export interface AIVisionConfig {
     maxImageBytes?: number;
     maxImageBytesPerRequest?: number;
@@ -744,6 +748,34 @@ export const defaultAiProviderDeps: AIProviderDeps;
 
 // @public
 export function defineAiConfig(config: AiConfig): AiConfig;
+
+// @public
+export const DOCUMENT_PAGINATOR_CONTRACT_VERSION = 1;
+
+// @public
+export type DocumentPage = {
+    readonly kind: 'text';
+    readonly text: string;
+} | {
+    readonly kind: 'image';
+    readonly bytes: Uint8Array;
+    readonly mediaType: string;
+};
+
+// @public
+export interface DocumentPaginateRequest {
+    readonly bytes: Uint8Array;
+    readonly maxPages: number;
+    readonly mediaType: string;
+    readonly signal: AbortSignal;
+}
+
+// @public
+export interface DocumentPaginator {
+    readonly contractVersion?: number | undefined;
+    // (undocumented)
+    paginate(request: DocumentPaginateRequest): Promise<PaginatedDocument>;
+}
 
 // @public
 export class EmbeddingProviderRegistry {
@@ -894,6 +926,8 @@ export type ModelPriceResolver = (tenant: TenantModelContract, lookup: {
 
 // @public (undocumented)
 export interface MultitenancyAiRoutesOptions {
+    // Warning: (ae-forgotten-export) The symbol "AiCompanionRouteOptions" needs to be exported by the entry point index.d.ts
+    companion?: AiCompanionRouteOptions;
     middleware: AiRouteMiddleware;
     operations?: readonly AiRouteOperation[];
     prefix?: string;
@@ -997,6 +1031,12 @@ export interface OutputParseRequest {
     readonly schemaName: string;
     readonly signal: AbortSignal;
     readonly value: unknown;
+}
+
+// @public
+export interface PaginatedDocument {
+    readonly pages: readonly DocumentPage[];
+    readonly totalPages?: number | undefined;
 }
 
 // @public

@@ -26,6 +26,7 @@ import type {
   AIToolHostDefinition,
   AIToolsConfig,
   AIVisionConfig,
+  AIDocumentsConfig,
   AIExtractConfig,
   AIExtractPromptTurn,
   AIModelRouteConfig,
@@ -87,6 +88,13 @@ import {
 } from './constants.js'
 import { compileExtractSchema } from './gateway/extract_schema.js'
 import { IMAGE_PREPARER_CONTRACT_VERSION } from './types/image_preparer.js'
+import { DOCUMENT_PAGINATOR_CONTRACT_VERSION } from './types/document_paginator.js'
+import {
+  MAX_AI_MAX_DOCUMENT_PAGES,
+  MAX_AI_MAX_PAGE_CHARS,
+  MAX_AI_MAX_DOCUMENT_CHARS,
+  MAX_AI_DOCUMENT_PAGINATE_TIMEOUT_MS,
+} from './constants.js'
 import { OUTPUT_PARSER_CONTRACT_VERSION } from './types/output_parser.js'
 import { REFERENCE_RESOLVER_CONTRACT_VERSION } from './types/reference_resolver.js'
 import { FIELD_PREDICATE_CONTRACT_VERSION } from './types/field_predicate.js'
@@ -225,6 +233,7 @@ export function assertAiConfig(config: AiConfig | undefined): void {
   }
   assertOutputDlpConfig(config.outputDlp)
   assertVisionConfig(config.vision)
+  assertDocumentsConfig(config.documents)
   assertCompanionConfig(config.companion)
   assertExtractConfig(config.extract)
   assertModelsConfig(config.models)
@@ -753,6 +762,92 @@ function assertVisionConfig(vision: AIVisionConfig | undefined): void {
         fail(`[ai] config.ai.vision.models[${index}] must be a non-empty model id`)
       }
     })
+  }
+}
+
+/** Every key `config.ai.documents` accepts. An unknown one aborts boot, as everywhere else. */
+const DOCUMENTS_KEYS: readonly string[] = [
+  'paginator',
+  'maxPages',
+  'maxPageChars',
+  'maxDocumentChars',
+  'paginateTimeoutMs',
+]
+
+/**
+ * The multi-page document block, when present.
+ *
+ * Same posture as `config.ai.vision`, and for a sharper reason: every bound here
+ * is a MONEY bound. `maxPage` instead of `maxPages` would silently restore the
+ * default page count, and the symptom of that is a bill for ten pages of a
+ * document somebody meant to read one page of.
+ */
+function assertDocumentsConfig(documents: AIDocumentsConfig | undefined): void {
+  if (documents === undefined) return
+  if (typeof documents !== 'object' || documents === null) {
+    fail('[ai] config.ai.documents, when set, must be an object')
+  }
+  for (const key of Object.keys(documents)) {
+    if (!DOCUMENTS_KEYS.includes(key)) {
+      fail(
+        `[ai] config.ai.documents.${key} is not a known option (accepts: ` +
+          `${DOCUMENTS_KEYS.join(', ')}). An unknown key is a typo more often than an ` +
+          `extension, and every bound in this block is a bound on money.`
+      )
+    }
+  }
+  if (documents.paginator !== undefined) {
+    if (typeof documents.paginator !== 'object' || documents.paginator === null) {
+      fail(
+        '[ai] config.ai.documents.paginator, when set, must be an object with a paginate() method'
+      )
+    }
+    if (typeof documents.paginator.paginate !== 'function') {
+      fail(
+        '[ai] config.ai.documents.paginator.paginate must be a function ' +
+          '({ bytes, mediaType, maxPages, signal }) => Promise<PaginatedDocument>'
+      )
+    }
+    // A declared version NEWER than this satellite understands aborts the boot,
+    // exactly as the image preparer's does: better not to start than to start
+    // reading half of a seam. Declaring none means the pre-versioning shape.
+    const declaredVersion = documents.paginator.contractVersion
+    if (declaredVersion !== undefined) {
+      if (!Number.isInteger(declaredVersion) || declaredVersion < 1) {
+        fail(
+          '[ai] config.ai.documents.paginator.contractVersion, when set, must be a positive integer'
+        )
+      }
+      if (declaredVersion > DOCUMENT_PAGINATOR_CONTRACT_VERSION) {
+        fail(
+          `[ai] config.ai.documents.paginator declares contract version ${declaredVersion}, ` +
+            `newer than the ${DOCUMENT_PAGINATOR_CONTRACT_VERSION} this satellite implements; ` +
+            `upgrade the satellite rather than booting against a seam it cannot read`
+        )
+      }
+    }
+  }
+  assertDocumentBound('maxPages', documents.maxPages, 1, MAX_AI_MAX_DOCUMENT_PAGES)
+  assertDocumentBound('maxPageChars', documents.maxPageChars, 1, MAX_AI_MAX_PAGE_CHARS)
+  assertDocumentBound('maxDocumentChars', documents.maxDocumentChars, 1, MAX_AI_MAX_DOCUMENT_CHARS)
+  assertDocumentBound(
+    'paginateTimeoutMs',
+    documents.paginateTimeoutMs,
+    1,
+    MAX_AI_DOCUMENT_PAGINATE_TIMEOUT_MS
+  )
+}
+
+/** One `config.ai.documents` bound: an integer inside its documented range, or a boot abort. */
+function assertDocumentBound(
+  key: string,
+  value: number | undefined,
+  min: number,
+  max: number
+): void {
+  if (value === undefined) return
+  if (!Number.isInteger(value) || value < min || value > max) {
+    fail(`[ai] config.ai.documents.${key} must be an integer between ${min} and ${max}`)
   }
 }
 

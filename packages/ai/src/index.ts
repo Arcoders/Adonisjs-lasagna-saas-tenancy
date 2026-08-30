@@ -28,6 +28,15 @@ export type { AICostConfig, ModelPrice, ModelPriceResolver } from './define_conf
 // same as "a host can import it".
 export type { AIVisionConfig, AIImageSignature, AIImageSignatureClause } from './define_config.js'
 export type { ImagePreparer, ImagePrepareRequest, PreparedImage } from './types/image_preparer.js'
+// Same reasoning for the document seam: a host cannot write `paginator` without
+// `DocumentPaginator`, and it cannot implement one without the page union.
+export type {
+  DocumentPaginator,
+  DocumentPaginateRequest,
+  DocumentPage,
+  PaginatedDocument,
+} from './types/document_paginator.js'
+export { DOCUMENT_PAGINATOR_CONTRACT_VERSION } from './types/document_paginator.js'
 export { IMAGE_PREPARER_CONTRACT_VERSION } from './types/image_preparer.js'
 // The refusal vocabulary is published OPEN (§5D): a host renders these, and a
 // reason added in a later version must reach an existing default branch rather

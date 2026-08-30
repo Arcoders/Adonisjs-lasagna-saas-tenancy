@@ -8,6 +8,8 @@ export type { ImagePreparerFixtures } from './conformance.js'
 export { checkOutputParserConformance, checkOutputParserBehavior } from './conformance.js'
 export type { OutputParserFixtures } from './conformance.js'
 export { checkModelCatalogConformance, checkModelCatalogBehavior } from './conformance.js'
+export { checkDocumentPaginatorConformance, checkDocumentPaginatorBehavior } from './conformance.js'
+export type { DocumentPaginatorFixtures } from './conformance.js'
 export type { ModelCatalogFixtures } from './conformance.js'
 export { resetAiProviderCircuit } from './reset_provider_circuit.js'
 // Scoring for the evaluation tier. Public because a host's own corpus is the only

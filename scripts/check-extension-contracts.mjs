@@ -105,10 +105,11 @@ const SURFACES = [
  * are exempt from the "every contract version is a documented surface" meta-check.
  * PLUGIN_API_CONTRACT_VERSION versions the definePlugin FACADE (guarded by
  * check-abi-boot-assertion's pluginApiVersion mirror), not an extension registry.
- * IMAGE_PREPARER_CONTRACT_VERSION, OUTPUT_PARSER_CONTRACT_VERSION and
- * MODEL_CATALOG_CONTRACT_VERSION version seams a host hands over in CONFIG
- * (`config.ai.vision.preparer`, `config.ai.extract.parseOutput` and
- * `config.ai.models.catalog`, the same shape as the price book), so there is no
+ * IMAGE_PREPARER_CONTRACT_VERSION, OUTPUT_PARSER_CONTRACT_VERSION,
+ * MODEL_CATALOG_CONTRACT_VERSION and DOCUMENT_PAGINATOR_CONTRACT_VERSION version
+ * seams a host hands over in CONFIG
+ * (`config.ai.vision.preparer`, `config.ai.extract.parseOutput`,
+ * `config.ai.models.catalog` and `config.ai.documents.paginator`), so there is no
  * registry and no `register()` to gate. Their compatibility check lives where
  * their declaration does, in `assertAiConfig` (a version newer than the satellite
  * aborts the boot), and their executable contracts are
@@ -138,6 +139,12 @@ const NON_SURFACE_CONTRACT_VERSIONS = new Set([
   'REFERENCE_RESOLVER_CONTRACT_VERSION',
   'FIELD_PREDICATE_CONTRACT_VERSION',
   'EXTRACT_REVIEW_CONTRACT_VERSION',
+  // Same shape again: `config.ai.documents.paginator` is a seam a host WRITES,
+  // not an adapter it registers, so there is no registry and no `register()` to
+  // gate. Its compatibility check lives with its declaration in `assertAiConfig`
+  // (a version newer than the satellite aborts the boot) and its executable
+  // contract is `checkDocumentPaginatorConformance` / `...Behavior` on /testing.
+  'DOCUMENT_PAGINATOR_CONTRACT_VERSION',
 ])
 
 const DOCS = 'docs/guides/extensibility.md'

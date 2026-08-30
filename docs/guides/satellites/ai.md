@@ -1563,6 +1563,72 @@ unable to carry what any of them said. That is the other half of the trade the
 a tenant asked for costs a call and returns nothing usable, so the durable record
 is field names rather than field values.
 
+### Multi-page documents
+
+A PDF is not an image, and this package cannot open one. That is a decision, not a
+gap: reading a PDF well means a PDF parser, and a parser is one of the larger
+attack surfaces a program can choose to own. **No PDF parser will ever go into
+this package.**
+
+So `config.ai.documents.paginator` is a seam, the same shape as the image
+preparer. You bring pdfium, poppler, a rendering service, whatever you already
+trust; the satellite keeps the bounds.
+
+```ts
+documents: {
+  paginator: {
+    contractVersion: 1,
+    async paginate({ bytes, mediaType, maxPages, signal }) {
+      // Render at most `maxPages`, in reading order, and stop when `signal` fires.
+      return { pages: [...], totalPages: 42 }
+    },
+  },
+  maxPages: 10,
+}
+```
+
+A page is either `{ kind: 'text', text }` or `{ kind: 'image', bytes, mediaType }`.
+An image page carries **no width, height or format promise**, and that asymmetry
+is deliberate: it then goes through the same image rail an uploaded picture does,
+which proves the format from the leading bytes, holds it to the per-image bound
+and runs your `ImagePreparer` for orientation and metadata. Asking the paginator
+to declare a geometry would have opened a second, weaker way for pixels to reach
+a model. One rail, entered from two places.
+
+Do not fetch anything inside a paginator. The bytes arrive already; a paginator
+that dereferences a URL found in a document is performing SSRF on the satellite's
+behalf, and this package's own fetch is pinned precisely so that cannot happen.
+
+**Every bound here is a bound on money**, which is why they are small by default
+and why they are checked on the way back rather than trusted:
+
+| Bound | Default | What it stops |
+| --- | --- | --- |
+| `maxPages` | 10 | A bill for a fifty-page contract somebody meant to read one page of. Passed *into* your paginator so you can stop early, and enforced on the answer so ignoring it is refused rather than silently truncated. |
+| `maxPageChars` | 20000 | "One page" is a claim about structure, not size. A single page holding four megabytes of text is well-formed and is a prompt nobody meant to send. |
+| `maxDocumentChars` | 120000 | Pages that are each within bounds and together are not. |
+| `paginateTimeoutMs` | 15000 | A paginator that ignores its signal. The wait is **raced**, never delegated, so a renderer that spins forever fails the request instead of holding it. |
+
+`totalPages` is reported when you supply it and `null` when you do not. It is
+never guessed from the page count, because the count is a plausible-looking lie
+in exactly the case the number is needed for: a document longer than the bound.
+
+Check your implementation before you ship it:
+
+```ts
+import {
+  checkDocumentPaginatorConformance,
+  checkDocumentPaginatorBehavior,
+} from '@adonisjs-lasagna/ai/testing'
+```
+
+The first is synchronous and checks the shape. The second hands your paginator a
+real multi-page document and checks what comes back: that `maxPages` is honoured
+when you ask for one page of a document that has more, that the same bytes
+paginate the same way twice, and that an aborted signal stops the work. It needs
+a sample of **at least two pages**, because a one-page document cannot demonstrate
+a bound, and a suite that cannot fail is not a suite.
+
 ### A total is a string, and that is not a style preference
 
 `JSON.parse('{"total":1234.10}')` produces a binary float, and the cent it loses

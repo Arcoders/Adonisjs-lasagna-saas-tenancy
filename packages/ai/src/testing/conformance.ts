@@ -1,6 +1,12 @@
 import type { AIProviderContract } from '../types/ai_provider_contract.js'
 import type { AIEmbeddingProviderContract } from '../types/ai_embedding_contract.js'
 import type { ImagePreparer, PreparedImage } from '../types/image_preparer.js'
+import {
+  DOCUMENT_PAGINATOR_CONTRACT_VERSION,
+  type DocumentPage,
+  type DocumentPaginator,
+  type PaginatedDocument,
+} from '../types/document_paginator.js'
 import { IMAGE_PREPARER_CONTRACT_VERSION } from '../types/image_preparer.js'
 import type { OutputParser } from '../types/output_parser.js'
 import { OUTPUT_PARSER_CONTRACT_VERSION } from '../types/output_parser.js'
@@ -109,6 +115,199 @@ export function checkImagePreparerConformance(preparer: ImagePreparer): string[]
     }
   }
   return problems
+}
+
+/**
+ * The shape half for a document paginator: is this object the seam it claims to
+ * be, and is its declared version one this satellite can read.
+ *
+ * Synchronous and cheap, so a host can call it at boot beside the config it just
+ * wrote, before any document exists to try it on.
+ */
+export function checkDocumentPaginatorConformance(paginator: DocumentPaginator): string[] {
+  const problems: string[] = []
+  if (typeof paginator !== 'object' || paginator === null) {
+    return ['paginator must be an object with a paginate() method']
+  }
+  if (typeof paginator.paginate !== 'function') {
+    problems.push(
+      'paginator.paginate must be a function ' +
+        '({ bytes, mediaType, maxPages, signal }) => Promise<PaginatedDocument>'
+    )
+  }
+  const version = paginator.contractVersion
+  if (version !== undefined) {
+    if (!Number.isInteger(version) || version < 0) {
+      problems.push('paginator.contractVersion, when declared, must be a non-negative integer')
+    } else if (version > DOCUMENT_PAGINATOR_CONTRACT_VERSION) {
+      problems.push(
+        `paginator.contractVersion ${version} is newer than this package's ` +
+          `${DOCUMENT_PAGINATOR_CONTRACT_VERSION}; upgrade the satellite rather than calling a seam it cannot read`
+      )
+    }
+  }
+  return problems
+}
+
+/** The document a behavioral conformance run is given to work with. */
+export interface DocumentPaginatorFixtures {
+  readonly paginator: DocumentPaginator
+  /**
+   * A multi-page document the paginator is expected to read, and how many pages
+   * it holds. Required, because a behavioral suite with nothing to paginate would
+   * return an empty problem list having verified nothing.
+   *
+   * `expectPages` is what makes the `maxPages` check real: without knowing the
+   * document is longer than the bound, a paginator that ignores the bound and one
+   * that simply had fewer pages look identical.
+   */
+  readonly sample: {
+    readonly bytes: Uint8Array
+    readonly mediaType: string
+    /** How many pages this document actually has. Must be at least 2. */
+    readonly expectPages: number
+  }
+}
+
+/**
+ * The behavioral half: hand the paginator a real document and check what comes
+ * back.
+ *
+ * Every assertion corresponds to a way a working-looking paginator costs money or
+ * loses meaning with no sign of it:
+ *
+ *  - `maxPages` ignored is a bill for a fifty-page contract somebody meant to
+ *    read one page of. It is checked by asking for ONE page of a document known
+ *    to have more, which is the only version of this check that can fail.
+ *  - Pages that do not come back the same way twice make "page 3" meaningless
+ *    downstream. Order cannot be verified from here without knowing the content,
+ *    so what IS checked is that the same bytes paginate the same way: a paginator
+ *    whose order is nondeterministic can never be trusted about it.
+ *  - A signal ignored means a disconnected client's document keeps rendering.
+ *
+ * Async, because none of that can be established by looking at the object.
+ */
+export async function checkDocumentPaginatorBehavior(
+  fixtures: DocumentPaginatorFixtures
+): Promise<string[]> {
+  const { paginator, sample } = fixtures
+  const problems: string[] = [...checkDocumentPaginatorConformance(paginator)]
+  if (problems.length > 0) return problems
+
+  if (!Number.isInteger(sample.expectPages) || sample.expectPages < 2) {
+    return [
+      'fixtures.sample.expectPages must be at least 2: a one-page document cannot demonstrate ' +
+        'that maxPages is honoured, and a suite that cannot fail is not a suite',
+    ]
+  }
+
+  const full = await paginateOrExplain(paginator, sample, sample.expectPages, problems, 'full')
+  if (full !== null) {
+    if (full.pages.length !== sample.expectPages) {
+      problems.push(
+        `paginating with maxPages=${sample.expectPages} returned ${full.pages.length} pages; ` +
+          `the fixture says the document has ${sample.expectPages}`
+      )
+    }
+    for (const [index, page] of full.pages.entries()) {
+      problems.push(...checkPageShape(page, index))
+    }
+
+    // Determinism. Two runs of the same bytes must agree, or nothing downstream
+    // can rely on "page 3" meaning the same thing twice.
+    const again = await paginateOrExplain(paginator, sample, sample.expectPages, problems, 'repeat')
+    if (again !== null && !samePageShapes(full.pages, again.pages)) {
+      problems.push(
+        'paginating the same document twice produced different pages; order and count must be ' +
+          'deterministic or "page 3" means nothing'
+      )
+    }
+  }
+
+  // The bound, asked for in the one way that can fail.
+  const bounded = await paginateOrExplain(paginator, sample, 1, problems, 'bounded')
+  if (bounded !== null && bounded.pages.length > 1) {
+    problems.push(
+      `paginating with maxPages=1 returned ${bounded.pages.length} pages; every page is prompt ` +
+        `and an image page is priced by area, so the bound is a bound on money`
+    )
+  }
+
+  // The signal. An already-aborted request must not come back with work done.
+  const aborted = AbortSignal.abort()
+  try {
+    const ignored = await paginator.paginate({
+      bytes: sample.bytes,
+      mediaType: sample.mediaType,
+      maxPages: sample.expectPages,
+      signal: aborted,
+    })
+    if (Array.isArray(ignored?.pages) && ignored.pages.length > 0) {
+      problems.push(
+        'paginate() resolved with pages for an already-aborted signal; a disconnected client ' +
+          'must stop the work, not merely be ignored by it'
+      )
+    }
+  } catch {
+    // Throwing on an aborted signal is the correct behaviour.
+  }
+
+  return problems
+}
+
+/** One returned page, checked against the union the contract declares. */
+function checkPageShape(page: DocumentPage, index: number): string[] {
+  if (typeof page !== 'object' || page === null) return [`page ${index} is not an object`]
+  if (page.kind === 'text') {
+    return typeof page.text === 'string' ? [] : [`text page ${index} carries no string`]
+  }
+  if (page.kind === 'image') {
+    const problems: string[] = []
+    if (!(page.bytes instanceof Uint8Array) || page.bytes.length === 0) {
+      problems.push(`image page ${index} carries no bytes`)
+    }
+    if (typeof page.mediaType !== 'string' || page.mediaType.length === 0) {
+      problems.push(`image page ${index} declares no media type`)
+    }
+    return problems
+  }
+  const kind = (page as { kind?: unknown }).kind
+  return [`page ${index} declares kind ${JSON.stringify(kind)}; only text and image exist`]
+}
+
+/** Two runs agree on structure. Content is the host's business; shape is the contract's. */
+function samePageShapes(left: readonly DocumentPage[], right: readonly DocumentPage[]): boolean {
+  if (left.length !== right.length) return false
+  return left.every((page, index) => page.kind === right[index]?.kind)
+}
+
+async function paginateOrExplain(
+  paginator: DocumentPaginator,
+  sample: DocumentPaginatorFixtures['sample'],
+  maxPages: number,
+  problems: string[],
+  label: string
+): Promise<PaginatedDocument | null> {
+  try {
+    const result = await paginator.paginate({
+      bytes: sample.bytes,
+      mediaType: sample.mediaType,
+      maxPages,
+      signal: new AbortController().signal,
+    })
+    if (typeof result !== 'object' || result === null || !Array.isArray(result.pages)) {
+      problems.push(
+        `the ${label} pagination resolved with something that is not a PaginatedDocument`
+      )
+      return null
+    }
+    return result
+  } catch (error) {
+    problems.push(
+      `the ${label} pagination threw: ${error instanceof Error ? error.message : 'a non-Error value'}`
+    )
+    return null
+  }
 }
 
 /** The images a behavioral conformance run is given to work with. */
