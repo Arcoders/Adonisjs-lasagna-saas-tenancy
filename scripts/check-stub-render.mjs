@@ -24,9 +24,9 @@
  * Usage: node scripts/check-stub-render.mjs [--self-test]
  */
 import { readFileSync } from 'node:fs'
-import { execSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
+import { trackedFiles } from './lib/tracked-files.mjs'
 
 const require = createRequire(import.meta.url)
 const { compile } = await import(pathToFileURL(require.resolve('tempura')).href)
@@ -138,10 +138,11 @@ if (process.argv.includes('--self-test')) {
 // Only sweep the repo when run as a script. The helpers above are imported by
 // tooling that must not inherit this file's `process.exit`.
 if (import.meta.main) {
-  const files = execSync('git ls-files "packages/**/*.stub"', { encoding: 'utf8' })
-    .trim()
-    .split('\n')
-    .filter(Boolean)
+  const files = trackedFiles(process.cwd(), {
+    subject: 'every packaged stub',
+    dirs: ['packages'],
+    extensions: ['.stub'],
+  })
 
   const failures = []
   for (const file of files) {

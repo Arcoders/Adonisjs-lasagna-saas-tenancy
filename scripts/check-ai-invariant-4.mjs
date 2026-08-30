@@ -26,10 +26,10 @@
 // option named `prompt` (or `…Prompt`) declared as a function, or as a type whose
 // name says it resolves per request, is refused.
 
-import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { trackedFiles } from './lib/tracked-files.mjs'
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -102,13 +102,7 @@ export function auditStandingPromptPurity(files) {
 }
 
 function run() {
-  const paths = execFileSync('git', ['ls-files', 'packages/ai/src/**/*.ts'], {
-    cwd: repoRoot,
-    encoding: 'utf8',
-  })
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean)
+  const paths = trackedFiles(repoRoot, { subject: 'ai src (I4)', dirs: ['packages/ai/src'] })
 
   const files = paths.map((rel) => ({
     path: rel,

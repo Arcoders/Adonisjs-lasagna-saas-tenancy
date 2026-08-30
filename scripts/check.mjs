@@ -38,6 +38,7 @@ const GUARDS = [
   'check-contributing-gates.mjs',
   'check-community-health.mjs',
   'check-japa-thunk-contract.mjs',
+  'check-corpus-pathspecs.mjs',
   'check-bench-paths.mjs',
   'check-isthmus.mjs',
   'check-no-silent-catch.mjs',

@@ -22,10 +22,10 @@
 // source scan is good at catching. The queries live in one file, so the scan is
 // tight.
 
-import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { trackedFiles } from './lib/tracked-files.mjs'
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -156,14 +156,10 @@ export function auditVectorPlacement(files, counter) {
 }
 
 function run() {
-  const paths = execFileSync(
-    'git',
-    ['ls-files', 'packages/ai/src/**/*.ts', 'packages/ai/tenant_migrations/**/*.ts'],
-    { cwd: repoRoot, encoding: 'utf8' }
-  )
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean)
+  const paths = trackedFiles(repoRoot, {
+    subject: 'ai src + tenant migrations (I1)',
+    dirs: ['packages/ai/src', 'packages/ai/tenant_migrations'],
+  })
 
   const files = paths.map((rel) => ({ path: rel, source: readFileSync(join(repoRoot, rel), 'utf8') }))
   const counter = { checked: 0, jobsChecked: 0 }

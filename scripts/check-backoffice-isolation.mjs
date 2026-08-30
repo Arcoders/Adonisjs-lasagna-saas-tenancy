@@ -20,10 +20,10 @@
  * detector against known-good/known-bad fixtures).
  */
 import { readFileSync } from 'node:fs'
-import { execSync } from 'node:child_process'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { discoverBackofficeModels } from './lib/discover-backoffice-models.mjs'
+import { trackedFiles } from './lib/tracked-files.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 
@@ -71,13 +71,11 @@ if (process.argv.includes('--self-test')) {
 
 // Scan tracked TS source under every package (backoffice models are core, but a
 // satellite could import and misuse them). `git ls-files` respects .gitignore.
-const tracked = execSync('git ls-files -z -- "packages/**/src/**/*.ts"', {
-  cwd: ROOT,
-  maxBuffer: 64 * 1024 * 1024,
+const tracked = trackedFiles(ROOT, {
+  subject: 'every package src (backoffice isolation)',
+  dirs: ['packages'],
+  match: (path) => /^packages\/[^/]+\/src\//.test(path),
 })
-  .toString('utf8')
-  .split('\0')
-  .filter(Boolean)
 
 const failures = []
 let scanned = 0

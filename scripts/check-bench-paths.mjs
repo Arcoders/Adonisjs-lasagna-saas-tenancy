@@ -12,21 +12,18 @@
 // directory. Linear I/O over a handful of files via `git ls-files` (no tree walk,
 // no node_modules), so it runs in milliseconds with no services.
 
-import { execFileSync } from 'node:child_process'
 import { readFileSync, existsSync } from 'node:fs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { join, dirname } from 'node:path'
+import { trackedFiles } from './lib/tracked-files.mjs'
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
 const fixtureRoot = pathToFileURL(join(repoRoot, 'benchmarks', 'fixture') + '/')
 
-const files = execFileSync('git', ['ls-files', 'benchmarks/src/**/*.ts'], {
-  cwd: repoRoot,
-  encoding: 'utf8',
+const files = trackedFiles(repoRoot, {
+  subject: 'benchmark sources',
+  dirs: ['benchmarks/src'],
 })
-  .split('\n')
-  .map((line) => line.trim())
-  .filter(Boolean)
 
 const pattern = /new\s+URL\(\s*['"]([^'"]+)['"]\s*,\s*(import\.meta\.url|FIXTURE_ROOT)\s*\)/g
 

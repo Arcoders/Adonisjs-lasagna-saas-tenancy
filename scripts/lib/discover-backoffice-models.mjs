@@ -9,8 +9,8 @@
  * .gitignore and never reads build output.
  */
 import { readFileSync } from 'node:fs'
-import { execSync } from 'node:child_process'
 import { join } from 'node:path'
+import { trackedFiles } from './tracked-files.mjs'
 
 const EXTENDS_BACKOFFICE = /\bclass\s+([A-Za-z0-9_]+)\s+extends\s+BackofficeBaseModel\b/g
 
@@ -25,13 +25,11 @@ export function backofficeModelsInText(text) {
 
 /** Discover all backoffice model class names across tracked package sources. */
 export function discoverBackofficeModels(root) {
-  const tracked = execSync('git ls-files -z -- "packages/**/src/**/*.ts"', {
-    cwd: root,
-    maxBuffer: 64 * 1024 * 1024,
+  const tracked = trackedFiles(root, {
+    subject: 'every package src (backoffice model discovery)',
+    dirs: ['packages'],
+    match: (path) => /^packages\/[^/]+\/src\//.test(path),
   })
-    .toString('utf8')
-    .split('\0')
-    .filter(Boolean)
 
   const names = new Set()
   for (const rel of tracked) {

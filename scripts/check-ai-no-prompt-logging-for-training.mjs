@@ -23,16 +23,15 @@
 // Comments are ignored. Pure auditor exported for a focused unit test; the runner
 // scans the real files via git ls-files.
 
-import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { readTrackedFiles } from './lib/tracked-files.mjs'
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 // The AI code that handles prompts/responses/documents/memory. Tests, stubs and
 // migrations are excluded (they carry fixtures, not runtime log sinks).
-const SCAN_GLOBS = ['packages/ai/src/**/*.ts', 'packages/ai/providers/**/*.ts']
+const SCAN_DIRS = ['packages/ai/src', 'packages/ai/providers']
 
 const CONSOLE_CALL = /\bconsole\s*\.\s*\w+/
 const SINK_CALL = /\bconsole\s*\.|\blogger\s*\.|\bwarn\s*\??\.?\s*\(/
@@ -79,16 +78,8 @@ export function auditNoPromptLogging(files) {
   return problems
 }
 
-function expandGlobs(globs) {
-  return execFileSync('git', ['ls-files', ...globs], { cwd: repoRoot, encoding: 'utf8' })
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean)
-}
-
 function run() {
-  const paths = expandGlobs(SCAN_GLOBS)
-  const files = paths.map((rel) => ({ path: rel, source: readFileSync(join(repoRoot, rel), 'utf8') }))
+  const files = readTrackedFiles(repoRoot, { subject: 'ai prompt sinks', dirs: SCAN_DIRS })
   const problems = auditNoPromptLogging(files)
 
   if (problems.length > 0) {

@@ -13,19 +13,27 @@
 // gate is inert when `config.ai.cost` is absent, a missing call looks exactly like a host
 // who did not configure a governor. Nothing would go red. Hence a scan.
 //
-// The CHOKE half: only `cost_gate.ts` may name `ModelPriceResolver`, `ModelPrice`, or read
-// `.cost.priceBook`. The reference implementation this wave was designed against had its
-// price table in two modules, so its gate and its meter could disagree about what a
-// request cost, silently and forever. One module resolves, one module applies, and this is
-// what keeps it that way.
+// The CHOKE half, in two strengths, because naming a price and looking one up are not
+// the same act. CALLING `.priceBook(` outside `cost_gate.ts` is the invariant itself and
+// admits no exemption whatever: the reference implementation this wave was designed
+// against had its price table in two modules, so its gate and its meter could disagree
+// about what a request cost, silently and forever. Merely NAMING `ModelPrice` /
+// `ModelPriceResolver` is refused too, but three modules are exempt with written reasons
+// (`PRICE_NAME_EXEMPT`), because the type has to be declared, exported and validated
+// somewhere and none of those resolves a value. Those exemptions are themselves checked
+// in both directions, so one cannot outlive its reason.
 //
-// Pure auditor exported for a focused unit test; the runner scans the real files via
-// git ls-files.
+// The exemptions surfaced the day the corpus was fixed: this scan used to ask git for
+// `packages/ai/src/**\/*.ts`, which matches at depth >= 2 only, so the six modules
+// directly under `src/` were never read. See `scripts/check-corpus-pathspecs.mjs`.
+//
+// Pure auditors exported for a focused unit test; the runner scans the real files via
+// the shared corpus helper.
 
-import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { trackedFiles } from './lib/tracked-files.mjs'
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -49,6 +57,35 @@ const ENFORCE = /\benforceCostGate\s*\(/
 // Where a price lives. Only the gate may name any of these.
 const PRICE_TYPE = /\bModelPriceResolver\b|\bModelPrice\b/
 const PRICE_BOOK = /\.priceBook\b/
+/**
+ * CALLING the host's price book, as opposed to naming it. This is the act the
+ * invariant is actually about: a second module that RESOLVES a price is how a gate
+ * and a meter come to disagree about what one request cost. Nothing is ever exempt
+ * from this one, including the modules below.
+ */
+const PRICE_RESOLVE = /\.priceBook\s*\(/
+
+/**
+ * The modules that may NAME the price types without resolving one, each with the
+ * reason it has to.
+ *
+ * This list exists because the scan was blind to them. `packages/ai/src/**\/*.ts`
+ * matches at depth >= 2 only, so the six files sitting directly under `src/` were
+ * never read, and the day the corpus was fixed all three of these surfaced at once.
+ * They are not violations: a type has to be DECLARED somewhere, a host cannot write
+ * a price book without IMPORTING it, and the boot validator has to say the word to
+ * explain what it wants. None of them resolves a price, which is why the separate
+ * {@link PRICE_RESOLVE} rule above admits no exemptions at all — an entry here buys
+ * the right to mention a price, never the right to look one up.
+ */
+export const PRICE_NAME_EXEMPT = {
+  'packages/ai/src/define_config.ts':
+    'declares ModelPrice and ModelPriceResolver. The host writes the price book against these types, so their declaration site is the host-facing config module by construction; declaring a shape is not resolving a value',
+  'packages/ai/src/index.ts':
+    're-exports the price types so a host can import them. The api-extractor golden caught their absence as a forgotten export: reachable from AiConfig is not the same as importable, and a host cannot type a priceBook it cannot name',
+  'packages/ai/src/validate_config.ts':
+    'boot-validates that the host supplied a priceBook function and names ModelPrice in the failure text so the operator reads the signature it wants. A typeof check is not a lookup, and the PRICE_RESOLVE rule still forbids this file calling one',
+}
 // The reservations a priced egress places. The currency one must not come after the
 // token one: the money gate is the tighter of the two and refusing after a token hold
 // was placed means the hold has to be unwound, which is the bug this ordering avoids.
@@ -101,9 +138,20 @@ export function auditPricedEgress(files) {
     const code = stripComments(source)
     const priced = PRICED_EGRESS.includes(path)
 
-    // 1. One pricing choke. A second module holding a price is how a gate and a meter
-    //    start disagreeing about what the same request cost.
-    if (path !== GATE && (PRICE_TYPE.test(code) || PRICE_BOOK.test(code))) {
+    // 1. One pricing choke, in two strengths. RESOLVING a price outside the gate is
+    //    the invariant itself and nothing is exempt from it; merely NAMING the types
+    //    is exempt for the three modules that declare, export and validate them.
+    if (path !== GATE && PRICE_RESOLVE.test(code)) {
+      problems.push(
+        `${path}:${lineOf(source, PRICE_RESOLVE) + 1}: calls the host price book outside ` +
+          `cost_gate.ts (I10). One module resolves a price and one applies it; a second ` +
+          `resolver is how a gate and a meter start disagreeing about what a request cost`
+      )
+    } else if (
+      path !== GATE &&
+      !(path in PRICE_NAME_EXEMPT) &&
+      (PRICE_TYPE.test(code) || PRICE_BOOK.test(code))
+    ) {
       problems.push(
         `${path}:${lineOf(source, PRICE_TYPE.test(code) ? PRICE_TYPE : PRICE_BOOK) + 1}: ` +
           `resolves or names a price outside cost_gate.ts (I10); take a resolved CostPlan instead`
@@ -154,20 +202,53 @@ export function auditPricedEgress(files) {
   return problems
 }
 
+/**
+ * Audit the naming exemptions themselves, in BOTH directions, the way the purge
+ * coverage map is audited. An entry for a file that is gone, or for a file that has
+ * stopped naming a price, is an exemption standing over nothing: it would quietly
+ * re-admit whatever module moves in under that path next. The reason must be written,
+ * because "we forgot" and "it has to be here" look identical once the line is green.
+ *
+ * Separate from {@link auditPricedEgress} because it is only meaningful over the REAL,
+ * COMPLETE corpus: a focused unit test drives the per-file rules with a handful of
+ * synthetic files, where an exempt module's absence means nothing at all.
+ */
+export function auditPriceNameExemptions(files) {
+  const problems = []
+  for (const [path, why] of Object.entries(PRICE_NAME_EXEMPT)) {
+    if (typeof why !== 'string' || why.trim().length < 40) {
+      problems.push(
+        `${path}: is exempt from the I10 naming rule with no written reason. Say why this ` +
+          `module has to name a price type and cannot take a resolved CostPlan instead.`
+      )
+    }
+    const file = files.find((candidate) => candidate.path === path)
+    if (file === undefined) {
+      problems.push(
+        `${path}: is exempt from the I10 naming rule but is not in the scanned corpus. Drop ` +
+          `the exemption, or fix the path if the module moved.`
+      )
+      continue
+    }
+    const code = stripComments(file.source)
+    if (!PRICE_TYPE.test(code) && !PRICE_BOOK.test(code)) {
+      problems.push(
+        `${path}: is exempt from the I10 naming rule but names no price type any more. ` +
+          `Remove the exemption; a standing exemption re-admits whatever moves in next.`
+      )
+    }
+  }
+  return problems
+}
+
 function run() {
-  const paths = execFileSync('git', ['ls-files', 'packages/ai/src/**/*.ts'], {
-    cwd: repoRoot,
-    encoding: 'utf8',
-  })
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean)
+  const paths = trackedFiles(repoRoot, { subject: 'ai src (I10)', dirs: ['packages/ai/src'] })
 
   const files = paths.map((rel) => ({
     path: rel,
     source: readFileSync(join(repoRoot, rel), 'utf8'),
   }))
-  const problems = auditPricedEgress(files)
+  const problems = [...auditPricedEgress(files), ...auditPriceNameExemptions(files)]
 
   if (problems.length > 0) {
     console.error(

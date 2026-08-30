@@ -10,10 +10,10 @@
 // their own — the "one surface per package" assumption does not hold.
 
 import { readFileSync, existsSync } from 'node:fs'
-import { execSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import { stripJsComments } from './lib/strip-js-comments.mjs'
+import { trackedFiles } from './lib/tracked-files.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const r = (p) => join(ROOT, p)
@@ -213,13 +213,11 @@ for (const s of SURFACES) {
 // registered surface (or an allowlisted non-surface), so a NEW extension surface can't
 // ship unguarded/undocumented — the exact gap that left AI + crypto out of this table.
 const known = new Set([...SURFACES.map((s) => s.constant), ...NON_SURFACE_CONTRACT_VERSIONS])
-const tracked = execSync('git ls-files -z -- "packages/**/src/**/*.ts"', {
-  cwd: ROOT,
-  maxBuffer: 64 * 1024 * 1024,
+const tracked = trackedFiles(ROOT, {
+  subject: 'every package src (extension contracts)',
+  dirs: ['packages'],
+  match: (path) => /^packages\/[^/]+\/src\//.test(path),
 })
-  .toString('utf8')
-  .split('\0')
-  .filter(Boolean)
 for (const rel of tracked) {
   const src = readFileSync(r(rel), 'utf8')
   for (const m of src.matchAll(/export const (\w+_CONTRACT_VERSION)\s*=/g)) {

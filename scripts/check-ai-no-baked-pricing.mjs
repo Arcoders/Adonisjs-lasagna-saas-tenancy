@@ -20,10 +20,10 @@
 // Pure auditor exported for a focused unit test; the runner scans the real files via
 // git ls-files.
 
-import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { trackedFiles } from './lib/tracked-files.mjs'
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -118,13 +118,7 @@ export function auditBakedPricing(files) {
 }
 
 function run() {
-  const paths = execFileSync('git', ['ls-files', 'packages/ai/src/**/*.ts'], {
-    cwd: repoRoot,
-    encoding: 'utf8',
-  })
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean)
+  const paths = trackedFiles(repoRoot, { subject: 'ai src (no baked pricing)', dirs: ['packages/ai/src'] })
 
   const files = paths.map((rel) => ({
     path: rel,

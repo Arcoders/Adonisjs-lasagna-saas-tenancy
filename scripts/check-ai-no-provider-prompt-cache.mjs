@@ -35,10 +35,9 @@
 // Comments are ignored. Pure auditors exported for a focused unit test; the runner
 // scans the real files via git ls-files.
 
-import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
-import { join, dirname } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { readTrackedFiles } from './lib/tracked-files.mjs'
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -51,8 +50,8 @@ export const PROMPT_CACHE_SEAM = 'packages/ai/src/providers/wire/prompt_cache.ts
 
 // Rule 1 scans the request builders; rule 3 scans everything, because a forged brand
 // is just as dangerous minted in a gateway module and handed down.
-const PROVIDER_GLOBS = ['packages/ai/src/providers/**/*.ts']
-const ALL_GLOBS = ['packages/ai/src/**/*.ts']
+const PROVIDER_DIRS = ['packages/ai/src/providers']
+const ALL_DIRS = ['packages/ai/src']
 
 /** Provider prompt-cache directives, by SDK. Each decides what a provider retains. */
 const CACHE_DIRECTIVES = [
@@ -151,20 +150,9 @@ export function auditPrefixBrandForgery(files) {
   return problems
 }
 
-function expandGlobs(globs) {
-  return execFileSync('git', ['ls-files', ...globs], { cwd: repoRoot, encoding: 'utf8' })
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean)
-}
-
-function read(paths) {
-  return paths.map((rel) => ({ path: rel, source: readFileSync(join(repoRoot, rel), 'utf8') }))
-}
-
 function run() {
-  const providerFiles = read(expandGlobs(PROVIDER_GLOBS))
-  const allFiles = read(expandGlobs(ALL_GLOBS))
+  const providerFiles = readTrackedFiles(repoRoot, { subject: 'ai wire/provider modules', dirs: PROVIDER_DIRS })
+  const allFiles = readTrackedFiles(repoRoot, { subject: 'ai src (brand forgery)', dirs: ALL_DIRS })
   const problems = [
     ...auditProviderPromptCache(providerFiles),
     ...auditPrefixBrandForgery(allFiles),
