@@ -882,17 +882,29 @@ in your hands:
 ```ts
 import { Worker } from 'bullmq'
 import { buildTenantWorkerOptions } from '@adonisjs-lasagna/saas-tenancy'
-import { AI_INGESTION_JOB_NAME, processAiIngestionJob } from '@adonisjs-lasagna/ai/jobs'
+import {
+  AI_BATCH_JOB_NAME,
+  AI_INGESTION_JOB_NAME,
+  processAiBatchJob,
+  processAiIngestionJob,
+} from '@adonisjs-lasagna/ai/jobs'
 
 const worker = new Worker(
   `${config.queue.tenantQueuePrefix}${tenantId}`,
   async (job) => {
     if (job.name === AI_INGESTION_JOB_NAME) return processAiIngestionJob(job.data)
+    if (job.name === AI_BATCH_JOB_NAME) return processAiBatchJob(job)
     return myOwnJobs(job)
   },
   buildTenantWorkerOptions(tenantId)
 )
 ```
+
+The batch line matters if you use the next section, and note it takes the **job**
+rather than `job.data`: a batch publishes progress while it runs, and
+`updateProgress` lives on the job. A worker that does not carry that line fails
+batch jobs through its own unknown-job branch, which is visible and costs nothing:
+no document is fetched and the holds expire on their reservation TTL.
 
 <Callout type="warning" title="What async does not buy you">
 It moves the deadline off the request; it does not make an ingest faster or cheaper.
@@ -906,6 +918,94 @@ and the work has to be resubmitted. A queue that will not take a job is a fail-c
 `503` `ingestion_queue_unavailable` (and `guard.ai_ingestion_queue_unavailable`),
 never a silent fallback to running inline.
 </Callout>
+
+### Ingest many documents in one submit
+
+A batch is a **list of URLs**, and that is a decision rather than a limitation:
+
+```ts
+POST /ai/embed
+{
+  "items": [
+    { "source": "contract-2231", "sourceUrl": "https://docs.internal/2231.txt" },
+    { "source": "contract-2232", "sourceUrl": "https://docs.internal/2232.txt", "metadata": { "region": "eu" } }
+  ]
+}
+```
+
+The job payload deliberately carries no document text, because a queue that
+carried it would become an unmanaged copy of everything you have ever ingested. A
+batch is where that rule is under the most pressure, so it is respected rather than
+excepted: each item names a URL and the worker fetches it through the same
+IP-pinned fetch, with the pin evaluated at the moment of the connection. **The
+honest limit: if you cannot serve your documents by URL, you cannot use batches.**
+
+Each item carries its own `source`, because `source` is the provenance root and the
+rollback unit: a batch of fifty contracts is fifty things you can delete
+independently. A top-level `source` is refused rather than ignored, as are a
+top-level `input` or `sourceUrl` alongside `items` — three shapes, separated rather
+than resolved by precedence, because guessing which one a mixed request meant is how
+one request gets two outcomes.
+
+A batch is **always queued**, so it needs `ingestion.enabled`. It answers `202` with
+`{ jobId, state: 'queued', total }`, and the same `GET /ai/embed/jobs/:id` reports it.
+
+While it runs, that route carries `progress`:
+
+```json
+{ "state": "running", "progress": { "total": 25, "completed": 11, "failed": 1, "skipped": 0 } }
+```
+
+and when it finishes, `batch`:
+
+```json
+{
+  "state": "completed",
+  "batch": {
+    "total": 3, "completed": 1, "failed": 1, "skipped": 1,
+    "items": [
+      { "index": 0, "outcome": "completed", "reason": null, "inserted": 4 },
+      { "index": 1, "outcome": "failed", "reason": "doc_fetch_blocked", "inserted": 0 },
+      { "index": 2, "outcome": "skipped", "reason": "over_budget", "inserted": 0 }
+    ]
+  }
+}
+```
+
+Items are reported **by index**, never by URL. You already have the list you sent,
+and a status endpoint that echoed it would be a URL inventory for anyone who ends
+up holding a job id. Reasons are error codes, never messages, for the same reason.
+
+`skipped` is not a kind of `failed`, and the difference is the one an operator
+actually needs: `failed` means that document was tried and did not work, so retry
+that document; `skipped` means the run stopped before reaching it, so the batch is
+what to resubmit. A run stops when a failure is about something every remaining item
+also depends on — the provider circuit, the tenant's budget, the vector store, the
+audit chain — and continues past anything about one document, because the ordinary
+failure of a batch is one unreachable URL in fifty.
+
+<Callout type="warning" title="A finished batch is not a successful batch, and it is never retried">
+A batch job **completes** even when every document in it failed, and that is
+deliberate. Each item settles and releases its own budget hold as it finishes, so a
+BullMQ retry of a half-done batch would re-fetch the documents that already worked,
+re-dial the embedding provider (which charges) and settle against holds that no
+longer exist: the provider gets paid twice and the budget hears about it once. So
+read `batch.failed` and `batch.skipped` rather than the job's state, and resubmit
+what you want retried. Resubmitting is a priced decision you make; an automatic
+retry is one nobody made.
+</Callout>
+
+Money is committed in the same order a single ingest commits it, once per document:
+both holds for every item are placed **before** the 202, so a tenant that cannot
+afford twenty-five documents gets a `402` instead of a job id, and a submit that
+refuses part-way gives back everything it had already reserved instead of leaving it
+to a TTL. One audit `intent` row is written per document, before the 202, and the
+worker closes each one — including for documents it skipped, because an intent row
+with nothing closing it is how the chain says "a worker died holding this".
+
+That per-document cost is why `maxDocuments` defaults to **25** and is capped at
+200: raising it lengthens your own submit and multiplies the budget held from the
+202 until the worker settles.
 
 ## Retrieval (RAG)
 

@@ -23,6 +23,12 @@ import {
   AI_INJECTION_DETECTED_METRIC,
   AI_INJECTION_DETECTOR_ERROR_METRIC,
   AI_INGESTION_COMPLETED_METRIC,
+  AI_BATCH_COMPLETED_METRIC,
+  AI_BATCH_FAILED_METRIC,
+  AI_BATCH_ITEM_COMPLETED_METRIC,
+  AI_BATCH_ITEM_FAILED_METRIC,
+  AI_BATCH_ITEM_SKIPPED_METRIC,
+  AI_BATCH_SUBMITTED_METRIC,
   AI_INGESTION_FAILED_METRIC,
   AI_INGESTION_SUBMITTED_METRIC,
   AI_INJECTION_STRUCTURAL_METRIC,
@@ -226,6 +232,32 @@ const FAMILY_BINDINGS: Readonly<Record<string, FamilyBinding>> = {
     labels: { outcome: 'completed' },
   },
   [AI_INGESTION_FAILED_METRIC]: { family: 'ai_ingestion_total', labels: { outcome: 'failed' } },
+  // Batches join the SAME family rather than starting one, because an operator
+  // watching ingestion wants one backlog number and not two. The item series are
+  // the per-document accounting a batch adds: the three of them partition a
+  // finished batch's documents exactly, so they sum to the documents submitted
+  // and NOT to `batch_submitted`, which counts batches.
+  [AI_BATCH_SUBMITTED_METRIC]: {
+    family: 'ai_ingestion_total',
+    labels: { outcome: 'batch_submitted' },
+  },
+  [AI_BATCH_COMPLETED_METRIC]: {
+    family: 'ai_ingestion_total',
+    labels: { outcome: 'batch_completed' },
+  },
+  [AI_BATCH_FAILED_METRIC]: { family: 'ai_ingestion_total', labels: { outcome: 'batch_failed' } },
+  [AI_BATCH_ITEM_COMPLETED_METRIC]: {
+    family: 'ai_ingestion_total',
+    labels: { outcome: 'batch_item_completed' },
+  },
+  [AI_BATCH_ITEM_FAILED_METRIC]: {
+    family: 'ai_ingestion_total',
+    labels: { outcome: 'batch_item_failed' },
+  },
+  [AI_BATCH_ITEM_SKIPPED_METRIC]: {
+    family: 'ai_ingestion_total',
+    labels: { outcome: 'batch_item_skipped' },
+  },
   [AI_ANOMALY_METRIC]: { family: 'ai_anomaly_total', labels: {} },
 }
 
@@ -245,7 +277,7 @@ const FAMILY_HELP: Readonly<Record<string, string>> = {
     'Built-in output detector matches, by detector. Counts matches, not streams: one answer can carry several. The configured onMatch decides whether a match masked, blocked or only counted, so this family is the same number under all three and the block rate is read from ai_guard_rejections_total{guard="guard.ai_output_dlp_blocked"}.',
   ai_provider_circuit_events_total: 'Provider circuit refusals and re-routes.',
   ai_ingestion_total:
-    'Async ingestion offload jobs by outcome. submitted counts enqueued ingests; completed and failed count finished jobs, so submitted minus the other two is the in-flight backlog, not a discrepancy.',
+    'Async ingestion offload jobs by outcome. submitted counts enqueued ingests; completed and failed count finished jobs, so submitted minus the other two is the in-flight backlog, not a discrepancy. The batch_ series is the same shape one level up: batch_submitted, batch_completed and batch_failed count BATCHES, while batch_item_completed, batch_item_failed and batch_item_skipped count DOCUMENTS and partition a finished batch exactly. batch_failed means the run stopped early on a shared failure, not that every document failed; the item series says which.',
   ai_anomaly_total: 'Guard-trip velocity anomalies detected.',
   ai_companion_sessions_total:
     'Companion desktop attaches that STARTED a stream: opened counts a new session, resumed an existing one. refused counts one specific refusal, the per-principal live-stream cap, and nothing else: every other way an attach can be turned away is a guard, so read those on ai_guard_rejections_total. Sums to attaches that started plus cap refusals, not to attaches attempted.',

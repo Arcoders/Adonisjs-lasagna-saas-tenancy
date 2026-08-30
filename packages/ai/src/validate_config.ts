@@ -90,6 +90,7 @@ import { compileExtractSchema } from './gateway/extract_schema.js'
 import { IMAGE_PREPARER_CONTRACT_VERSION } from './types/image_preparer.js'
 import { DOCUMENT_PAGINATOR_CONTRACT_VERSION } from './types/document_paginator.js'
 import {
+  AI_MAX_BATCH_DOCUMENTS_CEILING,
   MAX_AI_MAX_DOCUMENT_PAGES,
   MAX_AI_MAX_PAGE_CHARS,
   MAX_AI_MAX_DOCUMENT_CHARS,
@@ -2012,11 +2013,15 @@ function assertRetrievalConfig(retrieval: AIRetrievalConfig | undefined): void {
 }
 
 /**
- * The async ingestion offload block. Shape only: `enabled` is the whole surface,
- * because everything the offload could have been tuned by is already bounded
- * elsewhere (the document by `ingestionMaxBytes`, the deadline by
- * `ingestionTimeoutMs`, the queue by `config.queue`). A knob that duplicated one
- * of those would be a second number that could disagree with the first.
+ * The async ingestion offload block. Nearly shape-only: almost everything the
+ * offload could have been tuned by is already bounded elsewhere (the document by
+ * `ingestionMaxBytes`, the deadline by `ingestionTimeoutMs`, the queue by
+ * `config.queue`), and a knob duplicating one of those would be a second number
+ * that could disagree with the first.
+ *
+ * `maxDocuments` is the exception because it bounds something none of those do:
+ * how many documents ONE submit may admit at once, which is the multiplier on the
+ * budget held and on the work the submit itself does.
  */
 function assertIngestionConfig(ingestion: AIIngestionConfig | undefined): void {
   if (ingestion === undefined) return
@@ -2027,6 +2032,11 @@ function assertIngestionConfig(ingestion: AIIngestionConfig | undefined): void {
   if (ingestion.enabled !== undefined && typeof ingestion.enabled !== 'boolean') {
     fail(`${at}.enabled, when set, must be a boolean`)
   }
+  assertBoundedInteger(
+    'embedding.ingestion.maxDocuments',
+    ingestion.maxDocuments,
+    AI_MAX_BATCH_DOCUMENTS_CEILING
+  )
 }
 
 /**

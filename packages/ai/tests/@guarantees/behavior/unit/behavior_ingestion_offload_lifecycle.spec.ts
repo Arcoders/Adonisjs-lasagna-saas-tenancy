@@ -94,7 +94,12 @@ function fakeIngestion(options: { reserveThrows?: AIException } = {}) {
 function fakeQueue(options: {
   timeline: string[]
   dispatchThrows?: boolean
-  job?: { state: string; returnvalue?: unknown; attemptsMade?: number } | null
+  job?: {
+    state: string
+    returnvalue?: unknown
+    attemptsMade?: number
+    progress?: unknown
+  } | null
   statusThrows?: boolean
 }): AiIngestionQueue {
   return new AiIngestionQueue({
@@ -112,6 +117,7 @@ function fakeQueue(options: {
                   getState: async () => options.job!.state,
                   attemptsMade: options.job!.attemptsMade ?? 0,
                   returnvalue: options.job!.returnvalue,
+                  progress: options.job!.progress,
                 }
               : null,
         })
@@ -295,7 +301,117 @@ test.group('behavior: the async ingestion status route', () => {
       state: 'completed',
       attempts: 1,
       result: { count: 1, inserted: 1, model: 'text-embed', dimension: 4 },
+      // Null on a single ingest, and null rather than absent: a client polling one
+      // route for both kinds of job reads "there is no report" the same way every
+      // time, instead of having to tell an absent key from an empty one.
+      progress: null,
+      batch: null,
     })
+  })
+
+  test('a running batch reports its counts and nothing else', async ({ assert }) => {
+    const { service, timeline } = fakeIngestion()
+    const queue = fakeQueue({
+      timeline,
+      job: {
+        state: 'active',
+        attemptsMade: 1,
+        // Whatever the worker last published. Read defensively, because it is
+        // whatever SOME build wrote into Redis and a client is about to be handed it.
+        progress: {
+          total: 4,
+          completed: 2,
+          failed: 1,
+          skipped: 0,
+          sourceUrl: 'https://docs.example.test/3.pdf',
+        },
+      },
+    })
+    const { ctx, responseFacade } = fakeHttpContext({
+      tenant: fakeTenant,
+      params: { id: JOB_ID },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await controller({ ingestion: service, queue }).jobStatus(ctx)
+
+    const body = responseFacade.sentBody as Record<string, unknown>
+    assert.deepEqual(body.progress, { total: 4, completed: 2, failed: 1, skipped: 0 })
+    // Only the four counts survive, so a future job that publishes something richer
+    // cannot leak it through this route by accident.
+    assert.notInclude(JSON.stringify(body), 'docs.example.test')
+  })
+
+  test('a half-written progress value reads as no progress at all', async ({ assert }) => {
+    // All-or-nothing rather than field-by-field defaults: a partial object would
+    // read as authoritative counts that are simply wrong, which is worse for the
+    // operator watching it than an honest null.
+    for (const progress of [{ total: 4 }, { total: 4, completed: 'two' }, 'running', 7, null]) {
+      const { service, timeline } = fakeIngestion()
+      const queue = fakeQueue({ timeline, job: { state: 'active', progress } })
+      const { ctx, responseFacade } = fakeHttpContext({
+        tenant: fakeTenant,
+        params: { id: JOB_ID },
+        auth: { user: { id: 'u1' } },
+      })
+
+      await controller({ ingestion: service, queue }).jobStatus(ctx)
+
+      const body = responseFacade.sentBody as Record<string, unknown>
+      assert.isNull(body.progress, `${JSON.stringify(progress)} should read as null`)
+    }
+  })
+
+  test('a finished batch reports per item, by index and never by URL', async ({ assert }) => {
+    const { service, timeline } = fakeIngestion()
+    const queue = fakeQueue({
+      timeline,
+      job: {
+        state: 'completed',
+        attemptsMade: 1,
+        returnvalue: {
+          total: 3,
+          completed: 1,
+          failed: 1,
+          skipped: 1,
+          count: 1,
+          inserted: 1,
+          model: 'text-embed',
+          dimension: 4,
+          items: [
+            {
+              index: 0,
+              outcome: 'completed',
+              reason: null,
+              inserted: 1,
+              sourceUrl: 'https://docs.example.test/0.pdf',
+            },
+            { index: 1, outcome: 'failed', reason: 'doc_fetch_blocked', inserted: 0 },
+            { index: 2, outcome: 'skipped', reason: 'over_budget', inserted: 0 },
+            { index: 3, outcome: 'exploded', reason: null, inserted: 0 },
+          ],
+        },
+      },
+    })
+    const { ctx, responseFacade } = fakeHttpContext({
+      tenant: fakeTenant,
+      params: { id: JOB_ID },
+      auth: { user: { id: 'u1' } },
+    })
+
+    await controller({ ingestion: service, queue }).jobStatus(ctx)
+
+    const body = responseFacade.sentBody as Record<string, unknown>
+    // The aggregate fields still narrow, so a client that only knows the single
+    // ingest's shape reads sensible numbers off a batch.
+    assert.deepEqual(body.result, { count: 1, inserted: 1, model: 'text-embed', dimension: 4 })
+    const batch = body.batch as { items: unknown[]; total: number }
+    assert.equal(batch.total, 3)
+    // Rebuilt field by field: the extra key on item 0 is dropped and the item with
+    // an outcome that is not one of the three is not reported at all.
+    assert.lengthOf(batch.items, 3)
+    assert.notInclude(JSON.stringify(batch), 'docs.example.test')
+    assert.notInclude(JSON.stringify(batch), 'exploded')
   })
 
   test('BullMQ waiting states collapse to one client-visible "queued"', async ({ assert }) => {

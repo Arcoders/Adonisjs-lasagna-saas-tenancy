@@ -196,6 +196,20 @@ export interface AIIngestionConfig {
    * expire on the reservation TTL, but the work must be resubmitted).
    */
   enabled?: boolean
+
+  /**
+   * How many documents one batched ingest may name (`{ items: [...] }` on
+   * `POST /ai/embed`). Default 25, hard ceiling 200, and only meaningful while
+   * {@link enabled} is on: a batch is always queued, because fifty document
+   * fetches inside one request is precisely the deadline the offload removes.
+   *
+   * HONEST COST, and it is why the default is small: the submit places two quota
+   * reservations and writes one audit intent row PER ITEM before it answers, so
+   * raising this lengthens your own submit. It is also the multiplier on the
+   * tenant's budget, which is held for this many worst-case documents from the
+   * 202 until the worker settles each one.
+   */
+  maxDocuments?: number
 }
 
 /**

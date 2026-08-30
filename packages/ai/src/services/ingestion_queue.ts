@@ -1,8 +1,9 @@
 import { emitAiGuardEvent } from '../isthmus/ai_guard_audit.js'
 import AIException from '../exceptions/ai_exception.js'
-import { AI_INGESTION_JOB_NAME } from '../constants.js'
+import { AI_BATCH_JOB_NAME, AI_INGESTION_JOB_NAME } from '../constants.js'
 import { mapIngestionJobState, type AiIngestionJobPayload } from './ingestion_offload.js'
 import type { IngestionJobState } from './ingestion_offload.js'
+import type { AiBatchJobPayload, BatchItemReport, BatchProgress } from './batch_offload.js'
 
 /**
  * The queue seam for the async ingestion offload: one dispatch site and one
@@ -42,6 +43,8 @@ export interface QueuedJobHandle {
   readonly timestamp?: number | undefined
   readonly attemptsMade?: number | undefined
   readonly returnvalue?: unknown
+  /** Whatever the running job last published. Narrowed before it is reported, like the return value. */
+  readonly progress?: unknown
 }
 
 /** What `GET /ai/embed/jobs/:id` answers with. Never carries a raw failure message. */
@@ -52,6 +55,27 @@ export interface IngestionJobStatus {
   readonly attempts: number
   /** The ingest result, present only once the job completed. */
   readonly result: IngestionJobResult | null
+  /**
+   * A running batch's counts, or null. The one thing a client can watch while a
+   * long batch runs, and deliberately counts-only: it is read from what the job
+   * published to Redis, so it carries no URL, no source name and no message.
+   */
+  readonly progress: BatchProgress | null
+  /**
+   * The per-item report of a FINISHED batch, or null. Null for a single ingest
+   * and null while a batch is still running, which are both "there is no report
+   * yet" rather than "the report is empty".
+   */
+  readonly batch: BatchSummary | null
+}
+
+/** The finished batch's per-item accounting, as the status route reports it. */
+export interface BatchSummary {
+  readonly total: number
+  readonly completed: number
+  readonly failed: number
+  readonly skipped: number
+  readonly items: readonly BatchItemReport[]
 }
 
 /** The completed job's reportable outcome, mirroring the inline 200 body. */
@@ -64,6 +88,32 @@ export interface IngestionJobResult {
 
 export interface AiIngestionQueueDeps {
   readonly queue: TenantQueueRail
+}
+
+/**
+ * The queue, or a refusal naming its absence.
+ *
+ * A batch has no inline branch to fall back to, so "nobody wired the queue" has
+ * to become an answer rather than a `!`. It lives HERE, in the module that owns
+ * the guard, rather than at the call site: the seam reporting its own absence
+ * keeps one guard with one emit site, and it means the metadata can say `not_wired`
+ * where a Redis outage says `dispatch_failed`. Those two look identical to a client
+ * (503, retry) and could not be less alike to whoever is paged — one is a deploy
+ * to fix and the other is an incident.
+ */
+export function requireIngestionQueue(
+  queue: AiIngestionQueue | undefined,
+  tenantId: string
+): AiIngestionQueue {
+  if (queue) return queue
+  emitAiGuardEvent('guard.ai_ingestion_queue_unavailable', {
+    tenantId,
+    metadata: { reason: 'not_wired' },
+  })
+  throw new AIException(
+    'ingestion_queue_unavailable',
+    'Refusing the batch: config.ai.embedding.ingestion is on but no ingestion queue is wired, and running a batch inline would break the contract the async endpoint promised.'
+  )
 }
 
 export default class AiIngestionQueue {
@@ -101,6 +151,36 @@ export default class AiIngestionQueue {
   }
 
   /**
+   * Enqueue a submitted BATCH, under its own job name and with the same
+   * fail-closed posture as {@link submit}.
+   *
+   * A second name rather than a second shape under the ingest's: a host worker
+   * dispatches on the name, and one name carrying two payloads would force the
+   * parser to sniff which one it had. Sniffing is what the closed key set exists
+   * to prevent.
+   */
+  async submitBatch(payload: AiBatchJobPayload, jobId: string): Promise<void> {
+    try {
+      await this.deps.queue.dispatch(
+        payload.tenantId,
+        AI_BATCH_JOB_NAME,
+        payload as unknown as Record<string, unknown>,
+        { jobId }
+      )
+    } catch (error) {
+      emitAiGuardEvent('guard.ai_ingestion_queue_unavailable', {
+        tenantId: payload.tenantId,
+        metadata: { reason: 'dispatch_failed' },
+      })
+      throw new AIException(
+        'ingestion_queue_unavailable',
+        'Refusing the batch: it could not be queued, and running it inline would break the contract the async endpoint promised.',
+        { cause: error }
+      )
+    }
+  }
+
+  /**
    * Read one job's status from the tenant's own queue.
    *
    * Best-effort by contract, and `null` covers three cases a client cannot tell
@@ -125,6 +205,8 @@ export default class AiIngestionQueue {
       state: mapIngestionJobState(state),
       attempts: Number.isFinite(job.attemptsMade) ? Number(job.attemptsMade) : 0,
       result: readResult(job.returnvalue),
+      progress: readProgress(job.progress),
+      batch: readBatch(job.returnvalue),
     }
   }
 }
@@ -147,4 +229,72 @@ function readResult(value: unknown): IngestionJobResult | null {
     model: typeof v.model === 'string' ? v.model : '',
     dimension: typeof v.dimension === 'number' ? v.dimension : 0,
   }
+}
+
+/**
+ * Narrow a running job's published progress.
+ *
+ * Read defensively for the same reason the return value is: a progress value is
+ * whatever some build wrote into Redis, and a client is about to be handed it.
+ * Only the four counts survive, so a future job that publishes something richer
+ * cannot leak it through this route by accident. All-or-nothing rather than
+ * field-by-field defaults: a partial progress object reads as authoritative
+ * counts that are simply wrong, which is worse than no progress at all.
+ */
+function readProgress(value: unknown): BatchProgress | null {
+  if (typeof value !== 'object' || value === null) return null
+  const v = value as Record<string, unknown>
+  const counts = [v.total, v.completed, v.failed, v.skipped]
+  if (!counts.every((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0)) return null
+  return {
+    total: v.total as number,
+    completed: v.completed as number,
+    failed: v.failed as number,
+    skipped: v.skipped as number,
+  }
+}
+
+/**
+ * Narrow a finished BATCH's per-item report.
+ *
+ * `items` is what a client needs to know which of its fifty documents to
+ * resubmit, and it is rebuilt field by field rather than passed through, so the
+ * only things that reach the client are an index, one of three outcomes and a
+ * code. In particular no `sourceUrl` is echoed: the submitter already has the
+ * list it sent, and anyone else holding the job id would be reading a URL
+ * inventory off a status endpoint.
+ *
+ * Returns null for anything that is not a batch report, which is how a single
+ * ingest's return value reads here.
+ */
+function readBatch(value: unknown): BatchSummary | null {
+  if (typeof value !== 'object' || value === null) return null
+  const v = value as Record<string, unknown>
+  if (!Array.isArray(v.items) || typeof v.total !== 'number') return null
+
+  const items: BatchItemReport[] = []
+  for (const entry of v.items) {
+    if (typeof entry !== 'object' || entry === null) continue
+    const item = entry as Record<string, unknown>
+    const outcome = item.outcome
+    if (outcome !== 'completed' && outcome !== 'failed' && outcome !== 'skipped') continue
+    items.push({
+      index: typeof item.index === 'number' ? item.index : -1,
+      outcome,
+      reason: typeof item.reason === 'string' ? item.reason : null,
+      inserted: typeof item.inserted === 'number' ? item.inserted : 0,
+    })
+  }
+
+  return {
+    total: v.total,
+    completed: countOf(v.completed),
+    failed: countOf(v.failed),
+    skipped: countOf(v.skipped),
+    items,
+  }
+}
+
+function countOf(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0
 }

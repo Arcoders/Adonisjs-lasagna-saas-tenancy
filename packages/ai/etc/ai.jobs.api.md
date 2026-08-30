@@ -13,10 +13,13 @@ import type { TenantAccessAuthorizer } from '@adonisjs-lasagna/saas-tenancy/type
 import type { TenantModelContract } from '@adonisjs-lasagna/saas-tenancy/types';
 
 // @public
+export const AI_BATCH_JOB_NAME = "lasagna.ai.IngestBatch";
+
+// @public
 export const AI_INGESTION_JOB_NAME = "lasagna.ai.Ingest";
 
-// @public (undocumented)
-export interface AiIngestionJobDeps {
+// @public
+export interface AiBatchJobDeps {
     // Warning: (ae-forgotten-export) The symbol "AiConfig" needs to be exported by the entry point index.d.ts
     //
     // (undocumented)
@@ -30,6 +33,52 @@ export interface AiIngestionJobDeps {
     // Warning: (ae-forgotten-export) The symbol "AiEmbeddingAuditSink" needs to be exported by the entry point index.d.ts
     readonly makeAudit: (policyDigest: string | null) => AiEmbeddingAuditSink;
     // Warning: (ae-forgotten-export) The symbol "AiPolicyEngine" needs to be exported by the entry point index.d.ts
+    //
+    // (undocumented)
+    readonly policyEngine?: AiPolicyEngine | undefined;
+    readonly reportProgress: (progress: BatchProgress) => Promise<void> | void;
+    readonly resolveTenant: (tenantId: string) => Promise<TenantModelContract>;
+    readonly runScoped: <T>(tenant: TenantModelContract, fn: () => Promise<T>) => Promise<T>;
+    readonly signal: AbortSignal;
+}
+
+// @public
+export interface AiBatchJobHandle {
+    // (undocumented)
+    readonly data: unknown;
+    // (undocumented)
+    updateProgress(value: object): Promise<void>;
+}
+
+// @public
+export interface AiBatchJobResult {
+    // (undocumented)
+    readonly completed: number;
+    readonly count: number;
+    // (undocumented)
+    readonly dimension: number;
+    // (undocumented)
+    readonly failed: number;
+    readonly inserted: number;
+    // (undocumented)
+    readonly items: readonly BatchItemReport[];
+    // (undocumented)
+    readonly model: string;
+    // (undocumented)
+    readonly skipped: number;
+    // (undocumented)
+    readonly total: number;
+}
+
+// @public (undocumented)
+export interface AiIngestionJobDeps {
+    // (undocumented)
+    readonly config: AiConfig | undefined;
+    // (undocumented)
+    readonly emitMetric: (tenantId: string, name: string, value: number) => void;
+    // (undocumented)
+    readonly ingestion: EmbeddingIngestionService;
+    readonly makeAudit: (policyDigest: string | null) => AiEmbeddingAuditSink;
     readonly policyEngine?: AiPolicyEngine | undefined;
     readonly resolveTenant: (tenantId: string) => Promise<TenantModelContract>;
     readonly runScoped: <T>(tenant: TenantModelContract, fn: () => Promise<T>) => Promise<T>;
@@ -49,7 +98,39 @@ export interface AiIngestionJobResult {
 }
 
 // @public
+export type BatchItemOutcome = 'completed' | 'failed' | 'skipped';
+
+// @public
+export interface BatchItemReport {
+    // (undocumented)
+    readonly index: number;
+    // (undocumented)
+    readonly inserted: number;
+    // (undocumented)
+    readonly outcome: BatchItemOutcome;
+    readonly reason: string | null;
+}
+
+// @public
+export interface BatchProgress {
+    // (undocumented)
+    readonly completed: number;
+    // (undocumented)
+    readonly failed: number;
+    // (undocumented)
+    readonly skipped: number;
+    // (undocumented)
+    readonly total: number;
+}
+
+// @public
+export function processAiBatchJob(job: AiBatchJobHandle): Promise<AiBatchJobResult>;
+
+// @public
 export function processAiIngestionJob(payload: unknown): Promise<AiIngestionJobResult>;
+
+// @public
+export function runAiBatchJob(deps: AiBatchJobDeps, raw: unknown): Promise<AiBatchJobResult>;
 
 // @public
 export function runAiIngestionJob(deps: AiIngestionJobDeps, raw: unknown): Promise<AiIngestionJobResult>;

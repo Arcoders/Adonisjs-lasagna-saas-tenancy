@@ -327,6 +327,7 @@ the workflows, [AI tools](/guides/satellites/ai-tools) covers the tool block in 
 | `ai.embedding.encryptMetadata` | `boolean` | `false` | Seal `metadata` too, which disables metadata-scoped retrieval. |
 | `ai.embedding.ingestion` | `AIIngestionConfig` | | The async ingestion offload. Absent is today's behavior byte for byte. |
 | `ai.embedding.ingestion.enabled` | `boolean` | `false` | Queue a `sourceUrl` ingest (202 + `{ jobId }`) instead of running it in the request. A body carrying both `sourceUrl` and `input` is then a 400. |
+| `ai.embedding.ingestion.maxDocuments` | `number` | `25` | How many documents one batched ingest (`{ items: [...] }`) may name. Hard ceiling 200. The submit reserves budget and writes an audit intent row per document, so this is the multiplier on both. |
 | `ai.retrieval` | `AIRetrievalConfig` | | The RAG block. |
 | `ai.retrieval.retrievalFilter` | `RetrievalFilter` | | The per-user document ACL. Fail-closed when absent and unacknowledged. |
 | `ai.retrieval.defaultLimit` | `number` | `8` | Matches returned when the request names no limit. |

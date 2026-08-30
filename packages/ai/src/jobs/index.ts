@@ -9,7 +9,9 @@ import { PgEmbeddingAuditSink } from '../gateway/audit_sinks.js'
 import { noopEmbeddingAuditSink } from '../gateway/audit_seam.js'
 import { bridgeAiMetrics } from '../isthmus/ai_metric_counters.js'
 import { runAiIngestionJob, type AiIngestionJobResult } from './ai_ingestion_job.js'
-import { AI_INGESTION_JOB_NAME } from '../constants.js'
+import { runAiBatchJob } from './ai_batch_job.js'
+import { AI_BATCH_JOB_NAME, AI_INGESTION_JOB_NAME } from '../constants.js'
+import type { AiBatchJobResult, BatchProgress } from '../services/batch_offload.js'
 import type { MultitenancyConfigWithAi } from '../define_config.js'
 
 /**
@@ -29,10 +31,16 @@ import type { MultitenancyConfigWithAi } from '../define_config.js'
  *     queueNameFor(tenantId),
  *     async (job) => {
  *       if (job.name === AI_INGESTION_JOB_NAME) return processAiIngestionJob(job.data)
+ *       if (job.name === AI_BATCH_JOB_NAME) return processAiBatchJob(job)
  *       return myOwnJobs(job)
  *     },
  *     buildTenantWorkerOptions(tenantId)
  *   )
+ *
+ * The batch processor takes the JOB rather than its data, because a batch is the
+ * one thing here that reports progress while it runs and `updateProgress` lives on
+ * the job. Only the two members below are used, so BullMQ's `Job` satisfies it
+ * structurally and this package still imports nothing from bullmq.
  *
  * Like `routes.ts`, this module imports Adonis service singletons and is
  * therefore boot-unsafe BY DESIGN: import it from a worker entry point, never
@@ -75,6 +83,51 @@ export async function processAiIngestionJob(payload: unknown): Promise<AiIngesti
   }
 }
 
+/** The slice of a BullMQ `Job` a batch needs: its data, and somewhere to publish counts. */
+export interface AiBatchJobHandle {
+  readonly data: unknown
+  updateProgress(value: object): Promise<void>
+}
+
+/**
+ * The live wiring for a batched ingest.
+ *
+ * The same singletons the single ingest resolves, plus the progress seam. Note
+ * what it does NOT do differently: there is no batch-specific ingestion service
+ * and no batch-specific audit sink, because a batch is N single documents run
+ * through the machine that already exists.
+ */
+export async function processAiBatchJob(job: AiBatchJobHandle): Promise<AiBatchJobResult> {
+  const aiConfig = app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai
+  const ingestion = await app.container.make(EmbeddingIngestionService)
+  const metrics = await app.container.make(MetricsService)
+  const liveness = await app.container.make(TenantLivenessWatcher)
+  const policyEngine = aiConfig?.compliance ? await app.container.make(AiPolicyEngine) : undefined
+  const writer = aiConfig?.audit?.enabled !== false ? await app.container.make(AiAuditWriter) : null
+
+  const tenantId = readTenantId(job.data)
+  const held = liveness.acquire(tenantId)
+  try {
+    return await runAiBatchJob(
+      {
+        ingestion,
+        resolveTenant: async (id) => (await resolveTenantRepository()).findByIdOrFail(id),
+        runScoped: (tenant, fn) => tenancy.run(tenant, fn),
+        signal: held.signal,
+        config: aiConfig,
+        policyEngine,
+        makeAudit: (digest) =>
+          writer ? new PgEmbeddingAuditSink(writer, () => digest) : noopEmbeddingAuditSink,
+        emitMetric: bridgeAiMetrics((id, name, value) => metrics.emitMetric(id, name, value)),
+        reportProgress: (progress: BatchProgress) => job.updateProgress({ ...progress }),
+      },
+      job.data
+    )
+  } finally {
+    held.dispose()
+  }
+}
+
 /**
  * The tenant id, read off the raw payload only to scope the liveness handle. The
  * REAL parse (and every refusal it can make) is the job's, so a malformed payload
@@ -86,6 +139,14 @@ function readTenantId(payload: unknown): string {
   return typeof id === 'string' ? id : ''
 }
 
-export { AI_INGESTION_JOB_NAME } from '../constants.js'
+export { AI_BATCH_JOB_NAME, AI_INGESTION_JOB_NAME } from '../constants.js'
 export { runAiIngestionJob } from './ai_ingestion_job.js'
+export { runAiBatchJob } from './ai_batch_job.js'
 export type { AiIngestionJobDeps, AiIngestionJobResult } from './ai_ingestion_job.js'
+export type { AiBatchJobDeps } from './ai_batch_job.js'
+export type {
+  AiBatchJobResult,
+  BatchItemOutcome,
+  BatchItemReport,
+  BatchProgress,
+} from '../services/batch_offload.js'

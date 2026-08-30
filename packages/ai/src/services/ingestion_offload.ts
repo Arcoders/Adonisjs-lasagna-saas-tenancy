@@ -178,10 +178,10 @@ export function parseIngestionJobPayload(raw: unknown): PayloadAcceptance | Payl
   if (typeof body.metadata !== 'object' || body.metadata === null || Array.isArray(body.metadata)) {
     return { ok: false, reason: 'payload_metadata_invalid' }
   }
-  if (!isReservation(body.tokenReservation, body.tenantId)) {
+  if (!isCarriedReservation(body.tokenReservation, body.tenantId)) {
     return { ok: false, reason: 'payload_token_reservation_invalid' }
   }
-  if (body.costReservation !== null && !isReservation(body.costReservation, body.tenantId)) {
+  if (body.costReservation !== null && !isCarriedReservation(body.costReservation, body.tenantId)) {
     return { ok: false, reason: 'payload_cost_reservation_invalid' }
   }
 
@@ -204,11 +204,12 @@ export function parseIngestionJobPayload(raw: unknown): PayloadAcceptance | Payl
 
 /**
  * A reservation carried across the queue boundary must name the SAME tenant the
- * payload does. It is plain data by the time it reaches Redis, so a mismatched
+ * payload does. Exported because the batch parser checks the same rule per item,
+ * and a second copy of it would be a rule with two authors. It is plain data by the time it reaches Redis, so a mismatched
  * pair is either a bug or someone editing keys; either way the job must not
  * settle one tenant's budget for another tenant's work.
  */
-function isReservation(value: unknown, tenantId: unknown): boolean {
+export function isCarriedReservation(value: unknown, tenantId: unknown): boolean {
   if (typeof value !== 'object' || value === null) return false
   const v = value as Record<string, unknown>
   return (

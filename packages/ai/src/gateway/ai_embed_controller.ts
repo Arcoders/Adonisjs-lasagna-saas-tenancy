@@ -17,6 +17,8 @@ import {
 import AIException from '../exceptions/ai_exception.js'
 import type { AiConfig, AIEmbeddingConfig } from '../define_config.js'
 import {
+  AI_BATCH_PAYLOAD_MAX_BYTES,
+  AI_BATCH_SUBMITTED_METRIC,
   AI_INGESTION_SUBMITTED_METRIC,
   AI_SOURCE_MAX_CHARS,
   DEFAULT_MAX_BATCH_CHUNKS,
@@ -24,12 +26,19 @@ import {
   DEFAULT_MAX_METADATA_BYTES,
 } from '../constants.js'
 import {
+  batchPayloadTooLarge,
+  buildBatchJobPayload,
+  resolveBatchSettings,
+  type AiBatchJobItem,
+} from '../services/batch_offload.js'
+import {
   buildIngestionJobPayload,
   isValidIngestionJobId,
   offloadConflictsWithInlineInput,
   resolveIngestionOffload,
   shouldOffload,
 } from '../services/ingestion_offload.js'
+import { requireIngestionQueue } from '../services/ingestion_queue.js'
 import type AiIngestionQueue from '../services/ingestion_queue.js'
 
 /** The embed request body. Everything else is ignored. */
@@ -39,7 +48,25 @@ interface EmbedBody {
   sourceUrl?: string | undefined
   metadata: Record<string, unknown>
   model?: string | undefined
+  /** A batch: N documents by URL, each its own provenance root. Empty on a single ingest. */
+  items: EmbedBatchItem[]
 }
+
+/** One document of a submitted batch, as the request carries it. */
+interface EmbedBatchItem {
+  source: string
+  sourceUrl: string
+  metadata: Record<string, unknown>
+}
+
+/**
+ * The keys one batch item may carry. Closed, unlike the top-level body, and for a
+ * specific reason rather than for symmetry: the key a client is most likely to
+ * put here by mistake is `input` or `text`, i.e. an attempt to inline the
+ * document. Ignoring it would embed whatever the URL served while the caller
+ * believed they had sent their own text, and they would never find out.
+ */
+const BATCH_ITEM_KEYS = new Set(['source', 'sourceUrl', 'metadata'])
 
 export interface AiEmbedControllerDeps {
   ingestion: EmbeddingIngestionService
@@ -86,6 +113,11 @@ export default class AiEmbedController {
     // and a null source hash on such a row is the truth: no document was named.
     let requestedModel: string | null = null
     let sourceHash: string | null = null
+    // Captured at validate so a submit that fails AFTER the intent rows were
+    // written can close every one of them. A batch writes N intent rows, and N
+    // rows left open by one failure row that names no document is a chain an
+    // auditor cannot read.
+    let batchSources: string[] = []
 
     await runAiGateChain<null, EmbedBody, null, null>({
       op: 'embedding',
@@ -110,7 +142,10 @@ export default class AiEmbedController {
             invalid('an async ingest takes a sourceUrl or an input array, not both')
           }
           requestedModel = body.model ?? null
-          sourceHash = hashAuditPrincipal(body.source)
+          batchSources = body.items.map((item) => item.source)
+          // Null for a batch: N documents were named and no single hash is the
+          // truth about which. The per-item rows below carry the real ones.
+          sourceHash = body.items.length > 0 ? null : hashAuditPrincipal(body.source)
           return body
         },
         // Durable at the store instead (`UNIQUE(source, content_hash)`), so a retry
@@ -136,19 +171,38 @@ export default class AiEmbedController {
         // ingest reserves budget, ships documents to a remote backend and writes
         // rows; a crash between the provider call and the settled write would
         // otherwise leave no record that any of it happened.
-        intent: ({ tenant, body }) =>
-          this.#audit().append({
-            ...this.#auditBase(tenant.id, principalHash, body.source),
-            model: body.model ?? null,
-            dimension: 0,
-            embeddingsCount: 0,
-            tokens: 0,
-            outcome: 'intent',
-            reason: null,
-            occurredAt: new Date().toISOString(),
-            latencyMs: null,
-          }),
+        intent: async ({ tenant, body }) => {
+          // One row per DOCUMENT, which for a batch is N rows before the 202. The
+          // alternative, one row for the batch, would leave the worker's per-item
+          // completion rows with nothing to close and no way to tell a document
+          // that was never attempted from one that was.
+          const sources = body.items.length > 0 ? batchSources : [body.source]
+          for (const source of sources) {
+            await this.#audit().append({
+              ...this.#auditBase(tenant.id, principalHash, source),
+              model: body.model ?? null,
+              dimension: 0,
+              embeddingsCount: 0,
+              tokens: 0,
+              outcome: 'intent',
+              reason: null,
+              occurredAt: new Date().toISOString(),
+              latencyMs: null,
+            })
+          }
+        },
         perform: async ({ tenant, body, signal }) => {
+          // A batch is ALWAYS queued. There is no inline branch to fall back to,
+          // because twenty-five document fetches inside one request is precisely
+          // the deadline the offload exists to remove; an unwired queue is a
+          // retryable 503 rather than a quiet decision to do it anyway.
+          if (body.items.length > 0) {
+            const queue = requireIngestionQueue(this.deps.ingestionQueue, tenant.id)
+            const jobId = await this.#submitBatch(queue, tenant, body, principalHash)
+            ctx.response.status(202).send({ jobId, state: 'queued', total: body.items.length })
+            return
+          }
+
           const auditBase = this.#auditBase(tenant.id, principalHash, body.source)
 
           // The async branch. It reserves BEFORE it enqueues, so the 402 for a
@@ -196,12 +250,24 @@ export default class AiEmbedController {
           })
         },
       },
-      auditFailure: ({ tenant }, error) =>
-        this.#auditFailure(
-          { tenantId: tenant.id, actorHash: principalHash, sourceHash },
-          requestedModel,
-          error
-        ),
+      auditFailure: async ({ tenant }, error) => {
+        // One failure row per document that got an intent row, so a refused batch
+        // leaves a readable chain instead of N open intents and one row that names
+        // nothing. `batchSources` is empty for a single ingest and for a batch that
+        // failed before it was parsed, which is the same single-row shape as before.
+        const sources = batchSources.length > 0 ? batchSources : [null]
+        for (const source of sources) {
+          await this.#auditFailure(
+            {
+              tenantId: tenant.id,
+              actorHash: principalHash,
+              sourceHash: source === null ? sourceHash : hashAuditPrincipal(source),
+            },
+            requestedModel,
+            error
+          )
+        }
+      },
     })
   }
 
@@ -301,6 +367,85 @@ export default class AiEmbedController {
     return jobId
   }
 
+  /**
+   * Reserve for every document, mint the id, enqueue.
+   *
+   * Each item gets its OWN reservation pair rather than the batch getting one big
+   * hold. It costs two Redis round trips per document on a request that is already
+   * writing an audit row per document, and it buys the property that makes batches
+   * survivable: the worker settles each item as it finishes, so a batch whose
+   * worker dies at document thirty is charged for thirty documents rather than for
+   * nothing. One shared hold settled at the end would make the other twenty
+   * document embeds free, at exactly the scale where free work is expensive.
+   *
+   * Every early exit gives back what it has already reserved, rather than leaving
+   * it to the reservation TTL. The TTL is the backstop for a worker that vanished,
+   * not an excuse to sit on twenty-five documents' worth of a tenant's budget for a
+   * submit we know did not happen.
+   */
+  async #submitBatch(
+    queue: AiIngestionQueue,
+    tenant: TenantModelContract,
+    body: EmbedBody,
+    principalHash: string | null
+  ): Promise<string> {
+    const items: AiBatchJobItem[] = []
+    try {
+      for (const item of body.items) {
+        const holds = await this.deps.ingestion.reserveForOffload(tenant, { model: body.model })
+        items.push({
+          source: item.source,
+          sourceUrl: item.sourceUrl,
+          metadata: item.metadata,
+          tokenReservation: holds.tokenReservation,
+          costReservation: holds.costReservation,
+        })
+      }
+    } catch (error) {
+      await this.#releaseBatchHolds(items)
+      throw error
+    }
+
+    const payload = buildBatchJobPayload({
+      tenantId: tenant.id,
+      items,
+      model: body.model ?? null,
+      actorHash: principalHash,
+      submittedAt: new Date().toISOString(),
+    })
+    // Checked on the assembled payload rather than estimated from the body: the
+    // reservations are part of what goes to Redis, so the body's size is not the
+    // number that matters.
+    if (batchPayloadTooLarge(payload)) {
+      await this.#releaseBatchHolds(items)
+      invalid(
+        `the batch payload exceeds ${AI_BATCH_PAYLOAD_MAX_BYTES} bytes; send fewer documents or less metadata per document`
+      )
+    }
+
+    const jobId = (this.deps.newJobId ?? randomUUID)()
+    try {
+      await queue.submitBatch(payload, jobId)
+    } catch (error) {
+      await this.#releaseBatchHolds(items)
+      throw error
+    }
+    this.#emitMetric(tenant.id, AI_BATCH_SUBMITTED_METRIC, 1)
+    return jobId
+  }
+
+  /** Give back every hold a half-built batch placed. Best-effort, like the single path's. */
+  async #releaseBatchHolds(items: readonly AiBatchJobItem[]): Promise<void> {
+    for (const item of items) {
+      await this.deps.ingestion
+        .releaseOffloadHolds({
+          tokenReservation: item.tokenReservation,
+          costReservation: item.costReservation,
+        })
+        .catch(() => {})
+    }
+  }
+
   #emitMetric(tenantId: string, name: string, value: number): void {
     try {
       this.deps.emitMetric?.(tenantId, name, value)
@@ -363,6 +508,27 @@ function parseEmbedBody(raw: unknown, embedding: AIEmbeddingConfig | undefined):
   }
   const body = raw as Record<string, unknown>
 
+  // A batch first, because it changes what the rest of the body may say. It is a
+  // THIRD mutually exclusive shape beside inline chunks and a single URL, and the
+  // three are separated here rather than resolved by precedence: guessing which
+  // one a mixed request meant is how one request gets two outcomes.
+  const items = parseBatchItems(body, embedding)
+  if (items.length > 0) {
+    if (body.input !== undefined) {
+      invalid('a batch takes items or an input array, not both')
+    }
+    if (body.sourceUrl !== undefined) {
+      invalid('a batch takes items or a sourceUrl, not both')
+    }
+    if (body.source !== undefined) {
+      // Refused rather than ignored: each item already carries the `source` that
+      // is its provenance root and its rollback unit, and a batch-level one would
+      // be a second meaning for the same word that nothing would ever store.
+      invalid('a batch names its source per item, so the body must not carry a top-level source')
+    }
+    return { source: '', input: [], metadata: {}, items, model: parseModel(body) }
+  }
+
   if (typeof body.source !== 'string' || body.source.length === 0) {
     invalid('source must be a non-empty string')
   }
@@ -417,17 +583,89 @@ function parseEmbedBody(raw: unknown, embedding: AIEmbeddingConfig | undefined):
     metadata = body.metadata as Record<string, unknown>
   }
 
-  if (body.model !== undefined && (typeof body.model !== 'string' || body.model.length === 0)) {
-    invalid('model, when set, must be a non-empty string')
-  }
-
   return {
     source: body.source,
     input,
     sourceUrl,
     metadata,
-    model: body.model as string | undefined,
+    model: parseModel(body),
+    items: [],
   }
+}
+
+function parseModel(body: Record<string, unknown>): string | undefined {
+  if (body.model !== undefined && (typeof body.model !== 'string' || body.model.length === 0)) {
+    invalid('model, when set, must be a non-empty string')
+  }
+  return body.model as string | undefined
+}
+
+/**
+ * Parse and bound the batch, or return an empty list when the body is not one.
+ *
+ * The offload gate is here rather than at the call site because "batches are off"
+ * is the answer to a body that named items, not to a request that made it as far
+ * as dispatch: a host with the offload off gets a 400 that names the setting
+ * instead of a 202 for work nothing will ever run.
+ */
+function parseBatchItems(
+  body: Record<string, unknown>,
+  embedding: AIEmbeddingConfig | undefined
+): EmbedBatchItem[] {
+  if (body.items === undefined) return []
+  if (!Array.isArray(body.items) || body.items.length === 0) {
+    invalid('items, when set, must be a non-empty array of { source, sourceUrl }')
+  }
+  if (embedding?.ingestion?.enabled !== true) {
+    invalid(
+      'a batch ingest requires config.ai.embedding.ingestion.enabled, because a batch is always queued'
+    )
+  }
+
+  const { maxDocuments } = resolveBatchSettings(embedding.ingestion)
+  if (body.items.length > maxDocuments) {
+    invalid(`items has more than maxDocuments (${maxDocuments}) documents`)
+  }
+  const maxMetadataBytes = embedding.maxMetadataBytes ?? DEFAULT_MAX_METADATA_BYTES
+
+  return body.items.map((raw, index) => {
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+      invalid(`items[${index}] must be an object`)
+    }
+    const item = raw as Record<string, unknown>
+    const unknown = Object.keys(item).filter((key) => !BATCH_ITEM_KEYS.has(key))
+    if (unknown.length > 0) {
+      invalid(
+        `items[${index}] carries unsupported keys (${unknown.sort().join(', ')}); a batch item names a document by URL and cannot carry inline text`
+      )
+    }
+    if (typeof item.source !== 'string' || item.source.length === 0) {
+      invalid(`items[${index}].source must be a non-empty string`)
+    }
+    if (item.source.length > AI_SOURCE_MAX_CHARS) {
+      invalid(`items[${index}].source must be at most ${AI_SOURCE_MAX_CHARS} characters`)
+    }
+    if (typeof item.sourceUrl !== 'string' || item.sourceUrl.length === 0) {
+      invalid(`items[${index}].sourceUrl must be a non-empty string`)
+    }
+    let metadata: Record<string, unknown> = {}
+    if (item.metadata !== undefined) {
+      if (
+        typeof item.metadata !== 'object' ||
+        item.metadata === null ||
+        Array.isArray(item.metadata)
+      ) {
+        invalid(`items[${index}].metadata, when set, must be a JSON object`)
+      }
+      // Bounded PER ITEM, the same way a single ingest's is. The product is what
+      // the payload ceiling catches, once the reservations are attached to it.
+      if (Buffer.byteLength(JSON.stringify(item.metadata), 'utf8') > maxMetadataBytes) {
+        invalid(`items[${index}].metadata exceeds maxMetadataBytes (${maxMetadataBytes})`)
+      }
+      metadata = item.metadata as Record<string, unknown>
+    }
+    return { source: item.source, sourceUrl: item.sourceUrl, metadata }
+  })
 }
 
 /** The principal for provenance/attribution, or null when none is resolvable. */

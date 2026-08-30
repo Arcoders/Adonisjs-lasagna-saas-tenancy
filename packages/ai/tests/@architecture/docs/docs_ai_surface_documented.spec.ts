@@ -84,7 +84,7 @@ const CONFIG_SURFACE: readonly ConfigSurfaceRow[] = [
     interfaceName: 'AIIngestionConfig',
     configPath: 'config.ai.embedding.ingestion',
     docPages: [CONFIG_REFERENCE, AI_DOC],
-    sanityKeys: ['enabled'],
+    sanityKeys: ['enabled', 'maxDocuments'],
   },
   {
     interfaceName: 'AIRetrievalConfig',
