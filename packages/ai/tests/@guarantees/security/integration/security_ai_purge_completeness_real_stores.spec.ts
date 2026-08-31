@@ -27,6 +27,7 @@ import {
   centralConn,
   rowsOfResult,
 } from '../../../helpers/real_audit_pg.js'
+import { setupRealAiStores } from '../../../helpers/real_ai_stores_pg.js'
 import {
   createEmbeddingsTable,
   ensureVectorExtension,
@@ -130,12 +131,27 @@ async function companionKeys(): Promise<string[]> {
   return found.filter((key) => !key.startsWith('ai:cmp:tomb:')).sort()
 }
 
+/**
+ * How many rows of a backoffice table belong to the tenant under test. The default of
+ * -1 rather than 0 is deliberate: a count that failed to parse must fail the assertion
+ * it feeds, not read as a successfully erased store.
+ */
+async function backofficeRows(table: string): Promise<number> {
+  const res = await db
+    .connection(centralConn())
+    // safe-sql: `table` is a literal from this spec, never input.
+    .rawQuery(`SELECT count(*)::int AS n FROM backoffice.${table} WHERE tenant_id = ?`, [tenant.id])
+  return Number(rowsOfResult(res)[0]?.n ?? -1)
+}
+
 test.group('AI purge-completeness across real stores', (group) => {
   let store: VectorStoreService
   let memory: ConversationMemoryService
   let companion: AiCompanionSessionStore
   let idempotency: AiIdempotencyService
   let compliance: AiComplianceService
+  let feedback: AiExtractionFeedback
+  let actionLedger: AiActionLedger
   let memKey: string
 
   group.setup(async () => {
@@ -163,7 +179,20 @@ test.group('AI purge-completeness across real stores', (group) => {
     ready = audit.ready
     if (!ready) return async () => {}
 
+    // The two backoffice-resident stores the purge deletes by name. Nothing provisions
+    // them — `configure` publishes their stubs into a HOST app, and the kit bootstrap
+    // owns only core's tables — so both purge steps failed on a missing relation and
+    // the summary said so honestly while this spec asserted only `ok` and read nothing.
+    const stores = await setupRealAiStores()
+    ready = stores.ready
+    if (!ready) {
+      await audit.cleanup()
+      return async () => {}
+    }
+
     new AiProvider(app).register?.()
+    feedback = await app.container.make(AiExtractionFeedback)
+    actionLedger = await app.container.make(AiActionLedger)
     idempotency = await app.container.make(AiIdempotencyService)
     cached = {
       v: 5,
@@ -190,8 +219,8 @@ test.group('AI purge-completeness across real stores', (group) => {
       // The REAL services, not stubs. `backoffice` is shared and survives the
       // tenant schema drop, so these two are the stores most able to leave residue
       // behind, and a fake here would prove only that the step was called.
-      feedback: await app.container.make(AiExtractionFeedback),
-      actionLedger: await app.container.make(AiActionLedger),
+      feedback,
+      actionLedger,
       runScoped: (_t, fn) => fn(),
       embeddingsEnabled: true,
       getRedis: () => app.container.make('redis'),
@@ -201,6 +230,7 @@ test.group('AI purge-completeness across real stores', (group) => {
       const cleanup = db.connection(primary)
       await cleanup.rawQuery(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`).catch(() => {})
       if (db.manager.has(conn)) await db.manager.release(conn)
+      await stores.cleanup()
       await audit.cleanup()
     }
   })
@@ -232,6 +262,30 @@ test.group('AI purge-completeness across real stores', (group) => {
       sessionTtlMs: 60_000,
       tokenTtlMs: 60_000,
     })
+
+    // The two backoffice-resident stores. Seeded, not just asserted empty afterwards:
+    // an empty store that nobody filled reads exactly like an erased one, so these two
+    // steps proved nothing at all while their tables did not even exist.
+    assert.equal(
+      await feedback.record(
+        tenant.id,
+        {
+          nonce: 'n'.repeat(32),
+          schemaName: 'invoice',
+          provider: 'mock',
+          model: 'mock-small',
+          modelVersion: null,
+        },
+        [{ path: 'lines[].amount', confidence: 0.5 }]
+      ),
+      1,
+      'the correction is recorded before the purge'
+    )
+    assert.deepEqual(
+      await actionLedger.claim(tenant.id, 'e'.repeat(64), 'cancel_booking'),
+      { kind: 'claimed' },
+      'the action fence holds a row before the purge'
+    )
 
     const writer = realWriter(tenant.id)
     await writer.append(auditRow(tenant.id))
@@ -275,6 +329,18 @@ test.group('AI purge-completeness across real stores', (group) => {
     assert.isNull(
       await idempotency.lookup(idemScope, cached.op, { op: 'chat', kind: 'sse' }),
       'the epoch bump makes the pre-purge cached completion unreachable (no GDPR resurrection)'
+    )
+    // The backoffice pair. They survive the tenant schema drop, so if the purge does not
+    // name them nothing else ever will: this is the only place they are erased.
+    assert.equal(
+      await backofficeRows('ai_extraction_feedback'),
+      0,
+      'the extraction corrections are erased with the tenant'
+    )
+    assert.equal(
+      await backofficeRows('ai_action_ledger'),
+      0,
+      'the action ledger is erased with the tenant'
     )
 
     // The immutable, non-PII audit chain SURVIVES the purge and still verifies.

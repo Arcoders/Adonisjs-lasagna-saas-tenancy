@@ -31,6 +31,8 @@ import { columnOps, discoverAuditStubs } from '../../../../../scripts/check-ai-i
  */
 
 const HELPER = fileURLToPath(new URL('../../helpers/real_audit_pg.ts', import.meta.url))
+const STORES_HELPER = fileURLToPath(new URL('../../helpers/real_ai_stores_pg.ts', import.meta.url))
+const STUBS_DIR = fileURLToPath(new URL('../../../stubs/migrations/', import.meta.url))
 const REPO_ROOT = fileURLToPath(new URL('../../../../../', import.meta.url))
 const DEMO_MIGRATIONS = fileURLToPath(
   new URL('../../../../../examples/api/database/migrations/backoffice/', import.meta.url)
@@ -136,4 +138,45 @@ test.group('AI audit DDL stays in sync across every in-repo copy', () => {
       assert.include(helper, fragment, `real_audit_pg.ts lost trigger fragment: ${fragment}`)
     }
   })
+})
+
+/**
+ * The other two backoffice-resident AI tables the integration tier provisions.
+ *
+ * They are mirrors for the same reason the chain table is: `configure` publishes the
+ * stubs into a HOST app and the kit bootstrap owns only core's tables, so a tier that
+ * wants to exercise these stores writes the DDL a second time. The chain table taught
+ * what an unpinned mirror costs; these two arrived later and get the pin on the way in
+ * rather than after the incident.
+ */
+const STORE_MIRRORS = [
+  { stub: '0002_create_ai_action_ledger_table.stub', table: 'ai_action_ledger' },
+  { stub: '0007_create_ai_extraction_feedback_table.stub', table: 'ai_extraction_feedback' },
+]
+
+test.group('the backoffice AI store helpers mirror their stubs', () => {
+  for (const mirror of STORE_MIRRORS) {
+    test(`${mirror.table}: every stub column is in real_ai_stores_pg.ts`, ({ assert }) => {
+      const stub = readFileSync(join(STUBS_DIR, mirror.stub), 'utf8')
+      const columns = [...new Set(columnOps(stub).map((op) => op.name))]
+
+      // The anti-inert check, the same shape as the audit one above: the assertion
+      // below is a loop over this list, so a parse returning nothing would pin nothing.
+      assert.includeMembers(
+        columns,
+        ['id', 'tenant_id'],
+        `${mirror.stub} column parse looks wrong: check columnOps`
+      )
+
+      const helper = readFileSync(STORES_HELPER, 'utf8')
+      for (const column of columns) {
+        assert.match(
+          helper,
+          new RegExp(`\\b${column}\\b`),
+          `${mirror.stub} defines "${column}" and the tier helper does not mirror it, so the ` +
+            `purge is proven against a table shaped unlike the one every host actually has`
+        )
+      }
+    })
+  }
 })
