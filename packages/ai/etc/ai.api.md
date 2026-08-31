@@ -16,7 +16,7 @@ import type { TenantModelContract } from '@adonisjs-lasagna/saas-tenancy/types';
 export const AI_AUDIT_OPS: readonly ["chat", "embedding", "retrieval", "extraction", "tool", "companion"];
 
 // @public
-export const AI_AUDIT_OUTCOMES: readonly ["intent", "completed", "aborted", "failed_preflight", "replayed", "held_for_review", "shared_replay"];
+export const AI_AUDIT_OUTCOMES: readonly ["intent", "completed", "aborted", "failed_preflight", "replayed", "held_for_review", "shared_replay", "near_replay"];
 
 // @public
 export const AI_CAPABILITY_IDS: readonly ["egress.provider.allowlist", "egress.provider.local_only", "egress.classification.max", "egress.model.tier", "egress.model.pinned", "egress.model.capability", "egress.industry.restricted", "egress.algorithm.registered", "retention.max_age", "erasure.principal", "erasure.tenant", "erasure.source", "audit.chain", "audit.replication.offsite", "telemetry.content_free", "output.dlp", "extraction.body.dlp", "input.classifier", "training.optout", "disclosure.ai_interaction", "disclosure.watermark", "provenance.sources", "explicability.required"];
@@ -560,6 +560,8 @@ export interface AISelfHostedConfig {
 // @public
 export interface AiSemanticCacheConfig {
     enabled: boolean;
+    maxDistance?: number;
+    maxIndexEntries?: number;
     ttlMs?: number;
 }
 

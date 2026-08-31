@@ -123,6 +123,12 @@ export const AI_AUDIT_OUTCOMES = [
   // VALUE in an existing column, so `canonicalAuditFields` stays byte-identical, the
   // positional checksum chain is unbroken and no migration is owed.
   'shared_replay',
+  // The semantic cache served an answer computed for a different caller AND for a
+  // different question, admitted by the deployment's distance ceiling. Split off
+  // 'shared_replay' on the same argument that split that one off 'replayed': the claim
+  // being made about the customer's answer is different, and it is the one somebody
+  // will eventually have to defend. New value, existing column, no migration.
+  'near_replay',
 ] as const
 
 /**

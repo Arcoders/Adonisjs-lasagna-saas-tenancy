@@ -34,8 +34,13 @@ import {
 import { authorizeAiAccess, resolveRequestTenant, resolveRetrievalScope } from './access_gate.js'
 import {
   decideSemanticCacheSharing,
+  encodeQueryVector,
+  nearestNeighbour,
   resolveSemanticCacheTtlMs,
+  resolveSemanticIndexEntries,
   semanticCacheScope,
+  semanticProbeText,
+  semanticSimilarityCeiling,
   shareableEntry,
 } from './semantic_cache.js'
 import {
@@ -92,6 +97,7 @@ import { aiMessage, requestImageParts } from './content_parts.js'
 import { admitVisionRequest, resolveVisionSettings } from './image_gate.js'
 import { assertNever } from '@adonisjs-lasagna/saas-tenancy/sdk'
 import type RetrievalService from '../services/retrieval_service.js'
+import type { QueryEmbedding } from '../services/retrieval_service.js'
 import type { VectorMatch } from '../services/vector_store_service.js'
 import type {
   AiConfig,
@@ -133,6 +139,7 @@ import {
   AI_COST_SOFT_THRESHOLD_METRIC,
   AI_SEMANTIC_CACHE_HIT_METRIC,
   AI_SEMANTIC_CACHE_MISS_METRIC,
+  AI_SEMANTIC_CACHE_NEAR_HIT_METRIC,
 } from '../constants.js'
 
 /** The chat request body. Everything else in the body is ignored. */
@@ -415,6 +422,22 @@ export default class AiChatController {
         ? semanticCacheScope({ tenantId: tenant.id, operationMac: opMac })
         : null
 
+    // 3d. The similarity tier's two inputs, resolved beside the MAC so all three
+    //     describe the same ask. `askText` is the text that gets compared and is null for
+    //     a request too long to read in full; `bucket` is the SAME operation MAC over
+    //     the SAME descriptor with the messages taken out, which is everything the
+    //     client decided that is not the text. Deriving the bucket that way rather than
+    //     from a hand-picked tuple is what makes it total: the day the descriptor grows
+    //     a field, it is in here, and two asks differing only by that field stop being
+    //     one question without anybody remembering to come back.
+    const similarityCeiling = semanticSimilarityCeiling(ai?.semanticCache)
+    const askText =
+      sharedScope !== null && similarityCeiling !== null ? semanticProbeText(body.messages) : null
+    const probeBucket =
+      askText === null
+        ? null
+        : this.deps.idempotency.operationMac({ ...describeChat(body, worstCase), messages: [] })
+
     // 4. Replay: same bytes, no reservation, no provider call, no charge. A
     //    key-reuse conflict throws here (422 idempotency_key_reused), before the
     //    provider is ever consulted, and is audited as a preflight failure like the
@@ -486,7 +509,13 @@ export default class AiChatController {
         return
       }
     }
-    if (sharedScope !== null) {
+    // Whether the second tier is going to run, which decides WHO reports the outcome.
+    // The three series of `ai_semantic_cache_total` partition the eligible requests, so
+    // exactly one of them may be incremented per request: when there is a similarity
+    // tier, it owns the verdict and reports `near_hit` or `miss` itself; when there is
+    // not, the exact tier's miss is the whole answer and is reported here.
+    const willTrySimilarity = askText !== null && this.deps.retrieval !== undefined
+    if (sharedScope !== null && !willTrySimilarity) {
       this.deps.emitMetric?.(tenant.id, AI_SEMANTIC_CACHE_MISS_METRIC, 1)
     }
 
@@ -689,7 +718,38 @@ export default class AiChatController {
     // The resolved currency position for this request, or null when the cost governor is
     // not configured (the inert path, byte-for-byte today).
     let costPlan: CostPlan | null = null
+    // What the similarity tier learned about this ask, carried to the save below. Null
+    // whenever the tier did not run or its embed did not happen, and the index write is
+    // gated on it rather than on the config, so nothing is ever remembered under a
+    // vector this request did not actually get.
+    let remember: { readonly model: string; readonly vector: readonly number[] } | null = null
     try {
+      // 6-pre. The SIMILARITY tier of the shared cache: was something close enough to
+      //     this already answered for somebody else? It sits here, and not on the gate
+      //     chain, because chat is the only operation it applies to and chat's sequence
+      //     is hand-written (see gate_chain.ts): a stage every other operation would
+      //     have to declare `null` for is a stage that never runs.
+      //
+      //     The position is the argument. It is AFTER provider selection and its
+      //     residency verdict, AFTER the rate limiter, and inside the liveness handle so
+      //     the embed is cancelled when the client goes away. It is BEFORE the cost gate,
+      //     the intent row and the provider call, which is what keeps a near hit the
+      //     cheap thing it is supposed to be. It cannot go where the exact replay is, at
+      //     step 4, because that lookup's whole contract is that it reserves nothing and
+      //     calls nothing, and this one spends a metered embed.
+      if (sharedScope !== null && opMac !== null && askText !== null && probeBucket !== null) {
+        const near = await this.#nearReplay(ctx, tenant, ai, {
+          body,
+          principalHash,
+          askText,
+          bucket: probeBucket,
+          maxDistance: similarityCeiling ?? 0,
+          signal: liveness.signal,
+        })
+        if (near.served) return
+        remember = near.remember
+      }
+
       // 6a. RAG augmentation, on a cache MISS only: run the metered
       //     query embed + scoped search under the ALREADY-resolved document ACL
       //     (5a), and fold the fenced matches into the context as untrusted
@@ -1054,6 +1114,26 @@ export default class AiChatController {
             await this.deps.idempotency.save(sharedScope, shareableEntry(entry), {
               ttlMs: resolveSemanticCacheTtlMs(ai?.semanticCache),
             })
+            // And remember the question, so the NEXT person wording it differently can
+            // find this answer. Under the same TTL as the entry it points at, because an
+            // index row that outlived its answer would cost a lookup to learn nothing.
+            // Gated on `remember` rather than on the config: without a vector this
+            // request actually paid for, there is nothing honest to file it under.
+            if (remember !== null && probeBucket !== null) {
+              await this.deps.idempotency.appendSemanticIndex(
+                tenant.id,
+                {
+                  mac: opMac,
+                  model: remember.model,
+                  bucket: probeBucket,
+                  vector: encodeQueryVector(remember.vector),
+                },
+                {
+                  ttlMs: resolveSemanticCacheTtlMs(ai?.semanticCache),
+                  maxEntries: resolveSemanticIndexEntries(ai?.semanticCache),
+                }
+              )
+            }
           }
         }
         // Persist the completed exchange. Gated on !overflowed so the
@@ -1586,6 +1666,150 @@ export default class AiChatController {
       actualCostMicros: null,
     })
     return true
+  }
+
+  /**
+   * The similarity tier: serve this ask with the answer to a NEARBY one, or come back
+   * with the vector so the answer this request is about to produce can be remembered.
+   *
+   * Three properties are worth stating because each of them is a decision rather than
+   * an accident.
+   *
+   * IT NEVER FAILS THE REQUEST. Every way this can go wrong resolves to "no near hit":
+   * a deployment with no embeddings wired, a residency posture that refuses to ship the
+   * question to a remote embedder, an embedding circuit that is open, a budget that
+   * refuses the embed, a Redis blip on the index. The alternative would be a chat
+   * refused because an OPTIMISATION could not run, which no host asked for by turning a
+   * cache on. Nothing is swallowed silently either: the metered embed reports its own
+   * failures through `ai_retrieval_errors` and the provider circuit, and a residency
+   * refusal emits its own guard on the way past, so an operator watching the signals
+   * that already exist sees a tier that has stopped working.
+   *
+   * THE RESIDENCY GATE IS OBEYED BY NOT EMBEDDING, which is worth being precise about
+   * because "swallow the refusal and carry on" is usually how a gate gets bypassed. The
+   * gate's verdict is about shipping this tenant's text to a remote embedding backend;
+   * honouring it means the text is not shipped, and that is exactly what skipping does.
+   * The chat completion's own egress is governed separately, by `enforceChatResidency`,
+   * which has already run by here.
+   *
+   * A HIT IS STILL A DISCLOSURE, and it is audited as one under its own outcome. The
+   * distance that admitted it is not recorded on the row: the ceiling is a tenant-level
+   * number the operator chose and can read out of their own config, and the row is a
+   * record of what was served rather than of the arithmetic that chose it.
+   */
+  async #nearReplay(
+    ctx: HttpContext,
+    tenant: TenantModelContract,
+    ai: AiConfig | undefined,
+    options: {
+      readonly body: ChatBody
+      readonly principalHash: string | null
+      readonly askText: string
+      readonly bucket: string
+      readonly maxDistance: number
+      readonly signal: AbortSignal
+    }
+  ): Promise<{
+    readonly served: boolean
+    readonly remember: { readonly model: string; readonly vector: readonly number[] } | null
+  }> {
+    // Reported on every path out of this method, exactly once, because this method owns
+    // the verdict for every request that reaches it (see `willTrySimilarity`). A path
+    // that returned without reporting would silently shrink the denominator of the hit
+    // rate rather than move it.
+    const miss = () => {
+      this.deps.emitMetric?.(tenant.id, AI_SEMANTIC_CACHE_MISS_METRIC, 1)
+    }
+    const retrieval = this.deps.retrieval
+    // Unreachable while `willTrySimilarity` gates the call site on the same fact, and
+    // kept because this method must be answerable on its own: it is the one that reports
+    // the outcome, so it cannot depend on a caller's condition to stay total.
+    if (retrieval === undefined) {
+      miss()
+      return { served: false, remember: null }
+    }
+
+    let embedded: QueryEmbedding
+    try {
+      await enforceEmbeddingResidency(
+        tenant,
+        ai,
+        await this.deps.policyEngine?.forRequest(ctx, tenant)
+      )
+      // The ONE dial, and it is somebody else's: the same metered ceremony the RAG query
+      // embed runs through, so this path grows no second circuit, no second cost gate and
+      // no second pair of reservations to keep in step with those.
+      embedded = await retrieval.embedQuery(tenant, { query: options.askText }, options.signal)
+    } catch {
+      miss()
+      return { served: false, remember: null }
+    }
+
+    const remember = { model: embedded.model, vector: embedded.vector } as const
+    const vector = new Float32Array(embedded.vector)
+    const entries = await this.deps.idempotency.readSemanticIndex(tenant.id)
+    const neighbour = nearestNeighbour({
+      vector,
+      model: embedded.model,
+      bucket: options.bucket,
+      entries,
+      maxDistance: options.maxDistance,
+    })
+    if (neighbour === null) {
+      miss()
+      return { served: false, remember }
+    }
+
+    // The neighbour's answer is addressed by the neighbour's OWN MAC, in the shared
+    // keyspace, which is the same address the exact tier would have used had this caller
+    // worded the question that way. Both arguments are that MAC on purpose: the stored
+    // entry's operation check then compares the entry against the ask it was written
+    // for, so an index row pointing at an answer to something else is a miss rather than
+    // a disclosure.
+    let cached: CachedSseResponse | null
+    try {
+      cached = await this.deps.idempotency.lookup(
+        semanticCacheScope({ tenantId: tenant.id, operationMac: neighbour.mac }),
+        neighbour.mac,
+        { op: 'chat', kind: 'sse' }
+      )
+    } catch {
+      // Including the 422 a key-reuse conflict raises. On the exact tier that conflict is
+      // the client's own key being misused and it must be reported; here the address came
+      // from this package's own index, so it is a stale row and not the caller's problem.
+      miss()
+      return { served: false, remember }
+    }
+    if (cached === null) {
+      miss()
+      return { served: false, remember }
+    }
+
+    this.#replay(ctx, cached, ctx.request.header('last-event-id'))
+    this.deps.emitMetric?.(tenant.id, AI_SEMANTIC_CACHE_NEAR_HIT_METRIC, 1)
+    await this.#auditSafe({
+      tenantId: tenant.id,
+      principalHash: options.principalHash,
+      provider: null,
+      model: options.body.model ?? null,
+      outcome: 'near_replay',
+      reason: null,
+      tokensSettled: cached.result.tokensSettled,
+      fragments: cached.result.fragments,
+      idempotentReplay: true,
+      occurredAt: new Date().toISOString(),
+      modelVersion: null,
+      latencyMs: null,
+      // NOT zero, unlike the two replays above, and the difference is real money. Those
+      // reach the provider for nothing; this one paid for an embedding call to find the
+      // answer it served. Recording zero would put a spend the vendor billed outside the
+      // reconciliation, on an append-only row. What the embed cost is settled inside the
+      // retrieval service against the same rails, so it is already counted there; what
+      // this row states is that the COMPLETION cost nothing.
+      estimatedCostMicros: ai?.cost ? 0 : null,
+      actualCostMicros: ai?.cost ? 0 : null,
+    })
+    return { served: true, remember: null }
   }
 
   /**

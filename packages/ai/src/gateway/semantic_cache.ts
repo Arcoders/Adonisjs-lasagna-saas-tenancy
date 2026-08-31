@@ -1,9 +1,11 @@
 import {
   AI_SEMANTIC_CACHE_SHARED_PRINCIPAL,
+  AI_SEMANTIC_PROBE_MAX_CHARS,
   DEFAULT_AI_SEMANTIC_CACHE_TTL_MS,
+  DEFAULT_AI_SEMANTIC_INDEX_ENTRIES,
 } from '../constants.js'
 import type { AiSemanticCacheConfig } from '../define_config.js'
-import type { AiIdempotencyScope, CachedSseResponse } from './idempotency.js'
+import type { AiIdempotencyScope, AiSemanticIndexEntry, CachedSseResponse } from './idempotency.js'
 
 /**
  * The semantic cache: one answer, served to a second person who asked the same thing.
@@ -176,6 +178,183 @@ export function shareableEntry(entry: CachedSseResponse): CachedSseResponse {
   // that is added to the envelope has to be routed here explicitly to reach `rest`.
   const { sessionToken: _perCallerSessionToken, ...rest } = entry
   return rest
+}
+
+/**
+ * How many questions the tenant's index remembers. Resolved here for the same reason
+ * the TTL is: one place decides what the host asked for, and the validator has already
+ * bounded it.
+ */
+export function resolveSemanticIndexEntries(config: AiSemanticCacheConfig | undefined): number {
+  return config?.maxIndexEntries ?? DEFAULT_AI_SEMANTIC_INDEX_ENTRIES
+}
+
+/**
+ * Whether the SIMILARITY tier runs at all, and it is the presence of the host's
+ * distance ceiling that decides.
+ *
+ * There is no default ceiling and there will not be one. A default here would be this
+ * package guessing how far apart two questions can be worded and still deserve one
+ * answer, which depends entirely on the embedding model the host chose and on what
+ * their product does when it is wrong. Every other tier in this satellite refuses to
+ * guess on cheaper questions than that one.
+ *
+ * So the exact tier and the similarity tier are separately opted into: a host that
+ * enables the cache and names no ceiling gets answer sharing for identical asks and
+ * nothing else, which is the conservative half of the feature and a perfectly sensible
+ * place to stop.
+ */
+export function semanticSimilarityCeiling(
+  config: AiSemanticCacheConfig | undefined
+): number | null {
+  if (config === undefined || config.enabled !== true) return null
+  return config.maxDistance ?? null
+}
+
+/**
+ * Encode one query vector for storage.
+ *
+ * Float32 rather than the JSON numbers the vector arrives as, because the ring is read
+ * in full on every miss and a serialized double costs about three times what the
+ * coordinate is worth. The precision lost is far below anything a distance ceiling can
+ * distinguish: single precision carries about seven significant digits, and an
+ * embedding coordinate is a number a model produced to two or three.
+ *
+ * Little-endian explicitly, never the platform's order. The bytes are written by one
+ * process and read by another, and `Buffer` would happily hand a big-endian host the
+ * coordinates of a completely different vector with no error anywhere.
+ */
+export function encodeQueryVector(vector: readonly number[]): string {
+  const buffer = Buffer.allocUnsafe(vector.length * 4)
+  for (const [index, value] of vector.entries()) buffer.writeFloatLE(value, index * 4)
+  return buffer.toString('base64')
+}
+
+/**
+ * Decode a stored vector, or refuse it.
+ *
+ * Null rather than a throw or a partial vector: this reads a value another process
+ * wrote, and the only safe reading of anything unexpected is that there is no entry
+ * here. A length that is not a whole number of floats is the shape of a truncated
+ * write, and half a vector has a perfectly computable distance to anything.
+ */
+export function decodeQueryVector(encoded: string): Float32Array | null {
+  const buffer = Buffer.from(encoded, 'base64')
+  if (buffer.length === 0 || buffer.length % 4 !== 0) return null
+  const out = new Float32Array(buffer.length / 4)
+  for (let index = 0; index < out.length; index += 1) out[index] = buffer.readFloatLE(index * 4)
+  return out
+}
+
+/**
+ * Cosine distance between two vectors: `1 - cos(theta)`, in [0, 2], lower is closer.
+ *
+ * The same quantity `/ai/retrieve` already reports for a match, and deliberately the
+ * same one. An operator calibrating a ceiling has exactly one source of real numbers
+ * for their corpus and their embedding model, which is the distances that endpoint
+ * hands back, and a cache that scored on some other scale would make those numbers
+ * worthless for the one decision they are needed for.
+ *
+ * Returns null when the answer would not mean anything: mismatched lengths (two models,
+ * or a truncated read) and a zero-magnitude vector, where the angle is undefined rather
+ * than large. Null is not "far away"; it is "do not compare these", and the caller
+ * treats it as an entry that is not there.
+ */
+export function cosineDistance(a: Float32Array, b: Float32Array): number | null {
+  if (a.length !== b.length || a.length === 0) return null
+  let dot = 0
+  let normA = 0
+  let normB = 0
+  for (const [index, left] of a.entries()) {
+    const right = b[index] ?? 0
+    dot += left * right
+    normA += left * left
+    normB += right * right
+  }
+  if (normA === 0 || normB === 0) return null
+  const distance = 1 - dot / (Math.sqrt(normA) * Math.sqrt(normB))
+  if (!Number.isFinite(distance)) return null
+  // Floating point puts identical vectors a hair either side of zero; the interval is
+  // the definition, not the arithmetic.
+  return Math.min(2, Math.max(0, distance))
+}
+
+/** A question the index remembered that is near enough to answer the one being asked. */
+export interface SemanticNeighbour {
+  /** The operation MAC the neighbour's answer is filed under. */
+  readonly mac: string
+  /** Its cosine distance from the question being asked, for the audit row and the log. */
+  readonly distance: number
+}
+
+/**
+ * The nearest remembered question inside the ceiling, or null.
+ *
+ * A full scan, on purpose. The ring holds at most a few dozen vectors of a few thousand
+ * coordinates and every one of them expires within minutes, so the scan is a fraction
+ * of a millisecond and it is exact. An approximate index would be the right answer to a
+ * problem this does not have, and would cost a migration, a dimension to keep in step
+ * and a second store to purge.
+ *
+ * Two things are FILTERED rather than scored, and for the same reason: a distance only
+ * means something between vectors that describe the same kind of thing. `model` is the
+ * embedding model, and a vector from another one is not far away, it is in a different
+ * coordinate system, so the number between them means nothing while looking exactly
+ * like one that does. `bucket` is everything the client decided that is NOT the text,
+ * so two people asking the same words of two different chat models, or under two
+ * different output caps, never resolve to one entry however close the words are.
+ *
+ * Ties break toward the FIRST entry, and the ring is newest-first, so two equally close
+ * neighbours resolve to the more recent answer. That is the fresher one, which is the
+ * side to err on for a cache whose only real risk is staleness.
+ */
+export function nearestNeighbour(options: {
+  readonly vector: Float32Array
+  readonly model: string
+  readonly bucket: string
+  readonly entries: readonly AiSemanticIndexEntry[]
+  readonly maxDistance: number
+}): SemanticNeighbour | null {
+  let best: SemanticNeighbour | null = null
+  for (const entry of options.entries) {
+    if (entry.model !== options.model || entry.bucket !== options.bucket) continue
+    const candidate = decodeQueryVector(entry.vector)
+    if (candidate === null) continue
+    const distance = cosineDistance(options.vector, candidate)
+    if (distance === null || distance > options.maxDistance) continue
+    if (best === null || distance < best.distance) best = { mac: entry.mac, distance }
+  }
+  return best
+}
+
+/**
+ * The text a request is compared BY, or null when this request gets no similarity
+ * lookup at all.
+ *
+ * Every turn, rendered the same way the operation MAC binds them, because the two have
+ * to agree about what the ask is. Comparing only the last user turn would have been
+ * cheaper and wrong: a client-supplied system turn changes the answer completely, and
+ * two requests differing only there would have looked like one question.
+ *
+ * Null past {@link AI_SEMANTIC_PROBE_MAX_CHARS}, and that refusal is the whole reason
+ * this returns an option instead of a string. The alternative is truncation, and a
+ * truncated probe compares two asks by their opening paragraphs: two long requests that
+ * agree for a page and then ask opposite things would embed to nearly the same vector
+ * and one would be answered with the other's answer, silently, which is the exact
+ * failure this feature has to be built to avoid rather than to arrange. A request too
+ * long to read in full is simply not one this tier can serve, and it still gets the
+ * exact tier, which reads all of it.
+ *
+ * The bound is also what keeps the probe inside one embedding call: the reservation is
+ * a single chunk's worth of tokens ({@link DEFAULT_MAX_EMBEDDING_TOKENS_PER_CHUNK}, 512),
+ * and text is roughly four characters to the token.
+ */
+export function semanticProbeText(
+  messages: readonly { readonly role: string; readonly content: string }[]
+): string | null {
+  const rendered = messages.map((message) => `${message.role}: ${message.content}`).join('\n')
+  if (rendered.length === 0 || rendered.length > AI_SEMANTIC_PROBE_MAX_CHARS) return null
+  return rendered
 }
 
 /**

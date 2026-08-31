@@ -88,6 +88,11 @@ const REDIS_COVERAGE = {
     step: 'epoch',
     note: 'includes every semantic-cache entry: both ride this namespace under the epoch segment',
   },
+  'ai:idem:sem': {
+    kind: 'purged',
+    step: 'epoch',
+    note: 'the similarity index: the recent shareable questions as vectors, filed under the SAME epoch segment as the answers they point at. It is derived from the questions it indexes, so an erasure has to reach it, and it rides the epoch rather than a namespace of its own precisely so that reaching it is not a second thing every purge path has to remember',
+  },
   'ai:idem:epoch': {
     kind: 'survives',
     why: 'the rotation pointer the purge itself writes. Deleting it would restore the default epoch and make every pre-purge entry reachable again, which is the exact opposite of erasing them',

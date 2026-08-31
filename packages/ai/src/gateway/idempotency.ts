@@ -8,6 +8,7 @@ import {
   AI_RESILIENCE_DEPENDENCY_REDIS,
   AI_RESILIENCE_OP_IDEMPOTENCY_LOOKUP,
   AI_RESILIENCE_OP_IDEMPOTENCY_SAVE,
+  AI_SEMANTIC_INDEX_VERSION,
   DEFAULT_AI_IDEMPOTENCY_TTL_MS,
   DEFAULT_AI_RESILIENCE_IDEMPOTENCY_POLICY,
 } from '../constants.js'
@@ -145,6 +146,19 @@ const MAC_INFO = Buffer.from('mac-key')
 const MAC_INFO_OP = Buffer.from('op-mac-key')
 const KEY_PREFIX = 'ai:idem'
 const EPOCH_KEY = 'ai:idem:epoch'
+/**
+ * The similarity index: one key per tenant per epoch, holding the recent shareable
+ * questions as vectors so a near-miss can be found without asking the provider.
+ *
+ * Under `ai:idem` on purpose, and specifically under the SAME epoch segment as the
+ * entries it points at. The index is derived from the questions it indexes, so it is
+ * exactly the kind of residue an erasure has to reach, and hanging it off its own
+ * namespace would have meant a second thing for every purge path to remember. Here,
+ * rotating the epoch orphans the index and the answers it addresses in one write, and
+ * the guard that maps namespaces to purge steps sees a declaration rather than a key
+ * assembled out of a bare string.
+ */
+const SEMANTIC_INDEX_PREFIX = 'ai:idem:sem'
 
 /** Visible ASCII only: the header is an opaque client token, not free text. */
 const PRINTABLE_KEY = /^[\x21-\x7E]+$/
@@ -237,6 +251,51 @@ export type AiIdempotencyDomain =
    * and nothing else may mint this domain.
    */
   | 'semantic'
+
+/**
+ * One remembered question: where its answer is filed, and the encoded vector that
+ * decides whether a new question is near enough to be served it.
+ *
+ * `vector` is an OPAQUE string here, and that is the seam. This service owns the
+ * keyspace, the epoch and the retention bound; `gateway/semantic_cache.ts` owns what a
+ * vector is, how it is encoded and what "near" means. Splitting it anywhere else would
+ * have put embedding geometry inside the module that must never grow a second opinion
+ * about where a key lives.
+ */
+export interface AiSemanticIndexEntry {
+  /** The operation MAC the answer is addressed by, which is also this entry's identity. */
+  readonly mac: string
+  /**
+   * The effective embedding model that produced {@link vector}, as the provider
+   * reported it.
+   *
+   * Stored so a comparison can refuse to happen. Two vectors from two models share no
+   * coordinate system, so a distance between them is a number with no meaning, and the
+   * failure it produces is the bad kind: not an error, just a nearest neighbour that is
+   * nearest to nothing. The vector store filters its own reads on `model` for exactly
+   * this reason, and a model change here has the same consequence it has there, which
+   * is a cold cache rather than mis-ranked hits.
+   */
+  readonly model: string
+  /**
+   * The operation MAC of this ask with its MESSAGES REMOVED: everything the client
+   * decided that is not the text being compared.
+   *
+   * A near hit demands an exact match on this and a near match on the vector, which is
+   * what keeps "near" a statement about the question rather than about the request. Two
+   * people asking the same thing of two different chat models, or under two different
+   * output caps, are not asking the same question: the answers come from different
+   * places and are different lengths, and only the text would have looked alike.
+   *
+   * Derived by running the SAME total descriptor through the SAME keyed MAC rather than
+   * by hashing a hand-picked tuple, so a field added to {@link AiOperationDescriptor}
+   * lands in here the day it is added. A hand-picked list is how a new field silently
+   * widens the set of questions that count as one.
+   */
+  readonly bucket: string
+  /** The encoded query vector, written and read only by the semantic cache. */
+  readonly vector: string
+}
 
 /** The scope one cached response is shared within. All five parts feed the MAC. */
 export interface AiIdempotencyScope {
@@ -732,13 +791,95 @@ export default class AiIdempotencyService {
     // Save is best-effort by contract (it must never fail a stream that already
     // succeeded), so it stays `fail-open` regardless of the configured read policy:
     // both the epoch read and the write skip silently on an outage.
-    const epoch = await this.#currentEpoch(scope.tenantId, 'fail-open')
+    const epoch = await this.#epochBestEffort(scope.tenantId)
     if (epoch === null) return
     await this.#writeEntry(
-      scope,
-      epoch,
+      scope.tenantId,
+      this.entryKey(scope, epoch),
       payload,
       { ttlMs: options.ttlMs ?? this.#ttlMs },
+      'fail-open'
+    )
+  }
+
+  /**
+   * The tenant's remembered questions, newest first, or an empty list on any doubt.
+   *
+   * Fail-open in every direction, on the same reasoning the replay read is: a
+   * similarity index that cannot be read means the next request asks the provider,
+   * which is what would have happened without this feature at all. There is no
+   * degraded mode worth inventing for a cache.
+   *
+   * The read is deliberately NOT routed through the host's configured idempotency
+   * policy. A host that chose `fail-closed` did so about REPLAYS, where refusing is
+   * the honest answer to "did this already happen"; this index answers "is there
+   * something like this lying around", and there is no request a Redis blip should
+   * turn into a 503 because an optimisation could not run.
+   */
+  async readSemanticIndex(tenantId: string): Promise<readonly AiSemanticIndexEntry[]> {
+    const epoch = await this.#epochBestEffort(tenantId)
+    if (epoch === null) return []
+    let raw: string | undefined | null
+    try {
+      raw = await this.#runResilient<string | undefined | null>({
+        dependency: AI_RESILIENCE_DEPENDENCY_REDIS,
+        operation: AI_RESILIENCE_OP_IDEMPOTENCY_LOOKUP,
+        policy: 'fail-open',
+        tenantId,
+        fallback: () => null,
+        run: () => this.#store.get(tenantId, semanticIndexKey(epoch)),
+      })
+    } catch {
+      return []
+    }
+    if (typeof raw !== 'string') return []
+    return parseSemanticIndex(raw)
+  }
+
+  /**
+   * Remember one question, dropping the oldest when the ring is full.
+   *
+   * Read-modify-write over a single key, and the lost update that implies is ACCEPTED
+   * rather than overlooked. Two requests that finish at the same moment can each read
+   * the ring before the other writes, and the second write wins: the first question is
+   * forgotten. What that costs is one future cache miss, which is one provider call
+   * that would have happened anyway a minute ago. It cannot produce a wrong answer,
+   * cross a tenant or resurrect a purged entry, because the losing write is simply not
+   * there afterwards. Buying atomicity here would mean a Lua script, a second store
+   * seam and a lock on the request path, all to protect a hit rate.
+   *
+   * Best-effort like {@link save} and for the same reason: this runs after a response
+   * the client already received, so nothing it does may fail that request.
+   */
+  async appendSemanticIndex(
+    tenantId: string,
+    entry: AiSemanticIndexEntry,
+    options: { readonly ttlMs: number; readonly maxEntries: number }
+  ): Promise<void> {
+    const epoch = await this.#epochBestEffort(tenantId)
+    if (epoch === null) return
+    const existing = await this.readSemanticIndex(tenantId)
+    // Newest first, and the same question re-asked REPLACES its old row rather than
+    // adding a second one. Without that, a popular question would fill the ring with
+    // copies of itself and evict every other question in the tenant, which is the one
+    // access pattern this cache is built for.
+    const next = [entry, ...existing.filter((e) => e.mac !== entry.mac)].slice(
+      0,
+      options.maxEntries
+    )
+    const payload = JSON.stringify({ v: AI_SEMANTIC_INDEX_VERSION, entries: next })
+    if (Buffer.byteLength(payload, 'utf8') > this.#maxBytes) return
+    // Through the SAME writer as an answer, deliberately. This is a derived copy of
+    // recent questions living in the tenant's keyspace, so the published retention bound
+    // has exactly as much business governing it, and a second write path here is how
+    // that bound would go back to being a convention. The guard that noticed is the one
+    // written after the bound was deleted from the best-effort writer and nothing
+    // turned red.
+    await this.#writeEntry(
+      tenantId,
+      semanticIndexKey(epoch),
+      payload,
+      { ttlMs: options.ttlMs },
       'fail-open'
     )
   }
@@ -799,7 +940,38 @@ export default class AiIdempotencyService {
     // idiom: guard the store op, then map whatever the seam threw back into the AI
     // code space so it stays total.
     const epoch = await this.#epochForHold(scope.tenantId)
-    await this.#writeEntry(scope, epoch, payload, options, 'fail-closed')
+    await this.#writeEntry(
+      scope.tenantId,
+      this.entryKey(scope, epoch),
+      payload,
+      options,
+      'fail-closed'
+    )
+  }
+
+  /**
+   * The epoch read of a best-effort write or read: null on any doubt, and it cannot
+   * throw.
+   *
+   * The mirror of {@link #epochForHold}, and it exists because the promise those callers
+   * make is stronger than the one `fail-open` delivers. `fail-open` is a policy the
+   * resilience SEAM is asked to honour, and the seam is an injected collaborator: the
+   * kernel's `ResilienceService` today, something else tomorrow. A seam that throws
+   * anyway would have escaped straight out of `save`, whose whole contract is that it
+   * never fails a stream that already succeeded, and out of the similarity index write,
+   * which runs after the client already has its answer.
+   *
+   * `#writeEntry` already carries that doubt for the WRITE, with the reasoning written
+   * on it. This is the same doubt for the epoch read in front of it, which was the half
+   * still resting on the seam behaving. A resilience spec injecting a broken seam found
+   * it, which is precisely the fault a passthrough double cannot produce.
+   */
+  async #epochBestEffort(tenantId: string): Promise<string | null> {
+    try {
+      return await this.#currentEpoch(tenantId, 'fail-open')
+    } catch {
+      return null
+    }
   }
 
   /** The epoch read of a durable write, with the seam's throw mapped into the AI code space. */
@@ -828,8 +1000,15 @@ export default class AiIdempotencyService {
   }
 
   /**
-   * The only place an ENTRY is written, under either policy, and therefore the only
-   * place the retention bound has to be remembered.
+   * The only place a VALUE is written into this keyspace, under either policy, and
+   * therefore the only place the retention bound has to be remembered.
+   *
+   * It takes a resolved key rather than a scope so that everything this service stores
+   * can go THROUGH it instead of beside it. The similarity index is not an entry and has
+   * no scope, but it is a derived copy of recent questions sitting in the tenant's
+   * keyspace, so it owes the bound exactly what an answer owes it; a writer that could
+   * only address scoped entries would have forced the index to write itself, which is
+   * how the bound stopped being a mechanism the last time.
    *
    * There used to be two writers with the same six lines and one difference, and each
    * applied {@link assertResidualBound} to its own argument. That made the bound a
@@ -853,8 +1032,8 @@ export default class AiIdempotencyService {
    * {@link saveDurable} exists to avoid.
    */
   async #writeEntry(
-    scope: AiIdempotencyScope,
-    epoch: string,
+    tenantId: string,
+    key: string,
     payload: string,
     lifetime: AiEntryLifetime,
     policy: FailurePolicy
@@ -865,7 +1044,7 @@ export default class AiIdempotencyService {
         dependency: AI_RESILIENCE_DEPENDENCY_REDIS,
         operation: AI_RESILIENCE_OP_IDEMPOTENCY_SAVE,
         policy,
-        tenantId: scope.tenantId,
+        tenantId,
         // Under fail-open a skipped write IS the contract, so this returns. Under
         // fail-closed the seam throws instead of calling this, which its own docblock
         // says — but a seam is an injected collaborator, and the swallow eleven lines
@@ -881,7 +1060,7 @@ export default class AiIdempotencyService {
             'Refusing to hold the answer: the idempotency store rejected the write.'
           )
         },
-        run: () => this.#store.set(scope.tenantId, this.entryKey(scope, epoch), payload, bounded),
+        run: () => this.#store.set(tenantId, key, payload, bounded),
       })
     } catch (error) {
       // `save` promises never to fail a stream that already succeeded, and that promise
@@ -943,6 +1122,52 @@ export default class AiIdempotencyService {
     if (stored === undefined || stored === null) return '0'
     return typeof stored === 'string' ? stored : null
   }
+}
+
+/** The similarity index key for one epoch, inside the store's per-tenant namespace. */
+function semanticIndexKey(epoch: string): string {
+  return `${SEMANTIC_INDEX_PREFIX}:${epoch}`
+}
+
+/**
+ * Parse a stored index, or resolve to nothing.
+ *
+ * Every rejection returns an EMPTY list rather than a partial one. A payload this
+ * function does not fully recognise was written by a binary that disagreed with this
+ * one about the shape, and keeping the rows it happened to understand would mean
+ * comparing vectors against half a document. Dropping it costs one round of misses.
+ */
+function parseSemanticIndex(raw: string): readonly AiSemanticIndexEntry[] {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return []
+  }
+  if (typeof parsed !== 'object' || parsed === null) return []
+  const doc = parsed as { v?: unknown; entries?: unknown }
+  if (doc.v !== AI_SEMANTIC_INDEX_VERSION || !Array.isArray(doc.entries)) return []
+  const out: AiSemanticIndexEntry[] = []
+  for (const row of doc.entries) {
+    if (typeof row !== 'object' || row === null) return []
+    const { mac, model, bucket, vector } = row as {
+      mac?: unknown
+      model?: unknown
+      bucket?: unknown
+      vector?: unknown
+    }
+    if (
+      typeof mac !== 'string' ||
+      typeof model !== 'string' ||
+      typeof bucket !== 'string' ||
+      typeof vector !== 'string'
+    ) {
+      return []
+    }
+    if (mac.length === 0 || bucket.length === 0 || vector.length === 0) return []
+    out.push({ mac, model, bucket, vector })
+  }
+  return out
 }
 
 /**

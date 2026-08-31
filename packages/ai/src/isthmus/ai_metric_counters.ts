@@ -21,6 +21,7 @@ import {
   AI_COST_SOFT_THRESHOLD_METRIC,
   AI_SEMANTIC_CACHE_HIT_METRIC,
   AI_SEMANTIC_CACHE_MISS_METRIC,
+  AI_SEMANTIC_CACHE_NEAR_HIT_METRIC,
   AI_ERRORS_METRIC,
   AI_INJECTION_DETECTED_METRIC,
   AI_INJECTION_DETECTOR_ERROR_METRIC,
@@ -189,14 +190,24 @@ const FAMILY_BINDINGS: Readonly<Record<string, FamilyBinding>> = {
     family: 'ai_cost_events_total',
     labels: { event: 'soft_threshold' },
   },
-  // Two series over one family because they PARTITION the eligible requests: every
-  // shareable request is exactly one of hit or miss, so the family's sum is the
-  // eligible population and the ratio is a real hit rate. Requests that were never
-  // eligible are counted by neither, deliberately: folding them in would make the
+  // Three series over one family because they PARTITION the eligible requests: every
+  // shareable request is exactly one of hit, near_hit or miss, so the family's sum is
+  // the eligible population and the ratio is a real hit rate. Requests that were never
+  // eligible are counted by none of them, deliberately: folding them in would make the
   // rate mostly a measure of how much traffic carries a session.
+  //
+  // `hit` and `near_hit` are separate series rather than one because they are separate
+  // claims about what the customer received. A hit served the answer to this exact ask;
+  // a near hit served the answer to a question somebody else worded differently, and
+  // watching that series is how an operator finds out their distance ceiling is set too
+  // wide before a customer does.
   [AI_SEMANTIC_CACHE_HIT_METRIC]: {
     family: 'ai_semantic_cache_total',
     labels: { outcome: 'hit' },
+  },
+  [AI_SEMANTIC_CACHE_NEAR_HIT_METRIC]: {
+    family: 'ai_semantic_cache_total',
+    labels: { outcome: 'near_hit' },
   },
   [AI_SEMANTIC_CACHE_MISS_METRIC]: {
     family: 'ai_semantic_cache_total',
@@ -286,7 +297,7 @@ const FAMILY_HELP: Readonly<Record<string, string>> = {
   ai_cost_micros_total: 'Currency cost settled, in micros.',
   ai_cost_events_total: 'Cost governor events (clamped estimate, orphaned hold, soft threshold).',
   ai_semantic_cache_total:
-    'Shared-answer cache outcomes over the requests that were ELIGIBLE to be shared. A hit served an answer computed for a different caller.',
+    'Shared-answer cache outcomes over the requests that were ELIGIBLE to be shared. outcome="hit" served a different caller an answer to this exact ask; outcome="near_hit" served one written for a question the distance ceiling judged close enough. Exactly one of the three is incremented per request, so the sum is the population and each ratio is a real rate. With the similarity tier on, a request refused between the two lookups (rate limit, provider selection, the concurrency cap) increments none of them: it was never going to be answered, so it is not a miss.',
   ai_tool_calls_total:
     'Tool calls by outcome. outcome="attempted" is every call the model asked for; denied, error and budget_exhausted are subsets of it.',
   ai_output_guarded_total: 'Output and injection guard actions by kind.',

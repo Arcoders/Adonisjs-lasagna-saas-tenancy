@@ -40,6 +40,9 @@ import {
   AI_DLP_DETECTORS,
   AI_MEMORY_ENCRYPTION_MODES,
   DEFAULT_AI_PROVIDER,
+  DEFAULT_AI_SEMANTIC_INDEX_ENTRIES,
+  DEFAULT_EMBEDDING_DIM,
+  AI_SEMANTIC_INDEX_ROW_OVERHEAD_BYTES,
   MAX_AI_OUTPUT_OVERLAP_CHARS,
   MAX_AI_CHARS_PER_TOKEN,
   MAX_AI_EXTRACT_PROMPT_CHARS,
@@ -273,7 +276,7 @@ export function assertAiConfig(config: AiConfig | undefined): void {
   assertResilienceConfig(config.resilience)
   assertProviderCircuitConfig(config.providerCircuit)
   assertCostConfig(config.cost)
-  assertSemanticCacheConfig(config.semanticCache)
+  assertSemanticCacheConfig(config.semanticCache, config.embedding)
   assertToolsConfig(config.tools)
   assertComplianceConfig(config.compliance)
 }
@@ -1652,7 +1655,12 @@ function assertTaskDeclarations(
 }
 
 /** Every key `config.ai.semanticCache` accepts. An unknown one aborts boot, as everywhere else. */
-const SEMANTIC_CACHE_KEYS: readonly string[] = ['enabled', 'ttlMs']
+const SEMANTIC_CACHE_KEYS: readonly string[] = [
+  'enabled',
+  'ttlMs',
+  'maxDistance',
+  'maxIndexEntries',
+]
 
 /**
  * The shared answer cache, when present.
@@ -1674,7 +1682,10 @@ const SEMANTIC_CACHE_KEYS: readonly string[] = ['enabled', 'ttlMs']
  * bounds what any writer in the package may actually store, and it is the number a
  * data-protection answer is written against.
  */
-function assertSemanticCacheConfig(cache: AiSemanticCacheConfig | undefined): void {
+function assertSemanticCacheConfig(
+  cache: AiSemanticCacheConfig | undefined,
+  embedding: AIEmbeddingConfig | undefined
+): void {
   if (cache === undefined) return
   if (typeof cache !== 'object' || cache === null) {
     fail('[ai] config.ai.semanticCache, when set, must be an object')
@@ -1700,6 +1711,71 @@ function assertSemanticCacheConfig(cache: AiSemanticCacheConfig | undefined): vo
   if (cache.ttlMs !== undefined) {
     assertPositiveInteger('semanticCache.ttlMs', cache.ttlMs)
     assertBoundedInteger('semanticCache.ttlMs', cache.ttlMs, MAX_AI_SEMANTIC_CACHE_TTL_MS)
+  }
+  if (cache.maxDistance !== undefined) {
+    // Strictly inside 0 and 1, and the top of that range is the load-bearing half. A
+    // cosine distance of 1 is orthogonality, which for text embeddings means the two
+    // questions have nothing to do with each other; admitting it, or anything above it
+    // on the way to 2, would make whichever question landed in the index first the
+    // answer to every question that followed. The bottom is refused because a ceiling
+    // of 0 asks for an identical vector, which is the exact tier's job and already free.
+    if (
+      typeof cache.maxDistance !== 'number' ||
+      !Number.isFinite(cache.maxDistance) ||
+      cache.maxDistance <= 0 ||
+      cache.maxDistance >= 1
+    ) {
+      fail(
+        `[ai] config.ai.semanticCache.maxDistance, when set, must be a cosine distance ` +
+          `strictly between 0 and 1. It is the same number /ai/retrieve reports for a ` +
+          `match: 0 is the same direction and 1 is unrelated, so a ceiling of 1 or more ` +
+          `would answer every question with whichever one was asked first`
+      )
+    }
+  }
+  if (cache.maxIndexEntries !== undefined) {
+    assertPositiveInteger('semanticCache.maxIndexEntries', cache.maxIndexEntries)
+  }
+  assertSemanticIndexFits(cache, embedding)
+}
+
+/**
+ * The similarity index has to fit the store that holds it, and boot is where that is
+ * decided rather than the request path.
+ *
+ * The ring is one value under one key, written through the same
+ * {@link AI_IDEMPOTENCY_MAX_BYTES} cap as any cached response, and an oversized write
+ * is SKIPPED there rather than reported: that is right for one answer that was too big
+ * to cache, and wrong here, because the ring only crosses the cap once it is full, so
+ * the cache would learn normally for a few minutes and then stop learning forever with
+ * nothing to see. The arithmetic is knowable at boot from two numbers the host already
+ * chose, so it is checked at boot and the message carries the sum.
+ *
+ * Deliberately checked even when {@link AiSemanticCacheConfig.maxDistance} is absent
+ * and the index is never written. A host raising the ring first and turning similarity
+ * on afterwards would otherwise get the refusal on the second change, attributed to the
+ * wrong one.
+ */
+function assertSemanticIndexFits(
+  cache: AiSemanticCacheConfig,
+  embedding: AIEmbeddingConfig | undefined
+): void {
+  const entries = cache.maxIndexEntries ?? DEFAULT_AI_SEMANTIC_INDEX_ENTRIES
+  const dimension = embedding?.dimension ?? DEFAULT_EMBEDDING_DIM
+  // Vector bytes are `dimension * 4`, base64 costs 4 bytes per 3, and each row also
+  // carries a hex MAC, a model name and the JSON punctuation around them. The margin is
+  // generous on purpose: this refuses a configuration that would work until it did not.
+  const perEntry = Math.ceil((dimension * 4 * 4) / 3) + AI_SEMANTIC_INDEX_ROW_OVERHEAD_BYTES
+  const total = entries * perEntry
+  if (total > AI_IDEMPOTENCY_MAX_BYTES) {
+    fail(
+      `[ai] config.ai.semanticCache.maxIndexEntries is ${entries}, which at an embedding ` +
+        `dimension of ${dimension} makes a similarity index of about ${total} bytes, over ` +
+        `the ${AI_IDEMPOTENCY_MAX_BYTES}-byte cap the idempotency store writes through. ` +
+        `The index would be written until it filled up and then silently stop, so the ` +
+        `cache would quietly stop learning. Lower maxIndexEntries to at most ` +
+        `${Math.floor(AI_IDEMPOTENCY_MAX_BYTES / perEntry)}, or lower the dimension`
+    )
   }
 }
 

@@ -6,7 +6,7 @@ import { join } from 'node:path'
 /**
  * The per-vector coverage matrix the ARCHITECTURE demands
  * (packages/ai/ARCHITECTURE.md, "A per-vector matrix ... ships in the test suite
- * so coverage is auditable"). Each of the 27 threat vectors (the "threat model"
+ * so coverage is auditable"). Each of the 28 threat vectors (the "threat model"
  * section of ARCHITECTURE.md, the numbered table) maps to a RED/behavioral covering spec and,
  * where one applies, a chaos/resilience covering spec. Paths are repo-relative and
  * every non-null one must EXIST on disk, so renaming or deleting a covering spec
@@ -21,7 +21,7 @@ import { join } from 'node:path'
  * that states the honest limit.
  */
 interface VectorCoverage {
-  /** The vector number, 1..27, matching the ARCHITECTURE threat-model table. */
+  /** The vector number, 1..28, matching the ARCHITECTURE threat-model table. */
   vector: number
   /** Short name from the table. */
   name: string
@@ -313,6 +313,16 @@ const MATRIX: VectorCoverage[] = [
       `${FAULT}/companion_redis_down_mid_session.spec.ts`,
     ],
   },
+  {
+    vector: 28,
+    name: "Poisoning the answer a colleague's near-identical question receives",
+    // The red spec is the BOUNDS, not a single exploit, because the attack is the
+    // feature working as designed: nothing is malformed and no gate is bypassed. What
+    // stands between a tenant and it is that every axis of the widening is bounded by
+    // the host's own number or by a structural fact, so those are what get asserted.
+    redSpec: `${AI}/security/unit/security_semantic_similarity_is_bounded.spec.ts`,
+    chaosSpec: `${AI}/resilience/unit/resilience_semantic_index_degrades_to_no_hit.spec.ts`,
+  },
 ]
 
 // The repo root, five levels up from tests/@architecture/docs/.
@@ -324,13 +334,13 @@ function resolveOnDisk(repoRelative: string): boolean {
 }
 
 test.group('architectural docs: AI threat-vector coverage matrix', () => {
-  test('the matrix has exactly 27 entries, one per vector 1..27', ({ assert }) => {
-    assert.lengthOf(MATRIX, 27)
+  test('the matrix has exactly 28 entries, one per vector 1..28', ({ assert }) => {
+    assert.lengthOf(MATRIX, 28)
     const numbers = MATRIX.map((row) => row.vector).sort((a, b) => a - b)
     assert.deepEqual(
       numbers,
-      Array.from({ length: 27 }, (_, i) => i + 1),
-      'every vector 1..27 must be mapped exactly once'
+      Array.from({ length: 28 }, (_, i) => i + 1),
+      'every vector 1..28 must be mapped exactly once'
     )
   })
 

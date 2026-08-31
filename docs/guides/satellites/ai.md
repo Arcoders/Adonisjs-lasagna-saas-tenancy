@@ -20,7 +20,7 @@ Kimi), and the fail-closed `POST /ai/chat` SSE endpoint with a membership gate,
 idempotent replays and mid-stream suspension handling. Building on the same
 choke point: the per-tenant vector store, retrieval (RAG), encrypted conversation
 memory, an append-only audit of every op, and GDPR-grade erasure with data
-residency. For the consolidated threat model behind all of it (the 27 vectors,
+residency. For the consolidated threat model behind all of it (the 28 vectors,
 the invariants, and a production hardening checklist), see
 [AI security & threat model](/guides/satellites/ai-security).
 
@@ -574,6 +574,12 @@ ai: {
     enabled: true,
     // The staleness window. Default 120000, capped at 5 minutes.
     ttlMs: 120_000,
+    // OPTIONAL, and it turns on a second tier. Absent, only byte-identical asks are
+    // shared. Set, a question this close to one already answered is served that
+    // answer. Cosine distance, strictly between 0 and 1; there is no default.
+    maxDistance: 0.08,
+    // How many recent questions the tenant's index remembers. Default 24.
+    maxIndexEntries: 24,
   },
 }
 ```
@@ -600,12 +606,63 @@ answer sharing on chat, whether or not a given request would have advertised one
 Resolving the registry to find out costs a per-caller call, and it would have to run
 before the cheapest possible cache lookup, which is the opposite of the point.
 
+### The similarity tier
+
+Everything above shares an answer between two asks that are **byte-identical**. Real
+people do not write the same sentence twice, so `maxDistance` opts into a second tier
+that serves an answer to a question that is merely *near* the one already answered.
+
+It is off unless you set that number, and there is no default, because the right value
+depends on the embedding model you chose and on what your product does when the guess is
+wrong. Nothing in this package can know either.
+
+How it works, in the order it happens:
+
+1. The exact tier misses.
+2. The ask is embedded, through the same metered path a RAG query embed uses: the same
+   provider circuit, the same currency gate, the same `aiTokens` reservation. It costs an
+   embedding call, which is roughly two orders of magnitude cheaper than the completion
+   it is trying to avoid.
+3. The tenant's index of recent questions is scanned for the nearest one within
+   `maxDistance`, comparing only entries embedded by the same model and asked under the
+   same chat model and output cap.
+4. A neighbour inside the ceiling is served its answer, and the request writes an audit
+   row with outcome `near_replay`.
+5. Otherwise the chat runs normally, and when it completes, this question joins the index
+   so the next person wording it differently finds this answer.
+
+**Choosing `maxDistance`.** It is a cosine distance, and it is the same number
+`/ai/retrieve` already reports as `distance` on every match it returns: 0 is the same
+direction, 1 is unrelated, 2 is opposite. So do not copy a number out of this page. Put
+a few dozen of your own questions through `/ai/retrieve`, look at the distances between
+pairs you would be happy to see share an answer and pairs you would not, and pick a
+ceiling under the second group. Boot refuses anything at or above 1, where two vectors
+are orthogonal and the first question in the index would become the answer to all the
+rest.
+
+**What is never compared.** A request longer than 2000 characters gets no similarity
+lookup and is never remembered. Reading only its opening would mean two long asks that
+agree for a page and then ask opposite things embed to nearly the same vector, and one
+would get the other's answer with nothing to show which sentence was skipped. Such a
+request still gets the exact tier, which reads all of it.
+
+**What it costs when it fails.** Nothing to the caller. A deployment with no embeddings
+configured, a `local-only` residency posture that refuses to ship the question to a
+remote embedder, an open embedding circuit, a budget refusal, a Redis blip: every one of
+them means no near hit and an ordinary chat. A chat is never refused because an
+optimisation could not run. The failures themselves stay visible in the signals that
+already exist, `ai_retrieval_errors` and the provider circuit.
+
 <Callout type="warning" title="This is the one place an answer is guessed">
 Everything else in this satellite refuses to guess on the request path. This feature
 guesses that two byte-identical asks deserve one answer, and for up to `ttlMs` it
 will keep serving an answer whose right value has changed. If a stale reply would be
 a correctness problem in your product rather than a cosmetic one, leave it off: the
 per-caller `Idempotency-Key` replay gives you retry safety with none of this risk.
+
+`maxDistance` is a second, larger guess on top of the first: that two DIFFERENT
+questions deserve one answer. Enable that tier only where being approximately right is
+useful, and never where a customer acts on the reply as if it were about their case.
 </Callout>
 
 <Callout type="info" title="A shared answer carries no session">
@@ -626,10 +683,24 @@ That is the difference between a retry and a disclosure, and it is the question 
 investigation actually asks, so it is a value you can filter on rather than a boolean
 you have to join to a timestamp.
 
-The `ai_semantic_cache_total` metric family counts `hit` and `miss` over the requests
-that were **eligible** to be shared. Requests that were disqualified are counted by
-neither, so the ratio is a real hit rate rather than a measure of how much of your
-traffic carries a session.
+A near hit writes `near_replay` instead, and the split is the same argument one level
+down. `shared_replay` says the caller got somebody else's answer to the question they
+asked; `near_replay` says they got somebody else's answer to a DIFFERENT question that
+your distance ceiling judged close enough. The second is the one you would have to
+defend, so it is a value you can filter on rather than something to reconstruct from the
+configuration that was live that week. The distance itself is not on the row: the ceiling
+is yours and you can read it out of your own config, and the row records what was served
+rather than the arithmetic that chose it.
+
+The `ai_semantic_cache_total` metric family counts `hit`, `near_hit` and `miss` over the
+requests that were **eligible** to be shared. Exactly one of the three is incremented per
+request, so the sum is the population and each ratio is real. Requests that were
+disqualified are counted by none of them, so the hit rate is a hit rate rather than a
+measure of how much of your traffic carries a session; and with the similarity tier on, a
+request refused between the two lookups (rate limit, provider selection, the concurrency
+cap) counts as neither, because it was never going to be answered. Watch `near_hit`: a series that climbs after you
+widen `maxDistance` is the only early warning that the ceiling is now admitting
+questions you would not have wanted shared.
 
 ### Erasure
 
@@ -637,6 +708,11 @@ Shared entries live in the tenant's idempotency keyspace under a rotatable epoch
 segment, and every purge path rotates that epoch as its first step, fail-closed. A
 tenant purge, a per-user erasure, a per-document erasure and the tenant-lifecycle
 auto-purge therefore all drop the whole tenant's shared cache.
+
+The similarity index sits under the same epoch segment, so the same rotation carries it
+away in the same write. That is why it lives there rather than in a namespace of its own:
+an index of recent questions is derived from those questions and has to be erased with
+them, and a store that has to be remembered separately is a store that eventually is not.
 
 Dropping all of it for one person's erasure is the correct trade rather than a
 limitation. A shared entry cannot be attributed to one person: the question came from

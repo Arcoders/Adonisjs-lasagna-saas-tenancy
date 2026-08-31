@@ -157,10 +157,14 @@ test.group('architectural: nothing outlives the published retention bound', () =
     // The scan measured the name of a variable, not the property the group is named
     // for.
     //
-    // The property is now structural: there is one writer of an entry, it applies the
-    // bound itself, and the two public writes are policy arguments to it. So the
-    // assertion to make is that the call site count is ONE. Two means somebody added a
-    // second write path, and the bound became a convention again.
+    // The property is now structural: there is one writer of a value into this
+    // keyspace, it applies the bound itself, and the public writes are policy arguments
+    // to it. So the assertion to make is that the call site count is ONE. Two means
+    // somebody added a second write path, and the bound became a convention again.
+    //
+    // This has already caught one: the similarity index arrived as its own `#store.set`
+    // with its own `assertResidualBound` beside it, which reads as careful and is the
+    // precise shape of the regression above. It writes through the one writer now.
     const source = readFileSync(
       new URL('../../../src/gateway/idempotency.ts', import.meta.url),
       'utf8'

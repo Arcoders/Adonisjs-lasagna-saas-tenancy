@@ -34,6 +34,31 @@ export interface RetrievalRequest {
   readonly scope: RetrievalScope
 }
 
+/**
+ * The two things an embed needs to happen: what to embed, and which model to ask for.
+ *
+ * Narrower than {@link RetrievalRequest} on purpose, because the metered ceremony
+ * below reads exactly these two fields. Handing it a whole retrieval request meant
+ * `embedQuery` had to invent a document scope it does not have and a limit of zero
+ * that means nothing, and an invented value is the kind of thing a later reader
+ * believes.
+ */
+export interface EmbedQueryRequest {
+  /** The natural-language text to embed. */
+  readonly query: string
+  /** Per-request embedding model override (validated against the provider allow-list). */
+  readonly model?: string | undefined
+}
+
+/** One embedded query: the vector, the model that produced it, and what it cost. */
+export interface QueryEmbedding {
+  readonly vector: readonly number[]
+  /** The effective embedding model the provider reported, never the requested name. */
+  readonly model: string
+  /** Provider-reported tokens settled for this embed. */
+  readonly tokens: number
+}
+
 export interface RetrievalResult {
   readonly matches: VectorMatch[]
   /** The effective embedding model the provider reported (what the search filtered on). */
@@ -103,6 +128,55 @@ export default class RetrievalService {
       return { matches: [], model: request.model ?? '', tokens: 0 }
     }
 
+    return this.#metered(tenant, request, signal, async (embedded) => {
+      const vector = embedded.embeddings[0] ?? []
+      const matches = await this.deps.store.search(
+        tenant,
+        { model: embedded.model, vector },
+        { limit: request.limit, filter: request.scope }
+      )
+      this.deps.emitMetric(tenant.id, 'ai_retrieval_matches', matches.length)
+      return { matches, model: embedded.model, tokens: embedded.tokens }
+    })
+  }
+
+  /**
+   * Embed one query under the full metered ceremony, and hand the vector back.
+   *
+   * The semantic cache's similarity tier needs a query vector and nothing else, and
+   * this exists so it does not get one by growing a SECOND provider dial with its own
+   * circuit, its own cost gate and its own pair of reservations to keep in step with
+   * these. That is the same reasoning batches were built on: iteration and accounting
+   * are worth adding, a second money machine is not. It also keeps the dial inside the
+   * closed egress set I9 pins, so the cache module holds no `provider.embed(` at all.
+   */
+  async embedQuery(
+    tenant: TenantModelContract,
+    request: EmbedQueryRequest,
+    signal: AbortSignal
+  ): Promise<QueryEmbedding> {
+    return this.#metered(tenant, request, signal, async (embedded) => ({
+      vector: embedded.embeddings[0] ?? [],
+      model: embedded.model,
+      tokens: embedded.tokens,
+    }))
+  }
+
+  /**
+   * The metered embed, and the only place the ordering lives.
+   *
+   * Circuit, then currency, then tokens, then the dial, then settle, then release
+   * whatever happened. `use` runs INSIDE the same try as the dial deliberately: that is
+   * where the vector search used to sit, and moving it out would have changed which
+   * failures are attributed to the read and which holds are released on which path, on
+   * a money path, for the sake of a tidier extraction.
+   */
+  async #metered<T>(
+    tenant: TenantModelContract,
+    request: EmbedQueryRequest,
+    signal: AbortSignal,
+    use: (embedded: Awaited<ReturnType<AIEmbeddingProviderContract['embed']>>) => Promise<T>
+  ): Promise<T> {
     // The health gate before the reservation, so a refused read holds no budget. It
     // throws `provider_circuit_open` (503, retryable, with a Retry-After).
     this.deps.circuit.admit(this.circuitKey, tenant.id)
@@ -155,17 +229,11 @@ export default class RetrievalService {
         { input: [request.query], model: request.model },
         signal
       )
-      const vector = embedded.embeddings[0] ?? []
-      const matches = await this.deps.store.search(
-        tenant,
-        { model: embedded.model, vector },
-        { limit: request.limit, filter: request.scope }
-      )
+      const used = await use(embedded)
       embeddedTokens = embedded.tokens
       await this.deps.quota.settle(reservation, embedded.tokens)
       this.deps.emitMetric(tenant.id, 'ai_retrieval_tokens_total', embedded.tokens)
-      this.deps.emitMetric(tenant.id, 'ai_retrieval_matches', matches.length)
-      return { matches, model: embedded.model, tokens: embedded.tokens }
+      return used
     } catch (error) {
       this.deps.emitMetric(tenant.id, 'ai_retrieval_errors', 1)
       throw error

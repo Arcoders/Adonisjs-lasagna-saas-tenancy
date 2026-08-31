@@ -36,6 +36,18 @@ export interface AiGatewayAuditEvent {
    * anybody should have to reconstruct by joining a boolean to a timestamp. Folding
    * it into `replayed` would have made the one failure mode this feature can have
    * unqueryable in the only store that keeps a record of it.
+   *
+   * `near_replay` splits off `shared_replay` on exactly the same argument, one level
+   * down. A `shared_replay` row says the caller received somebody else's answer to the
+   * question they asked. A `near_replay` row says they received somebody else's answer
+   * to a DIFFERENT question that the deployment's distance ceiling judged close enough.
+   * Those are different claims to have to defend, and the second is the one a regulator
+   * or a customer asks about, so it is a value to filter on rather than a property of
+   * the cache's configuration that somebody has to go and reconstruct.
+   *
+   * All three are new VALUES in an existing column, never a new column, so
+   * `canonicalAuditFields` stays byte-identical and the hash chain over old rows still
+   * verifies. That is the same move `held_for_review` made.
    */
   readonly outcome:
     | 'intent'
@@ -44,6 +56,7 @@ export interface AiGatewayAuditEvent {
     | 'failed_preflight'
     | 'replayed'
     | 'shared_replay'
+    | 'near_replay'
   readonly reason: string | null
   readonly tokensSettled: number
   readonly fragments: number

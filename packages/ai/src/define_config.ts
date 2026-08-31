@@ -1009,6 +1009,40 @@ export interface AiSemanticCacheConfig {
    * right answer has changed will keep being answered the old way.
    */
   ttlMs?: number
+  /**
+   * How near two questions must be for one to be answered with the other's answer, as
+   * a COSINE DISTANCE ceiling. Absent turns the similarity tier off entirely, and there
+   * is no default.
+   *
+   * The number is the same quantity `/ai/retrieve` reports as `distance` on every match
+   * it returns: 0 is the same direction, 1 is unrelated, 2 is opposite. So the way to
+   * choose it is to put your own questions through retrieval and look at what the
+   * distances actually are for your embedding model and your corpus, rather than to
+   * copy one out of a document written against somebody else's.
+   *
+   * There is no default because a default would be this package guessing how differently
+   * two people can word the same question, which depends on the embedding model you
+   * picked and on what your product does when the guess is wrong. Enabling the cache
+   * without this is a complete configuration: you get answer sharing for asks that are
+   * byte-identical, and nothing is ever answered with a reply written for a different
+   * question.
+   *
+   * Bounded strictly between 0 and 1, and the upper bound is geometry rather than
+   * taste: at a distance of 1 two vectors are orthogonal, which for text embeddings
+   * means the two questions have nothing to do with each other, so a ceiling there or
+   * above would make whichever question was asked first the answer to all the rest.
+   */
+  maxDistance?: number
+  /**
+   * How many recent questions one tenant's similarity index remembers. Default 24.
+   *
+   * A bounded ring: the oldest is forgotten when a new one arrives. Raising it widens
+   * what a near hit can find and costs bytes read out of Redis and vectors compared on
+   * every miss. Boot refuses a value whose index would not fit the store's entry cap at
+   * your embedding dimension, with the arithmetic in the message, rather than letting
+   * the ring quietly stop being written on the day it fills up.
+   */
+  maxIndexEntries?: number
 }
 
 /**
