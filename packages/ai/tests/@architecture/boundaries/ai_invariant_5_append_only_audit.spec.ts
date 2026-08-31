@@ -309,7 +309,11 @@ test.group('architectural: the I5 guard can still find what it audits', () => {
       `}`,
     ].join('\n')
     assert.equal(classify(raw), 'raw')
-    const problems = auditDiscovery({ createStubs: [STUB], sinks: true, rawStubs: ['0007_raw.stub'] })
+    const problems = auditDiscovery({
+      createStubs: [STUB],
+      sinks: true,
+      rawStubs: ['0007_raw.stub'],
+    })
     assert.lengthOf(problems, 1)
     assert.match(problems[0]!, /raw SQL/)
   })

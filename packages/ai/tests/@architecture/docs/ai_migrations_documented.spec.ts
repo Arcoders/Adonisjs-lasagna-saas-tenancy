@@ -87,7 +87,9 @@ function publishedTenantTables(): string[] {
   if (viaConstant.includes('table') || viaConstant.includes('AI_EMBEDDINGS_TABLE')) {
     if (sources.includes('AI_EMBEDDINGS_TABLE')) names.add(AI_EMBEDDINGS_TABLE)
   }
-  for (const m of sources.matchAll(/CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-z][a-z0-9_]*)\b/gi)) {
+  for (const m of sources.matchAll(
+    /CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-z][a-z0-9_]*)\b/gi
+  )) {
     names.add(m[1]!)
   }
   return [...names].sort()
