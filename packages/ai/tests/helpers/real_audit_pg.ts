@@ -7,6 +7,12 @@ import AiAuditWriter, {
   type AiAuditRow,
   type AuditDb,
 } from '../../src/services/ai_audit_writer.js'
+import {
+  rowsOfResult,
+  centralConn,
+  backofficeTableColumns,
+  restoreBorrowedShape,
+} from './borrowed_table.js'
 
 /**
  * Shared real-Postgres setup for the AI audit integration specs. The append-only
@@ -25,18 +31,17 @@ import AiAuditWriter, {
  * success while doing nothing and every AI e2e answered 503 with no way forward
  * short of hand-written DDL. Borrowing a shared table is fine; not giving it back
  * is what broke the next run.
+ *
+ * That first repair gave back EXISTENCE only, and the same database broke a second
+ * way for the same reason: the DDL below tracks the newest stub, so a table borrowed
+ * at the ledger's shape came back one column ahead of it, and the migration adding
+ * that column then failed with "already exists" on every run. What is handed back now
+ * is the shape as well, and both loans are settled separately: the replication table
+ * is not the chain table, and one flag for the two left a host owning a table no
+ * migration of its own can remove.
  */
 
-export function centralConn(): string {
-  return getConfig().centralConnectionName
-}
-
-/** Rows from a Lucid rawQuery result (node-pg `{ rows }` or a bare array). */
-export function rowsOfResult(res: unknown): Array<Record<string, unknown>> {
-  const rows = (res as { rows?: unknown } | null)?.rows
-  if (Array.isArray(rows)) return rows as Array<Record<string, unknown>>
-  return Array.isArray(res) ? (res as Array<Record<string, unknown>>) : []
-}
+export { rowsOfResult, centralConn }
 
 const CREATE_TABLE = `
   CREATE TABLE backoffice.ai_audit_logs (
@@ -133,23 +138,85 @@ export async function aiAuditTableExists(client: Client): Promise<boolean> {
   return rowsOfResult(res)[0]?.tbl != null
 }
 
+/** Whether the replication high-water table is there right now. */
+export async function aiAuditReplicationTableExists(client: Client): Promise<boolean> {
+  const res = await client.rawQuery(
+    `SELECT to_regclass('backoffice.ai_audit_replication_checkpoints') AS tbl`
+  )
+  return rowsOfResult(res)[0]?.tbl != null
+}
+
+/** The chain table's column names right now, or null when the table is not there. */
+export async function aiAuditColumns(client: Client): Promise<string[] | null> {
+  return backofficeTableColumns(client, 'ai_audit_logs')
+}
+
+/**
+ * What the database looked like before the harness touched it. The two tables are two
+ * separate loans, so each carries its own answer: a host can own the chain table from a
+ * migration and have no replication table at all, which is what the demo app is.
+ */
+export type AiAuditSnapshot = {
+  /** The chain table's columns, or null when the host owns no chain table. */
+  columns: string[] | null
+  /** Whether the host owned the replication high-water table. */
+  replication: boolean
+}
+
+export async function snapshotAiAudit(client: Client): Promise<AiAuditSnapshot> {
+  return {
+    columns: await aiAuditColumns(client),
+    replication: await aiAuditReplicationTableExists(client),
+  }
+}
+
+/**
+ * Put the database back the way `snapshotAiAudit` found it: existence AND shape.
+ *
+ * Shape is the half that took a second incident to see. `CREATE_TABLE` above tracks the
+ * newest stub, so re-creating a borrowed table hands the host a table NEWER than its own
+ * migration ledger knows about, and the migration that adds the missing column then fails
+ * with "already exists" on every subsequent run. That is worse than the drop this
+ * replaced: the ledger cannot converge on its own, and `backoffice:setup` exits 1 forever
+ * with no way forward short of hand-written DDL.
+ *
+ * Rows are not restored and cannot be: the append-only triggers forbid DELETE and
+ * TRUNCATE, so a clean chain per run costs a drop.
+ */
+export async function restoreAiAudit(client: Client, snapshot: AiAuditSnapshot): Promise<void> {
+  if (snapshot.columns === null) await dropAiAuditTable(client)
+  else {
+    await createAiAuditTable(client)
+    await restoreBorrowedShape(client, 'ai_audit_logs', snapshot.columns)
+  }
+
+  // Both branches above touch the replication table, so its loan is settled on its own.
+  if (snapshot.replication) {
+    if (!(await aiAuditReplicationTableExists(client))) {
+      await client.rawQuery(CREATE_REPLICATION_TABLE)
+    }
+  } else {
+    await client.rawQuery('DROP TABLE IF EXISTS backoffice.ai_audit_replication_checkpoints')
+  }
+}
+
 /**
  * Provision the audit table and report readiness. Returns false (self-skip) when
  * Postgres or the backoffice schema is unavailable, true after the table + triggers
  * are created.
  *
- * The cleanup thunk puts EXISTENCE back the way it was: it drops the table on a
- * database that did not have one, and re-creates it empty on a database that did.
- * Rows cannot be preserved either way, because the append-only triggers forbid
- * DELETE and TRUNCATE, so a clean chain per run costs a drop; the schema surviving
- * is what keeps a co-tenant migration ledger honest. See the note at the top.
+ * The cleanup thunk hands the database back the way `snapshotAiAudit` found it, both
+ * tables and the borrowed one's column shape. Rows cannot be preserved either way,
+ * because the append-only triggers forbid DELETE and TRUNCATE, so a clean chain per run
+ * costs a drop; the schema surviving as it was is what keeps a co-tenant migration ledger
+ * able to converge. See `restoreAiAudit` and the note at the top.
  */
 export async function setupRealAudit(): Promise<{ ready: boolean; cleanup: () => Promise<void> }> {
   const client = db.connection(centralConn())
-  let borrowed = false
+  let snapshot: AiAuditSnapshot = { columns: null, replication: false }
   try {
     await client.rawQuery('SELECT 1')
-    borrowed = await aiAuditTableExists(client)
+    snapshot = await snapshotAiAudit(client)
     await createAiAuditTable(client)
   } catch (error) {
     // Self-skip locally; hard-fail under REQUIRE_REAL_PG so a hardened runner
@@ -163,8 +230,7 @@ export async function setupRealAudit(): Promise<{ ready: boolean; cleanup: () =>
   return {
     ready: true,
     cleanup: async () => {
-      if (borrowed) await createAiAuditTable(client)
-      else await dropAiAuditTable(client)
+      await restoreAiAudit(client, snapshot)
     },
   }
 }
