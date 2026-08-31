@@ -412,6 +412,73 @@ specifically, not merely on an internal address. Declaring
 Declare `http://127.0.0.1:8000` and point `baseUrl` there if `local-only` is the
 posture you want.
 
+### Presets, and what one is allowed to do
+
+A preset is a name for a set of blocks you would otherwise write out by hand.
+`defineAiConfig` expands it into exactly those blocks and removes the key, so
+nothing past your config file knows a preset was involved: there is no preset
+branch on the request path, and every gate reads the same fields it would read if
+you had typed them yourself.
+
+```ts
+import { defineAiConfig } from '@adonisjs-lasagna/ai'
+
+ai: defineAiConfig({
+  preset: 'hardened',
+  allowedProviders: ['claude'],
+  claude: { apiKey: env.get('ANTHROPIC_API_KEY'), defaultModel: 'claude-opus-4-8' },
+}),
+```
+
+Here is the whole table. There is no second one somewhere else, and the emptiness
+of the middle column is the honest answer rather than an omission.
+
+| Field | Default | `balanced` | `hardened` |
+|---|---|---|---|
+| `injection.onError` | `'open'` | unchanged | `'closed'` |
+| `injection.scanRetrieved` | `false` | unchanged | `true` |
+| `outputDlp.detectors` | none run | unchanged | all five built-ins |
+
+`balanced` sets nothing, and that is worth a word. This package already ships the
+strict choice nearly everywhere a choice exists: `allowedProviders` is default-deny,
+an absent `retrievalFilter` is a 403 rather than a wide-open corpus, an absent
+`authorizeTool` is a deny. There is very little left for a middle preset to tighten.
+What the name buys you is being able to write down that you looked at the question.
+
+There is no `open`. The only things it could plausibly set are the `acknowledge*`
+flags, and each of those is a claim about your system that this package cannot
+check, which is why every one of them is spelled out as something you say in
+writing. One word turning six of them on at once is the opposite of that.
+
+**Anything you write explicitly wins, field by field.** Adding a preset to a config
+that already says something can never change what it said. `outputDlp: { detectors: [] }`
+is a deliberate posture and survives `hardened` untouched; wiring
+`injection: { classifier }` keeps your classifier and still gets `onError` and
+`scanRetrieved` from the preset, which matters because those two do nothing at all
+until a classifier exists.
+
+<Callout type="warning">
+`hardened` turns the five output detectors on in **block** mode, which is the
+resolved default for `onMatch`. They are all decidable by a checksum or a
+structural parse, so their false-positive rate is a property of the pattern rather
+than of your corpus. If you would still rather measure first, write
+`outputDlp: { detectors: [...], onMatch: 'observe' }` yourself; the preset fills
+only what you leave out, so your `onMatch` stands.
+</Callout>
+
+<Callout type="danger">
+A preset is expanded where the config is authored, so it only works through
+`defineAiConfig`. Written into a bare object literal the boot aborts and tells you
+so. That refusal is the point: the alternative is a config file naming controls
+that are quietly off, which nothing downstream can tell apart from a deployment
+that never asked for them.
+</Callout>
+
+A preset never changes content within a major version. Tightening `hardened` in a
+minor would re-configure a deployment whose owner never touched it and has no reason
+to look, so a new hardening arrives either as a new preset name or as a field you
+write. A committed golden in the test suite is what holds that line.
+
 ## Mount the routes
 
 Mount the gateway from `start/routes.ts`, passing your middleware chain with

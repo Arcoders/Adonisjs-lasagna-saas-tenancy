@@ -5,7 +5,8 @@ import type {
   TenantModelContract,
 } from '@adonisjs-lasagna/saas-tenancy/types'
 import type { FailurePolicy } from '@adonisjs-lasagna/saas-tenancy/services'
-import type { AiDlpAction, AiDlpDetector } from './constants.js'
+import { resolveAiPreset } from './config_preset.js'
+import type { AiDlpAction, AiDlpDetector, AiPreset } from './constants.js'
 import type { AIToolDefinition } from './types/ai_provider_contract.js'
 import type { ImagePreparer } from './types/image_preparer.js'
 import type { DocumentPaginator } from './types/document_paginator.js'
@@ -18,9 +19,10 @@ import type {
   AiRouteCriterion,
   ModelCatalogResolver,
 } from './types/model_catalog.js'
+import type { ModelCatalog } from './types/model_catalog.js'
 import type { AiAuditReplicationSink } from './gateway/audit_seam.js'
 import type { ExtractSchema } from './gateway/extract_schema.js'
-import type { AIComplianceConfig } from './compliance/types.js'
+import type { AIComplianceConfig, Obligation, RegulatoryProfile } from './compliance/types.js'
 
 export type {
   AIComplianceConfig,
@@ -1518,6 +1520,22 @@ export interface AIToolsConfig {
  */
 export interface AiConfig {
   /**
+   * A named set of blocks, expanded by `defineAiConfig` into exactly those blocks
+   * and then removed, so nothing past this file knows a preset was involved.
+   *
+   * Anything written explicitly wins, field by field: the preset fills only what
+   * was left out, so adding a preset to a config that already says something can
+   * never change what it said. Absent, the behaviour is exactly today's.
+   *
+   * The expansion happens at authoring time, which means it only happens through
+   * `defineAiConfig`. Written into a bare object literal it aborts the boot with a
+   * message saying so, rather than sitting there naming controls that are off.
+   *
+   * See {@link AI_PRESETS} for what each name activates, published as a table in
+   * the configuration reference.
+   */
+  preset?: AiPreset
+  /**
    * The default provider when a tenant does not override it. Defaults to
    * `'claude'`. The effective default must appear in `allowedProviders`.
    */
@@ -1760,9 +1778,66 @@ declare module '@adonisjs-lasagna/saas-tenancy/types' {
 export type MultitenancyConfigWithAi = MultitenancyConfig & { ai?: AiConfig }
 
 /**
- * Identity helper for IDE autocomplete + type-checking when authoring the `ai`
- * block of `config/multitenancy.ts`. No runtime effect.
+ * The helper for authoring the `ai` block of `config/multitenancy.ts`: IDE
+ * autocomplete and type-checking at the call site, same as `defineConfig` in core.
+ *
+ * It is not an identity, and that is the one thing worth knowing about it. It
+ * expands `preset` into the blocks that name stands for and drops the key, which
+ * makes this the single place a preset becomes real. A host that writes `preset`
+ * into a bare object literal without coming through here does not get a quietly
+ * unhardened deployment; it gets a boot that refuses, because the surviving key is
+ * the evidence.
+ *
+ * Without a `preset` it returns the very object it was handed, so a host that
+ * never asks for one pays nothing at all.
  */
 export function defineAiConfig(config: AiConfig): AiConfig {
-  return config
+  return resolveAiPreset(config)
+}
+
+/**
+ * Identity helpers for the four things a host writes OUT OF LINE.
+ *
+ * The line between these four and the config blocks that did not get one is a
+ * property of the type system rather than taste. TypeScript's excess-property
+ * check already catches a typo in an object literal written directly inside
+ * `defineAiConfig`, so a helper wrapping `config.ai.cost` would repeat, at the
+ * cost of an import, a diagnostic the host already gets on the same line. That
+ * check is lost only when the value is assembled somewhere with no contextual
+ * type: an array element, a Record value, the constant a resolver returns. Those
+ * are these four, and for the blocks that genuinely are authored in a variable the
+ * answer is an exported type to annotate it with, which is why several ship
+ * alongside this.
+ */
+export function defineRegulatoryProfile(profile: RegulatoryProfile): RegulatoryProfile {
+  return profile
+}
+
+/**
+ * One obligation, the level below a profile. Ships with
+ * {@link defineRegulatoryProfile} rather than instead of it: splitting a
+ * two-level authoring shape into one helper and one annotation is the seam a
+ * reader trips over.
+ */
+export function defineObligation(obligation: Obligation): Obligation {
+  return obligation
+}
+
+/**
+ * The catalog a {@link ModelCatalogResolver} returns. Not a config path at all,
+ * which is why the plan's `defineAiModelCatalog` matched no type: what a host
+ * writes by hand is the constant its resolver hands back, and it is handed back
+ * from a function body where nothing contextually types it.
+ */
+export function defineModelCatalog(catalog: ModelCatalog): ModelCatalog {
+  return catalog
+}
+
+/**
+ * One extraction schema. `config.ai.extract.schemas` is a Record, so an entry
+ * assembled in a variable and then referenced by key gets no freshness check;
+ * written inline it does, and then this changes nothing.
+ */
+export function defineExtractSchema(schema: ExtractSchema): ExtractSchema {
+  return schema
 }

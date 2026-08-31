@@ -179,6 +179,70 @@ export function failAiConfig(message: string): never {
 }
 
 /**
+ * Every key `config.ai` accepts, pinned against `interface AiConfig` itself by
+ * `contracts_ai_config_keys_match_interface.spec.ts` so the two cannot drift.
+ *
+ * Seven nested blocks already refuse an unknown key; the top level did not, which
+ * meant a host writing `maxPromtChars` booted clean and then ran at the 32000
+ * default forever. A bound that is off because of a typo reads exactly like a
+ * bound that is off because someone chose it.
+ *
+ * `preset` is listed because it is a real authoring field. It must nevertheless be
+ * gone by the time anything validates, which is a different question and gets its
+ * own refusal above.
+ */
+export const AI_CONFIG_KEYS: readonly string[] = [
+  'preset',
+  'defaultProvider',
+  'allowedProviders',
+  'claude',
+  'deepseek',
+  'kimi',
+  'embedding',
+  'retrieval',
+  'memory',
+  'heartbeatMs',
+  'timeoutMs',
+  'maxTokens',
+  'authorizeAIAccess',
+  'acknowledgeNoMembershipGate',
+  'resolvePrincipal',
+  'idempotencyTtlMs',
+  'semanticCache',
+  'maxPromptChars',
+  'rateLimit',
+  'acknowledgeUnbudgetedAiTokens',
+  'acknowledgeUnscopedRetrieval',
+  'audit',
+  'resilience',
+  'providerCircuit',
+  'selfHosted',
+  'cost',
+  'tools',
+  'vision',
+  'documents',
+  'extract',
+  'companion',
+  'models',
+  'residency',
+  'compliance',
+  'redactOutput',
+  'outputDlp',
+  'injection',
+  'purgeStatementTimeoutMs',
+]
+
+/**
+ * What the unknown-key refusal advertises, which is not the same list.
+ *
+ * `preset` is a real authoring field and belongs above, but it is the one key that
+ * has to be GONE by the time anything validates. Listing it as accepted, in a message
+ * emitted by the very function that refuses it two checks earlier, sends an operator
+ * off to add the key and earn a second boot abort from the same call.
+ */
+const ACCEPTED_HERE: readonly string[] = AI_CONFIG_KEYS.filter((key) => key !== 'preset')
+
+/**
  * Eager, pure validation of the `ai` config block so a bad shape fails at boot
  * (in `AiProvider.boot`) rather than at the first stream. `undefined` passes (the
  * block is optional); only a present-but-wrong shape throws. Kept off the public
@@ -189,6 +253,29 @@ export function assertAiConfig(config: AiConfig | undefined): void {
   if (config === undefined || config === null) return
   if (typeof config !== 'object') {
     fail('[ai] config.ai must be an object')
+  }
+
+  // A `preset` still here means `defineAiConfig` never saw this object, because
+  // expanding a preset is what removes the key. Refusing is the whole reason the
+  // expansion removes it: the alternative is a deployment whose config file names
+  // controls that are not on, which nothing downstream can tell apart from a host
+  // that never asked for them.
+  if (config.preset !== undefined) {
+    fail(
+      `[ai] config.ai.preset reached boot validation unresolved, so nothing it names is in ` +
+        `effect. A preset is expanded where the config is authored: wrap the ai block in ` +
+        `defineAiConfig({ ... }) from '@adonisjs-lasagna/ai'.`
+    )
+  }
+
+  for (const key of Object.keys(config)) {
+    if (!AI_CONFIG_KEYS.includes(key)) {
+      fail(
+        `[ai] config.ai.${key} is not a known option (accepts: ${ACCEPTED_HERE.join(', ')}). ` +
+          `An unknown key is a typo more often than an extension, and a typo here leaves the ` +
+          `option it was meant to set at its default with nothing to say so.`
+      )
+    }
   }
 
   // Validated before anything that reads an endpoint, because every `baseUrl` is
@@ -555,7 +642,7 @@ function assertOutputDlpConfig(dlp: AIOutputDlpConfig | undefined): void {
   }
 }
 
-/** Every key `config.ai.vision` accepts. An unknown one aborts boot; see below. */
+/** Every key `config.ai.companion` accepts. An unknown one aborts boot; see below. */
 const COMPANION_KEYS: readonly string[] = [
   'enabled',
   'authorizeHandoff',

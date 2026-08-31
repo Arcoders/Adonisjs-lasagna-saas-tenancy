@@ -269,6 +269,7 @@ the workflows, [AI tools](/guides/satellites/ai-tools) covers the tool block in 
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
+| `ai.preset` | `'hardened' \| 'balanced'` | absent | A named set of blocks, expanded by `defineAiConfig` and then removed. Anything you write explicitly wins field by field, and absent the key the behaviour is exactly the same as today. `hardened` sets `ai.injection.onError` to `'closed'`, `ai.injection.scanRetrieved` to `true`, and `ai.outputDlp.detectors` to all five built-in detectors; `balanced` sets nothing and exists so you can write down that you chose today's posture. Only works through `defineAiConfig`: written into a bare object literal it aborts the boot. |
 | `ai.allowedProviders` | `string[]` | required | Per-tenant default-deny allow-list. A registered provider is never auto-enabled. |
 | `ai.defaultProvider` | `string` | `'claude'` | The provider a tenant streams through. Must appear in `allowedProviders`. |
 | `ai.claude` / `ai.deepseek` / `ai.kimi` | `AIProviderConfig` | | Built-in provider blocks. Required when that provider is allow-listed. |

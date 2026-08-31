@@ -1,4 +1,35 @@
-export { defineAiConfig } from './define_config.js'
+export {
+  defineAiConfig,
+  defineExtractSchema,
+  defineModelCatalog,
+  defineObligation,
+  defineRegulatoryProfile,
+} from './define_config.js'
+// The preset table and its names. Exported so a host can read what a preset name
+// actually turns on from its own editor, instead of taking a docs table on trust.
+// The table is frozen at every level: it is public and it is read at expansion
+// time, so a mutable one would let a single assignment turn `hardened` into its
+// opposite with the word still sitting in the config file.
+export { AI_PRESETS } from './constants.js'
+export type { AiPreset } from './constants.js'
+// The two blocks a preset writes, plus two more the golden had been reporting as
+// unreachable for the same reason the cost surface was: a host could see the shape
+// through `AiConfig` but had no name to annotate a variable with. `hardened` writes
+// into `injection` and `outputDlp`, so those two matter most here.
+export type {
+  AIInjectionConfig,
+  AIMemoryConfig,
+  AIOutputDlpConfig,
+  AIProviderCircuitConfig,
+} from './define_config.js'
+// The closed vocabularies behind `outputDlp`, so a host can name a detector or an
+// action instead of writing a bare string and finding out at boot.
+export { AI_DLP_ACTIONS, AI_DLP_DETECTORS } from './constants.js'
+export type { AiDlpAction, AiDlpDetector } from './constants.js'
+// The two hooks those blocks hang on. Exporting a config block whose one interesting
+// field is a function type a host cannot name would leave the block half-published:
+// the shape readable, the thing you actually have to write still guesswork.
+export type { InjectionClassifier, InjectionVerdict, RerouteResolver } from './define_config.js'
 export type {
   AiConfig,
   AIAuditConfig,

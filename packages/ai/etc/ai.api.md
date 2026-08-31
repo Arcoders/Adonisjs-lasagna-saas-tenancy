@@ -31,7 +31,27 @@ export const AI_CAPABILITY_MANIFEST_VERSION = 2;
 export const AI_CONTRACT_VERSION = 2;
 
 // @public
+export const AI_DLP_ACTIONS: readonly ["mask", "block", "observe"];
+
+// @public
+export const AI_DLP_DETECTORS: readonly ["pan-luhn", "iban-mod97", "private-key-block", "jwt", "aws-access-key-id"];
+
+// @public
 export const AI_ERROR_CODES: readonly ["provider_unavailable", "provider_not_allowed", "provider_circuit_open", "over_budget", "cost_price_unknown", "cost_cap_exceeded", "rate_limited", "rate_limit_unavailable", "config_missing", "byok_endpoint_blocked", "byok_endpoint_untrusted", "request_aborted", "invalid_request", "idempotency_key_reused", "idempotency_store_unavailable", "held_answer_too_large", "injection_detected", "rowscope_unsupported", "dimension_mismatch", "embedding_quota_exhausted", "tenant_scope_mismatch", "vector_store_unavailable", "embedding_metadata_scope_conflict", "embedding_seal_failed", "doc_fetch_blocked", "ingestion_denied", "ingestion_queue_unavailable", "retrieval_denied", "audit_write_failed", "memory_session_invalid", "residency_denied", "tool_unknown", "tool_denied", "tool_input_invalid", "tool_action_disabled", "tool_budget_exhausted", "too_many_concurrent", "tool_confirmation_required", "tool_confirmation_invalid", "tool_action_unavailable", "extraction_feedback_unavailable", "extraction_feedback_invalid", "image_prepare_failed", "output_tool_call_missing", "output_schema_invalid", "output_exactness_violated", "output_parse_unavailable", "output_stop_unexpected", "model_not_available", "model_retired", "model_catalog_unavailable", "model_catalog_invalid", "reference_unresolved", "reference_check_unavailable", "predicate_failed", "predicate_check_unavailable", "review_check_unavailable", "companion_denied", "companion_session_invalid", "companion_token_invalid", "companion_too_many_streams", "companion_payload_too_large", "companion_payload_unsupported", "companion_payload_unreadable", "companion_unavailable"];
+
+// @public
+export const AI_PRESETS: Readonly<{
+    hardened: Readonly<{
+        readonly injection: Readonly<{
+            readonly onError: "closed";
+            readonly scanRetrieved: true;
+        }>;
+        readonly outputDlp: Readonly<{
+            readonly detectors: readonly ["pan-luhn", "iban-mod97", "private-key-block", "jwt", "aws-access-key-id"];
+        }>;
+    }>;
+    balanced: Readonly<{}>;
+}>;
 
 // @public
 export const AI_ROUTE_CRITERIA: readonly ["preference", "status", "context", "capabilities"];
@@ -146,17 +166,14 @@ export interface AiConfig {
     extract?: AIExtractConfig;
     heartbeatMs?: number;
     idempotencyTtlMs?: number;
-    // Warning: (ae-forgotten-export) The symbol "AIInjectionConfig" needs to be exported by the entry point index.d.ts
     injection?: AIInjectionConfig;
     kimi?: AIProviderConfig;
     maxPromptChars?: number;
     maxTokens?: number;
-    // Warning: (ae-forgotten-export) The symbol "AIMemoryConfig" needs to be exported by the entry point index.d.ts
     memory?: AIMemoryConfig;
     models?: AIModelsConfig;
-    // Warning: (ae-forgotten-export) The symbol "AIOutputDlpConfig" needs to be exported by the entry point index.d.ts
     outputDlp?: AIOutputDlpConfig;
-    // Warning: (ae-forgotten-export) The symbol "AIProviderCircuitConfig" needs to be exported by the entry point index.d.ts
+    preset?: AiPreset;
     providerCircuit?: AIProviderCircuitConfig;
     purgeStatementTimeoutMs?: number;
     rateLimit?: {
@@ -193,6 +210,12 @@ export interface AICostConfig {
     priceBook: ModelPriceResolver;
     softThresholdRatio?: number;
 }
+
+// @public (undocumented)
+export type AiDlpAction = (typeof AI_DLP_ACTIONS)[number];
+
+// @public (undocumented)
+export type AiDlpDetector = (typeof AI_DLP_DETECTORS)[number];
 
 // @public
 export interface AIEmbeddingCapabilities {
@@ -370,7 +393,22 @@ export interface AIImageSignatureClause {
 }
 
 // @public
+export interface AIInjectionConfig {
+    classifier?: InjectionClassifier;
+    onError?: 'open' | 'closed';
+    scanRetrieved?: boolean;
+}
+
+// @public
 export function aiMembershipGateRisk(ai: AiConfig | undefined): string | null;
+
+// @public
+export interface AIMemoryConfig {
+    encryption?: 'app-key' | 'tenant-dek';
+    maxChars?: number;
+    maxTurns?: number;
+    ttlMs?: number;
+}
 
 // @public
 export interface AIMessage {
@@ -425,6 +463,16 @@ export type AiModelStatus = 'active' | 'preview' | 'deprecated' | 'sunset';
 export type AiOperationName = 'chat' | 'embedding' | 'retrieval' | 'extract';
 
 // @public
+export interface AIOutputDlpConfig {
+    detectors: readonly AiDlpDetector[];
+    onMatch?: AiDlpAction;
+    overlapChars?: number;
+}
+
+// @public
+export type AiPreset = keyof typeof AI_PRESETS;
+
+// @public
 export type AIProbeReason =
 /** Answered 2xx. The endpoint is there and the credential is accepted. */
 'ok'
@@ -446,6 +494,19 @@ export type AIProbeReason =
 * model server instead of fixing the certificate.
 */
 | 'tls_untrusted';
+
+// @public
+export interface AIProviderCircuitConfig {
+    enabled?: boolean;
+    errorRateThreshold?: number;
+    openMs?: number;
+    reroute?: boolean;
+    rerouteResolver?: RerouteResolver;
+    slowRateThreshold?: number;
+    slowTtfbMs?: number;
+    volumeThreshold?: number;
+    windowMs?: number;
+}
 
 // @public
 export interface AIProviderConfig {
@@ -759,6 +820,18 @@ export const defaultAiProviderDeps: AIProviderDeps;
 export function defineAiConfig(config: AiConfig): AiConfig;
 
 // @public
+export function defineExtractSchema(schema: ExtractSchema): ExtractSchema;
+
+// @public
+export function defineModelCatalog(catalog: ModelCatalog): ModelCatalog;
+
+// @public
+export function defineObligation(obligation: Obligation): Obligation;
+
+// @public
+export function defineRegulatoryProfile(profile: RegulatoryProfile): RegulatoryProfile;
+
+// @public
 export const DOCUMENT_PAGINATOR_CONTRACT_VERSION = 1;
 
 // @public
@@ -863,6 +936,20 @@ export interface ImagePrepareRequest {
     readonly bytes: Uint8Array;
     readonly mediaType: string;
     readonly signal: AbortSignal;
+}
+
+// @public
+export type InjectionClassifier = (ctx: HttpContext, tenant: TenantModelContract, input: {
+    readonly text: string;
+    readonly origin: 'user' | 'retrieved' | 'tool';
+}) => InjectionVerdict | Promise<InjectionVerdict>;
+
+// @public
+export interface InjectionVerdict {
+    // (undocumented)
+    readonly action: 'allow' | 'block';
+    // (undocumented)
+    readonly reason?: string;
 }
 
 // @public
@@ -1076,6 +1163,9 @@ export interface RegulatoryProfile {
 
 // @public
 export function requestImageParts(messages: readonly AIMessage[]): readonly AIImagePart[];
+
+// @public
+export type RerouteResolver = (tenant: TenantModelContract) => boolean | Promise<boolean>;
 
 // @public
 export function resolveTenantProviderSelection(tenant: TenantModelContract, config: AiConfig | undefined): TenantProviderSelection;

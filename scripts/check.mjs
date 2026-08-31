@@ -16,6 +16,7 @@ const GUARDS = [
   'check-stub-render.mjs',
   'check-migration-order.mjs',
   'check-doc-paths.mjs',
+  'check-docs-tables.mjs',
   'check-positioning.mjs',
   'check-stability-versions.mjs',
   'check-readme-links.mjs',
