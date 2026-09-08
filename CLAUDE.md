@@ -1,0 +1,82 @@
+# CLAUDE.md
+
+Guidance for Claude Code working in this repository.
+
+## What this repository is, today
+
+Lasagna: multitenancy for AdonisJS, built around a kernel called **sol**. It replaces
+`packages/core` of an older monorepo at `C:\multitenancy-package` rather than repairing it.
+
+**There is no source code yet.** The first commit is 7.1 MB of design and nothing else. Do not
+describe, plan against, or reference code that does not exist here. If a memory or a design document
+names a path under `packages/`, that path is in the OLD repository unless you have checked this tree
+and found it.
+
+## Where to start
+
+`design/sol-build/README.md` is the front door to the kernel's design. If the task is to execute
+rather than to review, read `design/sol-build/DEMAND-COVERAGE.md` first: **29 of the 68 demands are
+covered by nothing yet**, and that file is the shortest honest answer to whether the design is
+finished.
+
+`design/core-readiness/HANDOFF.md` is the measured inventory the design rests on: 68 demands on the
+kernel and 124 defects in the old core, every row anchored to a file and a line.
+
+## The design gates, and the rule about them
+
+Four bundles ship their own generators and gates. They run from the repository root and they are
+expected to stay green:
+
+```bash
+node design/ai-rebuild/build-coverage.mjs --check
+node design/ai-rebuild/build-fixorder.mjs --check
+node design/ai-rebuild/build-crosswalk.mjs --check
+node design/sol-build/build-invariants.mjs --check
+node design/sol-build/build-demand-coverage.mjs --check
+node design/conto-universal-monetization/check-traceability.mjs
+```
+
+**Generated tables are never edited by hand.** `COVERAGE.md`, `FIXORDER.md`, `CROSSWALK.md`,
+`INVARIANTS.md`, `DEMAND-COVERAGE.md` and `BUNDLE-IMPACT.md` come from their generators. Editing one
+by hand produces a file that disagrees with its own source and passes review because it reads right.
+
+Four of the kernel bundle's evidence scripts under `design/sol-build/_evidence/` measure the old
+monorepo's `packages/core`, which does not exist here. **In this repository they are historical
+measurements, not gates.** Do not present their output as a current fact about this tree.
+
+## What the design is for, in one paragraph
+
+The old core was audited end to end and the result was not a bug list. Of 124 defects, 75 are one of
+two shapes: a control that is resolved, validated, documented and then read by nobody, called R4; or
+an absence conflated with a value, where "I do not know" is folded into the same representation as a
+real answer, called R6. Sixty per cent is a habit rather than a backlog. The old core publishes 634
+symbols and 460 are imported by nothing, and its public-surface tool gates 4 of its 20 entry points
+while its own warnings sit committed inside the golden it diffs against. Sol exists so those shapes
+have no room to form, which is cheap on a first commit and expensive on a thousandth.
+
+## Conventions
+
+- **Prose is not a control.** A load-bearing claim in a docblock either becomes a type, acquires a
+  named spec, or is deleted.
+- **A mechanism names what forces it.** "We will validate X" is not a mechanism. A type where the bad
+  state has no representation, a total function over a closed vocabulary, a single choke every path
+  traverses, a boot-time derivation, or a scan in the check suite: those are. Where a mechanism only
+  makes a bug less likely, say so in those words. An honest weak mechanism is usable; a dishonest
+  strong one is how the old corpus got here.
+- **A guard nobody has watched fail is not a guard.** Plant the defect, watch it go red, restore it,
+  watch it go green. Then also check the guard is REACHABLE: a control can have a spec, and the spec
+  can fail when the control is removed, while nothing in production ever enters the state the control
+  reads. That happened in the old core to three security controls at once.
+- **House voice.** No em dash and no en dash, in prose or in tables. No arrows in prose; a TypeScript
+  arrow function inside backticks is code and is fine. Whole sentences, argued rather than listed.
+- **Commit as `arcoders`.** Nothing is pushed without the user's word.
+- **Byte-level edits go in a script file**, never in `node -e` inside shell quotes. The shell's
+  backslash collapsing has turned such a fix into the exact defect it was fixing.
+- **`grep -c` counts even in a file grep calls binary.** One raw control byte makes grep print
+  `Binary file X matches` and no lines while the count still answers, so a whole verification pass can
+  read green over a file it never opened. Seven files in the old core carry such bytes.
+
+## Environment
+
+Windows. Node.js >= 24, ES modules. The design gates are plain `.mjs` and need no install; there is
+no `package.json` yet, deliberately, because its shape is one of the things the design decides.
