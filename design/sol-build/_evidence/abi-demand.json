@@ -1,0 +1,7442 @@
+[
+ {
+  "pkg": "admin",
+  "file": "packages/admin/configure.ts",
+  "subpath": "/sdk",
+  "symbol": "printSatelliteManifest",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/configure.ts",
+  "subpath": "/sdk",
+  "symbol": "readSatelliteManifest",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/configure.ts",
+  "subpath": "/sdk",
+  "symbol": "registerSatelliteInRcFile",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/providers/admin_provider.ts",
+  "subpath": "/plugin",
+  "symbol": "definePlugin",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/providers/admin_provider.ts",
+  "subpath": "/plugin",
+  "symbol": "LASAGNA_PLUGIN_API_VERSION",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/src/admin_action_registry.ts",
+  "subpath": "/sdk",
+  "symbol": "assertContractCompat",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/src/admin_controller.ts",
+  "subpath": "/types",
+  "symbol": "TenantStatus",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/src/admin_controller.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/src/admin_controller.ts",
+  "subpath": "/jobs",
+  "symbol": "InstallTenant",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/src/admin_controller.ts",
+  "subpath": "/services",
+  "symbol": "resolveTenantRepository",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/src/admin_controller.ts",
+  "subpath": "/services",
+  "symbol": "TenantQueueService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/src/admin_controller.ts",
+  "subpath": "/services",
+  "symbol": "DoctorService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/src/admin_controller.ts",
+  "subpath": "/services",
+  "symbol": "HookRegistry",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/src/admin_controller.ts",
+  "subpath": "/services",
+  "symbol": "getActiveDriver",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/src/admin_controller.ts",
+  "subpath": "/services",
+  "symbol": "ImpersonationService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/src/admin_controller.ts",
+  "subpath": "/events",
+  "symbol": "TenantCreated",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/src/admin_controller.ts",
+  "subpath": "/events",
+  "symbol": "TenantActivated",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/src/admin_controller.ts",
+  "subpath": "/events",
+  "symbol": "TenantSuspended",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/src/admin_controller.ts",
+  "subpath": "/events",
+  "symbol": "TenantDeleted",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/src/admin_controller.ts",
+  "subpath": "/events",
+  "symbol": "TenantUpdated",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/src/admin_controller.ts",
+  "subpath": "/events",
+  "symbol": "TenantEnteredMaintenance",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/src/admin_controller.ts",
+  "subpath": "/events",
+  "symbol": "TenantExitedMaintenance",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/src/controllers/admin_actions_controller.ts",
+  "subpath": "/services",
+  "symbol": "executeExtension",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/src/controllers/audit_logs_controller.ts",
+  "subpath": "/services",
+  "symbol": "AuditLogService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/src/controllers/branding_controller.ts",
+  "subpath": "/services",
+  "symbol": "BrandingService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/src/controllers/branding_controller.ts",
+  "subpath": "/services",
+  "symbol": "BrandingData",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/src/controllers/branding_controller.ts",
+  "subpath": "/models/satellites",
+  "symbol": "TenantBranding",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/src/controllers/feature_flags_controller.ts",
+  "subpath": "/services",
+  "symbol": "FeatureFlagService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/src/controllers/feature_flags_controller.ts",
+  "subpath": "/models/satellites",
+  "symbol": "TenantFeatureFlag",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/src/controllers/helpers.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/src/controllers/helpers.ts",
+  "subpath": "/services",
+  "symbol": "resolveTenantRepository",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/src/controllers/helpers.ts",
+  "subpath": "/services",
+  "symbol": "AuditLogService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/src/controllers/metrics_controller.ts",
+  "subpath": "/services",
+  "symbol": "MetricsService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/src/controllers/metrics_controller.ts",
+  "subpath": "/models/satellites",
+  "symbol": "TenantMetric",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/src/controllers/quotas_controller.ts",
+  "subpath": "/services",
+  "symbol": "QuotaService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/src/controllers/webhooks_controller.ts",
+  "subpath": "/services",
+  "symbol": "WebhookService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/src/controllers/webhooks_controller.ts",
+  "subpath": "/models/satellites",
+  "symbol": "TenantWebhook",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/src/controllers/webhooks_controller.ts",
+  "subpath": "/models/satellites",
+  "symbol": "TenantWebhookDelivery",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/tests/@guarantees/security/integration/security_audit_attribution.spec.ts",
+  "subpath": "/services",
+  "symbol": "AuditLogService",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "admin",
+  "file": "packages/admin/tests/@guarantees/security/integration/security_audit_attribution.spec.ts",
+  "subpath": "/models/satellites",
+  "symbol": "TenantAuditLog",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/configure.ts",
+  "subpath": "/sdk",
+  "symbol": "publishSatellite",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/configure.ts",
+  "subpath": "/sdk",
+  "symbol": "registerSatelliteInRcFile",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/configure.ts",
+  "subpath": "/sdk",
+  "symbol": "printSatelliteManifest",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/configure.ts",
+  "subpath": "/sdk",
+  "symbol": "readSatelliteManifest",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/providers/ai_provider.ts",
+  "subpath": "/plugin",
+  "symbol": "definePlugin",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/providers/ai_provider.ts",
+  "subpath": "/plugin",
+  "symbol": "LASAGNA_PLUGIN_API_VERSION",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/providers/ai_provider.ts",
+  "subpath": "/sdk",
+  "symbol": "resolveLucidDb",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/providers/ai_provider.ts",
+  "subpath": "/services",
+  "symbol": "AuditLogDestinationRegistry",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/providers/ai_provider.ts",
+  "subpath": "/services",
+  "symbol": "AuditLogService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/providers/ai_provider.ts",
+  "subpath": "/services",
+  "symbol": "CircuitBreakerService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/providers/ai_provider.ts",
+  "subpath": "/services",
+  "symbol": "ComplianceReportService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/providers/ai_provider.ts",
+  "subpath": "/services",
+  "symbol": "DoctorService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/providers/ai_provider.ts",
+  "subpath": "/services",
+  "symbol": "ExtensionTimeoutError",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/providers/ai_provider.ts",
+  "subpath": "/services",
+  "symbol": "HookRegistry",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/providers/ai_provider.ts",
+  "subpath": "/services",
+  "symbol": "MetricsService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/providers/ai_provider.ts",
+  "subpath": "/services",
+  "symbol": "QuotaService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/providers/ai_provider.ts",
+  "subpath": "/services",
+  "symbol": "ResilienceService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/providers/ai_provider.ts",
+  "subpath": "/services",
+  "symbol": "TelemetryService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/providers/ai_provider.ts",
+  "subpath": "/services",
+  "symbol": "TenantQueueService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/providers/ai_provider.ts",
+  "subpath": "/services",
+  "symbol": "cacheFor",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/providers/ai_provider.ts",
+  "subpath": "/services",
+  "symbol": "consumeRateLimit",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/providers/ai_provider.ts",
+  "subpath": "/services",
+  "symbol": "executeExtension",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/providers/ai_provider.ts",
+  "subpath": "/services",
+  "symbol": "getActiveDriver",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/providers/ai_provider.ts",
+  "subpath": "/services",
+  "symbol": "pgvectorExtensionCheck",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/providers/ai_provider.ts",
+  "subpath": "/services",
+  "symbol": "provisionVectorExtension",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/providers/ai_provider.ts",
+  "subpath": "/events",
+  "symbol": "TenantDeleted",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/providers/ai_provider.ts",
+  "subpath": "/events",
+  "symbol": "TenantAnonymized",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/providers/ai_provider.ts",
+  "subpath": "/events",
+  "symbol": "IsthmusGuardTripped",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/providers/ai_provider.ts",
+  "subpath": "/services",
+  "symbol": "AuditLogEntry",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/providers/ai_provider.ts",
+  "subpath": "/safe-fetch",
+  "symbol": "safeFetch",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/providers/ai_provider.ts",
+  "subpath": ".",
+  "symbol": "tenancy",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/providers/ai_provider.ts",
+  "subpath": ".",
+  "symbol": "writeSecret",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/providers/ai_provider.ts",
+  "subpath": ".",
+  "symbol": "readSecret",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/providers/ai_provider.ts",
+  "subpath": ".",
+  "symbol": "SECRET_CLASS",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/providers/ai_provider.ts",
+  "subpath": "/internal",
+  "symbol": "decryptWithAppKey",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/providers/ai_provider.ts",
+  "subpath": "/health",
+  "symbol": "clearSatelliteMetrics",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/providers/ai_provider.ts",
+  "subpath": "/health",
+  "symbol": "registerSatelliteMetrics",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/providers/ai_provider.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/commands/ai_audit_archive.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/commands/ai_audit_export.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/commands/ai_audit_replicate.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/commands/ai_audit_verify.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/commands/tenant_ai_purge.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/commands/tenant_ai_purge.ts",
+  "subpath": "/services",
+  "symbol": "resolveTenantRepository",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/commands/tenant_ai_purge.ts",
+  "subpath": ".",
+  "symbol": "tenancy",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/compliance/generated_controls.ts",
+  "subpath": "/services",
+  "symbol": "ComplianceControl",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/compliance/generated_controls.ts",
+  "subpath": "/services",
+  "symbol": "ControlDetection",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/compliance/policy_engine.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/compliance/types.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/constants.ts",
+  "subpath": "/services",
+  "symbol": "FailurePolicy",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/define_config.ts",
+  "subpath": "/types",
+  "symbol": "MultitenancyConfig",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/define_config.ts",
+  "subpath": "/types",
+  "symbol": "TenantAccessAuthorizer",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/define_config.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/define_config.ts",
+  "subpath": "/services",
+  "symbol": "FailurePolicy",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/gateway/access_gate.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/gateway/access_gate.ts",
+  "subpath": "/exceptions",
+  "symbol": "TenantAccessForbiddenException",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/gateway/ai_chat_controller.ts",
+  "subpath": "/sdk",
+  "symbol": "assertNever",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/gateway/ai_chat_controller.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/gateway/ai_companion_controller.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/gateway/ai_embed_controller.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/gateway/ai_extract_controller.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/gateway/companion_stream.ts",
+  "subpath": "/signals",
+  "symbol": "composeSignals",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/gateway/cost_gate.ts",
+  "subpath": "/services",
+  "symbol": "QuotaReservation",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/gateway/cost_gate.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/gateway/gate_chain.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/gateway/idempotency.ts",
+  "subpath": "/services",
+  "symbol": "FailurePolicy",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/gateway/injection_gate.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/gateway/output_gate.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/gateway/reference_gate.ts",
+  "subpath": "/internal",
+  "symbol": "mapWithConcurrency",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/gateway/stream_extension.ts",
+  "subpath": "/services",
+  "symbol": "QuotaReservation",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/gateway/stream_extension.ts",
+  "subpath": "/signals",
+  "symbol": "composeSignals",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/gateway/stream_extension.ts",
+  "subpath": "/signals",
+  "symbol": "onRequestDisconnect",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/gateway/stream_extension.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/gateway/tool_gate.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/gateway/tool_gate.ts",
+  "subpath": "/sdk",
+  "symbol": "tokenizeTenantId",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/isthmus/ai_guard_audit.ts",
+  "subpath": "/sdk",
+  "symbol": "createGuardAudit",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/isthmus/ai_guard_audit.ts",
+  "subpath": "/sdk",
+  "symbol": "GuardCountersSnapshot",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/isthmus/ai_guard_audit.ts",
+  "subpath": "/sdk",
+  "symbol": "GuardEmitOptions",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/isthmus/ai_guard_audit.ts",
+  "subpath": "/sdk",
+  "symbol": "GuardMetricSink",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/isthmus/ai_guard_registry.ts",
+  "subpath": "/types",
+  "symbol": "IsthmusEvidence",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/isthmus/ai_guard_registry.ts",
+  "subpath": "/types",
+  "symbol": "IsthmusFailMode",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/isthmus/ai_guard_registry.ts",
+  "subpath": "/types",
+  "symbol": "IsthmusPhase",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/isthmus/ai_guard_registry.ts",
+  "subpath": "/types",
+  "symbol": "IsthmusSeverity",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/isthmus/ai_metric_counters.ts",
+  "subpath": "/health",
+  "symbol": "SatelliteMetricFamily",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/jobs/ai_batch_job.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/jobs/ai_ingestion_job.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/jobs/index.ts",
+  "subpath": "/services",
+  "symbol": "MetricsService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/jobs/index.ts",
+  "subpath": "/services",
+  "symbol": "resolveTenantRepository",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/jobs/index.ts",
+  "subpath": ".",
+  "symbol": "tenancy",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/providers/base_provider.ts",
+  "subpath": "/safe-fetch",
+  "symbol": "isPinRefusal",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/providers/base_provider.ts",
+  "subpath": "/safe-fetch",
+  "symbol": "safeFetch",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/providers/base_provider.ts",
+  "subpath": "/safe-fetch",
+  "symbol": "SafeFetchError",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/providers/base_provider.ts",
+  "subpath": "/safe-fetch",
+  "symbol": "SafeFetchOptions",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/providers/openai_compatible_embedding_provider.ts",
+  "subpath": "/safe-fetch",
+  "symbol": "SafeFetchError",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/routes/operations/budget.ts",
+  "subpath": "/services",
+  "symbol": "QuotaService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/routes/operations/chat.ts",
+  "subpath": "/services",
+  "symbol": "MetricsService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/routes/operations/chat.ts",
+  "subpath": "/services",
+  "symbol": "QuotaService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/routes/operations/chat.ts",
+  "subpath": "/services",
+  "symbol": "TelemetryService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/routes/operations/companion.ts",
+  "subpath": "/services",
+  "symbol": "MetricsService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/routes/operations/companion.ts",
+  "subpath": "/services",
+  "symbol": "executeExtension",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/routes/operations/embed.ts",
+  "subpath": "/services",
+  "symbol": "MetricsService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/action_ledger.ts",
+  "subpath": "/sdk",
+  "symbol": "qualifyBackofficeTable",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_audit_check.ts",
+  "subpath": "/services",
+  "symbol": "DoctorCheck",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_audit_check.ts",
+  "subpath": "/services",
+  "symbol": "DiagnosisIssue",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_audit_check.ts",
+  "subpath": "/sdk",
+  "symbol": "qualifyBackofficeTable",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_audit_reader.ts",
+  "subpath": "/sdk",
+  "symbol": "qualifyBackofficeTable",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_audit_writer.ts",
+  "subpath": "/sdk",
+  "symbol": "qualifyBackofficeTable",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_audit_writer.ts",
+  "subpath": "/services",
+  "symbol": "AuditLogEntry",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_budget_check.ts",
+  "subpath": "/services",
+  "symbol": "DoctorCheck",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_budget_check.ts",
+  "subpath": "/services",
+  "symbol": "DiagnosisIssue",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_companion_check.ts",
+  "subpath": "/services",
+  "symbol": "DoctorCheck",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_companion_check.ts",
+  "subpath": "/services",
+  "symbol": "DiagnosisIssue",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_compliance_check.ts",
+  "subpath": "/services",
+  "symbol": "DoctorCheck",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_compliance_check.ts",
+  "subpath": "/services",
+  "symbol": "DiagnosisIssue",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_compliance_controls.ts",
+  "subpath": "/services",
+  "symbol": "ComplianceControl",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_compliance_policy_check.ts",
+  "subpath": "/services",
+  "symbol": "DoctorCheck",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_compliance_policy_check.ts",
+  "subpath": "/services",
+  "symbol": "DiagnosisIssue",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_compliance_service.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_cost_budget_check.ts",
+  "subpath": "/services",
+  "symbol": "DoctorCheck",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_cost_budget_check.ts",
+  "subpath": "/services",
+  "symbol": "DiagnosisIssue",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_embedding_binding_check.ts",
+  "subpath": "/services",
+  "symbol": "DoctorCheck",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_embedding_binding_check.ts",
+  "subpath": "/services",
+  "symbol": "DiagnosisIssue",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_embedding_binding_check.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_endpoint_check.ts",
+  "subpath": "/services",
+  "symbol": "DiagnosisIssue",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_endpoint_check.ts",
+  "subpath": "/services",
+  "symbol": "DoctorCheck",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_endpoint_check.ts",
+  "subpath": "/services",
+  "symbol": "DoctorContext",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_endpoint_check.ts",
+  "subpath": "/safe-fetch",
+  "symbol": "matchesDeclaredOrigin",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_injection_check.ts",
+  "subpath": "/services",
+  "symbol": "DoctorCheck",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_injection_check.ts",
+  "subpath": "/services",
+  "symbol": "DiagnosisIssue",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_membership_gate_check.ts",
+  "subpath": "/services",
+  "symbol": "DoctorCheck",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_membership_gate_check.ts",
+  "subpath": "/services",
+  "symbol": "DiagnosisIssue",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_memory_check.ts",
+  "subpath": "/services",
+  "symbol": "DoctorCheck",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_memory_check.ts",
+  "subpath": "/services",
+  "symbol": "DiagnosisIssue",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_provider_circuit_check.ts",
+  "subpath": "/services",
+  "symbol": "DoctorCheck",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_provider_circuit_check.ts",
+  "subpath": "/services",
+  "symbol": "DiagnosisIssue",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_provider_registry.ts",
+  "subpath": "/sdk",
+  "symbol": "assertContractCompat",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_provider_registry.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_rate_limiter.ts",
+  "subpath": "/services",
+  "symbol": "FailurePolicy",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_retrieval_gate_check.ts",
+  "subpath": "/services",
+  "symbol": "DoctorCheck",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_retrieval_gate_check.ts",
+  "subpath": "/services",
+  "symbol": "DiagnosisIssue",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_tools_check.ts",
+  "subpath": "/services",
+  "symbol": "DoctorCheck",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ai_tools_check.ts",
+  "subpath": "/services",
+  "symbol": "DiagnosisIssue",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/batch_offload.ts",
+  "subpath": "/services",
+  "symbol": "QuotaReservation",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/companion_session.ts",
+  "subpath": "/sdk",
+  "symbol": "assertSafeIdentifier",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/conversation_memory_service.ts",
+  "subpath": "/sdk",
+  "symbol": "assertSafeIdentifier",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/conversation_memory_service.ts",
+  "subpath": "/services",
+  "symbol": "FailurePolicy",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/embedding_ingestion_service.ts",
+  "subpath": "/safe-fetch",
+  "symbol": "isPinRefusal",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/embedding_ingestion_service.ts",
+  "subpath": "/safe-fetch",
+  "symbol": "SafeFetchError",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/embedding_ingestion_service.ts",
+  "subpath": "/safe-fetch",
+  "symbol": "SafeFetchOptions",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/embedding_ingestion_service.ts",
+  "subpath": "/services",
+  "symbol": "QuotaReservation",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/embedding_ingestion_service.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/extraction_feedback.ts",
+  "subpath": "/sdk",
+  "symbol": "qualifyBackofficeTable",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/ingestion_offload.ts",
+  "subpath": "/services",
+  "symbol": "QuotaReservation",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/model_catalog.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/reroute_consent.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/residency_gate.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/resilience_seam.ts",
+  "subpath": "/services",
+  "symbol": "ResilienceRunOptions",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/retrieval_service.ts",
+  "subpath": "/services",
+  "symbol": "QuotaReservation",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/retrieval_service.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/tenant_liveness_watcher.ts",
+  "subpath": "/events",
+  "symbol": "TenantSuspended",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/tenant_liveness_watcher.ts",
+  "subpath": "/events",
+  "symbol": "TenantDeleted",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/tenant_provider_selection.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/tool_executor.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/vector_store_service.ts",
+  "subpath": "/sdk",
+  "symbol": "assertNever",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/vector_store_service.ts",
+  "subpath": "/sdk",
+  "symbol": "isDependencyOutageError",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/vector_store_service.ts",
+  "subpath": "/sdk",
+  "symbol": "tokenizeTenantId",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/vector_store_service.ts",
+  "subpath": "/services",
+  "symbol": "TableLocation",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/services/vector_store_service.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/testing/conformance.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/types/model_catalog.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/validate_config.ts",
+  "subpath": "/safe-fetch",
+  "symbol": "isInternalAddressLiteral",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/src/validate_config.ts",
+  "subpath": "/safe-fetch",
+  "symbol": "validateExternalHttpsUrl",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/behavior/integration/behavior_ai_di_wiring.spec.ts",
+  "subpath": "/events",
+  "symbol": "TenantSuspended",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/behavior/integration/behavior_ai_doctor_check_registered.spec.ts",
+  "subpath": "/services",
+  "symbol": "DoctorService",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/behavior/unit/behavior_ai_audit_anchor_best_effort.spec.ts",
+  "subpath": "/services",
+  "symbol": "AuditLogEntry",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/behavior/unit/behavior_ai_compliance_service.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/behavior/unit/behavior_ai_cost_budget_posture.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/behavior/unit/behavior_ai_embedding_binding_check.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/behavior/unit/behavior_ai_endpoint_check.spec.ts",
+  "subpath": "/services",
+  "symbol": "DoctorContext",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/behavior/unit/behavior_ai_endpoint_probe.spec.ts",
+  "subpath": "/safe-fetch",
+  "symbol": "SafeFetchError",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/behavior/unit/behavior_ai_injection_doctor_message.spec.ts",
+  "subpath": "/services",
+  "symbol": "DoctorContext",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/behavior/unit/behavior_ai_retrieval_gate_doctor_message.spec.ts",
+  "subpath": "/services",
+  "symbol": "DoctorContext",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/behavior/unit/behavior_ai_tools_doctor_message.spec.ts",
+  "subpath": "/services",
+  "symbol": "DoctorContext",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/behavior/unit/behavior_assert_never.spec.ts",
+  "subpath": "/sdk",
+  "symbol": "assertNever",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/behavior/unit/behavior_batch_job_partial_failure.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/behavior/unit/behavior_batch_job_partial_failure.spec.ts",
+  "subpath": "/services",
+  "symbol": "QuotaReservation",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/behavior/unit/behavior_batch_offload_payload.spec.ts",
+  "subpath": "/services",
+  "symbol": "QuotaReservation",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/behavior/unit/behavior_chat_controller_preflight_statuses.spec.ts",
+  "subpath": "/exceptions",
+  "symbol": "TenantAccessForbiddenException",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/behavior/unit/behavior_embedding_ingestion.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/behavior/unit/behavior_embedding_ingestion.spec.ts",
+  "subpath": "/services",
+  "symbol": "QuotaReservation",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/behavior/unit/behavior_embedding_ingestion.spec.ts",
+  "subpath": "/safe-fetch",
+  "symbol": "SafeFetchOptions",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/behavior/unit/behavior_embed_batch_submit.spec.ts",
+  "subpath": "/services",
+  "symbol": "QuotaReservation",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/behavior/unit/behavior_idempotency_durable_hold_write.spec.ts",
+  "subpath": "/services",
+  "symbol": "FailurePolicy",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/behavior/unit/behavior_memory_doctor.spec.ts",
+  "subpath": "/services",
+  "symbol": "DoctorContext",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/behavior/unit/behavior_provider_failure_taxonomy.spec.ts",
+  "subpath": "/safe-fetch",
+  "symbol": "SafeFetchError",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/behavior/unit/behavior_retrieval_service.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/behavior/unit/behavior_retrieval_service.spec.ts",
+  "subpath": "/services",
+  "symbol": "QuotaReservation",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/behavior/unit/behavior_tool_executor.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/behavior/unit/behavior_tool_gate.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/behavior/unit/behavior_vector_store_purge.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/isolation/integration/isolation_ai_cross_tenant_fuzz.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/isolation/integration/isolation_ai_cross_tenant_fuzz.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/isolation/integration/isolation_ai_cross_tenant_fuzz.spec.ts",
+  "subpath": "/internal",
+  "symbol": "mapWithConcurrency",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/isolation/integration/isolation_embedding_binding_migration.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/isolation/integration/isolation_rag_retrieval_two_tenant_no_leak.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/isolation/integration/isolation_rag_retrieval_two_tenant_no_leak.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/isolation/integration/isolation_tool_cross_tenant_fuzz.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/isolation/integration/isolation_tool_cross_tenant_fuzz.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/isolation/integration/isolation_tool_cross_tenant_fuzz.spec.ts",
+  "subpath": "/internal",
+  "symbol": "mapWithConcurrency",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/isolation/integration/isolation_two_tenant_tool_no_leak.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/isolation/integration/isolation_two_tenant_tool_no_leak.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/isolation/integration/isolation_vector_store_two_tenant_no_leak.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/isolation/integration/isolation_vector_store_two_tenant_no_leak.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/isolation/unit/isolation_ai_ingestion_job_scope_reassert.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/isolation/unit/isolation_two_tenant_stream_no_leak.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/performance/integration/performance_tools_concurrent_tenants.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/performance/integration/performance_tools_concurrent_tenants.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/resilience/integration/resilience_rate_limiter_outage_fail_closed.spec.ts",
+  "subpath": "/services",
+  "symbol": "consumeRateLimit",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/resilience/integration/resilience_vector_store_outage_during_retrieval.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/resilience/integration/resilience_vector_store_outage_during_retrieval.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/resilience/integration/resilience_vector_store_outage_during_retrieval.spec.ts",
+  "subpath": "/services",
+  "symbol": "QuotaService",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/resilience/integration/resilience_vector_store_outage_during_retrieval.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/resilience/unit/resilience_chat_suspend_mid_stream_aborts.spec.ts",
+  "subpath": "/events",
+  "symbol": "TenantSuspended",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/resilience/unit/resilience_liveness_watcher_aborts_on_suspend.spec.ts",
+  "subpath": "/events",
+  "symbol": "TenantSuspended",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/resilience/unit/resilience_liveness_watcher_aborts_on_suspend.spec.ts",
+  "subpath": "/events",
+  "symbol": "TenantDeleted",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/resilience/unit/resilience_vector_store_outage.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/integration/security_ai_purge_completeness_real_stores.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/integration/security_ai_purge_completeness_real_stores.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/integration/security_cost_governor_bites_real_redis.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/integration/security_cost_governor_bites_real_redis.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/integration/security_cost_governor_bites_real_redis.spec.ts",
+  "subpath": "/services",
+  "symbol": "QuotaService",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/integration/security_cost_governor_bites_real_redis.spec.ts",
+  "subpath": "/services",
+  "symbol": "consumeRateLimit",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/integration/security_cost_governor_bites_real_redis.spec.ts",
+  "subpath": "/services",
+  "symbol": "executeExtension",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/integration/security_cost_governor_bites_real_redis.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_ai_access_gate_denies_403.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_ai_access_gate_denies_403.spec.ts",
+  "subpath": "/types",
+  "symbol": "IsthmusGuardTrippedPayload",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_ai_access_gate_denies_403.spec.ts",
+  "subpath": "/exceptions",
+  "symbol": "TenantAccessForbiddenException",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_ai_audit_anomaly_watcher.spec.ts",
+  "subpath": "/types",
+  "symbol": "IsthmusGuardTrippedPayload",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_ai_audit_controller_gate.spec.ts",
+  "subpath": "/exceptions",
+  "symbol": "TenantAccessForbiddenException",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_ai_audit_controller_gate.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_ai_audit_reader.spec.ts",
+  "subpath": "/types",
+  "symbol": "IsthmusGuardTrippedPayload",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_ai_cost_price_unknown.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_ai_cost_reserve_ordering.spec.ts",
+  "subpath": "/services",
+  "symbol": "QuotaReservation",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_ai_cost_reserve_ordering.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_ai_cost_tool_loop_billing.spec.ts",
+  "subpath": "/services",
+  "symbol": "QuotaReservation",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_ai_cost_tool_loop_billing.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_ai_guard_emission_matrix.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_ai_guard_emission_matrix.spec.ts",
+  "subpath": "/types",
+  "symbol": "IsthmusGuardTrippedPayload",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_ai_guard_emission_matrix.spec.ts",
+  "subpath": "/sdk",
+  "symbol": "ISTHMUS_BUDGETS",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_ai_policy_cannot_widen_residency.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_ai_policy_default_deny.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_ai_routes_mount_refusal.spec.ts",
+  "subpath": "/types",
+  "symbol": "IsthmusGuardTrippedPayload",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_ai_route_operations_allow_list.spec.ts",
+  "subpath": "/types",
+  "symbol": "IsthmusGuardTrippedPayload",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_ai_uniform_error_no_existence_disclosure.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_ai_uniform_error_no_existence_disclosure.spec.ts",
+  "subpath": "/exceptions",
+  "symbol": "TenantAccessForbiddenException",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_embedding_binding_misroute.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_embedding_reserve_failclosed.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_embedding_reserve_failclosed.spec.ts",
+  "subpath": "/services",
+  "symbol": "QuotaReservation",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_embedding_reserve_failclosed.spec.ts",
+  "subpath": "/safe-fetch",
+  "symbol": "SafeFetchError",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_idempotency_header_tamper_rejected.spec.ts",
+  "subpath": "/types",
+  "symbol": "IsthmusGuardTrippedPayload",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_ingestion_offload_reserve_and_regate.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_ingestion_offload_reserve_and_regate.spec.ts",
+  "subpath": "/services",
+  "symbol": "QuotaReservation",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_injection_classifier_gate.spec.ts",
+  "subpath": "/types",
+  "symbol": "IsthmusGuardTrippedPayload",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_injection_structural_signal.spec.ts",
+  "subpath": "/types",
+  "symbol": "IsthmusGuardTrippedPayload",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_memory_session_isolation.spec.ts",
+  "subpath": "/types",
+  "symbol": "IsthmusGuardTrippedPayload",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_no_content_leak_in_errors_and_spans.spec.ts",
+  "subpath": "/types",
+  "symbol": "IsthmusGuardTrippedPayload",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_providers.spec.ts",
+  "subpath": "/safe-fetch",
+  "symbol": "SafeFetchError",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_provider_circuit_key_never_exposed.spec.ts",
+  "subpath": "/types",
+  "symbol": "IsthmusGuardTrippedPayload",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_provider_registry_gate.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_rate_limit_byok_per_key.spec.ts",
+  "subpath": "/types",
+  "symbol": "IsthmusGuardTrippedPayload",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_residency_gate.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_retrieval_failclosed_default.spec.ts",
+  "subpath": "/types",
+  "symbol": "IsthmusGuardTrippedPayload",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_retrieval_gate.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_retrieval_gate.spec.ts",
+  "subpath": "/types",
+  "symbol": "IsthmusGuardTrippedPayload",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_vector_store.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_vector_store_content_at_rest.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@guarantees/security/unit/security_vector_store_retrieval_filter.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@integration/fault_injection/ai_audit_replication_sink_down.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@integration/fault_injection/ai_ingestion_queue_down.spec.ts",
+  "subpath": "/safe-fetch",
+  "symbol": "safeFetch",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@integration/fault_injection/ai_ingestion_queue_down.spec.ts",
+  "subpath": "/services",
+  "symbol": "QuotaService",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@integration/fault_injection/ai_ingestion_queue_down.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@integration/fault_injection/chat_audit_db_down_no_egress.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@integration/fault_injection/client_disconnect_mid_tool_execution.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@integration/fault_injection/client_disconnect_mid_tool_execution.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@integration/fault_injection/companion_redis_down_mid_session.spec.ts",
+  "subpath": "/services",
+  "symbol": "ResilienceService",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@integration/fault_injection/embedding_connection_misroute.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@integration/fault_injection/embedding_connection_misroute.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@integration/fault_injection/provider_aborts_mid_tool_use.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@integration/fault_injection/provider_aborts_mid_tool_use.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@integration/fault_injection/provider_brownout_trips_circuit.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@integration/fault_injection/provider_brownout_trips_circuit.spec.ts",
+  "subpath": "/services",
+  "symbol": "executeExtension",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@integration/fault_injection/provider_brownout_trips_circuit.spec.ts",
+  "subpath": "/services",
+  "symbol": "ExtensionTimeoutError",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@integration/fault_injection/provider_brownout_trips_circuit.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@integration/fault_injection/redis_down_during_tool_round_reserve.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@integration/fault_injection/redis_down_during_tool_round_reserve.spec.ts",
+  "subpath": "/services",
+  "symbol": "consumeRateLimit",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@integration/fault_injection/redis_down_during_tool_round_reserve.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@integration/fault_injection/redis_down_request_path_reads_fail_open.spec.ts",
+  "subpath": "/services",
+  "symbol": "ResilienceService",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@integration/fault_injection/tool_audit_db_down_action_fail_closed.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@integration/fault_injection/tool_audit_db_down_action_fail_closed.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@integration/fault_injection/tool_executor_backend_down.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/@integration/fault_injection/tool_executor_backend_down.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/helpers/borrowed_table.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/helpers/companion_doubles.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/helpers/fake_fetch.ts",
+  "subpath": "/safe-fetch",
+  "symbol": "SafeFetchOptions",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/helpers/fake_http_context.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/helpers/fake_vector_db.ts",
+  "subpath": "/services",
+  "symbol": "TableLocation",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/helpers/pgvector.ts",
+  "subpath": "/services",
+  "symbol": "PGVECTOR_EXTENSION_SCHEMA",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/helpers/real_audit_pg.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/helpers/stream_doubles.ts",
+  "subpath": "/services",
+  "symbol": "QuotaReservation",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/helpers/stream_doubles.ts",
+  "subpath": "/signals",
+  "symbol": "composeSignals",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "ai",
+  "file": "packages/ai/tests/helpers/stream_doubles.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/configure.ts",
+  "subpath": "/sdk",
+  "symbol": "registerSatelliteInRcFile",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/configure.ts",
+  "subpath": "/sdk",
+  "symbol": "printSatelliteManifest",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/configure.ts",
+  "subpath": "/sdk",
+  "symbol": "readSatelliteManifest",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/providers/backup_provider.ts",
+  "subpath": "/plugin",
+  "symbol": "definePlugin",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/providers/backup_provider.ts",
+  "subpath": "/plugin",
+  "symbol": "LASAGNA_PLUGIN_API_VERSION",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/providers/backup_provider.ts",
+  "subpath": "/services",
+  "symbol": "DoctorService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/commands/import_tenant_sql.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/commands/import_tenant_sql.ts",
+  "subpath": "/services",
+  "symbol": "resolveTenantRepository",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/commands/tenant_backup.ts",
+  "subpath": "/services",
+  "symbol": "resolveTenantRepository",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/commands/tenant_backups_run.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/commands/tenant_backups_run.ts",
+  "subpath": "/services",
+  "symbol": "resolveTenantRepository",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/commands/tenant_backup_list.ts",
+  "subpath": "/services",
+  "symbol": "resolveTenantRepository",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/commands/tenant_clone.ts",
+  "subpath": "/services",
+  "symbol": "resolveTenantRepository",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/commands/tenant_restore.ts",
+  "subpath": "/services",
+  "symbol": "resolveTenantRepository",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/config.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/define_config.ts",
+  "subpath": "/types",
+  "symbol": "MultitenancyConfig",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/define_config.ts",
+  "subpath": "/types",
+  "symbol": "BackupRetentionConfig",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/doctor/backup_encryption_check.ts",
+  "subpath": "/services",
+  "symbol": "DoctorCheck",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/doctor/backup_encryption_check.ts",
+  "subpath": "/services",
+  "symbol": "DiagnosisIssue",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/doctor/backup_recency_check.ts",
+  "subpath": "/services",
+  "symbol": "DoctorCheck",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/doctor/backup_recency_check.ts",
+  "subpath": "/services",
+  "symbol": "DiagnosisIssue",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/jobs/backup_tenant.ts",
+  "subpath": "/services",
+  "symbol": "resolveTenantRepository",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/jobs/backup_tenant.ts",
+  "subpath": "/services",
+  "symbol": "HookRegistry",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/jobs/backup_tenant.ts",
+  "subpath": "/services",
+  "symbol": "TenantLogContext",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/jobs/backup_tenant.ts",
+  "subpath": "/events",
+  "symbol": "TenantBackedUp",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/jobs/clone_tenant.ts",
+  "subpath": "/services",
+  "symbol": "resolveTenantRepository",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/jobs/clone_tenant.ts",
+  "subpath": "/services",
+  "symbol": "TenantQueueService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/jobs/clone_tenant.ts",
+  "subpath": "/services",
+  "symbol": "HookRegistry",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/jobs/clone_tenant.ts",
+  "subpath": "/services",
+  "symbol": "TenantLogContext",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/jobs/clone_tenant.ts",
+  "subpath": "/events",
+  "symbol": "TenantCloned",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/jobs/restore_tenant.ts",
+  "subpath": "/services",
+  "symbol": "resolveTenantRepository",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/jobs/restore_tenant.ts",
+  "subpath": "/services",
+  "symbol": "HookRegistry",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/jobs/restore_tenant.ts",
+  "subpath": "/services",
+  "symbol": "TenantLogContext",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/jobs/restore_tenant.ts",
+  "subpath": "/events",
+  "symbol": "TenantRestored",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/services/backup_retention_service.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/services/backup_retention_service.ts",
+  "subpath": "/types",
+  "symbol": "BackupRetentionConfig",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/services/backup_retention_service.ts",
+  "subpath": "/types",
+  "symbol": "BackupRetentionTier",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/services/backup_service.ts",
+  "subpath": "/sdk",
+  "symbol": "assertSafeIdentifier",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/services/backup_service.ts",
+  "subpath": "/types",
+  "symbol": "BackupMetadata",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/services/backup_service.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/services/clone_service.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/services/clone_service.ts",
+  "subpath": "/sdk",
+  "symbol": "assertSafeIdentifier",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/services/clone_service.ts",
+  "subpath": "/internal",
+  "symbol": "getActiveDriver",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/services/clone_service.ts",
+  "subpath": "/internal",
+  "symbol": "isProvisionableDriver",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/services/clone_service.ts",
+  "subpath": "/types",
+  "symbol": "CloneResult",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/services/clone_service.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/services/sql_import_service.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/services/sql_import_service.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/services/sql_import_service.ts",
+  "subpath": "/sdk",
+  "symbol": "assertSafeIdentifier",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/services/sql_import_service.ts",
+  "subpath": "/internal",
+  "symbol": "getActiveDriver",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/services/sql_import_service.ts",
+  "subpath": "/internal",
+  "symbol": "splitSqlStatementsTagged",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/src/services/tenant_operation_lock.ts",
+  "subpath": "/sdk",
+  "symbol": "assertSafeIdentifier",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/tests/@guarantees/behavior/integration/behavior_backup_s3.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/tests/@guarantees/behavior/integration/behavior_backup_s3.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/tests/@guarantees/behavior/integration/behavior_clone_service.spec.ts",
+  "subpath": "/services",
+  "symbol": "IsolationDriverRegistry",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/tests/@guarantees/behavior/integration/behavior_clone_service.spec.ts",
+  "subpath": "/services",
+  "symbol": "SchemaPgDriver",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/tests/@guarantees/behavior/integration/behavior_clone_service.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/tests/@guarantees/behavior/unit/behavior_backup_cleanup.spec.ts",
+  "subpath": "/config",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/tests/@guarantees/behavior/unit/behavior_backup_retention_service.spec.ts",
+  "subpath": "/internal",
+  "symbol": "buildTestTenant",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/tests/helpers/config.ts",
+  "subpath": "/config",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "backup",
+  "file": "packages/backup/tests/helpers/config.ts",
+  "subpath": "/types",
+  "symbol": "MultitenancyConfig",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/configure.ts",
+  "subpath": "/sdk",
+  "symbol": "publishSatellite",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/configure.ts",
+  "subpath": "/sdk",
+  "symbol": "registerSatelliteInRcFile",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/configure.ts",
+  "subpath": "/sdk",
+  "symbol": "printSatelliteManifest",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/configure.ts",
+  "subpath": "/sdk",
+  "symbol": "readSatelliteManifest",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/providers/billing_provider.ts",
+  "subpath": "/plugin",
+  "symbol": "definePlugin",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/providers/billing_provider.ts",
+  "subpath": "/plugin",
+  "symbol": "LASAGNA_PLUGIN_API_VERSION",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/providers/billing_provider.ts",
+  "subpath": "/services",
+  "symbol": "HookRegistry",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/providers/billing_provider.ts",
+  "subpath": "/events",
+  "symbol": "TenantQuotaExceeded",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/providers/billing_provider.ts",
+  "subpath": "/events",
+  "symbol": "QuotaTracked",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/providers/billing_provider.ts",
+  "subpath": "/types",
+  "symbol": "MultitenancyConfig",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/commands/billing_backfill.ts",
+  "subpath": "/services",
+  "symbol": "resolveTenantRepository",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/commands/billing_backfill.ts",
+  "subpath": "/services",
+  "symbol": "QuotaService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/commands/billing_backfill.ts",
+  "subpath": "/models/satellites",
+  "symbol": "TenantPlan",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/commands/billing_backfill.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/commands/billing_doctor.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/commands/billing_pricing_validate.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/commands/billing_pricing_validate.ts",
+  "subpath": "/models/satellites",
+  "symbol": "TenantPlan",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/commands/billing_sync.ts",
+  "subpath": "/models/satellites",
+  "symbol": "TenantPlan",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/commands/billing_sync.ts",
+  "subpath": "/services",
+  "symbol": "QuotaService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/commands/billing_sync.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/commands/billing_test_webhook.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/commands/billing_test_webhook.ts",
+  "subpath": "/safe-fetch",
+  "symbol": "safeFetch",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/contracts/billing_provider_contract.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/controllers/billing_webhook_controller.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/define_config.ts",
+  "subpath": "/types",
+  "symbol": "MultitenancyConfig",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/drivers/lemon_squeezy/lemon_squeezy_driver.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/drivers/lemon_squeezy/lemon_squeezy_driver.ts",
+  "subpath": "/safe-fetch",
+  "symbol": "safeFetch",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/drivers/lemon_squeezy/lemon_squeezy_driver.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/drivers/paddle/paddle_driver.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/drivers/paddle/paddle_driver.ts",
+  "subpath": "/safe-fetch",
+  "symbol": "safeFetch",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/drivers/paddle/paddle_driver.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/drivers/stripe/stripe_driver.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/drivers/stripe/stripe_driver.ts",
+  "subpath": "/sdk",
+  "symbol": "isProductionNodeEnv",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/drivers/stripe/stripe_driver.ts",
+  "subpath": "/sdk",
+  "symbol": "readBooleanEnvFlag",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/drivers/stripe/stripe_driver.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/health/billing_health_check.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/health/billing_health_check.ts",
+  "subpath": "/health",
+  "symbol": "CheckResult",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/health/billing_health_check.ts",
+  "subpath": "/health",
+  "symbol": "HealthCheckFn",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/jobs/billing_cleanup_job.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/jobs/billing_sweep_job.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/jobs/process_billing_event_job.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/jobs/report_usage_batch_job.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/jobs/report_usage_batch_job.ts",
+  "subpath": "/services",
+  "symbol": "resolveTenantRepository",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/listeners/quota_exceeded_billing_listener.ts",
+  "subpath": "/events",
+  "symbol": "TenantQuotaExceeded",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/listeners/quota_exceeded_billing_listener.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/listeners/reactivate_on_payment_success_listener.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/listeners/reactivate_on_payment_success_listener.ts",
+  "subpath": "/services",
+  "symbol": "resolveTenantRepository",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/listeners/reactivate_on_payment_success_listener.ts",
+  "subpath": "/events",
+  "symbol": "TenantActivated",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/listeners/suspend_on_payment_failure_listener.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/listeners/suspend_on_payment_failure_listener.ts",
+  "subpath": "/services",
+  "symbol": "resolveTenantRepository",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/listeners/suspend_on_payment_failure_listener.ts",
+  "subpath": "/events",
+  "symbol": "TenantSuspended",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/listeners/tenant_destroy_billing_listener.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/listeners/tenant_destroy_billing_listener.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/listeners/usage_auto_bridge_listener.ts",
+  "subpath": "/events",
+  "symbol": "QuotaTracked",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/listeners/usage_auto_bridge_listener.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/middleware/verify_billing_webhook_middleware.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/models/satellites/billing_customer.ts",
+  "subpath": "/base-models",
+  "symbol": "BackofficeBaseModel",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/models/satellites/billing_invoice_snapshot.ts",
+  "subpath": "/base-models",
+  "symbol": "BackofficeBaseModel",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/models/satellites/billing_processed_event.ts",
+  "subpath": "/base-models",
+  "symbol": "BackofficeBaseModel",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/models/satellites/billing_subscription.ts",
+  "subpath": "/base-models",
+  "symbol": "BackofficeBaseModel",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/models/satellites/billing_usage_event.ts",
+  "subpath": "/base-models",
+  "symbol": "BackofficeBaseModel",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/routes.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/services/billing/billing_driver_registry.ts",
+  "subpath": "/sdk",
+  "symbol": "assertContractCompat",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/services/billing/billing_event_dispatcher.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/services/billing/stripe_ip_allowlist.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/services/billing_service.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/services/billing_service.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/src/testing/mock_billing_driver.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_backfill_command.spec.ts",
+  "subpath": "/models/satellites",
+  "symbol": "TenantPlan",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_backfill_command.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_backfill_command.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_billing_sweep.spec.ts",
+  "subpath": "/services",
+  "symbol": "QuotaService",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_billing_sweep.spec.ts",
+  "subpath": "/models/satellites",
+  "symbol": "TenantPlan",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_billing_sweep.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_billing_sweep.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_cancel_subscription.spec.ts",
+  "subpath": "/services",
+  "symbol": "QuotaService",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_cancel_subscription.spec.ts",
+  "subpath": "/models/satellites",
+  "symbol": "TenantPlan",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_cancel_subscription.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_cancel_subscription.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_change_plan.spec.ts",
+  "subpath": "/services",
+  "symbol": "resolveTenantRepository",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_change_plan.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_change_plan.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_checkout_completed.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_checkout_completed.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_checkout_session.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_checkout_session.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_checkout_session.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_cleanup_command.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_cleanup_command.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_customer_deleted.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_customer_deleted.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_diagnostics_commands.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_diagnostics_commands.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_dlq_list_command.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_dlq_list_command.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_dunning_flow.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_dunning_flow.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_fiscal_invoice_snapshot.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_fiscal_invoice_snapshot.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_health_check.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_health_check.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_lemon_squeezy_driver.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_lemon_squeezy_driver.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_lemon_squeezy_driver.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_lemon_squeezy_real_smoke.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_lemon_squeezy_real_smoke.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_lemon_squeezy_real_smoke.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_metered_usage.spec.ts",
+  "subpath": "/services",
+  "symbol": "QuotaService",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_metered_usage.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_metered_usage.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_metered_usage.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_mock_billing_driver_contract.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_mode_detection.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_mode_detection.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_mode_detection.spec.ts",
+  "subpath": "/types",
+  "symbol": "MultitenancyConfig",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_paddle_driver.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_paddle_driver.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_paddle_driver.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_paddle_real_smoke.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_paddle_real_smoke.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_paddle_real_smoke.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_pricing_validate_command.spec.ts",
+  "subpath": "/models/satellites",
+  "symbol": "TenantPlan",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_pricing_validate_command.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_pricing_validate_command.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_quota_assignment.spec.ts",
+  "subpath": "/services",
+  "symbol": "QuotaService",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_quota_assignment.spec.ts",
+  "subpath": "/models/satellites",
+  "symbol": "TenantPlan",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_quota_assignment.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_quota_assignment.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_quota_exceeded_notify.spec.ts",
+  "subpath": "/events",
+  "symbol": "TenantQuotaExceeded",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_quota_exceeded_notify.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_quota_exceeded_notify.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_quota_exceeded_notify.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_replay_command.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_replay_command.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_stripe_mock_smoke.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_stripe_mock_smoke.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_stripe_mock_smoke.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_stripe_real_smoke.spec.ts",
+  "subpath": "/models/satellites",
+  "symbol": "TenantPlan",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_stripe_real_smoke.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_stripe_real_smoke.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_stripe_real_smoke.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_stripe_test_clock_smoke.spec.ts",
+  "subpath": "/models/satellites",
+  "symbol": "TenantPlan",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_stripe_test_clock_smoke.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_stripe_test_clock_smoke.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_stripe_test_clock_smoke.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_subscription_sync.spec.ts",
+  "subpath": "/services",
+  "symbol": "QuotaService",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_subscription_sync.spec.ts",
+  "subpath": "/models/satellites",
+  "symbol": "TenantPlan",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_subscription_sync.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_subscription_sync.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_suspend_on_payment_failure.spec.ts",
+  "subpath": "/events",
+  "symbol": "TenantSuspended",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_suspend_on_payment_failure.spec.ts",
+  "subpath": "/events",
+  "symbol": "TenantActivated",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_suspend_on_payment_failure.spec.ts",
+  "subpath": "/services",
+  "symbol": "resolveTenantRepository",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_suspend_on_payment_failure.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_suspend_on_payment_failure.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_sync_command.spec.ts",
+  "subpath": "/models/satellites",
+  "symbol": "TenantPlan",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_sync_command.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_sync_command.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_tenant_delete_lifecycle.spec.ts",
+  "subpath": "/services",
+  "symbol": "HookRegistry",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_tenant_delete_lifecycle.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_tenant_delete_lifecycle.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_tenant_delete_lifecycle.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_tenant_state_guard.spec.ts",
+  "subpath": "/models/satellites",
+  "symbol": "TenantPlan",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_tenant_state_guard.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_tenant_state_guard.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_trial_lifecycle.spec.ts",
+  "subpath": "/models/satellites",
+  "symbol": "TenantPlan",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_trial_lifecycle.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/behavior/integration/behavior_trial_lifecycle.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/resilience/integration/resilience_checkout_session_race.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/resilience/integration/resilience_checkout_session_race.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/resilience/integration/resilience_checkout_session_race.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/resilience/integration/resilience_concurrent_ensure_customer.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/resilience/integration/resilience_concurrent_ensure_customer.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/resilience/integration/resilience_concurrent_ensure_customer.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/resilience/integration/resilience_event_ordering.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/resilience/integration/resilience_event_ordering.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/resilience/integration/resilience_fatal_error_short_circuit.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/resilience/integration/resilience_fatal_error_short_circuit.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/resilience/integration/resilience_replay_fallback.spec.ts",
+  "subpath": "/models/satellites",
+  "symbol": "TenantPlan",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/resilience/integration/resilience_replay_fallback.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/resilience/integration/resilience_replay_fallback.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/resilience/integration/resilience_upgrade_vs_webhook_race.spec.ts",
+  "subpath": "/models/satellites",
+  "symbol": "TenantPlan",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/resilience/integration/resilience_upgrade_vs_webhook_race.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/resilience/integration/resilience_upgrade_vs_webhook_race.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/security/integration/security_ip_allowlist.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/security/integration/security_ip_allowlist.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/security/integration/security_pii_redaction.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/security/integration/security_pii_redaction.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/security/integration/security_webhook_idempotency.spec.ts",
+  "subpath": "/models/satellites",
+  "symbol": "TenantPlan",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/security/integration/security_webhook_idempotency.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/security/integration/security_webhook_idempotency.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/security/integration/security_webhook_negative_paths.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/security/integration/security_webhook_negative_paths.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/@guarantees/security/unit/security_stripe_ip_allowlist.spec.ts",
+  "subpath": "/config",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "billing",
+  "file": "packages/billing/tests/helpers/helpers.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/configure.ts",
+  "subpath": "/sdk",
+  "symbol": "publishSatellite",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/configure.ts",
+  "subpath": "/sdk",
+  "symbol": "registerSatelliteInRcFile",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/configure.ts",
+  "subpath": "/sdk",
+  "symbol": "printSatelliteManifest",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/configure.ts",
+  "subpath": "/sdk",
+  "symbol": "readSatelliteManifest",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/providers/crypto_provider.ts",
+  "subpath": "/plugin",
+  "symbol": "definePlugin",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/providers/crypto_provider.ts",
+  "subpath": "/plugin",
+  "symbol": "LASAGNA_PLUGIN_API_VERSION",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/providers/crypto_provider.ts",
+  "subpath": "/sdk",
+  "symbol": "resolveLucidDb",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/providers/crypto_provider.ts",
+  "subpath": "/services",
+  "symbol": "getActiveDriver",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/providers/crypto_provider.ts",
+  "subpath": "/services",
+  "symbol": "MetricsService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/providers/crypto_provider.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/providers/crypto_provider.ts",
+  "subpath": ".",
+  "symbol": "tenancy",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/providers/crypto_provider.ts",
+  "subpath": "/internal",
+  "symbol": "WormLedgerWriter",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/providers/crypto_provider.ts",
+  "subpath": "/internal",
+  "symbol": "WormDb",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/src/commands/tenant_crypto_rekek.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/src/commands/tenant_crypto_rekek.ts",
+  "subpath": "/services",
+  "symbol": "resolveTenantRepository",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/src/commands/tenant_crypto_rekek.ts",
+  "subpath": ".",
+  "symbol": "tenancy",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/src/commands/tenant_crypto_rekek.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/src/commands/tenant_crypto_shred.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/src/commands/tenant_crypto_shred.ts",
+  "subpath": "/services",
+  "symbol": "resolveTenantRepository",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/src/commands/tenant_crypto_shred.ts",
+  "subpath": ".",
+  "symbol": "tenancy",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/src/commands/tenant_crypto_shred.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/src/define_config.ts",
+  "subpath": "/types",
+  "symbol": "MultitenancyConfig",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/src/internal/framed_stream.ts",
+  "subpath": "/internal",
+  "symbol": "sealV2WithKey",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/src/internal/framed_stream.ts",
+  "subpath": "/internal",
+  "symbol": "openV2WithKey",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/src/isthmus/crypto_guard_audit.ts",
+  "subpath": "/sdk",
+  "symbol": "createGuardAudit",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/src/isthmus/crypto_guard_audit.ts",
+  "subpath": "/sdk",
+  "symbol": "GuardCountersSnapshot",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/src/isthmus/crypto_guard_audit.ts",
+  "subpath": "/sdk",
+  "symbol": "GuardEmitOptions",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/src/isthmus/crypto_guard_audit.ts",
+  "subpath": "/sdk",
+  "symbol": "GuardMetricSink",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/src/isthmus/crypto_guard_registry.ts",
+  "subpath": "/types",
+  "symbol": "IsthmusEvidence",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/src/isthmus/crypto_guard_registry.ts",
+  "subpath": "/types",
+  "symbol": "IsthmusFailMode",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/src/isthmus/crypto_guard_registry.ts",
+  "subpath": "/types",
+  "symbol": "IsthmusPhase",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/src/isthmus/crypto_guard_registry.ts",
+  "subpath": "/types",
+  "symbol": "IsthmusSeverity",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/src/services/crypto_service.ts",
+  "subpath": "/internal",
+  "symbol": "sealV2WithKey",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/src/services/crypto_service.ts",
+  "subpath": "/internal",
+  "symbol": "openV2WithKey",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/src/services/crypto_service.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/src/services/encrypted_repository.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/src/services/env_key_provider.ts",
+  "subpath": "/internal",
+  "symbol": "sealV2WithKey",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/src/services/env_key_provider.ts",
+  "subpath": "/internal",
+  "symbol": "openV2WithKey",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/src/services/http_key_provider.ts",
+  "subpath": "/safe-fetch",
+  "symbol": "isPinRefusal",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/src/services/http_key_provider.ts",
+  "subpath": "/safe-fetch",
+  "symbol": "safeFetch",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/src/services/http_key_provider.ts",
+  "subpath": "/safe-fetch",
+  "symbol": "SafeFetchError",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/src/services/key_provider_registry.ts",
+  "subpath": "/sdk",
+  "symbol": "assertContractCompat",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/src/services/pg_wrapped_dek_store.ts",
+  "subpath": "/sdk",
+  "symbol": "assertNever",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/src/services/pg_wrapped_dek_store.ts",
+  "subpath": "/services",
+  "symbol": "TableLocation",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/src/services/pg_wrapped_dek_store.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/src/services/rekek_service.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/src/services/worm_shred_ledger.ts",
+  "subpath": "/internal",
+  "symbol": "WormLedgerWriter",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/src/services/wrapped_dek_store.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/src/testing/in_memory_wrapped_dek_store.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/src/types/erasability.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/tests/@guarantees/behavior/unit/behavior_crypto_service.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/tests/@guarantees/behavior/unit/behavior_encrypted_repository.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/tests/@guarantees/behavior/unit/behavior_rekek_service.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/tests/@guarantees/behavior/unit/behavior_worm_shred_ledger.spec.ts",
+  "subpath": "/internal",
+  "symbol": "WormLedgerWriter",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/tests/@guarantees/isolation/integration/isolation_wrapped_dek_rowscope_rls_enforced_real_pg.spec.ts",
+  "subpath": "/services",
+  "symbol": "withTenantRls",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/tests/@guarantees/isolation/unit/isolation_rowscope_store_scoping.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/tests/@guarantees/security/unit/security_crypto_guard_emission_matrix.spec.ts",
+  "subpath": "/types",
+  "symbol": "IsthmusGuardTrippedPayload",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/tests/@guarantees/security/unit/security_crypto_guard_emission_matrix.spec.ts",
+  "subpath": "/sdk",
+  "symbol": "ISTHMUS_BUDGETS",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/tests/fixtures/encrypted_model.ts",
+  "subpath": ".",
+  "symbol": "TenantBaseModel",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/tests/helpers/crypto_shred_fakes.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/tests/helpers/real_crypto_pg.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/tests/helpers/real_crypto_pg.ts",
+  "subpath": "/internal",
+  "symbol": "WormLedgerWriter",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/tests/helpers/real_crypto_pg.ts",
+  "subpath": "/internal",
+  "symbol": "WormDb",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "crypto",
+  "file": "packages/crypto/tests/helpers/real_crypto_pg.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "reporting",
+  "file": "packages/reporting/configure.ts",
+  "subpath": "/sdk",
+  "symbol": "publishSatellite",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "reporting",
+  "file": "packages/reporting/configure.ts",
+  "subpath": "/sdk",
+  "symbol": "registerSatelliteInRcFile",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "reporting",
+  "file": "packages/reporting/configure.ts",
+  "subpath": "/sdk",
+  "symbol": "printSatelliteManifest",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "reporting",
+  "file": "packages/reporting/configure.ts",
+  "subpath": "/sdk",
+  "symbol": "readSatelliteManifest",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "reporting",
+  "file": "packages/reporting/providers/reporting_provider.ts",
+  "subpath": "/plugin",
+  "symbol": "definePlugin",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "reporting",
+  "file": "packages/reporting/providers/reporting_provider.ts",
+  "subpath": "/plugin",
+  "symbol": "LASAGNA_PLUGIN_API_VERSION",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "reporting",
+  "file": "packages/reporting/src/commands/report_generator.ts",
+  "subpath": "/services",
+  "symbol": "executeExtension",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "reporting",
+  "file": "packages/reporting/src/controllers/reporting_dashboard_controller.ts",
+  "subpath": "/services",
+  "symbol": "getCache",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "reporting",
+  "file": "packages/reporting/src/controllers/reporting_dashboard_controller.ts",
+  "subpath": "/services",
+  "symbol": "executeExtension",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "reporting",
+  "file": "packages/reporting/src/extension_guards.ts",
+  "subpath": "/services",
+  "symbol": "ExecuteExtensionOptions",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "reporting",
+  "file": "packages/reporting/src/reporting_service.ts",
+  "subpath": ".",
+  "symbol": "tenancy",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "reporting",
+  "file": "packages/reporting/src/reporting_service.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "reporting",
+  "file": "packages/reporting/src/reporting_service.ts",
+  "subpath": "/services",
+  "symbol": "resolveTenantRepository",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "reporting",
+  "file": "packages/reporting/src/reporting_service.ts",
+  "subpath": "/services",
+  "symbol": "mapDataAsOf",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "reporting",
+  "file": "packages/reporting/src/reporting_service.ts",
+  "subpath": "/models/satellites",
+  "symbol": "TenantMetric",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "reporting",
+  "file": "packages/reporting/src/reporting_service.ts",
+  "subpath": "/models/satellites",
+  "symbol": "TenantCustomMetric",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "reporting",
+  "file": "packages/reporting/src/reporting_service.ts",
+  "subpath": "/models/satellites",
+  "symbol": "TenantMetricMonthly",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "reporting",
+  "file": "packages/reporting/src/reporting_service.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "reporting",
+  "file": "packages/reporting/src/report_extension_registry.ts",
+  "subpath": "/sdk",
+  "symbol": "assertContractCompat",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "reporting",
+  "file": "packages/reporting/src/validate_config.ts",
+  "subpath": "/types",
+  "symbol": "MultitenancyConfig",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "reporting",
+  "file": "packages/reporting/tests/@guarantees/behavior/integration/behavior_reporting_cache_invalidation.spec.ts",
+  "subpath": "/services",
+  "symbol": "getCache",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "reporting",
+  "file": "packages/reporting/tests/@guarantees/behavior/integration/behavior_reporting_cache_invalidation.spec.ts",
+  "subpath": "/events",
+  "symbol": "MetricsFlushed",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "reporting",
+  "file": "packages/reporting/tests/@guarantees/behavior/integration/behavior_reporting_freshness.spec.ts",
+  "subpath": ".",
+  "symbol": "tenancy",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "reporting",
+  "file": "packages/reporting/tests/@guarantees/behavior/integration/behavior_reporting_freshness.spec.ts",
+  "subpath": "/services",
+  "symbol": "resolveTenantRepository",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "reporting",
+  "file": "packages/reporting/tests/@guarantees/behavior/integration/behavior_reporting_http.spec.ts",
+  "subpath": "/services",
+  "symbol": "getCache",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "reporting",
+  "file": "packages/reporting/tests/@guarantees/behavior/integration/behavior_reporting_rollup.spec.ts",
+  "subpath": ".",
+  "symbol": "tenancy",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "reporting",
+  "file": "packages/reporting/tests/@guarantees/behavior/integration/behavior_reporting_rollup.spec.ts",
+  "subpath": "/services",
+  "symbol": "MetricsService",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "reporting",
+  "file": "packages/reporting/tests/@guarantees/behavior/integration/behavior_reporting_rollup.spec.ts",
+  "subpath": "/services",
+  "symbol": "resolveTenantRepository",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "reporting",
+  "file": "packages/reporting/tests/@guarantees/behavior/integration/behavior_report_extension.spec.ts",
+  "subpath": "/services",
+  "symbol": "ExtensionTimeoutError",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "reporting",
+  "file": "packages/reporting/tests/@guarantees/resilience/integration/resilience_reporting_chaos.spec.ts",
+  "subpath": ".",
+  "symbol": "tenancy",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "reporting",
+  "file": "packages/reporting/tests/@guarantees/resilience/integration/resilience_reporting_chaos.spec.ts",
+  "subpath": "/services",
+  "symbol": "resolveTenantRepository",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "satellite-template",
+  "file": "packages/satellite-template/configure.ts",
+  "subpath": "/sdk",
+  "symbol": "publishSatellite",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "satellite-template",
+  "file": "packages/satellite-template/configure.ts",
+  "subpath": "/sdk",
+  "symbol": "registerSatelliteInRcFile",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "satellite-template",
+  "file": "packages/satellite-template/configure.ts",
+  "subpath": "/sdk",
+  "symbol": "printSatelliteManifest",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "satellite-template",
+  "file": "packages/satellite-template/configure.ts",
+  "subpath": "/sdk",
+  "symbol": "readSatelliteManifest",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "satellite-template",
+  "file": "packages/satellite-template/providers/example_provider.ts",
+  "subpath": "/plugin",
+  "symbol": "definePlugin",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "satellite-template",
+  "file": "packages/satellite-template/providers/example_provider.ts",
+  "subpath": "/plugin",
+  "symbol": "LASAGNA_PLUGIN_API_VERSION",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "satellite-template",
+  "file": "packages/satellite-template/providers/example_provider.ts",
+  "subpath": "/plugin",
+  "symbol": "permission",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "satellite-template",
+  "file": "packages/satellite-template/providers/example_provider.ts",
+  "subpath": "/plugin",
+  "symbol": "authorizer",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "satellite-template",
+  "file": "packages/satellite-template/providers/example_provider.ts",
+  "subpath": "/plugin",
+  "symbol": "middleware",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "satellite-template",
+  "file": "packages/satellite-template/providers/example_provider.ts",
+  "subpath": "/plugin",
+  "symbol": "requestMacro",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "satellite-template",
+  "file": "packages/satellite-template/providers/example_provider.ts",
+  "subpath": "/plugin",
+  "symbol": "defineCapability",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "satellite-template",
+  "file": "packages/satellite-template/providers/example_provider.ts",
+  "subpath": "/plugin",
+  "symbol": "schedule",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "satellite-template",
+  "file": "packages/satellite-template/providers/example_provider.ts",
+  "subpath": "/services",
+  "symbol": "HookRegistry",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "satellite-template",
+  "file": "packages/satellite-template/src/example_widget.ts",
+  "subpath": "/base-models",
+  "symbol": "BackofficeBaseModel",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "satellite-test-kit",
+  "file": "packages/satellite-test-kit/src/helpers.ts",
+  "subpath": "/config",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "satellite-test-kit",
+  "file": "packages/satellite-test-kit/src/helpers.ts",
+  "subpath": "/types",
+  "symbol": "MultitenancyConfig",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "satellite-test-kit",
+  "file": "packages/satellite-test-kit/src/helpers.ts",
+  "subpath": "/types",
+  "symbol": "TenantStatus",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "sso",
+  "file": "packages/sso/configure.ts",
+  "subpath": "/sdk",
+  "symbol": "publishSatellite",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "sso",
+  "file": "packages/sso/configure.ts",
+  "subpath": "/sdk",
+  "symbol": "registerSatelliteInRcFile",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "sso",
+  "file": "packages/sso/configure.ts",
+  "subpath": "/sdk",
+  "symbol": "printSatelliteManifest",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "sso",
+  "file": "packages/sso/configure.ts",
+  "subpath": "/sdk",
+  "symbol": "readSatelliteManifest",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "sso",
+  "file": "packages/sso/providers/sso_provider.ts",
+  "subpath": "/plugin",
+  "symbol": "definePlugin",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "sso",
+  "file": "packages/sso/providers/sso_provider.ts",
+  "subpath": "/plugin",
+  "symbol": "LASAGNA_PLUGIN_API_VERSION",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "sso",
+  "file": "packages/sso/src/identity_provider.ts",
+  "subpath": "/sdk",
+  "symbol": "assertContractCompat",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "sso",
+  "file": "packages/sso/src/tenant_sso_config.ts",
+  "subpath": "/base-models",
+  "symbol": "BackofficeBaseModel",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "websockets",
+  "file": "packages/websockets/configure.ts",
+  "subpath": "/sdk",
+  "symbol": "registerSatelliteInRcFile",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "websockets",
+  "file": "packages/websockets/configure.ts",
+  "subpath": "/sdk",
+  "symbol": "printSatelliteManifest",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "websockets",
+  "file": "packages/websockets/configure.ts",
+  "subpath": "/sdk",
+  "symbol": "readSatelliteManifest",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "websockets",
+  "file": "packages/websockets/providers/websockets_provider.ts",
+  "subpath": "/plugin",
+  "symbol": "definePlugin",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "websockets",
+  "file": "packages/websockets/providers/websockets_provider.ts",
+  "subpath": "/plugin",
+  "symbol": "LASAGNA_PLUGIN_API_VERSION",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "websockets",
+  "file": "packages/websockets/providers/websockets_provider.ts",
+  "subpath": ".",
+  "symbol": "tenancy",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "websockets",
+  "file": "packages/websockets/providers/websockets_provider.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "websockets",
+  "file": "packages/websockets/providers/websockets_provider.ts",
+  "subpath": "/services",
+  "symbol": "getActiveDriver",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "websockets",
+  "file": "packages/websockets/providers/websockets_provider.ts",
+  "subpath": "/services",
+  "symbol": "CircuitBreakerService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "websockets",
+  "file": "packages/websockets/providers/websockets_provider.ts",
+  "subpath": "/events",
+  "symbol": "TenantSuspended",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "websockets",
+  "file": "packages/websockets/providers/websockets_provider.ts",
+  "subpath": "/events",
+  "symbol": "TenantDeleted",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "websockets",
+  "file": "packages/websockets/providers/websockets_provider.ts",
+  "subpath": "/types",
+  "symbol": "TENANT_REPOSITORY",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "websockets",
+  "file": "packages/websockets/providers/websockets_provider.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "websockets",
+  "file": "packages/websockets/providers/websockets_provider.ts",
+  "subpath": "/types",
+  "symbol": "TenantRepositoryContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "websockets",
+  "file": "packages/websockets/src/define_config.ts",
+  "subpath": "/types",
+  "symbol": "MultitenancyConfig",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "websockets",
+  "file": "packages/websockets/src/resolve_authorize.ts",
+  "subpath": "/sdk",
+  "symbol": "assertContractCompat",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "websockets",
+  "file": "packages/websockets/src/resolve_from_handshake.ts",
+  "subpath": "/sdk",
+  "symbol": "isUuidV4",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "websockets",
+  "file": "packages/websockets/src/tenant_socket_server.ts",
+  "subpath": "/sdk",
+  "symbol": "assertSafeIdentifier",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "websockets",
+  "file": "packages/websockets/src/tenant_socket_server.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "websockets",
+  "file": "packages/websockets/src/types.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "websockets",
+  "file": "packages/websockets/tests/@guarantees/isolation/integration/isolation_multinode_severance.spec.ts",
+  "subpath": "/internal",
+  "symbol": "buildTestTenant",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "websockets",
+  "file": "packages/websockets/tests/@guarantees/isolation/integration/isolation_multinode_severance.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "websockets",
+  "file": "packages/websockets/tests/@guarantees/isolation/unit/isolation_tenant_socket_server.spec.ts",
+  "subpath": "/internal",
+  "symbol": "buildTestTenant",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "websockets",
+  "file": "packages/websockets/tests/@guarantees/isolation/unit/isolation_tenant_socket_server.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "websockets",
+  "file": "packages/websockets/tests/@guarantees/isolation/unit/isolation_tenant_socket_server.spec.ts",
+  "subpath": "/types",
+  "symbol": "TenantStatus",
+  "typeOnly": true,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/controllers/demo/audit_controller.ts",
+  "subpath": "/models/satellites",
+  "symbol": "TenantAuditLog",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/controllers/demo/branding_controller.ts",
+  "subpath": "/services",
+  "symbol": "BrandingService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/controllers/demo/circuit_controller.ts",
+  "subpath": "/services",
+  "symbol": "CircuitBreakerService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/controllers/demo/doctor_controller.ts",
+  "subpath": "/services",
+  "symbol": "DoctorService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/controllers/demo/feature_flags_controller.ts",
+  "subpath": "/services",
+  "symbol": "FeatureFlagService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/controllers/demo/log_controller.ts",
+  "subpath": "/services",
+  "symbol": "TenantLogContext",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/controllers/demo/log_controller.ts",
+  "subpath": "/services",
+  "symbol": "tenantLogger",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/controllers/demo/quota_controller.ts",
+  "subpath": "/services",
+  "symbol": "QuotaService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/controllers/demo/webhooks_controller.ts",
+  "subpath": ".",
+  "symbol": "writeSecret",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/controllers/demo/webhooks_controller.ts",
+  "subpath": "/models/satellites",
+  "symbol": "TenantWebhook",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/controllers/demo/webhooks_controller.ts",
+  "subpath": "/services",
+  "symbol": "WebhookService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/exceptions/handler.ts",
+  "subpath": "/exceptions",
+  "symbol": "MissingTenantHeaderException",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/exceptions/handler.ts",
+  "subpath": "/exceptions",
+  "symbol": "TenantNotFoundException",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/exceptions/handler.ts",
+  "subpath": "/exceptions",
+  "symbol": "TenantSuspendedException",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/exceptions/handler.ts",
+  "subpath": "/exceptions",
+  "symbol": "TenantAccessForbiddenException",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/exceptions/handler.ts",
+  "subpath": "/exceptions",
+  "symbol": "TenantNotReadyException",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/exceptions/handler.ts",
+  "subpath": "/exceptions",
+  "symbol": "CircuitOpenException",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/exceptions/handler.ts",
+  "subpath": "/exceptions",
+  "symbol": "QuotaExceededException",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/listeners/audit_listener.ts",
+  "subpath": "/models/satellites",
+  "symbol": "TenantAuditLog",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/listeners/audit_listener.ts",
+  "subpath": "/events",
+  "symbol": "TenantCreated",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/listeners/audit_listener.ts",
+  "subpath": "/events",
+  "symbol": "TenantActivated",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/listeners/audit_listener.ts",
+  "subpath": "/events",
+  "symbol": "TenantSuspended",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/listeners/audit_listener.ts",
+  "subpath": "/events",
+  "symbol": "TenantBackedUp",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/listeners/audit_listener.ts",
+  "subpath": "/events",
+  "symbol": "TenantQuotaExceeded",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/listeners/audit_listener.ts",
+  "subpath": "/events",
+  "symbol": "TenantProvisioned",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/listeners/audit_listener.ts",
+  "subpath": "/events",
+  "symbol": "TenantMigrated",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/listeners/audit_listener.ts",
+  "subpath": "/events",
+  "symbol": "TenantRestored",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/listeners/audit_listener.ts",
+  "subpath": "/events",
+  "symbol": "TenantCloned",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/listeners/audit_listener.ts",
+  "subpath": "/events",
+  "symbol": "TenantUpdated",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/listeners/audit_listener.ts",
+  "subpath": "/events",
+  "symbol": "TenantDeleted",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/listeners/tenant_welcome_listener.ts",
+  "subpath": "/events",
+  "symbol": "TenantActivated",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/listeners/tenant_welcome_listener.ts",
+  "subpath": "/services",
+  "symbol": "BrandingService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/models/backoffice/backoffice_user.ts",
+  "subpath": "/base-models",
+  "symbol": "BackofficeBaseModel",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/models/backoffice/tenant.ts",
+  "subpath": "/base-models",
+  "symbol": "BackofficeBaseModel",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/models/backoffice/tenant.ts",
+  "subpath": "/services",
+  "symbol": "ReadReplicaService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/models/backoffice/tenant.ts",
+  "subpath": "/services",
+  "symbol": "PGVECTOR_EXTENSION_SCHEMA",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/models/backoffice/tenant.ts",
+  "subpath": "/types",
+  "symbol": "TenantStatus",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/models/tenant_scoped/chat_message.ts",
+  "subpath": "/base-models",
+  "symbol": "TenantBaseModel",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/models/tenant_scoped/note.ts",
+  "subpath": "/base-models",
+  "symbol": "TenantBaseModel",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/models/tenant_scoped/secure_note.ts",
+  "subpath": "/base-models",
+  "symbol": "TenantBaseModel",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/models/tenant_scoped/tenant_user.ts",
+  "subpath": "/base-models",
+  "symbol": "TenantBaseModel",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/providers/app_provider.ts",
+  "subpath": "/types",
+  "symbol": "TENANT_REPOSITORY",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/providers/app_provider.ts",
+  "subpath": "/services",
+  "symbol": "CircuitBreakerService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/providers/app_provider.ts",
+  "subpath": "/services",
+  "symbol": "DoctorService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/providers/app_provider.ts",
+  "subpath": "/services",
+  "symbol": "builtInChecks",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/providers/app_provider.ts",
+  "subpath": "/services",
+  "symbol": "DiagnosisIssue",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/providers/app_provider.ts",
+  "subpath": "/services",
+  "symbol": "mapTenants",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/repositories/tenant_repository.ts",
+  "subpath": "/types",
+  "symbol": "TenantRepositoryContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/repositories/tenant_repository.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/repositories/tenant_repository.ts",
+  "subpath": "/types",
+  "symbol": "TenantStatus",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/repositories/tenant_repository.ts",
+  "subpath": "/types",
+  "symbol": "EachOptions",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/security/membership_authorizer.ts",
+  "subpath": "/types",
+  "symbol": "TenantAccessAuthorizer",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/services/notes_service.ts",
+  "subpath": "/services",
+  "symbol": "tenantLogger",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/services/tenants_service.ts",
+  "subpath": "/jobs",
+  "symbol": "InstallTenant",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/app/services/tenants_service.ts",
+  "subpath": "/jobs",
+  "symbol": "UninstallTenant",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/config/multitenancy.ts",
+  "subpath": "/types",
+  "symbol": "TenantResolverStrategy",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/config/multitenancy.ts",
+  "subpath": "/services",
+  "symbol": "DeclarativeHooks",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/start/routes.ts",
+  "subpath": "/middleware",
+  "symbol": "enforceQuota",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/start/routes.ts",
+  "subpath": "/health",
+  "symbol": "multitenancyRoutes",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/admin_audit.spec.ts",
+  "subpath": "/models/satellites",
+  "symbol": "TenantAuditLog",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/admin_full.spec.ts",
+  "subpath": "/events",
+  "symbol": "TenantUpdated",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/ai/ai_embedding_binding_migrated.spec.ts",
+  "subpath": "/services",
+  "symbol": "PGVECTOR_EXTENSION_SCHEMA",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/backups_cleanup.spec.ts",
+  "subpath": ".",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/backups_cleanup.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/commands_lifecycle.spec.ts",
+  "subpath": "/models/satellites",
+  "symbol": "TenantAuditLog",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/commands_misc.spec.ts",
+  "subpath": "/services",
+  "symbol": "CircuitBreakerService",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/commands_misc.spec.ts",
+  "subpath": "/services",
+  "symbol": "FeatureFlagService",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/commands_misc.spec.ts",
+  "subpath": "/services",
+  "symbol": "MetricsService",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/commands_misc.spec.ts",
+  "subpath": "/services",
+  "symbol": "TenantQueueService",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/commands_misc.spec.ts",
+  "subpath": "/models/satellites",
+  "symbol": "TenantMetric",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/contextual_logging.spec.ts",
+  "subpath": "/services",
+  "symbol": "TenantLogContext",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/hardening/circuit_breaker.spec.ts",
+  "subpath": "/services",
+  "symbol": "CircuitBreakerService",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/hardening/circuit_breaker_autotrip.spec.ts",
+  "subpath": "/services",
+  "symbol": "CircuitBreakerService",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/hardening/compliance_report.spec.ts",
+  "subpath": "/services",
+  "symbol": "ComplianceReportService",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/hardening/destroy_tenant_partial_failure.spec.ts",
+  "subpath": "/services",
+  "symbol": "IsolationDriverRegistry",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/hardening/forwarded_host_tenant_hop.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/hardening/forwarded_host_tenant_hop.spec.ts",
+  "subpath": "/services",
+  "symbol": "TenantResolverRegistry",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/hardening/quota_atomicity.spec.ts",
+  "subpath": "/services",
+  "symbol": "QuotaService",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/hardening/rate_limiter_redis_down.spec.ts",
+  "subpath": "/middleware",
+  "symbol": "RateLimitMiddleware",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/hardening/rate_limiter_redis_down.spec.ts",
+  "subpath": "/exceptions",
+  "symbol": "RateLimitUnavailableException",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/hardening/satellite_db_down.spec.ts",
+  "subpath": "/services",
+  "symbol": "getActiveDriver",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/hardening/satellite_db_down.spec.ts",
+  "subpath": "/services",
+  "symbol": "CircuitBreakerService",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/lifecycle_events.spec.ts",
+  "subpath": "/events",
+  "symbol": "TenantUpdated",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/lifecycle_events.spec.ts",
+  "subpath": "/events",
+  "symbol": "TenantBackedUp",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/lifecycle_events.spec.ts",
+  "subpath": "/events",
+  "symbol": "TenantRestored",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/lifecycle_events.spec.ts",
+  "subpath": "/events",
+  "symbol": "TenantCloned",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/lifecycle_events.spec.ts",
+  "subpath": "/models/satellites",
+  "symbol": "TenantAuditLog",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/lifecycle_events.spec.ts",
+  "subpath": "/services",
+  "symbol": "QuotaService",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/mail.spec.ts",
+  "subpath": "/services",
+  "symbol": "BrandingService",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/replicas_strategies.spec.ts",
+  "subpath": "/services",
+  "symbol": "ReadReplicaService",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/replicas_strategies.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/reporting.spec.ts",
+  "subpath": "/services",
+  "symbol": "MetricsService",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/reporting.spec.ts",
+  "subpath": "/events",
+  "symbol": "MetricsFlushed",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/resolution_strategies.spec.ts",
+  "subpath": ".",
+  "symbol": "resolveTenantId",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/resolution_strategies.spec.ts",
+  "subpath": ".",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/resolution_strategies.spec.ts",
+  "subpath": "/services",
+  "symbol": "TenantResolverRegistry",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/smoke.spec.ts",
+  "subpath": "/testing",
+  "symbol": "buildTestTenant",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/smoke.spec.ts",
+  "subpath": "/testing",
+  "symbol": "MockTenantRepository",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/webhooks_delivery.spec.ts",
+  "subpath": "/models/satellites",
+  "symbol": "TenantWebhookDelivery",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/websockets.spec.ts",
+  "subpath": ".",
+  "symbol": "tenancy",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/_helpers.ts",
+  "subpath": "/events",
+  "symbol": "TenantCreated",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/_helpers.ts",
+  "subpath": "/events",
+  "symbol": "TenantActivated",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "examples/api",
+  "file": "examples/api/tests/@integration/e2e/_helpers.ts",
+  "subpath": "/events",
+  "symbol": "TenantProvisioned",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/ai/fleet_tools.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/controllers/tenant/settings_controller.ts",
+  "subpath": "/services",
+  "symbol": "BrandingService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/controllers/tenant/settings_controller.ts",
+  "subpath": "/services",
+  "symbol": "FeatureFlagService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/exceptions/handler.ts",
+  "subpath": "/exceptions",
+  "symbol": "MissingTenantHeaderException",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/exceptions/handler.ts",
+  "subpath": "/exceptions",
+  "symbol": "TenantNotFoundException",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/exceptions/handler.ts",
+  "subpath": "/exceptions",
+  "symbol": "TenantSuspendedException",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/exceptions/handler.ts",
+  "subpath": "/exceptions",
+  "symbol": "TenantAccessForbiddenException",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/exceptions/handler.ts",
+  "subpath": "/exceptions",
+  "symbol": "TenantNotReadyException",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/exceptions/handler.ts",
+  "subpath": "/exceptions",
+  "symbol": "CircuitOpenException",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/exceptions/handler.ts",
+  "subpath": "/exceptions",
+  "symbol": "QuotaExceededException",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/listeners/booking_board_listener.ts",
+  "subpath": "/mixins",
+  "symbol": "TenantDataChanged",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/models/backoffice/backoffice_user.ts",
+  "subpath": "/base-models",
+  "symbol": "BackofficeBaseModel",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/models/backoffice/tenant.ts",
+  "subpath": "/base-models",
+  "symbol": "BackofficeBaseModel",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/models/backoffice/tenant.ts",
+  "subpath": "/services",
+  "symbol": "ReadReplicaService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/models/backoffice/tenant.ts",
+  "subpath": "/services",
+  "symbol": "PGVECTOR_EXTENSION_SCHEMA",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/models/backoffice/tenant.ts",
+  "subpath": "/types",
+  "symbol": "TenantStatus",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/models/central/car_make.ts",
+  "subpath": "/base-models",
+  "symbol": "CentralBaseModel",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/models/central/car_model.ts",
+  "subpath": "/base-models",
+  "symbol": "CentralBaseModel",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/models/tenant_scoped/booking.ts",
+  "subpath": "/base-models",
+  "symbol": "TenantBaseModel",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/models/tenant_scoped/booking.ts",
+  "subpath": "/mixins",
+  "symbol": "TracksDataChanges",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/models/tenant_scoped/customer.ts",
+  "subpath": "/base-models",
+  "symbol": "TenantBaseModel",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/models/tenant_scoped/fleet_doc.ts",
+  "subpath": "/base-models",
+  "symbol": "TenantBaseModel",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/models/tenant_scoped/invoice.ts",
+  "subpath": "/base-models",
+  "symbol": "TenantBaseModel",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/models/tenant_scoped/maintenance_record.ts",
+  "subpath": "/base-models",
+  "symbol": "TenantBaseModel",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/models/tenant_scoped/payment.ts",
+  "subpath": "/base-models",
+  "symbol": "TenantBaseModel",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/models/tenant_scoped/rental_agreement.ts",
+  "subpath": "/base-models",
+  "symbol": "TenantBaseModel",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/models/tenant_scoped/rental_location.ts",
+  "subpath": "/base-models",
+  "symbol": "TenantBaseModel",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/models/tenant_scoped/tenant_user.ts",
+  "subpath": "/base-models",
+  "symbol": "TenantBaseModel",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/models/tenant_scoped/vehicle.ts",
+  "subpath": "/base-models",
+  "symbol": "TenantBaseModel",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/models/tenant_scoped/vehicle_category.ts",
+  "subpath": "/base-models",
+  "symbol": "TenantBaseModel",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/plugins/telematics_plugin.ts",
+  "subpath": "/plugin",
+  "symbol": "definePlugin",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/plugins/telematics_plugin.ts",
+  "subpath": "/plugin",
+  "symbol": "LASAGNA_PLUGIN_API_VERSION",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/plugins/telematics_plugin.ts",
+  "subpath": "/plugin",
+  "symbol": "requestMacro",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/plugins/telematics_plugin.ts",
+  "subpath": "/safe-fetch",
+  "symbol": "isPinRefusal",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/plugins/telematics_plugin.ts",
+  "subpath": "/safe-fetch",
+  "symbol": "safeFetch",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/providers/app_provider.ts",
+  "subpath": "/types",
+  "symbol": "TENANT_REPOSITORY",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/providers/app_provider.ts",
+  "subpath": "/services",
+  "symbol": "CircuitBreakerService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/providers/app_provider.ts",
+  "subpath": "/services",
+  "symbol": "DoctorService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/providers/app_provider.ts",
+  "subpath": "/services",
+  "symbol": "builtInChecks",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/providers/app_provider.ts",
+  "subpath": "/services",
+  "symbol": "mapTenants",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/providers/app_provider.ts",
+  "subpath": "/services",
+  "symbol": "DiagnosisIssue",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/repositories/tenant_repository.ts",
+  "subpath": "/types",
+  "symbol": "TenantRepositoryContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/repositories/tenant_repository.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/repositories/tenant_repository.ts",
+  "subpath": "/types",
+  "symbol": "TenantStatus",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/repositories/tenant_repository.ts",
+  "subpath": "/types",
+  "symbol": "EachOptions",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/security/membership_authorizer.ts",
+  "subpath": "/types",
+  "symbol": "TenantAccessAuthorizer",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/security/session_realm.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/services/tenants_service.ts",
+  "subpath": "/jobs",
+  "symbol": "InstallTenant",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/app/services/tenants_service.ts",
+  "subpath": "/jobs",
+  "symbol": "UninstallTenant",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/config/multitenancy.ts",
+  "subpath": "/types",
+  "symbol": "TenantResolverStrategy",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/config/multitenancy.ts",
+  "subpath": "/services",
+  "symbol": "DeclarativeHooks",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/start/routes.ts",
+  "subpath": "/health",
+  "symbol": "multitenancyRoutes",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/start/routes.ts",
+  "subpath": "/middleware",
+  "symbol": "enforceQuota",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "apps/rental",
+  "file": "apps/rental/tests/@integration/e2e/ai_tools_e2e.spec.ts",
+  "subpath": ".",
+  "symbol": "tenancy",
+  "typeOnly": false,
+  "isTest": true
+ },
+ {
+  "pkg": "benchmarks",
+  "file": "benchmarks/fixture/app/models/bench_note.ts",
+  "subpath": "/base-models",
+  "symbol": "TenantBaseModel",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "benchmarks",
+  "file": "benchmarks/fixture/app/models/bench_note_scoped.ts",
+  "subpath": ".",
+  "symbol": "withTenantScope",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "benchmarks",
+  "file": "benchmarks/fixture/app/models/tenant.ts",
+  "subpath": "/base-models",
+  "symbol": "BackofficeBaseModel",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "benchmarks",
+  "file": "benchmarks/fixture/app/models/tenant.ts",
+  "subpath": "/types",
+  "symbol": "TenantStatus",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "benchmarks",
+  "file": "benchmarks/fixture/app/providers/bench_provider.ts",
+  "subpath": "/types",
+  "symbol": "TENANT_REPOSITORY",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "benchmarks",
+  "file": "benchmarks/fixture/app/providers/bench_provider.ts",
+  "subpath": "/services",
+  "symbol": "CircuitBreakerService",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "benchmarks",
+  "file": "benchmarks/fixture/app/repositories/tenant_repository.ts",
+  "subpath": "/types",
+  "symbol": "EachOptions",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "benchmarks",
+  "file": "benchmarks/fixture/app/repositories/tenant_repository.ts",
+  "subpath": "/types",
+  "symbol": "TenantRepositoryContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "benchmarks",
+  "file": "benchmarks/fixture/app/repositories/tenant_repository.ts",
+  "subpath": "/types",
+  "symbol": "TenantModelContract",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "benchmarks",
+  "file": "benchmarks/fixture/app/repositories/tenant_repository.ts",
+  "subpath": "/types",
+  "symbol": "TenantStatus",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "benchmarks",
+  "file": "benchmarks/fixture/config/multitenancy.ts",
+  "subpath": "/types",
+  "symbol": "MultitenancyConfig",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "benchmarks",
+  "file": "benchmarks/fixture/config/multitenancy.ts",
+  "subpath": "/types",
+  "symbol": "TenantResolverStrategy",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "benchmarks",
+  "file": "benchmarks/fixture/start/routes.ts",
+  "subpath": ".",
+  "symbol": "tenancy",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "benchmarks",
+  "file": "benchmarks/src/db/connection_churn.bench.ts",
+  "subpath": "/services",
+  "symbol": "IsolationDriver",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "benchmarks",
+  "file": "benchmarks/src/db/queries.ts",
+  "subpath": "/services",
+  "symbol": "IsolationDriver",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "benchmarks",
+  "file": "benchmarks/src/harness/runtime_config.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "benchmarks",
+  "file": "benchmarks/src/harness/runtime_config.ts",
+  "subpath": "/config",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "benchmarks",
+  "file": "benchmarks/src/harness/runtime_config.ts",
+  "subpath": "/types",
+  "symbol": "MultitenancyConfig",
+  "typeOnly": true,
+  "isTest": false
+ },
+ {
+  "pkg": "benchmarks",
+  "file": "benchmarks/src/memory/catalog_bloat.bench.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "benchmarks",
+  "file": "benchmarks/src/memory/connection_budget.bench.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "benchmarks",
+  "file": "benchmarks/src/memory/connection_budget_burst.bench.ts",
+  "subpath": "/config",
+  "symbol": "getConfig",
+  "typeOnly": false,
+  "isTest": false
+ },
+ {
+  "pkg": "benchmarks",
+  "file": "benchmarks/src/micro/setup.ts",
+  "subpath": "/config",
+  "symbol": "setConfig",
+  "typeOnly": false,
+  "isTest": false
+ }
+]

@@ -1,0 +1,4 @@
+# Normalise line endings on the way in, so a checkout on Windows and one on Linux
+# produce the same blob. Decided at the first commit because deciding it later means
+# one commit that rewrites every file and hides whatever else was in it.
+* text=auto eol=lf

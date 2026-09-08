@@ -1,0 +1,195 @@
+# 16 Health and the doctor: five ways to say "fine" when you mean "I did not look"
+
+Sol keeps health and the doctor. `02-boundary.md` puts them in on T3 alone, since no correctness
+property depends on them and no vocabulary is shared, but sol's own boot and background paths consume
+them.
+
+This surface carries `01-diagnosis.md`'s condition two at its densest. The inventory's sharpest
+sentence is about this document's subject:
+
+> `settle` returning `void`, `getUsage` returning `0`, `getLimit` returning `Infinity`, `readiness`
+> returning `ok` and `health:check` exiting `0` are the same sentence in five places.
+
+Two of the five are here.
+
+## 1. What already ships
+
+- **`HealthService`** with a registered-check map, `addCheck`, `removeCheck`, `hasCheck`,
+  `isCritical`, and per-check timeouts. A failing critical check forces the aggregate to `fail` and a
+  503 from `/readyz`.
+- **`toPublicHealthReport`**, which strips `meta`, `message` and `durationMs` before the
+  unauthenticated probe serves it, keeping `status` and `criticality`. That is a real
+  information-disclosure control on an unauthenticated endpoint, and its spec names the concern.
+- **`DoctorService`** with a check registry, and `builtInChecks` as an opt-in set.
+- **`tenant_state_matrix.ts`**, which machine-asserts every row's disposition equals the lifecycle
+  classifier's, so the doctor cannot drift from the floor. This is the model for what a doctor check
+  should be.
+- **`assert_metrics_guarded.ts`** behind `guard.metrics_endpoint`, and `09-isthmus.md`'s G4 keeps it
+  in sol when metrics leaves.
+- The doctor has **already fixed** the false-green shape once. Its own spec names it "the false-green
+  shape", which is why section 2 is a contradiction rather than an oversight.
+
+## 2. The gap
+
+**One: readiness with no checks registered answers `ok`.** **Observed**, `health_service.ts`:
+
+```ts
+const status: HealthReport['status'] = criticalFailed
+  ? 'fail'
+  : total === 0 || passed === total
+    ? 'ok'
+```
+
+`total === 0` is an explicit branch to `ok`. An application that registered no checks, or whose
+registration failed at boot, serves 200 from `/readyz` and a load balancer routes traffic to it.
+
+**Two: a spec pins the defect.** **Observed:** `behavior_health_service.spec.ts` contains a group
+named "HealthService: readiness with no checks" asserting `report.status === 'ok'` against an empty
+map. So the package holds two opposite answers to the same question: the doctor's spec calls this
+shape false-green and closed it, and the health service's spec certifies it.
+
+Closing the defect requires **deleting a passing spec**, which is the hardest kind of change to get
+through review and the reason this one has survived.
+
+**Three: `health:check` exits `0` on an unmeasured system.** Read from the inventory, not
+re-observed. Same shape, in the place an operator's CI reads it.
+
+**Four: the doctor reports configuration where it should report reachability.**
+`plugin_doctor.ts:55` answers `readOnlyConfigured: config.plugins?.readOnly !== undefined`.
+`10-platform.md`'s P3 fixes that one instance. The generalisation belongs here: **any doctor check
+that reads a config key to infer a runtime property is the same defect**, and the fix is that a check
+exercises what it reports on.
+
+## 3. The invariants
+
+**H1. A readiness report distinguishes "everything passed" from "nothing ran".**
+
+*Statement.* `HealthReport['status']` gains `'unconfigured'`, and the probe maps it to 503 rather than
+200.
+
+*Altitude.* Replaces one branch, and with it the class: an unconfigured probe is the only state where
+the reassuring answer is produced by the absence of information rather than by information.
+
+*Mechanism.* A member on the closed status union, plus `Record<(typeof HEALTH_STATUSES)[number],
+number>` for the HTTP mapping, so a status added later is a compile error at the probe.
+
+*Why the pattern becomes inexpressible.* `ok` becomes unreachable with an empty check map, because
+the branch that produced it is now the `unconfigured` branch.
+
+*Fail posture.* Fail-closed: 503. An unconfigured probe removes an instance from rotation, which is
+the safe direction, and the message says the checks map is empty so the operator is not hunting.
+
+*Mutant.* Start a service with no checks and assert 503, not 200.
+
+*Guard.* The compiler for the mapping, plus the spec below.
+
+*Additive or breaking.* **Breaking, and it requires deleting a passing spec.** That deletion is the
+deliverable and it lands in its own commit with the reason in the message, so it is visible in
+history rather than folded into a larger change.
+
+**H2. A doctor check reports what it exercised.**
+
+*Statement.* A check returns `{ kind: 'pass' } | { kind: 'fail'; ... } | { kind: 'not-applicable';
+why } | { kind: 'could-not-check'; why }`. Reading a config key and reporting on it is not a check.
+
+*Altitude.* Replaces `plugin_doctor`'s `readOnlyConfigured` and every check of that shape, which the
+inventory counts as a family rather than an instance.
+
+*Mechanism.* The object union, plus a `DoctorCheck` signature that gives the check what it needs to
+exercise the thing, rather than giving it the config.
+
+*Why the pattern becomes inexpressible.* A check cannot report `pass` from reading a value, because
+`pass` is only constructible after exercising, and what it is handed is not the config.
+
+*Fail posture.* `could-not-check` is neither pass nor fail and is reported as its own line, so a
+doctor run that could not check nine things does not look like a clean bill.
+
+*Mutant.* Make a check's subject unreachable and assert `could-not-check`, not `pass`.
+
+*Guard.* A `Record` over the closed kind array in the reporter.
+
+*Additive or breaking.* Breaking for the check signature. `DoctorCheck` is in the demand set at 16
+import sites across `ai` and `backup`, so it is a crosswalk row with real consumers.
+
+**H3. `health:check` exits non-zero when it could not measure.**
+
+*Statement.* The command's exit code is derived from the report status through the same closed
+`Record` the probe uses, so `unconfigured` and `could-not-check` are non-zero.
+
+*Altitude.* Replaces a second, independent mapping from health to an outcome, which is how the
+command and the probe came to disagree.
+
+*Mechanism.* One derivation, two consumers.
+
+*Why it becomes inexpressible.* The command cannot map a status the probe does not, because they read
+the same table.
+
+*Fail posture.* Non-zero, which for a CI gate is fail-closed.
+
+*Mutant.* Run the command with no checks registered and assert a non-zero exit.
+
+*Additive or breaking.* Breaking for anyone scripting against exit `0`.
+
+**H4. A check that has never run is visible.**
+
+*Statement.* The report distinguishes a check that passed from one that has never been executed since
+boot, and the doctor names the latter.
+
+*Altitude.* Replaces the assumption that a registered check is a running check, which is the
+assumption `10-platform.md`'s finding is made of.
+
+*Mechanism.* A last-run timestamp per registered check, and a report line for any that is unset.
+
+*Why this is weak, stated.* This makes an omission visible; it does not prevent one. A check that
+registers and never runs is still possible, and this only means somebody can see it. That is the
+honest strength and `00-foundation.md` says a weak mechanism is usable when it says so.
+
+*Fail posture.* Reporting only.
+
+*Additive or breaking.* Additive.
+
+## 4. Fix order
+
+H1 first, and in its own commit with the spec deletion, because it is the smallest change with the
+largest review risk and burying it in a larger commit is how it would go through unexamined.
+
+H2 before wave 10, because six satellites are about to register doctor checks and each one written
+against the old signature is one more to migrate.
+
+H3 with H1, since they share the derivation.
+
+H4 last.
+
+## 5. Acceptance
+
+- Red first: a spec asserting `/readyz` returns 200 with no checks registered. It passes today. It is
+  then deleted, and its replacement asserts 503 and `unconfigured`.
+- Every doctor check either exercises its subject or returns `not-applicable` or `could-not-check`.
+  Asserted by a scan that no check body reads `getConfig()` and returns `pass` without a call in
+  between, which is a weak scan and is stated as one.
+- `health:check` exits non-zero with an empty check map.
+- `plugin_doctor` reports on the firewall by exercising it, per `10-platform.md`'s P3.
+- The probe's HTTP mapping is total over the status array, and adding a status is a compile error.
+
+## 6. The honesty bound
+
+- **The `total === 0` branch and the spec that pins it are observed.** The `health:check` exit code
+  claim is the inventory's and was not re-observed.
+- **H2's scan is weak** and section 5 says so. Distinguishing "exercised the subject" from "read a
+  value" is not decidable by a source scan in general, and the scan catches the common shape.
+- **The 16 import sites for `DoctorCheck` are observed** through `abi-demand.mjs`. The claim that
+  changing its signature is therefore a real migration follows; the difficulty of each site was not
+  assessed.
+- Nothing here was verified by planting a mutant.
+
+## 7. Open decisions owned by the user
+
+1. **Does `unconfigured` mean 503 in every deployment?** A host that deliberately registers no checks
+   and wants a liveness-only probe exists. Recommended: 503 by default with an explicit
+   `acknowledgeNoReadinessChecks` config flag, per `00-foundation.md`'s discipline rule 7, so the
+   weaker posture is chosen rather than defaulted into.
+2. **Do the built-in checks become opt-out rather than opt-in?** They are opt-in today, which is why
+   an empty map is reachable at all. Recommended: leave opt-in. Making them default means sol decides
+   what an application's readiness means, and H1 already removes the danger.
+3. **Does the doctor grow a machine-readable output?** Recommended: yes, and it is the natural home
+   for the counts H4 and `09-isthmus.md`'s G3 produce. Not in this wave.

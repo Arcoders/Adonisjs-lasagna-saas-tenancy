@@ -1,0 +1,280 @@
+# 21 Demand coverage: the instrument that can see what the crosswalk structurally cannot
+
+This bundle answers a question the two satellite bundles asked first. `design/core-readiness/`
+turned that into a ledger of 68 demands, each anchored, each naming its demander. Nothing in this
+bundle maps those 68 rows to the 77 invariants it carried before this document was written.
+
+This document adds that mapping, as a generated table with a gate behind it, and reports what the
+mapping found on its first run: **18 of the 68 demands are closed, 17 are partially covered, 4 are
+deliberately declined, and 29 are open with nothing in the bundle addressing them.**
+
+The 29 are not the finding. The finding is that nothing would have said so.
+
+## 1. What already ships
+
+The bundle has three generated instruments and they are good ones.
+
+- **`CROSSWALK.md`**, from `build-crosswalk.mjs`, mapping every symbol a consumer imports from core
+  to its sol entry point, with the site count each package pays. Its `MAP` is by hand and a symbol
+  with no row lands in `?` and is reported, so an unplaced symbol is visible.
+- **`INVARIANTS.md`**, from `build-invariants.mjs`, which checks the **body** of each invariant block
+  against the section template rather than checking that a document exists. Its own docblock says why:
+  a coverage table that maps a claim to a document *name* never notices that the document lost the
+  claim, and that had already happened twice in the AI bundle.
+- **`BUNDLE-IMPACT.md`**, naming the 70 documents in the three finished bundles that reference a
+  moved symbol.
+
+There is a fourth instrument outside this bundle worth naming, because this document copies its
+shape and refuses its weakness: **Conto's `check-traceability.mjs`**, which asserts that every defect
+id appears somewhere in the corpus.
+
+## 2. The gap
+
+### 2a. The crosswalk's input is blind to the demands that matter most
+
+**Observed.** `build-crosswalk.mjs` reads `_evidence/abi-demand.json`, which is a scan of **what
+consumers import from core today**. That input cannot contain a symbol nobody can import, and
+"publish X, which is currently unreachable" is the single largest class of demand in the ledger.
+
+**Observed, by status count over the 68 rows:** 13 carry `absent` and 11 carry `exists but is
+unreachable`. **Twenty-four of the 68 demands are, by their own status field, invisible to the only
+coverage instrument the bundle had.**
+
+**Observed, by spot check.** Fifteen symbols named in demand rows, counted against `CROSSWALK.md`:
+
+| In the crosswalk | Not in the crosswalk |
+|---|---|
+| `FailurePolicy`, `QuotaReservation` | `isLoopbackUrl`, `wormChecksum`, `stableStringify`, `probeRlsCatalog`, `RlsCatalogRow`, `SatelliteMigrationAlias`, `SatelliteCoverageFloors`, `assertRegistrable`, `compareContractVersion`, `periodToday`, `classifyExtensionOutcome`, `withTenantRls`, `isExactNumeral` |
+
+Thirteen of fifteen. Every one of the thirteen is a symbol a satellite design asked core to publish,
+and the reason each is missing from the crosswalk is the same reason it is a demand.
+
+### 2b. What the mapping found once it existed
+
+**Observed**, `DEMAND-COVERAGE.md`, generated. The 29 open demands cluster on six surfaces, and the
+grouping is derived from a declared field rather than typed here:
+
+| Surface | Open | Owning document |
+|---|---|---|
+| Migration publication and the manifest | 8 | `10-platform.md` |
+| RLS and the shared plane's engine backstop | 6 | `06-isolation.md` |
+| The chain, its serialisation and its sink | 5 | `13-audit-worm.md` |
+| Erasure and lifecycle reporting | 3 | `07-lifecycle.md` |
+| Extension admission and the failure taxonomy | 4 | `12-contracts.md` |
+| Loose primitives and the L2 seam | 3 | `15-egress.md`, `12-contracts.md` |
+
+Two of those clusters deserve naming here because they are not oversights of degree.
+
+**The manifest cluster is a surface this bundle has no section for.** `README.md` says
+`10-platform.md` carries "the manifest and the configure kit". That document's body carries the
+plugin containment chain and nothing else: the strings `migrationCapabilities`,
+`formerPackageNames`, `resolveMigrationStubs` and `tenant_migrations` appear **in no other document
+of this bundle**, verified by grep. Eight demands land on a surface the index promises and the
+document does not deliver, which is precisely the failure `build-invariants.mjs` was written to catch
+one level down, at the invariant, and which nothing catches one level up, at the surface.
+
+**The RLS cluster is a control that exists and was not carried forward.** Core already ships
+`probeRlsCatalog`, `assertRowScopeRlsPresent` and `assertRowScopeTablesDeclared`, already checks
+`relrowsecurity`, `relforcerowsecurity` and a policy count, and already fails closed when
+`rowScopeRls` is claimed with an empty table list. `06-isolation.md` replaces the shared plane's
+boundary with a type, which is the right altitude, and leaves the engine-level backstop where it is
+without saying so. Six demands ride on publishing and federating it.
+
+### 2c. Mention is not closure, and the precedent is in this repo
+
+Conto's audit of its own traceability gate, in `design/conto-rebuild-handoff/audit-45-findings.md`:
+
+> check-traceability only asserts that a defect id appears in some document, not that it has a
+> closure, so T11 is "traced" while being the one T-defect with no mechanism.
+
+That is an inert guard of the purest kind: a gate whose subject is the *appearance of a name*. A
+demand-coverage table built the same way would report 68 of 68 traced on the day it was written and
+would never move again.
+
+### 2d. Invariant IDs are not unique, so a naive key is ambiguous
+
+**Observed** from `INVARIANTS.md`: `B1`, `B2` and `B3` exist in both `02-boundary.md` and
+`17-background.md`; `C1`, `C2` and `C3` exist in both `04-crosswalk.md` and `11-config-boot.md`. A
+coverage table keyed on the bare ID accepts the wrong document's invariant as closure and says
+nothing.
+
+## 3. The invariants
+
+**R1. A demand is closed only by an invariant that exists, named by document and ID.**
+
+*Statement.* `demand-coverage.map.json` gives every ledger row a verdict from the closed set
+`closed | partial | absent | declined`. A `closed` verdict must name at least one invariant, and every
+named invariant must resolve to a `**<ID>.` block in a document of this bundle.
+
+*Altitude.* Replaces the reviewer who reads a demand, remembers a document that sounds related, and
+ticks it. It also replaces the failure mode of the traceability gate this repo already has, which is
+the same act performed by a script.
+
+*Mechanism.* `build-demand-coverage.mjs` parses invariant blocks with the same regex
+`build-invariants.mjs` uses, builds the set of `<doc>#<ID>` keys, and fails on any reference that is
+not in it. References are document-qualified per 2d.
+
+*Why the pattern becomes inexpressible.* There is no spelling for "this demand is handled" that does
+not name a mechanism the bundle contains. A closure pointing at a document that lost its invariant
+fails, because the key is the block and not the file.
+
+*Fail posture.* CI failure, never runtime.
+
+*Mutant.* Point a closure at `99-nope.md#Z9`: red. Delete the invariant block a real closure names:
+red. Null mutant: point it at a block that exists, green. All three are in `--self-test`.
+
+*Guard.* The script, with `--self-test`, and the corpus entry `19-verification.md`'s V1 requires.
+
+*Additive or breaking.* Additive, two new files and one generated table.
+
+**R2. A demand cannot leave the ledger, or the map, silently.**
+
+*Statement.* Every id in `DEMANDS.md` has exactly one map entry, every map entry names an id the
+ledger still has, and a ledger row the parser cannot read into seven columns is a violation rather
+than a skipped row.
+
+*Altitude.* Replaces the assumption that the ledger and the map drift together. They have different
+authors and different reasons to change, and the two directions fail differently: a demand deleted
+from the ledger silently reduces the denominator, and a map entry left behind silently claims
+coverage of something nobody asked for any more.
+
+*Mechanism.* A bidirectional set comparison, which is the shape `check-optional-tiers-in-ci.mjs`
+already uses and which `19-verification.md` names as the model. The third half is the parser: the
+first version of this script wrote `if (cells.length < 7) continue`, which would have dropped a
+malformed row **and reported the remaining ones as complete**. The rule is now that an unreadable row
+is reported by name.
+
+*Why the pattern becomes inexpressible.* The denominator cannot move without the gate saying so, so
+"we closed 90 per cent" cannot be achieved by deleting rows.
+
+*Fail posture.* CI failure.
+
+*Mutant.* Delete a row from `DEMANDS.md`: red. Delete an entry from the map: red. Corrupt a row's
+column count: red, naming the row. All three in `--self-test`.
+
+*Guard.* The script.
+
+*Additive or breaking.* Additive.
+
+**R3. The open count is a ratchet with a measured baseline.**
+
+*Statement.* `absentCeiling` is declared in the map, a new `absent` above it fails the run, and the
+number may only fall.
+
+*Altitude.* Replaces nothing, and that is the honest description. It does not make anyone close a
+demand. It makes the act of adding an unaddressed demand a deliberate edit to a number somebody
+reviews, which is what the coverage floors buy and all they buy.
+
+*Mechanism.* A count compared against a declared integer. The baseline is **29, measured**: the first
+run declared 27 because that is what the author expected, and the gate refused. A ceiling that was
+guessed and then met would have measured nothing, and the map records that it was refused.
+
+*Why this is honestly weak.* A ratchet on a self-declared number is a weak mechanism. It is the right
+strength here, because failing the run on any open demand would make the gate red from birth and it
+would be excluded from `npm run check` within a week, which is the outcome `19-verification.md`
+records for a verification gate that is not in the gating run.
+
+*Fail posture.* CI failure on an increase, never runtime.
+
+*Mutant.* Add an `absent` entry without raising the ceiling: red.
+
+*Guard.* The script.
+
+*Additive or breaking.* Additive.
+
+**R4. Every demand names the surface that must adopt it, and every surface names its document.**
+
+*Statement.* Each map entry carries a `surface`, every surface resolves through `_surfaceOwner` to a
+document of this bundle, and the grouping in any prose is generated from those two fields.
+
+*Altitude.* Replaces a list of clusters written into a document and a second list written into a
+table, which is the pair that drifts. It also turns "29 open demands" into eight addressed work
+items with an owner each.
+
+*Mechanism.* A required field plus a lookup, with the grouped section of `DEMAND-COVERAGE.md`
+generated from it. An unowned surface fails, so a demand cannot be parked in a category nobody holds.
+
+*Why the pattern becomes inexpressible.* A demand cannot be recorded without answering which document
+is wrong for not containing it, which is the question that turns a coverage number into a work item.
+
+*Fail posture.* CI failure.
+
+*Mutant.* Remove a `surface`: red. Set one to a surface with no owner: red. Both in `--self-test`.
+
+*Guard.* The script.
+
+*Additive or breaking.* Additive.
+
+## 4. Fix order
+
+**R1 and R2 together, before any wave.** They are the instrument, and `03-abi.md`'s argument applies
+unchanged: a gate built after the surface it measures has no baseline and cannot tell a regression
+from an inheritance. The 29 open demands are this bundle's inheritance and they have to be counted
+before wave 1 changes anything.
+
+**R4 with them**, because the grouping is what routes the 29 to the documents that must adopt them,
+and that routing is wave 0's actual output. Without it the number is a fact nobody owns.
+
+**R3 last of the four**, and only once the other three are green. A ratchet declared before the count
+is trustworthy pins a number derived from a broken parser, which is worse than no ratchet because it
+looks like a baseline.
+
+**The eight surface clusters are not this document's fix order.** Each belongs to its owning
+document's wave, and two of them change other documents' orderings:
+
+- The **manifest** cluster has no section in the bundle. It is the largest open cluster, it is what
+  both satellite designs need in order to publish their own migrations, and it should become a
+  section of `10-platform.md` or its own document before wave 1 rather than being discovered in wave
+  10 when six satellites are being created.
+- The **RLS** cluster lands in `06-isolation.md`, and its ordering constraint is real: I1 declares a
+  model's scope axis, and a declarative RLS list for the shared plane is the engine-level half of the
+  same declaration. Landing them apart means declaring the axis twice.
+
+## 5. Acceptance
+
+- `node design/sol-build/build-demand-coverage.mjs --self-test` green, with thirteen cases including
+  the null mutant and the splitter's own case. **Green, run.**
+- The real run reports 68 demands and exits zero. **Green, run: 18 closed, 17 partial, 29 open,
+  4 declined.**
+- A closure pointing at an invariant that does not exist fails the run. **Verified by planting it.**
+- A demand deleted from `DEMANDS.md` fails the run. **Verified by planting it.**
+- Every surface with an open demand names an owning document that exists in the bundle.
+- Promoted into `npm run check` when sol's package exists, alongside the other generated tables.
+
+## 6. The honesty bound
+
+- **The verdicts are a reading, not a measurement.** Whether `M4` closes demand 4 is my judgement
+  about what the invariant's statement covers, and 68 of those judgements are in the map. The gate
+  verifies that a named invariant exists; it cannot verify that it answers the demand. That is the
+  same weakness `03-abi.md`'s A4 records for its `@consumers` tag and it is stated here for the same
+  reason.
+- **The 29 is therefore a floor on the open count, not a measurement of it.** A demand I marked
+  `closed` on a generous reading is an open demand this table hides. The three most generous
+  readings, by my own estimate, are rows 11, 43 and 52.
+- **Every count in section 2a is observed** by running the parser and the spot check. The fifteen
+  symbols were chosen because they are named in demand rows, not sampled at random, so "thirteen of
+  fifteen" is a demonstration and not a rate.
+- **The clustering into eight surfaces is mine.** Two rows sit awkwardly: row 24 (exception codes)
+  is filed under `taxonomy` and could equally be `platform`, and row 48 (the L2 seam) is filed under
+  `contracts` and is arguably `isolation`. The gate does not care; the routing does.
+- **This gate has not run in CI.** It runs from the command line, in this directory, against
+  untracked files.
+- **Nothing here re-verified the demands ledger itself.** Its 68 rows, their anchors and their status
+  fields are taken as `design/core-readiness/DEMANDS.md` states them, including the twelve rows it
+  marks as lens disagreements.
+
+## 7. Open decisions owned by the user
+
+1. **Does the manifest and configure-kit surface become a section of `10-platform.md`, or its own
+   document?** Recommended: its own document. Eight open demands, two satellites blocked on it, and a
+   publisher whose failure mode is republishing a stub onto a live table. Folding it into the plugin
+   containment document buries it under an unrelated finding.
+2. **Do the 29 open demands gate wave 1, or are they absorbed as each document's wave arrives?**
+   Recommended: absorbed, with two exceptions that gate wave 1, which are the two rows the ledger
+   marks `[BLOCKS EXECUTION]`. The rest is real work that does not need to happen before the skeleton.
+3. **Does `absentCeiling` fall on a schedule, or only when a demand is genuinely closed?**
+   Recommended: only when closed. A scheduled ratchet trains people to close demands by re-reading
+   them generously, which is the failure mode section 6 already names as this table's weakest point.
+4. **Should the map's verdicts be reviewed by someone other than their author before wave 1?**
+   Recommended: yes, and only the 18 `closed` rows, which is where a generous reading costs
+   something. The 29 open ones cannot be wrong in the expensive direction.

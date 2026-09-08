@@ -1,0 +1,13 @@
+node_modules/
+build/
+coverage/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+Thumbs.db
+
+# Windows shells leave these behind and they have been committed by accident before.
+bash.exe.stackdump
+&1

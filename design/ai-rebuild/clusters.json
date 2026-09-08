@@ -1,0 +1,338 @@
+[
+ {
+  "ids": [
+   3,
+   6,
+   7,
+   17,
+   18,
+   154,
+   164,
+   175,
+   176,
+   202,
+   210,
+   214,
+   217,
+   1000,
+   1005
+  ],
+  "n": 15,
+  "angles": [
+   "guard-and-escapee",
+   "shared-root",
+   "fix-interaction"
+  ],
+  "kinds": [
+   "guard-and-escapee",
+   "shared-root-cause",
+   "severity-revision"
+  ],
+  "claim": "`StreamFragment` carries the model's bytes in TWO places — `data: string` and `toolCall?: AIToolCall` (types/ai_provider_contract.ts:148-159) — and every bound, inspector and meter in the package was written against `data` alone. The docblock at :153-158 is the decision itself: 'tokens is 0 ... the tool loop intercepts these between rounds and never streams arguments to the client.' That is true for the chat loop and FALSE for extraction, where the tool_call IS the answer (gateway/ai_extract_controller.ts:892-894 pushes `fragment.toolCall` into `calls`). Consequences, one per rail: the output gate reads `fragment.data.length` and `bounded.data` (gateway/output_gate.ts:37, :107), so `inspectBody: true` wires DLP detectors onto a field the extraction answer never occupies (#6/#17/#3) and the answer sits outside every byte bound (#18); `createOneShotCollector` short-circuits `if ((admitted.event ?? DEFAULT_EVENT) !== DEFAULT_EVENT) return admitted` at gateway/one_shot.ts:89, so the total-answer ceiling skips tool_call frames (#7); the wire accumulators `+=` with no cap (providers/wire/anthropic_sse.ts:153, providers/wire/openai_sse.ts:139) because the declared 16,000-char ceiling `MAX_TOOL_ARGS_CHARS` lives downstream in gateway/tool_input.ts:44-52, after the whole string is in memory (#175/#164/#176/#154); the loop pump swallows tool_call frames at gateway/tool_loop.ts:217 (#217); and the re-sent-prompt meter counts `appendedChars += assistantTurn.content.length` at gateway/tool_loop.ts:286, omitting the `toolCalls: toExecute` it re-sends on the same turn (#202/#210/#214).",
+  "consequence": "Thirteen defects, one decision, and the fix is a change to the fragment contract rather than thirteen patches: give the tool-call argument string a measured size that the same three rails read. That reframes the plan's biggest item. It also revises what #6/#17/#3 are: not 'DLP is misconfigured' but 'the extraction answer is not on the rail any control watches' — which is why the same seam also produced the memory bound (#18) and the metering (#214). What does NOT collapse in here: #99/#179 (unsanitized stop-reason text into guard metadata) and #163 (`sanitizeModelVersion` bounds length not content) share the topic 'provider text reaches a sink unbounded' but travel on `stopReason`/`modelVersion`, not `toolCall`, and need their own fix.",
+  "severity_change": null
+ },
+ {
+  "ids": [
+   166,
+   168,
+   170,
+   182,
+   183,
+   189,
+   191,
+   1049
+  ],
+  "n": 8,
+  "angles": [
+   "guard-and-escapee",
+   "shared-root",
+   "fix-interaction"
+  ],
+  "kinds": [
+   "guard-and-escapee",
+   "fix-interaction"
+  ],
+  "claim": "`verify()` returns `{ ok: true, checked }` at packages/ai/src/services/ai_audit_writer.ts:549 with no upper anchor and no floor on `checked`, so a truncated tail or a wiped tenant reads as intact (#182, #191, #168), and it materializes the whole table because the incremental path is unwired (#183, #170). The anchor these five need already exists and is already written: `ai_audit_archive.ts:83` gates the archive on `writer.verify()` and `ai_audit_archive.ts:143` then writes `reader.writeCheckpoint(tenant, lastSeq, lastChecksum)`. But the two methods that read that table back are dead code: `readCheckpoint` (ai_audit_reader.ts:262, docblock: 'the seed an incremental verify folds from') has no production caller — only tests/@guarantees/security/unit/security_ai_audit_reader.spec.ts:220 — and `readCheckpoints` (ai_audit_reader.ts:276, docblock: 'so an all-tenants incremental verify can seed per boundary') has zero references anywhere in the repo. Proven by grep: the control term `writeCheckpoint` returns 4 hits across src and tests, `readCheckpoints` returns exactly its own definition line. And #189 is the reason the anchor cannot simply be switched on: `writeCheckpoint`'s upsert (ai_audit_reader.ts:299-309) is `ON CONFLICT DO UPDATE SET last_seq = EXCLUDED.last_seq` with no `WHERE EXCLUDED.last_seq > table.last_seq`, so the mark moves backward on any re-archive of an older window.",
+  "consequence": "One wiring change — have `verify()` seed from `readCheckpoint`/`readCheckpoints` and assert that a row with the checkpoint's seq AND checksum still exists — closes #182, #191, #168 (the missing anchor) and #183, #170 (the unbounded scan) together, replacing five patches with one. But it MUST land after #189: anchoring verify to a mark that any archive run can rewind gives an attacker a two-step erasure (re-archive an old window to rewind the mark to seq 1200, then truncate above 1200) that verifies green against its own anchor. #189 is not a low-severity housekeeping bug; it is the integrity of the anchor the whole tamper detector would rest on.",
+  "severity_change": "#189 low -> high: it is the write-side integrity of the checkpoint table, which is the only anchor available to fix four higher-severity defects, and it must be fixed before them"
+ },
+ {
+  "ids": [
+   72,
+   93,
+   94,
+   95,
+   118,
+   119,
+   132,
+   133
+  ],
+  "n": 8,
+  "angles": [
+   "guard-and-escapee",
+   "shared-root",
+   "fix-interaction"
+  ],
+  "kinds": [
+   "fix-interaction",
+   "guard-and-escapee"
+  ],
+  "claim": "`companion.handoffPerMinute` is resolved and clamped at gateway/ai_companion_controller.ts:130-133 and read by nothing else in the package (grep for the identifier returns only define_config.ts:867, the clamp, and two validate_config.ts lines). The limiter call at :336-339 passes `op: AI_COMPANION_RATE_LIMIT_OP` and `fingerprint: sessionId`, and services/ai_rate_limiter.ts:99-128 has ONE policy from `config.ai.rateLimit` with no per-op override — so the configured limit is never enforced (#118/#132) and the only anonymous route the package mounts has no limit by default (#93). The `sessionId` it keys on is read straight from a client header at :318, before `claimToken` at :356 proves the session was ever minted, so even a configured limit is defeated by rotating the header (#94/#119/#133). Three separate designs were built on the assumption that a rate limit is there: the controller comment at :331-334 ('a session id is minted by this package'), the mount gate at routes/mount_gate.ts:299-315 which interrogates `handoffMiddleware` and `acknowledgeNoMembershipGate` and never asks about a limit, and — decisively — the `count-only` justification for the SIBLING guard on the same route at isthmus/ai_guard_registry.ts:838: 'The rate limit in front of the route is what keeps that counter a signal rather than a volume knob an anonymous caller holds down.'",
+  "consequence": "Two things a per-defect plan gets wrong. First, fix ORDER: wiring `handoffPerMinute` into the check (#118/#132) buys nothing while the bucket key is `fingerprint: sessionId` — N header rotations are N buckets. #119 must land first or with it, and the key must be something the anonymous caller cannot vary. Second, an ESCALATION the panel could not see: `guard.ai_rate_limited` is left `broadcast` at isthmus/ai_guard_registry.ts:219-232 (#72/#95). Fixing #118 makes that guard start firing from anonymous traffic on this exact route, exhausting the shared severity dispatch window — which is the precise harm the file's own line-838 argument says count-only exists to prevent for its sibling. #72/#95 is currently latent; the #118 fix makes it live, so it must land in the same change, not after.",
+  "severity_change": null
+ },
+ {
+  "ids": [
+   24,
+   199,
+   207,
+   212,
+   1020,
+   1027,
+   1029,
+   1047
+  ],
+  "n": 8,
+  "angles": [
+   "shared-root"
+  ],
+  "kinds": [
+   "shared-root-cause"
+  ],
+  "claim": "Three refusal vocabularies were each closed over 'what the seam did' and none has a member for 'we stopped waiting.' `AIImageRejectReason` (gateway/image_gate.ts:69-82) lists `preparer_timeout`, `preparer_failed`, `preparer_returned_junk`, `preparer_exceeded_bound` and no abort — so gateway/image_prepare.ts:92-97 writes a comment saying the caller's abort 'is not the preparer's fault' and then returns `preparer_failed` for it anyway, which ai_extract_controller.ts:1187-1192 maps to `image_prepare_failed`, a 503 the exceptions table classes 'retryable' (exceptions/ai_exception.ts:268, :504) — a client disconnect answered as a retryable host outage (#1029/#1020/#1027). gateway/reference_gate.ts:209-215 collapses a throw and a deadline deliberately, and takes an aborted PARENT signal into the same arm for a resolver that was never called (#1047). services/tool_executor.ts:322-328 collapses 'threw', 'timed out' and 'was aborted' into one `failed` boolean (#199/#207), which then writes `actionLedger.fail(..., 'tool_execution_failed')` at :350 and audits `outcome: 'failed'` at :356 (#212). #24 is the same shape one layer up in structured_output.",
+  "consequence": "The shared fix is to make 'aborted/unknown' a member of each vocabulary, but the cluster tells you which one earns the API change and which are operability. Only the tool_executor arm has a mutation behind it: services/action_ledger.ts:193-196 documents `fail` as deliberately NOT blocking a fresh token ('A fresh request mints a fresh token'), so a still-running handler is recorded as definitively failed and a fresh token is available to fire the effect again. Fix #212/#199/#207 first and at the ledger — the row for an abort must say 'unknown', not 'failed'. #1029/#1020/#1027 and #1047 are then one-line vocabulary additions in the same change. What does NOT collapse in: #21 (`overBound` has no production reader) and #1021 (a preparer returning no dimensions blamed on the caller) sit in the same files but are missing-reader and wrong-attribution defects, not the abort collapse.",
+  "severity_change": null
+ },
+ {
+  "ids": [
+   82,
+   86,
+   89,
+   104,
+   1038,
+   1041,
+   1042
+  ],
+  "n": 7,
+  "angles": [
+   "guard-and-escapee",
+   "shared-root",
+   "fix-interaction"
+  ],
+  "kinds": [
+   "shared-root-cause",
+   "fix-interaction"
+  ],
+  "claim": "All seven are `isCarriedReservation` (packages/ai/src/services/ingestion_offload.ts:212-222), a hand-rolled 4-of-7 shape check that is wrong in BOTH directions against core's real contract. `QuotaReservation` (packages/core/src/services/quota_service.ts:101-109) has 7 fields, and `QuotaService.reserve` returns a documented INERT handle `{ id: '', tenantId, quota, day: '', worstCase, ttl: 0, op: false }` at quota_service.ts:505-517 whenever no per-tenant limit and no operator ceiling apply. The predicate's first clause is `isNonEmptyString(v.id)` (line 216), so it REJECTS the one shape a default (unbudgeted) deployment actually produces (#104), while it never reads `day`/`ttl`/`op` — the three core feeds into the Redis key builders, the TTL arithmetic and the deployment-wide operator keyspace (quota_service.ts:639-653, 698-703) — so it ACCEPTS a reservation that settles nothing (#82, #89, #1041). Its one numeric clause (`typeof number && isFinite`) is the field core's Lua never reads, and it is passed straight through to `const held = reservation.worstCase` at packages/ai/src/gateway/cost_gate.ts:746, which is the clamp ceiling and the emitted spend value (#86, #1042, #1038).",
+  "consequence": "FIX ORDER IS LOAD-BEARING AND CURRENTLY BACKWARDS. The obvious patch for #82/#89/#1041 — 'validate the three missing fields' — makes #104 strictly worse, because the inert handle carries `day: ''` and `ttl: 0` and would fail a naive non-empty/positive check a second time. #104 must be settled first by giving the inert handle an explicit representation (accept `id === ''` as the documented no-op, or stop putting an inert handle in the payload at all), and only then can the remaining fields be required. Done that way it is ONE fix — validate against the actual `QuotaReservation` union including its inert member, with a positive-integer `worstCase` — closing all seven, and #1038 needs no separate patch at cost_gate.ts:746 because the only path that reaches it is this parser.",
+  "severity_change": null
+ },
+ {
+  "ids": [
+   33,
+   142,
+   146,
+   149,
+   152,
+   208,
+   227
+  ],
+  "n": 7,
+  "angles": [
+   "shared-root",
+   "fix-interaction"
+  ],
+  "kinds": [
+   "shared-root-cause"
+  ],
+  "claim": "`gateway/host_deadline.ts` exists and nine host seams already use `composeDeadlineSignal` (document_paginate.ts:122, field_predicates.ts:114, image_prepare.ts:84, reference_gate.ts:193, review_gate.ts:104, structured_output.ts:264, ai_endpoint_check.ts:46, model_catalog.ts:126, reroute_consent.ts:75). Exactly three do not: `resolveResidencyPosture` (services/residency_gate.ts:85-101, a bare `await resolver(tenant)`), `cost.priceBook` (gateway/cost_gate.ts — zero hits for `composeDeadlineSignal`/`raceDeadline`, proven against a control grep of 6 `^import` lines in the same file), and the injection classifier (define_config.ts:1367). #142/#149, #227 and #33 each assert theirs is 'the ONLY host seam with no deadline'; at most one can be true, which is the panel's per-claim isolation showing through. Separately #146/#152: `resolveResidencyPosture`'s docblock (residency_gate.ts:80-83) promises 'resolve once, judge many' and memoizes nothing — chat reaches it up to three times per request (ai_chat_controller.ts:1218, 1241, 1334) and extract twice (ai_extract_controller.ts:477, 732).",
+  "consequence": "One root fix (wrap the three remaining seams in the existing `composeDeadlineSignal`) replaces three patches. It also imposes an order against #146: adding a residency deadline without memoizing multiplies whatever the operator configures by the call count, so a configured 2 s becomes a 6 s worst case on chat. Memoize first — which also closes #152's real bug, two candidates judged against two independent host answers — then the deadline means what the operator set.",
+  "severity_change": null
+ },
+ {
+  "ids": [
+   7,
+   18,
+   154,
+   164,
+   174,
+   175,
+   176
+  ],
+  "n": 7,
+  "angles": [
+   "fix-interaction"
+  ],
+  "kinds": [
+   "guard-and-escapee"
+  ],
+  "claim": "Every bound the package declares over an answer sits downstream of the accumulation that actually consumes the heap. `createOneShotCollector` exempts non-default events before counting (packages/ai/src/gateway/one_shot.ts:89) and `boundedFragmentGate` measures `fragment.data.length` (gateway/output_gate.ts:37); upstream of both, `parseSseFrames` grows `buffer` with no cap (providers/wire/sse_frames.ts:19-26), `appendToolArgs` does `block.args += delta.partial_json` with no cap (providers/wire/anthropic_sse.ts:153), the OpenAI mirror does the same (providers/wire/openai_sse.ts:139), and `streamBytes` reads the body with no byte ceiling (providers/base_provider.ts:66-80). Fixing #7/#18 by counting `tool_call` payloads at the collector cannot prevent any OOM in #174/#175/#176 — the bytes are resident before a fragment exists — but it does make the obvious regression spec (stream a huge forced tool call, assert a typed refusal) pass.",
+  "consequence": "A single byte ceiling applied in `streamBytes`/`parseSseFrames`, before a frame exists, is the root fix replacing seven patches. Landing #7/#18 first is worse than doing nothing: it installs a bound that masks four confirmed wire defects and leaves them untested behind a green spec.",
+  "severity_change": null
+ },
+ {
+  "ids": [
+   196,
+   200,
+   209,
+   216
+  ],
+  "n": 4,
+  "angles": [
+   "guard-and-escapee",
+   "fix-interaction"
+  ],
+  "kinds": [
+   "fix-interaction",
+   "severity-revision"
+  ],
+  "claim": "`parseToolConfirmationHeader` breaks at the cap keeping the OLDEST eight tokens and dropping the newest (gateway/tool_confirmation.ts:186), and its docblock (lines 168-175) defends that with an explicit invariant: 'A token that is dropped simply does not authorize anything, which is the same outcome as not sending it.' That invariant is falsified 116 lines away by `resolveActionConfirmation` at gateway/tool_gate.ts:302 — `if (confirmations.length > 0) { ... throw new AIException('tool_confirmation_invalid') }` — which makes a request carrying stale-but-unmatched tokens FATAL rather than a challenge. Dropping the one matching token is therefore not the same as not sending it: it converts a challenge into a 403. #196 is that same line judged on a path with no cap overflow at all (a still-valid token for a previously confirmed action, echoed on a new action, is 'normal client behaviour' by the same docblock).",
+  "consequence": "The permanence in #200/#209/#216 ('permanently wedging the mutation path', 'the tenant's action tools are dead for the rest of that conversation') is contributed entirely by tool_gate.ts:302, not by the cap. Fix #196 — fall through to `{ kind: 'challenge' }` when no presented token even binds to this tool, or scope tokens by tool name so an unmatched set is distinguishable from a drifted one — and all three cap defects degrade to one extra confirmation round-trip. Fix the cap alone and #196 still wedges clients that never overflow it. So #196 is the single root fix and it lands first; the cap change (keep the newest N, drop expired before capping) then remains only as a memory/DoS hygiene fix, not a correctness one.",
+  "severity_change": "#200/#209/#216 medium -> low once #196 lands; the 403-forever outcome they each describe is #196's, not theirs"
+ },
+ {
+  "ids": [
+   32,
+   81,
+   90,
+   105
+  ],
+  "n": 4,
+  "angles": [
+   "guard-and-escapee",
+   "shared-root"
+  ],
+  "kinds": [
+   "guard-and-escapee",
+   "shared-root-cause"
+  ],
+  "claim": "`maxEmbeddingTokens` is treated as a free-standing knob rather than a value DERIVED from the byte bound it must cover. validate_config.ts:2309-2310 asserts `maxEmbeddingTokens` and `maxChunkChars` each positive, on adjacent lines, with no relation between them (#32); the shipped defaults are 512 tokens against 8,000 chars (~2,000 tokens), a ~4x under-reservation. The same omission is the reservation site: services/embedding_ingestion_service.ts:278-281 reserves `perChunk = maxEmbeddingTokens ?? 512` for a document bounded at `ingestionMaxBytes` (1 MiB), under a comment claiming 'this worst case is exact rather than a bound' — while the currency side of the SAME function, twelve lines up at :257, correctly uses `promptChars: ingestionMaxBytes`. The two halves of one estimate disagree about what a sourceUrl ingest can cost (#81/#90/#105), and core's `settle` clamps to the reservation, so the excess stops being recorded rather than being refused.",
+  "consequence": "The two halves must be fixed together and the config half is the root: derive the token reservation from the byte/char bound at the reserve site, and make boot refuse `maxEmbeddingTokens < ceil(maxChunkChars / CHARS_PER_TOKEN)`. Fixing only #81 (raise the reservation) leaves a host free to re-open it by lowering `maxEmbeddingTokens`, which is precisely what #32 says boot will accept. The panel judged #32 as a medium config-validation gap and #81 as a critical; they are one missing invariant, so #32 inherits #81's severity.",
+  "severity_change": "#32 medium -> high: it is the boot-time arm of #81 (critical), and without it the runtime fix is re-openable by configuration"
+ },
+ {
+  "ids": [
+   102,
+   1002,
+   1006,
+   1014
+  ],
+  "n": 4,
+  "angles": [
+   "shared-root"
+  ],
+  "kinds": [
+   "shared-root-cause"
+  ],
+  "claim": "'Is the audit trail replicated off-site?' was never given a carrier, so every reader signals it by the ABSENCE of a lag number — and absence also means 'the read failed.' `aiAuditReplicationControl` passes `offsiteReplication: false` as a literal into the one posture that answers the question (services/ai_compliance_controls.ts:141), so the capability can only ever report 'no destination is registered' (#1006/#1002). The one signal that could correct it is `lag`, and the catch above it at :134-137 leaves `lag` null on a failed read — indistinguishable from 'no sink wired' — after which :149 downgrades `action-needed` to `info` on exactly that null (#1014), contradicting the function's own docblock at :120-123 ('a failure to read it degrades to \"not measured\" rather than to \"up to date\"'). The metric family repeats it: isthmus/ai_metric_counters.ts:322-323 documents absence as meaning 'no replication destination is wired', while `readReplication` at :510-521 returns `undefined` for four reasons — no reader, falsy sample, non-finite values, or a throw (#102).",
+  "consequence": "Four defects across three files, one missing field. Adding a real `offsiteReplication` input (and a three-state lag: not-configured / not-measured / a number) fixes the control, the downgrade and the metric family in one change; patching them separately produces three readers that still cannot say 'I don't know.' It also sets a fix order: #1006 must land first, because #1014's downgrade rule is only correct once `offsiteReplication` can be true — while it is a literal `false`, every attestation is already 'no confirmed copy' and the downgrade is arguing about a verdict that was decided at line 141.",
+  "severity_change": null
+ },
+ {
+  "ids": [
+   22,
+   61,
+   62,
+   65
+  ],
+  "n": 4,
+  "angles": [
+   "fix-interaction"
+  ],
+  "kinds": [
+   "shared-root-cause"
+  ],
+  "claim": "All four root in one seam declaration: `AiIdempotencyStore` at packages/ai/src/gateway/idempotency.ts:513-516, whose `set` returns `Promise<void>` and whose `get` is answered by the bentocache L1 the same call just wrote. `#writeEntry`'s fail-closed arm (idempotency.ts:1043-1074) has exactly one failure detector — a throw from `this.#store.set(...)` at line 1063 — and `bumpEpoch` (idempotency.ts:1092-1102) 'verifies' the purge with `#store.get(tenantId, EPOCH_KEY)` one line after `#store.set`. Neither can observe an L2 failure. #22's obvious fix (move the extract 200-answer write from `save`, idempotency.ts:784-800, to `saveDurable`) therefore buys a fail-closed guarantee that #62 proves is unenforceable against the wired adapter.",
+  "consequence": "One seam change replaces four patches and reorders the work: widen `AiIdempotencyStore.set` to report whether the durable write landed and add an L2-authoritative read, which closes #62, #61 and #65 together. Patching #22 alone adds a fourth caller to a guard already confirmed inert, and would read as fixed in every Map-backed unit spec.",
+  "severity_change": null
+ },
+ {
+  "ids": [
+   61,
+   65,
+   1007,
+   1008
+  ],
+  "n": 4,
+  "angles": [
+   "fix-interaction"
+  ],
+  "kinds": [
+   "fix-interaction"
+  ],
+  "claim": "`autoPurge` (packages/ai/src/services/ai_compliance_service.ts:289-298) runs `#step(steps, 'epoch', () => bumpEpoch(...))` and gates the memory/companion/feedback/action_ledger deletes behind `#gateOpen` (line 353: `!steps.some(s => s.step === 'epoch' && s.status === 'failed')`). Because of #61/#65 that epoch step cannot fail on a real Redis outage in production, so `#gateOpen` is effectively always open today and #1007 is latent. Fixing #61/#65 — making the read-back reach L2 — is precisely what turns `#gateOpen` into a real fail-closed gate for the first time, at which point any Redis blip during `TenantDeleted` abandons the two Postgres deletes the cache epoch does not protect (`backoffice.ai_extraction_feedback`, `backoffice.ai_action_ledger`). #1008 then removes the escape hatch: `tenant:ai:purge` resolves with `repo.findByIdOrFail(this.tenant)` (packages/ai/src/commands/tenant_ai_purge.ts:94) with `includeDeleted` omitted, so the runbook's remedy exits 1 on the now-soft-deleted tenant.",
+  "consequence": "Hard fix order across three files. #1007 (scope `#gateOpen` to the Redis-resident steps) and #1008 (pass `includeDeleted: true`) must land BEFORE #61/#65, or the correct repair of the erasure rail converts a silent compliance lie into permanent, unrecoverable retention of tool output (`ai_action_ledger.result`) in a shared schema.",
+  "severity_change": null
+ },
+ {
+  "ids": [
+   1040,
+   1045,
+   1049
+  ],
+  "n": 3,
+  "angles": [
+   "guard-and-escapee",
+   "shared-root"
+  ],
+  "kinds": [
+   "guard-and-escapee",
+   "shared-root-cause"
+  ],
+  "claim": "`hasCostToHold` (gateway/cost_gate.ts:675-677) admits `worstCaseMicros > 0`. Core's `QuotaService.reserve` precondition is stricter and different: `const worst = Math.floor(worstCase); if (!(worst > 0)) throw new Error(...)` (packages/core/src/services/quota_service.ts:494-499) — an untyped `Error`, not a typed exception. Three confirmed defects are three ways the AI package's admission predicate diverges from that precondition. (1) `estimateWorstCaseMicros` sums `priceFloor(input.price.requestMicros)` un-rounded at gateway/cost_gate.ts:353 while `perThousand` at :395-399 ceils — so a sub-micro request fee yields a fractional total that passes `> 0` and floors to 0 in reserve (#1049, #1040). (2) `reserveForOffload` calls `this.deps.quota.reserve(tenant, plan.quota, plan.worstCaseMicros)` at services/embedding_ingestion_service.ts:265 with no `hasCostToHold` guard at all, so a zero-priced model throws the same bare Error (#1045). The estimator's own docblock at cost_gate.ts:345 already declares the invariant it violates: 'Rounds UP to whole micros.'",
+  "consequence": "The root fix is one line in the estimator (ceil the request-fee term) plus routing the offload's reserve through `holdCost`, not three separate patches. Fix order matters against the audit chain: patching #1040 by hardening `hasCostToHold` alone leaves fractional micros flowing into `estimatedCostMicros` (see the next link), so the estimator fix must land first.",
+  "severity_change": null
+ },
+ {
+  "ids": [
+   1023,
+   1025,
+   1028
+  ],
+  "n": 3,
+  "angles": [
+   "guard-and-escapee"
+  ],
+  "kinds": [
+   "fix-interaction"
+  ],
+  "claim": "`admitPreparedImage` (gateway/image_gate.ts:362-382) is the single choke point both image paths pass through — ai_extract_controller.ts:1195-1199 calls it on `prepared.image.width/height` whether a host preparer ran or not — and its only geometry test is `if (longEdge < settings.minImageLongEdgePx)` at line 375. A floor, no ceiling (#1023, #1028), while those same two numbers are the sole multiplier on the price (`estimateImageTokens`, cost_gate.ts:331). On the no-preparer path they come from the client's own PNG IHDR; on the preparer path `admitReturnedImage` (image_prepare.ts:125-162) returns the preparer's DECLARED width/height verbatim at line 161 without ever measuring the bytes (#1025).",
+  "consequence": "The fix implied by #1025 in isolation — re-derive geometry with `readImageDimensions`, already imported in that file — does NOT close #1023/#1028, because #1028's whole point is that `readImageDimensions` reads the same forgeable header. Conversely a ceiling in `admitPreparedImage` closes both paths at once, because both funnel through it. So a maximum long-edge/area bound at image_gate.ts:375 is the single root fix and it replaces the two separate patches; the geometry re-measure in `admitReturnedImage` remains worth doing for billing accuracy but is no longer the security-relevant half.",
+  "severity_change": "#1025 medium -> high on the wallet dimension: read together with #1023/#1028 it is a second unbounded, unverified source for the number that prices the request, not a cosmetic mismatch"
+ },
+ {
+  "ids": [
+   73,
+   1025,
+   1030
+  ],
+  "n": 3,
+  "angles": [
+   "guard-and-escapee"
+  ],
+  "kinds": [
+   "shared-root-cause"
+  ],
+  "claim": "The behavioral conformance harnesses drive host seams directly instead of through the package's own entry point, and that is why two production gaps stayed invisible. `checkDocumentPaginatorBehavior` calls `paginator.paginate(...)` at testing/conformance.ts:292 and never imports `paginateDocument`; a repo grep for `paginateDocument` returns its own definition (gateway/document_paginate.ts:105) plus one spec and nothing else, and no src file imports `document_paginate` at all — the module is orphaned (#1030) while the harness, the boot validation and the docs all pass green. `checkPreparedImage` at conformance.ts:427-437 measures the returned bytes with `readImageDimensions` and reports a mismatch as 'a billing error, not a cosmetic one', while the production twin `admitReturnedImage` (image_prepare.ts:125-162) reproduces three of that function's four checks — bytes present, byte bound, signature vs declared mediaType — and drops exactly the geometry clause (#1025). Only `checkModelCatalogBehavior` does it right: conformance.ts:15 imports `admitModelCatalog` and runs the host's answer through the production gate. #73 is the same rail again: the paginator determinism check compares only `page.kind` (samePageShapes, conformance.ts:279-281), so it cannot fail for a document whose pages are all one kind.",
+  "consequence": "Two consequences that neither half shows alone. First, #1025 does not need a new check written: the exact comparison is already in the repo at conformance.ts:427-437 and the fix is to move it into `admitReturnedImage` and have the harness call that, which is smaller and cannot drift a second time. Second, a harness that calls the package's own entry point (`prepareImage`, `paginateDocument`) rather than the raw seam would have made #1030 impossible — an orphaned module with no caller acquires one — so the structural fix to the harness is also the guard that would have caught the dead rail. This matters because the repo's only automated dead-code signal is deliberately non-blocking: .github/workflows/ci.yml:315-322 runs `npm run knip` (`--no-exit-code`) as an informational report and gates only `knip:deps` (`--include dependencies`), with the comment 'unused exports and files stay informational above'.",
+  "severity_change": null
+ },
+ {
+  "ids": [
+   0,
+   2,
+   11
+  ],
+  "n": 3,
+  "angles": [
+   "fix-interaction"
+  ],
+  "kinds": [
+   "fix-interaction"
+  ],
+  "claim": "`walk`'s `case undefined:` (packages/ai/src/gateway/schema_check.ts:225-234) hands an object to `walkObject`, which rebuilds only from `childProperties(node)` — empty for an untyped node — destroying the value (#0), and enforces nothing for a node carrying constraint keywords (#11). The two natural fixes pull opposite ways: matching the branch's own docblock (`deepSanitize(value)`, as the array arm one line above does) cements #11, while failing closed throws `SchemaCheckError(..., 'schema')` — and `validateStructuredOutput`'s catch (gateway/structured_output.ts:239-244) special-cases only `kind === 'exactness'`, so `'schema'` falls into `invalid(...)`, the re-askable verdict, and `extractWithRepair` (structured_output.ts:327-345) buys all `1 + maxRepairAttempts` priced provider calls per request, blaming the model for the host's schema. `compileExtractSchema`'s `inspect` (gateway/extract_schema.ts:147-200) validates `x-exact` and `x-ref` but never a node's `type`, so nothing catches it at boot either.",
+  "consequence": "#2 must land first — route `kind === 'schema'` to a non-re-askable host-fault refusal — otherwise the fail-closed repair of #0/#11 multiplies its own cost by `1 + maxRepairAttempts` on every request. After that, #0 and #11 share one root fix at boot (reject an untyped node carrying constraint keywords in `inspect`) plus `deepSanitize` at runtime: one compile-time check replacing three request-path patches.",
+  "severity_change": null
+ }
+]

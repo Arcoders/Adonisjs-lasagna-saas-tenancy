@@ -1,0 +1,1639 @@
+{
+ "sol": [
+  {
+   "subpath": "/sdk",
+   "symbol": "printSatelliteManifest",
+   "sites": 9,
+   "pkgs": [
+    "admin",
+    "ai",
+    "backup",
+    "billing",
+    "crypto",
+    "reporting",
+    "satellite-template",
+    "sso",
+    "websockets"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/sdk",
+   "symbol": "readSatelliteManifest",
+   "sites": 9,
+   "pkgs": [
+    "admin",
+    "ai",
+    "backup",
+    "billing",
+    "crypto",
+    "reporting",
+    "satellite-template",
+    "sso",
+    "websockets"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/sdk",
+   "symbol": "registerSatelliteInRcFile",
+   "sites": 9,
+   "pkgs": [
+    "admin",
+    "ai",
+    "backup",
+    "billing",
+    "crypto",
+    "reporting",
+    "satellite-template",
+    "sso",
+    "websockets"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/plugin",
+   "symbol": "definePlugin",
+   "sites": 10,
+   "pkgs": [
+    "admin",
+    "ai",
+    "apps/rental",
+    "backup",
+    "billing",
+    "crypto",
+    "reporting",
+    "satellite-template",
+    "sso",
+    "websockets"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/plugin",
+   "symbol": "LASAGNA_PLUGIN_API_VERSION",
+   "sites": 10,
+   "pkgs": [
+    "admin",
+    "ai",
+    "apps/rental",
+    "backup",
+    "billing",
+    "crypto",
+    "reporting",
+    "satellite-template",
+    "sso",
+    "websockets"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/sdk",
+   "symbol": "assertContractCompat",
+   "sites": 7,
+   "pkgs": [
+    "admin",
+    "ai",
+    "billing",
+    "crypto",
+    "reporting",
+    "sso",
+    "websockets"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/types",
+   "symbol": "TenantStatus",
+   "sites": 8,
+   "pkgs": [
+    "admin",
+    "apps/rental",
+    "benchmarks",
+    "examples/api",
+    "satellite-test-kit"
+   ],
+   "typeOnly": true
+  },
+  {
+   "subpath": "/types",
+   "symbol": "TenantModelContract",
+   "sites": 63,
+   "pkgs": [
+    "admin",
+    "ai",
+    "apps/rental",
+    "backup",
+    "benchmarks",
+    "billing",
+    "crypto",
+    "examples/api",
+    "reporting",
+    "websockets"
+   ],
+   "typeOnly": true
+  },
+  {
+   "subpath": "/jobs",
+   "symbol": "InstallTenant",
+   "sites": 3,
+   "pkgs": [
+    "admin",
+    "apps/rental",
+    "examples/api"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/services",
+   "symbol": "resolveTenantRepository",
+   "sites": 20,
+   "pkgs": [
+    "admin",
+    "ai",
+    "backup",
+    "billing",
+    "crypto",
+    "reporting"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/services",
+   "symbol": "TenantQueueService",
+   "sites": 3,
+   "pkgs": [
+    "admin",
+    "ai",
+    "backup"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/services",
+   "symbol": "DoctorService",
+   "sites": 6,
+   "pkgs": [
+    "admin",
+    "ai",
+    "apps/rental",
+    "backup",
+    "examples/api"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/services",
+   "symbol": "HookRegistry",
+   "sites": 7,
+   "pkgs": [
+    "admin",
+    "ai",
+    "backup",
+    "billing",
+    "satellite-template"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/services",
+   "symbol": "getActiveDriver",
+   "sites": 4,
+   "pkgs": [
+    "admin",
+    "ai",
+    "crypto",
+    "websockets"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/events",
+   "symbol": "TenantCreated",
+   "sites": 2,
+   "pkgs": [
+    "admin",
+    "examples/api"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/events",
+   "symbol": "TenantActivated",
+   "sites": 4,
+   "pkgs": [
+    "admin",
+    "billing",
+    "examples/api"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/events",
+   "symbol": "TenantSuspended",
+   "sites": 5,
+   "pkgs": [
+    "admin",
+    "ai",
+    "billing",
+    "examples/api",
+    "websockets"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/events",
+   "symbol": "TenantDeleted",
+   "sites": 5,
+   "pkgs": [
+    "admin",
+    "ai",
+    "examples/api",
+    "websockets"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/events",
+   "symbol": "TenantUpdated",
+   "sites": 2,
+   "pkgs": [
+    "admin",
+    "examples/api"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/events",
+   "symbol": "TenantEnteredMaintenance",
+   "sites": 1,
+   "pkgs": [
+    "admin"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/events",
+   "symbol": "TenantExitedMaintenance",
+   "sites": 1,
+   "pkgs": [
+    "admin"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/services",
+   "symbol": "executeExtension",
+   "sites": 5,
+   "pkgs": [
+    "admin",
+    "ai",
+    "reporting"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/services",
+   "symbol": "AuditLogService",
+   "sites": 3,
+   "pkgs": [
+    "admin",
+    "ai"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/sdk",
+   "symbol": "publishSatellite",
+   "sites": 6,
+   "pkgs": [
+    "ai",
+    "billing",
+    "crypto",
+    "reporting",
+    "satellite-template",
+    "sso"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/sdk",
+   "symbol": "resolveLucidDb",
+   "sites": 2,
+   "pkgs": [
+    "ai",
+    "crypto"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/services",
+   "symbol": "AuditLogDestinationRegistry",
+   "sites": 1,
+   "pkgs": [
+    "ai"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/services",
+   "symbol": "CircuitBreakerService",
+   "sites": 6,
+   "pkgs": [
+    "ai",
+    "apps/rental",
+    "benchmarks",
+    "examples/api",
+    "websockets"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/services",
+   "symbol": "ExtensionTimeoutError",
+   "sites": 1,
+   "pkgs": [
+    "ai"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/services",
+   "symbol": "ResilienceService",
+   "sites": 1,
+   "pkgs": [
+    "ai"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/services",
+   "symbol": "TelemetryService",
+   "sites": 2,
+   "pkgs": [
+    "ai"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/services",
+   "symbol": "cacheFor",
+   "sites": 1,
+   "pkgs": [
+    "ai"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/services",
+   "symbol": "consumeRateLimit",
+   "sites": 1,
+   "pkgs": [
+    "ai"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/services",
+   "symbol": "pgvectorExtensionCheck",
+   "sites": 1,
+   "pkgs": [
+    "ai"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/services",
+   "symbol": "provisionVectorExtension",
+   "sites": 1,
+   "pkgs": [
+    "ai"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/events",
+   "symbol": "IsthmusGuardTripped",
+   "sites": 1,
+   "pkgs": [
+    "ai"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/services",
+   "symbol": "AuditLogEntry",
+   "sites": 2,
+   "pkgs": [
+    "ai"
+   ],
+   "typeOnly": true
+  },
+  {
+   "subpath": "/safe-fetch",
+   "symbol": "safeFetch",
+   "sites": 7,
+   "pkgs": [
+    "ai",
+    "apps/rental",
+    "billing",
+    "crypto"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": ".",
+   "symbol": "tenancy",
+   "sites": 9,
+   "pkgs": [
+    "ai",
+    "benchmarks",
+    "crypto",
+    "reporting",
+    "websockets"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": ".",
+   "symbol": "writeSecret",
+   "sites": 2,
+   "pkgs": [
+    "ai",
+    "examples/api"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": ".",
+   "symbol": "readSecret",
+   "sites": 1,
+   "pkgs": [
+    "ai"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": ".",
+   "symbol": "SECRET_CLASS",
+   "sites": 1,
+   "pkgs": [
+    "ai"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/internal",
+   "symbol": "decryptWithAppKey",
+   "sites": 1,
+   "pkgs": [
+    "ai"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/health",
+   "symbol": "clearSatelliteMetrics",
+   "sites": 1,
+   "pkgs": [
+    "ai"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/health",
+   "symbol": "registerSatelliteMetrics",
+   "sites": 1,
+   "pkgs": [
+    "ai"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/config",
+   "symbol": "getConfig",
+   "sites": 41,
+   "pkgs": [
+    "ai",
+    "backup",
+    "benchmarks",
+    "billing",
+    "crypto",
+    "reporting",
+    "websockets"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/services",
+   "symbol": "FailurePolicy",
+   "sites": 5,
+   "pkgs": [
+    "ai"
+   ],
+   "typeOnly": true
+  },
+  {
+   "subpath": "/types",
+   "symbol": "MultitenancyConfig",
+   "sites": 10,
+   "pkgs": [
+    "ai",
+    "backup",
+    "benchmarks",
+    "billing",
+    "crypto",
+    "reporting",
+    "satellite-test-kit",
+    "websockets"
+   ],
+   "typeOnly": true
+  },
+  {
+   "subpath": "/types",
+   "symbol": "TenantAccessAuthorizer",
+   "sites": 3,
+   "pkgs": [
+    "ai",
+    "apps/rental",
+    "examples/api"
+   ],
+   "typeOnly": true
+  },
+  {
+   "subpath": "/exceptions",
+   "symbol": "TenantAccessForbiddenException",
+   "sites": 3,
+   "pkgs": [
+    "ai",
+    "apps/rental",
+    "examples/api"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/sdk",
+   "symbol": "assertNever",
+   "sites": 3,
+   "pkgs": [
+    "ai",
+    "crypto"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/signals",
+   "symbol": "composeSignals",
+   "sites": 2,
+   "pkgs": [
+    "ai"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/services",
+   "symbol": "QuotaReservation",
+   "sites": 6,
+   "pkgs": [
+    "ai"
+   ],
+   "typeOnly": true
+  },
+  {
+   "subpath": "/internal",
+   "symbol": "mapWithConcurrency",
+   "sites": 1,
+   "pkgs": [
+    "ai"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/signals",
+   "symbol": "onRequestDisconnect",
+   "sites": 1,
+   "pkgs": [
+    "ai"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/sdk",
+   "symbol": "tokenizeTenantId",
+   "sites": 2,
+   "pkgs": [
+    "ai"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/sdk",
+   "symbol": "createGuardAudit",
+   "sites": 2,
+   "pkgs": [
+    "ai",
+    "crypto"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/sdk",
+   "symbol": "GuardCountersSnapshot",
+   "sites": 2,
+   "pkgs": [
+    "ai",
+    "crypto"
+   ],
+   "typeOnly": true
+  },
+  {
+   "subpath": "/sdk",
+   "symbol": "GuardEmitOptions",
+   "sites": 2,
+   "pkgs": [
+    "ai",
+    "crypto"
+   ],
+   "typeOnly": true
+  },
+  {
+   "subpath": "/sdk",
+   "symbol": "GuardMetricSink",
+   "sites": 2,
+   "pkgs": [
+    "ai",
+    "crypto"
+   ],
+   "typeOnly": true
+  },
+  {
+   "subpath": "/types",
+   "symbol": "IsthmusEvidence",
+   "sites": 2,
+   "pkgs": [
+    "ai",
+    "crypto"
+   ],
+   "typeOnly": true
+  },
+  {
+   "subpath": "/types",
+   "symbol": "IsthmusFailMode",
+   "sites": 2,
+   "pkgs": [
+    "ai",
+    "crypto"
+   ],
+   "typeOnly": true
+  },
+  {
+   "subpath": "/types",
+   "symbol": "IsthmusPhase",
+   "sites": 2,
+   "pkgs": [
+    "ai",
+    "crypto"
+   ],
+   "typeOnly": true
+  },
+  {
+   "subpath": "/types",
+   "symbol": "IsthmusSeverity",
+   "sites": 2,
+   "pkgs": [
+    "ai",
+    "crypto"
+   ],
+   "typeOnly": true
+  },
+  {
+   "subpath": "/health",
+   "symbol": "SatelliteMetricFamily",
+   "sites": 1,
+   "pkgs": [
+    "ai"
+   ],
+   "typeOnly": true
+  },
+  {
+   "subpath": "/safe-fetch",
+   "symbol": "isPinRefusal",
+   "sites": 4,
+   "pkgs": [
+    "ai",
+    "apps/rental",
+    "crypto"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/safe-fetch",
+   "symbol": "SafeFetchError",
+   "sites": 4,
+   "pkgs": [
+    "ai",
+    "crypto"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/safe-fetch",
+   "symbol": "SafeFetchOptions",
+   "sites": 2,
+   "pkgs": [
+    "ai"
+   ],
+   "typeOnly": true
+  },
+  {
+   "subpath": "/sdk",
+   "symbol": "qualifyBackofficeTable",
+   "sites": 5,
+   "pkgs": [
+    "ai"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/services",
+   "symbol": "DoctorCheck",
+   "sites": 16,
+   "pkgs": [
+    "ai",
+    "backup"
+   ],
+   "typeOnly": true
+  },
+  {
+   "subpath": "/services",
+   "symbol": "DiagnosisIssue",
+   "sites": 18,
+   "pkgs": [
+    "ai",
+    "apps/rental",
+    "backup",
+    "examples/api"
+   ],
+   "typeOnly": true
+  },
+  {
+   "subpath": "/services",
+   "symbol": "DoctorContext",
+   "sites": 1,
+   "pkgs": [
+    "ai"
+   ],
+   "typeOnly": true
+  },
+  {
+   "subpath": "/safe-fetch",
+   "symbol": "matchesDeclaredOrigin",
+   "sites": 1,
+   "pkgs": [
+    "ai"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/sdk",
+   "symbol": "assertSafeIdentifier",
+   "sites": 7,
+   "pkgs": [
+    "ai",
+    "backup",
+    "websockets"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/services",
+   "symbol": "ResilienceRunOptions",
+   "sites": 1,
+   "pkgs": [
+    "ai"
+   ],
+   "typeOnly": true
+  },
+  {
+   "subpath": "/sdk",
+   "symbol": "isDependencyOutageError",
+   "sites": 1,
+   "pkgs": [
+    "ai"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/services",
+   "symbol": "TableLocation",
+   "sites": 2,
+   "pkgs": [
+    "ai",
+    "crypto"
+   ],
+   "typeOnly": true
+  },
+  {
+   "subpath": "/safe-fetch",
+   "symbol": "isInternalAddressLiteral",
+   "sites": 1,
+   "pkgs": [
+    "ai"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/safe-fetch",
+   "symbol": "validateExternalHttpsUrl",
+   "sites": 1,
+   "pkgs": [
+    "ai"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/types",
+   "symbol": "BackupRetentionConfig",
+   "sites": 2,
+   "pkgs": [
+    "backup"
+   ],
+   "typeOnly": true
+  },
+  {
+   "subpath": "/services",
+   "symbol": "TenantLogContext",
+   "sites": 4,
+   "pkgs": [
+    "backup",
+    "examples/api"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/events",
+   "symbol": "TenantBackedUp",
+   "sites": 2,
+   "pkgs": [
+    "backup",
+    "examples/api"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/events",
+   "symbol": "TenantCloned",
+   "sites": 2,
+   "pkgs": [
+    "backup",
+    "examples/api"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/events",
+   "symbol": "TenantRestored",
+   "sites": 2,
+   "pkgs": [
+    "backup",
+    "examples/api"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/types",
+   "symbol": "BackupRetentionTier",
+   "sites": 1,
+   "pkgs": [
+    "backup"
+   ],
+   "typeOnly": true
+  },
+  {
+   "subpath": "/types",
+   "symbol": "BackupMetadata",
+   "sites": 1,
+   "pkgs": [
+    "backup"
+   ],
+   "typeOnly": true
+  },
+  {
+   "subpath": "/internal",
+   "symbol": "getActiveDriver",
+   "sites": 2,
+   "pkgs": [
+    "backup"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/internal",
+   "symbol": "isProvisionableDriver",
+   "sites": 1,
+   "pkgs": [
+    "backup"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/types",
+   "symbol": "CloneResult",
+   "sites": 1,
+   "pkgs": [
+    "backup"
+   ],
+   "typeOnly": true
+  },
+  {
+   "subpath": "/internal",
+   "symbol": "splitSqlStatementsTagged",
+   "sites": 1,
+   "pkgs": [
+    "backup"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/sdk",
+   "symbol": "isProductionNodeEnv",
+   "sites": 1,
+   "pkgs": [
+    "billing"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/sdk",
+   "symbol": "readBooleanEnvFlag",
+   "sites": 1,
+   "pkgs": [
+    "billing"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/health",
+   "symbol": "CheckResult",
+   "sites": 1,
+   "pkgs": [
+    "billing"
+   ],
+   "typeOnly": true
+  },
+  {
+   "subpath": "/health",
+   "symbol": "HealthCheckFn",
+   "sites": 1,
+   "pkgs": [
+    "billing"
+   ],
+   "typeOnly": true
+  },
+  {
+   "subpath": "/base-models",
+   "symbol": "BackofficeBaseModel",
+   "sites": 12,
+   "pkgs": [
+    "apps/rental",
+    "benchmarks",
+    "billing",
+    "examples/api",
+    "satellite-template",
+    "sso"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/internal",
+   "symbol": "WormLedgerWriter",
+   "sites": 2,
+   "pkgs": [
+    "crypto"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/internal",
+   "symbol": "WormDb",
+   "sites": 1,
+   "pkgs": [
+    "crypto"
+   ],
+   "typeOnly": true
+  },
+  {
+   "subpath": "/internal",
+   "symbol": "sealV2WithKey",
+   "sites": 3,
+   "pkgs": [
+    "crypto"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/internal",
+   "symbol": "openV2WithKey",
+   "sites": 3,
+   "pkgs": [
+    "crypto"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/services",
+   "symbol": "getCache",
+   "sites": 1,
+   "pkgs": [
+    "reporting"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/services",
+   "symbol": "ExecuteExtensionOptions",
+   "sites": 1,
+   "pkgs": [
+    "reporting"
+   ],
+   "typeOnly": true
+  },
+  {
+   "subpath": "/services",
+   "symbol": "mapDataAsOf",
+   "sites": 1,
+   "pkgs": [
+    "reporting"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/plugin",
+   "symbol": "permission",
+   "sites": 1,
+   "pkgs": [
+    "satellite-template"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/plugin",
+   "symbol": "authorizer",
+   "sites": 1,
+   "pkgs": [
+    "satellite-template"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/plugin",
+   "symbol": "middleware",
+   "sites": 1,
+   "pkgs": [
+    "satellite-template"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/plugin",
+   "symbol": "requestMacro",
+   "sites": 2,
+   "pkgs": [
+    "apps/rental",
+    "satellite-template"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/plugin",
+   "symbol": "defineCapability",
+   "sites": 1,
+   "pkgs": [
+    "satellite-template"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/plugin",
+   "symbol": "schedule",
+   "sites": 1,
+   "pkgs": [
+    "satellite-template"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/config",
+   "symbol": "setConfig",
+   "sites": 3,
+   "pkgs": [
+    "benchmarks",
+    "satellite-test-kit"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/types",
+   "symbol": "TENANT_REPOSITORY",
+   "sites": 4,
+   "pkgs": [
+    "apps/rental",
+    "benchmarks",
+    "examples/api",
+    "websockets"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/types",
+   "symbol": "TenantRepositoryContract",
+   "sites": 4,
+   "pkgs": [
+    "apps/rental",
+    "benchmarks",
+    "examples/api",
+    "websockets"
+   ],
+   "typeOnly": true
+  },
+  {
+   "subpath": "/sdk",
+   "symbol": "isUuidV4",
+   "sites": 1,
+   "pkgs": [
+    "websockets"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/models/satellites",
+   "symbol": "TenantAuditLog",
+   "sites": 2,
+   "pkgs": [
+    "examples/api"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/services",
+   "symbol": "tenantLogger",
+   "sites": 2,
+   "pkgs": [
+    "examples/api"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/exceptions",
+   "symbol": "MissingTenantHeaderException",
+   "sites": 2,
+   "pkgs": [
+    "apps/rental",
+    "examples/api"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/exceptions",
+   "symbol": "TenantNotFoundException",
+   "sites": 2,
+   "pkgs": [
+    "apps/rental",
+    "examples/api"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/exceptions",
+   "symbol": "TenantSuspendedException",
+   "sites": 2,
+   "pkgs": [
+    "apps/rental",
+    "examples/api"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/exceptions",
+   "symbol": "TenantNotReadyException",
+   "sites": 2,
+   "pkgs": [
+    "apps/rental",
+    "examples/api"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/exceptions",
+   "symbol": "CircuitOpenException",
+   "sites": 2,
+   "pkgs": [
+    "apps/rental",
+    "examples/api"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/exceptions",
+   "symbol": "QuotaExceededException",
+   "sites": 2,
+   "pkgs": [
+    "apps/rental",
+    "examples/api"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/events",
+   "symbol": "TenantProvisioned",
+   "sites": 1,
+   "pkgs": [
+    "examples/api"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/events",
+   "symbol": "TenantMigrated",
+   "sites": 1,
+   "pkgs": [
+    "examples/api"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/services",
+   "symbol": "ReadReplicaService",
+   "sites": 2,
+   "pkgs": [
+    "apps/rental",
+    "examples/api"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/services",
+   "symbol": "PGVECTOR_EXTENSION_SCHEMA",
+   "sites": 2,
+   "pkgs": [
+    "apps/rental",
+    "examples/api"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/base-models",
+   "symbol": "TenantBaseModel",
+   "sites": 16,
+   "pkgs": [
+    "apps/rental",
+    "benchmarks",
+    "examples/api"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/services",
+   "symbol": "builtInChecks",
+   "sites": 2,
+   "pkgs": [
+    "apps/rental",
+    "examples/api"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/services",
+   "symbol": "mapTenants",
+   "sites": 2,
+   "pkgs": [
+    "apps/rental",
+    "examples/api"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/types",
+   "symbol": "EachOptions",
+   "sites": 3,
+   "pkgs": [
+    "apps/rental",
+    "benchmarks",
+    "examples/api"
+   ],
+   "typeOnly": true
+  },
+  {
+   "subpath": "/jobs",
+   "symbol": "UninstallTenant",
+   "sites": 2,
+   "pkgs": [
+    "apps/rental",
+    "examples/api"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/types",
+   "symbol": "TenantResolverStrategy",
+   "sites": 3,
+   "pkgs": [
+    "apps/rental",
+    "benchmarks",
+    "examples/api"
+   ],
+   "typeOnly": true
+  },
+  {
+   "subpath": "/services",
+   "symbol": "DeclarativeHooks",
+   "sites": 2,
+   "pkgs": [
+    "apps/rental",
+    "examples/api"
+   ],
+   "typeOnly": true
+  },
+  {
+   "subpath": "/health",
+   "symbol": "multitenancyRoutes",
+   "sites": 2,
+   "pkgs": [
+    "apps/rental",
+    "examples/api"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/mixins",
+   "symbol": "TenantDataChanged",
+   "sites": 1,
+   "pkgs": [
+    "apps/rental"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/base-models",
+   "symbol": "CentralBaseModel",
+   "sites": 2,
+   "pkgs": [
+    "apps/rental"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/mixins",
+   "symbol": "TracksDataChanges",
+   "sites": 1,
+   "pkgs": [
+    "apps/rental"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": ".",
+   "symbol": "withTenantScope",
+   "sites": 1,
+   "pkgs": [
+    "benchmarks"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/services",
+   "symbol": "IsolationDriver",
+   "sites": 2,
+   "pkgs": [
+    "benchmarks"
+   ],
+   "typeOnly": true
+  }
+ ],
+ "metrics": [
+  {
+   "subpath": "/services",
+   "symbol": "MetricsService",
+   "sites": 7,
+   "pkgs": [
+    "admin",
+    "ai",
+    "crypto"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/models/satellites",
+   "symbol": "TenantMetric",
+   "sites": 2,
+   "pkgs": [
+    "admin",
+    "reporting"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/models/satellites",
+   "symbol": "TenantCustomMetric",
+   "sites": 1,
+   "pkgs": [
+    "reporting"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/models/satellites",
+   "symbol": "TenantMetricMonthly",
+   "sites": 1,
+   "pkgs": [
+    "reporting"
+   ],
+   "typeOnly": false
+  }
+ ],
+ "webhooks": [
+  {
+   "subpath": "/services",
+   "symbol": "WebhookService",
+   "sites": 2,
+   "pkgs": [
+    "admin",
+    "examples/api"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/models/satellites",
+   "symbol": "TenantWebhook",
+   "sites": 2,
+   "pkgs": [
+    "admin",
+    "examples/api"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/models/satellites",
+   "symbol": "TenantWebhookDelivery",
+   "sites": 1,
+   "pkgs": [
+    "admin"
+   ],
+   "typeOnly": false
+  }
+ ],
+ "branding": [
+  {
+   "subpath": "/services",
+   "symbol": "BrandingService",
+   "sites": 4,
+   "pkgs": [
+    "admin",
+    "apps/rental",
+    "examples/api"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/services",
+   "symbol": "BrandingData",
+   "sites": 1,
+   "pkgs": [
+    "admin"
+   ],
+   "typeOnly": true
+  },
+  {
+   "subpath": "/models/satellites",
+   "symbol": "TenantBranding",
+   "sites": 1,
+   "pkgs": [
+    "admin"
+   ],
+   "typeOnly": true
+  }
+ ],
+ "feature-flags": [
+  {
+   "subpath": "/services",
+   "symbol": "FeatureFlagService",
+   "sites": 3,
+   "pkgs": [
+    "admin",
+    "apps/rental",
+    "examples/api"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/models/satellites",
+   "symbol": "TenantFeatureFlag",
+   "sites": 1,
+   "pkgs": [
+    "admin"
+   ],
+   "typeOnly": false
+  }
+ ],
+ "impersonation": [
+  {
+   "subpath": "/services",
+   "symbol": "ImpersonationService",
+   "sites": 1,
+   "pkgs": [
+    "admin"
+   ],
+   "typeOnly": false
+  }
+ ],
+ "compliance": [
+  {
+   "subpath": "/services",
+   "symbol": "ComplianceReportService",
+   "sites": 1,
+   "pkgs": [
+    "ai"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/events",
+   "symbol": "TenantAnonymized",
+   "sites": 1,
+   "pkgs": [
+    "ai"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/services",
+   "symbol": "ComplianceControl",
+   "sites": 2,
+   "pkgs": [
+    "ai"
+   ],
+   "typeOnly": true
+  },
+  {
+   "subpath": "/services",
+   "symbol": "ControlDetection",
+   "sites": 1,
+   "pkgs": [
+    "ai"
+   ],
+   "typeOnly": true
+  }
+ ],
+ "quotas": [
+  {
+   "subpath": "/services",
+   "symbol": "QuotaService",
+   "sites": 7,
+   "pkgs": [
+    "admin",
+    "ai",
+    "billing",
+    "examples/api"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/events",
+   "symbol": "TenantQuotaExceeded",
+   "sites": 3,
+   "pkgs": [
+    "billing",
+    "examples/api"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/events",
+   "symbol": "QuotaTracked",
+   "sites": 2,
+   "pkgs": [
+    "billing"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/models/satellites",
+   "symbol": "TenantPlan",
+   "sites": 3,
+   "pkgs": [
+    "billing"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/middleware",
+   "symbol": "enforceQuota",
+   "sites": 2,
+   "pkgs": [
+    "apps/rental",
+    "examples/api"
+   ],
+   "typeOnly": false
+  }
+ ]
+}

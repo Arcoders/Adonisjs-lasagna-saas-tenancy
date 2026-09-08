@@ -1,0 +1,130 @@
+# sol: building the kernel
+
+`sol` is the new name for what is today `packages/core`. This directory is the design for building
+it fresh at version `0.0.0`, rather than repairing core in place, and for deleting core once sol
+carries the platform.
+
+This file is the front door. Ten minutes here should tell you what you are holding, what has been
+decided and by whom, what is measured and what is merely read, and what this bundle does not promise.
+
+## 1. What this is, in one paragraph
+
+A kernel design, sized on measured evidence. Core is 35,447 lines across 346 files. It publishes 634
+symbols through twenty entry points, of which four are gated and 460 are imported by nobody. Two
+finished satellite rebuild designs are waiting on it, an inventory pass found 124 defects and 68
+demands against it, and a separate plan from three weeks earlier proposes extracting eight of its
+features into satellites. Sol is the answer to a question none of those three documents asks
+directly: **if you knew all of that before writing the first line, what would you build?**
+
+## 2. The three decisions the user made, and what they cost
+
+These were settled before any document here was written. They are not open, and a document that
+re-argues them is wrong.
+
+| Decision | Chosen | What it costs |
+|---|---|---|
+| **Where the quota rail lives** | The contract in sol, the engine outside. Sol publishes `QuotaReservation`, the reserve, settle and release signatures, a runtime parser and the failure vocabulary, with zero implementation. A `quotas` satellite owns the Redis counters, `tenant_plans`, and both plan-derived middlewares. | Sol publishes a contract it does not itself call. `14-metering.md` carries the argument that this is an ABI and not a dead abstraction, and the mechanism that keeps it honest. |
+| **What else leaves** | Six of the eight extraction candidates become satellites: metrics, webhooks, branding, feature flags, impersonation, compliance. **Audit stays in sol.** | The `CapabilityRegistry` still gets its first-party exercise, through metering rather than through audit. `02-boundary.md` carries why audit is the one that cannot leave. |
+| **The public surface** | Clean ABI redesign. Sol publishes what a kernel should publish, and the nine satellites adapt. | 158 symbols across 579 production import sites in eleven packages have to be re-pointed, and both finished satellite bundles are written against the old surface. `04-crosswalk.md` exists entirely because of this decision. |
+
+## 3. Where to start reading
+
+`DEMAND-COVERAGE.md` first if you are about to execute rather than review. It is the shortest answer
+to "is this bundle finished", and the answer is no: 29 of the 68 demands the two satellite bundles
+make have nothing in here addressing them, clustered on six surfaces with an owner each.
+`21-demand-coverage.md` carries how that was measured and why no other table in this bundle could
+have shown it.
+
+Then `00-foundation.md`, in full, whatever you intend to touch. Three of its parts change how everything
+else reads: the baseline ledger of controls that already work and must be carried across rather than
+reinvented, the discipline rules, and the catalogue of constructs that actually force something under
+**sol's** compiler settings, which are not the AI package's.
+
+Then `01-diagnosis.md`. It answers the question that decides the shape of the work, which is not
+"what is broken" but "what kind of thing went wrong", and its answer is the reason this is a build
+and not a repair campaign.
+
+Then `02-boundary.md`, which is the only document that can tell you whether the thing you are about
+to design belongs in sol at all.
+
+Then the one surface you own. Each is executable alone and follows the same seven-part template, set
+out at the end of `00-foundation.md`.
+
+`20-execution.md` before writing code, for the wave your surface sits in and the orderings that
+cannot be reversed. `_evidence/MEASUREMENTS.md` whenever you want to disagree with a number.
+
+## 4. The documents
+
+| Document | What it carries | State |
+|---|---|---|
+| `00-foundation.md` | The constitution: direction, the baseline ledger, the discipline, the forcing constructs verified against sol's own config, the honesty bound, the section template. | written |
+| `01-diagnosis.md` | Why a build and not a repair. The two root families at 60 per cent, and the four structural conditions in core that let them recur. | written |
+| `02-boundary.md` | The membership test: what is kernel, what is satellite, and the argument for the three decisions in section 2. | written |
+| `03-abi.md` | The published surface: 158 demanded symbols against 634 published, the entry-point set, versioning, and the instrument that has to exist before anything else. | written |
+| `04-crosswalk.md` | Every core symbol a consumer imports, mapped to its sol name, per package, with the two satellite bundles' affected documents named. | written |
+| `05-identity.md` | Tenant identity and resolution. | written |
+| `06-isolation.md` | Connection routing, the base models, the drivers, and the shared-schema boundary. | written |
+| `07-lifecycle.md` | Status, disposition, and the floor background work does not have. | written |
+| `08-scope.md` | Activation, context propagation, bootstrappers, and escape. | written |
+| `09-isthmus.md` | Guards and seals. | written |
+| `10-platform.md` | Surfaces, capabilities, the plugin scope, extension execution, the manifest and the configure kit. | written |
+| `11-config-boot.md` | What config admits and what boot derives. | written |
+| `12-contracts.md` | Tracer, cache, queue and breaker behind sol's own interfaces, and `dependencies: {}`. | written |
+| `13-audit-worm.md` | The audit floor and the one hash chain. | written |
+| `14-metering.md` | The quota ABI, with no engine behind it. | written |
+| `15-egress.md` | Outbound fetch, URL handling, envelopes, secrets and the rate limiter. | written |
+| `16-health-doctor.md` | Probes, readiness and the doctor. | written |
+| `17-background.md` | Jobs, commands and scheduled work. | written |
+| `18-testing.md` | The testing surface sol publishes and the guarantee tree. | written |
+| `19-verification.md` | The mutant corpus, and turning this bundle's readings into observations. | written |
+| `20-execution.md` | The waves, the irreversible orderings, and the cutover that deletes core. | written |
+| `21-demand-coverage.md` | The 68 demands mapped to the invariants that answer them, and the gate that refuses closure by a name that resolves to nothing. | written |
+| `CROSSWALK.md` | 157 symbols mapped to their sol entry point. | **generated** |
+| `BUNDLE-IMPACT.md` | The 70 documents in the three finished design bundles that name a moved symbol. | **generated** |
+| `INVARIANTS.md` | All 81 invariants, with a completeness check on each BLOCK, not on the document name. | **generated** |
+| `DEMAND-COVERAGE.md` | The 68 demands from `design/core-readiness/`: 18 closed, 17 partial, 29 open, 4 declined, with the open ones grouped by the document that must adopt them. | **generated** |
+
+`_evidence/` holds twelve re-runnable scripts, the JSON they produce, and `MEASUREMENTS.md`, which
+records what was run and what it returned.
+
+## 5. What is different about this bundle
+
+Its two predecessors close with the same sentence: nothing was run, every status is read from source.
+That bound is not a formality. It is how `design/ai-rebuild/` shipped three premises that turned out
+to be false, and how the core inventory reported an open plan collision that one of the two satellite
+bundles had already closed in writing.
+
+So this bundle marks each load-bearing claim as **observed** or **read**, and every observed claim
+has a script in `_evidence/` that reproduces it. Nineteen claims are observed, and two instruments are
+verified by planting a mutant and watching them go red. Four of the observations corrected a
+number that both input documents carried, and one of them, the seven files carrying raw NUL bytes
+that grep silently refuses to read, appears in neither input and explains how a verification pass can
+report green over files it never opened.
+
+That does not make this bundle right. It makes the parts that are wrong findable by running something
+rather than by re-reading the same source a third time.
+
+`21-demand-coverage.md` is the first thing that found one by running it. The bundle had three
+generated tables and none of them could see whether the 68 demands it exists to answer were answered,
+because the only one that maps demand to answer, `CROSSWALK.md`, is generated from what consumers
+import from core **today**, and twenty-four of the 68 demands ask for a symbol nobody can import. The
+mapping it added reports 29 open, and the gate behind it refuses the failure mode this repo has
+already shipped once: Conto's `check-traceability.mjs` asserts that a defect id appears in some
+document, and its own audit found a defect that was "traced" while having no mechanism at all.
+
+## 6. What this bundle does not promise
+
+- **It is not a rewrite from zero.** Section 3 of `00-foundation.md` is a ledger of controls that
+  already ship and work, and carrying them across unchanged is the majority of sol's content by
+  volume. The build is new; most of the code is not.
+- **It does not make the platform secure.** It moves several boundaries from a regular expression
+  over one method name to a type, which is a real improvement and not a guarantee.
+- **No claim about core was verified by planting a mutant.** Where a document says a guard would stay
+  green with a defect present, that is a reading of the guard's source. `19-verification.md` owns
+  converting those into observations, and it is the first work item, not a footnote. What has been
+  planted and watched go red is narrower and is only about this bundle's own instruments: the ABI
+  gate's warning rule, and the thirteen rules of `build-demand-coverage.mjs`, each planted against a
+  patched input in `--self-test`. Section 5's count is of those, not of claims about core.
+- **Line numbers drift.** They are from `e861abd` plus uncommitted design work. Anchors are given as
+  file plus symbol wherever the symbol is stable enough to find by search.
+- **Nothing in `design/` is committed.** This directory is untracked, like the three beside it.

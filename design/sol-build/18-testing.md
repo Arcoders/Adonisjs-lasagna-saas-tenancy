@@ -1,0 +1,361 @@
+# 18 Testing: sol has to be more robust than core, and core's suite is already clean
+
+The objective is not that sol's suite is tidier. It cannot be: **core's suite is clean by every
+mechanical measure available.** So this document has to say what "more robust" means when the thing
+you are improving on has no obvious flaws, and then it has to name the mechanisms that get there.
+
+The short answer is three things: cover the 10 per cent nothing names, refuse to inherit the one spec
+that certifies a defect, and make a rewritten spec provably still test what it tested.
+
+## 1. What already ships, measured
+
+**Observed, `_evidence/test-audit.mjs` and `test-coverage-gap.mjs`.**
+
+| | Core |
+|---|---|
+| Spec files | 335 |
+| Tests | 2,197 |
+| Assertions | 4,752, **2.2 per test** |
+| Lines of spec | 44,522, against 34,665 of source |
+| Skipped or pinned-failing tests | **0** |
+| Tautological assertions | **0** |
+| Tests with no assertion | **0** |
+
+The suite is larger than the package it tests. Nothing is skipped. Nothing asserts a literal against
+itself. Every test asserts something.
+
+Three of those zeroes were four and one before the scanner was audited, and section 7 records why,
+because the correction is the same lesson this document is about.
+
+The machinery behind those numbers carries across unchanged, and it is good:
+
+- **The guarantee tree**, single-sourced in `@adonisjs-lasagna/satellite-test-kit` and pinned per
+  package by a three-line `assertGuaranteeTree` spec, so the layout cannot drift.
+- **Deterministic spec order** through a files thunk, so a run never depends on the filesystem.
+- **Baseline guards** that snapshot named baselines between groups and name the offender that left
+  one drifted.
+- **`check-optional-tiers-in-ci.mjs`**, which pins each optional tier's root chain against its CI step
+  **in both directions**. That bidirectional shape is the model for the gates in section 4.
+- **The distribution**, which shows where attention went: 173 behavior specs, 52 security, 30
+  isolation, 22 resilience, 41 architectural, and 2 performance.
+
+## 2. The gap
+
+Not sloppiness. Three specific things.
+
+### 2a. Forty-nine files, 3,407 lines, that no spec names
+
+**Observed.** A source file counts as named when a spec imports its path, mentions an exported symbol,
+or, for an ace command, mentions its signature string. That last clause matters: core's command unit
+specs are deliberately metadata-only, because the command module graph top-level-awaits `app.booted`,
+so execution coverage lives in the demo app's e2e suite and is driven by signature. A scan keyed on
+class names reports every command as uncovered, which is false. **Fifteen of the 37 commands are
+reachable only through their signature.**
+
+With that corrected, 49 files (15 per cent) and 3,407 lines (10 per cent) are named by nothing, and
+they cluster:
+
+| Cluster | Files | Lines | Detail |
+|---|---|---|---|
+| **Doctor checks** | 6 | 788 | `migration_drift_check` (289), `pgvector_extension_check` (144), `queue_stuck_check` (115), `schema_drift_check` (99), `migration_state_check` (81), `circuit_breaker_check` (60). **Five of the six are not mentioned by a single test file anywhere.** |
+| **Provider installers** | 6 | 572 | `isolation_wiring` (183), `resolution_wiring` (90), `installer` (85), `foundation_wiring` (79), `tenancy_context_wiring` (73), `plugin_platform_wiring` (62). Three are mentioned nowhere. This is the boot path. |
+| **Ace commands** | 8 | 795 | `migration:tenant:run`, `tenant:heal`, `lasagna:health-check`, `migration:tenant:rollback`, `tenant:webhooks:encrypt-secrets`, `plugin:doctor`, `tenant:repl`, `tenant:vector:provision`. Covered by neither class nor signature. |
+| Singles worth naming | 3 | 337 | `default_lucid_adapter.ts` (110), one of the three adapters. `rate_limiter.ts` (72), the sliding-window primitive `02-boundary.md` keeps in sol. `extension_registry.ts` (119). |
+
+**And here is the pairing that is not a coincidence.** Two of the defects this bundle identifies live
+in commands nothing tests. `lasagna:health-check` exits `0` on an unmeasured system, which
+`16-health-doctor.md`'s H3 fixes, and it has no test. `plugin:doctor` reports whether the read-only
+firewall is *configured* rather than whether it is *reachable*, which `10-platform.md`'s P3 fixes,
+and it has no test either.
+
+The diagnosis in `01-diagnosis.md` says defects cluster on controls rather than on features. This is
+the same sentence from the other side: **the uncovered 10 per cent is where two of the bundle's own
+findings were sitting.**
+
+### 2b. The performance guarantee is two specs and an empty slot
+
+`performance/unit` holds 2 specs. `performance/integration` holds a `README.md` and nothing else. The
+guarantee exists in the taxonomy, is materialised in the tree, and is empty in practice.
+
+That is defensible for a library whose performance work lives in a separate `benchmarks` workspace.
+It is not defensible silently, and section 4's P1 makes it a declared position rather than an
+appearance.
+
+### 2c. One spec certifies a defect, and it is the hardest kind of change
+
+**Observed, `_evidence/specs-that-pin.mjs`**, which searches test titles for the linguistic tells of a
+spec asserting the present rather than a guarantee, and cross-references the files against the symbols
+this bundle's thirty breaking invariants touch. Nineteen titles carry a tell, six of them in a file
+naming an affected symbol.
+
+**Five of the six are legitimate**, and reading them is what makes the sixth credible:
+
+- `security_tenant_guard_authorize.spec.ts:94`, "with no hook configured, a tenant-id swap is served
+  (the documented IDOR boundary)", looks alarming and is correct. `services/membership_gate.ts` warns
+  at boot unless `acknowledgeNoMembershipGate` is set, so the relaxed posture carries a paired
+  acknowledgement flag. That is `00-foundation.md`'s discipline rule 7, already implemented, and the
+  spec documents a boundary the host closes with a hook.
+- `security_authorizer_chain_fail_closed.spec.ts:97`, "empty chain plus no config callback, allow
+  (byte-identical to today)", is the same boundary from the other end.
+- The `connection_lru`, `scope_bypass_audit` and liveness ones assert real guarantees whose titles
+  happen to contain the word "allowed".
+
+**The sixth is real.** `behavior_health_service.spec.ts:13-19` holds a group named "HealthService:
+readiness with no checks" whose body asserts the status is `ok` against an empty map. The doctor
+closed the identical shape and its own spec calls it "the false-green shape". One package, one
+guarantee, two opposite answers.
+
+Closing that defect means **deleting a passing spec**, which is the single hardest change to get
+through a review, and it is why this one has survived while its twin was fixed.
+
+## 3. What "more robust than core" means, concretely
+
+Since the suite is clean, robustness is not hygiene. It is four properties core's suite does not have,
+each with a mechanism in section 4.
+
+1. **Nothing ships uncovered by accident.** Today 10 per cent is uncovered and nothing reports it, so
+   the number can only grow. A gate that reports it makes the 10 per cent a decision.
+2. **A guard has been watched failing.** Core has 23 guards and `check-isthmus.mjs` verifies each one
+   emits. Nothing verifies anyone has ever seen one fire. `19-verification.md` owns the corpus and
+   this document owns making it a condition of the suite rather than a separate tier.
+3. **A rewritten spec still fails its mutant.** This is the one that matters most during the build,
+   because wave 2 moves 335 specs and "updated to reflect sol's behaviour" is available as a true
+   sentence on almost every one of them.
+4. **A defect cannot be certified.** The health service spec exists because nothing distinguishes a
+   spec that pins a guarantee from one that pins a state. Sol cannot fully close that, and T4 says how
+   far it gets.
+
+## 4. The invariants
+
+**T1. Uncovered source is reported, and the number only falls.**
+
+*Statement.* `check-coverage-gap.mjs` runs `test-coverage-gap.mjs`'s scan in `npm run check` and fails
+when the count of unnamed files rises above a committed floor. The floor starts at sol's measured
+number and never increases.
+
+*Altitude.* Replaces per-file judgement about whether something needs a test, and replaces the fact
+that nobody currently knows the number.
+
+*Mechanism.* A ratchet, the same shape the coverage floors already use, over a count derived from the
+source tree rather than from a list. The scan understands the three ways a file is reached: import
+path, exported symbol, and ace signature.
+
+*Why the pattern becomes inexpressible.* Adding an untested file cannot pass silently, because the
+count moves and the gate reads the count.
+
+*Fail posture.* CI failure. Never runtime.
+
+*Mutant.* Add a source file nothing names: the count rises and the gate goes red. Null mutant: add a
+file and a spec naming it, which must stay green.
+
+*Guard.* The gate is the guard, and it gets its own control test, because a ratchet whose scan
+silently matches nothing reads as a perfect score. The control asserts the scan finds a known-unnamed
+file.
+
+*Additive or breaking.* Additive.
+
+**T2. The three uncovered clusters are covered before sol carries the platform.**
+
+*Statement.* The six doctor checks, the six provider installers and the eight commands get specs. Not
+"eventually": they are wave items with named owners in `20-execution.md`.
+
+*Altitude.* Replaces a 10 per cent gap with a list of 20 files.
+
+*Mechanism.* Not a mechanism, a work item, and this document says so rather than dressing it up. What
+makes it checkable is T1's floor, which cannot fall unless the specs exist.
+
+*Why this is honestly weak.* Writing 20 specs is a decision somebody makes, and no type prevents
+skipping it. T1 makes skipping it visible; it does not make it impossible.
+
+*Fail posture.* Not applicable.
+
+*Mutant.* None. The floor is the evidence.
+
+*Additive or breaking.* Additive.
+
+**T3. A spec that moves keeps its mutant red.**
+
+*Statement.* `19-verification.md`'s V4, stated here because this is where its 335-file scope lives.
+When a spec is rewritten during a wave, the corpus entry naming it is re-run and the mutant must still
+fail it.
+
+*Altitude.* Replaces review judgement on the largest spec migration this project will do.
+
+*Mechanism.* The corpus, keyed on spec path.
+
+*Why this is honestly partial.* This covers the specs that have a corpus entry: the 23 guard specs
+after `09-isthmus.md`'s G2, and the eight claims in V3. **That is 31 of 335.** The other three hundred
+are protected by review, by the fact that wave 2 is a pure move so any spec that changes there is
+already an anomaly, and by nothing else. Claiming a mechanism over all 335 would be this bundle
+committing the defect it diagnoses.
+
+*Fail posture.* CI failure for the covered set.
+
+*Mutant.* Rewrite a guard spec so it no longer exercises its guard: its mutant stops failing it and
+the corpus goes red.
+
+*Additive or breaking.* Additive.
+
+**T4. A spec that certifies a present state says so in its own title.**
+
+*Statement.* A spec asserting a documented weak posture rather than a guarantee carries a `pins:`
+prefix in its group title, and a `@pins <reason>` tag naming the config flag or the doctrine that
+makes the posture deliberate. `check-pinned-specs.mjs` fails when a `pins:` spec has no tag, and
+reports the list.
+
+*Altitude.* Replaces the fact that a defect-certifying spec and a guarantee-certifying spec look
+identical, which is why the readiness one survived while its twin was fixed.
+
+*Mechanism.* A naming convention plus a scan, and the useful half is the **list**: a reviewer looking
+at sol asks "what does this package deliberately not enforce" and gets an answer from the suite rather
+than from documentation. The IDOR boundary, the empty authorizer chain and the repeated-`setConfig`
+allowance are all legitimate and all belong on that list.
+
+*Why this is honestly weak.* Nothing forces an author to add the prefix, so a new defect-certifying
+spec can still be written without it. What the mechanism buys is that the legitimate ones become
+visible, so the illegitimate one stands out by not being there. That is weaker than a type and
+stronger than nothing, which is the honest description.
+
+*Fail posture.* CI failure only for a `pins:` spec with no reason.
+
+*Mutant.* Add a `pins:` group with no tag.
+
+*Additive or breaking.* Additive, and it retitles about five existing specs.
+
+**T5. Sol declares a coverage floor on its first green run, and no floor falls in the whole
+programme.**
+
+*Statement.* Sol declares `lasagnaSatellite.minMergedCoverage`, measured rather than aspirational,
+closing the gap where core is the only published package of ten without one. The aggregate lcov floor
+never moves.
+
+*Altitude.* Replaces the moment in wave 10 when somebody lowers a threshold to make a batch pass.
+
+*Mechanism.* The existing per-package floor plus the existing aggregate gate. The rule is the
+addition: **the aggregate is the invariant that cannot be gamed**, because moving code between
+packages does not change a merged total. If the aggregate falls, tests were lost, not moved.
+
+*Why this matters more here than it looks.* Wave 10 removes the best-tested code from sol.
+`quota_service.ts` is one of the two files `stryker.conf.json` mutates, so it is among the most
+tested in the package, and when it leaves, sol's average can fall with nothing having got worse. That
+is precisely the moment a floor gets lowered for a reason that sounds correct.
+
+*Fail posture.* CI failure.
+
+*Mutant.* Lower a per-package floor while deleting tests: the aggregate catches it even though the
+package gate passes.
+
+*Additive or breaking.* Additive.
+
+**T6. There is a satellite fixture, and it is the same shape a real satellite has.**
+
+*Statement.* Alongside the core-only fixture app, a fixture satellite: a manifest, a provider, a
+migration with an alias, and a capability it provides. The integration suite installs it.
+
+*Altitude.* Replaces the demo applications as the only test of the installation path, which turns a
+seconds-long feedback loop into a minutes-long one and means wave 10's seven extractions each
+discover their problems at the end.
+
+*Mechanism.* A fixture package under `tests/fixtures/`, built from `satellite-template` so it stays
+the shape a real satellite has rather than becoming a simplified model of one.
+
+*Why this is honestly partial.* One fixture satellite tests the installation path with one satellite.
+It does not test two whose `requires` interact, which is exactly the `billing.requires: ["quotas"]`
+case that `02-boundary.md` and `20-execution.md` both flag as a risk. A second fixture would be
+needed and this invariant does not ask for one.
+
+*Fail posture.* Not applicable.
+
+*Mutant.* Break migration aliasing and assert the fixture's install fails.
+
+*Additive or breaking.* Additive.
+
+**T7. The performance guarantee is filled or declared empty.**
+
+*Statement.* Either `performance/integration` gets specs, or its `README.md` states that performance
+is measured in the `benchmarks` workspace and names what lives there instead.
+
+*Altitude.* Replaces a slot that reads as unfinished work when it may be a deliberate split.
+
+*Mechanism.* The existing scaffold convention, plus a scan asserting an empty slot's README names
+where the guarantee is covered instead.
+
+*Why the pattern becomes inexpressible.* An empty slot cannot stay unexplained, because the README is
+checked for a pointer rather than for existence. This is the eighth form of inert guard from the
+project's own catalogue applied here: restoring the existence of a file is not restoring its content.
+
+*Fail posture.* CI failure.
+
+*Mutant.* Empty a README to a title only.
+
+*Additive or breaking.* Additive.
+
+## 5. Fix order
+
+T1 in wave 1, with the skeleton, because the floor has to be measured on sol's first green run and
+because every later wave is diffed against it.
+
+T5 in wave 1 for the same reason.
+
+T4 before wave 2, because wave 2 moves the specs and retitling five of them afterwards means touching
+them twice.
+
+T3 from wave 2 onward, continuously.
+
+T2 spread across the waves that own each cluster: the doctor checks with `16-health-doctor.md`, the
+installers with `11-config-boot.md`, the commands with `17-background.md`.
+
+T6 before wave 10.
+
+T7 any time.
+
+## 6. Acceptance
+
+- `check-coverage-gap.mjs --self-test` green, and its control finds a known-unnamed file, so the
+  ratchet cannot read a perfect score off a scan that matches nothing.
+- The unnamed count for sol is at or below its wave 1 floor at every wave boundary.
+- The six doctor checks, the six installers and the eight commands each have a spec, verified by the
+  floor falling by twenty files.
+- `behavior_health_service.spec.ts`'s "readiness with no checks returns ok" group is **deleted**, in
+  its own commit, with the reason in the message, and replaced by one asserting `unconfigured` and a
+  503.
+- Every `pins:` spec has a reason tag, and the list of them is printed by `npm run check` so a
+  reviewer can read what sol deliberately does not enforce.
+- The aggregate lcov floor at the end of the programme is at or above where it started, and no
+  threshold was lowered in any commit.
+- `assertGuaranteeTree` passes for sol and for each of the seven new satellites.
+
+## 7. The honesty bound
+
+- **Every number in section 1 and 2a is observed.** They are also the output of a scanner that was
+  wrong four times before it was right, and each error inflated a finding: it counted `RE.test(` as a
+  test, counted `test.group(` as a test, missed the HTTP client's `assertStatus` family, and
+  truncated four test bodies at a parenthesis inside a regex literal. The first run reported 60
+  assertion-free tests and one tautology. The audited run reports zero of each. **The instrument
+  needed auditing more than the suite did**, and that is recorded here because a design document
+  making measured claims has to say how much it trusts its own ruler.
+- **The scanner was validated against two files counted by hand** and matched both once `test.group`
+  was excluded. That is a weak calibration and it is the only one available without running the suite.
+- **"No spec names this file" is not "this file is uncovered".** A file can be exercised transitively
+  through another module's spec without being named. The 49 is an upper bound on files with no direct
+  test and a lower bound on files that are genuinely untested.
+- **The pin scanner finds linguistic tells, not defects.** Nineteen hits, six shortlisted, five read
+  as legitimate. It would miss a defect-certifying spec whose title says nothing unusual, and there
+  is no way to know how many of those exist.
+- **The suite was not run.** Every count is a static read of spec source. A test that passes for the
+  wrong reason is invisible to all of this, and that is exactly what the mutant corpus in
+  `19-verification.md` exists for.
+
+## 8. Open decisions owned by the user
+
+1. **Is the readiness spec deleted, or retitled with a `pins:` prefix?** Recommended: deleted, and the
+   behaviour changed, because `16-health-doctor.md`'s H1 argues an unconfigured probe answering 200 is
+   a real defect rather than a posture. The `pins:` convention exists for postures somebody chose, and
+   nobody chose this one.
+2. **Does T2's twenty specs block wave 12, or only the floor?** Recommended: the floor blocks, the
+   specs do not. A hard requirement that all twenty exist before core is deleted turns into twenty
+   thin specs written to satisfy a gate, which is worse than a declared and visible gap.
+3. **Does the `performance` guarantee stay in the taxonomy at all?** It is single-sourced in the kit,
+   so removing it changes every package. Recommended: it stays and T7's README points at
+   `benchmarks`, because a guarantee named and empty is more honest than one silently dropped from
+   the taxonomy.

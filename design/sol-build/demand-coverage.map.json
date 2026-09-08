@@ -1,0 +1,533 @@
+{
+  "_": [
+    "The judgement half of the demand-coverage gate. Every row in DEMANDS.md gets one entry here,",
+    "and build-demand-coverage.mjs refuses to run if any is missing, if any names a demand that no",
+    "longer exists, or if any names an invariant the bundle does not contain.",
+    "",
+    "Verdicts, closed set:",
+    "  closed    a sol invariant makes the demand's ask true. Requires at least one invariant.",
+    "  partial   an invariant covers part of it. The note names what is left, or the entry is a lie.",
+    "  absent    nothing in the bundle covers it. This is a finding, not a violation.",
+    "  declined  deliberately not sol's job. The note names the destination and the reason.",
+    "",
+    "An invariant reference is `<document>#<ID>`, because invariant IDs are NOT unique across the",
+    "bundle: B1/B2/B3 exist in both 02-boundary.md and 17-background.md, and C1/C2/C3 in both",
+    "04-crosswalk.md and 11-config-boot.md. A table keyed on the bare ID would silently accept the",
+    "wrong document's invariant as closure.",
+    "",
+    "absentCeiling is a ratchet. A new `absent` fails the gate until somebody raises this number on",
+    "purpose, which is the same shape as the coverage floors. 29 is MEASURED from the first run, not",
+    "chosen: the first attempt declared 27 because that is what the author expected, and the gate",
+    "refused. A ceiling that was guessed and then met is a ceiling that measured nothing."
+  ],
+  "absentCeiling": 29,
+  "demands": {
+    "1": {
+      "verdict": "closed",
+      "invariants": [
+        "03-abi.md#A1",
+        "03-abi.md#A2"
+      ],
+      "note": "",
+      "surface": "abi"
+    },
+    "2": {
+      "verdict": "closed",
+      "invariants": [
+        "15-egress.md#E3"
+      ],
+      "note": "",
+      "surface": "egress"
+    },
+    "3": {
+      "verdict": "partial",
+      "invariants": [
+        "13-audit-worm.md#W1"
+      ],
+      "note": "W1 publishes the writer, wormChecksum and the verdict type, and deletes the AI fork. The demand asks for the link RULE extracted (linkChain, chainLockKey) so a caller can chain rows in its own table inside its own transaction. Publishing a class that opens its own transaction does not give Conto's money ledger a chain it can join. Marked [BLOCKS EXECUTION] in the ledger; the transaction half is unowned.",
+      "surface": "chain"
+    },
+    "4": {
+      "verdict": "closed",
+      "invariants": [
+        "14-metering.md#M4"
+      ],
+      "note": "",
+      "surface": "metering"
+    },
+    "5": {
+      "verdict": "closed",
+      "invariants": [
+        "15-egress.md#E1"
+      ],
+      "note": "",
+      "surface": "egress"
+    },
+    "6": {
+      "verdict": "partial",
+      "invariants": [
+        "04-crosswalk.md#C1"
+      ],
+      "note": "The crosswalk moves executeExtension from /services to /sdk, which is the fix. No invariant states that a published subpath must import without loading a runtime dependency. Bare-safety is the property rows 4, 8, 30 and 31 also rest on, and D1 (dependencies: {}) makes it likely rather than checked.",
+      "surface": "abi"
+    },
+    "7": {
+      "verdict": "closed",
+      "invariants": [
+        "14-metering.md#M3"
+      ],
+      "note": "",
+      "surface": "metering"
+    },
+    "8": {
+      "verdict": "closed",
+      "invariants": [
+        "14-metering.md#M1",
+        "14-metering.md#M2"
+      ],
+      "note": "",
+      "surface": "metering"
+    },
+    "9": {
+      "verdict": "partial",
+      "invariants": [
+        "14-metering.md#M4"
+      ],
+      "note": "02-boundary section 4 says sol publishes the rail's failure vocabulary, but no invariant names the exception type or its code, so the vocabulary has no spelling. Pairs with row 67, whose precondition is the engine's and whose exception is sol's.",
+      "surface": "metering"
+    },
+    "10": {
+      "verdict": "absent",
+      "invariants": [],
+      "note": "W3 keeps the three immutability triggers and adds the chain. Nothing extends audit_immutability_control to the chain tables it makes a claim about, and nothing makes it read tgenabled, so a trigger disabled with ALTER TABLE ... DISABLE TRIGGER still reads as present.",
+      "surface": "chain"
+    },
+    "11": {
+      "verdict": "closed",
+      "invariants": [
+        "15-egress.md#E4"
+      ],
+      "note": "",
+      "surface": "extensions"
+    },
+    "12": {
+      "verdict": "declined",
+      "invariants": [
+        "11-config-boot.md#C3"
+      ],
+      "note": "plans leaves MultitenancyConfig with the quota engine, so assignPlan's seniority input and the tenant_plans columns are the quotas satellite's. Declining this is only honest because C3 names where the field goes.",
+      "surface": "metering"
+    },
+    "13": {
+      "verdict": "closed",
+      "invariants": [
+        "14-metering.md#M3"
+      ],
+      "note": "",
+      "surface": "metering"
+    },
+    "14": {
+      "verdict": "closed",
+      "invariants": [
+        "13-audit-worm.md#W2"
+      ],
+      "note": "",
+      "surface": "chain"
+    },
+    "15": {
+      "verdict": "closed",
+      "invariants": [
+        "13-audit-worm.md#W2"
+      ],
+      "note": "",
+      "surface": "chain"
+    },
+    "16": {
+      "verdict": "partial",
+      "invariants": [
+        "13-audit-worm.md#W2"
+      ],
+      "note": "W2 returns a WormAnchor so the next walk can resume. The demand also asks that the anchor be persisted and advance monotonically, which is a table, a write path and a concurrency rule W2 does not specify. An anchor returned and never stored buys nothing on the second run.",
+      "surface": "chain"
+    },
+    "17": {
+      "verdict": "absent",
+      "invariants": [],
+      "note": "AuditLogDestinationRegistry's sink returns void under AUDIT_CONTRACT_VERSION 1, so an off-box anchor cannot be acknowledged. Both satellites have already declared their own sink, which is the fork W1 forbids, on a surface W1 does not cover.",
+      "surface": "chain"
+    },
+    "18": {
+      "verdict": "absent",
+      "invariants": [],
+      "note": "Nothing in the bundle publishes probeRlsCatalog, assertRowScopeRlsPresent, assertRowScopeTablesDeclared or RlsCatalogRow. 06-isolation replaces the shared-plane boundary with a type and leaves the engine-level backstop where it is. Rows 53, 54, 55, 56 and 57 are riders on this one.",
+      "surface": "rls"
+    },
+    "19": {
+      "verdict": "absent",
+      "invariants": [],
+      "note": "Disputed between two lenses and carried unresolved. Sol inherits activeScopeTenantId as optional, where absent means the caller-supplied tenant is trusted, while the AI's equivalent is non-optional. W1 deletes the AI fork, so the weaker of the two is the one that survives unless somebody decides.",
+      "surface": "chain"
+    },
+    "20": {
+      "verdict": "partial",
+      "invariants": [
+        "04-crosswalk.md#C1"
+      ],
+      "note": "Placement is the crosswalk's job, and CROSSWALK.md has no row for either symbol, because it is generated from what consumers import today and neither is reachable. The demand is neither closed nor visibly open.",
+      "surface": "manifest"
+    },
+    "21": {
+      "verdict": "absent",
+      "invariants": [],
+      "note": "migrationCapabilities on SatelliteManifest. Two demanders, and the ledger requires them to resolve to ONE selection mechanism. Core already carries the precedent internally as SATELLITE_BUNDLES plus resolveMigrationStubs; sol empties that map, so without this field the capability selection has no home at all.",
+      "surface": "manifest"
+    },
+    "22": {
+      "verdict": "absent",
+      "invariants": [],
+      "note": "formerPackageNames honoured by isStubPublished. After billing to conto the single-slug regex recognises nothing, so every stub republishes onto live tables. The ledger's warning decides the shape: a naive widening is worse than the current skip, so the fix is a declared former-slug list.",
+      "surface": "manifest"
+    },
+    "23": {
+      "verdict": "absent",
+      "invariants": [],
+      "note": "No published runExtension seam type that a satellite cannot narrow into losing the signal parameter. A satellite that drops the parameter compiles, and its extension stops being cancellable.",
+      "surface": "extensions"
+    },
+    "24": {
+      "verdict": "absent",
+      "invariants": [],
+      "note": "Core exception codes readable without a value import of the class. This is the anchored form of the error-taxonomy ask, and the axis that actually has two demanders is permanence: 17-background B2 gives jobs a permanence field while billing keeps its own FATAL_CODES set for the same distinction.",
+      "surface": "taxonomy"
+    },
+    "25": {
+      "verdict": "partial",
+      "invariants": [
+        "11-config-boot.md#C3"
+      ],
+      "note": "C3 makes the registry the place a satellite's config lives. Whether the registry is nameable from the root entry point is a placement decision, and CROSSWALK.md cannot see it.",
+      "surface": "config"
+    },
+    "26": {
+      "verdict": "closed",
+      "invariants": [
+        "11-config-boot.md#C3"
+      ],
+      "note": "",
+      "surface": "config"
+    },
+    "27": {
+      "verdict": "partial",
+      "invariants": [
+        "11-config-boot.md#C1"
+      ],
+      "note": "C1 derives the bounded set for SOL's own numeric fields. A satellite declaring a bounded field of its own has no seam, so either the guard's corpus stops at sol's boundary or every satellite reimplements the helper.",
+      "surface": "config"
+    },
+    "28": {
+      "verdict": "closed",
+      "invariants": [
+        "03-abi.md#A7"
+      ],
+      "note": "",
+      "surface": "abi"
+    },
+    "29": {
+      "verdict": "partial",
+      "invariants": [
+        "12-contracts.md#D2"
+      ],
+      "note": "D2 puts the cache behind a sol interface with no third-party imports. Nothing pins that the stack always carries an L1 or that l2CircuitBreakerDuration stays unset, which is the behaviour the satellite depends on and which today holds by accident.",
+      "surface": "contracts"
+    },
+    "30": {
+      "verdict": "absent",
+      "invariants": [],
+      "note": "isExactNumeral with a digit bound on the bare-safe /sdk subpath. Exactness of a decimal string is a money concern with a second demander waiting, and no invariant places it.",
+      "surface": "primitives"
+    },
+    "31": {
+      "verdict": "closed",
+      "invariants": [
+        "13-audit-worm.md#W1"
+      ],
+      "note": "",
+      "surface": "chain"
+    },
+    "32": {
+      "verdict": "absent",
+      "invariants": [],
+      "note": "The configure-kit surface (satelliteMigrationDirs, finalizeNewMigrations, snapshotMigrationDir, stubMigrationName, resolveMigrationStubs) is reachable from nowhere. Pairs with rows 21, 62 and 63: the whole migration-publication seam is unowned in this bundle.",
+      "surface": "manifest"
+    },
+    "33": {
+      "verdict": "partial",
+      "invariants": [
+        "14-metering.md#M4"
+      ],
+      "note": "The engine leaves, so whether the admission predicate and the clamp normalisation are contract or engine is a boundary decision 14-metering does not make. Left undecided, each consumer re-derives them.",
+      "surface": "metering"
+    },
+    "34": {
+      "verdict": "closed",
+      "invariants": [
+        "14-metering.md#M1",
+        "14-metering.md#M4"
+      ],
+      "note": "",
+      "surface": "metering"
+    },
+    "35": {
+      "verdict": "closed",
+      "invariants": [
+        "15-egress.md#E2"
+      ],
+      "note": "",
+      "surface": "egress"
+    },
+    "36": {
+      "verdict": "absent",
+      "invariants": [],
+      "note": "Migration-order closure across a satellite's own channels, and any ordering guard over the per-tenant plane. Per-tenant filenames are the adonis_schema ledger key, so a wrong order is a per-tenant ledger fact rather than a host-local file.",
+      "surface": "manifest"
+    },
+    "37": {
+      "verdict": "declined",
+      "invariants": [
+        "15-egress.md#E1"
+      ],
+      "note": "E1 covers the buffered branch and says so. The streaming arm was flagged by its own lens as the weakest row in its table, and a cap on a stream the caller drives is the caller's. Declined here so it stops being re-derived.",
+      "surface": "egress"
+    },
+    "38": {
+      "verdict": "closed",
+      "invariants": [
+        "16-health-doctor.md#H2",
+        "16-health-doctor.md#H4"
+      ],
+      "note": "",
+      "surface": "health"
+    },
+    "39": {
+      "verdict": "partial",
+      "invariants": [
+        "09-isthmus.md#G1"
+      ],
+      "note": "G1 federates the registry, which gives the scan a package to scope. Recognising a satellite's guard emission idiom is a second half G1 does not state, and check-no-silent-catch is the script whose allowlist W4 already has to revisit.",
+      "surface": "isthmus"
+    },
+    "40": {
+      "verdict": "partial",
+      "invariants": [
+        "13-audit-worm.md#W4"
+      ],
+      "note": "W4 separates the scope-bypass sink's two failure conditions. The audit fan-out's counted outcome is a different call site with the same defect, and no invariant reaches it.",
+      "surface": "chain"
+    },
+    "41": {
+      "verdict": "absent",
+      "invariants": [],
+      "note": "TenantDeleted must carry whether the tenant schema was actually dropped. A subscriber that assumes it was, and a schema that survived, is a cross-tenant read waiting for the next tenant to take the id.",
+      "surface": "lifecycle"
+    },
+    "42": {
+      "verdict": "absent",
+      "invariants": [],
+      "note": "No channel by which a satellite's per-store erasure outcome reaches the core command the operator ran. A failed backoffice delete cannot change what the command prints, so the operator is told the erasure succeeded.",
+      "surface": "lifecycle"
+    },
+    "43": {
+      "verdict": "closed",
+      "invariants": [
+        "17-background.md#B1"
+      ],
+      "note": "",
+      "surface": "background"
+    },
+    "44": {
+      "verdict": "partial",
+      "invariants": [
+        "06-isolation.md#I1"
+      ],
+      "note": "I1 makes every backoffice model declare its scope axis, which is the prerequisite. Purged-or-knowingly-survives is a second axis over the same tables, and sol's own shared-schema tables are the ones nothing enforces it on.",
+      "surface": "isolation"
+    },
+    "45": {
+      "verdict": "absent",
+      "invariants": [],
+      "note": "TenantRepositoryContract must offer an erasure-target resolution that cannot default to live tenants only. Its own lens calls it the weakest row in its table; it is carried, not softened.",
+      "surface": "lifecycle"
+    },
+    "46": {
+      "verdict": "partial",
+      "invariants": [
+        "03-abi.md#A7"
+      ],
+      "note": "A7 derives the version set. The runtime half, compareContractVersion telling declared-nothing from declared-older, is the asymmetric rule 10-platform relies on, and no invariant states it.",
+      "surface": "extensions"
+    },
+    "47": {
+      "verdict": "absent",
+      "invariants": [],
+      "note": "ExtensionRegistry's assertRegistrable (name collision, typeof, contract version) is reachable by nobody, so a satellite declaring a new extension kind re-implements the admission check or skips it.",
+      "surface": "extensions"
+    },
+    "48": {
+      "verdict": "absent",
+      "invariants": [],
+      "note": "An L2-only, L1-bypassing tenant-scoped read seam beside cacheFor(tenant). Without it a reader that must not see a stale in-process value has no spelling for that.",
+      "surface": "contracts"
+    },
+    "49": {
+      "verdict": "partial",
+      "invariants": [
+        "12-contracts.md#D2"
+      ],
+      "note": "D2 defines the cache interface. Whether connectTimeout and maxRetriesPerRequest thread through to the driver is a shape decision inside that interface, and D2 does not fix the shape.",
+      "surface": "contracts"
+    },
+    "50": {
+      "verdict": "absent",
+      "invariants": [],
+      "note": "FailurePolicy needs a closed as const twin or a pinned member set. 00-foundation discipline rule 12 states exactly this rule (key totality on the closed array, never the exported open type) and no invariant applies it to this union, which is the one two satellites build total Records over.",
+      "surface": "taxonomy"
+    },
+    "51": {
+      "verdict": "partial",
+      "invariants": [
+        "14-metering.md#M4"
+      ],
+      "note": "The period boundary and the counter's lifetime are engine facts a consumer has to know to reason about a reservation's ttl. M4 publishes the rail and not the calendar it runs on.",
+      "surface": "metering"
+    },
+    "52": {
+      "verdict": "partial",
+      "invariants": [
+        "14-metering.md#M1",
+        "14-metering.md#M2"
+      ],
+      "note": "The type and the parser make the inert handle expressible, which is most of it. The reference page that documents the rail is a docs deliverable no invariant owns, and the ledger names undocumented semantics as the mechanism by which the AI's wrong copy stayed unnoticed.",
+      "surface": "metering"
+    },
+    "53": {
+      "verdict": "absent",
+      "invariants": [],
+      "note": "DEFAULT_BACKOFFICE_RLS_GUC exported beside DEFAULT_RLS_GUC, with the backoffice RLS stub reading it. Rider on row 18.",
+      "surface": "rls"
+    },
+    "54": {
+      "verdict": "absent",
+      "invariants": [],
+      "note": "The backoffice RLS stub hardcodes const SCHEMA = 'backoffice' while every reader honours backofficeSchemaName. This is the same defect class check-no-hardcoded-backoffice.mjs exists to prevent, in a file it does not cover. Rider on row 18.",
+      "surface": "rls"
+    },
+    "55": {
+      "verdict": "absent",
+      "invariants": [],
+      "note": "policyRoles on RlsCatalogRow from pg_policy.polroles. Without it a policy restricted to one role reads the same as a policy that applies to everybody, which is precisely the distinction a deliberately role-restricted sweep policy depends on. Rider on row 18.",
+      "surface": "rls"
+    },
+    "56": {
+      "verdict": "absent",
+      "invariants": [],
+      "note": "Bind relkind in probeRlsCatalog's WHERE instead of the literal 'r', so a partitioned table is probed rather than silently skipped. Rider on row 18.",
+      "surface": "rls"
+    },
+    "57": {
+      "verdict": "absent",
+      "invariants": [],
+      "note": "withTenantRls's callback is typed as a structural { rawQuery } while the runtime value is a Lucid transaction client, so binding a model to it needs the cast class resolveTenantRepository() was built to kill. This is the transaction half of row 3 seen from the isolation side.",
+      "surface": "rls"
+    },
+    "58": {
+      "verdict": "absent",
+      "invariants": [],
+      "note": "A published partitioning of the pg_advisory_* key space. Two packages already take advisory locks and nothing stops a third from colliding with either.",
+      "surface": "primitives"
+    },
+    "59": {
+      "verdict": "partial",
+      "invariants": [],
+      "note": "06-isolation open decision 2 recommends declaring the expectation on TenantRepositoryContract rather than in a base class, because sol never imports the host's model. That is a recommendation in an open-decisions section, not an invariant, and an open decision is not closure.",
+      "surface": "isolation"
+    },
+    "60": {
+      "verdict": "absent",
+      "invariants": [],
+      "note": "A checked-in byte golden over canonicalWormFields, in sol's own suite. Without it the canonical serialisation can change under a refactor and every previously written chain becomes unverifiable, silently, because the new checksums are self-consistent.",
+      "surface": "chain"
+    },
+    "61": {
+      "verdict": "absent",
+      "invariants": [],
+      "note": "The WORM writer's unique-violation retry narrows on a bare SQLSTATE, so an unrelated 23505 on any constraint consumes a retry and can mask a real collision. The driver already carries the constraint name.",
+      "surface": "chain"
+    },
+    "62": {
+      "verdict": "absent",
+      "invariants": [],
+      "note": "publishSatellite() accepting a capability selection and publishing everything when none is passed. Paired with row 21: the manifest field is the declaration and this is the publisher that reads it. Today the only lever a satellite has is cloning the manifest.",
+      "surface": "manifest"
+    },
+    "63": {
+      "verdict": "absent",
+      "invariants": [],
+      "note": "A declared selection for the per-tenant migration fold. satelliteMigrationDirs has four callers (tenant:migrate, tenant:migrate:rollback, migration_drift_check, tenant_healer); a condition honoured by one and not the others makes the doctor disagree with the migrator, which is worse than folding unconditionally.",
+      "surface": "manifest"
+    },
+    "64": {
+      "verdict": "absent",
+      "invariants": [],
+      "note": "A requires: naming an unknown core feature warns and publishes. A satellite that depends on a capability the host does not have installs cleanly and fails at the first request.",
+      "surface": "manifest"
+    },
+    "65": {
+      "verdict": "declined",
+      "invariants": [
+        "11-config-boot.md#C3"
+      ],
+      "note": "__resetPlanStorageProbe is a test seam for plan storage, which leaves with the engine. It becomes the quotas satellite's testing surface.",
+      "surface": "metering"
+    },
+    "66": {
+      "verdict": "closed",
+      "invariants": [
+        "03-abi.md#A1"
+      ],
+      "note": "",
+      "surface": "abi"
+    },
+    "67": {
+      "verdict": "declined",
+      "invariants": [
+        "14-metering.md#M4"
+      ],
+      "note": "reserve refusing a non-finite or above-MAX_SAFE_INTEGER worstCase is the engine's precondition and leaves with it. What sol owes is the typed exception it raises, which is row 9, and declining this row is only honest while row 9 stays open.",
+      "surface": "metering"
+    },
+    "68": {
+      "verdict": "absent",
+      "invariants": [],
+      "note": "The rename surface: every sol-owned literal, guard, spec and fixture naming @adonisjs-lasagna/billing. One demand, many sites. Sol is built fresh, so this is cheap here and expensive later, which is the argument for doing it in wave 2 rather than wave 10.",
+      "surface": "manifest"
+    }
+  },
+  "_surfaceOwner": {
+    "abi": "03-abi.md",
+    "egress": "15-egress.md",
+    "chain": "13-audit-worm.md",
+    "metering": "14-metering.md",
+    "extensions": "12-contracts.md",
+    "rls": "06-isolation.md",
+    "manifest": "10-platform.md",
+    "taxonomy": "12-contracts.md",
+    "config": "11-config-boot.md",
+    "contracts": "12-contracts.md",
+    "primitives": "15-egress.md",
+    "health": "16-health-doctor.md",
+    "isthmus": "09-isthmus.md",
+    "lifecycle": "07-lifecycle.md",
+    "background": "17-background.md",
+    "isolation": "06-isolation.md"
+  }
+}

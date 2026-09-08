@@ -1,0 +1,2740 @@
+[
+ {
+  "file": "packages/ai/src/gateway/ai_companion_controller.ts",
+  "line": 336,
+  "severity": "critical",
+  "confirmed_framings": [
+   {
+    "id": 118,
+    "severity": "critical",
+    "title": "companion.handoffPerMinute is resolved, clamped, boot-validated and documented, but never enforced — the anonymous handoff falls back to the global ai.rateLimit, which is absent by default"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/ai_companion_controller.ts",
+  "line": 130,
+  "severity": "critical",
+  "confirmed_framings": [
+   {
+    "id": 132,
+    "severity": "critical",
+    "title": "`companion.handoffPerMinute` is resolved, clamped, documented — and never enforced anywhere"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/ai_extract_controller.ts",
+  "line": 1144,
+  "severity": "critical",
+  "confirmed_framings": [
+   {
+    "id": 3,
+    "severity": "high",
+    "title": "`extract.inspectBody: true` is an inert control: an extraction's answer never passes through the output gate"
+   },
+   {
+    "id": 6,
+    "severity": "critical",
+    "title": "Output DLP and host redaction never see an extraction's answer, so `inspectBody: true` is an inert control that still reports compliant"
+   },
+   {
+    "id": 17,
+    "severity": "critical",
+    "title": "`extract.inspectBody: true` wires DLP detectors that structurally cannot see an extraction's answer"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/embedding_ingestion_service.ts",
+  "line": 280,
+  "severity": "critical",
+  "confirmed_framings": [
+   {
+    "id": 81,
+    "severity": "critical",
+    "title": "A `sourceUrl` ingest reserves 512 aiTokens for a document bounded at 1 MiB, and the settle silently clamps the rest away"
+   },
+   {
+    "id": 90,
+    "severity": "high",
+    "title": "A sourceUrl ingest reserves 512 aiTokens for a document that may be 1 MiB, and settle clamps the real spend down to the under-reservation"
+   },
+   {
+    "id": 105,
+    "severity": "high",
+    "title": "The `aiTokens` hold for a sourceUrl ingest under-reserves by ~500x, and core's settle clamp silently drops the excess spend"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/ingestion_offload.ts",
+  "line": 216,
+  "severity": "critical",
+  "confirmed_framings": [
+   {
+    "id": 82,
+    "severity": "high",
+    "title": "`isCarriedReservation` validates 4 of `QuotaReservation`'s 7 fields, omitting the three that select the Redis counter keys"
+   },
+   {
+    "id": 104,
+    "severity": "critical",
+    "title": "An unbudgeted tenant's inert quota handle is rejected by the queue parser, so every async ingest and batch permanently fails"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/commands/tenant_ai_purge.ts",
+  "line": 101,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 167,
+    "severity": "high",
+    "title": "An empty --principal or --source silently escalates a DSAR erasure into a full-tenant purge"
+   },
+   {
+    "id": 187,
+    "severity": "high",
+    "title": "An empty --principal or --source silently widens a per-user erasure into a full-tenant purge"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/commands/tenant_ai_purge.ts",
+  "line": 94,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 1008,
+    "severity": "high",
+    "title": "`tenant:ai:purge` refuses soft-deleted tenants, so the runbook's documented remedy for a failed auto-purge cannot run"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/compliance/attest.ts",
+  "line": 195,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 1001,
+    "severity": "high",
+    "title": "`extraction.body.dlp` has no attestation arm, so a violated deployment reports `info` while the gate refuses every request"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/compliance/attest.ts",
+  "line": 217,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 1003,
+    "severity": "high",
+    "title": "`ATTESTED_CAPABILITIES` is documented as feeding \"the invariant guard and its spec\"; no guard and no spec read it"
+   },
+   {
+    "id": 1018,
+    "severity": "high",
+    "title": "`ATTESTED_CAPABILITIES` is exported \"for the invariant guard and its spec\" and no guard or spec reads it, so the attest half of I12 is unguarded"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/compliance/posture.ts",
+  "line": 20,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 1000,
+    "severity": "high",
+    "title": "`output.dlp` is satisfied by a deployment in `onMatch: 'observe'`, which redacts and blocks nothing"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/compliance/posture.ts",
+  "line": 28,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 1005,
+    "severity": "high",
+    "title": "`extractionBodyInspected` reports true from a flag alone, while the gate that actually inspects also requires `outputDlp`"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/define_config.ts",
+  "line": 1367,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 33,
+    "severity": "high",
+    "title": "The injection classifier is the only host seam with no deadline, and `onError` is a two-valued answer to a three-member failure domain"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/ai_chat_controller.ts",
+  "line": 490,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 45,
+    "severity": "high",
+    "title": "Shared semantic-cache replay skips the per-request output gate, so a caller-dependent `redactOutput` never runs on another principal's bytes"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/ai_companion_controller.ts",
+  "line": 339,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 94,
+    "severity": "high",
+    "title": "The anonymous handoff rate limit is keyed on a value the anonymous caller chooses"
+   },
+   {
+    "id": 119,
+    "severity": "high",
+    "title": "The handoff rate-limit bucket is keyed on an attacker-supplied header, so even a configured limit is bypassed by rotating the session id"
+   },
+   {
+    "id": 133,
+    "severity": "high",
+    "title": "The handoff rate limit is keyed on an attacker-chosen header, so rotating it defeats the limiter and turns the audit sink into the write amplifier the code says it prevents"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/ai_extract_controller.ts",
+  "line": 1991,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 4,
+    "severity": "medium",
+    "title": "`model` is admitted with no length bound and reaches the audit row verbatim, letting a client suppress its own failure rows"
+   },
+   {
+    "id": 9,
+    "severity": "high",
+    "title": "`model` is unbounded in `parseExtractBody` and reaches a varchar(255) audit column, letting a caller suppress their own audit rows"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/ai_extract_controller.ts",
+  "line": 892,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 18,
+    "severity": "high",
+    "title": "The extraction answer is outside every output bound and is fully buffered before its size is checked"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/ai_extract_controller.ts",
+  "line": 920,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 19,
+    "severity": "high",
+    "title": "Every repair attempt reserves the whole N-call aggregate, so a wallet that can afford the request is denied"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/companion_stream.ts",
+  "line": 260,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 110,
+    "severity": "high",
+    "title": "The pub/sub channel delivers no latency benefit: the bus listener sets a flag nothing ever acts on"
+   },
+   {
+    "id": 138,
+    "severity": "medium",
+    "title": "The pub/sub announcement is inert: the listener sets a flag that only the next scheduled heartbeat reads, so delivery always waits a full heartbeat"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/companion_stream.ts",
+  "line": 275,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 136,
+    "severity": "high",
+    "title": "A stalled (non-rejecting) Redis silently stops the heartbeat, can never reach the `unavailable` refusal, and stops refreshing the lease"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/cost_gate.ts",
+  "line": 359,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 1040,
+    "severity": "high",
+    "title": "estimateWorstCaseMicros returns a fractional micro figure, so hasCostToHold admits a plan QuotaService.reserve rejects with an untyped throw"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/document_paginate.ts",
+  "line": 105,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 1030,
+    "severity": "high",
+    "title": "The whole document-pagination rail is unreachable: `paginateDocument` has no caller and no export, while boot validates the config and the docs describe a working feature"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/gate_chain.ts",
+  "line": 334,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 221,
+    "severity": "high",
+    "title": "A failure-audit that throws replaces the typed refusal with a 500"
+   },
+   {
+    "id": 225,
+    "severity": "medium",
+    "title": "A throwing `auditFailure` destroys the refusal it was called to attribute, and one of the four operations does not guard it"
+   },
+   {
+    "id": 1036,
+    "severity": "high",
+    "title": "A throwing `auditFailure` replaces the typed refusal, and the companion operation's is the one that throws"
+   },
+   {
+    "id": 1043,
+    "severity": "medium",
+    "title": "runAiGateChain awaits auditFailure unguarded, and one of the four operations' implementations has no try/catch, so an audit outage replaces every companion refusal with an escaping error"
+   },
+   {
+    "id": 1046,
+    "severity": "medium",
+    "title": "A throwing auditFailure seam turns every typed refusal into a 500, and the companion's seam is the one that throws"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/idempotency.ts",
+  "line": 1096,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 61,
+    "severity": "high",
+    "title": "The GDPR purge's \"verifiable\" epoch read-back is served by the same process's L1 memory cache, so it proves nothing about the store the other pods read"
+   },
+   {
+    "id": 65,
+    "severity": "high",
+    "title": "bumpEpoch's \"verifiable\" purge read-back is answered by the in-process L1, so a GDPR erasure reports success while nothing rotates"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/idempotency.ts",
+  "line": 514,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 62,
+    "severity": "high",
+    "title": "The store seam's `set` returns `void` and the backing cache swallows L2 failures, so `saveDurable`'s fail-closed write cannot detect a hold that never landed"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/image_gate.ts",
+  "line": 375,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 1023,
+    "severity": "high",
+    "title": "Image geometry is bounded only from BELOW, and on the no-preparer path it is read straight out of a client-authored header"
+   },
+   {
+    "id": 1028,
+    "severity": "high",
+    "title": "The geometry gate has a floor and no ceiling, so a 100-byte forged PNG header reserves a fortune"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/image_prepare.ts",
+  "line": 97,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 1027,
+    "severity": "low",
+    "title": "A client disconnect is refused as `preparer_failed`, which the only caller reads as a host-preparer outage (503, retryable)"
+   },
+   {
+    "id": 1029,
+    "severity": "high",
+    "title": "A caller/liveness abort is reported with the same reason code as a preparer that threw, and the caller turns that into a retryable 503 blaming the host"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/one_shot.ts",
+  "line": 89,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 7,
+    "severity": "high",
+    "title": "The one-shot total-answer bound excludes `tool_call` frames, so an extraction's answer is held in full before its length is checked"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/schema_check.ts",
+  "line": 233,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 0,
+    "severity": "high",
+    "title": "An untyped schema node destroys an object value: every key is dropped and `{}` is returned as the answer"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/stream_extension.ts",
+  "line": 477,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 173,
+    "severity": "high",
+    "title": "The streamed response deadline has no default, so an unconfigured host streams with no deadline at all"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/structured_output.ts",
+  "line": 239,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 2,
+    "severity": "high",
+    "title": "A host schema fault (`SchemaCheckError` kind `'schema'`) is filed as a re-askable model failure, burning every configured attempt at full price"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/tool_gate.ts",
+  "line": 302,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 196,
+    "severity": "high",
+    "title": "Any leftover confirmation token turns the FIRST turn of a new action into a fatal refusal instead of a challenge"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/tool_gate.ts",
+  "line": 480,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 198,
+    "severity": "high",
+    "title": "isValidToolDefinition does not validate `mode`, so a dynamic action tool with a malformed mode runs as an unconfirmed read tool"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/tool_input.ts",
+  "line": 71,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 208,
+    "severity": "high",
+    "title": "A host `parseInput` is called but never awaited, so an async validator silently yields `{}` arguments with no validation and an unhandled rejection"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/isthmus/ai_guard_registry.ts",
+  "line": 220,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 72,
+    "severity": "high",
+    "title": "`guard.ai_rate_limited` is anonymously trippable on the companion handoff route but is not classified `count-only`"
+   },
+   {
+    "id": 95,
+    "severity": "high",
+    "title": "guard.ai_rate_limited is broadcast-by-default although an unauthenticated caller trips it at will"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/providers/base_provider.ts",
+  "line": 148,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 153,
+    "severity": "high",
+    "title": "Every non-429 HTTP status collapses into provider_unavailable, so a 400/401/403 opens the shared provider circuit"
+   },
+   {
+    "id": 161,
+    "severity": "high",
+    "title": "A vendor's client-error (4xx) is recorded as provider ill-health on a circuit shared by every tenant"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/providers/wire/anthropic_sse.ts",
+  "line": 153,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 164,
+    "severity": "medium",
+    "title": "Tool-call arguments accumulate from the wire with no bound, so the declared 16,000-char ceiling is enforced only after the payload is fully in memory"
+   },
+   {
+    "id": 175,
+    "severity": "high",
+    "title": "Tool-argument accumulation is unbounded and invisible to every bound the package declares"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/providers/wire/openai_sse.ts",
+  "line": 139,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 154,
+    "severity": "medium",
+    "title": "Streamed tool-call arguments accumulate without any bound, and the output bound cannot see them"
+   },
+   {
+    "id": 176,
+    "severity": "high",
+    "title": "The OpenAI-compatible tool-call accumulator is unbounded in both argument length and map cardinality, with no type gate at all"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/providers/wire/sse_frames.ts",
+  "line": 19,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 174,
+    "severity": "high",
+    "title": "parseSseFrames accumulates the whole provider response into one unbounded string when no frame boundary arrives"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/routes/mount_gate.ts",
+  "line": 299,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 93,
+    "severity": "high",
+    "title": "The only anonymous route this package mounts has no rate limit in the default configuration"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/action_ledger.ts",
+  "line": 187,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 197,
+    "severity": "high",
+    "title": "A settle failure AFTER the effect fired refuses with the pre-effect message and invites a retry that doubles the mutation"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/ai_audit_writer.ts",
+  "line": 702,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 166,
+    "severity": "high",
+    "title": "The checksum truncates the cost micros; the INSERT binds them untruncated"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/ai_audit_writer.ts",
+  "line": 549,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 168,
+    "severity": "medium",
+    "title": "verify() reports ok:true after checking zero rows, so an erased chain reads as intact"
+   },
+   {
+    "id": 182,
+    "severity": "high",
+    "title": "verify() reports \"the chain is intact\" over a chain whose tail was deleted, or that it never read"
+   },
+   {
+    "id": 191,
+    "severity": "high",
+    "title": "verify() cannot see a truncated tail, and reports a wiped tenant as an intact chain"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/ai_audit_writer.ts",
+  "line": 506,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 170,
+    "severity": "medium",
+    "title": "verify() materializes the entire audit table with no LIMIT and no paging"
+   },
+   {
+    "id": 183,
+    "severity": "high",
+    "title": "verify() buffers every audit row of every tenant into memory, and the incremental path that would bound it is wired to nothing"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/ai_compliance_controls.ts",
+  "line": 141,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 1002,
+    "severity": "medium",
+    "title": "The off-site replication control hardcodes `offsiteReplication: false`, so it reports \"no audit destination is registered\" on deployments that have one"
+   },
+   {
+    "id": 1006,
+    "severity": "high",
+    "title": "`aiAuditReplicationControl` hardcodes `offsiteReplication: false` into the one capability whose job is to report whether a destination is registered"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/ai_compliance_service.ts",
+  "line": 291,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 1007,
+    "severity": "high",
+    "title": "The epoch gate in `autoPurge` blocks the two backoffice deletes it does not protect, and on `tenant_deleted` that loss is permanent"
+   },
+   {
+    "id": 1013,
+    "severity": "medium",
+    "title": "In autoPurge a single Redis failure at the epoch step permanently abandons the backoffice erasure of an already-deleted tenant"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/ai_endpoint_check.ts",
+  "line": 263,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 51,
+    "severity": "high",
+    "title": "The `tls_untrusted` doctor branch is unreachable: every shipped provider reports a rejected TLS handshake as `unreachable`"
+   },
+   {
+    "id": 66,
+    "severity": "medium",
+    "title": "The doctor's tls_untrusted branch is unreachable: the only shipped probe folds a TLS rejection into 'unreachable' via the isPinRefusal boolean"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/companion_bus.ts",
+  "line": 147,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 134,
+    "severity": "high",
+    "title": "The subscribe-landing callbacks are dropped by the injected RedisManager, so the bus's landing detection never fires and the `lost` counter is pinned at 100%"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/companion_limiter.ts",
+  "line": 145,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 111,
+    "severity": "high",
+    "title": "The per-principal stream cap counts sessions, not streams, so resuming one handle N times admits N streams against a cap of 2"
+   },
+   {
+    "id": 135,
+    "severity": "high",
+    "title": "The per-principal stream cap is counted by session id, so a resume bypasses it entirely and one stream's release frees every co-resuming stream's slot"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/embedding_ingestion_service.ts",
+  "line": 265,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 1045,
+    "severity": "high",
+    "title": "The offload submit path reserves currency without the hasCostToHold guard, so a zero-priced model 503s forever"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/ingestion_offload.ts",
+  "line": 219,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 86,
+    "severity": "low",
+    "title": "`isCarriedReservation` accepts a negative `worstCase`, which `resumeCostHold` then uses as the settle ceiling"
+   },
+   {
+    "id": 89,
+    "severity": "high",
+    "title": "isCarriedReservation validates the one reservation field settle/release never read, and skips the three they use to address the hold"
+   },
+   {
+    "id": 1042,
+    "severity": "medium",
+    "title": "isCarriedReservation accepts a zero or negative worstCase, which becomes the clamp ceiling and the emitted spend metric"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/ingestion_offload.ts",
+  "line": 212,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 1041,
+    "severity": "high",
+    "title": "isCarriedReservation validates 4 of the 7 QuotaReservation members, and the 3 it skips (day, ttl, op) are the ones that pick the Redis key, the expiry arithmetic and the operator-wide keyspace"
+   }
+  ],
+  "refuted_framings": [
+   {
+    "id": 106,
+    "title": "`isCarriedReservation` validates 4 of `QuotaReservation`'s 7 fields, omitting the three that address the hold; a missing `ttl` makes the settle silently drop the charge"
+   }
+  ]
+ },
+ {
+  "file": "packages/ai/src/services/model_catalog.ts",
+  "line": 204,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 126,
+    "severity": "high",
+    "title": "The catalog dedupe keys on `id` alone, so two providers serving the same model id refuse the ENTIRE catalog — the exact shape the chat re-route documents as ordinary"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/model_router.ts",
+  "line": 706,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 124,
+    "severity": "high",
+    "title": "The `context` criterion returns NaN for two entries that both omit `maxInputTokens`, and NaN is accepted as a decisive verdict"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/provider_circuit.ts",
+  "line": 357,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 125,
+    "severity": "high",
+    "title": "In `half_open`, `record()` accepts an outcome from a call that predates the trip and closes (or re-opens) the circuit without a probe ever running"
+   },
+   {
+    "id": 143,
+    "severity": "high",
+    "title": "In half-open, a call admitted BEFORE the circuit opened can close it with no probe ever having run"
+   },
+   {
+    "id": 148,
+    "severity": "high",
+    "title": "A call admitted before the circuit opened is credited as the half-open probe"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/residency_gate.ts",
+  "line": 113,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 141,
+    "severity": "high",
+    "title": "`local-only` residency admits any public host whose name begins with the four characters \"127.\""
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/residency_gate.ts",
+  "line": 93,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 142,
+    "severity": "high",
+    "title": "The host residency resolver is the one host callback on the request path with no deadline"
+   },
+   {
+    "id": 149,
+    "severity": "high",
+    "title": "The host residency resolver runs on every request path with no deadline and no signal"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/retrieval_service.ts",
+  "line": 233,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 38,
+    "severity": "high",
+    "title": "A metered embed that actually happened settles as zero tokens when the post-dial step throws"
+   },
+   {
+    "id": 57,
+    "severity": "high",
+    "title": "A billed embed settles as zero tokens whenever the work after the dial fails"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/tool_executor.ts",
+  "line": 328,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 199,
+    "severity": "medium",
+    "title": "`failed` cannot tell \"the handler rejected\" from \"we stopped waiting\", and the second is recorded in the ledger as a definite failure"
+   },
+   {
+    "id": 207,
+    "severity": "high",
+    "title": "One `failed` boolean spans three outcomes, so a timed-out action whose handler is still running is recorded as a clean failure"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/tool_executor.ts",
+  "line": 351,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 206,
+    "severity": "high",
+    "title": "The action ledger stores the tool result's content in a row its own docblock declares PII-free, and nothing ever reads it or sweeps it"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/tool_executor.ts",
+  "line": 350,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 212,
+    "severity": "high",
+    "title": "A timed-out action handler is recorded as definitively `failed` while it is still running, inviting the retry that doubles the effect"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/testing/conformance.ts",
+  "line": 706,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 100,
+    "severity": "high",
+    "title": "checkModelCatalogBehavior returns \"conformant\" for a resolver that answers null"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/validate_config.ts",
+  "line": 2176,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 12,
+    "severity": "high",
+    "title": "providerCircuit.volumeThreshold has no ceiling, so a value over 512 makes the breaker structurally unable to trip"
+   },
+   {
+    "id": 31,
+    "severity": "high",
+    "title": "providerCircuit.volumeThreshold has no ceiling, so a legal value above the observation cap makes the breaker structurally unable to trip"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/validate_config.ts",
+  "line": 2309,
+  "severity": "high",
+  "confirmed_framings": [
+   {
+    "id": 32,
+    "severity": "high",
+    "title": "`maxEmbeddingTokens` is validated independently of `maxChunkChars`, and the shipped defaults under-reserve the aiTokens rail by ~4x"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/compliance/evaluate.ts",
+  "line": 125,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 1011,
+    "severity": "medium",
+    "title": "An advisory obligation is skipped entirely, so the documented \"rehearsal against real traffic\" produces no signal at all"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/ai_audit_controller.ts",
+  "line": 89,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 169,
+    "severity": "medium",
+    "title": "Unvalidated from/to timestamps reach the SQL bind and surface as a 500, not a refusal"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/ai_audit_controller.ts",
+  "line": 80,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 188,
+    "severity": "medium",
+    "title": "Unvalidated `from`/`to` query parameters reach the timestamptz comparison and surface as a 500"
+   },
+   {
+    "id": 195,
+    "severity": "low",
+    "title": "`from`/`to` reach the SQL bind unvalidated, so a malformed date is a 500 instead of the 400 this endpoint produces for every other bad filter"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/ai_audit_controller.ts",
+  "line": 59,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 192,
+    "severity": "medium",
+    "title": "An `op`/`outcome`/`principalHash` filter sent as an array is silently dropped, answering 200 with the whole unfiltered trail"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/ai_chat_controller.ts",
+  "line": 536,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 39,
+    "severity": "medium",
+    "title": "Provider-selection and residency refusals on /ai/chat are unaudited and answer with a different body shape than every other refusal"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/ai_chat_controller.ts",
+  "line": 2118,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 46,
+    "severity": "medium",
+    "title": "Client-supplied `model` is never length-bounded and overflows the audit row's varchar(255), turning a 400 into a fail-closed 503 plus a false audit-outage alarm"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/ai_chat_controller.ts",
+  "line": 740,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 58,
+    "severity": "medium",
+    "title": "`ai_semantic_cache_total{miss}` is incremented twice for one request when retrieval is unwired"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/ai_chat_controller.ts",
+  "line": 1142,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 59,
+    "severity": "medium",
+    "title": "A recorder overflow silently drops the conversation-memory turn with no metric and no log"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/ai_companion_controller.ts",
+  "line": 240,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 112,
+    "severity": "medium",
+    "title": "Every attach mints a Redis session record and a spendable pairing token BEFORE the only control on the route, which has no rate limit"
+   },
+   {
+    "id": 120,
+    "severity": "medium",
+    "title": "A refused attach still writes a session record and a pairing token to Redis: the per-user cap is checked after the store write, and the attach has no rate limit"
+   },
+   {
+    "id": 137,
+    "severity": "medium",
+    "title": "The session record and its pairing token are written before the stream cap is taken, so every refused attach leaks both for the full session TTL on a route with no rate limit"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/ai_companion_controller.ts",
+  "line": 472,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 113,
+    "severity": "medium",
+    "title": "`ai_companion_sessions_total{outcome=\"refused\"}` is emitted from one of the eight attach refusal sites, so a wholly broken deployment reads as zero traffic"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/ai_companion_controller.ts",
+  "line": 328,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 114,
+    "severity": "medium",
+    "title": "`handoff`'s tenant resolution throws outside both try blocks, so one refusal on the route answers in a different shape with no metric and no audit row"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/ai_companion_controller.ts",
+  "line": 482,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 122,
+    "severity": "medium",
+    "title": "principalHash is an unsalted SHA-256 of the principal, stored in Redis and in the append-only audit table, one field away from an owner MAC that is keyed precisely because the principal is usually an email"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/ai_embed_controller.ts",
+  "line": 258,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 42,
+    "severity": "medium",
+    "title": "A batch refused before the intent stage writes N failure rows closing zero intent rows"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/ai_extract_controller.ts",
+  "line": 896,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 20,
+    "severity": "medium",
+    "title": "A client that hangs up mid-extraction never stops the provider call"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/ai_extract_controller.ts",
+  "line": 952,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 21,
+    "severity": "medium",
+    "title": "`overBound` has no production reader, so a DLP refusal and a size overrun are reported as the same schema failure"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/ai_extract_controller.ts",
+  "line": 631,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 22,
+    "severity": "medium",
+    "title": "The 200 answer's idempotency entry is written fail-open and silently, while its read was hardened fail-closed"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/ai_retrieve_controller.ts",
+  "line": 208,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 40,
+    "severity": "medium",
+    "title": "`retrieval.defaultLimit` bypasses `maxLimit` / MAX_RETRIEVAL_LIMIT entirely"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/audit_seam.ts",
+  "line": 374,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 193,
+    "severity": "medium",
+    "title": "The audit principal hash is an unkeyed, non-tenant-scoped SHA-256 over an enumerable identifier, so the immutable row does store a recoverable identifier and links a person across tenants"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/companion_stream.ts",
+  "line": 328,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 121,
+    "severity": "medium",
+    "title": "A tenant-lifecycle revocation of a live companion stream is audited and metered as an ordinary expiry"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/companion_stream.ts",
+  "line": 172,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 139,
+    "severity": "medium",
+    "title": "`state.outcome` defaults to `'expired'`, so a tenant revocation and an unreadable record are both audited as an ordinary session timeout"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/companion_stream.ts",
+  "line": 269,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 140,
+    "severity": "medium",
+    "title": "A broken socket during the ready frame or the resume flush escapes as a non-AIException, so the attach ends with no audit row and no session metric at all"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/cost_gate.ts",
+  "line": 531,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 226,
+    "severity": "medium",
+    "title": "`isModelPriced` collapses \"the price book said no\" and \"the price book could not answer\" into one boolean, which bypasses the re-route consent gate"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/cost_gate.ts",
+  "line": 575,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 227,
+    "severity": "medium",
+    "title": "`cost.priceBook` is the only host callback in the package run with no deadline and no abort signal"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/cost_gate.ts",
+  "line": 353,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 1049,
+    "severity": "medium",
+    "title": "estimateWorstCaseMicros does not round the request fee, so a sub-micro worst case passes hasCostToHold and is floored to zero by the reserve rail"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/derivation_trace.ts",
+  "line": 118,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 171,
+    "severity": "medium",
+    "title": "An oversized derivation trace is dropped silently and is indistinguishable from having no account"
+   },
+   {
+    "id": 186,
+    "severity": "medium",
+    "title": "An oversized derivation trace is dropped to the same `null` that means \"nothing to derive\", with no signal anywhere"
+   },
+   {
+    "id": 194,
+    "severity": "medium",
+    "title": "An over-cap derivation trace is dropped silently and records the same `null` as \"there was nothing to say\""
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/field_predicates.ts",
+  "line": 125,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 223,
+    "severity": "medium",
+    "title": "A cross-field rule that did not answer is reported as a rule the ANSWER failed"
+   }
+  ],
+  "refuted_framings": [
+   {
+    "id": 228,
+    "title": "A cross-field rule declared `onFail: 'warn'` refuses the whole extraction when it throws"
+   }
+  ]
+ },
+ {
+  "file": "packages/ai/src/gateway/idempotency.ts",
+  "line": 598,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 25,
+    "severity": "medium",
+    "title": "The idempotency entry-key MAC is newline-delimited over two segments that may contain a newline"
+   },
+   {
+    "id": 55,
+    "severity": "medium",
+    "title": "`entryKey`'s `\\n`-delimited MAC preimage is justified by a precondition that holds for one of its five segments"
+   },
+   {
+    "id": 63,
+    "severity": "medium",
+    "title": "`entryKey`'s newline-delimited MAC preimage is ambiguous: the justification enumerates 4 of the 5 segments, and the two it gets wrong are the client-supplied `sessionId` and the un-hashed `principal`"
+   },
+   {
+    "id": 69,
+    "severity": "low",
+    "title": "entryKey's injectivity argument is false for two of its five segments: the principal is a raw host string and sessionId is client-supplied"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/idempotency.ts",
+  "line": 878,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 67,
+    "severity": "medium",
+    "title": "appendSemanticIndex rewrites the whole ring under a fresh TTL, so an index row's lifetime is unbounded by ttlMs and rows outlive the answers they address"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/image_prepare.ts",
+  "line": 131,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 1019,
+    "severity": "medium",
+    "title": "The per-request image byte budget is never re-checked after the host preparer runs"
+   },
+   {
+    "id": 1024,
+    "severity": "medium",
+    "title": "The per-REQUEST image byte budget is never re-applied to what the preparer hands back; only the per-image one is"
+   },
+   {
+    "id": 1031,
+    "severity": "medium",
+    "title": "The per-request image byte budget is never re-checked after preparation, so a preparer walks straight through it"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/image_prepare.ts",
+  "line": 96,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 1020,
+    "severity": "medium",
+    "title": "A client disconnect or request-level abort is reported with the reason code `preparer_failed`, blaming the host's preparer"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/image_prepare.ts",
+  "line": 157,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 1021,
+    "severity": "medium",
+    "title": "A host preparer that returns no dimensions produces a 400 `invalid_request` blaming the caller"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/image_prepare.ts",
+  "line": 155,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 1025,
+    "severity": "medium",
+    "title": "The preparer's declared geometry is accepted on trust, though the package's own conformance harness calls that mismatch a billing error"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/reference_gate.ts",
+  "line": 130,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 1037,
+    "severity": "medium",
+    "title": "An `x-ref` field answered with the empty string is never looked up, and the answer ships reporting zero references"
+   },
+   {
+    "id": 1044,
+    "severity": "medium",
+    "title": "An x-ref field answered with the empty string is silently dropped, so the reference gate reports a fully-checked answer for an identifier it never looked up"
+   },
+   {
+    "id": 1048,
+    "severity": "medium",
+    "title": "An x-ref field the model answered with the empty string is silently never looked up, and the gate reports the answer carried no identifiers"
+   }
+  ],
+  "refuted_framings": [
+   {
+    "id": 222,
+    "title": "An `x-ref` field the model answers with the empty string is silently dropped from the checked set"
+   },
+   {
+    "id": 224,
+    "title": "An empty-string reference is silently never looked up, and the gate reports the answer fully checked"
+   }
+  ]
+ },
+ {
+  "file": "packages/ai/src/gateway/reference_gate.ts",
+  "line": 209,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 1047,
+    "severity": "medium",
+    "title": "An aborted parent signal is reported as the host's reference resolver failing, in a resolver that was never called"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/stream_extension.ts",
+  "line": 850,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 99,
+    "severity": "medium",
+    "title": "A host provider's stop-reason text reaches guard metadata unbounded and unsanitized"
+   },
+   {
+    "id": 179,
+    "severity": "medium",
+    "title": "The stop reason put into the guard-audit metadata is unsanitized on exactly the seam the surrounding docblock says it comes from"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/stream_extension.ts",
+  "line": 437,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 157,
+    "severity": "medium",
+    "title": "`ai_errors` never counts a failed_preflight, so a total provider outage reads as zero errors"
+   },
+   {
+    "id": 180,
+    "severity": "medium",
+    "title": "failed_preflight never increments ai_errors, so a total provider outage reads as a 0% error rate"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/stream_extension.ts",
+  "line": 841,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 162,
+    "severity": "medium",
+    "title": "An unrecognized stop disposition resolves as a clean end, and a prototype key resolves as a Function"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/stream_extension.ts",
+  "line": 772,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 177,
+    "severity": "medium",
+    "title": "A rejected fragment stops the pump without aborting the provider call, unlike the budget path twelve lines below"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/structured_output.ts",
+  "line": 215,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 10,
+    "severity": "medium",
+    "title": "`deepSanitize` recurses without a depth bound over the model's parsed answer, turning a deep answer into an uncaught RangeError (a 500, not a refusal)"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/tool_confirmation.ts",
+  "line": 186,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 200,
+    "severity": "medium",
+    "title": "The confirmation-header cap is sized per ROUND but applied to a per-CONVERSATION list, and it drops the newest token"
+   },
+   {
+    "id": 209,
+    "severity": "medium",
+    "title": "The confirmation-header cap keeps the OLDEST tokens and drops the newest, permanently wedging the mutation path"
+   },
+   {
+    "id": 216,
+    "severity": "medium",
+    "title": "The confirmation-header cap keeps the OLDEST eight tokens and drops the newest, permanently killing the mutation path it is documented to protect"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/tool_gate.ts",
+  "line": 343,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 218,
+    "severity": "medium",
+    "title": "renderActionSummary silently truncates the confirmation text, showing the human exactly the partial prompt its docblock refuses to show"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/tool_input.ts",
+  "line": 86,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 201,
+    "severity": "medium",
+    "title": "deepSanitize silently flattens every non-plain object a host parseInput returns, so a Date argument reaches the handler as {}"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/tool_loop.ts",
+  "line": 192,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 202,
+    "severity": "medium",
+    "title": "extraPromptChars omits the re-sent tool-call arguments, undercounting the metered input side by up to 32k chars per round"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/tool_loop.ts",
+  "line": 286,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 210,
+    "severity": "medium",
+    "title": "`extraPromptChars` omits the tool-call arguments it re-sends every round, under-metering the tenant's spend by up to 32k characters per round"
+   },
+   {
+    "id": 214,
+    "severity": "medium",
+    "title": "The re-sent-prompt counter omits every tool call's arguments, so the settle under-charges exactly the requests that grow most"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/tool_loop.ts",
+  "line": 191,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 213,
+    "severity": "medium",
+    "title": "A provider call is billed as dialed before the per-round rate limiter can stop it from being dialed"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/tool_loop.ts",
+  "line": 291,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 215,
+    "severity": "medium",
+    "title": "The total-tool-call ceiling is enforced in the run phase, so it half-applies a round it could have refused during the scan"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/tool_loop.ts",
+  "line": 217,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 217,
+    "severity": "medium",
+    "title": "Tool-call fragments are accumulated without any cap, and their zero-token notices bypass both the reservation and the budget early-stop"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/isthmus/ai_metric_counters.ts",
+  "line": 514,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 102,
+    "severity": "medium",
+    "title": "The replication-lag family reports \"nothing is replicated at all\" for a deployment whose replication is configured but unknown"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/jobs/ai_batch_job.ts",
+  "line": 226,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 83,
+    "severity": "medium",
+    "title": "A batch aborted before it ingested anything emits the `ai_batch_job_completed` metric"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/jobs/index.ts",
+  "line": 77,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 109,
+    "severity": "medium",
+    "title": "The job wiring drops the metric promise without the `.catch` its own bridge docblock prescribes and the streaming spine applies"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/providers/base_provider.ts",
+  "line": 269,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 64,
+    "severity": "medium",
+    "title": "`probeReachability` collapses a rejected TLS handshake into `'unreachable'`, leaving `tls_untrusted` with no producer and `ai_endpoint_check`'s TLS branch dead"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/providers/base_provider.ts",
+  "line": 78,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 178,
+    "severity": "medium",
+    "title": "streamBytes releases the reader lock but never cancels it, so an abandoned provider body is never torn down"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/providers/openai_compatible_embedding_provider.ts",
+  "line": 79,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 158,
+    "severity": "medium",
+    "title": "`await res.json()` on a 2xx non-JSON body escapes as a raw SyntaxError instead of a typed refusal"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/providers/wire/openai_sse.ts",
+  "line": 49,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 155,
+    "severity": "medium",
+    "title": "A chunk carrying an explicit `error: null` aborts a healthy stream as a provider outage"
+   },
+   {
+    "id": 165,
+    "severity": "low",
+    "title": "An explicitly-null `error` field in a chunk is treated as a provider error and kills the stream"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/providers/wire/openai_sse.ts",
+  "line": 61,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 156,
+    "severity": "medium",
+    "title": "A finish_reason of tool_calls that finalizes to zero calls resolves as a clean `completed`"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/providers/wire/stop_reason.ts",
+  "line": 140,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 163,
+    "severity": "medium",
+    "title": "sanitizeModelVersion bounds length but not content, so provider text can suppress an audit row"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/routes.ts",
+  "line": 126,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 53,
+    "severity": "medium",
+    "title": "`multitenancyAiRoutes` mounts a group with zero routes, in silence, when the only named operation is condition-gated off"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/routes/mount_gate.ts",
+  "line": 135,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 54,
+    "severity": "medium",
+    "title": "`isAbsentAiMiddleware` accepts `false`, the one value its own docblock says is not accepted and the documented public opt-out of both sibling satellites"
+   },
+   {
+    "id": 71,
+    "severity": "low",
+    "title": "isAbsentAiMiddleware accepts `false`, the one value the option's docblock says is rejected, so the mount succeeds and every AI request 500s instead"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/ai_audit_writer.ts",
+  "line": 598,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 184,
+    "severity": "medium",
+    "title": "Every off-box anchoring failure is swallowed with no event, metric or log, so a permanently broken SIEM destination is undetectable"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/ai_audit_writer.ts",
+  "line": 475,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 185,
+    "severity": "medium",
+    "title": "The best-effort SIEM fan-out is awaited on the fail-closed request path, so a hung destination adds 2s to every audited operation"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/ai_compliance_check.ts",
+  "line": 45,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 1009,
+    "severity": "medium",
+    "title": "The `ai_compliance` doctor check reads keyPrefix as a two-state value and stays silent on the third state, the only one that breaks erasure"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/ai_compliance_controls.ts",
+  "line": 149,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 1014,
+    "severity": "medium",
+    "title": "A failed replication-lag read silently downgrades a compliance finding from action-needed to info and asserts that no sink is configured"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/ai_compliance_service.ts",
+  "line": 507,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 1010,
+    "severity": "medium",
+    "title": "`#releaseLock` deletes the purge lock by name with no ownership token, so a purge that outlives the TTL releases someone else's lock"
+   },
+   {
+    "id": 1012,
+    "severity": "medium",
+    "title": "The per-tenant purge dedup lock is released with an unconditional DEL, so a slow purge can release a later purge's lock"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/ai_compliance_service.ts",
+  "line": 284,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 1015,
+    "severity": "medium",
+    "title": "autoPurge never takes the dedup lock that the class docblock says protects the audit and counters"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/ai_endpoint_check.ts",
+  "line": 157,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 52,
+    "severity": "medium",
+    "title": "`ai_model_endpoint` reports green having probed nothing when the provider registry is empty"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/embedding_ingestion_service.ts",
+  "line": 543,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 84,
+    "severity": "medium",
+    "title": "A document fetch that returns no body is ingested as a successful one-chunk document"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/ingestion_offload.ts",
+  "line": 169,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 91,
+    "severity": "medium",
+    "title": "The single-ingest offload has no payload size ceiling and no sourceUrl length bound at either end, while the batch mirror next to it has both"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/model_catalog.ts",
+  "line": 236,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 147,
+    "severity": "medium",
+    "title": "The catalog bounds the number of rows and no field inside a row, so the request-path bound it advertises is trivially defeated"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/model_router.ts",
+  "line": 567,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 127,
+    "severity": "medium",
+    "title": "A model announced for sunset emits no guard during its announced window, so it disappears on the morning the vendor turns it off"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/model_router.ts",
+  "line": 621,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 145,
+    "severity": "medium",
+    "title": "A future-dated `sunset` announcement warns nobody: no guard ever fires during the window both docblocks promise"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/provider_circuit.ts",
+  "line": 415,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 144,
+    "severity": "medium",
+    "title": "A half-open refusal advertises Retry-After: 1 when the breaker will actually hold for up to a full open window"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/provider_circuit.ts",
+  "line": 485,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 151,
+    "severity": "medium",
+    "title": "Retry-After ignores the half-open probe lease and always says 1 second, and the `?? openMs` fallback beside it is dead"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/residency_gate.ts",
+  "line": 85,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 146,
+    "severity": "medium",
+    "title": "`resolveResidencyPosture` promises \"resolve once, judge many\" but memoizes nothing, and its callers ask the host 2-3 times per request"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/tool_executor.ts",
+  "line": 232,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 211,
+    "severity": "medium",
+    "title": "A model-authored tool name reaches a varchar(255) audit column untruncated, and the failed write is swallowed, so a long-name probe leaves no audit row"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/testing/conformance.ts",
+  "line": 281,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 73,
+    "severity": "medium",
+    "title": "The paginator determinism check compares only `page.kind`, so it cannot fail for any document whose pages are all the same kind"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/testing/conformance.ts",
+  "line": 582,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 74,
+    "severity": "medium",
+    "title": "`checkOutputParserBehavior` never verifies the parser preserved the answer, though its docblock names a half-built return as the failure the rail exists to prevent"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/testing/conformance.ts",
+  "line": 726,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 75,
+    "severity": "medium",
+    "title": "`checkModelCatalogBehavior` silently ignores a second resolve whose catalog would be refused at request time"
+   },
+   {
+    "id": 98,
+    "severity": "medium",
+    "title": "The catalog determinism check is skipped exactly when the second answer is unusable"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/testing/conformance.ts",
+  "line": 367,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 96,
+    "severity": "medium",
+    "title": "The EXIF-stripping conformance check is never run on the one fixture documented to carry EXIF"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/testing/conformance.ts",
+  "line": 451,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 97,
+    "severity": "medium",
+    "title": "checkMetadataStripped passes silently for three of the four image formats the gate admits"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/testing/conformance.ts",
+  "line": 44,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 101,
+    "severity": "medium",
+    "title": "checkAIProviderConformance passes providers that AIProviderRegistry.register() throws on"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/types/model_catalog.ts",
+  "line": 140,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 128,
+    "severity": "medium",
+    "title": "`maxOutputTokens` and `maxInputTokens` are validated, copied into the admitted entry, and then read by nothing that bounds a request"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/types/model_catalog.ts",
+  "line": 139,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 150,
+    "severity": "medium",
+    "title": "`ModelCatalogEntry.maxOutputTokens` is validated and carried but read by nothing, so its documented bound never applies"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/validate_config.ts",
+  "line": 1802,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 13,
+    "severity": "medium",
+    "title": "semanticCache.maxDistance is accepted with no config.ai.embedding, leaving the similarity tier permanently inert and indistinguishable from a cache miss"
+   },
+   {
+    "id": 28,
+    "severity": "low",
+    "title": "`semanticCache.maxDistance` is accepted with no `config.ai.embedding`, leaving the similarity tier permanently inert"
+   },
+   {
+    "id": 36,
+    "severity": "medium",
+    "title": "`semanticCache.maxDistance` is accepted with no `config.ai.embedding`, leaving the similarity tier permanently inert and boot-clean"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/validate_config.ts",
+  "line": 2237,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 14,
+    "severity": "medium",
+    "title": "retrieval.defaultLimit is never related to maxLimit, and the request path clamps only a client-supplied limit, so the documented hard cap is bypassed by omitting the field"
+   },
+   {
+    "id": 26,
+    "severity": "medium",
+    "title": "`retrieval.defaultLimit` is never clamped by `maxLimit`, and boot accepts defaultLimit > maxLimit"
+   },
+   {
+    "id": 34,
+    "severity": "medium",
+    "title": "`retrieval.defaultLimit` is never bounded by `maxLimit`, at boot or at runtime, so the documented hard cap is exceeded on every request that omits `limit`"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/validate_config.ts",
+  "line": 499,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 15,
+    "severity": "medium",
+    "title": "obligation.requires is unbounded while every neighbouring list in the compliance block is bounded, and it is walked on every chat, embed and retrieve"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/validate_config.ts",
+  "line": 1969,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 16,
+    "severity": "medium",
+    "title": "config.ai.tools.registry has no length bound, and tools past MAX_TOOL_DEFS are silently dropped from the model's tool list with no event, metric or boot refusal"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/validate_config.ts",
+  "line": 2278,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 27,
+    "severity": "medium",
+    "title": "`config.ai.embedding` has no unknown-key check, and a typo in `authorizeIngestion` silently opens the one gate that fails OPEN"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/validate_config.ts",
+  "line": 1882,
+  "severity": "medium",
+  "confirmed_framings": [
+   {
+    "id": 35,
+    "severity": "medium",
+    "title": "`config.ai.cost` (and eight sibling blocks) have no unknown-key guard, so a typo silently deletes the only per-request spend cap"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/commands/tenant_ai_purge.ts",
+  "line": 186,
+  "severity": "low",
+  "confirmed_framings": [
+   {
+    "id": 190,
+    "severity": "low",
+    "title": "safeOsUser() swallows the failure and attributes the erasure to nobody, silently, in exactly the environment these commands run in"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/compliance/evaluate.ts",
+  "line": 127,
+  "severity": "low",
+  "confirmed_framings": [
+   {
+    "id": 1004,
+    "severity": "low",
+    "title": "Enforcement resolves a cited capability id without following the deprecation alias that boot validation and the report generator both follow"
+   }
+  ],
+  "refuted_framings": [
+   {
+    "id": 1016,
+    "title": "The enforcement gate does not follow the deprecation alias that boot, the doctor check and the report all follow"
+   }
+  ]
+ },
+ {
+  "file": "packages/ai/src/gateway/ai_chat_controller.ts",
+  "line": 518,
+  "severity": "low",
+  "confirmed_framings": [
+   {
+    "id": 41,
+    "severity": "low",
+    "title": "`ai_semantic_cache_total{miss}` is incremented twice for one request when embeddings are unwired"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/ai_chat_controller.ts",
+  "line": 517,
+  "severity": "low",
+  "confirmed_framings": [
+   {
+    "id": 48,
+    "severity": "low",
+    "title": "`ai_semantic_cache_total{miss}` is incremented twice for one request when `semanticCache.maxDistance` is set on a deployment with no embeddings"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/ai_companion_controller.ts",
+  "line": 614,
+  "severity": "low",
+  "confirmed_framings": [
+   {
+    "id": 115,
+    "severity": "low",
+    "title": "The pre-decode base64 bound refuses a payload of exactly `payloadMaxBytes` as too large"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/ai_companion_controller.ts",
+  "line": 241,
+  "severity": "low",
+  "confirmed_framings": [
+   {
+    "id": 116,
+    "severity": "low",
+    "title": "An attach refused for owner mismatch is audited as belonging to no session, though the targeted session id was in hand"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/ai_extract_controller.ts",
+  "line": 688,
+  "severity": "low",
+  "confirmed_framings": [
+   {
+    "id": 5,
+    "severity": "low",
+    "title": "On a deployment with no `config.ai.models`, a requested `task` is silently discarded and the general default model answers"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/cost_gate.ts",
+  "line": 323,
+  "severity": "low",
+  "confirmed_framings": [
+   {
+    "id": 229,
+    "severity": "low",
+    "title": "A fractional `imagePixelsPerToken` is floored to zero and silently substituted with 1, under-estimating the image charge"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/cost_gate.ts",
+  "line": 746,
+  "severity": "low",
+  "confirmed_framings": [
+   {
+    "id": 1038,
+    "severity": "low",
+    "title": "`resumeCostHold` takes its clamp ceiling from a queue payload that is only checked for finiteness"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/idempotency.ts",
+  "line": 1099,
+  "severity": "low",
+  "confirmed_framings": [
+   {
+    "id": 56,
+    "severity": "low",
+    "title": "A failed GDPR cache-epoch rotation is reported to the purge ledger as `provider_unavailable`"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/idempotency.ts",
+  "line": 187,
+  "severity": "low",
+  "confirmed_framings": [
+   {
+    "id": 70,
+    "severity": "low",
+    "title": "validateIdempotencyKeyHeader's 400 and guard event fire at one of its two call sites, so a malformed key is silently accepted on /ai/extract"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/schema_check.ts",
+  "line": 226,
+  "severity": "low",
+  "confirmed_framings": [
+   {
+    "id": 11,
+    "severity": "low",
+    "title": "A schema node with constraint keywords but no `type` silently enforces nothing, contradicting the checker's fail-closed promise"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/stream_extension.ts",
+  "line": 553,
+  "severity": "low",
+  "confirmed_framings": [
+   {
+    "id": 181,
+    "severity": "low",
+    "title": "The tenant-DB breaker's trip is swallowed and reported as a provider-health failure"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/structured_output.ts",
+  "line": 329,
+  "severity": "low",
+  "confirmed_framings": [
+   {
+    "id": 24,
+    "severity": "low",
+    "title": "An abort between attempts is reported as the model's schema failure"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/tool_gate.ts",
+  "line": 159,
+  "severity": "low",
+  "confirmed_framings": [
+   {
+    "id": 205,
+    "severity": "low",
+    "title": "The public `requiresConfirmation` docblock documents a supported option that the gate refuses outright"
+   },
+   {
+    "id": 220,
+    "severity": "low",
+    "title": "`requiresConfirmation: false` is documented as a supported (sharp) option and is refused outright by the gate"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/gateway/tool_loop.ts",
+  "line": 190,
+  "severity": "low",
+  "confirmed_framings": [
+   {
+    "id": 203,
+    "severity": "low",
+    "title": "usage.calls is incremented before the per-round rate-limit gate, so a REFUSED round is billed as a dialed provider call"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/providers/base_provider.ts",
+  "line": 134,
+  "severity": "low",
+  "confirmed_framings": [
+   {
+    "id": 160,
+    "severity": "low",
+    "title": "`builtinDefaultModel` silently defaults to the empty string, so a host subclass puts `model: \"\"` on the wire"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/ai_audit_reader.ts",
+  "line": 306,
+  "severity": "low",
+  "confirmed_framings": [
+   {
+    "id": 189,
+    "severity": "low",
+    "title": "The \"high-water mark\" checkpoints are written with an unconditional overwrite, so both marks can move backward"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/ai_companion_check.ts",
+  "line": 52,
+  "severity": "low",
+  "confirmed_framings": [
+   {
+    "id": 117,
+    "severity": "low",
+    "title": "The doctor check reports the word \"the default\" instead of the bound, and reports nothing at all on a default deployment"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/ai_compliance_service.ts",
+  "line": 466,
+  "severity": "low",
+  "confirmed_framings": [
+   {
+    "id": 1017,
+    "severity": "low",
+    "title": "`ai_purge_failures` counts \"the data is still there\" and \"the data is gone but unrecorded\" on the same counter"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/conversation_memory_service.ts",
+  "line": 437,
+  "severity": "low",
+  "confirmed_framings": [
+   {
+    "id": 44,
+    "severity": "low",
+    "title": "The purge tombstone comparison resolves a tie in favour of resurrecting erased history"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/ingestion_queue.ts",
+  "line": 290,
+  "severity": "low",
+  "confirmed_framings": [
+   {
+    "id": 85,
+    "severity": "low",
+    "title": "`readBatch` sanitizes three of the four counters it reports, and passes `total` through unclamped"
+   },
+   {
+    "id": 92,
+    "severity": "low",
+    "title": "readBatch validates three of the four counts it reports and passes total through raw"
+   }
+  ],
+  "refuted_framings": [
+   {
+    "id": 108,
+    "title": "`readBatch` passes `total` through unguarded while its three sibling counts and the whole of `readProgress` are guarded"
+   }
+  ]
+ },
+ {
+  "file": "packages/ai/src/services/residency_gate.ts",
+  "line": 134,
+  "severity": "low",
+  "confirmed_framings": [
+   {
+    "id": 152,
+    "severity": "low",
+    "title": "The chat re-route path resolves the same tenant's posture three times and judges candidates against two independent answers"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/retrieval_service.ts",
+  "line": 128,
+  "severity": "low",
+  "confirmed_framings": [
+   {
+    "id": 49,
+    "severity": "low",
+    "title": "The zero-source ACL short-circuit reports the client's requested model as the effective model that ran, in a field documented as provider-reported"
+   },
+   {
+    "id": 60,
+    "severity": "low",
+    "title": "An ACL that authorizes nothing is audited as a completed search, naming a model that was never dialed"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/tool_executor.ts",
+  "line": 332,
+  "severity": "low",
+  "confirmed_framings": [
+   {
+    "id": 204,
+    "severity": "low",
+    "title": "Per-tool latencyMs is measured from plan time, so the Nth tool of a round reports every earlier handler's duration too"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/services/tool_executor.ts",
+  "line": 346,
+  "severity": "low",
+  "confirmed_framings": [
+   {
+    "id": 219,
+    "severity": "low",
+    "title": "The ledger's recorded result is written for a replay hand-back that no code performs; every replay is a bare 403"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/testing/eval_score.ts",
+  "line": 195,
+  "severity": "low",
+  "confirmed_framings": [
+   {
+    "id": 77,
+    "severity": "low",
+    "title": "A `comparisons` key that names no declared leaf is silently discarded, deflating the score"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/testing/eval_score.ts",
+  "line": 182,
+  "severity": "low",
+  "confirmed_framings": [
+   {
+    "id": 103,
+    "severity": "low",
+    "title": "A per-path comparison override naming no declared leaf is silently discarded by scoreExtraction"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/types/model_catalog.ts",
+  "line": 183,
+  "severity": "low",
+  "confirmed_framings": [
+   {
+    "id": 130,
+    "severity": "low",
+    "title": "`ModelCatalogRequest.signal` is documented to fire on client disconnect; no call site can ever make it do so"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/types/model_catalog.ts",
+  "line": 107,
+  "severity": "low",
+  "confirmed_framings": [
+   {
+    "id": 131,
+    "severity": "low",
+    "title": "The public `context` criterion doc says an undeclared window is \"neutral, never last\"; the implementation sorts it last"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/validate_config.ts",
+  "line": 493,
+  "severity": "low",
+  "confirmed_framings": [
+   {
+    "id": 29,
+    "severity": "low",
+    "title": "`obligation.requires` has no ceiling, while its two enclosing levels do and say why"
+   }
+  ],
+  "refuted_framings": []
+ },
+ {
+  "file": "packages/ai/src/validate_config.ts",
+  "line": 851,
+  "severity": "low",
+  "confirmed_framings": [
+   {
+    "id": 30,
+    "severity": "low",
+    "title": "A whitespace-only `hex` passes the image-signature clause check and yields a signature that can never match"
+   },
+   {
+    "id": 37,
+    "severity": "low",
+    "title": "A whitespace-only signature `hex` passes both boot checks and produces a clause that can never match, silently disabling the format"
+   }
+  ],
+  "refuted_framings": []
+ }
+]
