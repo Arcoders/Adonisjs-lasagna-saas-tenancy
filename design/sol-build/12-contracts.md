@@ -1,4 +1,4 @@
-# 12 Contracts: sol's own interfaces in front of five libraries
+# 12 Contracts: sol's own interfaces in front of five libraries and five vocabularies
 
 Core declares five hard runtime dependencies. Every one of the nine satellites declares zero and
 resolves everything through peers, with the heavy ones optional. Core does not follow the discipline
@@ -6,6 +6,14 @@ it imposes on its satellites, and four of the five leak into its published signa
 
 The extraction plan from 16 August is right about all of this, its coupling map is still exact, and
 this document adopts its design with one correction and one addition.
+
+The document has a second half, and it arrived later. Five demands in the ledger ask sol for a shape
+rather than for a behaviour: the extension seam's type, the admission check for a new extension
+surface, the error code vocabulary, the failure posture vocabulary, and a tenant-scoped read that can
+skip the in-process layer. They are the same act as the four library contracts, one level up, and D5
+to D9 in section 3 carry them. Three of the five close their demand. Two, D5 and D9, lower theirs
+from absent to partial and name what is left, one because a type cannot reach a body that captures
+another invocation's handle, the other because the mode has no entrant until the wave that lands one.
 
 ## 1. What already ships
 
@@ -107,6 +115,11 @@ export rather than at the point somebody notices.
 three symbols that move **and** rename, so their consumers change the path, the name and the call
 shape in one edit.
 
+*Answers.* `17-background.md`'s B4. The queue's lazy import is conventional today and a spec is all
+that holds it. The two-file split makes the adapter the only importer, so after this lands there is
+no eager import left to add, and B4's fail posture is this contract's: `TenantQueue` is the one of
+the four that fails closed, at the first `dispatch()` rather than at boot.
+
 **D3. `luxon` is a required peer, permanently, and the argument lives beside the declaration.**
 
 *Statement.* `luxon` never becomes optional. The reason is a comment on the declaration so nobody
@@ -153,6 +166,426 @@ down what its absence means, in the place the project keeps policy.
 
 *Additive or breaking.* Additive.
 
+**D5. The extension seam has one published spelling, and a narrowed seam cannot be filled with sol's invoker.**
+
+*Statement.* Sol publishes `RunExtension` as the only type a host seam declared in sol is written
+with, and the body it takes is `(run: ExtensionRun) => Promise<ExtensionResult<T>>`. `ExtensionRun`
+carries the deadline's `AbortSignal` and is the only producer of `ExtensionResult<T>`, which the body
+must return. Core publishes no seam type at all today: `executeExtension` takes
+`fn: (signal: AbortSignal) => Promise<T>` at `services/extensions/execute_extension.ts:70` in the
+package sol replaces, and the ledger records four re-declarations across three satellite files, of
+which `ai_audit_writer.ts:75` drops the parameter outright. `executeExtension` is assignable to that
+narrower field today, so core aborts a signal the destination write was never handed. Under D5 that
+assignment stops typechecking, and the site it stops at is the line that fills the field.
+
+*Altitude.* Replaces four re-declarations across three files, and the review step that would have to
+notice the fifth. It also replaces the per-site habit of remembering to thread a signal, which is the
+habit that produced the four. It does not replace a satellite's freedom to declare a field of its own
+shape, and the inexpressibility field says so rather than implying otherwise.
+
+*Mechanism.* The catalogue's third construct, a branded type with a private constructor, married to
+its fourth, a result object. `ExtensionRun` is minted only by sol's invoker and `ExtensionResult<T>`
+only by `run.complete(value)`. The forcing site is not the satellite's declaration and not its body:
+it is the assignment where sol's invoker fills the seam field. Read from the ledger's own spelling,
+`runExtension?: <T>(fn: () => Promise<T>, opts: {...}) => Promise<T>` filled with `executeExtension`
+at `ai_provider.ts:223`, `:366`, `:533` and `routes/operations/companion.ts:55`: after D5 the
+invoker's first parameter returns `Promise<ExtensionResult<T>>` and the field's returns `Promise<T>`,
+so neither direction of the parameter comparison succeeds and the fill is a type error at all four
+bindings. That is the measured defect turned into a compile failure, and it is worth saying where the
+failure lands, because it lands in wiring code rather than in the module that declared the narrow
+field. In the shape the ledger measured that wiring is the satellite's own provider file, which is
+first-party. If a host application ever fills such a field, the error lands in application code that
+no workspace typecheck sees, and section 7 records that.
+
+The sixth construct carries what the compiler cannot reach, and it carries less than an earlier
+reading of this block claimed. `check-seam-redeclaration.mjs` runs across the workspace, the scope
+`03-abi.md`'s A4 already establishes for `check-abi-demand.mjs`, and it has exactly two predicates,
+both decidable from source without knowing what a body does. First, an object type member whose
+annotation is a hand-written function type taking a callback in a seam position, rather than a
+reference to `RunExtension`; the predicate is structural rather than keyed on a member name, because
+a member named `runner` or `withDeadline` is the same defect. Second, a type assertion anywhere
+outside sol's own source whose target type is `ExtensionResult`, which is the double cast named
+below. Nothing in this block scans for the third residue, and the field after this one says so.
+
+*Why this is honestly weak.* Structural typing means no type sol publishes can stop a satellite
+declaring a narrower field, and three spellings survive. First, `fn: () => Promise<any>` in the
+annotation accepts sol's invoker in one direction and a body with no run in the other, because `any`
+is assignable both ways; `no-explicit-any` covers 24 named files, which `00-foundation.md` section 5
+measures, and reading those 24 paths as all belonging to core's `/plugin` surface rather than to any
+satellite is this pass's own reading and not section 5's claim. The scan sees this one. Second,
+`undefined as unknown as ExtensionResult<T>` inside a body whose member is annotated `RunExtension`:
+no rule in the measured config forbids a double cast, and the scan sees it only because the assertion
+names `ExtensionResult` in source. Third, a body that keeps the precise annotation, receives its run,
+ignores it, and completes with a run captured from an enclosing invocation. It compiles, the
+annotation reads `RunExtension`, no assertion appears, and the extension is then cancelled by a
+different invocation's signal, which is demand 23's failure sentence verbatim. **Nothing in this
+block catches the third residue.** A predicate that could is scope-sensitive rather than textual, of
+the shape "inside a body whose parameter is an `ExtensionRun`, `complete` must be called on the
+parameter this body received", and it is an AST rule this pass has neither written nor costed.
+Claiming the workspace scan covers it, which an earlier revision did, is the fourth form of inert
+guard: the mutant that was planted for that claim planted the residue the scan already sees. Demand
+23 is routed `partial` on exactly this, and its note names the uncovered residue rather than filing
+it under a scan.
+
+*Fail posture.* Compile failure at every site that fills a seam field with sol's invoker, which is
+four measured bindings today. CI failure at the scan for the hand-written annotation and for the
+double cast. No posture at all for the captured run. Nothing changes at runtime: a body that ignores
+its signal still runs to its deadline and is still aborted, so this invariant adds no new refusal
+path to the request.
+
+*Mutant.* The fixture is the ledger's own spelling plus the line that fills it, because a declaration
+on its own names no sol type and cannot be made to fail. Declare
+`runExtension?: <T>(fn: () => Promise<T>, opts: { label: string; timeoutMs: number }) => Promise<T>`,
+write `runExtension: executeExtension` against it, and the fill does not compile. Null mutant:
+declare the field as `RunExtension` and the same fill compiles. Second mutant, on the first scan
+predicate, because discipline rule 8 applies to a scan as much as to a guard: annotate a seam member
+with a hand-written function type and watch `check-seam-redeclaration.mjs` go red. Third mutant, on
+the second predicate: write `undefined as unknown as ExtensionResult<T>` in a satellite body and
+watch the scan go red while the compiler stays green. There is deliberately no fourth mutant for the
+captured run, because there is no control to plant it against, and a mutant that went red there would
+be measuring something other than what this block ships.
+
+*Guard.* The compiler at the fill sites, the workspace scan for two of the three residues, and a
+corpus mutant naming the scan. The production path that enters this state is the one every plugin
+callback already takes: `10-platform.md` section 1 records `executeExtension` as how every plugin
+callback is actually invoked, and `authorizer_registry.ts:147` is a live call site, so this is a type
+on a path production traverses rather than a control beside it. The four fill sites are equally live:
+they are the bindings the ledger's own blast-radius column counts.
+
+*Additive or breaking.* Breaking, for every extension body signature and for every site that fills a
+seam field. It breaks the adjacent surface to the one `10-platform.md`'s P1 breaks when it threads a
+capability object, and section 5 argues when the two should land together and on what that depends,
+because at `authorizer_registry.ts:147` P1's callback and D5's body are two different functions. P1's
+honesty bound names threading through `executeExtension` as read and not compiled, and D5 inherits
+that uncertainty rather than resolving it.
+
+**D6. The admission check for a new extension surface is published, and it is the one sol's own registries run.**
+
+*Statement.* `/sdk` publishes `defineExtensionRegistry`, which returns a registry whose registration
+path performs the three checks core keeps `protected` at `services/extension_registry.ts:85` in the
+package sol replaces: name collision, `typeof` of the entry, and contract version. A registration
+yields a branded `RegisteredExtension`, and sol's own registries are built by that factory and by
+nothing else. Today `assertRegistrable` appears in no barrel and no golden, so a satellite authoring
+the extension surface the standard asks it to author cannot name the check its first-party siblings
+share. Making it nameable is the whole of demand 47, and this block closes the demand on that and
+claims no more.
+
+*Altitude.* Makes the check available, which is what demand 47 asks for, and forces its use inside
+sol, where sol is both the author and the reader. Where sol is not the reader, which is the case the
+demand actually names, it replaces nothing by construction and the next field says so. It also
+replaces `protected` as the boundary, which is the weaker half of today's shape: a subclass can
+override `register` and never call the check, and nothing observes that. Whether any of the nine
+already does was not measured here.
+
+*Mechanism.* The catalogue's sixth construct, a single choke every path traverses plus a source scan,
+with the third for the brand. Inside sol the factory is the only producer of `RegisteredExtension`
+and sol's internal consumers accept only that type, so a future sol registry cannot be hand-rolled
+past the admission check without the consumer failing to typecheck. `check-extension-registries.mjs`
+runs across the workspace, per A4's precedent. Its predicate is not "a class with a `register`
+method", which an earlier revision proposed and which is unusable: every AdonisJS service provider in
+the tree declares `register`, and `00-foundation.md` section 3 names three of them by anchor, so that
+predicate is red from birth against unrelated code and would be switched off or exempted within a
+week, which is the outcome `21-demand-coverage.md` records for exactly that shape. The predicate is
+narrower and structural: an exported class that keeps an own map keyed by a registration name and
+exposes a method writing into it, and that does not obtain its entries from the factory. Its
+false-positive class is declared in its own header rather than discovered later, in the way
+`03-abi.md`'s A4 declares its own: a cache or an index keyed by name that is not an extension surface
+looks the same from outside, and the escape is a one-line declaration in the file that says which it
+is, reviewable in a diff.
+
+*Why this is honestly weak.* Two halves, and only one of them forces anything, and it forces it
+inside sol rather than at the satellite. There is no position in sol's ABI where a satellite hands
+sol a registry: `10-platform.md` section 1 records `definePlugin`'s builder surface as `authorizer`,
+`middleware`, `requestMacro`, `permission`, `defineCapability` and `schedule`, and
+`CapabilityRegistry` as `provide` and `consume`. A satellite registers entries into registries sol
+owns; it never supplies the registry. An earlier revision of this block wrote that a satellite cannot
+hand sol a registry without going through the factory, which is true only because that state has no
+constructor anywhere in the design, and a claim true for want of a caller is the eleventh form of
+inert guard stated as a feature. What the brand really forces is sol's own future registry authors,
+and even there `handRolled as unknown as RegisteredExtension` fills a branded consumer, because no
+rule in the measured lint config forbids a double cast, the same hole D5 records against the same
+construct. For a surface the satellite owns and sol never reads, which is Conto's anchor-sink
+registry, what remains is availability plus the workspace scan, which is what demand 47 asked for and
+is why the demand is routed `closed` on reachability rather than on enforcement. The scan is inert
+against a consumer that is not a workspace sibling, which is the greenfield question section 7 names
+for all five of this document's new scans.
+
+*Fail posture.* Fail-closed at registration, which is boot time. A colliding or mistyped entry is
+refused rather than registered unchecked, which is what the base class already does and what this
+invariant preserves while making it reachable.
+
+*Mutant.* Register two entries under one name through a satellite registry built by the factory:
+refused. Then the mutant that matters for reachability, stated as a production observation rather
+than a spec one: delete the admission call inside the factory and watch sol's resolver registry
+refuse nothing at boot, where `00-foundation.md` section 3 records the resolver chain as seeded into
+a registry at boot and therefore names a path production actually takes. The count of registries
+whose specs would go red is not the measure here and is deliberately not quoted, because
+`02-boundary.md` section 4 records that core's `CapabilityRegistry` is designed, guarded, versioned
+and has zero first-party providers: its specs would go red under this mutant with no production path
+behind them, which is the eleventh way a guard goes inert wearing a green spec.
+
+*Guard.* The factory's own specs, the workspace scan with its declared false-positive class, and a
+corpus mutant naming the scan. `03-abi.md`'s A4 is not the reachability guard here and this block
+does not claim it: A4 fails only when a published symbol has no importer **and** no `@published-for`
+tag, and "a documented extension point" is one of its three accepted reasons, so a factory published
+for satellites would satisfy A4 with a tag and no importer indefinitely. What keeps this from
+becoming a published copy nobody enters is that sol's own registries are its first consumers on the
+day it lands, which is a fact about the landing commit rather than a promise about a gate.
+
+*Additive or breaking.* Breaking for the first-party registries, which stop extending a base class
+and start calling a factory, and additive to the published surface. The ledger counts nine subclasses
+in the monorepo sol replaces and none of them exists in this tree. Two of the nine leave with their
+satellites under `02-boundary.md` section 5, feature flags' `evaluation_strategy_registry` and
+`webhook_transformer_registry`, so sol writes seven of them fresh and those two become consumers of
+the published factory rather than migrations of it. Nothing here is published today, so no host
+breaks.
+
+**D7. Every failure sol raises carries a code from one closed array, and what the code means is a total table over that array.**
+
+*Statement.* `SOL_ERROR_CODES` is an `as const` array in a module that imports nothing, `SolErrorCode`
+is its element type, and `ERROR_PERMANENCE` is a second `as const` array in the same module, so the
+module's transitive import graph stays empty. `SOL_ERROR_META` is a `Record` over the codes giving
+each code exactly one thing, its permanence, typed from `ERROR_PERMANENCE`. `17-background.md`'s B2
+imports that array rather than declaring its own, which is what makes the derivation in the mechanism
+one-directional and what keeps the acceptance spec about an empty import graph true. Today the
+strings live as `static readonly code` on the classes, `'E_TENANT_QUOTA_EXCEEDED'` at
+`exceptions/quota_exceeded_exception.ts:14` and `'E_DEPENDENCY_UNAVAILABLE'` at
+`exceptions/dependency_unavailable_exception.ts:30` in the package sol replaces, reachable only by
+importing the class as a value, so `packages/ai` retypes the literals at
+`gateway/stream_extension.ts:969-970`. Six classes mean "temporarily unavailable" and they share no
+base class. The table carries no HTTP status column and no separate retry hint, because a column no
+named invariant reads is the R4 shape this bundle exists to prevent and the ledger's observation that
+two of the six carry a retry hint is a fact about core rather than a demand on sol.
+
+*Altitude.* Replaces one measured retyping, the two literals at `stream_extension.ts:969-970`, plus
+Conto's seven surfaces, which the ledger names as the next consumer and therefore as prospective
+rather than counted. Summing the two into one number, which an earlier revision did, adds an observed
+figure to a projected one. It also replaces the ad hoc "temporarily unavailable" family with one
+field on one table. It is the spelling `DEMAND-COVERAGE.md` says demand 9 has nowhere to put: the
+metering exception's code has no home while codes live on classes. Demand 9 stays `partial`, because
+naming the vocabulary is not the same as naming the exception type, and this block does not claim
+otherwise.
+
+*Mechanism.* The catalogue's first construct,
+`Record<(typeof SOL_ERROR_CODES)[number], ErrorMeta>`, so a new code is a compile error until
+somebody writes down whether it is permanent. A class declares `static readonly code: SolErrorCode`,
+which makes a code outside the array a type error at the class. The seventh construct is what stops
+this becoming a second vocabulary beside B2's: a job refusal's permanence is **derived** from
+`SOL_ERROR_META[code].permanence` rather than set beside the code, so the refusal has no independent
+setter and the pair cannot be configured inconsistent. That derivation is an edit to
+`17-background.md`'s B2, and it is not a promise about a later wave: part 3 of this pack quotes B2's
+statement and mechanism and gives the replacement text, so the derivation lands in the same change as
+the table. Without it this block would ship two vocabularies over one axis, which is the defect demand
+24's own ledger note predicts and which D8, the next block, exists to close on the other axis.
+
+*Why the pattern becomes inexpressible.* A satellite cannot learn a code by copying a literal that
+has no importable source, because the array is importable without the class and carries no module
+graph behind it, so demand 6's objection to importing the class does not apply to it. A new failure
+kind cannot ship undecided about permanence, because the `Record` does not compile until it has an
+entry. A refusal cannot disagree with its code about permanence, because after part 3's edit it does
+not carry an independent field to disagree with. What stays expressible is a satellite typing the
+literal anyway, which no type can prevent, and that is what the scan counts.
+
+*Fail posture.* Compile failure on a missing entry. No runtime posture changes here: a consumer that
+meets an unrecognised code keeps whatever default it has today, for the reason `17-background.md`'s
+B2 gives when it refuses to smuggle a new default for unknown errors into a different invariant.
+
+*Mutant.* Add a member to `SOL_ERROR_CODES` with no `SOL_ERROR_META` entry: compile error. Change a
+class's `code` to a string the array does not contain: type error at the class. Set a refusal's
+permanence to something other than its code's: not expressible after part 3's edit, because the
+constructor takes a code and derives the field, and a mutant that adds the setter back is the one
+that shows the derivation is doing work. Null mutant: add the code and its meta together and the
+build stays green.
+
+*Guard.* The `Record`, plus `check-error-codes.mjs`, run across the workspace, which counts string
+literals matching the code shape that are not imports from the array. That scan is honestly weak on
+its own, in the way `06-isolation.md`'s I3 is weak: it is a ratchet on a count rather than a boundary,
+and it fails on an unrecorded increase rather than on the defect itself. On reachability: the array
+itself is entered by every refusal path, because the exception classes it constrains have measured
+importers in `CROSSWALK.md` rows 115 to 120, and the permanence column's named production reader is
+B2's worker retry decision, which part 3's edit points at this table. If that edit is dropped, the
+column has no reader and the fallback in section 8's decision 7 applies, which is to ship the array
+alone.
+
+*Additive or breaking.* Breaking for the exception classes, whose `code` becomes constrained rather
+than free, and for the AI package's retyped literals at `stream_extension.ts:969-970`, which become
+imports. Additive for the array and the table themselves.
+
+**D8. There is one closed array of failure postures, every totality keys on the array, and every posture decision is a closed switch.**
+
+*Statement.* `FAILURE_POLICIES` ships as an `as const` array of three members, `'fail-closed'`,
+`'fail-open'` and `'fail-open-announced'`, and `FailurePolicy` is declared as its element type and
+stays closed. Three members from day one, because `02-boundary.md`'s B3 already declares `whenAbsent`
+with those three and this document's own section 4 uses the third for `TenantCache`, while
+`types/config.ts:341` in the package sol replaces publishes a two member union, verified closed and
+re-exported from `/services`: that mismatch is the two vocabularies over one axis this invariant
+exists to end. One array serves both, `whenAbsent` is typed from it, config validation derives its
+accepted set from it, every consumer that builds a total map keys on the array, and every consumer
+that branches on the value uses a closed `switch` with `assertNever`. Section 4's matrix carries a
+posture cell that is a member of the array spelled verbatim, with the prose in the Why column, which
+is edit 2.3.
+
+*Altitude.* Replaces the per consumer decision about how to spell a posture, and it replaces the
+divergence before it costs anything. The ledger records two satellites building total `Record`s over
+`FailurePolicy` and `CROSSWALK.md` measures five import sites in `ai` alone; the two numbers measure
+different things and neither was re-derived here. It also replaces the branch this pass did re-read:
+`services/resilience_service.ts` in the package sol replaces decides the whole posture with
+`if (opts.policy === 'fail-open')` and throws in the else arm, and `CROSSWALK.md:141` lands
+`ResilienceService` in `/observability` with an importer in `ai`. The ledger also records that
+widening the union today moves nothing any gate would notice, because `/services` has no golden.
+
+*Mechanism.* `00-foundation.md`'s discipline rule 12, applied to the guard and not only to the
+contract, plus the catalogue's second construct where the value is branched on rather than mapped.
+The first construct gives the totality, `Record<(typeof FAILURE_POLICIES)[number], V>`. The second
+gives the decision: the resilience carrier's posture branch becomes a closed `switch` over the code's
+posture with `assertNever` in the default arm, so a third member is a compile error at the decision
+rather than a silent fall into the throwing arm. The seventh gives the boot half: config validation
+computes its accepted set from the array instead of comparing against two literals, so a value the
+array does not contain cannot be configured, and a member added to the array is accepted with no
+second edit **to the validator**, which is the only place that sentence is true; the maps and the
+switch each cost an edit, and the mutant field is where that cost is stated. `check-policy-matrix.mjs`
+gains one narrow rule, that a matrix row's posture cell is a member of the array, which is all a
+derivation over that column can honestly buy and which is only checkable because edit 2.3 rewrites
+the four cells into bare members first. The sixth construct is `check-closed-record-keys.mjs`, run
+across the workspace, which fails on any `Record<FailurePolicy, ...>` and names the array to key on
+instead, and carries a second clause forbidding an equality test against a posture literal outside a
+`switch`, which is the shape `resilience_service.ts` uses today.
+
+*Why this is honestly weak.* Three things, and the first is the one an earlier revision got wrong in
+the reader's favour. The scan does force something observable today: the ledger records two satellite
+maps keyed on `FailurePolicy`, so `check-closed-record-keys.mjs` goes red against both on the landing
+commit and buys two re-keyings. What it does not buy is safety while the type is closed, because
+`Record<FailurePolicy, V>` and `Record<(typeof FAILURE_POLICIES)[number], V>` are the same type after
+alias expansion, so a map keyed on the type is already total and the scan is a style rule over it.
+The scan's value arrives on the day somebody gives this vocabulary an open type outward by adding
+`(string & {})`, which is the day `00-foundation.md` section 2 actively contemplates: every map keyed
+on the array stays total and every map keyed on the type silently stops being. Second, and this is
+the real cost of shipping three members where core published two: a consumer that branches on the
+value rather than building a map is not reached by the `Record` at all. That is not hypothetical and
+it is not the satellites, it is the type's own carried-across implementation, and the `switch` in the
+mechanism exists for it. Until that switch is written the widening routes `fail-open-announced` down
+the fail-closed arm silently, which is the R6 shape at the exact moment the block that introduces it
+would be easiest to describe as costless. Third, the type is kept closed on purpose: sol owns the
+whole posture space, a host does not invent a fourth posture, and opening the union so that the scan
+would bite would be inventing the hazard the guard then catches.
+
+*Fail posture.* CI failure at compile for a missing entry and for a switch that stopped being total,
+and fail-closed at boot for a configured value the array does not contain, which is the one place
+this invariant refuses anything at runtime.
+
+*Mutant.* Add a hypothetical fourth member to the array and watch the two consumer total maps and the
+resilience switch's `assertNever` go red until each decides. A fourth rather than
+`fail-open-announced`, because the third member is in the shipping state from day one and a member
+that is already there cannot be planted. The config validator is deliberately not in this list: it
+derives its accepted set from the array, so it stays green when the array grows, and an earlier
+revision that listed its self test as going red was describing a validator that pins the set by hand,
+which is the second vocabulary this block exists to prevent. Null mutant: add the fourth together
+with its entries and its switch arm, and the build is green. Second mutant, for the matrix rule:
+write a posture in a matrix row that the array does not contain and watch `check-policy-matrix.mjs`
+go red; note that adding a member to the array does **not** turn the matrix red, because enlarging
+the legal set can only widen what a row may say. Third mutant, for the equality clause: write
+`policy === 'fail-open'` in a workspace file outside a switch and watch the scan go red. Fourth
+mutant, for the record clause, and it has to be planted on the state that clause exists for: give
+`FailurePolicy` a `(string & {})` member, key a map on the type, drop an entry, and confirm the map
+compiles while `check-closed-record-keys.mjs` goes red. Its null arm is the same map keyed on the
+array, which does not compile.
+
+*Guard.* The `Record`, the switch, the derived validator, the matrix cell rule and the two scan
+clauses, each with a corpus mutant. The record clause's corpus entry is the one that carries
+`19-verification.md`'s V3 shape, because its claim is about a state the corpus has to construct
+rather than one the tree is in, and part 3 adds it to V3's table rather than leaving it cited from
+here with no row there.
+
+*Additive or breaking.* Breaking on landing rather than later. The array ships with three members
+while the published union has two, so every exhaustive consumer of the two member union changes:
+`CROSSWALK.md` measures five `FailurePolicy` import sites in `ai`, the ledger records two satellites
+building total `Record`s over it, and the resilience carrier's `if` becomes a switch. Additive for
+the array and for the derived validator considered alone. This is precisely the break the invariant
+exists to make visible rather than silent, and making it visible on the landing commit is cheaper
+than making it visible on the day a fourth posture arrives.
+
+**D9. A tenant-scoped cache read states the staleness it accepts, and the shared-only read has no local layer to hit.**
+
+*Statement.* The `TenantCache` contract of D2 exposes one tenant-scoped read whose mode argument is
+required and is a member of `CACHE_READ_MODES`, and it answers with a result object that separates a
+miss from a stored null. `shared-only` is served by a stack the adapter builds with no local driver
+at all. **Observed on `bentocache@1.6.1`**: `CacheStackDrivers` declares `l1Driver` and `l2Driver`
+both optional, `CacheStack` constructs a local cache only inside `if (drivers.l1Driver)`, every later
+use of it is optional chained, and one branch is written explicitly for the case `l2 && !l1`. So the
+bypass is structural rather than an option the library may or may not honour, and this is a reading
+of the compiled package rather than of its documentation. Today `utils/cache.ts:93-97` in the package
+sol replaces returns `getCache().namespace('tenant:<id>')` off the memoised singleton at `:60-72` and
+offers no layer choice, and `buildCacheStack` gives a satellite a different L1 rather than a bypass of
+the shared one.
+
+*Altitude.* Replaces the comment "this one must not be served from memory", which
+`00-foundation.md`'s discipline rule 10 says is not a control, at every site that would need it.
+Concretely it replaces the decision the AI design had to take instead: its N1 deletes `bumpEpoch`'s
+read-back at `gateway/idempotency.ts:1096` rather than repairing it, because the seam it needed had no
+spelling, and that design's honesty bound files the result as residue it cannot close.
+
+*Mechanism.* The catalogue's first construct in the adapter,
+`Record<(typeof CACHE_READ_MODES)[number], Reader>`, so a new mode cannot fall through to a default.
+The fourth for the answer, a result object rather than `T | undefined`, so a miss and a stored null
+stay distinct. The migration needs no rename: the mode argument is required, so every existing call
+site of `cacheFor` fails to typecheck on arity rather than inheriting a mode nobody chose. The sixth
+carries the door: `check-tenant-cache-reads.mjs` runs across the workspace and fails on
+`getCache().namespace(` and on any tenant-prefixed namespace built outside the adapter.
+`CROSSWALK.md:142` measures one production import site for `cacheFor`, in `ai`, and `:173` one for
+`getCache`, in `reporting`; `BUNDLE-IMPACT.md` counts 20 `cacheFor` mentions across three design
+documents, which is a different number measuring a different thing.
+
+*Why the pattern becomes inexpressible.* Inside the contract there is no spelling of a tenant-scoped
+read that does not name its staleness, because the argument is required and has no default, and a
+`shared-only` read cannot quietly become a local-first one, because the object it reads through has
+no local layer to consult and does not populate one on the way back. Outside the contract the door
+stays open and this block does not pretend otherwise: `CROSSWALK.md:173` lands `getCache` in
+`/observability` unrenamed, so `getCache().namespace('tenant:' + id).get(key)` remains one line, and
+that line is the body of the very site this invariant replaces. That residue is caught by the scan
+rather than by the compiler, and it is the residue every contract in this document has, because a
+contract is a door and not a wall.
+
+*Fail posture.* Compile failure for an unstated mode. At runtime, where the L2 peer is absent, a
+`shared-only` read answers with a miss rather than with the local value. That is a different posture
+from the rest of `TenantCache`, so edit 2.3 gives it its own row in section 4's matrix with
+`fail-closed` in the posture cell rather than hiding a second posture inside the cache row's cell.
+Answering "I do not know" with a value is the R6 shape `01-diagnosis.md` is about, and this is the one
+place in this document where it would otherwise be tempting.
+
+*Mutant.* Poison L1 under the tenant namespace with a value L2 does not hold, then read `shared-only`
+and assert the L2 value comes back. Null mutant: the same read in `local-first` returns the poisoned
+value, which is what proves the two paths are distinguishable in the environment the spec runs in
+rather than merely differently named. Second mutant, with its own null arm, because a miss on its own
+is what an unconfigured deployment also produces: remove the L2 driver and assert that `shared-only`
+misses **while** `local-first` in the same process still returns its L1 value, so the miss is
+attributable to the absent local layer rather than to an empty stack. Third mutant, on the scan: write
+`getCache().namespace('tenant:' + id)` in a workspace file and watch `check-tenant-cache-reads.mjs` go
+red.
+
+*Guard.* The fault-injection tier specs and the workspace scan. The reachability answer is
+uncomfortable and is given plainly, and an earlier revision gave it wrongly. Sol has no reader of its
+own that needs `shared-only`. The entrant the ledger names is the `AiIdempotencyStore` literal at
+`ai_provider.ts:230-238`, which calls `cacheFor(tenantId).get` and `.set` and is the one measured
+`cacheFor` import site; that is the call site the required mode argument breaks, and it is where the
+mode is chosen in production. The read-back at `idempotency.ts:1096` is not a current entrant at all,
+because AI's N1 deletes it; it is the read this seam makes repairable, which is why the demand exists
+and not evidence that anyone enters the mode today. `03-abi.md`'s A4 does not settle reachability and
+this block does not claim it does: A4 fails only when a published symbol has no importer **and** no
+`@published-for` tag, and "a documented extension point" is one of its accepted reasons, so a tag
+would keep this seam alive forever with nobody entering it, which is the eleventh way a guard goes
+inert applied to the guard that was supposed to catch it. The commitment instead is a decision
+recorded here and checkable in a diff: `shared-only` lands in the wave that lands a consumer that
+enters it, it carries no `@published-for` tag, and if no consumer enters it the mode is deleted rather
+than tagged. That contingency is why demand 48 is routed `partial` rather than `closed`, since a
+`closed` row prints no note and the contingency would vanish from the only table anyone reads. It
+pins nothing about the default tenant stack's L1, which is demand 29 and stays partial.
+
+*Additive or breaking.* Breaking for the one measured `cacheFor` call site, `ai_provider.ts:230-238`,
+which gains a required argument and therefore fails to typecheck on arity. Additive as a mode and as
+a contract method. No rename is involved: `CROSSWALK.md:142` lands `cacheFor` in `/observability` with
+its Renamed column empty, and `04-crosswalk.md` does not mention the symbol at all, so a block
+claiming the crosswalk already carries a rename would be a mention that resolves to nothing.
+
 ## 4. The four postures
 
 Each is a row in the matrix, and each is argued from what the wrong answer costs.
@@ -186,6 +619,39 @@ Then, per contract, red first:
 3. **Cache and queue third**, together, because they are the two that let `dependencies: {}` land, and
    landing that in the same commit is what makes D1's spec meaningful.
 
+The five vocabulary invariants order themselves against that spine rather than sitting inside it.
+
+D8 comes before D4's matrix rows are written, and this is the one ordering here that cannot be
+reversed: the matrix's posture cells are checked for membership of `FAILURE_POLICIES`, so writing
+rows against a hand-typed pair of literals and unifying afterwards means the rows were never checked
+against anything. D8 also lands as a break rather than as an addition, because its array has three
+members on the day it ships and the published union has two, and the consumer that costs the most is
+not a satellite: the resilience carrier decides the posture with an equality test today and becomes a
+closed switch in the same commit.
+
+D7 is not independent of the rest of the bundle, and an earlier ordering that called it so was wrong.
+Its permanence column is the same axis `17-background.md`'s B2 owns for a job refusal, so B2's field
+becomes derived from `SOL_ERROR_META[code].permanence` in the same commit, which is the edit part 3
+of the routing pack quotes. Landing D7 first and unifying later is landing the two-vocabularies
+defect on purpose and hoping to remember. If the derivation is judged out of scope for the wave, the
+permanence column comes out of the table and D7 ships as codes alone, which is still the whole of
+demand 24.
+
+D9 needs D2's cache contract to exist, so it lands with the cache rather than before it, and its
+`shared-only` mode lands in the wave that lands a consumer that enters it, per its own guard field.
+
+D5 and `10-platform.md`'s P1 both touch the extension surface, and whether they must land in one
+commit depends on a fact neither document has established. P1 changes the plugin's own callback,
+`authorize(ctx, tenant)` becoming `authorize(ctx, tenant, caps)`. D5 changes the body
+`executeExtension` receives and, more sharply, the type of every site that fills a seam field with
+`executeExtension`. At `authorizer_registry.ts:147` those are two different functions.
+`10-platform.md`'s honesty bound says it is unverified whether the capability object can be threaded
+without changing `executeExtension`'s published signature. If it cannot, the two are one break and
+land together. If it can, they are adjacent waves with one crosswalk row each, and forcing them into
+one commit buys nothing. That fact is the first thing P1's wave should test. D6 follows D5 either
+way, because the factory admits seams whose type D5 defines and a factory landing first would have to
+admit both shapes.
+
 ## 6. Acceptance
 
 - Red first: a span from sol's tracer reaches a real exporter. Fails today because no such spec
@@ -199,6 +665,37 @@ Then, per contract, red first:
   worked.
 - `check-peer-ranges.mjs --self-test` green, with the four optional peers in its subject.
 - `test:fault` shows no regression.
+- Red first for D5, and the fixture is a declaration plus the line that fills it, because a narrowed
+  declaration on its own names no sol type and cannot be made to fail. A fixture declaring
+  `runExtension?: <T>(fn: () => Promise<T>, opts) => Promise<T>` and assigning sol's invoker into it:
+  it compiles today and must stop compiling. The null fixture, the same field annotated
+  `RunExtension`, must still compile, because a check that rejects both proves nothing. Then a second
+  fixture annotating the field `fn: () => Promise<any>` and filling it: the compiler must stay green
+  and `check-seam-redeclaration.mjs` must go red, which is the criterion showing the scan and not the
+  type carries that residue. There is no criterion for the captured-run residue, which nothing in D5
+  covers.
+- Red first for D9: the poisoned L1 spec in the fault-injection tier, asserting that a `shared-only`
+  read returns the L2 value and that a `local-first` read returns the poisoned one. Both halves, or
+  the two paths were never shown to be distinguishable. Then the no-L2 spec with its own null arm:
+  `shared-only` misses while `local-first` in the same process still answers from L1.
+- A satellite fixture registers a colliding entry through `defineExtensionRegistry` and is refused,
+  and removing the admission call from the factory lets sol's resolver registry admit a colliding
+  resolver at boot. The boot observation is the criterion; a registry spec going red is not, because
+  a spec entering a state production never enters is the failure this bundle keeps finding.
+- `SOL_ERROR_CODES` is importable in a spec that imports no exception class, and the spec asserts the
+  transitive import graph of that module is empty, which is the same assertion `02-boundary.md` makes
+  of the metering contract. That assertion is why `ERROR_PERMANENCE` lives in this module and B2
+  imports it from here rather than the reverse. A second spec asserts a job refusal's permanence
+  cannot be set apart from its code.
+- `check-closed-record-keys.mjs --self-test` green; its real run red on the landing commit against the
+  two satellite maps keyed on `FailurePolicy`, which is a re-keying rather than a hazard; and red
+  against a `Record` keyed on a `FailurePolicy` that has been given a `(string & {})` member, which is
+  the state the clause exists for. A run against today's closed type proves only that the two
+  spellings agree.
+- The resilience posture decision is a `switch` with `assertNever`, and a fourth array member fails to
+  compile there. An equality test against a posture literal outside a switch turns the scan red.
+- Each of the five new scans states, in its own header, the tree it walks. A scan that walks only
+  sol's own source cannot see any of the satellite source four of the five are written about.
 
 ## 7. The honesty bound
 
@@ -213,6 +710,62 @@ Then, per contract, red first:
   the plan's section 3.2 is a reading of about twelve opossum members and three bentocache drivers,
   not a compiled adapter.
 - **`bentocache`'s six transitive packages were not audited.** The count comes from the plan.
+- **The five vocabulary invariants were routed into this document after the rest of it was written**,
+  from five demands the ledger carried open with nothing pointing at them. Nothing in D5 to D9 was
+  compiled, and two of them make claims about the type system a reviewer should test before
+  believing: that sol's invoker stops being assignable to a field whose callback returns
+  `Promise<T>`, and that a factory can be the only producer of a branded registration inside sol.
+  Both claims are readings of the rules, not observations of `tsc`.
+- **D5's compiler half bites at the fill site, not at the declaration**, and the demand is routed
+  partial. Three spellings survive a narrowed seam: an `any` in the annotation, a double cast to
+  `ExtensionResult`, and a body that keeps the precise annotation and completes with a run captured
+  from an enclosing invocation. The scan sees the first two. **Nothing sees the third**, which is
+  demand 23's own failure sentence, and covering it needs a scope-sensitive AST rule this pass has
+  not written. None of the three is forbidden by the measured lint config, whose 24 named files
+  `00-foundation.md` section 5 records; reading those 24 as containing no satellite file is this
+  pass's inference rather than section 5's measurement.
+- **D5's compile failure can land outside the workspace.** In the shape the ledger measured, the four
+  sites that fill a `runExtension` field are the satellite's own provider files, which a workspace
+  typecheck sees. A host application that fills such a field is broken by D5 in code no gate here
+  runs, and that is a break with no red-first observation available to us.
+- **All five of this document's new scans police source that may not live in sol.**
+  `check-seam-redeclaration.mjs`, `check-error-codes.mjs`, `check-extension-registries.mjs` and
+  `check-closed-record-keys.mjs` are written about satellite files, and `check-tenant-cache-reads.mjs`
+  about one call site in `ai` and one in `reporting`. Each is declared to run across the workspace,
+  the scope A4 already establishes. Each is inert against a consumer that is not a workspace sibling,
+  and whether AI and Conto share sol's workspace or consume a published sol is the open greenfield
+  question. Until it is answered, these five are guards over first-party code and nothing more.
+- **D7's permanence column depends on an edit to `17-background.md`'s B2**, which the routing pack
+  quotes rather than deferring. If that edit does not land, the bundle carries two vocabularies over
+  one axis, which is the defect demand 24's own ledger note predicts, and the fallback in section 8's
+  decision 7 applies instead: ship the array with codes alone.
+- **D8's record clause forces two re-keyings today and no safety.** The two satellite maps go red on
+  the landing commit, which is real work and no new guarantee, because while the type is closed a map
+  keyed on it is already total. The clause's value arrives if the type is ever opened, so its corpus
+  entry has to construct the state it guards and is the one entry in this document that cannot be
+  planted by patching the shipped tree.
+- **D8's cost falls hardest on a consumer that is not a satellite.** `services/resilience_service.ts`
+  in the package sol replaces decides the posture with `if (opts.policy === 'fail-open')` and throws
+  in the else arm, read this pass rather than taken from the ledger. Widening to three members without
+  the `switch` routes `fail-open-announced` into the throwing arm silently, so the switch is not
+  tidiness, it is the difference between the widening being visible and being an R6 defect.
+- **Whether `bentocache` can be built as an L2-only stack is now observed rather than read.** On
+  `bentocache@1.6.1`, `CacheStackDrivers` makes both drivers optional, `CacheStack` builds its local
+  cache only inside `if (drivers.l1Driver)`, every later use is optional chained, and one branch is
+  written for `l2 && !l1`. The reading is of the compiled package in the monorepo sol replaces, so it
+  is accurate for that version and is not a promise about a future one. A version bump that made an
+  L1 mandatory would move D9's mechanism from structural to an option flag, and that is what the peer
+  range has to protect.
+- **D9's `shared-only` mode has no entrant that is live today.** The `cacheFor` site at
+  `ai_provider.ts:230-238` is where the required mode argument lands, and it will choose the mode the
+  store needs, which is not necessarily `shared-only`. The read the mode exists for was deleted by
+  AI's N1. Demand 48 is therefore routed partial, and the mode is deleted rather than tagged if the
+  consuming wave does not arrive.
+- **The four seam re-declarations across three files, and the six classes meaning "temporarily
+  unavailable", are the ledger's counts, not re-derived.** Both are anchored to files and lines in
+  `DEMANDS.md`, and this pass read the anchors rather than re-counting the corpus. Whether any of the
+  nine registry subclasses already overrides `register` and skips the admission check was not measured
+  at all.
 
 ## 8. Open decisions owned by the user
 
@@ -227,3 +780,33 @@ Then, per contract, red first:
 3. **Does `TenantQueue`'s fail-closed fire at boot or at first dispatch?** Recommended: first
    dispatch, as the plan says. A host that configures a queue and dispatches nothing in some
    deployments is a normal shape, and failing at boot would refuse it.
+4. **Is `fail-open-announced` a third member of `FAILURE_POLICIES`, or an announce flag orthogonal to
+   a two member posture?** D8 assumes the first and ships a three member array, because
+   `02-boundary.md`'s B3 already declares three and section 4 above already uses the third. Reopening
+   this is not free: it changes D8's array on the landing commit, every total map with it, and the
+   resilience carrier's decision, which is the site the widening would otherwise break silently. The
+   recommendation stands, and the cost is that every consumer gains a branch it must decide, which is
+   the point rather than the price.
+5. **Does D5's `ExtensionRun` carry P1's capability object, or does the capability travel beside it?**
+   Recommended: one object. Both are minted per invocation by the same invoker, both are branded, and
+   two handles mean two things a body can drop. `10-platform.md`'s honesty bound already flags that
+   threading a capability through `executeExtension` was read and not compiled, and section 5 above
+   makes that fact the thing which decides whether D5 and P1 are one commit or two.
+6. **Does `FAILURE_POLICIES` ship in `/observability` beside the type, or in `/types` with the other
+   closed vocabularies?** `CROSSWALK.md` lands `FailurePolicy` in `/observability`; `03-abi.md`
+   section 3 describes `/types` as where contracts and closed vocabularies live. Recommended: both
+   move to `/types`, since the array and its type must not be importable from two places, and a
+   posture is a vocabulary before it is an observability concern. This is a one line change to the
+   crosswalk input and it should be decided before the rename wave, not after.
+7. **Does `SOL_ERROR_META` carry anything besides permanence?** Recommended: no, and not yet. An HTTP
+   status column and a retry delay are both obvious and both would ship with no named reader in sol,
+   which is the R4 shape at the exact moment it is cheapest to avoid. The moment an invariant owns a
+   failure to response mapping, that document adds the column and its reader in one commit. If the
+   B2 derivation is judged too large for the wave, the fallback is a table with no columns at all,
+   which is to say the array alone, and that still closes demand 24 on the letter of what it asks.
+8. **Is `check-seam-redeclaration.mjs` extended with a scope-sensitive rule for the captured run?**
+   Recommended: not in this wave, and not silently. The rule is decidable in principle, "inside a body
+   whose parameter is an `ExtensionRun`, `complete` is called on the parameter this body received",
+   and it is the only thing that would move demand 23 from partial to closed. It is an AST rule rather
+   than a text scan and it has not been costed. Leaving it undone is acceptable; leaving it undone
+   while the demand reads closed is not.

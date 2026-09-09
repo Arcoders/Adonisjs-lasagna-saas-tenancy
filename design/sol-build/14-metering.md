@@ -200,6 +200,10 @@ has no importer, so this file cannot become the empty `LasagnaCapabilities`.
 
 *Additive or breaking.* Additive to sol, breaking for the three consumers' private interfaces.
 
+*Answers.* `10-platform.md`'s P4. Registering `MeteringRail` as a capability is what gives
+`LasagnaCapabilities` its first first-party provider, which is the job audit was originally scheduled
+to do and no longer can, because audit stays in sol.
+
 **M5. An absent meter is fail-closed on the money rail, and the posture is declared.**
 
 *Statement.* A consumer that cannot resolve the metering capability refuses the work. The posture is a

@@ -120,9 +120,17 @@ weight.
 | `wormChecksum` cannot be imported | `13-audit-worm.md` | Compile an import from every subpath; assert all fail |
 | `isLoopbackUrl` cannot be imported | `15-egress.md` | Same |
 | A golden with a warning still passes | `03-abi.md` | Paste a warning into a golden; assert the diff matches |
+| Reordering two canonicaliser fields leaves every chain spec green | `13-audit-worm.md` | Reorder two fields; assert every chain spec passes and the byte golden fails |
+| A seam annotated `fn: () => Promise<any>` still accepts sol's invoker | `12-contracts.md` | Annotate the field with `any` and fill it with the invoker; assert `tsc` is green and `check-seam-redeclaration.mjs` is red |
+| A `Record` keyed on an opened `FailurePolicy` compiles with an entry missing | `12-contracts.md` | Add `(string & {})` to the type, drop an entry from a map keyed on the type; assert `tsc` is green and `check-closed-record-keys.mjs` is red |
 
 *Why the pattern becomes inexpressible.* A design document cannot assert a control is inert without
 the assertion being executable.
+
+*A note on the count.* How many claims this table holds is deliberately not written anywhere else.
+Three documents added rows to it in one change, and the four passages that had typed the old number
+would each have become wrong in the document whose entire subject is a claim that stopped matching
+its evidence. Every sentence about this table now points at the table.
 
 *Fail posture.* A claim that fails to reproduce is withdrawn from its document, in a commit that says
 so.
@@ -141,7 +149,7 @@ it. A wave that deletes a spec must delete or re-point its corpus entry, which i
 rather than an absence.
 
 *Why this is honestly partial.* This only covers specs that have a corpus entry, which after V1 is
-the guard specs, and after V3 is eight more. The other three hundred are covered by review. Stated
+the guard specs, and after V3 is every claim in its table as well. The other three hundred are covered by review. Stated
 plainly: **this mechanism covers the specs whose failure would matter most, and not the suite.**
 Claiming otherwise would be this bundle committing its own diagnosis.
 
@@ -176,7 +184,7 @@ V1 and V2 before wave 1, which means before `packages/sol` has any behaviour. Th
 infrastructure and building it against core first means the 23 existing guards get their mutants while
 they are still in a package nobody is restructuring.
 
-V3 with V1, because the eight claims are what prove the corpus works on something other than guards.
+V3 with V1, because its claims are what prove the corpus works on something other than guards.
 
 V5 before wave 10.
 
@@ -186,7 +194,7 @@ V4 continuously, from wave 2 onwards, since wave 2 is where 335 specs move.
 
 - `check-guard-mutants.mjs --self-test` green; the real run red on day one naming 23 guards; green
   when the corpus is complete.
-- Each of the eight claims in V3 reproduces, or the document that made it is amended in a commit
+- Each claim in V3's table reproduces, or the document that made it is amended in a commit
   naming the withdrawal.
 - A corpus entry whose anchor no longer matches fails the run with "unplantable", verified by changing
   an anchor.
@@ -196,9 +204,9 @@ V4 continuously, from wave 2 onwards, since wave 2 is where 335 specs move.
 ## 6. The honesty bound
 
 - **This document is the one that removes the bundle's honesty bound, and it has not run.** No corpus
-  entry exists. The eight claims in V3 are the same readings they were in their own documents, and
+  entry exists. The claims in V3's table are the same readings they were in their own documents, and
   listing them here does not verify them.
-- **V4 covers the guard specs and eight more, not 335.** Section 3 says so, and the gap is real: the
+- **V4 covers the guard specs and V3's table, not 335.** Section 3 says so, and the gap is real: the
   overwhelming majority of the suite is protected by review during the largest rewrite this project
   will do.
 - **The corpus proves a named pattern is caught by a named guard.** It proves nothing about unknown

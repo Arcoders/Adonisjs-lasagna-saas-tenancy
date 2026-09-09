@@ -5,10 +5,18 @@ turned that into a ledger of 68 demands, each anchored, each naming its demander
 bundle maps those 68 rows to the 77 invariants it carried before this document was written.
 
 This document adds that mapping, as a generated table with a gate behind it, and reports what the
-mapping found on its first run: **18 of the 68 demands are closed, 17 are partially covered, 4 are
-deliberately declined, and 29 are open with nothing in the bundle addressing them.**
+mapping found on its first run: **18 of the 68 demands were closed, 17 partially covered, 4
+deliberately declined, and 29 open with nothing in the bundle addressing them.**
 
-The 29 are not the finding. The finding is that nothing would have said so.
+The 29 were not the finding. The finding is that nothing would have said so.
+
+Those first-run figures are kept rather than overwritten, because they are the baseline R3's ratchet
+was measured from, and a document that edits its own baseline to match its current state has stopped
+being able to show a regression. The current figures are generated into `DEMAND-COVERAGE.md`. At the
+time of writing they read **39 closed, 25 partial, 0 open and 4 declined**: the 29 were routed into
+six documents, one of which, `22-manifest.md`, had to be written because its surface existed in the
+bundle's index and in no document. Twenty-one of the 29 closed and eight are partial. Section 6 says
+what that zero is and is not worth.
 
 ## 1. What already ships
 
@@ -51,8 +59,12 @@ and the reason each is missing from the crosswalk is the same reason it is a dem
 
 ### 2b. What the mapping found once it existed
 
-**Observed**, `DEMAND-COVERAGE.md`, generated. The 29 open demands cluster on six surfaces, and the
-grouping is derived from a declared field rather than typed here:
+**Observed**, `DEMAND-COVERAGE.md`, generated, on the first run. The table below is that run, and
+its Open column sums to 29, which is why no cell in it is edited as demands close: it is a
+measurement with a date, not a status board. The 29 clustered on eight declared surfaces owned by six
+documents between them, and the grouping is derived from a declared field rather than typed here. The
+rows below merge surfaces that share a document, which is an editorial choice made here and not in
+the generated table. Every one of these rows now reads zero in the generated table:
 
 | Surface | Open | Owning document |
 |---|---|---|
@@ -165,8 +177,12 @@ number may only fall.
 demand. It makes the act of adding an unaddressed demand a deliberate edit to a number somebody
 reviews, which is what the coverage floors buy and all they buy.
 
-*Mechanism.* A count compared against a declared integer. The baseline is **29, measured**: the first
-run declared 27 because that is what the author expected, and the gate refused. A ceiling that was
+*Mechanism.* A count compared against a declared integer. The baseline was **29, measured**: the
+first run declared 27 because that is what the author expected, and the gate refused. The ceiling now
+stands at **0**, lowered in the same change that routed the 29, which is the only way the ratchet
+means anything: a ceiling that stays put while demands close has measured nothing. At zero the gate
+has its sharpest form, because reopening any demand fails the run until somebody raises the number on
+purpose. A ceiling that was
 guessed and then met would have measured nothing, and the map records that it was refused.
 
 *Why this is honestly weak.* A ratchet on a self-declared number is a weak mechanism. It is the right
@@ -209,8 +225,8 @@ is wrong for not containing it, which is the question that turns a coverage numb
 
 **R1 and R2 together, before any wave.** They are the instrument, and `03-abi.md`'s argument applies
 unchanged: a gate built after the surface it measures has no baseline and cannot tell a regression
-from an inheritance. The 29 open demands are this bundle's inheritance and they have to be counted
-before wave 1 changes anything.
+from an inheritance. The 29 open demands were this bundle's inheritance and they were counted before
+wave 1 changed anything, which is what makes the current zero a fall rather than an assertion.
 
 **R4 with them**, because the grouping is what routes the 29 to the documents that must adopt them,
 and that routing is wave 0's actual output. Without it the number is a fact nobody owns.
@@ -235,7 +251,8 @@ document's wave, and two of them change other documents' orderings:
 - `node design/sol-build/build-demand-coverage.mjs --self-test` green, with thirteen cases including
   the null mutant and the splitter's own case. **Green, run.**
 - The real run reports 68 demands and exits zero. **Green, run: 18 closed, 17 partial, 29 open,
-  4 declined.**
+  4 declined**, which is the first run. **Re-run after the routing: 39 closed, 25 partial, 0 open, 4
+  declined, ceiling 0.**
 - A closure pointing at an invariant that does not exist fails the run. **Verified by planting it.**
 - A demand deleted from `DEMANDS.md` fails the run. **Verified by planting it.**
 - Every surface with an open demand names an owning document that exists in the bundle.
@@ -248,9 +265,21 @@ document's wave, and two of them change other documents' orderings:
   verifies that a named invariant exists; it cannot verify that it answers the demand. That is the
   same weakness `03-abi.md`'s A4 records for its `@consumers` tag and it is stated here for the same
   reason.
-- **The 29 is therefore a floor on the open count, not a measurement of it.** A demand I marked
+- **The 29 was therefore a floor on the open count, not a measurement of it.** A demand marked
   `closed` on a generous reading is an open demand this table hides. The three most generous
-  readings, by my own estimate, are rows 11, 43 and 52.
+  readings, by my own estimate, were rows 11, 43 and 52.
+- **And that weakness is larger now, not smaller.** The open count is zero, which means every row
+  that could be wrong is now a `closed` or a `partial` row, and both read as covered. The 29 were
+  routed in one pass by a fleet of agents whose drafts were refuted by three adversarial lenses each
+  and revised twice; the panel moved three demands from `closed` to `partial` and would have moved
+  more had it run a third round. Nothing here was compiled, because there is no code. **The zero
+  means every demand names an invariant that exists in this bundle. It does not mean the invariant
+  answers the demand**, and no gate in this repository can tell the difference. That is the same
+  weakness `03-abi.md`'s A4 records for its `@consumers` tag, and it is now load-bearing rather than
+  marginal.
+- **The eight `partial` rows are the honest part of the pass and the ones to read first**: 10, 21,
+  23, 32, 45, 48, 57 and 68. Each names in its note what its invariant does not reach. A reviewer
+  with limited time should spend it there and on the 21 new `closed` rows, not on the original 18.
 - **Every count in section 2a is observed** by running the parser and the spot check. The fifteen
   symbols were chosen because they are named in demand rows, not sampled at random, so "thirteen of
   fifteen" is a demonstration and not a rate.
@@ -265,16 +294,25 @@ document's wave, and two of them change other documents' orderings:
 
 ## 7. Open decisions owned by the user
 
-1. **Does the manifest and configure-kit surface become a section of `10-platform.md`, or its own
-   document?** Recommended: its own document. Eight open demands, two satellites blocked on it, and a
-   publisher whose failure mode is republishing a stub onto a live table. Folding it into the plugin
-   containment document buries it under an unrelated finding.
-2. **Do the 29 open demands gate wave 1, or are they absorbed as each document's wave arrives?**
-   Recommended: absorbed, with two exceptions that gate wave 1, which are the two rows the ledger
-   marks `[BLOCKS EXECUTION]`. The rest is real work that does not need to happen before the skeleton.
+1. **Settled: the manifest and configure-kit surface became its own document, `22-manifest.md`.**
+   The recommendation was its own document, for eight open demands, two satellites blocked on it, and
+   a publisher whose failure mode is republishing a stub onto a live table, and folding it into the
+   plugin containment document would have buried it under an unrelated finding. It is numbered 22
+   rather than inserted beside 10 because renumbering eleven documents would have rewritten about
+   ninety cross-references that, at the time, no gate could check. `check-crossrefs.mjs` now checks
+   them, so a future renumber is a different decision from this one.
+2. **Do the demands routed in that pass gate wave 1, or are they absorbed as each document's wave
+   arrives?** The question survives the routing, because routing a demand writes the invariant that
+   answers it and not the code. Recommended: absorbed, with two exceptions that gate wave 1, which
+   are the two rows the ledger marks `[BLOCKS EXECUTION]`. The rest is real work that does not need
+   to happen before the skeleton. The eight `partial` rows are the ones most likely to want their
+   residue settled early, since a residue nobody scheduled is how a partial becomes a closed by
+   attrition.
 3. **Does `absentCeiling` fall on a schedule, or only when a demand is genuinely closed?**
    Recommended: only when closed. A scheduled ratchet trains people to close demands by re-reading
    them generously, which is the failure mode section 6 already names as this table's weakest point.
 4. **Should the map's verdicts be reviewed by someone other than their author before wave 1?**
-   Recommended: yes, and only the 18 `closed` rows, which is where a generous reading costs
-   something. The 29 open ones cannot be wrong in the expensive direction.
+   Recommended: yes, and now more urgently. When this was written the ask was to review the 18
+   `closed` rows, because the 29 open ones could not be wrong in the expensive direction. There are
+   no open rows left, so every row can now be wrong in that direction, and the 21 rows closed in the
+   routing pass are the ones a second reader has never seen.

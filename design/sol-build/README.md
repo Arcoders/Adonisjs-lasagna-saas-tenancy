@@ -30,8 +30,14 @@ re-argues them is wrong.
 ## 3. Where to start reading
 
 `DEMAND-COVERAGE.md` first if you are about to execute rather than review. It is the shortest answer
-to "is this bundle finished", and the answer is no: 29 of the 68 demands the two satellite bundles
-make have nothing in here addressing them, clustered on six surfaces with an owner each.
+to "is this bundle finished". When the mapping was first built it reported 29 of the 68 demands with
+nothing in the bundle addressing them, spread over eight surfaces that six documents owned between
+them. Those 29 have since been routed: **every demand now names an invariant, and the open count is
+zero.** That is a smaller claim than it sounds, and section 6 says why. Twenty-one of the 29 closed;
+the other eight are `partial`, meaning an invariant exists and answers part of the ask, with the
+residue written down. Read the partial list before believing the zero, because a partial row is the
+one that reads as covered.
+
 `21-demand-coverage.md` carries how that was measured and why no other table in this bundle could
 have shown it.
 
@@ -67,7 +73,7 @@ cannot be reversed. `_evidence/MEASUREMENTS.md` whenever you want to disagree wi
 | `07-lifecycle.md` | Status, disposition, and the floor background work does not have. | written |
 | `08-scope.md` | Activation, context propagation, bootstrappers, and escape. | written |
 | `09-isthmus.md` | Guards and seals. | written |
-| `10-platform.md` | Surfaces, capabilities, the plugin scope, extension execution, the manifest and the configure kit. | written |
+| `10-platform.md` | Surfaces, capabilities, the plugin scope, and extension execution. | written |
 | `11-config-boot.md` | What config admits and what boot derives. | written |
 | `12-contracts.md` | Tracer, cache, queue and breaker behind sol's own interfaces, and `dependencies: {}`. | written |
 | `13-audit-worm.md` | The audit floor and the one hash chain. | written |
@@ -79,13 +85,19 @@ cannot be reversed. `_evidence/MEASUREMENTS.md` whenever you want to disagree wi
 | `19-verification.md` | The mutant corpus, and turning this bundle's readings into observations. | written |
 | `20-execution.md` | The waves, the irreversible orderings, and the cutover that deletes core. | written |
 | `21-demand-coverage.md` | The 68 demands mapped to the invariants that answer them, and the gate that refuses closure by a name that resolves to nothing. | written |
+| `22-manifest.md` | The satellite manifest, the configure kit, and the migration publication seam. Numbered 22 because it arrived last, not because it is read last: it belongs beside `10-platform.md` and renumbering eleven documents would have rewritten references no gate could then check. | written |
 | `CROSSWALK.md` | 157 symbols mapped to their sol entry point. | **generated** |
 | `BUNDLE-IMPACT.md` | The 70 documents in the three finished design bundles that name a moved symbol. | **generated** |
-| `INVARIANTS.md` | All 81 invariants, with a completeness check on each BLOCK, not on the document name. | **generated** |
-| `DEMAND-COVERAGE.md` | The 68 demands from `design/core-readiness/`: 18 closed, 17 partial, 29 open, 4 declined, with the open ones grouped by the document that must adopt them. | **generated** |
+| `INVARIANTS.md` | All 114 invariants, with a completeness check on each BLOCK, not on the document name. | **generated** |
+| `DEMAND-COVERAGE.md` | The 68 demands from `design/core-readiness/`: 39 closed, 25 partial, 0 open, 4 declined, with the open ones grouped by the document that must adopt them. | **generated** |
 
-`_evidence/` holds twelve re-runnable scripts, the JSON they produce, and `MEASUREMENTS.md`, which
-records what was run and what it returned.
+`_evidence/` holds twelve scripts, the JSON they produce, and `MEASUREMENTS.md`, which records what
+was run and what it returned. **Ten of the twelve read `packages/core`, which this repository does
+not contain**, because the measurements were taken in the monorepo sol replaces. Six of those ten
+fail loudly here with a non-zero exit. The other four are the ones to be careful with: they run,
+report zeroes that read like measurements, and exit zero. In this repository the twelve are a record
+of what was measured, not a suite anybody can re-run, and a zero from one of them is a missing tree
+rather than a finding.
 
 ## 5. What is different about this bundle
 
@@ -108,9 +120,12 @@ rather than by re-reading the same source a third time.
 generated tables and none of them could see whether the 68 demands it exists to answer were answered,
 because the only one that maps demand to answer, `CROSSWALK.md`, is generated from what consumers
 import from core **today**, and twenty-four of the 68 demands ask for a symbol nobody can import. The
-mapping it added reports 29 open, and the gate behind it refuses the failure mode this repo has
-already shipped once: Conto's `check-traceability.mjs` asserts that a defect id appears in some
-document, and its own audit found a defect that was "traced" while having no mechanism at all.
+mapping it added reported 29 open on its first run, and the gate behind it refuses the failure mode
+this repo has already shipped once: Conto's `check-traceability.mjs` asserts that a defect id appears
+in some document, and its own audit found a defect that was "traced" while having no mechanism at
+all. Those 29 have since been routed into six documents, one of which, `22-manifest.md`, had to be
+written because the surface it covers existed in this index and in no document. The gate is what made
+that findable, and the ceiling it ratchets is now zero, so a demand cannot quietly reopen.
 
 ## 6. What this bundle does not promise
 
@@ -127,4 +142,6 @@ document, and its own audit found a defect that was "traced" while having no mec
   patched input in `--self-test`. Section 5's count is of those, not of claims about core.
 - **Line numbers drift.** They are from `e861abd` plus uncommitted design work. Anchors are given as
   file plus symbol wherever the symbol is stable enough to find by search.
-- **Nothing in `design/` is committed.** This directory is untracked, like the three beside it.
+- **The design is committed and the code is not.** This directory and the three beside it landed in
+  `3026443`. There is still no source code in this repository, so every `packages/...` path in these
+  documents names the monorepo sol replaces, and no claim here has been compiled.

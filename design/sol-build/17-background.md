@@ -69,14 +69,18 @@ an operator reading a refusal event always knows which of the four it was.
 
 **B2. A job's refusal carries its permanence, and the queue reads it.**
 
-*Statement.* A job that refuses for a lifecycle reason throws a typed refusal carrying
-`permanence: 'permanent' | 'retryable'`, and the worker's retry decision reads it rather than
-counting attempts.
+*Statement.* A job that refuses for a lifecycle reason throws a typed refusal carrying a
+`SolErrorCode`, and its permanence is derived from `SOL_ERROR_META[code].permanence` rather than set
+beside the code. The worker's retry decision reads that derived value rather than counting attempts.
+The permanence vocabulary is `ERROR_PERMANENCE`, declared in `12-contracts.md`'s D7 module and
+imported from there, so this document owns the retry decision and not a second copy of the axis.
 
 *Altitude.* Replaces the queue's uniform retry policy applied to three different failure classes.
 
-*Mechanism.* A typed exception plus a `Record` over the closed permanence array in the worker's retry
-decision, so a new permanence is a compile error there.
+*Mechanism.* A typed exception plus a `Record` over `ERROR_PERMANENCE` in the worker's retry decision,
+so a new permanence is a compile error there, and the catalogue's seventh construct for the coupling:
+the refusal has no permanence setter, so a refusal whose permanence disagrees with its code is
+unconfigurable rather than merely discouraged. `12-contracts.md`'s D7 owns the table this reads.
 
 *Why the pattern becomes inexpressible.* A permanent refusal cannot consume a retry budget, because
 the retry decision reads a field rather than a counter.

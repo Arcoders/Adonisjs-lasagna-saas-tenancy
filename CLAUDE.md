@@ -33,8 +33,17 @@ node design/ai-rebuild/build-fixorder.mjs --check
 node design/ai-rebuild/build-crosswalk.mjs --check
 node design/sol-build/build-invariants.mjs --check
 node design/sol-build/build-demand-coverage.mjs --check
+node design/sol-build/check-crossrefs.mjs
 node design/conto-universal-monetization/check-traceability.mjs
 ```
+
+`check-crossrefs.mjs` is the newest and it closes the one hole in `build-invariants.mjs`. That gate
+reads invariant blocks rather than document names, but it lets a block satisfy its mechanism field
+with `*Mechanism.* See `10-platform.md``, and it never opens the file. So a deferral survived its
+target being renumbered, renamed, or rewritten into something that no longer carries the mechanism.
+The new gate resolves every reference, requires a deferral to stay inside this bundle, and requires
+the target to answer it back with an `*Answers.* `<doc>`'s `<ID>`` line. Six deferrals were
+unanswered when it was written.
 
 **Generated tables are never edited by hand.** `COVERAGE.md`, `FIXORDER.md`, `CROSSWALK.md`,
 `INVARIANTS.md`, `DEMAND-COVERAGE.md` and `BUNDLE-IMPACT.md` come from their generators. Editing one

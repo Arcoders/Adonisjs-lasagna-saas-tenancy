@@ -76,6 +76,40 @@ the caller cannot use it.
 
 Fixing this by adding ten calls produces an eleventh entry point without one.
 
+### The second gap: erasure reports a fact nobody measured
+
+The floor decides who may enter a tenant's scope. Erasure is the operation that leaves it, and three
+demands in the ledger say the same thing about it: the report is missing the facts that make it
+worth reading.
+
+`events/tenant_deleted.ts:12-16` carries only `tenant`. It is dispatched after
+`driver.destroy(tenant)` at `commands/destroy_tenant.ts:66` then `:90`, at
+`commands/tenant_purge_expired.ts:94` then `:98` and at `jobs/uninstall_tenant.ts:42` then `:52`,
+and it is dispatched with no drop at all on the `--keep-schema` branch at `destroy_tenant.ts:58-61`
+then `:90` again. That is three dispatch call sites carrying four paths, and all four are the same
+payload, so a subscriber cannot tell a dropped schema from one that is still there, and
+`packages/ai`'s listener resolves the ambiguity by assuming, in prose, at
+`services/ai_compliance_service.ts:279-283`. A subscriber that assumes the drop over a schema that
+survived is a cross-tenant read waiting for the next tenant to take that id.
+
+Nothing carries a satellite's answer back the other way either. `destroy_tenant.ts:90` awaits the
+dispatch and `:98` logs success whatever the listeners did, so a failed `backoffice.ai_action_ledger`
+delete cannot change the command's exit code and the operator is told the erasure worked.
+`commands/tenant_gdpr_anonymize.ts:43-47` routes erasure through the single host function
+`config.compliance.anonymize` at `types/config.ts:82-86` and has no satellite store registry to
+route anything through. The same silence reaches the job at `jobs/uninstall_tenant.ts:42`, which has
+no exit code for an outcome to be a function of, and that is this section's finding about the
+lifecycle floor arriving a second time on a different surface.
+
+And the lookup that starts an erasure answers the wrong question by default:
+`types/contracts.ts:106-107` leaves `includeDeleted` optional on both `findById` and
+`findByIdOrFail`, so `findByIdOrFail(id)` resolves live tenants only, which is the population an
+erasure command least often means. Core's own `commands/destroy_tenant.ts:36` calls it with no flag.
+
+**Read, not observed, and not re-measurable from here.** These are the demand ledger's anchors
+re-read. The files they name are in the monorepo sol replaces and are not present in this
+repository, so no scan of them can be run from this tree. Section 6 records that.
+
 ## 3. The invariants
 
 **L1. The disposition vocabulary is transport-neutral, and each transport maps it.**
@@ -198,6 +232,407 @@ corpus per discipline rule 8.
 
 *Additive or breaking.* Additive.
 
+**L5. Erasure speaks one outcome vocabulary, and a store nobody touched is a value in it.**
+
+*Statement.* Sol publishes the closed array `ERASURE_OUTCOME_KINDS = ['erased', 'retained',
+'failed'] as const` and the result object over it:
+
+```ts
+export type ErasureOutcome =
+  | { readonly kind: 'erased'; readonly rows: number | 'not-counted' }
+  | { readonly kind: 'retained'; readonly why: ErasureRetentionReason }
+  | { readonly kind: 'failed'; readonly why: ErasureFailureReason; readonly detail: string }
+```
+
+Both reason vocabularies are closed arrays and every member has a stated constructor, because a
+member nothing constructs is a row the pinning spec protects forever while no production path ever
+produces it:
+
+```ts
+export const ERASURE_RETENTION_REASONS = [
+  'operator-requested',   // the operator asked, through L6's settle call
+  'precondition-failed',  // an upstream store the participant declared it needs did not erase
+  'out-of-scope',         // this store holds nothing for this target, decided by the participant
+  'not-reported',         // L7's runner filled a row the participant did not answer for
+] as const
+
+export const ERASURE_FAILURE_REASONS = [
+  'threw',        // the participant's erase rejected; L7's runner constructs it
+  'timed-out',    // L7's per-participant deadline elapsed
+  'target-gone',  // the substrate was already destroyed, which is G5's absorbed residue
+] as const
+```
+
+The vocabulary carries one more axis, because the exit code cannot be derived from the kinds alone.
+`ERASURE_VERDICTS = ['complete', 'incomplete', 'refused'] as const` is the transport-neutral verdict
+of a whole run, and `RETENTION_COMPLETENESS` is a `Record` over `ERASURE_RETENTION_REASONS` into the
+closed pair `ERASURE_COMPLETENESS = ['expected', 'shortfall'] as const`, saying for each reason
+whether a run carrying it is still a complete run. `operator-requested` and `out-of-scope` are
+`expected`; `precondition-failed` and `not-reported` are `shortfall`. This is the same move `L1`
+makes for the lifecycle floor and it is made here for the same reason: the outcome of a run has to
+be statable without knowing which transport is asking.
+
+Every erasure fact in sol is stated in this type: the schema's fate in `L6`, each participant
+store's row in `L7`, and the summary the command prints. Core today states the same facts three
+different ways, and two of the three are the absence of a statement:
+`events/tenant_deleted.ts:12-16` carries only `tenant`, `commands/destroy_tenant.ts:98` logs success
+whatever happened above it, and a satellite's own summary shape never leaves the satellite. The
+`retained` member is the same judgement the AI bundle's `PurgeStepStatus` spells `skipped`, named
+for what it says about the data rather than about the runner, so a satellite maps its rows onto this
+type without inventing a second vocabulary.
+
+*Altitude.* Replaces the per-command decision about how to report an erasure, which is currently
+taken three times inside core (`destroy_tenant`, `tenant_purge_expired`, `uninstall_tenant`) and
+once more inside every satellite that erases anything. The alternative altitude is a boolean per
+call site, which is the shape that produced all three demands.
+
+*Mechanism.* `00-foundation.md`'s fourth construct, a result object rather than a string union,
+because a union member would let `if (outcome)` compile as always-true: section 5 of that document
+records that no `strict-boolean-expressions` rule exists anywhere in the eslint config. Consumers
+discriminate through a closed `switch` plus `assertNever`, the second construct, and every reporter
+that has to answer for all three kinds keys a `Record<(typeof ERASURE_OUTCOME_KINDS)[number], V>`,
+the first. `RETENTION_COMPLETENESS` is the first construct again, over the reason array, so a reason
+added later cannot reach the verdict through an untouched default. The reason vocabularies are open
+outward and closed inward per discipline rule 12, so a host may read a reason sol has not shipped
+while sol's own totality checks key on the array.
+
+*Why the pattern becomes inexpressible.* "This store produced no answer" has no spelling, because
+the only values of the type carry a kind and the only way to get a value is to construct one.
+Absence is not a member, and `retained` and `failed` are separate members precisely so that a
+deliberate retention and a failed attempt cannot arrive as the same answer, which is inert guard
+form three avoided on purpose rather than by luck. **What is not forced, in these words:** a caller
+can still write `if (outcome)` or `if (outcome.kind)`, and with no `strict-boolean-expressions` rule
+both compile and both are silently always-true. What the object buys over a union is narrower than
+it sounds and it is still the thing that matters here: `outcome === 'erased'` is a no-overlap type
+error, so the migration away from today's booleans cannot land as a string comparison that never
+matches, and the kind is unavoidable at the `switch`. The always-true spelling is caught by the
+`assertNever` switch and by the scan below, not by the compiler.
+
+*Fail posture.* The vocabulary itself has no posture on erasure and says so: `L7` owns whether a
+failed participant stops the run. What it fixes is the record, which is fail-loud. The only way to
+report nothing about a store is to report `retained` with `not-reported`, and that reason exists so
+a reporting gap is a countable value rather than a shorter list.
+
+*Mutant.* Add a fourth kind to `ERASURE_OUTCOME_KINDS` and leave the reporters alone: compile error
+at every `Record` and every `assertNever`. Add a fifth member to `ERASURE_RETENTION_REASONS`, which
+is the direction this vocabulary actually grows, and `RETENTION_COMPLETENESS` stops compiling, so
+the verdict cannot silently inherit a class nobody chose. Drop `'not-reported'` from the reason
+array and `L7`'s runner stops compiling, because that is the value it fills an unanswered row with.
+Null mutant: reorder the members of the arrays and rename a local, which must stay green because
+nothing keys on order.
+
+*Guard.* The compiler for totality, plus an architectural spec pinning the membership of all four
+closed arrays so a member cannot be removed to make a failing `Record` compile again. That spec is
+the answer to the obvious escape, which is deleting the awkward member rather than handling it.
+Beside it, a source scan reporting truthiness tests on a value of type `ErasureOutcome`, which is a
+count for review rather than a pass or a fail, because the compiler cannot see that spelling.
+
+*Additive or breaking.* Additive. Eleven new names on `/types`, none of which core publishes today:
+four closed arrays (`ERASURE_OUTCOME_KINDS`, `ERASURE_RETENTION_REASONS`, `ERASURE_FAILURE_REASONS`,
+`ERASURE_VERDICTS`), the `ERASURE_COMPLETENESS` pair, five open types (`ErasureOutcomeKind`,
+`ErasureRetentionReason`, `ErasureFailureReason`, `ErasureVerdict`, `ErasureOutcome`) and the one
+classification table `RETENTION_COMPLETENESS`. `04-crosswalk.md` gains eleven rows and loses none.
+
+**L6. `TenantDeleted` carries the schema's fate, minted by the call that decided it.**
+
+*Statement.* The isolation module gains one entry that owns both possible fates of a schema:
+`settleSchema(tenant, plan)`, where `plan` is either a drop or a retention carrying a member of
+`ERASURE_RETENTION_REASONS`, and which returns a `SchemaFate`. A `SchemaFate` is an `ErasureOutcome`
+from `L5` branded with that module's private constructor: `erased` with `rows: 'not-counted'`,
+because `DROP SCHEMA` returns no row count and inventing one would be the same defect at a smaller
+scale; `retained` with the reason the caller passed; and `failed` when the drop was attempted and
+did not complete. The command does not branch on the retention flag and then dispatch: it passes the
+operator's answer into `settleSchema` and receives the fate, so the decision and the minting are one
+call. The event payload becomes `{ tenant, schema: SchemaFate, report: ErasureReport }`, with
+`schema` required, so there is no spelling for dispatching the event without answering. `L7` says
+where both fields come from and there is exactly one place. Core today dispatches `TenantDeleted`
+after `driver.destroy(tenant)` at `commands/destroy_tenant.ts:66` then `:90`, at
+`commands/tenant_purge_expired.ts:94` then `:98` and at `jobs/uninstall_tenant.ts:42` then `:52`,
+and dispatches it with no drop at all on the `--keep-schema` branch at `destroy_tenant.ts:58-61`
+then `:90` again. That is three dispatch call sites carrying four paths, and the four are
+indistinguishable to a subscriber.
+
+*Altitude.* Replaces the assumption at every subscriber, present and future, rather than the one
+subscriber that currently writes the assumption down. `packages/ai`'s listener states it in prose at
+`services/ai_compliance_service.ts:279-283`, and prose is not a control, which is discipline rule
+10. Correcting that file corrects one reader of a payload that keeps arriving to the others.
+
+*Mechanism.* `00-foundation.md`'s third construct, a branded type with a private constructor, whose
+precedent is `sdk/brands.ts`. A `SchemaFate` exists only as the return value of `settleSchema`, and
+`settleSchema` is the only function in the package that drops a schema, so the fate cannot be minted
+on a path that did neither. It is combined with `L5`'s result object, so the payload carries a kind
+rather than a boolean, and with a required field, so `exactOptionalPropertyTypes` has nothing to be
+lenient about because there is no optional field to pass `undefined` to. The reason a retention
+carries travels as an argument into the mint rather than as a literal chosen beside it, and that is
+what makes the title true: a brand on its own certifies which module produced a value and nothing
+more, so it is `settleSchema` owning both arms that makes the producing module also the deciding
+one. An earlier form of this invariant exported a decline constructor for the command's retention
+branch to call, and anything that can call such a constructor can mint a `retained` fate on a path
+that did attempt the drop, so only the drop arm would have been unforgeable.
+
+*Why the pattern becomes inexpressible.* A command cannot fabricate the fate, because the brand does
+not typecheck outside the isolation module, and it cannot omit it, because the field is required.
+There is no branch in a command that reaches a dispatch with a fate the command chose, because the
+only producer is the call that does the work. **Honest limit, in these words:** sol makes the fact
+present, unforgeable and impossible to omit. It cannot make a subscriber read it. A listener that
+ignores `schema` and assumes the drop is still writable, and the scan below covers the packages that
+ship beside sol rather than a host's application code.
+
+*Fail posture.* Fail-closed on the unknown case. A drop that threw yields `failed`, never `erased`,
+so a subscriber that treats the tenant's data as gone is doing so against a value it had to read.
+The event is still dispatched, because a tenant deletion that produces no event is worse than one
+that produces an honest one.
+
+*Mutant.* Run `tenant:destroy --retain-schema=operator-requested` and assert the payload reads
+`retained` with `operator-requested`, not `erased`. Construct a `SchemaFate` literal in a command and
+pass it to the dispatch: type error on the brand. Make the drop throw and assert the payload reads
+`failed` and that the event is still dispatched. Null mutant: rename the local holding the fate and
+reorder the payload's fields, which must stay green.
+
+*Guard.* The brand is the mechanism. Beside it, `check-tenant-deleted-single-dispatch.mjs` asserts
+the event is dispatched from exactly one module, which is `L7`'s runner, and an in-repo scan reports
+every `TenantDeleted` subscriber that never reads `schema` as a count review can watch, rather than
+as a pass or a fail. A mutant in the corpus per discipline rule 8.
+
+*What production path enters this state.* The `retained` member is reachable on the day it ships:
+the retention flag is a real branch with a real caller, and the ledger records the consequence, which
+is that a tenant's embeddings survive an erasure reported as successful for the whole
+`softDelete.retentionDays` window, default 30 at `types/config.ts:612-619`. The `failed` member is
+reachable whenever the drop throws, which is a database condition rather than a code path, and it is
+the member with no observed occurrence: reachable in principle and unmeasured here.
+
+*Additive or breaking.* **Breaking** for any subscriber that destructures the payload exhaustively or
+constructs the event in a test, and additive in shape, since it adds two required readonly fields and
+removes nothing. `CROSSWALK.md` puts `TenantDeleted` on `/events` at five import sites across four
+packages (`admin`, `ai`, `examples/api`, `websockets`), so the break is a crosswalk row with named
+packages rather than an unknown. Its `Sites` column counts imports and not packages, which is why
+the two numbers differ.
+
+**L7. Erasure is one run over a declared participant set, and the verdict is a function of it.**
+
+*Statement.* Sol publishes an erasure participant registry beside `HookRegistry` and
+`ComplianceReportService`, the two seams the ledger's row 42 names as already taking satellite
+registrations. A participant registers an id and its store ids as a closed tuple, and its `erase`
+returns a record keyed on those ids qualified by its own, so two satellites that both call a store
+`audit` occupy two rows rather than one:
+
+```ts
+export function registerErasureParticipant<
+  const I extends ParticipantId,
+  const S extends readonly ErasureStoreId[],
+>(participant: {
+  readonly id: I
+  readonly stores: S
+  erase(target: ErasureTarget, ctx: ErasureContext): Promise<Record<`${I}:${S[number]}`, ErasureOutcome>>
+}): void
+```
+
+The `const` type parameters are load-bearing and the design states so rather than leaving it to the
+implementer: without them, or without an `as const` at the registration, `S` widens to
+`ErasureStoreId[]`, the template literal key collapses to `string`, and the record degrades to
+`Record<string, ErasureOutcome>`, which forces nothing at all. An earlier form of this block wrote
+the key set as `Record<(typeof stores)[number], ErasureOutcome>` inside the registration literal,
+which does not resolve: TypeScript has no sibling-property reference, so `stores` there binds to
+nothing in the enclosing scope. Registration is fail-closed at boot per discipline rules 4 and 5: a
+duplicate participant id, a `stores` tuple that is empty or carries a repeat, or an `erase` that is
+not a function, fails the whole boot through the one failure function rather than skipping the bad
+row. That is `buildMigrationAliasMap`'s posture, which `00-foundation.md` section 3 names as the
+shape sol generalises, applied to a second registry.
+
+`runErasure(target, plan)` is the single function every erasure path enters, and there are four:
+`tenant:destroy`, `tenant:gdpr:anonymize`, `tenant:purge-expired` and the `uninstall_tenant` job. It
+opens its scope through `tenancy.run` with an `accepts` set per `L3` that includes the soft-deleted
+disposition, so erasure is not a second door past `L2`. It then runs the registered participants, and
+last of all it calls `L6`'s `settleSchema`, because a participant that reads the tenant's schema
+cannot run after the schema is gone: that ordering is the answer to
+`design/ai-rebuild/10-compliance-erasure.md`'s G5 residue, where a dropped schema turns a later
+embeddings delete into a throw. The report is built from the declarations rather than from the
+answers, is filled with `retained` and `not-reported` for any declared key a participant did not
+answer for, and always carries one row sol writes itself, `sol:schema`, holding the very `SchemaFate`
+the event carries. There is one value with two destinations: the fate reaches the verdict through the
+same path as every satellite row, and it reaches the subscriber as `L6`'s required field, and nothing
+computes it twice.
+
+The verdict is derived from the report by a total function: any `failed` row gives `incomplete`, any
+`retained` row whose reason `RETENTION_COMPLETENESS` classifies as `shortfall` gives `incomplete`, a
+target that could not be resolved gives `refused`, and everything else gives `complete`. Each
+transport then owns a `Record<(typeof ERASURE_VERDICTS)[number], Outcome>`, exactly as `L1` gives
+each transport a map over the permanence array: a command maps the three verdicts to three exit
+codes, the job maps them to dead-letter, retry and completion, and a listener maps them to its own
+emission. The verdict is not an exit code, because a job has no exit code, and that is section 2's
+finding in this document applied to the invariant written after it. Core has none of this:
+`commands/destroy_tenant.ts:90` awaits the dispatch and `:98` logs success regardless, and
+`commands/tenant_gdpr_anonymize.ts:43-47` routes erasure through the single host function
+`config.compliance.anonymize` at `types/config.ts:82-86` with no satellite registry at all.
+
+*Altitude.* Replaces the per-satellite decision about where an erasure summary goes, which today is
+nowhere, and the per-transport decision about what a partial erasure means. Conto is about to build
+the second summary that is invisible the same way, which is this row's own note in the ledger, and a
+channel built once is the only thing that stops the third.
+
+*Mechanism.* Four constructs together. The record keyed on `` `${I}:${S[number]}` `` and inferred
+from the registration's `const` tuple is the first construct, so a participant that declares five
+stores and answers for four does not compile inside its own package, and the qualification by
+participant id is what stops two participants from writing one another's rows. `runErasure` is a
+single choke every erasure path traverses, the sixth construct, pinned by
+`check-tenant-deleted-single-dispatch.mjs` and by a scan that `config.compliance.anonymize` and
+`settleSchema` are each invoked from that one runner. The verdict derivation is total over both axes,
+the kinds through a `Record` with `assertNever` and the retention reasons through
+`RETENTION_COMPLETENESS`, so neither vocabulary can grow into an untouched default. And the
+transports' maps are the first construct again over `ERASURE_VERDICTS`, so a fourth verdict is a
+compile error at all four entry points rather than a value that quietly means success.
+
+*Why the pattern becomes inexpressible.* A satellite cannot report a shorter list than it declared,
+because the report is built from the declaration and not from the answer. A store that was not
+attempted is a row saying so, which is `design/ai-rebuild/10-compliance-erasure.md`'s G5 stated at
+the level where every satellite inherits it rather than at the level where the AI package implements
+it for itself. And an operator cannot be told an erasure succeeded while a participant failed,
+because the verdict is derived from the report rather than from the runner returning without
+throwing. **Honest limit, in these words:** the declared store tuple is the satellite's own
+judgement, so a store the satellite never declared is invisible to sol exactly as it is invisible to
+`AI_PURGE_STORES`. Sol forces completeness against the declaration, not against reality, and the
+satellite's own stub discovery scan is what closes that half.
+
+*Fail posture.* Fail-open on the erasure and fail-loud on the record. The posture pair is
+`design/ai-rebuild/10-compliance-erasure.md`'s G5, which maps a throw to a failed step and lets the
+remaining stores run. The argument for it here is this document's own and is stated rather than
+attributed, because G5 gives a different reason for its own pair: a participant that throws must not
+abandon the participants after it, since a half-finished erasure leaves residue in the stores that
+were never reached and nothing enumerates which those were. The throw becomes `failed` rows with
+`threw` for that participant's declared stores, the run continues, and the verdict is `incomplete`.
+
+*Mutant.* Register a participant whose `erase` throws and assert the report carries `failed` for each
+of its declared stores, that the remaining participants ran, that the `sol:schema` row is present,
+and that `tenant:destroy` exits on the `incomplete` cell of its map rather than the `complete` one.
+Register two participants declaring the same store id and assert both rows survive under their
+qualified keys. Register two participants with the same id and assert boot fails. Remove one key from
+a participant's returned record: compile error inside that package. Register a participant from
+JavaScript whose `erase` resolves an object missing a declared key, and assert the row reads
+`retained` with `not-reported` rather than being absent. Null mutant: change the registration order
+and assert the report is unchanged, because it is keyed by declaration rather than by iteration
+order.
+
+*Guard.* An architectural spec asserting the report's key set equals the qualified keys derived from
+the registry plus `sol:schema`, and that a duplicate id fails boot; the single-dispatch scan; and a
+registered Isthmus row `lifecycle.erasure_incomplete`, `failMode: 'closed'`, `severity: 'high'`,
+`phase: 'runtime'`, emitted through the one failure function discipline rule 5 requires, with a
+mutant in the corpus per rule 8.
+
+*What production path enters this state.* The `sol:schema` row is why this block does not have to
+declare itself unreachable, and it was written to make that true. An earlier form of it did: with the
+registry empty on the day it lands, the verdict mapping would have had no production path into any
+cell but `complete`, which is inert guard form eleven, and the remedy proposed for it was a doctor
+check deriving the expected participant set from the satellites registered with sol's extension
+registry. That check cannot be built. Demand 47 records `ExtensionRegistry`'s admission as reachable
+by nobody, and its registrations carry an extension's name, contract version and `typeof`, never a
+satellite identity; `SATELLITE_BUNDLES` is listed in `00-foundation.md` section 3 under what does not
+carry, and demand 21 says sol empties it. There is no roster to derive from, and a check built on one
+would additionally be unable to tell a satellite that stores nothing about tenants from a satellite
+that forgot, which is the same absence-conflated-with-a-value this document exists to remove. So the
+answer is the built-in row instead: every run carries at least one participant row from the first
+commit, the `failed` and `retained` cells are reachable through the schema's own fate, and the
+transports' maps are exercised by `tenant:destroy` on day one. The declaration-divergence question
+survives as an open one: if the manifest surface ever publishes a satellite roster, a required
+`erasureParticipation: 'registers' | 'nothing-to-erase'` on the manifest would make silence a
+declared value, and until it does, this bundle publishes no such roster and says so rather than
+proposing a check against a surface that does not exist. The `not-reported` filler is the other state
+worth naming, because no type-checked participant reaches it: the compile-time record catches the
+short answer first. The population that does reach it is a participant registered from JavaScript,
+one whose `erase` builds its record with `Object.fromEntries` and a cast, which is the ordinary way to
+build a record from a loop and returns `Record<string, T>`, and one compiled against an older version
+of its own tuple. That is a real population rather than a hypothetical one, and the mutant above
+enters it deliberately.
+
+*Additive or breaking.* **Breaking**, in two places, and the registry and report type are the
+additive part. The four entry points' outcomes could not previously depend on a satellite reason, and
+the three sites that dispatch `TenantDeleted` today stop dispatching it. Both breaks are inside sol,
+since no satellite registers a participant yet and there is nothing outside to migrate.
+
+**L8. The erasure target is resolved by sol, from reads that name their population.**
+
+*Statement.* Every read on `TenantRepositoryContract` that returns tenants names the population it
+returns, and the boolean disappears with the names that hid it. `findByIdOrFail(id, includeDeleted?)`
+and its sibling `findById(id, includeDeleted?)` both go, and the contract gains
+`findLiveByIdOrFail(id)`, `findLiveById(id)` and `findAnyById(id)`, the last returning a tenant in
+any lifecycle state or `null`. `findByDomain` and `all` are renamed on the same pass for the same
+reason. The resolution itself is not a contract method: `resolveErasureTarget(id)` is a function sol
+owns, built over `findAnyById`, returning `{ kind: 'live'; target } | { kind: 'soft-deleted'; target;
+deletedAt } | { kind: 'absent' }`, where `target` is a branded `ErasureTarget` and `runErasure` from
+`L7` accepts nothing else. It reads the soft-delete axis through `tenantLifecycleDisposition`, the
+classifier section 1 of this document describes, rather than through a second reading of the same
+column, and the doctor's `tenant_state_matrix` gains a row asserting that a model the classifier
+calls soft-deleted resolves as `soft-deleted` here, so the two readings cannot drift. Core's own
+destroy command is why the demand exists: `commands/destroy_tenant.ts:36` calls
+`findByIdOrFail(this.tenantId)` with no flag, against the contract at `types/contracts.ts:106-107`
+and the golden at `etc/saas-tenancy.api.md:1037,1039`.
+
+*Altitude.* Replaces the per-caller scan the AI bundle had to write.
+`design/ai-rebuild/10-compliance-erasure.md`'s G6 bans a bare `findById` and `findByIdOrFail` inside
+one file and says in its own words that the optional argument belongs to core, so the satellite can
+fix its own file and cannot fix the shared default. Conto writes the same scan next, and a third
+caller inherits the wrong default with no scan at all. It also replaces the alternative of deleting
+one method and leaving its sibling, which is the shape of fix this bundle exists to stop taking: the
+demand's own anchor names both, at `types/contracts.ts:107` with `findById` at `:106`.
+
+*Mechanism.* Renaming the symbol, `00-foundation.md`'s fifth construct, which sol at `0.0.0` can
+afford: deleting both defaulting reads makes every existing call site fail to resolve, so nobody
+keeps the old semantics by not noticing. Plus the fourth construct for the three-member resolution,
+consumed by a closed `switch` with no `default`, and the third for the `ErasureTarget` brand, whose
+private constructor stays private because the mint lives in sol's own resolver rather than on an
+interface a host implements: the host supplies rows through `findAnyById`, and sol classifies and
+brands them. That placement is the point. While the resolution sat on the contract, sol had to export
+something a host implementation could use to produce an `ErasureTarget`, and any command could then
+mint one beside a live-only lookup. And an architectural spec over the contract's own declaration
+asserts that every member returning a tenant matches the naming rule, so a read added later cannot
+arrive without a population in its name. That last is a derivation from the source of truth rather
+than a hand-kept list, which is the shape `00-foundation.md` section 3 names in
+`check-peer-ranges.mjs`.
+
+*Why this is honestly weak.* Three halves and only two are forced. What is forced is that no
+defaultable population parameter survives on the contract, that a read added later has to name a
+population, and that an erasure entering sol's runner came through `resolveErasureTarget`, because
+the brand is minted nowhere else and sol owns the only mint. What is not forced is the choice itself:
+nothing in the type system marks a call site as an erasure context, so a satellite command that
+erases without entering `runErasure` can still reach for `findLiveByIdOrFail`, and sol can only count
+those sites with a scan across the packages that ship beside it. Weaker still is the host's half:
+`TenantRepositoryContract` is an interface the host may implement behind the `TENANT_REPOSITORY`
+token, and sol cannot prove that a host's `findAnyById` really returns soft-deleted rows rather than
+quietly applying the same filter under a better name. The naming rule turns that from an oversight
+into a lie, which is worth something and is not a guarantee. The ledger calls this the weakest row in
+its table and it is carried as weak rather than dressed up, which is also why this document routes
+demand 45 as partial rather than closed. The one thing that softens it is the fail direction: a host
+implementation that wrongly answers `absent` for a soft-deleted tenant produces a refusal the
+operator sees, not a silent erasure of nothing.
+
+*Fail posture.* Fail-closed and visible. `absent` is `L7`'s `refused` verdict, which each transport
+maps to its own visible outcome, and it is a distinct member from `soft-deleted` precisely so that
+"this tenant was already erased" and "this tenant was never here" cannot arrive as the same answer.
+
+*Mutant.* Soft-delete a tenant, call `resolveErasureTarget`, assert `soft-deleted` rather than
+`absent`, and assert the same id through `findLiveByIdOrFail` throws. Pass the result of
+`findLiveByIdOrFail` to `runErasure`: type error on the brand. Add a
+`findByStatus(id, includeDeleted?)` to the contract and the naming spec goes red. Null mutant: rename
+the resolution's local variables, which must stay green.
+
+*Guard.* The compiler for the brand and the resolution, the naming spec over the contract
+declaration, plus a doctor check that exercises the configured repository rather than reading
+configuration: it creates a soft-deleted fixture tenant, resolves it, and reports `could-not-check`
+when it cannot, per `16-health-doctor.md`'s H2. A scan reports reads whose name does not state a
+population, and a second reports call sites of `findLiveByIdOrFail` inside erasure commands as a
+count, and a count is what it is: a review aid, not a control.
+
+*Additive or breaking.* Breaking on `TenantRepositoryContract`, which `CROSSWALK.md` records on
+`/types` at four import sites across four packages (`apps/rental`, `benchmarks`, `examples/api`,
+`websockets`). How many of those four call a defaulting read rather than only naming the type is
+unmeasured, and section 6 says so.
+Breaking for the AI bundle in one more place the crosswalk does not see:
+`design/ai-rebuild/10-compliance-erasure.md`'s G6 already ships a `resolveErasureTarget(id)` of its
+own in `packages/ai/src/commands/purge_intent.ts`, returning the same three kinds without a target, a
+`deletedAt` or a brand, and pinned by `check-ai-purge-intent-minted.mjs`. In the same change that
+lands this, the AI's function collapses into a wrapper over sol's or is deleted and its scan is
+retargeted, because two functions of that name with different shapes is the duplication this
+invariant exists to remove.
+
 ## 4. Fix order
 
 L1 before L2, and this ordering is not reversible.
@@ -214,6 +649,26 @@ L4 with L2, in the same commit. A fail-closed change that lands without its obse
 whose blast radius nobody can measure, and section 7's honesty bound says the radius is not fully
 known.
 
+L5 before L6, L7 and L8, because all three are stated in its vocabulary, and a bundle that lands
+them in the other order lands three private shapes that then have to be unified.
+
+L8 before L7, because `runErasure` takes the branded `ErasureTarget` and there is nothing to brand
+until the resolution exists.
+
+**L6 and L7 in the same commit, and this is the ordering that matters.** The tempting order is L6
+first, since demand 41 is one required readonly field and the smallest change in this document.
+Landing it alone puts a truthful field on an event dispatched from three sites carrying four paths,
+none of which is the code that dropped the schema, so each of them computes the fate for itself. The
+sharpest instance is inside one command: the `--keep-schema` branch at `destroy_tenant.ts:58-61` and
+the branch above it converge on the same dispatch at `:90`, so the fate becomes a local assigned on
+two branches, and the retention branch is the one most likely to be given the same literal as its
+neighbour, because that is what compiles and what the line above it already says. The result is a
+field that reads as evidence and is a handful of hardcoded answers, which is a worse state than the
+honest silence it replaced: today a subscriber that assumes the drop is making an assumption, and
+afterwards it would be reading a fact that is wrong. The brand only forces the fate to come from
+`settleSchema`, and `settleSchema` is only the sole decider once L7's runner is its sole caller.
+They arrive together, or the field is decoration.
+
 ## 5. Acceptance
 
 - Red first: a spec that runs `tenant_gdpr_anonymize` against a `suspended` tenant and asserts it
@@ -227,6 +682,23 @@ known.
   attempts it, in the compile-failure style the repo already uses for the plugin surface.
 - In the fault-injection tier: a tenant transitioned to `suspended` while a job is enqueued produces
   a `lifecycle.background_refused` event and a dead-lettered job, not a partial write.
+- Red first for demand 41: a spec that runs `tenant:destroy --keep-schema` and asserts the dispatched
+  `TenantDeleted` payload is identical to the one from a run that dropped the schema. It is written
+  in today's vocabulary, it goes green today, and L6 turns it red.
+- Red first for demand 42, also in today's vocabulary, because a spec written in the vocabulary the
+  fix invents states no gap: a `TenantDeleted` listener that reports a failed store delete, or that
+  throws, and `tenant:destroy` still exits zero and still logs success. That is `destroy_tenant.ts:90`
+  followed by `:98`, it goes green today, and L7 turns it red.
+- After L7 lands, the behavioural spec the red-first one becomes: a registered participant whose
+  `erase` always fails produces `failed` rows for each of its declared stores, the `sol:schema` row
+  is still present, and the command exits on the `incomplete` cell of its verdict map.
+- A participant that declares five stores and returns four does not compile, verified in the
+  compile-failure style the repo already uses for the plugin surface. Two participants declaring the
+  same store id produce two rows; two participants sharing an id fail boot.
+- `resolveErasureTarget` returns `soft-deleted` for a soft-deleted tenant and agrees with
+  `tenantLifecycleDisposition` on the same model, asserted in `tenant_state_matrix`. No defaulting
+  read survives on `TenantRepositoryContract`, which the build answers rather than a scan, and the
+  naming spec over the contract declaration is green.
 
 ## 6. The honesty bound
 
@@ -245,6 +717,32 @@ known.
 - This document does not address what happens to work **already in flight** when a tenant is
   suspended mid-operation. L2 guards entry, not continuation. `08-scope.md` owns that and it is a
   separate and harder problem.
+- **Demands 41, 42 and 45 were covered by nothing in this bundle until L5 through L8 were written**,
+  and this document owned that surface while carrying no invariant about erasure at all. It is
+  recorded here as well as in the generated coverage table, because a table that fills in is not an
+  account of how the hole stayed open.
+- **The erasure anchors are the demand ledger's, and they cannot be re-measured from this
+  repository.** The three `TenantDeleted` dispatch sites and their fourth path, the
+  `config.compliance.anonymize` seam and the two optional `includeDeleted` parameters are read from
+  `design/core-readiness/DEMANDS.md` rows 41, 42 and 45 and from the files those rows name. Those
+  files live in the monorepo sol replaces; this repository holds design and no `packages/` tree, so
+  the dispatch-site count is carried as the ledger's rather than as a measurement this pass declined
+  to take, and it becomes measurable only over sol's own dispatch sites once they exist.
+- **Three of the controls above have no subject here yet.** The single-dispatch scan, the scan for
+  subscribers that ignore `schema`, and the scan for reads that do not name a population all run over
+  the packages that ship beside sol, and no such package exists in this repository today. Whether the
+  satellites migrate into this tree or consume a published sol is an open question outside this
+  document, and until it is answered these three are specified rather than exercised.
+- **L6 cannot make a subscriber read the field.** The number of subscribers that would ignore it is
+  unmeasured, and a host application's listeners are outside any scan sol can run.
+- **L7 forces completeness against a declaration, not against reality.** A store a satellite never
+  declared is invisible to sol, and no participant roster exists to check declarations against:
+  demand 47 records the extension registry's admission as reachable by nobody and carrying no
+  satellite identity, and demand 21 records that sol empties `SATELLITE_BUNDLES`.
+- **L8 is weak on purpose and its block says which halves.** How many of the four `CROSSWALK.md`
+  consumers of `TenantRepositoryContract` call a defaulting read rather than only naming the type is
+  unmeasured, so the size of that break is unknown rather than small. Demand 45 is routed partial for
+  that reason and the coverage map says so.
 
 ## 7. Open decisions owned by the user
 
@@ -261,3 +759,19 @@ known.
    the argument for letting it through is strong. Recommended: it declares `accepts` covering
    everything, so the bypass is visible in the code and countable by the scan in L3, rather than
    being an exemption in the mechanism.
+4. **Does a failed erasure participant abort the run or finish it?** Recommended: finish it, which
+   is what L7 states, because a run abandoned in the middle leaves residue in the participants that
+   were never reached and the operator has no list of which those were. The cost is real, and it is
+   that `tenant:destroy` can end on an `incomplete` verdict having already dropped the schema, so the
+   remedy for a failed backoffice row is a re-run of erasure for a tenant whose schema is gone. The
+   alternative, aborting on the first failure, trades that for a partial erasure nobody can
+   enumerate.
+5. **Does `--keep-schema` survive, and does it have to say why?** Recommended: it survives and
+   becomes `--retain-schema=<reason>`, taking a member of `ERASURE_RETENTION_REASONS`, so the reason
+   the operator had reaches `settleSchema`, the event payload and every subscriber, rather than
+   arriving as a bare `operator-requested` that says only that a human typed a flag. The cost is one
+   more required argument on a command operators already know, and one consequence worth stating: an
+   operator may then pass `out-of-scope`, which `RETENTION_COMPLETENESS` classifies as `expected`, so
+   an operator can choose a retention that still reads as a complete run. That is the correct
+   behaviour, since the operator's judgement is the one being recorded, and it is also why the
+   classification is a table rather than a comparison against one literal.

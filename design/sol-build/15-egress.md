@@ -2,10 +2,16 @@
 
 Everything sol sends outward goes through one function. This document covers that function, the URL
 vocabulary behind it, the abort signals that cut it short, and the two secret primitives that travel
-with it.
+with it. It also carries two primitives that are not about egress at all and that no other document
+in the bundle has a claim on: the platform's decimal grammar, and the partitioning of the advisory
+lock key space. They are here because `21-demand-coverage.md` assigns the loose primitives to this
+document, and because both are shared vocabulary with more than one demander, which is
+`00-foundation.md`'s second sentence about what sol owns.
 
 The one substantive gap is a byte ceiling that one satellite bundle asked for and the other silently
-depends on, which is the shape that produces two incompatible ceilings later.
+depends on, which is the shape that produces two incompatible ceilings later. The two loose
+primitives have the same shape one level down: each has two demanders, each is implemented once
+somewhere it cannot be imported from, and each is one commit away from having two implementations.
 
 ## 1. What already ships
 
@@ -26,6 +32,17 @@ depends on, which is the shape that produces two incompatible ceilings later.
   spine.
 - **Envelope primitives** (`sealV2WithKey`, `openV2WithKey`, `decryptWithAppKey`) and secret access
   (`readSecret`, `writeSecret`, `SECRET_CLASS`).
+
+The two loose primitives ship, but not here and not reachably. The decimal grammar is in the AI
+package at `schema_check.ts:124`, with its predicate at `:127` and its digit bound applied at `:133`
+from `MAX_AI_EXACT_NUMERAL_DIGITS`, whose value and line the demand ledger could not read because
+`constants.ts` is a file ripgrep reports as binary, which is `00-foundation.md`'s discipline rule 13
+met in the wild. Nothing here depends on the number. Conto's `19-exactness-at-the-boundaries.md` §1.1
+quotes the grammar's docblock, and the docblock argues its own case better than this document could:
+every rejected form is a string a host's decimal library would either reject later or, worse,
+coerce. Advisory locking ships twice in core, at `worm_ledger_writer.ts:27` and `:288` for the chain,
+and at `tenant_ledger_reconcile.ts:28` and `:334` for the reconcile doctor. Both are competent code.
+Neither is published, and neither knows the other is there.
 
 ## 2. The gap
 
@@ -54,6 +71,34 @@ documented repair that was never buildable.
 **Four: the secret and envelope primitives are on `/internal`.** Three packages import them from a
 subpath whose name asks them not to. `03-abi.md`'s A6 deletes that subpath and `/secrets` is where
 they land.
+
+**Five: the platform's one decimal grammar sits on a path no other package can import.** Read from
+the demand ledger, not re-measured here: `EXACT_NUMERAL` is at
+`packages/ai/src/gateway/schema_check.ts:124`, `isExactNumeral` at `:127`, and the bound at `:133`.
+The AI package publishes seven subpaths and `gateway/schema_check.js` is not one, so Conto cannot
+import the symbol and the only move available inside Conto is a second copy of the regular
+expression. Two grammars for the same thing, in two packages, one character apart, on the path where
+money enters. The demand also asks for something the current shape cannot give: the digit bound as an
+argument, because the ceiling belongs to the surface that is exposed and the AI's bound is the AI's
+number, not a property of decimal notation. Conto's `19-exactness-at-the-boundaries.md` §1.1 states
+the move in the same terms and states its cost, that the AI package keeps its own signature as a
+one-line wrapper.
+
+**Six: two packages take advisory locks in one key space and nothing coordinates them.** The chain
+writer takes `pg_advisory_xact_lock(hashtext(prefix + tenantId))` in the single-key space; the
+reconcile doctor takes `pg_try_advisory_xact_lock(1)`, deliberately contending with Lucid's global
+migration lock, and separately a two-key lock under `RECONCILE_LOCK_CLASS = 0x4c41`. Conto's design
+adds a third scheme and its own document concedes the limit: its `ChainNamespace` bounds three chains
+against each other, cannot reach its own per-command locks, which are session scoped and taken before
+the transaction opens, and does not know either of core's two exist. It is worth being exact about
+what a collision costs, because the demand row states it more loosely than the evidence supports. Two
+distinct scopes hashing to one key over-serialize, which is a latency event and a deadlock risk for a
+session that holds two locks in the other order, and Conto's document is right that this is never a
+correctness failure on its own. The dangerous shape is the inverse: two writers that must share a key
+deriving different ones, through a typo in a prefix, a renumbering half-deployed, or a lock silently
+changing duration, which leaves a critical section unguarded while both sides believe it is held. A
+convention cannot tell those apart. A partition can, because under it the first is confined to one
+owner and the second is a compile error.
 
 ## 3. The invariants
 
@@ -150,6 +195,294 @@ which is a member, rather than being reported as a timeout.
 
 *Additive or breaking.* Additive.
 
+**E5. There is one decimal grammar, and running it is the only way to get its verdict.**
+
+*Statement.* `isExactNumeral(text, { maxDigits })` ships on `/sdk` beside `assertSafeIdentifier` and
+`isUuidV4`. It is a type predicate, `text is ExactNumeral`, and the module that declares it is the
+only place in sol where a predicate over that brand may be written. Core has nothing here today: the
+grammar lives inside a satellite, at `schema_check.ts:124`, on a subpath that package does not
+publish, and the AI package's copy, whose digit bound is baked into the grammar rather than passed,
+becomes a one-line wrapper over sol's in the same change.
+
+*Altitude.* Replaces the per-boundary decision about which decimal string to trust, at the three of
+the four boundaries Conto's `19-exactness-at-the-boundaries.md` enumerates where a decimal string is
+what crosses: host input, wire egress, and a value read back from the driver. The fourth, the sign
+boundary, is held by `Minor`'s constructor and the `SignedMinor` bridge, and Conto's own table gives
+its crossing value as any `bigint` including a negative one, which no string predicate reads. It also
+replaces the second copy of the regular expression before it is written, which is the copy Conto's
+own defect list says would sit one character away from the first and go unnoticed for a year.
+
+*Mechanism.* Catalogue construct three, a branded type whose mint is private to its module: the
+module exports the predicate and the type and no constructor. Beside it, catalogue construct six:
+`check-no-exact-numeral-cast.mjs` forbids three spellings outside that module, `as ExactNumeral`,
+`<ExactNumeral>` and `is ExactNumeral`, over sol's own compiled source, with **zero** exemptions,
+which it can afford precisely because narrowing through the published predicate is the one legitimate
+way to obtain the brand. It runs in `npm run check`. The digit bound is a required argument, not a
+constant in the grammar, and `MAX_EXACT_NUMERAL_DIGITS` is the ceiling the argument may not exceed:
+not host-tunable, because it bounds a parse reachable from an unauthenticated webhook body.
+
+*Why this is honestly weak.* Three things it forces, and three it does not, because the difference is
+the whole value of the block. It forces that a bare `string` is not assignable where the brand is
+required, so a satellite's own regular expression cannot hand its output to a brand-typed parameter.
+It forces that the two textual escapes, a cast and a second type predicate, are a CI failure rather
+than a review miss. It forces that forgetting to check produces a call that does not compile rather
+than an amount that does not round trip. What it does not force: a value of type `any` is assignable
+to the brand with no cast and no scan hit, and `JSON.parse` of a webhook body yields exactly that,
+which is the shape this control will actually meet, so `const amount: ExactNumeral = body.amount`
+compiles under `strict`. Nor does the brand force adoption: **sol carries no money-typed seam of its
+own.** Grepped the bundle for `decimal`, `amount`, `money` and `ExactNumeral`, and outside this
+document the hits are posture prose in `02-boundary.md`, `14-metering.md` and `21-demand-coverage.md`
+alone; `14-metering.md`'s `QuotaReservation` is units, not a decimal string. So the production path
+that enters the state this brand reads is a consumer choosing to annotate its own boundary with it,
+and Conto keeps compiling if it writes the second grammar and types it `string` throughout its own
+codec. And the scan runs where it is installed: in sol's repository it is a boundary, in a satellite
+repository it is a rule that bundle adopts. The demand asks for a published, bare-safe, bound-as-an-
+argument predicate, and E5 with E6 delivers that. It does not deliver one grammar by construction.
+
+*Fail posture.* The predicate returns `false` and the caller decides the refusal, which is right
+because the refusal message belongs to the seam that was crossed. A `maxDigits` above
+`MAX_EXACT_NUMERAL_DIGITS` throws at the call rather than clamping, since a clamped parse and an
+in-bound parse would return the same answer for two different reasons, which is the shape where two
+paths report one status, the one this document's own failure taxonomy exists to avoid.
+
+*Mutant.* Write `const amount = raw as ExactNumeral` outside the declaring module: the scan goes red,
+and it goes red for the cast rather than for the identifier, which the null mutant checks by writing
+`const amount: ExactNumeral | undefined = isExactNumeral(raw, { maxDigits: 20 }) ? raw : undefined`
+and watching it stay green. Second mutant, and it is the one that tests the fix rather than the
+original claim: write `function isMyNumeral(s: string): s is ExactNumeral` in another module, which
+is a legal second mint that no cast scan sees, and the extended scan goes red on the predicate
+spelling. Third mutant: relax the grammar to admit `1e3` and the codec table spec goes red on the
+exponent row.
+
+*Guard.* The scan over the three spellings, a table spec over the forms the grammar refuses
+(exponent, thousands separator, leading plus, bare trailing dot, leading zero, and a numeral one
+digit over the bound), and a corpus mutant naming the scan, per `00-foundation.md`'s discipline rule
+8.
+
+*Additive or breaking.* Additive. The AI package keeps its own signature and its behaviour and gains
+a narrower return type, which no existing caller has to react to. Breaking only for the second
+grammar Conto would otherwise ship, and only to the extent Conto chooses to type its codec with the
+brand.
+
+**E6. A published entry point imports in a bare Node process, or the build is red.**
+
+*Statement.* `check-entry-bare-import.mjs` imports every key of sol's `exports` map in a fresh Node
+process with no AdonisJS application and no container, and reports one of three outcomes per entry: a
+clean exit is green; a throw is red naming the entry and the error; and no exit within
+`DEFAULT_BARE_IMPORT_DEADLINE_MS` is red naming the entry and the deadline. The third outcome is not
+hypothetical and it is why the gate cannot be specified as "fails on a throw": a module whose top
+level awaits a promise nothing will settle, because nothing booted the application, neither throws
+nor lets the process exit. `/commands` is the one declared exception, with its reason named in the
+gate: nothing imports it, ace resolves it by path after boot, and `18-testing.md:50` records that the
+command module graph top-level awaits `app.booted`. Core today has the opposite property where it
+hurts most: the `/services` barrel top-level loads `@adonisjs/redis` through `metrics_service.ts:1-2`,
+which is the reason `14-metering.md`'s M2 gives for the AI package hand-rolling a parser rather than
+importing one, and the reason demand 30 asks for a subpath and not merely for a symbol.
+
+*Altitude.* Replaces the per-symbol judgement "can a unit runner import this", which the demand
+ledger asks four separate times, in rows 4, 30 and 31 and again as an open question about
+`/exceptions`, and which no mechanism has ever answered. One gate answers it for every entry point at
+once, including the ones nobody has thought of.
+
+*Mechanism.* Catalogue construct six: one choke, plus a scan. The choke is the `exports` map, which
+`03-abi.md`'s A1 already made the gate's subject, so this gate reads the same list and cannot drift
+from it the way a hand-written file list drifted in `eslint.config.js`. The scan is an execution, not
+a parse: the import either completes in a process with no application, or it throws, or it does not
+return. The deadline is a `DEFAULT_*` and `MAX_*` pair per `00-foundation.md`'s discipline rule 3,
+because a deadline that is a literal in a branch is the defect this bundle is about at its smallest.
+
+*Why the pattern becomes inexpressible, at import time, which is the only time this gate sees.* A
+barrel cannot quietly acquire a top-level container import, because the commit that adds it is the
+commit where that import runs in a process that has no container, and the process either throws or
+stops. A new entry point arrives already covered, because the list is the map rather than a copy of
+it. What has no bearing on this gate, said plainly rather than left for a reader to discover: a lazy
+`await import('@adonisjs/redis/services/main')` inside a function body does not run at import time
+and is invisible here, which is the correct answer, since a lazily loaded dependency is exactly the
+shape that makes an entry point bare-safe.
+
+*Fail posture.* CI failure, never runtime.
+
+*Mutant.* Add `import '@adonisjs/redis/services/main'` to the top of the `/sdk` barrel: red, naming
+`/sdk` and the throw. Second mutant, which tests the outcome the first cannot reach: give a barrel a
+top-level `await` on a promise nothing settles, and the gate is red on the deadline, naming the
+deadline, rather than hanging the run. Null mutant: `async function load() { await
+import('@adonisjs/redis/services/main') }` in the same barrel, which parses, does not execute at
+import time, and stays green.
+
+*Guard.* The gate itself, in `npm run check`, plus a corpus mutant naming it.
+
+*Additive or breaking.* Additive as a script. It may be red on day one for `.` if sol's activation
+barrel follows Adonis's `services/main` idiom of a top-level `await app.booted`, and under the
+deadline rule that day-one prediction is checkable rather than a hang somebody triages as CI flake.
+That is a design consequence to resolve by putting the accessor behind a call, not an exception to
+grant, and resolving it is what makes `getConfig`, the second most imported symbol in the platform,
+reachable from a unit runner.
+
+**E7. An advisory lock key is minted from an allocated owner or it does not exist.**
+
+*Statement.* Sol publishes the pure half on `/sdk`, beside the identifier helpers: `AdvisoryLockKey`,
+a branded value whose only mint is `advisoryLockKey(owner, scope)`, the closed array
+`ADVISORY_LOCK_OWNERS`, and E8's `ADVISORY_FOREIGN_KEYS`. It publishes the acquiring half on
+`/isolation`, because a symbol that takes a database client belongs beside the driver seam and not on
+a bare-safe subpath. Neither half adds a key to the `exports` map, so `03-abi.md`'s A1 keeps its
+subject. An `owner` is a member of `ADVISORY_LOCK_OWNERS` and its 32-bit class comes from a total
+`Record` over that array; a satellite that is not in sol's array declares an owner and a class in its
+manifest, inside a declared satellite band that is disjoint from sol's by construction, and the boot
+assertion over the union of both refuses a duplicate naming the two rows. Acquisition goes through
+two functions and no others. `takeAdvisoryLock(client, key, { contention })` holds for the
+transaction; `withAdvisoryLock(client, key, { contention }, fn)` holds for the session and releases
+in a `finally`, so a session lock on a pooled connection has no spelling that leaks it. `contention`
+is `'wait' | 'try'`, and the four statements sol emits for a minted key are a total `Record` over the
+closed cross product of duration and contention: `pg_advisory_xact_lock`,
+`pg_try_advisory_xact_lock`, `pg_advisory_lock` and `pg_try_advisory_lock`, each in the two-key form,
+`(class, hashtext(scope))`. Sol mints nothing in the single-key space. The only single-key statements
+sol emits are E8's `rendezvousLock` over a declared foreign row, and the `legacy` carrier that
+section 4 opens for exactly one release. Core today takes
+`pg_advisory_xact_lock(hashtext(WORM_LEDGER_LOCK_PREFIX + tenantId))` in the single-key space at
+`worm_ledger_writer.ts:288` and a two-key lock under `RECONCILE_LOCK_CLASS = 0x4c41` at
+`tenant_ledger_reconcile.ts:339-341`, and neither call site knows the other exists.
+
+*Altitude.* Replaces a per-package prefix convention, which is exactly what Conto's `ChainNamespace`
+is, and which its own document measures as roughly a ten per cent chance of at least one colliding
+pair at ten thousand tenants across three namespaces. It also replaces the scan
+`15-maintenance-bombs.md` keys to "an advisory lock outside the allocator", which is born-red and
+therefore destined to be weakened, because Conto's invariant 69 mandates legitimate per-command locks
+outside the allocator. Those locks are the reason the choke carries both durations:
+`18-ledger-chain-and-verification.md:136-137` states they are session scoped
+`pg_advisory_lock`, taken by the command before it opens a transaction. A choke that emitted only the
+transaction form would convert them into locks released by their own statement, which is a money
+command that believes it holds a lock nobody holds. Under this invariant those locks are inside the
+choke, in the duration they were written in, and the scan has nothing legitimate to forgive.
+
+*Mechanism.* Four constructs, each doing a different job, and one boot assertion that is not a
+construct and is named as an assertion. Catalogue construct three for the key: a brand with a private
+mint, so a number of the right magnitude and the wrong provenance is unrepresentable at either
+acquiring function. Catalogue construct one twice: `Record<(typeof ADVISORY_LOCK_OWNERS)[number],
+AdvisoryClass>`, so a new owner without a class is a compile error, and a total `Record` over the
+duration and contention pair to the four SQL function names, so a fifth combination cannot be emitted
+without a row. Catalogue construct four for the outcome, below. Catalogue construct six for the
+bypass: `check-advisory-lock-choke.mjs` matches the regular expression `pg_(try_)?advisory` case
+insensitively, which is what catches `pg_try_advisory_xact_lock`, the spelling core actually writes
+and which the literal `pg_advisory` does not contain, and it asserts the match occurs in exactly one
+module. The same scan forbids `as AdvisoryLockKey`, `<AdvisoryLockKey>` and `is AdvisoryLockKey`
+outside the allocator, since a cast and a second type predicate are the two ways to reach the brand
+without an owner. Its subject is stated so nobody has to allowlist it later: sol's compiled source
+and its migrations, `.ts`, `.js` and `.sql` under `src/` and `database/`, and not design documents,
+which carry the literal by the dozen in this bundle and in Conto's. It runs in `npm run check`. The
+partition itself is arithmetic rather than probabilistic: two owners differ in `classid`, so no pair
+of scopes under different owners can reach one lock, whatever `hashtext` does to them. That two
+owners differ is a boot refusal over the allocation table, not a property of the `Record`, which
+forces only that every owner has a class.
+
+*Why the pattern becomes inexpressible.* Three holes, not two, and each has its own closer. A number
+is not an `AdvisoryLockKey`, so an unallocated key has no unbranded spelling and the compiler closes
+that one. A lock taken as a string in a raw query is invisible to the compiler, and the regular
+expression closes that one, in both the blocking and the try families. A cast or a hand-written type
+predicate reaches the brand without an owner and is invisible to both, and the same scan's brand
+spellings close that one. None of the three is another's second fence: the compiler cannot see a lock
+hidden in SQL text, the scan cannot see a key minted under the wrong owner, and neither sees a
+provenance laundered through a cast. What remains outside is a satellite repository that has not
+installed the scan, which is adoption and not a hole in sol. The state is entered on every chained
+audit append, which is `worm_ledger_writer.ts:288` today, on every doctor reconcile, and on every
+Conto money command under invariant 69, so this is not `06-isolation.md`'s I4 shape: there is no
+production path that reaches a lock without passing here.
+
+*Fail posture.* Fail-closed on acquisition, and the outcome is a discriminated union with one closed
+`status` field, per catalogue construct four, so `{ acquired: true, unavailable: true }` has no
+representation and a truthiness test on the call is not silently always true in a repository with no
+`strict-boolean-expressions` rule. Under `contention: 'try'` the result is `{ status: 'acquired' } |
+{ status: 'contended', owner, scope } | { status: 'unavailable', reason }`. Under `'wait'` it is the
+two members a blocking acquisition can produce, `acquired` and `unavailable`, because a call that
+waits cannot report contention and offering a member no call site can reach is how a vocabulary rots.
+The partition is what makes `contended` actionable: with owners separated by class, a contender can
+only be another holder of the same owner's scope, so the operator's next question is answerable.
+
+*Mutant.* Call `takeAdvisoryLock(client, 0x4c41 as unknown as AdvisoryLockKey, { contention: 'try' })`:
+the scan goes red on the cast, and it is a well formed call, so it fails for provenance and not for
+arity or for a bigint meeting a number. Null mutant: the same call with
+`advisoryLockKey('worm_ledger', scope)`, which stays green. Second mutant, the one that tests the
+scan's spelling: write `client.rawQuery('select pg_try_advisory_xact_lock(1)')`, which is core's own
+line, in a module that is not the allocator, and watch it go red; a scan keyed on the literal
+`pg_advisory` stays green on it, which is what made the earlier draft's guard inert. Third mutant:
+`client.rawQuery('select pg_advisory_lock(1)')`, red on the blocking family, with the null mutant
+being a legitimate `takeAdvisoryLock` call moved into a new package, which stays green because the
+scan keys on the spelling and not on the location. Fourth mutant: give two owners the same class
+number, or register a satellite owner outside the satellite band, and the boot assertion fails naming
+both rows.
+
+*Guard.* The choke scan, the boot-time injectivity assertion over the union of the allocation table
+and the registered satellite owners, and the `pg_locks` integration spec E8's guard describes. Plus a
+corpus mutant naming the scan.
+
+*Additive or breaking.* Breaking, and breaking in the way the compiler cannot see. Both existing keys
+change value: the WORM chain lock leaves the single-key space, and the reconcile class moves inside
+the family band. A changed lock key across a rolling deploy means a node on the old key and a node on
+the new key do not exclude each other, which is a critical section that both sides believe is held.
+Section 4 carries the transition, it is typed rather than optional, and it is not skippable.
+
+**E8. The keys sol does not own are declared too, and the deliberate collision is a rendezvous.**
+
+*Statement.* The registry carries a second table, `ADVISORY_FOREIGN_KEYS`, whose rows are keys taken
+by parties sol does not control, each row carrying as a discriminant the space it lives in, the 64
+bit single-key space or the two-key space, and the exact statement that meets it. Lucid's global
+migration lock is its first row and it is a single-key row: the ledger anchors it as
+`pg_try_advisory_xact_lock(1)`, one argument, which PostgreSQL records with `objsubid = 1`.
+`rendezvousLock(row)` is the only sol function that emits a single-key statement, it emits the one
+the row names, and it exists so that meeting a foreign key on purpose is a different call with a
+different name from minting one. The doctor's reconcile check, which today writes that literal at
+`tenant_ledger_reconcile.ts:334` in order to lose a race with a running migration on purpose, calls
+`rendezvousLock(FOREIGN.lucidMigration)` instead.
+
+*Altitude.* Replaces a literal `1` whose meaning lives in the comment beside it, and with it the
+reader's assumption that every collision in this key space is a bug. One of them is the point.
+
+*Mechanism.* Catalogue construct five is the control that fires, and it fires on every call: two
+mints with different names and disjoint argument types, `advisoryLockKey(owner, scope)` over sol's
+table and `rendezvousLock(row)` over the foreign one, so deleting the rendezvous row makes the
+doctor's call fail to resolve rather than pass as a no-op, and so no argument that names an owner can
+produce a foreign key or the reverse. Beside it, and weaker, a boot assertion comparing sol's class
+band against the foreign table's two-key rows.
+
+*Why this is honestly partial.* The renamed mints do make the accidental collision unspellable inside
+sol's source: the only way to reach a key outside sol's band is to name a row in a table that says
+who owns that key and why we are meeting them there, and E7's scan closes the raw-SQL route around
+both mints. The boot assertion is a different matter and it is inert today, which is said here rather
+than discovered in a year. It fires only on a foreign row in the two-key space, and the only foreign
+row this design declares is in the single-key space, so at every production boot it iterates an empty
+set. That is `06-isolation.md`'s I4 shape, in the document that argues I4's shape has been avoided,
+and the honest description is that it is a floor carried for a table that will grow rather than a
+control doing work now. It is worth carrying because the second foreign row is the one nobody will
+think about, and it is worth naming because a reader who counts it as live has miscounted E8's
+controls by one.
+
+*Fail posture.* Boot refusal on an overlap, when one becomes possible. At runtime the posture is
+E7's, unchanged, and the rendezvous is issued with `contention: 'try'`, so losing is an outcome and
+not an exception.
+
+*Mutant.* Delete the rendezvous row and the doctor's call fails to resolve, which is catalogue
+construct five doing the work: the removal cannot pass as a no-op. Null mutant for that one: rename
+the row and update the single call site, which compiles and stays green. Second mutant, for the boot
+assertion, and it plants a state production does not currently construct, which is exactly why the
+block calls it a floor: declare a foreign row in the two-key space whose class falls inside sol's
+band and boot fails naming both. Null mutant: declare the same row outside the band and boot
+succeeds.
+
+*Guard.* The boot assertion, plus an integration spec written as two observations a try-lock can
+actually produce, because a failed `pg_try_advisory_*` neither waits nor registers and therefore
+leaves no `pg_locks` row to compare. First: a fixture session takes Lucid's key in the single-key
+form and the spec records the `classid`, `objid` and `objsubid` triple; the fixture releases; the
+doctor calls `rendezvousLock(FOREIGN.lucidMigration)` and the spec records its triple; the two are
+equal, which is what "we met" means and what a spec that only asserted a failed acquisition could not
+distinguish from any unrelated holder of any key. Second: with the fixture holding, the doctor's
+result is `contended` and not `acquired`. The `objsubid` column is the one that separates the two
+spaces, and a spec that omitted it would read the same for "we met" and "we passed each other in
+adjacent key spaces".
+
+*Additive or breaking.* Breaking for the doctor's single call site, and deliberately so: the rename
+is what forces the intent to be restated rather than inherited. Additive as a table. The order of
+those two sentences is load-bearing, because `build-invariants.mjs` classifies the block on the first
+word after the field label and the migration list is built from that classification.
+
 ## 4. Fix order
 
 E2 first, and this is the one ordering here that cannot be reversed. Adding the union member is free
@@ -163,6 +496,25 @@ E1 after E2, because its throw needs the kind.
 
 E4 independently.
 
+E6 before E5, because E6 is the only thing that turns the phrase "bare-safe" in demand 30 into a
+fact, and because a gate is cheapest to land while the barrel it measures is small. A gate that first
+runs after the symbol arrives has never been watched fail, which `00-foundation.md`'s discipline rule
+8 says is not yet a guard.
+
+E7 and E8 land in one commit, and the transition is the part that cannot be skipped. A changed
+advisory key is invisible to the compiler and fatal across a rolling deploy, so for exactly one
+release the acquiring functions take a third argument, `legacy`, and take both locks, the old one
+first. That argument is required and discriminated, `{ kind: 'none' } | { kind: 'key', value:
+LegacyAdvisoryKey }`, and it is required for a reason `exactOptionalPropertyTypes` cannot supply: an
+absent optional field spells "this owner has no legacy key" and "somebody forgot to say" identically,
+and the second of those is the one that leaves the rolling deploy's critical section unguarded. With
+the field required, a call site that never learned about the transition does not compile.
+`LegacyAdvisoryKey` is a second brand with its own mint in the same choke module, over a table of
+retiring keys that names each one's old statement and space, which is what makes the old single-key
+WORM key spellable for one release without opening a hole in `AdvisoryLockKey`. The table, the brand
+and the argument are deleted together in the release after, and that deletion is what closes the
+window rather than a note in a changelog.
+
 ## 5. Acceptance
 
 - Red first: a spec importing `isLoopbackUrl` from a public subpath. It does not compile today.
@@ -174,6 +526,33 @@ E4 independently.
   derived scan.
 - `SAFE_FETCH_FAILURE_KINDS` has five members and every consumer's map is total over it.
 - The five buffered sites in the package that becomes Conto each name a ceiling.
+- A spec that imports `isExactNumeral` and `ExactNumeral` from `/sdk` and **calls the predicate** in
+  a Node process with no application booted. Importing alone would be a second fence behind
+  `check-entry-bare-import.mjs`, which reaches `/sdk` first; exercising the symbol is the part that
+  gate cannot observe.
+- `1e3`, `+1.5`, `1,5`, `1.`, `01` and a numeral one digit over the stated bound are each refused, as
+  one table spec rather than six assertions.
+- No `as ExactNumeral`, `<ExactNumeral>` or `is ExactNumeral` outside the module that declares the
+  predicate, anywhere in sol's source, with no exemption list.
+- `check-entry-bare-import.mjs` is green over every key of the `exports` map except `/commands`; red
+  naming `/sdk` when `@adonisjs/redis/services/main` is added to that barrel's top level; and red
+  naming the deadline, rather than hanging, for a barrel that top-level awaits a promise nothing
+  settles.
+- The choke scan matches `pg_(try_)?advisory` case insensitively over sol's `.ts`, `.js` and `.sql`
+  sources and reports exactly one module. It is believed only when `check-no-control-bytes.mjs` is
+  green, because the failure `00-foundation.md`'s discipline rule 13 describes is a scan that reads
+  matched line content over a file grep calls binary; a count of files and a count of lines both
+  still answer, so the count's shape is not the protection.
+- The same scan reports no `as AdvisoryLockKey`, `<AdvisoryLockKey>` or `is AdvisoryLockKey` outside
+  the allocator module.
+- Two owners sharing a class number fails at boot naming both, and a satellite-registered owner whose
+  class falls outside the satellite band fails at boot naming the row.
+- In `pg_locks`, with a fixture session holding Lucid's key in the single-key form: the doctor's
+  `rendezvousLock` result is `contended`, not `acquired`. With the fixture released: the triple
+  `classid`, `objid`, `objsubid` recorded for the doctor's rendezvous lock equals the triple recorded
+  for the fixture, and sol's own minted locks carry the `objsubid` of the two-key space. This is the
+  item that turns E7's central assumption into an observation, and it is written as two observations
+  because a failed try-lock leaves no row to compare.
 
 ## 6. The honesty bound
 
@@ -189,6 +568,60 @@ E4 independently.
   variable across functions. The scan catches the common shape and it is not a boundary. Stated here
   rather than left implied, per `00-foundation.md`'s rule that an honest weak mechanism is usable.
 - Nothing here was verified by planting a mutant.
+- **Demands 30 and 58 were covered by nothing in this bundle until E5 through E8 were written.**
+  `DEMAND-COVERAGE.md` carried both as open rows against a declared ceiling of 29 absent demands, and
+  the ceiling comes down by two in the same change that adds these blocks, or the gate is passing on
+  a number that no longer describes the bundle.
+- **The files and lines for the two loose primitives are inherited from three different sources and
+  one of them is a note about what could not be read.** The demand ledger carries
+  `schema_check.ts:124`, `:127` and `:133`, and core's two advisory sites. Conto's
+  `19-exactness-at-the-boundaries.md` §1.1 carries the grammar's docblock, the AI wrapper's signature
+  and the not-host-tunable argument, and its `18-ledger-chain-and-verification.md` carries the
+  session-scoped shape of invariant 69's locks. `DEMANDS.md` carries
+  `MAX_AI_EXACT_NUMERAL_DIGITS`'s value and line under "what I could not verify", because
+  `constants.ts` is reported as binary, so this document states neither. Nothing here was re-measured,
+  and none of those paths exists in this repository: they describe the package sol replaces.
+- **Sol publishes no money-typed seam today, so E5's brand forces nothing until a consumer adopts
+  it.** Grepped this bundle for `decimal`, `amount`, `money` and `ExactNumeral`: outside this document
+  the hits are posture prose, and `14-metering.md`'s one money-adjacent contract is in units. E5 is a
+  published choke plus a scan, not a type that closes a path sol itself walks, and demand 30's closure
+  is closure of the publication ask, not of Conto's typing discipline.
+- **A value of type `any` is assignable to `ExactNumeral`.** `const amount: ExactNumeral =
+  JSON.parse(body).amount` compiles and the cast scan sees nothing, which matters because the
+  unauthenticated webhook body is the path the bound exists for. The brand closes the bare `string`,
+  the cast and the second predicate. It does not close `any`.
+- **Each scan runs in the repository where it is installed.** "Anywhere in the workspace" in this
+  document, as in E1's, names the post-migration workspace and not this tree, which contains no
+  source at all. In sol's own repository these scans are boundaries; in a satellite's they are rules
+  that bundle adopts, and the AI package's wrapper is a coordinated release rather than a commit sol
+  can make.
+- **E8's boot overlap assertion is inert today** and E8 says so in its own body. The foreign table has
+  one row, it is in the single-key space, and the assertion reads the two-key space. It is carried as
+  a floor for a table that will grow. The control in E8 that fires on every call is the pair of
+  differently named mints.
+- **A satellite's owner allocation is a boot refusal, not a compile error.** Sol's own owners are a
+  closed array with a total `Record`, so a missing class does not compile. A satellite cannot extend
+  another package's closed array, so it declares its owner and class in its manifest inside a reserved
+  band and injectivity is asserted at boot over the union. That is fail-early and it is weaker, and
+  the alternative, a row per known satellite in sol's array, would make every new satellite wait for a
+  sol release.
+- **E7 rests on PostgreSQL's single-key and two-key advisory spaces being disjoint.** That is
+  documented behaviour and it is not measured here. The acceptance item that reads `objsubid` is what
+  would turn it into an observation, and if it turned out false, E7 degrades to Conto's prefix
+  scheme, which over-serializes rather than under-serializes and is therefore a slower system rather
+  than a wrong one.
+- **`hashtext` is an internal PostgreSQL function with no cross-major compatibility guarantee** and
+  nothing in the platform pins it. E7 does not fix that. It confines the consequence to one owner's
+  scopes, where before it was shared by every package that took a lock.
+- **Two scopes under one owner can still hash alike and over-serialize.** That is unchanged and it is
+  a latency event. What is removed is its ability to cross a package boundary.
+- **The `ExactNumeral` brand attests the grammar, not a particular digit bound.** A value minted at
+  forty digits is assignable where twenty was meant, so a surface with a tighter bound re-mints
+  rather than trusting the brand. Said out loud because a brand read as attesting more than it does
+  is worse than no brand at all.
+- **E6's exemption for `/commands` is a hand-named entry**, and it is the one list left standing in
+  this document. It is one row with a stated reason, and the reason is checkable, but a list of one
+  is still a list and the next entry added to it will be added by somebody in a hurry.
 
 ## 7. Open decisions owned by the user
 
@@ -202,3 +635,24 @@ E4 independently.
    used by `packages/crypto` and `packages/ai`. Recommended: sol publishes them. They are primitives
    with two consumers, which is the same argument that keeps `WormLedgerWriter` in sol, and moving
    them would make `ai` depend on `crypto` for reasons unrelated to encryption.
+4. **Does the advisory renumbering ship dual-locked, or in a maintenance window?** Recommended: dual
+   locked for one release, per section 4. A window is simpler and it asks an operator to take an
+   outage for a change no user asked for, and the dual lock costs one extra lock acquisition on a
+   path that already holds one.
+5. **Does sol forbid the single-key advisory form outright?** Recommended: sol MINTS nothing in the
+   single-key space, and writes a single-key statement only through `rendezvousLock` over a row in
+   `ADVISORY_FOREIGN_KEYS`, plus the `legacy` carrier for the one transition release. The blanket
+   form of this rule, "sol writes only the two-key form", reads stronger and is not implementable:
+   Lucid's migration lock is a single-key lock, so a rendezvous with it that emitted the two-key form
+   would never contend, would always report acquired, and would let reconciliation run beside a
+   migration with no observable difference from success. Stated as a rule about minting, the choke
+   scan can express it and the foreign table is what an unknown third party's lock is measured
+   against.
+6. **Does a satellite get an owner in sol's array, or a band it registers into?** Recommended: a
+   reserved band with a boot-time injectivity assertion, per E7. The alternative couples every new
+   satellite's first lock to a sol release, and this design's whole argument against Conto's
+   `ChainNamespace` is that a shared space needs an allocator, not that it needs one gatekeeper.
+7. **Does `maxDigits` have a ceiling sol owns?** Recommended: yes, `MAX_EXACT_NUMERAL_DIGITS`, not
+   host-tunable, refused rather than clamped. This is the same answer as decision 1 with the sign
+   reversed and for the same reason: the caller states the bound because the caller knows the
+   surface, and sol states the maximum because sol knows the parser.

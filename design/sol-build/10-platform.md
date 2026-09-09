@@ -126,6 +126,11 @@ without a minting site fails CI.
 *Additive or breaking.* Breaking for every plugin callback signature. Ten first-party packages, all
 in this repo, none published.
 
+*Answers.* `06-isolation.md`'s I4. The tenant plane's read-only firewall is inert today because
+`pluginScope.run` has no call sites, so the predicate it reads is false at every production call. The
+capability object is what arms it: an untrusted plugin holds a handle that is already read-only, so
+the firewall stops being a check nothing reaches and becomes the shape of the only handle there is.
+
 **P2. Declared permissions are enforced, and the enforcement is the same object.**
 
 *Statement.* `permission('db:write')` decides what the minted capability exposes. Declaration and

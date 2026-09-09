@@ -79,7 +79,7 @@ from 634 published today.
 | `/exceptions` | Typed failures. | 15 |
 | `/isolation` | The driver seam, `getActiveDriver`, table location, vector provisioning, statement splitting. | 12 |
 | `/secrets` | `readSecret`, `writeSecret`, the secret class, and the envelope primitives that were in `/internal`. | 11 |
-| `/audit` | The audit floor, the destination registry, the audit row, and the WORM writer and its db type. | 9 |
+| `/audit` | The audit floor, the destination registry and its receipt, the audit row, the WORM writer and its db type, and the immutability-trigger reader with its three closed arrays and its enablement parser. | 9 |
 | `/metering` | The quota contract: the reservation type, its parser, the rail interface, the failure vocabulary and the exception. No engine. | 8 |
 | `/jobs` | `InstallTenant`, `UninstallTenant`. | 5 |
 | `/middleware` | The kernel middlewares, without the two plan-derived ones. | 2 |
