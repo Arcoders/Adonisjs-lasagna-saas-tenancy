@@ -15,9 +15,15 @@ and found it.
 ## Where to start
 
 `design/sol-build/README.md` is the front door to the kernel's design. If the task is to execute
-rather than to review, read `design/sol-build/DEMAND-COVERAGE.md` first: **29 of the 68 demands are
-covered by nothing yet**, and that file is the shortest honest answer to whether the design is
-finished.
+rather than to review, read `design/sol-build/DEMAND-COVERAGE.md` first. It used to say that 29 of
+the 68 demands were covered by nothing; those were routed in `5a8d6f4`, and it now reads **39 closed,
+25 partial, 0 open, 4 declined**.
+
+**Read the 25 partial rows before you trust the zero.** A partial row is the one that reads as
+covered, and eight of them are one commit old: 10, 21, 23, 32, 45, 48, 57 and 68. The zero means
+every demand names an invariant that exists in the bundle. It does not mean the invariant answers the
+demand, and no gate here can tell the difference, which `21-demand-coverage.md` section 6 now says in
+those words. Nobody has reviewed the 21 rows that closed in that pass.
 
 `design/core-readiness/HANDOFF.md` is the measured inventory the design rests on: 68 demands on the
 kernel and 124 defects in the old core, every row anchored to a file and a line.
