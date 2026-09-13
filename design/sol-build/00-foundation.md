@@ -227,9 +227,15 @@ Every topic document is structured so a reviewer checks it the same way.
 1. **What already ships**, with anchors, so the delta is legible and nobody rebuilds a working control.
 2. **The gap**, as a concrete failure the current code exhibits, with its location, and marked
    observed or read.
-3. **The invariants.** Each carries: the statement; the altitude argument, meaning which per-call-site
-   fixes it replaces; the mechanism and where it lives; **why the pattern becomes inexpressible**; the
-   fail posture; the mutant; the guard; and whether it is additive or breaking.
+3. **The invariants.** Each opens `**<FAMILY>-<NN>. <statement>**`, where the family is claimed once
+   in `design/invariant-families.json` and is unique across the whole repository, so the bare ID is
+   an address and `grep -r ISO- design/` is a domain. Each then carries: the altitude argument,
+   meaning which per-call-site fixes it replaces; the mechanism and where it lives; **why the pattern
+   becomes inexpressible**; the fail posture; the mutant; the guard; the anchors, meaning the files
+   and kinds that will carry the mechanism once there is code; and whether it is additive or
+   breaking. `23-invariant-anchors.md` owns the ID scheme, the anchor syntax and the four gates that
+   keep them, and `INVARIANTS.md` reports every field a block is missing by name rather than by
+   count.
 4. **Fix order**, wherever landing the obvious fix first makes the system worse, argued from the code.
 5. **Acceptance**: the red-first spec that states the gap, and the green condition.
 6. **The honesty bound**: what this document does not cover.

@@ -69,7 +69,7 @@ is the forgotten-export class with a consequence attached: not a type nobody can
 documented repair that was never buildable.
 
 **Four: the secret and envelope primitives are on `/internal`.** Three packages import them from a
-subpath whose name asks them not to. `03-abi.md`'s A6 deletes that subpath and `/secrets` is where
+subpath whose name asks them not to. `03-abi.md`'s ABI-06 deletes that subpath and `/secrets` is where
 they land.
 
 **Five: the platform's one decimal grammar sits on a path no other package can import.** Read from
@@ -102,7 +102,7 @@ owner and the second is a compile error.
 
 ## 3. The invariants
 
-**E1. A buffered read has a required ceiling.**
+**EGR-01. A buffered read has a required ceiling.**
 
 *Statement.* `safeFetch` gains a buffering helper, `readBounded(response, maxBytes)`, and
 `SafeFetchOptions` gains `maxBytes`. There is no default. A caller that buffers states its ceiling.
@@ -119,7 +119,7 @@ spelling, because the helper requires the number and the scan catches the bypass
 invent its own ceiling, because its own buffering does not pass the scan.
 
 *Fail posture.* Fail-closed. Exceeding the ceiling aborts the read and throws with the new failure
-kind from E2, rather than truncating, because a truncated JSON body that happens to parse is worse
+kind from EGR-02, rather than truncating, because a truncated JSON body that happens to parse is worse
 than a refusal.
 
 *Mutant.* Buffer a response with `.text()` directly: the scan goes red. Serve a body larger than the
@@ -130,7 +130,7 @@ ceiling: the read must throw with `kind: 'too-large'`, not truncate.
 *Additive or breaking.* Additive to the options type, breaking for the five current buffered sites,
 which must name a ceiling.
 
-**E2. The fifth failure kind lands before any satellite ships a total map over the union.**
+**EGR-02. The fifth failure kind lands before any satellite ships a total map over the union.**
 
 *Statement.* `SafeFetchFailureKind` gains `'too-large'`. The union is published and closed, and its
 closed twin is the array totality mechanisms key on.
@@ -153,7 +153,7 @@ when written. Adding it now costs one line in sol and one entry in each map that
 *Additive or breaking.* Additive in form. Breaking in effect for any total map already written, which
 today is none, which is the whole argument for doing it now.
 
-**E3. Every URL predicate the guard uses is published.**
+**EGR-03. Every URL predicate the guard uses is published.**
 
 *Statement.* `isLoopbackUrl` and the rest of `url.ts`'s predicates that `safeFetch` branches on are
 exported from `/egress`.
@@ -174,7 +174,7 @@ unable to name it, because the export set is derived from what the guard imports
 
 *Additive or breaking.* Additive.
 
-**E4. Cancellation is one vocabulary.**
+**EGR-04. Cancellation is one vocabulary.**
 
 *Statement.* `composeSignals` and `onRequestDisconnect` move to `/egress` beside the fetch they cut
 short, and `safeFetch`'s `aborted` kind carries the reason: the caller's signal, the timeout, or the
@@ -195,7 +195,7 @@ which is a member, rather than being reported as a timeout.
 
 *Additive or breaking.* Additive.
 
-**E5. There is one decimal grammar, and running it is the only way to get its verdict.**
+**EGR-05. There is one decimal grammar, and running it is the only way to get its verdict.**
 
 *Statement.* `isExactNumeral(text, { maxDigits })` ships on `/sdk` beside `assertSafeIdentifier` and
 `isUuidV4`. It is a type predicate, `text is ExactNumeral`, and the module that declares it is the
@@ -237,7 +237,7 @@ that enters the state this brand reads is a consumer choosing to annotate its ow
 and Conto keeps compiling if it writes the second grammar and types it `string` throughout its own
 codec. And the scan runs where it is installed: in sol's repository it is a boundary, in a satellite
 repository it is a rule that bundle adopts. The demand asks for a published, bare-safe, bound-as-an-
-argument predicate, and E5 with E6 delivers that. It does not deliver one grammar by construction.
+argument predicate, and EGR-05 with EGR-06 delivers that. It does not deliver one grammar by construction.
 
 *Fail posture.* The predicate returns `false` and the caller decides the refusal, which is right
 because the refusal message belongs to the seam that was crossed. A `maxDigits` above
@@ -264,7 +264,7 @@ a narrower return type, which no existing caller has to react to. Breaking only 
 grammar Conto would otherwise ship, and only to the extent Conto chooses to type its codec with the
 brand.
 
-**E6. A published entry point imports in a bare Node process, or the build is red.**
+**EGR-06. A published entry point imports in a bare Node process, or the build is red.**
 
 *Statement.* `check-entry-bare-import.mjs` imports every key of sol's `exports` map in a fresh Node
 process with no AdonisJS application and no container, and reports one of three outcomes per entry: a
@@ -276,7 +276,7 @@ nor lets the process exit. `/commands` is the one declared exception, with its r
 gate: nothing imports it, ace resolves it by path after boot, and `18-testing.md:50` records that the
 command module graph top-level awaits `app.booted`. Core today has the opposite property where it
 hurts most: the `/services` barrel top-level loads `@adonisjs/redis` through `metrics_service.ts:1-2`,
-which is the reason `14-metering.md`'s M2 gives for the AI package hand-rolling a parser rather than
+which is the reason `14-metering.md`'s MTR-02 gives for the AI package hand-rolling a parser rather than
 importing one, and the reason demand 30 asks for a subpath and not merely for a symbol.
 
 *Altitude.* Replaces the per-symbol judgement "can a unit runner import this", which the demand
@@ -285,7 +285,7 @@ ledger asks four separate times, in rows 4, 30 and 31 and again as an open quest
 once, including the ones nobody has thought of.
 
 *Mechanism.* Catalogue construct six: one choke, plus a scan. The choke is the `exports` map, which
-`03-abi.md`'s A1 already made the gate's subject, so this gate reads the same list and cannot drift
+`03-abi.md`'s ABI-01 already made the gate's subject, so this gate reads the same list and cannot drift
 from it the way a hand-written file list drifted in `eslint.config.js`. The scan is an execution, not
 a parse: the import either completes in a process with no application, or it throws, or it does not
 return. The deadline is a `DEFAULT_*` and `MAX_*` pair per `00-foundation.md`'s discipline rule 3,
@@ -318,13 +318,13 @@ That is a design consequence to resolve by putting the accessor behind a call, n
 grant, and resolving it is what makes `getConfig`, the second most imported symbol in the platform,
 reachable from a unit runner.
 
-**E7. An advisory lock key is minted from an allocated owner or it does not exist.**
+**EGR-07. An advisory lock key is minted from an allocated owner or it does not exist.**
 
 *Statement.* Sol publishes the pure half on `/sdk`, beside the identifier helpers: `AdvisoryLockKey`,
 a branded value whose only mint is `advisoryLockKey(owner, scope)`, the closed array
-`ADVISORY_LOCK_OWNERS`, and E8's `ADVISORY_FOREIGN_KEYS`. It publishes the acquiring half on
+`ADVISORY_LOCK_OWNERS`, and EGR-08's `ADVISORY_FOREIGN_KEYS`. It publishes the acquiring half on
 `/isolation`, because a symbol that takes a database client belongs beside the driver seam and not on
-a bare-safe subpath. Neither half adds a key to the `exports` map, so `03-abi.md`'s A1 keeps its
+a bare-safe subpath. Neither half adds a key to the `exports` map, so `03-abi.md`'s ABI-01 keeps its
 subject. An `owner` is a member of `ADVISORY_LOCK_OWNERS` and its 32-bit class comes from a total
 `Record` over that array; a satellite that is not in sol's array declares an owner and a class in its
 manifest, inside a declared satellite band that is disjoint from sol's by construction, and the boot
@@ -336,7 +336,7 @@ is `'wait' | 'try'`, and the four statements sol emits for a minted key are a to
 closed cross product of duration and contention: `pg_advisory_xact_lock`,
 `pg_try_advisory_xact_lock`, `pg_advisory_lock` and `pg_try_advisory_lock`, each in the two-key form,
 `(class, hashtext(scope))`. Sol mints nothing in the single-key space. The only single-key statements
-sol emits are E8's `rendezvousLock` over a declared foreign row, and the `legacy` carrier that
+sol emits are EGR-08's `rendezvousLock` over a declared foreign row, and the `legacy` carrier that
 section 4 opens for exactly one release. Core today takes
 `pg_advisory_xact_lock(hashtext(WORM_LEDGER_LOCK_PREFIX + tenantId))` in the single-key space at
 `worm_ledger_writer.ts:288` and a two-key lock under `RECONCILE_LOCK_CLASS = 0x4c41` at
@@ -384,7 +384,7 @@ hidden in SQL text, the scan cannot see a key minted under the wrong owner, and 
 provenance laundered through a cast. What remains outside is a satellite repository that has not
 installed the scan, which is adoption and not a hole in sol. The state is entered on every chained
 audit append, which is `worm_ledger_writer.ts:288` today, on every doctor reconcile, and on every
-Conto money command under invariant 69, so this is not `06-isolation.md`'s I4 shape: there is no
+Conto money command under invariant 69, so this is not `06-isolation.md`'s ISO-04 shape: there is no
 production path that reaches a lock without passing here.
 
 *Fail posture.* Fail-closed on acquisition, and the outcome is a discriminated union with one closed
@@ -411,7 +411,7 @@ number, or register a satellite owner outside the satellite band, and the boot a
 both rows.
 
 *Guard.* The choke scan, the boot-time injectivity assertion over the union of the allocation table
-and the registered satellite owners, and the `pg_locks` integration spec E8's guard describes. Plus a
+and the registered satellite owners, and the `pg_locks` integration spec EGR-08's guard describes. Plus a
 corpus mutant naming the scan.
 
 *Additive or breaking.* Breaking, and breaking in the way the compiler cannot see. Both existing keys
@@ -420,7 +420,7 @@ the family band. A changed lock key across a rolling deploy means a node on the 
 the new key do not exclude each other, which is a critical section that both sides believe is held.
 Section 4 carries the transition, it is typed rather than optional, and it is not skippable.
 
-**E8. The keys sol does not own are declared too, and the deliberate collision is a rendezvous.**
+**EGR-08. The keys sol does not own are declared too, and the deliberate collision is a rendezvous.**
 
 *Statement.* The registry carries a second table, `ADVISORY_FOREIGN_KEYS`, whose rows are keys taken
 by parties sol does not control, each row carrying as a discriminant the space it lives in, the 64
@@ -445,18 +445,18 @@ band against the foreign table's two-key rows.
 
 *Why this is honestly partial.* The renamed mints do make the accidental collision unspellable inside
 sol's source: the only way to reach a key outside sol's band is to name a row in a table that says
-who owns that key and why we are meeting them there, and E7's scan closes the raw-SQL route around
+who owns that key and why we are meeting them there, and EGR-07's scan closes the raw-SQL route around
 both mints. The boot assertion is a different matter and it is inert today, which is said here rather
 than discovered in a year. It fires only on a foreign row in the two-key space, and the only foreign
 row this design declares is in the single-key space, so at every production boot it iterates an empty
-set. That is `06-isolation.md`'s I4 shape, in the document that argues I4's shape has been avoided,
+set. That is `06-isolation.md`'s ISO-04 shape, in the document that argues ISO-04's shape has been avoided,
 and the honest description is that it is a floor carried for a table that will grow rather than a
 control doing work now. It is worth carrying because the second foreign row is the one nobody will
-think about, and it is worth naming because a reader who counts it as live has miscounted E8's
+think about, and it is worth naming because a reader who counts it as live has miscounted EGR-08's
 controls by one.
 
 *Fail posture.* Boot refusal on an overlap, when one becomes possible. At runtime the posture is
-E7's, unchanged, and the rendezvous is issued with `contention: 'try'`, so losing is an outcome and
+EGR-07's, unchanged, and the rendezvous is issued with `contention: 'try'`, so losing is an outcome and
 not an exception.
 
 *Mutant.* Delete the rendezvous row and the doctor's call fails to resolve, which is catalogue
@@ -485,23 +485,23 @@ word after the field label and the migration list is built from that classificat
 
 ## 4. Fix order
 
-E2 first, and this is the one ordering here that cannot be reversed. Adding the union member is free
-today and expensive after either satellite ships a total map. E1 then adds the throw site that uses
+EGR-02 first, and this is the one ordering here that cannot be reversed. Adding the union member is free
+today and expensive after either satellite ships a total map. EGR-01 then adds the throw site that uses
 it.
 
-E3 before the AI bundle is executed, since `05-egress.md`'s prescribed fix depends on it. It is one
+EGR-03 before the AI bundle is executed, since `05-egress.md`'s prescribed fix depends on it. It is one
 line and it unblocks a document.
 
-E1 after E2, because its throw needs the kind.
+EGR-01 after EGR-02, because its throw needs the kind.
 
-E4 independently.
+EGR-04 independently.
 
-E6 before E5, because E6 is the only thing that turns the phrase "bare-safe" in demand 30 into a
+EGR-06 before EGR-05, because EGR-06 is the only thing that turns the phrase "bare-safe" in demand 30 into a
 fact, and because a gate is cheapest to land while the barrel it measures is small. A gate that first
 runs after the symbol arrives has never been watched fail, which `00-foundation.md`'s discipline rule
 8 says is not yet a guard.
 
-E7 and E8 land in one commit, and the transition is the part that cannot be skipped. A changed
+EGR-07 and EGR-08 land in one commit, and the transition is the part that cannot be skipped. A changed
 advisory key is invisible to the compiler and fatal across a rolling deploy, so for exactly one
 release the acquiring functions take a third argument, `legacy`, and take both locks, the old one
 first. That argument is required and discriminated, `{ kind: 'none' } | { kind: 'key', value:
@@ -551,7 +551,7 @@ window rather than a note in a changelog.
   `rendezvousLock` result is `contended`, not `acquired`. With the fixture released: the triple
   `classid`, `objid`, `objsubid` recorded for the doctor's rendezvous lock equals the triple recorded
   for the fixture, and sol's own minted locks carry the `objsubid` of the two-key space. This is the
-  item that turns E7's central assumption into an observation, and it is written as two observations
+  item that turns EGR-07's central assumption into an observation, and it is written as two observations
   because a failed try-lock leaves no row to compare.
 
 ## 6. The honesty bound
@@ -563,12 +563,12 @@ window rather than a note in a changelog.
   that the AI bundle's fix therefore does not compile follows from that and was not compiled.
 - **The four-member union and the eleven-versus-zero `maxBytes` split are read** from source and from
   the inventory respectively.
-- **E1's scan is the weakest mechanism in this document.** A caller can buffer a response it obtained
+- **EGR-01's scan is the weakest mechanism in this document.** A caller can buffer a response it obtained
   from `safeFetch` in a way the scan does not recognise, for instance by passing it through a
   variable across functions. The scan catches the common shape and it is not a boundary. Stated here
   rather than left implied, per `00-foundation.md`'s rule that an honest weak mechanism is usable.
 - Nothing here was verified by planting a mutant.
-- **Demands 30 and 58 were covered by nothing in this bundle until E5 through E8 were written.**
+- **Demands 30 and 58 were covered by nothing in this bundle until EGR-05 through EGR-08 were written.**
   `DEMAND-COVERAGE.md` carried both as open rows against a declared ceiling of 29 absent demands, and
   the ceiling comes down by two in the same change that adds these blocks, or the gate is passing on
   a number that no longer describes the bundle.
@@ -581,9 +581,9 @@ window rather than a note in a changelog.
   `MAX_AI_EXACT_NUMERAL_DIGITS`'s value and line under "what I could not verify", because
   `constants.ts` is reported as binary, so this document states neither. Nothing here was re-measured,
   and none of those paths exists in this repository: they describe the package sol replaces.
-- **Sol publishes no money-typed seam today, so E5's brand forces nothing until a consumer adopts
+- **Sol publishes no money-typed seam today, so EGR-05's brand forces nothing until a consumer adopts
   it.** Grepped this bundle for `decimal`, `amount`, `money` and `ExactNumeral`: outside this document
-  the hits are posture prose, and `14-metering.md`'s one money-adjacent contract is in units. E5 is a
+  the hits are posture prose, and `14-metering.md`'s one money-adjacent contract is in units. EGR-05 is a
   published choke plus a scan, not a type that closes a path sol itself walks, and demand 30's closure
   is closure of the publication ask, not of Conto's typing discipline.
 - **A value of type `any` is assignable to `ExactNumeral`.** `const amount: ExactNumeral =
@@ -591,13 +591,13 @@ window rather than a note in a changelog.
   unauthenticated webhook body is the path the bound exists for. The brand closes the bare `string`,
   the cast and the second predicate. It does not close `any`.
 - **Each scan runs in the repository where it is installed.** "Anywhere in the workspace" in this
-  document, as in E1's, names the post-migration workspace and not this tree, which contains no
+  document, as in EGR-01's, names the post-migration workspace and not this tree, which contains no
   source at all. In sol's own repository these scans are boundaries; in a satellite's they are rules
   that bundle adopts, and the AI package's wrapper is a coordinated release rather than a commit sol
   can make.
-- **E8's boot overlap assertion is inert today** and E8 says so in its own body. The foreign table has
+- **EGR-08's boot overlap assertion is inert today** and EGR-08 says so in its own body. The foreign table has
   one row, it is in the single-key space, and the assertion reads the two-key space. It is carried as
-  a floor for a table that will grow. The control in E8 that fires on every call is the pair of
+  a floor for a table that will grow. The control in EGR-08 that fires on every call is the pair of
   differently named mints.
 - **A satellite's owner allocation is a boot refusal, not a compile error.** Sol's own owners are a
   closed array with a total `Record`, so a missing class does not compile. A satellite cannot extend
@@ -605,13 +605,13 @@ window rather than a note in a changelog.
   band and injectivity is asserted at boot over the union. That is fail-early and it is weaker, and
   the alternative, a row per known satellite in sol's array, would make every new satellite wait for a
   sol release.
-- **E7 rests on PostgreSQL's single-key and two-key advisory spaces being disjoint.** That is
+- **EGR-07 rests on PostgreSQL's single-key and two-key advisory spaces being disjoint.** That is
   documented behaviour and it is not measured here. The acceptance item that reads `objsubid` is what
-  would turn it into an observation, and if it turned out false, E7 degrades to Conto's prefix
+  would turn it into an observation, and if it turned out false, EGR-07 degrades to Conto's prefix
   scheme, which over-serializes rather than under-serializes and is therefore a slower system rather
   than a wrong one.
 - **`hashtext` is an internal PostgreSQL function with no cross-major compatibility guarantee** and
-  nothing in the platform pins it. E7 does not fix that. It confines the consequence to one owner's
+  nothing in the platform pins it. EGR-07 does not fix that. It confines the consequence to one owner's
   scopes, where before it was shared by every package that took a lock.
 - **Two scopes under one owner can still hash alike and over-serialize.** That is unchanged and it is
   a latency event. What is removed is its ability to cross a package boundary.
@@ -619,7 +619,7 @@ window rather than a note in a changelog.
   forty digits is assignable where twenty was meant, so a surface with a tighter bound re-mints
   rather than trusting the brand. Said out loud because a brand read as attesting more than it does
   is worse than no brand at all.
-- **E6's exemption for `/commands` is a hand-named entry**, and it is the one list left standing in
+- **EGR-06's exemption for `/commands` is a hand-named entry**, and it is the one list left standing in
   this document. It is one row with a stated reason, and the reason is checkable, but a list of one
   is still a list and the next entry added to it will be added by somebody in a hurry.
 
@@ -649,7 +649,7 @@ window rather than a note in a changelog.
    scan can express it and the foreign table is what an unknown third party's lock is measured
    against.
 6. **Does a satellite get an owner in sol's array, or a band it registers into?** Recommended: a
-   reserved band with a boot-time injectivity assertion, per E7. The alternative couples every new
+   reserved band with a boot-time injectivity assertion, per EGR-07. The alternative couples every new
    satellite's first lock to a sol release, and this design's whole argument against Conto's
    `ChainNamespace` is that a shared space needs an allocator, not that it needs one gatekeeper.
 7. **Does `maxDigits` have a ceiling sol owns?** Recommended: yes, `MAX_EXACT_NUMERAL_DIGITS`, not

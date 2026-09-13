@@ -72,7 +72,7 @@ whole crosswalk against a package nobody outside this repo compiles.
 
 ## 4. The invariants
 
-**C1. The crosswalk is generated, and a symbol with no placement is visible.**
+**XWK-01. The crosswalk is generated, and a symbol with no placement is visible.**
 *Altitude.* Replaces a hand-maintained rename table, which is the artefact class this bundle's
 `01-diagnosis.md` identifies as condition four: an enumeration nobody reviews for what is missing.
 *Mechanism.* `build-crosswalk.mjs` reads the same `abi-demand.json` that produced every demand number
@@ -86,10 +86,10 @@ produces a row rather than an absence. This is the difference between this table
 zero to one.
 *Additive or breaking.* Additive.
 
-**C2. Every renamed symbol carries a dated deprecation in the old package for one release.**
+**XWK-02. Every renamed symbol carries a dated deprecation in the old package for one release.**
 *Altitude.* Replaces "the compiler will find it", which is true for TypeScript consumers in this
 repo and false for a published library.
-*Mechanism.* A3's rule from `03-abi.md`, applied to the whole crosswalk: core gains
+*Mechanism.* ABI-03's rule from `03-abi.md`, applied to the whole crosswalk: core gains
 `@deprecated Use <sol entry>#<name>, removed no earlier than <date>` on every moved symbol before sol
 publishes, so api-extractor writes the redirect into core's golden and the diff is reviewable.
 *Why it becomes inexpressible.* Deleting core requires a commit in which every moved symbol carries a
@@ -101,7 +101,7 @@ tag, so a symbol cannot be dropped by being forgotten.
 compiler error with an instruction in it instead of a "cannot find module", and it is the rehearsal
 for the first real deprecation after `1.0.0`.
 
-**C3. The two waiting bundles are re-pointed before either is executed, and the re-pointing is
+**XWK-03. The two waiting bundles are re-pointed before either is executed, and the re-pointing is
 checked.**
 *Altitude.* Replaces discovering a stale symbol name mid-wave, which is how `design/ai-rebuild/`
 came to carry three dead premises.
@@ -119,7 +119,7 @@ core" is exactly that case: the name survives, the premise does not. Section 5 h
 
 ## 5. The four premises that die with the rename
 
-Named here because C3's gate cannot catch them, and because the last bundle shipped three of these
+Named here because XWK-03's gate cannot catch them, and because the last bundle shipped three of these
 undetected.
 
 1. **`design/ai-rebuild/08-cost-quota.md`: "The fix belongs in core, not here: export
@@ -198,9 +198,9 @@ wrong, so the failure surfaces one step later at the latest.
 1. **Are the two waiting bundles re-pointed before sol ships, or after?** Recommended: after sol's
    ABI is frozen and before either bundle is executed. Doing it earlier means re-pointing twice,
    because the ABI will move during the build. Doing it later means executing a bundle against names
-   that do not exist, which is the failure C3 exists to prevent.
+   that do not exist, which is the failure XWK-03 exists to prevent.
 2. **Does core get the deprecation tags at all, given nothing is published?** Recommended: yes, per
-   C2's note. It costs one mechanical commit and it is the only rehearsal this project will get
+   XWK-02's note. It costs one mechanical commit and it is the only rehearsal this project will get
    before a deprecation matters.
 3. **Should `build-crosswalk.mjs` and `build-bundle-impact.mjs` move into `scripts/` as real gates,
    or stay in `design/`?** Recommended: move both when the migration starts, because a generator that

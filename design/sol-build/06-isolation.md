@@ -23,7 +23,7 @@ The per-tenant plane is the strongest part of core and none of it changes.
   default, `database-pg`, `rowscope-pg` with RLS, and `sqlite-memory`. The first two are concrete
   drivers sharing an abstract `PooledPgDriver` base, which is why `pooled_pg` reads like a third
   implementation in the file listing and is not one. The RLS variant is a second implementation
-  rather than a flag on the first, which is why it works, and I5 is where the difference between
+  rather than a flag on the first, which is why it works, and ISO-05 is where the difference between
   those two stops being an implementation detail: the tenant plane's boundary is a schema under the
   first two and a row predicate under the third, so the backstop is a property of the pair and not
   of the plane.
@@ -79,7 +79,7 @@ cannot distinguish "this query forgot its filter" from "this table has no tenant
 ### 2b. The engine-level backstop, which exists and does not run
 
 Everything above is about the plane's compile-time boundary. Underneath it there is a second control,
-and its condition is what I4 records one plane over. Core ships `probeRlsCatalog`,
+and its condition is what ISO-04 records one plane over. Core ships `probeRlsCatalog`,
 `assertRowScopeRlsPresent`, `assertRowScopeTablesDeclared` and `RlsCatalogRow` in
 `services/isolation/rls_boot_probe.ts`; it reads `relrowsecurity`, `relforcerowsecurity` and a policy
 count; and it already fails closed when row-scope RLS is claimed with an empty table list. It is a
@@ -118,7 +118,7 @@ time, on the plane whose first control is a regular expression over one method n
 
 ## 3. The invariants
 
-**I1. A backoffice model declares its scope axis, and the declaration is required.**
+**ISO-01. A backoffice model declares its scope axis, and the declaration is required.**
 
 *Statement.* Every model on the shared plane declares `static scope: 'per-tenant'` with a
 `tenantColumn`, or `static scope: 'platform'` with a written reason. There is no default.
@@ -146,7 +146,7 @@ a scope declaration, so a model declared in a satellite is covered by the same r
 
 *Additive or breaking.* Breaking for all eighteen models, mechanically.
 
-**I2. A per-tenant backoffice model cannot be queried without a scope, by any method.**
+**ISO-02. A per-tenant backoffice model cannot be queried without a scope, by any method.**
 
 *Statement.* `Model.query()`, `Model.find()`, `Model.create()` and the rest are unavailable on a
 per-tenant backoffice model. The only entry is `Model.forTenant(scope)`, which returns a builder
@@ -157,10 +157,10 @@ This is the point: the current control has to enumerate the ways in, and a type 
 
 *Mechanism.* The base class narrows the inherited statics to `never` for per-tenant models, so a
 call is a type error rather than a runtime failure, and `forTenant` takes the `ActiveTenantScope`
-brand from `07-lifecycle.md`'s L2, so the scope cannot be fabricated. On a plane whose
-`PLANE_ROW_SCOPE` entry carries a GUC, `forTenant` takes I9's `RowScopeBound<Plane>` beside it, so
+brand from `07-lifecycle.md`'s LIF-02, so the scope cannot be fabricated. On a plane whose
+`PLANE_ROW_SCOPE` entry carries a GUC, `forTenant` takes ISO-09's `RowScopeBound<Plane>` beside it, so
 the scope cannot be fabricated and the row-scope precondition cannot be skipped. The two brands
-answer different questions, which tenant and which precondition, and I9 owns the second.
+answer different questions, which tenant and which precondition, and ISO-09 owns the second.
 
 *Why the pattern becomes inexpressible.* There is no unscoped spelling. The 45 blind sites become 45
 compile errors, and the twenty reachable ones become twenty places where somebody has to write which
@@ -173,14 +173,14 @@ arriving outside a regular expression nobody updates.
 `BillingCustomer.forTenant(scope).find(id)` compiles.
 
 *Guard.* The compiler is the mechanism. The source scan survives as a **second** control with a
-changed job: it now reports the count of `acrossTenants` uses, per I3, rather than hunting for
+changed job: it now reports the count of `acrossTenants` uses, per ISO-03, rather than hunting for
 unscoped queries it cannot see.
 
 *Additive or breaking.* Breaking at 117 sites across seven packages and two demo applications. This
 is the single largest mechanical change in the bundle and `20-execution.md` sequences it after the
 crosswalk, because both touch the same files.
 
-**I3. A cross-tenant sweep is a different call, and it is counted.**
+**ISO-03. A cross-tenant sweep is a different call, and it is counted.**
 
 *Statement.* A genuine cross-tenant read uses `Model.acrossTenants(reason)`, which returns the
 unfiltered builder. The reason is a required string.
@@ -205,7 +205,7 @@ cannot be added silently because the count moves.
 *Additive or breaking.* Breaking for the current exemption comments, of which the delivery sweep in
 `webhook_service` is the known one, and it leaves with the webhooks satellite anyway.
 
-**I4. The tenant plane's read-only firewall is reachable.**
+**ISO-04. The tenant plane's read-only firewall is reachable.**
 
 *Statement.* `tenant_adapter.ts:102` refuses a write when an untrusted plugin scope is active. That
 control is live, correct, and evaluates a predicate that is false at every production call, because
@@ -218,7 +218,7 @@ and a reader of `06` needs to know it is inert, and `10-platform.md` owns the fi
 
 *Additive or breaking.* See `10-platform.md`.
 
-**I5. Which relations must carry row-level security is derived from the scope declarations and the
+**ISO-05. Which relations must carry row-level security is derived from the scope declarations and the
 active driver, and is never written a second time.**
 
 *Statement.* A plane is a logical axis, not a physical place. Which schema, which database, or which
@@ -240,8 +240,8 @@ connection and schema, which is what demand 18's anchor means when it says the p
 the same declarations and the two results are compared: at boot,
 `deriveProtectedRelations(registry, driver)` over the models that registered by extending a sol base
 class, filtered to the planes the **active** driver declares `row-scope` for and whose `installedBy`
-migration, from I9's `PLANE_ROW_SCOPE`, the host has actually applied, read from the applied-migration
-ledger rather than from configuration; and at CI time, by I1's discovery scan, which walks source
+migration, from ISO-09's `PLANE_ROW_SCOPE`, the host has actually applied, read from the applied-migration
+ledger rather than from configuration; and at CI time, by ISO-01's discovery scan, which walks source
 rather than the import graph. Core today takes that list from a configuration array instead, checks
 it is non-empty through `assertRowScopeTablesDeclared`, and reads it only when
 `isolation.driver === 'rowscope-pg'` and `isolation.rowScopeRls === true`, so the list and the models
@@ -250,7 +250,7 @@ are two statements of the same fact that nothing compares.
 *Altitude.* Replaces the per-table decision to add a name to a list, which is the decision that gets
 skipped for the table added in a hurry. It replaces the second declaration of a model's scope axis:
 `21-demand-coverage.md` names this ordering constraint directly, that a declarative RLS list for the
-shared plane is the engine-level half of the declaration I1 already requires, and that landing them
+shared plane is the engine-level half of the declaration ISO-01 already requires, and that landing them
 apart means declaring the axis twice. And it replaces per-call-site knowledge of which planes a given
 driver puts behind a wall, which today is knowledge nobody wrote down and which an earlier version of
 this block got wrong by writing the tenant plane's backstop as `schema` for every driver.
@@ -266,7 +266,7 @@ that reaches a driver a host registers at runtime through `IsolationDriverRegist
 over sol's built-in names structurally cannot; the registry's `assertShape` gains the member as a
 registration-time shape check, which is discipline rule 4's boot-time half. The `Record` is keyed on
 the closed plane array, so a fourth plane is a compile error in every driver in the same build. The
-scan is I1's existing walk over source, widened to derive the same set independently, so the two
+scan is ISO-01's existing walk over source, widened to derive the same set independently, so the two
 subjects are computed from different inputs and can be compared rather than confirming each other.
 
 *Why the pattern becomes inexpressible.* A host cannot list a relation for RLS that no model
@@ -281,11 +281,11 @@ asserting either one alone. That comparison is a property of sol's own build. A 
 host runs neither scan, and section 6 records it.
 
 *Fail posture.* The derivation is total over the declarations and cannot itself fail. Three states
-downstream of it do. A derived relation with no policy is a boot failure through I6. A disagreement
+downstream of it do. A derived relation with no policy is a boot failure through ISO-06. A disagreement
 between the boot set and the scan set is a CI failure naming the model that did not register. And a
 plane the active driver declares `row-scope` for, whose `installedBy` migration the ledger says is
 applied, that derives **zero** relations is a boot failure naming the plane: that is the predicate
-`assertRowScopeTablesDeclared` enforces after I5, and it is the reason the function survives the
+`assertRowScopeTablesDeclared` enforces after ISO-05, and it is the reason the function survives the
 change rather than being published as a name with no subject. The derived count per plane is also
 emitted every boot as `guard.rls_protected_set`, a registered guard under discipline rule 6, so an
 empty subject and a fully protected one are two observable states rather than the same silence, and
@@ -320,11 +320,11 @@ a superset of any correctly maintained list, so the breakage is a boot failure n
 host had forgotten, which is the point. It is also breaking for a third-party driver, which gains a
 required contract member and will not compile until it answers.
 
-**I6. The catalog probe is published, and it runs on every boot that has a protected relation and a
+**ISO-06. The catalog probe is published, and it runs on every boot that has a protected relation and a
 driver that can answer.**
 
 *Statement.* `probeRlsCatalog`, `assertRowScopeRlsPresent`, `assertRowScopeTablesDeclared` and
-`RlsCatalogRow` are published from `/isolation`. Boot calls them through one entry whenever I5's
+`RlsCatalogRow` are published from `/isolation`. Boot calls them through one entry whenever ISO-05's
 derived set is non-empty, and the active driver's own declaration says whether it can answer. The
 driver name enters that decision only as the key that selects the driver, never as a literal compared
 at a call site, and `isolation.rowScopeRls` enters it nowhere. `ISOLATION_DRIVERS` is
@@ -352,11 +352,11 @@ per-host question of whether the probe applies, which core answers with a driver
 nothing to do with whether a relation carries a policy.
 
 *Mechanism.* Three constructs, one per half. The four names enter `/isolation`'s entry in the exports
-map, which already carries a golden under `03-abi.md`'s A1, so the publication is a golden diff
-rather than a silent addition, and `03-abi.md`'s A4 requires each name to carry a `@published-for`
+map, which already carries a golden under `03-abi.md`'s ABI-01, so the publication is a golden diff
+rather than a silent addition, and `03-abi.md`'s ABI-04 requires each name to carry a `@published-for`
 tag naming its reason: a documented extension point for the three functions, and a type reachable
 through a signature for `RlsCatalogRow`. Second, `catalog` is a required member of the driver
-contract, the same construct I5 uses on `protection` and for the same reason, with `DRIVER_CATALOG`
+contract, the same construct ISO-05 uses on `protection` and for the same reason, with `DRIVER_CATALOG`
 as the catalogue's first construct over the closed driver array on top of it, so the question "can
 this engine answer a catalog query" is a declaration rather than a comparison against a driver name,
 and the row-scope-implies-catalog pair is a boot-time derivation, the seventh construct, that makes
@@ -369,7 +369,7 @@ result, with no call, conditional, member access or spread between the binding a
 scan fails when the call is nested inside an `if`, a ternary or a `&&`, when the argument is anything
 other than that identifier, when a second production module calls the assertion, or when the call is
 absent. The set of entry-point barrels it does not count as callers is derived from the exports map,
-not from a path substring, because a substring test on a path is the defect I10 spends its altitude
+not from a path substring, because a substring test on a path is the defect ISO-10 spends its altitude
 on.
 
 *Why the pattern becomes inexpressible.* A driver flag cannot switch the probe off, because the
@@ -381,12 +381,12 @@ argument, which is the bypass an earlier version of this block left open and dec
 call unconditional, singular and top-level, and both restore `isolation_wiring.ts:87-100` exactly.
 They are red because the argument is in the subject. What the scan still cannot see is a source edit
 inside `deriveProtectedRelations` itself, or a driver's own `protection` declaration changed to
-`none`. Neither is silent: I5's fixture asserts a positive non-empty subject under two drivers, and
-I5's fail posture turns an empty set on an installed backstop into a boot failure, so both edits
+`none`. Neither is silent: ISO-05's fixture asserts a positive non-empty subject under two drivers, and
+ISO-05's fail posture turns an empty set on an installed backstop into a boot failure, so both edits
 surface as a red gate or a red boot rather than as a green run over nothing. What this does not force
 is a satellite choosing to call the published probe rather than writing a third one: publication
 removes the reason to write it and the choke keeps sol honest about its own path, and neither can
-reach into Conto's source. It also does not force a host to install the backstop, which is I9's
+reach into Conto's source. It also does not force a host to install the backstop, which is ISO-09's
 `installedBy` and which section 6 states plainly.
 
 *Fail posture.* Fail-closed, with no relaxed posture and no acknowledgement flag. A declared relation
@@ -423,7 +423,7 @@ state core is in. And a spec that a driver fixture declaring `row-scope` for a p
 
 *Additive or breaking.* Breaking, and the generated table should say so. The publication half lands
 in `/isolation`, which is one of sol's seventeen entry points and already carries a golden, so the
-four names change that golden and are reviewable under A1 and A5 rather than moving nothing. The
+four names change that golden and are reviewable under ABI-01 and ABI-05 rather than moving nothing. The
 sentence in demand 18's ledger row about `/services` and `/internal` carrying no golden is a fact
 about the package sol replaces, and `03-abi.md` deletes both entry points. Running the probe is a
 behaviour change for a `rowscope-pg` host with `rowScopeRls` false, whose tenant plane is now a
@@ -431,7 +431,7 @@ declared row-scope plane with a derived subject, and for every `schema-pg` host 
 backoffice backstop, both of which start being asserted at boot and can start failing there. Breaking
 for a third-party driver, which gains a second required contract member.
 
-**I7. The probe answers for every relation it was asked about, and a relation it did not look at is
+**ISO-07. The probe answers for every relation it was asked about, and a relation it did not look at is
 a different answer from one it looked at and found unprotected.**
 
 *Statement.* `probeRlsCatalog` returns an `RlsCatalogReport` whose only accessor is
@@ -470,7 +470,7 @@ result collection at the call site: the report exposes a total function and the 
 from is not reachable. A caller that wants to ignore an unexamined relation has to write the
 `not-found` branch and sign it. What is a runtime property rather than a compile-time one is that the
 report was built over the relations that were actually requested; `verdictFor` cannot return
-undefined, but a probe handed the wrong schema answers `not-found` for everything, which is why I6's
+undefined, but a probe handed the wrong schema answers `not-found` for everything, which is why ISO-06's
 null mutant asserts a positive verdict and not only a failure. And a truthiness test on the verdict
 compiles, silently always true, which no construct available here forbids; the closed `switch` is
 what makes it useless rather than what makes it impossible.
@@ -503,7 +503,7 @@ additive only if `PROBED_RELKINDS` stays `['r']`, which preserves the blind spot
 recommends against it. The verdict a reader should carry is breaking, since the additive reading
 depends on choosing the weaker default.
 
-**I8. The row type and the catalog projection come from one declaration, and the field that
+**ISO-08. The row type and the catalog projection come from one declaration, and the field that
 distinguishes a role-restricted policy has a reader inside sol.**
 
 *Statement.* `RLS_CATALOG_COLUMNS` is one declaration in the probe's module,
@@ -563,7 +563,7 @@ though sol alone exercised the branch, would be the same claim core made about `
 
 *Fail posture.* Compile failure for a consumer reading a field the declaration does not carry.
 Fail-closed at boot when the projection cannot produce a declared column, since the query itself
-fails and I6's assertion propagates rather than swallowing it. Fail-closed when the roles read
+fails and ISO-06's assertion propagates rather than swallowing it. Fail-closed when the roles read
 returns nothing, which is treated as "no role held" and therefore no policy grants, rather than as
 "every role held".
 
@@ -580,19 +580,19 @@ observe both the type and the `SELECT` carry it with no other edit.
 that the aggregated `policyRoles` name the sweep role for the first and the public form for the
 second, and that `policyCount` is two for both. Two paths, two statuses, which is the assertion the
 current `policyCount` cannot make. Plus a scan for `RlsCatalogRow &` in production sources, and the
-scan for a `SELECT` built anywhere but from the declaration, both over I10's derived file set.
+scan for a `SELECT` built anywhere but from the declaration, both over ISO-10's derived file set.
 
 *Additive or breaking.* Breaking, though the type change on its own is additive: `RlsCatalogRow` is a
 return value with no third-party constructor today, so gaining fields breaks no caller, but making
 `protected` depend on the policy's roles changes the boot verdict for a host whose only policy grants
 a role the application connection does not hold, and that host boots green today.
 
-**I9. Each isolation plane's GUC name, its setter and its migration are one declaration, and a
+**ISO-09. Each isolation plane's GUC name, its setter and its migration are one declaration, and a
 row-scope read cannot be reached without going through the setter.**
 
 *Statement.* `PLANE_ROW_SCOPE` is a `Record<(typeof ISOLATION_PLANES)[number], PlaneRowScope>` where
 `PlaneRowScope` is `{ rowScope: true; guc: string; set: GucSetter; installedBy: MigrationId }` or
-`{ rowScope: false; reason: string }`. It answers a different question from I5's `protection` and the
+`{ rowScope: false; reason: string }`. It answers a different question from ISO-05's `protection` and the
 two cannot drift, because they are tied by their types rather than by a convention: `protection` is
 the **driver's** answer to whether a plane sits behind a wall and of what kind, and `PLANE_ROW_SCOPE`
 is the **plane's** answer to which GUC, which setter and which migration, for the planes that can
@@ -630,21 +630,21 @@ in the same build. The catalogue's third, the brand with a private constructor, 
 provenance non-structural: the value's type says the setter ran, and nothing but the setter can
 produce it. And the catalogue's sixth, the setter as the single choke, with
 `check-rls-scope-choke.mjs` asserting one mint site for each plane's brand and
-`check-no-rls-brand-cast.mjs` covering the fabrication spellings, which is I11's scan widened to this
+`check-no-rls-brand-cast.mjs` covering the fabrication spellings, which is ISO-11's scan widened to this
 brand rather than a second one.
 
 *Why the pattern becomes inexpressible.* A GUC name that nothing sets has no spelling, because the
 plane that owns the name owns the setter in the same declaration, and a driver cannot arm a plane
-that has no entry. The stub that creates the policy renders the name from the same record under I10
+that has no entry. The stub that creates the policy renders the name from the same record under ISO-10
 rather than repeating it, so the three places core can disagree about `app.backoffice_tenant_id`
 become one place that cannot. The unbound read is where the claim has to be weakened, and an earlier
 version of this block did not weaken it: it said a read that bypassed the setter "has no spelling",
-and two blocks later I11 refuted it about the same brand. A cast fabricates either brand.
+and two blocks later ISO-11 refuted it about the same brand. A cast fabricates either brand.
 `{} as RowScopeBound<'backoffice'>` and `db.transaction() as unknown as RowScopeBound<'tenant'>` both
 compile, and a mint-site scan counts constructor calls and sees neither. So the accurate claim is
 narrower: the unbound read has no spelling **that survives CI**, because
 `check-no-rls-brand-cast.mjs`'s subject is `as RowScopeBound`, `as RlsBoundTransaction` and
-`as unknown as` over I10's derived production file set. What none of this forces is the setter's
+`as unknown as` over ISO-10's derived production file set. What none of this forces is the setter's
 body: a setter written `async () => {}` satisfies the record, mints the brand, and leaves the policy
 reading an unset GUC, which is why the integration spec below is part of the guard rather than a
 nicety. It also does not force a host to apply the migration that creates the policy, which is
@@ -673,7 +673,7 @@ PostgreSQL with the policy active: a row written inside `withBackofficeRls` is r
 and is invisible outside it. A no-op setter turns that spec red in both directions. Plus
 `guard.rls_guc_name`, which already exists on this plane, extended to the second GUC and given a
 mechanism it does not have today: it reads each policy's qualifier expression from the catalog, which
-is `policyQuals` in I8's declaration and therefore comes back on the same boot query, and compares
+is `policyQuals` in ISO-08's declaration and therefore comes back on the same boot query, and compares
 the GUC named there against `PLANE_ROW_SCOPE`'s name, failing closed on disagreement. That covers two
 cases with one control. The first is the host override the direction that nothing is hardwired
 requires, where an override names a GUC no policy reads. The second is the more expensive one and the
@@ -685,16 +685,16 @@ this invariant exists to end.
 
 *Additive or breaking.* Breaking. The published surface gains one const beside its sibling, which is
 additive, but a host that installed a row-scope backstop must obtain its reads through the setter,
-and after I2 the only entry to those reads is `forTenant`, so this breaks with the same change I2
-already breaks. It also amends I2's own mechanism, which Edit 4 below writes out, because an
-implementer reading I2's block alone would build `forTenant` with one brand and leave I9's
+and after ISO-02 the only entry to those reads is `forTenant`, so this breaks with the same change ISO-02
+already breaks. It also amends ISO-02's own mechanism, which Edit 4 below writes out, because an
+implementer reading ISO-02's block alone would build `forTenant` with one brand and leave ISO-09's
 inexpressibility claim without a call site to rest on.
 
-**I10. A file sol ships as a template carries no literal for a name the configuration owns, and the
+**ISO-10. A file sol ships as a template carries no literal for a name the configuration owns, and the
 scan's subject is derived from what the package compiles and ships.**
 
 *Statement.* Migration stubs are rendered from the same declarations their readers use: the shared
-schema name from `backofficeSchemaName`, the GUC from I9's record.
+schema name from `backofficeSchemaName`, the GUC from ISO-09's record.
 `scripts/check-no-hardcoded-backoffice.mjs:84` today exempts a whole directory with
 `rel.includes('/stubs/')`, and the file that exemption lets through is
 `enable_rls_backoffice_isolation.stub:33`, `const SCHEMA = 'backoffice'`, while
@@ -732,7 +732,7 @@ covered on the day it is written. What this does not reach is a satellite, and a
 this block claimed it did, in the words "the satellites inherit the property rather than the hole".
 They do not. The subject is one package's `tsconfig.json` and one package's `package.json`, and a
 scan derived from sol's manifest never opens Conto's tree, so `const SCHEMA = 'backoffice'` written
-in a satellite's stub is exactly as unspelled after I10 as before it. What sol can offer is the scan
+in a satellite's stub is exactly as unspelled after ISO-10 as before it. What sol can offer is the scan
 itself, published with its subject-derivation taking the manifest as an argument, so a satellite runs
 it over its own two files; making that a condition of the satellite ABI is the manifest surface's
 work and this document does not own it. Demand 54's blast radius names the satellite half, and the
@@ -755,10 +755,10 @@ tree, which is a shape this bundle has already been bitten by once at the level 
 *Additive or breaking.* Additive to the published surface. Behavioural for a new install's generated
 migration only, since an applied migration is a table state this changes nothing about.
 
-**I11. `withTenantRls` hands back a transaction a Lucid model can bind to, and the type says the GUC
+**ISO-11. `withTenantRls` hands back a transaction a Lucid model can bind to, and the type says the GUC
 has been set.**
 
-*Statement.* The callback parameter is `RlsBoundTransaction`, the intersection of I9's
+*Statement.* The callback parameter is `RlsBoundTransaction`, the intersection of ISO-09's
 `RowScopeBound<'tenant'>` brand with Lucid's `TransactionClientContract`. The brand is sol's own and
 carries the provenance; the intersection is what lets a model bind, and it is the half that puts an
 `@adonisjs/lucid` type on a published signature. Today `rls.ts:40-42` declares `RlsQueryRunner` with
@@ -783,9 +783,9 @@ nothing in the type system stops it, so this construct removes the reason to cas
 ability. Naming the lint rules as the backstop, as an earlier version of this block did, was wrong:
 `db.transaction() as RlsBoundTransaction` contains no `any` and no non-null assertion, the target is a
 subtype of the source, and neither `no-explicit-any` nor `no-non-null-assertion` has anything to
-match. What can see it is a scan, `check-no-rls-brand-cast.mjs`, over I10's derived production file
+match. What can see it is a scan, `check-no-rls-brand-cast.mjs`, over ISO-10's derived production file
 set, looking for `as RlsBoundTransaction`, `as RowScopeBound` and `as unknown as`, which turns the
-fabrication into a CI failure rather than a review miss and which is the same scan I9 leans on. Put
+fabrication into a CI failure rather than a review miss and which is the same scan ISO-09 leans on. Put
 the other way: this invariant makes the correct call the easy one and makes the incorrect one a red
 gate, and it does not make the incorrect one unrepresentable. The second honest thing is
 reachability, which the demand's own status makes worth stating: the production paths that construct
@@ -802,9 +802,9 @@ Write `db.transaction() as RlsBoundTransaction` in a production source: the scan
 mutant: the same call inside the setter's callback compiles with no cast. The first and third are
 compile assertions, in the style the plugin surface already uses.
 
-*Guard.* The compiler, the cast scan with its own `--self-test`, and an entry in `03-abi.md`'s A3
+*Guard.* The compiler, the cast scan with its own `--self-test`, and an entry in `03-abi.md`'s ABI-03
 allowlist, which is where this invariant's real cost sits and which section 7 puts to the user rather
-than assuming, on a reading of A3 that section 7 states is contested rather than settled.
+than assuming, on a reading of ABI-03 that section 7 states is contested rather than settled.
 
 *Additive or breaking.* Additive under `strictFunctionTypes`, since existing callbacks read only
 `rawQuery` and stay assignable. Breaking for anything constructing an `RlsQueryRunner` by hand, which
@@ -812,11 +812,11 @@ in the package sol replaces is nothing.
 
 ## 4. Fix order
 
-I1 before I2, without exception. I2's `forTenant` needs to know the tenant column, and it needs to
-know which models are exempt. Landing I2 first means guessing per model, eighteen times, in the same
+ISO-01 before ISO-02, without exception. ISO-02's `forTenant` needs to know the tenant column, and it needs to
+know which models are exempt. Landing ISO-02 first means guessing per model, eighteen times, in the same
 commit that breaks 117 call sites.
 
-I3 with I2 or after, never before. `acrossTenants` on a model whose statics are still public is a
+ISO-03 with ISO-02 or after, never before. `acrossTenants` on a model whose statics are still public is a
 second way to do what `query()` already does, which is a route nobody deletes.
 
 The migration of the 117 sites is ordered by `04-crosswalk.md`'s rule, `packages/admin` first, and
@@ -825,33 +825,33 @@ late, and it goes with a person reading each `find` to decide where its id came 
 the question the type cannot answer and the only one that matters for whether any of them was a live
 bug.
 
-I1 before I5, for the reason `21-demand-coverage.md` gives: I5's derivation reads the scope axis I1
-declares, so landing I5 first means writing the protected set by hand and then deriving it again a
-wave later, which is the axis declared twice that this cluster exists to prevent. I9's
-`PLANE_ROW_SCOPE` lands with I5 rather than after it, because I5 filters on that record's
+ISO-01 before ISO-05, for the reason `21-demand-coverage.md` gives: ISO-05's derivation reads the scope axis ISO-01
+declares, so landing ISO-05 first means writing the protected set by hand and then deriving it again a
+wave later, which is the axis declared twice that this cluster exists to prevent. ISO-09's
+`PLANE_ROW_SCOPE` lands with ISO-05 rather than after it, because ISO-05 filters on that record's
 `installedBy` and because the type that ties a driver's `protection` to it cannot be written half.
-I5 before I6, because the choke needs a subject. A probe that runs on every boot over an empty set is
-green for the wrong reason, and that is exactly the state the current probe is in, which is why I6's
+ISO-05 before ISO-06, because the choke needs a subject. A probe that runs on every boot over an empty set is
+green for the wrong reason, and that is exactly the state the current probe is in, which is why ISO-06's
 null mutant asserts a positive verdict rather than only asserting the red case.
 
-I9's setter, brand and GUC guard land with I2 rather than after it, because the brand is what
+ISO-09's setter, brand and GUC guard land with ISO-02 rather than after it, because the brand is what
 `forTenant` requires on a row-scope plane and landing them apart means `forTenant` exists for a wave
-with no way to say the precondition was established. I9 before I10, since the stub renders the GUC
-from I9's record. I10 before any satellite generates a migration, because the exemption a satellite's
-stubs inherit today is inherited at the moment they are written, and because I10 reaches sol only:
+with no way to say the precondition was established. ISO-09 before ISO-10, since the stub renders the GUC
+from ISO-09's record. ISO-10 before any satellite generates a migration, because the exemption a satellite's
+stubs inherit today is inherited at the moment they are written, and because ISO-10 reaches sol only:
 the satellite half is a published scan a satellite has to run, which the manifest surface owns.
 
-I7 and I8 are independent of the other five, but not of each other: I9's `guard.rls_guc_name` reads
-the policy qualifier that I8's declaration adds to the projection, so I8 lands before that guard is
-armed or the guard reads a column the query does not return. I11 is the only one of the seven that
+ISO-07 and ISO-08 are independent of the other five, but not of each other: ISO-09's `guard.rls_guc_name` reads
+the policy qualifier that ISO-08's declaration adds to the projection, so ISO-08 lands before that guard is
+armed or the guard reads a column the query does not return. ISO-11 is the only one of the seven that
 does not have to land in this wave at all: it is a type on a callback with one consumer waiting, its
-brand half is I9's and lands with I9 either way, and section 7 records the decision its intersection
+brand half is ISO-09's and lands with ISO-09 either way, and section 7 records the decision its intersection
 half depends on. That is also why the demand it answers is routed partial rather than closed.
 
 ## 5. Acceptance
 
 - Red first: a spec that reads a `BillingCustomer` row belonging to tenant B while tenant A's scope
-  is active, using `find()`. It passes today. I2 turns it into a compile error, at which point it
+  is active, using `find()`. It passes today. ISO-02 turns it into a compile error, at which point it
   becomes a compile-failure spec in the style the plugin surface already uses.
 - `backoffice-reach.mjs`, promoted into `npm run check`, reports zero sites outside the guard's
   subject, because there is no longer a subject to be outside of: every access is `forTenant` or
@@ -863,7 +863,7 @@ half depends on. That is also why the demand it answers is routed partial rather
   so the two controls compose rather than one silently overriding the other.
 - Red first for the second half: a `schema-pg` fixture with a declared protected relation on the
   backoffice plane whose policy has been dropped boots successfully. It passes today, because the
-  probe's caller is gated on the driver. I6 turns it into a boot failure.
+  probe's caller is gated on the driver. ISO-06 turns it into a boot failure.
 - Green case for the same fixture with the policy in place: the boot succeeds and the probe's verdict
   for that relation is asserted `protected`, so a probe that answers not-found for everything fails
   here rather than passing as a boot failure that looks like the red case.
@@ -875,7 +875,7 @@ half depends on. That is also why the demand it answers is routed partial rather
   nothing cannot report clean, and `guard.rls_protected_set` emits the per-plane count on both boots.
 - A plane whose backstop the active driver declares and whose `installedBy` migration the ledger says
   is applied, deriving zero relations, fails the boot naming the plane. That is
-  `assertRowScopeTablesDeclared`'s subject after I5, and without it the function is a published name
+  `assertRowScopeTablesDeclared`'s subject after ISO-05, and without it the function is a published name
   with nothing left to refuse.
 - A driver fixture declaring `row-scope` for a plane and `catalog: 'none'` fails the boot naming both
   halves, and a `sqlite-memory` boot, whose planes are all `none`, derives an empty set and passes
@@ -909,7 +909,7 @@ half depends on. That is also why the demand it answers is routed partial rather
 - **No claim is made that any of the twenty is a live cross-tenant read.** Establishing that means
   tracing the provenance of each id, which was not done. Three of the seventeen billing sites take
   their id from provider webhook input and are the ones to read first.
-- **I2's mechanism is a design, not a verified construct.** Narrowing an inherited static to `never`
+- **ISO-02's mechanism is a design, not a verified construct.** Narrowing an inherited static to `never`
   on a subclass is standard TypeScript, and whether it survives Lucid's decorator-heavy model
   machinery under `experimentalDecorators` was **not compiled**. This is the one invariant in this
   document most likely to need a different mechanism, and `19-verification.md` makes compiling a
@@ -918,10 +918,10 @@ half depends on. That is also why the demand it answers is routed partial rather
   driver seals or `ConnectionLru`.
 - **Six demands were routed into this document after it was first written**, rows 18, 53, 54, 55, 56
   and 57 of `design/core-readiness/DEMANDS.md`. Five are now routed closed and row 57 partial, in
-  `demand-coverage.map.json`, with `absentCeiling` lowered by six in the same change. Before I5
-  through I11 this document covered none of them and did not say so, which is the failure
+  `demand-coverage.map.json`, with `absentCeiling` lowered by six in the same change. Before ISO-05
+  through ISO-11 this document covered none of them and did not say so, which is the failure
   `21-demand-coverage.md` exists to make visible one level up.
-- **Nothing in section 2b or in I5 through I11 was read from source**, and the provenance is two
+- **Nothing in section 2b or in ISO-05 through ISO-11 was read from source**, and the provenance is two
   sources rather than one. The file lives in the package sol replaces and not in this repository, so
   every line number, every quoted literal, and the claim that `isolation_wiring.ts` is the only
   importer, come from the demand ledger's anchors. The catalog columns the probe already reads and its
@@ -941,23 +941,23 @@ half depends on. That is also why the demand it answers is routed partial rather
   document and `00-foundation.md`'s baseline table both listed `pooled_pg` as an implementation
   alongside the other two, which `FINDINGS.md` F108 records as an abstract base; Edit 2 corrects this
   document and `00-foundation.md`'s row is left to its owner.
-- **The PostgreSQL claims behind I7 and I8 are readings too.** That `ENABLE` and `FORCE ROW LEVEL
+- **The PostgreSQL claims behind ISO-07 and ISO-08 are readings too.** That `ENABLE` and `FORCE ROW LEVEL
   SECURITY` apply to a partitioned parent, that `polroles` distinguishes a role-restricted policy from
   a public one, and that `pg_has_role(current_user, oid, 'USAGE')` is the right question to ask about
   the connection's roles, come from the demand ledger and from the shape of the catalog, not from a
   session against a database. All three are checkable in an afternoon and none was checked.
-- **Two type-level constructs in this cluster were not compiled.** The conditional mapped type in I9
-  that makes a driver's `row-scope` member assignable only for a plane with a GUC entry, and I8's
+- **Two type-level constructs in this cluster were not compiled.** The conditional mapped type in ISO-09
+  that makes a driver's `row-scope` member assignable only for a plane with a GUC entry, and ISO-08's
   mapped type over `keyof typeof RLS_CATALOG_COLUMNS` with a per-entry type witness, are both standard
   TypeScript and neither was put through sol's exact `compilerOptions`. `19-verification.md` compiles
   a scratch model in this wave and these belong in the same scratch file.
-- **I5's two-subject comparison is a property of sol's own build, not of a host's boot.** The CI scan
+- **ISO-05's two-subject comparison is a property of sol's own build, not of a host's boot.** The CI scan
   walks sol's sources and its in-repo satellites; a published-library host runs neither it nor sol's
   check suite, so at that host's boot the derivation runs alone and sees only the models the
   application imported. The one control a host does get is the empty-set boot failure and the
   `guard.rls_protected_set` emission, which turn a derivation that silently returns nothing into a
   loud one. Completeness for a host's own models is not closed by anything here.
-- **I9 makes the pair exist and makes the read path go through it; it cannot make a host apply the
+- **ISO-09 makes the pair exist and makes the read path go through it; it cannot make a host apply the
   migration.** `postPublishRls` fires only for `selectedCore.includes('rls')` at `configure.ts:612`, a
   configure-kit rule on the manifest surface, which `10-platform.md` owns and has no section for, and
   which `21-demand-coverage.md` section 2b names as the bundle's largest open cluster at eight
@@ -965,27 +965,27 @@ half depends on. That is also why the demand it answers is routed partial rather
   derived set for that plane is empty, which the boot allows because the `installedBy` migration is
   not applied, and the doctor reports the plane as declared and not installed. Nothing here changes
   the underlying gap.
-- **I9's setter body is guarded by a spec, not by a type.** The record forces the pair and the brand
+- **ISO-09's setter body is guarded by a spec, not by a type.** The record forces the pair and the brand
   forces the provenance; a setter that mints the brand without issuing the statement compiles, and only
   the integration spec against a real PostgreSQL sees it.
 - **Two brands in this cluster are fabricable by a cast**, `RowScopeBound<Plane>` and
   `RlsBoundTransaction`, and one scan covers both. A cast is a CI failure and not a compile error, so
   the honest claim for both is "no spelling that survives CI" rather than "no spelling".
-- **I8's role comparison discriminates only where a role-restricted policy exists.** Sol ships none,
+- **ISO-08's role comparison discriminates only where a role-restricted policy exists.** Sol ships none,
   so on a sol-only host the reader is total and its verdict never turns on the field. The state it
   reads is reached by a satellite's migration, and Conto's invariant 91 names the two policies.
-- **I6 cannot stop a satellite writing its own probe.** It removes the reason and it constrains sol's
+- **ISO-06 cannot stop a satellite writing its own probe.** It removes the reason and it constrains sol's
   own path. Whether Conto calls the published probe is Conto's edit, in Conto's bundle.
-- **I10 reaches sol's own package and no further.** Its subject is sol's `tsconfig.json` and sol's
+- **ISO-10 reaches sol's own package and no further.** Its subject is sol's `tsconfig.json` and sol's
   `package.json`, so a satellite's stub is outside it. The satellite half is the published scan run
   over a satellite's own manifest as a condition of the ABI, which the manifest surface owns and this
   document does not.
-- **I10's derived subject needs a `package.json` that does not exist yet.** The `exports` map is
+- **ISO-10's derived subject needs a `package.json` that does not exist yet.** The `exports` map is
   `03-abi.md`'s subject and `dependencies` is `12-contracts.md`'s, but the `files` array and `outDir`,
-  which are two thirds of I10's subject arithmetic, have no owning invariant anywhere in this bundle.
-  Until they do, I10's scan covers what `tsconfig.json` compiles plus whatever `files` happens to
+  which are two thirds of ISO-10's subject arithmetic, have no owning invariant anywhere in this bundle.
+  Until they do, ISO-10's scan covers what `tsconfig.json` compiles plus whatever `files` happens to
   list, minus whatever `outDir` happens to say.
-- **I11 is weak on purpose and says so in its own field.** It also rests on a decision this document
+- **ISO-11 is weak on purpose and says so in its own field.** It also rests on a decision this document
   cannot take, in section 7 item 6, and the demand behind it, row 57, is the one the ledger marks
   unanchored: its own lens states plainly that neither satellite document asks for it. That is why it
   is routed partial and not closed.
@@ -1000,7 +1000,7 @@ half depends on. That is also why the demand it answers is routed partial rather
 2. **Does `Tenant` itself live on this plane?** It is the host's model, it has no tenant column, and
    it is `platform` by any reading. Recommended: sol declares the expectation in
    `TenantRepositoryContract` rather than in a base class, since sol never imports the host's model.
-3. **How hard is the ratchet in I3?** Recommended: the ledger requires a pull-request reference per
+3. **How hard is the ratchet in ISO-03?** Recommended: the ledger requires a pull-request reference per
    entry, not just a reason string. A reason is written once by the author; a reference is checkable
    later by someone else.
 4. **Does `PROBED_RELKINDS` default to `['r']` or to `['r', 'p']`?** Recommended: `['r', 'p']`.
@@ -1009,21 +1009,21 @@ half depends on. That is also why the demand it answers is routed partial rather
    breaking in the honest sense: it fails a boot that is green today, and it fails it because the
    system is wrong rather than because the check changed its mind. The host override exists for the
    case where somebody has a reason.
-5. **Do the published names keep the `rowScope` prefix?** After I5 the probe's trigger is a
+5. **Do the published names keep the `rowScope` prefix?** After ISO-05 the probe's trigger is a
    declaration rather than a driver, so `assertRowScopeRlsPresent` and `assertRowScopeTablesDeclared`
    name a driver that no longer decides anything, and the second one has a different subject than it
    had: not "the configured list is non-empty" but "a plane whose backstop is installed derives at
    least one relation". Recommended: keep the names for now, because both waiting bundles reference
    them by name and `04-crosswalk.md` is the machinery for renaming them once, later, with the dated
-   deprecation C2 requires. A rename in this wave costs two bundles a re-point for a word.
-6. **Does `TransactionClientContract` enter `03-abi.md`'s A3 allowlist, and would that be growth?**
-   A3's mechanism says the allowlist covers "AdonisJS and Lucid types sol deliberately re-exposes",
-   which reads as though a Lucid entry is the array's declared content; A3's next sentence says the
+   deprecation XWK-02 requires. A rename in this wave costs two bundles a re-point for a word.
+6. **Does `TransactionClientContract` enter `03-abi.md`'s ABI-03 allowlist, and would that be growth?**
+   ABI-03's mechanism says the allowlist covers "AdonisJS and Lucid types sol deliberately re-exposes",
+   which reads as though a Lucid entry is the array's declared content; ABI-03's next sentence says the
    array only shrinks, and `12-contracts.md` says it starts at the current five leaks and empties
    them, and those five are `opossum`, `bentocache`, `@opentelemetry/api`, `bullmq` and `luxon`,
-   which are third-party runtime libraries and not framework types. Whether I11's entry is the first
+   which are third-party runtime libraries and not framework types. Whether ISO-11's entry is the first
    growth of the array or an instance of what the array was declared to hold therefore depends on
-   which of A3's two sentences governs, and this pass did not resolve it: if the allowlist already
+   which of ABI-03's two sentences governs, and this pass did not resolve it: if the allowlist already
    carries a Lucid entry for the three base classes, whose types reach the published surface today,
    nothing grows and the question is smaller than it looks. Recommended: yes, as a named entry with
    the reason written beside it, and settle the reading against `03-abi.md` in the same change rather

@@ -10,7 +10,7 @@ deliberately declined, and 29 open with nothing in the bundle addressing them.**
 
 The 29 were not the finding. The finding is that nothing would have said so.
 
-Those first-run figures are kept rather than overwritten, because they are the baseline R3's ratchet
+Those first-run figures are kept rather than overwritten, because they are the baseline DMD-03's ratchet
 was measured from, and a document that edits its own baseline to match its current state has stopped
 being able to show a regression. The current figures are generated into `DEMAND-COVERAGE.md`. At the
 time of writing they read **39 closed, 25 partial, 0 open and 4 declined**: the 29 were routed into
@@ -103,28 +103,37 @@ That is an inert guard of the purest kind: a gate whose subject is the *appearan
 demand-coverage table built the same way would report 68 of 68 traced on the day it was written and
 would never move again.
 
-### 2d. Invariant IDs are not unique, so a naive key is ambiguous
+### 2d. An invariant ID has to be unique before any table can key on it
 
-**Observed** from `INVARIANTS.md`: `B1`, `B2` and `B3` exist in both `02-boundary.md` and
-`17-background.md`; `C1`, `C2` and `C3` exist in both `04-crosswalk.md` and `11-config-boot.md`. A
-coverage table keyed on the bare ID accepts the wrong document's invariant as closure and says
-nothing.
+**Observed, and since repaired.** When this document was written the bundle assigned IDs per document
+from one or two letters plus a digit, and six of them were ambiguous: `B1`, `B2` and `B3` opened
+blocks in both `02-boundary.md` and `17-background.md`, `C1`, `C2` and `C3` in both `04-crosswalk.md`
+and `11-config-boot.md`. A coverage table keyed on the bare ID accepts the wrong document's invariant
+as closure and says nothing, so this gate keyed on `<document>#<ID>` instead.
+
+That was a workaround at the one table that noticed. The prose had none. The bundle carried 706
+references to an invariant ID, of which 78 named the document they meant and 35 pointed at one of the
+six, and a reader following one of those 35 had to guess. `23-invariant-anchors.md` replaced the
+scheme with `<FAMILY>-<NN>`, where the family is claimed once in `design/invariant-families.json` and
+is unique across the whole repository rather than per document. The qualifier is therefore gone from
+this gate's key, and `check-invariant-ids.mjs` is what keeps it gone.
 
 ## 3. The invariants
 
-**R1. A demand is closed only by an invariant that exists, named by document and ID.**
+**DMD-01. A demand is closed only by an invariant that exists, named by ID.**
 
 *Statement.* `demand-coverage.map.json` gives every ledger row a verdict from the closed set
 `closed | partial | absent | declined`. A `closed` verdict must name at least one invariant, and every
-named invariant must resolve to a `**<ID>.` block in a document of this bundle.
+named invariant must resolve to a `**<FAMILY>-<NN>.` block in a document of this bundle.
 
 *Altitude.* Replaces the reviewer who reads a demand, remembers a document that sounds related, and
 ticks it. It also replaces the failure mode of the traceability gate this repo already has, which is
 the same act performed by a script.
 
 *Mechanism.* `build-demand-coverage.mjs` parses invariant blocks with the same regex
-`build-invariants.mjs` uses, builds the set of `<doc>#<ID>` keys, and fails on any reference that is
-not in it. References are document-qualified per 2d.
+`build-invariants.mjs` uses, builds the set of IDs, and fails on any reference that is not in it. The
+key is the bare ID because `check-invariant-ids.mjs` makes it unique, which is the difference between
+a key that is correct and a key that is qualified enough to survive being wrong.
 
 *Why the pattern becomes inexpressible.* There is no spelling for "this demand is handled" that does
 not name a mechanism the bundle contains. A closure pointing at a document that lost its invariant
@@ -132,14 +141,14 @@ fails, because the key is the block and not the file.
 
 *Fail posture.* CI failure, never runtime.
 
-*Mutant.* Point a closure at `99-nope.md#Z9`: red. Delete the invariant block a real closure names:
+*Mutant.* Point a closure at `ZZZ-99`: red. Delete the invariant block a real closure names:
 red. Null mutant: point it at a block that exists, green. All three are in `--self-test`.
 
-*Guard.* The script, with `--self-test`, and the corpus entry `19-verification.md`'s V1 requires.
+*Guard.* The script, with `--self-test`, and the corpus entry `19-verification.md`'s VRF-01 requires.
 
 *Additive or breaking.* Additive, two new files and one generated table.
 
-**R2. A demand cannot leave the ledger, or the map, silently.**
+**DMD-02. A demand cannot leave the ledger, or the map, silently.**
 
 *Statement.* Every id in `DEMANDS.md` has exactly one map entry, every map entry names an id the
 ledger still has, and a ledger row the parser cannot read into seven columns is a violation rather
@@ -168,7 +177,7 @@ column count: red, naming the row. All three in `--self-test`.
 
 *Additive or breaking.* Additive.
 
-**R3. The open count is a ratchet with a measured baseline.**
+**DMD-03. The open count is a ratchet with a measured baseline.**
 
 *Statement.* `absentCeiling` is declared in the map, a new `absent` above it fails the run, and the
 number may only fall.
@@ -198,7 +207,7 @@ records for a verification gate that is not in the gating run.
 
 *Additive or breaking.* Additive.
 
-**R4. Every demand names the surface that must adopt it, and every surface names its document.**
+**DMD-04. Every demand names the surface that must adopt it, and every surface names its document.**
 
 *Statement.* Each map entry carries a `surface`, every surface resolves through `_surfaceOwner` to a
 document of this bundle, and the grouping in any prose is generated from those two fields.
@@ -223,15 +232,15 @@ is wrong for not containing it, which is the question that turns a coverage numb
 
 ## 4. Fix order
 
-**R1 and R2 together, before any wave.** They are the instrument, and `03-abi.md`'s argument applies
+**DMD-01 and DMD-02 together, before any wave.** They are the instrument, and `03-abi.md`'s argument applies
 unchanged: a gate built after the surface it measures has no baseline and cannot tell a regression
 from an inheritance. The 29 open demands were this bundle's inheritance and they were counted before
 wave 1 changed anything, which is what makes the current zero a fall rather than an assertion.
 
-**R4 with them**, because the grouping is what routes the 29 to the documents that must adopt them,
+**DMD-04 with them**, because the grouping is what routes the 29 to the documents that must adopt them,
 and that routing is wave 0's actual output. Without it the number is a fact nobody owns.
 
-**R3 last of the four**, and only once the other three are green. A ratchet declared before the count
+**DMD-03 last of the four**, and only once the other three are green. A ratchet declared before the count
 is trustworthy pins a number derived from a broken parser, which is worse than no ratchet because it
 looks like a baseline.
 
@@ -242,7 +251,7 @@ document's wave, and two of them change other documents' orderings:
   both satellite designs need in order to publish their own migrations, and it should become a
   section of `10-platform.md` or its own document before wave 1 rather than being discovered in wave
   10 when six satellites are being created.
-- The **RLS** cluster lands in `06-isolation.md`, and its ordering constraint is real: I1 declares a
+- The **RLS** cluster lands in `06-isolation.md`, and its ordering constraint is real: ISO-01 declares a
   model's scope axis, and a declarative RLS list for the shared plane is the engine-level half of the
   same declaration. Landing them apart means declaring the axis twice.
 
@@ -260,10 +269,10 @@ document's wave, and two of them change other documents' orderings:
 
 ## 6. The honesty bound
 
-- **The verdicts are a reading, not a measurement.** Whether `M4` closes demand 4 is my judgement
+- **The verdicts are a reading, not a measurement.** Whether `MTR-04` closes demand 4 is my judgement
   about what the invariant's statement covers, and 68 of those judgements are in the map. The gate
   verifies that a named invariant exists; it cannot verify that it answers the demand. That is the
-  same weakness `03-abi.md`'s A4 records for its `@consumers` tag and it is stated here for the same
+  same weakness `03-abi.md`'s ABI-04 records for its `@consumers` tag and it is stated here for the same
   reason.
 - **The 29 was therefore a floor on the open count, not a measurement of it.** A demand marked
   `closed` on a generous reading is an open demand this table hides. The three most generous
@@ -275,7 +284,7 @@ document's wave, and two of them change other documents' orderings:
   more had it run a third round. Nothing here was compiled, because there is no code. **The zero
   means every demand names an invariant that exists in this bundle. It does not mean the invariant
   answers the demand**, and no gate in this repository can tell the difference. That is the same
-  weakness `03-abi.md`'s A4 records for its `@consumers` tag, and it is now load-bearing rather than
+  weakness `03-abi.md`'s ABI-04 records for its `@consumers` tag, and it is now load-bearing rather than
   marginal.
 - **The eight `partial` rows are the honest part of the pass and the ones to read first**: 10, 21,
   23, 32, 45, 48, 57 and 68. Each names in its note what its invariant does not reach. A reviewer

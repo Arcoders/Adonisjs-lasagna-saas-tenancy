@@ -13,13 +13,16 @@
  * THE RULE THIS GATE KEEPS, AND THE ONE IT REFUSES TO KEEP. Conto's own `check-traceability.mjs`
  * asserts that a defect id appears in some document. Its audit found what that buys: "T11 is
  * 'traced' while being the one T-defect with no mechanism". Mention is not closure. So a demand here
- * is `closed` only when it names an invariant that EXISTS in the bundle, by document and ID, and a
- * name that resolves to nothing is a failure rather than a green row.
+ * is `closed` only when it names an invariant that EXISTS in the bundle, and a name that resolves to
+ * nothing is a failure rather than a green row.
  *
- * IDs are qualified by document on purpose. Invariant IDs are not unique across the bundle: B1, B2
- * and B3 exist in both 02-boundary.md and 17-background.md, and C1, C2 and C3 in both
- * 04-crosswalk.md and 11-config-boot.md. A table keyed on the bare ID would accept the wrong
- * document's invariant as closure and never say so.
+ * IDs are bare because they are unique. They used to be qualified by document, because B1, B2 and B3
+ * opened blocks in both 02-boundary.md and 17-background.md, and C1, C2 and C3 in both
+ * 04-crosswalk.md and 11-config-boot.md, and a table keyed on the bare ID would have accepted the
+ * wrong document's invariant as closure and never said so. That qualification was a workaround here,
+ * at the one table that noticed; the 35 ambiguous references in the bundle's prose had none.
+ * `design/invariant-families.json` removed the collision at its source and
+ * `check-invariant-ids.mjs` keeps it removed.
  *
  * WHAT FAILS THE RUN. Structural violations only: a demand with no entry, an entry for a demand that
  * no longer exists, a `closed` verdict naming no invariant, any reference to an invariant the bundle
@@ -94,13 +97,19 @@ export function parseDemands(text) {
   return { demands: out, malformed }
 }
 
-/** Every invariant in the bundle as `<doc>#<ID>`. Same block regex build-invariants.mjs uses. */
+/**
+ * Every invariant in the bundle, by ID. Same block regex build-invariants.mjs uses.
+ *
+ * The key used to be `<doc>#<ID>`, because invariant IDs were not unique: B1, B2 and B3 opened
+ * blocks in both `02-boundary.md` and `17-background.md`, and C1, C2 and C3 in both
+ * `04-crosswalk.md` and `11-config-boot.md`, so a table keyed on the bare ID accepted the wrong
+ * document's invariant as closure. `design/invariant-families.json` removed the collision at its
+ * source, and `check-invariant-ids.mjs` keeps it removed, so the qualifier is gone from the key.
+ */
 export function parseInvariants(docs) {
   const ids = new Set()
-  for (const [doc, text] of docs) {
-    for (const m of text.matchAll(/^\*\*([A-Z]{1,2}\d+)\.\s+([^*]+?)\*\*/gm)) {
-      ids.add(`${doc}#${m[1]}`)
-    }
+  for (const [, text] of docs) {
+    for (const m of text.matchAll(/^\*\*([A-Z]{3}-\d{2})\.\s+([^*]+?)\*\*/gm)) ids.add(m[1])
   }
   return ids
 }
@@ -180,7 +189,7 @@ function selfTest() {
     ],
     [
       'closure by a phantom invariant fails',
-      { ...base, map: (() => { const m = clone(); m.demands['2'] = { verdict: 'closed', invariants: ['99-nope.md#Z9'], note: '', surface: 'abi' }; return m })() },
+      { ...base, map: (() => { const m = clone(); m.demands['2'] = { verdict: 'closed', invariants: ['ZZZ-99'], note: '', surface: 'abi' }; return m })() },
       1,
     ],
     [

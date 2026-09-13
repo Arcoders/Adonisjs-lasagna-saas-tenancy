@@ -40,8 +40,19 @@ node design/ai-rebuild/build-crosswalk.mjs --check
 node design/sol-build/build-invariants.mjs --check
 node design/sol-build/build-demand-coverage.mjs --check
 node design/sol-build/check-crossrefs.mjs
-node design/conto-universal-monetization/check-traceability.mjs
+node design/sol-build/check-invariant-ids.mjs
+node design/sol-build/check-anchors.mjs
+node design/conto-universal-monetization/check-traceability.mjs --sources=<dir>
 ```
+
+Every sol gate also takes `--self-test`, and that is the half worth running: it plants each violation
+against a patched input and asserts the run goes red. `check-crossrefs` has 9 cases,
+`check-invariant-ids` 11, `build-invariants` 12, `check-anchors` 14, `build-demand-coverage` 13.
+
+`check-traceability.mjs` is **red today and was red before this work**, for a reason worth keeping:
+it refuses to claim coverage it cannot see, and the source it wants,
+`~/.claude/plans/el-satelite-billing-quiero-peppy-lemon.md`, exists only under a `.SUPERSEDED.md`
+name. Deciding which file is canonical is the user's call, not a gate's.
 
 `check-crossrefs.mjs` is the newest and it closes the one hole in `build-invariants.mjs`. That gate
 reads invariant blocks rather than document names, but it lets a block satisfy its mechanism field
@@ -54,6 +65,25 @@ unanswered when it was written.
 **Generated tables are never edited by hand.** `COVERAGE.md`, `FIXORDER.md`, `CROSSWALK.md`,
 `INVARIANTS.md`, `DEMAND-COVERAGE.md` and `BUNDLE-IMPACT.md` come from their generators. Editing one
 by hand produces a file that disagrees with its own source and passes review because it reads right.
+
+## Invariant IDs
+
+An invariant ID is `<FAMILY>-<NN>`: `ISO-09`, `LIF-02`, `MFT-08`. The family is three letters, claimed
+once in `design/invariant-families.json`, and unique across the whole repository, so the bare ID is an
+address. `grep -rn ISO-09 design/` gives the block and every citation; `grep -rl ISO- design/` gives
+the domain. `INVARIANTS.md` maps every family to its document and gives each invariant a
+`document:line`.
+
+Read `design/sol-build/23-invariant-anchors.md` before writing a new invariant. It carries the scheme,
+the anchor syntax that ties an invariant to the code that will enforce it, and the measured reason
+both exist. The short version: the old scheme was one or two letters plus a digit assigned per
+document, six IDs meant two things each, 35 of 706 citations were undecidable, and one citation named
+an invariant that had never existed.
+
+**An invariant carries eight fields, and the gate checks all eight.** `INVARIANTS.md` reports the
+gaps by ID rather than by count, and `invariant-debt.json` is the declared list: an undeclared gap
+fails the run, and a declared gap that has since been filled fails it too, so the list only shrinks.
+57 gaps across 5 fields were measured when the tests were sharpened; none of them was new.
 
 Four of the kernel bundle's evidence scripts under `design/sol-build/_evidence/` measure the old
 monorepo's `packages/core`, which does not exist here. **In this repository they are historical

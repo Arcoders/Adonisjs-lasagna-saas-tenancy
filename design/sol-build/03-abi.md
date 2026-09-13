@@ -109,7 +109,7 @@ does.
 
 ## 4. The invariants
 
-**A1. The gate's subject is the `exports` map, and an entry point without a golden fails.**
+**ABI-01. The gate's subject is the `exports` map, and an entry point without a golden fails.**
 *Altitude.* Replaces the per-entry decision to add a config, which is the decision that was skipped
 three times in three weeks.
 *Mechanism.* `check-api-entry-coverage.mjs` reads `package.json`'s `exports` keys and the
@@ -124,7 +124,7 @@ config together; the gate stays green.
 *Additive or breaking.* Additive as a script, breaking in effect, because it will fail on day one
 against sixteen missing configs. That is the point, and section 6 orders it accordingly.
 
-**A2. A golden may not contain the detector's own warning text.**
+**ABI-02. A golden may not contain the detector's own warning text.**
 *Altitude.* Replaces trusting that a green diff means a clean surface.
 *Mechanism.* `check-api-report.mjs` gains a rule that a golden containing a `Warning:` line fails,
 independently of whether the diff matches. The 49 committed warnings become 49 failures on the first
@@ -135,7 +135,7 @@ because the expected output is checked for warnings.
 *Mutant.* Paste a warning line into a golden; the gate goes red even though the diff matches.
 *Additive or breaking.* Additive rule, breaking on the current goldens.
 
-**A3. No third-party type appears in any published signature.**
+**ABI-03. No third-party type appears in any published signature.**
 *Altitude.* Replaces reviewing each new export for leakage.
 *Mechanism.* A scan over every golden for identifiers resolving outside sol's own module graph,
 with an allowlist covering AdonisJS and Lucid types sol deliberately re-exposes. The allowlist is a
@@ -147,7 +147,7 @@ putting sol's own interfaces in front of `bullmq`, `opossum`, `bentocache` and O
 *Mutant.* Return an `opossum` `CircuitBreaker` from a published method.
 *Additive or breaking.* Additive.
 
-**A4. Every published symbol has a consumer or a written reason.**
+**ABI-04. Every published symbol has a consumer or a written reason.**
 *Altitude.* Replaces the accumulation that produced 460 unimported symbols.
 *Mechanism.* `check-abi-demand.mjs` runs `abi-demand.mjs`'s scan across the workspace and fails when a
 published symbol has no importer and no `@published-for` tag giving the reason (a host-facing API a
@@ -160,7 +160,7 @@ want it" is not one of the accepted reasons and the tag has to name which one it
 only an application imports, which no workspace scan sees. The tag exists for that case, and the
 honesty bound in section 8 records that the tag is the weak point.
 
-**A5. Removal is dated, never silent.**
+**ABI-05. Removal is dated, never silent.**
 *Altitude.* Replaces the judgement call about when a deprecated symbol can go.
 *Mechanism.* A removed symbol first carries `@deprecated Use X, removed no earlier than <ISO date>`,
 which api-extractor writes into the golden, so the deprecation itself is a reviewable diff.
@@ -174,17 +174,17 @@ the diff shows the tag rather than an absence.
 habits set now are the ones in place at `1.0.0`, and because `04-crosswalk.md` is a nine-package
 migration that will want the tag on every renamed symbol.
 
-**A6. There is no unstable-by-name subpath.**
+**ABI-06. There is no unstable-by-name subpath.**
 *Altitude.* Replaces `/internal`'s promise, which three packages already depend on.
 *Mechanism.* Structural: no such entry point exists. What was in it is published under a name that
 says what it is, with the same gate as everything else.
 *Why it becomes inexpressible.* There is nowhere to put a symbol that avoids the golden.
 *Fail posture.* Not applicable.
-*Mutant.* Add an `exports` key named `./internal`; A1 requires a config, A4 requires consumers, so it
+*Mutant.* Add an `exports` key named `./internal`; ABI-01 requires a config, ABI-04 requires consumers, so it
 gains no exemption from anything.
 *Additive or breaking.* Breaking. Nine symbols across three packages move, listed in `04-crosswalk.md`.
 
-**A7. The contract version of every published surface is derived, not hand-listed.**
+**ABI-07. The contract version of every published surface is derived, not hand-listed.**
 *Altitude.* Replaces the hand-maintained `NON_SURFACE_CONTRACT_VERSIONS`, which the two satellite
 designs read in opposite ways, and which the inventory names as one of two contradictions that must
 be decided in one sitting.
@@ -206,12 +206,12 @@ simply removable.
 
 - **Genuinely unused**, the majority. Deleted.
 - **Host-facing**, which a satellite would never import but an application might: middleware
-  builders, config helpers, exception classes. A4's tag covers these and the tag is the honest weak
+  builders, config helpers, exception classes. ABI-04's tag covers these and the tag is the honest weak
   point of the whole scheme, because nothing verifies the reason is true.
 - **Reachable through a signature but exported nowhere**, the forgotten-export class. The inventory
   counted 45 by running api-extractor over all twenty entries. This bundle did not re-derive it, and
   `abi-supply.mjs` structurally cannot: it answers "which names are exported", not "which types are
-  reachable". A1 makes the count visible on the first run; it does not fix it.
+  reachable". ABI-01 makes the count visible on the first run; it does not fix it.
 
 The user's open decision on whether the 45 are fixed in one pass or grandfathered into a shrinking
 allowlist is section 9, item 1.
@@ -233,7 +233,7 @@ the only artefact that can show that the surface after the rename is the surface
 than the surface that happened to compile. Building the instrument second means doing the migration
 blind and then measuring the result.
 
-So: A1 and A2 land first, in the same commit, before any type in this bundle is written. The bundle
+So: ABI-01 and ABI-02 land first, in the same commit, before any type in this bundle is written. The bundle
 starts red, with sixteen missing configs and 49 committed warnings, and that first red run is the
 baseline every later wave is diffed against.
 
@@ -256,13 +256,13 @@ baseline every later wave is diffed against.
   207 for `/services`. Treat it as accurate to a few per cent, not exact. The 158 demand figure was
   audited against two files counted by hand, including one multi-line import, and matched both.
 - **The demand scan sees this monorepo only.** A published library's real consumers are outside it.
-  Every number here is a lower bound on demand and an upper bound on dead surface, and A4's tag is
+  Every number here is a lower bound on demand and an upper bound on dead surface, and ABI-04's tag is
   where that limitation is absorbed rather than solved.
 - **The 45 forgotten exports are inherited.** Not re-derived, and not derivable by the scanner used
   here.
 - **The 49 baked warnings are read**, not observed. The claim that the diff therefore matches was not
   verified by running the gate.
-- **No mutant was planted for any invariant here.** A2's mechanism in particular is a reading of what
+- **No mutant was planted for any invariant here.** ABI-02's mechanism in particular is a reading of what
   `check-api-report.mjs` does today.
 - The entry-point set in section 3 is a design, not a measurement. The demand data constrains it and
   does not determine it: `/observability` and `/isolation` could be one entry, and `/metering` could

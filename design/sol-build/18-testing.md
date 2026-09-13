@@ -64,8 +64,8 @@ they cluster:
 
 **And here is the pairing that is not a coincidence.** Two of the defects this bundle identifies live
 in commands nothing tests. `lasagna:health-check` exits `0` on an unmeasured system, which
-`16-health-doctor.md`'s H3 fixes, and it has no test. `plugin:doctor` reports whether the read-only
-firewall is *configured* rather than whether it is *reachable*, which `10-platform.md`'s P3 fixes,
+`16-health-doctor.md`'s HLT-03 fixes, and it has no test. `plugin:doctor` reports whether the read-only
+firewall is *configured* rather than whether it is *reachable*, which `10-platform.md`'s PLT-03 fixes,
 and it has no test either.
 
 The diagnosis in `01-diagnosis.md` says defects cluster on controls rather than on features. This is
@@ -78,7 +78,7 @@ findings were sitting.**
 guarantee exists in the taxonomy, is materialised in the tree, and is empty in practice.
 
 That is defensible for a library whose performance work lives in a separate `benchmarks` workspace.
-It is not defensible silently, and section 4's P1 makes it a declared position rather than an
+It is not defensible silently, and section 4's TST-07 makes it a declared position rather than an
 appearance.
 
 ### 2c. One spec certifies a defect, and it is the hardest kind of change
@@ -122,12 +122,12 @@ each with a mechanism in section 4.
    because wave 2 moves 335 specs and "updated to reflect sol's behaviour" is available as a true
    sentence on almost every one of them.
 4. **A defect cannot be certified.** The health service spec exists because nothing distinguishes a
-   spec that pins a guarantee from one that pins a state. Sol cannot fully close that, and T4 says how
+   spec that pins a guarantee from one that pins a state. Sol cannot fully close that, and TST-04 says how
    far it gets.
 
 ## 4. The invariants
 
-**T1. Uncovered source is reported, and the number only falls.**
+**TST-01. Uncovered source is reported, and the number only falls.**
 
 *Statement.* `check-coverage-gap.mjs` runs `test-coverage-gap.mjs`'s scan in `npm run check` and fails
 when the count of unnamed files rises above a committed floor. The floor starts at sol's measured
@@ -154,7 +154,7 @@ file.
 
 *Additive or breaking.* Additive.
 
-**T2. The three uncovered clusters are covered before sol carries the platform.**
+**TST-02. The three uncovered clusters are covered before sol carries the platform.**
 
 *Statement.* The six doctor checks, the six provider installers and the eight commands get specs. Not
 "eventually": they are wave items with named owners in `20-execution.md`.
@@ -162,10 +162,10 @@ file.
 *Altitude.* Replaces a 10 per cent gap with a list of 20 files.
 
 *Mechanism.* Not a mechanism, a work item, and this document says so rather than dressing it up. What
-makes it checkable is T1's floor, which cannot fall unless the specs exist.
+makes it checkable is TST-01's floor, which cannot fall unless the specs exist.
 
 *Why this is honestly weak.* Writing 20 specs is a decision somebody makes, and no type prevents
-skipping it. T1 makes skipping it visible; it does not make it impossible.
+skipping it. TST-01 makes skipping it visible; it does not make it impossible.
 
 *Fail posture.* Not applicable.
 
@@ -173,9 +173,9 @@ skipping it. T1 makes skipping it visible; it does not make it impossible.
 
 *Additive or breaking.* Additive.
 
-**T3. A spec that moves keeps its mutant red.**
+**TST-03. A spec that moves keeps its mutant red.**
 
-*Statement.* `19-verification.md`'s V4, stated here because this is where its 335-file scope lives.
+*Statement.* `19-verification.md`'s VRF-04, stated here because this is where its 335-file scope lives.
 When a spec is rewritten during a wave, the corpus entry naming it is re-run and the mutant must still
 fail it.
 
@@ -184,7 +184,7 @@ fail it.
 *Mechanism.* The corpus, keyed on spec path.
 
 *Why this is honestly partial.* This covers the specs that have a corpus entry: the 23 guard specs
-after `09-isthmus.md`'s G2, and the eight claims in V3. **That is 31 of 335.** The other three hundred
+after `09-isthmus.md`'s GRD-02, and the eight claims in VRF-03. **That is 31 of 335.** The other three hundred
 are protected by review, by the fact that wave 2 is a pure move so any spec that changes there is
 already an anomaly, and by nothing else. Claiming a mechanism over all 335 would be this bundle
 committing the defect it diagnoses.
@@ -196,7 +196,7 @@ the corpus goes red.
 
 *Additive or breaking.* Additive.
 
-**T4. A spec that certifies a present state says so in its own title.**
+**TST-04. A spec that certifies a present state says so in its own title.**
 
 *Statement.* A spec asserting a documented weak posture rather than a guarantee carries a `pins:`
 prefix in its group title, and a `@pins <reason>` tag naming the config flag or the doctrine that
@@ -222,7 +222,7 @@ stronger than nothing, which is the honest description.
 
 *Additive or breaking.* Additive, and it retitles about five existing specs.
 
-**T5. Sol declares a coverage floor on its first green run, and no floor falls in the whole
+**TST-05. Sol declares a coverage floor on its first green run, and no floor falls in the whole
 programme.**
 
 *Statement.* Sol declares `lasagnaSatellite.minMergedCoverage`, measured rather than aspirational,
@@ -247,7 +247,7 @@ package gate passes.
 
 *Additive or breaking.* Additive.
 
-**T6. There is a satellite fixture, and it is the same shape a real satellite has.**
+**TST-06. There is a satellite fixture, and it is the same shape a real satellite has.**
 
 *Statement.* Alongside the core-only fixture app, a fixture satellite: a manifest, a provider, a
 migration with an alias, and a capability it provides. The integration suite installs it.
@@ -270,7 +270,7 @@ needed and this invariant does not ask for one.
 
 *Additive or breaking.* Additive.
 
-**T7. The performance guarantee is filled or declared empty.**
+**TST-07. The performance guarantee is filled or declared empty.**
 
 *Statement.* Either `performance/integration` gets specs, or its `README.md` states that performance
 is measured in the `benchmarks` workspace and names what lives there instead.
@@ -292,22 +292,22 @@ project's own catalogue applied here: restoring the existence of a file is not r
 
 ## 5. Fix order
 
-T1 in wave 1, with the skeleton, because the floor has to be measured on sol's first green run and
+TST-01 in wave 1, with the skeleton, because the floor has to be measured on sol's first green run and
 because every later wave is diffed against it.
 
-T5 in wave 1 for the same reason.
+TST-05 in wave 1 for the same reason.
 
-T4 before wave 2, because wave 2 moves the specs and retitling five of them afterwards means touching
+TST-04 before wave 2, because wave 2 moves the specs and retitling five of them afterwards means touching
 them twice.
 
-T3 from wave 2 onward, continuously.
+TST-03 from wave 2 onward, continuously.
 
-T2 spread across the waves that own each cluster: the doctor checks with `16-health-doctor.md`, the
+TST-02 spread across the waves that own each cluster: the doctor checks with `16-health-doctor.md`, the
 installers with `11-config-boot.md`, the commands with `17-background.md`.
 
-T6 before wave 10.
+TST-06 before wave 10.
 
-T7 any time.
+TST-07 any time.
 
 ## 6. Acceptance
 
@@ -349,13 +349,13 @@ T7 any time.
 ## 8. Open decisions owned by the user
 
 1. **Is the readiness spec deleted, or retitled with a `pins:` prefix?** Recommended: deleted, and the
-   behaviour changed, because `16-health-doctor.md`'s H1 argues an unconfigured probe answering 200 is
+   behaviour changed, because `16-health-doctor.md`'s HLT-01 argues an unconfigured probe answering 200 is
    a real defect rather than a posture. The `pins:` convention exists for postures somebody chose, and
    nobody chose this one.
-2. **Does T2's twenty specs block wave 12, or only the floor?** Recommended: the floor blocks, the
+2. **Does TST-02's twenty specs block wave 12, or only the floor?** Recommended: the floor blocks, the
    specs do not. A hard requirement that all twenty exist before core is deleted turns into twenty
    thin specs written to satisfy a gate, which is worse than a declared and visible gap.
 3. **Does the `performance` guarantee stay in the taxonomy at all?** It is single-sourced in the kit,
-   so removing it changes every package. Recommended: it stays and T7's README points at
+   so removing it changes every package. Recommended: it stays and TST-07's README points at
    `benchmarks`, because a guarantee named and empty is more honest than one silently dropped from
    the taxonomy.

@@ -61,7 +61,7 @@ and it needs documenting rather than resolving, because the guard is about the e
 and the endpoint is sol's.
 
 **Two: `audit.scope_bypass` sits in `models/scope_bypass_audit.ts`,** whose `catch {}` is the subject
-of `13-audit-worm.md`'s W4. The guard and the defect are the same file.
+of `13-audit-worm.md`'s WRM-04. The guard and the defect are the same file.
 
 **Three: a guard's registration and its mutant are not connected.** `check-isthmus.mjs` verifies the
 guard emits. Nothing verifies anyone has watched it fail. `00-foundation.md`'s discipline rule 8 makes
@@ -69,7 +69,7 @@ that the fifth step of adding a guard, and this document is where the rule becom
 
 ## 3. The invariants
 
-**G1. A guard row names its package, and the count is checked across all of them.**
+**GRD-01. A guard row names its package, and the count is checked across all of them.**
 
 *Statement.* `guardFile` becomes `{ package: string; path: string }`. The registry becomes a
 federation: sol declares its own and reads each satellite's, and the total is asserted.
@@ -92,7 +92,7 @@ and the spec goes red. Null mutant: move a row between registries, count unchang
 *Additive or breaking.* Breaking for the `guardFile` shape, which is internal to the registry and its
 checker.
 
-**G2. Every guard has a mutant in the corpus, and the corpus is derived from the registry.**
+**GRD-02. Every guard has a mutant in the corpus, and the corpus is derived from the registry.**
 
 *Statement.* For each registry row there is a mutant that makes that guard's spec go red. The corpus
 is enumerated from the registry, so a guard with no mutant fails.
@@ -114,7 +114,7 @@ has watched fail" has no way to enter the registry.
 *Additive or breaking.* Additive as a gate, and it will fail on day one for the 23 existing guards.
 `19-verification.md` owns closing that, and the first red run is the work item.
 
-**G3. A guard whose review date has passed is reported, not ignored.**
+**GRD-03. A guard whose review date has passed is reported, not ignored.**
 
 *Statement.* `nextReview` becomes actionable. `npm run check` warns on a passed date; the doctor
 reports the count.
@@ -134,7 +134,7 @@ would look like review.
 
 *Additive or breaking.* Additive.
 
-**G4. The metrics endpoint guard's asymmetry is declared.**
+**GRD-04. The metrics endpoint guard's asymmetry is declared.**
 
 *Statement.* `guard.metrics_endpoint` stays in sol while metrics leaves, and its row says so in a
 field rather than in a comment.
@@ -154,13 +154,13 @@ saying which package it guards.
 
 ## 4. Fix order
 
-G1 before wave 10, absolutely. Six guards move in that wave and the federated registry has to exist
+GRD-01 before wave 10, absolutely. Six guards move in that wave and the federated registry has to exist
 first or they land in a registry that cannot hold them.
 
-G2 early, because its first run is red for 23 guards and that backlog is `19-verification.md`'s
+GRD-02 early, because its first run is red for 23 guards and that backlog is `19-verification.md`'s
 input. Landing it late means discovering the size of the corpus late.
 
-G3 and G4 any time.
+GRD-03 and GRD-04 any time.
 
 ## 5. Acceptance
 
@@ -178,7 +178,7 @@ G3 and G4 any time.
   corroboration available.
 - **`check-isthmus.mjs` was run once by the core inventory** and not by this pass. Its behaviour is
   read from source here.
-- **G2's cost is not estimated.** Twenty three mutants is the floor, and `19-verification.md` says
+- **GRD-02's cost is not estimated.** Twenty three mutants is the floor, and `19-verification.md` says
   what a mutant costs. If it turns out that some guards cannot be mutated without a real database,
   the corpus splits by tier and that is a complication this document does not price.
 - Nothing here was verified by planting a mutant, which is a sentence with an unusual amount of

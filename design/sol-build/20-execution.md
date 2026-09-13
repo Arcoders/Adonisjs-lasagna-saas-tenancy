@@ -50,7 +50,7 @@ plus `npm run lint` plus `node scripts/check-docs-code.mjs`.
 
 ### Wave 0: the instrument, against core
 
-`03-abi.md`'s A1 and A2, landed on **core**, before `packages/sol` exists.
+`03-abi.md`'s ABI-01 and ABI-02, landed on **core**, before `packages/sol` exists.
 
 This is the wave most likely to be skipped and it is the one that must not be. It runs against core
 because core is what exists, and because the sixteen missing configs and the 49 committed warnings
@@ -90,20 +90,20 @@ application imports it.
 
 ### Wave 3: lifecycle
 
-`07-lifecycle.md`, L1 then L2 and L4 together, then L3. The ordering inside is irreversible and
+`07-lifecycle.md`, LIF-01 then LIF-02 and LIF-04 together, then LIF-03. The ordering inside is irreversible and
 section 4 of that document argues why.
 
 First wave with a behaviour change. Background work starts refusing suspended tenants.
 
 ### Wave 4: the shared-plane boundary
 
-`06-isolation.md`, I1 then I2 then I3. Touches 117 call sites across seven packages, which is why it
+`06-isolation.md`, ISO-01 then ISO-02 then ISO-03. Touches 117 call sites across seven packages, which is why it
 lands before the consumer migration rather than during it: doing both to the same file in two
 different waves means reading it twice and merging twice.
 
 ### Wave 5: the platform
 
-`10-platform.md`, P1 then P2, with P3 as P1's acceptance test. Rewrites the 21 specs that call
+`10-platform.md`, PLT-01 then PLT-02, with PLT-03 as PLT-01's acceptance test. Rewrites the 21 specs that call
 `pluginScope.run`, and discipline rule 9 applies to every one of them.
 
 ### Wave 6: the dependency contracts
@@ -117,7 +117,7 @@ whatever sol publishes.
 
 ### Wave 7: metering
 
-`14-metering.md`, M1 and M3 together, then M2, then M4. M6 lands **early, in wave 2**, out of order,
+`14-metering.md`, MTR-01 and MTR-03 together, then MTR-02, then MTR-04. MTR-06 lands **early, in wave 2**, out of order,
 because every quota name minted before it is a name that silently means unlimited when misspelled,
 and two satellites are about to mint several.
 
@@ -179,11 +179,11 @@ Six, each argued in its own document and collected here because a wave plan is w
 | # | Ordering | Why reversing it is worse than slow |
 |---|---|---|
 | 1 | The instrument before any surface it measures | Wave 2 generates seventeen goldens. Without wave 0, there is no baseline and no way to tell an inherited leak from a new one. Two independent passes reached this ordering separately. |
-| 2 | L1 before L2 | L2 forces ten background sites to invent a transport mapping in one commit, under exactly the pressure that produced the gap. |
-| 3 | I1 before I2 | `forTenant` needs the tenant column and the exempt set. Without I1 that is eighteen guesses in the commit that breaks 117 sites. |
-| 4 | P1 before P2 | Enforcing permissions against the inert predicate produces an inert enforcement that tests green, which is worse than the current state because it looks closed. |
-| 5 | M1 with M3 | They touch the same nine sites. Split, the migration happens twice, and the intermediate state is the exact shape being removed. |
-| 6 | M6 before any new quota name | A misspelled name silently means unlimited. Two satellites are about to add names, and every one added before M6 is a permanent trap. |
+| 2 | LIF-01 before LIF-02 | LIF-02 forces ten background sites to invent a transport mapping in one commit, under exactly the pressure that produced the gap. |
+| 3 | ISO-01 before ISO-02 | `forTenant` needs the tenant column and the exempt set. Without ISO-01 that is eighteen guesses in the commit that breaks 117 sites. |
+| 4 | PLT-01 before PLT-02 | Enforcing permissions against the inert predicate produces an inert enforcement that tests green, which is worse than the current state because it looks closed. |
+| 5 | MTR-01 with MTR-03 | They touch the same nine sites. Split, the migration happens twice, and the intermediate state is the exact shape being removed. |
+| 6 | MTR-06 before any new quota name | A misspelled name silently means unlimited. Two satellites are about to add names, and every one added before MTR-06 is a permanent trap. |
 
 ## 5. Cadence, and what to run when
 
@@ -230,11 +230,11 @@ Every wave ends with the repo green and something a person can look at.
 | # | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|---|
 | R1 | Sol and core both load in one app during waves 8 to 11 | medium | **critical** | Section 2's mutual boot assertion, landed in wave 1 |
-| R2 | I2's mechanism does not survive Lucid's decorator machinery | medium | high | `19-verification.md`'s first item compiles a scratch model under sol's exact `compilerOptions` before wave 4 is planned |
-| R3 | P1 cannot thread a capability through `executeExtension` without changing its published signature | medium | high | Read it before wave 5 is planned; if it breaks, it becomes a crosswalk row rather than a surprise |
+| R2 | ISO-02's mechanism does not survive Lucid's decorator machinery | medium | high | `19-verification.md`'s first item compiles a scratch model under sol's exact `compilerOptions` before wave 4 is planned |
+| R3 | PLT-01 cannot thread a capability through `executeExtension` without changing its published signature | medium | high | Read it before wave 5 is planned; if it breaks, it becomes a crosswalk row rather than a surprise |
 | R4 | Wave 4 and wave 11 collide on the same files | high | medium | Wave 4 lands first, deliberately, and wave 11 rebases onto it |
 | R5 | A guard disappears in wave 10 and nobody notices | medium | high | The counting spec, 23 before and 23 after, distributed across sol and six satellites |
-| R6 | The two waiting bundles are executed against a surface that moved | medium | high | `04-crosswalk.md`'s C3 gate, and the ordering in its section 9 item 1 |
+| R6 | The two waiting bundles are executed against a surface that moved | medium | high | `04-crosswalk.md`'s XWK-03 gate, and the ordering in its section 9 item 1 |
 | R7 | Coverage falls because the best-covered code left | high | medium | The aggregate lcov floor never moves; each package meets its own measured floor; no threshold is lowered in the whole programme |
 | R8 | Sol's suite is core's suite moved, so it tests the old guarantees | high | medium | Discipline rule 9 on every rewritten spec, and `19-verification.md`'s corpus |
 | R9 | The demo database loses backoffice tables during wave 10 | high | low | Re-run `backoffice:setup` after each batch |

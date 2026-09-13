@@ -10,8 +10,8 @@ this document adopts its design with one correction and one addition.
 The document has a second half, and it arrived later. Five demands in the ledger ask sol for a shape
 rather than for a behaviour: the extension seam's type, the admission check for a new extension
 surface, the error code vocabulary, the failure posture vocabulary, and a tenant-scoped read that can
-skip the in-process layer. They are the same act as the four library contracts, one level up, and D5
-to D9 in section 3 carry them. Three of the five close their demand. Two, D5 and D9, lower theirs
+skip the in-process layer. They are the same act as the four library contracts, one level up, and CTR-05
+to CTR-09 in section 3 carry them. Three of the five close their demand. Two, CTR-05 and CTR-09, lower theirs
 from absent to partial and name what is left, one because a type cannot reach a body that captures
 another invocation's handle, the other because the mode has no entrant until the wave that lands one.
 
@@ -67,7 +67,7 @@ it is why that wave comes first: without it, this wave's fix is unverifiable.
 
 ## 3. The invariants
 
-**D1. Sol declares no runtime dependencies.**
+**CTR-01. Sol declares no runtime dependencies.**
 
 *Statement.* `"dependencies": {}`. The five move to `peerDependencies`, four marked optional, `luxon`
 required.
@@ -89,16 +89,16 @@ guard of this shape only passed its own control test on the second attempt.
 *Additive or breaking.* Breaking for a host that relied on transitive resolution. Nothing is
 published, so the blast radius is this repo.
 
-**D2. Each library sits behind a sol interface with zero third-party imports.**
+**CTR-02. Each library sits behind a sol interface with zero third-party imports.**
 
 *Statement.* `contracts/<x>.ts` declares the interface and imports nothing.
 `adapters/<x>_<lib>.ts` is the only file importing the library, behind a lazy `import()` with a
 `.catch(() => null)`.
 
 *Altitude.* Replaces per-call-site knowledge of which library is underneath, and it is what makes
-D1's optional peers survivable at runtime rather than only at install time.
+CTR-01's optional peers survivable at runtime rather than only at install time.
 
-*Mechanism.* The two-file split, plus A3 from `03-abi.md`: a scan over every golden for identifiers
+*Mechanism.* The two-file split, plus ABI-03 from `03-abi.md`: a scan over every golden for identifiers
 resolving outside sol's module graph. The allowlist starts with the current five leaks and only
 shrinks, and this wave empties it.
 
@@ -115,12 +115,12 @@ export rather than at the point somebody notices.
 three symbols that move **and** rename, so their consumers change the path, the name and the call
 shape in one edit.
 
-*Answers.* `17-background.md`'s B4. The queue's lazy import is conventional today and a spec is all
+*Answers.* `17-background.md`'s BGD-04. The queue's lazy import is conventional today and a spec is all
 that holds it. The two-file split makes the adapter the only importer, so after this lands there is
-no eager import left to add, and B4's fail posture is this contract's: `TenantQueue` is the one of
+no eager import left to add, and BGD-04's fail posture is this contract's: `TenantQueue` is the one of
 the four that fails closed, at the first `dispatch()` rather than at boot.
 
-**D3. `luxon` is a required peer, permanently, and the argument lives beside the declaration.**
+**CTR-03. `luxon` is a required peer, permanently, and the argument lives beside the declaration.**
 
 *Statement.* `luxon` never becomes optional. The reason is a comment on the declaration so nobody
 reopens it.
@@ -147,14 +147,14 @@ row, and the verdict is unchanged: five of the seven touch Lucid-typed columns.
 
 *Additive or breaking.* A one-line manifest change.
 
-**D4. A missing optional peer degrades per a declared posture, and the posture is in the matrix.**
+**CTR-04. A missing optional peer degrades per a declared posture, and the posture is in the matrix.**
 
 *Statement.* Each contract declares what happens when its library is absent, and each declaration is
 a row in the policy matrix in `docs/architecture.md`.
 
 *Altitude.* Replaces four independent judgement calls made at four adapter sites.
 
-*Mechanism.* `02-boundary.md`'s B3: a `whenAbsent` field on the declaration and
+*Mechanism.* `02-boundary.md`'s BND-03: a `whenAbsent` field on the declaration and
 `check-policy-matrix.mjs` failing when a declaration has no matrix row.
 
 *Why the pattern becomes inexpressible.* A library cannot be made optional without someone writing
@@ -166,7 +166,7 @@ down what its absence means, in the place the project keeps policy.
 
 *Additive or breaking.* Additive.
 
-**D5. The extension seam has one published spelling, and a narrowed seam cannot be filled with sol's invoker.**
+**CTR-05. The extension seam has one published spelling, and a narrowed seam cannot be filled with sol's invoker.**
 
 *Statement.* Sol publishes `RunExtension` as the only type a host seam declared in sol is written
 with, and the body it takes is `(run: ExtensionRun) => Promise<ExtensionResult<T>>`. `ExtensionRun`
@@ -175,7 +175,7 @@ must return. Core publishes no seam type at all today: `executeExtension` takes
 `fn: (signal: AbortSignal) => Promise<T>` at `services/extensions/execute_extension.ts:70` in the
 package sol replaces, and the ledger records four re-declarations across three satellite files, of
 which `ai_audit_writer.ts:75` drops the parameter outright. `executeExtension` is assignable to that
-narrower field today, so core aborts a signal the destination write was never handed. Under D5 that
+narrower field today, so core aborts a signal the destination write was never handed. Under CTR-05 that
 assignment stops typechecking, and the site it stops at is the line that fills the field.
 
 *Altitude.* Replaces four re-declarations across three files, and the review step that would have to
@@ -188,7 +188,7 @@ its fourth, a result object. `ExtensionRun` is minted only by sol's invoker and 
 only by `run.complete(value)`. The forcing site is not the satellite's declaration and not its body:
 it is the assignment where sol's invoker fills the seam field. Read from the ledger's own spelling,
 `runExtension?: <T>(fn: () => Promise<T>, opts: {...}) => Promise<T>` filled with `executeExtension`
-at `ai_provider.ts:223`, `:366`, `:533` and `routes/operations/companion.ts:55`: after D5 the
+at `ai_provider.ts:223`, `:366`, `:533` and `routes/operations/companion.ts:55`: after CTR-05 the
 invoker's first parameter returns `Promise<ExtensionResult<T>>` and the field's returns `Promise<T>`,
 so neither direction of the parameter comparison succeeds and the fill is a type error at all four
 bindings. That is the measured defect turned into a compile failure, and it is worth saying where the
@@ -199,7 +199,7 @@ no workspace typecheck sees, and section 7 records that.
 
 The sixth construct carries what the compiler cannot reach, and it carries less than an earlier
 reading of this block claimed. `check-seam-redeclaration.mjs` runs across the workspace, the scope
-`03-abi.md`'s A4 already establishes for `check-abi-demand.mjs`, and it has exactly two predicates,
+`03-abi.md`'s ABI-04 already establishes for `check-abi-demand.mjs`, and it has exactly two predicates,
 both decidable from source without knowing what a body does. First, an object type member whose
 annotation is a hand-written function type taking a callback in a seam position, rather than a
 reference to `RunExtension`; the predicate is structural rather than keyed on a member name, because
@@ -253,13 +253,13 @@ on a path production traverses rather than a control beside it. The four fill si
 they are the bindings the ledger's own blast-radius column counts.
 
 *Additive or breaking.* Breaking, for every extension body signature and for every site that fills a
-seam field. It breaks the adjacent surface to the one `10-platform.md`'s P1 breaks when it threads a
+seam field. It breaks the adjacent surface to the one `10-platform.md`'s PLT-01 breaks when it threads a
 capability object, and section 5 argues when the two should land together and on what that depends,
-because at `authorizer_registry.ts:147` P1's callback and D5's body are two different functions. P1's
-honesty bound names threading through `executeExtension` as read and not compiled, and D5 inherits
+because at `authorizer_registry.ts:147` PLT-01's callback and CTR-05's body are two different functions. PLT-01's
+honesty bound names threading through `executeExtension` as read and not compiled, and CTR-05 inherits
 that uncertainty rather than resolving it.
 
-**D6. The admission check for a new extension surface is published, and it is the one sol's own registries run.**
+**CTR-06. The admission check for a new extension surface is published, and it is the one sol's own registries run.**
 
 *Statement.* `/sdk` publishes `defineExtensionRegistry`, which returns a registry whose registration
 path performs the three checks core keeps `protected` at `services/extension_registry.ts:85` in the
@@ -281,7 +281,7 @@ already does was not measured here.
 with the third for the brand. Inside sol the factory is the only producer of `RegisteredExtension`
 and sol's internal consumers accept only that type, so a future sol registry cannot be hand-rolled
 past the admission check without the consumer failing to typecheck. `check-extension-registries.mjs`
-runs across the workspace, per A4's precedent. Its predicate is not "a class with a `register`
+runs across the workspace, per ABI-04's precedent. Its predicate is not "a class with a `register`
 method", which an earlier revision proposed and which is unusable: every AdonisJS service provider in
 the tree declares `register`, and `00-foundation.md` section 3 names three of them by anchor, so that
 predicate is red from birth against unrelated code and would be switched off or exempted within a
@@ -289,7 +289,7 @@ week, which is the outcome `21-demand-coverage.md` records for exactly that shap
 narrower and structural: an exported class that keeps an own map keyed by a registration name and
 exposes a method writing into it, and that does not obtain its entries from the factory. Its
 false-positive class is declared in its own header rather than discovered later, in the way
-`03-abi.md`'s A4 declares its own: a cache or an index keyed by name that is not an extension surface
+`03-abi.md`'s ABI-04 declares its own: a cache or an index keyed by name that is not an extension surface
 looks the same from outside, and the escape is a one-line declaration in the file that says which it
 is, reviewable in a diff.
 
@@ -303,7 +303,7 @@ hand sol a registry without going through the factory, which is true only becaus
 constructor anywhere in the design, and a claim true for want of a caller is the eleventh form of
 inert guard stated as a feature. What the brand really forces is sol's own future registry authors,
 and even there `handRolled as unknown as RegisteredExtension` fills a branded consumer, because no
-rule in the measured lint config forbids a double cast, the same hole D5 records against the same
+rule in the measured lint config forbids a double cast, the same hole CTR-05 records against the same
 construct. For a surface the satellite owns and sol never reads, which is Conto's anchor-sink
 registry, what remains is availability plus the workspace scan, which is what demand 47 asked for and
 is why the demand is routed `closed` on reachability rather than on enforcement. The scan is inert
@@ -325,10 +325,10 @@ and has zero first-party providers: its specs would go red under this mutant wit
 behind them, which is the eleventh way a guard goes inert wearing a green spec.
 
 *Guard.* The factory's own specs, the workspace scan with its declared false-positive class, and a
-corpus mutant naming the scan. `03-abi.md`'s A4 is not the reachability guard here and this block
-does not claim it: A4 fails only when a published symbol has no importer **and** no `@published-for`
+corpus mutant naming the scan. `03-abi.md`'s ABI-04 is not the reachability guard here and this block
+does not claim it: ABI-04 fails only when a published symbol has no importer **and** no `@published-for`
 tag, and "a documented extension point" is one of its three accepted reasons, so a factory published
-for satellites would satisfy A4 with a tag and no importer indefinitely. What keeps this from
+for satellites would satisfy ABI-04 with a tag and no importer indefinitely. What keeps this from
 becoming a published copy nobody enters is that sol's own registries are its first consumers on the
 day it lands, which is a fact about the landing commit rather than a promise about a gate.
 
@@ -340,12 +340,12 @@ satellites under `02-boundary.md` section 5, feature flags' `evaluation_strategy
 the published factory rather than migrations of it. Nothing here is published today, so no host
 breaks.
 
-**D7. Every failure sol raises carries a code from one closed array, and what the code means is a total table over that array.**
+**CTR-07. Every failure sol raises carries a code from one closed array, and what the code means is a total table over that array.**
 
 *Statement.* `SOL_ERROR_CODES` is an `as const` array in a module that imports nothing, `SolErrorCode`
 is its element type, and `ERROR_PERMANENCE` is a second `as const` array in the same module, so the
 module's transitive import graph stays empty. `SOL_ERROR_META` is a `Record` over the codes giving
-each code exactly one thing, its permanence, typed from `ERROR_PERMANENCE`. `17-background.md`'s B2
+each code exactly one thing, its permanence, typed from `ERROR_PERMANENCE`. `17-background.md`'s BGD-02
 imports that array rather than declaring its own, which is what makes the derivation in the mechanism
 one-directional and what keeps the acceptance spec about an empty import graph true. Today the
 strings live as `static readonly code` on the classes, `'E_TENANT_QUOTA_EXCEEDED'` at
@@ -370,13 +370,13 @@ otherwise.
 `Record<(typeof SOL_ERROR_CODES)[number], ErrorMeta>`, so a new code is a compile error until
 somebody writes down whether it is permanent. A class declares `static readonly code: SolErrorCode`,
 which makes a code outside the array a type error at the class. The seventh construct is what stops
-this becoming a second vocabulary beside B2's: a job refusal's permanence is **derived** from
+this becoming a second vocabulary beside BGD-02's: a job refusal's permanence is **derived** from
 `SOL_ERROR_META[code].permanence` rather than set beside the code, so the refusal has no independent
 setter and the pair cannot be configured inconsistent. That derivation is an edit to
-`17-background.md`'s B2, and it is not a promise about a later wave: part 3 of this pack quotes B2's
+`17-background.md`'s BGD-02, and it is not a promise about a later wave: part 3 of this pack quotes BGD-02's
 statement and mechanism and gives the replacement text, so the derivation lands in the same change as
 the table. Without it this block would ship two vocabularies over one axis, which is the defect demand
-24's own ledger note predicts and which D8, the next block, exists to close on the other axis.
+24's own ledger note predicts and which CTR-08, the next block, exists to close on the other axis.
 
 *Why the pattern becomes inexpressible.* A satellite cannot learn a code by copying a literal that
 has no importable source, because the array is importable without the class and carries no module
@@ -388,7 +388,7 @@ literal anyway, which no type can prevent, and that is what the scan counts.
 
 *Fail posture.* Compile failure on a missing entry. No runtime posture changes here: a consumer that
 meets an unrecognised code keeps whatever default it has today, for the reason `17-background.md`'s
-B2 gives when it refuses to smuggle a new default for unknown errors into a different invariant.
+BGD-02 gives when it refuses to smuggle a new default for unknown errors into a different invariant.
 
 *Mutant.* Add a member to `SOL_ERROR_CODES` with no `SOL_ERROR_META` entry: compile error. Change a
 class's `code` to a string the array does not contain: type error at the class. Set a refusal's
@@ -399,11 +399,11 @@ build stays green.
 
 *Guard.* The `Record`, plus `check-error-codes.mjs`, run across the workspace, which counts string
 literals matching the code shape that are not imports from the array. That scan is honestly weak on
-its own, in the way `06-isolation.md`'s I3 is weak: it is a ratchet on a count rather than a boundary,
+its own, in the way `06-isolation.md`'s ISO-03 is weak: it is a ratchet on a count rather than a boundary,
 and it fails on an unrecorded increase rather than on the defect itself. On reachability: the array
 itself is entered by every refusal path, because the exception classes it constrains have measured
 importers in `CROSSWALK.md` rows 115 to 120, and the permanence column's named production reader is
-B2's worker retry decision, which part 3's edit points at this table. If that edit is dropped, the
+BGD-02's worker retry decision, which part 3's edit points at this table. If that edit is dropped, the
 column has no reader and the fallback in section 8's decision 7 applies, which is to ship the array
 alone.
 
@@ -411,11 +411,11 @@ alone.
 than free, and for the AI package's retyped literals at `stream_extension.ts:969-970`, which become
 imports. Additive for the array and the table themselves.
 
-**D8. There is one closed array of failure postures, every totality keys on the array, and every posture decision is a closed switch.**
+**CTR-08. There is one closed array of failure postures, every totality keys on the array, and every posture decision is a closed switch.**
 
 *Statement.* `FAILURE_POLICIES` ships as an `as const` array of three members, `'fail-closed'`,
 `'fail-open'` and `'fail-open-announced'`, and `FailurePolicy` is declared as its element type and
-stays closed. Three members from day one, because `02-boundary.md`'s B3 already declares `whenAbsent`
+stays closed. Three members from day one, because `02-boundary.md`'s BND-03 already declares `whenAbsent`
 with those three and this document's own section 4 uses the third for `TenantCache`, while
 `types/config.ts:341` in the package sol replaces publishes a two member union, verified closed and
 re-exported from `/services`: that mismatch is the two vocabularies over one axis this invariant
@@ -492,8 +492,8 @@ array, which does not compile.
 
 *Guard.* The `Record`, the switch, the derived validator, the matrix cell rule and the two scan
 clauses, each with a corpus mutant. The record clause's corpus entry is the one that carries
-`19-verification.md`'s V3 shape, because its claim is about a state the corpus has to construct
-rather than one the tree is in, and part 3 adds it to V3's table rather than leaving it cited from
+`19-verification.md`'s VRF-03 shape, because its claim is about a state the corpus has to construct
+rather than one the tree is in, and part 3 adds it to VRF-03's table rather than leaving it cited from
 here with no row there.
 
 *Additive or breaking.* Breaking on landing rather than later. The array ships with three members
@@ -504,9 +504,9 @@ the array and for the derived validator considered alone. This is precisely the 
 exists to make visible rather than silent, and making it visible on the landing commit is cheaper
 than making it visible on the day a fourth posture arrives.
 
-**D9. A tenant-scoped cache read states the staleness it accepts, and the shared-only read has no local layer to hit.**
+**CTR-09. A tenant-scoped cache read states the staleness it accepts, and the shared-only read has no local layer to hit.**
 
-*Statement.* The `TenantCache` contract of D2 exposes one tenant-scoped read whose mode argument is
+*Statement.* The `TenantCache` contract of CTR-02 exposes one tenant-scoped read whose mode argument is
 required and is a member of `CACHE_READ_MODES`, and it answers with a result object that separates a
 miss from a stored null. `shared-only` is served by a stack the adapter builds with no local driver
 at all. **Observed on `bentocache@1.6.1`**: `CacheStackDrivers` declares `l1Driver` and `l2Driver`
@@ -520,7 +520,7 @@ the shared one.
 
 *Altitude.* Replaces the comment "this one must not be served from memory", which
 `00-foundation.md`'s discipline rule 10 says is not a control, at every site that would need it.
-Concretely it replaces the decision the AI design had to take instead: its N1 deletes `bumpEpoch`'s
+Concretely it replaces the decision the AI design had to take instead: its IDN-01 deletes `bumpEpoch`'s
 read-back at `gateway/idempotency.ts:1096` rather than repairing it, because the seam it needed had no
 spelling, and that design's honesty bound files the result as residue it cannot close.
 
@@ -568,9 +568,9 @@ own that needs `shared-only`. The entrant the ledger names is the `AiIdempotency
 `ai_provider.ts:230-238`, which calls `cacheFor(tenantId).get` and `.set` and is the one measured
 `cacheFor` import site; that is the call site the required mode argument breaks, and it is where the
 mode is chosen in production. The read-back at `idempotency.ts:1096` is not a current entrant at all,
-because AI's N1 deletes it; it is the read this seam makes repairable, which is why the demand exists
-and not evidence that anyone enters the mode today. `03-abi.md`'s A4 does not settle reachability and
-this block does not claim it does: A4 fails only when a published symbol has no importer **and** no
+because AI's IDN-01 deletes it; it is the read this seam makes repairable, which is why the demand exists
+and not evidence that anyone enters the mode today. `03-abi.md`'s ABI-04 does not settle reachability and
+this block does not claim it does: ABI-04 fails only when a published symbol has no importer **and** no
 `@published-for` tag, and "a documented extension point" is one of its accepted reasons, so a tag
 would keep this seam alive forever with nobody entering it, which is the eleventh way a guard goes
 inert applied to the guard that was supposed to catch it. The commitment instead is a decision
@@ -613,43 +613,43 @@ Then, per contract, red first:
 1. **Tracing first**, and with a genuinely red spec: a real `TracerProvider` asserting that a span
    from the telemetry service reaches an exporter. `@opentelemetry/sdk-trace-base` and
    `context-async-hooks` are already dev dependencies at the root. That spec does not exist today, and
-   the D2 defect (a second copy silently losing every span) is invisible without it.
+   the CTR-02 defect (a second copy silently losing every span) is invisible without it.
 2. **Breaker second.** The safety net is that `hardening/circuit_breaker*.spec.ts` and
    `satellite_db_down.spec.ts` must pass **untouched**.
 3. **Cache and queue third**, together, because they are the two that let `dependencies: {}` land, and
-   landing that in the same commit is what makes D1's spec meaningful.
+   landing that in the same commit is what makes CTR-01's spec meaningful.
 
 The five vocabulary invariants order themselves against that spine rather than sitting inside it.
 
-D8 comes before D4's matrix rows are written, and this is the one ordering here that cannot be
+CTR-08 comes before CTR-04's matrix rows are written, and this is the one ordering here that cannot be
 reversed: the matrix's posture cells are checked for membership of `FAILURE_POLICIES`, so writing
 rows against a hand-typed pair of literals and unifying afterwards means the rows were never checked
-against anything. D8 also lands as a break rather than as an addition, because its array has three
+against anything. CTR-08 also lands as a break rather than as an addition, because its array has three
 members on the day it ships and the published union has two, and the consumer that costs the most is
 not a satellite: the resilience carrier decides the posture with an equality test today and becomes a
 closed switch in the same commit.
 
-D7 is not independent of the rest of the bundle, and an earlier ordering that called it so was wrong.
-Its permanence column is the same axis `17-background.md`'s B2 owns for a job refusal, so B2's field
+CTR-07 is not independent of the rest of the bundle, and an earlier ordering that called it so was wrong.
+Its permanence column is the same axis `17-background.md`'s BGD-02 owns for a job refusal, so BGD-02's field
 becomes derived from `SOL_ERROR_META[code].permanence` in the same commit, which is the edit part 3
-of the routing pack quotes. Landing D7 first and unifying later is landing the two-vocabularies
+of the routing pack quotes. Landing CTR-07 first and unifying later is landing the two-vocabularies
 defect on purpose and hoping to remember. If the derivation is judged out of scope for the wave, the
-permanence column comes out of the table and D7 ships as codes alone, which is still the whole of
+permanence column comes out of the table and CTR-07 ships as codes alone, which is still the whole of
 demand 24.
 
-D9 needs D2's cache contract to exist, so it lands with the cache rather than before it, and its
+CTR-09 needs CTR-02's cache contract to exist, so it lands with the cache rather than before it, and its
 `shared-only` mode lands in the wave that lands a consumer that enters it, per its own guard field.
 
-D5 and `10-platform.md`'s P1 both touch the extension surface, and whether they must land in one
-commit depends on a fact neither document has established. P1 changes the plugin's own callback,
-`authorize(ctx, tenant)` becoming `authorize(ctx, tenant, caps)`. D5 changes the body
+CTR-05 and `10-platform.md`'s PLT-01 both touch the extension surface, and whether they must land in one
+commit depends on a fact neither document has established. PLT-01 changes the plugin's own callback,
+`authorize(ctx, tenant)` becoming `authorize(ctx, tenant, caps)`. CTR-05 changes the body
 `executeExtension` receives and, more sharply, the type of every site that fills a seam field with
 `executeExtension`. At `authorizer_registry.ts:147` those are two different functions.
 `10-platform.md`'s honesty bound says it is unverified whether the capability object can be threaded
 without changing `executeExtension`'s published signature. If it cannot, the two are one break and
 land together. If it can, they are adjacent waves with one crosswalk row each, and forcing them into
-one commit buys nothing. That fact is the first thing P1's wave should test. D6 follows D5 either
-way, because the factory admits seams whose type D5 defines and a factory landing first would have to
+one commit buys nothing. That fact is the first thing PLT-01's wave should test. CTR-06 follows CTR-05 either
+way, because the factory admits seams whose type CTR-05 defines and a factory landing first would have to
 admit both shapes.
 
 ## 6. Acceptance
@@ -658,23 +658,23 @@ admit both shapes.
   exists and the assertion has never been made.
 - `dependencies: {}`, with a spec and a mutant on the spec.
 - No golden contains an identifier from any of the five, except `DateTime` in `TenantModelContract`,
-  which D3 declares permanent.
+  which CTR-03 declares permanent.
 - **The bare-boot test**: sol without any of the four optional peers installed boots, resolves a
   tenant, routes a query, and degrades per section 4. Not `ERR_MODULE_NOT_FOUND`. This runs in the
   fault-injection tier and it is the acceptance criterion that actually decides whether this wave
   worked.
 - `check-peer-ranges.mjs --self-test` green, with the four optional peers in its subject.
 - `test:fault` shows no regression.
-- Red first for D5, and the fixture is a declaration plus the line that fills it, because a narrowed
+- Red first for CTR-05, and the fixture is a declaration plus the line that fills it, because a narrowed
   declaration on its own names no sol type and cannot be made to fail. A fixture declaring
   `runExtension?: <T>(fn: () => Promise<T>, opts) => Promise<T>` and assigning sol's invoker into it:
   it compiles today and must stop compiling. The null fixture, the same field annotated
   `RunExtension`, must still compile, because a check that rejects both proves nothing. Then a second
   fixture annotating the field `fn: () => Promise<any>` and filling it: the compiler must stay green
   and `check-seam-redeclaration.mjs` must go red, which is the criterion showing the scan and not the
-  type carries that residue. There is no criterion for the captured-run residue, which nothing in D5
+  type carries that residue. There is no criterion for the captured-run residue, which nothing in CTR-05
   covers.
-- Red first for D9: the poisoned L1 spec in the fault-injection tier, asserting that a `shared-only`
+- Red first for CTR-09: the poisoned L1 spec in the fault-injection tier, asserting that a `shared-only`
   read returns the L2 value and that a `local-first` read returns the poisoned one. Both halves, or
   the two paths were never shown to be distinguishable. Then the no-L2 spec with its own null arm:
   `shared-only` misses while `local-first` in the same process still answers from L1.
@@ -684,7 +684,7 @@ admit both shapes.
   a spec entering a state production never enters is the failure this bundle keeps finding.
 - `SOL_ERROR_CODES` is importable in a spec that imports no exception class, and the spec asserts the
   transitive import graph of that module is empty, which is the same assertion `02-boundary.md` makes
-  of the metering contract. That assertion is why `ERROR_PERMANENCE` lives in this module and B2
+  of the metering contract. That assertion is why `ERROR_PERMANENCE` lives in this module and BGD-02
   imports it from here rather than the reverse. A second spec asserts a job refusal's permanence
   cannot be set apart from its code.
 - `check-closed-record-keys.mjs --self-test` green; its real run red on the landing commit against the
@@ -711,12 +711,12 @@ admit both shapes.
   not a compiled adapter.
 - **`bentocache`'s six transitive packages were not audited.** The count comes from the plan.
 - **The five vocabulary invariants were routed into this document after the rest of it was written**,
-  from five demands the ledger carried open with nothing pointing at them. Nothing in D5 to D9 was
+  from five demands the ledger carried open with nothing pointing at them. Nothing in CTR-05 to CTR-09 was
   compiled, and two of them make claims about the type system a reviewer should test before
   believing: that sol's invoker stops being assignable to a field whose callback returns
   `Promise<T>`, and that a factory can be the only producer of a branded registration inside sol.
   Both claims are readings of the rules, not observations of `tsc`.
-- **D5's compiler half bites at the fill site, not at the declaration**, and the demand is routed
+- **CTR-05's compiler half bites at the fill site, not at the declaration**, and the demand is routed
   partial. Three spellings survive a narrowed seam: an `any` in the annotation, a double cast to
   `ExtensionResult`, and a body that keeps the precise annotation and completes with a run captured
   from an enclosing invocation. The scan sees the first two. **Nothing sees the third**, which is
@@ -724,27 +724,27 @@ admit both shapes.
   not written. None of the three is forbidden by the measured lint config, whose 24 named files
   `00-foundation.md` section 5 records; reading those 24 as containing no satellite file is this
   pass's inference rather than section 5's measurement.
-- **D5's compile failure can land outside the workspace.** In the shape the ledger measured, the four
+- **CTR-05's compile failure can land outside the workspace.** In the shape the ledger measured, the four
   sites that fill a `runExtension` field are the satellite's own provider files, which a workspace
-  typecheck sees. A host application that fills such a field is broken by D5 in code no gate here
+  typecheck sees. A host application that fills such a field is broken by CTR-05 in code no gate here
   runs, and that is a break with no red-first observation available to us.
 - **All five of this document's new scans police source that may not live in sol.**
   `check-seam-redeclaration.mjs`, `check-error-codes.mjs`, `check-extension-registries.mjs` and
   `check-closed-record-keys.mjs` are written about satellite files, and `check-tenant-cache-reads.mjs`
   about one call site in `ai` and one in `reporting`. Each is declared to run across the workspace,
-  the scope A4 already establishes. Each is inert against a consumer that is not a workspace sibling,
+  the scope ABI-04 already establishes. Each is inert against a consumer that is not a workspace sibling,
   and whether AI and Conto share sol's workspace or consume a published sol is the open greenfield
   question. Until it is answered, these five are guards over first-party code and nothing more.
-- **D7's permanence column depends on an edit to `17-background.md`'s B2**, which the routing pack
+- **CTR-07's permanence column depends on an edit to `17-background.md`'s BGD-02**, which the routing pack
   quotes rather than deferring. If that edit does not land, the bundle carries two vocabularies over
   one axis, which is the defect demand 24's own ledger note predicts, and the fallback in section 8's
   decision 7 applies instead: ship the array with codes alone.
-- **D8's record clause forces two re-keyings today and no safety.** The two satellite maps go red on
+- **CTR-08's record clause forces two re-keyings today and no safety.** The two satellite maps go red on
   the landing commit, which is real work and no new guarantee, because while the type is closed a map
   keyed on it is already total. The clause's value arrives if the type is ever opened, so its corpus
   entry has to construct the state it guards and is the one entry in this document that cannot be
   planted by patching the shipped tree.
-- **D8's cost falls hardest on a consumer that is not a satellite.** `services/resilience_service.ts`
+- **CTR-08's cost falls hardest on a consumer that is not a satellite.** `services/resilience_service.ts`
   in the package sol replaces decides the posture with `if (opts.policy === 'fail-open')` and throws
   in the else arm, read this pass rather than taken from the ledger. Widening to three members without
   the `switch` routes `fail-open-announced` into the throwing arm silently, so the switch is not
@@ -754,12 +754,12 @@ admit both shapes.
   cache only inside `if (drivers.l1Driver)`, every later use is optional chained, and one branch is
   written for `l2 && !l1`. The reading is of the compiled package in the monorepo sol replaces, so it
   is accurate for that version and is not a promise about a future one. A version bump that made an
-  L1 mandatory would move D9's mechanism from structural to an option flag, and that is what the peer
+  L1 mandatory would move CTR-09's mechanism from structural to an option flag, and that is what the peer
   range has to protect.
-- **D9's `shared-only` mode has no entrant that is live today.** The `cacheFor` site at
+- **CTR-09's `shared-only` mode has no entrant that is live today.** The `cacheFor` site at
   `ai_provider.ts:230-238` is where the required mode argument lands, and it will choose the mode the
   store needs, which is not necessarily `shared-only`. The read the mode exists for was deleted by
-  AI's N1. Demand 48 is therefore routed partial, and the mode is deleted rather than tagged if the
+  AI's IDN-01. Demand 48 is therefore routed partial, and the mode is deleted rather than tagged if the
   consuming wave does not arrive.
 - **The four seam re-declarations across three files, and the six classes meaning "temporarily
   unavailable", are the ledger's counts, not re-derived.** Both are anchored to files and lines in
@@ -781,17 +781,17 @@ admit both shapes.
    dispatch, as the plan says. A host that configures a queue and dispatches nothing in some
    deployments is a normal shape, and failing at boot would refuse it.
 4. **Is `fail-open-announced` a third member of `FAILURE_POLICIES`, or an announce flag orthogonal to
-   a two member posture?** D8 assumes the first and ships a three member array, because
-   `02-boundary.md`'s B3 already declares three and section 4 above already uses the third. Reopening
-   this is not free: it changes D8's array on the landing commit, every total map with it, and the
+   a two member posture?** CTR-08 assumes the first and ships a three member array, because
+   `02-boundary.md`'s BND-03 already declares three and section 4 above already uses the third. Reopening
+   this is not free: it changes CTR-08's array on the landing commit, every total map with it, and the
    resilience carrier's decision, which is the site the widening would otherwise break silently. The
    recommendation stands, and the cost is that every consumer gains a branch it must decide, which is
    the point rather than the price.
-5. **Does D5's `ExtensionRun` carry P1's capability object, or does the capability travel beside it?**
+5. **Does CTR-05's `ExtensionRun` carry PLT-01's capability object, or does the capability travel beside it?**
    Recommended: one object. Both are minted per invocation by the same invoker, both are branded, and
    two handles mean two things a body can drop. `10-platform.md`'s honesty bound already flags that
    threading a capability through `executeExtension` was read and not compiled, and section 5 above
-   makes that fact the thing which decides whether D5 and P1 are one commit or two.
+   makes that fact the thing which decides whether CTR-05 and PLT-01 are one commit or two.
 6. **Does `FAILURE_POLICIES` ship in `/observability` beside the type, or in `/types` with the other
    closed vocabularies?** `CROSSWALK.md` lands `FailurePolicy` in `/observability`; `03-abi.md`
    section 3 describes `/types` as where contracts and closed vocabularies live. Recommended: both
@@ -802,7 +802,7 @@ admit both shapes.
    status column and a retry delay are both obvious and both would ship with no named reader in sol,
    which is the R4 shape at the exact moment it is cheapest to avoid. The moment an invariant owns a
    failure to response mapping, that document adds the column and its reader in one commit. If the
-   B2 derivation is judged too large for the wave, the fallback is a table with no columns at all,
+   BGD-02 derivation is judged too large for the wave, the fallback is a table with no columns at all,
    which is to say the array alone, and that still closes demand 24 on the letter of what it asks.
 8. **Is `check-seam-redeclaration.mjs` extended with a scope-sensitive rule for the captured run?**
    Recommended: not in this wave, and not silently. The rule is decidable in principle, "inside a body

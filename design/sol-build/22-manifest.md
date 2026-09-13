@@ -24,7 +24,7 @@ manifest, contract versions, configure kit, migration alias map" among the contr
 across to sol substantially unchanged", with the rule that "any document proposing to redesign one of
 them owes an argument that names the defect". Section 2 below is that argument, and it names six
 defects. `03-abi.md:73` is the entry-point table row placing the configure kit inside `/sdk` at 71
-import sites, which is the row K7 amends rather than creates. The other two hits are
+import sites, which is the row MFT-07 amends rather than creates. The other two hits are
 `21-demand-coverage.md:69` and `README.md:70`, both of which are the claim this section is about.
 Separately, `configure_kit.ts` as a filename appears twice: `00-foundation.md:173` names it among the
 nine `src/sdk/` files outside the strict lint scope, and `04-crosswalk.md:17` cites
@@ -33,7 +33,7 @@ nine `src/sdk/` files outside the strict lint scope, and `04-crosswalk.md:17` ci
 
 The second consequence is worse than the first. That eight demands had no owner was already recorded
 in writing by `21-demand-coverage.md` section 2b. But **`10-platform.md`'s own honesty bound does not
-declare the omission**: its section 6 covers link one's observation status, the severity judgement, P1
+declare the omission**: its section 6 covers link one's observation status, the severity judgement, PLT-01
 not being compiled, and native addons, and says nothing about the manifest. A reader checking that
 document the way `00-foundation.md` section 7 asks would find nothing missing. This bundle therefore
 carries, in its front door and in one document's own bound, the R4 shape it exists to delete.
@@ -112,7 +112,7 @@ and nothing else. Its callers are `commands/tenant_migrate.ts:109`,
 `commands/tenant_migrate_rollback.ts:107`, `services/tenant_healer.ts:260` and
 `services/doctor/checks/migration_drift_check.ts:42`, all core-owned, so a satellite has no seam at
 which to withhold its directory. **These four are run-time paths, not install-time paths**, which
-matters to K2's fail posture and is the reason the parse moves to boot. This is the demand whose
+matters to MFT-02's fail posture and is the reason the parse moves to boot. This is the demand whose
 obvious fix is worse than the defect, and section 4 argues that.
 
 **Four: `isStubPublished` answers a four-valued question with a boolean.**
@@ -157,14 +157,14 @@ it chooses is whether a satellite package name is ever a literal at a sol-owned 
 
 ## 3. The invariants
 
-**K1. Migration directories reach a consumer only as a resolved plan, and there is exactly one resolver.**
+**MFT-01. Migration directories reach a consumer only as a resolved plan, and there is exactly one resolver.**
 
 *Statement.* No sol module receives a manifest and picks directories out of it. One function,
 `MigrationPlan.resolve(manifest, intent)`, published as `resolveMigrationPlan`, turns a parsed manifest
 plus the host's capability selection into a `MigrationPlan`, and the publisher, `tenant:migrate`,
 `tenant:migrate:rollback`, `migration_drift_check` and `tenant_healer` all take a plan. The intent is
 **host configuration, derived once at boot**, which is section 7's first decision folded in as settled
-rather than left open, because K1's own fix-order argument depends on there being exactly one of it.
+rather than left open, because MFT-01's own fix-order argument depends on there being exactly one of it.
 Core has five sites computing directories, four of them through `satelliteMigrationDirs`, which reads
 no configuration at all.
 
@@ -183,7 +183,7 @@ for the same manifest and intent. Alongside it, the sixth construct: `check-migr
 asserts that the manifest's directory fields are read in exactly one module and that the host's
 capability configuration is read in exactly one module, the boot derivation, so a second intent cannot
 be assembled at a call site. The scan ships `--self-test` with a positive and a negative fixture, in the
-shape `03-abi.md`'s A1 uses, because a scan that has to distinguish `manifest.migrations` from any other
+shape `03-abi.md`'s ABI-01 uses, because a scan that has to distinguish `manifest.migrations` from any other
 `.migrations` in the tree is exactly the kind of precision a self-test exists to pin.
 
 *Why the pattern becomes inexpressible.* "Honoured by one caller and not the others" needs two
@@ -210,7 +210,7 @@ equals itself, which is the second form of inert guard. Section 5 writes it red-
 
 *Additive or breaking.* Breaking at five call sites, all sol-owned, none published.
 
-**K2. The manifest's field set and its parser are one declaration, so a field nobody reads cannot be added and a key nobody declared cannot be ignored.**
+**MFT-02. The manifest's field set and its parser are one declaration, so a field nobody reads cannot be added and a key nobody declared cannot be ignored.**
 
 *Statement.* `SatelliteManifest` is not an interface a developer edits plus a parser a developer
 separately remembers to edit. One schema record carries a reader per field, the manifest type is derived
@@ -247,7 +247,7 @@ key domain rather than looking up the keys it happens to expect.
 
 *Fail posture.* Fail-closed, **at boot rather than at run time**. The manifest is parsed once when the
 application boots and every run-time consumer takes the already-parsed value, which is the same value
-K1's resolver reads. This placement is deliberate and it is the answer to a real hazard: section 2's
+MFT-01's resolver reads. This placement is deliberate and it is the answer to a real hazard: section 2's
 third defect names four **run-time** readers of a parsed manifest, `tenant:migrate`,
 `tenant:migrate:rollback`, `tenant_healer` and `migration_drift_check`, and a stricter reader firing on
 one of those would fail `tenant:migrate` for every tenant, fail the doctor's drift check, and fail
@@ -267,14 +267,14 @@ nothing; the spelling a developer actually reaches for once the derived type own
 `SatelliteManifestShape` or `ParsedManifest`. The scan therefore fails when any interface or type
 literal in sol declares two or more members of `MANIFEST_FIELDS`, with the schema module as the single
 declared exception, and it ships `--self-test` with both fixtures. The reachable paths are the five in
-K1 plus every `configure` run, all of which consume the value this declaration produces.
+MFT-01 plus every `configure` run, all of which consume the value this declaration produces.
 
 *Additive or breaking.* Breaking inside sol for the parser and `printSatelliteManifest`, and **breaking
 for a host** whose already-installed satellite carries a `lasagnaSatellite` key the new reader does not
 declare: that application stops booting until the satellite is updated. Additive for satellite authors
 writing new manifests, whose declared field set only grows.
 
-**K3. The publisher takes a declared intent, and neither the manifest nor the intent can be assembled by a caller.**
+**MFT-03. The publisher takes a declared intent, and neither the manifest nor the intent can be assembled by a caller.**
 
 *Statement.* `publishSatellite(codemods, satellite, hostMigrationsDir, intent)` takes a fourth
 parameter, **required**, typed
@@ -304,7 +304,7 @@ plus `assertNever`. The clone half is the **third construct**, and its provenanc
 part: `readSatelliteManifest` takes a package name and resolves the `package.json` path itself. It does
 not take an object and it does not take a path. `CROSSWALK.md:43` records that reader as a published
 `/sdk` value with nine consumers, so leaving it able to parse a caller-supplied literal would have left
-the clone lever intact behind a private field, with K2 making the parser more capable rather than less.
+the clone lever intact behind a private field, with MFT-02 making the parser more capable rather than less.
 
 *Why the pattern becomes inexpressible.* A satellite cannot reach a channel by rewriting its own
 manifest in memory: there is no constructor it can call, and the only reader takes a package name and
@@ -315,7 +315,7 @@ condition. And the R6 collapse this surface would otherwise acquire, an empty se
 the same as no selection, has no spelling, because "no selection" is not a value: `{ kind: 'all' }` and
 `{ kind: 'selected'; capabilities: [] }` are different members of a union the resolver exhausts.
 
-*Fail posture.* Fail-closed on an intent naming an undeclared capability, refused by K1's resolver
+*Fail posture.* Fail-closed on an intent naming an undeclared capability, refused by MFT-01's resolver
 before any file is written.
 
 *Mutant.* Call `publishSatellite` with a spread manifest: type error, the parameter type not being
@@ -328,18 +328,18 @@ Null mutant: pass `{ kind: 'selected' }` naming a declared capability.
 *Guard.* The compiler for the type-level halves, and the paired spec above, the only guard here that has
 to separate two states a boolean would have merged. Its path is every `configure` run. The compile
 mutants are observed as section 5 describes, by a typecheck over the patched scratch tree rather than by
-V2's spec runner.
+VRF-02's spec runner.
 
 *Additive or breaking.* Breaking. The fourth parameter is required, which is a deliberate departure
 from the ledger's "additive, an optional fourth parameter": the optional spelling was measured above to
 force nothing, and sol at `0.0.0` can pay for the required one. Breaking also for the one clone site,
 which sol owns.
 
-**K4. Publication state is a verdict over a declared set of former names, and the symbol no longer has a boolean's name.**
+**MFT-04. Publication state is a verdict over a declared set of former names, and the symbol no longer has a boolean's name.**
 
 *Statement.* `isStubPublished` does not exist in sol. `publicationVerdict` returns
 `{ kind: 'published' } | { kind: 'published-under-former-name'; slug } | { kind: 'absent' } | { kind: 'ambiguous'; slugs }`
-and matches only the manifest's declared `formerPackageNames`, K2's field, plus the current slug. Core
+and matches only the manifest's declared `formerPackageNames`, MFT-02's field, plus the current slug. Core
 returns a boolean from a single-slug regex at `configure_kit.ts:317-321`.
 
 *Altitude.* Replaces the per-rename patch, and more importantly the fix the demand invites. The ledger is
@@ -354,7 +354,7 @@ compiles, is always truthy every branch returning an object, and classifies ever
 publication writes nothing and says nothing. Under the new name the old call site fails to resolve.
 Then the **fourth**, a result object rather than a boolean, and the **second**, a closed `switch` plus
 `assertNever`, so a fifth kind is a compile error at every consumer that has written one. The former-name
-list is manifest data read through K2's schema, so extending it is a manifest edit and not a regex edit.
+list is manifest data read through MFT-02's schema, so extending it is a manifest edit and not a regex edit.
 
 *Why the pattern becomes inexpressible.* "The stub is missing" and "the stub is here under the old name"
 cannot be one value, because they are different members of a union, and they cannot be collapsed back
@@ -387,16 +387,16 @@ across unchanged, and this is the argument that rule asks for.
 
 *Reachability.* Exactly one production path enters `published-under-former-name`: a host that installed
 the satellite under its old name and then runs `configure` under the new one. That path does not exist
-until K8 lands and exists permanently after. The state is unreachable today, no spec will wander into it,
-and section 4 puts K4 in the same change as K8 for that reason.
+until MFT-08 lands and exists permanently after. The state is unreachable today, no spec will wander into it,
+and section 4 puts MFT-04 in the same change as MFT-08 for that reason.
 
 *Additive or breaking.* Additive as a manifest field. Breaking for every consumer of the boolean,
 `filterAlreadyPublished` among them, all sol-owned.
 
-**K5. The order guard compares the declared channel set against the disk, and fails on divergence in either direction.**
+**MFT-05. The order guard compares the declared channel set against the disk, and fails on divergence in either direction.**
 
 *Statement.* `check-migration-order.mjs` reads two sets. The first is the union of a satellite's declared
-channels on a plane, taken from the same declaration K1's resolver reads. The second is an enumeration of
+channels on a plane, taken from the same declaration MFT-01's resolver reads. The second is an enumeration of
 the directories on disk that could hold migrations on that plane. Order and ordinal closure are computed
 over the declared set; a directory present on disk and absent from the declared set is a failure in its
 own right, being a directory nothing can publish; a declared channel with no directory is a failure the
@@ -419,7 +419,7 @@ to check. What the guard actually reads is data, not a compiled value: `check-mi
 `.mjs` script and the compiler does not reach it, so it cannot hold a `MigrationPlan`, whose constructor
 is private and whose module is TypeScript. It reads each `package.json`'s `lasagnaSatellite` block
 directly and applies `MANIFEST_FIELDS`' own key rule to it, which is the same declaration the resolver
-reads and not a second copy of it. That is the same accommodation K8 makes for the five guard scripts,
+reads and not a second copy of it. That is the same accommodation MFT-08 makes for the five guard scripts,
 and it is stated here rather than assumed.
 
 *Why the pattern becomes inexpressible.* A satellite cannot own a migration channel the guard does not
@@ -460,7 +460,7 @@ logic before wave 10.
 *Additive or breaking.* Additive to the guard, which already ships the machinery. Breaking for any
 satellite whose channels order badly today and pass, and the count of those is unmeasured.
 
-**K6. A prerequisite resolves against a closed core-feature vocabulary, and the answer is a result object.**
+**MFT-06. A prerequisite resolves against a closed core-feature vocabulary, and the answer is a result object.**
 
 *Statement.* `requires: ['quotas']` resolves through a `Record` keyed on the closed `CORE_FEATURES` array
 and total over it, whose values are
@@ -517,13 +517,13 @@ fixture manifests are what keep it honest until wave 10.
 
 *Additive or breaking.* Breaking.
 
-**K7. The configure kit is published because its modules are, and a module the barrel does not name is a CI failure.**
+**MFT-07. The configure kit is published because its modules are, and a module the barrel does not name is a CI failure.**
 
 *Statement.* `/sdk` re-exports whole modules rather than hand-listed names, and a scan asserts that every
-`.ts` module under the entry's own directory appears in that entry's barrel. K1's resolver and plan type,
+`.ts` module under the entry's own directory appears in that entry's barrel. MFT-01's resolver and plan type,
 `finalizeNewMigrations`, `snapshotMigrationDir` and `stubMigrationName` are reachable from `/sdk` and
 appear in its golden. Two of demand 32's five names do not survive: **`satelliteMigrationDirs` is deleted
-by K1**, whose plan replaces it, and **`resolveMigrationStubs` is deleted with it**, being a selector over
+by MFT-01**, whose plan replaces it, and **`resolveMigrationStubs` is deleted with it**, being a selector over
 `SATELLITE_BUNDLES`, a map sol empties when the six satellites leave, so publishing it would publish a
 function that answers nothing, which is the R4 shape this bundle exists to delete reached from the other
 side. `resolveMigrationPlan` is the name both resolve to. Core exports `satelliteMigrationDirs` at
@@ -534,7 +534,7 @@ compiling to `./build/configure.js`, reachable only through the `adonisjs.config
 the exports map entirely.
 
 *Altitude.* Replaces adding five names to a barrel, which has to be done again for the sixth.
-`03-abi.md`'s A1 already makes the golden's subject the exports map; this puts the kit's contents inside
+`03-abi.md`'s ABI-01 already makes the golden's subject the exports map; this puts the kit's contents inside
 that subject rather than beside it.
 
 *Mechanism.* `00-foundation.md`'s **sixth** construct, a single choke plus a source scan, and not the
@@ -553,9 +553,9 @@ the entry does not own.
 
 *Why the pattern becomes inexpressible.* A module in the entry's directory is published or CI is red, so
 "exported from the file and reachable from nowhere" has no spelling on this entry. It is worth saying
-which way this runs against `03-abi.md`'s A4, which fails CI when a published symbol has no importer and
+which way this runs against `03-abi.md`'s ABI-04, which fails CI when a published symbol has no importer and
 no `@published-for` tag: `export *` publishes every symbol in its module, so an unconsumed helper does
-not become invisible, it becomes an **A4 failure**, and the cost lands on the `@published-for` tag or on
+not become invisible, it becomes an **ABI-04 failure**, and the cost lands on the `@published-for` tag or on
 moving the helper out. That is a louder failure than an absence and it is the trade this invariant makes,
 not an interaction it overlooked.
 
@@ -573,7 +573,7 @@ golden cannot do. Both paths are every CI run, so both are reachable by construc
 
 *Additive or breaking.* Additive.
 
-**K8. A satellite package name is a member of a declared set at every sol-owned site the compiler or the scan can reach.**
+**MFT-08. A satellite package name is a member of a declared set at every sol-owned site the compiler or the scan can reach.**
 
 *Statement.* `OFFICIAL_SATELLITES` is a closed `as const` array of package names. It is the key of the
 alias map, the input to the five guard scripts, and the domain over which every totality mechanism about
@@ -581,7 +581,7 @@ satellites is written. Parameters that mean "one of sol's own satellites" are ty
 `(typeof OFFICIAL_SATELLITES)[number]`; parameters that mean "a satellite", which includes a third
 party's, are typed `SatellitePackageName`, a branded string the manifest reader produces, because a
 third-party package name is not a member of the closed array and typing every satellite parameter on
-that array would make a third-party satellite unrepresentable in sol's own API, including at K3's
+that array would make a third-party satellite unrepresentable in sol's own API, including at MFT-03's
 publisher. That is `00-foundation.md`'s open outward, closed inward, applied here rather than departed
 from: totality stays keyed on the array, and the surface stays open. Core spreads the array's job across
 `configure.ts:132-135`, `commands.json:483`, five `.mjs` guards, one docs page, a fixture app and four
@@ -636,7 +636,7 @@ The boot half arms only when a fixture app actually installs a satellite package
 says wave 2 moves core's suite, which in the old repository includes a fixture app naming billing, but
 whether that fixture survives the move with a satellite installed is **unmeasured here**. If it does not,
 the boot half of this guard is inert until wave 10 and the data residue is uncontrolled in the interval,
-which is the same shape `06-isolation.md`'s I4 records: a correct control whose predicate no production
+which is the same shape `06-isolation.md`'s ISO-04 records: a correct control whose predicate no production
 call makes true. Either wave 2 carries a fixture that installs a satellite, or the interval is stated in
 the wave's own notes as an uncovered residue. It is not decided here.
 
@@ -646,17 +646,17 @@ only if this lands after wave 2, which section 4 argues against.
 
 ## 4. Fix order
 
-**K7 first, in wave 2, before anything else here.** `20-execution.md`'s wave 2 generates the seventeen
-goldens and calls them the specification. If the barrel becomes module-scoped after they exist, K1
-through K6 land as silent additions to an entry nobody is diffing yet. If it happens in wave 2, every
+**MFT-07 first, in wave 2, before anything else here.** `20-execution.md`'s wave 2 generates the seventeen
+goldens and calls them the specification. If the barrel becomes module-scoped after they exist, MFT-01
+through MFT-06 land as silent additions to an entry nobody is diffing yet. If it happens in wave 2, every
 later invariant here arrives as a reviewed golden diff.
 
-**K2 before K1, and before `migrationCapabilities` exists as a field.** The field is the demand and the
+**MFT-02 before MFT-01, and before `migrationCapabilities` exists as a field.** The field is the demand and the
 schema is the shape. Adding the field by hand first is one line, works, and leaves in place exactly the
 defect the ledger recorded, so the next field on this surface, and demand 22's `formerPackageNames` is
 the next field on this surface, can be declared and not read.
 
-**K1 before any capability condition is honoured anywhere, and this is the load-bearing ordering.** The
+**MFT-01 before any capability condition is honoured anywhere, and this is the load-bearing ordering.** The
 ledger's trap for demand 63 is the four callers. Suppose the condition lands in `tenant:migrate` and not
 yet in `migration_drift_check`. The migrator now skips a per-tenant directory the doctor still expects,
 so the doctor reports drift on every tenant of every host that used a selection. The operator's correct
@@ -666,23 +666,23 @@ behaviour is one wrong answer given consistently, and the half-landed fix is a p
 between two controls an operator has no reason to distrust. So the condition never lands at a call site.
 It lands inside the resolver or it does not land.
 
-**K3 and K5 after K1, in either order**, both taking the plan as input and neither depending on the
-other. An earlier draft said K5 was the one to land early given a choice, "being a guard over content
+**MFT-03 and MFT-05 after MFT-01, in either order**, both taking the plan as input and neither depending on the
+other. An earlier draft said MFT-05 was the one to land early given a choice, "being a guard over content
 that already exists". That reason is withdrawn: the content is in the old repository, and in this tree
-K5's derived scope is empty until wave 10, which its own reachability paragraph now records. Neither
-ordering is preferred, and K5's empty-scope refusal is what has to land with it whichever way it goes.
+MFT-05's derived scope is empty until wave 10, which its own reachability paragraph now records. Neither
+ordering is preferred, and MFT-05's empty-scope refusal is what has to land with it whichever way it goes.
 
-**K6 with K2**, since `requires` is a manifest field and its resolver is one more entry in the same schema
+**MFT-06 with MFT-02**, since `requires` is a manifest field and its resolver is one more entry in the same schema
 record. Landing it separately means editing the schema twice.
 
-**K4 in the same change as K8, never after it.** K4's `published-under-former-name` state is unreachable
-until a rename happens. If K8 lands first there is a window in which a host who installed under the old
+**MFT-04 in the same change as MFT-08, never after it.** MFT-04's `published-under-former-name` state is unreachable
+until a rename happens. If MFT-08 lands first there is a window in which a host who installed under the old
 name runs `configure` under the new one, the verdict recognises nothing, and the publisher writes a
 create-table stub over a live table. The ledger says how that window ends: a `42P01` at the first money
 write. It has no safe width, so the two land together and the spec that constructs the former-name state
 is written in that same change.
 
-**And K8 in wave 2 rather than wave 10.** Wave 2 is where the SDK moves with renames and nothing consumes
+**And MFT-08 in wave 2 rather than wave 10.** Wave 2 is where the SDK moves with renames and nothing consumes
 sol yet; wave 10 is where the six satellites land and where each of the five guard scripts would
 otherwise be written carrying its own copy of the list. In wave 2 it is one array. In wave 10 it is one
 array plus a refactor of five scripts that were correct when they were written.
@@ -693,21 +693,21 @@ table naming the wrong owner and the ratchet licensing eight demands nobody has 
 
 ## 5. Acceptance
 
-- **Red first, K1:** a satellite declares a per-tenant directory under a capability the host has not
+- **Red first, MFT-01:** a satellite declares a per-tenant directory under a capability the host has not
   selected, and `tenant:migrate` folds it anyway. That passes today, the fold reading no configuration,
-  and it is the gap. K1 turns it red.
-- **Red first, K5:** the billing fiscal pair, copied into the corpus as a fixture, with
+  and it is the gap. MFT-01 turns it red.
+- **Red first, MFT-05:** the billing fiscal pair, copied into the corpus as a fixture, with
   `check-migration-order.mjs` green over it. That is the clearest red-first spec on this surface, because
   the defect already exists in the old repository and the guard already passes it.
 - The drift check and the migrator return identical directory lists for the same intent. Written once
-  against today's code, then deleted after K1 rather than kept, since afterwards it asserts that a
+  against today's code, then deleted after MFT-01 rather than kept, since afterwards it asserts that a
   function equals itself.
 - **Every compile mutant in this document is observed by `tsc --noEmit` over the patched scratch tree.**
-  `19-verification.md`'s V2 runner copies the package, applies the patch, runs the named spec and asserts
+  `19-verification.md`'s VRF-02 runner copies the package, applies the patch, runs the named spec and asserts
   it fails, which a type error does not do: a type-stripped spec run is green with the type error
-  present. K2, K3, K4, K6 and K8 all state compile mutants, so this is not one compile fixture but a
+  present. MFT-02, MFT-03, MFT-04, MFT-06 and MFT-08 all state compile mutants, so this is not one compile fixture but a
   capability the runner does not have today, and `19-verification.md` acquires it in the same wave rather
-  than inheriting it by assumption. V3's `wormChecksum` row is the shape that already works.
+  than inheriting it by assumption. VRF-03's `wormChecksum` row is the shape that already works.
 - Adding an entry to the manifest schema without a reader does not compile, and an unknown key in a
   fixture's `lasagnaSatellite` block refuses the boot naming the key and the satellite.
 - `publishSatellite` with `{ kind: 'all' }` publishes every channel, with
@@ -737,14 +737,14 @@ Routing, in the form the gate reads, so it is checkable against the map rather t
 
 | Demand | Verdict | Closed by | What is left |
 |---|---|---|---|
-| 21 | partial | `22-manifest.md#K2` | The field is declared and parsed. Whether one selection mechanism serves both demanders is asserted and not checked. |
-| 22 | closed | `22-manifest.md#K4`, `22-manifest.md#K2` | |
-| 32 | partial | `22-manifest.md#K7`, `22-manifest.md#K1` | Three of five names published, two deleted by replacement. |
-| 36 | closed | `22-manifest.md#K5` | |
-| 62 | closed | `22-manifest.md#K3` | |
-| 63 | closed | `22-manifest.md#K1` | |
-| 64 | closed | `22-manifest.md#K6` | |
-| 68 | partial | `22-manifest.md#K8` | The spec and fixture data class is caught by a boot, not by a construct. |
+| 21 | partial | `22-manifest.md#MFT-02` | The field is declared and parsed. Whether one selection mechanism serves both demanders is asserted and not checked. |
+| 22 | closed | `22-manifest.md#MFT-04`, `22-manifest.md#MFT-02` | |
+| 32 | partial | `22-manifest.md#MFT-07`, `22-manifest.md#MFT-01` | Three of five names published, two deleted by replacement. |
+| 36 | closed | `22-manifest.md#MFT-05` | |
+| 62 | closed | `22-manifest.md#MFT-03` | |
+| 63 | closed | `22-manifest.md#MFT-01` | |
+| 64 | closed | `22-manifest.md#MFT-06` | |
+| 68 | partial | `22-manifest.md#MFT-08` | The spec and fixture data class is caught by a boot, not by a construct. |
 
 ## 6. The honesty bound
 
@@ -759,34 +759,34 @@ Routing, in the form the gate reads, so it is checkable against the map rather t
   opening the files. Those anchors point into `packages/core` of the old repository, which does not exist
   in this tree, so this pass could not have opened them.
 - **The live blind spot in `check-migration-order.mjs` is the ledger's observation, not mine.** I did not
-  run the guard, and it is not in this tree to run. If it has been fixed since, K5's red-first spec has no
-  red to start from and K5 becomes a design for a guard that already works.
+  run the guard, and it is not in this tree to run. If it has been fixed since, MFT-05's red-first spec has no
+  red to start from and MFT-05 becomes a design for a guard that already works.
 - **No mutant was planted**, in keeping with the rest of the bundle. Every "this goes red" is a reading.
-- **K2's derivation was not compiled.** Deriving a type with heterogeneous field types from a schema record
+- **MFT-02's derivation was not compiled.** Deriving a type with heterogeneous field types from a schema record
   is standard and it is not free: if the derivation forces every field through a wider type than the
   hand-written interface carries today, that cost is unmeasured here and would surface as casts at the
   reader sites, which is the defect the derivation was meant to remove.
-- **Whether one selection mechanism serves both demanders is asserted and not checked.** K2 now declares
+- **Whether one selection mechanism serves both demanders is asserted and not checked.** MFT-02 now declares
   `migrationCapabilities` with a value shape, which is demand 21's first-order ask and was missing from an
   earlier draft. What remains is the second-order one: the ledger requires that Conto's migration channels
   and the AI rebuild's capability manifest resolve to one mechanism, and I designed one from Conto's side
   without reading `design/ai-rebuild/`'s capability manifest to confirm it fits. That is why demand 21 is
   `partial`, and it is still the most likely place for this document to be wrong.
-- **K8's residue is real and demand 68 is routed `partial` for it.** A spec comparing a package name as
+- **MFT-08's residue is real and demand 68 is routed `partial` for it.** A spec comparing a package name as
   data compiles after any rename. The control is a fixture app's boot, and whether wave 2's moved suite
   carries a fixture that installs a satellite is unmeasured, so the interval in which that control is
   armed is not established here.
 - **Demand 32 is routed `partial` on a decision this document makes.** `satelliteMigrationDirs` and
-  `resolveMigrationStubs` do not survive K1, so a demander importing either by name still fails, and
+  `resolveMigrationStubs` do not survive MFT-01, so a demander importing either by name still fails, and
   `resolveMigrationPlan` is what they resolve to. That is closure by replacement, which is defensible and
   is not what the demand asked for, so the verdict says so rather than claiming the name.
-- **K5's `.mjs` guard reading manifests as data was not prototyped.** It is the same accommodation K8
+- **MFT-05's `.mjs` guard reading manifests as data was not prototyped.** It is the same accommodation MFT-08
   makes and it is stated rather than tested, and the risk is that the guard's key rule and the reader's
   drift apart, which is the second copy this document is against.
-- **Cross-satellite migration order is out of scope.** K5 closes order within one satellite's own channels,
+- **Cross-satellite migration order is out of scope.** MFT-05 closes order within one satellite's own channels,
   which is what demand 36 asks. Two satellites altering the same table in an order neither declares is a
   different problem and nothing here addresses it.
-- **The count of satellites whose channels order badly today is unmeasured**, so K5's breaking effect is
+- **The count of satellites whose channels order badly today is unmeasured**, so MFT-05's breaking effect is
   stated without a number.
 - **This document carries no deferred mechanism.** Every invariant names its own construct, so
   `check-crossrefs.mjs`'s second and third rules have nothing to test here. Its first rule applies: the
@@ -801,33 +801,33 @@ recorded below as rationale rather than as questions, because leaving them open 
 demands 63 and 22 `partial` on an unmade decision while the invariants asserted them as settled. A
 decision an invariant already depends on is not open.
 
-1. **Settled in K1: a capability selection is host configuration, derived once at boot, and the publisher
+1. **Settled in MFT-01: a capability selection is host configuration, derived once at boot, and the publisher
    reads the same value.** The publisher runs once at `configure` time and the fold runs at every
    `tenant:migrate`, so they are different moments, and one source means the doctor, the migrator and the
    publisher cannot drift. Two sources means a host can publish a channel it has not selected and the
    migrator will then find stubs for a capability it is meant to skip. The cost is that changing the
    selection after install requires a re-publish, and that is worth paying, because a selection that can
-   change silently between publish and migrate is the same contradiction K1 exists to prevent. If the user
-   overturns this, K1's scan loses its second clause and demand 63 goes back to `partial`.
+   change silently between publish and migrate is the same contradiction MFT-01 exists to prevent. If the user
+   overturns this, MFT-01's scan loses its second clause and demand 63 goes back to `partial`.
 2. **Does the closed `CORE_FEATURES` array admit a host-declared extension?** The counter-case is a host
    shipping its own first-party plugin that provides a capability a satellite wants to require.
    Recommended: **closed for now, revisited when a host actually asks.** Opening it costs one union member
    and reintroduces the unknown branch, so it should be paid for by a real requirement rather than by
-   symmetry with a rule written for a different situation. This one is genuinely open, and K6 holds either
+   symmetry with a rule written for a different situation. This one is genuinely open, and MFT-06 holds either
    way: an opened array still resolves through a total `Record`, it just acquires a case.
-3. **Settled in K2 and K4: `formerPackageNames` lives on the manifest, and the sol-owned alias map is
+3. **Settled in MFT-02 and MFT-04: `formerPackageNames` lives on the manifest, and the sol-owned alias map is
    derived from the manifests rather than written beside them.** Core keeps `OFFICIAL_SATELLITE_ALIASES`
    at `configure.ts:132-135`, which is sol-owned, and demand 22's ask is literally the manifest field, so
    the sol-owned form could not have closed it. A third-party satellite can also be renamed and a
    sol-owned list cannot know about it. The cost is that a satellite could claim a former name that was
    somebody else's, which is why the derived map keeps `buildMigrationAliasMap`'s fail-closed rule on a
-   duplicate or chained alias. If the user overturns this, K4's statement is wrong and demand 22 goes back
+   duplicate or chained alias. If the user overturns this, MFT-04's statement is wrong and demand 22 goes back
    to `partial`.
 4. **Does an ambiguous publication state refuse the whole `configure` run or only that stub?** Recommended:
    **the whole run.** Partial publication leaves a host in a state neither the doctor nor the migrator has a
    name for, and `buildMigrationAliasMap` set the precedent by failing the whole fleet map on one bad row.
 5. **What belongs on `check-no-satellite-name-literals.mjs`'s exception list?** The scan's scope and
-   pattern are settled in K8, over the whole tree and keyed on the array's members, because a literal in a
+   pattern are settled in MFT-08, over the whole tree and keyed on the array's members, because a literal in a
    docs page or a fixture is the class the ledger found ten instances of and the compiler covers none of
    them. What is open is the list of places a member name must legitimately appear as text: the array's own
    module certainly, a docs page probably, and a fixture app's `adonisrc` if wave 2 carries one.

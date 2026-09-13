@@ -59,6 +59,24 @@ out at the end of `00-foundation.md`.
 `20-execution.md` before writing code, for the wave your surface sits in and the orderings that
 cannot be reversed. `_evidence/MEASUREMENTS.md` whenever you want to disagree with a number.
 
+`23-invariant-anchors.md` before you write a new invariant, or when you cannot find an old one.
+
+### How to find an invariant
+
+An ID is `<FAMILY>-<NN>`. The family is three letters, claimed once in
+`design/invariant-families.json`, unique across the whole repository, and it names the document its
+invariants live in. So the ID is an address rather than a label:
+
+```bash
+grep -rn 'ISO-09' design/          # the block, and all 14 places that cite it
+grep -rl 'ISO-' design/            # every document that touches isolation
+```
+
+`INVARIANTS.md`'s first table maps every family to its domain and its document, and its ledger gives
+each invariant a `document:line`. Before this scheme the ID was one or two letters plus a digit
+assigned per document, six IDs meant two different things each, and 35 of the bundle's 706 citations
+could not be followed without guessing. `23-invariant-anchors.md` section 2 carries the measurement.
+
 ## 4. The documents
 
 | Document | What it carries | State |
@@ -86,9 +104,10 @@ cannot be reversed. `_evidence/MEASUREMENTS.md` whenever you want to disagree wi
 | `20-execution.md` | The waves, the irreversible orderings, and the cutover that deletes core. | written |
 | `21-demand-coverage.md` | The 68 demands mapped to the invariants that answer them, and the gate that refuses closure by a name that resolves to nothing. | written |
 | `22-manifest.md` | The satellite manifest, the configure kit, and the migration publication seam. Numbered 22 because it arrived last, not because it is read last: it belongs beside `10-platform.md` and renumbering eleven documents would have rewritten references no gate could then check. | written |
+| `23-invariant-anchors.md` | The layer under the invariants: the ID scheme, the four gates that keep it, and how an invariant reaches the code that enforces it once code exists. Read it before writing a new invariant. | written |
 | `CROSSWALK.md` | 157 symbols mapped to their sol entry point. | **generated** |
 | `BUNDLE-IMPACT.md` | The 70 documents in the three finished design bundles that name a moved symbol. | **generated** |
-| `INVARIANTS.md` | All 114 invariants, with a completeness check on each BLOCK, not on the document name. | **generated** |
+| `INVARIANTS.md` | All 121 invariants, addressed to the line, with a completeness check on each BLOCK, not on the document name, and the debt named per field. | **generated** |
 | `DEMAND-COVERAGE.md` | The 68 demands from `design/core-readiness/`: 39 closed, 25 partial, 0 open, 4 declined, with the open ones grouped by the document that must adopt them. | **generated** |
 
 `_evidence/` holds twelve scripts, the JSON they produce, and `MEASUREMENTS.md`, which records what
@@ -139,7 +158,10 @@ that findable, and the ceiling it ratchets is now zero, so a demand cannot quiet
   converting those into observations, and it is the first work item, not a footnote. What has been
   planted and watched go red is narrower and is only about this bundle's own instruments: the ABI
   gate's warning rule, and the thirteen rules of `build-demand-coverage.mjs`, each planted against a
-  patched input in `--self-test`. Section 5's count is of those, not of claims about core.
+  patched input in `--self-test`. Section 5's count is of those, not of claims about core. One gate
+  is different in kind: `check-anchors.mjs` had five mutants planted against the real tree rather
+  than against a patched input, because its subject, this bundle's own gate scripts, is the only
+  subject that exists here. Four turned it red and the null left it green.
 - **Line numbers drift.** They are from `e861abd` plus uncommitted design work. Anchors are given as
   file plus symbol wherever the symbol is stable enough to find by search.
 - **The design is committed and the code is not.** This directory and the three beside it landed in

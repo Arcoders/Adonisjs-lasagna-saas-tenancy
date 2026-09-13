@@ -247,7 +247,7 @@ impact high, is **closed**. The measurement is the mitigation.
 
 ## 9. Invariants
 
-**B1. Every module in sol passes a recorded membership test.**
+**BND-01. Every module in sol passes a recorded membership test.**
 *Mechanism.* `sol.membership.json` at the package root maps each top-level module to the test it
 passes and the argument. `check-sol-membership.mjs` fails when a module exists with no row, or when a
 row claims T3 and no call site in sol's own source calls into that module.
@@ -259,7 +259,7 @@ this pass" fails CI, so the exception list cannot grow silently the way
 quota case as it stands today and must go red.
 *Additive or breaking.* Additive, new file.
 
-**B2. A T2 contract in sol names its consumers, and the naming is checked.**
+**BND-02. A T2 contract in sol names its consumers, and the naming is checked.**
 *Mechanism.* Each contract module carries a `@consumers` tag listing package plus file.
 `check-sol-contract-consumers.mjs` resolves each and fails when a named consumer does not import it.
 *Why it becomes inexpressible.* A contract whose last consumer disappears fails CI rather than
@@ -268,7 +268,7 @@ becoming the next empty `LasagnaCapabilities`.
 *Mutant.* Delete the only consumer of the metering contract; the gate goes red.
 *Additive or breaking.* Additive.
 
-**B3. A satellite's absence has a declared posture, and the declaration is in the policy matrix.**
+**BND-03. A satellite's absence has a declared posture, and the declaration is in the policy matrix.**
 *Mechanism.* Every capability sol declares carries a `whenAbsent` field of `'fail-closed'`,
 `'fail-open'` or `'fail-open-announced'`. `check-policy-matrix.mjs` fails when a declared capability
 has no row in the matrix in `docs/architecture.md`.

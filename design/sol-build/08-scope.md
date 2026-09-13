@@ -30,7 +30,7 @@ handles: a tenant whose lifecycle changes while a scope is open.
 function, and because a reader of this document needs to know that `tenancy.run` currently opens a
 scope for a suspended tenant.
 
-**Two: nothing handles a lifecycle change during an open scope.** `07-lifecycle.md`'s L2 guards
+**Two: nothing handles a lifecycle change during an open scope.** `07-lifecycle.md`'s LIF-02 guards
 entry. A job that opens a scope for an active tenant, runs for four minutes, and finishes writing
 after the tenant was suspended is not covered by any invariant in this bundle.
 
@@ -48,14 +48,14 @@ This is a real gap and it is genuinely hard. The options are all imperfect:
 that makes the exposure a number somebody chose.
 
 **Three: `unscoped`'s audit is best-effort and the sink's absence is indistinguishable from a write
-failure.** `13-audit-worm.md`'s W4 owns the fix. The interaction belongs here: `unscoped` is the
+failure.** `13-audit-worm.md`'s WRM-04 owns the fix. The interaction belongs here: `unscoped` is the
 escape hatch, and its audit event is the only record that it was used.
 
 ## 3. The invariants
 
-**S1. A scope carries a validity horizon.**
+**SCP-01. A scope carries a validity horizon.**
 
-*Statement.* `ActiveTenantScope`, the brand from `07-lifecycle.md`'s L2, carries an expiry. Work that
+*Statement.* `ActiveTenantScope`, the brand from `07-lifecycle.md`'s LIF-02, carries an expiry. Work that
 outlives it must re-enter, which re-classifies the tenant.
 
 *Altitude.* Replaces every future decision about how long is too long, made per job, made by
@@ -79,7 +79,7 @@ invisible.
 *Additive or breaking.* Breaking for long-running jobs, which must now re-enter. That is the point and
 it is a real operational cost, stated in section 6.
 
-**S2. `unscoped` states its reason, and the reason is required.**
+**SCP-02. `unscoped` states its reason, and the reason is required.**
 
 *Statement.* `unscoped(fn, { reason })` becomes `unscoped(reason, fn)`. The reason is not optional.
 
@@ -100,7 +100,7 @@ compile.
 
 *Additive or breaking.* Breaking at every `unscoped` call site.
 
-**S3. The bootstrapper lifecycle is total over entry kinds.**
+**SCP-03. The bootstrapper lifecycle is total over entry kinds.**
 
 *Statement.* A bootstrapper's `enter` and `leave` receive which kind of entry opened the scope:
 request, job, command or scheduled tick. The kinds are a closed array.
@@ -123,19 +123,19 @@ this is a crosswalk row for the demo applications.
 
 ## 4. Fix order
 
-S1 after `07-lifecycle.md`'s L2, because it adds a field to the brand L2 introduces. Landing S1 first
+SCP-01 after `07-lifecycle.md`'s LIF-02, because it adds a field to the brand LIF-02 introduces. Landing SCP-01 first
 means inventing the brand twice.
 
-S2 independently, and early: it is a required parameter and a rename, both mechanical, and it makes
+SCP-02 independently, and early: it is a required parameter and a rename, both mechanical, and it makes
 every existing bypass attributable before any other work touches this surface.
 
-S3 independently.
+SCP-03 independently.
 
 ## 5. Acceptance
 
 - Red first: a spec that opens a scope, simulates a four-minute job, suspends the tenant mid-run, and
   asserts the write completes. It passes today.
-- After S1: the same spec asserts the write is refused at the horizon and the job re-enters.
+- After SCP-01: the same spec asserts the write is refused at the horizon and the job re-enters.
 - Every `unscoped` call site names a reason, and the audit event carries it.
 - A bootstrapper branching on entry kind fails to compile when a kind is added.
 - The four seals still fire. Verified by the existing seal specs, untouched, per discipline rule 9.
@@ -143,9 +143,9 @@ S3 independently.
 ## 6. The honesty bound
 
 - **Section 2's gap two is a design position, not a finding.** Nothing in the inventory or either
-  input document raises it. It follows from `07-lifecycle.md`'s L2 guarding entry and nothing else,
+  input document raises it. It follows from `07-lifecycle.md`'s LIF-02 guarding entry and nothing else,
   and it may be that the right answer is to accept the exposure and document it.
-- **S1's operational cost is real and unpriced.** A job that legitimately runs for an hour has to
+- **SCP-01's operational cost is real and unpriced.** A job that legitimately runs for an hour has to
   re-enter, which means it has to be written to be re-enterable. Some are not. No survey of job
   durations was done, and this is the invariant most likely to be rejected on contact with real
   workloads.
@@ -156,7 +156,7 @@ S3 independently.
 
 ## 7. Open decisions owned by the user
 
-1. **Is the mid-scope lifecycle change worth closing at all?** Recommended: yes, with S1's horizon,
+1. **Is the mid-scope lifecycle change worth closing at all?** Recommended: yes, with SCP-01's horizon,
    because the alternative is an exposure whose size nobody has chosen. The counter-argument is that
    it converts a rare correctness issue into a common operational one, and it is a fair argument.
 2. **What is the default horizon?** Recommended: five minutes, which is longer than any request and

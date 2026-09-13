@@ -36,7 +36,7 @@ documentation says. A bundle that diagnoses inert controls by reading source has
 produced the defect.
 
 **Two: 23 guards, zero mutants.** `check-isthmus.mjs` verifies each guard emits. Nothing verifies
-anyone has watched one fail. `09-isthmus.md`'s G2 makes the mutant the fifth step of adding a guard,
+anyone has watched one fail. `09-isthmus.md`'s GRD-02 makes the mutant the fifth step of adding a guard,
 and its first run is red for all 23.
 
 **Three: `stryker.conf.json` mutates `quota_service.ts`**, which leaves in wave 10. The extraction
@@ -55,7 +55,7 @@ that, and `00-foundation.md`'s discipline rule 9 is the only thing that is:
 
 ## 3. The invariants
 
-**V1. The corpus exists before the waves, and it is derived from the registry.**
+**VRF-01. The corpus exists before the waves, and it is derived from the registry.**
 
 *Statement.* A mutant corpus lives at `packages/sol/tests/@architecture/mutants/`, with one entry per
 Isthmus guard. `check-guard-mutants.mjs` reads the federated registry and fails when an `id` has no
@@ -77,7 +77,7 @@ control test only on the second attempt.
 
 *Additive or breaking.* Additive, red on day one for 23 guards.
 
-**V2. A mutant is planted by patching source in a scratch tree, never by a runtime flag.**
+**VRF-02. A mutant is planted by patching source in a scratch tree, never by a runtime flag.**
 
 *Statement.* A corpus entry names a file, a search string and a replacement. The runner copies the
 package to a scratch directory, applies the patch, runs the named spec, and asserts it fails.
@@ -100,7 +100,7 @@ red for "unplantable", not green for "nothing to do".
 
 *Additive or breaking.* Additive.
 
-**V3. Every "would stay green" claim in this bundle is either observed or withdrawn.**
+**VRF-03. Every "would stay green" claim in this bundle is either observed or withdrawn.**
 
 *Statement.* Each such claim becomes a corpus entry that demonstrates it, or the claim is removed from
 its document.
@@ -137,7 +137,7 @@ so.
 
 *Additive or breaking.* Additive.
 
-**V4. A rewritten spec keeps its mutant red.**
+**VRF-04. A rewritten spec keeps its mutant red.**
 
 *Statement.* Discipline rule 9, mechanised. When a spec is rewritten during a wave, its corpus entry
 is re-run against the new spec, and the mutant must still fail it.
@@ -148,8 +148,8 @@ is re-run against the new spec, and the mutant must still fail it.
 it. A wave that deletes a spec must delete or re-point its corpus entry, which is a visible diff
 rather than an absence.
 
-*Why this is honestly partial.* This only covers specs that have a corpus entry, which after V1 is
-the guard specs, and after V3 is every claim in its table as well. The other three hundred are covered by review. Stated
+*Why this is honestly partial.* This only covers specs that have a corpus entry, which after VRF-01 is
+the guard specs, and after VRF-03 is every claim in its table as well. The other three hundred are covered by review. Stated
 plainly: **this mechanism covers the specs whose failure would matter most, and not the suite.**
 Claiming otherwise would be this bundle committing its own diagnosis.
 
@@ -160,7 +160,7 @@ the corpus goes red.
 
 *Additive or breaking.* Additive.
 
-**V5. Mutation testing's file list follows the files.**
+**VRF-05. Mutation testing's file list follows the files.**
 
 *Statement.* `stryker.conf.json`'s mutate list is derived from the package's source tree, not
 hand-listed, and a pattern matching zero files is an error.
@@ -180,21 +180,21 @@ and reports success.
 
 ## 4. Fix order
 
-V1 and V2 before wave 1, which means before `packages/sol` has any behaviour. The corpus is
+VRF-01 and VRF-02 before wave 1, which means before `packages/sol` has any behaviour. The corpus is
 infrastructure and building it against core first means the 23 existing guards get their mutants while
 they are still in a package nobody is restructuring.
 
-V3 with V1, because its claims are what prove the corpus works on something other than guards.
+VRF-03 with VRF-01, because its claims are what prove the corpus works on something other than guards.
 
-V5 before wave 10.
+VRF-05 before wave 10.
 
-V4 continuously, from wave 2 onwards, since wave 2 is where 335 specs move.
+VRF-04 continuously, from wave 2 onwards, since wave 2 is where 335 specs move.
 
 ## 5. Acceptance
 
 - `check-guard-mutants.mjs --self-test` green; the real run red on day one naming 23 guards; green
   when the corpus is complete.
-- Each claim in V3's table reproduces, or the document that made it is amended in a commit
+- Each claim in VRF-03's table reproduces, or the document that made it is amended in a commit
   naming the withdrawal.
 - A corpus entry whose anchor no longer matches fails the run with "unplantable", verified by changing
   an anchor.
@@ -204,14 +204,14 @@ V4 continuously, from wave 2 onwards, since wave 2 is where 335 specs move.
 ## 6. The honesty bound
 
 - **This document is the one that removes the bundle's honesty bound, and it has not run.** No corpus
-  entry exists. The claims in V3's table are the same readings they were in their own documents, and
+  entry exists. The claims in VRF-03's table are the same readings they were in their own documents, and
   listing them here does not verify them.
-- **V4 covers the guard specs and V3's table, not 335.** Section 3 says so, and the gap is real: the
+- **VRF-04 covers the guard specs and VRF-03's table, not 335.** Section 3 says so, and the gap is real: the
   overwhelming majority of the suite is protected by review during the largest rewrite this project
   will do.
 - **The corpus proves a named pattern is caught by a named guard.** It proves nothing about unknown
   patterns, and a search returning nothing is not evidence of absence.
-- **V2's textual patching will not reach every mutant.** A defect expressible only as a missing call,
+- **VRF-02's textual patching will not reach every mutant.** A defect expressible only as a missing call,
   which is `10-platform.md`'s entire finding, has no single-line replacement. Those need the inverse
   mutant: add the missing call and assert something changes. The corpus format has to carry both
   shapes and this document does not specify the second one in detail.

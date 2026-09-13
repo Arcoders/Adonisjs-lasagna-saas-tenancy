@@ -1,0 +1,322 @@
+/**
+ * Resolves every invariant anchor: the declaration in the design document against the marker in the
+ * tree, in both directions, plus the pattern each anchor says its file must still contain.
+ *
+ * `23-invariant-anchors.md` carries the argument. The short version is that the other four gates in
+ * this bundle check the design against itself, and none of them can see the failure that matters
+ * most once code exists: an invariant whose mechanism was never built, or was built and then deleted
+ * by a refactor whose diff never mentions the invariant. That is `01-diagnosis.md`'s R4 shape with a
+ * five-year fuse, and it took 33 of the old core's 124 defects.
+ *
+ * THE SPAN IS DECLARED, NOT GUESSED. A marker opens with `@sol-invariant <ID> <kind>` and closes with
+ * `@sol-invariant-end <ID>`. The closing marker is required, and this is the one place where being
+ * explicit is worth two comment lines. The obvious alternative infers the end of the fragment from
+ * blank lines and indentation, and it fails silently in exactly the wrong direction: a blank line
+ * inside a `CREATE TRIGGER` ends the span early, the hash then covers the top half of the mechanism,
+ * and the bottom half can be rewritten with the ledger green. A span that covers an indeterminate
+ * part of a mechanism is worse than no span, because it reads as total coverage.
+ *
+ * THE PATTERN FAILS THE RUN AND THE HASH DOES NOT. The pattern fires only when the property the
+ * invariant names has left the file, so it can stay switched on for years. A hash fires on
+ * formatting, on renaming an unrelated local, and on fixing a typo inside the span, and
+ * `check-crossrefs.mjs`'s docblock already wrote the law about rules like that: one that fired on
+ * nine legitimate sites "would have been switched off in a week". So the hash is a review ledger
+ * whose worst case is that somebody ignores a line of output, and the pattern is the control.
+ *
+ * Run:   node design/sol-build/check-anchors.mjs
+ * Write: node design/sol-build/check-anchors.mjs --accept-review   (updates the hash ledger)
+ * Test:  node design/sol-build/check-anchors.mjs --self-test
+ */
+import { readFileSync, readdirSync, writeFileSync, existsSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { createHash } from 'node:crypto'
+
+const DIR = 'design/sol-build'
+const LEDGER = 'design/sol-build/invariant-anchors.hash.json'
+
+/**
+ * The closed kind vocabulary, partitioned. The ten forcing members are `00-foundation.md`'s
+ * catalogue of constructs that actually force something under sol's compiler settings, plus the two
+ * that force before merge and at write time rather than at compile time. The three observing members
+ * are real and necessary and are not enforcement: a spec is evidence the construct worked once.
+ *
+ * A breaking invariant must carry at least one forcing anchor. That rule is DERIVED from the block's
+ * own `*Additive or breaking.*` field rather than from a hand-set severity, because a severity nobody
+ * is forced to act on is a third unforced axis beside posture and breaking.
+ */
+export const ANCHOR_KINDS = {
+  record: 'forcing',
+  exhaustive: 'forcing',
+  brand: 'forcing',
+  result: 'forcing',
+  rename: 'forcing',
+  choke: 'forcing',
+  derivation: 'forcing',
+  optionality: 'forcing',
+  scan: 'forcing',
+  constraint: 'forcing',
+  spec: 'observing',
+  mutant: 'observing',
+  runbook: 'observing',
+}
+
+/** Where production code will live. Their absence is an OUTCOME, never a silent pass. */
+export const SOURCE_ROOTS = ['src', 'packages', 'apps']
+/** Where this bundle's own gates live, which are the first files to carry anchors. */
+export const TOOL_ROOTS = ['design']
+
+const OPENER = /^\*\*([A-Z]{3}-\d{2})\.\s+([^*]+?)\*\*/gm
+const ANCHOR_FIELD = /^\*Anchors\.\*\s*$/m
+const ANCHOR_LINE = /^- `([a-z]+)` `([^`]+)` must contain `([^`]+)`\s*$/
+const VERDICT = /^\*Additive or breaking\.\*\s*\*{0,2}(Breaking|breaking)/m
+
+export const MARK_OPEN = /@sol-invariant ([A-Z]{3}-\d{2}) ([a-z]+)/
+export const MARK_END = /@sol-invariant-end ([A-Z]{3}-\d{2})/
+
+/** Every anchor a design document declares, with the invariant that declares it. */
+export function parseDeclared(docs) {
+  const out = []
+  const malformed = []
+  for (const [doc, text] of docs) {
+    const opens = [...text.matchAll(OPENER)]
+    for (let i = 0; i < opens.length; i++) {
+      const body = text.slice(opens[i].index, i + 1 < opens.length ? opens[i + 1].index : text.length)
+      const id = opens[i][1]
+      const breaking = VERDICT.test(body)
+      const at = body.search(ANCHOR_FIELD)
+      if (at === -1) continue
+      const lines = body.slice(at).split('\n').slice(1)
+      let seen = 0
+      let broke = false
+      for (const line of lines) {
+        if (line.trim() === '') break
+        const m = ANCHOR_LINE.exec(line)
+        if (!m) {
+          malformed.push(`${doc}: ${id} has an anchor line that does not parse: ${line.trim().slice(0, 70)}`)
+          broke = true
+          break
+        }
+        seen++
+        out.push({ id, doc, breaking, kind: m[1], path: m[2], pattern: m[3] })
+      }
+      // One problem gets one message. A malformed line already said what is wrong, and adding "and
+      // the field is empty" on top of it is the kind of double-reporting that trains people to skim.
+      if (seen === 0 && !broke) malformed.push(`${doc}: ${id} declares an Anchors field with no anchors under it`)
+    }
+  }
+  return { declared: out, malformed }
+}
+
+/** Every marker in a set of files, with its declared span. */
+export function parseMarkers(files) {
+  const out = []
+  const unclosed = []
+  for (const [path, text] of files) {
+    const lines = text.split('\n')
+    // An end marker whose opener is gone is a stale comment claiming an invariant lives here, which
+    // is the same thing an orphan opener is and was missed on the first pass: deleting the opening
+    // marker left the closing one behind, and only the DECLARED anchor noticed. Retire the invariant
+    // as well and nothing would have.
+    const opened = new Set()
+    for (const line of lines) {
+      const o = MARK_OPEN.exec(line)
+      if (o) opened.add(o[1])
+    }
+    lines.forEach((line, i) => {
+      const e = MARK_END.exec(line)
+      if (e && !opened.has(e[1])) unclosed.push(`${path}:${i + 1}  ${e[1]} closes a marker that never opens`)
+    })
+    for (let i = 0; i < lines.length; i++) {
+      const m = MARK_OPEN.exec(lines[i])
+      if (!m) continue
+      let end = -1
+      for (let j = i + 1; j < lines.length; j++) {
+        const e = MARK_END.exec(lines[j])
+        if (e && e[1] === m[1]) { end = j; break }
+      }
+      if (end === -1) { unclosed.push(`${path}:${i + 1}  ${m[1]} ${m[2]} opens and never closes`); continue }
+      out.push({
+        id: m[1],
+        kind: m[2],
+        path,
+        line: i + 1,
+        hash: createHash('sha256').update(lines.slice(i + 1, end).join('\n')).digest('hex').slice(0, 16),
+      })
+    }
+  }
+  return { markers: out, unclosed }
+}
+
+/**
+ * The gate. Pure over its inputs so `--self-test` plants each violation against a patched input
+ * rather than against the filesystem, which is `19-verification.md`'s VRF-02.
+ *
+ * `files` is a Map of path to text, covering every file the scan reached.
+ */
+export function validate({ declared, malformed = [], files, ledger = {}, sourceRootsPresent }) {
+  const v = [...malformed]
+  const { markers, unclosed } = parseMarkers(files)
+  v.push(...unclosed)
+
+  const found = new Map(markers.map((m) => [m.id + '|' + m.kind + '|' + m.path, m]))
+  const wanted = new Set(declared.map((d) => d.id + '|' + d.kind + '|' + d.path))
+
+  // Rule 1: the kind is a member of the closed vocabulary.
+  for (const d of declared) {
+    if (!(d.kind in ANCHOR_KINDS)) v.push(`${d.id}: anchor kind "${d.kind}" is not a member of ANCHOR_KINDS`)
+  }
+
+  // @sol-invariant ANC-04 scan
+  // Rule 2: declared minus found. An invariant designed and never built, or one a refactor deleted.
+  for (const d of declared) {
+    if (!(d.kind in ANCHOR_KINDS)) continue
+    if (!files.has(d.path)) { v.push(`${d.id}: anchor names ${d.path}, which the scan did not reach`); continue }
+    if (!found.has(d.id + '|' + d.kind + '|' + d.path)) {
+      v.push(`${d.id}: ${d.path} carries no "@sol-invariant ${d.id} ${d.kind}" marker`)
+    }
+    // Rule 3: the pattern. This is the control, and it fires only when the property has left.
+    if (!files.get(d.path).includes(d.pattern)) {
+      v.push(`${d.id}: ${d.path} no longer contains \`${d.pattern}\``)
+    }
+  }
+
+  // Rule 4: found minus declared. A marker left behind by a retired invariant still reads as
+  // enforcement to the next person who opens the file.
+  for (const m of markers) {
+    if (!wanted.has(m.id + '|' + m.kind + '|' + m.path)) {
+      v.push(`${m.path}:${m.line}  marker for ${m.id} ${m.kind} that no invariant declares`)
+    }
+  }
+
+  // @sol-invariant-end ANC-04
+
+  // @sol-invariant ANC-05 scan
+  // Rule 5: a breaking invariant is not anchored only to a test.
+  const byId = new Map()
+  for (const d of declared) {
+    if (!byId.has(d.id)) byId.set(d.id, [])
+    byId.get(d.id).push(d)
+  }
+  for (const [id, list] of byId) {
+    if (!list[0].breaking) continue
+    if (!list.some((d) => ANCHOR_KINDS[d.kind] === 'forcing')) {
+      v.push(`${id} is breaking and every anchor it carries is observing. A spec is not a mechanism`)
+    }
+  }
+
+  // @sol-invariant-end ANC-05
+
+  // @sol-invariant ANC-06 scan
+  // The review ledger. Never a violation, by design.
+  const review = []
+  for (const m of markers) {
+    const key = m.id + '|' + m.kind + '|' + m.path
+    if (ledger[key] && ledger[key] !== m.hash) review.push(`${m.path}:${m.line}  ${m.id} ${m.kind} changed since it was last reviewed`)
+    else if (!ledger[key]) review.push(`${m.path}:${m.line}  ${m.id} ${m.kind} has never been reviewed`)
+  }
+  // @sol-invariant-end ANC-06
+  return { violations: v, markers, review, resolved: markers.length, declaredCount: declared.length, sourceRootsPresent }
+}
+
+function walk(root, out) {
+  if (!existsSync(root)) return
+  for (const e of readdirSync(root)) {
+    if (e === 'node_modules' || e === '.git' || e.startsWith('_evidence')) continue
+    const p = join(root, e).replace(/\\/g, '/')
+    if (statSync(p).isDirectory()) walk(p, out)
+    else if (/\.(mjs|js|ts|tsx|sql|stub)$/.test(e)) out.set(p, readFileSync(p, 'utf8'))
+  }
+}
+
+function selfTest() {
+  const doc = (anchors, verdict = 'Additive.') =>
+    new Map([['a.md', `**AAA-01. A claim.**\n\n*Additive or breaking.* ${verdict}\n\n*Anchors.*\n${anchors}\n\n`]])
+  const src = (text) => new Map([['x.ts', text]])
+  const good = '- `choke` `x.ts` must contain `withRowScope`'
+  // The fixtures build their markers by concatenation rather than writing them literally. A literal
+  // marker in this file is a marker in a file the real scan reaches, so on the first production run
+  // this self-test's own fixtures were reported as three orphan markers and an unclosed one. The
+  // regexes under test are still the real ones; only the fixture text is assembled.
+  const TAG = '@sol-' + 'invariant'
+  const open = (id, kind) => `// ${TAG} ${id} ${kind}`
+  const close = (id) => `// ${TAG}-end ${id}`
+  const marked = [open('AAA-01', 'choke'), 'export function withRowScope() {}', close('AAA-01'), ''].join('\n')
+  const run = (docs, files, ledger = {}) => {
+    const { declared, malformed } = parseDeclared(docs)
+    return validate({ declared, malformed, files, ledger, sourceRootsPresent: true })
+  }
+  const cases = [
+    ['a resolved anchor passes', () => run(doc(good), src(marked)), 0],
+    ['a declared anchor with no marker fails', () => run(doc(good), src('export function withRowScope() {}\n')), 1],
+    ['an absent pattern fails', () => run(doc(good), src(marked.replace('withRowScope', 'withScope')), {}), 1],
+    ['a marker no invariant declares fails', () => run(doc(good), src(marked + [open('AAA-02', 'spec'), close('AAA-02'), ''].join('\n'))), 1],
+    ['an unclosed marker fails', () => run(doc(good), src([open('AAA-01', 'choke'), 'export function withRowScope() {}', ''].join('\n'))), 2],
+    ['an end marker with no opener fails', () => run(doc(good), src([marked, close('AAA-09'), ''].join('\n'))), 1],
+    ['an unknown kind fails', () => run(doc('- `magic` `x.ts` must contain `withRowScope`'), src(marked.replace('choke', 'magic'))), 1],
+    ['a breaking invariant anchored only to a spec fails', () => run(doc('- `spec` `x.ts` must contain `withRowScope`', 'Breaking.'), src(marked.replace('choke', 'spec'))), 1],
+    ['a breaking invariant with one forcing anchor passes', () => run(doc(good, 'Breaking.'), src(marked)), 0],
+    ['an Anchors field with nothing under it fails', () => run(doc(''), src(marked)), 2],
+    ['an anchor line that does not parse fails', () => run(doc('- choke x.ts contains withRowScope'), src(marked)), 2],
+    ['a malformed line is reported once, not twice', () => run(doc('- choke x.ts contains withRowScope'), src('')), 1],
+    ['a changed fragment is a report and not a violation', () => run(doc(good), src(marked), { 'AAA-01|choke|x.ts': 'deadbeefdeadbeef' }), 0],
+  ]
+  let bad = 0
+  for (const [name, fn, want] of cases) {
+    const r = fn()
+    const ok = r.violations.length === want
+    if (!ok) bad++
+    console.log(`${ok ? 'ok  ' : 'FALLA'}  ${name}  (violaciones: ${r.violations.length}, esperadas: ${want})`)
+    if (!ok) for (const x of r.violations) console.log(`        ${x}`)
+  }
+  const r = run(doc(good), src(marked), { 'AAA-01|choke|x.ts': 'deadbeefdeadbeef' })
+  const ok = r.review.length === 1
+  if (!ok) bad++
+  console.log(`${ok ? 'ok  ' : 'FALLA'}  el fragmento cambiado SI aparece en el informe  (informe: ${r.review.length})`)
+  process.exitCode = bad > 0 ? 1 : 0
+}
+
+if (process.argv.includes('--self-test')) {
+  selfTest()
+} else {
+  const docs = new Map(
+    readdirSync(DIR).filter((f) => /^\d\d-.*\.md$/.test(f)).sort().map((f) => [f, readFileSync(join(DIR, f), 'utf8')])
+  )
+  const files = new Map()
+  for (const r of [...TOOL_ROOTS, ...SOURCE_ROOTS]) walk(r, files)
+  const sourceRootsPresent = SOURCE_ROOTS.filter((r) => existsSync(r))
+  const ledger = existsSync(LEDGER) ? JSON.parse(readFileSync(LEDGER, 'utf8')).hashes ?? {} : {}
+  const { declared, malformed } = parseDeclared(docs)
+  const r = validate({ declared, malformed, files, ledger, sourceRootsPresent })
+
+  if (process.argv.includes('--accept-review')) {
+    const hashes = Object.fromEntries(r.markers.map((m) => [m.id + '|' + m.kind + '|' + m.path, m.hash]))
+    writeFileSync(
+      LEDGER,
+      JSON.stringify(
+        {
+          _: [
+            'The review ledger for invariant anchors. A changed hash means the fragment under a marker',
+            'moved since somebody last looked at it, and it is REPORTED and never fails a run.',
+            '23-invariant-anchors.md ANC-06 carries why: a hash that breaks the build fires on',
+            'formatting and on renaming a local, and a gate that fires on legitimate edits is a gate',
+            'that gets switched off. Regenerate with --accept-review after reviewing the report.',
+          ],
+          hashes,
+        },
+        null,
+        2
+      ) + '\n'
+    )
+    console.log(`libro de revision escrito: ${Object.keys(hashes).length} fragmentos`)
+  }
+
+  // "Nothing to check" and "everything checked" are the R6 collapse this bundle is named after, so
+  // the absence of a source tree is reported as its own outcome and never as a green run.
+  const where = sourceRootsPresent.length ? sourceRootsPresent.join(', ') : 'SIN ARBOL DE FUENTES'
+  console.log(
+    `anclas declaradas: ${r.declaredCount}   marcadores resueltos: ${r.resolved}   arbol de produccion: ${where}`
+  )
+  for (const x of r.review) console.log(`REVISAR    ${x}`)
+  for (const x of r.violations) console.log(`VIOLACION  ${x}`)
+  process.exitCode = r.violations.length > 0 ? 1 : 0
+}

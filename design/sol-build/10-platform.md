@@ -92,7 +92,7 @@ an entry point that does not exist is not fail-closed, and calling it fail-close
 
 ## 3. The invariants
 
-**P1. Plugin code receives its capabilities as a value, and there is no ambient trust predicate.**
+**PLT-01. Plugin code receives its capabilities as a value, and there is no ambient trust predicate.**
 
 *Statement.* A plugin callback is invoked with a capability object minted for that invocation. What
 the plugin may do is what the object exposes. `pluginScope.untrustedActive()` and every
@@ -126,17 +126,17 @@ without a minting site fails CI.
 *Additive or breaking.* Breaking for every plugin callback signature. Ten first-party packages, all
 in this repo, none published.
 
-*Answers.* `06-isolation.md`'s I4. The tenant plane's read-only firewall is inert today because
+*Answers.* `06-isolation.md`'s ISO-04. The tenant plane's read-only firewall is inert today because
 `pluginScope.run` has no call sites, so the predicate it reads is false at every production call. The
 capability object is what arms it: an untrusted plugin holds a handle that is already read-only, so
 the firewall stops being a check nothing reaches and becomes the shape of the only handle there is.
 
-**P2. Declared permissions are enforced, and the enforcement is the same object.**
+**PLT-02. Declared permissions are enforced, and the enforcement is the same object.**
 
 *Statement.* `permission('db:write')` decides what the minted capability exposes. Declaration and
 enforcement are the same act.
 
-*Altitude.* Replaces link three. Once P1 lands, "declaration is disclosure, not enforcement" has no
+*Altitude.* Replaces link three. Once PLT-01 lands, "declaration is disclosure, not enforcement" has no
 reason to be true any more, and leaving it true would mean the capability object exposes something
 the plugin did not declare.
 
@@ -159,7 +159,7 @@ than the disclosure.
 *Additive or breaking.* Breaking. `plugin_permissions.ts`'s docblock is deleted rather than corrected,
 per discipline rule 10.
 
-**P3. The doctor reports reachability, not configuration.**
+**PLT-03. The doctor reports reachability, not configuration.**
 
 *Statement.* `plugin_doctor` answers whether the firewall would fire, by exercising it, not whether a
 config key is set.
@@ -184,7 +184,7 @@ red where today it goes green.
 *Additive or breaking.* Additive as a check, breaking in the sense that it will report red on a
 configuration the current doctor reports green.
 
-**P4. The capability registry gets its first first-party provider.**
+**PLT-04. The capability registry gets its first first-party provider.**
 
 *Statement.* `LasagnaCapabilities` is declared empty and has no first-party provider.
 `02-boundary.md` section 4 assigns metering that role, so the registry is exercised by a contract sol
@@ -202,22 +202,22 @@ Audit no longer leaves, so metering inherits it.
 
 ## 4. Fix order
 
-P1 before P2, and the reason is not convenience. P2 derives the capability object from the declared
-permissions, so it needs the object to exist. Landing P2 first means enforcing permissions against
+PLT-01 before PLT-02, and the reason is not convenience. PLT-02 derives the capability object from the declared
+permissions, so it needs the object to exist. Landing PLT-02 first means enforcing permissions against
 the ambient predicate, which is the inert one, so the enforcement would be inert too and would test
 green, which is the worst available outcome: a second control that appears to close the first.
 
-P3 last, and deliberately so. Until P1 lands, a doctor check that exercises the firewall would report
-red on every installation, which is correct and useless. It lands with P1 and it is the acceptance
-test for P1 rather than a separate item.
+PLT-03 last, and deliberately so. Until PLT-01 lands, a doctor check that exercises the firewall would report
+red on every installation, which is correct and useless. It lands with PLT-01 and it is the acceptance
+test for PLT-01 rather than a separate item.
 
-P4 is not in this wave. It is in `14-metering.md`'s and `20-execution.md` places it after two
+PLT-04 is not in this wave. It is in `14-metering.md`'s and `20-execution.md` places it after two
 satellite extractions have validated the recipe.
 
 ## 5. Acceptance
 
 - Red first: a spec that registers an untrusted plugin, invokes its authorizer, and asserts the
-  connection it receives is writable. It passes today, which is the gap. P1 turns it red, and it is
+  connection it receives is writable. It passes today, which is the gap. PLT-01 turns it red, and it is
   then rewritten to assert read-only.
 - `pluginScope` does not exist in sol. Verified by its absence, and by a scan asserting no
   `AsyncLocalStorage` in sol carries a trust flag.
@@ -238,7 +238,7 @@ satellite extractions have validated the recipe.
 - **The severity judgement is mine.** That every plugin today is first-party is observed by reading
   the ten `definePlugin` consumers, all of which are packages in this repo. Whether that makes the
   finding a trap rather than a hole depends on facts about deployment that this pass cannot see.
-- **P1 is the largest design claim in this bundle and it is not compiled.** Capability passing
+- **PLT-01 is the largest design claim in this bundle and it is not compiled.** Capability passing
   through `executeExtension`'s existing deadline and abort machinery is a real constraint that was
   read, not tested. If the object cannot be threaded without changing `executeExtension`'s published
   signature, that is a break in a surface `03-abi.md` places in `/sdk` with three consumers, and it
@@ -250,17 +250,17 @@ satellite extractions have validated the recipe.
 
 ## 7. Open decisions owned by the user
 
-1. **Does sol keep `TRUSTED_SATELLITES` as an operator allowlist at all?** Under P1, trust decides
+1. **Does sol keep `TRUSTED_SATELLITES` as an operator allowlist at all?** Under PLT-01, trust decides
    what the minted object exposes rather than whether a predicate is true, so the allowlist still has
    a job. Recommended: keep it, unchanged, since `plugin_env.ts` is the best-built module on this
    surface and the change is what reads it.
 2. **Is a first-party satellite trusted implicitly?** Today it is not: `TRUSTED_SATELLITES` defaults
    to empty, so our own satellites are untrusted unless the operator says otherwise, and nothing
-   breaks because the predicate is inert. Under P1 that default becomes real and every first-party
+   breaks because the predicate is inert. Under PLT-01 that default becomes real and every first-party
    satellite would run read-only. Recommended: first-party packages carry a signed manifest field
    that grants trust by default, with the operator able to revoke. This is the decision most likely
    to be discovered late and painfully, because it does nothing today and changes everything on the
-   day P1 lands.
+   day PLT-01 lands.
 3. **Does the read-only firewall stay a PostgreSQL-enforced connection, or become a capability that
    simply exposes no write methods?** Recommended: both. The type prevents the call, the connection
    prevents the write, and the second one is the layer that survives a mistake in the first.

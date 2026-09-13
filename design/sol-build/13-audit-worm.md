@@ -94,11 +94,11 @@ it. The writer's tenancy-scope seam is optional and its absence means the caller
 canonicaliser has no checked-in byte golden anywhere, so a refactor of it silently invalidates every
 chain already written while every test stays green, and it takes `seq` as a `number` from a `bigint`
 column the driver hands back as a string. And the unique-violation retry matches a bare SQLSTATE when
-the driver already carries the constraint name. W5 through W9 take these in that order.
+the driver already carries the constraint name. WRM-05 through WRM-09 take these in that order.
 
 ## 3. The invariants
 
-**W1. There is one chain implementation, and it is published.**
+**WRM-01. There is one chain implementation, and it is published.**
 
 *Statement.* Sol's `/audit` publishes the writer, its row and entry types, `wormChecksum`, and the
 verdict type. The AI package's fork is deleted and replaced by composition, as crypto already does.
@@ -111,7 +111,7 @@ narrow enough to be precise and broad enough to catch a fork.
 
 *Why the pattern becomes inexpressible.* A satellite needing a chain has one to import, on a public
 subpath, with a golden. The reason the AI package forked was that the primitive was on a subpath
-promising instability, and `03-abi.md`'s A6 removes that subpath.
+promising instability, and `03-abi.md`'s ABI-06 removes that subpath.
 
 *Fail posture.* CI failure on a fork.
 
@@ -121,7 +121,7 @@ promising instability, and `03-abi.md`'s A6 removes that subpath.
 files. Crypto's is a crosswalk row; the AI package's is a rewrite that `design/ai-rebuild/09-audit-chain.md`
 already plans for other reasons.
 
-**W2. Verification returns a verdict with a member for "I did not finish".**
+**WRM-02. Verification returns a verdict with a member for "I did not finish".**
 
 *Statement.*
 
@@ -156,7 +156,7 @@ green tick.
 *Additive or breaking.* **Breaking, and crypto already consumes the writer.** The inventory flags
 this as one of the six decisions that cannot wait, for exactly that reason.
 
-**W3. Sol's own audit rows are chained, and the triggers stay.**
+**WRM-03. Sol's own audit rows are chained, and the triggers stay.**
 
 *Statement.* `AuditLogService.log()` writes through the WORM writer. The table gains `seq`,
 `checksum` and `prev_checksum`. The three immutability triggers are unchanged.
@@ -185,7 +185,7 @@ outside the service goes red.
 *Additive or breaking.* Additive to the table (three nullable columns, then backfilled), breaking for
 anything constructing an audit row by hand.
 
-**W4. The sink's two failure conditions are distinguished.**
+**WRM-04. The sink's two failure conditions are distinguished.**
 
 *Statement.* `recordScopeBypass`'s catch separates "the container is not booted" from "the write
 failed". The first stays silent, because it is a unit test. The second emits.
@@ -210,7 +210,7 @@ widened**, per the extraction plan's warning about exactly this line.
 
 *Additive or breaking.* Additive.
 
-**W5. Sol publishes a reader that reports immutability-trigger enablement per table and per trigger over a closed vocabulary, so no consumer can report satisfied from a name.**
+**WRM-05. Sol publishes a reader that reports immutability-trigger enablement per table and per trigger over a closed vocabulary, so no consumer can report satisfied from a name.**
 
 *Statement.* In the package sol replaces, `compliance/controls/audit_immutability_control.ts` names
 three triggers at `:3-6`, scopes its query to `c.relname = 'tenant_audit_logs'` at `:33-42` with
@@ -236,7 +236,7 @@ installs the same three plus the `worm_ledger_no_mutate` function they share. Th
 clause, that the control cover the chain tables it makes a claim about, is answered by the second
 member of the array rather than by a sentence.
 
-*Altitude.* Replaces one control's query and, with it, the family `16-health-doctor.md`'s H2 names on
+*Altitude.* Replaces one control's query and, with it, the family `16-health-doctor.md`'s HLT-02 names on
 the doctor surface: a reader that reports on a runtime property by reading something adjacent to it.
 There the adjacent thing was a config key. Here it is the trigger's name, and the property is whether
 the trigger fires. Fixing the control alone would leave the second instance of the shape free to be
@@ -260,7 +260,7 @@ open exported union would accept a missing `'R'` in silence. That gap is exactly
 
 `TriggerObservation` is `{ kind: 'found'; enablement: TriggerEnablement } | { kind: 'no-such-trigger' }
 | { kind: 'unreadable'; why: string }`, so absence has its own representation rather than being folded
-into a value. The boundary is a total parser beside the type, on `14-metering.md`'s M2 model:
+into a value. The boundary is a total parser beside the type, on `14-metering.md`'s MTR-02 model:
 `parseTriggerEnablement(raw: unknown): { kind: 'known'; value: TriggerEnablement } | { kind: 'unknown';
 raw: unknown }`, and an `unknown` becomes `{ kind: 'unreadable' }` rather than reaching any `Record`.
 That parser is the part the first draft of this invariant did not have, and without it the closed
@@ -271,7 +271,7 @@ believed was total.
 The choke is `readImmutabilityTriggers()`, and `check-no-trigger-catalog-query-outside-reader.mjs`
 fails when any file in sol outside that module matches `pg_trigger` or `tgenabled`. The scan is scoped
 to the two identifiers this reader owns, and the reason is stated rather than left to be discovered by
-the first person it breaks: catalog reads are legitimate elsewhere in sol. W9's boot check reads
+the first person it breaks: catalog reads are legitimate elsewhere in sol. WRM-09's boot check reads
 `pg_constraint` for the ledger table, and the RLS boot probe reads `pg_class`, `pg_namespace` and the
 `pg_policies` view, which demands 18, 55 and 56 ask sol to publish and widen rather than delete. A scan
 forbidding `pg_class` or `pg_constraint` across sol would be red on the day it landed and the only
@@ -279,7 +279,7 @@ repair available would be a hand-maintained allowlist, which is the 24-file lint
 `00-foundation.md` section 5 measures as a defect of the corpus this bundle exists to leave behind.
 
 Finally, the migration stub sol generates for its own two tables is generated from `IMMUTABLE_TABLES`,
-which is construct seven and the only part of W5 that forces membership rather than observation: a
+which is construct seven and the only part of WRM-05 that forces membership rather than observation: a
 table cannot receive triggers from sol without being in the array, because the array is what the stub
 generator iterates.
 
@@ -297,7 +297,7 @@ closed array the consumer's own `Record` does not compile until it does.
 prose: `no-such-trigger` and `unreadable` are members, so a reader that could not look returns a value
 that cannot be mistaken for one that looked. Sol's own consumer, the opt-in doctor check added by the
 companion edit to `16-health-doctor.md`, maps both to `could-not-check` and never to `pass`, which is
-what `16-health-doctor.md`'s H2 requires of any check. What the compliance satellite's report does with
+what `16-health-doctor.md`'s HLT-02 requires of any check. What the compliance satellite's report does with
 them is that bundle's posture and not sol's, which is stated rather than assumed.
 
 *Mutant.* `ALTER TABLE tenant_audit_logs DISABLE TRIGGER <the DELETE trigger>`, then call the reader
@@ -332,7 +332,7 @@ in wave 10. That is the form-eleven answer and it is not a comfortable one.
 *Additive or breaking.* Additive to sol's type surface, and a migration change: new symbols on
 `/audit`, which is an addition to `03-abi.md`'s entry table and therefore a golden change, plus the
 stub generator that derives the triggers from `IMMUTABLE_TABLES`, which replaces two hand-written stubs
-with one generated pair. The blast radius of the stub change is the point W9 makes about stubs in
+with one generated pair. The blast radius of the stub change is the point WRM-09 makes about stubs in
 general and it applies here: migrations ship as stubs published into the host, so a host that already
 published `create_tenant_audit_logs_table` never receives a regenerated one, and for that host the
 reader reports whatever its already-published copy created. That is the correct behaviour and it is
@@ -342,7 +342,7 @@ wave: a host whose triggers are present but disabled flips from satisfied to act
 the whole point of row 10, and it is a break a compliance report can deliver to somebody who was not
 expecting one.
 
-**W6. An audit destination acknowledges, and a sink that returns nothing is unregistrable.**
+**WRM-06. An audit destination acknowledges, and a sink that returns nothing is unregistrable.**
 
 *Statement.* Core's `audit_log_destination_registry.ts:40` declares
 `write(entry: AuditLogEntry): Promise<void> | void` under `AUDIT_CONTRACT_VERSION = 1` at `:9`,
@@ -354,7 +354,7 @@ sink rather than use it: `AiAuditReplicationSink` in the AI package's gateway se
 AuditSinkRejection } | { kind: 'deferred'; retryAfterMs: number }`, and `AUDIT_CONTRACT_VERSION` goes
 to `2`.
 
-*Altitude.* Replaces two forks and prevents the third. This is W1's altitude argument one surface
+*Altitude.* Replaces two forks and prevents the third. This is WRM-01's altitude argument one surface
 over, and the evidence is the same shape: two satellites independently rejected the published surface
 for the same reason, which is not two mistakes, it is one missing member on a return type. The
 per-call-site fix would be for each satellite to keep its own sink and document why; the altitude fix
@@ -364,10 +364,10 @@ is that the published sink can say what happened, so there is nothing left to fo
 level rather than only at the call site: `Promise<void>` is not assignable to
 `Promise<AuditSinkReceipt>`, so a write-only destination fails to register at compile time, and
 `assertRegistrable`'s contract-version check refuses a destination declaring `1` at runtime for a host
-that is not type-checked. The anti-fork half is a second clause on the scan W1's wave introduces: no
+that is not type-checked. The anti-fork half is a second clause on the scan WRM-01's wave introduces: no
 package outside sol declares a registry of audit destinations, meaning a collection type whose members
-carry a `write` taking an audit entry. The direction matters and the fix order below states it: W6's
-wave creates that scan, and W1's wave adds the checksum clause to it.
+carry a `write` taking an audit entry. The direction matters and the fix order below states it: WRM-06's
+wave creates that scan, and WRM-01's wave adds the checksum clause to it.
 
 *Why the pattern becomes inexpressible, and what stays expressible.* The silent swallow is gone: there
 is no member meaning "written, or not, I did not look", and `Promise<void>` no longer type-checks, so
@@ -387,7 +387,7 @@ loudly rather than silently. Three residues are left standing. The scan's second
 name-shaped, and a determined fork under different names would pass it. The lying sink is caught by
 reconciliation against the remote and by nothing in the type system. And the scan's second clause has
 no subject in this tree at all until a satellite package exists beside sol, so it cannot go red before
-the wave that creates one, which is the same limit W5's scan carries and is stated here for the same
+the wave that creates one, which is the same limit WRM-05's scan carries and is stated here for the same
 reason. The scan is not what stops the fork. Removing the reason to fork is, and the scan only makes
 the cheap version of it visible.
 
@@ -414,12 +414,12 @@ all, and `rejected` is entered on the first network failure to that destination.
 waiting for an exotic state.
 
 *Additive or breaking.* **Breaking**, and it is a MAJOR bump of a contract version on a shipped
-surface. `03-abi.md`'s A7 derives that this surface must carry a version and fails when it has none;
-the number `2` is an authored decision and A7 does not derive it, which is worth saying because the
-first draft credited A7 with more than it does. Both satellite forks are deleted in the same wave,
+surface. `03-abi.md`'s ABI-07 derives that this surface must carry a version and fails when it has none;
+the number `2` is an authored decision and ABI-07 does not derive it, which is worth saying because the
+first draft credited ABI-07 with more than it does. Both satellite forks are deleted in the same wave,
 which is where the break is paid and why it is paid once.
 
-**W7. The chain writer's tenancy-scope seam is required, and "no active scope" is a value the host states rather than an omission.**
+**WRM-07. The chain writer's tenancy-scope seam is required, and "no active scope" is a value the host states rather than an omission.**
 
 *Statement.* Core's `worm_ledger_writer.ts:127-133` declares
 `activeScopeTenantId?: () => string | undefined`, consumed at `:216-221` where the writer re-asserts
@@ -432,7 +432,7 @@ because the seam must stay injectable: the writer imports only `node:` builtins 
 without a booted application, which section 1 records as a property worth keeping. Row 19 is disputed
 between the two satellite lenses, and this invariant is correct under either lens: one lens asks for it
 and the other holds there is nothing to ask for, so nothing is being overruled. Sol keeps the stronger
-of the two forms it inherits, rather than letting W1's deletion of the fork decide by attrition.
+of the two forms it inherits, rather than letting WRM-01's deletion of the fork decide by attrition.
 
 *Altitude.* Replaces a per-deployment question, "did this host wire the seam?", with a compile-time
 one, and it separates three situations the current type folds into a single `undefined`: the seam that
@@ -483,7 +483,7 @@ rule six, so an operator can tell a refused cron append from a broken sink. The 
 so the weaker posture is chosen visibly rather than silently. **`bypass` is never refused**, by
 construction rather than by the flag, because the row it carries is the one `02-boundary.md` promises
 is never invisible and a fail-closed default that refuses it would turn that promise into an event,
-which is exactly what W4 is there to avoid. Section 8 records the `unscoped` posture as the user's
+which is exactly what WRM-04 is there to avoid. Section 8 records the `unscoped` posture as the user's
 decision with refusal as the recommended default, because the argument on the other side is real and
 this document should not settle it by fiat.
 
@@ -507,11 +507,11 @@ call. Both are common states, not corners, so a fail-closed default is a real op
 not a free one.
 
 *Additive or breaking.* **Breaking** on `WormLedgerWriterDeps`. The break is invisible to type-checking
-in consumer packages while that type is unexported, so this lands after W1 and `03-abi.md`'s A6 have
+in consumer packages while that type is unexported, so this lands after WRM-01 and `03-abi.md`'s ABI-06 have
 published it. Landing it before them would be a breaking change that nothing outside sol can see fail,
 which is the worst of both.
 
-**W8. The canonical serialisation is pinned by bytes, every column is dispositioned, and a row this build cannot render is unverifiable rather than broken.**
+**WRM-08. The canonical serialisation is pinned by bytes, every column is dispositioned, and a row this build cannot render is unverifiable rather than broken.**
 
 *Statement.* Core's `worm_ledger_writer.ts:151-162`, `canonicalWormFields(row: WormLedgerRow, seq:
 number)`, is unversioned, takes `seq` as a parameter rather than as a field of the row, and coerces
@@ -519,7 +519,7 @@ number)`, is unversioned, takes `seq` as a parameter rather than as a field of t
 hands back as a string, so those two calls are a lossy coercion sol removes rather than inherits. No
 fixture in core's suite pins the canonicaliser's output bytes. Sol checks in a byte golden over the
 canonicaliser, in sol's own suite, stores a `format` id on every chained row, carries `seq` as a
-decimal string end to end, and adds a fifth member to W2's verdict:
+decimal string end to end, and adds a fifth member to WRM-02's verdict:
 `{ kind: 'unverifiable'; checked: number; at: WormBreak; reason: 'unknown-canonical-format' }`.
 
 *Altitude.* Replaces a behavioural test of the chain, which cannot see this defect at all, and that is
@@ -577,7 +577,7 @@ decoration. Whether any production chain reaches that length is unmeasured, and 
 nothing either way.
 
 Fifth, the format id is parsed at the database boundary and then dispatched, in that order, because
-the boundary is the same shape as W5's and gets the same treatment:
+the boundary is the same shape as WRM-05's and gets the same treatment:
 `parseCanonicalFormat(raw: unknown): { kind: 'known'; value: CanonicalFormat } | { kind: 'unknown';
 raw: unknown }`, whose `unknown` branch is the only constructor of
 `{ kind: 'unverifiable'; reason: 'unknown-canonical-format' }`. Only a `known` value reaches
@@ -592,7 +592,7 @@ line away, which recomputes an unknown-format row with the current canonicaliser
 cannot be a silent change, because the fixture's bytes are in the diff and the reviewer is looking at
 the exact thing that changed, and a column added to the entry cannot reach the writer without reaching
 the disposition map. If the change is intended, the deliverable is a new format id and a second golden,
-with the old canonicaliser retained; deleting it is then also visible in the diff. W2's `Record` over
+with the old canonicaliser retained; deleting it is then also visible in the diff. WRM-02's `Record` over
 the closed verdict kinds carries the last part: adding the fifth member is a compile error at every
 consumer, so nobody can keep a reader that has no way to say "I could not recompute this row". The
 honest limit is that the disposition map forces a **declaration**, not a correct one: a new column
@@ -610,7 +610,7 @@ rather than citing construct one and hoping nobody checks, and the companion edi
 row in the catalogue is owed to `00-foundation.md`, which is that document's change and not this one's.
 
 *Fail posture.* `unverifiable` is neither intact nor broken, and it is reported on its own line for the
-same reason `incomplete` is in W2. Reporting an unrenderable row as broken would be a false accusation
+same reason `incomplete` is in WRM-02. Reporting an unrenderable row as broken would be a false accusation
 of tampering, which is a worse failure than admitting the build cannot answer, and it is the failure
 an operator is least equipped to unpick.
 
@@ -636,25 +636,25 @@ outside `CANONICAL_FORMATS` directly into the column and assert `unverifiable` w
 fixture living inside conto would pin core's canonicaliser from a suite that does not gate a change to
 it, so the refactor it exists to catch would land green. Reachability, in three parts. The golden's
 state is entered by any refactor of the writer and by every deployment holding rows written before one.
-The disposition map's state is entered by every column ever added to the audit tables, which W3 is
+The disposition map's state is entered by every column ever added to the audit tables, which WRM-03 is
 already doing. The `unverifiable` member was **unreachable in the previous draft** and the parser is
 what changes that: with one format in existence, a build that cannot render a stored id arises either
 when somebody deletes a retained canonicaliser, which the retention rule forbids, or when the stored
 value is not a member of the vocabulary at all, which a hand-edited or corrupted row reaches without
 anybody breaking a rule. The second path is why the parser is a mechanism and not a formality. The
 claims in the altitude and mutant fields that a refactor "keeps every behavioural test green" are
-readings, not observations, and `19-verification.md`'s V3 is where they become observations; the
+readings, not observations, and `19-verification.md`'s VRF-03 is where they become observations; the
 companion edit below adds the row, and until that row exists the green half of the first mutant is a
 reading like the rest of the bundle.
 
 *Additive or breaking.* **Breaking on `WormVerifyResult`'s consumers** and **breaking on
 `WormLedgerEntry`**, and additive in the rest: a fixture, a spec, a disposition map, and a `format`
-column with a default. Two breaks, and both are paid inside W2's wave rather than separately. The
-verdict break is the one W2 already makes. The entry break is `seq` moving from `number` to a decimal
-string, which is a change to a type W1 publishes, so it lands before or with the publication rather
-than after it, for W7's reason exactly: a break nothing outside sol can see fail is the worst kind.
+column with a default. Two breaks, and both are paid inside WRM-02's wave rather than separately. The
+verdict break is the one WRM-02 already makes. The entry break is `seq` moving from `number` to a decimal
+string, which is a change to a type WRM-01 publishes, so it lands before or with the publication rather
+than after it, for WRM-07's reason exactly: a break nothing outside sol can see fail is the worst kind.
 
-**W9. The unique-violation retry names the constraint it retries, and an unrecognised 23505 is surfaced rather than retried.**
+**WRM-09. The unique-violation retry names the constraint it retries, and an unrecognised 23505 is surfaced rather than retried.**
 
 *Statement.* Core's `worm_ledger_writer.ts:177-179`, `isUniqueViolation`, is
 `(error as { code?: string } | null)?.code === '23505'`, consumed by the three-attempt loop at
@@ -752,65 +752,65 @@ Recorded so no wave proposes it.
   give crypto a dependency on audit for reasons unrelated to shredding. It is a primitive, not the
   audit feature.
 - **`create_worm_ledger_table` stays in sol.** Two consumers, so giving it one owner breaks the other.
-- **The three immutability triggers stay**, unchanged, and W3 adds to them rather than replacing them.
+- **The three immutability triggers stay**, unchanged, and WRM-03 adds to them rather than replacing them.
 - **The actor-id column stays `text`.** The comment explaining why is the record of a real defect and
   it is not cosmetic.
 
 ## 5. Fix order
 
-W2 before W1. The published verdict is a breaking type and crypto consumes it, so publishing the
+WRM-02 before WRM-01. The published verdict is a breaking type and crypto consumes it, so publishing the
 writer with the old verdict and changing it afterwards is two breaks where one would do. This is one
 of the six decisions the inventory says cannot wait, and it is why.
 
-W3 after W2, because it writes through the writer and would otherwise be written twice.
+WRM-03 after WRM-02, because it writes through the writer and would otherwise be written twice.
 
-W4 independently, and early. It is small, additive, and it is the only invariant here that makes an
+WRM-04 independently, and early. It is small, additive, and it is the only invariant here that makes an
 existing promise true rather than making a good control better.
 
-W8's golden before everything, including W1. The fixture exists to prove that a refactor of the writer
-did not change its output bytes, and W1 moves the module to a published subpath while W2 changes its
+WRM-08's golden before everything, including WRM-01. The fixture exists to prove that a refactor of the writer
+did not change its output bytes, and WRM-01 moves the module to a published subpath while WRM-02 changes its
 verdict type. A golden checked in after those two lands proves that nothing changed since the change,
-which is the one thing nobody needed proved. W8's two breaking halves are the exception and land inside
-W2's wave: the fifth verdict member, because `WormVerifyResult` is a breaking type with a live consumer
+which is the one thing nobody needed proved. WRM-08's two breaking halves are the exception and land inside
+WRM-02's wave: the fifth verdict member, because `WormVerifyResult` is a breaking type with a live consumer
 and it should break once, and `seq` moving from a number to a decimal string, because that is a change
-to a type W1 publishes and a break nothing outside sol can see fail is worse than a break it can.
+to a type WRM-01 publishes and a break nothing outside sol can see fail is worse than a break it can.
 
-W6 before W1, for W2's reason exactly. The sink's return type is a MAJOR contract-version bump on a
+WRM-06 before WRM-01, for WRM-02's reason exactly. The sink's return type is a MAJOR contract-version bump on a
 shipped surface, and publishing the sink under `/audit` with the void signature and changing it
 afterwards is two breaks where one would do. The satellites' two forks are deleted in the same wave,
 so the surface is published once in its final shape and the forks disappear at the moment the reason
 for them does. The source scan that forbids a second registry of audit destinations is created in
-W6's wave and gains W1's checksum clause in W1's, rather than the other way round: a wave that lands
+WRM-06's wave and gains WRM-01's checksum clause in WRM-01's, rather than the other way round: a wave that lands
 first cannot extend a scan a later wave introduces.
 
-W7 after W1 and `03-abi.md`'s A6. `WormLedgerWriterDeps` is unexported today, so making a field
+WRM-07 after WRM-01 and `03-abi.md`'s ABI-06. `WormLedgerWriterDeps` is unexported today, so making a field
 required is a break no consumer package can see fail until the type is published. Landing it first
 would mean the deployment that breaks is a host's, at runtime, rather than a build.
 
-W5 in two places, and this is the correction that matters most in this section. The half sol owns, the
+WRM-05 in two places, and this is the correction that matters most in this section. The half sol owns, the
 reader with its three closed arrays and the stub generator that derives the triggers from
-`IMMUTABLE_TABLES`, lands before W3, because W3 adds `seq`, `checksum` and `prev_checksum` to
+`IMMUTABLE_TABLES`, lands before WRM-03, because WRM-03 adds `seq`, `checksum` and `prev_checksum` to
 `tenant_audit_logs` and the reader's covered set is the two tables that carry triggers today,
-`tenant_audit_logs` and `worm_ledger`, both of which are already in the array. W3 adds no table, so
+`tenant_audit_logs` and `worm_ledger`, both of which are already in the array. WRM-03 adds no table, so
 nothing joins the set and no window opens in which a report makes a claim about a table nobody read.
-Landing W5 first is still the right order, because the generated stub is what W3's migration extends.
+Landing WRM-05 first is still the right order, because the generated stub is what WRM-03's migration extends.
 The half sol does not own, the compliance control that consumes the reader and maps observations to
 verdicts, lands in wave 10 with the compliance satellite, because `README.md`'s settled decisions move
-compliance out of sol and `20-execution.md` puts it last in that wave. Between W5's wave and wave 10
+compliance out of sol and `20-execution.md` puts it last in that wave. Between WRM-05's wave and wave 10
 the reader exists, sol's own doctor check is opt-in, and the old control still reports on names. That
 is a window this document names rather than discovers, and it is the reason row 10 is routed `partial`
 and not `closed`.
 
-W9 before W3 as well, and for a plainer reason: W3 puts sol's own audit rows through the writer, so
+WRM-09 before WRM-03 as well, and for a plainer reason: WRM-03 puts sol's own audit rows through the writer, so
 whichever retry policy the writer holds at that moment is the one the audit path inherits.
 
 None of these five collides with another's guard, and one near-collision is worth recording because
-the previous draft of this document shipped it. W5's choke scan was written over `pg_trigger`,
-`pg_class`, `pg_constraint` and `information_schema.`, and W9's boot check reads `pg_constraint` from
+the previous draft of this document shipped it. WRM-05's choke scan was written over `pg_trigger`,
+`pg_class`, `pg_constraint` and `information_schema.`, and WRM-09's boot check reads `pg_constraint` from
 sol, so the two invariants in this same section would have made each other red on the day the second
 one landed, with a hand-maintained allowlist as the only repair. The scan is now scoped to `pg_trigger`
 and `tgenabled`, which is what the trigger reader actually owns, and the other legitimate catalog
-readers in sol are named in W5's mechanism.
+readers in sol are named in WRM-05's mechanism.
 
 ## 6. Acceptance
 
@@ -821,10 +821,10 @@ readers in sol are named in W5's mechanism.
 - No package outside sol declares a chain implementation.
 - A row updated by a superuser, with the trigger dropped, is detected by `verify` as `broken` with the
   sequence named. Fault-injection tier, since it needs a real PostgreSQL and a dropped trigger.
-- The three triggers still reject an `UPDATE` after W3's columns are added.
+- The three triggers still reject an `UPDATE` after WRM-03's columns are added.
 - `recordScopeBypass` with a broken sink emits `audit.sink_write_failed` and the `unscoped()` call
   still succeeds.
-- Red first for W5, and it is stated against sol rather than against a package this repository does
+- Red first for WRM-05, and it is stated against sol rather than against a package this repository does
   not contain: with a table's `DELETE` trigger present and disabled, assert that nothing in sol can
   report per-trigger enablement. That is red on the reader's absence and green when the reader lands.
   It needs a real PostgreSQL, because `ALTER TABLE ... DISABLE TRIGGER` is the only way to reach the
@@ -839,7 +839,7 @@ readers in sol are named in W5's mechanism.
   into the array.
 - `parseTriggerEnablement` returns `unknown` for a `tgenabled` value outside `TRIGGER_ENABLEMENTS`,
   and the observation for it is `unreadable`, not a verdict.
-- `check-no-trigger-catalog-query-outside-reader.mjs` is green with W9's boot check present, which is
+- `check-no-trigger-catalog-query-outside-reader.mjs` is green with WRM-09's boot check present, which is
   the assertion that the two scans in this document do not fight.
 - A destination whose `write` returns `void` does not compile, one declaring
   `AUDIT_CONTRACT_VERSION` `1` is rejected at registration, and a plain-JavaScript sink returning
@@ -875,87 +875,87 @@ readers in sol are named in W5's mechanism.
   implementation using different names would be missed.
 - **`wormChecksum`'s absence from every barrel is observed.** The claim that Conto's fallback does
   not compile follows from that and was not compiled.
-- **W3's failure-posture recommendation is a judgement**, and section 8 puts it to the user because
+- **WRM-03's failure-posture recommendation is a judgement**, and section 8 puts it to the user because
   the opposite case is real: an audit write that must succeed is a stronger guarantee and a worse
   availability property.
 - **Nothing here was verified by planting a mutant**, including the claim that the triggers currently
   reject an UPDATE.
 - The claim that the AI package's fork "at least accepts a checkpoint seed" is taken from the
   inventory and was not re-read.
-- **W1 to W4 were written before the demand ledger was routed, and at that moment five rows this
-  document owns were covered by nothing**: 10, 17, 19, 60 and 61. W6 through W9 close 17, 19, 60 and
+- **WRM-01 to WRM-04 were written before the demand ledger was routed, and at that moment five rows this
+  document owns were covered by nothing**: 10, 17, 19, 60 and 61. WRM-06 through WRM-09 close 17, 19, 60 and
   61. **Row 10 is routed `partial`, not closed**, and the reason is structural rather than a lapse of
   effort: the control the demand names lives in the compliance satellite, which leaves sol, so sol can
   publish the reader that makes the control able to be right and cannot make the control use it. The
   ordering is worth a reader's attention rather than being tidied away, because the first four
   invariants were derived from reading core and the last five were derived from what two satellites
   said they needed, and those are different evidence with different failure modes.
-- **Nothing in W5 to W9 was compiled, run or measured.** Every anchor in them is the demand ledger's
+- **Nothing in WRM-05 to WRM-09 was compiled, run or measured.** Every anchor in them is the demand ledger's
   or the conto context pack's, carried forward, and the mechanisms are proposals whose mutants nobody
   has planted. Two spellings in particular are unverified against `tsc` and the wave that lands them
-  owes the check: W8's `as const satisfies Record<keyof WormLedgerEntry, ChecksumDisposition>`, whose
+  owes the check: WRM-08's `as const satisfies Record<keyof WormLedgerEntry, ChecksumDisposition>`, whose
   literal `kind` values have to survive the `satisfies` for the set-equality assertion to be
   computable, and the set-equality assertion itself.
 - **Nothing forces a table that carries immutability triggers into `IMMUTABLE_TABLES`.** The `Record`
   forces an observation for every member of the array; it does not force membership. For sol's own two
   tables the migration stub is generated from the array, so a table cannot get triggers from sol
-  without being in it, and that half is a derivation, stated in W5's mechanism where it belongs rather
-  than only here. A table a host adds triggers to by hand is outside every mechanism in W5, and calling
+  without being in it, and that half is a derivation, stated in WRM-05's mechanism where it belongs rather
+  than only here. A table a host adds triggers to by hand is outside every mechanism in WRM-05, and calling
   that "by construction" would be the dishonest strong claim `00-foundation.md` section 2 forbids.
 - **Sol has no consumer of `readImmutabilityTriggers()` that a host cannot decline.** The doctor check
   the companion edit adds is a built-in, and `16-health-doctor.md` records `builtInChecks` as an opt-in
   set with its open decision 2 recommending it stay that way. The compliance consumer arrives in wave
-  10. An earlier draft of W5 said the reader is reached "on every doctor run" and that was false; the
+  10. An earlier draft of WRM-05 said the reader is reached "on every doctor run" and that was false; the
   correction is left visible because a control whose reachability was asserted rather than traced is
-  what `06-isolation.md`'s I4 records happening in core.
+  what `06-isolation.md`'s ISO-04 records happening in core.
 - **Reading `tgenabled` does not prove the trigger fired**, and there are two ways past the reader that
   it cannot see. A session with `session_replication_role` set to `replica` suppresses a trigger whose
   `tgenabled` is `'O'`, and no projection of `pg_trigger` can see that some past session had it set.
   And both stubs point their three triggers at one shared function, `worm_ledger_no_mutate`, whose body
   can be replaced with `RETURN NEW` by anyone who could disable a trigger, leaving all six observations
-  reading `'O'`. W5 makes a reader report what it observed instead of what it assumed. It does not make
+  reading `'O'`. WRM-05 makes a reader report what it observed instead of what it assumed. It does not make
   any consumer a proof of immutability, and the layer that detects the write that got through anyway is
-  W3's chain, which is the argument for having both.
-- **W5's scan covers sol's tree only**, so a satellite that assembles its own catalog query is outside
+  WRM-03's chain, which is the argument for having both.
+- **WRM-05's scan covers sol's tree only**, so a satellite that assembles its own catalog query is outside
   it, and the scan is name-shaped over `pg_trigger` and `tgenabled`, so a query built from string
   fragments passes it. It is deliberately not scoped to `pg_class`, `pg_constraint` or
-  `information_schema.`, because W9's boot check and the RLS boot probe read those legitimately, and a
+  `information_schema.`, because WRM-09's boot check and the RLS boot probe read those legitimately, and a
   scan that forbade them would have been repaired by an allowlist on the day it landed.
-- **W6's receipt does not make a lying sink unrepresentable.** `RemoteAnchorRef` is structural, so a
+- **WRM-06's receipt does not make a lying sink unrepresentable.** `RemoteAnchorRef` is structural, so a
   destination can return `accepted` with a fabricated remote reference and nothing in the type system
   objects. What the receipt forbids is the silent one, and what catches the lying one is
-  reconciliation against the remote, which this document does not specify. W6's anti-fork scan clause
+  reconciliation against the remote, which this document does not specify. WRM-06's anti-fork scan clause
   also has no subject until a satellite package exists beside sol, so it cannot go red before that
-  wave, which is the same limit W5's scan carries.
-- **W7 removes the omission and does not remove the echo.** A required seam cannot be left unwired, and
+  wave, which is the same limit WRM-05's scan carries.
+- **WRM-07 removes the omission and does not remove the echo.** A required seam cannot be left unwired, and
   a host can still answer `{ kind: 'scoped' }` with the row's own tenant, which makes the writer's
   comparison compare a value against itself: inert-guard form two, reproducing the anchor's "absent
   means the caller-supplied tenant is trusted" behind a seam that looks wired. The scan forbids that
   spelling inside sol and the doctor reports whether the seam is sol's own `solActiveScope` by
   identity. Both make it conspicuous. Neither makes it impossible, and branding the tenant id is
   refused in the invariant with the reason.
-- **W8's golden does not exist yet.** Until the fixture is generated, the claim that today's
+- **WRM-08's golden does not exist yet.** Until the fixture is generated, the claim that today's
   canonicaliser is stable is an assumption. The fixture is what converts it into a measurement, and
   the day it is generated is the only day its contents are cheap to get wrong unnoticed.
-- **W8's disposition map forces a declaration, not a correct one.** A new column declared `excluded`
+- **WRM-08's disposition map forces a declaration, not a correct one.** A new column declared `excluded`
   with a careless reason is outside the checksum and compiles. The silent case is what the map removes.
-- **W8 uses a compile-time construct the catalogue does not carry**, `Record<keyof Interface, V>` with
+- **WRM-08 uses a compile-time construct the catalogue does not carry**, `Record<keyof Interface, V>` with
   a set-equality assertion over an ordered array. It is construct one's shape with a different closed
   key source and it is named as such in the invariant rather than cited as construct one. A ninth row
   in `00-foundation.md` section 5 is owed, and it is that document's change to make.
-- **W9's scan cannot be complete**, because `useUnknownInCatchVariables` is `false` and the catch
+- **WRM-09's scan cannot be complete**, because `useUnknownInCatchVariables` is `false` and the catch
   binding is `any`. The spellings it still misses are named in the invariant rather than left for a
   reader to find, and the fourth clause it gained, on a string literal in the retry predicate's
   constraint position, does not cover a constraint name written inside a raw SQL string.
-- **W9's boot check is discipline rule 4, not construct seven.** Nothing is derived; a constant is
+- **WRM-09's boot check is discipline rule 4, not construct seven.** Nothing is derived; a constant is
   compared against `pg_constraint`. The previous draft withdrew a construct-seven citation and then
   called the replacement a derivation, which was the same overclaim twice.
 - **That the driver populates `constraint` on a unique violation is the ledger row's claim, not an
-  observation made here.** W9's fail-closed branch is built for it being absent, which is the right
+  observation made here.** WRM-09's fail-closed branch is built for it being absent, which is the right
   posture either way, and the metric on that branch is how the assumption gets tested in production
   rather than in a document.
 - **Row 19 is carried as decided, not as agreed.** Two lenses read the same conto document and reached
-  opposite conclusions about whether the demand exists at all. W7 does not settle that reading and
+  opposite conclusions about whether the demand exists at all. WRM-07 does not settle that reading and
   cannot. It takes the position that the stronger of the two inherited forms is the one sol keeps,
   which is correct under either lens because the lens that sees no demand is indifferent rather than
   opposed, and section 8 puts the posture that follows from it to the user.
@@ -963,15 +963,15 @@ readers in sol are named in W5's mechanism.
   the wave-10 line asserting its control answers action-needed for a present but disabled trigger, and
   `00-foundation.md` owes the catalogue row named above. Both are named here so they are visible rather
   than assumed.
-- **Three claims in W5, W8 and W9 are "would stay green" claims and only one of them has a row in
-  `19-verification.md`'s V3 table**, whose table is hand-listed and whose count appears in five
-  sentences that the table does not generate. The companion edit adds W8's and names all five. Until
-  V3's count is derived rather than written, a document that adds a ninth claim reddens nothing, which
+- **Three claims in WRM-05, WRM-08 and WRM-09 are "would stay green" claims and only one of them has a row in
+  `19-verification.md`'s VRF-03 table**, whose table is hand-listed and whose count appears in five
+  sentences that the table does not generate. The companion edit adds WRM-08's and names all five. Until
+  VRF-03's count is derived rather than written, a document that adds a ninth claim reddens nothing, which
   is the hand-listed-scope shape `00-foundation.md` section 5 measures on the lint file list.
 
 ## 8. Open decisions owned by the user
 
-1. **Is the audit write best-effort or blocking after W3?** Recommended: best-effort with a
+1. **Is the audit write best-effort or blocking after WRM-03?** Recommended: best-effort with a
    high-severity event. An audit write that fails its own request converts an observability control
    into an availability risk, and the immutability triggers plus the chain already make undetected
    tampering hard. The counter-argument, that an unrecorded privileged action is worse than a failed
@@ -985,7 +985,7 @@ readers in sol are named in W5's mechanism.
    from that point rather than `broken` at row one. Backfilling would compute checksums over rows
    nobody can attest to, which is a chain that proves nothing while looking like one.
 4. **Is an append with no active tenancy scope refused, or allowed under an acknowledgement flag?**
-   This is the decision W7 leaves open, and it is the live half of the disputed row 19. Recommended:
+   This is the decision WRM-07 leaves open, and it is the live half of the disputed row 19. Recommended:
    `unscoped` refused by default, allowed under `acknowledgeUnscopedAuditAppends` with a doctor check,
    per discipline rule seven; `bypass` never refused, which is not part of the decision and is stated
    so the decision cannot silently take it. The cost of the recommended default is real and should be
@@ -994,7 +994,7 @@ readers in sol are named in W5's mechanism.
    either passes a scope or acknowledges that it will not. The reason `bypass` is carved out by
    construction is that `recordScopeBypass` writes exactly when the scope has been dropped, so a
    fail-closed default over a two-member union would refuse the one row `02-boundary.md` promises is
-   never invisible and hand it to W4's fail-open path as an event. A decision that silently disables
+   never invisible and hand it to WRM-04's fail-open path as an event. A decision that silently disables
    the bundle's headline promise is not the same decision as one that inconveniences cron jobs. The
    counter-argument to the flag is that it will be set on day one by every host and will then mean
    nothing, which is a fair description of what happens to acknowledgement flags. It is still better
@@ -1018,7 +1018,7 @@ readers in sol are named in W5's mechanism.
 7. **Is sol's immutability doctor check opt-in, like every other built-in check, or is it the first
    opt-out one?** Recommended: opt-in, consistent with `16-health-doctor.md`'s open decision 2, and the
    cost of that recommendation is stated rather than buried: a host that registers nothing never reads
-   `readImmutabilityTriggers()` at all, so between W5's wave and wave 10 sol publishes a reader whose
+   `readImmutabilityTriggers()` at all, so between WRM-05's wave and wave 10 sol publishes a reader whose
    only guaranteed consumer is its own mutant. The case for the other answer is that this particular
    check reads a control the package's own migrations installed, so a host that took the migration and
    declines the check is in a state sol created and cannot see.

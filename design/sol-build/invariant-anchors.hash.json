@@ -1,0 +1,18 @@
+{
+  "_": [
+    "The review ledger for invariant anchors. A changed hash means the fragment under a marker",
+    "moved since somebody last looked at it, and it is REPORTED and never fails a run.",
+    "23-invariant-anchors.md ANC-06 carries why: a hash that breaks the build fires on",
+    "formatting and on renaming a local, and a gate that fires on legitimate edits is a gate",
+    "that gets switched off. Regenerate with --accept-review after reviewing the report."
+  ],
+  "hashes": {
+    "ANC-03|scan|design/sol-build/build-invariants.mjs": "b1666fb5857f64a8",
+    "ANC-07|scan|design/sol-build/build-invariants.mjs": "a2ced1555ab0e4fc",
+    "ANC-04|scan|design/sol-build/check-anchors.mjs": "8c32c92827894160",
+    "ANC-05|scan|design/sol-build/check-anchors.mjs": "95bcdb2001be5732",
+    "ANC-06|scan|design/sol-build/check-anchors.mjs": "84003bacf70eef4e",
+    "ANC-01|scan|design/sol-build/check-invariant-ids.mjs": "87516c02be1ec971",
+    "ANC-02|scan|design/sol-build/check-invariant-ids.mjs": "5b62351faecf2098"
+  }
+}

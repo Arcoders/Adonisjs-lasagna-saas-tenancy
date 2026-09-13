@@ -53,11 +53,11 @@ const REF = /`(\d\d-[a-z0-9-]+\.md)`/g
  */
 const DEFERRAL = /^\*(Mechanism|Fail posture|Additive or breaking)\.\*\s*See `(\d\d-[a-z0-9-]+\.md)`/gm
 
-/** The back-reference that closes a deferral. `*Answers.* `06-isolation.md`'s I4.` */
-const ANSWER = /^\*Answers\.\*\s*`(\d\d-[a-z0-9-]+\.md)`'s\s+([A-Z]{1,2}\d+)/gm
+/** The back-reference that closes a deferral. `*Answers.* `06-isolation.md`'s ISO-04.` */
+const ANSWER = /^\*Answers\.\*\s*`(\d\d-[a-z0-9-]+\.md)`'s\s+([A-Z]{3}-\d{2})/gm
 
 /** An invariant opening. Same regex the other two gates use, so the three cannot disagree. */
-const INVARIANT = /^\*\*([A-Z]{1,2}\d+)\.\s+([^*]+?)\*\*/gm
+const INVARIANT = /^\*\*([A-Z]{3}-\d{2})\.\s+([^*]+?)\*\*/gm
 
 /**
  * Which invariant a deferral belongs to: the nearest invariant opening ABOVE it. A deferral is a
@@ -144,11 +144,11 @@ function selfTest() {
     docs: new Map([
       [
         '06-isolation.md',
-        '**I4. The firewall is reachable.**\n\n*Mechanism.* See `10-platform.md`.\n',
+        '**ISO-04. The firewall is reachable.**\n\n*Mechanism.* See `10-platform.md`.\n',
       ],
       [
         '10-platform.md',
-        '**P1. Plugin code receives capabilities as a value.**\n\n*Answers.* `06-isolation.md`\'s I4.\n',
+        '**PLT-01. Plugin code receives capabilities as a value.**\n\n*Answers.* `06-isolation.md`\'s ISO-04.\n',
       ],
     ]),
     siblingDocs: new Set(['05-egress.md']),
@@ -173,19 +173,19 @@ function selfTest() {
     [
       'a deferral whose target vanished fails twice, as a dangling ref and as an unanswered deferral',
       patch((b) => {
-        b.docs.set('06-isolation.md', '**I4. X.**\n\n*Mechanism.* See `77-gone.md`.\n')
+        b.docs.set('06-isolation.md', '**ISO-04. X.**\n\n*Mechanism.* See `77-gone.md`.\n')
       }),
       2,
     ],
     [
       'a deferral the target stops answering fails',
-      patch((b) => b.docs.set('10-platform.md', '**P1. Plugin code.**\n\nno answer here\n')),
+      patch((b) => b.docs.set('10-platform.md', '**PLT-01. Plugin code.**\n\nno answer here\n')),
       1,
     ],
     [
       'an answer naming an invariant the target does not have fails',
       patch((b) =>
-        b.docs.set('10-platform.md', "**P1. X.**\n\n*Answers.* `06-isolation.md`'s I9.\n")
+        b.docs.set('10-platform.md', "**PLT-01. X.**\n\n*Answers.* `06-isolation.md`'s ISO-09.\n")
       ),
       // The phantom answer, and I4 left unanswered as a result.
       2,
@@ -199,7 +199,7 @@ function selfTest() {
           // exists nowhere would trip rule 1 as well, and a fixture that plants two defects while
           // claiming one stops testing its own rule the moment either fires. That is the badly
           // written mutant, and this case was written that way first.
-          "**P1. X.**\n\n*Answers.* `06-isolation.md`'s I4.\n\n*Answers.* `05-egress.md`'s Z1.\n"
+          "**PLT-01. X.**\n\n*Answers.* `06-isolation.md`'s ISO-04.\n\n*Answers.* `05-egress.md`'s ZZZ-01.\n"
         )
       ),
       1,
@@ -207,7 +207,7 @@ function selfTest() {
     [
       'a deferral outside the bundle fails even though the file exists in a sibling',
       patch((b) => {
-        b.docs.set('06-isolation.md', '**I4. X.**\n\n*Mechanism.* See `05-egress.md`.\n')
+        b.docs.set('06-isolation.md', '**ISO-04. X.**\n\n*Mechanism.* See `05-egress.md`.\n')
       }),
       1,
     ],

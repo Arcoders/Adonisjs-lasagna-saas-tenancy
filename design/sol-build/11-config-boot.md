@@ -52,7 +52,7 @@ in CI.
 
 ## 3. The invariants
 
-**C1. Every numeric config field has a declared bound, and the set is derived.**
+**CFG-01. Every numeric config field has a declared bound, and the set is derived.**
 
 *Statement.* Numeric fields are declared through a helper that carries the default and the maximum,
 and the bounds assertion is generated from the declarations rather than written per path.
@@ -75,7 +75,7 @@ boot throws with the guard event.
 
 *Additive or breaking.* Additive to the config shape, breaking for the internal declarations.
 
-**C2. Configuration that expresses one thing has one field.**
+**CFG-02. Configuration that expresses one thing has one field.**
 
 *Statement.* `resolverStrategy`, `resolverChain`, `resolvers` and `resolver` collapse into one
 `resolution` field whose value is the ordered chain. A single strategy is a chain of one.
@@ -83,7 +83,7 @@ boot throws with the guard event.
 *Altitude.* Replaces four fields and the unwritten precedence rule between them.
 
 *Mechanism.* One field, and the old names are removed rather than deprecated, since sol is `0.0.0`
-and `04-crosswalk.md`'s C2 gives them a dated deprecation in core for the migration.
+and `04-crosswalk.md`'s XWK-02 gives them a dated deprecation in core for the migration.
 
 *Why the pattern becomes inexpressible.* Two fields cannot disagree when there is one field.
 
@@ -94,7 +94,7 @@ and `04-crosswalk.md`'s C2 gives them a dated deprecation in core for the migrat
 *Additive or breaking.* Breaking, and it touches every application's config file. The demo
 applications and the fixture app are the migration.
 
-**C3. A satellite's config block cannot be a field of sol's type.**
+**CFG-03. A satellite's config block cannot be a field of sol's type.**
 
 *Statement.* `impersonation`, `compliance` and `plans` leave `MultitenancyConfig` for
 `SatelliteConfigRegistry`. A scan asserts no field of sol's config type names a package sol does not
@@ -103,7 +103,7 @@ contain.
 *Altitude.* Replaces the case-by-case decision that produced three satellite blocks inside the
 kernel's type.
 
-*Mechanism.* The scan, keyed on `sol.membership.json` from `02-boundary.md`'s B1, so the config
+*Mechanism.* The scan, keyed on `sol.membership.json` from `02-boundary.md`'s BND-01, so the config
 boundary and the module boundary are derived from one source.
 
 *Why the pattern becomes inexpressible.* Adding a satellite's config to sol's type fails CI, because
@@ -116,7 +116,7 @@ the satellite is not a sol module.
 *Additive or breaking.* Breaking for hosts configuring those three blocks, which is a documented
 migration in each satellite's own page.
 
-**C4. The provider phases have a checked contract.**
+**CFG-04. The provider phases have a checked contract.**
 
 *Statement.* What each phase may do is asserted, not conventional. `register` may not call
 `getConfig`. `boot` may not install request macros. `start` may not bind singletons.
@@ -138,14 +138,14 @@ shape and it is not a proof. Stated per `00-foundation.md`'s rule.
 
 ## 4. Fix order
 
-C3 before wave 10, since the three blocks move with their satellites.
+CFG-03 before wave 10, since the three blocks move with their satellites.
 
-C2 early, because every later document's acceptance criteria involve configuring something, and doing
+CFG-02 early, because every later document's acceptance criteria involve configuring something, and doing
 that against four fields that are about to become one means writing every fixture twice.
 
-C1 before the numeric fields of the surfaces that land later, which is most of them.
+CFG-01 before the numeric fields of the surfaces that land later, which is most of them.
 
-C4 any time.
+CFG-04 any time.
 
 ## 5. Acceptance
 
@@ -163,10 +163,10 @@ C4 any time.
   blocks follows `02-boundary.md`.
 - **The claim that `assertConfigBounds`'s call set is hand-chosen is read**, not measured. The
   function emits and throws in one place, which is good; how its callers were chosen was not traced.
-- **C2 assumes the four resolution fields are genuinely redundant.** `05-identity.md` observed that
+- **CFG-02 assumes the four resolution fields are genuinely redundant.** `05-identity.md` observed that
   the chain is the single authority, and whether all four fields remain reachable was not tested.
   This is the claim to check before the wave.
-- **C4's scan is weak** and section 3 says so.
+- **CFG-04's scan is weak** and section 3 says so.
 - Nothing here was verified by planting a mutant.
 
 ## 7. Open decisions owned by the user

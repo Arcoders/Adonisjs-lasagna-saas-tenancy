@@ -10,10 +10,13 @@
     "  absent    nothing in the bundle covers it. This is a finding, not a violation.",
     "  declined  deliberately not sol's job. The note names the destination and the reason.",
     "",
-    "An invariant reference is `<document>#<ID>`, because invariant IDs are NOT unique across the",
-    "bundle: B1/B2/B3 exist in both 02-boundary.md and 17-background.md, and C1/C2/C3 in both",
-    "04-crosswalk.md and 11-config-boot.md. A table keyed on the bare ID would silently accept the",
-    "wrong document's invariant as closure.",
+    "An invariant reference is a bare ID, because IDs are now unique across the whole repository:",
+    "the family prefix is claimed once in `design/invariant-families.json` and check-invariant-ids.mjs",
+    "fails if two bundles claim one. This field used to be `<document>#<ID>`, because B1, B2 and B3",
+    "opened blocks in both 02-boundary.md and 17-background.md, and C1, C2 and C3 in both",
+    "04-crosswalk.md and 11-config-boot.md, so a table keyed on the bare ID would silently accept the",
+    "wrong document's invariant as closure. That was a workaround at the one table that noticed, and",
+    "the 35 ambiguous references in the bundle's prose had no workaround at all.",
     "",
     "absentCeiling is a ratchet. A new `absent` fails the gate until somebody raises this number on",
     "purpose, which is the same shape as the coverage floors. 29 is MEASURED from the first run, not",
@@ -25,8 +28,8 @@
     "1": {
       "verdict": "closed",
       "invariants": [
-        "03-abi.md#A1",
-        "03-abi.md#A2"
+        "ABI-01",
+        "ABI-02"
       ],
       "note": "",
       "surface": "abi"
@@ -34,7 +37,7 @@
     "2": {
       "verdict": "closed",
       "invariants": [
-        "15-egress.md#E3"
+        "EGR-03"
       ],
       "note": "",
       "surface": "egress"
@@ -42,15 +45,15 @@
     "3": {
       "verdict": "partial",
       "invariants": [
-        "13-audit-worm.md#W1"
+        "WRM-01"
       ],
-      "note": "W1 publishes the writer, wormChecksum and the verdict type, and deletes the AI fork. The demand asks for the link RULE extracted (linkChain, chainLockKey) so a caller can chain rows in its own table inside its own transaction. Publishing a class that opens its own transaction does not give Conto's money ledger a chain it can join. Marked [BLOCKS EXECUTION] in the ledger; the transaction half is unowned.",
+      "note": "WRM-01 publishes the writer, wormChecksum and the verdict type, and deletes the AI fork. The demand asks for the link RULE extracted (linkChain, chainLockKey) so a caller can chain rows in its own table inside its own transaction. Publishing a class that opens its own transaction does not give Conto's money ledger a chain it can join. Marked [BLOCKS EXECUTION] in the ledger; the transaction half is unowned.",
       "surface": "chain"
     },
     "4": {
       "verdict": "closed",
       "invariants": [
-        "14-metering.md#M4"
+        "MTR-04"
       ],
       "note": "",
       "surface": "metering"
@@ -58,7 +61,7 @@
     "5": {
       "verdict": "closed",
       "invariants": [
-        "15-egress.md#E1"
+        "EGR-01"
       ],
       "note": "",
       "surface": "egress"
@@ -66,15 +69,15 @@
     "6": {
       "verdict": "partial",
       "invariants": [
-        "04-crosswalk.md#C1"
+        "XWK-01"
       ],
-      "note": "The crosswalk moves executeExtension from /services to /sdk, which is the fix. No invariant states that a published subpath must import without loading a runtime dependency. Bare-safety is the property rows 4, 8, 30 and 31 also rest on, and D1 (dependencies: {}) makes it likely rather than checked.",
+      "note": "The crosswalk moves executeExtension from /services to /sdk, which is the fix. No invariant states that a published subpath must import without loading a runtime dependency. Bare-safety is the property rows 4, 8, 30 and 31 also rest on, and CTR-01 (dependencies: {}) makes it likely rather than checked.",
       "surface": "abi"
     },
     "7": {
       "verdict": "closed",
       "invariants": [
-        "14-metering.md#M3"
+        "MTR-03"
       ],
       "note": "",
       "surface": "metering"
@@ -82,8 +85,8 @@
     "8": {
       "verdict": "closed",
       "invariants": [
-        "14-metering.md#M1",
-        "14-metering.md#M2"
+        "MTR-01",
+        "MTR-02"
       ],
       "note": "",
       "surface": "metering"
@@ -91,7 +94,7 @@
     "9": {
       "verdict": "partial",
       "invariants": [
-        "14-metering.md#M4"
+        "MTR-04"
       ],
       "note": "02-boundary section 4 says sol publishes the rail's failure vocabulary, but no invariant names the exception type or its code, so the vocabulary has no spelling. Pairs with row 67, whose precondition is the engine's and whose exception is sol's.",
       "surface": "metering"
@@ -99,7 +102,7 @@
     "10": {
       "verdict": "partial",
       "invariants": [
-        "13-audit-worm.md#W5"
+        "WRM-05"
       ],
       "note": "Sol publishes readImmutabilityTriggers() with three closed arrays (IMMUTABLE_TABLES covering both trigger-bearing tables, IMMUTABILITY_TRIGGER_ROLES, TRIGGER_ENABLEMENTS) and the tgenabled parser on /audit, so enablement is reported per table and per trigger and presence is not a value a consumer can test. Not covered: the control the demand names is compliance's and compliance leaves sol in wave 10, so nothing in this bundle forces that control to consume the reader; sol's own consumer is an opt-in built-in doctor check, so a host can decline it and never reach the reader; nothing forces a table a host adds triggers to by hand into IMMUTABLE_TABLES; and tgenabled cannot see a replaced worm_ledger_no_mutate function body or a session that set session_replication_role.",
       "surface": "chain"
@@ -107,7 +110,7 @@
     "11": {
       "verdict": "closed",
       "invariants": [
-        "15-egress.md#E4"
+        "EGR-04"
       ],
       "note": "",
       "surface": "extensions"
@@ -115,15 +118,15 @@
     "12": {
       "verdict": "declined",
       "invariants": [
-        "11-config-boot.md#C3"
+        "CFG-03"
       ],
-      "note": "plans leaves MultitenancyConfig with the quota engine, so assignPlan's seniority input and the tenant_plans columns are the quotas satellite's. Declining this is only honest because C3 names where the field goes.",
+      "note": "plans leaves MultitenancyConfig with the quota engine, so assignPlan's seniority input and the tenant_plans columns are the quotas satellite's. Declining this is only honest because CFG-03 names where the field goes.",
       "surface": "metering"
     },
     "13": {
       "verdict": "closed",
       "invariants": [
-        "14-metering.md#M3"
+        "MTR-03"
       ],
       "note": "",
       "surface": "metering"
@@ -131,7 +134,7 @@
     "14": {
       "verdict": "closed",
       "invariants": [
-        "13-audit-worm.md#W2"
+        "WRM-02"
       ],
       "note": "",
       "surface": "chain"
@@ -139,7 +142,7 @@
     "15": {
       "verdict": "closed",
       "invariants": [
-        "13-audit-worm.md#W2"
+        "WRM-02"
       ],
       "note": "",
       "surface": "chain"
@@ -147,15 +150,15 @@
     "16": {
       "verdict": "partial",
       "invariants": [
-        "13-audit-worm.md#W2"
+        "WRM-02"
       ],
-      "note": "W2 returns a WormAnchor so the next walk can resume. The demand also asks that the anchor be persisted and advance monotonically, which is a table, a write path and a concurrency rule W2 does not specify. An anchor returned and never stored buys nothing on the second run.",
+      "note": "WRM-02 returns a WormAnchor so the next walk can resume. The demand also asks that the anchor be persisted and advance monotonically, which is a table, a write path and a concurrency rule WRM-02 does not specify. An anchor returned and never stored buys nothing on the second run.",
       "surface": "chain"
     },
     "17": {
       "verdict": "closed",
       "invariants": [
-        "13-audit-worm.md#W6"
+        "WRM-06"
       ],
       "note": "",
       "surface": "chain"
@@ -163,8 +166,8 @@
     "18": {
       "verdict": "closed",
       "invariants": [
-        "06-isolation.md#I5",
-        "06-isolation.md#I6"
+        "ISO-05",
+        "ISO-06"
       ],
       "note": "",
       "surface": "rls"
@@ -172,7 +175,7 @@
     "19": {
       "verdict": "closed",
       "invariants": [
-        "13-audit-worm.md#W7"
+        "WRM-07"
       ],
       "note": "",
       "surface": "chain"
@@ -180,7 +183,7 @@
     "20": {
       "verdict": "partial",
       "invariants": [
-        "04-crosswalk.md#C1"
+        "XWK-01"
       ],
       "note": "Placement is the crosswalk's job, and CROSSWALK.md has no row for either symbol, because it is generated from what consumers import today and neither is reachable. The demand is neither closed nor visibly open.",
       "surface": "manifest"
@@ -188,16 +191,16 @@
     "21": {
       "verdict": "partial",
       "invariants": [
-        "22-manifest.md#K2"
+        "MFT-02"
       ],
-      "note": "K2 declares migrationCapabilities typed Record<string, string[]> as a schema entry with a reader, which is the first-order ask and was missing from the earlier draft. What is not closed is the second-order requirement: the ledger requires that Conto's migration channels and the AI rebuild's capability manifest resolve to ONE selection mechanism, and the mechanism here was designed from Conto's side without reading design/ai-rebuild/'s capability manifest to confirm it fits.",
+      "note": "MFT-02 declares migrationCapabilities typed Record<string, string[]> as a schema entry with a reader, which is the first-order ask and was missing from the earlier draft. What is not closed is the second-order requirement: the ledger requires that Conto's migration channels and the AI rebuild's capability manifest resolve to ONE selection mechanism, and the mechanism here was designed from Conto's side without reading design/ai-rebuild/'s capability manifest to confirm it fits.",
       "surface": "manifest"
     },
     "22": {
       "verdict": "closed",
       "invariants": [
-        "22-manifest.md#K4",
-        "22-manifest.md#K2"
+        "MFT-04",
+        "MFT-02"
       ],
       "note": "",
       "surface": "manifest"
@@ -205,15 +208,15 @@
     "23": {
       "verdict": "partial",
       "invariants": [
-        "12-contracts.md#D5"
+        "CTR-05"
       ],
-      "note": "D5 turns the measured narrowing into a compile error at the four sites that fill the field with executeExtension. Two residues are caught by check-seam-redeclaration.mjs (an any in the annotation, and a type assertion naming ExtensionResult). The third, a body that keeps the precise annotation and completes with a run captured from an enclosing invocation, is caught by nothing: it is demand 23's own failure sentence and closing it needs a scope-sensitive AST rule this pass has not written or costed. Recorded as open decision 8.",
+      "note": "CTR-05 turns the measured narrowing into a compile error at the four sites that fill the field with executeExtension. Two residues are caught by check-seam-redeclaration.mjs (an any in the annotation, and a type assertion naming ExtensionResult). The third, a body that keeps the precise annotation and completes with a run captured from an enclosing invocation, is caught by nothing: it is demand 23's own failure sentence and closing it needs a scope-sensitive AST rule this pass has not written or costed. Recorded as open decision 8.",
       "surface": "extensions"
     },
     "24": {
       "verdict": "closed",
       "invariants": [
-        "12-contracts.md#D7"
+        "CTR-07"
       ],
       "note": "",
       "surface": "taxonomy"
@@ -221,15 +224,15 @@
     "25": {
       "verdict": "partial",
       "invariants": [
-        "11-config-boot.md#C3"
+        "CFG-03"
       ],
-      "note": "C3 makes the registry the place a satellite's config lives. Whether the registry is nameable from the root entry point is a placement decision, and CROSSWALK.md cannot see it.",
+      "note": "CFG-03 makes the registry the place a satellite's config lives. Whether the registry is nameable from the root entry point is a placement decision, and CROSSWALK.md cannot see it.",
       "surface": "config"
     },
     "26": {
       "verdict": "closed",
       "invariants": [
-        "11-config-boot.md#C3"
+        "CFG-03"
       ],
       "note": "",
       "surface": "config"
@@ -237,15 +240,15 @@
     "27": {
       "verdict": "partial",
       "invariants": [
-        "11-config-boot.md#C1"
+        "CFG-01"
       ],
-      "note": "C1 derives the bounded set for SOL's own numeric fields. A satellite declaring a bounded field of its own has no seam, so either the guard's corpus stops at sol's boundary or every satellite reimplements the helper.",
+      "note": "CFG-01 derives the bounded set for SOL's own numeric fields. A satellite declaring a bounded field of its own has no seam, so either the guard's corpus stops at sol's boundary or every satellite reimplements the helper.",
       "surface": "config"
     },
     "28": {
       "verdict": "closed",
       "invariants": [
-        "03-abi.md#A7"
+        "ABI-07"
       ],
       "note": "",
       "surface": "abi"
@@ -253,16 +256,16 @@
     "29": {
       "verdict": "partial",
       "invariants": [
-        "12-contracts.md#D2"
+        "CTR-02"
       ],
-      "note": "D2 puts the cache behind a sol interface with no third-party imports. Nothing pins that the stack always carries an L1 or that l2CircuitBreakerDuration stays unset, which is the behaviour the satellite depends on and which today holds by accident.",
+      "note": "CTR-02 puts the cache behind a sol interface with no third-party imports. Nothing pins that the stack always carries an LIF-01 or that l2CircuitBreakerDuration stays unset, which is the behaviour the satellite depends on and which today holds by accident.",
       "surface": "contracts"
     },
     "30": {
       "verdict": "closed",
       "invariants": [
-        "15-egress.md#E5",
-        "15-egress.md#E6"
+        "EGR-05",
+        "EGR-06"
       ],
       "note": "",
       "surface": "primitives"
@@ -270,7 +273,7 @@
     "31": {
       "verdict": "closed",
       "invariants": [
-        "13-audit-worm.md#W1"
+        "WRM-01"
       ],
       "note": "",
       "surface": "chain"
@@ -278,16 +281,16 @@
     "32": {
       "verdict": "partial",
       "invariants": [
-        "22-manifest.md#K7",
-        "22-manifest.md#K1"
+        "MFT-07",
+        "MFT-01"
       ],
-      "note": "Three of the demand's five names are published by K7's module-scoped barrel plus its coverage scan: finalizeNewMigrations, snapshotMigrationDir, stubMigrationName. The other two do not survive: satelliteMigrationDirs is deleted by K1, and resolveMigrationStubs is deleted with it, being a selector over SATELLITE_BUNDLES, a map sol empties when the six satellites leave, so publishing it would publish a function that answers nothing. resolveMigrationPlan is what both resolve to and it is published. That is closure by replacement, not the reachability by name the demand asked for.",
+      "note": "Three of the demand's five names are published by MFT-07's module-scoped barrel plus its coverage scan: finalizeNewMigrations, snapshotMigrationDir, stubMigrationName. The other two do not survive: satelliteMigrationDirs is deleted by MFT-01, and resolveMigrationStubs is deleted with it, being a selector over SATELLITE_BUNDLES, a map sol empties when the six satellites leave, so publishing it would publish a function that answers nothing. resolveMigrationPlan is what both resolve to and it is published. That is closure by replacement, not the reachability by name the demand asked for.",
       "surface": "manifest"
     },
     "33": {
       "verdict": "partial",
       "invariants": [
-        "14-metering.md#M4"
+        "MTR-04"
       ],
       "note": "The engine leaves, so whether the admission predicate and the clamp normalisation are contract or engine is a boundary decision 14-metering does not make. Left undecided, each consumer re-derives them.",
       "surface": "metering"
@@ -295,8 +298,8 @@
     "34": {
       "verdict": "closed",
       "invariants": [
-        "14-metering.md#M1",
-        "14-metering.md#M4"
+        "MTR-01",
+        "MTR-04"
       ],
       "note": "",
       "surface": "metering"
@@ -304,7 +307,7 @@
     "35": {
       "verdict": "closed",
       "invariants": [
-        "15-egress.md#E2"
+        "EGR-02"
       ],
       "note": "",
       "surface": "egress"
@@ -312,7 +315,7 @@
     "36": {
       "verdict": "closed",
       "invariants": [
-        "22-manifest.md#K5"
+        "MFT-05"
       ],
       "note": "",
       "surface": "manifest"
@@ -320,16 +323,16 @@
     "37": {
       "verdict": "declined",
       "invariants": [
-        "15-egress.md#E1"
+        "EGR-01"
       ],
-      "note": "E1 covers the buffered branch and says so. The streaming arm was flagged by its own lens as the weakest row in its table, and a cap on a stream the caller drives is the caller's. Declined here so it stops being re-derived.",
+      "note": "EGR-01 covers the buffered branch and says so. The streaming arm was flagged by its own lens as the weakest row in its table, and a cap on a stream the caller drives is the caller's. Declined here so it stops being re-derived.",
       "surface": "egress"
     },
     "38": {
       "verdict": "closed",
       "invariants": [
-        "16-health-doctor.md#H2",
-        "16-health-doctor.md#H4"
+        "HLT-02",
+        "HLT-04"
       ],
       "note": "",
       "surface": "health"
@@ -337,24 +340,24 @@
     "39": {
       "verdict": "partial",
       "invariants": [
-        "09-isthmus.md#G1"
+        "GRD-01"
       ],
-      "note": "G1 federates the registry, which gives the scan a package to scope. Recognising a satellite's guard emission idiom is a second half G1 does not state, and check-no-silent-catch is the script whose allowlist W4 already has to revisit.",
+      "note": "GRD-01 federates the registry, which gives the scan a package to scope. Recognising a satellite's guard emission idiom is a second half GRD-01 does not state, and check-no-silent-catch is the script whose allowlist WRM-04 already has to revisit.",
       "surface": "isthmus"
     },
     "40": {
       "verdict": "partial",
       "invariants": [
-        "13-audit-worm.md#W4"
+        "WRM-04"
       ],
-      "note": "W4 separates the scope-bypass sink's two failure conditions. The audit fan-out's counted outcome is a different call site with the same defect, and no invariant reaches it.",
+      "note": "WRM-04 separates the scope-bypass sink's two failure conditions. The audit fan-out's counted outcome is a different call site with the same defect, and no invariant reaches it.",
       "surface": "chain"
     },
     "41": {
       "verdict": "closed",
       "invariants": [
-        "07-lifecycle.md#L6",
-        "07-lifecycle.md#L7"
+        "LIF-06",
+        "LIF-07"
       ],
       "note": "",
       "surface": "lifecycle"
@@ -362,8 +365,8 @@
     "42": {
       "verdict": "closed",
       "invariants": [
-        "07-lifecycle.md#L5",
-        "07-lifecycle.md#L7"
+        "LIF-05",
+        "LIF-07"
       ],
       "note": "",
       "surface": "lifecycle"
@@ -371,7 +374,7 @@
     "43": {
       "verdict": "closed",
       "invariants": [
-        "17-background.md#B1"
+        "BGD-01"
       ],
       "note": "",
       "surface": "background"
@@ -379,15 +382,15 @@
     "44": {
       "verdict": "partial",
       "invariants": [
-        "06-isolation.md#I1"
+        "ISO-01"
       ],
-      "note": "I1 makes every backoffice model declare its scope axis, which is the prerequisite. Purged-or-knowingly-survives is a second axis over the same tables, and sol's own shared-schema tables are the ones nothing enforces it on.",
+      "note": "ISO-01 makes every backoffice model declare its scope axis, which is the prerequisite. Purged-or-knowingly-survives is a second axis over the same tables, and sol's own shared-schema tables are the ones nothing enforces it on.",
       "surface": "isolation"
     },
     "45": {
       "verdict": "partial",
       "invariants": [
-        "07-lifecycle.md#L8"
+        "LIF-08"
       ],
       "note": "Sol removes both defaulting reads (findById and findByIdOrFail), owns the only mint of ErasureTarget, and requires every contract read that returns tenants to name its population. What is not forced: sol cannot prove a host's findAnyById actually returns soft-deleted rows rather than applying the same filter under a better name, and nothing in the type system marks a call site as an erasure context, so a caller that erases outside runErasure can still reach for a live-only read and is only counted by a scan. Verdict lowered from closed to partial in this pass because the block's own honesty field says two of three halves are forced.",
       "surface": "lifecycle"
@@ -395,15 +398,15 @@
     "46": {
       "verdict": "partial",
       "invariants": [
-        "03-abi.md#A7"
+        "ABI-07"
       ],
-      "note": "A7 derives the version set. The runtime half, compareContractVersion telling declared-nothing from declared-older, is the asymmetric rule 10-platform relies on, and no invariant states it.",
+      "note": "ABI-07 derives the version set. The runtime half, compareContractVersion telling declared-nothing from declared-older, is the asymmetric rule 10-platform relies on, and no invariant states it.",
       "surface": "extensions"
     },
     "47": {
       "verdict": "closed",
       "invariants": [
-        "12-contracts.md#D6"
+        "CTR-06"
       ],
       "note": "",
       "surface": "extensions"
@@ -411,23 +414,23 @@
     "48": {
       "verdict": "partial",
       "invariants": [
-        "12-contracts.md#D9"
+        "CTR-09"
       ],
-      "note": "Changed from closed. The shared-only mode has no live entrant: the ledger's consumer is the cacheFor literal at ai_provider.ts:230-238, which the required mode argument breaks but which need not choose shared-only, and the read the mode exists for was deleted by AI's N1 at idempotency.ts:1096. D9's own guard says the mode is deleted rather than tagged if no consumer lands, and the generator prints no note for a closed row, so a closed verdict would hide the contingency in the only table anyone reads. Promotes to closed in the commit that lands the consumer.",
+      "note": "Changed from closed. The shared-only mode has no live entrant: the ledger's consumer is the cacheFor literal at ai_provider.ts:230-238, which the required mode argument breaks but which need not choose shared-only, and the read the mode exists for was deleted by AI's IDN-01 at idempotency.ts:1096. CTR-09's own guard says the mode is deleted rather than tagged if no consumer lands, and the generator prints no note for a closed row, so a closed verdict would hide the contingency in the only table anyone reads. Promotes to closed in the commit that lands the consumer.",
       "surface": "contracts"
     },
     "49": {
       "verdict": "partial",
       "invariants": [
-        "12-contracts.md#D2"
+        "CTR-02"
       ],
-      "note": "D2 defines the cache interface. Whether connectTimeout and maxRetriesPerRequest thread through to the driver is a shape decision inside that interface, and D2 does not fix the shape.",
+      "note": "CTR-02 defines the cache interface. Whether connectTimeout and maxRetriesPerRequest thread through to the driver is a shape decision inside that interface, and CTR-02 does not fix the shape.",
       "surface": "contracts"
     },
     "50": {
       "verdict": "closed",
       "invariants": [
-        "12-contracts.md#D8"
+        "CTR-08"
       ],
       "note": "",
       "surface": "taxonomy"
@@ -435,16 +438,16 @@
     "51": {
       "verdict": "partial",
       "invariants": [
-        "14-metering.md#M4"
+        "MTR-04"
       ],
-      "note": "The period boundary and the counter's lifetime are engine facts a consumer has to know to reason about a reservation's ttl. M4 publishes the rail and not the calendar it runs on.",
+      "note": "The period boundary and the counter's lifetime are engine facts a consumer has to know to reason about a reservation's ttl. MTR-04 publishes the rail and not the calendar it runs on.",
       "surface": "metering"
     },
     "52": {
       "verdict": "partial",
       "invariants": [
-        "14-metering.md#M1",
-        "14-metering.md#M2"
+        "MTR-01",
+        "MTR-02"
       ],
       "note": "The type and the parser make the inert handle expressible, which is most of it. The reference page that documents the rail is a docs deliverable no invariant owns, and the ledger names undocumented semantics as the mechanism by which the AI's wrong copy stayed unnoticed.",
       "surface": "metering"
@@ -452,8 +455,8 @@
     "53": {
       "verdict": "closed",
       "invariants": [
-        "06-isolation.md#I9",
-        "06-isolation.md#I10"
+        "ISO-09",
+        "ISO-10"
       ],
       "note": "",
       "surface": "rls"
@@ -461,7 +464,7 @@
     "54": {
       "verdict": "closed",
       "invariants": [
-        "06-isolation.md#I10"
+        "ISO-10"
       ],
       "note": "",
       "surface": "rls"
@@ -469,7 +472,7 @@
     "55": {
       "verdict": "closed",
       "invariants": [
-        "06-isolation.md#I8"
+        "ISO-08"
       ],
       "note": "",
       "surface": "rls"
@@ -477,7 +480,7 @@
     "56": {
       "verdict": "closed",
       "invariants": [
-        "06-isolation.md#I7"
+        "ISO-07"
       ],
       "note": "",
       "surface": "rls"
@@ -485,16 +488,16 @@
     "57": {
       "verdict": "partial",
       "invariants": [
-        "06-isolation.md#I11"
+        "ISO-11"
       ],
-      "note": "Still partial, and now for a better-stated reason. Whether an A3 allowlist entry for TransactionClientContract is the array's first growth or an instance of what A3 says the array holds depends on which of A3's two sentences governs, and this pass did not resolve it. The brand is also fabricable by a cast, caught by a scan and not by the compiler. Promote to closed in the change that records the A3 answer.",
+      "note": "Still partial, and now for a better-stated reason. Whether an ABI-03 allowlist entry for TransactionClientContract is the array's first growth or an instance of what ABI-03 says the array holds depends on which of ABI-03's two sentences governs, and this pass did not resolve it. The brand is also fabricable by a cast, caught by a scan and not by the compiler. Promote to closed in the change that records the ABI-03 answer.",
       "surface": "rls"
     },
     "58": {
       "verdict": "closed",
       "invariants": [
-        "15-egress.md#E7",
-        "15-egress.md#E8"
+        "EGR-07",
+        "EGR-08"
       ],
       "note": "",
       "surface": "primitives"
@@ -508,7 +511,7 @@
     "60": {
       "verdict": "closed",
       "invariants": [
-        "13-audit-worm.md#W8"
+        "WRM-08"
       ],
       "note": "",
       "surface": "chain"
@@ -516,7 +519,7 @@
     "61": {
       "verdict": "closed",
       "invariants": [
-        "13-audit-worm.md#W9"
+        "WRM-09"
       ],
       "note": "",
       "surface": "chain"
@@ -524,7 +527,7 @@
     "62": {
       "verdict": "closed",
       "invariants": [
-        "22-manifest.md#K3"
+        "MFT-03"
       ],
       "note": "",
       "surface": "manifest"
@@ -532,7 +535,7 @@
     "63": {
       "verdict": "closed",
       "invariants": [
-        "22-manifest.md#K1"
+        "MFT-01"
       ],
       "note": "",
       "surface": "manifest"
@@ -540,7 +543,7 @@
     "64": {
       "verdict": "closed",
       "invariants": [
-        "22-manifest.md#K6"
+        "MFT-06"
       ],
       "note": "",
       "surface": "manifest"
@@ -548,7 +551,7 @@
     "65": {
       "verdict": "declined",
       "invariants": [
-        "11-config-boot.md#C3"
+        "CFG-03"
       ],
       "note": "__resetPlanStorageProbe is a test seam for plan storage, which leaves with the engine. It becomes the quotas satellite's testing surface.",
       "surface": "metering"
@@ -556,7 +559,7 @@
     "66": {
       "verdict": "closed",
       "invariants": [
-        "03-abi.md#A1"
+        "ABI-01"
       ],
       "note": "",
       "surface": "abi"
@@ -564,7 +567,7 @@
     "67": {
       "verdict": "declined",
       "invariants": [
-        "14-metering.md#M4"
+        "MTR-04"
       ],
       "note": "reserve refusing a non-finite or above-MAX_SAFE_INTEGER worstCase is the engine's precondition and leaves with it. What sol owes is the typed exception it raises, which is row 9, and declining this row is only honest while row 9 stays open.",
       "surface": "metering"
@@ -572,9 +575,9 @@
     "68": {
       "verdict": "partial",
       "invariants": [
-        "22-manifest.md#K8"
+        "MFT-08"
       ],
-      "note": "Literals in sol source and in the guard scripts are closed by the member-keyed whole-tree scan. The demand's spec-and-fixture third is not: a spec asserting on a package name as data, as behavior_real_discovery.spec.ts does with billing.manifest.name === 'billing', is a string comparison no type reaches, and the control for it is a fixture app's boot, which is not one of 00-foundation's eight constructs. K8 takes the honestly-partial escape and says the mechanism makes that class louder, not impossible. Whether wave 2's moved suite carries a fixture that installs a satellite, and therefore whether the boot control is armed before wave 10, is unmeasured.",
+      "note": "Literals in sol source and in the guard scripts are closed by the member-keyed whole-tree scan. The demand's spec-and-fixture third is not: a spec asserting on a package name as data, as behavior_real_discovery.spec.ts does with billing.manifest.name === 'billing', is a string comparison no type reaches, and the control for it is a fixture app's boot, which is not one of 00-foundation's eight constructs. MFT-08 takes the honestly-partial escape and says the mechanism makes that class louder, not impossible. Whether wave 2's moved suite carries a fixture that installs a satellite, and therefore whether the boot control is armed before wave 10, is unmeasured.",
       "surface": "manifest"
     }
   },

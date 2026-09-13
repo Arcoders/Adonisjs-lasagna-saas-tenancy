@@ -69,7 +69,7 @@ it is the same defect, on the surface where the family is easiest to see and che
 
 ## 3. The invariants
 
-**N1. The synchronous resolver's inability to answer is its own result.**
+**IDN-01. The synchronous resolver's inability to answer is its own result.**
 
 *Statement.*
 
@@ -109,7 +109,7 @@ in its own docblock as "the package's single helper from request to tenant id", 
 crosswalk row. It has few external consumers: the demand set shows the three internal ones and no
 satellite importing it.
 
-**N2. A custom-domain deployment is told, once, at boot.**
+**IDN-02. A custom-domain deployment is told, once, at boot.**
 
 *Statement.* When the resolver chain contains a domain resolver, boot emits one diagnostic saying
 that synchronous attribution will return `needs-async` for those requests and naming the three
@@ -133,7 +133,7 @@ resolver and assert it does not.
 
 *Additive or breaking.* Additive.
 
-**N3. The memoised tenant and the resolved id cannot disagree.**
+**IDN-03. The memoised tenant and the resolved id cannot disagree.**
 
 *Statement.* The per-request memo holds the tenant model, and the synchronous id resolution reads the
 memo when it is populated rather than re-walking the chain.
@@ -153,16 +153,16 @@ two walks on the hot path.
 
 *Fail posture.* Not applicable.
 
-*Mutant.* A resolver returning a different id on its second call within one request: after N3, the
+*Mutant.* A resolver returning a different id on its second call within one request: after IDN-03, the
 second call never happens.
 
 *Additive or breaking.* Additive.
 
 ## 4. Fix order
 
-N1 before N2, because the diagnostic names the result kind.
+IDN-01 before IDN-02, because the diagnostic names the result kind.
 
-N3 independently, and it is the lowest priority item in this document.
+IDN-03 independently, and it is the lowest priority item in this document.
 
 ## 5. Acceptance
 
@@ -191,13 +191,13 @@ N3 independently, and it is the lowest priority item in this document.
 ## 7. Open decisions owned by the user
 
 1. **Should the adapter refuse, or should it resolve asynchronously?** `modelConstructorClient` is
-   synchronous because Lucid's adapter interface is. Recommended: refuse, per N1, since making it
+   synchronous because Lucid's adapter interface is. Recommended: refuse, per IDN-01, since making it
    async is a Lucid-shaped change sol does not control. The cost is that a custom-domain deployment
    must ensure the middleware has run, which it must anyway.
 2. **Is `needs-async` reachable for anything but `domain`?** Not today. Recommended: keep the `by`
    field a closed union with one member, so a second async-only resolver has somewhere to declare
    itself rather than reusing `domain`.
-3. **Does `resolveTenantId` keep its name?** It returns a result object after N1, so the name reads
+3. **Does `resolveTenantId` keep its name?** It returns a result object after IDN-01, so the name reads
    as a lie. Recommended: rename to `resolveTenantSync`, which is `00-foundation.md`'s fifth forcing
    construct: the old call site stops resolving, so a consumer cannot silently keep treating the
    result as an id.

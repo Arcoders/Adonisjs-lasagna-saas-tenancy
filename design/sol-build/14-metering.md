@@ -75,7 +75,7 @@ returning normally. Give the type those members and all four stop being expressi
 
 ## 3. The invariants
 
-**M1. A reservation is a discriminated union, and the inert case is a member.**
+**MTR-01. A reservation is a discriminated union, and the inert case is a member.**
 
 *Statement.*
 
@@ -104,12 +104,12 @@ the thing the compiler makes you handle.
 Null mutant: read `reservation.worstCase`, common to both members, which must still compile without a
 narrowing.
 
-*Guard.* The compiler, plus M2's parser as the runtime half.
+*Guard.* The compiler, plus MTR-02's parser as the runtime half.
 
 *Additive or breaking.* Breaking. `QuotaReservation` is imported type-only by six files in
 `packages/ai` and is in the demand set at six sites, all one package.
 
-**M2. The parser lives beside the type and is total.**
+**MTR-02. The parser lives beside the type and is total.**
 
 *Statement.* `parseQuotaReservation(value: unknown): QuotaReservation | undefined` ships in sol's
 `/metering`, field by field, with each field validated individually.
@@ -127,7 +127,7 @@ hand-rolled rather than imported.
 package that owns the type. A second implementation has nothing to justify it.
 
 *Fail posture.* Returns `undefined` on any malformed input. The caller decides the posture, and on the
-money rail the caller's posture is fail-closed per M5.
+money rail the caller's posture is fail-closed per MTR-05.
 
 *Mutant.* Feed it the current inert handle shape (`id: ''`): it must return the `inert` member, not
 `undefined`, which is the exact case the AI package gets wrong today.
@@ -137,7 +137,7 @@ one field's check.
 
 *Additive or breaking.* Additive.
 
-**M3. `settle` returns a verdict with a member for not knowing.**
+**MTR-03. `settle` returns a verdict with a member for not knowing.**
 
 *Statement.*
 
@@ -167,7 +167,7 @@ fail-open policy on settle is preserved: fail-open means the request is not fail
 mean the caller is told nothing happened.
 
 *Mutant.* Make the Lua return the reaped sentinel and assert the outcome is `reaped`, not
-`settled` with `clampedBy > 0`. This is the current defect, and it is the mutant that proves M3.
+`settled` with `clampedBy > 0`. This is the current defect, and it is the mutant that proves MTR-03.
 
 *Guard.* A `Record<(typeof SETTLE_OUTCOME_KINDS)[number], Handler>` at each consumer, keyed on the
 closed array.
@@ -176,7 +176,7 @@ closed array.
 `08-cost-quota.md` routes all of them through one `settleTokens` choke, so the migration is that one
 function plus the four sites it already collects.
 
-**M4. The rail is an interface sol publishes and does not implement.**
+**MTR-04. The rail is an interface sol publishes and does not implement.**
 
 *Statement.* `/metering` exports `MeteringRail`, with `reserve`, `settle`, `release`, `getLimit` and
 `getUsage`, plus `METERING_CONTRACT_VERSION`. Sol contains no implementation and calls it from
@@ -191,23 +191,23 @@ one billing would have written, each a private guess at the same shape.
 *Why the pattern becomes inexpressible.* A satellite cannot invent its own shape and stay compatible,
 because the capability it consumes is typed.
 
-*Fail posture.* See M5.
+*Fail posture.* See MTR-05.
 
 *Mutant.* Register a provider whose `settle` returns `void`: type error at registration.
 
-*Guard.* `check-sol-contract-consumers.mjs` from `02-boundary.md`'s B2, which fails when the contract
+*Guard.* `check-sol-contract-consumers.mjs` from `02-boundary.md`'s BND-02, which fails when the contract
 has no importer, so this file cannot become the empty `LasagnaCapabilities`.
 
 *Additive or breaking.* Additive to sol, breaking for the three consumers' private interfaces.
 
-*Answers.* `10-platform.md`'s P4. Registering `MeteringRail` as a capability is what gives
+*Answers.* `10-platform.md`'s PLT-04. Registering `MeteringRail` as a capability is what gives
 `LasagnaCapabilities` its first first-party provider, which is the job audit was originally scheduled
 to do and no longer can, because audit stays in sol.
 
-**M5. An absent meter is fail-closed on the money rail, and the posture is declared.**
+**MTR-05. An absent meter is fail-closed on the money rail, and the posture is declared.**
 
 *Statement.* A consumer that cannot resolve the metering capability refuses the work. The posture is a
-row in the policy matrix in `docs/architecture.md`, per `02-boundary.md`'s B3.
+row in the policy matrix in `docs/architecture.md`, per `02-boundary.md`'s BND-03.
 
 *Altitude.* Replaces each satellite deciding for itself what an uninstalled quotas package means.
 
@@ -228,7 +228,7 @@ error naming the capability, not proceed.
 
 *Additive or breaking.* Additive.
 
-**M6. `getLimit` does not fold an unknown quota name to unlimited.**
+**MTR-06. `getLimit` does not fold an unknown quota name to unlimited.**
 
 *Statement.* `getLimit` returns `{ kind: 'limited'; value: number } | { kind: 'unlimited' } |
 { kind: 'unknown-quota' }`. An unrecognised name is its own answer.
@@ -248,7 +248,7 @@ because `unknown-quota` is not `unlimited` and the consumer has to handle both.
 a dashboard showing usage does not break while a spend does not proceed.
 
 *Mutant.* Reserve against `'aiTokns'`: today it returns `Infinity` and reserves an inert handle;
-after M6 it refuses.
+after MTR-06 it refuses.
 
 *Guard.* A boot-time check that every quota name used in source appears in some plan definition, in
 `npm run check`.
@@ -258,20 +258,20 @@ applications.
 
 ## 4. Fix order
 
-M1 before M2, because the parser parses into the union.
+MTR-01 before MTR-02, because the parser parses into the union.
 
-M1 and M3 in the same change, and this is the ordering that cannot be reversed. They touch the same
+MTR-01 and MTR-03 in the same change, and this is the ordering that cannot be reversed. They touch the same
 call sites in `packages/ai`, and landing them separately means migrating nine `settle` sites twice.
-Worse, landing M3 first means a verdict union whose `inert` member has no corresponding member in the
+Worse, landing MTR-03 first means a verdict union whose `inert` member has no corresponding member in the
 reservation type, which is the shape the current code has and the thing being removed.
 
-M4 after M1 through M3, because the interface publishes their types.
+MTR-04 after MTR-01 through MTR-03, because the interface publishes their types.
 
-M6 independently and early. It is the only invariant here that is urgent for a reason outside sol: two
-satellites are about to add quota names, and every name added before M6 lands is a name that silently
+MTR-06 independently and early. It is the only invariant here that is urgent for a reason outside sol: two
+satellites are about to add quota names, and every name added before MTR-06 lands is a name that silently
 means unlimited if it is ever misspelled.
 
-M5 last, with the engine's extraction, since there is nothing to be absent until quotas is a package.
+MTR-05 last, with the engine's extraction, since there is nothing to be absent until quotas is a package.
 
 ## 5. Acceptance
 
@@ -292,16 +292,16 @@ M5 last, with the engine's extraction, since there is nothing to be absent until
 - **The four defects in section 2 are read from `quota_service.ts`**, at `:508`, `:625` and `:663`.
   The absence of a consumer for `OBS_ATTR.clamped` is observed by scan. The reaped-hold arithmetic is
   read from the Lua's documented return and from the code that consumes it, and **was not run**.
-- **M4 is the risky invariant and the risk is named in `02-boundary.md`.** A contract in the kernel
+- **MTR-04 is the risky invariant and the risk is named in `02-boundary.md`.** A contract in the kernel
   with no implementation is the shape of `LasagnaCapabilities`, which is declared empty and has no
   first-party provider. Three things distinguish this one: a runtime parser rather than only types,
-  three named consumers on day one, and B2's gate. If those three turn out not to be enough, the
+  three named consumers on day one, and BND-02's gate. If those three turn out not to be enough, the
   fallback is to move the contract into the quotas satellite and accept that `ai`, `billing` and
   `conto` peer-depend on it, which `02-boundary.md` section 4 argues is a second kernel.
-- **M5's cost is real and one-directional.** Fail-closed means a misconfigured host gets refusals in
+- **MTR-05's cost is real and one-directional.** Fail-closed means a misconfigured host gets refusals in
   production. The alternative means unbounded spend. This is a judgement about which failure the
   operator would rather have, and it is stated so it can be disagreed with.
-- **Nothing here was compiled.** M1's branded `ReservationId` inside a discriminated union, narrowed
+- **Nothing here was compiled.** MTR-01's branded `ReservationId` inside a discriminated union, narrowed
   through `parseQuotaReservation`'s return, is standard TypeScript that was not built.
 
 ## 7. Open decisions owned by the user
@@ -311,7 +311,7 @@ M5 last, with the engine's extraction, since there is nothing to be absent until
    design would notice, since its usage rail consumes `getUsage()` and its R2b price is stated in
    terms of reading a counter that might be stale. Conto's authors should see this before it lands.
 2. **Does sol ship a no-op metering provider for hosts that want no quotas at all?** Recommended: no.
-   A no-op provider is `whenAbsent: 'fail-open'` wearing a different hat, and it would make M5
+   A no-op provider is `whenAbsent: 'fail-open'` wearing a different hat, and it would make MTR-05
    unobservable. A host that wants no quotas installs no consumer.
 3. **Is `METERING_CONTRACT_VERSION` allowed to lag the quotas package's own version?** Recommended:
    yes, and this is what the asymmetric rule already says. The contract version moves when the shape

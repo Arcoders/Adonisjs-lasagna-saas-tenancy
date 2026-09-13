@@ -36,7 +36,7 @@ decision is made on information that was thrown away one frame earlier.
 
 **Three: `tenancy.run` is the entry for four different things.** A request, a job, a command and a
 scheduled tick all call the same function with the same signature, so a bootstrapper cannot tell them
-apart and neither can an operator reading a trace. `08-scope.md`'s S3 gives the bootstrapper the entry
+apart and neither can an operator reading a trace. `08-scope.md`'s SCP-03 gives the bootstrapper the entry
 kind. This document gives it to the telemetry and the refusal path.
 
 **Four: nothing bounds a scheduled tick.** A per-tenant scheduler running a tick per tenant, with no
@@ -46,16 +46,16 @@ pool ceiling was made, and section 6 records that.
 
 ## 3. The invariants
 
-**B1. A background entry declares its kind, and the kind reaches the refusal.**
+**BGD-01. A background entry declares its kind, and the kind reaches the refusal.**
 
 *Statement.* Scope entry takes an entry kind from the closed array `['request', 'job', 'command',
-'tick']`. The kind appears in the lifecycle refusal event from `07-lifecycle.md`'s L4, in the span,
+'tick']`. The kind appears in the lifecycle refusal event from `07-lifecycle.md`'s LIF-04, in the span,
 and in the log context.
 
 *Altitude.* Replaces four callers looking identical to everything downstream.
 
 *Mechanism.* A required parameter on the entry function, plus `Record` over the closed array wherever
-a transport maps a disposition, which `07-lifecycle.md`'s L1 already requires.
+a transport maps a disposition, which `07-lifecycle.md`'s LIF-01 already requires.
 
 *Why the pattern becomes inexpressible.* A scope cannot be opened without saying what opened it, so
 an operator reading a refusal event always knows which of the four it was.
@@ -65,14 +65,14 @@ an operator reading a refusal event always knows which of the four it was.
 *Mutant.* Add a fifth kind and assert every transport map fails to compile.
 
 *Additive or breaking.* Breaking at all 36 entries. They are being touched by
-`07-lifecycle.md`'s L3 anyway, so this lands in the same edit.
+`07-lifecycle.md`'s LIF-03 anyway, so this lands in the same edit.
 
-**B2. A job's refusal carries its permanence, and the queue reads it.**
+**BGD-02. A job's refusal carries its permanence, and the queue reads it.**
 
 *Statement.* A job that refuses for a lifecycle reason throws a typed refusal carrying a
 `SolErrorCode`, and its permanence is derived from `SOL_ERROR_META[code].permanence` rather than set
 beside the code. The worker's retry decision reads that derived value rather than counting attempts.
-The permanence vocabulary is `ERROR_PERMANENCE`, declared in `12-contracts.md`'s D7 module and
+The permanence vocabulary is `ERROR_PERMANENCE`, declared in `12-contracts.md`'s CTR-07 module and
 imported from there, so this document owns the retry decision and not a second copy of the axis.
 
 *Altitude.* Replaces the queue's uniform retry policy applied to three different failure classes.
@@ -80,7 +80,7 @@ imported from there, so this document owns the retry decision and not a second c
 *Mechanism.* A typed exception plus a `Record` over `ERROR_PERMANENCE` in the worker's retry decision,
 so a new permanence is a compile error there, and the catalogue's seventh construct for the coupling:
 the refusal has no permanence setter, so a refusal whose permanence disagrees with its code is
-unconfigurable rather than merely discouraged. `12-contracts.md`'s D7 owns the table this reads.
+unconfigurable rather than merely discouraged. `12-contracts.md`'s CTR-07 owns the table this reads.
 
 *Why the pattern becomes inexpressible.* A permanent refusal cannot consume a retry budget, because
 the retry decision reads a field rather than a counter.
@@ -96,7 +96,7 @@ reason attached, rather than after exhausting its budget.
 
 *Additive or breaking.* Additive to the exception type, breaking for a host that wrote its own worker.
 
-**B3. Scheduled tick concurrency is derived from the connection ceiling.**
+**BGD-03. Scheduled tick concurrency is derived from the connection ceiling.**
 
 *Statement.* The scheduler's per-tenant fan-out is bounded by a number computed from the isolation
 driver's connection ceiling, not configured independently.
@@ -117,19 +117,19 @@ that will be evicted mid-work.
 
 *Additive or breaking.* Breaking for a host that configured a fan-out.
 
-**B4. The queue stays lazily imported.**
+**BGD-04. The queue stays lazily imported.**
 
 *Statement.* Unchanged from today. `jobs_lazy_import_queue.spec.ts` carries across, and
-`12-contracts.md`'s D2 puts sol's own queue contract in front of `bullmq`, so the laziness becomes
+`12-contracts.md`'s CTR-02 puts sol's own queue contract in front of `bullmq`, so the laziness becomes
 structural rather than conventional.
 
 *Altitude.* None. Recorded so no wave proposes eager imports for convenience.
 
-*Mechanism.* See `12-contracts.md`. D2's two-file split makes the adapter the only importer, and A3's
+*Mechanism.* See `12-contracts.md`. CTR-02's two-file split makes the adapter the only importer, and ABI-03's
 golden scan fails when a `bullmq` identifier reaches a published signature. The existing spec stays as
 the direct assertion.
 
-*Why the pattern becomes inexpressible.* After D2 there is no eager import to add, because the
+*Why the pattern becomes inexpressible.* After CTR-02 there is no eager import to add, because the
 contract module imports nothing and the adapter is loaded through `import()`.
 
 *Fail posture.* See `12-contracts.md`: `TenantQueue` is the one fail-closed contract of the four, and
@@ -142,17 +142,17 @@ goes red and the golden scan goes red, which is the null-mutant control that bot
 
 ## 4. Fix order
 
-B1 with `07-lifecycle.md`'s L3, same edit, same 36 sites.
+BGD-01 with `07-lifecycle.md`'s LIF-03, same edit, same 36 sites.
 
-B2 after B1, because the refusal carries the kind.
+BGD-02 after BGD-01, because the refusal carries the kind.
 
-B3 independently.
+BGD-03 independently.
 
 ## 5. Acceptance
 
 - Red first: enqueue a job, suspend its tenant, run the job. It completes today, writing to a
   suspended tenant's schema. That is the gap and it is `07-lifecycle.md`'s acceptance test too.
-- After B2: the same job dead-letters on the first attempt, with `permanence: 'permanent'` and the
+- After BGD-02: the same job dead-letters on the first attempt, with `permanence: 'permanent'` and the
   tenant status in the event.
 - `background-floor.mjs` reports 36 of 36 entries declaring a kind.
 - A tick fan-out cannot exceed the connection ceiling, asserted by reducing the ceiling and observing
@@ -165,9 +165,9 @@ B3 independently.
   convention, so a job outside a `jobs` directory is miscounted, and 24 entries classified as
   "service or other" were not individually read.
 - **Gap four is a reading with no measurement.** No tick concurrency was compared against any pool
-  ceiling, and B3 may be solving a problem that does not occur. It is included because the two numbers
+  ceiling, and BGD-03 may be solving a problem that does not occur. It is included because the two numbers
   exist independently, which is the condition, not because a collision was observed.
-- **B2's claim about the queue's current retry behaviour is read** from the job base class, not
+- **BGD-02's claim about the queue's current retry behaviour is read** from the job base class, not
   observed by watching a job dead-letter.
 - Nothing here was verified by planting a mutant.
 

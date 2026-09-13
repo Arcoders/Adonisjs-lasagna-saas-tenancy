@@ -1,0 +1,214 @@
+/**
+ * Checks that every invariant ID in this bundle is well formed, unique, owned by the document its
+ * family names, and that every reference to one resolves.
+ *
+ * WHY THIS EXISTS, MEASURED. The bundle used to assign IDs per document from one or two letters plus
+ * a digit. Six were ambiguous: `B1`, `B2` and `B3` opened blocks in both `02-boundary.md` and
+ * `17-background.md`, `C1`, `C2` and `C3` in both `04-crosswalk.md` and `11-config-boot.md`. The
+ * bundle carried 706 references to an invariant ID in its prose, of which 78 named the document they
+ * meant and 35 pointed at one of the six. `demand-coverage.map.json` worked around the collision by
+ * keying on `<document>#<ID>`, which fixed the one table that noticed and nothing else.
+ *
+ * RULE 5 IS WHY THIS FILE IS WORTH MORE THAN THE RENAME. Nothing in this repository has ever checked
+ * that a reference to an invariant resolves. `build-invariants.mjs` reads blocks and never reads
+ * references; `check-crossrefs.mjs` reads document names and deferrals. So prose could name an
+ * invariant that does not exist, forever, and read as a citation. It did: `18-testing.md` said
+ * "section 4's P1" while section 4 of that document held T1 to T7 and no P1 at all. That is the same
+ * inert-guard shape the bundle exists to delete, at the layer nobody instrumented, and one grep at
+ * the right altitude found it after the document had been reviewed by three passes.
+ *
+ * THE SIX RULES, and the different failure each one catches.
+ *
+ *  1. A block opener is `**<FAM>-<NN>.` with FAM in `design/invariant-families.json`. Catches a new
+ *     invariant written in the old scheme, or in a family nobody declared.
+ *  2. The family's `document` is the document the block sits in. Catches an invariant pasted into
+ *     the wrong file, which the old scheme could not express at all because the ID carried no
+ *     domain.
+ *  3. No ID opens two blocks, anywhere. Catches the collision this file was written to end.
+ *  4. No family code is claimed twice, and none collides with a reserved code. Catches conto or ai
+ *     taking a code sol is already using, which is what makes the bare ID safe as a key.
+ *  5. Every `<FAM>-<NN>` reference in the prose resolves to a block that exists. Catches the dangling
+ *     citation.
+ *  6. No legacy-shaped ID survives, except where the text is ABOUT the old scheme. Catches a
+ *     reference the migration missed, and it is the reason the migration could be trusted at all.
+ *
+ * THE EXEMPTIONS ARE THE HONEST PART. Twenty-eight tokens in this bundle look like old invariant IDs
+ * and are not: `R4` and `R6` are the two defect shapes `01-diagnosis.md` names, `R1` to `R9` in
+ * `20-execution.md` are its risk register, `T1` to `T3` in `02-boundary.md` are its membership
+ * criteria, `L1` and `L2` in `12-contracts.md` are the two cache layers, `F4` is the fail-mode
+ * doctrine, `F66` and `F108` are FINDINGS.md rows, `G5` and `G6` belong to the AI bundle, and `T11`
+ * is a core-inventory defect. Each was read in context before it was listed here. A blanket rename
+ * would have corrupted all of them silently.
+ *
+ * Run:  node design/sol-build/check-invariant-ids.mjs
+ * Test: node design/sol-build/check-invariant-ids.mjs --self-test
+ */
+import { readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+
+const DIR = 'design/sol-build'
+const FAMILIES = 'design/invariant-families.json'
+
+/** A block opener. The same shape the other three gates parse, so the four cannot disagree. */
+export const OPENER = /^\*\*([A-Z]{3}-\d{2})\.\s+([^*]+?)\*\*/gm
+
+/** A reference in prose, backticked or bare. The trailing class stops `ISO-8601` matching `ISO-86`. */
+export const REFERENCE = /(?<![A-Za-z0-9-])([A-Z]{3})-(\d{2})(?![0-9A-Za-z-])/g
+
+/** The old scheme, for rule 6. */
+export const LEGACY = /(?<![A-Za-z0-9-])([A-Z]{1,2}\d+)(?![0-9A-Za-z-])/g
+
+/**
+ * Tokens that look like old invariant IDs and are not. Every entry was read in its own context.
+ * `reason` is required: an exemption whose reason is empty is itself a violation, because a
+ * suppression nobody had to justify is how an allowlist becomes a place to hide things.
+ */
+export const EXEMPT = [
+  { doc: '01-diagnosis.md', tokens: ['R4', 'R6'], reason: 'the two defect shapes this document names' },
+  { doc: '02-boundary.md', tokens: ['T1', 'T2', 'T3'], reason: 'the three membership criteria of this document' },
+  { doc: '02-boundary.md', tokens: ['R2', 'R5'], reason: 'risk rows quoted from the conto and extraction plans' },
+  { doc: '02-boundary.md', tokens: ['B3'], reason: 'a section title quoted from conto 14-execution-plan.md' },
+  { doc: '03-abi.md', tokens: ['D4'], reason: 'defect D4 in the 16 August plan' },
+  { doc: '03-abi.md', tokens: ['R4'], reason: 'the defect shape' },
+  { doc: '06-isolation.md', tokens: ['F66', 'F108'], reason: 'FINDINGS.md row ids' },
+  { doc: '06-isolation.md', tokens: ['R4'], reason: 'the defect shape' },
+  { doc: '07-lifecycle.md', tokens: ['G5', 'G6'], reason: "design/ai-rebuild/10-compliance-erasure.md's invariants" },
+  { doc: '09-isthmus.md', tokens: ['F4'], reason: 'the F4 fail-mode doctrine' },
+  { doc: '12-contracts.md', tokens: ['L1', 'L2'], reason: 'the two cache layers, in-process and shared' },
+  { doc: '12-contracts.md', tokens: ['R4', 'R6'], reason: 'the two defect shapes' },
+  { doc: '16-health-doctor.md', tokens: ['T3'], reason: "02-boundary.md's third membership criterion" },
+  { doc: '20-execution.md', tokens: ['R1', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8', 'R9'], reason: 'the risk register rows of this document' },
+  { doc: '21-demand-coverage.md', tokens: ['B1', 'B2', 'B3', 'C1', 'C2', 'C3'], reason: 'section 2d, whose subject is the old scheme it names' },
+  { doc: '21-demand-coverage.md', tokens: ['L2'], reason: 'the shared cache layer, in "the L2 seam"' },
+  { doc: '21-demand-coverage.md', tokens: ['T11'], reason: 'a T-defect id from the core inventory' },
+  { doc: '22-manifest.md', tokens: ['R4', 'R6'], reason: 'the two defect shapes' },
+  { doc: '23-invariant-anchors.md', tokens: ['B1', 'B2', 'B3', 'C1', 'C2', 'C3'], reason: 'section 2a, whose subject is the six ambiguous IDs of the old scheme' },
+  { doc: '23-invariant-anchors.md', tokens: ['R4', 'R6'], reason: 'the two defect shapes' },
+  { doc: '23-invariant-anchors.md', tokens: ['D7', 'P1', 'T1', 'T7'], reason: 'sections 2b and 2d, quoting the old IDs of the dangling-citation finding' },
+]
+
+/**
+ * The gate. Pure over its inputs so `--self-test` plants each violation against a patched input
+ * rather than against the filesystem, which is `19-verification.md`'s VRF-02: a mutant is a patched
+ * input, never a flag the production path reads.
+ */
+export function validate({ docs, families, reserved = [], exempt = EXEMPT }) {
+  const v = []
+  const byCode = new Map()
+  for (const f of families) {
+    if (byCode.has(f.code)) v.push(`family ${f.code} is claimed twice, by ${byCode.get(f.code).bundle} and ${f.bundle}`)
+    byCode.set(f.code, f)
+    if (reserved.includes(f.code)) v.push(`family ${f.code} collides with a reserved code`)
+  }
+
+  const allow = new Map()
+  for (const e of exempt) {
+    if (!(e.reason ?? '').trim()) v.push(`exemption for ${e.doc} lists ${e.tokens.join(', ')} with no reason`)
+    for (const t of e.tokens) allow.set(e.doc + '|' + t, e.reason)
+  }
+
+  // @sol-invariant ANC-01 scan
+  // Rules 1 to 3: the blocks.
+  const owner = new Map()
+  for (const [doc, text] of docs) {
+    for (const line of text.split('\n')) {
+      const legacyOpen = /^\*\*([A-Z]{1,2}\d+)\.\s/.exec(line)
+      if (legacyOpen) v.push(`${doc}: block ${legacyOpen[1]} still uses the old ID scheme`)
+    }
+    for (const m of text.matchAll(OPENER)) {
+      const id = m[1]
+      const fam = id.slice(0, 3)
+      const decl = byCode.get(fam)
+      if (!decl) v.push(`${doc}: ${id} uses family ${fam}, which ${FAMILIES} does not declare`)
+      else if (decl.document !== doc) {
+        v.push(`${doc}: ${id} belongs to family ${fam}, whose document is ${decl.document}`)
+      }
+      if (owner.has(id)) v.push(`${id} opens a block in both ${owner.get(id)} and ${doc}`)
+      else owner.set(id, doc)
+    }
+  }
+
+  // @sol-invariant-end ANC-01
+
+  // @sol-invariant ANC-02 scan
+  // Rules 5 and 6: the references.
+  let refs = 0
+  let exemptions = 0
+  for (const [doc, text] of docs) {
+    text.split('\n').forEach((line, i) => {
+      const at = `${doc}:${i + 1}`
+      if (/^\*\*[A-Z]{3}-\d{2}\.\s/.test(line)) return
+      for (const m of line.matchAll(REFERENCE)) {
+        const id = m[1] + '-' + m[2]
+        if (reserved.includes(m[1])) continue
+        refs++
+        if (!owner.has(id)) v.push(`${at}: names ${id}, which opens no block in this bundle`)
+      }
+      for (const m of line.matchAll(LEGACY)) {
+        if (allow.has(doc + '|' + m[1])) { exemptions++; continue }
+        v.push(`${at}: ${m[1]} is shaped like an old invariant ID and is neither renamed nor exempted`)
+      }
+    })
+  }
+  // @sol-invariant-end ANC-02
+  return { violations: v, invariants: owner.size, references: refs, exemptions }
+}
+
+function selfTest() {
+  const families = [
+    { code: 'AAA', bundle: 'x', document: 'a.md', domain: 'd' },
+    { code: 'BBB', bundle: 'x', document: 'b.md', domain: 'd' },
+  ]
+  const base = {
+    families,
+    reserved: ['ZZZ'],
+    exempt: [{ doc: 'a.md', tokens: ['R4'], reason: 'the defect shape' }],
+    docs: new Map([
+      ['a.md', '**AAA-01. A claim.**\n\nText citing AAA-01 and the R4 shape and ZZZ-99.\n'],
+      ['b.md', '**BBB-01. Another claim.**\n\nText citing AAA-01.\n'],
+    ]),
+  }
+  const patch = (fn) => { const d = new Map(base.docs); fn(d); return { ...base, docs: d } }
+  const cases = [
+    ['the clean bundle passes', base, 0],
+    ['a dangling reference fails', patch((d) => d.set('b.md', '**BBB-01. X.**\n\nSee AAA-09.\n')), 1],
+    // The duplicate sits in the SAME document, so rule 3 fires alone. Put it in the other document
+    // and rule 2 fires too, which is correct and makes the case measure two things at once.
+    ['a duplicate ID fails', patch((d) => d.set('a.md', '**AAA-01. A.**\n\n**AAA-01. B.**\n')), 1],
+    ['an invariant in the wrong document fails', patch((d) => d.set('b.md', '**AAA-02. X.**\n')), 1],
+    ['an undeclared family fails', patch((d) => d.set('b.md', '**QQQ-01. X.**\n')), 1],
+    ['a block left in the old scheme fails', patch((d) => d.set('b.md', '**B1. X.**\n')), 2],
+    ['an unexempted legacy token fails', patch((d) => d.set('b.md', '**BBB-01. X.**\n\nThe C2 rule.\n')), 1],
+    ['an exemption in the wrong document does not travel', patch((d) => d.set('b.md', '**BBB-01. X.**\n\nThe R4 shape.\n')), 1],
+    ['a reserved family collides', { ...base, families: [...families, { code: 'ZZZ', bundle: 'y', document: 'c.md', domain: 'd' }] }, 1],
+    ['a family claimed twice fails', { ...base, families: [...families, { code: 'AAA', bundle: 'y', document: 'c.md', domain: 'd' }] }, 2],
+    ['an exemption with no reason fails', { ...base, exempt: [{ doc: 'a.md', tokens: ['R4'], reason: '' }] }, 1],
+  ]
+  let bad = 0
+  for (const [name, input, want] of cases) {
+    const { violations } = validate(input)
+    const ok = violations.length === want
+    if (!ok) bad++
+    console.log(`${ok ? 'ok  ' : 'FALLA'}  ${name}  (violaciones: ${violations.length}, esperadas: ${want})`)
+    if (!ok) for (const x of violations) console.log(`        ${x}`)
+  }
+  process.exitCode = bad > 0 ? 1 : 0
+}
+
+if (process.argv.includes('--self-test')) {
+  selfTest()
+} else {
+  const reg = JSON.parse(readFileSync(FAMILIES, 'utf8'))
+  const docs = new Map(
+    readdirSync(DIR)
+      .filter((f) => /^\d\d-.*\.md$/.test(f))
+      .sort()
+      .map((f) => [f, readFileSync(join(DIR, f), 'utf8')])
+  )
+  const r = validate({ docs, families: reg.families, reserved: reg.reserved ?? [] })
+  console.log(
+    `invariantes: ${r.invariants}   referencias resueltas: ${r.references}   exenciones usadas: ${r.exemptions}`
+  )
+  for (const x of r.violations) console.log(`VIOLACION  ${x}`)
+  process.exitCode = r.violations.length > 0 ? 1 : 0
+}

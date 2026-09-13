@@ -24,7 +24,7 @@ Two of the five are here.
 - **`tenant_state_matrix.ts`**, which machine-asserts every row's disposition equals the lifecycle
   classifier's, so the doctor cannot drift from the floor. This is the model for what a doctor check
   should be.
-- **`assert_metrics_guarded.ts`** behind `guard.metrics_endpoint`, and `09-isthmus.md`'s G4 keeps it
+- **`assert_metrics_guarded.ts`** behind `guard.metrics_endpoint`, and `09-isthmus.md`'s GRD-04 keeps it
   in sol when metrics leaves.
 - The doctor has **already fixed** the false-green shape once. Its own spec names it "the false-green
   shape", which is why section 2 is a contradiction rather than an oversight.
@@ -56,13 +56,13 @@ re-observed. Same shape, in the place an operator's CI reads it.
 
 **Four: the doctor reports configuration where it should report reachability.**
 `plugin_doctor.ts:55` answers `readOnlyConfigured: config.plugins?.readOnly !== undefined`.
-`10-platform.md`'s P3 fixes that one instance. The generalisation belongs here: **any doctor check
+`10-platform.md`'s PLT-03 fixes that one instance. The generalisation belongs here: **any doctor check
 that reads a config key to infer a runtime property is the same defect**, and the fix is that a check
 exercises what it reports on.
 
 ## 3. The invariants
 
-**H1. A readiness report distinguishes "everything passed" from "nothing ran".**
+**HLT-01. A readiness report distinguishes "everything passed" from "nothing ran".**
 
 *Statement.* `HealthReport['status']` gains `'unconfigured'`, and the probe maps it to 503 rather than
 200.
@@ -87,7 +87,7 @@ the safe direction, and the message says the checks map is empty so the operator
 deliverable and it lands in its own commit with the reason in the message, so it is visible in
 history rather than folded into a larger change.
 
-**H2. A doctor check reports what it exercised.**
+**HLT-02. A doctor check reports what it exercised.**
 
 *Statement.* A check returns `{ kind: 'pass' } | { kind: 'fail'; ... } | { kind: 'not-applicable';
 why } | { kind: 'could-not-check'; why }`. Reading a config key and reporting on it is not a check.
@@ -111,7 +111,7 @@ doctor run that could not check nine things does not look like a clean bill.
 *Additive or breaking.* Breaking for the check signature. `DoctorCheck` is in the demand set at 16
 import sites across `ai` and `backup`, so it is a crosswalk row with real consumers.
 
-**H3. `health:check` exits non-zero when it could not measure.**
+**HLT-03. `health:check` exits non-zero when it could not measure.**
 
 *Statement.* The command's exit code is derived from the report status through the same closed
 `Record` the probe uses, so `unconfigured` and `could-not-check` are non-zero.
@@ -130,7 +130,7 @@ the same table.
 
 *Additive or breaking.* Breaking for anyone scripting against exit `0`.
 
-**H4. A check that has never run is visible.**
+**HLT-04. A check that has never run is visible.**
 
 *Statement.* The report distinguishes a check that passed from one that has never been executed since
 boot, and the doctor names the latter.
@@ -150,15 +150,15 @@ honest strength and `00-foundation.md` says a weak mechanism is usable when it s
 
 ## 4. Fix order
 
-H1 first, and in its own commit with the spec deletion, because it is the smallest change with the
+HLT-01 first, and in its own commit with the spec deletion, because it is the smallest change with the
 largest review risk and burying it in a larger commit is how it would go through unexamined.
 
-H2 before wave 10, because six satellites are about to register doctor checks and each one written
+HLT-02 before wave 10, because six satellites are about to register doctor checks and each one written
 against the old signature is one more to migrate.
 
-H3 with H1, since they share the derivation.
+HLT-03 with HLT-01, since they share the derivation.
 
-H4 last.
+HLT-04 last.
 
 ## 5. Acceptance
 
@@ -168,14 +168,14 @@ H4 last.
   Asserted by a scan that no check body reads `getConfig()` and returns `pass` without a call in
   between, which is a weak scan and is stated as one.
 - `health:check` exits non-zero with an empty check map.
-- `plugin_doctor` reports on the firewall by exercising it, per `10-platform.md`'s P3.
+- `plugin_doctor` reports on the firewall by exercising it, per `10-platform.md`'s PLT-03.
 - The probe's HTTP mapping is total over the status array, and adding a status is a compile error.
 
 ## 6. The honesty bound
 
 - **The `total === 0` branch and the spec that pins it are observed.** The `health:check` exit code
   claim is the inventory's and was not re-observed.
-- **H2's scan is weak** and section 5 says so. Distinguishing "exercised the subject" from "read a
+- **HLT-02's scan is weak** and section 5 says so. Distinguishing "exercised the subject" from "read a
   value" is not decidable by a source scan in general, and the scan catches the common shape.
 - **The 16 import sites for `DoctorCheck` are observed** through `abi-demand.mjs`. The claim that
   changing its signature is therefore a real migration follows; the difficulty of each site was not
@@ -190,6 +190,6 @@ H4 last.
    weaker posture is chosen rather than defaulted into.
 2. **Do the built-in checks become opt-out rather than opt-in?** They are opt-in today, which is why
    an empty map is reachable at all. Recommended: leave opt-in. Making them default means sol decides
-   what an application's readiness means, and H1 already removes the danger.
+   what an application's readiness means, and HLT-01 already removes the danger.
 3. **Does the doctor grow a machine-readable output?** Recommended: yes, and it is the natural home
-   for the counts H4 and `09-isthmus.md`'s G3 produce. Not in this wave.
+   for the counts HLT-04 and `09-isthmus.md`'s GRD-03 produce. Not in this wave.
