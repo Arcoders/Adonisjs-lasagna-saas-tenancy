@@ -25,8 +25,10 @@
     "mechanism lives.",
     "",
     "anchorFloor is the other shape: a floor that only rises, for a field no invariant carried when it",
-    "was introduced. It is 0 because it is measured, and 23-invariant-anchors.md's ANC-05 is what",
-    "makes it move."
+    "was introduced. It is measured and never chosen, and 23-invariant-anchors.md's ANC-07 is what",
+    "makes it move. It was 0 at introduction, then 7 once the ANC family anchored itself to the gates",
+    "it owns, and it is 8 now that GRD-05 anchors to check-isthmus-pillar.mjs. A block that declares",
+    "anchors raises the floor in the same commit, which is the only way the floor stays honest."
   ],
   "missingFields": {
     "altitude": ["BND-01", "BND-02", "BND-03"],
@@ -50,5 +52,5 @@
       "VRF-01", "VRF-02", "VRF-03", "VRF-04", "VRF-05"
     ]
   },
-  "anchorFloor": 7
+  "anchorFloor": 8
 }

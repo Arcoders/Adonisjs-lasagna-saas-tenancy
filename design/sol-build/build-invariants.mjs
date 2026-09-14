@@ -31,7 +31,7 @@
  * Run:  node design/sol-build/build-invariants.mjs
  * Test: node design/sol-build/build-invariants.mjs --self-test
  */
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const DIR = 'design/sol-build'
@@ -307,7 +307,20 @@ if (process.argv.includes('--self-test')) {
   const families = JSON.parse(readFileSync(FAMILIES, 'utf8')).families
   const blocks = parse(docs)
   const r = validate({ blocks, debt })
-  writeFileSync(join(DIR, 'INVARIANTS.md'), render(blocks, families, r))
+  // `--check` compares and never writes. It used to write unconditionally and never read the flag,
+  // so the command `CLAUDE.md` documents as a read-only gate regenerated the very file it was meant
+  // to verify, and could not fail on drift. A gate that repairs its subject before judging it is not
+  // a gate, and this one had been green since it was written for that reason rather than any other.
+  const rendered = render(blocks, families, r)
+  const out = join(DIR, 'INVARIANTS.md')
+  if (process.argv.includes('--check')) {
+    const current = existsSync(out) ? readFileSync(out, 'utf8') : ''
+    if (current !== rendered) {
+      r.violations.push('INVARIANTS.md does not match its sources. Regenerate it without --check.')
+    }
+  } else {
+    writeFileSync(out, rendered)
+  }
 
   const breaking = blocks.filter((b) => b.verdict === 'breaking').length
   console.log(

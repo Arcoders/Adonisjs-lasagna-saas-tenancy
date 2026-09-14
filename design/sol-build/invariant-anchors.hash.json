@@ -13,6 +13,7 @@
     "ANC-05|scan|design/sol-build/check-anchors.mjs": "95bcdb2001be5732",
     "ANC-06|scan|design/sol-build/check-anchors.mjs": "84003bacf70eef4e",
     "ANC-01|scan|design/sol-build/check-invariant-ids.mjs": "87516c02be1ec971",
-    "ANC-02|scan|design/sol-build/check-invariant-ids.mjs": "5b62351faecf2098"
+    "ANC-02|scan|design/sol-build/check-invariant-ids.mjs": "5b62351faecf2098",
+    "GRD-05|scan|design/sol-build/check-isthmus-pillar.mjs": "ed0787f17da44c02"
   }
 }

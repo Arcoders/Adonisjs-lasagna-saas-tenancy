@@ -43,9 +43,13 @@ The parts worth naming, because a redesign that loses one of them is a regressio
 - **`no_silent_<pkg>_guard_allowlist`** and `createGuardAudit` from `/sdk` are the satellite-side
   molds, already used twice, by `packages/ai` and `packages/crypto`.
 
-Four guards on the tenant plane are seals rather than guards (`seal.connection_identity`,
-`seal.scope_required`, `seal.scope_owner_mismatch`, `seal.tenant_context`), and the `pillar` field
-distinguishes them.
+Four guards on the tenant plane are seals rather than guards, and their ids say so:
+`seal.connection_identity`, `seal.scope_required`, `seal.scope_owner_mismatch` and
+`seal.tenant_context`. The registry also carries a `pillar` field which this document used to credit
+with making that distinction. It does not. **Observed at `d0d3cab`, before `GRD-05` was written:**
+the token occurred twice in this bundle, once in the sample row above and once in the sentence that
+credited it, and no invariant, gate or generator read either. `GRD-05` is what turns the id prefix
+into the one place a plane is written and derives the field from it.
 
 ## 2. The gap
 
@@ -66,6 +70,29 @@ of `13-audit-worm.md`'s WRM-04. The guard and the defect are the same file.
 **Three: a guard's registration and its mutant are not connected.** `check-isthmus.mjs` verifies the
 guard emits. Nothing verifies anyone has watched it fail. `00-foundation.md`'s discipline rule 8 makes
 that the fifth step of adding a guard, and this document is where the rule becomes a mechanism.
+
+**Four: one row spells its plane three times and nothing compares the spellings.** The id prefix, the
+`pillar` field and the second segment of the `event` string all name the plane, and an edit that
+changes one of them leaves the other two behind. **Observed** across the design tree: every concrete
+event string is on the guard plane, and no `isthmus:seal` or `isthmus:audit` event is written on any
+row anywhere, while seven ids on those two planes are named in prose. So the distinction section 1 credits `pillar`
+with making has never been written down even once, which is why nothing has yet had the chance to
+disagree. `GRD-05` owns this.
+
+**Five: nothing says what a guard's silence means.** Every row carries an `event` and a
+`dispatchPolicy` and the bundle is silent on the case where the event never fires. A guard that has
+rejected nothing because nothing attacked it and a guard that has rejected nothing because no path
+reaches it are the same observation, and `design/core-readiness/HANDOFF.md`:65 measured that exact
+failure hitting three security controls in core at once. `GRD-06` owns this.
+
+**And one thing this document has never said, which is not a gap so much as a silence.** Nothing here
+or anywhere in the bundle says what EVALUATES a guard at request time. Section 1 describes a registry
+row, a counting spec, a mutant corpus and a text scan for an emission, and never an evaluator, an
+order of evaluation or a choke. **Read, not measured:** the registry's shape implies the answer,
+because each row names a `guardFile` and `check-isthmus.mjs` verifies the emission lives inside that
+file, which describes twenty three independent guards firing at their own call sites rather than one
+evaluator walking rows. That reading is worth writing down, because a reader who assumes the other
+answer will price a cost this design does not have.
 
 ## 3. The invariants
 
@@ -152,6 +179,176 @@ saying which package it guards.
 
 *Additive or breaking.* Additive.
 
+**GRD-05. A row names its plane once, in its id, and both `pillar` and `event` are derived from it.**
+
+*Statement.* `PILLARS` is the closed array `['guard', 'seal', 'audit']` and a row's `id` is typed
+`` `${Pillar}.${string}` ``, so the prefix is the one place a plane is ever written. `pillar` stops
+being a key anybody fills in and becomes `pillarOf(id)`, whose return type is inferred from the id's
+own literal type. `event` stops being written too: the row declares a `class` segment and an
+`outcome`, and `defineIsthmusRow`, the one exported way to make a row, assembles
+`` `isthmus:${pillar}:${class}:${outcome}` ``. Every reader still sees `row.pillar` and `row.event`
+at the same spelling, the same type and the same value, so no field leaves the registry and section
+1's rule about a redesign losing one is kept.
+
+*Altitude.* Replaces the reviewer who is expected to notice, in a diff that changes one line of a
+twelve-field literal, that three spellings of one fact have stopped agreeing. Per call site it
+replaces nothing, because nothing reads `pillar`, and that is the more useful reading of what is
+wrong with it. **Observed at `d0d3cab`, before this block was written:** the token occurred exactly
+twice in this bundle, once in the sample row above and once in the sentence beginning `The registry
+also carries a `pillar` field`, which credited it with distinguishing the four seals. No invariant
+read it, nothing derived from it, and no gate failed when it was wrong, which is the test `ANC-05`
+applied when it refused a hand-set severity. The answer here is not the one the severity got, for two
+reasons that are different in strength. The weaker one is that the value is the second segment of the
+event taxonomy documented at `design/conto-rebuild-handoff/context-packs/adonis.md`:325 and
+`design/data-protection-satellites/00-foundation.md`:405. The stronger one, and the one that settles
+it, is that `pillar` is a member of the payload every host already receives:
+`design/conto-rebuild-handoff/context-packs/adonis.md`:958-960 records the contract at
+`packages/core/src/types/isthmus.ts:42-53` as `id`, `pillar`, `bugClass`, `severity` and `event`, all
+dispatched on `IsthmusGuardTripped`. So a seal written with a guard plane arrives under
+`isthmus:guard:` and carries a wrong `pillar` to every subscriber, in both directions. A published
+field is derived rather than deleted, and deleting it would lose a registry field, which section 1
+calls a regression.
+
+*Mechanism.* A boot-time derivation, `00-foundation.md`'s catalogue entry for an inconsistent pair
+that is unconfigurable because the second value is computed from the first, carried by one choke,
+`defineIsthmusRow`, and closed at the top by the template-literal id type, so a prefix outside
+`PILLARS` does not typecheck. `check-isthmus-pillar.mjs` is the scan half, because a derivation with
+a second construction site is a derivation nobody has to use, and because the scan has subjects in
+this repository today while the type does not.
+
+*Why the pattern becomes inexpressible.* A row whose plane contradicts its id has no spelling left.
+There is no `pillar` key to fill in and no event string to type, and the derivation runs before
+anything is exported. A fourth plane cannot be introduced without a member in `PILLARS`, and adding
+one is a compile error at every total function over it.
+
+*Why this is honest about being weak, in two places.* The derivation forces the three spellings to
+agree and cannot make the id right: a seal named `guard.something` derives a consistent and wrong
+plane everywhere, which is the same limit `ANC-05` records for its own forcing partition, a rule
+about a kind rather than a measurement of an instance. And the `class` segment stays declared rather
+than derived, because **observed** in this tree, the one concrete row pairs
+`guard.tenant_identifier` with `isthmus:guard:identifier:rejected`, whose class is not the id's
+suffix, so deriving the class as well would rewrite event names hosts already subscribe to. A wrong
+class segment therefore stays representable and this invariant says nothing about it.
+
+*Fail posture.* Compile failure at the row for a prefix outside `PILLARS`, CI failure for the scan,
+and never a runtime failure, because the derivation is total over a closed union and carries no
+failing branch, which is the difference between deriving a value and validating one.
+
+*Mutant.* **Observed, planted and watched**, eighteen cases against patched inputs rather than
+against the filesystem: a `pillar` contradicting its id goes red, an event plane contradicting its id
+goes red, both at once goes red twice, a plane outside the vocabulary goes red on two rules, a plane
+sol names with no row anywhere goes red, prose mentioning a plane does not satisfy its coverage, a
+row written on one line is seen, a nested object between the keys does not end the row early, and a
+mistyped plane prefix is reported rather than dropped. Six null mutants stay green: a different
+outcome segment, a different class segment, a template segment that is a shape rather than a plane, a
+filename shaped like an id, an unrelated dotted token, and reordering the fields of a row. `VRF-02`
+mandates a scratch tree because its subject is a test-only branch in shipped source, and a pure
+`validate()` over a Map has none, so a fixture satisfies it rather than evading it. The registry
+mutants, writing `pillar: 'seal'` on a `guard.` row and hand-typing an `event`, are excess-property
+compile errors, and they are readings until wave 10, named here so that wave knows what to plant.
+
+*Guard.* `check-isthmus-pillar.mjs`, with `--self-test`, eighteen cases. **Observed** on this tree:
+one row read, three planes named and one plane written, and the run is RED on its third rule, because
+no `isthmus:seal` or `isthmus:audit` event is written on any row anywhere while seven ids on those
+two planes are named in prose, the four seals at `06-isolation.md`:31-32 and `08-scope.md`:20-21,
+`audit.scope_bypass` in this document, `audit.sink_unavailable` at `02-boundary.md` and
+`audit.sink_write_failed` at `13-audit-worm.md`. The distinction section 1 credits `pillar` with
+making has never once been written down. That red is the work item, on the same footing as `GRD-02`'s
+first run, and it is not silenced. The gate deliberately does NOT scan a source tree: an earlier
+draft did, and its rules were unreachable because the walker collected only markdown, so two of its
+watched cases watched a state production could not enter. Making them reachable would have been
+worse, since the rule forbidding a written `pillar` fires on the `readonly pillar: 'guard'` narrowing
+three satellite bundles are told to write, and the rule forbidding a written `event` fires on
+`defineIsthmusRow`'s own assembly site. The row shape belongs to the compiler in the wave that lands
+the row type.
+
+*Anchors.*
+- `scan` `design/sol-build/check-isthmus-pillar.mjs` must contain `names a pillar its id does not`
+- `scan` `design/sol-build/check-isthmus-pillar.mjs` must contain `is not a member of PILLARS`
+- `scan` `design/sol-build/check-isthmus-pillar.mjs` must contain `and no row anywhere writes its triple`
+
+*Additive or breaking.* Breaking for the row literal and for everything that constructs one, and
+additive for every reader, because `row.pillar` and `row.event` keep their spelling, their type and
+their values. It wants `GRD-01`'s wave, since both rewrite every row and landing them separately
+rewrites all of them twice.
+
+**GRD-06. A guard row declares what its silence means, and only the meaning that reassures costs a
+witness.**
+
+*Statement.* Every row gains a required `silence` field over a closed object union with three
+members. `{ meaning: 'expected_traffic' }` is a guard whose state ordinary operation enters, so a
+quiet week is itself the alarm. `{ meaning: 'carries_nothing'; destroyedBy: keyof GuardRow; why:
+string }` is a guard whose events never reach the channel a reader watches, and the blame has an
+address on the row itself rather than a free string. `{ meaning: 'expected_quiet'; witness: { spec:
+string; entersThrough: EntryPointId } }` is a guard that should never fire in a healthy system, where
+`EntryPointId` is a union the wave that lands this block must BUILD from the `exports` map, which
+`03-abi.md`'s ABI-01 already makes the surface gate's subject. No such type exists today, and typing
+the field `string` instead is the free string this member refuses, so building the union is the work
+rather than an option. And where the
+named spec drives the guarded state through that entry point with the source unpatched. The third
+member is the only one that reassures anybody and it is the only one that costs evidence.
+
+*Altitude.* Replaces the reading of a zero. A guard that has emitted nothing since boot and a guard
+whose state no path can enter produce the same observation today, and the bundle has no line for the
+difference: every row carries an `event` and a `dispatchPolicy`, and nothing anywhere says what it
+means when the event never arrives. `00-foundation.md`:127 carries the neighbouring rule, that a
+guard nobody has watched fail is not a guard; the reachability half is stated at
+`23-invariant-anchors.md`:240-243 and the MEASUREMENT behind it sits at
+`design/core-readiness/HANDOFF.md`:65, where `pluginScope.run(...)` has zero call sites in any `src/`
+and the three production controls that read that scope therefore never arm.
+
+*Mechanism.* One field required at construction over an object union, so a row with no `silence` does
+not compile and `{ meaning: 'expected_quiet' }` has no witness-free form to write. The shape is
+borrowed rather than invented: `12-conformance-and-guards.md`'s K6 in the AI bundle already makes a
+metric family's `absence` required at construction for the same reason, and `00-foundation.md`
+section 2 says that where copies of a thing exist the answer is one implementation. The witness is
+constrained rather than free because `entersThrough` is a member of a closed set the ABI already
+publishes and `destroyedBy` is `keyof GuardRow`, so in both places the author is denied a string and
+handed a vocabulary the row owns.
+
+*Why the pattern becomes inexpressible.* A guard cannot enter the registry claiming its quiet is good
+news without naming a spec and the published entry point through which the guarded state is reached
+with the source unpatched. The state this block is named after, a control that is quiet, believed
+healthy and in fact unreachable, has no spelling: the two members an author can write without
+producing evidence are the one that makes silence an alarm and the one that says the silence never
+reached a reader, and neither reassures anybody.
+
+*Why this is honest about being weak, in two places.* The witness rests on a spec, and `ANC-05` puts
+`spec` in the observing partition on the argument that a spec is evidence a construct worked once.
+This therefore forces the DECLARATION of reachability and never reachability itself: a spec that
+imports the published entry point and then stubs what sits behind it satisfies the field. Core's
+three controls would have been caught at the moment somebody had to write down which entry point
+reaches them, and that is a review event rather than a mechanism. Second, measured against `GRD-02`
+the addition is one required payload on an artefact `GRD-02` already requires to exist, and where a
+guard's mutant already drives through a published entry point the witness is a second spec written
+for this field alone. How many of the 23 rows sit in that position is unmeasured, because the corpus
+does not exist yet.
+
+*Fail posture.* Compile failure for the shape of a row. Reporting rather than failure for the census
+of rows that blame one field, deliberately, on `GRD-03`'s argument that a number met by editing a
+sentence trains people to edit sentences.
+
+*Mutant.* Delete `silence` from one row: compile failure at the registry. Rewrite a row to
+`{ meaning: 'expected_quiet' }` with the witness removed: compile failure, because that member has no
+witness-free form. Point `entersThrough` at a subpath absent from the published set: compile failure.
+Add a `reachable: true` key beside `silence`: red, because a second opinion about silence has nowhere
+to live. Null mutant: move a row from `expected_quiet` to `carries_nothing` with a field named and a
+reason written, green, which is the exit this block deliberately leaves open rather than a gap in the
+corpus. Every one of these is a patch to source in a scratch tree, per `VRF-02`, and **none has been
+planted**, because the registry they patch does not exist in this repository yet.
+
+*Guard.* The compiler, which is the whole of the mechanism and cannot run here because there is no
+source tree, plus `check-guard-silence.mjs` for the census and for the rule that no second
+silence-shaped key grows back. Both land in the wave that writes the row type, and this block
+declares no `*Anchors.*` field until then, per `ANC-07`, whose altitude is that an anchor is written
+by the person planning the wave rather than guessed 114 times in one pass.
+
+*Additive or breaking.* Breaking. Every row gains a required field, and under `GRD-01` a satellite
+authors its own rows through `/sdk`, so the shape breaks their registries too. The additive form was
+considered first, as `00-foundation.md` requires, and it is an optional `silence` with a default,
+which is an absence folded into a value and therefore the `R6` shape this bundle is named after,
+committed inside the invariant written to remove it.
+
 ## 4. Fix order
 
 GRD-01 before wave 10, absolutely. Six guards move in that wave and the federated registry has to exist
@@ -162,6 +359,15 @@ input. Landing it late means discovering the size of the corpus late.
 
 GRD-03 and GRD-04 any time.
 
+GRD-05 wants GRD-01's wave and not a later one. Both rewrite every row, and landing them separately
+rewrites all of them twice while leaving a window in which a satellite registry has been federated
+but not yet closed over its plane vocabulary. Its scan half is the exception and lands now, because
+it has subjects in this repository today and its third rule is already red.
+
+GRD-06 lands with GRD-01 for the same reason and for one more: it is the third change to the row
+type, and a satellite that has to absorb three breaking registry shapes in three waves will absorb
+the first and pin sol for the other two.
+
 ## 5. Acceptance
 
 - `check-isthmus.mjs` passes with guards in seven packages.
@@ -170,6 +376,13 @@ GRD-03 and GRD-04 any time.
   green when the corpus is complete.
 - A guard deleted from a satellite registry fails the count. Verified by deleting one.
 - `guard.metrics_endpoint` declares `guardsSurfaceOf: 'metrics'` and the checker resolves it.
+- `check-isthmus-pillar.mjs --self-test` green on eighteen cases, six of them null mutants. **Met.**
+- `check-isthmus-pillar.mjs` red on its coverage rule until a seal row and an audit row are written
+  out with their triples, then green. The first red run is the work item and it is not silenced.
+- Writing `pillar: 'seal'` on a row whose id begins `guard.` does not compile, and neither does a
+  hand-typed `event`. Verified by the compiler in the wave that lands the row type, not before.
+- A row with no `silence` does not compile, and `{ meaning: 'expected_quiet' }` with no witness has
+  no form to write.
 
 ## 6. The honesty bound
 
@@ -181,8 +394,40 @@ GRD-03 and GRD-04 any time.
 - **GRD-02's cost is not estimated.** Twenty three mutants is the floor, and `19-verification.md` says
   what a mutant costs. If it turns out that some guards cannot be mutated without a real database,
   the corpus splits by tier and that is a complication this document does not price.
-- Nothing here was verified by planting a mutant, which is a sentence with an unusual amount of
-  weight in a document about mutants.
+- Nothing in GRD-01 through GRD-04 was verified by planting a mutant, which is a sentence with an
+  unusual amount of weight in a document about mutants. GRD-05 is the first block here that breaks
+  that run: its guard was written, its eighteen cases were planted against patched inputs and watched,
+  and four of them failed on the first attempt because the expectation was wrong rather than the gate.
+  The fixture was repaired to isolate one rule per case rather than the gate being weakened, and that
+  sequence is the only reason the eighteen mean anything.
+- **GRD-06 has planted nothing**, and the reason is structural rather than an omission. Its mechanism
+  is a type on a registry that does not exist in this repository, so its mutants are all compile
+  failures that no compiler here can produce. It is in the same position as every other block in this
+  bundle, and it is called out because GRD-05 sitting beside it might otherwise suggest both were
+  measured.
+- **GRD-05's altitude argument rests on a reading.** That a host ever subscribes on the plane segment
+  rather than switching on the whole id is read from two satellite documents and was not measured
+  against any subscriber, because none exists here. If nothing anywhere reads the segment, the honest
+  outcome is deleting the field and the sentence beginning `The registry also carries a `pillar`
+  field` rather than deriving them, and section 7
+  carries that question rather than this block answering it.
+- **The scan's row recognition is a heuristic on a language with no grammar.** A row spelled a fourth
+  way is invisible to `check-isthmus-pillar.mjs` rather than red, which is the false-green family this
+  bundle exists to kill, named here rather than found in a review two years out.
+- **The coverage rule can be satisfied dishonestly.** The cheapest way to turn it green is to write a
+  plausible seal row into a document, and nothing in the gate can check such a row against the
+  registry in the monorepo sol replaces. The commit that closes it has to read the real registry, and
+  no instrument here forces that.
+- **GRD-06 leaves an author an exit and does not pretend otherwise.** Only `expected_quiet` costs a
+  witness, so an author who does not want to produce one writes `expected_traffic` instead and
+  nothing stops them. That is deliberate, because a rule demanding a witness from every row would
+  produce a fabricated witness for the rows that cannot honestly carry one, which reads as evidence
+  and is worse than no rule. What the field buys is that the claim which reassures a reader is the
+  one that has to be paid for, not that every claim is true.
+- **GRD-05's near-miss rule catches a typo and not an invention.** A prefix one edit from a plane is
+  reported, so `seals.` cannot silently erase a plane from the coverage rule. A prefix that is simply
+  a different word is indistinguishable from ordinary prose and is not reported, because a backticked
+  `<word>.<word>` token is how this bundle writes filenames and column names.
 
 ## 7. Open decisions owned by the user
 
@@ -195,3 +440,30 @@ GRD-03 and GRD-04 any time.
    in the `guard.tenant_identifier` row is specific enough that a derivation would lose it.
    Recommended: keep it hand-set, and require the row's comment to explain a `count-only`, which is
    the only value with a non-obvious consequence.
+
+Decisions 2 and 3 were both answered by implication in a proposal this bundle rejected, which argued
+for host-facing activation profiles that deactivate guards by category and for rate limits keyed on
+severity. A ratchet that only rises cannot coexist with a profile that switches rows off, and a
+severity bucket has no tenant in its key, so it cannot carry the property `count-only` exists for,
+that a flood on one tenant's guard must not consume the shared alert window and suppress another
+tenant's. Recommended: keep both answers as they stand, and note that each has now been argued
+against once and held.
+
+4. **Does anything read the plane SEGMENT of an event name, as opposed to the field itself?**
+   `GRD-05` derives `pillar` rather than deleting it, and the field's readership is settled:
+   `design/conto-rebuild-handoff/context-packs/adonis.md`:958-960 records `pillar` as a member of the
+   payload dispatched to every host on `IsthmusGuardTripped`, so deleting it would remove part of a
+   published contract and is not on the table. What is genuinely unmeasured is narrower, whether any
+   host subscribes on the `isthmus:seal:` segment rather than switching on the whole id, and the same
+   passage cuts both ways by saying those fields are plain strings so a host can subscribe once
+   without knowing every guard. Recommended: derive it either way. The derivation costs one function
+   and is correct whichever answer wave 10 finds, and the only thing riding on the answer is whether
+   the taxonomy is worth keeping stable, not whether the field survives.
+
+5. **Which comes first when the coverage rule is red, the rows or the registry?** The third rule of
+   `check-isthmus-pillar.mjs` is red today because no seal or audit row has ever been written out.
+   That can be closed by writing the rows into this bundle from the real registry, or by waiting for
+   wave 10 to federate the registry and deriving them. Recommended: write them now, from the registry
+   in the monorepo, because a red gate that stays red for ten waves is a gate people learn to ignore,
+   and because the act of writing them is the only thing that tests whether the plane distinction was
+   ever real.

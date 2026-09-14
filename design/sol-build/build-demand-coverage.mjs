@@ -33,7 +33,7 @@
  * Run:  node design/sol-build/build-demand-coverage.mjs
  * Test: node design/sol-build/build-demand-coverage.mjs --self-test
  */
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const DIR = 'design/sol-build'
@@ -347,7 +347,18 @@ for (const id of [...demands.keys()].sort((a, b) => a - b)) {
   lines.push(`- **${id}**: ${e.note}`)
 }
 lines.push('')
-writeFileSync(join(DIR, 'DEMAND-COVERAGE.md'), lines.join('\n'))
+// `--check` compares and never writes, for the reason build-invariants.mjs carries in full: writing
+// unconditionally made the documented read-only gate regenerate its own subject before judging it.
+const rendered = lines.join('\n')
+const out = join(DIR, 'DEMAND-COVERAGE.md')
+if (process.argv.includes('--check')) {
+  const current = existsSync(out) ? readFileSync(out, 'utf8') : ''
+  if (current !== rendered) {
+    violations.push('DEMAND-COVERAGE.md does not match its sources. Regenerate it without --check.')
+  }
+} else {
+  writeFileSync(out, rendered)
+}
 
 console.log(
   `demandas: ${demands.size}   cerradas: ${tally.closed}   parciales: ${tally.partial}   ` +

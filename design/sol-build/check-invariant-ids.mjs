@@ -74,6 +74,8 @@ export const EXEMPT = [
   { doc: '06-isolation.md', tokens: ['R4'], reason: 'the defect shape' },
   { doc: '07-lifecycle.md', tokens: ['G5', 'G6'], reason: "design/ai-rebuild/10-compliance-erasure.md's invariants" },
   { doc: '09-isthmus.md', tokens: ['F4'], reason: 'the F4 fail-mode doctrine' },
+  { doc: '09-isthmus.md', tokens: ['R6'], reason: 'the defect shape, cited by GRD-06 as what an optional silence field would be' },
+  { doc: '09-isthmus.md', tokens: ['K6'], reason: "design/ai-rebuild/12-conformance-and-guards.md's invariant, whose required-at-construction absence field GRD-06 borrows rather than reinventing" },
   { doc: '12-contracts.md', tokens: ['L1', 'L2'], reason: 'the two cache layers, in-process and shared' },
   { doc: '12-contracts.md', tokens: ['R4', 'R6'], reason: 'the two defect shapes' },
   { doc: '16-health-doctor.md', tokens: ['T3'], reason: "02-boundary.md's third membership criterion" },

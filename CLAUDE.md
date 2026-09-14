@@ -42,12 +42,34 @@ node design/sol-build/build-demand-coverage.mjs --check
 node design/sol-build/check-crossrefs.mjs
 node design/sol-build/check-invariant-ids.mjs
 node design/sol-build/check-anchors.mjs
+node design/sol-build/check-readme-counts.mjs
+node design/sol-build/check-isthmus-pillar.mjs
 node design/conto-universal-monetization/check-traceability.mjs --sources=<dir>
 ```
 
 Every sol gate also takes `--self-test`, and that is the half worth running: it plants each violation
 against a patched input and asserts the run goes red. `check-crossrefs` has 9 cases,
-`check-invariant-ids` 11, `build-invariants` 12, `check-anchors` 14, `build-demand-coverage` 13.
+`check-invariant-ids` 11, `build-invariants` 12, `check-anchors` 14, `build-demand-coverage` 13,
+`check-readme-counts` 13, `check-isthmus-pillar` 18.
+
+**`--check` now means it.** `build-invariants.mjs` and `build-demand-coverage.mjs` used to call
+`writeFileSync` unconditionally and never read the flag, so the two commands documented above as
+read-only gates regenerated the very files they were meant to verify and could not fail on drift.
+Both now render, compare, and report a violation without writing. Verified by appending a line to
+`INVARIANTS.md`, watching `--check` go red, and confirming the line was still there afterwards.
+
+**`check-isthmus-pillar.mjs` is RED today and that is its designed first state**, on the same footing
+as `GRD-02`'s first run. Its third rule asks that every plane the sol bundle names in an id has at
+least one row somewhere writing its triple out, and no `isthmus:seal` or `isthmus:audit` event is
+written on any row anywhere while seven ids on those two planes are named in prose. `09-isthmus.md`'s
+`GRD-05` carries the reasoning and section 7's fifth open decision carries the choice of how to close
+it. Do not silence it, and do not close it by inventing plausible rows: the gate cannot tell a real
+row from a fabricated one, which its own docblock says out loud.
+
+`check-readme-counts.mjs` is the cheapest gate here and it exists because the four hand-written counts
+in `design/sol-build/README.md` describe files that generators own, and nothing checked them. It
+caught its first real drift the hour it was written, when adding two invariants moved `INVARIANTS.md`
+from 121 to 123 and the README still said 121.
 
 `check-traceability.mjs` is **red today and was red before this work**, for a reason worth keeping:
 it refuses to claim coverage it cannot see, and the source it wants,
