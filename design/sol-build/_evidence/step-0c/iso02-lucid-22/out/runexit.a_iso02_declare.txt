@@ -1,0 +1,1 @@
+--- node dist/a_iso02_declare/a_iso02_declare.js => exit 0 ---

@@ -1,0 +1,7 @@
+src/c_codes_negative.ts(24,43): error TS2375: Type 'typeof NoPlane' is not assignable to type 'PlaneDeclaredModel' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.
+  Property 'plane' is missing in type 'typeof NoPlane' but required in type '{ readonly plane: Plane; }'.
+src/c_codes_negative.ts(27,7): error TS2375: Type 'typeof NoPlane' is not assignable to type 'PlaneDeclaredModel' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.
+  Property 'plane' is missing in type 'typeof NoPlane' but required in type '{ readonly plane: Plane; }'.
+src/c_codes_negative.ts(38,12): error TS2339: Property 'query' does not exist on type 'typeof Customer'.
+src/c_codes_negative.ts(39,12): error TS2339: Property 'someStaticLucidAddsNextYear' does not exist on type 'typeof Customer'.
+src/c_codes_negative.ts(40,12): error TS2339: Property '$columns' does not exist on type 'typeof Customer'.

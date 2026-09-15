@@ -72,6 +72,9 @@ the reassuring answer is produced by the absence of information rather than by i
 
 *Mechanism.* A member on the closed status union, plus `Record<(typeof HEALTH_STATUSES)[number],
 number>` for the HTTP mapping, so a status added later is a compile error at the probe.
+The status is derived over the framework's `HealthChecks` report rather than over a registry sol
+owns, per section 7's decision 4, and `unconfigured` is the derivation's own member because the
+framework's report has no such state.
 
 *Why the pattern becomes inexpressible.* `ok` becomes unreachable with an empty check map, because
 the branch that produced it is now the `unconfigured` branch.
@@ -135,10 +138,27 @@ the same table.
 *Statement.* The report distinguishes a check that passed from one that has never been executed since
 boot, and the doctor names the latter.
 
+**Extended by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 1 and section N): the same
+report carries one line per acknowledgement flag the host has set under `00-foundation.md`'s discipline
+rule 7, so the doctor lists every acknowledgement flag set, where "every" means every key of the
+configuration type that begins `acknowledge` and is set, not a hand-written list. The design names
+three such keys today, `11-config-boot.md`'s `acknowledgeNoMembershipGate`, `13-audit-worm.md`'s
+`acknowledgeUnscopedAuditAppends` and `06-isolation.md`'s `acknowledgeNoBackofficeBackstop`, and
+`acknowledgeNoReadinessChecks` joins them if section 7's first decision lands. The list is derived from
+those keys through a `Record` that is total over them, so a flag added to the type and not to the
+report is a compile error rather than an omission; a flag set for a posture the host is not in, such as
+the backstop flag on a host whose migration is applied, is reported as set and inert rather than
+dropped, because a flag nobody needs is a line an operator should see. These lines are not checks in
+HLT-02's sense and carry no `pass`: they report a posture the host chose, the way `18-testing.md`'s
+TST-04 lists what the suite deliberately does not enforce.
+
 *Altitude.* Replaces the assumption that a registered check is a running check, which is the
 assumption `10-platform.md`'s finding is made of.
 
 *Mechanism.* A last-run timestamp per registered check, and a report line for any that is unset.
+**Extended 2026-09-15** by section 7's decision 4: the registry is the framework's `HealthChecks`, the
+last-run fact is the report's `finishedAt` per row, and sol's own never-run flag is the second input,
+because the framework's runner has no row for a check that never ran.
 
 *Why this is weak, stated.* This makes an omission visible; it does not prevent one. A check that
 registers and never runs is still possible, and this only means somebody can see it. That is the
@@ -193,3 +213,46 @@ HLT-04 last.
    what an application's readiness means, and HLT-01 already removes the danger.
 3. **Does the doctor grow a machine-readable output?** Recommended: yes, and it is the natural home
    for the counts HLT-04 and `09-isthmus.md`'s GRD-03 produce. Not in this wave.
+4. **Does sol's health build on the framework's health module?** Asked by the audit of 2026-09-14
+   (`AUDIT-2026-09-14.md`, finding 10). **Decided 2026-09-15**, by the orchestrator under the user's
+   delegation and reversible, taking its recommendation to evaluate the framework's module and to keep
+   the readiness `unconfigured` semantics either way, so it is recorded as a decision taken rather
+   than an open one. **Observed** against `@adonisjs/health@3.1.0`, which `@adonisjs/core@7.3.4`, the
+   version installed in the monorepo sol replaces at `e861abd`, re-exports at `@adonisjs/core/health`
+   and lists in its own `dependencies`, and which `@adonisjs/core` 7.5.0, the step 0c probe's install,
+   exports and lists the same way (`package.json:61` and `:134`), so every host on the
+   required peer already has it: `HealthChecks` is a registry and runner with `register`, `append` and
+   `run`; a check extends `BaseCheck`, names itself, may `cacheFor` a duration and returns a `Result`
+   whose status is `'ok' | 'warning' | 'error'`; the report carries `isHealthy`, a status over the same
+   three members, `finishedAt`, `debugInfo` and one row per check with `isCached`; and every run
+   publishes on the tracing channel `adonisjs.health.check`. Two observed facts decide the shape.
+   First, `run()` initialises `status` to `"ok"` and `isHealthy` to `true` and only lowers them per
+   result (`build/index.js:122-135`), so a runner with no checks reports healthy: the framework's
+   module carries this document's defect one in the same shape the old core does. Second, the report's
+   status union is closed and has no `unconfigured` member, so HLT-01 cannot be expressed inside the
+   framework's report type. It can be expressed over it, and that is the decision.
+
+   The framework's module becomes the check registry and runner. Sol's `HealthService` registry,
+   `addCheck`, `removeCheck`, `hasCheck` and their map are deleted in favour of it, with sol's
+   registration seam calling `append` and never `register`, because with `register` "any existing
+   health checks will be removed during the register method call" (the framework's own docblock) and a
+   satellite that called it would silently wipe sol's checks. Sol keeps a readiness derivation over the
+   framework's report: a closed `HEALTH_STATUSES` array with `unconfigured` for the empty registry and
+   the framework's three members mapped through it, and it is this derived report, not the framework's,
+   that HLT-01's `Record` for the HTTP mapping and HLT-03's exit code read, so the `unconfigured`
+   semantics are kept exactly and the 503 stays. `toPublicHealthReport` stays sol's, over the derived
+   report. HLT-02 stays sol's own vocabulary, because the doctor is not the health module:
+   `could-not-check` and `not-applicable` have no framework member, and folding them into `warning`
+   would be condition two again. HLT-04 reads the framework's `finishedAt` per row for checks that ran
+   and keeps sol's own never-run flag, since a check that never ran has no row to read. Two things sol
+   loses are named so wave 9 decides them against the golden rather than by omission: the per-check
+   `critical` flag has no framework counterpart, so whether `degraded` becomes the framework's `warning`
+   returned by the check or stays a registration-time property is that wave's call; and the check
+   contract has no timeout, so a hanging check hangs `run()` and the probe needs its own bound. What sol
+   gains is one registry fewer to own, `cacheFor`, and a tracing channel it did not write. Honesty:
+   whether the framework ships an ace command behind `health:check` was not verified; the framework's
+   `HealthCheckContract` in sol's published registration signature is a framework type in a golden,
+   which `03-abi.md`'s ABI-03 allowlist admits for AdonisJS types and the wave must confirm for this
+   one; and `02-boundary.md`'s decision 2 revisit clause fires by half, since the registry leaves for
+   the framework and the probe stays, because the probe is what an operator reaches for when nothing
+   else works.

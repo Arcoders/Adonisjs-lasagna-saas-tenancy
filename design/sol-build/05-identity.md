@@ -29,6 +29,16 @@ Also shipping and carried across:
   non-UUID header value never becomes an attribution key.
 - **`guard.resolver_chain`** and **`guard.resolution_safety`** in the Isthmus, the second raising
   configuration risks at boot.
+- **A declared `trust` on every built-in resolver.** **Observed**, `services/resolvers/builtins.ts`:
+  `header` (`:56`), `path` (`:119`) and `request-data` (`:181`) declare `trust: 'client'`, and
+  `subdomain` (`:80`) and `domain-or-subdomain` (`:145`) declare `trust: 'host'`. A resolver whose id
+  arrives in a header, a path segment or request data is client-controlled, and a swapped id is a
+  cross-tenant read unless the host's `authorizeTenantAccess` hook rejects the principal.
+  `trust: 'client'` is the value `11-config-boot.md`'s CFG-05 reads: a chain containing one, with no
+  hook and no `acknowledgeNoMembershipGate`, does not boot in any environment, and a chain of
+  host-trust resolvers alone does not trigger it. This bullet is added under the audit of 2026-09-14
+  (`AUDIT-2026-09-14.md`, finding 3), whose evidence cites the path resolver's declaration at `:66`;
+  **Observed**, that line is the header resolver's `return`, and the path resolver declares at `:119`.
 - **Per-request memoisation** under a private `Symbol`, with `__setMemoizedTenant` as the single
   sanctioned test seam. `:439` records that a falsy result memoises once rather than recomputing on
   every read, which is a real bug already found and fixed.

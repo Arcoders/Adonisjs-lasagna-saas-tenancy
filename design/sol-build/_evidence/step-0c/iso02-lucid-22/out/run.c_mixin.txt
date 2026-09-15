@@ -1,0 +1,5 @@
+mixin-form: Customer.plane = tenant | Plan.plane = central
+mixin-form: NoPlane.plane  = undefined
+mixin-form: typeof Customer.query = function (declare form leaves the inherited function in place)
+mixin-form: Customer instanceof chain: TenantPlaned -> CustomerSchema
+mixin-form: Customer.$columns = ["email","id"]

@@ -1,0 +1,1 @@
+tsc -p tsconfig.a2_erased_statics.json => exit 0

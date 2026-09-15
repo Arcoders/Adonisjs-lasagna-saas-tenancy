@@ -50,6 +50,17 @@ second copy, `trace.getTracer()` returns the no-op tracer and all of core's inst
 disappears with no error, taking with it the spans `packages/ai` hangs off them. `@boringnode/queue`
 declares it a peer for exactly this reason. Fails open, silently, and no current test would notice.
 
+**Corrected by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 10): the paragraph above
+describes core and stays true of core. For sol the hazard is a non-event rather than a wrapped one,
+because CTR-02's tracer publishes on `node:diagnostics_channel`, a Node built-in, and no file in sol
+imports `@opentelemetry/api`. A package that holds no copy of a singleton registry cannot hold the
+second copy. The bridge from sol's channels to an OpenTelemetry exporter is the host's: the
+framework's own packages already publish through the same channels (**Observed**, `@adonisjs/http-server@9.0.2`,
+`@adonisjs/events@10.2.0` and `@adonisjs/health@3.1.0` each ship a `tracing_channels.d.ts` importing
+`node:diagnostics_channel`), and `@adonisjs/otel` is announced to consume them, which it does not yet
+do, since its own announcement says it "relies on the OpenTelemetry SDK's monkey-patching behavior"
+today and "will shift" to the channels. Section 5's first item says what that means for the red spec.
+
 **A second copy of `luxon` breaks `instanceof`.** `@adonisjs/lucid@22.4.2` declares `luxon` a
 mandatory peer, and core requires lucid as a non-optional peer, so every application already has one.
 Declaring it again in `dependencies` with a looser range permits a second, and `instanceof DateTime`
@@ -70,13 +81,26 @@ it is why that wave comes first: without it, this wave's fix is unverifiable.
 **CTR-01. Sol declares no runtime dependencies.**
 
 *Statement.* `"dependencies": {}`. The five move to `peerDependencies`, four marked optional, `luxon`
-required.
+required. **Corrected by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 10), written into
+this field on 2026-09-15 because the Mechanism below carried the correction and the Statement did
+not: four move, three marked optional and `luxon` required, and `@opentelemetry/api` moves to
+nothing, per CTR-02.
 
 *Altitude.* Replaces four separate decisions about whether a given library is core's business.
 
 *Mechanism.* A spec asserting the `dependencies` object is empty, plus `check-peer-ranges.mjs`
 extended to the four optional peers, reusing its existing barrel-derived optional-versus-required
-logic rather than adding a list.
+logic rather than adding a list. **Corrected by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`,
+finding 10): "four optional peers" was written when the tracer had a library under it. It no longer
+does. CTR-02's tracer publishes on `node:diagnostics_channel`, so `@opentelemetry/api` is neither a
+dependency nor a peer of sol and this invariant is trivially true for tracing; the optional peers are
+the three that remain, `opossum`, `bentocache` and the queue's. The scan gains one rule in the same
+extension: a specifier imported anywhere under sol's source that is not a Node built-in, not a
+relative path and not a declared peer is a violation, so an import of `@opentelemetry/api` with no
+declaration is red before any golden is regenerated. Added 2026-09-15 for CTR-02's mutant: the literal
+specifier `@opentelemetry/api` anywhere under sol's source is a violation whether or not it is
+declared, because a declaration would otherwise satisfy the rule above, and the scan's `--self-test`
+plants both.
 
 *Why the pattern becomes inexpressible.* Adding a runtime dependency fails a spec, and the spec reads
 `package.json` rather than a list of forbidden names, so a library nobody thought of is covered.
@@ -84,7 +108,18 @@ logic rather than adding a list.
 *Fail posture.* CI failure.
 
 *Mutant.* Add any dependency: red. And the guard itself gets a mutant, because a previous session's
-guard of this shape only passed its own control test on the second attempt.
+guard of this shape only passed its own control test on the second attempt. Added by the audit of
+2026-09-14 (finding 10): import `trace` from `@opentelemetry/api` in any file under sol's source
+without declaring it: the undeclared-specifier rule goes red, and the bare-boot test in section 6
+runs with no OpenTelemetry package installed at all and must still boot.
+
+*Guard.* The `dependencies` spec, and `check-peer-ranges.mjs` with the undeclared-specifier rule,
+both `--self-test`ed by planting the mutant above. Neither exists in this repository today; wave 6
+writes them.
+
+*Anchors.*
+- `scan` `packages/sol/scripts/check-peer-ranges.mjs` must contain `undeclared specifier`
+- `spec` `packages/sol/tests/architecture/no_runtime_dependencies.spec.ts` must contain `dependencies`
 
 *Additive or breaking.* Breaking for a host that relied on transitive resolution. Nothing is
 published, so the blast radius is this repo.
@@ -93,14 +128,42 @@ published, so the blast radius is this repo.
 
 *Statement.* `contracts/<x>.ts` declares the interface and imports nothing.
 `adapters/<x>_<lib>.ts` is the only file importing the library, behind a lazy `import()` with a
-`.catch(() => null)`.
+`.catch(() => null)`. **Corrected by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 10):
+for the tracer there is no library. `contracts/tracer.ts` declares `TenantTracer` as before, and
+`adapters/tracer_diagnostics_channel.ts` is the one file that publishes, through
+`diagnostics_channel.tracingChannel(name)` from `node:diagnostics_channel`, a Node built-in that cannot
+be absent and needs no lazy import. Sol imports `@opentelemetry/api` nowhere. Decided 2026-09-15 under
+the audit roadmap's step 0b, by the orchestrator under the user's delegation, taking finding 10's
+recommendation and reversible; the alternative kept visible is the wrapped library the two sentences
+before the correction describe. The channel names are a
+closed array, `SOL_TRACE_CHANNELS`, seeded from the three spans the old core mints that stay in sol
+(**Observed**: five `withSpan` sites in `packages/core/src`, `tenancy.http.resolve`, `tenancy.run`,
+the extension invoker, and two in `quota_service.ts` that leave with the quota engine), and a
+subscriber that wants to be total over them writes a `Record` over the array. The bridge from those
+channels to an exporter is the host's: the framework's own packages publish the same way, and
+`@adonisjs/otel` is announced to consume the channels and does not yet, so what sol promises is the
+publication and not the export. Two facts are stated so nobody has to rediscover them: on Node 24,
+sol's floor, `node:diagnostics_channel` is stable and `TracingChannel` carries the label "1 - Experimental"
+(**Fetched**, the v24 documentation page; the label became stable in v26.8.0), and the framework's
+`@adonisjs/http-server@9.0.2`, `@adonisjs/events@10.2.0` and `@adonisjs/health@3.1.0` already publish
+through it on that floor, so sol is not the first adopter on the version it requires. The old
+surface's `setTenant`, `addEvent`, `addEventOnActive` and `addLink` set attributes on an active
+OpenTelemetry span that sol no longer holds; whether they become fields of the channel's context
+message or are deleted is wave 6's decision against the golden, and the crosswalk row for
+`TelemetryService` already marks the rename.
 
 *Altitude.* Replaces per-call-site knowledge of which library is underneath, and it is what makes
 CTR-01's optional peers survivable at runtime rather than only at install time.
 
 *Mechanism.* The two-file split, plus ABI-03 from `03-abi.md`: a scan over every golden for identifiers
 resolving outside sol's module graph. The allowlist starts with the current five leaks and only
-shrinks, and this wave empties it.
+shrinks, and this wave empties it. **Corrected by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`,
+finding 10): for the tracer the mechanism is stronger than the split, because there is no adapter
+importing a third-party library to police. The golden scan's allowlist has no OpenTelemetry entry to
+hold, the scan's subject includes the identifier `@opentelemetry/api` itself, and CTR-01's
+undeclared-specifier rule catches an import that never reaches a signature. A closed `SOL_TRACE_CHANNELS`
+array is the vocabulary a subscriber is total over, and a `Record` keyed on it is how a bridge that
+forgets a channel fails to compile rather than silently dropping a trace.
 
 *Why the pattern becomes inexpressible.* A published signature cannot mention a third-party type,
 because the golden scan fails. The leak that `bentocache` has today would be caught at the point of
@@ -108,7 +171,26 @@ export rather than at the point somebody notices.
 
 *Fail posture.* Per contract, per domain, in section 4. There is no global default.
 
-*Mutant.* Return an `opossum` `CircuitBreaker` from a published method: the scan goes red.
+*Mutant.* Return an `opossum` `CircuitBreaker` from a published method: the scan goes red. Added by
+the audit of 2026-09-14 (finding 10): let an OpenTelemetry type reach a published signature of
+`/observability`, or import `@opentelemetry/api` in the tracer adapter: the golden scan shows the
+identifier and goes red, and the undeclared-specifier rule goes red first. The control the mutant
+proves is the sentence the definition of done asks for, that no golden contains an `@opentelemetry/api`
+identifier. **Corrected 2026-09-15, by the panel over the audit's step 0b**: the second half of that
+mutant, an import inside the adapter's body, never reaches a signature and the golden cannot see it.
+What goes red is CTR-01's scan, on the undeclared specifier and, since declaring the package a peer
+would satisfy that rule, on the literal specifier itself, the second subject CTR-01 gained the same
+day. The control the two halves prove is then two sentences: no golden contains an
+`@opentelemetry/api` identifier, and no sol source names the specifier.
+
+*Guard.* ABI-03's golden scan from `03-abi.md`, and the span-reaches-exporter spec of section 5, which
+is the one spec that imports the two OpenTelemetry dev dependencies and installs the subscriber that
+bridges `SOL_TRACE_CHANNELS` to an exporter. Neither exists in this repository today; wave 6 writes both.
+
+*Anchors.*
+- `choke` `packages/sol/src/adapters/tracer_diagnostics_channel.ts` must contain `tracingChannel(`
+- `exhaustive` `packages/sol/src/contracts/tracer.ts` must contain `SOL_TRACE_CHANNELS`
+- `spec` `packages/sol/tests/fault_injection/span_reaches_exporter.spec.ts` must contain `@opentelemetry/sdk-trace-base`
 
 *Additive or breaking.* Breaking. `getCircuit` returns a different type, and
 `04-crosswalk.md` marks `TelemetryService`, `CircuitBreakerService` and `TenantQueueService` as the
@@ -176,12 +258,29 @@ must return. Core publishes no seam type at all today: `executeExtension` takes
 package sol replaces, and the ledger records four re-declarations across three satellite files, of
 which `ai_audit_writer.ts:75` drops the parameter outright. `executeExtension` is assignable to that
 narrower field today, so core aborts a signal the destination write was never handed. Under CTR-05 that
-assignment stops typechecking, and the site it stops at is the line that fills the field.
+assignment stops typechecking, and the site it stops at is the line that fills the field. **Corrected
+by step 0c of the audit, compiled on 2026-09-15**: "four re-declarations across three satellite files"
+is, on disk at `e861abd`, three hand-written spellings and one import. The spellings are
+`gateway/stream_extension.ts:78`, `compliance/policy_engine.ts:54` and `services/ai_audit_writer.ts:75`
+under `packages/ai/src`; the fourth site, `gateway/ai_companion_controller.ts:161`, annotates its field
+with the `RunExtension` that line `:6` of the same file imports from `stream_extension.ts` rather than
+re-declaring it. Two of the three spellings export a type named `RunExtension`, the exact name sol
+publishes, so after the move a satellite file importing its local `RunExtension` compiles clean against
+the wrong spelling until the scan's first predicate runs, which is why `04-crosswalk.md`'s honesty
+bound now lists a row retiring the satellite's own name as one the crosswalk owes, rather than leaving
+the scan to notice. The
+four fill sites are `runExtension: executeExtension` at `packages/ai/providers/ai_provider.ts:223`,
+`:366` and `:533`, which sit under `providers/` and outside `src/`, and at
+`packages/ai/src/routes/operations/companion.ts:55`, all **Observed**; the four bindings this block
+argues from are the fills, not the spellings.
 
 *Altitude.* Replaces four re-declarations across three files, and the review step that would have to
 notice the fifth. It also replaces the per-site habit of remembering to thread a signal, which is the
 habit that produced the four. It does not replace a satellite's freedom to declare a field of its own
-shape, and the inexpressibility field says so rather than implying otherwise.
+shape, and the inexpressibility field says so rather than implying otherwise. **Corrected by step 0c
+of the audit, compiled on 2026-09-15**, and written into this field the same day: three hand-written
+spellings and one import across four files, and the review step that would have to notice the next
+one.
 
 *Mechanism.* The catalogue's third construct, a branded type with a private constructor, married to
 its fourth, a result object. `ExtensionRun` is minted only by sol's invoker and `ExtensionResult<T>`
@@ -195,7 +294,21 @@ bindings. That is the measured defect turned into a compile failure, and it is w
 failure lands, because it lands in wiring code rather than in the module that declared the narrow
 field. In the shape the ledger measured that wiring is the satellite's own provider file, which is
 first-party. If a host application ever fills such a field, the error lands in application code that
-no workspace typecheck sees, and section 7 records that.
+no workspace typecheck sees, and section 7 records that. **Corrected by step 0c of the audit, compiled
+on 2026-09-15** against the real `execute_extension.ts:69-72` and the three satellite spellings, under
+TypeScript 5.9.3 and the old workspace's 6.0.3, with 128 real sources in the program and zero errors
+from them: the forcing site is spelling-dependent. It is the fill for the ledger's spelling, whose body
+returns `Promise<T>`, and for a body parameter that is a proper subtype of `ExtensionRun`, such as
+`(run: ExtensionRun & { failOpen: boolean })`, where the fill refuses sol's invoker and the sentence
+above about wiring code is true, **Observed** in both. It is not the fill for a field that keeps
+`Promise<ExtensionResult<T>>` as its return while dropping the run, `fn: () => Promise<ExtensionResult<T>>`,
+or widening it to a supertype, `fn: (run: { signal: AbortSignal }) => Promise<ExtensionResult<T>>`:
+both accept the invoker at the fill, **Observed**, and the red moves into the body inside the declaring
+module, where `complete` does not exist on the widened parameter and no bare value is an
+`ExtensionResult`. The invariant holds under every spelling tried, because no honest body can be
+written against a field of either shape; what moves is the line the compiler names, so the compile
+failure this block promises lands in wiring code for the shapes the ledger measured and in the
+declaring module for the two above.
 
 The sixth construct carries what the compiler cannot reach, and it carries less than an earlier
 reading of this block claimed. `check-seam-redeclaration.mjs` runs across the workspace, the scope
@@ -215,7 +328,13 @@ measures, and reading those 24 paths as all belonging to core's `/plugin` surfac
 satellite is this pass's own reading and not section 5's claim. The scan sees this one. Second,
 `undefined as unknown as ExtensionResult<T>` inside a body whose member is annotated `RunExtension`:
 no rule in the measured config forbids a double cast, and the scan sees it only because the assertion
-names `ExtensionResult` in source. Third, a body that keeps the precise annotation, receives its run,
+names `ExtensionResult` in source. **Corrected by step 0c of the audit, compiled on 2026-09-15**: the
+double cast is the narrower spelling of this residue and not the residue. A single assertion,
+`({ value: 1 }) as ExtensionResult<number>`, compiles too, **Observed**, because an object literal and
+the branded type overlap enough for one `as`; the residue is any type assertion whose target is
+`ExtensionResult`, single or double, which is what the scan's second predicate already says, and the
+mutant field now plants the single cast so the mutant is as wide as the predicate. Third, a body that
+keeps the precise annotation, receives its run,
 ignores it, and completes with a run captured from an enclosing invocation. It compiles, the
 annotation reads `RunExtension`, no assertion appears, and the extension is then cancelled by a
 different invocation's signal, which is demand 23's failure sentence verbatim. **Nothing in this
@@ -225,11 +344,18 @@ parameter this body received", and it is an AST rule this pass has neither writt
 Claiming the workspace scan covers it, which an earlier revision did, is the fourth form of inert
 guard: the mutant that was planted for that claim planted the residue the scan already sees. Demand
 23 is routed `partial` on exactly this, and its note names the uncovered residue rather than filing
-it under a scan.
+it under a scan. **Extended by step 0c of the audit, compiled on 2026-09-15**: under section 8's
+decision 5 taken as one object, the run carries PLT-01's capability object as well as the deadline, so
+a body that completes with a run captured from a trusted plugin's invocation runs under that plugin's
+capabilities inside an untrusted plugin's body, **Observed** to compile against a run carrying `caps`;
+the third residue then leaks trust as well as cancellation, and neither this block nor
+`10-platform.md`'s PLT-01 is a control on it. Section 8's decision 5 records that as the second of its
+two measured costs.
 
 *Fail posture.* Compile failure at every site that fills a seam field with sol's invoker, which is
 four measured bindings today. CI failure at the scan for the hand-written annotation and for the
-double cast. No posture at all for the captured run. Nothing changes at runtime: a body that ignores
+double cast, which since step 0c of the audit reads as any assertion whose target is `ExtensionResult`.
+No posture at all for the captured run. Nothing changes at runtime: a body that ignores
 its signal still runs to its deadline and is still aborted, so this invariant adds no new refusal
 path to the request.
 
@@ -241,7 +367,10 @@ declare the field as `RunExtension` and the same fill compiles. Second mutant, o
 predicate, because discipline rule 8 applies to a scan as much as to a guard: annotate a seam member
 with a hand-written function type and watch `check-seam-redeclaration.mjs` go red. Third mutant, on
 the second predicate: write `undefined as unknown as ExtensionResult<T>` in a satellite body and
-watch the scan go red while the compiler stays green. There is deliberately no fourth mutant for the
+watch the scan go red while the compiler stays green. **Corrected by step 0c of the audit, compiled on
+2026-09-15**: the third mutant is planted on the single cast, `({ value: 1 }) as ExtensionResult<number>`,
+which compiles as well, **Observed**, so the mutant is as wide as the predicate it tests; the double
+cast is a second planting of the same mutant and not its definition. There is deliberately no fourth mutant for the
 captured run, because there is no control to plant it against, and a mutant that went red there would
 be measuring something other than what this block ships.
 
@@ -250,14 +379,42 @@ corpus mutant naming the scan. The production path that enters this state is the
 callback already takes: `10-platform.md` section 1 records `executeExtension` as how every plugin
 callback is actually invoked, and `authorizer_registry.ts:147` is a live call site, so this is a type
 on a path production traverses rather than a control beside it. The four fill sites are equally live:
-they are the bindings the ledger's own blast-radius column counts.
+they are the bindings the ledger's own blast-radius column counts. **Corrected by the audit of
+2026-09-14** (`AUDIT-2026-09-14.md`, finding 28): the sentence about every plugin callback rests on a
+claim `10-platform.md` section 1 has withdrawn, and this field no longer leans on it. Reachability
+here rests on the four fill sites and on the authorizer call site, each a binding a ledger row
+counts, and on nothing wider. The ledger's F26 and F81 record two callback families, lifecycle hooks
+through `HookRegistry.run` and plugin request macros, that reach no invoker at all in the package
+sol replaces, so a seam type on the invoker does not reach them until wave 5 routes them through it.
+Until that wave CTR-05 is reachable exactly where the fills are, and it is not a control on hooks or
+macros; saying so is what keeps this a type on a path production traverses rather than a claim about
+one. **Corrected by step 0c of the audit, compiled on 2026-09-15**, the measured shape behind that
+withdrawal: `executeExtension` has exactly two call sites in `packages/core/src`,
+`authorizer_registry.ts:147`, the one section of `PluginSpec`'s seven that traverses the invoker, and
+`audit_log_service.ts:87`, which runs the host's audit destinations and is no plugin seam. Middleware
+is adapted bare at `extensions/router.ts:72-74`, a request macro's `spec.resolve` runs raw at
+`extensions/request.ts:442` with the memo written after the await at `:443`, a lifecycle hook runs raw
+at `hook_registry.ts:123` behind 25 `hooks.run(` call sites, and a data-change subscriber runs at
+`plugin_data_change.ts:74` inside `runInScope` with no deadline and no signal, all **Observed** at
+`e861abd`. The type therefore sits on one live plugin seam and one live host seam plus the four fills,
+and the reachability claim is exactly that wide.
 
 *Additive or breaking.* Breaking, for every extension body signature and for every site that fills a
 seam field. It breaks the adjacent surface to the one `10-platform.md`'s PLT-01 breaks when it threads a
 capability object, and section 5 argues when the two should land together and on what that depends,
 because at `authorizer_registry.ts:147` PLT-01's callback and CTR-05's body are two different functions. PLT-01's
 honesty bound names threading through `executeExtension` as read and not compiled, and CTR-05 inherits
-that uncertainty rather than resolving it.
+that uncertainty rather than resolving it. **Corrected by step 0c of the audit, compiled on 2026-09-15**:
+the uncertainty is resolved and the two are not one break by the machinery. The capability threads
+through `executeExtension` with its published signature unchanged, **Observed** by compiling a
+capability minted inside the closure the invoker already takes against `execute_extension.ts:69-72`
+unmodified. PLT-01 and CTR-05 meet in one statement at `authorizer_registry.ts:147` on two different
+tokens, the third argument of `entry.authorize` and the body `executeExtension` receives, and on two
+different `package.json` exports subpaths of the package sol replaces, `./plugin` at `package.json:56`
+re-exporting `TenantAuthorizer` through `sdk/plugin.ts:83-87` and `./services` at `:46` exporting
+`executeExtension` through `services/index.ts:78`, so the crosswalk carries one row for each. They
+become one break only if section 8's decision 5 is taken as one object, and section 5 says what
+follows for the order in which they land.
 
 **CTR-06. The admission check for a new extension surface is published, and it is the one sol's own registries run.**
 
@@ -423,7 +580,11 @@ exists to end. One array serves both, `whenAbsent` is typed from it, config vali
 accepted set from it, every consumer that builds a total map keys on the array, and every consumer
 that branches on the value uses a closed `switch` with `assertNever`. Section 4's matrix carries a
 posture cell that is a member of the array spelled verbatim, with the prose in the Why column, which
-is edit 2.3.
+is edit 2.3. **Corrected by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 7): keying the
+maps on the array stays the habit, because it says where the vocabulary lives, and it is not what keeps
+them total, since the compiler keeps `Record` total over the closed type and over a `(string & {})`
+opening alike; the one spelling this block refuses, in source and by scan, is the bare `| string`
+opening of the vocabulary, which collapses the maps and the switch together.
 
 *Altitude.* Replaces the per consumer decision about how to spell a posture, and it replaces the
 divergence before it costs anything. The ledger records two satellites building total `Record`s over
@@ -449,7 +610,24 @@ derivation over that column can honestly buy and which is only checkable because
 the four cells into bare members first. The sixth construct is `check-closed-record-keys.mjs`, run
 across the workspace, which fails on any `Record<FailurePolicy, ...>` and names the array to key on
 instead, and carries a second clause forbidding an equality test against a posture literal outside a
-`switch`, which is the shape `resilience_service.ts` uses today.
+`switch`, which is the shape `resilience_service.ts` uses today. **Corrected by the audit of
+2026-09-14** (`AUDIT-2026-09-14.md`, finding 7), which compiled the hazard the first clause guarded and
+found the compiler does not produce it: `Record` over a union opened with `(string & {})` still requires
+every literal member, so `Record<FailurePolicy, V>` stays total under the only open spelling this
+platform uses, and the clause was, in this block's own words below, two re-keyings and no safety. The
+first clause is retargeted, and the file keeps its name because `19-verification.md`'s VRF-03 table and
+this document's section 6 and section 7 cite it: it now derives the set of exported vocabularies, every
+exported type alias whose union carries a string literal member, and is red on two spellings, an alias
+in that set that also carries a bare `string` member, and a union anywhere in the workspace that names
+an alias in that set beside a bare `string`. Both spellings are in the package sol replaces,
+**Observed** on 2026-09-15 at `e861abd`: `models/satellites/tenant_plan.ts:5` is
+`export type TenantPlanSource = 'stripe' | 'manual' | 'backfill' | string`; `types/config.ts:449`
+widens the exported `TenantResolverStrategy` of `:88-93` inline as
+`Array<TenantResolverStrategy | string | TenantResolver>`; and `services/isolation/registry.ts:58` and
+`:85` do the same to `IsolationDriverName` in a parameter. The `(string & {})` opening is not a scan
+hit, because what it costs is `switch` exhaustiveness and the compiler reports that itself,
+`assertNever` over the branded remainder does not typecheck, which is `00-foundation.md`'s discipline
+rule 12 as corrected. The equality clause is unchanged.
 
 *Why this is honestly weak.* Three things, and the first is the one an earlier revision got wrong in
 the reader's favour. The scan does force something observable today: the ledger records two satellite
@@ -459,7 +637,16 @@ commit and buys two re-keyings. What it does not buy is safety while the type is
 alias expansion, so a map keyed on the type is already total and the scan is a style rule over it.
 The scan's value arrives on the day somebody gives this vocabulary an open type outward by adding
 `(string & {})`, which is the day `00-foundation.md` section 2 actively contemplates: every map keyed
-on the array stays total and every map keyed on the type silently stops being. Second, and this is
+on the array stays total and every map keyed on the type silently stops being. **Corrected by the
+audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 7): that day does not arrive through
+`(string & {})`. Compiled under sol's flags, a `Record` keyed on
+`'fail-closed' | 'fail-open' | (string & {})` still refuses a map missing a literal member, so a map
+keyed on the type stays exactly as total as one keyed on the array; what the branded opening costs is
+exhaustiveness, `assertNever` in the resilience switch stops typechecking, and that is a compile error
+at the decision rather than a silent hole. The day the scan is for is the day somebody writes a bare
+`| string`, which collapses the union to `string`, lets `Record` accept `{}` and leaves the switch
+nothing to check, and the retargeted first clause is what makes that spelling a CI failure instead of a
+review miss. Second, and this is
 the real cost of shipping three members where core published two: a consumer that branches on the
 value rather than building a map is not reached by the `Record` at all. That is not hypothetical and
 it is not the satellites, it is the type's own carried-across implementation, and the `switch` in the
@@ -488,13 +675,33 @@ the legal set can only widen what a row may say. Third mutant, for the equality 
 mutant, for the record clause, and it has to be planted on the state that clause exists for: give
 `FailurePolicy` a `(string & {})` member, key a map on the type, drop an entry, and confirm the map
 compiles while `check-closed-record-keys.mjs` goes red. Its null arm is the same map keyed on the
-array, which does not compile.
+array, which does not compile. **Corrected by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`,
+finding 7): planted as written, the fourth mutant does not do what it says. **Observed** in the audit's
+compiled probe, the map with a missing entry does not compile under the `(string & {})` member, so its
+"compiles while the scan goes red" half is false and the mutant would have surfaced as a spec nobody
+could make pass. It is re-planted on the spelling that does collapse: write
+`export type FailurePolicy = (typeof FAILURE_POLICIES)[number] | string`, key a map on the type, drop
+an entry, and confirm the map compiles, since `{}` is now accepted, while the retargeted
+`check-closed-record-keys.mjs` goes red on the exported bare `| string`. Its null arm is the same alias
+opened with `(string & {})` instead, on which the map with a missing entry does not compile and the
+scan stays green, which is the compiler doing the work the earlier clause claimed for the scan. Fifth
+mutant, for the inline spelling: write `Array<FailurePolicy | string>` in a workspace signature and
+watch the scan go red naming the alias.
 
 *Guard.* The `Record`, the switch, the derived validator, the matrix cell rule and the two scan
 clauses, each with a corpus mutant. The record clause's corpus entry is the one that carries
 `19-verification.md`'s VRF-03 shape, because its claim is about a state the corpus has to construct
 rather than one the tree is in, and part 3 adds it to VRF-03's table rather than leaving it cited from
-here with no row there.
+here with no row there. **Corrected by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 7):
+the first scan clause is the bare `| string` clause, not the `Record` clause, and its corpus entry and
+its VRF-03 row are re-planted as the mutant field now says, `| string` where they said
+`(string & {})`, with `tsc` green and the scan red still the assertion; until the VRF-03 row that names
+this document's `Record` mutant is rewritten, it describes a state the compiler refuses to enter.
+
+*Anchors.*
+- `record` `packages/sol/src/contracts/failure_policy.ts` must contain `FAILURE_POLICIES = [`
+- `exhaustive` `packages/sol/src/observability/resilience.ts` must contain `assertNever(`
+- `scan` `packages/sol/scripts/check-closed-record-keys.mjs` must contain `| string`
 
 *Additive or breaking.* Breaking on landing rather than later. The array ships with three members
 while the published union has two, so every exhaustive consumer of the two member union changes:
@@ -592,7 +799,7 @@ Each is a row in the matrix, and each is argued from what the wrong answer costs
 
 | Contract | Without the peer | Posture | Why |
 |---|---|---|---|
-| `TenantTracer` | a no-op tracer | **fail-open** | This is already what OpenTelemetry gives you with no provider registered. The change is that it becomes explicit rather than accidental. Losing a trace harms no data. |
+| `TenantTracer` | a no-op tracer, which since the audit of 2026-09-14 means a channel with no subscriber | **fail-open** | This is already what OpenTelemetry gives you with no provider registered. The change is that it becomes explicit rather than accidental. Losing a trace harms no data. **Corrected by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 10): there is no peer on this row any more, because `node:diagnostics_channel` is a Node built-in. The degraded state is a channel nobody subscribes to, which Node publishes to nobody, and the posture is unchanged. |
 | `TenantBreaker` | the existing `markers` | **fail-open** | The fast-fail path is already independent of opossum, so the protection survives. Only the statistics are lost. |
 | `TenantCache` | an in-memory L1, no L2, no bus | **fail-open, announced at boot** | One pod stays correct. Several pods without a bus serve stale reads, which is a correctness problem the operator must be told about, so the degradation is announced once and loudly. |
 | `TenantQueue` | a clear failure at the first `dispatch()` | **fail-closed** | Losing jobs silently is worse than not starting. The message names the `npm i`. |
@@ -614,6 +821,12 @@ Then, per contract, red first:
    from the telemetry service reaches an exporter. `@opentelemetry/sdk-trace-base` and
    `context-async-hooks` are already dev dependencies at the root. That spec does not exist today, and
    the CTR-02 defect (a second copy silently losing every span) is invisible without it.
+   **Corrected by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 10): the spec keeps its
+   shape and changes its subject. The span leaves sol on a `TracingChannel` and reaches the exporter
+   through a subscriber the spec installs, which is the smallest bridge a host would write and the
+   one `@adonisjs/otel` is announced to become. The two OpenTelemetry dev dependencies stay dev
+   dependencies, and the spec is the only file in sol's tree that imports them, which the
+   undeclared-specifier rule of CTR-01 is scoped to allow under `tests/`.
 2. **Breaker second.** The safety net is that `hardening/circuit_breaker*.spec.ts` and
    `satellite_db_down.spec.ts` must pass **untouched**.
 3. **Cache and queue third**, together, because they are the two that let `dependencies: {}` land, and
@@ -648,7 +861,21 @@ commit depends on a fact neither document has established. PLT-01 changes the pl
 `10-platform.md`'s honesty bound says it is unverified whether the capability object can be threaded
 without changing `executeExtension`'s published signature. If it cannot, the two are one break and
 land together. If it can, they are adjacent waves with one crosswalk row each, and forcing them into
-one commit buys nothing. That fact is the first thing PLT-01's wave should test. CTR-06 follows CTR-05 either
+one commit buys nothing. That fact is the first thing PLT-01's wave should test. **Corrected by step 0c
+of the audit, compiled on 2026-09-15**: the fact is established, and it is the second branch. The
+capability threads through `executeExtension` with its published signature unchanged, **Observed**, so
+CTR-05 and PLT-01 are adjacent waves with one crosswalk row each, `./plugin` and `./services` being
+distinct exports subpaths of the package sol replaces, unless section 8's decision 5 is taken as one
+object, in which case they land together by decision and not by the machinery. What fixes the order is
+a decision `10-platform.md` owns and has taken: its section 7's fourth decision, taken on 2026-09-15,
+keeps the plugin identity optional on the invoker's options, with absence minting the untrusted
+capability object, so a field typed `RunExtension` accepts the PLT-01 invoker, PLT-01 is additive on
+the invoker's signature, and CTR-05 lands first with its four fill sites breaking once. Under the other
+answer the same field refuses that invoker for a missing `plugin` member and every fill site breaks a
+second time. The registry change is PLT-01's under either answer and CTR-05 never touches a registry:
+`define_plugin.ts:207` registers an authorizer with no plugin name while `:221` registers a capability
+with one, **Observed**. The test this paragraph asked PLT-01's wave to run first has been run, and the
+wave inherits its result. CTR-06 follows CTR-05 either
 way, because the factory admits seams whose type CTR-05 defines and a factory landing first would have to
 admit both shapes.
 
@@ -662,8 +889,11 @@ admit both shapes.
 - **The bare-boot test**: sol without any of the four optional peers installed boots, resolves a
   tenant, routes a query, and degrades per section 4. Not `ERR_MODULE_NOT_FOUND`. This runs in the
   fault-injection tier and it is the acceptance criterion that actually decides whether this wave
-  worked.
-- `check-peer-ranges.mjs --self-test` green, with the four optional peers in its subject.
+  worked. **Corrected by the audit of 2026-09-14** (finding 10): three optional peers, because the
+  tracer publishes on `node:diagnostics_channel` and has no library under it, as CTR-01's mechanism
+  now says; the test's shape does not change.
+- `check-peer-ranges.mjs --self-test` green, with the four optional peers in its subject, three since
+  the same correction.
 - `test:fault` shows no regression.
 - Red first for CTR-05, and the fixture is a declaration plus the line that fills it, because a narrowed
   declaration on its own names no sol type and cannot be made to fail. A fixture declaring
@@ -691,7 +921,12 @@ admit both shapes.
   two satellite maps keyed on `FailurePolicy`, which is a re-keying rather than a hazard; and red
   against a `Record` keyed on a `FailurePolicy` that has been given a `(string & {})` member, which is
   the state the clause exists for. A run against today's closed type proves only that the two
-  spellings agree.
+  spellings agree. **Corrected by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 7): the
+  `Record` clause is dropped, so the real run is red on the landing commit against the bare `| string`
+  openings the old tree carries, `models/satellites/tenant_plan.ts:5`, `types/config.ts:449` and
+  `services/isolation/registry.ts:58` and `:85`, **Observed**, and against nothing keyed on a closed or
+  `(string & {})` type, because the compiler keeps those total; the self-test plants the bare opening
+  and the inline widening and asserts both red, and plants the branded opening and asserts green.
 - The resilience posture decision is a `switch` with `assertNever`, and a fourth array member fails to
   compile there. An equality test against a posture literal outside a switch turns the scan red.
 - Each of the five new scans states, in its own header, the tree it walks. A scan that walks only
@@ -715,7 +950,13 @@ admit both shapes.
   compiled, and two of them make claims about the type system a reviewer should test before
   believing: that sol's invoker stops being assignable to a field whose callback returns
   `Promise<T>`, and that a factory can be the only producer of a branded registration inside sol.
-  Both claims are readings of the rules, not observations of `tsc`.
+  Both claims are readings of the rules, not observations of `tsc`. **Corrected by step 0c of the
+  audit, compiled on 2026-09-15**: the first claim is now an observation of `tsc`. CTR-05's fill
+  refusal was compiled against the real `execute_extension.ts:69-72` and the three satellite spellings
+  under TypeScript 5.9.3 and the old workspace's 6.0.3, with 128 real sources in the program and zero
+  errors from them, and it holds, with the qualification CTR-05's mechanism now carries about where the
+  red lands. CTR-06's factory claim was not compiled and stays a reading, as does everything in CTR-07
+  to CTR-09.
 - **CTR-05's compiler half bites at the fill site, not at the declaration**, and the demand is routed
   partial. Three spellings survive a narrowed seam: an `any` in the annotation, a double cast to
   `ExtensionResult`, and a body that keeps the precise annotation and completes with a run captured
@@ -723,7 +964,11 @@ admit both shapes.
   demand 23's own failure sentence, and covering it needs a scope-sensitive AST rule this pass has
   not written. None of the three is forbidden by the measured lint config, whose 24 named files
   `00-foundation.md` section 5 records; reading those 24 as containing no satellite file is this
-  pass's inference rather than section 5's measurement.
+  pass's inference rather than section 5's measurement. **Corrected by step 0c of the audit, compiled
+  on 2026-09-15**: the fill is where it bites for the ledger's spelling and for a subtype of
+  `ExtensionRun`; for a field that keeps the branded return and drops or widens the run it bites in the
+  body, and the second residue is any assertion to `ExtensionResult`, single or double, as CTR-05 now
+  says.
 - **CTR-05's compile failure can land outside the workspace.** In the shape the ledger measured, the four
   sites that fill a `runExtension` field are the satellite's own provider files, which a workspace
   typecheck sees. A host application that fills such a field is broken by CTR-05 in code no gate here
@@ -743,7 +988,11 @@ admit both shapes.
   the landing commit, which is real work and no new guarantee, because while the type is closed a map
   keyed on it is already total. The clause's value arrives if the type is ever opened, so its corpus
   entry has to construct the state it guards and is the one entry in this document that cannot be
-  planted by patching the shipped tree.
+  planted by patching the shipped tree. **Corrected by the audit of 2026-09-14** (finding 7, compiled):
+  the `Record` clause is dropped, because a `(string & {})` opening keeps a `Record` total and only a
+  bare `| string` opening collapses it, so the scan's subject is now that bare opening on an exported
+  vocabulary and it has four subjects in the old tree on its first run; the corpus entry plants a bare
+  `| string` member, which the shipped tree can carry.
 - **CTR-08's cost falls hardest on a consumer that is not a satellite.** `services/resilience_service.ts`
   in the package sol replaces decides the posture with `if (opts.policy === 'fail-open')` and throws
   in the else arm, read this pass rather than taken from the ledger. Widening to three members without
@@ -765,7 +1014,9 @@ admit both shapes.
   unavailable", are the ledger's counts, not re-derived.** Both are anchored to files and lines in
   `DEMANDS.md`, and this pass read the anchors rather than re-counting the corpus. Whether any of the
   nine registry subclasses already overrides `register` and skips the admission check was not measured
-  at all.
+  at all. **Corrected by step 0c of the audit, compiled on 2026-09-15**: the seam count was re-derived
+  and is three spellings plus one import, as CTR-05's statement now says; the six classes stay the
+  ledger's count.
 
 ## 8. Open decisions owned by the user
 
@@ -792,6 +1043,19 @@ admit both shapes.
    two handles mean two things a body can drop. `10-platform.md`'s honesty bound already flags that
    threading a capability through `executeExtension` was read and not compiled, and section 5 above
    makes that fact the thing which decides whether CTR-05 and PLT-01 are one commit or two.
+   **Extended by step 0c of the audit, compiled on 2026-09-15**: it has been compiled, and the
+   recommendation stands with two measured costs written beside it. First, one object is what makes
+   PLT-01 depend on CTR-05's signature change, so this decision, and not the machinery, decides whether
+   the two are one break: compiled apart they are two tokens in one statement at
+   `authorizer_registry.ts:147` on two exports subpaths, and compiled together, with the capability on
+   `ExtensionRun` and the deadline delegated to the unmodified invoker, they are one, both **Observed**.
+   Second, it widens CTR-05's third residue from cancellation to trust: a body that completes with a run
+   captured from another invocation now carries that invocation's capability object, so a trusted
+   plugin's capabilities travel into an untrusted plugin's body, **Observed** to compile, and CTR-05's
+   weak field says so. The minter stays a standalone function the invoker calls rather than becoming
+   the invoker, because `10-platform.md`'s PLT-03 doctor has to mint a capability object to report on
+   without running an extension, and the compiled shape keeps that possible. The decision itself stays
+   the user's, as this section's title says.
 6. **Does `FAILURE_POLICIES` ship in `/observability` beside the type, or in `/types` with the other
    closed vocabularies?** `CROSSWALK.md` lands `FailurePolicy` in `/observability`; `03-abi.md`
    section 3 describes `/types` as where contracts and closed vocabularies live. Recommended: both

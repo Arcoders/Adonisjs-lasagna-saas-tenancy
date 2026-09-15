@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "outDir": "dist/c_static_uninitialized" },
+  "include": [],
+  "files": ["src/c_static_uninitialized.ts"]
+}

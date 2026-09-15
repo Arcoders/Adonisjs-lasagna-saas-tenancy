@@ -181,4 +181,21 @@ BGD-03 independently.
    to monitor and the reason is what an operator filters on.
 3. **Should `TenantJob` refuse to be subclassed without an `accepts` declaration?** Recommended: yes,
    as an abstract static, so a job author makes the decision at the point they define the job rather
-   than at the point they enter the scope.
+   than at the point they enter the scope. **Corrected 2026-09-15 by the audit roadmap's step 0c**
+   (`AUDIT-2026-09-14.md`, roadmap step 0c; the probe's `c_abstract_static` case): "an abstract
+   static" names a spelling TypeScript 5.9.3 does not have. `abstract static accepts` is rejected with
+   "'static' modifier cannot be used with 'abstract' modifier", **Observed** at exit code 2, and the
+   two spellings a base class can write, `static accepts` with a type and no initializer and
+   `declare static accepts`, both compile while a subclass that declares nothing reads `undefined` at
+   runtime under a type that says otherwise, **Observed** by the same probe for `plane`, whose
+   `accepts` twin is the same construct and was not compiled separately. The static side of a class is
+   checked only where the class is passed as a value, so no base class can force a subclass to carry a
+   static, and the recommendation stands with its mechanism moved: the refusal is a constraint at the
+   site that receives the job class as a value, a generic bound on the registration function,
+   `registerJob(InstallTenant)`, whose parameter is `T extends typeof TenantJob & AcceptsDeclared`,
+   where `AcceptsDeclared` requires a readonly `accepts` typed as `07-lifecycle.md`'s LIF-03 types the
+   argument, a non-empty readonly array over the closed disposition set, or a
+   `satisfies readonly AcceptsDeclared[]` over the list of registered jobs, which is the form
+   `06-isolation.md`'s ISO-01 now uses for `plane` and `scope`. A job author still makes the decision
+   at the point they define the job, because the class does not register without it; what moves is
+   where the compiler says so, at the registration line rather than at the class.

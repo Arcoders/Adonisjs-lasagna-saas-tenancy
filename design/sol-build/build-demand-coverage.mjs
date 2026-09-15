@@ -30,6 +30,22 @@
  * above the declared ceiling. An open demand is a FACT and does not fail the run; a demand that
  * quietly stopped being tracked does.
  *
+ * THE OWNER AND THE CLOSER. Every row names a `surface`, `_surfaceOwner` names the document that must
+ * adopt that surface, and every invariant a row cites lives in the document its family claims in
+ * `design/invariant-families.json`. Those two documents can disagree, and the pre-implementation audit
+ * of 2026-09-14 (finding 9) had to compute that they did on six rows, because DMD-04 checked that a
+ * surface has an owner and never that the owner and the closer agree. So the rule: when NO invariant a
+ * row cites lives in the row's owning document, the row carries `ownerMismatch` with a reason, or the
+ * run fails. It has the shape of `invariant-debt.json`: an undeclared mismatch fails, a declared
+ * mismatch that no longer exists fails, and an empty reason fails, so the list cannot hide what it
+ * does not name and cannot keep what it no longer needs. It runs over every verdict that cites an
+ * invariant, `declined` included, because the invariant a declined row cites is the one that names
+ * the destination. What it cannot see, said plainly: whether the reason is true, whether the cited
+ * invariant answers the demand, and a row that cites one invariant in the owning document beside
+ * several elsewhere, which reads as agreement. A reference that resolves to no invariant is skipped
+ * here because it is already a violation of its own, and a surface with no owner is skipped for the
+ * same reason.
+ *
  * Run:  node design/sol-build/build-demand-coverage.mjs
  * Test: node design/sol-build/build-demand-coverage.mjs --self-test
  */
@@ -38,6 +54,7 @@ import { join } from 'node:path'
 
 const DIR = 'design/sol-build'
 const DEMANDS = 'design/core-readiness/DEMANDS.md'
+const FAMILIES = 'design/invariant-families.json'
 const VERDICTS = ['closed', 'partial', 'absent', 'declined']
 
 /**
@@ -115,11 +132,11 @@ export function parseInvariants(docs) {
 }
 
 /**
- * The gate. Pure over its three inputs so --self-test can plant each violation without touching the
+ * The gate. Pure over its four inputs so --self-test can plant each violation without touching the
  * filesystem, which is 19-verification.md's V2 applied to this script: a mutant is a patched input,
  * never a flag the production path reads.
  */
-export function validate({ demandIds, invariantIds, map, malformed = [] }) {
+export function validate({ demandIds, invariantIds, map, malformed = [], familyDocs }) {
   const v = [...malformed.map((m) => `unreadable ledger row: ${m}`)]
   const entries = map.demands ?? {}
   for (const id of demandIds) {
@@ -152,6 +169,40 @@ export function validate({ demandIds, invariantIds, map, malformed = [] }) {
       v.push(`demand ${key}: surface "${e.surface}" has no owning document in _surfaceOwner`)
     }
   }
+  if (!(familyDocs instanceof Map)) {
+    v.push('the family map was not supplied, so no owner could be compared with its closer')
+  } else {
+    for (const [key, e] of Object.entries(entries)) {
+      if (!VERDICTS.includes(e.verdict)) continue
+      const owner = (map._surfaceOwner ?? {})[e.surface]
+      if (!owner) continue
+      const cited = (e.invariants ?? []).filter((ref) => invariantIds.has(ref))
+      const homes = []
+      let unknown = false
+      for (const ref of cited) {
+        const family = ref.split('-')[0]
+        const doc = familyDocs.get(family)
+        if (doc) homes.push(doc)
+        else {
+          unknown = true
+          v.push(`demand ${key}: invariant ${ref} belongs to family ${family}, which invariant-families.json does not claim`)
+        }
+      }
+      if (unknown) continue
+      const mismatch = homes.length > 0 && homes.every((doc) => doc !== owner)
+      const declared = 'ownerMismatch' in e
+      if (mismatch && !declared) {
+        v.push(
+          `demand ${key}: surface "${e.surface}" is owned by ${owner} and every cited invariant lives elsewhere ` +
+            `(${[...new Set(homes)].join(', ')}). Declare ownerMismatch with a reason, or cite the owner's invariant`
+        )
+      } else if (mismatch && !String(e.ownerMismatch ?? '').trim()) {
+        v.push(`demand ${key}: ownerMismatch is declared with no reason, which is a suppression nobody had to justify`)
+      } else if (!mismatch && declared) {
+        v.push(`demand ${key}: declares ownerMismatch, but the mismatch no longer exists. Remove the declaration`)
+      }
+    }
+  }
   const absent = Object.values(entries).filter((e) => e.verdict === 'absent').length
   const ceiling = map.absentCeiling
   if (typeof ceiling !== 'number') v.push('the map declares no absentCeiling')
@@ -162,14 +213,18 @@ export function validate({ demandIds, invariantIds, map, malformed = [] }) {
 }
 
 function selfTest() {
+  // QQQ-01 is in the invariant set and QQQ is in no family: the fixture for a families file that has
+  // fallen behind the bundle. EGR-01 lives in a document that owns no surface of this fixture, which is
+  // what the owner and closer cases plant.
   const base = {
     demandIds: new Set([1, 2]),
-    invariantIds: new Set(['03-abi.md#A1']),
+    invariantIds: new Set(['ABI-01', 'EGR-01', 'QQQ-01']),
+    familyDocs: new Map([['ABI', '03-abi.md'], ['EGR', '15-egress.md']]),
     map: {
       absentCeiling: 1,
       _surfaceOwner: { abi: '03-abi.md' },
       demands: {
-        1: { verdict: 'closed', invariants: ['03-abi.md#A1'], note: '', surface: 'abi' },
+        1: { verdict: 'closed', invariants: ['ABI-01'], note: '', surface: 'abi' },
         2: { verdict: 'absent', invariants: [], note: 'nothing covers it', surface: 'abi' },
       },
     },
@@ -232,6 +287,44 @@ function selfTest() {
       { ...base, malformed: ['row starting "| 9 |..." split into 5 cells, not 7'] },
       1,
     ],
+    [
+      'an owner and closer mismatch nobody declared fails',
+      { ...base, map: (() => { const m = clone(); m.demands['2'] = { verdict: 'partial', invariants: ['EGR-01'], note: 'x', surface: 'abi' }; return m })() },
+      1,
+    ],
+    [
+      'a declared mismatch that no longer exists fails',
+      { ...base, map: (() => { const m = clone(); m.demands['1'].ownerMismatch = 'a reason that has outlived its mismatch'; return m })() },
+      1,
+    ],
+    [
+      'a declared mismatch with an empty reason fails',
+      { ...base, map: (() => { const m = clone(); m.demands['2'] = { verdict: 'partial', invariants: ['EGR-01'], note: 'x', surface: 'abi', ownerMismatch: '   ' }; return m })() },
+      1,
+    ],
+    [
+      'null mutant: a declared mismatch with a reason passes',
+      { ...base, map: (() => { const m = clone(); m.demands['2'] = { verdict: 'partial', invariants: ['EGR-01'], note: 'x', surface: 'abi', ownerMismatch: 'the vocabulary lives beside the fetch it cuts short' }; return m })() },
+      0,
+    ],
+    // The rule is EVERY closer elsewhere, not SOME: a row with one closer at home and one abroad is
+    // not a mismatch and owes no declaration. Without this case `every` mutates to `some` unseen,
+    // which the panel of 2026-09-15 showed with every other case green.
+    [
+      'null mutant: one closer at home beside one elsewhere is not a mismatch',
+      { ...base, map: (() => { const m = clone(); m.demands['2'] = { verdict: 'partial', invariants: ['ABI-01', 'EGR-01'], note: 'x', surface: 'abi' }; return m })() },
+      0,
+    ],
+    [
+      'an invariant whose family the families file does not claim fails',
+      { ...base, map: (() => { const m = clone(); m.demands['2'] = { verdict: 'closed', invariants: ['QQQ-01'], note: '', surface: 'abi' }; return m })() },
+      1,
+    ],
+    [
+      'a missing family map fails once and stops',
+      { ...base, familyDocs: undefined },
+      1,
+    ],
   ]
   let bad = 0
   for (const [name, input, expected] of cases) {
@@ -260,12 +353,16 @@ const docs = readdirSync(DIR)
   .map((f) => [f, readFileSync(join(DIR, f), 'utf8')])
 const invariantIds = parseInvariants(docs)
 const map = JSON.parse(readFileSync(join(DIR, 'demand-coverage.map.json'), 'utf8'))
+const familyDocs = new Map(
+  JSON.parse(readFileSync(FAMILIES, 'utf8')).families.map((f) => [f.code, f.document])
+)
 
 const { violations, absent, ceiling } = validate({
   demandIds: new Set(demands.keys()),
   invariantIds,
   map,
   malformed,
+  familyDocs,
 })
 
 const tally = { closed: 0, partial: 0, absent: 0, declined: 0 }
@@ -347,6 +444,35 @@ for (const id of [...demands.keys()].sort((a, b) => a - b)) {
   lines.push(`- **${id}**: ${e.note}`)
 }
 lines.push('')
+lines.push('## Owner and closer disagree, and the map says why')
+lines.push('')
+lines.push('A row lands here when no invariant it cites lives in the document that owns its surface. The')
+lines.push('gate refuses an undeclared one and a declared one that has since been fixed, so this list is')
+lines.push('complete and every entry was written on purpose. Whether the reason holds is a reading.')
+lines.push('')
+for (const id of [...demands.keys()].sort((a, b) => a - b)) {
+  const e = map.demands[String(id)]
+  if (!('ownerMismatch' in e)) continue
+  const owner = (map._surfaceOwner ?? {})[e.surface]
+  const homes = [...new Set((e.invariants ?? []).map((r) => familyDocs.get(r.split('-')[0])).filter(Boolean))]
+  lines.push(
+    `- **${id}** (${(e.invariants ?? []).join(', ')} in ${homes.map((d) => `\`${d}\``).join(', ')}; ` +
+      `surface \`${e.surface}\` owned by \`${owner}\`): ${e.ownerMismatch}`
+  )
+}
+lines.push('')
+lines.push('## Closed rows that carry a note')
+lines.push('')
+lines.push('A closed row prints no note in the ledger, which is why row 48 stayed partial rather than hide a')
+lines.push('contingency. The rows below are closed and carry a note anyway, written when a verdict was re-read')
+lines.push('and kept, so the re-reading is a line here rather than a field only the map\'s author sees.')
+lines.push('')
+for (const id of [...demands.keys()].sort((a, b) => a - b)) {
+  const e = map.demands[String(id)]
+  if (e.verdict !== 'closed' || !(e.note ?? '').trim()) continue
+  lines.push(`- **${id}** (${(e.invariants ?? []).join(', ')}): ${e.note}`)
+}
+lines.push('')
 // `--check` compares and never writes, for the reason build-invariants.mjs carries in full: writing
 // unconditionally made the documented read-only gate regenerate its own subject before judging it.
 const rendered = lines.join('\n')
@@ -365,5 +491,6 @@ console.log(
     `abiertas: ${tally.absent} (techo ${ceiling})   declinadas: ${tally.declined}`
 )
 console.log(`invariantes visibles en el bundle: ${invariantIds.size}`)
+console.log(`desajustes declarados entre propietario y cerrador: ${Object.values(map.demands).filter((e) => 'ownerMismatch' in e).length}`)
 for (const x of violations) console.log(`VIOLACION  ${x}`)
 process.exitCode = violations.length > 0 ? 1 : 0

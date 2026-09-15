@@ -1,0 +1,28 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "useUnknownInCatchVariables": false,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "typeRoots": ["C:/multitenancy-package/node_modules/@types"],
+    "types": ["node"],
+    "paths": {
+      "@core/*": ["C:/multitenancy-package/packages/core/src/*"],
+      "@ai/*": ["C:/multitenancy-package/packages/ai/src/*"]
+    }
+  },
+  "files": [
+    "src/sol_seam.ts",
+    "src/sol_seam_plt01.ts",
+    "src/probe_today.ts",
+    "src/probe_ctr05.ts",
+    "src/probe_plt01.ts"
+  ]
+}

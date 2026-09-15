@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "outDir": "dist/a_iso02_declare" },
+  "include": [],
+  "files": ["src/a_iso02_declare.ts"]
+}

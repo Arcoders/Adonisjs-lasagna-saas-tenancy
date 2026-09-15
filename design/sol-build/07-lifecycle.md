@@ -153,6 +153,13 @@ are total over the permanence array.
 *Statement.* `driver.connect(tenant)` becomes unreachable from outside the isolation module. The
 only public way to enter a tenant scope takes a classified tenant, and the classification is
 performed by the entry function rather than by its callers.
+**Corrected by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, findings 2 and 5, section N): the
+brand is not a token that proves classification happened and nothing more. `ActiveTenantScope` carries
+the tenant id, the disposition that admitted it (LIF-01), the entry kind (`08-scope.md`'s SCP-03) and
+the horizon (SCP-01), and it is the `AsyncLocalStorage` store itself, so the adapter reads the scope
+back per query rather than a tenant id string, `forTenant` takes it, and `scope.transaction` (SCP-04)
+mints from it. One object carries every tenant fact, which is what makes the three handles the audit
+found, the scope, the connection and the transaction, one.
 
 *Altitude.* This is the invariant. LIF-01 makes the control usable; LIF-02 makes skipping it unspellable.
 It replaces every present and future decision to call `tenancy.run` without checking anything.

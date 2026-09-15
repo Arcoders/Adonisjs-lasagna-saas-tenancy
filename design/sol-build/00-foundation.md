@@ -65,11 +65,17 @@ and 335 specs in its own suite, and the majority of it works. A design pass that
 proposes rebuilding solved problems and misses the four things that are actually structural.
 
 These carry across to sol substantially unchanged. Any document proposing to redesign one of them
-owes an argument that names the defect.
+owes an argument that names the defect. **Corrected by the audit of 2026-09-14**
+(`AUDIT-2026-09-14.md`, finding 26): that sentence is right for a redesign, and it was being read as
+a reason not to read a carried control against the ledger that measured it, which inverts the burden
+of proof. A carried control equally owes the list of rows in `design/core-readiness/FINDINGS.md` that
+were measured against it, and every row on that list is a work item in the wave that moves the
+control rather than an inheritance that rides in with it. The paragraph after the table carries that
+list for the two controls the audit found riding the baseline with eight rows between them.
 
 | Control | Where it lives today | Why it carries |
 |---|---|---|
-| The three-adapter model | `models/adapters/`, one base class per plane | The clearest thing in the package. Which schema a query hits is decided by which class a model extends, at compile time, with no ambient state. |
+| The three-adapter model | `models/adapters/`, one base class per plane | The clearest thing in the package. Which schema a query hits is decided by which class a model extends, at compile time, with no ambient state. **Corrected by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 4): read in the tree, the decision was already a static the adapter reads, `static isolation` at `models/base/isolation_kind.ts`, which each base class sets and which defaults an undeclared model to `tenant`; and Lucid 22's generated schema classes take the base-class position away, since a model that extends `CustomerSchema` cannot also extend `TenantBaseModel`. What carries is the compile-time choice in its target form: a required `static plane` on every model, set as a value by the three base classes or by the three mixins, four of each since 2026-09-15 when ISO-01 added `PerTenantBackofficePlane` and `TenantBackofficeModel`, forced at the registration choke that receives the class as a value, and read by one adapter that refuses an undeclared plane rather than defaulting it. `06-isolation.md` section 1 and ISO-01 carry the mechanism and the line numbers. |
 | The isolation driver seam | `services/isolation/`, `pooled_pg`, `rowscope-pg`, `sqlite_memory` | Swapping the isolation strategy is a config value, and the RLS variant is a real second implementation rather than a flag on the first. |
 | `ConnectionLru` with grace eviction | `services/isolation/connection_lru.ts` | Bounded pools with a release path that survives in-flight work. Rediscovering this is weeks. |
 | The Isthmus | `isthmus/registry.ts`, 23 declared guards, `check-isthmus.mjs` | Every guard is a registry row with a declared fail mode, severity and phase, and a script that fails CI when a guard stops emitting. The registry is the model for how sol declares controls, and `09-isthmus.md` extends rather than replaces it. |
@@ -79,6 +85,27 @@ owes an argument that names the defect.
 | The guarantee tree | `tests/@guarantees/`, `satellite-test-kit`, `assertGuaranteeTree` | Test layout is single-sourced and pinned per package. Sol inherits it on day one. |
 | Baseline guards in integration | `baseline_guard.ts`, `createBaselineGuards` | Named baselines restored between groups, naming the offender. The answer to shared-process test drift, already built. |
 | Deterministic spec order | `spec_order.ts`, a `files: () => URL[]` thunk | The run does not depend on the filesystem. |
+
+**The ledger rows that live inside a carried control, per the correction above.** No document
+proposed redesigning the adapter or the pool, so under the sentence as it stood no document had to
+name these eight, and the audit found all eight riding the baseline row into sol. They are listed
+here so that wave 2 and wave 3 in `20-execution.md` carry them as items, and each clause is the
+ledger row's own summary, read there and not re-measured here; the rows carry the file and the line.
+In the three-adapter model, fixed in the move in wave 2: F31, `static isolation` selects schema
+qualification only and never reaches the connection decision, so a model that declares the marker
+without a `static connection` is routed to the wrong driver; F32, the middleware degrades a
+non-serving tenant to central mode and the adapter re-resolves the tenant from the raw request, so a
+warm LRU connection serves a suspended tenant silently; F94, `options.client` and
+`options.connection` return before the connected-pool assert and the seal, which is the one unsealed
+route to the wrong schema and the route the audit found again independently as its finding 2. In
+`ConnectionLru` and the pool around it, landed in wave 3 with the derived connection ceiling: F85, an
+unreadable pool reads as idle and evictable, because `false` is both "no query in flight" and "could
+not read the pool"; F86, `assertConnected` passes a draining pool because it checks registration
+only, while the clone path already consults `hasPendingRelease`; F87, `markUsed` has one caller in
+the whole monorepo, so a satellite holding a raw client has no way to keep its connection alive; F88,
+the hard ceiling is enforced per `ConnectionLru` and the replica pool builds its own with no ceiling
+at all; F89, a ceiling set below the cap is never enforced, because eviction compares against the
+cap.
 
 Four repo-level guards deserve naming individually because they are the pattern sol generalises:
 `check-peer-ranges.mjs` derives optional-versus-required from the barrel rather than from a list;
@@ -121,7 +148,13 @@ Named here so no document has to re-argue it.
 6. **Every new outcome is a named-constant metric or a registered guard**, emitted best-effort off
    the reject path. A state change nothing can observe is not a state change anyone can operate.
 7. **A relaxed fail-closed default carries a paired acknowledgement flag and a doctor check.** The
-   host may choose the weaker posture. It may not choose it silently.
+   host may choose the weaker posture. It may not choose it silently. The flag is attached to a
+   refusal and never to a warning, in every environment, because a warning gives the deliberate
+   posture and the forgotten one the same running system. **Corrected by the audit of 2026-09-14**
+   (`AUDIT-2026-09-14.md`, finding 3), which found `acknowledgeNoMembershipGate` cited in this bundle
+   as this rule already in place while the old core attached it to a refusal in production and to a
+   warning in development and test; `11-config-boot.md`'s CFG-05 is the first application of the rule
+   as written here.
 8. **Adding a guard is five steps, not four.** A registry row, an emit before the throw, a behavioural
    emission recipe in the matrix spec, the silent-guard scan green, and **a mutant in the corpus
    naming that guard**. A guard nobody has watched fail is not a guard. `19-verification.md` owns the
@@ -136,11 +169,27 @@ Named here so no document has to re-argue it.
     declared permissions need no enforcement.
 11. **Widening a boolean to a union forces nothing here.** Section 5 measures why, and states the
     three forms that do work.
-12. **A `Record` keyed on a published union is total only if that union is closed.** This package
-    opens unions on purpose so a member added later reaches a host's default branch, which is
-    correct and which also means `Record<OpenUnion, V>` silently accepts a missing member. Key
-    totality mechanisms on the closed `as const` array, never on the exported open type. Open
-    outward, closed inward, applied to the guard and not only to the contract.
+12. **An open vocabulary is opened with `(string & {})` and never with a bare `| string`, and a
+    vocabulary that is branched on is either closed or its `switch` carries a declared default rather
+    than `assertNever`.** An earlier revision of this rule read: "A `Record` keyed on a published union
+    is total only if that union is closed. This package opens unions on purpose so a member added later
+    reaches a host's default branch, which is correct and which also means `Record<OpenUnion, V>`
+    silently accepts a missing member. Key totality mechanisms on the closed `as const` array, never on
+    the exported open type. Open outward, closed inward, applied to the guard and not only to the
+    contract." **Corrected by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 7), which
+    compiled the claim under sol's flags rather than reading it. A union opened as
+    `'a' | 'b' | (string & {})`, the spelling `IsolationDriverName` uses at
+    `services/isolation/driver.ts:14-19` in the package sol replaces, keeps `Record` total, so a map
+    missing a literal member is still a compile error, and what it loses is `switch` exhaustiveness,
+    because the remainder after the literals is `string & {}` rather than `never` and `assertNever` in
+    the default arm does not typecheck. A union opened with a bare `'a' | 'b' | string` collapses to
+    `string` and breaks both: `Record` over it accepts `{}` and the `switch` has no remainder to check.
+    So a vocabulary that is branched on is either closed or its `switch` carries a declared default
+    rather than `assertNever`, and the scan `12-contracts.md`'s CTR-08 ships looks for the bare
+    `| string` opening of an exported vocabulary, which is the spelling that collapses, rather than for
+    a `Record` keyed on the exported type, which the compiler already keeps total. Keying a total map
+    on the closed `as const` array stays the habit, because it says where the vocabulary lives; it is
+    no longer claimed as the thing that keeps the map total. Open outward, closed inward, still holds.
 13. **No raw control byte reaches a source file.** Seven files in this repo carry raw NUL bytes, four
     of them security specs, and the effect is that `grep` prints `Binary file X matches` and no lines
     while `grep -c` still answers with a plausible count. The idiom those files use is correct; the

@@ -1,0 +1,1 @@
+--- node dist/a2_erased_statics/a2_erased_statics.js => exit 0 ---

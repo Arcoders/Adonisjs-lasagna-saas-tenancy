@@ -1,0 +1,1 @@
+src/c_abstract_static.ts(10,12): error TS1243: 'static' modifier cannot be used with 'abstract' modifier.

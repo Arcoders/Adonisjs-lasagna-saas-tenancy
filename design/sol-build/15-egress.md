@@ -21,7 +21,21 @@ somewhere it cannot be imported from, and each is one commit away from having tw
   argues for its own existence: `retryable` is a boolean and two different failures answer it with
   no, while an operator's remedy differs (fix the allowlist, versus fix the trust store). That is
   `01-diagnosis.md`'s condition two, already found and already fixed on this surface, by the people
-  who wrote it.
+  who wrote it. **Extended by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 27): found
+  and fixed on the pinned path's connect-time failures, and the ledger anchors four escapes from it
+  that this document had not named. F38: `trustedHostFetch` and `loopbackFetch` call the global
+  `fetch` bare, **Observed** at `safe_fetch.ts:510` and `:517` in the package sol replaces, so on two
+  of the four modes a DNS failure or a refused connection rejects with undici's raw `TypeError` and
+  no `kind`. F97: a mid-body error passes through `res.on('error', reject)` at `:633` and a
+  synchronous throw out of `transport(...)` at `:584` rejects bare, both bypassing
+  `classifyTransportFailure`. F99: every socket-level code collapses into `network_error` at `:203`,
+  so an operator cannot tell a dead port from broken DNS from a mid-transfer reset. F117: a non-2xx
+  answer is outside the taxonomy, because `safeFetch` resolves the `Response`, and the docblock's
+  "every caller treats a 3xx as a terminal failure" is enforced by nothing. This document handles
+  none of the four. They are named open here rather than left implied, and wave 9 in
+  `20-execution.md` carries them as items beside the ceiling. One ordering follows from EGR-02: if
+  the answer to F117 is a member of the union, it lands with the fifth member and not after it,
+  because the two total records the satellites compile go red once per member added late.
 - **Pinned lookup**, `pinnedLookup` and `pinnedLookupAll`, so DNS rebinding between the check and the
   dial does not reach a different address.
 - **`guard.outbound_fetch`** in the Isthmus registry, emitted on a refusal.
@@ -32,6 +46,8 @@ somewhere it cannot be imported from, and each is one commit away from having tw
   spine.
 - **Envelope primitives** (`sealV2WithKey`, `openV2WithKey`, `decryptWithAppKey`) and secret access
   (`readSecret`, `writeSecret`, `SECRET_CLASS`).
+  The framework's `EncryptionManager` does not replace these, and section 7's decision 8 says why and
+  when that is reviewed.
 
 The two loose primitives ship, but not here and not reachably. The decimal grammar is in the AI
 package at `schema_check.ts:124`, with its predicate at `:127` and its digit bound applied at `:133`
@@ -48,7 +64,15 @@ Neither is published, and neither knows the other is there.
 
 **One: there is no byte ceiling, anywhere.** **Observed:** `safe_fetch.ts` contains no
 `maxBytes`, no content-length check, and no call to `arrayBuffer`, `text` or `json`. It returns the
-response and the caller buffers, so the ceiling can only exist at the caller.
+response and the caller buffers, so the ceiling can only exist at the caller. **Corrected by the audit
+of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 27): the second half of that sentence was wrong, and
+it put EGR-01's ceiling on the wrong side of the buffer. **Observed** at `safe_fetch.ts:624-628` in
+the package sol replaces: the pinned transport, which is the default mode, pushes every chunk into
+`chunks` at `:625` and `Buffer.concat`s them at `:628` before it constructs the `Response`, so the
+caller receives a body that is already resident and a ceiling at the caller counts bytes the heap
+already holds. That is F7, the ledger's critical on this surface, and its remedy is a byte counter
+inside the `res.on('data')` loop that destroys the socket. The ceiling belongs in the transport's
+data loop, which is where EGR-01 now puts it, with the caller-side helper kept as the second layer.
 
 The consequence is the interesting part. `maxBytes` appears in eleven of the AI bundle's 58 files and
 **zero** of Conto's 29, while the package Conto becomes already has five buffered call sites, one of
@@ -106,6 +130,10 @@ owner and the second is a compile error.
 
 *Statement.* `safeFetch` gains a buffering helper, `readBounded(response, maxBytes)`, and
 `SafeFetchOptions` gains `maxBytes`. There is no default. A caller that buffers states its ceiling.
+**Corrected by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 27): `maxBytes` is a
+required member of `SafeFetchOptions`, not an optional one, and the transport reads it. Every call
+states its ceiling, and the transport stops reading at that ceiling, so the helper is the second
+layer and no longer the only one.
 
 *Altitude.* Replaces five call sites in one package and eleven prospective ones in another, and
 prevents the two-ceiling outcome.
@@ -113,6 +141,19 @@ prevents the two-ceiling outcome.
 *Mechanism.* A required parameter, plus a source scan that `.arrayBuffer()`, `.text()` and `.json()`
 do not appear on a `safeFetch` response outside `readBounded`. The scan is what makes the parameter
 unavoidable, since the response object is a standard `Response` and its methods cannot be removed.
+**Corrected by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 27): a ceiling that lives
+only in the helper is enforced after the whole body is resident, because the pinned transport buffers
+before it constructs the `Response`, which section 2 now records against `safe_fetch.ts:624-628`. So
+the first layer is the transport. `maxBytes` is required on the options type, which is the
+catalogue's optionality construct: a call without a ceiling does not compile. The pinned transport
+counts bytes in its `res.on('data')` loop and, past the ceiling, calls `res.destroy()` and rejects
+with `kind: 'too-large'` before any `Response` exists, so nothing past the ceiling is ever held. The
+two non-pinned modes have no data loop of their own, because they call the global `fetch`; there the
+same ceiling wraps `response.body` in a counting stream that cancels the body past the ceiling, so
+that a required option is not read on two modes and ignored on two, which is the shape F38 measured
+of the taxonomy on this same seam. `readBounded` stays as the second layer for the caller that
+buffers, and it is the layer the scan protects. Neither the stream wrapper nor the destroy was
+compiled by this pass; the pinned loop's shape is read from the source the ledger anchors.
 
 *Why the pattern becomes inexpressible.* "I did not think about how big this could be" has no
 spelling, because the helper requires the number and the scan catches the bypass. A satellite cannot
@@ -123,12 +164,37 @@ kind from EGR-02, rather than truncating, because a truncated JSON body that hap
 than a refusal.
 
 *Mutant.* Buffer a response with `.text()` directly: the scan goes red. Serve a body larger than the
-ceiling: the read must throw with `kind: 'too-large'`, not truncate.
+ceiling: the read must throw with `kind: 'too-large'`, not truncate. **Extended by the audit of
+2026-09-14** (`AUDIT-2026-09-14.md`, finding 27), with the mutant that tells the two layers apart.
+Serve a body of `maxBytes` plus one chunk from a fake server that counts what it managed to write
+before its socket closed, against a caller that never calls `readBounded`: the count must not exceed
+`maxBytes` plus one chunk, and the promise must reject with `kind: 'too-large'`. Third mutant, and not
+a null one, since it must go red (**Corrected 2026-09-15**, by the panel over the audit's step 0b,
+because the word was wrong): remove
+the counter from the transport's data loop and keep `readBounded` intact. The two existing mutants
+stay green, because the helper still refuses, and only the byte-count spec goes red, which is the
+observation that the caller-side layer alone was never a memory ceiling. A ceiling that only makes
+the spec pass by buffering first and refusing second is caught by the count, not by the refusal.
 
-*Guard.* The scan, plus a fault-injection spec with an oversized body.
+*Guard.* The scan, plus a fault-injection spec with an oversized body. **Extended by the audit of
+2026-09-14** (`AUDIT-2026-09-14.md`, finding 27): two specs rather than one. The transport spec is
+the byte-count spec the mutant field describes, and it is the one that fails when the ceiling is
+enforced only after the body is resident; the caller spec exercises `readBounded` against an
+oversized body already streamed. The compiler covers the required option at every call site. The
+anchors below name the loop, the option and the scan.
 
-*Additive or breaking.* Additive to the options type, breaking for the five current buffered sites,
-which must name a ceiling.
+*Anchors.*
+- `optionality` `packages/sol/src/egress/safe_fetch.ts` must contain `maxBytes: number`
+- `choke` `packages/sol/src/egress/safe_fetch.ts` must contain `res.destroy(`
+- `scan` `packages/sol/scripts/check-bounded-reads.mjs` must contain `readBounded`
+- `spec` `packages/sol/tests/@guarantees/egress/safe_fetch_ceiling.spec.ts` must contain `too-large`
+
+*Additive or breaking.* Breaking. An earlier reading of this block said additive to the options type
+and breaking for the five current buffered sites, which must name a ceiling. **Corrected by the audit
+of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 27): with `maxBytes` required rather than optional,
+every `safeFetch` call names a ceiling, buffered or streamed, so the break reaches every caller the
+crosswalk lists for `safeFetch` and not only the five that buffer. That is the cost of a ceiling that
+cannot be forgotten, and it lands in wave 9, before any satellite is written against the moved seam.
 
 **EGR-02. The fifth failure kind lands before any satellite ships a total map over the union.**
 
@@ -627,7 +693,11 @@ window rather than a note in a changelog.
 
 1. **Does `maxBytes` have a default?** Recommended: no. A default ceiling is a number picked once for
    a caller nobody had in mind, and it is either too small for a legitimate large download or too
-   large to be a control. Requiring it costs five edits today.
+   large to be a control. Requiring it costs five edits today. **Amended by the audit of 2026-09-14**
+   (`AUDIT-2026-09-14.md`, finding 27): the recommendation stands and the cost does not. Once the
+   ceiling is counted in the transport's data loop, `maxBytes` is a required member of every
+   `safeFetch` call and not only of the five buffering sites, which is what EGR-01's verdict field
+   now says two sections above; the five edits become every call site the crosswalk lists.
 2. **Does the ceiling apply to streaming reads too?** Recommended: a separate option with a separate
    name, because a stream's bound is about total bytes over time and the AI package's streaming spine
    already has its own windowing. Conflating them would give one number two meanings.
@@ -656,3 +726,35 @@ window rather than a note in a changelog.
    host-tunable, refused rather than clamped. This is the same answer as decision 1 with the sign
    reversed and for the same reason: the caller states the bound because the caller knows the
    surface, and sol states the maximum because sol knows the parser.
+8. **Does `/secrets` keep the `enc_v2` envelope, or adopt the framework's `EncryptionManager`?** Asked
+   by the audit of 2026-09-14 (`AUDIT-2026-09-14.md`, finding 10). **Decided 2026-09-15**, by the
+   orchestrator under the user's delegation and reversible, taking the first branch of the finding's
+   recommendation and scheduling the second: the envelope stays, for now, and the decision is reviewed
+   on 2027-03-15, a date this pass proposed and the user owns, against the two conditions
+   below. Three observed reasons. First, the framework's `decrypt` returns `null` when it cannot
+   decrypt (`@boringnode/encryption`, `decrypt<T>(value, purpose?): T | null`, and the framework's
+   documentation says it "returns `null` rather than throwing exceptions when decryption fails"),
+   while `openV2WithKey` and `decryptStrict` throw on any value that is not their ciphertext. A
+   null-returning decrypt on a secret seam is the fail-open shape the old core's
+   `no_lenient_decrypt_on_secrets.spec.ts` exists to forbid, and it names the SSO `client_secret` bug
+   it came from; adopting the manager puts that shape back on the secret path unless it is wrapped,
+   and the wrapper is `openV2WithKey` under another name. Second, `sealV2WithKey(plaintext, dek, keyId)`
+   seals under a caller-supplied 32-byte DEK, which is the seam `packages/crypto`'s per-subject field
+   encryption is built on (`crypto_service.ts:140` and `:162`, `framed_envelope.ts:7`,
+   `encrypted_column.ts:18`); the manager encrypts with the first key of a named driver's configured
+   array, and neither its signature nor its documentation offers a per-call key, so replacing the seam
+   would mean a driver per DEK, which is a driver per row. Third, the framing
+   `enc_v2:<keyId>:<iv>:<tag>:<cipher>` is on disk in two satellites' data, crypto's columns and the AI
+   conversation memory that `decryptWithAppKey` re-reads on rotation (`ai_provider.ts:1310`), so a
+   format change is a migration in tables sol does not own. What the framework does better is real and
+   is recorded so the review has its terms: named drivers with a key array that rotates by
+   configuration, `purpose` binding, which is the framework's spelling of `SECRET_CLASS`'s domain
+   separation, a deterministic `aessiv` driver for equality over ciphertext, and `chacha20`. The
+   review on 2027-03-15 retires the envelope through `04-crosswalk.md`'s XWK-02 shape, a dated
+   deprecation and one release in which `openV2WithKey` reads both formats, if both conditions hold:
+   the framework's `decrypt` has a strict variant, or its `null` is unreachable from sol's seam without
+   a wrapper sol would own anyway; and either the manager accepts a per-call key or `packages/crypto`
+   no longer needs one. Until then decision 3 above stands as written and the primitives publish from
+   `/secrets`. What this decision does not do: it does not adopt the manager for `readSecret` and
+   `writeSecret` alone, because two formats on one seam is the state the review would then have to
+   unwind.

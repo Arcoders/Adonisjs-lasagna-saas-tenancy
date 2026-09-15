@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "outDir": "dist/c_noplane_negative" },
+  "include": [],
+  "files": ["src/c_noplane_negative.ts"]
+}

@@ -1,0 +1,1 @@
+--- node dist/a_iso02_mutant/a_iso02_mutant.js => exit 0 ---

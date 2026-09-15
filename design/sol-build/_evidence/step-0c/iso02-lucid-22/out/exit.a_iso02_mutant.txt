@@ -1,0 +1,1 @@
+tsc -p tsconfig.a_iso02_mutant.json => exit 0

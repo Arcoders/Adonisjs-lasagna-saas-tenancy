@@ -1,0 +1,21 @@
+{
+  "name": "tsprobe-lucid",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@adonisjs/core": "^7.5.0",
+    "@adonisjs/lucid": "^22.4.2",
+    "@types/luxon": "^3.7.5",
+    "luxon": "^3.7.2",
+    "reflect-metadata": "^0.2.2",
+    "typescript": "^5.9.3"
+  }
+}

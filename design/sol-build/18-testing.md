@@ -94,7 +94,18 @@ naming an affected symbol.
   (the documented IDOR boundary)", looks alarming and is correct. `services/membership_gate.ts` warns
   at boot unless `acknowledgeNoMembershipGate` is set, so the relaxed posture carries a paired
   acknowledgement flag. That is `00-foundation.md`'s discipline rule 7, already implemented, and the
-  spec documents a boundary the host closes with a hook.
+  spec documents a boundary the host closes with a hook. **Corrected by the audit of 2026-09-14**
+  (`AUDIT-2026-09-14.md`, finding 3): the warning is the test environment's half of the story.
+  **Observed**, `providers/assert_config_bounds.ts:114-121` and
+  `providers/installers/resolution_wiring.ts:55-59` of the old tree: the same configuration throws at
+  boot outside dev and test and warns inside them, so this spec passes because it runs where the
+  refusal is switched off, and the boundary it documents is one a host reaches by forgetting. Under
+  `11-config-boot.md`'s CFG-05 the configuration this title describes does not boot in any
+  environment, and the spec is legitimate only with the flag set. In sol it is retitled under TST-04's
+  convention, group title `pins: with acknowledgeNoMembershipGate set and no hook, a tenant-id swap is
+  served`, tagged `@pins acknowledgeNoMembershipGate`, and its fixture sets the flag. The boundary
+  stays on TST-04's list of what sol deliberately does not enforce, as a posture a host chose rather
+  than one it defaulted into.
 - `security_authorizer_chain_fail_closed.spec.ts:97`, "empty chain plus no config callback, allow
   (byte-identical to today)", is the same boundary from the other end.
 - The `connection_lru`, `scope_bypass_audit` and liveness ones assert real guarantees whose titles
@@ -324,6 +335,18 @@ TST-07 any time.
 - The aggregate lcov floor at the end of the programme is at or above where it started, and no
   threshold was lowered in any commit.
 - `assertGuaranteeTree` passes for sol and for each of the seven new satellites.
+- **Added by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 1): three specs for
+  `06-isolation.md`'s ISO-12 and ISO-09, in the fault-injection tier, which is
+  `tests/@integration/fault_injection` in the tree core uses today, against a real PostgreSQL with the
+  default backstop installed. First: inside tenant A's scope, a raw `db.from` read of a per-tenant
+  backoffice table with no filter returns zero of tenant B's rows, and its corpus entry drops the
+  relation's policy and watches the spec go red. Second: a `preload` from a platform-scoped parent onto
+  a per-tenant child inside tenant A's scope returns only A's rows, and its corpus entry removes the
+  relation hook and watches the spec go red while the build stays green. Third:
+  `check-no-hardcoded-backoffice.mjs --self-test` plants a `qualifyBackofficeTable(` and a
+  `.withSchema(` outside the declared choke files and goes red on each, and plants each inside them and
+  stays green. Each entry is planted the way `19-verification.md`'s VRF-02 requires, by patching source
+  in a scratch tree, never by a flag the production path reads.
 
 ## 7. The honesty bound
 

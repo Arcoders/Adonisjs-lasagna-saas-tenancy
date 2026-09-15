@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "outDir": "dist/c_codes_negative" },
+  "include": [],
+  "files": ["src/c_codes_negative.ts"]
+}

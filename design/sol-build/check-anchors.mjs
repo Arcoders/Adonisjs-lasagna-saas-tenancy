@@ -60,8 +60,23 @@ export const ANCHOR_KINDS = {
   runbook: 'observing',
 }
 
-/** Where production code will live. Their absence is an OUTCOME, never a silent pass. */
+/**
+ * Where production code will live. Their absence is an OUTCOME, never a silent pass. An anchor
+ * declared into one of these roots before the root exists is the state `00-foundation.md` section 7
+ * describes, "the files and kinds that will carry the mechanism once there is code", and it is
+ * reported as AWAITING with a count rather than as a violation. The first version of this gate
+ * reported it as a file the scan did not reach, which made that sentence of the template unwritable
+ * without a red run; found on 2026-09-15 by the first block that tried. Once the root exists, an
+ * unresolved anchor under it is the designed-and-never-built failure it always was.
+ */
 export const SOURCE_ROOTS = ['src', 'packages', 'apps']
+/**
+ * The roots that exist, read through an injectable `exists` so the self-test can pin the detection
+ * `main` relies on. A wiring that handed `validate()` an empty list would turn every designed anchor
+ * into a permanent awaiting line, which is the silent pass the docblock above forbids, and no mutant
+ * inside `validate()` can see it; found by the panel of 2026-09-15 with a staged tree.
+ */
+export const presentRoots = (exists = existsSync) => SOURCE_ROOTS.filter((r) => exists(r))
 /** Where this bundle's own gates live, which are the first files to carry anchors. */
 export const TOOL_ROOTS = ['design']
 
@@ -157,6 +172,9 @@ export function validate({ declared, malformed = [], files, ledger = {}, sourceR
   const v = [...malformed]
   const { markers, unclosed } = parseMarkers(files)
   v.push(...unclosed)
+  // The roots that exist. `true` means all of them, which is what the self-test's fixtures assume.
+  const present = sourceRootsPresent === true ? SOURCE_ROOTS : Array.isArray(sourceRootsPresent) ? sourceRootsPresent : []
+  const awaiting = []
 
   const found = new Map(markers.map((m) => [m.id + '|' + m.kind + '|' + m.path, m]))
   const wanted = new Set(declared.map((d) => d.id + '|' + d.kind + '|' + d.path))
@@ -170,7 +188,18 @@ export function validate({ declared, malformed = [], files, ledger = {}, sourceR
   // Rule 2: declared minus found. An invariant designed and never built, or one a refactor deleted.
   for (const d of declared) {
     if (!(d.kind in ANCHOR_KINDS)) continue
-    if (!files.has(d.path)) { v.push(`${d.id}: anchor names ${d.path}, which the scan did not reach`); continue }
+    if (!files.has(d.path)) {
+      // A file under a source root that does not exist yet is awaiting its tree, an outcome with a
+      // count. A file under a root that exists, or under a tool root, is a violation: the scan
+      // reached the root and the file is not there.
+      const root = d.path.split('/')[0]
+      if (SOURCE_ROOTS.includes(root) && !present.includes(root)) {
+        awaiting.push(`${d.id}: ${d.kind} ${d.path} awaits the ${root}/ tree`)
+        continue
+      }
+      v.push(`${d.id}: anchor names ${d.path}, which the scan did not reach`)
+      continue
+    }
     if (!found.has(d.id + '|' + d.kind + '|' + d.path)) {
       v.push(`${d.id}: ${d.path} carries no "@sol-invariant ${d.id} ${d.kind}" marker`)
     }
@@ -215,7 +244,7 @@ export function validate({ declared, malformed = [], files, ledger = {}, sourceR
     else if (!ledger[key]) review.push(`${m.path}:${m.line}  ${m.id} ${m.kind} has never been reviewed`)
   }
   // @sol-invariant-end ANC-06
-  return { violations: v, markers, review, resolved: markers.length, declaredCount: declared.length, sourceRootsPresent }
+  return { violations: v, markers, review, awaiting, resolved: markers.length, declaredCount: declared.length, sourceRootsPresent: present }
 }
 
 function walk(root, out) {
@@ -241,11 +270,19 @@ function selfTest() {
   const open = (id, kind) => `// ${TAG} ${id} ${kind}`
   const close = (id) => `// ${TAG}-end ${id}`
   const marked = [open('AAA-01', 'choke'), 'export function withRowScope() {}', close('AAA-01'), ''].join('\n')
-  const run = (docs, files, ledger = {}) => {
+  const run = (docs, files, ledger = {}, present = true) => {
     const { declared, malformed } = parseDeclared(docs)
-    return validate({ declared, malformed, files, ledger, sourceRootsPresent: true })
+    return validate({ declared, malformed, files, ledger, sourceRootsPresent: present })
   }
+  const future = '- `choke` `packages/sol/x.ts` must contain `withRowScope`'
   const cases = [
+    ['an anchor under a source root that does not exist yet is awaiting, not a violation', () => run(doc(future), src(''), {}, []), 0],
+    ['the same anchor once the root exists and the file is missing fails', () => run(doc(future), src(''), {}, ['packages']), 1],
+    ['an anchor under a tool root that the scan did not reach fails whatever roots exist', () => run(doc('- `choke` `design/sol-build/missing.mjs` must contain `withRowScope`'), src(''), {}, []), 1],
+    // The root is the anchor's own, not a fixed name: an anchor under src/ awaits src/, and the
+    // presence of packages/ says nothing about it. The mutant that hardcodes 'packages' fails both.
+    ['an anchor under src/ awaits its own root while packages/ exists', () => run(doc('- `choke` `src/x.ts` must contain `withRowScope`'), src(''), {}, ['packages']), 0],
+    ['the same src/ anchor once src/ exists and the file is missing fails', () => run(doc('- `choke` `src/x.ts` must contain `withRowScope`'), src(''), {}, ['src']), 1],
     ['a resolved anchor passes', () => run(doc(good), src(marked)), 0],
     ['a declared anchor with no marker fails', () => run(doc(good), src('export function withRowScope() {}\n')), 1],
     ['an absent pattern fails', () => run(doc(good), src(marked.replace('withRowScope', 'withScope')), {}), 1],
@@ -272,6 +309,22 @@ function selfTest() {
   const ok = r.review.length === 1
   if (!ok) bad++
   console.log(`${ok ? 'ok  ' : 'FALLA'}  el fragmento cambiado SI aparece en el informe  (informe: ${r.review.length})`)
+  // The awaiting outcome is counted, not only tolerated: a run that reports zero violations and zero
+  // awaiting anchors over a block that declares one is the silent pass the docblock forbids.
+  const w = run(doc(future), src(''), {}, [])
+  // The line carries the kind, or two anchors of different kinds on one file print one line twice.
+  const okW = w.awaiting.length === 1 && w.awaiting[0].includes('AAA-01: choke packages/sol/x.ts')
+  if (!okW) bad++
+  console.log(`${okW ? 'ok  ' : 'FALLA'}  el ancla hacia un arbol ausente SI aparece como en espera, con su tipo  (en espera: ${w.awaiting.length})`)
+  // The detection main() hands validate(): a present root is listed, an absent one is not.
+  const seen = presentRoots((r) => r === 'packages')
+  const okP = seen.length === 1 && seen[0] === 'packages'
+  if (!okP) bad++
+  console.log(`${okP ? 'ok  ' : 'FALLA'}  la deteccion de raices lista la raiz presente  (presentes: ${seen.join(',')})`)
+  const none = presentRoots(() => false)
+  const okN = none.length === 0
+  if (!okN) bad++
+  console.log(`${okN ? 'ok  ' : 'FALLA'}  la deteccion de raices no lista ninguna cuando ninguna existe  (presentes: ${none.length})`)
   process.exitCode = bad > 0 ? 1 : 0
 }
 
@@ -283,7 +336,7 @@ if (process.argv.includes('--self-test')) {
   )
   const files = new Map()
   for (const r of [...TOOL_ROOTS, ...SOURCE_ROOTS]) walk(r, files)
-  const sourceRootsPresent = SOURCE_ROOTS.filter((r) => existsSync(r))
+  const sourceRootsPresent = presentRoots()
   const ledger = existsSync(LEDGER) ? JSON.parse(readFileSync(LEDGER, 'utf8')).hashes ?? {} : {}
   const { declared, malformed } = parseDeclared(docs)
   const r = validate({ declared, malformed, files, ledger, sourceRootsPresent })
@@ -314,8 +367,9 @@ if (process.argv.includes('--self-test')) {
   // the absence of a source tree is reported as its own outcome and never as a green run.
   const where = sourceRootsPresent.length ? sourceRootsPresent.join(', ') : 'SIN ARBOL DE FUENTES'
   console.log(
-    `anclas declaradas: ${r.declaredCount}   marcadores resueltos: ${r.resolved}   arbol de produccion: ${where}`
+    `anclas declaradas: ${r.declaredCount}   marcadores resueltos: ${r.resolved}   en espera de arbol: ${r.awaiting.length}   arbol de produccion: ${where}`
   )
+  for (const x of r.awaiting) console.log(`EN ESPERA  ${x}`)
   for (const x of r.review) console.log(`REVISAR    ${x}`)
   for (const x of r.violations) console.log(`VIOLACION  ${x}`)
   process.exitCode = r.violations.length > 0 ? 1 : 0

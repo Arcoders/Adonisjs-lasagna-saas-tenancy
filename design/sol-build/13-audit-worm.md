@@ -188,7 +188,17 @@ anything constructing an audit row by hand.
 **WRM-04. The sink's two failure conditions are distinguished.**
 
 *Statement.* `recordScopeBypass`'s catch separates "the container is not booted" from "the write
-failed". The first stays silent, because it is a unit test. The second emits.
+failed". The first stays silent, because it is a unit test. The second emits. **Extended 2026-09-15 by
+`09-isthmus.md` section 7, decision 6**, taken that day on the audit of 2026-09-14's finding 6
+(`AUDIT-2026-09-14.md`), which names this block as the owner of the writer: the `action`
+`recordScopeBypass` writes is `row.event`, derived from the registry row and never a second constant,
+so a new row stores `isthmus:audit:scope:bypass` where the old core stored the constant
+`SCOPE_BYPASS_ACTION`, spelled `scope:bypass` at `models/scope_bypass_audit.ts:5` and written at `:50`;
+rows written before the rename keep `scope:bypass` and are never rewritten, because the table is
+append-only at the database level and its triggers reject the `UPDATE` a rewrite would need (section
+1); and a reader of `tenant_audit_logs` matches both spellings until the alias's removal date, a dated
+instruction carried by the changelog entry that dates the alias, so the transition is a documented
+window rather than a query that silently stops matching half the rows.
 
 *Altitude.* Replaces one bare catch swallowing two conditions, and it is the smallest invariant here
 with the largest name attached: the registry entry it backs promises that a cross-tenant escape is

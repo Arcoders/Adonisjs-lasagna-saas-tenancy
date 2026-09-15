@@ -1,0 +1,8 @@
+smoke        exit=0 errors=0
+a            exit=0 errors=0
+b            exit=0 errors=0
+c            exit=0 errors=0
+mutants      exit=0 errors=0
+mutants_raw  exit=2 errors=12
+negative     exit=0 errors=0
+residue      exit=0 errors=0

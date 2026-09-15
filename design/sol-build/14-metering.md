@@ -73,6 +73,14 @@ actually has.** No budget to enforce is a state, and it is spelled `id: ''`. A r
 state, and it is spelled `-1`. A settle that could not reach Redis is a state, and it is spelled by
 returning normally. Give the type those members and all four stop being expressible.
 
+**Extended by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 24): a fifth defect of exactly this
+shape sat on the surface this document publishes, and section 7 had left it as an open decision. `getUsage`
+returns `0` at `quota_service.ts:339` when `lazyRedis()` yields `null`, and unlike `track`, `consume` and
+`reserve` the read does not pass through `resilience.run`, so there is no policy, no degraded event and no
+log. `check()` at `:355-358` then computes `allowed: 0 + amount <= limit` and admits a tenant already at its
+ceiling. It is the ledger's F4, rated critical, and the audit found it the one critical row no invariant
+touched. A counter that could not be read is a state, and it is spelled `0`. MTR-07 gives the type the member.
+
 ## 3. The invariants
 
 **MTR-01. A reservation is a discriminated union, and the inert case is a member.**
@@ -240,6 +248,16 @@ and the hold path.
 
 *Mechanism.* The union, plus a boot-time derivation: the set of valid quota names comes from the
 plan definitions, so a name no plan mentions is knowable at boot rather than at first use.
+**Corrected by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 25): the sentence above names two
+halves with two owners and did not say so. Sol's half is the union and its `unknown-quota` member, exported
+from `/metering` as `LimitOutcome` beside a closed `LIMIT_OUTCOME_KINDS` array, so that a consumer's handler is
+a `Record` keyed on it, which is the shape MTR-03 already uses for `SettleOutcome`. The derivation is the
+quotas satellite's, because `11-config-boot.md`'s CFG-03 moves `plans` out of sol's config type and its
+section 7 decision 3 recommends that plan definitions be entirely the satellite's, so sol holds no declaration
+to derive from. The engine that leaves per section 1 derives the valid-name set at its own boot and answers
+`unknown-quota` for a name outside it. Sol's contract cannot force the satellite to run that derivation; it can
+only make the answer expressible and refuse a provider that cannot express it, and that is said here in those
+words because it is the weaker of the two halves. The ledger row MTR-06 closes is F3.
 
 *Why the pattern becomes inexpressible.* A typo in a quota name cannot read as an unlimited budget,
 because `unknown-quota` is not `unlimited` and the consumer has to handle both.
@@ -248,13 +266,108 @@ because `unknown-quota` is not `unlimited` and the consumer has to handle both.
 a dashboard showing usage does not break while a spend does not proceed.
 
 *Mutant.* Reserve against `'aiTokns'`: today it returns `Infinity` and reserves an inert handle;
-after MTR-06 it refuses.
+after MTR-06 it refuses. **Corrected 2026-09-15, by the panel over the audit's step 0b**: after finding
+25's correction that refusal is the quotas satellite's derivation, and no guard sol owns turns red on
+it, so the `'aiTokns'` case is the satellite's acceptance, inherited by wave 10 with the satellite and
+named in `20-execution.md`'s wave 7 so it is not lost. Sol's half is planted here: a
+provider whose `getLimit` returns `Promise<number>` is a type error at MTR-04's registration, and a
+consumer handler `Record` with no `unknown-quota` key does not compile.
 
 *Guard.* A boot-time check that every quota name used in source appears in some plan definition, in
-`npm run check`.
+`npm run check`. **Corrected by the audit of 2026-09-14** (finding 25): that check is the quotas satellite's
+script, run from the workspace root over every consumer's source, because the plan definitions it compares
+against live in the satellite. It is a work item of the satellite's design, which does not exist in this
+repository, and `20-execution.md`'s wave 7 names it so it is not lost between the two. Sol's half is guarded by
+the compiler: a consumer whose handler `Record` lacks the `unknown-quota` key does not compile, and MTR-04's
+registration rejects a provider whose `getLimit` returns `number`.
 
 *Additive or breaking.* Breaking, and it is the one most likely to surface a live bug in the demo
 applications.
+
+**MTR-07. `getUsage` returns a verdict with a member for a value it read and a member for a value it could not read.**
+
+*Statement.*
+
+```ts
+export const USAGE_OUTCOME_KINDS = ['read', 'unknown-quota', 'unavailable'] as const
+
+export type UsageOutcome =
+  | { readonly kind: 'read'; readonly value: number }
+  | { readonly kind: 'unknown-quota' }
+  | { readonly kind: 'unavailable'; readonly dependency: string }
+```
+
+`getUsage(tenant, quota)` on `MeteringRail` returns `Promise<UsageOutcome>` and never `Promise<number>`. A
+counter the store holds no key for is `read` with `value: 0`, because the engine defines usage as the counter's
+value and an unwritten counter is zero. A store that could not be reached is `unavailable`. A name no plan
+defines is `unknown-quota`, the same member MTR-06 gives `getLimit`, so the two reads of one quota cannot
+disagree about whether the quota exists.
+
+*Altitude.* Replaces three readers that each had to guess what `0` meant. In the engine, `check()` at
+`quota_service.ts:355-358` computes `allowed: current + amount <= limit` over whatever `getUsage` returned. In
+`packages/ai`, `readCostBudget` at `cost_gate.ts:795-800` wraps the read in a `try` that returns `null`, care
+that cannot fire because `getUsage` never throws, which `design/core-readiness/FINDINGS.md` calls the clearest
+evidence that these are core-shaped defects a satellite cannot work around. In Conto's design, the usage sweep
+reads the same counter into a per-period watermark. Each would otherwise carry a private convention for an
+unreadable store, and none of the three could tell it from a tenant that used nothing.
+
+*Mechanism.* A result object rather than a string union, `00-foundation.md` section 5's fourth construct and the
+one MTR-03 uses, with the kinds as a closed array so that a consumer's handler is a
+`Record<(typeof USAGE_OUTCOME_KINDS)[number], Handler>`. A consumer that reads the outcome as a number does not
+compile: `outcome + amount` has no numeric operand, and `outcome.value` does not exist until `kind` has been
+narrowed to `'read'`. A provider whose `getUsage` returns `Promise<number>` does not satisfy `MeteringRail` and
+fails at registration, which is the type error MTR-04's mutant already relies on. The `unavailable` member
+carries `dependency` as MTR-03's does, so the rail has one spelling for a store it could not reach.
+
+*Why the pattern becomes inexpressible.* An unreachable store cannot return the same value as an empty counter,
+because `unavailable` has no `value` field and `read` has no other meaning. "Zero" and "I do not know" stop
+sharing a representation, which is `01-diagnosis.md`'s condition two closed on the last member of this rail
+that still had it.
+
+*Fail posture.* `unavailable` is fail-closed on the reserve path and fail-open on the read path, the posture
+MTR-06 states for `unknown-quota`: a consumer deciding whether work may proceed from a usage read refuses, and a
+consumer that displays or reconciles usage shows the value as unknown, does not fail the request, and does not
+record a zero. Fail-open means the request is not failed. It does not mean the caller is told nothing happened,
+which is MTR-03's sentence and applies here unchanged.
+
+*Mutant.* Today, read at `quota_service.ts:338-339` and not run: `lazyRedis()` resolves to `null` when the redis
+module cannot be loaded, `getUsage` returns `0`, and `check()` at `:355-358` reports `allowed` for a tenant
+already at its ceiling. Unlike `track`, `consume` and `reserve`, the read does not pass through
+`resilience.run`, so there is no policy, no degraded event and no log. That is the ledger's F4, rated critical,
+and the audit of 2026-09-14 found it the one critical row no invariant touched. After MTR-07: make the store
+unreachable in the fault-injection tier and assert that `getUsage` returns
+`{ kind: 'unavailable', dependency: 'redis' }` and that a reserve-path consumer refuses. Null mutant: with the
+store reachable and no counter written, `{ kind: 'read', value: 0 }`, which must stay green, because an
+unwritten counter is zero and an unreachable store is not.
+
+*Guard.* The compiler, through the handler `Record` keyed on `USAGE_OUTCOME_KINDS` at each consumer, and the
+fault-injection spec with the store unreachable. The anchors below are written in `23-invariant-anchors.md`'s
+vocabulary, two forcing kinds on the types file and one observing kind on the spec, and they await the
+`packages/` tree, which `check-anchors.mjs` reports as an outcome with a count rather than as a violation. The
+first anchor planted under `packages/` against that gate was this block's types file, on a copy of this
+document, and it found the gate's first version reporting the path as a violation because no source tree
+existed, **Observed** on 2026-09-15; the gate was corrected the same day to report such a path as awaiting its
+tree, and the field is declared here rather than stated as prose.
+
+*Anchors.*
+- `result` `packages/sol/src/metering/types.ts` must contain `export type UsageOutcome =`
+- `record` `packages/sol/src/metering/types.ts` must contain `USAGE_OUTCOME_KINDS`
+- `spec` `packages/sol/tests/metering/usage_outcome.spec.ts` must contain `unavailable`
+
+*Additive or breaking.* Breaking. `getUsage` has one reader in `packages/ai`, `cost_gate.ts:797`, behind the
+`CostBudgetQuota` interface at `:263-266` that MTR-04 retires, and one designed reader in Conto's usage rail.
+One call site migrates in code and one design is told.
+
+**What Conto sees.** Conto's usage rail consumes public `getUsage()` behind a structural interface of its own
+(`design/conto-universal-monetization/14-execution-plan.md`, section 3), and its R2b price, that the usage
+sweep must run under 48 hours or lose a day of counter, is stated in terms of this read: `ROLLING_TTL_SECONDS`
+is `60 * 60 * 48` at `quota/keys.ts:11`. With a bare number, a sweep that runs inside the window against an
+unreachable store reads `0`, records a watermark it believes is true, and nothing marks the period as needing a
+second read; if no readable sweep follows inside the 48 hours, the day is billed as unused, and R2b's gauge, the
+age of the oldest unreconciled period, sees nothing, because the period reads as reconciled. After MTR-07 the
+same sweep reads `unavailable`, leaves the period unreconciled, and that gauge is what reports it. Conto's
+authors should see this block before wave 2, because the `/metering` golden generated there is where the shape
+freezes.
 
 ## 4. Fix order
 
@@ -271,6 +384,11 @@ MTR-06 independently and early. It is the only invariant here that is urgent for
 satellites are about to add quota names, and every name added before MTR-06 lands is a name that silently
 means unlimited if it is ever misspelled.
 
+MTR-07 with MTR-06, in the same early landing, for a reason the audit of 2026-09-14 added (finding 24): both are
+members of the rail's shape, and wave 2's `/metering` golden is generated against whatever `getLimit` and
+`getUsage` return at that point. A golden that freezes `Promise<number>` is a specification of the defect, and
+`20-execution.md` carries the same ordering.
+
 MTR-05 last, with the engine's extraction, since there is nothing to be absent until quotas is a package.
 
 ## 5. Acceptance
@@ -286,12 +404,19 @@ MTR-05 last, with the engine's extraction, since there is nothing to be absent u
 - With `quotas` uninstalled, `packages/ai` refuses a cost-gated route with a typed error naming the
   capability. Fault-injection tier.
 - `check-sol-contract-consumers.mjs` reports three consumers for `/metering`.
+- With the usage store unreachable in the fault-injection tier, `getUsage` returns
+  `{ kind: 'unavailable', dependency: 'redis' }` and a reserve-path consumer refuses; with the store reachable
+  and no counter written, it returns `{ kind: 'read', value: 0 }`. A consumer that adds the outcome to a number
+  does not compile, asserted with a `@ts-expect-error` line in the type-level spec, so that the assertion itself
+  fails when the error disappears.
 
 ## 6. The honesty bound
 
 - **The four defects in section 2 are read from `quota_service.ts`**, at `:508`, `:625` and `:663`.
   The absence of a consumer for `OBS_ATTR.clamped` is observed by scan. The reaped-hold arithmetic is
   read from the Lua's documented return and from the code that consumes it, and **was not run**.
+  The fifth, `getUsage` at `:338-339` and `check()` at `:355-358`, was added by the audit of 2026-09-14 and is
+  read the same way, not run.
 - **MTR-04 is the risky invariant and the risk is named in `02-boundary.md`.** A contract in the kernel
   with no implementation is the shape of `LasagnaCapabilities`, which is declared empty and has no
   first-party provider. Three things distinguish this one: a runtime parser rather than only types,
@@ -310,6 +435,12 @@ MTR-05 last, with the engine's extraction, since there is nothing to be absent u
    for "could not read", which is the same defect. Recommended: yes, and it is the one change Conto's
    design would notice, since its usage rail consumes `getUsage()` and its R2b price is stated in
    terms of reading a counter that might be stale. Conto's authors should see this before it lands.
+   **Closed 2026-09-15**, taking the recommendation, as the fifth of the six written decisions in step 0b of the
+   audit of 2026-09-14 (`AUDIT-2026-09-14.md`, finding 24): yes. MTR-07 is the invariant. It lands with MTR-06
+   in wave 2, per section 4 and `20-execution.md`, so the `/metering` golden is generated against the verdict
+   type and never against `Promise<number>`. The sentence above asked that Conto's authors see the change before
+   it lands; the golden is where the shape freezes, so they see MTR-07's block before wave 2, and the paragraph
+   headed "What Conto sees" in that block is what they are shown.
 2. **Does sol ship a no-op metering provider for hosts that want no quotas at all?** Recommended: no.
    A no-op provider is `whenAbsent: 'fail-open'` wearing a different hat, and it would make MTR-05
    unobservable. A host that wants no quotas installs no consumer.

@@ -245,14 +245,40 @@ contribution is to make sure the corpus and the invariant are talking about the 
 
 *Fail posture.* CI failure. Before there is a source tree, the run reports `0 of 0 resolved, no
 source tree` as its own outcome rather than passing, because "nothing to check" and "everything
-checked" are the `R6` collapse this bundle is named after.
+checked" are the `R6` collapse this bundle is named after. **Corrected 2026-09-15, in the audit's step 0b.** The first
+version of the gate also failed on an anchor declared into a source root that did not exist yet,
+reporting it as a file the scan did not reach, which made `00-foundation.md` section 7's "the files
+and kinds that will carry the mechanism once there is code" unwritable without a red run. Found by the
+first block that tried to write one, during the audit's step 0b. Such an anchor is now reported as
+awaiting its tree, with a count and a line per anchor, and is never a violation while the root is
+absent; once the root exists, an unresolved anchor under it is the designed-and-never-built failure
+this block always named. An anchor under a tool root that the scan did not reach stays a violation
+whatever roots exist, because the tool roots are always present.
 
 *Mutant.* Delete a marker whose anchor is declared: red. Add a marker for an ID that no longer
 exists: red. Leave an end marker whose opener is gone: red. Rename the file an anchor names: red.
 Null mutant: move the construct within its file, marker attached, green. **Observed**, all five,
-against this bundle's own gates rather than read.
+against this bundle's own gates rather than read. **Extended 2026-09-15**, for the awaiting branch:
+remove the branch, widen it to every source root, let it swallow tool roots, never fill the list, and,
+after the panel over step 0b, hardcode the root test to `packages/` so an anchor under `src/` is judged
+by the wrong root: five mutants, each red under `--self-test`, **Observed** on a copy of the gate. A
+sixth class no self-test case can reach, the wiring from `existsSync` to `validate()`, hands the gate an empty list of present
+roots and turns every designed anchor into a permanent awaiting line; it is planted against a staged
+tree that carries an empty `packages/` directory and the real run, which is red on the original and
+green on the mutant, **Observed**, with the script and its output in
+`_evidence/step-0c/anchors-awaiting/`.
 
-*Guard.* `check-anchors.mjs`, with `--self-test`, fourteen cases.
+*Guard.* `check-anchors.mjs`, with `--self-test`, fourteen green lines when written and eighteen since
+2026-09-15: three new cases, the awaiting outcome, the same anchor once its root exists, and a
+tool-root path the scan did not reach, plus an assertion that the awaiting anchor is counted rather
+than only tolerated. Four planted mutants of the awaiting branch each turned the run red on
+2026-09-15, recorded in the audit's step 0b. Twenty-two later the same day, after the panel over step
+0b: two more cases, an anchor under `src/` awaiting its own root while `packages/` exists and the same
+anchor failing once `src/` exists, so the root is the anchor's own and not a fixed name; the awaiting
+assertion also reads the anchor's kind off the line, so two anchors on one file no longer print one
+line twice; and two assertions on `presentRoots`, the root detection `main` hands `validate()`, which
+is the sixth mutant's seam. The staged-tree run above is the sixth mutant's record, because a mutant
+of `main` is invisible to a self-test of `validate()` by construction.
 
 *Anchors.*
 - `scan` `design/sol-build/check-anchors.mjs` must contain `carries no "@sol-invariant`

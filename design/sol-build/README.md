@@ -36,7 +36,9 @@ them. Those 29 have since been routed: **every demand now names an invariant, an
 zero.** That is a smaller claim than it sounds, and section 6 says why. Twenty-one of the 29 closed;
 the other eight are `partial`, meaning an invariant exists and answers part of the ask, with the
 residue written down. Read the partial list before believing the zero, because a partial row is the
-one that reads as covered.
+one that reads as covered. Two of the original eighteen `closed` rows, 11 and 43, were lowered to
+`partial` by the audit of 2026-09-14, so the split now reads 37 closed and 27 partial, and the gate
+reports a row whose closer lives outside the document owning its surface, five of which are declared.
 
 `21-demand-coverage.md` carries how that was measured and why no other table in this bundle could
 have shown it.
@@ -107,8 +109,8 @@ could not be followed without guessing. `23-invariant-anchors.md` section 2 carr
 | `23-invariant-anchors.md` | The layer under the invariants: the ID scheme, the four gates that keep it, and how an invariant reaches the code that enforces it once code exists. Read it before writing a new invariant. | written |
 | `CROSSWALK.md` | 157 symbols mapped to their sol entry point. | **generated** |
 | `BUNDLE-IMPACT.md` | The 70 documents in the three finished design bundles that name a moved symbol. | **generated** |
-| `INVARIANTS.md` | All 123 invariants, addressed to the line, with a completeness check on each BLOCK, not on the document name, and the debt named per field. | **generated** |
-| `DEMAND-COVERAGE.md` | The 68 demands from `design/core-readiness/`: 39 closed, 25 partial, 0 open, 4 declined, with the open ones grouped by the document that must adopt them. | **generated** |
+| `INVARIANTS.md` | All 127 invariants, addressed to the line, with a completeness check on each BLOCK, not on the document name, and the debt named per field. | **generated** |
+| `DEMAND-COVERAGE.md` | The 68 demands from `design/core-readiness/`: 37 closed, 27 partial, 0 open, 4 declined, with the open ones grouped by the document that must adopt them. | **generated** |
 
 `_evidence/` holds twelve scripts, the JSON they produce, and `MEASUREMENTS.md`, which records what
 was run and what it returned. **Ten of the twelve read `packages/core`, which this repository does
@@ -157,11 +159,14 @@ that findable, and the ceiling it ratchets is now zero, so a demand cannot quiet
   green with a defect present, that is a reading of the guard's source. `19-verification.md` owns
   converting those into observations, and it is the first work item, not a footnote. What has been
   planted and watched go red is narrower and is only about this bundle's own instruments: the ABI
-  gate's warning rule, and the thirteen rules of `build-demand-coverage.mjs`, each planted against a
-  patched input in `--self-test`. Section 5's count is of those, not of claims about core. One gate
-  is different in kind: `check-anchors.mjs` had five mutants planted against the real tree rather
-  than against a patched input, because its subject, this bundle's own gate scripts, is the only
-  subject that exists here. Four turned it red and the null left it green.
+  gate's warning rule, and the twenty self-test cases of `build-demand-coverage.mjs`, each planted
+  against a patched input in `--self-test`. Section 5's count is of those, not of claims about core.
+  One gate is different in kind: `check-anchors.mjs` had five mutants planted against the real tree
+  rather than against a patched input, because its subject, this bundle's own gate scripts, is the
+  only subject that exists here. Four turned it red and the null left it green. Six more were planted
+  on 2026-09-15 for its awaiting outcome, five against a copy and one against a staged tree; ANC-04
+  in `23-invariant-anchors.md` lists them and `_evidence/step-0c/anchors-awaiting/RESULT.md` carries
+  the run.
 - **Line numbers drift.** They are from `e861abd` plus uncommitted design work. Anchors are given as
   file plus symbol wherever the symbol is stable enough to find by search.
 - **The design is committed and the code is not.** This directory and the three beside it landed in

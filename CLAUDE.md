@@ -16,14 +16,18 @@ and found it.
 
 `design/sol-build/README.md` is the front door to the kernel's design. If the task is to execute
 rather than to review, read `design/sol-build/DEMAND-COVERAGE.md` first. It used to say that 29 of
-the 68 demands were covered by nothing; those were routed in `5a8d6f4`, and it now reads **39 closed,
-25 partial, 0 open, 4 declined**.
+the 68 demands were covered by nothing; those were routed in `5a8d6f4`, and it then read 39 closed,
+25 partial, 0 open, 4 declined. The audit of 2026-09-14 lowered rows 11 and 43 to partial, and it now
+reads **37 closed, 27 partial, 0 open, 4 declined**.
 
-**Read the 25 partial rows before you trust the zero.** A partial row is the one that reads as
-covered, and eight of them are one commit old: 10, 21, 23, 32, 45, 48, 57 and 68. The zero means
-every demand names an invariant that exists in the bundle. It does not mean the invariant answers the
-demand, and no gate here can tell the difference, which `21-demand-coverage.md` section 6 now says in
-those words. Nobody has reviewed the 21 rows that closed in that pass.
+**Read the 27 partial rows before you trust the zero.** A partial row is the one that reads as
+covered, and eight of them are one commit old: 10, 21, 23, 32, 45, 48, 57 and 68. Two more, 11 and
+43, were `closed` since the first commit on a reading the audit of 2026-09-14 refuted (finding 9), and
+row 20 changed its closer in the same pass. The zero means every demand names an invariant that exists
+in the bundle. It does not mean the invariant answers the demand, and no gate here can tell the
+difference, which `21-demand-coverage.md` section 6 now says in those words. Nobody has reviewed the
+21 rows that closed in the routing pass. The gate now reports a row whose every closer lives outside
+the document owning its surface; five rows declare one, each with a reason the generated table prints.
 
 `design/core-readiness/HANDOFF.md` is the measured inventory the design rests on: 68 demands on the
 kernel and 124 defects in the old core, every row anchored to a file and a line.
@@ -49,7 +53,7 @@ node design/conto-universal-monetization/check-traceability.mjs --sources=<dir>
 
 Every sol gate also takes `--self-test`, and that is the half worth running: it plants each violation
 against a patched input and asserts the run goes red. `check-crossrefs` has 9 cases,
-`check-invariant-ids` 11, `build-invariants` 12, `check-anchors` 14, `build-demand-coverage` 13,
+`check-invariant-ids` 13, `build-invariants` 12, `check-anchors` 22, `build-demand-coverage` 20,
 `check-readme-counts` 13, `check-isthmus-pillar` 18.
 
 **`--check` now means it.** `build-invariants.mjs` and `build-demand-coverage.mjs` used to call
@@ -58,13 +62,19 @@ read-only gates regenerated the very files they were meant to verify and could n
 Both now render, compare, and report a violation without writing. Verified by appending a line to
 `INVARIANTS.md`, watching `--check` go red, and confirming the line was still there afterwards.
 
-**`check-isthmus-pillar.mjs` is RED today and that is its designed first state**, on the same footing
-as `GRD-02`'s first run. Its third rule asks that every plane the sol bundle names in an id has at
-least one row somewhere writing its triple out, and no `isthmus:seal` or `isthmus:audit` event is
-written on any row anywhere while seven ids on those two planes are named in prose. `09-isthmus.md`'s
-`GRD-05` carries the reasoning and section 7's fifth open decision carries the choice of how to close
-it. Do not silence it, and do not close it by inventing plausible rows: the gate cannot tell a real
-row from a fabricated one, which its own docblock says out loud.
+**`check-isthmus-pillar.mjs` was RED from the commit that wrote it until 2026-09-15, and that was its
+designed first state**, on the same footing as `GRD-02`'s first run. Its third rule asks that every
+plane the sol bundle names in an id has at least one row somewhere writing its triple out, and until
+that date no `isthmus:seal` or `isthmus:audit` event was written on any row anywhere while seven ids
+on those two planes were named in prose. It went green on 2026-09-15 by copying the four seal rows and
+the audit row from the old registry (`packages/core/src/isthmus/registry.ts` lines 368 to 447 at
+`e861abd`) into `09-isthmus.md` section 1a, under the recorded decision that `scope:bypass`, the one
+real event outside the taxonomy, is renamed `isthmus:audit:scope:bypass` with a dated deprecation and a
+one-release dual emission; `09-isthmus.md`'s `GRD-05` carries the reasoning, its guard field the
+closing run, and section 7's decision 5 the choice. The rule stands: do not silence it, and do not
+close a future red by inventing plausible rows, because the gate cannot tell a real row from a
+fabricated one, which its own docblock says out loud, and the only thing that made this close honest
+is that the rows were copied and a reader can diff them against the lines named.
 
 `check-readme-counts.mjs` is the cheapest gate here and it exists because the four hand-written counts
 in `design/sol-build/README.md` describe files that generators own, and nothing checked them. It

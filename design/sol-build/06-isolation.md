@@ -11,14 +11,59 @@ anchors.
 
 ## 1. What already ships
 
-The per-tenant plane is the strongest part of core and none of it changes.
+The per-tenant plane is the strongest part of core and none of it changes. **Corrected by the audit of
+2026-09-14** (`AUDIT-2026-09-14.md`, findings 2, 4 and 26): three things on this plane do change, each
+argued in its own block rather than here. The adapter's explicit-client route is sealed by
+`08-scope.md`'s SCP-04 (ledger row F94), the plane is declared by a required static rather than chosen
+by inheritance (ISO-01, because Lucid v7's schema classes occupy the inheritance position), and the
+adapter's two other routing rows, F31 and F32, are wave 2 work items in `20-execution.md` rather than
+inheritances. What does not change is the rest: the drivers, the seals, `ConnectionLru` and the
+per-tenant schema itself.
 
 - **Three base classes, three adapters, one decision.** A model extends `TenantBaseModel`,
   `BackofficeBaseModel` or `CentralBaseModel`, and that choice decides which schema its queries reach.
   It is settled at compile time by which class is written, with no ambient state and no runtime
   branch. `BackofficeBaseModel` is eight lines: a connection name and an `isolation` marker.
+  **Corrected by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 4 and the second
+  inconsistency of its section F), with the facts settled by the roadmap's step 0c on 2026-09-15. Two
+  things in that description were not so. First, the choice was never the class; the marker is the
+  choice. Read in the old tree, `models/base/isolation_kind.ts:15` is
+  `type IsolationKind = 'tenant' | 'backoffice' | 'central'`, each base class sets `static isolation`
+  to one member (`tenant_base_model.ts:6`, `backoffice_base_model.ts:7`, `central_base_model.ts:16`),
+  the adapter reads it at `tenant_adapter.ts:67` through `resolveIsolationKind`, and that function's
+  last line, `isolation_kind.ts:24`, is `return declared ?? 'tenant'`: a model that declares nothing
+  is a tenant model, silently, which is the R6 shape on the one static that decides where rows go.
+  The connection decision at `tenant_adapter.ts:78` reads `static connection` and never the marker,
+  which the ledger records as F31. Second, "which class a model extends" has no spelling for a model
+  written the Lucid 22 way. Lucid 22.4.2 generates one schema class per table into
+  `database/schema.ts` after every migration command outside production
+  (`commands/migration/run.js:36` and `:66-73`, default on, off only under `--no-schema-generate` or
+  `schemaGeneration.enabled: false`); the generated header is the string literal `extends BaseModel`
+  (`orm/schema_generator/builder.js:184`, import hardcoded at `:198`, and no configuration field names
+  a base); and `make:model` scaffolds `extends CustomerSchema` unconditionally
+  (`stubs/make/model/main.stub:11`). A class cannot extend both `CustomerSchema` and
+  `TenantBaseModel`. So sol keeps the decision and moves where it is written: every model declares
+  `static plane`, one of the three members of `ISOLATION_PLANES`, as a value, and the default
+  authoring shape is the mixin over the generated class,
+  `class Customer extends compose(CustomerSchema, TenantPlane) {}`, with `compose` from
+  `@adonisjs/core/helpers` (`helpers/main.d.ts:40`, re-exported from `@poppinss/utils`).
+  `TenantBaseModel`, `BackofficeBaseModel` and `CentralBaseModel` stay as the convenience for a model
+  that uses no schema class, and each is now what `isolation_kind.ts:10-13` already called them, a
+  thin shim that sets the static. Neither a base class nor a mixin can force a subclass to carry the
+  static, because `abstract static` is not a spelling TypeScript has; ISO-01 carries where the force
+  lives, at the one choke that receives the class as a value, and what the adapter does with
+  `undefined`.
 - **`TenantAdapter.modelConstructorClient()`** resolves the request's tenant, validates the UUID and
   computes the connection name. One function, one place.
+  **Corrected by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 2): one place, but not one
+  route through it. The function's first branch, `if (options?.client) { return options.client }`
+  (`tenant_adapter.ts:74` in the old tree), returns before the context seal, the read-only firewall,
+  `markUsed` and `assertConnected` run, so a transaction client obtained under tenant A and handed to
+  a tenant-B model reaches A's schema with no seal and no event. The old core's own ledger recorded it
+  as F94 (`design/core-readiness/FINDINGS.md`), "the one unsealed route to the wrong schema", and no
+  sol document cited that row until now. `08-scope.md`'s SCP-04 closes it: the scope mints the only
+  transaction client a tenant-plane or backoffice-plane query accepts, and this branch compares the
+  client against the active scope before returning it.
 - **The isolation driver seam**, with four config values behind it: `schema-pg`, which is the
   default, `database-pg`, `rowscope-pg` with RLS, and `sqlite-memory`. The first two are concrete
   drivers sharing an abstract `PooledPgDriver` base, which is why `pooled_pg` reads like a third
@@ -118,17 +163,75 @@ time, on the plane whose first control is a regular expression over one method n
 
 ## 3. The invariants
 
-**ISO-01. A backoffice model declares its scope axis, and the declaration is required.**
+**ISO-01. A model declares its plane, a backoffice model declares its scope axis beside it, and
+both declarations are required.**
 
 *Statement.* Every model on the shared plane declares `static scope: 'per-tenant'` with a
 `tenantColumn`, or `static scope: 'platform'` with a written reason. There is no default.
+**Corrected by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 4 and the second
+inconsistency of section F) and by the roadmap's step 0c of 2026-09-15: the plane was a second
+declaration, made by choosing a base class, and Lucid 22's generated schema classes take that
+position away, so the two declarations become two required statics on the model, read by one
+adapter. Every model, on every plane, declares `static plane`, whose type `Plane` is
+`(typeof ISOLATION_PLANES)[number]`, the closed array ISO-05 and ISO-09 already key on and the type
+ISO-02 already writes as `RowScopeBound<Plane>`. Every model on the shared plane declares
+`static scope` beside it, of type `ScopeAxis`, the closed vocabulary `'per-tenant' | 'platform'`
+this block names, and the shared plane is the only plane that owes a scope. Both are written as
+values, `static plane = 'tenant' as const` and `static scope = 'per-tenant' as const`, never as a
+type annotation without an initializer: `static scope: 'per-tenant'` on its own is emitted as
+`static scope;` and reads `undefined` at runtime while the type says `'per-tenant'` (observed by the
+step 0c probe for `plane`, whose `scope` twin is the same construct and was not compiled separately).
+The three base classes and the three mixins `TenantPlane`, `BackofficePlane` and `CentralPlane` write
+the plane, so an author writes it by hand only when using neither; the scope is always the model's
+own line, because no shim can know it. There is no default for either static, and the adapter's read
+of an undeclared one is a refusal, not `'tenant'`, which is what `isolation_kind.ts:24` in the old
+core answers. **Corrected 2026-09-15, by the panel over the audit's step 0b**: "no shim can know it"
+contradicted ISO-02, whose `declare static` lines live on a per-tenant form that by definition knows
+the scope, and left the eighteen lines to be written by hand on every per-tenant model. Decided
+2026-09-15 by the orchestrator under the user's delegation, reversible: a fourth mixin,
+`PerTenantBackofficePlane`, and its base-class twin `TenantBackofficeModel` set
+`static plane = 'backoffice' as const`, `static scope = 'per-tenant' as const` and ISO-02's `declare
+static` lines together, so the scope is the model's own line unless it composes the per-tenant form,
+which sets it; `tenantColumn` is always the model's own line, because no shim can know the column. A
+platform-scoped backoffice model composes `BackofficePlane` and writes `static scope = 'platform'`
+with its reason, as before. The alternative kept visible is the sentence above, every per-tenant
+model writing the scope and the eighteen lines by hand with the emit scan as the only thing that
+notices a missing one. `03-abi.md`'s `/models` row names both new spellings.
 
 *Altitude.* Replaces reading eighteen models to work out which of them are supposed to carry a
 tenant. It also replaces the guard's inability to tell an omission from a design, which is what
 makes every later mechanism possible.
 
 *Mechanism.* An abstract static on the base class, so a subclass that declares neither does not
-compile. `platform` takes a `reason: string` that api-extractor carries into the golden, so adding a
+compile. **Corrected 2026-09-15 by the audit roadmap's step 0c** (`AUDIT-2026-09-14.md`, corrections
+section): that spelling does not exist. TypeScript 5.9.3 rejects `abstract static plane: Plane` with
+"'static' modifier cannot be used with 'abstract' modifier", and the audit's own sentence "an abstract
+static already gives ISO-01" in finding 4 is wrong for the same reason. The static side of a class is
+checked only where the class is passed as a value, so no base class and no mixin can force a
+subclass to carry a static, and a base that writes `static plane: Plane` with no initializer, or
+`declare static plane: Plane`, compiles at exit 0 and leaves every silent subclass's `plane` typed
+`Plane` and `undefined` at runtime, which is the compiler performing the R6 conflation itself (both
+observed by the step 0c probe). The force therefore lives at the one choke every model passes through
+as a value, the catalogue's constraint construct applied at registration: `registerModel(Customer)`,
+whose parameter is `T extends LucidModel & PlaneDeclaredModel`, where `PlaneDeclaredModel` is the
+union of `{ readonly plane: 'tenant' }`, `{ readonly plane: 'central' }` and
+`{ readonly plane: 'backoffice' } & ScopeDeclared`, and `ScopeDeclared` is
+`{ readonly scope: 'per-tenant'; readonly tenantColumn: string } | { readonly scope: 'platform'; readonly reason: string }`,
+so that a tenant model owes a plane and a backoffice model owes a plane, a scope and the field its
+scope requires; equivalently, the discovery list written
+`export const models = [Customer, Plan] satisfies readonly PlaneDeclaredModel[]`. The probe compiled
+the constraint with `{ readonly plane: Plane }` alone, and `registerModel(NoPlane)` failed with
+"Property 'plane' is missing in type 'typeof NoPlane'" (observed); the union with `ScopeDeclared` is
+the same construct and is the first compile of wave 2. The three base classes and the three mixins,
+four of each since 2026-09-15 per the Statement above,
+set the statics as values, `static plane = 'tenant' as const`, never `declare static plane`, and a
+subclass never re-declares a static a shim set unless it writes `declare`. The adapter reads the plane
+through one function, `planeOf(model)`, total over `'tenant' | 'backoffice' | 'central' | undefined`,
+which refuses `undefined` with a typed error that names the model; a `switch` with `assertNever` over
+the three literals does not see the fourth value, and `?? 'tenant'` is the old core's line at
+`isolation_kind.ts:24` and has no place here. The discovery scan, which walks source rather than the
+import graph, is the second control and the only one that reaches a model nobody registered or
+listed. `platform` takes a `reason: string` that api-extractor carries into the golden, so adding a
 platform-scoped table to the shared schema is a reviewable diff rather than a missing line.
 
 *Why the pattern becomes inexpressible.* "I did not think about whether this table is per-tenant" has
@@ -136,24 +239,88 @@ no spelling. The three current models with no tenant column each have to say whi
 of them, `TenantWebhookDelivery`, is genuinely per-tenant-through-a-parent, which is a third answer
 the current code cannot express and section 7 records as an open question.
 
-*Fail posture.* Compile failure. Never runtime.
+**Extended by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 4): "I did not say which
+plane this model is on" has no spelling either, at the point where the class is passed as a value.
+`registerModel` and the discovery list refuse a class with no `plane`, and refuse a backoffice class
+with no `scope`, by one constraint. What keeps a spelling is stated so nobody reads more than is
+there: a class that is never registered and never listed compiles, and only the discovery scan and,
+on its first query, the adapter's typed refusal see it; and a subclass that re-declares
+`static plane: 'tenant'` without `declare` compiles at exit 0 and reads `undefined`, which the emit
+scan in the guard field exists for. The compiler alone does not close this invariant. The compiler
+at the choke, the scan over emitted JavaScript and the adapter's total read close it together.
+
+*Fail posture.* Compile failure. Never runtime. **Corrected 2026-09-15 by the audit roadmap's step
+0c**: compile failure at the registration site rather than at the class, since the class cannot carry
+the force; and one runtime posture exists because the compiler accepts two spellings that yield
+`undefined` where the type says `Plane`. The adapter's `planeOf` refuses an undeclared plane on the
+model's first query with a typed error that names the model, fail-closed, and routes it nowhere.
 
 *Mutant.* Add a backoffice model with no `scope`. Null mutant: add one with `scope: 'platform'` and a
-reason, which must compile.
+reason, which must compile. **Extended 2026-09-15 by the audit roadmap's step 0c.** The first mutant
+goes red at the choke and its message reads "Property 'scope' is missing in type 'typeof Invoice'",
+quoted by message and never by diagnostic code, because the code differs under
+`exactOptionalPropertyTypes` from the code without it (observed by the probe for `plane`; the `scope`
+twin is the same construct and is compiled in wave 2). Second mutant: a model on any plane with no
+`plane`, `class NoPlane extends OrderSchema {}`, passed to `registerModel` or listed under
+`satisfies`; red with "Property 'plane' is missing in type 'typeof NoPlane'" (observed). Third, the
+shadow mutant: `class Customer extends compose(CustomerSchema, TenantPlane) { static plane: 'tenant' }`
+compiles at exit 0, emits `static plane;`, and `Customer.plane` reads `undefined` at runtime while
+its type is `'tenant'` (observed by the probe); tsc stays green, and the emit scan and the adapter's
+refusal are what go red. Fourth: replace `planeOf`'s `undefined` branch with `?? 'tenant'`; the
+shadowed fixture then routes to a tenant schema silently and the spec that expects the typed refusal
+goes red. Null mutants: the same subclass written `declare static plane: 'tenant'` keeps the value
+(observed by the probe), and `class Plan extends compose(PlanSchema, CentralPlane) {}` passes the
+choke with `Plan.find(1)` fully typed (observed).
 
 *Guard.* The compiler, plus the existing discovery scan widened to assert every discovered model has
-a scope declaration, so a model declared in a satellite is covered by the same rule.
+a scope declaration, so a model declared in a satellite is covered by the same rule. **Extended
+2026-09-15 by the audit roadmap's step 0c.** The compiler guards only at the choke, so the compiler's
+share of the guard is `registerModel`'s constraint and the discovery list's `satisfies`, one of which
+every sol and satellite model reaches. The discovery scan asserts three things per discovered model:
+that it declares `plane` as a value, that it declares `scope` as a value when its plane is
+`backoffice`, and that it reaches the choke. An emit scan over the compiled models directory asserts
+that no line matches `^\s*static (plane|scope)\s*;`, which is the only CI guard for the shadow mutant,
+narrowed 2026-09-15 from "the only guard" because the `planeOf` refusal two sentences on also reads
+the shadow at runtime,
+and shares its subject with ISO-02's emit scan over the narrowed statics. One spec per plane on the
+fixture models asserts `typeof Model.plane === 'string'` after compilation, and one asserts that
+`planeOf` of an undeclared class throws the typed refusal rather than returning `'tenant'`.
 
-*Additive or breaking.* Breaking for all eighteen models, mechanically.
+*Anchors.*
+- `constraint` `packages/sol/src/models/registry.ts` must contain `PlaneDeclaredModel`
+- `exhaustive` `packages/sol/src/models/plane.ts` must contain `PlaneUndeclaredError`
+- `scan` `packages/sol/scripts/check-model-declarations.mjs` must contain `static (plane|scope)`
+- `spec` `packages/sol/tests/@architecture/model_declarations.spec.ts` must contain `planeOf`
+
+*Additive or breaking.* Breaking for all eighteen models, mechanically. **Extended 2026-09-15**: also
+breaking for any host model that set `static isolation` by hand instead of extending a base class,
+the path `isolation_kind.ts:10-13` in the old core advertised, which becomes `static plane` with no
+default; a model that extends one of the three base classes or composes one of the three mixins, four
+of each since 2026-09-15, is
+unchanged, because the shim writes the static for it.
 
 **ISO-02. A per-tenant backoffice model cannot be queried without a scope, by any method.**
 
 *Statement.* `Model.query()`, `Model.find()`, `Model.create()` and the rest are unavailable on a
 per-tenant backoffice model. The only entry is `Model.forTenant(scope)`, which returns a builder
 already filtered, and `Model.forTenant(scope).find(id)`, which adds the filter to the lookup.
+**Extended by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 8) **and by the step 0c probe
+of 2026-09-15**: "unavailable" means unavailable to a TypeScript call site, and "the rest" is a named
+list, the eighteen statics of `@adonisjs/lucid` 22.4.2's `LucidModel` interface that reach a row,
+`create`, `createMany`, `find`, `findOrFail`, `findBy`, `findByOrFail`, `findManyBy`, `first`,
+`firstOrFail`, `findMany`, `firstOrNew`, `firstOrCreate`, `updateOrCreate`, `fetchOrCreateMany`,
+`updateOrCreateMany`, `all`, `query` and `truncate`, each re-declared `never` with the `declare`
+modifier so that nothing is emitted for it. The list is closed by a spec rather than by hope, and the
+runtime method stays where Lucid put it, which the mechanism and the fail posture explain.
 
 *Altitude.* Replaces the guard's method list entirely, and with it every future method Lucid adds.
 This is the point: the current control has to enumerate the ways in, and a type does not.
+**Corrected by the step 0c probe of 2026-09-15** (`AUDIT-2026-09-14.md`, finding 8 and roadmap step
+0c): the per-name `declare` list is itself an enumeration, eighteen names in a type rather than one
+regular expression in a scan, so what this block replaces is not the enumeration but its keeper. The
+old list was a literal a person updates; the new one is closed against Lucid's own static surface by a
+spec that goes red on a name nobody classified, so a method Lucid adds later is a failing spec rather
+than a callable hole.
 
 *Mechanism.* The base class narrows the inherited statics to `never` for per-tenant models, so a
 call is a type error rather than a runtime failure, and `forTenant` takes the `ActiveTenantScope`
@@ -161,20 +328,128 @@ brand from `07-lifecycle.md`'s LIF-02, so the scope cannot be fabricated. On a p
 `PLANE_ROW_SCOPE` entry carries a GUC, `forTenant` takes ISO-09's `RowScopeBound<Plane>` beside it, so
 the scope cannot be fabricated and the row-scope precondition cannot be skipped. The two brands
 answer different questions, which tenant and which precondition, and ISO-09 owns the second.
+**Corrected by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 8): the narrowing is written
+`declare static query: never`, one line per name in the statement's list, and the `declare` modifier
+is load-bearing rather than stylistic. Under the compiler flags `00-foundation.md` section 5 lists,
+which leave `useDefineForClassFields` at its default (the audit read the root `tsconfig.json` sol
+inherits them from and found it unset, `AUDIT-2026-09-14.md` section C), class fields are emitted as
+defined properties, so
+`static query: never` without `declare` emits `static query;` and assigns `undefined` to the subclass's
+own static at class definition, shadowing the inherited function that `forTenant` itself has to reach.
+**Observed** in the step 0c probe of 2026-09-15 against the real `BaseModel` of `@adonisjs/lucid`
+22.4.2 under TypeScript 5.9.3 and sol's flags: eighteen `declare static <name>: never` lines on a class
+extending `BaseModel` compile with exit 0, eight unscoped calls on a subclass are type errors exactly
+where planted, the emitted class body is empty, and at runtime `Customer.query === BaseModel.query` is
+true; the narrowing survives the mixin form `compose(CustomerSchema, TenantPlane)` that the step 0c
+decision on the audit's finding 4 makes the default authoring shape; and a stub
+`forTenant(scope).query(Customer)` typechecks
+because `never` is assignable to the interface's method type, so the class still satisfies
+`LucidModel`. The `never` lines live on whichever class ISO-01 settles on as the mark of a per-tenant
+model on the shared plane, the per-tenant base class or the mixin's per-tenant form; a platform-scoped
+model keeps its statics, because ISO-01 says it carries no per-tenant rows. ISO-01 settled it on
+2026-09-15: the per-tenant base class is `TenantBackofficeModel`, which the anchors below already
+named, and the mixin's per-tenant form is `PerTenantBackofficePlane`, both listed in `03-abi.md`'s
+`/models` row. The list is closed by a
+derivation over Lucid's own surface, which is the catalogue's seventh construct in shape but runs at
+spec time rather than at boot, so it observes rather than forces: a spec reads
+`Object.getOwnPropertyNames(BaseModel)` at runtime and the keys of `LucidModel` at the type level, and
+requires every name to be one of three things, narrowed in this block's list, allowlisted with a
+written reason as a static that reaches no row (the `boot`, `before` and `after` registrars, the
+`$`-prefixed column and hook helpers, and the table and connection declarations, the exact set read
+from the installed interface when the spec is written), or a function intrinsic (`length`, `name`,
+`prototype`); a name in none of the three is a red spec. The compiler cannot see a missing `declare`,
+so an emit scan, `check-emitted-statics.mjs`, walks sol's compiled models output and is red on any line
+matching `^\s*static (query|find|findOrFail|create|all|...)\s*;` over the full list and on
+`^\s*static (plane|scope)\s*;`, and walks the source and is red on a `static <name>: never` line for a
+listed name that does not begin with `declare`. The scan runs over sol's own output; a host's model
+that shadows `plane` is caught by the adapter's total read of `model.plane` under ISO-01, not here.
 
 *Why the pattern becomes inexpressible.* There is no unscoped spelling. The 45 blind sites become 45
 compile errors, and the twenty reachable ones become twenty places where somebody has to write which
 tenant they meant. A method Lucid adds in a future version arrives already unavailable, rather than
 arriving outside a regular expression nobody updates.
 
-*Fail posture.* Compile failure.
+**Corrected by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 1): "there is no unscoped
+spelling" is true of the model statics and of nothing beside them. Lucid and knex offer paths that are
+not static calls and that the narrowing to `never` therefore never sees: a raw builder over
+`db.from(qualifyBackofficeTable(schema, name))`, a `.withSchema(` call, `.knexQuery`, `rawQuery(`, and a
+relationship load through `.preload(`, whose query Lucid builds from the related model class at runtime
+inside its own query builder. The audit counted 144 such lines in the old tree's production sources, and
+two `.preload(` sites onto backoffice models, at `packages/core/src/services/webhook_service.ts:363` and
+`packages/admin/src/controllers/webhooks_controller.ts:182`, were **Observed** again while this
+correction was written. So the honest statement of this block's reach is narrower than its sentence:
+ISO-02 closes the statics, and until ISO-12 lands the shared plane's boundary beside the statics is a
+scan plus, on a host that has installed the backstop, the engine. ISO-12 is the block that gives the raw
+and relation paths their choke, and ISO-09's default install is what turns the engine from an option a
+host selected into the floor every host stands on unless it declined in writing.
+
+**Corrected by the step 0c probe of 2026-09-15** (`AUDIT-2026-09-14.md`, finding 8 and roadmap step
+0c): "a method Lucid adds in a future version arrives already unavailable" is false for a per-name
+`declare` list, which is an enumeration in a type. **Observed**: a static the list does not name is
+inherited from `BaseModel` and callable on the subclass, and the compiler reports nothing. What closes
+the list is the derivation spec in the mechanism, so the true sentence is narrower: a method Lucid adds
+in a future version arrives as a red spec naming it, and stays callable until somebody classifies it.
+There is a spelling that delivers the original sentence, and it is recorded here rather than taken:
+erase the static side, `BaseModel as unknown as` a bare constructor type of `LucidRow`, with the mixin
+returning that constructor type intersected with `{ readonly plane: 'backoffice' }`. **Observed** in
+the same probe: under that spelling `Customer.query()`, `Customer.find(1)`, `Customer.create()` and a
+made-up `Customer.someStaticLucidAddsNextYear()` are all type errors without any name being listed, the
+`@column` decorators and the instance row types survive, and the runtime is untouched; its costs are
+that the class no longer satisfies `LucidModel`, so `forTenant` carries one cast inside the choke, and
+that the generated schema class's `$columns` leaves the type. The per-name list plus the closing spec
+is taken because it keeps `LucidModel` compatibility and `$columns`, which every other Lucid-facing
+signature in this bundle assumes.
+
+*Fail posture.* Compile failure. **Corrected by the step 0c probe of 2026-09-15**
+(`AUDIT-2026-09-14.md`, finding 8): compile failure for a TypeScript call site `tsc` sees, and that is
+the whole reach of the narrowing. It is type-level: **Observed**, at runtime
+`Customer.query === BaseModel.query`, so a JavaScript caller, an `as any` cast and
+`BaseModel.query.call(Customer)` reach the inherited method with nothing in this block in their way.
+What stops them is the runtime backstop, which is not this block's mechanism and is named here so
+nobody reads "compile failure" as "unreachable": `08-scope.md`'s SCP-04, whose scope-minted
+transaction is the only client `forTenant` accepts and whose connection-name check the adapter runs on
+the `options.client` path, and the connection-identity seal `seal.connection_identity` that section 1
+lists and `09-isthmus.md` registers. The instance path, `save`, `delete`, `refresh` and the relation
+queries, is narrowed by no static spelling at all, **Observed**: `await c.save()` and
+`await c.delete()` compile on an instance of the narrowed class. Relation queries are covered by
+ISO-12's boot-registered hooks; `save`, `delete` and `refresh` on an instance are covered by the engine
+backstop ISO-09 installs by default and by nothing else, so on a host that declined the backstop in
+writing they are covered by nothing, and this block says so rather than letting its first two words
+say otherwise.
 
 *Mutant.* Call `BillingCustomer.find(id)` directly: type error. Null mutant:
-`BillingCustomer.forTenant(scope).find(id)` compiles.
+`BillingCustomer.forTenant(scope).find(id)` compiles. **Extended by the audit of 2026-09-14**
+(`AUDIT-2026-09-14.md`, finding 8) **with the emit mutant, Observed in the step 0c probe of
+2026-09-15**: drop `declare` from the eighteen lines and leave everything else as it was. `tsc` exits 0
+with the same diagnostics at the same places, so the compiler cannot tell the mutant from the original;
+the emitted file carries `static query;`, `static find;`, `static findOrFail;`, `static create;` and
+`static all;` as own properties; at runtime `typeof CustomerMutant.query` is `'undefined'`, a direct
+call throws `CustomerMutant.query is not a function`, and the sanctioned `forTenant` route throws too,
+because the emitted own property shadows the inherited function the route reaches through the class.
+The compiler is not the guard for this mutant; `check-emitted-statics.mjs` is, and its `--self-test`
+plants exactly this twin and asserts red. Derivation mutant: remove one name from the `never` list, or
+hand the spec, which is pure over its inputs per `19-verification.md`'s VRF-02, a `BaseModel` with one
+extra function-valued own property; the spec goes red naming the name. Null mutant for both: the
+shipped list against the installed `@adonisjs/lucid` is green, and the `declare` form's emitted class
+body is empty.
 
 *Guard.* The compiler is the mechanism. The source scan survives as a **second** control with a
 changed job: it now reports the count of `acrossTenants` uses, per ISO-03, rather than hunting for
-unscoped queries it cannot see.
+unscoped queries it cannot see. **Extended by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`,
+finding 8) **and by the step 0c probe of 2026-09-15**, because the compiler is the mechanism for the
+type-level claim and for nothing else here: `check-emitted-statics.mjs`, with a `--self-test` that
+plants the `declare`-less twin and the plane shadow and asserts both red; the derivation spec
+`lucid_static_surface.spec.ts`, which classifies every own property of `BaseModel` and every key of
+`LucidModel` and fails on an unclassified one; and the emit fixture `20-execution.md`'s wave 4 lists
+as acceptance, which is the same scan run against the wave's build output rather than against a
+fixture. The runtime backstop the fail posture names is guarded where it lives, in SCP-04 and in the
+seal's Isthmus row, not here.
+
+*Anchors.*
+- `constraint` `packages/sol/src/models/tenant_backoffice_model.ts` must contain `declare static query: never`
+- `brand` `packages/sol/src/models/tenant_backoffice_model.ts` must contain `ActiveTenantScope`
+- `scan` `packages/sol/scripts/check-emitted-statics.mjs` must contain `declare static`
+- `spec` `packages/sol/tests/@guarantees/isolation/unit/lucid_static_surface.spec.ts` must contain `Object.getOwnPropertyNames(BaseModel)`
 
 *Additive or breaking.* Breaking at 117 sites across seven packages and two demo applications. This
 is the single largest mechanical change in the bundle and `20-execution.md` sequences it after the
@@ -183,7 +458,11 @@ crosswalk, because both touch the same files.
 **ISO-03. A cross-tenant sweep is a different call, and it is counted.**
 
 *Statement.* A genuine cross-tenant read uses `Model.acrossTenants(reason)`, which returns the
-unfiltered builder. The reason is a required string.
+unfiltered builder. The reason is a required string. **Extended 2026-09-15, by the panel over the
+audit's step 0b**, because ISO-12 cited a marker this block never defined: the builder
+`acrossTenants` returns carries a module-private marker, a `unique symbol` property minted inside
+`acrossTenants` and nowhere else, which is how ISO-12's relation hooks tell a declared sweep from a
+query that forgot its scope.
 
 *Altitude.* Replaces `// backoffice-scope-exempt: <reason>`, a comment, which
 `00-foundation.md`'s discipline rule 10 says is not a control.
@@ -191,16 +470,28 @@ unfiltered builder. The reason is a required string.
 *Mechanism.* A method whose presence is a value in the source rather than a comment in the trivia, so
 it is countable, greppable, and visible to the compiler. `check-backoffice-sweeps.mjs` records the
 count and fails when it rises without a matching entry in a declared ledger, which is the ratchet
-pattern the coverage floors already use.
+pattern the coverage floors already use. The marker is the catalogue's brand construct on the
+builder: minted in one function, read by ISO-12's hooks, fabricable by a cast and by nothing else,
+and no scan here reads that cast yet: ISO-11's `check-no-rls-brand-cast.mjs` gains the marker's
+fabrication spelling as a subject when the marker lands, the way ISO-09 widened it to its own brand,
+and until then the cast is a code-review event, which is the honest weak form.
 
 *Why the pattern becomes inexpressible.* An exemption cannot be added by writing a comment, and it
 cannot be added silently because the count moves.
 
 *Fail posture.* CI failure on an unrecorded increase.
 
-*Mutant.* Add an `acrossTenants` call without a ledger entry.
+*Mutant.* Add an `acrossTenants` call without a ledger entry. Remove the marker from the returned
+builder: inside tenant A's open scope with a row of tenant B present, section 5's marker bullet goes
+red, because ISO-12's hook then filters the declared sweep to A's rows (added 2026-09-15).
 
-*Guard.* The scan, plus a mutant in the corpus.
+*Guard.* The scan, plus a mutant in the corpus; section 5's marker bullet,
+`across_tenants_sweep.spec.ts` in the fault-injection tier; and ISO-11's cast scan once it carries the
+marker's spelling.
+
+*Anchors.*
+- `brand` `packages/sol/src/models/across_tenants.ts` must contain `ACROSS_TENANTS_MARKER`
+- `spec` `packages/sol/tests/@guarantees/isolation/integration/across_tenants_sweep.spec.ts` must contain `acrossTenants`
 
 *Additive or breaking.* Breaking for the current exemption comments, of which the delivery sweep in
 `webhook_service` is the known one, and it leaves with the webhooks satellite anyway.
@@ -239,7 +530,10 @@ connection and schema, which is what demand 18's anchor means when it says the p
 `config.centralConnectionName` and `centralSchemaName`. The protected set is then derived twice from
 the same declarations and the two results are compared: at boot,
 `deriveProtectedRelations(registry, driver)` over the models that registered by extending a sol base
-class, filtered to the planes the **active** driver declares `row-scope` for and whose `installedBy`
+class (corrected by the audit's step 0b on 2026-09-15: over the models that registered at ISO-01's
+registration choke, whether they extend a sol base class or compose a plane mixin, because a
+mixin-composed model never extends a sol base class), filtered to the planes the **active** driver
+declares `row-scope` for and whose `installedBy`
 migration, from ISO-09's `PLANE_ROW_SCOPE`, the host has actually applied, read from the applied-migration
 ledger rather than from configuration; and at CI time, by ISO-01's discovery scan, which walks source
 rather than the import graph. Core today takes that list from a configuration array instead, checks
@@ -291,6 +585,24 @@ emitted every boot as `guard.rls_protected_set`, a registered guard under discip
 empty subject and a fully protected one are two observable states rather than the same silence, and
 the doctor reports the planes whose backstop is declared and whose migration is not applied.
 
+**Corrected by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 1, as a consequence of the
+default install): the third state above was written for a world in which a host applied the backoffice
+backstop by choice, so an installed plane deriving nothing meant a host that chose a wall and put nothing
+behind it. Under ISO-09's default install every fresh `schema-pg` and `database-pg` host applies the
+backoffice plane's migration before it has declared a single per-tenant model, because the per-tenant
+backoffice relations this bundle names are all satellites' and a host boots sol before it installs one.
+An installed backoffice plane deriving zero relations is therefore the state of every host on its first
+boot, and failing that boot would fail every install. On the backoffice plane the empty set on an
+installed migration is not a boot failure: it is `guard.rls_protected_set` emitting a count of zero and
+a doctor line reading the plane as armed with no per-tenant relation declared, which are two observable
+states and not a silence. The boot failure keeps its subject where it was always meaningful, the tenant
+plane under `rowscope-pg`, whose installed backstop deriving zero relations means a multitenancy host
+with no tenant model at all, and that is still the predicate `assertRowScopeTablesDeclared` enforces.
+What does become a boot failure under the default is the opposite state: a backoffice plane whose
+`installedBy` migration the ledger says is **not** applied, on a host whose configuration does not carry
+ISO-09's decline flag, refuses to boot naming the migration id and the flag, so the weaker posture is
+chosen in writing or not at all.
+
 *Mutant.* Add a per-tenant model on the backoffice plane in a host that has applied the backstop
 migration, create no policy for it, and boot: red, naming the relation. Second, on the completeness
 half: declare a per-tenant model in a file the fixture application never imports, and the
@@ -302,6 +614,15 @@ model on the **tenant** plane and no policy, and the boot must fail; if the tena
 were written as `schema` for every driver, this passes. Null mutant: add a `platform` model on the
 backoffice plane, which must not enter the subject and must not fail the boot; and the same
 `rowscope-pg` fixture with the tenant policy in place boots green.
+
+**Amended by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 1): the third mutant stays as
+written for the tenant plane under `rowscope-pg`, where it still goes red. On the backoffice plane
+under the default install it is no longer a mutant, because it describes every host's first boot; the
+observation there is a `guard.rls_protected_set` count of zero and the doctor's line, asserted
+positively, and the mutant that replaces it is the one the default creates: a `schema-pg` fixture whose
+applied-migration ledger lacks the backoffice plane's `installedBy` migration and whose configuration
+lacks `acknowledgeNoBackofficeBackstop` must refuse to boot naming both, and the same fixture with the
+flag set must boot and must show the flag on the doctor's report.
 
 *Guard.* The compiler for `protection`'s totality over the plane array and for its requiredness on
 the contract, the registry's `assertShape` for a driver registered as plain JavaScript, and one
@@ -618,6 +939,42 @@ is no `withBackofficeRls` beside `withTenantRls` at `rls.ts:135`, and nothing in
 replaces ever sets that GUC. Applying the backoffice bundle therefore makes every backoffice read
 return zero rows, fail-closed and silent.
 
+**Corrected by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 1): `installedBy` was written
+as the id of a migration a host applied if it chose the `rls-backoffice` bundle, which is the old tree's
+posture at `configure.ts:114`, where `'rls-backoffice'` sits in `OPT_IN_BUNDLES` behind
+`--with=rls-backoffice` and `postPublishRls` fires only for `selectedCore.includes('rls')` at
+`configure.ts:612`, all three **Observed**. That posture is inverted: decided 2026-09-15 under the
+audit roadmap's step 0b, by the orchestrator under the user's delegation, taking finding 1's
+recommendation and reversible, with the opt-in bundle just named as the alternative kept visible. The
+backoffice plane's entry gains
+a third question beside the GUC and the setter, `declinable: { flag: AcknowledgementFlag } | { declinable:
+false; reason: string }`, where `AcknowledgementFlag` is the config type's own keys that begin
+`acknowledge`, so the record can only name a flag the configuration carries. The backoffice entry
+answers `{ flag: 'acknowledgeNoBackofficeBackstop' }`; the tenant entry answers `declinable: false` with
+the reason that under `rowscope-pg` the row predicate is the whole boundary and a host cannot decline
+the only wall it has. Sol's own configure step then puts the `installedBy` migration of every plane the
+built-in PostgreSQL drivers declare `row-scope` for into the host's migration plan without being asked,
+which for the backoffice plane is every `schema-pg`, `database-pg` and `rowscope-pg` host: finding 1's
+recommendation named the first two, and the step 0b decision of 2026-09-15 took it for all three
+built-in PostgreSQL drivers, since all three answer the same
+for the shared plane; ISO-05 spells that answer out for two of them and the third, `database-pg`,
+answers it for the same reason, one shared schema on one connection whatever the tenant plane's wall
+is. The tenant plane's migration joins the plan for `rowscope-pg` alone, selected at configure time as
+the driver is today. At boot, a plane whose entry is the first member, whose active driver declares
+`row-scope`, and whose `installedBy` migration the applied-migration ledger does not carry, refuses to
+boot naming the migration id and the flag its entry names, unless that flag is set in the
+configuration; with the flag set, the plane runs on the type, ISO-12's choke filter and the scan alone,
+and `16-health-doctor.md`'s doctor lists the flag. This is not the `acceptNoEngineBackstop` ISO-06
+deleted: that flag acknowledged a state no host could reach, and this one acknowledges a state every
+host can, which is the difference discipline rule 7 turns on. The plane migration itself carries the
+plane's schema name and GUC from the declarations ISO-10 renders and no table list, because the
+hand-written `TABLES` array the old stub tells the host to edit at
+`enable_rls_backoffice_isolation.stub:31-42`, **Observed**, is the axis declared twice that ISO-05
+exists to prevent; its applied-ledger row is the fact the boot's refusal and ISO-05's filter read, and
+per-relation `ENABLE` and `FORCE ROW LEVEL SECURITY` and the policy travel with the migration that
+creates each relation, which after this change every satellite writes against a backstop it can assume
+is present. What else that migration does on a host with no relation yet is section 7's seventh item.
+
 *Altitude.* Replaces one const per plane written wherever somebody happened to need it, and it
 replaces the question nobody asked about the second one, which is whether anything sets what the
 policy reads. A name and a setter are one fact, and core stores them in two files of different kinds,
@@ -632,6 +989,17 @@ produce it. And the catalogue's sixth, the setter as the single choke, with
 `check-rls-scope-choke.mjs` asserting one mint site for each plane's brand and
 `check-no-rls-brand-cast.mjs` covering the fabrication spellings, which is ISO-11's scan widened to this
 brand rather than a second one.
+
+**Extended by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 1): a fourth construct, the
+catalogue's seventh, at configure time rather than boot time. Which migrations sol's configure step
+puts into the host's plan is derived from `PLANE_ROW_SCOPE` and the built-in drivers' `protection`, and
+it enters the plan through `22-manifest.md`'s MFT-01 resolver as sol's own entries rather than through
+a second publication path, so there is no bundle table in which the backoffice migration could sit on
+the opt-in side, which is where `OPT_IN_BUNDLES` keeps it today. The decline is a member of the same
+record, so the flag's name is written once and the boot refusal, the doctor line and the config type
+are three readers of it; the type `AcknowledgementFlag` ties the record to the config type's keys, so a
+flag the record names and the configuration does not carry is a compile error. Both type-level
+constructs are standard TypeScript and neither was compiled here; section 6 says so.
 
 *Why the pattern becomes inexpressible.* A GUC name that nothing sets has no spelling, because the
 plane that owns the name owns the setter in the same declaration, and a driver cannot arm a plane
@@ -654,6 +1022,18 @@ to establish, and the reachable production paths for the brand are a `rowscope-p
 that applied the backoffice backstop. Saying that plainly is cheaper than discovering it the way core
 discovered `pluginScope.run`.
 
+**Corrected by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 1): two sentences above are
+now narrower than the mechanism. "It also does not force a host to apply the migration that creates the
+policy" stays true of the migration's application, since no type can run `migration:run`, and stops
+being true of the posture: a host that has not applied it and has not set the flag does not boot, so the
+state "backstop absent and nobody said so" has no spelling that survives boot. And "on a `schema-pg`
+host with no backoffice bundle the brand requirement on the tenant plane is ceremony" stays true of the
+tenant plane under `schema-pg` and no longer describes the default host, because the default host has
+the backoffice backstop installed and the backoffice brand is therefore established by a real `SET
+LOCAL` on every such host rather than on the ones that opted in. The reachable production paths for
+`RowScopeBound<'backoffice'>` are now every PostgreSQL host that did not decline, which is the
+reachability this block asked for and could not previously claim.
+
 *Fail posture.* Compile failure for the pair, for a driver arming a plane with no entry, and for the
 unbound read. CI failure for the cast. At runtime the posture is unchanged and fail-closed, since a
 policy reading an unset GUC returns no rows; what changes is that the read path cannot be written
@@ -667,6 +1047,15 @@ driver's `protection` for the central plane, whose entry is the second member: c
 setter's body with a no-op: the compiler stays green and the integration spec goes red, which is the
 whole reason that spec exists. Null mutant: change the backoffice GUC name in the declaration and
 observe the rendered stub follows with no other edit.
+
+**Extended by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 1): run sol's configure step
+for a fresh `schema-pg` host and resolve its plan: the backoffice plane's `installedBy` migration is in
+it with no `--with` asked for, and removing the plane's entry from the derivation's input takes it out
+of the plan, which is the positive half. Boot a `schema-pg` fixture whose applied-migration ledger lacks
+that migration and whose configuration lacks `acknowledgeNoBackofficeBackstop`: red, naming the
+migration id and the flag. Set the flag: green, and the doctor's report carries the flag. Name a flag in
+the backoffice entry that `SolConfig` does not carry: compile error. Null mutant: the same fixture with
+the migration applied and no flag boots green and the doctor's report carries no flag line.
 
 *Guard.* The compiler, the mint-site scan, the cast scan, and one integration spec against a real
 PostgreSQL with the policy active: a row written inside `withBackofficeRls` is read back inside it
@@ -683,12 +1072,25 @@ declaration, the already-applied policy still names the old one, the setter now 
 every read on that plane returns zero rows, fail-closed and silent, which is precisely the failure
 this invariant exists to end.
 
+**Extended by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 1): three specs join the
+guard. A configure-kit spec asserting the resolved plan for a fresh `schema-pg` host contains the
+backoffice plane's migration, a boot spec asserting the refusal names both the migration id and the flag
+and that the flag alone turns it green, and a doctor spec asserting the flag appears on the report when
+set and is absent when not. The compiler covers the `declinable` member and the tie between the record's
+flag name and the config type's keys.
+
 *Additive or breaking.* Breaking. The published surface gains one const beside its sibling, which is
 additive, but a host that installed a row-scope backstop must obtain its reads through the setter,
 and after ISO-02 the only entry to those reads is `forTenant`, so this breaks with the same change ISO-02
 already breaks. It also amends ISO-02's own mechanism, which Edit 4 below writes out, because an
 implementer reading ISO-02's block alone would build `forTenant` with one brand and leave ISO-09's
 inexpressibility claim without a call site to rest on.
+
+**Extended by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 1): also breaking for every
+`schema-pg` and `database-pg` host that boots today with no backoffice bundle, which after this change
+either applies the migration sol's configure step now publishes or sets
+`acknowledgeNoBackofficeBackstop`, and it fails the boot of a host with a declared per-tenant relation
+and no policy, which the audit's roadmap step 4 calls the point.
 
 **ISO-10. A file sol ships as a template carries no literal for a name the configuration owns, and the
 scan's subject is derived from what the package compiles and ships.**
@@ -752,6 +1154,14 @@ non-empty. Coverage rather than non-emptiness is the point: a subject that resol
 is non-empty and blind, and a subject that resolves to zero files reports the same green as a clean
 tree, which is a shape this bundle has already been bitten by once at the level of the probe.
 
+**Extended by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 1): the same scan carries
+ISO-12's two patterns, `qualifyBackofficeTable(` and `.withSchema(`, over the same derived file subject,
+with the choke's file and the stub renderer's file as the two declared exclusions carrying a written
+reason, and with their own `--self-test` fixtures. The file subject is this block's and the pattern set
+is this block's literal plus ISO-12's two spellings, so there is one scan over the shared schema's
+spellings and not two, because a second scan over the same files would be the second statement this
+block exists to prevent.
+
 *Additive or breaking.* Additive to the published surface. Behavioural for a new install's generated
 migration only, since an applied migration is a table state this changes nothing about.
 
@@ -810,6 +1220,120 @@ than assuming, on a reading of ABI-03 that section 7 states is contested rather 
 `rawQuery` and stay assignable. Breaking for anything constructing an `RlsQueryRunner` by hand, which
 in the package sol replaces is nothing.
 
+**ISO-12. A raw read or write of a shared-plane relation, and a relationship load onto one, go through
+one choke that binds them to the active scope, and a spelling that goes around it is a CI failure.**
+
+*Statement.* `backoffice.table(trx, name)`, published from `/isolation`, is the only way sol offers to
+reach a shared-plane relation without a model. It takes the `ScopedTransaction` that `08-scope.md`'s
+SCP-04 hands to `scope.transaction(fn)`'s callback, a client branded to the scope it was minted from and
+exposing that scope as `trx.scope`, the tenant id and the horizon, together with its connection name,
+and a relation name; it looks the name up in ISO-05's derived set, and returns a query builder that
+already carries `where(tenantColumn, trx.scope.tenantId)` for a per-tenant relation and is already
+attached to that transaction client, inside which ISO-09's setter has run, so the builder cannot reach
+the engine before `SET LOCAL` did. The scope brand travels inside the transaction rather than beside
+it, which is the shape decided on 2026-09-15 when this block was reconciled with SCP-04: a bare
+`07-lifecycle.md` `ActiveTenantScope` is not a client and has no spelling at the choke. A name the
+derived set does not carry is a typed refusal before any statement is issued, because a relation nobody
+declared has no tenant column to filter on; a builder outside a scope-minted transaction would have no
+GUC to be read by, and it cannot be asked for, because the call does not compile. A platform-scoped
+relation returns an unfiltered builder on the same client, since ISO-01 says it carries no per-tenant
+rows. For the relation path, every model that registered as per-tenant on the shared plane, from
+ISO-05's registry, receives a `before:find`, `before:fetch` and `before:paginate` hook at boot, which
+reads the active scope and adds the same filter, and refuses with a typed error when no scope is active
+and the builder does not carry the private marker ISO-03's `acrossTenants` sets on the builder it
+returns; registering the hook from the registry rather than from a base class means the three base
+classes, four since 2026-09-15 with `TenantBackofficeModel`, and the mixin form the audit's finding 4
+introduces are covered by one registration rather than
+by each spelling. In the old tree: the audit counted 144 raw-spelling lines, and **Observed** here,
+`qualifyBackofficeTable(` appears in seven production files; `.withSchema(` appears at
+`models/adapters/tenant_adapter.ts:44` and `:68`, `services/metrics/flusher.ts:98` and `:155` and
+`testing/factory.ts:48`; `.preload('webhook')` onto a backoffice model appears at
+`services/webhook_service.ts:363` and `packages/admin/src/controllers/webhooks_controller.ts:182`; and
+`packages/ai/src/services/action_ledger.ts:95` reads its ledger through
+`qualifyBackofficeTable(deps.schemaName, AI_ACTION_LEDGER_TABLE)` into raw SQL at `:121` and `:178`,
+which is the shape the compiler has nothing to say about.
+
+*Altitude.* Replaces the per-call-site decision to add `.where('tenant_id', ...)` to a raw builder,
+which is the decision section 2 measured being skipped 45 times on the statics before ISO-02 closed
+them, and replaces the reviewer who is expected to notice that a `preload` from a platform-scoped parent
+onto a per-tenant child returns every tenant's rows. It also replaces `qualifyBackofficeTable` as the
+spelling a satellite reaches for, since the choke calls it and nothing else needs to.
+
+*Mechanism.* The catalogue's sixth construct twice, with a scan beside each. The raw half is a single
+choke: `backoffice.table` is the one function that turns a relation name into a builder on the shared
+plane, it takes SCP-04's `ScopedTransaction`, whose brand carries the scope's tenant id and horizon so
+the scope cannot be fabricated, and its only client parameter is that branded `ScopedTransaction`, so
+there is no argument through which an unbound client could arrive. The relation half is a choke in
+Lucid's own machinery rather than sol's: in Lucid 22.4.2, read in the installed build and not run
+(**Corrected 2026-09-15**, by the panel over the audit's step 0b: this field said Observed while the
+honesty bound in section 6 said read, and the bound was right),
+`ModelQueryBuilder` runs the model's `before:find` runner at `orm/query_builder/index.js:361`,
+`before:fetch` at `:625` and `before:paginate` then `before:fetch` at `:655-656`; the relationship
+builders extend it, `class BaseQueryBuilder extends ModelQueryBuilder` at
+`orm/relations/base/query_builder.js:13`; and their `exec()` at `:145-160` reaches `super.exec()` on
+the eager-load branch and on the plain one, so a `preload` query and a `Model.forTenant(scope)` query
+run the same hook on the same model. The adapter's `query()` override, which is where the old tree adds
+`.withSchema` at `tenant_adapter.ts:44`, is **not** that choke: `HasManyQueryClient` builds its builder
+from `client.knexQuery()` directly at `orm/relations/has_many/query_client.js:29`, `:37` and `:46` and
+never calls `adapter.query`, which is why the audit's phrase is "relation query hooks" and why a filter
+placed in the adapter alone would pass the static case and miss the relation case. The hooks are
+registered at boot by a derivation over ISO-05's registry, the catalogue's seventh construct, so a
+per-tenant model that registered and has no hook has no spelling. The scan is ISO-10's
+`check-no-hardcoded-backoffice.mjs` with two patterns added to its literal, `qualifyBackofficeTable(`
+and `.withSchema(`, over ISO-10's derived file subject, with the choke's own file and ISO-10's stub
+renderer as the two declared exclusions carrying a written reason.
+
+*Why this is honestly weak.* The choke makes the correct raw call the only published one; it does not
+make the incorrect one unrepresentable, because `db.from('billing_customers').withSchema(schema)` and
+`db.rawQuery(...)` remain knex and Lucid methods sol cannot remove. The scan turns the two spellings the
+old tree actually uses into a CI failure, and the engine backstop ISO-09 now installs by default is what
+answers the spellings the scan cannot see: a name assembled by concatenation,
+`` `${getConfig().backofficeSchemaName}.tenant_plans` `` at `services/quota/plan_storage.ts:49` in the
+old tree, **Observed**, matches neither pattern and would be caught by nothing but the policy, which is
+the audit's argument that the default install is what makes this block a convenience rather than a
+boundary. On a host that declined the backstop under ISO-09's flag, those spellings are unfiltered
+reads, and that is the posture the flag acknowledges in writing. The hook is registered code on a model,
+and Lucid lets a caller obtain a bare knex builder from a model query with `.knexQuery`, which runs no
+hook; that spelling is one of the four the audit counted and the scan's literal pattern sees it only
+when the table name is a literal. Whether a `preload` builder's `model` is the related class, which is
+what makes the hook read the right declaration, was not read in Lucid's source beyond the class
+relationship quoted above and is a reading to confirm in the wave.
+
+*Fail posture.* Typed refusal at the call site for an undeclared relation; compile failure for a raw
+read outside a scope-minted transaction, because a bare scope has no spelling at the choke; typed
+refusal at execution for a relation query with no active scope; CI failure for the two spellings
+outside the choke. With the default backstop installed the engine returns no rows to a builder that
+reached it unbound, which is fail-closed and, after ISO-09's `guard.rls_guc_name`, no longer silent.
+
+*Mutant.* Write `db.from(qualifyBackofficeTable(schema, 'billing_customers'))` in a satellite source: the
+scan goes red naming the file and the pattern. Write `.withSchema(` outside the two declared files: red.
+Inside tenant A's scope, with the default backstop installed and a row of tenant B's present, read
+through `db.from` with no filter: zero of B's rows, in the fault-injection tier against a real
+PostgreSQL. `preload` a per-tenant child from a platform-scoped parent inside tenant A's scope: only A's
+rows, and removing the hook turns that spec red while the compiler stays green, which is the whole
+reason the spec exists. Call `backoffice.table(trx, 'a_table_no_model_declares')` inside
+`scope.transaction`: typed refusal. Call `backoffice.table(scope, 'billing_customers')` with the bare
+scope, or hand it `await db.transaction()`: type error, since neither is a `ScopedTransaction`. Null
+mutant: `backoffice.table(trx, 'billing_customers')` inside `scope.transaction`, with the `trx` the
+callback received, returns A's rows and compiles with no cast.
+
+*Guard.* The scan with `--self-test` carrying the two planted spellings and a negative fixture, the two
+fault-injection specs `18-testing.md` section 6 names, the hook-removal mutant in the corpus under
+`19-verification.md`'s VRF-02, and the `/isolation` golden, which carries `backoffice.table` under
+`03-abi.md`'s ABI-01 so the choke's signature is a reviewed diff.
+
+*Anchors.*
+- `choke` `packages/sol/src/isolation/backoffice_table.ts` must contain `export const backoffice`
+- `scan` `packages/sol/scripts/check-no-hardcoded-backoffice.mjs` must contain `qualifyBackofficeTable(`
+- `derivation` `packages/sol/src/isolation/relation_scope_hooks.ts` must contain `before('fetch'`
+- `spec` `packages/sol/tests/@integration/fault_injection/shared_plane_raw_and_relation.spec.ts` must contain `preload`
+
+*Additive or breaking.* Breaking for every raw shared-plane spelling in the old tree's satellites,
+starting with `packages/ai`'s ledger, which acquires a declaring model under ISO-01 so that its relation
+enters ISO-05's derived set and the choke knows its column, and for the two `.preload(` sites, which
+leave with the webhooks satellite and arrive there already filtered. Additive to the published surface,
+one namespace object on `/isolation`.
+
 ## 4. Fix order
 
 ISO-01 before ISO-02, without exception. ISO-02's `forTenant` needs to know the tenant column, and it needs to
@@ -848,6 +1372,14 @@ does not have to land in this wave at all: it is a type on a callback with one c
 brand half is ISO-09's and lands with ISO-09 either way, and section 7 records the decision its intersection
 half depends on. That is also why the demand it answers is routed partial rather than closed.
 
+**Added by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 1). ISO-12 after ISO-02 and with
+ISO-09's default install, never before either: its choke filters on the tenant column ISO-01 declares
+and binds to the client `08-scope.md`'s SCP-04 mints inside ISO-09's setter, so landing it earlier means
+a choke with nothing to bind to. ISO-09's default install before wave 10, without exception, because a
+satellite's first backoffice migration is written either against a backstop it can assume or against
+one it must not, and the second assumption is permanent once written; `20-execution.md` section 4
+carries it as the seventh ordering.
+
 ## 5. Acceptance
 
 - Red first: a spec that reads a `BillingCustomer` row belonging to tenant B while tenant A's scope
@@ -856,11 +1388,17 @@ half depends on. That is also why the demand it answers is routed partial rather
 - `backoffice-reach.mjs`, promoted into `npm run check`, reports zero sites outside the guard's
   subject, because there is no longer a subject to be outside of: every access is `forTenant` or
   `acrossTenants`.
-- Every backoffice model in every package declares a scope. Asserted by the discovery scan, which
-  already walks every package.
+- Every backoffice model in every package declares a scope, and every model declares a plane (added
+  by the audit of 2026-09-14, finding 4). Asserted by the discovery scan, which already walks every
+  package.
 - `acrossTenants` appears in the ledger exactly as many times as it appears in source.
 - In the fault-injection tier, with `rowscope-pg` active, an `acrossTenants` sweep still respects RLS,
   so the two controls compose rather than one silently overriding the other.
+- Red first for ISO-03's marker, in the fault-injection tier: inside tenant A's open scope with a row
+  of tenant B present, `Model.acrossTenants(reason)` on a per-tenant backoffice model returns both
+  tenants' rows; remove `ACROSS_TENANTS_MARKER` from the builder it returns and the same spec goes red,
+  because ISO-12's hook then filters the declared sweep to A while the build stays green (added
+  2026-09-15, `across_tenants_sweep.spec.ts`).
 - Red first for the second half: a `schema-pg` fixture with a declared protected relation on the
   backoffice plane whose policy has been dropped boots successfully. It passes today, because the
   probe's caller is gated on the driver. ISO-06 turns it into a boot failure.
@@ -877,6 +1415,11 @@ half depends on. That is also why the demand it answers is routed partial rather
   is applied, deriving zero relations, fails the boot naming the plane. That is
   `assertRowScopeTablesDeclared`'s subject after ISO-05, and without it the function is a published name
   with nothing left to refuse.
+  **Corrected by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 1): that bullet is now the
+  tenant plane under `rowscope-pg`. On the backoffice plane under the default install the same fixture
+  is every host's first boot, and the acceptance is the opposite shape: it boots, the
+  `guard.rls_protected_set` count for the plane is zero, and the doctor's line reads the plane as armed
+  with no per-tenant relation declared.
 - A driver fixture declaring `row-scope` for a plane and `catalog: 'none'` fails the boot naming both
   halves, and a `sqlite-memory` boot, whose planes are all `none`, derives an empty set and passes
   with no acknowledgement flag anywhere in the path.
@@ -900,6 +1443,27 @@ half depends on. That is also why the demand it answers is routed partial rather
   `check-abi-demand.mjs` is green over them, and `check-rls-probe-choke.mjs` reports exactly one
   unconditional call of the boot assertion, goes red when that call is wrapped in a condition, and
   goes red when its argument is anything but the identifier the derivation bound.
+- Sol's configure step, run for a fresh `schema-pg` host with no `--with` argument, resolves a plan
+  that contains the backoffice plane's `installedBy` migration, and the same for `database-pg` and for
+  `rowscope-pg`, whose plan carries the tenant plane's migration beside it; a `sqlite-memory` host's
+  plan contains no row-scope migration at all.
+- A `schema-pg` fixture whose applied-migration ledger lacks that migration and whose configuration
+  lacks `acknowledgeNoBackofficeBackstop` refuses to boot naming the migration id and the flag; with
+  the flag set it boots and the doctor's report carries the flag; with the migration applied and no
+  flag it boots and the report carries no flag line.
+- In the fault-injection tier, against a real PostgreSQL with the default backstop installed and
+  tenant B's row present, a raw `db.from` read of a per-tenant backoffice table inside tenant A's scope
+  returns zero of B's rows, and the same read through `backoffice.table(trx, name)` inside the same
+  `scope.transaction` returns A's.
+- In the same tier, a `preload` from a platform-scoped parent onto a per-tenant child inside tenant
+  A's scope returns only A's rows, and removing the relation hook turns that spec red while the build
+  stays green.
+- `check-no-hardcoded-backoffice.mjs --self-test` finds a planted `qualifyBackofficeTable(` and a
+  planted `.withSchema(` outside the two declared files, and does not count either inside them.
+- `backoffice.table(trx, name)` refuses a name ISO-05's derived set does not carry before any statement
+  reaches the engine, and a call that hands it a bare scope or a `db.transaction()` client is a
+  compile-failure spec in the style the plugin surface already uses, since neither is a
+  `ScopedTransaction`.
 
 ## 6. The honesty bound
 
@@ -914,6 +1478,13 @@ half depends on. That is also why the demand it answers is routed partial rather
   machinery under `experimentalDecorators` was **not compiled**. This is the one invariant in this
   document most likely to need a different mechanism, and `19-verification.md` makes compiling a
   scratch model against sol's exact `compilerOptions` the first thing that happens in this wave.
+  **Corrected by the step 0c probe of 2026-09-15** (`AUDIT-2026-09-14.md`, roadmap step 0c): it was
+  compiled, against the installed `@adonisjs/lucid` 22.4.2 under TypeScript 5.9.3 and sol's flags, and
+  it survives, with `@column` decorators, with `compose(CustomerSchema, TenantPlane)`, and against the
+  real `BaseModel`; what the compile also showed is that the mechanism needs the `declare` modifier to
+  be a mechanism at all, that its reach is type-level, and that the per-name list is closed by a spec
+  and not by the type, all of which ISO-02's block now says. The scratch compile `19-verification.md`
+  asks for is done; the wave re-runs it as the emit fixture rather than as a question.
 - The per-tenant plane is described as strong on the basis of reading it. Nothing here re-tested the
   driver seals or `ConnectionLru`.
 - **Six demands were routed into this document after it was first written**, rows 18, 53, 54, 55, 56
@@ -965,6 +1536,11 @@ half depends on. That is also why the demand it answers is routed partial rather
   derived set for that plane is empty, which the boot allows because the `installedBy` migration is
   not applied, and the doctor reports the plane as declared and not installed. Nothing here changes
   the underlying gap.
+  **Corrected by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 1): the gap moves rather
+  than closes. Sol's configure step now publishes the migration by default and the boot refuses a host
+  that neither applied it nor set `acknowledgeNoBackofficeBackstop`, so a host cannot be in the weaker
+  posture silently; it can still be in it, in writing, and on that host the shared plane's boundary
+  beside the statics is ISO-12's choke and scan alone, which is what the doctor's flag line says.
 - **ISO-09's setter body is guarded by a spec, not by a type.** The record forces the pair and the brand
   forces the provenance; a setter that mints the brand without issuing the statement compiles, and only
   the integration spec against a real PostgreSQL sees it.
@@ -989,6 +1565,35 @@ half depends on. That is also why the demand it answers is routed partial rather
   cannot take, in section 7 item 6, and the demand behind it, row 57, is the one the ledger marks
   unanchored: its own lens states plainly that neither satellite document asks for it. That is why it
   is routed partial and not closed.
+- **The default install rests on a reading of the design, not of code.** That sol owns no per-tenant
+  backoffice relation of its own, which is why ISO-05's empty-set boot failure had to be re-scoped, is
+  **Observed** only as a grep for `backoffice` over `02-boundary.md`, `13-audit-worm.md`,
+  `14-metering.md` and `17-background.md` returning nothing that names one; the nearest candidate is
+  `13-audit-worm.md`'s `worm_ledger`, which the old core's writer qualified through
+  `qualifyBackofficeTable` and whose plane `08-scope.md`'s SCP-04 records as that document's to
+  decide. If a later document gives sol such a relation, the fresh-host derived set stops being empty
+  and the re-scoping becomes unnecessary rather than wrong.
+- **ISO-12's relation half is read from Lucid's build, not run.** The hook runners at
+  `orm/query_builder/index.js:361`, `:625` and `:655-656`, the class relationship at
+  `orm/relations/base/query_builder.js:13`, the `exec()` at `:145-160` and the `client.knexQuery()`
+  construction at `orm/relations/has_many/query_client.js:29`, `:37` and `:46` were read in the old
+  tree's installed `@adonisjs/lucid` 22.4.2. That the relationship builder's `model` is the related
+  class was not read, and no hook was registered and observed firing on a `preload`.
+  `19-verification.md` compiles a scratch model in this wave and this belongs in the same scratch.
+  **Corrected 2026-09-15**, by the panel over the audit's step 0b: the first gap was then read,
+  `super(builder, relation.relatedModel(), client, dbCallback)` at
+  `orm/relations/base/query_builder.js:35`, so the builder's model is the related class; what remains
+  unrun is the hook firing on a `preload`, and the scratch compile is still where that is settled.
+- **Two more type-level constructs were not compiled.** ISO-09's `declinable` member on
+  `PlaneRowScope` and the `AcknowledgementFlag` extraction of the config type's `acknowledge` keys are
+  standard TypeScript and neither was put through sol's exact `compilerOptions`.
+- **ISO-12's scan sees two spellings and the engine sees the rest.** A concatenated name,
+  `` `${getConfig().backofficeSchemaName}.tenant_plans` `` at `services/quota/plan_storage.ts:49` in the
+  old tree, **Observed**, matches neither `qualifyBackofficeTable(` nor `.withSchema(` nor the schema
+  literal, and on a host that declined the backstop it is an unfiltered read nothing here catches.
+- **The old tree's 144 raw-spelling lines are the audit's count, not this document's.** They were not
+  recounted here; what was re-observed is the seven production files calling `qualifyBackofficeTable(`,
+  the five `.withSchema(` lines, the two `.preload(` sites and the AI ledger's raw path named in ISO-12.
 
 ## 7. Open decisions owned by the user
 
@@ -1032,3 +1637,39 @@ half depends on. That is also why the demand it answers is routed partial rather
    is the user's call because it is a choice between an unanchored demand, which row 57's own lens
    says neither document asks for, and a growth two documents may or may not have promised never to
    allow. Until it is answered, demand 57 stays routed partial.
+7. **What does the backoffice plane's default migration do on a host with no per-tenant relation?**
+   Added 2026-09-15, on the audit of 2026-09-14's finding 1. Under ISO-09's default install the migration runs on
+   every PostgreSQL host before any satellite has created a table, and the design needs only its
+   applied-ledger row, since that row is what the boot's refusal and ISO-05's filter read; per-relation
+   `ENABLE`, `FORCE ROW LEVEL SECURITY` and the policy travel with each relation's own migration. The
+   old stub instead loops over a hand-written `TABLES` array the host is told to edit at
+   `enable_rls_backoffice_isolation.stub:31-42`, skipping tables it does not find, which is the axis
+   declared twice. Recommended: the plane migration creates one SQL function per plane that reads the
+   plane's GUC, so the GUC name lives in one database object and every satellite's policy calls the
+   function rather than repeating `current_setting`; ISO-09's `guard.rls_guc_name` then reads that
+   function's body instead of each policy's qualifier. The alternative is a migration whose only effect
+   is its ledger row, which is honest and thin and leaves the GUC name repeated in every policy.
+8. **Does sol's configure step eject and patch Lucid's `make/model/main.stub` so `make:model` writes
+   `extends compose(XSchema, <Plane>)`?** Added on the audit of 2026-09-14, finding 4, and the
+   roadmap's step 0c of 2026-09-15. Lucid 22.4.2's `make:model` scaffolds `extends {{ modelSchemaName }}`
+   from the framework's own stub (`stubs/make/model/main.stub:11`), `@adonisjs/core` 7.5.0's `eject`
+   command copies such a stub into the application for customisation (`commands/eject.js:21` and
+   `:25`), and the schema generator's configuration names no base class, since
+   `orm/schema_generator/builder.js:184` hardcodes `extends BaseModel`, so the patch is a codemod on a
+   template the application then owns and not a Lucid configuration. Recommended: yes, with the plane
+   chosen by a prompt or a flag, because the scaffold is where the omission is easiest to write and the
+   eject path is the framework's own override mechanism. The alternative is to leave the stub alone and
+   let ISO-01's registration choke and discovery scan catch the omission one step later, at registration
+   rather than at scaffold time, which is honest and puts the first error where the author has stopped
+   looking.
+9. **Who closes the raw `db.connection(name)` route?** Added 2026-09-15, by the panel over the audit's
+   step 0b, because `08-scope.md`'s SCP-01 said ISO-12 would and ISO-12 does not: its choke and its
+   scan reach a shared-plane relation touched without a model, through `qualifyBackofficeTable(` and
+   `.withSchema(`, and a tenant connection obtained by name is neither. The audit counted 60 such
+   lines in the old tree (`AUDIT-2026-09-14.md`, finding 1), and today a job holding one keeps writing
+   past SCP-01's horizon with nothing to refuse it. Recommended: SCP-04's `check-no-raw-transaction.mjs`
+   gains `db.connection(` as a second subject on tenant-plane and backoffice-plane files, with the
+   same declared central-plane ledger, in wave 3 beside SCP-04, so the route is a scan hit where it is
+   not a choke. The alternative is a `scope.connection()` choke of the same shape as
+   `scope.transaction(fn)`, which is stronger and is a second brand the adapter would have to compare,
+   so it waits for the first measured need rather than being designed against none.

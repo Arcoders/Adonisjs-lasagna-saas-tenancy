@@ -1,0 +1,5 @@
+mutant-form: typeof CustomerMutant.query = undefined
+mutant-form: typeof CustomerMutant.find  = undefined
+mutant-form: own property "query" on TenantBackofficeModelMutant ? true
+mutant-form: direct CustomerMutant.query() threw: CustomerMutant.query is not a function
+mutant-form: sanctioned route threw: model.query is undefined: the mutant erased the inherited static

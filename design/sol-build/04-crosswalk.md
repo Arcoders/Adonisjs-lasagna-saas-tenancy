@@ -92,6 +92,16 @@ repo and false for a published library.
 *Mechanism.* ABI-03's rule from `03-abi.md`, applied to the whole crosswalk: core gains
 `@deprecated Use <sol entry>#<name>, removed no earlier than <date>` on every moved symbol before sol
 publishes, so api-extractor writes the redirect into core's golden and the diff is reviewable.
+**Corrected 2026-09-15** (the audit's step 0b): the rule this field cites as ABI-03's is ABI-05's,
+`Removal is dated, never silent`, whose mechanism is the dated `@deprecated` tag api-extractor writes
+into the golden and `check-deprecation-dates.mjs` fails on; ABI-03 is the rule that no third-party
+type appears in a published signature. The wrong id stood because `check-invariant-ids.mjs` checks
+that a cited id opens a block and cannot check that it opens the right one. **Extended by the audit of
+2026-09-14** (`AUDIT-2026-09-14.md`, finding 6): the same shape carries a published event name, which
+no `@deprecated` tag reaches because a host subscribes to it as a string at runtime, so there the
+redirect is a dated alias entry that makes the emitter dispatch the legacy name beside the derived one
+for one release, and `09-isthmus.md`'s GRD-05 applies it to the one Isthmus event that shipped outside
+its taxonomy.
 *Why it becomes inexpressible.* Deleting core requires a commit in which every moved symbol carries a
 tag, so a symbol cannot be dropped by being forgotten.
 *Fail posture.* CI failure on a missing or malformed date.
@@ -192,6 +202,17 @@ wrong, so the failure surfaces one step later at the latest.
 - **Section 5 is a reading of four documents**, not a systematic pass. There may be a fifth dead
   premise, and the method that found these four was reading the two bundles' quota and egress
   sections because the boundary decision sent me there.
+- **Three rows the crosswalk owes since the audit of 2026-09-14, and does not carry.** The placement
+  map is built from what consumers import from core today, so a symbol the design retires or replaces
+  has no row until somebody adds one. Step 0b produced three: the AI satellite's own exported type
+  named `RunExtension` (`gateway/stream_extension.ts:78`, `compliance/policy_engine.ts:54`), which
+  carries the exact name sol publishes and would compile clean against the wrong spelling after the
+  move, per `12-contracts.md`'s CTR-05; the seven production files importing `qualifyBackofficeTable`,
+  which `06-isolation.md`'s ISO-12 replaces with `backoffice.table(trx, name)`; and the satellite call
+  sites passing `{ client: trx }` to a tenant-plane model, which `08-scope.md`'s SCP-04 makes a type
+  error, whose count this bundle has not measured. Each is a row for the wave that lands its
+  invariant, written here so the generator's "every symbol has a row" is not read as "every retirement
+  has one".
 
 ## 9. Open decisions owned by the user
 

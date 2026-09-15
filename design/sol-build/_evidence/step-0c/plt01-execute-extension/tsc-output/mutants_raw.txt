@@ -1,0 +1,20 @@
+src/mutants_raw/mutants.ts(24,16): error TS2554: Expected 3 arguments, but got 2.
+src/mutants_raw/mutants.ts(28,19): error TS2673: Constructor of class 'PluginCapabilities' is private and only accessible within the class declaration.
+src/mutants_raw/mutants.ts(31,14): error TS2741: Property '#brand' is missing in type '{ plugin: PluginName; trust: "trusted"; signal: AbortSignal; db: { mode: "read-write"; select: (sql: string, signal: AbortSignal) => Promise<readonly unknown[]>; insert: (sql: string, signal: AbortSignal) => Promise<void>; }; isMinted: () => true; }' but required in type 'PluginCapabilities'.
+src/mutants_raw/mutants.ts(43,19): error TS2339: Property 'insert' does not exist on type 'ReadOnlyDb'.
+src/mutants_raw/mutants.ts(48,14): error TS2328: Types of parameters 'fn' and 'fn' are incompatible.
+  Type 'Promise<T>' is not assignable to type 'Promise<ExtensionResult<T>>'.
+    Type 'T' is not assignable to type 'ExtensionResult<T>'.
+src/mutants_raw/mutants.ts(53,17): error TS2322: Type 'Promise<{ allow: boolean; }>' is not assignable to type 'Promise<ExtensionResult<AuthorizerDecision>>'.
+  Type '{ allow: boolean; }' is missing the following properties from type 'ExtensionResult<AuthorizerDecision>': #brand, value, isMinted
+src/mutants_raw/mutants.ts(59,14): error TS2741: Property '#brand' is missing in type '{ value: number; isMinted: () => true; }' but required in type 'ExtensionResult<number>'.
+src/mutants_raw/mutants.ts(62,64): error TS2322: Type 'Promise<{ allow: true; }>' is not assignable to type 'AuthorizerVerdict | Promise<AuthorizerVerdict>'.
+  Type 'Promise<{ allow: true; }>' is not assignable to type 'Promise<AuthorizerVerdict>'.
+    Type '{ allow: true; }' is missing the following properties from type 'AuthorizerVerdict': #brand, isMinted
+src/mutants_raw/mutants.ts(69,14): error TS2322: Type 'RunExtension' is not assignable to type 'OldInvoker'.
+  Types of parameters 'fn' and 'fn' are incompatible.
+    Types of parameters 'signal' and 'run' are incompatible.
+      Type 'ExtensionRun' is missing the following properties from type 'AbortSignal': aborted, onabort, reason, throwIfAborted, and 3 more.
+src/mutants_raw/plugin_author_barrel.ts(2,10): error TS2724: '"../shared/plugin_surface.js"' has no exported member named 'mintCapabilities'. Did you mean 'PluginCapabilities'?
+src/mutants_raw/plugin_author_new.ts(4,26): error TS2673: Constructor of class 'PluginCapabilities' is private and only accessible within the class declaration.
+src/mutants_raw/plugin_author_new.ts(4,30): error TS1361: 'PluginCapabilities' cannot be used as a value because it was imported using 'import type'.

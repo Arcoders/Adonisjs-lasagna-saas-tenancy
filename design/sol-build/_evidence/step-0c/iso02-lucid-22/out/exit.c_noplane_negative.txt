@@ -1,0 +1,1 @@
+tsc -p tsconfig.c_noplane_negative.json => exit 2

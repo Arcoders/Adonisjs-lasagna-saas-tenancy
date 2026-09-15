@@ -1,0 +1,4 @@
+declare-form: typeof Customer.query = function
+declare-form: typeof Customer.find  = function
+declare-form: typeof Plan.query     = function
+declare-form: Customer.query === BaseModel.query ? true

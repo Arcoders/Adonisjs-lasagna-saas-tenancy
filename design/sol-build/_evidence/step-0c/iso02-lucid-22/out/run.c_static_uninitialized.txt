@@ -1,0 +1,4 @@
+uninit-form: ForgotPlaneA.plane     = undefined (typed Plane, static with no initializer on base)
+uninit-form: ForgotPlaneB.plane     = undefined (typed Plane, declare static on base)
+uninit-form: CustomerShadowed.plane = undefined (mixin set tenant; subclass re-declared without declare)
+uninit-form: CustomerDeclared.plane = tenant (mixin set tenant; subclass re-declared WITH declare)

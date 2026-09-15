@@ -12,6 +12,12 @@ collision that one of the two satellites had already reconciled. Reading is chea
 a rate nobody can estimate. So this bundle inverts the default: a claim is observed, or it says it is
 a reading.
 
+The audit of 2026-09-14 added a second kind of evidence beside these scripts: compile probes. Every
+type-level claim the bundle had marked "not compiled" was compiled under sol's flags, then three
+more were compiled against the real `@adonisjs/lucid` 22.4.2 and the old core's real sources in the
+audit's step 0c. Their sources, `tsconfig` files and `RESULT.md` records live under `step-0c/`, with
+their own `README.md`, and they are historical measurements on the same footing as the scripts here.
+
 ## The scripts
 
 Twelve measurement scripts here, and three generators in the parent directory. Every one runs in a

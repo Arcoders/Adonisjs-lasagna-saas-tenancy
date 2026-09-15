@@ -1,0 +1,4 @@
+erased-form: typeof Customer.query = function (runtime untouched)
+erased-form: Customer.plane = tenant | Order.plane = tenant
+erased-form: Order prototype chain: TenantPlaned -> OrderSchema
+erased-form: Order.$columns at runtime = ["id","total"]

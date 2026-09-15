@@ -1,0 +1,1 @@
+tsc -p tsconfig.c_static_uninitialized.json => exit 0

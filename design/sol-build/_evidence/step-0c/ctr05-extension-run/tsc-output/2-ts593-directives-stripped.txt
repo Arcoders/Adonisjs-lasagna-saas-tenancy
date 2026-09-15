@@ -1,0 +1,43 @@
+$ node C:\Users\abdou\AppData\Local\Temp\claude\c--LASAGNA\4cc45abc-ca5d-4152-9861-e9e69c454155\scratchpad\tsprobe-ctr05\node_modules\typescript\bin\tsc -p tsconfig.stripped.json --pretty false
+# Version 5.9.3
+# exit 2
+src-stripped/probe_ctr05.ts(82,14): error TS2328: Types of parameters 'body' and 'fn' are incompatible.
+  Type 'Promise<T>' is not assignable to type 'Promise<ExtensionResult<T>>'.
+    Type 'T' is not assignable to type 'ExtensionResult<T>'.
+src-stripped/probe_ctr05.ts(88,14): error TS2328: Types of parameters 'body' and 'fn' are incompatible.
+  Type 'Promise<T>' is not assignable to type 'Promise<ExtensionResult<T>>'.
+    Type 'T' is not assignable to type 'ExtensionResult<T>'.
+src-stripped/probe_ctr05.ts(92,14): error TS2328: Types of parameters 'body' and 'fn' are incompatible.
+  Type 'Promise<T>' is not assignable to type 'Promise<ExtensionResult<T>>'.
+    Type 'T' is not assignable to type 'ExtensionResult<T>'.
+src-stripped/probe_ctr05.ts(96,14): error TS2322: Type '<T>(body: ExtensionBody<T>, options: RunOptions) => Promise<T>' is not assignable to type 'RunExtension'.
+  Types of parameters 'body' and 'fn' are incompatible.
+    Types of parameters 'signal' and 'run' are incompatible.
+      Type 'ExtensionRun' is missing the following properties from type 'AbortSignal': aborted, onabort, reason, throwIfAborted, and 3 more.
+src-stripped/probe_ctr05.ts(100,14): error TS2322: Type '<T>(body: ExtensionBody<T>, options: RunOptions) => Promise<T>' is not assignable to type 'RunExtension'.
+  Types of parameters 'body' and 'fn' are incompatible.
+    Types of parameters 'signal' and 'run' are incompatible.
+      Type 'ExtensionRun' is missing the following properties from type 'AbortSignal': aborted, onabort, reason, throwIfAborted, and 3 more.
+src-stripped/probe_ctr05.ts(112,14): error TS2322: Type '<T>(body: ExtensionBody<T>, options: RunOptions) => Promise<T>' is not assignable to type 'NarrowedSeam'.
+  Types of parameters 'body' and 'fn' are incompatible.
+    Types of parameters 'run' and 'run' are incompatible.
+      Type 'ExtensionRun' is not assignable to type 'NarrowRun'.
+        Property 'failOpen' is missing in type 'ExtensionRun' but required in type '{ readonly failOpen: boolean; }'.
+src-stripped/probe_ctr05.ts(117,14): error TS2322: Type '<T>(fn: (signal: AbortSignal) => Promise<T>, options: ExecuteExtensionOptions) => Promise<T>' is not assignable to type 'RunExtension'.
+  Types of parameters 'fn' and 'body' are incompatible.
+    Types of parameters 'run' and 'signal' are incompatible.
+      Type 'AbortSignal' is missing the following properties from type 'ExtensionRun': signal, label, complete
+src-stripped/probe_ctr05.ts(122,73): error TS2322: Type 'Promise<{ allow: boolean; }>' is not assignable to type 'Promise<ExtensionResult<AuthorizerDecision>>'.
+  Type '{ allow: boolean; }' is missing the following properties from type 'ExtensionResult<AuthorizerDecision>': value, [RESULT_BRAND]
+src-stripped/probe_ctr05.ts(129,38): error TS2322: Type 'Promise<AuthorizerDecision>' is not assignable to type 'Promise<ExtensionResult<unknown>>'.
+  Type 'AuthorizerDecision' is not assignable to type 'ExtensionResult<unknown>'.
+    Type '{ readonly allow: true; }' is missing the following properties from type 'ExtensionResult<unknown>': value, [RESULT_BRAND]
+src-stripped/probe_ctr05.ts(168,67): error TS2322: Type 'Promise<{ allow: boolean; }>' is not assignable to type 'Promise<ExtensionResult<AuthorizerDecision>>'.
+  Type '{ allow: boolean; }' is missing the following properties from type 'ExtensionResult<AuthorizerDecision>': value, [RESULT_BRAND]
+src-stripped/probe_ctr05.ts(181,62): error TS2339: Property 'complete' does not exist on type '{ readonly signal: AbortSignal; }'.
+src-stripped/probe_plt01.ts(35,14): error TS2322: Type '<T>(body: ExtensionBody<T>, options: RunOptions & { plugin: PluginName; }) => Promise<T>' is not assignable to type 'RunExtension'.
+  Types of parameters 'options' and 'options' are incompatible.
+    Type 'RunOptions' is not assignable to type 'RunOptions & { plugin: PluginName; }' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.
+      Property 'plugin' is missing in type 'RunOptions' but required in type '{ plugin: PluginName; }'.
+src-stripped/probe_plt01.ts(64,54): error TS2554: Expected 2 arguments, but got 3.
+src-stripped/probe_plt01.ts(87,42): error TS2339: Property 'plugin' does not exist on type 'TenantAuthorizerEntry'.

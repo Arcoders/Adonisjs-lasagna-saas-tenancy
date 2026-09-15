@@ -1,0 +1,2 @@
+src/c_noplane_negative.ts(25,15): error TS2379: Argument of type 'typeof NoPlane' is not assignable to parameter of type 'PlaneDeclaredModel' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.
+  Property 'plane' is missing in type 'typeof NoPlane' but required in type '{ readonly plane: Plane; }'.

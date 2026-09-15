@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "outDir": "dist/c_mixin" },
+  "include": [],
+  "files": ["src/c_mixin.ts"]
+}

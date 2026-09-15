@@ -1,0 +1,6 @@
+run 1  tsc Version 5.9.3  tsconfig.json           exit 0  errors 0
+run 2  tsc Version 5.9.3  tsconfig.stripped.json  exit 2  errors 14  (directives stripped: 14)
+run 3  tsc Version 6.0.3  tsconfig.json           exit 0  errors 0
+run 1 errors outside probe files: 0
+run 2 errors outside probe files: 0
+run 3 errors outside probe files: 0

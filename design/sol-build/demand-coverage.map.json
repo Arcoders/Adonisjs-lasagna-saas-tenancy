@@ -21,7 +21,15 @@
     "absentCeiling is a ratchet. A new `absent` fails the gate until somebody raises this number on",
     "purpose, which is the same shape as the coverage floors. 29 is MEASURED from the first run, not",
     "chosen: the first attempt declared 27 because that is what the author expected, and the gate",
-    "refused. A ceiling that was guessed and then met is a ceiling that measured nothing."
+    "refused. A ceiling that was guessed and then met is a ceiling that measured nothing.",
+    "",
+    "ownerMismatch is a per-row declaration, added 2026-09-15 after the audit of 2026-09-14 (finding 9).",
+    "Every row's surface resolves to an owning document, and every invariant it cites lives in the",
+    "document its family claims in design/invariant-families.json. When no cited invariant lives in",
+    "the owning document, the row must say why here, in this field, or the gate fails. A declared",
+    "mismatch that has since been fixed fails too, and so does an empty reason, so this field is a",
+    "list that only shrinks or is argued for, the same shape as invariant-debt.json. The audit had to",
+    "compute the six rows this applied to; now the run prints them."
   ],
   "absentCeiling": 0,
   "demands": {
@@ -55,7 +63,7 @@
       "invariants": [
         "MTR-04"
       ],
-      "note": "",
+      "note": "Re-read on 2026-09-15 after the audit of 2026-09-14 (AUDIT-2026-09-14.md, finding 25) and kept closed. The demand asks for one published, bare-safe structural contract for the reserve, settle and release triple, and MTR-04 publishes MeteringRail on /metering with those three members, getLimit and getUsage and a contract version, implemented by no code in sol. Finding 25 is about MTR-06: the boot-time derivation that makes an unknown quota name knowable at boot needs the plan definitions, which CFG-03 moves to the quota satellite, so that half of MTR-06 is the satellite's and has no design in this repository. It is not part of this demand's ask, and the half that is in the published type, the unknown-quota member of getLimit's result, is delivered by the interface MTR-04 publishes. The getUsage verdict object the audit's finding 24 adds as MTR-07 is the same kind of member and is not cited here because it does not answer the triple. One adjective of the ask is carried elsewhere: bare-safe, meaning the entry imports without loading a runtime dependency, is stated by no invariant, and row 6's note records that as the residue rows 4, 8, 30 and 31 also rest on. This row does not repeat that residue and does not hide it.",
       "surface": "metering"
     },
     "5": {
@@ -72,7 +80,8 @@
         "XWK-01"
       ],
       "note": "The crosswalk moves executeExtension from /services to /sdk, which is the fix. No invariant states that a published subpath must import without loading a runtime dependency. Bare-safety is the property rows 4, 8, 30 and 31 also rest on, and CTR-01 (dependencies: {}) makes it likely rather than checked.",
-      "surface": "abi"
+      "surface": "abi",
+      "ownerMismatch": "The demand is about the /sdk entry's import cost, which is 03-abi.md's surface, and the only invariant that does anything for it is the crosswalk move of executeExtension from /services to /sdk. Bare-safety itself has no invariant in either document, which is what the note says; the mismatch is the visible form of that gap."
     },
     "7": {
       "verdict": "closed",
@@ -108,12 +117,13 @@
       "surface": "chain"
     },
     "11": {
-      "verdict": "closed",
+      "verdict": "partial",
       "invariants": [
         "EGR-04"
       ],
-      "note": "",
-      "surface": "extensions"
+      "note": "Lowered from closed by the audit of 2026-09-14 (AUDIT-2026-09-14.md, finding 9). EGR-04 makes cancellation one vocabulary by putting a closed abortReason union on safeFetch's aborted failure, which is a different function from the one the demand names. The demand asks three things of executeExtension: that its terminal classification, classifyExtensionOutcome, be exported rather than module-private; that its timeout controller abort with a reason rather than bare; and that its composed signal be aborted when the call completes rather than only having its timer cleared, on the no-timeout fast path too. No invariant states any of the three for executeExtension: CTR-05 narrows what the seam returns and says nothing about who ended it. What is left is the whole ask, applied to the seam 12-contracts.md owns, and EGR-04 is kept as the vocabulary that seam should reuse rather than redeclare.",
+      "surface": "extensions",
+      "ownerMismatch": "EGR-04 lives in 15-egress.md and the surface is 12-contracts.md's because the function the demand names is the extension seam. The row stays on the extensions surface so the residue is filed with the document that has to write the invariant, and cites EGR-04 because the vocabulary that invariant fixes is the one that residue should reuse."
     },
     "12": {
       "verdict": "declined",
@@ -121,7 +131,8 @@
         "CFG-03"
       ],
       "note": "plans leaves MultitenancyConfig with the quota engine, so assignPlan's seniority input and the tenant_plans columns are the quotas satellite's. Declining this is only honest because CFG-03 names where the field goes.",
-      "surface": "metering"
+      "surface": "metering",
+      "ownerMismatch": "Declined, and the invariant cited is the one that names the destination: CFG-03 moves plans out of sol's config, so assignPlan's seniority input leaves with the engine. The surface stays metering because that is where a reader looks for the demand, and 14-metering.md has nothing to say about a field that is no longer sol's."
     },
     "13": {
       "verdict": "closed",
@@ -183,9 +194,9 @@
     "20": {
       "verdict": "partial",
       "invariants": [
-        "XWK-01"
+        "MFT-07"
       ],
-      "note": "Placement is the crosswalk's job, and CROSSWALK.md has no row for either symbol, because it is generated from what consumers import today and neither is reachable. The demand is neither closed nor visibly open.",
+      "note": "Re-routed on 2026-09-15 after the audit of 2026-09-14 (AUDIT-2026-09-14.md, section E.5) called this row under-claimed because MFT-07's module-scoped barrel publishes both symbols. Half of that holds. MFT-07 publishes every module under the /sdk entry's directory and fails CI on one the barrel does not name, and in core both types are declared in sdk/manifest.ts, SatelliteCoverageFloors at line 151 and SatelliteMigrationAlias at line 171, so under MFT-07 whatever that module declares is reachable by construction. XWK-01, the previous citation, never reached either symbol, because the crosswalk is generated from what consumers import and neither is importable, which the old note itself said. What does not hold is the declaration half: no document in this bundle declares either type, and the only mention of either name outside the generated table is 21-demand-coverage.md's own spot-check table, which lists them as symbols the crosswalk cannot see; MFT-02's field set, as it lists it, carries migrations, perTenantMigrations, requires, migrationCapabilities and formerPackageNames and refuses an unknown key, and neither migrationAliases nor minMergedCoverage, the two fields these types describe, is among them, while 18-testing.md's TST-05 declares lasagnaSatellite.minMergedCoverage on sol's own manifest. Until 22-manifest.md says whether the two fields survive and under which type names, the reachability half is closed and the declaration half is open, so the row is partial on MFT-07, and the owner and closer mismatch the audit counted on it is gone because MFT-07 lives in the surface's owning document.",
       "surface": "manifest"
     },
     "21": {
@@ -372,11 +383,11 @@
       "surface": "lifecycle"
     },
     "43": {
-      "verdict": "closed",
+      "verdict": "partial",
       "invariants": [
         "BGD-01"
       ],
-      "note": "",
+      "note": "Lowered from closed by the audit of 2026-09-14 (AUDIT-2026-09-14.md, finding 9). BGD-01 gives a scope entry a kind from the closed array request, job, command, tick, which says what opened the scope and reaches the refusal event. The demand asks for a second kind on the registered-schedule union, one that runs a single sweep for the deployment instead of fanning out through repo.each over active tenants, so that an anchored tenant contributing zero rows, or a tenant no longer in the repository, is still covered. That is a scope axis on the schedule, deployment or tenant, and BGD-01's axis is who entered. No invariant in 17-background.md states the deployment-scoped kind; BGD-03 bounds the per-tenant fan-out and does not remove it. What is left is the kind itself and the registration path that runs it once.",
       "surface": "background"
     },
     "44": {
@@ -401,7 +412,8 @@
         "ABI-07"
       ],
       "note": "ABI-07 derives the version set. The runtime half, compareContractVersion telling declared-nothing from declared-older, is the asymmetric rule 10-platform relies on, and no invariant states it.",
-      "surface": "extensions"
+      "surface": "extensions",
+      "ownerMismatch": "ABI-07 derives the contract version set in 03-abi.md; the runtime comparison the demand names, compareContractVersion telling declared-nothing from declared-older, is the extension seam's rule and no invariant in 12-contracts.md states it. The mismatch is the residue in the note seen from the other side."
     },
     "47": {
       "verdict": "closed",
@@ -554,7 +566,8 @@
         "CFG-03"
       ],
       "note": "__resetPlanStorageProbe is a test seam for plan storage, which leaves with the engine. It becomes the quotas satellite's testing surface.",
-      "surface": "metering"
+      "surface": "metering",
+      "ownerMismatch": "Declined, and CFG-03 is cited as the destination rather than as a closer: plan storage and its test seam leave with the quota engine. The surface stays metering for the same reason as row 12."
     },
     "66": {
       "verdict": "closed",

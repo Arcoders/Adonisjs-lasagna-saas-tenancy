@@ -309,5 +309,10 @@ happens without it, which is the step the extraction plan had to invent from scr
    today. Recommended: stays, because the readiness probe is what an operator reaches for when
    nothing else works, and a probe that can be uninstalled is not a probe. Revisit if `16-health-doctor.md`
    finds the doctor's check registry is the only thing keeping it in.
+   **Corrected by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 10 and inconsistency 7):
+   the framework ships a health module at `@adonisjs/core/health`, and `16-health-doctor.md` section
+   7's decision 4 records the evaluation and the decision. The revisit clause above fires by half: the
+   check registry leaves for the framework's module, and the readiness derivation with its probe stays
+   in sol on T3, for the reason this decision already gives.
 3. **Does `sol.membership.json` live in the package or in `scripts/`?** Recommended: the package, so
    a satellite author can read the test that excluded their idea.

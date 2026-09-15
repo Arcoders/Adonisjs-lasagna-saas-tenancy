@@ -39,7 +39,11 @@ The parts worth naming, because a redesign that loses one of them is a regressio
 - **`reviewed` and `nextReview`** put an expiry on the judgement. A control nobody has looked at since
   2026 says so.
 - **`check-isthmus.mjs`** verifies that each `guardFile` contains an `emitIsthmusEvent(` call, so a
-  guard that stops emitting fails CI.
+  guard that stops emitting fails CI. Since 2026-09-15 it owes a second rule, stated in
+  `11-config-boot.md` section 1 for the config-bounds choke and given its acceptance line in that
+  document's section 5: every `throw` in a module that emits an Isthmus event sits inside the function
+  that emits, so the bare throw the ledger's `F65` anchors beside the choke is red. `20-execution.md`'s
+  wave 2 carries it beside CFG-05.
 - **`no_silent_<pkg>_guard_allowlist`** and `createGuardAudit` from `/sdk` are the satellite-side
   molds, already used twice, by `packages/ai` and `packages/crypto`.
 
@@ -50,6 +54,132 @@ with making that distinction. It does not. **Observed at `d0d3cab`, before `GRD-
 the token occurred twice in this bundle, once in the sample row above and once in the sentence that
 credited it, and no invariant, gate or generator read either. `GRD-05` is what turns the id prefix
 into the one place a plane is written and derives the field from it.
+
+### 1a. The seal and audit rows, copied rather than written
+
+Section 2's fourth gap and `GRD-05`'s guard field both measured that no row on the `seal` or the
+`audit` plane had ever been written out in this bundle, and the third rule of
+`check-isthmus-pillar.mjs` was red on that absence from the commit that wrote it, `776cce3`. The five
+rows below close it. They are COPIED from the registry of the monorepo sol replaces,
+`packages/core/src/isthmus/registry.ts` lines 368 to 447 at commit `e861abd`, and not written: the
+gate's own docblock says it cannot tell a real row from a plausible one, so the only honest way to
+turn it green was to take the rows from the file that ships them, which is what was done on
+2026-09-15. Three things differ from the source, each named here so a reader can diff this block
+against those lines. The `evidence.ref` of `seal.connection_identity` (registry line 378) and of
+`seal.tenant_context` (line 426) each carried an em dash, replaced here by a comma because the house
+voice forbids the character. And the audit row's `event` is written as the name section 7's decision 5
+chose on 2026-09-15, where the registry writes the grandfathered legacy name `scope:bypass` (line 438,
+admitted by the `| 'scope:bypass'` arm of `IsthmusEventName` at line 39). `GRD-05`'s mechanism says
+how the legacy name is carried, through a dated deprecation and a one-release dual emission; the
+legacy spelling appears in this document in prose only and never as an `event` key, because a row
+carrying it sits outside the taxonomy the gate reads and would leave the audit plane unwritten. The
+`I1` inside `seal.tenant_context`'s evidence is the old core's own invariant numbering, quoted as it
+stands, and is not an id of this bundle.
+
+```ts
+  {
+    id: 'seal.connection_identity',
+    pillar: 'seal',
+    bugClass: 'cross-tenant-connection',
+    failMode: 'closed',
+    phase: 'runtime',
+    event: 'isthmus:seal:connection:mismatch',
+    severity: 'critical',
+    evidence: {
+      kind: 'inherent-risk',
+      ref: 'a name collision or stale registration would serve a cached connection pinned to another tenant (schema-pg checks searchPath, database-pg checks the database), a silent cross-tenant leak',
+    },
+    guardFile: 'src/services/isolation/connection_identity_seal.ts',
+    reviewed: '2026-07-12',
+    nextReview: '2027-01-12',
+  },
+  {
+    id: 'seal.scope_required',
+    pillar: 'seal',
+    bugClass: 'unscoped-query',
+    failMode: 'closed',
+    phase: 'runtime',
+    event: 'isthmus:seal:scope:missing',
+    severity: 'high',
+    evidence: {
+      kind: 'invariant',
+      ref: 'a scoped model queried outside tenancy.run() and unscoped() must not fall through to a global (cross-tenant) query',
+    },
+    guardFile: 'src/models/scoping.ts',
+    reviewed: '2026-07-02',
+    nextReview: '2027-01-02',
+  },
+  {
+    id: 'seal.scope_owner_mismatch',
+    pillar: 'seal',
+    bugClass: 'cross-tenant-write',
+    failMode: 'closed',
+    phase: 'runtime',
+    event: 'isthmus:seal:scope:mismatch',
+    severity: 'critical',
+    evidence: {
+      kind: 'invariant',
+      ref: 'creating/updating/deleting a row owned by another tenant from the active context is a cross-tenant write; require unscoped() for a deliberate one',
+    },
+    guardFile: 'src/models/scoping.ts',
+    reviewed: '2026-07-02',
+    nextReview: '2027-01-02',
+  },
+  {
+    id: 'seal.tenant_context',
+    pillar: 'seal',
+    bugClass: 'context-confusion',
+    failMode: 'closed',
+    phase: 'runtime',
+    event: 'isthmus:seal:tenant:mismatch',
+    severity: 'critical',
+    evidence: {
+      kind: 'invariant',
+      ref: 'I1: never route tenant A queries under tenant B context, when the tenancy scope and the request resolve different tenants, refuse to route',
+    },
+    guardFile: 'src/services/tenant_context_resolver.ts',
+    reviewed: '2026-07-13',
+    nextReview: '2027-01-13',
+  },
+  {
+    id: 'audit.scope_bypass',
+    pillar: 'audit',
+    bugClass: 'cross-tenant-escape-hatch',
+    failMode: 'open',
+    phase: 'runtime',
+    event: 'isthmus:audit:scope:bypass',
+    severity: 'info',
+    evidence: {
+      kind: 'invariant',
+      ref: 'every outermost unscoped() emits one attributed, rate-limited audit event so a cross-tenant escape is never invisible',
+    },
+    guardFile: 'src/models/scope_bypass_audit.ts',
+    reviewed: '2026-07-02',
+    nextReview: '2027-01-02',
+  },
+```
+
+These are the registry's literal shape as it ships today, `pillar` key and hand-typed `event`
+included. `GRD-05` replaces that shape with `defineIsthmusRow` in wave 10, and this copy records what
+ships rather than what sol will write. Two facts about the rows that a reader of the block alone would
+miss. First, `guardFile` is one path per row, "the module containing the throw site(s)" in the shape's
+own words at registry line 65, and the old `scripts/check-isthmus.mjs` counts a refusal site as covered
+only when its file is some row's `guardFile` and contains `emitIsthmusEvent(` (its line 110), so a
+second file emitting the same id is neither forbidden nor counted. `08-scope.md`'s SCP-04 names the
+adapter's client compare as a second emission site of `seal.tenant_context`; whether that becomes a
+list-valued `guardFile`, a second row, or a field in the style of `GRD-04`'s `guardsSurfaceOf` is a
+registry shape question for wave 10, where `GRD-01` rewrites the field anyway, and no row changes here
+for it. Second, the audit row's `event` was never dispatched in the old core. **Observed** at
+`e861abd`: `recordScopeBypass` (`models/scope_bypass_audit.ts:71-81`) writes an audit-log row whose
+`action` is the constant `SCOPE_BYPASS_ACTION`, spelled `scope:bypass` at line 5 of that file, through
+`AuditLogService.log` and never through `emitIsthmusEvent`, and the id `audit.scope_bypass` is passed
+to the emitter by one chaos spec (`security_isthmus_emit_chaos.spec.ts:150`) and by no production
+file. The name hosts read is therefore the `action` column of `tenant_audit_logs`, which core's own
+integration spec queries by that string (`security_scope_bypass_audit.spec.ts:13`), and the contract
+spec admits an event outside the taxonomy only when it equals that constant
+(`isthmus_contract.spec.ts:85`), so today the two spellings are tied to each other by a spec. The
+rename touches two surfaces: `GRD-05`'s mechanism decides the emission, and section 7's decision 6
+decides the stored value.
 
 ## 2. The gap
 
@@ -77,7 +207,11 @@ changes one of them leaves the other two behind. **Observed** across the design 
 event string is on the guard plane, and no `isthmus:seal` or `isthmus:audit` event is written on any
 row anywhere, while seven ids on those two planes are named in prose. So the distinction section 1 credits `pillar`
 with making has never been written down even once, which is why nothing has yet had the chance to
-disagree. `GRD-05` owns this.
+disagree. `GRD-05` owns this. **Corrected 2026-09-15, in the audit's step 0b:** the observation above describes the tree at
+`776cce3`, where it was made, and not the tree today, because section 1a now writes the four seal rows
+and the audit row out, copied from the registry at `e861abd`; the coverage rule that read the absence
+as red is green, and what closed it, and under which decision, is recorded in `GRD-05`'s guard field
+and in section 7's decision 5.
 
 **Five: nothing says what a guard's silence means.** Every row carries an `event` and a
 `dispatchPolicy` and the bundle is silent on the case where the event never fires. A guard that has
@@ -214,7 +348,29 @@ that is unconfigurable because the second value is computed from the first, carr
 `defineIsthmusRow`, and closed at the top by the template-literal id type, so a prefix outside
 `PILLARS` does not typecheck. `check-isthmus-pillar.mjs` is the scan half, because a derivation with
 a second construction site is a derivation nobody has to use, and because the scan has subjects in
-this repository today while the type does not.
+this repository today while the type does not. **Extended by the audit of 2026-09-14**
+(`AUDIT-2026-09-14.md`, finding 6), decided 2026-09-15 in section 7's decision 5: a name that shipped
+outside the taxonomy is carried rather than grandfathered. The row type has no legacy arm, so
+`IsthmusEventName` loses the `| 'scope:bypass'` member the old registry declares at its line 39, and
+`audit.scope_bypass` declares class `scope` and outcome `bypass` like every other row, deriving
+`isthmus:audit:scope:bypass`. The legacy spelling lives in one place, a dated alias entry keyed by the
+derived name, `{ legacy: 'scope:bypass', removedNoEarlierThan: IsoDate }`, where `IsoDate` is the
+template-literal type the old registry already declares at its line 31, so an alias with no date, or
+with one outside that type's three-number shape, does not compile, which is stronger than ABI-05's CI
+failure on a tag. The emitter reads the alias table once per trip: after its one decision to broadcast
+or to count only, which the row's `dispatchPolicy` and the severity budgets settle, it dispatches the
+payload under the derived name and, while an alias exists, once more under the legacy name, so a
+subscriber on either spelling receives the trip for one release and the counters count one trip. That
+is `04-crosswalk.md`'s XWK-02 applied to an event name instead of a symbol, and the redirect is a
+second dispatch rather than a `@deprecated` tag because a host subscribes to a string at runtime and no
+compiler reads it. The table is a hand-named list of one, admissible where the audit's second option
+was not because it is dated, it only shrinks and its empty state is the goal, which is the argument
+`invariant-debt.json` makes for itself. The entry is deleted in the release after the one that
+introduces it, its deletion is the removal, and it carries no anchor, because an anchor on a construct
+built to be deleted on a date goes red on schedule; the emitter's spec pins the dual dispatch instead,
+under `18-testing.md`'s TST-04 `pins:` convention with the removal date as its reason. The same name
+has a second and durable surface that is not an emission, the `action` column of the audit row the
+old core writes, and section 7's decision 6 takes that one.
 
 *Why the pattern becomes inexpressible.* A row whose plane contradicts its id has no spelling left.
 There is no `pillar` key to fill in and no event string to type, and the derivation runs before
@@ -228,7 +384,20 @@ about a kind rather than a measurement of an instance. And the `class` segment s
 than derived, because **observed** in this tree, the one concrete row pairs
 `guard.tenant_identifier` with `isthmus:guard:identifier:rejected`, whose class is not the id's
 suffix, so deriving the class as well would rewrite event names hosts already subscribe to. A wrong
-class segment therefore stays representable and this invariant says nothing about it.
+class segment therefore stays representable and this invariant says nothing about it. **Corrected by
+the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 6): the two places above did not anticipate
+a third. A real row sat outside the taxonomy altogether, `audit.scope_bypass`, whose `event` at
+registry line 438 was the legacy name `scope:bypass`, admitted by a `| 'scope:bypass'` arm on the
+event type and by a clause of the contract spec (`tests/@architecture/contracts/isthmus_contract.spec.ts:85`)
+that exempts exactly that constant, so the derivation this block describes would have renamed a
+shipped name on the day it landed, and the block did not say so. Copying the real rows into section 1a
+is what surfaced it, which is the reason decision 5 gave for copying them. The audit's own framing, a
+published event hosts already subscribe to, is wider than the tree: **observed** at `e861abd`, no
+production file passes `audit.scope_bypass` to `emitIsthmusEvent`, so the name was never dispatched on
+`IsthmusGuardTripped`; it is read from the `action` column of `tenant_audit_logs`, where core's own
+spec queries it. The rename is therefore decided on both surfaces, the emission in the mechanism above
+and the stored value in section 7's decision 6, and the residual weakness is the one every rename of a
+stored string has: rows already written keep the old spelling, and no derivation reaches them.
 
 *Fail posture.* Compile failure at the row for a prefix outside `PILLARS`, CI failure for the scan,
 and never a runtime failure, because the derivation is total over a closed union and carries no
@@ -254,7 +423,15 @@ two planes are named in prose, the four seals at `06-isolation.md`:31-32 and `08
 `audit.scope_bypass` in this document, `audit.sink_unavailable` at `02-boundary.md` and
 `audit.sink_write_failed` at `13-audit-worm.md`. The distinction section 1 credits `pillar` with
 making has never once been written down. That red is the work item, on the same footing as `GRD-02`'s
-first run, and it is not silenced. The gate deliberately does NOT scan a source tree: an earlier
+first run, and it is not silenced. **Corrected 2026-09-15, in the audit's step 0b:** that red closed on this date, on its third
+rule, by the commit applying section 7's decision 5, which copied the four seal rows and the audit row
+from the registry at `e861abd` into section 1a with the audit row's event under the decided name.
+**Observed** on the patched tree before that commit: six rows read, three planes named, three planes
+written, zero violations; and the same run with the audit row's event spelled as the legacy name
+leaves that row's event unread by the gate, whose event key wants the `isthmus:` prefix, and rule 3
+stays red on the audit plane, which is the mutant showing that the decision and not the paste is what
+closed it. The sentence before this correction stays, because its numbers were true when written and
+are what the closing run is measured against. The gate deliberately does NOT scan a source tree: an earlier
 draft did, and its rules were unreachable because the walker collected only markdown, so two of its
 watched cases watched a state production could not enter. Making them reachable would have been
 worse, since the rule forbidding a written `pillar` fires on the `readonly pillar: 'guard'` narrowing
@@ -362,7 +539,12 @@ GRD-03 and GRD-04 any time.
 GRD-05 wants GRD-01's wave and not a later one. Both rewrite every row, and landing them separately
 rewrites all of them twice while leaving a window in which a satellite registry has been federated
 but not yet closed over its plane vocabulary. Its scan half is the exception and lands now, because
-it has subjects in this repository today and its third rule is already red.
+it has subjects in this repository today and its third rule is already red. **Corrected 2026-09-15, in the audit's step 0b:**
+the third rule went green on this date, and section 1a and `GRD-05`'s guard field say how. The rename
+of the audit row's event and its one-release dual dispatch land in wave 8 rather than with the row type
+in wave 10, because `13-audit-worm.md`'s WRM-04 rewrites `recordScopeBypass` in wave 8 and the name it
+writes should be written once; until wave 10 the event stays a literal in the row, spelled as the
+derived name, and wave 10 turns the literal into the derivation without changing its value.
 
 GRD-06 lands with GRD-01 for the same reason and for one more: it is the third change to the row
 type, and a satellite that has to absorb three breaking registry shapes in three waves will absorb
@@ -378,7 +560,15 @@ the first and pin sol for the other two.
 - `guard.metrics_endpoint` declares `guardsSurfaceOf: 'metrics'` and the checker resolves it.
 - `check-isthmus-pillar.mjs --self-test` green on eighteen cases, six of them null mutants. **Met.**
 - `check-isthmus-pillar.mjs` red on its coverage rule until a seal row and an audit row are written
-  out with their triples, then green. The first red run is the work item and it is not silenced.
+  out with their triples, then green. The first red run is the work item and it is not silenced. **Met
+  2026-09-15**, under section 7's decision 5 rather than by a paste: the closing run read six rows,
+  three planes named and three written, with zero violations, and the mutant that spells the audit
+  row's event as the legacy name stays red on the audit plane.
+- The emitter dispatches `audit.scope_bypass` under `isthmus:audit:scope:bypass` and, for one release,
+  under the legacy name too; the alias entry's removal date is a typed `IsoDate`, so an undated alias
+  does not compile; deleting the alias in the following release is the removal, and the `pins:` spec
+  that certifies the dual dispatch goes with it. Verified by the compiler and the spec in wave 8, not
+  before.
 - Writing `pillar: 'seal'` on a row whose id begins `guard.` does not compile, and neither does a
   hand-typed `event`. Verified by the compiler in the wave that lands the row type, not before.
 - A row with no `silence` does not compile, and `{ meaning: 'expected_quiet' }` with no witness has
@@ -417,7 +607,11 @@ the first and pin sol for the other two.
 - **The coverage rule can be satisfied dishonestly.** The cheapest way to turn it green is to write a
   plausible seal row into a document, and nothing in the gate can check such a row against the
   registry in the monorepo sol replaces. The commit that closes it has to read the real registry, and
-  no instrument here forces that.
+  no instrument here forces that. **The commit of 2026-09-15 that closed it did read the real
+  registry**, at commit `e861abd` of the monorepo sol replaces, `packages/core/src/isthmus/registry.ts`
+  lines 368 to 447, and section 1a names the two characters and the one event string that differ from
+  the source. A reader who wants that claim checked diffs section 1a against those lines, because
+  nothing here does it for them, and the gate would have gone equally green on five invented rows.
 - **GRD-06 leaves an author an exit and does not pretend otherwise.** Only `expected_quiet` costs a
   witness, so an author who does not want to produce one writes `expected_traffic` instead and
   nothing stops them. That is deliberate, because a rule demanding a witness from every row would
@@ -467,3 +661,34 @@ against once and held.
    in the monorepo, because a red gate that stays red for ten waves is a gate people learn to ignore,
    and because the act of writing them is the only thing that tests whether the plane distinction was
    ever real.
+
+   **Decided 2026-09-15, and the recommendation was not enough on its own.** The audit of 2026-09-14
+   (`AUDIT-2026-09-14.md`, finding 6) found that copying the rows as recommended would have written the
+   audit row's legacy event `scope:bypass` into the bundle, outside the taxonomy `GRD-05` derives, so
+   the rows could not be copied honestly until the event's name was decided. Of the three options the
+   audit lists, the first is taken: the name is renamed to `isthmus:audit:scope:bypass` with a dated
+   deprecation and a one-release dual emission, `04-crosswalk.md`'s XWK-02 applied to an event name.
+   The second, a legacy exception carried in the row, is the hand-named list this bundle refuses; the
+   third, a taxonomy that binds two planes and not the third, leaves the plane the gate exists to check
+   outside it. The rows were then copied into section 1a under that decision, the gate went green on
+   the same date, and `GRD-05`'s mechanism and guard fields carry the shape and the observed run.
+
+6. **What does the audit row's stored `action` become?** The decision above renames an emission.
+   **Observed** at `e861abd`, the same string is also the `action` written to `tenant_audit_logs` by
+   `recordScopeBypass` (`models/scope_bypass_audit.ts:5` and `:50`), which is where hosts actually read
+   it, and the contract spec admits an event outside the taxonomy only when it equals that constant
+   (`isthmus_contract.spec.ts:85`), so today the two spellings are one value by way of the constant.
+   XWK-02's shape does not transfer to a stored value: a dual emission there is a double write, the
+   table is append-only at the database level (`13-audit-worm.md` section 1), and the row's own
+   evidence promises exactly one attributed row per outermost bypass, which core's own integration spec
+   asserts by count (`security_scope_bypass_audit.spec.ts:30`). **Taken 2026-09-15** by the orchestrator
+   on the planner's recommendation, under the user's delegation of this pass's decisions, and
+   reversible: the `action` is `row.event`, derived and never a second constant, so the two spellings
+   stay one value after the rename as they are before it; rows written before the rename keep
+   `scope:bypass` under the table's immutability and are never rewritten; and a dated reader
+   instruction covers the transition, so a reader of the table matches both names until the alias's
+   removal date, and the changelog entry that dates the alias says so. Two alternatives stay visible.
+   Keeping `scope:bypass` as the stored value forever while the event moves is the inconsistent pair
+   `GRD-05` exists to remove. Rewriting the old rows to the new name is refused by the table itself,
+   whose triggers reject an `UPDATE`. `13-audit-worm.md`'s WRM-04 owns the writer this lands in, and
+   the one sentence naming the value `recordScopeBypass` writes belongs there rather than here.

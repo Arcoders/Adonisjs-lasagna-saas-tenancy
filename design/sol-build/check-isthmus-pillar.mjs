@@ -44,8 +44,11 @@
  *     tenant_id` and every filename in the bundle. `seals.` and `guardz.` are caught; an arbitrary
  *     fourth plane invented from scratch is NOT, and that bound is real rather than rhetorical.
  *  3. COVERAGE. Every plane the sol bundle names in an id has at least one ROW somewhere that writes
- *     its triple out. Catches the state this bundle is in today, where a plane exists as a claim and
- *     has never been written down, so rules 1 and 2 pass over it by never seeing it.
+ *     its triple out. Catches the state this bundle was in from the commit that wrote this gate until
+ *     2026-09-15, where a plane existed as a claim and had never been written down, so rules 1 and 2
+ *     passed over it by never seeing it. It closed on that date the way the paragraph below asks: the
+ *     four seal rows and the audit row were copied from the real registry into `09-isthmus.md`
+ *     section 1a, and a reader can diff them against `registry.ts` lines 368 to 447 at `e861abd`.
  *
  * WHY RULE 2's NEAR-MISS HALF GUARDS RULE 3. `named` is built from id tokens whose prefix is a plane.
  * Mistype `seal.` as `seals.` throughout the bundle and the plane stops being named, so rule 3's

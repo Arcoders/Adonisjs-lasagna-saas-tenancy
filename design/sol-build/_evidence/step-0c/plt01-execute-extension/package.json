@@ -1,0 +1,8 @@
+{
+  "name": "tsprobe-plt01",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "typescript": "^5.9.3"
+  }
+}

@@ -1,0 +1,17 @@
+src-stripped/probe_ctr05.ts
+  line 82  TS2328  Types of parameters 'body' and 'fn' are incompatible.
+  line 88  TS2328  Types of parameters 'body' and 'fn' are incompatible.
+  line 92  TS2328  Types of parameters 'body' and 'fn' are incompatible.
+  line 96  TS2322  Type '<T>(body: ExtensionBody<T>, options: RunOptions) => Promise<T>' is not assignable to type 'RunExtension'.
+  line 100  TS2322  Type '<T>(body: ExtensionBody<T>, options: RunOptions) => Promise<T>' is not assignable to type 'RunExtension'.
+  line 112  TS2322  Type '<T>(body: ExtensionBody<T>, options: RunOptions) => Promise<T>' is not assignable to type 'NarrowedSeam'.
+  line 117  TS2322  Type '<T>(fn: (signal: AbortSignal) => Promise<T>, options: ExecuteExtensionOptions) => Promise<T>' is not assignable to type 'RunExtension'.
+  line 122  TS2322  Type 'Promise<{ allow: boolean; }>' is not assignable to type 'Promise<ExtensionResult<AuthorizerDecision>>'.
+  line 129  TS2322  Type 'Promise<AuthorizerDecision>' is not assignable to type 'Promise<ExtensionResult<unknown>>'.
+  line 168  TS2322  Type 'Promise<{ allow: boolean; }>' is not assignable to type 'Promise<ExtensionResult<AuthorizerDecision>>'.
+  line 181  TS2339  Property 'complete' does not exist on type '{ readonly signal: AbortSignal; }'.
+
+src-stripped/probe_plt01.ts
+  line 35  TS2322  Type '<T>(body: ExtensionBody<T>, options: RunOptions & { plugin: PluginName; }) => Promise<T>' is not assignable to type 'RunExtension'.
+  line 64  TS2554  Expected 2 arguments, but got 3.
+  line 87  TS2339  Property 'plugin' does not exist on type 'TenantAuthorizerEntry'.

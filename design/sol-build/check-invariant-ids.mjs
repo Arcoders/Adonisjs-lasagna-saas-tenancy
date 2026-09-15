@@ -31,6 +31,10 @@
  *     citation.
  *  6. No legacy-shaped ID survives, except where the text is ABOUT the old scheme. Catches a
  *     reference the migration missed, and it is the reason the migration could be trusted at all.
+ *  7. Every exempted token is still used by its document. Added 2026-09-15 after the panel over the
+ *     audit's step 0b: an exemption that outlives its sentence is invisible to every other rule, the
+ *     way a filled gap was invisible in invariant-debt.json before the rule that fails it, so the
+ *     list below can only carry what is used and shrinks when a sentence goes.
  *
  * THE EXEMPTIONS ARE THE HONEST PART. Twenty-eight tokens in this bundle look like old invariant IDs
  * and are not: `R4` and `R6` are the two defect shapes `01-diagnosis.md` names, `R1` to `R9` in
@@ -39,6 +43,19 @@
  * doctrine, `F66` and `F108` are FINDINGS.md rows, `G5` and `G6` belong to the AI bundle, and `T11`
  * is a core-inventory defect. Each was read in context before it was listed here. A blanket rename
  * would have corrupted all of them silently.
+ *
+ * ON 2026-09-15 THE LIST GREW, for a reason the audit of 2026-09-14 forced. The step 0b amendments
+ * name, per carried control and per corrected claim, the FINDINGS.md rows the design inherits (F31,
+ * F32, F94 in the adapter, F85 to F89 in the pool, F7 and the taxonomy's four escapes in egress, F26
+ * and F81 on the plugin seams, F65 beside the config choke, F3 and F4 on the metering rail), quote the
+ * TypeScript diagnostic codes step 0c compiled against the old core, and copy the old registry's own
+ * `I1` inside a seal row's evidence. Every entry below carries its document and its reason, as before.
+ * The paragraph above says twenty-eight, which was true when it was written; the list carries
+ * fifty-five distinct tokens on 2026-09-15, each still read in context before it was listed, and
+ * since rule 7 of the same day a token no document uses fails the run, so the count is one the gate
+ * defends rather than one a docblock asserts. The first run after the last step 0b edit was red on
+ * `F32` in `06-isolation.md`, a token one lane wrote after the gates had last been run, which is the
+ * reason the final gate run of a pass follows its last edit and not the other way round.
  *
  * Run:  node design/sol-build/check-invariant-ids.mjs
  * Test: node design/sol-build/check-invariant-ids.mjs --self-test
@@ -70,10 +87,11 @@ export const EXEMPT = [
   { doc: '02-boundary.md', tokens: ['B3'], reason: 'a section title quoted from conto 14-execution-plan.md' },
   { doc: '03-abi.md', tokens: ['D4'], reason: 'defect D4 in the 16 August plan' },
   { doc: '03-abi.md', tokens: ['R4'], reason: 'the defect shape' },
-  { doc: '06-isolation.md', tokens: ['F66', 'F108'], reason: 'FINDINGS.md row ids' },
-  { doc: '06-isolation.md', tokens: ['R4'], reason: 'the defect shape' },
+  { doc: '06-isolation.md', tokens: ['F31', 'F32', 'F66', 'F94', 'F108'], reason: 'FINDINGS.md row ids; F31, F32 and F94 are the adapter routing rows section 1 and ISO-01 name since the audit of 2026-09-14' },
+  { doc: '06-isolation.md', tokens: ['R4', 'R6'], reason: 'the two defect shapes; R6 is the absence the old core folded into a plane with declared ?? tenant' },
   { doc: '07-lifecycle.md', tokens: ['G5', 'G6'], reason: "design/ai-rebuild/10-compliance-erasure.md's invariants" },
   { doc: '09-isthmus.md', tokens: ['F4'], reason: 'the F4 fail-mode doctrine' },
+  { doc: '09-isthmus.md', tokens: ['F65'], reason: 'FINDINGS.md row id, the bare throw beside the config-bounds choke that the emission gate owes a rule for since 2026-09-15' },
   { doc: '09-isthmus.md', tokens: ['R6'], reason: 'the defect shape, cited by GRD-06 as what an optional silence field would be' },
   { doc: '09-isthmus.md', tokens: ['K6'], reason: "design/ai-rebuild/12-conformance-and-guards.md's invariant, whose required-at-construction absence field GRD-06 borrows rather than reinventing" },
   { doc: '12-contracts.md', tokens: ['L1', 'L2'], reason: 'the two cache layers, in-process and shared' },
@@ -87,6 +105,20 @@ export const EXEMPT = [
   { doc: '23-invariant-anchors.md', tokens: ['B1', 'B2', 'B3', 'C1', 'C2', 'C3'], reason: 'section 2a, whose subject is the six ambiguous IDs of the old scheme' },
   { doc: '23-invariant-anchors.md', tokens: ['R4', 'R6'], reason: 'the two defect shapes' },
   { doc: '23-invariant-anchors.md', tokens: ['D7', 'P1', 'T1', 'T7'], reason: 'sections 2b and 2d, quoting the old IDs of the dangling-citation finding' },
+  // Added on 2026-09-15 by the audit's step 0b. Every F token is a row id of design/core-readiness/FINDINGS.md,
+  // cited where a carried control or a corrected claim names the defect it inherits; every TS token is a
+  // TypeScript diagnostic code quoted from step 0c's compile against the old core and Lucid 22.4.2.
+  { doc: '00-foundation.md', tokens: ['F31', 'F32', 'F94', 'F85', 'F86', 'F87', 'F88', 'F89'], reason: 'FINDINGS.md row ids, the ledger rows section 3 lists against the two carried controls per audit finding 26' },
+  { doc: '08-scope.md', tokens: ['F94'], reason: 'FINDINGS.md row id, the explicit-client route SCP-04 closes' },
+  { doc: '09-isthmus.md', tokens: ['I1'], reason: "the old core's own invariant numbering, quoted verbatim inside seal.tenant_context's evidence.ref in the rows copied from registry.ts at e861abd" },
+  { doc: '10-platform.md', tokens: ['F26', 'F81'], reason: 'FINDINGS.md row ids, the two callback families that bypass the invoker per audit finding 28' },
+  { doc: '10-platform.md', tokens: ['TS2554', 'TS2673', 'TS1361', 'TS2741', 'TS2724', 'TS2322'], reason: "TypeScript diagnostic codes from step 0c's compile of PLT-01 against the old core, quoted in PLT-01 and section 7 decision 4" },
+  { doc: '11-config-boot.md', tokens: ['F65'], reason: 'FINDINGS.md row id, the direct throw beside the config-bounds choke per audit finding 30' },
+  { doc: '12-contracts.md', tokens: ['F26', 'F81'], reason: "FINDINGS.md row ids, the two callback families CTR-05's guard field does not reach per audit finding 28" },
+  { doc: '14-metering.md', tokens: ['F3', 'F4'], reason: 'FINDINGS.md row ids, the two critical rows MTR-06 and MTR-07 close' },
+  { doc: '15-egress.md', tokens: ['F7', 'F38', 'F97', 'F99', 'F117'], reason: 'FINDINGS.md row ids, the buffered pinned path and the four escapes from the failure taxonomy per audit finding 27' },
+  { doc: '20-execution.md', tokens: ['F31', 'F32', 'F94', 'F85', 'F86', 'F87', 'F88', 'F89', 'F26', 'F81', 'F38', 'F97', 'F99', 'F117', 'F65'], reason: 'FINDINGS.md row ids carried as wave items per audit findings 26, 27 and 28' },
+  { doc: '21-demand-coverage.md', tokens: ['F94'], reason: 'FINDINGS.md row id, the explicit-client route SCP-04 closes, named in section 6 to say why the map has no row for it' },
 ]
 
 /**
@@ -136,6 +168,7 @@ export function validate({ docs, families, reserved = [], exempt = EXEMPT }) {
   // Rules 5 and 6: the references.
   let refs = 0
   let exemptions = 0
+  const used = new Set()
   for (const [doc, text] of docs) {
     text.split('\n').forEach((line, i) => {
       const at = `${doc}:${i + 1}`
@@ -147,10 +180,18 @@ export function validate({ docs, families, reserved = [], exempt = EXEMPT }) {
         if (!owner.has(id)) v.push(`${at}: names ${id}, which opens no block in this bundle`)
       }
       for (const m of line.matchAll(LEGACY)) {
-        if (allow.has(doc + '|' + m[1])) { exemptions++; continue }
+        if (allow.has(doc + '|' + m[1])) { exemptions++; used.add(doc + '|' + m[1]); continue }
         v.push(`${at}: ${m[1]} is shaped like an old invariant ID and is neither renamed nor exempted`)
       }
     })
+  }
+  // Rule 7: an exemption the document no longer uses. Only over documents the run read, so a
+  // self-test fixture that names one document does not fail every exemption of the others.
+  for (const e of exempt) {
+    if (!docs.has(e.doc)) continue
+    for (const t of e.tokens) {
+      if (!used.has(e.doc + '|' + t)) v.push(`exemption for ${e.doc} lists ${t}, which the document no longer uses`)
+    }
   }
   // @sol-invariant-end ANC-02
   return { violations: v, invariants: owner.size, references: refs, exemptions }
@@ -176,7 +217,8 @@ function selfTest() {
     ['a dangling reference fails', patch((d) => d.set('b.md', '**BBB-01. X.**\n\nSee AAA-09.\n')), 1],
     // The duplicate sits in the SAME document, so rule 3 fires alone. Put it in the other document
     // and rule 2 fires too, which is correct and makes the case measure two things at once.
-    ['a duplicate ID fails', patch((d) => d.set('a.md', '**AAA-01. A.**\n\n**AAA-01. B.**\n')), 1],
+    // The fixture keeps `R4` in the text, or rule 7 fires beside rule 3 and the case measures two things.
+    ['a duplicate ID fails', patch((d) => d.set('a.md', '**AAA-01. A.**\n\n**AAA-01. B.**\n\nThe R4 shape.\n')), 1],
     ['an invariant in the wrong document fails', patch((d) => d.set('b.md', '**AAA-02. X.**\n')), 1],
     ['an undeclared family fails', patch((d) => d.set('b.md', '**QQQ-01. X.**\n')), 1],
     ['a block left in the old scheme fails', patch((d) => d.set('b.md', '**B1. X.**\n')), 2],
@@ -185,6 +227,8 @@ function selfTest() {
     ['a reserved family collides', { ...base, families: [...families, { code: 'ZZZ', bundle: 'y', document: 'c.md', domain: 'd' }] }, 1],
     ['a family claimed twice fails', { ...base, families: [...families, { code: 'AAA', bundle: 'y', document: 'c.md', domain: 'd' }] }, 2],
     ['an exemption with no reason fails', { ...base, exempt: [{ doc: 'a.md', tokens: ['R4'], reason: '' }] }, 1],
+    ['an exemption whose token the document no longer uses fails', { ...base, exempt: [{ doc: 'a.md', tokens: ['R4', 'C9'], reason: 'x' }] }, 1],
+    ['an exemption fails once per unused token, and a used one beside them passes', { ...base, exempt: [{ doc: 'a.md', tokens: ['R4'], reason: 'x' }, { doc: 'b.md', tokens: ['C9', 'D9'], reason: 'y' }] }, 2],
   ]
   let bad = 0
   for (const [name, input, want] of cases) {

@@ -122,7 +122,7 @@ weight.
 | A golden with a warning still passes | `03-abi.md` | Paste a warning into a golden; assert the diff matches |
 | Reordering two canonicaliser fields leaves every chain spec green | `13-audit-worm.md` | Reorder two fields; assert every chain spec passes and the byte golden fails |
 | A seam annotated `fn: () => Promise<any>` still accepts sol's invoker | `12-contracts.md` | Annotate the field with `any` and fill it with the invoker; assert `tsc` is green and `check-seam-redeclaration.mjs` is red |
-| A `Record` keyed on an opened `FailurePolicy` compiles with an entry missing | `12-contracts.md` | Add `(string & {})` to the type, drop an entry from a map keyed on the type; assert `tsc` is green and `check-closed-record-keys.mjs` is red |
+| A `Record` keyed on an opened `FailurePolicy` compiles with an entry missing | `12-contracts.md` | Open the type with a bare string member, the spelling `check-closed-record-keys.mjs` now scans for, drop an entry from a map keyed on the type; assert `tsc` is green and `check-closed-record-keys.mjs` is red. An earlier revision planted `(string & {})` instead; corrected by the audit of 2026-09-14 (`AUDIT-2026-09-14.md`, finding 7), which compiled it: under that spelling `tsc` is red, because `Record` over a union opened with `(string & {})` still requires every literal member, so the row described a state the compiler refuses to enter, and CTR-08's fourth mutant is re-planted the same way |
 
 *Why the pattern becomes inexpressible.* A design document cannot assert a control is inert without
 the assertion being executable.

@@ -17,7 +17,21 @@ admits, what boot derives rather than accepts, and the ordering the provider lif
   `cache`, `onboarding`, `hooks`, `plugins`, `softDelete`, `compliance`, `plans`,
   `tenantReadReplicas`, `health`, `doctor`.
 - **`assertConfigBounds`** routes every violation through one function that emits
-  `guard.config_bounds` before throwing, which is discipline rule 5 already in place.
+  `guard.config_bounds` before throwing, which is discipline rule 5 already in place. **Corrected by
+  the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 30): "every violation" is the choke's own
+  comment, and its own file contradicts it. **Observed** in `providers/assert_config_bounds.ts` of the
+  package sol replaces: the choke is the `fail` closure at `:34`, emitting at `:36` and throwing at
+  `:37`; the resolution-safety refusal at `:121` throws directly, 84 lines below, without passing
+  through `fail`, and carries its own inline emit of a different event, `guard.resolution_safety`, at
+  `:118`. That is F65, a chokepoint whose universality is a comment. Sol keeps the choke and widens
+  its contract so that both refusals pass through it, with the event as a parameter, and states the
+  choke's scope as the one module it covers rather than as "every violation". The forcing half is one
+  rule in `check-isthmus.mjs`, which already opens every module a registry row names as `guardFile`
+  to find its `emitIsthmusEvent(` call: the added rule asserts that every `throw` statement in such a
+  module sits inside the one function that also contains the emit, so a second throw site is a second
+  emit or a red gate. Planted as F65's own shape, a bare `throw` beside the choke, it goes red. A scan
+  of that kind sees the shape and is not a proof, which CFG-04 already says of its own scan, and it
+  applies here in the same words.
 - **`guard.resolution_safety`** raises configuration risks at boot and throws with every risk
   collected, rather than the first one.
 - **`SatelliteConfigRegistry`** with `declare module`, so a satellite types its own config block
@@ -25,7 +39,32 @@ admits, what boot derives rather than accepts, and the ordering the provider lif
 - **The provider's three phases** are separated and each does one thing: `register` binds singletons,
   `boot` calls `setConfig` and wires connections and adapters, `start` installs the request macro.
 - **`acknowledgeNoMembershipGate`** is discipline rule 7 already in place: a relaxed fail-closed
-  default with a paired acknowledgement flag.
+  default with a paired acknowledgement flag. **Corrected by the audit of 2026-09-14**
+  (`AUDIT-2026-09-14.md`, finding 3), and the correction itself narrowed on verification. The flag
+  is attached to a refusal in production and to a warning in development and test. **Observed**,
+  `providers/assert_config_bounds.ts:114-121`: outside a recognised dev or test environment, boot
+  emits `guard.resolution_safety` and throws with every finding, which is what the
+  `guard.resolution_safety` bullet above records. **Observed**,
+  `providers/installers/foundation_wiring.ts:75` and `providers/installers/resolution_wiring.ts:55-59`:
+  when `app.inDev || app.inTest`, the same configuration, a client-trust resolver with neither
+  `authorizeTenantAccess` nor the flag, is logged through `logger.warn` and served. **Observed**,
+  `services/doctor/checks/membership_gate_check.ts:18-25` with `services/membership_gate.ts:47`: the
+  doctor check reports the unacknowledged risk and says nothing once the flag is set, so the "doctor
+  check" half of rule 7 reports the forgotten posture and not the chosen one. In the environments
+  where the suite runs, the deliberate posture and the forgotten one therefore produce the same
+  running system, which is what the flag existed to prevent. CFG-05 below attaches the flag to the
+  refusal in every environment, and `16-health-doctor.md` owns the doctor's listing of every
+  acknowledgement flag set.
+  **Extended by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 1): sol carries a second
+  flag of the same shape, `acknowledgeNoBackofficeBackstop`, which does not ship today and is named
+  here because this bullet is where a reader looks for rule 7's flags. It is the only way a host on
+  a built-in PostgreSQL driver, `schema-pg`, `database-pg` or `rowscope-pg`, runs without the
+  backoffice plane's row-level-security backstop,
+  which `06-isolation.md`'s ISO-09 now installs by default: a host whose applied-migration ledger lacks
+  the backstop's migration and whose configuration lacks the flag refuses to boot naming both. The flag
+  is named once, in ISO-09's `PLANE_ROW_SCOPE` entry, and the config type carries it as a key beginning
+  `acknowledge`, which is the shape `16-health-doctor.md`'s HLT-04 derives the doctor's list of set
+  flags from, so a third flag cannot be added to the type without reaching the doctor.
 
 ## 2. The gap
 
@@ -136,6 +175,82 @@ shape and it is not a proof. Stated per `00-foundation.md`'s rule.
 
 *Additive or breaking.* Additive.
 
+**CFG-05. A client-trust resolver without a membership hook and without the acknowledgement flag does
+not boot.**
+
+*Statement.* When the resolver chain contains at least one resolver whose declared `trust` is
+`'client'` and the configuration carries neither an `authorizeTenantAccess` function nor
+`acknowledgeNoMembershipGate: true`, boot refuses, in every environment, with one message naming both
+the hook and the flag. A chain whose every resolver declares `trust: 'host'` does not trigger the
+refusal: the tenant is not client-controlled there, and a spoofed host is the host allowlist's
+problem rather than the membership gate's. The flag keeps its job, which is to choose the weaker
+posture visibly; `16-health-doctor.md` owns the doctor's listing of every acknowledgement flag set,
+so the chosen posture is reported and not only the forgotten one. Decided 2026-09-15 under the audit
+roadmap's step 0b, by the orchestrator under the user's delegation, taking finding 3's recommendation
+as section R of the audit narrowed it, and reversible; the alternative kept visible is the
+environment branch the Altitude names.
+
+*Altitude.* Replaces the environment branch of the old core, where the same configuration threw
+outside dev and test and warned inside them (**Observed**, `providers/assert_config_bounds.ts:114-121`
+and `providers/installers/resolution_wiring.ts:55-59` of the old tree), so a test suite and a
+developer's machine never met the refusal a production boot would meet. Per call site, it replaces the
+reviewer who is expected to notice that a host added a header resolver and no hook.
+
+*Mechanism.* A boot-phase assertion that reads the resolver chain's declared `trust` values and the
+two config fields, and routes its refusal through the one failure function of discipline rule 5 after
+emitting `guard.resolution_safety`. This is a derivation from a declaration, `00-foundation.md`'s
+boot-time derivation construct: the assertion never inspects a resolver's name or its prose, only the
+`trust` member each resolver carries, which `05-identity.md` section 1 records as `'client'` for
+header, path and request-data and `'host'` for subdomain and domain-or-subdomain. `trust` is a
+required member of sol's resolver contract, so a host-supplied resolver that omits it does not compile
+rather than being classified by a fallback; the old core classified an undeclared trust as `'client'`
+(read, `services/membership_gate.ts:11-13`), which was the right posture for an optional field and is
+unnecessary once the field is required. There is no environment read on this path, and that absence
+is the whole of the change. **Corrected 2026-09-15, by the panel over the audit's step 0b**: two things
+above were wrong. Calling the assertion a derivation named the wrong construct, since nothing is
+computed from anything; the constructs at work are the optionality construct on `trust` and the
+rule-5 choke the refusal goes through. And `trust === 'client'` as the whole test folds an absent
+`trust` into the host posture at runtime, which the compiler never sees for a resolver written in
+JavaScript or registered through a cast, the absence-as-value fold this bundle is named after. The
+assertion therefore reads each resolver through `trustOf(resolver)`, total over `'client'`, `'host'`
+and `undefined`, and `undefined` refuses naming the resolver's id, the same shape as ISO-01's
+`planeOf`; the anchor below names that function rather than the literal compare.
+
+*Why the pattern becomes inexpressible.* A running process with a client-trust resolver, no hook and
+no flag has no boot sequence that produces it: the assertion runs in `boot`, before `start` installs
+the request macro, and the only two edits that get past it are wiring the hook or setting the flag,
+both of which are the deliberate posture. The forgotten posture is a boot failure with a message, not a
+line in a log nobody reads.
+
+*Fail posture.* Boot failure. The message names `authorizeTenantAccess` and
+`acknowledgeNoMembershipGate` and says which resolver declared `trust: 'client'` or, since 2026-09-15,
+which resolver declared no `trust` at all.
+
+*Mutant.* Configure a header resolver with no hook and no flag under the test environment: the boot
+refuses, and the message contains both names. Set the flag: the boot succeeds and the doctor reports
+the posture. Wire the hook and leave the flag unset: the boot succeeds with no diagnostic. Null mutant:
+configure only a subdomain resolver with no hook and no flag, and the boot succeeds. Then reintroduce
+an `inDevOrTest` branch around the assertion: the first case goes green in the test environment, which
+is the red the corpus asserts, and it is the mutant the old core passes today. Fifth case, added
+2026-09-15: register a resolver from a JavaScript fixture object that carries no `trust`, with no hook
+and no flag; the boot refuses naming that resolver, and with the `undefined` arm of `trustOf` removed
+it boots silently, which is the red this case asserts.
+
+*Guard.* `membership_gate_refusal.spec.ts` for the five cases above, and the corpus entry for the
+reintroduced environment branch.
+
+*Anchors.*
+- `choke` `packages/sol/src/boot/assert_membership_gate.ts` must contain `trustOf(`
+- `optionality` `packages/sol/src/identity/resolver_contract.ts` must contain `readonly trust: ResolverTrust`
+- `spec` `packages/sol/tests/unit/boot/membership_gate_refusal.spec.ts` must contain `acknowledgeNoMembershipGate`
+- `mutant` `packages/sol/tests/@architecture/mutants/CFG-05.mjs` must contain `inDevOrTest`
+
+*Additive or breaking.* Breaking for a host that boots today in a dev or test environment with a
+client-trust resolver, no hook and no flag: that configuration stops booting until the host wires the
+hook or sets the flag, and the message says which. Sol is `0.0.0`, so nothing is owed, and the pinned
+spec that documented the old boundary is retitled under `18-testing.md`'s TST-04 with the flag as its
+reason.
+
 ## 4. Fix order
 
 CFG-03 before wave 10, since the three blocks move with their satellites.
@@ -147,6 +262,12 @@ CFG-01 before the numeric fields of the surfaces that land later, which is most 
 
 CFG-04 any time.
 
+CFG-05 in wave 2, with config and boot, because the pinned spec in `18-testing.md` section 2c cannot be
+retitled with the flag as its reason until the configuration it describes refuses to boot without it,
+and wave 2's goldens are the specification every later wave diffs against. It is a declared behaviour
+change inside a wave otherwise described as pure moves, and it is declared here so it is not carried
+across as a move.
+
 ## 5. Acceptance
 
 - Red first: a spec configuring both `resolverStrategy` and a conflicting `resolverChain`, asserting
@@ -156,6 +277,15 @@ CFG-04 any time.
 - Sol's config type has 32 top-level fields or fewer, none naming a satellite.
 - `getConfig()` in `register` fails CI.
 - The fixture app and both demo applications boot on the new config shape.
+- Boot with a header resolver, no hook and no flag, in the test environment: refuses, and the message
+  names `authorizeTenantAccess` and `acknowledgeNoMembershipGate`. With the flag: boots, and the
+  doctor reports the posture. With the hook: boots with no diagnostic. With only a subdomain resolver
+  and neither: boots. With a JavaScript resolver that declares no `trust`, no hook and no flag:
+  refuses naming that resolver (added 2026-09-15).
+- The Isthmus emission gate goes red on a bare `throw` planted beside the config-bounds choke in
+  `assert_config_bounds.ts`, the rule section 1 states for `F65`, and green once the throw goes through
+  the choke; added 2026-09-15 so the rule has an acceptance line and not only a sentence, with
+  `09-isthmus.md` section 1 naming the gate that carries it and `20-execution.md`'s wave 2 the wave.
 
 ## 6. The honesty bound
 
@@ -163,10 +293,18 @@ CFG-04 any time.
   blocks follows `02-boundary.md`.
 - **The claim that `assertConfigBounds`'s call set is hand-chosen is read**, not measured. The
   function emits and throws in one place, which is good; how its callers were chosen was not traced.
+  **Corrected by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 30): "in one place" was
+  itself a reading. The function's own file throws outside that place, at the resolution-safety
+  refusal 84 lines below the closure, reaching no emit through the choke, which the section 1 bullet
+  now records with its lines and the ledger's row.
 - **CFG-02 assumes the four resolution fields are genuinely redundant.** `05-identity.md` observed that
   the chain is the single authority, and whether all four fields remain reachable was not tested.
   This is the claim to check before the wave.
 - **CFG-04's scan is weak** and section 3 says so.
+- **CFG-05's environment branch is observed**, at `assert_config_bounds.ts:114-121` and
+  `resolution_wiring.ts:55-59` of the old tree. That the suite runs with `app.inTest` true, and so
+  meets the warning rather than the refusal, is read from `foundation_wiring.ts:75` and the existence
+  of the pinned spec, and was not traced through the test runner.
 - Nothing here was verified by planting a mutant.
 
 ## 7. Open decisions owned by the user
