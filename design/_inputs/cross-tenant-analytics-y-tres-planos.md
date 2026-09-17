@@ -4,6 +4,30 @@
 **Autor**: Arquitectura
 **Clasificación**: Decisión arquitectónica, requiere aprobación antes de wave 2
 
+> **Adjudicated.** See `design/sol-build/REVIEW-2026-09-16-cross-tenant.md` sections C.1 to C.6.
+>
+> This document was validated claim by claim on 2026-09-16 and it is not a live proposal. Ninety-seven
+> of its claims were given a verdict; eighteen of those verdicts carry a refutation in whole or in part,
+> and seven describe a design that had already changed before the report was read. Its central claim was
+> confirmed and sharpened: the design had no legitimate way for a platform operator to read across
+> tenants and no identity for whoever does, and on a host with the default row-level backstop no
+> spelling read more than one tenant at all.
+>
+> Of the five numbered solutions in its conclusion, two are refuted with evidence, the fourth plane and
+> the three query scopes; one is adopted in corrected form, the platform session, as `08-scope.md`'s
+> SCP-05 with an engine route as `06-isolation.md`'s ISO-13; one was already decided on 2026-09-15, the
+> row-level backstop by default, and was incomplete rather than wrong, since it had no door and no owner
+> rule; and one already exists, the analytics satellite, which is the old tree's
+> `@adonisjs-lasagna/reporting`.
+>
+> **Do not implement sections 2.3, 3.2, 3.3, 3.6 or appendix B as written.** Section 2.3's
+> `Model.query({ scope })` was compiled against the real Lucid `BaseModel` and reopens every unscoped
+> spelling ISO-02 removes. Section 3.6 names SCP-04, ISO-12 and ISO-13, and all three are live
+> invariants in this repository with other meanings. Appendix B's stored `freshness` column goes stale
+> with no write to say so. The classification line above, that this document requires approval before
+> wave 2, is what it said when it was written; the approval happened, and the record this block names is
+> its answer.
+
 ---
 
 ## Resumen ejecutivo

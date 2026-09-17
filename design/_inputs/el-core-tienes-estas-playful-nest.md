@@ -1,5 +1,18 @@
 # Core sin dependencias: contratos propios + extracción de los 8 satélites embebidos
 
+> **Not adjudicated.** Nothing in this tree has ruled on this document.
+>
+> It was written on 2026-08-16, was never executed, and `design/core-readiness/HANDOFF.md` section 5b
+> says in its own words that the inventory above it did not read it and that it contradicts that
+> inventory's section 5. Three documents engage with a claim of it, `HANDOFF.md`, `02-boundary.md` and
+> `_evidence/MEASUREMENTS.md`, and until 2026-09-17 all three cited it at a path outside this
+> repository, where no gate can follow and where a rename is invisible. They now cite this copy. Its
+> central claim, that core carries hard dependencies it imposes on every host, overlaps the boundary
+> `02-boundary.md` decides and was not adjudicated claim by claim the way the cross-tenant report was.
+> `HARDENING-2026-09-17-review-debt.md` section C.1 is where that state was found and declared, and it
+> adjudicates nothing here either.
+> Read it as an input nobody has answered, not as a plan, and adjudicate it before acting on it.
+
 ## Por qué esto importa: no es limpieza, es la condición de plataforma
 
 Este refactor **no es limpieza de código**. Es la condición necesaria para que Lasagna sea

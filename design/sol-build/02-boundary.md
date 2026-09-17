@@ -61,7 +61,7 @@ the AI rail and one from Conto's committed delta. Its section 5b then reports th
 plan proposes extracting quotas entirely, and says the two "are answers to different questions about
 what core is" and must be reconciled before either is executed.
 
-`~/.claude/plans/el-core-tienes-estas-playful-nest.md` section 2.9 says the quotas boundary is "the
+`design/_inputs/el-core-tienes-estas-playful-nest.md` section 2.9 says the quotas boundary is "the
 one place where the line is not drawn by the code", and defers quotas to a later batch for that
 reason.
 

@@ -499,7 +499,8 @@ finding in this document applied to the invariant written after it. Core has non
 
 *Altitude.* Replaces the per-satellite decision about where an erasure summary goes, which today is
 nowhere, and the per-transport decision about what a partial erasure means. Conto is about to build
-the second summary that is invisible the same way, which is this row's own note in the ledger, and a
+the second summary that is invisible the same way, read from its design rather than observed, which is
+this row's own note in the ledger, and a
 channel built once is the only thing that stops the third.
 
 *Mechanism.* Four constructs together. The record keyed on `` `${I}:${S[number]}` `` and inferred

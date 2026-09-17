@@ -144,7 +144,9 @@ unknown name means unlimited, silently, on both the counter and the hold path.
 
 ## 5b. A third plan for core already exists, this pass did not read it, and it contradicts section 5
 
-**Read `~/.claude/plans/el-core-tienes-estas-playful-nest.md` before acting on anything above.**
+**Read `design/_inputs/el-core-tienes-estas-playful-nest.md` before acting on anything above.** The copy
+in the tree is the citable one since 2026-09-17; this section used to name it at
+`~/.claude/plans/`, outside the repository, where no gate could resolve it and a rename was invisible.
 44 KB, written 2026-08-16, never executed. This inventory did not know about it, which is a hole in
 this handoff and is recorded here rather than quietly repaired, because it is the same failure the
 two satellite bundles are made of: a piece reviewed as correct in isolation.

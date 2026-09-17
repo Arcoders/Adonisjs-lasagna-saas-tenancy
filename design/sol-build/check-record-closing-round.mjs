@@ -1,0 +1,534 @@
+/**
+ * Checks that a change to an invariant is recorded, that the record which changed it closes with a
+ * behaviour-only round, and that an invariant field leaning on an analogy says where the analogy's
+ * evidence is.
+ *
+ * WHY THIS EXISTS, MEASURED. On 2026-09-17 the third panel over `REVIEW-2026-09-16-cross-tenant.md`
+ * found that `13-audit-worm.md`'s WRM-11 broke the WORM chain at its second append. The defect was
+ * the review's own: it had written a definer function "of the same shape" as one the same run had
+ * observed, without seeing that `FORCE` binds the owner and blinds the tail read. Two earlier panels
+ * over the same text read past it, because the sentence sat inside a paragraph carrying real
+ * `**Observed**` markers and the observed-against-design split was four hundred lines away in the
+ * honesty bound. What caught it was a round nobody was required to sit. This gate is
+ * `00-foundation.md`'s discipline rules 14 and 15 with a subject, and `19-verification.md`'s VRF-06
+ * is the invariant.
+ *
+ * WHY THE FIRST VERSION OF THIS GATE WAS OPT-IN BY THE PARTY IT CONSTRAINS, which is the defect the
+ * closing round over its own pass found and the reason for the hash ledger. That version derived its
+ * whole subject from each invariant's provenance line, the `Added <date> by ... (`RECORD.md`)`
+ * sentence. That line is text the author of the change writes, so the entire class of change that
+ * edits an invariant in place, writes no record and adds no provenance sentence owed nothing, and the
+ * round's own reproduction landed such an edit with all nine gates green: five lines of ISO-15
+ * rewritten so a host could withdraw an axis from the comparison, and a host then booting with a
+ * measured bypass in place. Two spellings also silenced the obligation even when a record was
+ * written, a period between the date and the backtick span and a filename with the date last. So:
+ * the record set is DERIVED by exclusion rather than matched against a filename shape, the provenance
+ * scan tolerates prose between the date and the name, and `invariant-bodies.hash.json` pins every
+ * block's body, so an edit either names a record, which then owes a round, or declares itself
+ * editorial with a reason, and either way it is a diff a reviewer sees.
+ *
+ * WHAT THIS GATE CANNOT TELL, and it is most of what matters. It cannot tell a real round from a
+ * fabricated one. A panel sits outside this tree, in another worktree and another process, and leaves
+ * no artefact this script can authenticate. Every rule here forces a SHAPE and never a fact. An
+ * author who types the section without sitting a panel passes, exactly as `check-isthmus-pillar.mjs`
+ * cannot tell a copied registry row from an invented one, and it says so in its own docblock for the
+ * same reason. **Do not close a red run here by writing the section, and do not close one by moving a
+ * hash.** It cannot tell whether a round declared behaviour-only was behaviour-only in substance,
+ * whether its findings were reproduced before their fixes were written, which is the half of rule 14
+ * that carries the most weight and has no mechanism at all, or whether an analogy it lets through is
+ * sound rather than merely disclosed.
+ *
+ * AND RULE 4 OVER-REPORTS, WHICH IS WRITTEN HERE BECAUSE A MAINTAINER WILL MEET IT. The analogy scan
+ * tests for the presence of one of five phrases and cannot tell an import of another claim's evidence
+ * from an ordinary connective: "every plane reaches the doctor the same way" borrows nothing and is
+ * reported. The honest discharge for such a sentence is to name what it compares to, which is always
+ * possible, or to rewrite it without the phrase. Do not discharge it by inserting a decorative
+ * evidence marker, which is the habit discipline rule 15 exists to remove; the gate cannot tell those
+ * apart either, and a sentence that says `**Observed**` about nothing is worse than the phrase was.
+ *
+ * Run:    node design/sol-build/check-record-closing-round.mjs
+ * Test:   node design/sol-build/check-record-closing-round.mjs --self-test
+ * Record: node design/sol-build/check-record-closing-round.mjs --record   (rewrites the hash ledger)
+ */
+import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { createHash } from 'node:crypto'
+
+const DIR = 'design/sol-build'
+// @sol-invariant VRF-06 record
+const HASHES = 'design/sol-build/invariant-bodies.hash.json'
+// @sol-invariant-end VRF-06
+
+/**
+ * The generated tables and the front door, which are not records and not numbered documents. Every
+ * other markdown file in the bundle IS a record, derived by exclusion rather than by a filename
+ * shape, because the round found that a record named with its date last was invisible to a pattern
+ * and therefore owed nothing.
+ */
+export const NOT_A_RECORD = new Set([
+  'README.md',
+  'INVARIANTS.md',
+  'DEMAND-COVERAGE.md',
+  'CROSSWALK.md',
+  'BUNDLE-IMPACT.md',
+  'COVERAGE.md',
+  'FIXORDER.md',
+])
+
+/** A numbered topic document. */
+export const NUMBERED = /^\d\d-[a-z0-9-]+\.md$/
+
+/** An invariant block opens with its ID in bold, which is `00-foundation.md` section 7's template. */
+export const INVARIANT_OPEN = /^\*\*([A-Z]{3}-\d{2})\.\s/gm
+
+/** A section heading, which ends both an invariant block and a closing round. */
+export const HEADING = /^##\s/m
+
+/** The three fields discipline rule 15 reaches. */
+export const ANALOGY_FIELDS = ['Statement', 'Mechanism', 'Altitude']
+
+/**
+ * Rule 4's closed phrase list, discipline rule 15's own five spellings and no more. An earlier draft
+ * carried `of that shape` as a sixth and it fired on an Altitude describing the class of control it
+ * replaces, which is not the import the rule is about.
+ */
+// @sol-invariant VRF-06 derivation
+export const ANALOGY_PHRASES = ['the same shape', 'the same construct', 'the same way', 'likewise', 'similarly']
+// @sol-invariant-end VRF-06
+
+/**
+ * What discharges an analogy, required in the analogy's OWN SENTENCE and not anywhere in the field.
+ * The field scope was tried first and is too weak: a Mechanism of two hundred words carries an
+ * `**Observed**` marker somewhere almost always, and the sentence that leans on the analogy is
+ * exactly the one that was never run.
+ *
+ * Every entry is word-anchored. An earlier version carried the stem `/\bcompile/`, which discharged
+ * `22-manifest.md`'s MFT-08 through the word `compiler` in a clause about the guards rather than
+ * about the address of anything, found by the closing round over this gate's own pass.
+ */
+export const DISCLOSURE = [
+  /_evidence\//,
+  /\bobserved\b/i,
+  /\b[A-Z]{3}-\d{2}\b/,
+  /\bnot run\b/,
+  /\bnot compiled\b/,
+  /\bnot observed\b/,
+  /\bunmeasured\b/,
+  /\bread rather than\b/,
+  /\bcompiled\b/,
+  /\bcompile of\b/,
+]
+
+/** The closing round's declared shape. All three parts, or the record has not declared a round. */
+// @sol-invariant VRF-06 scan
+export const BEHAVIOUR_ONLY = /^\*\*Behaviour-only closing round, (\d{4}-\d{2}-\d{2})\.\*\*/m
+// @sol-invariant-end VRF-06
+export const FORBIDDEN = /Forbidden to its lenses: ([^.]+)\./
+export const FINDING_COUNT = /\b(\d+) numbered findings?\b/
+/** A finding item, numbered or bulleted, because a round written as bullets is still a round. */
+export const FINDING_ITEM = /^(?:(\d+)\.|[-*])\s+\S/gm
+export const VERDICT = /\*\*(Confirmed|Refuted|Withdrawn)\b/
+
+/**
+ * An invariant's provenance. The window between the date and the record's name may contain prose and
+ * sentence breaks: the first version forbade a period there, so `Restated 2026-10-01 for managed
+ * hosts. See \`RECORD.md\`.` was invisible and owed no round.
+ */
+export const PROVENANCE_DATE = /\b(?:Added|Extended|Restated|Rewritten|Corrected|Withdrawn|Superseded|Answered|Measured|Closed)(?: again)?\s+(\d{4}-\d{2}-\d{2})/g
+/** A record name inside a backtick span, anywhere in the window after a provenance date. */
+export const RECORD_SPAN = /`([A-Za-z0-9][A-Za-z0-9._-]*\.md)`/g
+/** How far past a provenance date a record name still belongs to it. */
+export const PROVENANCE_WINDOW = 400
+
+/**
+ * Records written before this rule existed, each with the reason its absence is admitted. Only
+ * shrinks. A record added here is a visible diff; a record that simply says nothing is a violation.
+ */
+export const NO_CLOSING_ROUND = [
+  {
+    record: 'AUDIT-2026-09-14.md',
+    reason:
+      'two adversarial rounds sat over it and neither was behaviour-only; the rule did not exist on the day, ' +
+      'and its findings were re-adjudicated by the review of 2026-09-16 and by the hardening pass of 2026-09-17',
+  },
+]
+
+/** A sentinel no markdown carries, and not a control byte: discipline rule 13 counts those. */
+const DOT = ''
+
+/** Split a field's text into sentences, coarsely. A `.md` or a `.ts` must not end one. */
+export function sentences(text) {
+  return text
+    .replace(/\.(md|ts|mjs|json|stub|sql|txt)\b/g, `${DOT}$1`)
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.split(DOT).join('.'))
+}
+
+/** Strip fenced code and HTML comments, so a span inside either is not a claim. */
+export function prose(text) {
+  return text.replace(/```[\s\S]*?```/g, '').replace(/<!--[\s\S]*?-->/g, '')
+}
+
+/** The three analogy-bearing fields of one invariant block, as {name, text} pairs. */
+export function fieldsOf(body) {
+  const out = []
+  const firstLabel = /^\*[A-Z][a-z]/m.exec(body)
+  out.push({ name: 'Statement', text: firstLabel ? body.slice(0, firstLabel.index) : body })
+  for (const name of ['Mechanism', 'Altitude']) {
+    const open = new RegExp(`^\\*${name}\\.\\*`, 'm').exec(body)
+    if (!open) continue
+    const rest = body.slice(open.index)
+    const next = /^\*[A-Z][a-z][^*]*\.\*/m.exec(rest.slice(1))
+    out.push({ name, text: next ? rest.slice(0, next.index + 1) : rest })
+  }
+  return out
+}
+
+/**
+ * Every invariant block of a document, as {id, body}. A block ends at the next block OR at the next
+ * section heading, because the first version gave the last invariant of a document a body running to
+ * the end of the file, so section 7's decision prose was read as that invariant's provenance and
+ * ISO-16 reported two provenance matches naming a record that never touched it.
+ */
+export function blocksOf(text) {
+  const opens = [...text.matchAll(INVARIANT_OPEN)]
+  return opens.map((m, i) => {
+    const from = m.index
+    const nextBlock = i + 1 < opens.length ? opens[i + 1].index : text.length
+    const rest = text.slice(from)
+    const headingAt = HEADING.exec(rest.slice(1))
+    const nextHeading = headingAt ? from + 1 + headingAt.index : text.length
+    return { id: m[1], body: text.slice(from, Math.min(nextBlock, nextHeading)) }
+  })
+}
+
+/** The body hash an edit moves. Whitespace-normalised, so a rewrap is not an edit. */
+export function bodyHash(body) {
+  return createHash('sha256').update(body.replace(/\s+/g, ' ').trim()).digest('hex').slice(0, 16)
+}
+
+/**
+ * Every provenance date in a body, with the record it names, if any. A numbered document and a
+ * generated table are not records, and a provenance sentence routinely names one: "Extended by the
+ * audit ... `06-isolation.md`'s ISO-09" would otherwise be read as naming a record this gate cannot
+ * find.
+ */
+export function provenanceOf(body) {
+  const out = []
+  for (const m of [...body.matchAll(PROVENANCE_DATE)]) {
+    const window = body.slice(m.index, m.index + PROVENANCE_WINDOW)
+    const span = [...window.matchAll(RECORD_SPAN)].map((s) => s[1]).find((n) => !NUMBERED.test(n) && !NOT_A_RECORD.has(n))
+    out.push({ date: m[1], record: span ?? null })
+  }
+  return out
+}
+
+/**
+ * Parse a record's declared closing round. The section ends at the next heading: the first version
+ * sliced to the end of the file, so every numbered line after the round, in any later section, was
+ * read as one of its findings, and the only edit that turned the gate green was moving the round to
+ * the end of the record forever.
+ */
+export function roundOf(text) {
+  const head = BEHAVIOUR_ONLY.exec(text)
+  if (!head) return { declared: false }
+  const rest = text.slice(head.index)
+  const headingAt = HEADING.exec(rest.slice(1))
+  const section = headingAt ? rest.slice(0, headingAt.index + 1) : rest
+  const forbidden = FORBIDDEN.exec(section)
+  const count = FINDING_COUNT.exec(section)
+  const marks = [...section.matchAll(FINDING_ITEM)]
+  const items = marks.map((m, i) => ({
+    n: m[1] ? Number(m[1]) : i + 1,
+    numbered: Boolean(m[1]),
+    text: section.slice(m.index, i + 1 < marks.length ? marks[i + 1].index : section.length),
+  }))
+  return {
+    declared: true,
+    date: head[1],
+    forbidden: forbidden ? forbidden[1].trim() : null,
+    count: count ? Number(count[1]) : null,
+    items,
+  }
+}
+
+export function validate({ records, docs, hashes = {}, editorial = [], exempt = NO_CLOSING_ROUND }) {
+  const v = []
+  let roundsRead = 0
+  let analogiesRead = 0
+  let blocksSeen = 0
+  const exemptNames = new Set(exempt.map((e) => e.record))
+  const editorialByHash = new Map(editorial.map((e) => [`${e.id}:${e.hash}`, e]))
+
+  // Rules 1 and 2, over EVERY record, not only the ones an invariant names.
+  for (const [record, text] of [...records].sort()) {
+    if (exemptNames.has(record)) continue
+    const r = roundOf(text)
+    if (!r.declared) {
+      v.push(`${record} is a record and declares no behaviour-only closing round`)
+      continue
+    }
+    roundsRead++
+    if (!r.forbidden) v.push(`${record}'s closing round does not say what its lenses were forbidden`)
+    if (r.count === null) v.push(`${record}'s closing round gives no finding count, and zero is a count`)
+    else if (r.count !== r.items.length) {
+      v.push(`${record}'s closing round says ${r.count} numbered findings and lists ${r.items.length} items`)
+    }
+    for (const f of r.items) {
+      if (!VERDICT.test(f.text)) v.push(`${record}'s closing round item ${f.n} carries no verdict`)
+    }
+  }
+
+  for (const e of exempt) {
+    if (!records.has(e.record)) {
+      v.push(`the exemption list names ${e.record}, which this gate did not read`)
+      continue
+    }
+    if (roundOf(records.get(e.record)).declared) {
+      v.push(`${e.record} now declares a closing round, so its exemption is stale and the entry is deleted`)
+    }
+  }
+
+  // Rule 3, the hash ledger and the round's date, over every invariant block.
+  for (const [doc, text] of docs) {
+    for (const b of blocksOf(text)) {
+      blocksSeen++
+      const hash = bodyHash(b.body)
+      const prov = provenanceOf(b.body)
+      const named = prov.filter((p) => p.record)
+      const newest = named.length ? named.reduce((a, p) => (p.date > a.date ? p : a)) : null
+
+      if (hashes[b.id] !== hash) {
+        if (editorialByHash.has(`${b.id}:${hash}`)) {
+          // Declared editorial, and the declaration is the diff a reviewer sees.
+        } else if (!newest) {
+          v.push(
+            `${doc}'s ${b.id} body does not match the hash ledger and names no record: an invariant change is ` +
+              'recorded or declared editorial, and the ledger is rewritten in the same commit',
+          )
+        } else {
+          v.push(`${doc}'s ${b.id} body does not match the hash ledger; rewrite it with --record in the same commit`)
+        }
+      }
+
+      for (const p of named) {
+        if (!records.has(p.record)) {
+          v.push(`${doc}'s ${b.id} names ${p.record}, which this gate did not read`)
+          continue
+        }
+        if (exemptNames.has(p.record)) continue
+        const r = roundOf(records.get(p.record))
+        if (r.declared && r.date < p.date) {
+          v.push(
+            `${p.record}'s closing round is dated ${r.date}, before the ${p.date} edit ${doc}'s ${b.id} records: ` +
+              'a closing round follows the last edit',
+          )
+        }
+      }
+
+      // Rule 4, discipline rule 15 mechanised.
+      for (const f of fieldsOf(b.body)) {
+        for (const s of sentences(f.text)) {
+          const phrase = ANALOGY_PHRASES.find((p) => s.includes(p))
+          if (!phrase) continue
+          analogiesRead++
+          if (!DISCLOSURE.some((d) => d.test(s))) {
+            v.push(`${doc}'s ${b.id} ${f.name} leans on "${phrase}" in a sentence that names no address and no absence of evidence`)
+          }
+        }
+      }
+    }
+  }
+
+  // A ledger entry for an invariant that no longer exists, so the ledger only describes what is there.
+  const live = new Set([...docs.values()].flatMap((t) => blocksOf(t).map((b) => b.id)))
+  for (const id of Object.keys(hashes)) {
+    if (!live.has(id)) v.push(`the hash ledger names ${id}, which no document carries`)
+  }
+  for (const e of editorial) {
+    if (!live.has(e.id)) v.push(`the editorial list names ${e.id}, which no document carries`)
+  }
+
+  return { violations: v, roundsRead, analogiesRead, blocksSeen }
+}
+
+function readTree() {
+  const all = existsSync(DIR) ? readdirSync(DIR).filter((f) => f.endsWith('.md')) : []
+  const records = new Map()
+  const docs = new Map()
+  for (const f of all) {
+    const text = readFileSync(join(DIR, f), 'utf8')
+    if (NUMBERED.test(f)) docs.set(f, text)
+    else if (!NOT_A_RECORD.has(f)) records.set(f, text)
+  }
+  return { records, docs }
+}
+
+function selfTest() {
+  const round = (date = '2026-09-20', body = '\n1. A thing went wrong. **Confirmed.**\n\n2. Another thing. **Refuted.**\n') =>
+    `## The closing round\n\n**Behaviour-only closing round, ${date}.** Forbidden to its lenses: wording, ` +
+    `counts, citations, specs, evidence scripts. They raised 2 numbered findings.\n${body}`
+  const doc = (body) => `# Doc\n\n**AAA-01. A claim.**\n\n${body}\n`
+  const bodyA = 'It holds. Added 2026-09-20 by the review (`REVIEW-2026-09-20-x.md`).\n\n*Mechanism.* A choke.\n\n*Altitude.* Replaces nothing.'
+  const bodyB = 'It holds. Extended 2026-09-14 by the audit (`AUDIT-2026-09-14.md`).\n\n*Mechanism.* A type.\n\n*Altitude.* Replaces a comment.'
+  const hashFor = (body) => bodyHash(blocksOf(doc(body))[0].body)
+  const base = {
+    records: new Map([
+      ['REVIEW-2026-09-20-x.md', round()],
+      ['AUDIT-2026-09-14.md', 'An older record with two rounds and neither behaviour only.\n'],
+    ]),
+    docs: new Map([['a.md', doc(bodyA)], ['b.md', doc(bodyB)]]),
+    hashes: { 'AAA-01': hashFor(bodyA) },
+  }
+  // Both documents carry AAA-01, so the ledger has one entry and the two bodies differ: b.md is the
+  // fixture's own declared editorial entry, which is also the null case for that rule.
+  base.editorial = [{ id: 'AAA-01', hash: hashFor(bodyB), reason: 'the fixture carries the same id twice' }]
+  const patch = (fn) => {
+    const s = {
+      records: new Map(base.records),
+      docs: new Map(base.docs),
+      hashes: { ...base.hashes },
+      editorial: [...base.editorial],
+    }
+    fn(s.records, s.docs, s)
+    return s
+  }
+  const reHash = (s, file, body) => {
+    s.docs.set(file, doc(body))
+    return s
+  }
+  const cases = [
+    ['a record with a complete round, an exempt older record and a matching ledger pass', base, 0],
+    // Rules 1 and 2.
+    ['a record that declares no round fails even though no invariant names it',
+      patch((r) => r.set('NOTE-2026-09-21-something.md', 'A record with no round.\n')), 1],
+    ['a record whose date sits last in its filename is still a record',
+      patch((r) => r.set('REVIEW-managed-hosts-2026-10-01.md', 'No round here.\n')), 1],
+    ['a round dated before the invariant edit fails',
+      patch((r) => r.set('REVIEW-2026-09-20-x.md', round('2026-09-19'))), 1],
+    ['a round that does not say what its lenses were forbidden fails',
+      patch((r) => r.set('REVIEW-2026-09-20-x.md', round().replace('Forbidden to its lenses: wording, counts, citations, specs, evidence scripts.', 'They sat.'))), 1],
+    ['a round with no finding count fails',
+      patch((r) => r.set('REVIEW-2026-09-20-x.md', round().replace('They raised 2 numbered findings.', 'They raised some.'))), 1],
+    ['a count that disagrees with the items listed fails',
+      patch((r) => r.set('REVIEW-2026-09-20-x.md', round().replace('2 numbered findings', '3 numbered findings'))), 1],
+    ['an item with no verdict fails',
+      patch((r) => r.set('REVIEW-2026-09-20-x.md', round('2026-09-20', '\n1. A thing. **Confirmed.**\n\n2. Another, left hanging.\n'))), 1],
+    ['a round declaring zero findings while listing three bullets fails on the count',
+      patch((r) => r.set('REVIEW-2026-09-20-x.md',
+        '**Behaviour-only closing round, 2026-09-20.** Forbidden to its lenses: wording, counts, citations, ' +
+        'specs, evidence scripts. They raised 0 numbered findings that survived adjudication.\n\n' +
+        '- Blocking: the mint opens for its own caller.\n- Important: a thing.\n- Minor: another.\n')), 4],
+    ['a bulleted round whose count agrees and whose items carry verdicts passes',
+      patch((r) => r.set('REVIEW-2026-09-20-x.md',
+        '**Behaviour-only closing round, 2026-09-20.** Forbidden to its lenses: wording, counts, citations, ' +
+        'specs, evidence scripts. They raised 2 numbered findings.\n\n' +
+        '- A thing. **Confirmed.**\n- Another. **Refuted.**\n')), 0],
+    ['a later section with a numbered list does not become part of the round',
+      patch((r) => r.set('REVIEW-2026-09-20-x.md', `${round()}\n## What a later pass superseded\n\n1. One thing.\n\n2. Another.\n`)), 0],
+    ['an exempt record that has acquired a round fails, so the list only shrinks',
+      patch((r) => r.set('AUDIT-2026-09-14.md', round('2026-09-14'))), 1],
+    ['an exemption naming a record the gate did not read fails, beside the invariant that names it',
+      patch((r) => r.delete('AUDIT-2026-09-14.md')), 2],
+    // Rule 3, the hash ledger: the blocking finding this version exists for.
+    ['an invariant edited in place with no record and no editorial entry fails',
+      patch((r, d, s) => reHash(s, 'a.md', 'It holds, and now it also permits something. *Mechanism.* A choke.\n\n*Altitude.* Replaces nothing.')), 1],
+    ['the same edit declared editorial with a reason passes',
+      patch((r, d, s) => {
+        const body = 'It holds, reworded. *Mechanism.* A choke.\n\n*Altitude.* Replaces nothing.'
+        reHash(s, 'a.md', body)
+        s.editorial.push({ id: 'AAA-01', hash: hashFor(body), reason: 'a rewording' })
+      }), 0],
+    ['an edit that names a record fails until the ledger is rewritten, and says so',
+      patch((r, d, s) => reHash(s, 'a.md', `It holds differently. Added 2026-09-20 by the review (\`REVIEW-2026-09-20-x.md\`).\n\n*Mechanism.* A choke.\n\n*Altitude.* Replaces nothing.`)), 1],
+    ['a provenance line with a sentence break before the record name is still read',
+      patch((r, d, s) => {
+        const body = 'It holds. Restated 2026-09-21 for hosts. See `REVIEW-2026-09-21-late.md`.\n\n*Mechanism.* A choke.\n\n*Altitude.* Replaces nothing.'
+        reHash(s, 'a.md', body)
+        s.hashes['AAA-01'] = hashFor(body)
+        r.set('REVIEW-2026-09-21-late.md', round('2026-09-20'))
+      }), 1],
+    ['a ledger entry for an invariant no document carries fails',
+      patch((r, d, s) => { s.hashes['ZZZ-99'] = 'deadbeefdeadbeef' }), 1],
+    // Rule 4.
+    ['an undisclosed analogy in a Mechanism fails',
+      patch((r, d, s) => {
+        const body = 'It holds. Added 2026-09-20 by the review (`REVIEW-2026-09-20-x.md`).\n\n*Mechanism.* A definer function of the same shape.\n\n*Altitude.* Replaces nothing.'
+        reHash(s, 'a.md', body)
+        s.hashes['AAA-01'] = hashFor(body)
+      }), 1],
+    ['an analogy discharged by an evidence path passes',
+      patch((r, d, s) => {
+        const body = 'It holds. Added 2026-09-20 by the review (`REVIEW-2026-09-20-x.md`).\n\n*Mechanism.* A definer function of the same shape, `_evidence/x/RESULT.txt`.\n\n*Altitude.* Replaces nothing.'
+        reHash(s, 'a.md', body)
+        s.hashes['AAA-01'] = hashFor(body)
+      }), 0],
+    ['an analogy discharged only by the word compiler fails, which the first version admitted',
+      patch((r, d, s) => {
+        const body = 'It holds. Added 2026-09-20 by the review (`REVIEW-2026-09-20-x.md`).\n\n*Mechanism.* The guards take the same construct from the other side: the compiler does not reach them.\n\n*Altitude.* Replaces nothing.'
+        reHash(s, 'a.md', body)
+        s.hashes['AAA-01'] = hashFor(body)
+      }), 1],
+    ['an observed marker elsewhere in the field does not discharge the analogy sentence',
+      patch((r, d, s) => {
+        const body = 'It holds. Added 2026-09-20 by the review (`REVIEW-2026-09-20-x.md`).\n\n*Mechanism.* Three constructs, each **observed**. A fourth of the same shape.\n\n*Altitude.* Replaces nothing.'
+        reHash(s, 'a.md', body)
+        s.hashes['AAA-01'] = hashFor(body)
+      }), 1],
+    ['an undisclosed analogy in a Fail posture field is out of scope and stays green',
+      patch((r, d, s) => {
+        const body = 'It holds. Added 2026-09-20 by the review (`REVIEW-2026-09-20-x.md`).\n\n*Mechanism.* A choke.\n\n*Altitude.* Replaces nothing.\n\n*Fail posture.* Fail-closed the same way.'
+        reHash(s, 'a.md', body)
+        s.hashes['AAA-01'] = hashFor(body)
+      }), 0],
+    ['section prose after the last invariant is not read as its provenance',
+      patch((r, d, s) => {
+        const body = 'It holds. Added 2026-09-20 by the review (`REVIEW-2026-09-20-x.md`).\n\n*Mechanism.* A choke.\n\n*Altitude.* Replaces nothing.\n\n## 7. Open decisions\n\n1. Added 2026-12-01 by a record that does not exist (`REVIEW-2026-12-01-ghost.md`).'
+        reHash(s, 'a.md', body)
+        s.hashes['AAA-01'] = hashFor(body)
+      }), 0],
+    // Null mutants.
+    ['null mutant: a round declared empty with a count of zero and no items stays green',
+      patch((r) => r.set('REVIEW-2026-09-20-x.md',
+        '**Behaviour-only closing round, 2026-09-20.** Forbidden to its lenses: wording, counts, citations, ' +
+        'specs, evidence scripts. They raised 0 numbered findings, and the round came back empty.\n')), 0],
+    ['null mutant: a rewrap that changes no word stays green',
+      patch((r, d, s) => reHash(s, 'a.md', bodyA.replace('It holds. Added', 'It holds.\nAdded'))), 0],
+  ]
+  let bad = 0
+  for (const [name, input, want] of cases) {
+    const { violations } = validate(input)
+    const ok = violations.length === want
+    if (!ok) bad++
+    console.log(`${ok ? 'ok  ' : 'FALLA'}  ${name}  (violaciones: ${violations.length}, esperadas: ${want})`)
+    if (!ok) for (const x of violations) console.log(`        ${x}`)
+  }
+  process.exitCode = bad > 0 ? 1 : 0
+}
+
+if (process.argv.includes('--self-test')) {
+  selfTest()
+} else if (process.argv.includes('--record')) {
+  const { docs } = readTree()
+  const prev = existsSync(HASHES) ? JSON.parse(readFileSync(HASHES, 'utf8')) : {}
+  const hashes = {}
+  for (const [, text] of docs) for (const b of blocksOf(text)) hashes[b.id] = bodyHash(b.body)
+  const next = { _: prev._ ?? [], editorial: prev.editorial ?? [], hashes }
+  writeFileSync(HASHES, `${JSON.stringify(next, null, 2)}\n`)
+  console.log(`escritas ${Object.keys(hashes).length} huellas en ${HASHES}`)
+} else {
+  const { records, docs } = readTree()
+  const ledger = existsSync(HASHES) ? JSON.parse(readFileSync(HASHES, 'utf8')) : { hashes: {}, editorial: [] }
+  const r = validate({ records, docs, hashes: ledger.hashes ?? {}, editorial: ledger.editorial ?? [] })
+  console.log(
+    `registros: ${records.size}   documentos: ${docs.size}   bloques: ${r.blocksSeen}   ` +
+      `rondas leidas: ${r.roundsRead}   analogias leidas: ${r.analogiesRead}`,
+  )
+  if (records.size === 0 || docs.size === 0) {
+    console.log('VIOLACION  el gate no leyo ni un registro o ni un documento, y una corrida vacia no es verde')
+    process.exitCode = 1
+  } else {
+    for (const x of r.violations) console.log(`VIOLACION  ${x}`)
+    process.exitCode = r.violations.length > 0 ? 1 : 0
+  }
+}

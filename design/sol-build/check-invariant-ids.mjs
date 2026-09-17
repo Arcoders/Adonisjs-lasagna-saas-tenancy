@@ -102,6 +102,9 @@ export const EXEMPT = [
   { doc: '21-demand-coverage.md', tokens: ['L2'], reason: 'the shared cache layer, in "the L2 seam"' },
   { doc: '21-demand-coverage.md', tokens: ['T11'], reason: 'a T-defect id from the core inventory' },
   { doc: '22-manifest.md', tokens: ['R4', 'R6'], reason: 'the two defect shapes' },
+  // Added 2026-09-17 by the hardening pass. SCP-05's third weak place argues that dropping a grant
+  // rather than refusing it produces an absence conflated with a value, which is R6 by name.
+  { doc: '08-scope.md', tokens: ['R6'], reason: "the defect shape 01-diagnosis.md names, cited in SCP-05's weak field" },
   { doc: '23-invariant-anchors.md', tokens: ['B1', 'B2', 'B3', 'C1', 'C2', 'C3'], reason: 'section 2a, whose subject is the six ambiguous IDs of the old scheme' },
   { doc: '23-invariant-anchors.md', tokens: ['R4', 'R6'], reason: 'the two defect shapes' },
   { doc: '23-invariant-anchors.md', tokens: ['D7', 'P1', 'T1', 'T7'], reason: 'sections 2b and 2d, quoting the old IDs of the dangling-citation finding' },

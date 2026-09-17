@@ -147,7 +147,7 @@ number and never increases.
 *Altitude.* Replaces per-file judgement about whether something needs a test, and replaces the fact
 that nobody currently knows the number.
 
-*Mechanism.* A ratchet, the same shape the coverage floors already use, over a count derived from the
+*Mechanism.* A ratchet, the same shape TST-05's coverage floors use, over a count derived from the
 source tree rather than from a list. The scan understands the three ways a file is reached: import
 path, exported symbol, and ace signature.
 
@@ -258,7 +258,8 @@ package gate passes.
 
 *Additive or breaking.* Additive.
 
-**TST-06. There is a satellite fixture, and it is the same shape a real satellite has.**
+**TST-06. There is a satellite fixture, and it is the same shape a real satellite has, which is the
+shape `22-manifest.md`'s MFT-02 declares.**
 
 *Statement.* Alongside the core-only fixture app, a fixture satellite: a manifest, a provider, a
 migration with an alias, and a capability it provides. The integration suite installs it.

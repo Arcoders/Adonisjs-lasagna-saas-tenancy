@@ -191,7 +191,8 @@ function plus the four sites it already collects.
 nowhere.
 
 *Altitude.* Replaces three structural interfaces, one in `packages/ai`, one in Conto's design, and
-one billing would have written, each a private guess at the same shape.
+one billing would have written, each a private guess at the same shape, read from the three sources
+named and never compiled against one another.
 
 *Mechanism.* A published interface with a contract version, registered as a capability. The
 `quotas` satellite provides it; `ai`, `billing` and `conto` consume it.

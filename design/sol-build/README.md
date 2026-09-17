@@ -119,7 +119,7 @@ could not be followed without guessing. `23-invariant-anchors.md` section 2 carr
 | `23-invariant-anchors.md` | The layer under the invariants: the ID scheme, the four gates that keep it, and how an invariant reaches the code that enforces it once code exists. Read it before writing a new invariant. | written |
 | `CROSSWALK.md` | 157 symbols mapped to their sol entry point. | **generated** |
 | `BUNDLE-IMPACT.md` | The 70 documents in the three finished design bundles that name a moved symbol. | **generated** |
-| `INVARIANTS.md` | All 133 invariants, addressed to the line, with a completeness check on each BLOCK, not on the document name, and the debt named per field. | **generated** |
+| `INVARIANTS.md` | All 135 invariants, addressed to the line, with a completeness check on each BLOCK, not on the document name, and the debt named per field. | **generated** |
 | `DEMAND-COVERAGE.md` | The 68 demands from `design/core-readiness/`: 37 closed, 27 partial, 0 open, 4 declined, with the open ones grouped by the document that must adopt them. | **generated** |
 
 `_evidence/` holds twelve scripts, the JSON they produce, and `MEASUREMENTS.md`, which records what

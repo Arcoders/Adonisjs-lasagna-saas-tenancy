@@ -89,6 +89,36 @@ admits, what boot derives rather than accepts, and the ordering the provider lif
   tree instead exports the name and opens it from in-app code (`services/index.ts:118`,
   `services/isolation/vector_provisioning.ts:154`), which is the posture ISO-15 refuses (panel 3,
   advocate-5).
+  **Extended 2026-09-17 by the hardening pass** (`HARDENING-2026-09-17-review-debt.md`): the `isolation`
+  block gains two members and the top level gains none. `isolation.runtimeRolePermitted` is the recorded
+  set ISO-15's layer two compares against, each entry a role name, a definer function identity or a
+  catalog grant with a required reason string, and `isolation.acknowledgeUnadjudicatedEngineVersion` is
+  ISO-16's flag, which is not the shared plane's decline flag because a host upgrading PostgreSQL has not
+  declined its backstop. Two things about the bound follow, and the second is a correction of this
+  bullet's own reasoning. A flag inside `isolation` reaches
+  `16-health-doctor.md`'s HLT-04 only because that invariant's derivation was widened the same day to
+  every `acknowledge` key of the configuration type **and of its `isolation` block**, so the flag lives
+  beside its subject without leaving the report; a flag that lived beside its subject and outside the
+  report would be worse than a thirty-third field. And the sentence above, that the count "is why
+  `06-isolation.md`'s ISO-15 names the first of them rather than adding a third", was a reason this
+  bundle then used to decline an audit-integrity posture in `06-isolation.md`'s decision 13. The bound is
+  a ratchet against configuration sprawl, stated in section 5's acceptance line with no invariant, no
+  generator and no gate behind it, and it is worth keeping for what it is. It is not an argument about
+  whether a guarantee exists, and decision 13 is re-answered on 2026-09-17 in a form that costs no field
+  at all.
+  **Extended the same day by that pass's closing round**, which added two more `isolation` members and
+  still no top-level field. `isolation.acknowledgeServingRoleOwnsAuditChain` is the audit chain's own
+  decline flag, separate from the shared plane's, for a host whose serving role owns
+  `13-audit-worm.md`'s `IMMUTABLE_TABLES` or `08-scope.md`'s ledger and cannot arrange the bootstrap
+  that splits them; `06-isolation.md`'s section 7 decision 13 carries why it exists after the same pass
+  first removed it, and its doctor line reads that the audit trail has `no guard`.
+  `isolation.acknowledgeUnhardenedAuditTriggers` is WRM-05's, for a host whose chain-table triggers
+  predate the shape that invariant now requires and which has not yet run `sol:audit:harden`. Both live
+  in the `isolation` block rather than at the top level for the reason this bullet gives above, and both
+  reach `16-health-doctor.md`'s HLT-04 because that invariant's derivation was widened to the block in
+  the same pass. That is four `acknowledge` keys the design names, two at the top level and two inside
+  `isolation`, and the honest reading of the bound is that it counts fields and says nothing about how
+  many postures a host may decline.
 
 ## 2. The gap
 

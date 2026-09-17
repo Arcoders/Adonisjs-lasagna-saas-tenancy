@@ -167,7 +167,33 @@ without its wall. **Extended 2026-09-17 by the review's third panel**: when that
 owning or being a member of the owner of `13-audit-worm.md`'s chain tables, the same line reports that the
 audit trail has `no guard`, not that the triggers guard it, since on that host the owner is request code
 and can disable the triggers and rewrite history while WRM-05 still reads enabled (panel 3, attack-2 and
-advocate-3).
+advocate-3). **Withdrawn the same day by the hardening pass**
+(`HARDENING-2026-09-17-review-debt.md`): `06-isolation.md`'s ISO-15 no longer admits that host under any
+flag, so the `no guard` line has no host to print on and reporting it would be a line about a state the
+boot refuses. The flag's line keeps the rest, and what replaces the removed line is a refusal rather than
+a report, which is the whole of section 7's decision 13.
+
+**Extended 2026-09-17 by the hardening pass**, in two places. First, the derivation of the flag list
+follows the flags rather than the flags following the derivation: "every key of the configuration type that
+begins `acknowledge` and is set" becomes every such key of the configuration type **and of its `isolation`
+block**, so a flag whose subject lives inside `isolation` may live beside its subject and still reach this
+report. `06-isolation.md`'s ISO-16 ships the first of them,
+`isolation.acknowledgeUnadjudicatedEngineVersion`, and the pass's closing round added two more,
+`isolation.acknowledgeServingRoleOwnsAuditChain`, whose line reads that the audit trail has `no guard`,
+and `13-audit-worm.md`'s `isolation.acknowledgeUnhardenedAuditTriggers`, whose line names the trigger
+shapes the boot found and the command that changes them. The report also carries one line per layer-two
+axis of ISO-15 that **did not compare**, when the engine major is one the version flag admitted, because
+three of its six axes hold a set recorded per major and an axis that did not run is a fact an operator
+sees rather than an empty difference. The reason to say this in the derivation rather than to
+put the flag at the top level is measured in the tree rather than preferred: `11-config-boot.md`'s bound of
+32 top-level fields was cited on 2026-09-16 as a reason to decline a security posture, in
+`06-isolation.md`'s decision 13, and a budget that decides where a flag lives should not also decide
+whether a guarantee exists. The `Record` stays total over the derived key set, so a flag added to either
+level and not to the report is a compile error. Second, ISO-15's layer-one and layer-two reads are
+re-issued on every doctor run and on a schedule, and their result is emitted as a registered guard beside
+`guard.rls_protected_set`, so a membership or a grant made after boot produces a dated fact rather than
+silence until the next deploy; that is the reporting half of `06-isolation.md` section 7's decision 14, and
+the refusing half is left open there.
 **Corrected the same day** after the review's panel: the first version had the doctor call the host's
 authorizer with a synthetic principal to see whether it grants everything, which runs host code with
 effects nobody declared from a report that is meant to read; the doctor reports whether the hook is

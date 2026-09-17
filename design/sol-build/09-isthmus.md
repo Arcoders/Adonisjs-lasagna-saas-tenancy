@@ -70,7 +70,9 @@ against those lines. The `evidence.ref` of `seal.connection_identity` (registry 
 voice forbids the character. And the audit row's `event` is written as the name section 7's decision 5
 chose on 2026-09-15, where the registry writes the grandfathered legacy name `scope:bypass` (line 438,
 admitted by the `| 'scope:bypass'` arm of `IsthmusEventName` at line 39). `GRD-05`'s mechanism says
-how the legacy name is carried, through a dated deprecation and a one-release dual emission; the
+how the legacy name is carried: it is renamed outright, and the one-release dual emission this line
+described until 2026-09-17 is withdrawn, because the legacy spelling had no dispatch site and so no
+subscriber. The
 legacy spelling appears in this document in prose only and never as an `event` key, because a row
 carrying it sits outside the taxonomy the gate reads and would leave the audit plane unwritten. The
 `I1` inside `seal.tenant_context`'s evidence is the old core's own invariant numbering, quoted as it
@@ -364,24 +366,32 @@ this repository today while the type does not. **Extended by the audit of 2026-0
 outside the taxonomy is carried rather than grandfathered. The row type has no legacy arm, so
 `IsthmusEventName` loses the `| 'scope:bypass'` member the old registry declares at its line 39, and
 `audit.scope_bypass` declares class `scope` and outcome `bypass` like every other row, deriving
-`isthmus:audit:scope:bypass`. The legacy spelling lives in one place, a dated alias entry keyed by the
-derived name, `{ legacy: 'scope:bypass', removedNoEarlierThan: IsoDate }`, where `IsoDate` is the
-template-literal type the old registry already declares at its line 31, so an alias with no date, or
-with one outside that type's three-number shape, does not compile, which is stronger than ABI-05's CI
-failure on a tag. The emitter reads the alias table once per trip: after its one decision to broadcast
-or to count only, which the row's `dispatchPolicy` and the severity budgets settle, it dispatches the
-payload under the derived name and, while an alias exists, once more under the legacy name, so a
-subscriber on either spelling receives the trip for one release and the counters count one trip. That
-is `04-crosswalk.md`'s XWK-02 applied to an event name instead of a symbol, and the redirect is a
-second dispatch rather than a `@deprecated` tag because a host subscribes to a string at runtime and no
-compiler reads it. The table is a hand-named list of one, admissible where the audit's second option
-was not because it is dated, it only shrinks and its empty state is the goal, which is the argument
-`invariant-debt.json` makes for itself. The entry is deleted in the release after the one that
-introduces it, its deletion is the removal, and it carries no anchor, because an anchor on a construct
-built to be deleted on a date goes red on schedule; the emitter's spec pins the dual dispatch instead,
-under `18-testing.md`'s TST-04 `pins:` convention with the removal date as its reason. The same name
-has a second and durable surface that is not an emission, the `action` column of the audit row the
-old core writes, and section 7's decision 6 takes that one.
+`isthmus:audit:scope:bypass`. Until 2026-09-17 the legacy spelling lived in one place, a dated alias
+entry keyed by the derived name, `{ legacy: 'scope:bypass', removedNoEarlierThan: IsoDate }`, where
+`IsoDate` is the template-literal type the old registry already declares at its line 31, so an alias
+with no date, or with one outside that type's three-number shape, did not compile, which was stronger
+than ABI-05's CI failure on a tag. **Withdrawn 2026-09-17** (`HARDENING-2026-09-17-review-debt.md`), and what is
+withdrawn is the alias table and the dual dispatch, not the rename. The mechanism used to read: the
+emitter dispatches the payload under the derived name and, while an alias exists, once more under the
+legacy name, so a subscriber on either spelling receives the trip for one release. Its only stated
+reason was that a host subscribes to a string at runtime and no compiler reads it, and the same block
+refutes that reason eleven lines below in its own weak field: **observed** at `e861abd`, no production
+file passes `audit.scope_bypass` to `emitIsthmusEvent`, so the legacy name was never dispatched on
+`IsthmusGuardTripped` and can have no subscriber. The hardening pass re-ran the measurement, and over
+`C:\multitenancy-package\packages` the name appears twice, in `packages/core/src/isthmus/registry.ts`
+and in one chaos spec, with no production dispatch site anywhere. So the dual emission is worse than
+inert: before the rename the legacy spelling was never emitted, so an alias would make sol emit
+`scope:bypass` for one release as a **new** emission rather than preserve an old one, at the cost of a
+typed alias table with a compile-forced `IsoDate`, a `pins:` spec certifying the dual dispatch and a
+wave-8 work item. That is a mechanism whose consumer does not exist, in a document whose own GRD-02
+says a guard nobody has watched fail is not a guard. The rename stands on its own reason, which never
+depended on a subscriber: the derivation is total over a closed taxonomy and a name outside it has no
+spelling. The option kept visible is a host that greps its own logs for the literal string, which is
+not a subscriber and would be a weak reason written as one. The same name has a second and durable
+surface that is not an emission, the `action` column of the audit row the old core writes, and section
+7's decision 6 takes that one, and that decision refuses the same shape for that surface in its own
+words, read from its own text rather than observed, since a
+dual write there is two rows.
 
 *Why the pattern becomes inexpressible.* A row whose plane contradicts its id has no spelling left.
 There is no `pillar` key to fill in and no event string to type, and the derivation runs before
@@ -552,7 +562,7 @@ rewrites all of them twice while leaving a window in which a satellite registry 
 but not yet closed over its plane vocabulary. Its scan half is the exception and lands now, because
 it has subjects in this repository today and its third rule is already red. **Corrected 2026-09-15, in the audit's step 0b:**
 the third rule went green on this date, and section 1a and `GRD-05`'s guard field say how. The rename
-of the audit row's event and its one-release dual dispatch land in wave 8 rather than with the row type
+of the audit row's event lands in wave 8 rather than with the row type
 in wave 10, because `13-audit-worm.md`'s WRM-04 rewrites `recordScopeBypass` in wave 8 and the name it
 writes should be written once; until wave 10 the event stays a literal in the row, spelled as the
 derived name, and wave 10 turns the literal into the derivation without changing its value.
@@ -575,11 +585,11 @@ the first and pin sol for the other two.
   2026-09-15**, under section 7's decision 5 rather than by a paste: the closing run read six rows,
   three planes named and three written, with zero violations, and the mutant that spells the audit
   row's event as the legacy name stays red on the audit plane.
-- The emitter dispatches `audit.scope_bypass` under `isthmus:audit:scope:bypass` and, for one release,
-  under the legacy name too; the alias entry's removal date is a typed `IsoDate`, so an undated alias
-  does not compile; deleting the alias in the following release is the removal, and the `pins:` spec
-  that certifies the dual dispatch goes with it. Verified by the compiler and the spec in wave 8, not
-  before.
+- The emitter dispatches `audit.scope_bypass` under `isthmus:audit:scope:bypass` and under no other
+  name. **Corrected 2026-09-17** (`HARDENING-2026-09-17-review-debt.md`): this bullet used to require a
+  second dispatch under the legacy name for one release, with a typed removal date and a `pins:` spec
+  certifying it, and all three are withdrawn with the alias table, because the legacy name had no
+  dispatch site and therefore no subscriber to carry. Verified by the compiler in wave 8, not before.
 - Writing `pillar: 'seal'` on a row whose id begins `guard.` does not compile, and neither does a
   hand-typed `event`. Verified by the compiler in the wave that lands the row type, not before.
 - A row with no `silence` does not compile, and `{ meaning: 'expected_quiet' }` with no witness has
@@ -677,8 +687,13 @@ against once and held.
    (`AUDIT-2026-09-14.md`, finding 6) found that copying the rows as recommended would have written the
    audit row's legacy event `scope:bypass` into the bundle, outside the taxonomy `GRD-05` derives, so
    the rows could not be copied honestly until the event's name was decided. Of the three options the
-   audit lists, the first is taken: the name is renamed to `isthmus:audit:scope:bypass` with a dated
-   deprecation and a one-release dual emission, `04-crosswalk.md`'s XWK-02 applied to an event name.
+   audit lists, the first is taken: the name is renamed to `isthmus:audit:scope:bypass`. **Corrected
+   2026-09-17** (`HARDENING-2026-09-17-review-debt.md`): the rename was taken with a dated deprecation
+   and a one-release dual emission, `04-crosswalk.md`'s XWK-02 applied to an event name, and the dual
+   emission half is withdrawn. Its whole reason was a subscriber on the legacy spelling, and this
+   document's own GRD-05 observed that no production file ever dispatched that spelling. The rename
+   itself is unaffected, because its reason is the derivation over a closed taxonomy and not a
+   migration for anybody.
    The second, a legacy exception carried in the row, is the hand-named list this bundle refuses; the
    third, a taxonomy that binds two planes and not the third, leaves the plane the gate exists to check
    outside it. The rows were then copied into section 1a under that decision, the gate went green on

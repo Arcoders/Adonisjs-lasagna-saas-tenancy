@@ -1,0 +1,71 @@
+PostgreSQL 17.3, runtime app_rt_e3, owner sol_owner_e3, provisioning prov_e3, database probe_e3
+ok   E3-E0 no role in this probe is superuser or BYPASSRLS, so every count below is the policy and not a privilege :: got [{"rolsuper":false,"rolbypassrls":false},{"rolsuper":false,"rolbypassrls":false},{"rolsuper":false,"rolbypassrls":false}]
+ok   E3-E0b with no claim the runtime role reads zero of the three rows: ISO-09 is live :: got 0
+ok   E3-E0c inside one tenant it reads that tenant only :: got [2,1]
+
+== R. REPRODUCE THE HOLE (SCP-05 as the bundle writes it: principal and grants are arguments)
+   sequence, all six statements on the ORDINARY runtime connection, no authorization anywhere:
+   1. SELECT central.sol_platform_session_open($token, 'operator', 'ceo@example.test',
+        ARRAY['shared-plane:read','reporting:read'], 'quarterly board pack', 300000)
+   2. BEGIN TRANSACTION ISOLATION LEVEL READ COMMITTED READ ONLY
+   3. SELECT set_config('app.platform_session', $token || '.' || <this transaction's now() in us>, true)
+   4. SELECT central.sol_platform_session_assert()
+   5. SELECT count(*) FROM backoffice.tenant_metrics   -- every tenant
+   6. COMMIT
+ok   E3-R1 the runtime role opens a session for a principal it is not, carrying a grant nobody granted it, and reads every tenant's rows :: got {"ledger":[{"principal_kind":"operator","principal_id":"ceo@example.test","grants":["shared-plane:read","reporting:read"]}],"tenantsRead":3}
+ok   E3-R1b the principal string is unconstrained: a principal that exists nowhere opens a session just as well :: got {"ledger":[{"principal_kind":"operator","principal_id":"nobody-at-all","grants":["shared-plane:read","reporting:read"]}]}
+ok   E3-R1c the grant vocabulary is unconstrained too: a grant no package declares is stored and satisfies a policy asking for it :: got ["shared-plane:read","reporting:read","invented:grant"]
+ok   E3-R2 the only trace is the ledger row the forger itself dictated: the principal, the grants and the reason are all its own text :: got [{"principal_id":"ceo@example.test","reason":"quarterly board pack"}]
+ok   E3-R3 nothing in the engine can attribute the open to the caller: the ledger carries no column for the database role, and session_user is the same runtime role for a legitimate mint and for this one :: got {"ledgerColumns":"id,token_sha256,principal_kind,principal_id,grants,reason,opened_at,expires_at","callerRole":{"u":"app_rt_e3","c":"app_rt_e3"}}
+
+== A. THE ATTENUATED FORM: a provisioned principal table the open function reads
+ok   E3-A1 the provisioning role writes the table and the table is owned by the chain owner :: got [{"owner":"sol_owner_e3","rows":3}]
+ok   E3-A2 the runtime role cannot write the principal table: insert, update and delete are each refused 42501 naming the relation :: got ["42501 (reason matches)","42501 (reason matches)","42501 (reason matches)","42501 (reason matches)"]
+ok   E3-A2b and it cannot reach the table sideways either: no DDL on the central schema, so it cannot drop or shadow the table the definer function reads :: got "42501 (reason matches)"
+
+-- A (refusing form)
+ok   E3-A3 an unknown principal is refused, with its own message :: got "42501 (reason matches)"
+ok   E3-A3b a grant the principal does not hold is refused, with a different message, so the two refusals never pass for one another :: got "42501 (reason matches)"
+ok   E3-A3c an invented grant is refused by the same check, because the table is the vocabulary :: got "42501 (reason matches)"
+ok   E3-A4 the legitimate open still works and still reads across tenants :: got {"ledger":[{"principal_kind":"operator","principal_id":"analyst@example.test","grants":["shared-plane:read","reporting:read"]}],"tenantsRead":3}
+ok   E3-A4b and the tenant path is untouched :: got [2,0]
+
+-- A (dropping form): the same three calls, so the two forms can be compared line by line
+ok   E3-A5 the dropping form refuses an unknown principal too: it has nothing to attenuate to :: got "42501 (reason matches)"
+ok   E3-A5b a grant the principal does not hold is DROPPED: the open succeeds and the ledger records the attenuated grants, with no record that more were asked for :: got [{"principal_kind":"operator","principal_id":"ceo@example.test","grants":["shared-plane:read"]}]
+ok   E3-A5c the caller learns of the attenuation only when a row policy raises, one relation deep into the sweep :: got "42501 (reason matches)"
+ok   E3-A5d and over an EMPTY relation the dropped grant raises nothing at all: the sweep reads zero rows and cannot tell them from a real zero (the N18c shape) :: got "no-error"
+ok   E3-A5e measured difference: the refusing form names the missing grant at the open, the dropping form returns a number over an empty relation :: got {"refusing":"42501 (reason matches)","dropping":0}
+
+== D. WHAT THE ATTENUATED FORM DOES NOT CLOSE
+ok   E3-D1 the runtime role, with no authorization anywhere, still opens a session for a principal that IS provisioned, carrying that principal's own grants, and still reads every tenant :: got {"ledger":[{"principal_kind":"operator","principal_id":"analyst@example.test","grants":["shared-plane:read","reporting:read"]}],"tenantsRead":3}
+ok   E3-D1b the reason field is still the forger's own text, so the ledger row is indistinguishable from a real one :: got [{"reason":"looks like a board pack"}]
+ok   E3-D2 the system principal is reachable the same way, and its grants are the widest a host provisions :: got {"ledger":[{"principal_kind":"system","principal_id":"nightly-sweep","grants":["shared-plane:read","reporting:read","audit:read"]}]}
+ok   E3-D3 the residue as a number: before attenuation the reachable grant set is unbounded (any string), after it the reachable set is exactly the union of what the host provisioned :: got {"before":"unbounded: R1c stored an invented grant","after":["audit:read","reporting:read","shared-plane:read"]}
+ok   E3-D3b and the reachable principal set goes from any string to exactly the provisioned rows :: got {"before":"unbounded: R1b opened for nobody-at-all","afterCount":3,"after":["analyst@example.test","ceo@example.test","nightly-sweep"]}
+ok   E3-D4 the rows an attacker with request-code execution reaches is UNCHANGED by attenuation, because one provisioned principal holds the read grant: three rows across two tenants, before and after :: got {"before":3,"after":3}
+
+== C. THE COST: does a host-side authorizer still narrow, and can it provision without a deploy
+ok   E3-C1 a strict subset of the principal's provisioned grants opens: the table is a ceiling, not a floor, so a dynamic authorizer can still narrow :: got [{"principal_kind":"system","principal_id":"nightly-sweep","grants":["shared-plane:read"]}]
+ok   E3-C1b and the narrowed session reaches only the subset: the relation asking for reporting:read is refused naming it :: got "42501 (reason matches)"
+ok   E3-C1c the same principal, asked for the wider subset, reaches the relation: narrowing is per session and not per principal :: got 3
+ok   E3-C2 a host provisions a new principal with one INSERT on a live cluster, no DDL and no deploy, and the very next open succeeds: the open function was not changed, recompiled or reloaded :: got {"rowsAdded":1,"tenantsRead":3}
+ok   E3-C2b and deprovisioning is the same INSERT run backwards: the next open for that principal is refused, though a session already open is NOT closed by the delete :: got {"nextOpen":"42501 (reason matches)","alreadyOpenStillReads":3}
+ok   E3-C3 the cost in reads on the hot path: the open function adds exactly one indexed primary-key lookup per session opened, and nothing per statement :: got 1
+
+== S. THE ALTERNATIVE: the open function refuses unless the transaction carries the host authorizer's secret
+ok   E3-S1 with no secret in the transaction the open is refused, naming the absence :: got "42501 (reason matches)"
+ok   E3-S2 a wrong secret is refused with a DIFFERENT message, so absent never passes for wrong :: got "42501 (reason matches)"
+ok   E3-S3 the secret itself is hidden from the runtime role inside the database: the digest table is unreadable :: got "42501 (reason matches)"
+ok   E3-S4 so the plaintext has to arrive from outside the database, and when the serving process presents it the open succeeds :: got "opened"
+ok   E3-S4b and that session reads across tenants :: got 3
+ok   E3-S5 the refutation, first half: the secret the mint sets is readable back by ANY code on that connection inside the transaction, so request code interleaved in the mint's own transaction learns it verbatim :: got {"readBack":true,"length":64}
+ok   E3-S6 the refutation, second half: any code holding the plaintext, which the serving process must hold to present it, opens a session on its own connection for any principal with any grants and reads every tenant, exactly as R1 :: got {"ledger":[{"principal_kind":"operator","principal_id":"ceo@example.test","grants":["shared-plane:read","reporting:read","invented:grant"]}],"tenantsRead":3}
+ok   E3-S7 and the engine cannot tell the two presentations apart: both are the same database role presenting the same string, and the function has no input that differs :: got {"mintRole":"app_rt_e3","attackerRole":"app_rt_e3","functionArguments":"p_token text, p_kind text, p_principal text, p_grants text[], p_reason text, p_horizon_ms integer"}
+ok   E3-S8 the only way to keep the plaintext out of the serving process is to make a DIFFERENT role present it, which is no longer a secret but the provisioning role of section A: the runtime role cannot become that role :: got "42501 (reason matches)"
+
+== Z. Cleanup
+ok   E3-Z1 the probe database and all three roles are gone :: got {"rolesLeft":0,"databasesLeft":0}
+ok   E3-Z2 the other record's database xt_review is untouched and still present :: got 1
+
+44 assertions, 0 failed

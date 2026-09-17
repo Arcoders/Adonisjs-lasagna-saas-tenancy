@@ -107,7 +107,7 @@ unnameable types stands as a reading, not as something this bundle re-observed.
 Read from `packages/core/package.json` and `ls packages/core/api-extractor*.json`: twenty `exports`
 keys, four api-extractor configs (`.`, `/mixins`, `/plugin`, `/sdk`), four goldens in `etc/`.
 
-The plan at `~/.claude/plans/el-core-tienes-estas-playful-nest.md` recorded this three weeks earlier
+The plan at `design/_inputs/el-core-tienes-estas-playful-nest.md` recorded this three weeks earlier
 as four configs for seventeen subpaths. Three entry points were added since and none acquired a
 config, so the gate covers a smaller fraction of the surface today than when the gap was first
 written down.

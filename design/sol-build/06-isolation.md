@@ -762,8 +762,35 @@ with a tenant column, the first behind a model that extends `BackofficeBaseModel
 section 8 decision 11 keep them there as per-tenant shared-plane relations sol owns, so a fresh host's
 derived set carries two relations from its first boot and is not empty. The re-scoping above is
 therefore unnecessary rather than wrong, which is what section 6's bullet on the default install
-predicted, and it stays, since it costs nothing and covers a host that has not yet run sol's own
-migrations.
+predicted.
+
+**Corrected again 2026-09-17** (`HARDENING-2026-09-17-review-debt.md`): the reason the correction above
+gave for keeping the re-scoping was that it "covers a host that has not yet run sol's own migrations",
+and no such host reaches this branch. The branch's own predicate requires the plane's `installedBy`
+migration to be applied, and a host that has not run sol's migrations has not applied it, so that host is
+governed by the opposite rule four lines earlier, the one that refuses a boot whose ledger lacks the
+migration and whose configuration lacks the flag. `13-audit-worm.md` lands WRM-11 in the same change as
+ISO-09's default install and never after it, so an applied backstop implies the chain tables exist and
+the derived set is at least two. The re-scoping is therefore kept on a reason that names a host this check
+cannot see, which is the reachability question `00-foundation.md`'s discipline rule 8 asks of every guard:
+a control can have a spec, and the spec can fail when the control is removed, while nothing ever enters
+the state the control reads. So the re-scoping is **withdrawn** and the third fail state stands for the
+backoffice plane as it stands for the tenant plane, because after decision 11 the empty set means again
+what it originally meant, a wall with nothing behind it. What the audit's correction was right about
+survives as the ordering it implies and `20-execution.md` already carries: the chain tables land with the
+default install, so no host is ever in the state the audit feared.
+
+**And the withdrawal is honest only if it says what it did not buy, which this pass's own closing round
+made it say.** The re-scoping was withdrawn because nothing enters the state it governed. The third fail
+state it restores fires on the same predicate, an applied backoffice migration whose derived set is
+empty, so by the same argument nothing enters that either: the withdrawal replaced an unreachable report
+with an unreachable refusal, one paragraph after citing the reachability rule that condemns both. No host
+is harmed in either direction and none is helped. What the branch is kept for is stated rather than
+implied: it is a total read over ISO-05's derivation, and its subject is empty today because decision 11
+made sol own two per-tenant shared-plane relations. If a later decision moves those relations off the
+shared plane, or a driver derives them differently, the branch becomes reachable again on the day that
+happens, and a total read that answers nothing is cheaper to keep than to rediscover. Written here as a
+defence in depth with an empty subject, which is what it is, rather than as a control anybody relies on.
 
 *Mutant.* Add a per-tenant model on the backoffice plane in a host that has applied the backstop
 migration, create no policy for it, and boot: red, naming the relation. Second, on the completeness
@@ -1353,7 +1380,8 @@ queries issued against the configured name.
 
 *Altitude.* Replaces reading each stub for literals, and, more to the point, replaces maintaining the
 exclusion list. The defect is not in the stub. It is in a control whose subject is a substring test on
-a path, which is the same shape as the guard in section 2 whose subject is one method name.
+a path, which is the same shape as `scripts/check-backoffice-isolation.mjs:35`, the section 2 guard
+ISO-02 replaces, whose subject is one method name.
 
 *Mechanism.* Two halves, both mechanical. The template is rendered through the one function that
 qualifies a shared-plane relation, which is the catalogue's sixth construct applied to the rendering
@@ -1673,10 +1701,17 @@ per-satellite decision about how a sweep reads the shared plane, which the old t
 connection in the reporting satellite and with a comment that prescribes a spelling returning zero
 rows in the stub.
 
-*Mechanism.* Engine constructs first, because they are what holds against code sol does not see, and
-every one of them was run against PostgreSQL 17.3 as a runtime role and a table owner that are neither
-superuser nor `BYPASSRLS` (**Observed**, `_evidence/review-2026-09-16/engine/RESULT.txt`; the
-identifiers in brackets are that run's assertions and mutants).
+*Mechanism.* Engine constructs first, because they are what holds against code that does not hold the
+runtime connection, and every one of them was run against PostgreSQL 17.3 as a runtime role and a table
+owner that are neither superuser nor `BYPASSRLS` (**Observed**,
+`_evidence/review-2026-09-16/engine/RESULT.txt`; the identifiers in brackets are that run's assertions
+and mutants). **Corrected 2026-09-17** (`HARDENING-2026-09-17-review-debt.md`): the first version of
+this sentence read "they are what holds against code sol does not see", which is the wrong boundary and
+overstates the construct by exactly the distance weak place 1 below measures. All request-path and
+job-path code holds the runtime connection, so what these constructs hold against is code that reaches
+the database by another route, a satellite's raw query, a console session, a second application on the
+same cluster, and not code running inside sol's own processes. A claim about a mechanism's reach belongs
+in the mechanism field with the reach it has.
 
 - **Commands.** Permissive policies are chosen per command, and the platform policy is `FOR SELECT`,
   which is what keeps a claim from writing: even in a read-write transaction a claimed session reads
@@ -1770,10 +1805,38 @@ default host that no recorded, unexpired, unclosed and granted session admits, a
 stored value, a claim carried out of the transaction that set it, and a write to a tenant's row from a
 platform claim. Seven things stay expressible, each named with where it is caught, if anywhere.
 
-1. **Opening is open to the runtime role.** The mint runs as that role, so any code holding it can call
-   the open function with any principal and any grants it names, set the claim, and read [N17]. The
-   engine admits the read, and what is left is a ledger row naming the principal and reason that code
-   chose, which is attribution and not a defence. The scan catches the spelling in sol only.
+1. **Opening is open to the runtime role, and this is the largest thing in this document that no
+   mechanism closes.** The mint runs as that role, so any code holding it can call the open function
+   with any principal and any grants it names, set the claim, and read [N17]. The engine admits the
+   read, and what is left is a ledger row naming the principal and reason that code chose, which is
+   attribution and not a defence. The scan catches the spelling in sol only. **Measured 2026-09-17**
+   (`HARDENING-2026-09-17-review-debt.md`, `_evidence/hardening-2026-09-17/engine/e3_open_attenuation.txt`),
+   and it is worse in two ways this paragraph did not say. The principal argument is unconstrained, so
+   the row can name a principal that exists nowhere [E3-R1b], and the grant argument is unconstrained
+   at the engine, so `'invented:grant'` is stored and would satisfy a policy that later asks for it
+   [E3-R1c]: the closed grant vocabulary `08-scope.md` describes is a TypeScript control and the SQL
+   function does not carry it. And nothing in the engine can tell the honest mint from the forger,
+   because `session_user` is the same runtime role for both and the function has no input that differs
+   [E3-R3]. Three things follow, and they are recorded here so the next pass starts from measurement
+   rather than from this paragraph. What was taken on 2026-09-17 is the cheap half: the open function
+   stamps `current_user`, `pg_backend_pid()`, `application_name`, `inet_client_addr()` and
+   `clock_timestamp()` into ledger columns the caller cannot supply, and refuses a principal absent
+   from a roster the provisioning connection writes and the runtime role cannot, so a forged row
+   becomes detectable rather than affirmatively misleading; `08-scope.md`'s SCP-05 carries it. What was
+   measured and **refuted** is the reading that a roster closes the hole: the reachable rows are
+   unchanged, because any legitimately provisioned principal can read the fleet and that is the whole
+   purpose of the session [E3-D4], so what the roster buys is a closed principal and grant vocabulary
+   and nothing about confidentiality. Also refuted, in five steps, is a secret the mint must present:
+   the comparison can only be against a digest, so the plaintext lives in the serving process, and once
+   it does any code there presents a byte-identical call [E3-S6, E3-S7], while `current_setting` hands
+   the plaintext back inside the mint's own transaction [E3-S5]. What is **not** taken, and is
+   `08-scope.md` section 7's decision 10, is the construct that would actually narrow it, the one
+   ISO-15 already took for the provisioning connection: `EXECUTE` on the open and close functions goes
+   to a third role whose credentials are present only in processes the host designates, and a serving
+   boot that carries them elsewhere is refused. That reduces the blast radius from any web or worker
+   process to the processes that legitimately sweep, and it does not reach zero, since code execution
+   inside a designated process still opens sessions. It changes the configuration surface and the
+   deployment story for two satellites, which is why it is a decision and not an edit.
 2. **A satellite's own function.** A satellite that writes its own policy function instead of calling
    the plane's can leave a name unqualified or its path open, which reopens M7a or M7b for its
    relations. The scan reads sol's renderer output only; the boot comparison refuses a policy whose
@@ -1919,68 +1982,248 @@ promoted and installs the renderer's output; and corpus entries for the five pol
 and for the two Conto tables finding 18 names, which cannot register until Conto declares their
 meaning.
 
-**ISO-15. The role the application connects as cannot bypass or own the engine backstop, and boot reads
-the catalog to prove it.**
+**ISO-15. The role the application connects as cannot bypass or own the engine backstop, and boot
+proves it by comparing whole sets against a record rather than by asking a list of questions.**
 
 *Statement.* At boot, on every connection the application serves requests and jobs with, the central and
 the shared plane's when they are two, and in the same catalog query ISO-06 already issues, sol reads the
-facts every engine control of this document rests on: whether the connection's role is a superuser,
-`BYPASSRLS` or `REPLICATION`, the last because a replication connection streams the write-ahead log and
-takes base backups, which carry every tenant's rows and which no row policy governs; whether it is a
-member, by `pg_has_role(current_user, owner, 'MEMBER')`, of the owner of any relation in the subject;
-whether any relation in the subject is owned by a role that is a superuser or `BYPASSRLS`; whether any
-view or materialized view in the shared or central schema is owned by such a role; whether any function
-in those schemas is owned by the connection's role, by a role the connection's role is a member of, or by
-a bypassing role; whether the connection's role can create objects in either schema; whether it can
-become, by `SET ROLE`, any other role that is a superuser or `BYPASSRLS`, which
+facts every engine control of this document rests on. The read has two layers, and the second exists
+because the first cannot be complete.
+
+**Layer one, the privileged facts.** Whether the connection's role is a superuser, `BYPASSRLS` or
+`REPLICATION`, the last because a replication connection streams the write-ahead log and takes base
+backups, which carry every tenant's rows and which no row policy governs; whether it is a member, by
+`pg_has_role(current_user, owner, 'MEMBER')`, of the owner of any relation in the subject; whether any
+relation in the subject is owned by a role that is a superuser or `BYPASSRLS`; whether any view or
+materialized view in the shared or central schema is owned by such a role; whether any `SECURITY
+DEFINER` function the connection's role may execute, **in any schema of the database and not only the
+two ISO-06 reads**, is owned by the connection's role, by a role the connection's role is a member of,
+or by a bypassing role; whether the connection's role can create objects in either schema; whether it
+can become, by `SET ROLE`, any other role that is a superuser or `BYPASSRLS`, which
 `pg_has_role(current_user, role, 'MEMBER')` answers whether or not the membership inherits; which
 privileges it holds on the two ledger relations, by `has_table_privilege`, since a predefined role such
 as `pg_write_all_data` grants them with no `GRANT` that names the ledger; and whether it is a member of,
 or can `SET ROLE` to, any of the predefined roles that reach the operating system,
 `pg_execute_server_program`, `pg_read_server_files` and `pg_write_server_files`, which grant command
 execution and server-file access as the database's own OS account, a total bypass, and which carry no
-role attribute and no table privilege that any read above would name (panel 3, attack-1). The subject is
-ISO-05's derived set on every armed plane, with each partition of a partitioned member, both members of
-`13-audit-worm.md`'s `IMMUTABLE_TABLES`, and `08-scope.md`'s SCP-05 session ledger and its closures. Any
-positive answer voids the backstop of the plane it touches, and the boot refuses naming the fact, the
-object and that plane's decline flag from ISO-09's `PLANE_ROW_SCOPE`; with the flag set the boot proceeds
-and the doctor lists the flag with the fact beside it. A plane whose entry is not declinable, the tenant
-plane under `rowscope-pg`, refuses with no flag to name. The ledger, the chain tables and the plane
-functions belong to the shared plane's door, so a fact about them names the shared plane's flag. No new
-flag exists for this: a runtime role that passes through the backstop is the posture
-`acknowledgeNoBackofficeBackstop` already declares, a plane that runs on the type, the choke and the scan
-alone. sol's own migrations, the ledger, the plane functions, the chain tables and the renderer's
-policies, run on the connection the configuration names for provisioning,
-`isolation.provisionConnectionName`, which the old tree already carries for one purpose and defaults to
-the central connection (`services/isolation/vector_provisioning.ts:114-116`); the boot does not trust the
-name, it reads the owners. That provisioning connection is registered only when the application
-environment is `console`, never in a web or worker process, and a serving boot in which an owner-capable
-provisioning connection is configured is refused, since ISO-15's guarantee that request and job code
-cannot act as the owner rests on the owner's credentials being absent from the serving process; the old
-tree instead exports the provisioning name and opens it from in-app code (`services/index.ts:118`,
-`services/isolation/vector_provisioning.ts:154`), which is the posture this refuses (panel 3,
-advocate-5). Added 2026-09-16 by the cross-tenant review (`REVIEW-2026-09-16-cross-tenant.md`), found
-while correcting the review's own mechanism after its panel, since every privilege that mechanism revokes
-is void for a runtime role that owns the relation. **Extended 2026-09-17 by the review's third panel**:
-the operating-system predefined roles, the console-only provisioning connection and the refusal of a
-serving boot that carries it are that panel's.
+role attribute and no table privilege that any read above would name (panel 3, attack-1).
+
+The function read covered the shared and the central schema until 2026-09-17, and the widening is that
+day's, made because the narrow form was a live bypass rather than a theoretical one: a `SECURITY
+DEFINER` function owned by a `BYPASSRLS` role, in a schema neither ISO-06 reads, executable by the
+runtime role because PostgreSQL grants `EXECUTE` on a new function to `PUBLIC` with no `GRANT` anybody
+writes, reads every tenant's rows past `FORCE` while every other read of this layer answers clean
+(**observed**, `_evidence/hardening-2026-09-17/engine/e1_iso15_allowlist.txt`, E1-4b and E1-4c, with
+E1-4d the read that names it).
+
+**Layer two, the permitted sets.** Layer one asks whether any of a list of privileged facts is true, so a
+capability whose name is not on the list is admitted in silence, and PostgreSQL's list of privileged
+names is its own to extend. Layer two therefore compares whole sets, in both directions, against a set
+sol records per engine major: an element observed and not recorded refuses the boot, and an element
+recorded and not observed refuses it too, because a record that describes a cluster this is not has
+stopped being a comparison. A one-directional comparison is a denylist with extra steps. Six axes, each
+with the total read that produces its observed set, every identifier qualified to `pg_catalog` and the
+probe connection's `search_path` set to the empty string for the duration, so no object in a temporary
+schema shadows an operator or a function the reads use. The SQL of all six is in
+`_evidence/hardening-2026-09-17/engine/e1_iso15_allowlist.txt` and
+`_evidence/hardening-2026-09-17/engine/e5_pinned_and_always.txt`, verbatim, and the bracketed
+identifiers are those runs' assertions.
+
+1. **Role attributes, read as a column list and not as columns.** The observed set is the column set of
+   `pg_catalog.pg_authid` and of `pg_catalog.pg_roles`, from `pg_attribute`, and the value row comes from
+   `pg_roles`, because `pg_attribute` is readable to any role while `pg_authid`'s rows are not [E5-T9].
+   Each recorded column carries a verdict in a closed union, `must-be-false` for `rolsuper`,
+   `rolbypassrls`, `rolreplication`, `rolcreaterole` and `rolcreatedb`, `must-be-true` for `rolcanlogin`,
+   `bounded` for `rolconnlimit` and `rolvaliduntil`, and `irrelevant` with a reason for the rest, so a
+   `Record` over the recorded names cannot be built with a column that carries no verdict while the
+   two-way comparison cannot admit a column that carries no record. **This is the axis that answers the
+   question directly: a role attribute is a column of `pg_authid`, so a boot can notice that PostgreSQL
+   added one.** Observed: the comparison against a recorded set with one column removed names that column
+   as unadjudicated [E1-1e], names nothing when the sets agree [E1-1f], and reports a recorded column
+   that has vanished, which is what a downgrade or a fork looks like [E1-1g]. Measured beside it: layer
+   one adjudicates three of the seven boolean attributes `pg_authid` declares on 17.3 [E1-1d]. The same
+   comparison runs over `pg_catalog.pg_auth_members`, because PostgreSQL 16 put capability into that
+   catalog's columns, `admin_option`, `inherit_option` and `set_option`, rather than into `pg_authid`'s,
+   so a capability can arrive as a column of a catalog an earlier version had no reason to read [E5-T8].
+2. **Memberships, transitive, including the ones only `SET ROLE` reaches.** The observed set is every role
+   the connection's role is a member of, by asking the reachability predicate of every row of `pg_roles`
+   rather than by filtering candidates on an attribute, with `USAGE` and `SET` beside `MEMBER` so the read
+   says how each is reached. The permitted set is normally empty. Nothing can hide from this read,
+   because the filter is reachability itself and not a property of the target, which is the defect in the
+   form layer one uses: that one selects candidates on `rolsuper OR rolbypassrls`, so a role carrying any
+   other capability is outside it. **This is the axis that answers the second half of the question, and
+   the first axis cannot stand in for it: a predefined role a future PostgreSQL adds is a row and not a
+   column.** Observed: a role created for the purpose, carrying a real capability, is reached by the
+   runtime role [E1-2b] while every read of layer one answers clean [E1-2c] and this read names it
+   [E1-2d]. Its honest cost is measured too: a grant made `WITH INHERIT FALSE, SET FALSE` reaches no
+   capability at all and is named anyway [E1-2f], so the axis over-reports rather than under-reports, and
+   a grant made `WITH INHERIT FALSE` still reaches the capability through `SET ROLE` and is named with
+   `inherits_now` false [E1-2g].
+3. **The set of roles the server itself pins.** The observed set is `pg_roles` where `oid` is below
+   PostgreSQL's `FirstNormalObjectId`, 16384. Compared against the recorded set for the major, a
+   predefined role PostgreSQL adds refuses the boot before anyone asks whether the runtime role holds it,
+   and joined with axis 2 the read also says whether it is held. Observed: the comparison against a
+   recorded set missing one member names it [E5-T6], names nothing when the sets agree [E5-T7], and a
+   freshly created role is outside the set [E5-T5]. **A first version of this axis read the dependency
+   catalog for `deptype = 'p'`, which is the semantic read and needs no constant, and it was refuted by
+   running it: PostgreSQL 14 removed the pinned-dependency rows, so on 17.3 there is not one such row in
+   either `pg_shdepend` or `pg_depend` and that read answers the empty set** [E5-T1]. The threshold is a
+   C constant with no projection of its own [E5-T3], which is the case ISO-16 exists for, and it is the
+   reason ISO-16 is an invariant rather than a sentence here. Measured beside it: eleven of the sixteen
+   roles 17.3 pins are outside every predicate layer one issues [E5-T4].
+4. **The `SECURITY DEFINER` functions the connection's role may execute, in every schema.** The observed
+   set is the signature, the schema, the owner, the owner's privileged attributes and the connection
+   role's membership in the owner, for every definer function it holds `EXECUTE` on, directly, through
+   `PUBLIC`, or through a role it can become. The permitted set is a recorded allowlist of signatures, and
+   each entry records the `regprocedure` text, the owner, the function's `proconfig` and a digest of its
+   definition, because `CREATE OR REPLACE FUNCTION` keeps the name, the owner and the signature and
+   changes the body, so an entry keyed on a name alone permits a function that no longer is the one that
+   was permitted. **Why this axis is an allowlist of signatures and not a predicate over owners:** the
+   same construct owned by the relations' own unprivileged owner reads zero rows, because `FORCE` binds
+   that owner too, so no filter over the owner's attributes separates the bypass from the safe helper, and
+   both appear in the read side by side [E1-4e, E1-4f].
+5. **The catalog grants the connection's role holds that `PUBLIC` does not.** The observed set is every
+   function in `pg_catalog` the role may execute that `PUBLIC` may not, and the same over `pg_class` for
+   `SELECT`, each row resolved against the role by `pg_has_role`, with the `PUBLIC` grantee of OID zero
+   special-cased before that call. The permitted set is the ACL state of a freshly initialised cluster of
+   that major, which is a derived artefact and not a hand-written list. **This axis is the third bypass of
+   the pass, and neither the honesty bound of the version before it nor any panel had named it:**
+   `EXECUTE` on `pg_read_file` granted directly to the runtime role, with no role membership anywhere,
+   reads a server file [E1-3d] while every read of layer one answers clean, the membership read on the
+   three operating-system roles included [E1-3e], and this read names it [E1-3f]. Its cost is measured
+   rather than assumed: one sequential scan of `pg_proc`, 3330 rows on a stock 17.3 cluster, 5.1
+   milliseconds in `EXPLAIN ANALYZE` and 6.6 on average over five runs [E1-3g].
+6. **The role-level settings, which no read of layer one touches.** The observed set is `rolconfig` from
+   `pg_roles` and, because that view projects `pg_db_role_setting` rows for `setdatabase = 0` only, the
+   per-database settings it cannot see, read from `pg_db_role_setting` directly. Every `name=value` pair
+   is split and each name carries a verdict in a recorded `Record`; the permitted set is normally empty,
+   and the names that must be adjudicated explicitly are `row_security`, `search_path`, `role`,
+   `session_authorization`, `default_transaction_read_only` and `session_preload_libraries`. Observed: a
+   non-superuser sets a role-level `search_path` on itself and it shows in `rolconfig` [E1-5c];
+   `session_preload_libraries` is `SUSET` and refused to a non-superuser [E1-5d] and reachable to a
+   superuser, so it is a posture a host can be provisioned into [E1-5e]; and the per-database default is
+   absent from `rolconfig` altogether [E1-5f], settable by a non-superuser on itself [E1-5g], and takes
+   effect on the next session [E1-5h], so a boot that reads `rolconfig` alone is blind to it.
+
+**The host's declared exceptions, which are what keep this from refusing every real host.**
+`isolation.runtimeRolePermitted`, under the `isolation` block, so no top-level field is added and
+`11-config-boot.md`'s bound of 32 is untouched by the same argument `provisionConnectionName` already
+uses. Each entry is a role name, a definer function identity or a catalog grant, with a required reason
+string. The host's word admits the entry into the comparison and it does not admit the capability: for
+every declared role the boot runs axes 1, 4 and 5 over that role, and then asks the one question that
+matters about it, **what it confers on the subject**. A declared role passes when it holds no privilege
+on any relation in ISO-05's derived subject, on `13-audit-worm.md`'s `IMMUTABLE_TABLES`, on SCP-05's
+ledger or on its closures, by `has_table_privilege` over the derived set; owns none of them; carries no
+privileged attribute; and cannot become a role that does. An entry whose own subject fails its own check
+refuses the boot naming the entry and the fact, on the same fail-closed path ISO-07's `unprotected`
+verdict already carries.
+
+**A role the server pins is declarable, and an earlier version of this paragraph made it the one thing
+that was not.** That version refused any declared entry naming a role below `FirstNormalObjectId`, on
+the reasoning that a predefined role is PostgreSQL's and not the host's to vouch for. This pass's own
+closing round showed where that lands: a platform team adds an agent that needs `pg_stat_activity` and
+the DBA runs `GRANT pg_read_all_stats TO app`, which is what PostgreSQL's own documentation says to do
+and which confers nothing over any tenant row. Axis 2 then observes a non-empty membership set and
+refuses; the declaration that would admit it was refused for naming a pinned role; and there was no
+flag, so as pods cycled the fleet drained, with the only repair being to give up the monitoring. The
+same held for `pg_monitor`, `pg_read_all_settings`, `pg_stat_scan_tables`, `pg_use_reserved_connections`,
+`pg_checkpoint` and `pg_signal_backend`, the last of which a host grants so an application can cancel
+its own runaway queries. So the test is what the role confers and not where its OID sits:
+`pg_read_all_stats` holds no privilege on the subject and passes with its reason recorded,
+`pg_read_all_data` holds `SELECT` on every relation in it and is refused, and the three
+operating-system roles are refused by layer one before any declaration is read. That the observed set
+under such a grant is `{pg_read_all_stats}` while every layer-one read answers clean is **observed**
+(the closing round's own reproduction, recorded in `HARDENING-2026-09-17-review-debt.md` section I).
+
+**Where the flag reaches, and where it does not.** A fact about the shared plane's *policies*, the
+connection's role being a superuser, `BYPASSRLS` or a member of the owner of a per-tenant shared-plane
+relation, names that plane's decline flag from ISO-09's `PLANE_ROW_SCOPE`, and with the flag set the boot
+proceeds and the doctor lists the flag with the fact beside it: such a host runs the shared plane on the
+type, the choke and the scan alone, which is the posture `acknowledgeNoBackofficeBackstop` declares. A
+fact about the *ownership* of, or membership in the owner of, a member of `13-audit-worm.md`'s
+`IMMUTABLE_TABLES`, of `08-scope.md`'s SCP-05 session ledger, or of its closures names **its own flag**,
+`isolation.acknowledgeServingRoleOwnsAuditChain`, and never the shared plane's, so a host that declined
+its row policies has not thereby declined the integrity of its own audit trail and a host that cannot
+split its roles has not thereby declined its row policies. With that flag set the boot proceeds and the
+doctor's line reads that the audit trail has `no guard`, in those words. That split is the pass of
+2026-09-17's and it is decision 13 re-answered; section 7's decision 13 carries the argument, including
+why the flag exists after the same pass first wrote the refusal without one, and
+`13-audit-worm.md`'s WRM-11 carries the consequence. A plane whose entry is not declinable refuses
+with no flag either way. The subject of both layers is ISO-05's derived set on every armed plane, with
+each partition of a partitioned member, both members of `IMMUTABLE_TABLES`, and the SCP-05 ledger and its
+closures.
+
+**Why the membership read answers true on a host that has just done the right thing, and what that
+costs.** The read is `pg_has_role(current_user, owner, 'MEMBER')`, which is transitive, and it is
+deliberately the widest of the three spellings because `MEMBER` holds for a grant made `WITH INHERIT
+FALSE, SET FALSE` whose holder can still grant itself `SET` through its admin option. One consequence
+was measured by this pass's own closing round, after the pass had written the refusal with no flag, and
+it is why the flag came back. On a host built the way the old tree builds one there is one role and it
+is the serving role, so it is the only credential that can create the provisioning role. On PostgreSQL
+16 and later the creator of a role is recorded as a member of it with admin option, and the grantor of
+that automatic grant is the cluster's bootstrap superuser, so the serving role becomes a member of the
+provisioning role, which is a member of the owner, and the transitive read answers **true** on a host
+that has just performed exactly the split `20-execution.md`'s ordering 12 asks for. The serving role
+cannot undo it either: revoking its own grant leaves the automatic one, and revoking that one requires
+`GRANTED BY` the bootstrap superuser, which it is refused with `42501` (**observed**, the grant's shape
+at `_evidence/hardening-2026-09-17/engine/e2_chain_owner.txt` E2-P2 and E2-P3, and the transitive answer
+and the refused revoke by the closing round's own reproduction, recorded in
+`HARDENING-2026-09-17-review-debt.md` section I). So the split's first step is not one a host can
+perform with the credential it has, and the requirement is stated where a host meets it, in ordering 12:
+**one bootstrap action by a role that is not the serving role**, creating both roles and leaving the
+serving role a member of neither. Sol cannot make a host arrange that, which this invariant's weak field
+already says of two roles in general, and a host that cannot arrange it sets the flag and is listed
+rather than not booting at all.
+
+sol's own migrations, the ledger, the plane functions, the chain tables and the renderer's policies run on
+the connection the configuration names for provisioning, `isolation.provisionConnectionName`, which the
+old tree already carries for one purpose and defaults to the central connection
+(`services/isolation/vector_provisioning.ts:114-116`); the boot does not trust the name, it reads the
+owners. That provisioning connection is registered only when the application environment is `console`,
+never in a web or worker process, and a serving boot in which an owner-capable provisioning connection is
+configured is refused, since ISO-15's guarantee that request and job code cannot act as the owner rests on
+the owner's credentials being absent from the serving process; the old tree instead exports the
+provisioning name and opens it from in-app code (`services/index.ts:118`,
+`services/isolation/vector_provisioning.ts:154`), which is the posture this refuses (panel 3, advocate-5).
+
+Added 2026-09-16 by the cross-tenant review (`REVIEW-2026-09-16-cross-tenant.md`), found while correcting
+the review's own mechanism after its panel, since every privilege that mechanism revokes is void for a
+runtime role that owns the relation. **Extended 2026-09-17 by the review's third panel**: the
+operating-system predefined roles, the console-only provisioning connection and the refusal of a serving
+boot that carries it are that panel's. **Restated 2026-09-17 in the permitted form**
+(`HARDENING-2026-09-17-review-debt.md`): layer two, the widening of the function read to every schema, the
+host's declared exceptions and the flag's split are that pass's, and the three capabilities layer one
+admits in silence were observed rather than argued.
 
 *Altitude.* Replaces a sentence in a migration stub's comment, "The app's runtime role must NOT have
 BYPASSRLS or SUPERUSER" (`enable_rls_backoffice_isolation.stub:28-29`), which nothing reads, and it
 replaces the per-host assumption, never written, that the role that runs the migrations and the role
 that serves requests are different. The old tree makes them the same role by construction: it creates
 the shared schema, runs its migrations and creates tenant schemas through the application's own
-connection (`commands/setup_backoffice.ts:21`, `services/isolation/schema_pg_driver.ts:78`).
+connection (`commands/setup_backoffice.ts:21`, `services/isolation/schema_pg_driver.ts:78`). Layer two
+additionally replaces the reading, held by the version of this invariant committed on 2026-09-16, that an
+enumeration of PostgreSQL's privileged names is a statement about capability.
 
 *Mechanism.* A boot-time shape check, discipline rule 4, reading the catalog through ISO-08's
-declaration, whose projection gains the owner facts beside `policyRoles`; ISO-07's verdict then answers
-`unprotected` for a relation whose owner the connection is a member of or whose owner bypasses row
-security, with that reason, so the existing fail-closed path carries the refusal rather than a second
-one. Every read in the statement was run as the runtime role against PostgreSQL 17.3 and returns what the
-check needs (**Observed**, `_evidence/review-2026-09-16/engine/RESULT.txt`, the identifiers in brackets).
-On the fixture as this document requires it, the read answers no fact at all [K1]. With the runtime role
-made a member of the owner role, it names every relation in the subject, the plane functions and both
-schemas [K2], and that membership is the whole backstop gone: the member turns `FORCE` off and reads
+declaration, whose projection gains the owner facts beside `policyRoles` and, for layer two, one entry per
+axis carrying the SQL that produces its observed set and the type of its recorded set, so `RuntimeRoleShape`
+is a mapped type over the declaration's keys and an axis cannot be typed without an expression feeding it.
+ISO-07's verdict then answers `unprotected` for a relation whose owner the connection is a member of or
+whose owner bypasses row security, with that reason, so the existing fail-closed path carries the refusal
+rather than a second one. The forcing constructs are four. A type where the bad state has no
+representation, for the per-axis verdict record, which cannot be built with a recorded element that
+carries no adjudication. A total function over a closed vocabulary, for the comparison itself, which is a
+difference of two sets in both directions and therefore has no predicate to forget. A boot-time
+derivation, for every axis's vocabulary, which is a query result rather than a list, and for the permitted
+baselines, which are generated from a freshly initialised cluster per supported major rather than typed.
+And a single choke, ISO-08's declaration and ISO-07's existing verdict. Every read of layer one, and every
+read of layer two, was run as the runtime role against PostgreSQL 17.3 and returns what the check needs
+(**Observed**, `_evidence/review-2026-09-16/engine/RESULT.txt` for layer one and
+`_evidence/hardening-2026-09-17/engine/` for layer two; the identifiers in brackets are those runs'
+assertions). On the fixture as this document requires it, layer one answers no fact at all [K1] and each
+axis of layer two answers its recorded set [E1-2a, E1-3c, E1-4a, E1-5a, E5-T7]. With the runtime role
+made a member of the owner role, layer one names every relation in the subject, the plane functions and
+both schemas [K2], and that membership is the whole backstop gone: the member turns `FORCE` off and reads
 every tenant and the session ledger with no claim [K3]. Revoked, the read is clean again and the sweep
 reads zero rows [K4]. A superuser connection answers true and can create in both schemas [K5]. The same
 query shape reads the policies and the functions ISO-13's boot comparison needs [K6, K7]. A `BYPASSRLS`
@@ -1997,29 +2240,67 @@ runs an operating-system program, the read clean again once the role is revoked 
 superuser, which reads every tenant through a policy that answers zero to the same role reading the table
 [M12], is named by the read [M12b].
 
-*Why this is honestly weak.* The check is a closed enumeration of the role attributes and predefined-role
-memberships PostgreSQL treats as privileged, superuser, `BYPASSRLS`, `REPLICATION`, membership in or the
-ability to become one of those or the owner, the data roles read through the ledger privilege, and the
-three operating-system roles; a predefined role a future PostgreSQL adds, or a `SECURITY DEFINER` function
-owned by another privileged role in a schema outside the two ISO-06 reads, is a capability this
-enumeration does not name until it is added to it. The check reads the objects sol derived and the two
-schemas it knows; a host that creates a table, a view or a function under another schema and grants it to
-the runtime role is outside the subject, and a policy ISO-05 does not derive is outside ISO-06's reach
-already. The privilege
-read covers the ledger; a data role's privileges on the chain tables meet WRM-11's own boot check and its
-owner-scoped insert policy, and on the per-tenant relations they meet the row policies, so
-`pg_read_all_data` alone reveals ledger hashes and session ids, neither of which is a claim [N9b]. A role
-granted membership in the owner, or a bypassing role, after boot passes until the next boot, and the
-doctor's line is the only report in between. The replication half reads the attribute and not
-`pg_hba.conf`, so a host that admits replication connections for another role, one the application never
-uses, is outside the check; the attribute was missed by the first version of this read and found by the
-review's second panel. The check refuses a posture; it cannot make a host provision two roles, which for
-a managed PostgreSQL means a second set of credentials the host has to hold, and whether every provider
-lets a non-superuser own a `SECURITY DEFINER` function was not checked.
+*Why this is honestly weak.* Three bounds, and the first is the one that matters.
 
-*Fail posture.* Fail-closed at boot, naming the fact, the object and the flag, with the flag as the only
-way through and the doctor as its report, per discipline rule 7. No relaxed posture in development or
-test, per `11-config-boot.md`'s CFG-05.
+**Against a party that can write the catalog, this invariant proves nothing, and nothing in sol can.** Sol
+runs inside the cluster it is reading. A superuser, or any role that can grant, can grant the runtime role
+anything after the read, replace a definer function the record permits, set
+`session_preload_libraries` on the runtime role to load code into the serving session, or read every
+tenant's rows itself without involving sol at all. The subject of this check is therefore exactly one
+thing, the host's own configuration as seen on the serving connection at the instant of the boot read. What
+makes that a bound rather than a hedge is that it names who is not bound, anyone who can write the catalog;
+what is still bound, the host's configuration at boot; and where the residual window is, from the read to
+the next boot with the doctor as its only report. All three are falsifiable.
+
+**The window between boots is irreducible by any boot read**, and layer two does not shrink it. A role
+granted membership in the owner, or a bypassing role, after boot passes until the next boot. It cannot be
+closed by transaction isolation either, because PostgreSQL's catalog scans do not honour the transaction
+snapshot, so the role read and the relation read cannot be made atomic inside one repeatable-read
+transaction. The option this pass did not take, and it is recorded here rather than implied away, is a
+per-statement or per-connection re-read, whose cost nobody has priced. What this pass did take is the
+cheaper half: the same query re-issued on a schedule and on every doctor run, emitting its result as a
+registered guard beside `guard.rls_protected_set`, so a host that drifts into the weak posture emits a
+dated fact rather than being silent until the next deploy. That emission is a report and not a refusal,
+and whether the re-read should instead end the process is section 7's decision 14, left to the user,
+because a process that exits when a DBA grants a role is an availability property the operator may not
+want.
+
+**Two axes make a bypass less likely rather than impossible, in the words this bundle requires.** Axis 4
+identifies a permitted definer function by a digest of its definition, so a replacement is detected at the
+next boot and not when it happens; the digest differs for a replaced body and returns to its value when
+the body is restored, which is tamper evidence and not prevention (**observed**, `_evidence/hardening-2026-09-17/engine/e5_pinned_and_always.txt`, E5-G9).
+And axis 5's permitted set is the ACL state of a fresh cluster, which every managed provider differs from,
+so on RDS, Cloud SQL, Azure, Neon and Supabase that axis refuses every host until a baseline for that
+provider exists. Whether those baselines are sol's to carry is section 7's decision 15: if they are, sol
+ships a table about other people's clusters and owes a derivation for each, and if they are not, a host's
+first boot on a new provider is a refusal it clears by recording its own baseline, which is self-signed
+and worth the host's honesty. The same cost falls on `CREATE EXTENSION`, which adds `pg_proc` rows and
+grants, so a routine extension install refuses the next boot until it is declared. **The expensive case
+is neither of those, and this paragraph named the wrong one until the closing round over this pass
+corrected it.** It is a membership grant a DBA makes to solve a monitoring problem. That one arrives
+with no deploy, takes effect on the next pod to be rescheduled rather than at a moment anybody is
+watching, and drains a fleet pod by pod; and because axis 2's permitted set is empty on a correct host,
+every legitimate membership a host ever grants is a boot refusal until it is declared. That is the
+action operators actually perform, and it is the one to be honest about, because a gate that reddens
+after routine work is a gate somebody silences. Two things keep it survivable and both are this pass's:
+such a role is declarable on what it confers rather than refused for being one the server pins, and the
+doctor's re-read reports the drift before the next boot meets it.
+
+**Why the first pass enumerated, which the version committed on 2026-09-16 did not say.** The denylist was
+reachable in one query against one cluster on one afternoon, and layer two needs a derived baseline per
+major, a harness that initialises a throwaway cluster to derive it, and a configuration surface for the
+host's exceptions, none of which could be observed in that pass. That is a cost and reversibility reason of
+the same kind section 7's decision 13 gives, and writing it is what makes the earlier choice an honest weak
+mechanism rather than an unexamined one.
+
+*Fail posture.* Fail-closed at boot. A layer-one fact about the shared plane's policies names the fact, the
+object and that plane's decline flag, with the flag as the only way through and the doctor as its report,
+per discipline rule 7. A fact about the ownership of `IMMUTABLE_TABLES`, the ledger or its closures, and
+any layer-two element outside the recorded and declared sets, names the axis and the element and refuses
+with no flag to name. No relaxed posture in development or test, per `11-config-boot.md`'s CFG-05. The
+whole invariant is conditioned on the three built-in PostgreSQL drivers: under `sqlite-memory` every plane
+answers `none`, there are no roles, no row security and no definer functions, so both layers derive an
+empty subject and the boot passes with no flag, which section 5's acceptance line requires.
 
 *Mutant.* Grant the owner role to the runtime role in a fixture: the boot refuses naming every relation
 [K2], and the same fixture with the refusal disabled reads every tenant [K3]. Connect as a superuser: the
@@ -2029,22 +2310,128 @@ naming that role [K8]. Grant it `pg_write_all_data`: the boot refuses naming the
 Give it `REPLICATION`: the boot refuses naming the attribute [K11]. Grant it
 `pg_execute_server_program`: the boot refuses naming the role [K12]. Create a superuser-owned view in the
 shared schema: the boot refuses naming the view [M12b]. Under `rowscope-pg`, connect as a `BYPASSRLS`
-role with every flag set: the boot still refuses, naming the tenant plane. Null mutant: the fixture as
-required boots with no fact [K1].
+role with every flag set: the boot still refuses, naming the tenant plane. Make the runtime role the owner
+of a member of `IMMUTABLE_TABLES` with every flag set: the boot still refuses, naming the table and the
+ownership. For layer two, one mutant per axis, each planted and observed: grant the runtime role a role
+that is on no list [E1-2d]; grant it `EXECUTE` on `pg_read_file` [E1-3f]; create a definer function owned
+by a bypassing role in a third schema [E1-4d]; set a per-database `search_path` on the runtime role
+[E1-5f]; remove one member from the recorded attribute set [E1-1e] and from the recorded pinned set
+[E5-T6]. Null mutant: the fixture as required boots with no fact and every axis silent [K1, E1-1f, E5-T7].
 
 *Guard.* `backstop_owner.spec.ts` in the fault-injection tier, which is section K of the review's run
-promoted, with a boot spec per fact; the doctor spec for the flag's line; and corpus entries for the
-membership, becoming, data-role, superuser, replication, operating-system-role and view mutants, the last
-of which is the run's planted M12.
+promoted together with the five probes of `_evidence/hardening-2026-09-17/engine/`, with a boot spec per
+fact and per axis; the doctor spec for the flag's line and for the scheduled re-read's guard emission; and
+corpus entries for the membership, becoming, data-role, superuser, replication, operating-system-role and
+view mutants of layer one, the last of which is the review run's planted M12, and for the five axis mutants
+of layer two.
 
 *Anchors.*
 - `derivation` `packages/sol/src/isolation/rls_boot_probe.ts` must contain `pg_has_role(current_user, c.relowner`
+- `record` `packages/sol/src/isolation/runtime_role_shape.ts` must contain `RUNTIME_ROLE_SHAPE`
 - `spec` `packages/sol/tests/@integration/fault_injection/backstop_owner.spec.ts` must contain `rolbypassrls`
 
 *Additive or breaking.* Breaking for every host whose application connects as the role that ran its
 migrations, which is every host built the way the old tree builds one: such a host either provisions a
 second role and runs sol's migrations under it, or sets the shared plane's decline flag and is listed
-by the doctor. Additive to the published surface.
+by the doctor, and after 2026-09-17 the flag no longer covers the ownership of the chain tables or the
+ledger, so that host must split the role before sol's first migration rather than declare its way past it.
+Breaking a second time for every host on a managed provider or with an extension installed, until axis 5
+carries a baseline for it or the host declares the difference. Additive to the published surface.
+
+**ISO-16. The engine major is adjudicated, and a vocabulary with no catalog projection refuses an
+unadjudicated one.**
+
+*Statement.* At the same boot phase and on the same connection, sol reads `server_version_num` and
+compares its major against the majors it carries a recorded baseline for. An unadjudicated major refuses
+the boot, naming the version it read and the majors sol records, under its own acknowledgement flag,
+`isolation.acknowledgeUnadjudicatedEngineVersion`, which is not the shared plane's decline flag because a
+host upgrading PostgreSQL has not declined its backstop and must not be made to say that it did.
+
+**What the flag admits, which the first version of this invariant did not say and which made the flag
+worthless.** Three of ISO-15's layer-two axes compare against a set recorded per major: the role
+attributes of axis 1, the pinned roles of axis 3 and the catalog grants of axis 5. On an unadjudicated
+major there is no such set, and the version written earlier on 2026-09-17 left the branch unwritten,
+which is two wrong answers and no right one. Comparing against another major's set reports every element
+that major added or dropped, and refuses under layer two's own posture, which named no flag, so the
+version flag admitted the read and handed the host straight to an unflaggable refusal: a host on
+PostgreSQL 16 would be told that `pg_maintain` has vanished, a role 17 introduced. Skipping the axes
+silently would be three of six comparisons answering nothing while the boot reads clean, which is the
+absence folded into a value this bundle exists to remove. So the branch is written and it is the third
+answer: **on a major this flag admits, the three per-major axes do not run, and not running is a
+value.** The boot emits, and the doctor prints, one line per axis that did not compare, naming the major
+it has no set for; the flag's own line says which axes are silent because of it; and the projection
+carries `notCompared` per axis rather than an empty difference, so a reader and a `Record` over the axes
+can both tell "compared and agreed" from "did not compare". The other three axes, the transitive
+memberships of axis 2, the definer functions of axis 4 and the role-level settings of axis 6, compare
+against sets that are not per-major, run unchanged on any major, and are most of what layer two is for.
+
+**And one recorded vocabulary is replaced by a trial, because a recorded one errors rather than
+reporting.** An earlier version of this invariant carried a privilege vocabulary per major, and
+`has_table_privilege` raises `22023` on a privilege name the engine does not know, so a set recorded for
+17 and evaluated on 16 aborts the read rather than naming a difference. The vocabulary is therefore
+derived on the live cluster by trying each name and keeping the ones the engine accepts, which is
+self-adjudicating on every major and needs no record; what stays recorded is the count sol expects to
+survive the trial, so a major that adds a privilege is a difference this invariant reports rather than a
+silence.
+
+This invariant exists for one reason, and the reason is measured rather than argued: ISO-15's layer two is total over
+every vocabulary the catalog projects, and at least two vocabularies it depends on have no projection at
+all. The boundary between a role the server pins and a role a host created is
+PostgreSQL's `FirstNormalObjectId`, a C constant, and nothing in the catalog says what it is
+(**observed**, `_evidence/hardening-2026-09-17/engine/e5_pinned_and_always.txt`, E5-T3, with E5-T1 the
+dependency read that used to carry this and answers the empty set from PostgreSQL 14 onward). Privilege
+names are the second: `has_table_privilege` raises on a name it does not know, so a recorded privilege
+vocabulary can be shown not to have shrunk by trial, and a privilege PostgreSQL adds has no catalog row
+and no catalog column to be found in. The trial finds eight table privileges on PostgreSQL 17,
+`SELECT`, `INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`, `REFERENCES`, `TRIGGER` and `MAINTAIN`, against the
+five ISO-15's layer one enumerates, and `MAINTAIN` is the one 17 added, which is why a vocabulary
+recorded on 17 and evaluated on 16 raises rather than reports.
+
+Added 2026-09-17 by the hardening pass (`HARDENING-2026-09-17-review-debt.md`), and corrected the same
+day by that pass's own behaviour-only closing round, which found that the flag as first written admitted
+the version read and handed the host to a refusal no flag could discharge.
+
+*Altitude.* Replaces nothing, because nothing here read the engine's version. It is what keeps ISO-15's
+layer two from claiming a completeness it cannot hold: layer two is complete over the vocabularies the
+catalog projects, and this invariant is the refusal for the vocabularies it does not.
+
+*Mechanism.* A boot-time derivation of one number and a total `Record` keyed on the majors sol records,
+whose values are the per-major baselines axes 1, 3 and 5 of ISO-15 compare against, so a baseline cannot
+be added without a major and a major cannot be adjudicated without a baseline. The baselines are generated
+by initialising a throwaway cluster per major and reading the same six axes, which is the construct
+`_evidence/hardening-2026-09-17/engine/` already uses for one major, and the generator is what a reviewer
+diffs rather than a table a reviewer trusts.
+
+*Why this is honestly weak.* It refuses an unadjudicated major and it cannot tell whether an adjudicated
+one is adjudicated correctly: a baseline derived on a vanilla cluster of major N is a statement about that
+cluster and not about the host's. It also refuses a minor upgrade of an adjudicated major on no evidence at
+all, because the comparison is per major and PostgreSQL has changed catalog contents inside a major before;
+that is a deliberate coarseness and the finer form, a baseline per minor, was not taken because the
+baseline count would then follow the release cadence rather than the vocabulary.
+
+*Fail posture.* Fail-closed at boot, naming the version and the recorded majors, with
+`isolation.acknowledgeUnadjudicatedEngineVersion` the only way through and the doctor listing it with the
+version beside it, per discipline rule 7. Under `sqlite-memory` the read does not run, since there is no
+engine major to adjudicate.
+
+*Mutant.* Record majors 16 and 17 and boot against 17.3: green. Remove 17 from the recorded set: the boot
+refuses naming 170003 and the recorded majors. Set the flag: it boots and the doctor lists the version.
+Remove a privilege name from the recorded vocabulary and re-run ISO-15's axis 5: the comparison names the
+recorded name that no longer appears.
+
+*Guard.* `engine_version_pin.spec.ts` in the fault-injection tier, beside `backstop_owner.spec.ts`, with a
+corpus entry for the unrecorded major and one for the shrunk privilege vocabulary.
+
+*Anchors.*
+- `record` `packages/sol/src/isolation/engine_baselines.ts` must contain `ADJUDICATED_MAJORS`
+- `spec` `packages/sol/tests/@integration/fault_injection/engine_version_pin.spec.ts` must contain `server_version_num`
+
+*Additive or breaking.* Additive to the published surface. Breaking for a host on a major sol does not
+record, which on the day this lands is every major but 17, since 17.3 is the only one any baseline here
+was derived from; such a host sets this invariant's flag, boots with layer two's three per-major axes
+declared as not compared, and appears in the doctor's report saying so, which is a weaker posture the
+host chose and not a refusal. The generator that produces a baseline is what turns that host into a
+compared one, and until it has been run on a second major this invariant's own honest reach is one.
 
 ## 4. Fix order
 
@@ -2301,7 +2688,13 @@ wave 4.
   check suite, so at that host's boot the derivation runs alone and sees only the models the
   application imported. The one control a host does get is the empty-set boot failure and the
   `guard.rls_protected_set` emission, which turn a derivation that silently returns nothing into a
-  loud one. Completeness for a host's own models is not closed by anything here.
+  loud one. Completeness for a host's own models is not closed by anything here. **Corrected
+  2026-09-17** (`HARDENING-2026-09-17-review-debt.md`): between the audit of 2026-09-14 and that date
+  this sentence credited a control the audit had re-scoped away for the backoffice plane, so for two
+  commits the one control it named did not exist on the plane it matters most on. The re-scoping is now
+  withdrawn in ISO-05 and the sentence is true again as written. It stays weak for the reason that has
+  not changed: the empty set is loud, and a host's own model that the boot never imported leaves the
+  set non-empty and the relation unprotected, which is the state nothing here sees.
 - **ISO-09 makes the pair exist and makes the read path go through it; it cannot make a host apply the
   migration.** `postPublishRls` fires only for `selectedCore.includes('rls')` at `configure.ts:612`, a
   configure-kit rule on the manifest surface, which `10-platform.md` owns and has no section for, and
@@ -2527,21 +2920,113 @@ visible beside it.
     per sensitive relation, which puts the secret behind an operator's authorization instead of behind
     no route at all.
 13. **Does a runtime role that passes through the backstop get a flag of its own?** Added and decided
-    the same day, with ISO-15, by the same instruction. Decided: no. A superuser, a `BYPASSRLS` role or a
-    member of the owner running the application is a host on which the shared plane runs on the type,
-    the choke and the scan alone, which is exactly the posture `acknowledgeNoBackofficeBackstop` already
-    declares, so ISO-15's refusal names that flag, and the tenant plane under `rowscope-pg`, which is not
-    declinable, has no flag to name. A second flag would say the same thing in a second place and would
-    push `11-config-boot.md`'s configuration past its bound of 32 top-level fields. The alternative kept
-    visible is a dedicated `acknowledgeRuntimeRoleOwnsBackstop`, which would let a host say "I know my
-    role is privileged" separately from "I declined the policies". **Corrected 2026-09-17 by the
-    review's third panel.** The first version called that a distinction with no behaviour behind it; it
-    is not. A runtime role that does not own the chain tables is refused every tamper by privilege
-    (`42501` on disabling a trigger, on `NO FORCE`, on a direct write), while a runtime role that owns
-    them or is a member of the owner succeeds at all of them, so the two hosts the one flag conflates
-    have different audit integrity, and `13-audit-worm.md`'s WRM-11 now says the flagged host's trail
-    has none. The decision to reuse the flag stands for this pass, since a dedicated flag is the visible
-    alternative and adopting it in the closing round would change the configuration surface without a
-    panel over it; the honest reason is cost and reversibility, not the absence of a difference, and the
-    stronger posture, a dedicated flag or a separate owner for `IMMUTABLE_TABLES`, is recorded in WRM-11
-    as the audit-integrity option not taken (panel 3, advocate-2 and advocate-3).
+    on 2026-09-16 with ISO-15, decided again twice on 2026-09-17, and the third answer is the one that
+    stands. **Decided: a flag of its own, and the separate owner as the default, the ordering and the
+    only posture that carries a guarantee. The chain tables and the session ledger get a separate owner,
+    the shared plane's decline flag does not reach their ownership, and a host whose serving role owns
+    them boots only under `isolation.acknowledgeServingRoleOwnsAuditChain`, whose doctor line says the
+    audit trail has no guard.** The second answer of the day removed the flag entirely, and this pass's
+    own behaviour-only closing round refuted that: the split's first step needs a credential the host
+    class this decision names does not have, so a refusal with no flag leaves that host with no bootable
+    posture at all, where before the pass it booted by setting one boolean. The reasoning is in ISO-15's
+    paragraph on the transitive membership read and in `20-execution.md`'s ordering 12; in one sentence,
+    the serving role is the only credential such a host has, it is the only role that can create the
+    provisioning role, PostgreSQL 16 and later record the creator as a member of what it creates, and
+    that automatic grant is the bootstrap superuser's to revoke and not the serving role's. What
+    separates this answer from the one of 2026-09-16 is therefore not the existence of a flag but three
+    things: the flag is the audit trail's own rather than the row policies', so one boolean no longer
+    waives two unrelated guarantees and a third; the separate owner is the default and an ordering rather
+    than an option nobody takes; and the bootstrap a host must arrange is written down where the host
+    meets it instead of being discovered at a failed deploy. The shared plane's *policies* keep the flag they had: a
+    host may run them on the type, the choke and the scan alone, and say so, which is what
+    `acknowledgeNoBackofficeBackstop` declares. The *ownership* of a member of `13-audit-worm.md`'s
+    `IMMUTABLE_TABLES`, of `08-scope.md`'s SCP-05 ledger or of its closures is outside that
+    declaration, because a host that declines row policies has not thereby declined the integrity of
+    its own audit trail, and one boolean was waiving both.
+
+    The first version of this decision answered "no flag" on three reasons. The first, that a
+    privileged runtime role is the same posture the flag already declares, was refuted by the review's
+    own third panel: a runtime role that does not own the chain tables is refused every tamper by
+    privilege while one that owns them succeeds at all of them, so the two hosts the one flag
+    conflates have measurably different audit integrity. The decision was then kept on the second and
+    third reasons, and both are now answered. The second, that a second flag would push
+    `11-config-boot.md`'s configuration past its bound of 32 top-level fields, was true of a flag and
+    argues nothing about the posture this decision now takes: **a separate owner costs no
+    configuration field at all.** It is a migration and a boot read, and the read is one column of a
+    query ISO-15 already issues. Using a saturated field budget to decide an audit-integrity posture
+    was the defect in the reasoning, and it is worth naming because the budget is an unargued
+    acceptance bullet with no invariant, no generator and no gate behind it, while the integrity of a
+    host's audit trail is a property of a running system. The third, cost and reversibility, was the
+    honest reason and it is now measured rather than estimated: the split needs a provisioning role
+    that is not a superuser, carrying `CREATEROLE` and `CREATE` on the database, and that role creates
+    the owner, creates the tables and the definer append function under it, grants the runtime role
+    `EXECUTE` and `SELECT`, and revokes its DML, with no superuser at any step (**observed**,
+    `_evidence/hardening-2026-09-17/engine/e2_chain_owner.txt`, E2-P1 to E2-P13). Under the split the
+    chain still numbers 1 then 2 through the owner-scoped tail read, the runtime role still reads only
+    its own tenant and reads nothing with no claim [E2-C1, E2-C2, E2-C3], and fifteen attempts to
+    tamper from the runtime role are each refused [E2-X1 to E2-X16]. **Corrected the same day by the
+    closing round, and this is the correction that put the flag back.** That measurement provisioned
+    from scratch, with the provisioning role created by the run's superuser, so it never exercised the
+    path every already-deployed host must take, and two things are true on that path that are not true
+    on the measured one. Reassigning a table the serving role currently owns is refused to the
+    provisioning role with `42501`, because `ALTER TABLE ... OWNER TO` requires the ability to act as
+    both the old owner and the new one, and the provisioning role is a member of the new owner only.
+    And the serving role creating the provisioning role makes itself transitively a member of the
+    owner, which ISO-15's own read then names, with the automatic grant beyond its power to revoke.
+    So the honest price is not two bootstrap statements: it is **one bootstrap action by a role that is
+    not the serving role**, creating both roles and reassigning every object sol already owns on that
+    host, and on a managed provider whose bootstrap role belongs to the provider it is a support
+    request of unmeasured outcome. That is the cost the flag exists to let a host decline.
+
+    Three further facts settled it, each observed on the same run. A migration that revokes DML from
+    the owner is not a control, because the owner revokes from itself and grants it straight back
+    [E2-H9]. The tamper is not a one-off: with the posture restored the owner re-runs the whole
+    sequence at will [E2-H10]. And the carve-out was wider than `13-audit-worm.md` described it: on
+    that host the owner-scoped `FOR SELECT` policy the third panel added so the append function can
+    read its chain's tail is the *runtime role's own* policy, so inside one tenant's claim the runtime
+    role reads every tenant's chain rows and the platform's as well [E2-H0c]. The carve-out paragraph
+    said the trail had no integrity guarantee; it did not say the trail also lost its confidentiality
+    boundary. Deleting the carve-out removes both on every host that splits, and it is why the
+    owner-scoped read policy is safe there: it is safe exactly because the runtime role is not the
+    owner. On a host that sets the flag, both losses stand together, and WRM-11 now says so in one
+    sentence rather than claiming only the integrity half.
+
+    The alternative kept visible is the posture of 2026-09-16, one flag for the row policies and the
+    audit trail together, and it is what this replaces: it conflated two hosts with measurably
+    different audit integrity and it waived a third guarantee, SCP-05's ledger, that nobody named. The
+    reading this pass tried and withdrew, no flag at all, is recorded here rather than in a footnote,
+    because withdrawing it is the more interesting fact: a refusal with no flag is stronger than a flag
+    only where the posture it demands is reachable, and for the host class this decision names the
+    posture needs a credential that host does not have. A control whose only remaining choice is "do
+    not run" is not a stronger control, it is an unreachable one, which is the reachability test
+    `00-foundation.md`'s discipline rule 8 asks of every guard and which this pass failed for one
+    commit. The cost of the decision as it now stands, stated plainly: every host built the way the old
+    tree builds one, and both reference applications, needs one bootstrap action by a role that is not
+    the serving role before sol's first migration, and a host that cannot arrange one runs with its
+    audit trail declared unguarded rather than not running. `20-execution.md`'s twelfth ordering carries
+    the bootstrap and section 5's acceptance line carries both boots.
+14. **When ISO-15's facts change after boot, does the re-read refuse or report?** Added 2026-09-17
+    with ISO-15's layer two. The boot read is a snapshot, and a membership or a grant made after it
+    passes until the next boot, which is the window ISO-15's honesty bound names and which no
+    boot-time read can close. This pass took the reporting half, a scheduled re-read of the same query
+    on every doctor run emitting a registered guard, and left the refusing half open because it is an
+    availability property rather than a design one: a process that exits when a DBA grants a role
+    during an incident is a posture an operator may refuse, and nobody here has asked one. The
+    recommended default is to report, with the guard's severity high enough to page, and to revisit on
+    the first host that asks for the refusal. The alternative kept visible is the engine half, a
+    predicate inside `sol_platform_read_allowed`, which already runs once per statement as an
+    `InitPlan`, asserting that `current_user` is not a member of the relations' owner and raising
+    `42501` naming the fact; that converts a post-boot grant into a loud refusal on the platform read
+    path alone, and its cost is one catalog lookup per statement there, which this bundle has measured
+    for one plan shape on one machine and nowhere else.
+15. **Whose job is the per-major, per-provider baseline ISO-15's fifth axis compares against?** Added
+    2026-09-17. Axis 5 compares the runtime role's catalog grants against the state of a freshly
+    initialised cluster, and every managed provider differs from one, so on RDS, Cloud SQL, Azure, Neon
+    and Supabase that axis refuses every host until a baseline for that provider exists. Either sol
+    carries the baselines, and then sol ships a table describing other people's clusters and owes a
+    derivation for each one it claims, or a host records its own on first boot, which is a self-signed
+    baseline worth exactly the host's honesty. The recommended default is the second, with the host's
+    baseline written by a sol command that reads the six axes and prints them, so what the host signs
+    is a derivation's output rather than a hand-typed list, and with the doctor reporting that the
+    baseline is the host's own rather than sol's. This decision blocks nothing before wave 4 and it
+    must be answered in wave 4, because the axis refuses a managed host until it is.

@@ -32,7 +32,23 @@ the document owning its surface; five rows declare one, each with a reason the g
 `design/core-readiness/HANDOFF.md` is the measured inventory the design rests on: 68 demands on the
 kernel and 124 defects in the old core, every row anchored to a file and a line.
 
-`design/sol-build/REVIEW-2026-09-16-cross-tenant.md` is the newest record and it changed the design in a
+`design/sol-build/HARDENING-2026-09-17-review-debt.md` is the newest record, and read it before the
+review below, because it corrects the review in seven invariants and re-answers one of its decisions
+twice. It took four concerns the user raised about that review, confirmed all four, and then found two
+things larger than any of them. The first: a platform session's mint opens a session for its own caller,
+so in-process code execution on any serving host is a whole-fleet read with an attribution the attacker
+chooses, and the reason it ranks above everything the user named is that it falsifies the sentence
+ISO-13's own mechanism opened with, "they are what holds against code sol does not see", when all
+request-path code holds the runtime connection. The second: `09-isthmus.md`'s GRD-05 carried a dual event
+emission whose only stated reason its own block refuted eleven lines below it. ISO-15 is restated in a
+permitted form after three capabilities were made real against a live cluster with all eleven of its
+reads clean, ISO-16 pins the engine major, and 186 assertions across five probes sit in
+`_evidence/hardening-2026-09-17/`. **Its own closing round then raised 23 findings, six blocking, and
+four of those were one mistake in four places**: the pass wrote boot refusals with no flag on states a
+real host cannot leave, which would have bricked four host classes. All 23 are applied and section I
+records them, so a claim in that record with no correction beside it is one three lenses did not break.
+
+`design/sol-build/REVIEW-2026-09-16-cross-tenant.md` is the record before it and it changed the design in a
 place a reader of the audit would not expect. It validated an architecture report on cross-tenant
 analytics (kept verbatim in `design/_inputs/`) claim by claim and **ran** what it could: the backoffice
 backstop the audit made the default on 2026-09-15 turned out to have **no door**, since its policy
@@ -67,13 +83,22 @@ node design/sol-build/check-invariant-ids.mjs
 node design/sol-build/check-anchors.mjs
 node design/sol-build/check-readme-counts.mjs
 node design/sol-build/check-isthmus-pillar.mjs
+node design/sol-build/check-record-closing-round.mjs
+node design/check-inputs-adjudicated.mjs
 node design/conto-universal-monetization/check-traceability.mjs --sources=<dir>
 ```
 
 Every sol gate also takes `--self-test`, and that is the half worth running: it plants each violation
 against a patched input and asserts the run goes red. `check-crossrefs` has 23 cases,
 `check-invariant-ids` 13, `build-invariants` 12, `check-anchors` 22, `build-demand-coverage` 20,
-`check-readme-counts` 13, `check-isthmus-pillar` 18.
+`check-readme-counts` 13, `check-isthmus-pillar` 18, `check-record-closing-round` 26 and
+`check-inputs-adjudicated` 24.
+
+`check-record-closing-round.mjs` also takes `--record`, which rewrites `invariant-bodies.hash.json`.
+That ledger pins every invariant block's body, and a block whose hash has moved either names a record,
+which then owes a behaviour-only closing round, or carries an entry in the ledger's `editorial` list
+with a reason. Run `--record` in the same commit as the edit; the rewrite is a diff a reviewer reads
+beside the document that changed.
 
 **`--check` now means it.** `build-invariants.mjs` and `build-demand-coverage.mjs` used to call
 `writeFileSync` unconditionally and never read the flag, so the two commands documented above as
@@ -90,10 +115,38 @@ the audit row from the old registry (`packages/core/src/isthmus/registry.ts` lin
 `e861abd`) into `09-isthmus.md` section 1a, under the recorded decision that `scope:bypass`, the one
 real event outside the taxonomy, is renamed `isthmus:audit:scope:bypass` with a dated deprecation and a
 one-release dual emission; `09-isthmus.md`'s `GRD-05` carries the reasoning, its guard field the
-closing run, and section 7's decision 5 the choice. The rule stands: do not silence it, and do not
+closing run, and section 7's decision 5 the choice. **The dual emission is withdrawn as of 2026-09-17**
+(`HARDENING-2026-09-17-review-debt.md`): the rename stands, and the carry it was given does not, because
+GRD-05's own block observed eleven lines below the mechanism that no production file ever dispatched the
+legacy spelling, so there was no subscriber to carry and the alias would have made sol emit the legacy
+name as a new emission for one release. The rule stands: do not silence it, and do not
 close a future red by inventing plausible rows, because the gate cannot tell a real row from a
 fabricated one, which its own docblock says out loud, and the only thing that made this close honest
-is that the rows were copied and a reader can diff them against the lines named.
+is that the rows were copied and a reader can diff them against the lines named. **Three gates are now
+in that position and all three say so**: `check-isthmus-pillar.mjs` cannot tell a copied row from an
+invented one, `check-record-closing-round.mjs` cannot tell a sat panel from a typed one, and
+`check-inputs-adjudicated.mjs` cannot tell a real adjudication from a pointer somebody wrote.
+
+**A record that changes an invariant closes with a behaviour-only round, and the round is not optional.**
+`00-foundation.md`'s discipline rules 14 and 15, `19-verification.md`'s VRF-06 and
+`check-record-closing-round.mjs` are that rule with a subject. The measured reason: the third panel over
+`REVIEW-2026-09-16-cross-tenant.md` found a blocking defect the review had planted itself, a definer
+function written "of the same shape" as one the same run had observed, and two earlier panels read past it
+because the sentence sat inside a paragraph carrying real `**Observed**` markers. The rule then paid for
+itself immediately: the round over `HARDENING-2026-09-17-review-debt.md` raised 23 findings, six
+blocking, four of which were the same mistake in four places, a boot refusal written with no flag on a
+state a real host cannot leave. **The gate forces a shape and never a round**, which its own docblock
+says, and its rule 4 over-reports on prose that imports nothing: do not close a red run there by writing
+the section, and do not discharge an analogy by sprinkling an evidence marker into a sentence that has
+nothing to disclose. One lens of a closing round is given a side and told to argue the change made a real
+host worse off, because a neutral lens defers to the mechanism most recently written.
+
+`check-inputs-adjudicated.mjs` is the design-level half: every file under `design/_inputs/` declares
+either `> **Adjudicated.** See <record>` or `> **Not adjudicated.** <reason>` in its first twelve lines,
+the pointer must be a record of `design/sol-build/` and not a numbered document, and the record must name
+the input's own path back. It exists because the cross-tenant report sat in that directory for a day
+saying "requiere aprobación antes de wave 2" while a record had already refuted eighteen of its
+ninety-seven claims, and no gate under `design/` opened a file there.
 
 `check-readme-counts.mjs` is the cheapest gate here and it exists because the four hand-written counts
 in `design/sol-build/README.md` describe files that generators own, and nothing checked them. It

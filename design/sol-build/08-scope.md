@@ -456,7 +456,8 @@ red each time).
 
 - **The session's brand**, the catalogue's third construct: `new PlatformSession(...)` fails with
   "Constructor of class 'PlatformSession' is private", and a literal fails on the missing brand.
-- **The request's brand**, the same construct with a runtime registry behind it: a request object the
+- **The request's brand**, the same construct as the session's brand above with a runtime registry
+  behind it, compiled in the same probe (`_evidence/review-2026-09-16/types/`): a request object the
   caller builds, and a context `HttpContextFactory` builds with no cast, both fail with "Property
   '[requestBrand]' is missing"; a double cast compiles, as it does for every brand, and the middleware's
   registry answers `not-dispatched` for a context it never saw, which is the runtime half and was not
@@ -520,9 +521,68 @@ an engine that refuses a claimed read with no session row. Six things stay expre
    a satellite or a host that does not run it.
 2. **An authorizer that grants everything** compiles and runs; that is a posture the host chose, and the
    doctor reports whether an authorizer is configured without calling it.
-3. **The runtime role can open a session for anyone.** The open function runs for any caller holding
-   that role, with the principal and grants the caller passes [N17]; what that leaves behind is a ledger
-   row naming them, which is the attribution record and not a defence.
+3. **The runtime role can open a session for anyone, and this is the largest thing SCP-05 does not
+   close.** The open function runs for any caller holding that role, with the principal and grants the
+   caller passes [N17]; what that leaves behind is a ledger row naming them, which is the attribution
+   record and not a defence. **Measured 2026-09-17** (`HARDENING-2026-09-17-review-debt.md`,
+   `_evidence/hardening-2026-09-17/engine/e3_open_attenuation.txt`): the principal argument is
+   unconstrained, so the row can name a principal that exists nowhere [E3-R1b]; the grant argument is
+   unconstrained at the engine, so a grant no registry declares is stored and would satisfy a policy
+   that later asked for it [E3-R1c], because the closed vocabulary above is a TypeScript control and the
+   SQL function does not carry it; and nothing inside the function can tell sol's mint from any other
+   caller, since `session_user` is the same runtime role for both and no input differs [E3-R3]. Two
+   changes follow and are part of this invariant from that date. The open function **stamps**
+   `session_user`, `pg_backend_pid()`, `inet_client_addr()` and `clock_timestamp()` into ledger columns
+   no argument can supply. **Corrected the same day by this pass's closing round**, which measured what
+   the first version of this sentence claimed and found two of its five columns worthless: it stamped
+   `current_user`, which inside a `SECURITY DEFINER` function is the function's owner and therefore the
+   same constant for every caller on every row forever, and `application_name`, which the runtime role
+   sets to any string with no privilege, so a column this invariant called engine-asserted carried
+   caller-forged free text. Both are gone: `application_name` is stamped only in a column named for what
+   it is, caller-supplied, or not at all. And the four that remain are honest about their reach, which is
+   the second half of the correction: they distinguish a session opened from another host, another
+   connection or another moment, and they **do not distinguish sol's own mint from any other code in the
+   same process**, because `session_user` is the pooled runtime role for both and E3-R3 already
+   established that no input to the function differs between them. So the stamping is forensic value
+   across connections and hosts, and it is not attribution against the threat decision 10 names. And the
+   function reads a **roster**, one row per principal with
+   that principal's provisioned grants, owned by the same owner as the ledger and written only through
+   the provisioning connection. It refuses a principal the roster does not carry. For a principal it
+   does carry, asking for a grant that principal does not hold, it **opens with the intersection and
+   records both sets**: the row carries the grants requested and the grants granted as two columns, and
+   the difference emits `isthmus:audit:platform:refused` naming them. That is neither of the two
+   behaviours this invariant considered first, and the closing round over the pass that wrote it is why.
+   Dropping silently was refused on measurement and stays refused: it records the reduced grants with no
+   trace that more were asked for, and then surfaces either as a privilege refusal inside the sweep or,
+   over an empty relation, as the number zero with no error at all [E3-A5b, E3-A5c, E3-A5d], which is
+   `01-diagnosis.md`'s R6 shape. Refusing the whole session was what the first version took, and it is
+   wrong for the case that matters: an on-call operator whose roster row carries `audit:read` asks for
+   `audit:read` and `tenant:enter` during an incident, the host's authorizer grants both, and the
+   operator gets nothing at all rather than the read they were entitled to. Recording both sets keeps
+   the R6 objection answered, since nothing is silent, and it agrees with the intersection this
+   invariant already computes over the authorizer's own answer instead of adding a second rule that
+   narrows differently. The roster is **seeded by the migration that creates it**, from
+   `platform-sessions.ledger.json`, which already names every system call site with its grants, so the
+   first boot after it lands does not refuse sol's own cross-tenant verify, `reporting`'s report runs,
+   `tenant_exec` or the admin's operator sessions; an operator principal is added afterwards by a
+   console command on the provisioning connection, which is the only writer. Without the seeding this
+   invariant would place an admission control whose benefit against reading tenant data it measures at
+   zero in front of every cross-tenant read the platform performs, with no initial population and no
+   write path from a serving process, which is what the closing round found. The
+   host authorizer keeps its job and still narrows below the roster, which is a ceiling per principal
+   rather than a decision per session [E3-C1, E3-C1b, E3-C1c], and provisioning a principal is one
+   insert with no deploy and no migration [E3-C2]. What the roster buys is exactly two things and no
+   third: the ledger's principal and grant columns stop being attacker-chosen free text and become a set
+   the host declared, and a grant no principal holds becomes unreachable. It buys **nothing** against
+   reading tenant data, measured: the reachable rows are the same before and after, because any
+   legitimately provisioned principal can read the fleet and that is what the session is for [E3-D4].
+   Deprovisioning does not close a session already open [E3-C2b], so the roster is admission control and
+   revocation stays decision 9's owner command. Refuted and not taken: a secret the mint must present,
+   because the comparison can only be against a digest, so the plaintext has to reach the serving
+   process, and once there any code presents a byte-identical call [E3-S6, E3-S7] while
+   `current_setting` hands the plaintext back inside the mint's own transaction [E3-S5]; the only
+   plaintext-free variant needs a second database role [E3-S8], which is decision 10's construct under
+   another name. The construct that would actually narrow this is section 7's decision 10, left open.
 4. **The request's brand is a type and a registry.** A double cast fabricates the type, and a satellite
    that dispatches requests outside sol's middleware gets `not-dispatched` for every one of them, which
    refuses its operator sessions rather than admitting them.
@@ -795,3 +855,27 @@ visible beside it.
    a revoke grant, which would put revocation in the admin's hands at request time and would add a fifth
    kernel grant; it waits for a measured need, since the one-hour maximum already bounds a session nobody
    can reach.
+10. **Does the mint move to a connection the serving processes do not hold?** Added 2026-09-17 by the
+    hardening pass (`HARDENING-2026-09-17-review-debt.md`) and **left open, which is itself the
+    decision for this pass.** SCP-05's third weak place is that any code holding the runtime connection
+    opens a session for any provisioned principal, and the pass established by measurement that no
+    control inside the database can close it: the function cannot tell its callers apart, and a secret
+    it must be shown has to live in the process that is the problem. The construct that narrows it is
+    the one ISO-15 already took for the provisioning connection. `EXECUTE` on the open and close
+    functions goes to a third role; a `platform.connectionName` under the existing `platform` block
+    names the connection that holds it, so no top-level field is added; that connection is registered
+    only in the processes the host designates, the worker that runs sweeps and the administrative
+    process; and a boot that carries it in a process the host did not designate is refused, as ISO-15
+    already refuses one that carries the provisioning connection. Request-path code in a tenant-facing
+    process then meets `42501` on the function rather than an engine that admits its read. Recommended
+    default: take it, in wave 3, with the split named in `20-execution.md`'s eleventh ordering. It is
+    not taken here for a reason this pass records rather than hides: it changes the configuration
+    surface and the deployment story of `packages/admin` and `packages/reporting`, which connect today
+    on the connection they serve on, and `00-foundation.md`'s discipline rule 14 forbids this pass from
+    landing a mechanism of that size in its own closing round without a panel over it, which is the
+    rule the same pass wrote. The alternative kept visible is to leave the mint where it is and rely on
+    the roster, the stamping and the scan, which the pass measured as buying attribution and vocabulary
+    and not confidentiality, so leaving it is choosing to carry the hole knowingly. The residue of
+    taking it, which must be written when it is taken: code execution inside a designated process still
+    opens sessions, and that is irreducible without moving authorization out of the database's trust
+    boundary altogether.

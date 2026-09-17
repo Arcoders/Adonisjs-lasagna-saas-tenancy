@@ -606,8 +606,9 @@ scripts that must name the kernel's own package: `_evidence/abi-demand.mjs:16` i
 `` `@adonisjs-lasagna/${leaving}` ``, and `20-execution.md:165` makes the first load-bearing, since wave
 12 deletes `packages/core` only when `abi-demand.mjs` reports zero import sites resolving to that name.
 Keying on the members also makes the guard follow the array when a member is added, which a hand-written
-pattern does not. The five `.mjs` guards take the same construct from the other side: the compiler does
-not reach them, so they import the array rather than declaring a copy.
+pattern does not. The five `.mjs` guards take the same construct as the keying above, read from their
+sources and not compiled, from the other side: the compiler does not reach them, so they import the array
+rather than declaring a copy.
 
 *Why this is honestly partial.* For a sol-owned site the compiler or the scan can reach, a satellite name
 cannot be spelled except as a member, so a rename that misses such a site does not compile or goes red.

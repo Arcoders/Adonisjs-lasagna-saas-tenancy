@@ -430,7 +430,14 @@ keeps the alternative beside it.
 10. **Secrets** (`06-isolation.md` decision 12): a relation carrying credentials declares
     `platformRead: { denied }`.
 11. **The owner's flag** (`06-isolation.md` decision 13): a runtime role that bypasses the backstop is
-    refused under the backstop's existing decline flag, with no new one.
+    refused under the backstop's existing decline flag, with no new one. **Superseded 2026-09-17**
+    (`HARDENING-2026-09-17-review-debt.md`). This item stood here unqualified while the decision it
+    names had already been corrected in `06-isolation.md` and in section E of this record, so a reader
+    of the seventeen decisions read a decision whose first reason the third panel had refuted. Both
+    the reason and the decision are now replaced: the chain tables and the SCP-05 ledger get a separate
+    owner on every host, their ownership is outside every flag, and a host whose serving role owns them
+    does not boot. The second reason this item rested on, a saturated configuration budget, argued
+    against a dedicated flag and never against the separate owner, which costs no field at all.
 12. **Reporting** (`02-boundary.md` decision 4): the existing satellite, no kernel analytics contract,
     freshness derived at read time, provenance and no-data as result members, and a seconds-scale
     freshness recorded as unmet.
@@ -487,18 +494,38 @@ and its owner rule; hierarchy out; the admin stays a satellite-shaped private pa
   flag is the weakest of them: on a host that declines the backstop and connects as a role that owns the
   chain tables, the audit trail has no integrity guarantee at all, and the doctor says so; the stronger
   posture, a dedicated flag or a separate owner for the chain tables, is recorded in WRM-11 and decision
-  13 as the option this pass did not take.
+  13 as the option this pass did not take. **Closed 2026-09-17**
+  (`HARDENING-2026-09-17-review-debt.md`): the separate owner is taken, on every host and under no flag,
+  after the posture was measured whole rather than estimated, and that host no longer boots. The pass
+  also found this bullet understated the hole twice, since the one flag waived the session ledger's
+  authorization as well, and the owner-scoped tail-read policy the third panel added gave that host a
+  confidentiality loss the bullet did not name.
 - **ISO-15's boot read is a closed enumeration, not a proof of the absence of capability.** It names the
   privileged role attributes and predefined-role memberships PostgreSQL has today; a future predefined
   role, or a definer function owned by another privileged role in a schema it does not read, is a bypass
-  it would not name until it is added to the list.
+  it would not name until it is added to the list. **Answered 2026-09-17**
+  (`HARDENING-2026-09-17-review-debt.md`), and it was worse than this bullet said. Three capabilities
+  were made real against a live cluster while all eleven reads stayed clean, and only two of the three
+  are named above: the third, an `EXECUTE` grant on `pg_read_file` with no role membership anywhere, was
+  named by nothing here. ISO-15 now carries a second layer that compares whole sets in both directions
+  against a recorded set, so PostgreSQL's own vocabulary growing is a refusal, and ISO-16 refuses an
+  engine major sol has not adjudicated, which is the only mechanism available for a vocabulary the
+  catalog does not project. This record's silence about **why** the first pass enumerated was part of the
+  gap, and the reason is now written in ISO-15's weak field: the denylist was reachable in one query in
+  one afternoon and the permitted form was not.
 - **The report's use cases, latencies and frequencies were not measured.** They are recorded as its
   requirements, and the seconds-scale freshness as one the existing satellite does not meet.
 - **A platform claim is a setting, and the mint runs as the runtime role.** A claim can no longer be
   copied from a stored value, carried out of its transaction or used to close another principal's
   session; any code holding the runtime role can still open a session for the principal and grants it
   names, and what it leaves is a ledger row naming them. Nothing in this bundle makes the open function
-  refuse its own caller.
+  refuse its own caller. **Measured 2026-09-17** (`HARDENING-2026-09-17-review-debt.md`), and ranked as
+  the largest open hole in the design, above the decline flag this section calls its weakest judgement:
+  the principal and the grant are both unconstrained strings at the engine, nothing inside the function
+  can tell sol's mint from any other caller, and a roster of provisioned principals closes the
+  vocabulary without changing one reachable row. The construct that narrows it is `08-scope.md`
+  section 7's decision 10, and it is left open there with its price, because taking it in a closing
+  round is what discipline rule 14 forbids.
 - **The panels were the first second readers.** Section I records what the three found; this version is
   the one after all of them, and the third, a behaviour-only closing round, found a blocking defect the
   review itself had planted.
@@ -608,7 +635,42 @@ After round 2 the engine run has 103 assertions, sixteen planted mutants, three 
 and three detection checks, and the type probes 38 directive claims, 2 controls and seven verifier
 mutants.
 
-**Round 3, 2026-09-17, the closing behaviour-only round.** Two lenses sat over a frozen copy of the
+**Behaviour-only closing round, 2026-09-17.** Forbidden to its lenses: wording, counts, citations,
+specs, evidence scripts. They raised 9 numbered findings, and each one's verdict is below. The section
+that follows is this round's own record, written before `00-foundation.md`'s discipline rule 14 and
+`19-verification.md`'s VRF-06 existed and restated in their declared shape on 2026-09-17 by
+`HARDENING-2026-09-17-review-debt.md`, which is the pass that turned this round's habit into a rule.
+
+1. WRM-11's chain tables break the WORM chain after the first append, because the definer tail read is
+   bound by `FORCE` and returns nothing. Blocking. **Confirmed**, reproduced by the orchestrator before
+   anything was written, and fixed by the owner-scoped read policy, observed as A10 and A11 with the
+   owner read removed as mutant M17.
+2. ISO-15's boot read is a denylist that misses the predefined roles which reach the operating system.
+   Important. **Confirmed**, reproduced by granting `pg_execute_server_program` and running `COPY ...
+   FROM PROGRAM` while the read stayed clean, K12.
+3. WRM-11's flagged-host carve-out leaves the audit trail with no integrity while claiming the triggers
+   as its guard. Important, raised by both lenses from opposite directions. **Confirmed**, and the
+   carve-out itself was then removed on 2026-09-17 by the hardening pass, which measured the posture
+   whole.
+4. SCP-05's migration assumes an end state for the ledger's privileges rather than revoking them.
+   Important. **Confirmed**: `ALTER DEFAULT PRIVILEGES` can leave the runtime role holding `INSERT`,
+   which opens a session, so the migration revokes explicitly.
+5. WRM-10's `chain_key` fill changes no row under `FORCE` and fails its `SET NOT NULL`. Important.
+   **Confirmed**, and the fill migration now turns `FORCE` off and disables the triggers around itself.
+6. Decision 9's premise, that request and job code cannot act as the owner, is unmet because the
+   provisioning connection is an in-app Lucid connection the old tree opens from request code.
+   Important. **Confirmed**, and the connection is now registered only in the `console` environment.
+7. ISO-15 and the ledger owner are placed so that a default host's ledger is born owned by the runtime
+   role and every upgraded host is refused at wave 4. Important. **Confirmed**, and wave 3 gains a
+   `pg_has_role` read keeping the provisioning role disjoint from the serving roles.
+8. WRM-05's reader reports trigger enablement at read time and not the absence of tampering, so it
+   reads satisfied over a rewritten trail. Important. **Confirmed**, and named as enablement rather
+   than tamper-evidence; the hardening pass of 2026-09-17 then closed one of its two routes with
+   `ENABLE ALWAYS` and measured the other.
+9. The wave-3 per-statement session check names no function that wave 3 creates. Minor. **Confirmed**,
+   and SCP-05's wave-3 migration now creates the is-open definer function beside open and close.
+
+Two lenses sat over a frozen copy of the
 version after round 2, both forbidden every finding about wording, counts, citations, tests or evidence
 scripts and asked only for a concrete sequence of events in which the built system does something wrong.
 One attacked the final mechanisms by running them; the other was given a side, to build the strongest

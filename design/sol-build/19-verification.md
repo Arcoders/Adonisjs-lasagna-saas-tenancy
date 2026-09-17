@@ -178,6 +178,98 @@ and reports success.
 
 *Additive or breaking.* Additive.
 
+**VRF-06. A record that changes an invariant closes with a behaviour-only round, and the record carries
+that round's findings and its count.**
+
+*Statement.* `00-foundation.md`'s discipline rule 14, with an address. A record in this bundle whose text
+names an invariant that resolves to a block in `INVARIANTS.md` carries a section whose last round declares
+itself behaviour-only, names the classes of finding its lenses were forbidden, gives a count including
+zero, and gives every finding it numbers one of three verdicts, confirmed, refuted or withdrawn. The
+round is dated on or after the last edit the record made to an invariant, which is the rule the review of
+2026-09-16 learned twice by hand: its second panel's blocking finding was a generated table stale because
+two notes were written after the last regeneration, and the final gate pass follows the last edit.
+
+*Altitude.* Replaces the per-record judgement about whether another round is worth sitting, which in this
+bundle has been made by habit three times, in the audit of 2026-09-14 and twice in the review of
+2026-09-16, and recorded nowhere as a rule. The habit worked: the third panel is what caught the WORM
+chain breaking at its second append. A control that works only while somebody remembers it is what this
+document exists to remove.
+
+*Mechanism.* `check-record-closing-round.mjs`, with `--self-test` and a `--record` mode, and it is honest
+about which half it forces. Four rules, three of them derivations. The set of records is derived **by
+exclusion**, every markdown file of the bundle that is neither a numbered document nor a generated table
+nor the README, so a record is in scope whatever it is called; the first version matched a filename shape
+and this pass's own closing round landed a round-less record past it by putting the date last in the
+name. Every record owes a round, not only one an invariant happens to name, which is the same finding
+from the other side. The obligation to record an edit at all is derived from
+`invariant-bodies.hash.json`, which pins every block's body: a block whose hash has moved either names a
+record, which then owes a round dated on or after the edit, or carries an entry in that file's
+`editorial` list with a reason, and either way the ledger is rewritten in the same commit and the
+rewrite is a diff. That ledger is the answer to the first version's blocking defect, which was that the
+obligation came from the provenance sentence, text the author of the change writes, so an invariant
+rewritten in place with no record owed nothing at all. The verdict rule is a scan over the round's own
+findings, numbered or bulleted, since keying it to a numbered list meant a round could declare zero
+findings and then list three. And the fourth rule is discipline rule 15 mechanised: a scan over every
+invariant block's Statement, Mechanism and Altitude for the closed analogy phrase list, where a hit must
+carry, in the same
+sentence, either an `_evidence/` path, an `**Observed**` marker, an invariant ID, or one of the words
+`not run`, `not compiled`, `not observed`, `unmeasured` or `compile`. The scope is the sentence and not
+the field, and that is the rule's whole precision: a Mechanism of two hundred words almost always carries
+an observed marker somewhere, and the sentence that leans on the analogy is exactly the one that was
+never run, which is how WRM-11's tail read passed two panels. That rule was discriminated before it was
+written rather than after: run against the tree of 2026-09-17 it read fifteen analogies inside the three
+fields, went red on six of them, and stayed green on nine that already named an address or an absence.
+All six were then given the address they were missing, in `06-isolation.md`'s ISO-10,
+`07-lifecycle.md`'s LIF-07, `13-audit-worm.md`'s WRM-11, `14-metering.md`'s MTR-04 and
+`18-testing.md`'s TST-01 and TST-06, which is what the rule is for and not a side effect of it.
+
+*Why this is honestly weak.* The gate forces a shape and never a fact. A panel sits outside this tree, in
+another worktree and another process, and leaves no artefact a script can authenticate, so an author who
+types the section without sitting a round passes every rule. This is `check-isthmus-pillar.mjs`'s ceiling
+exactly, and the same instruction applies: do not close a red run here by writing the section. What the
+gate buys is narrow and worth having, that the absence of a round becomes visible in CI and skipping one
+requires writing a false sentence into a committed file rather than omitting a true one. Three further
+things it cannot tell, each of which a reader must: whether a round declared behaviour-only was
+behaviour-only in substance, whether a finding was reproduced before its fix was written, which is the
+half of rule 14 that carries the most weight and has no mechanism at all, and whether an analogy it lets
+through is sound rather than merely disclosed. And the phrase list is closed while the class of analogy is
+not: a mechanism written by analogy with no analogy word in it passes the scan, so rule 4 makes one habit
+visible and does not make the habit inexpressible.
+
+Two further limits, both found by the round that sat over this invariant's own pass and both worth
+knowing before a maintainer meets them. **Rule 4 over-reports**, because it tests for a phrase and
+cannot tell an import of another claim's evidence from an ordinary connective: a Mechanism reading
+"every plane reaches the doctor the same way, through one registered guard" borrows nothing and is
+reported. The honest discharge is to name what the sentence compares to, which is always possible, or to
+rewrite it without the phrase; the dishonest one is to insert a decorative evidence marker, which the
+gate also cannot tell apart and which is the habit discipline rule 15 exists to remove. And **the hash
+ledger is stateless**, so once a hash is rewritten the run is green: what it buys is not a refusal at
+the moment of an edit but a diff a reviewer sees in a file that is nothing but hashes. Pairing the diff
+with a reason needs the previous commit, which is not this gate's subject, so the reviewer is the control
+and the ledger is what makes the change impossible to make quietly.
+
+*Fail posture.* CI failure of the bundle's check suite, never a runtime posture. Red on the day it lands
+for any record that predates it, which is GRD-02's first-run posture and is accepted here for the same
+reason: a floor that is red on arrival is a measurement, and one that is green on arrival has measured
+nothing.
+
+*Mutant.* Delete the closing-round section from a record that names a new invariant: red. Date the round
+before the record's last invariant edit: red. Take the verdict off one numbered finding: red. Remove the
+`**Observed**` marker from an invariant field that carries an analogy phrase: red. Null mutant, and it
+must stay green: a record whose round is declared empty, with the classes its lenses were forbidden and a
+count of zero.
+
+*Guard.* The gate's own `--self-test`, which plants each of the four rules' violations against a patched
+input rather than against the filesystem, per VRF-02, and the four mutants above as corpus entries.
+
+*Anchors.*
+- `scan` `design/sol-build/check-record-closing-round.mjs` must contain `BEHAVIOUR_ONLY`
+- `derivation` `design/sol-build/check-record-closing-round.mjs` must contain `ANALOGY_PHRASES`
+- `record` `design/sol-build/check-record-closing-round.mjs` must contain `invariant-bodies.hash.json`
+
+*Additive or breaking.* Additive to the published surface, since it touches no code sol ships, and
+breaking for this bundle's own check suite until every record that names an invariant carries its round.
+
 ## 4. Fix order
 
 VRF-01 and VRF-02 before wave 1, which means before `packages/sol` has any behaviour. The corpus is

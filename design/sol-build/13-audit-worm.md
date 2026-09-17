@@ -334,9 +334,72 @@ generator iterates.
 not evidence that no tampering happened: a role that owns a chain table disables the trigger, rewrites a
 row and re-enables it between two reads, and the reader reads `satisfied` over the rewritten trail
 (panel 3, attack-2). On a host ISO-15 admits, the runtime role is not that owner, so the disable is
-refused and the reader's `satisfied` carries its ordinary weight; on the flagged host of WRM-11's
-carve-out the owner is request code, and there the reader is enablement only and the trail has no
-integrity, which is why WRM-11's doctor line reads `no guard` rather than resting on this reader.
+refused and the reader's `satisfied` carries its ordinary weight; since 2026-09-17 ISO-15 admits no other
+host, so there is no host on which the owner is request code and the sentence about a flagged host that
+stood here is withdrawn with WRM-11's carve-out.
+
+**Extended 2026-09-17 by the hardening pass** (`HARDENING-2026-09-17-review-debt.md`), which ran the two
+routes this field had named and could not see, and closed one of them with a keyword. A trigger whose
+`tgenabled` is `O`, which is what `CREATE TRIGGER` gives and what every reader here has read, **does not
+fire in a session whose `session_replication_role` is `replica`**, which is what `pg_restore` sets and
+what several migration tools set: in such a session an update rewrote a chained row and a delete removed
+one, with no trigger in the way, while the projection afterwards read exactly as it had before
+(**observed**, `_evidence/hardening-2026-09-17/engine/e5_pinned_and_always.txt`, E5-G4, E5-G5 and E5-G6).
+The same table with its triggers created `ENABLE ALWAYS` refuses both, and `tgenabled` then reads `A`,
+which the catalog distinguishes, so a read can tell which of the two it has [E5-G1]. So the renderer emits
+`ALTER TABLE ... ENABLE ALWAYS TRIGGER` for every trigger on every member of `IMMUTABLE_TABLES`. It costs
+the ordinary path nothing: outside a replica session both forms refuse alike [E5-G2].
+`session_replication_role` is `SUSET`, so a non-superuser table owner cannot set it [E5-G3] and the route
+needs a privileged session, which is what a restore is.
+
+**What the boot reads about a trigger, corrected the same day by this pass's own closing round, which
+defeated the first version of it.** Reading `tgenabled` and a digest of the trigger function is not
+enough, because neither describes what the trigger fires on. The round dropped both triggers on a chain
+table and recreated them with `WHEN (false)`, re-enabled them `ALWAYS`, and then rewrote a chained row
+and deleted the genesis row: `tgenabled` still read `A`, the function's digest was byte-identical because
+the function was never touched, and both conditions the first version refused on were satisfied while the
+chain was mutable. So the boot reads the trigger's **shape** and not its enablement alone: for every
+member of `IMMUTABLE_TABLES` it requires a trigger per mutating command, `BEFORE`, `FOR EACH ROW`, with
+`tgenabled` equal to `A` and **no `WHEN` clause at all**, read from `tgtype` and `tgqual` in the same
+query, and it names the table and the trigger otherwise. A total read over the trigger's declared
+properties has no room for a trigger that is present, enabled always, correctly digested and inert.
+
+**And the function's text is not a boot refusal, because it is not sol's text.** The same round found that
+the digest half, as the first version wrote it, refuses a host that has been running for months: the two
+chain-table stubs were published into that host's own migrations directory long ago, and WRM-05's own
+verdict field says sol never republishes a stub a host already published, so the digest sol records can
+never match a function whose body is the host's, and one added comment changes the digest while the
+function refuses exactly what it refused before [E5-G9]. A boot refusal on a state no artefact sol
+publishes can reach is not a control, it is an outage. So the digest is a **doctor line and not a
+refusal**: it reports that the trigger function's definition differs from the one sol rendered, or that
+it differs from what the same host read at its last boot, which is tamper evidence and is written here in
+those words. The route it watches stays open: the function's owner replaces the body with `RETURN NEW`,
+the `ALWAYS` trigger fires and permits, and every projection still reads `A` [E5-G8].
+
+**What a host that predates this does, and the artefact that gets it there.** The shape refusal is
+reachable only if a host can satisfy it, and `ALTER TABLE ... ENABLE ALWAYS TRIGGER` is the owner's to
+run while the owner's credentials live only in the `console` environment after this pass's split. So sol
+ships the artefact rather than the refusal alone: `sol:audit:harden`, a console command that renders and
+runs the shape migration for every member of `IMMUTABLE_TABLES` on the provisioning connection, reports
+what it changed, and is idempotent. The refusal is paired with `13-audit-worm.md`'s
+`isolation.acknowledgeUnhardenedAuditTriggers`, which a host sets while it has not run the command and which the
+doctor lists beside the trigger shapes it found, so the sequence is a boot that says what to run rather
+than a deploy that fails with no route. `20-execution.md`'s twelfth ordering sequences the command before
+the refusal lands.
+
+**A consumer the host does not choose, from the same pass.** WRM-05's reader had no consumer a host cannot
+decline: the doctor's built-in set is opt-in and the compliance satellite arrives in wave 10, so on a host
+that enabled neither, nothing ever called it and the control could be present, correct and never reached,
+which is the reachability failure `00-foundation.md`'s discipline rule 8 names and which this document's
+honesty bound had recorded about itself. The boot already reads the catalog for every member of
+`IMMUTABLE_TABLES` under WRM-11's privilege and ownership check, so it reads each trigger's shape in the
+same query, `tgtype`, `tgqual` and `tgenabled`, and refuses the boot when a member carries no trigger for
+a mutating command, one that is not `BEFORE` and `FOR EACH ROW`, one whose `tgenabled` is not `A`, or one
+carrying a `WHEN` clause, naming the table and the trigger, under
+`isolation.acknowledgeUnhardenedAuditTriggers` while the host has not yet run `sol:audit:harden`. The trigger
+function's definition is read in the same query and **reported** rather than refused on, for the reason
+the shape paragraph above gives. That is discipline rule 4 applied to a fact the boot was one column away
+from, and it makes the periodic doctor line a report beside a posture the boot names.
 
 *Why the pattern becomes inexpressible.* There is no trigger name in the reader's output, so there is
 nothing to test for presence, and there is no aggregate per table, so "the triggers are fine" is not a
@@ -976,24 +1039,42 @@ belong to a claim the writing transaction does not carry, and it is never a func
 call for a tail, which would report every chain's length. ISO-13's renderer emits no platform `INSERT` or
 `DELETE` policy for a member of this array, whatever its `tenantNull`, because the renderer reads the
 array. A boot check reads `has_table_privilege` for the runtime role on every member and refuses the boot
-when the role holds any write privilege, naming the table and the privilege. One host shape is carved out
-on purpose, and it is the weakest posture sol admits, named as such: when the runtime role owns the chain
-tables or is a member of their owner, which `06-isolation.md`'s ISO-15 refuses unless the shared plane's
-decline flag is set, the migration cannot revoke from the owner, since the append function runs as that
-owner. On that host the chain tables have no integrity guarantee at all, not the triggers alone: the
-owner is ordinary request and job code, and as the tables' owner it disables the triggers, turns `FORCE`
-off, rewrites or truncates history and restores the posture, every step non-superuser owner DDL, while
-WRM-05's reader, which reports trigger enablement at read time and not the absence of tampering, reads
-satisfied afterwards (panel 3, attack-2 and advocate-3). The doctor says so in those words, that the
-audit trail has `no guard`, not `triggers only`. The stronger posture this pass did not take, kept
-visible, is a dedicated flag for the audit trail, or a separate owner for `IMMUTABLE_TABLES` even on a
-host that declines the shared-plane backstop, so the runtime role never owns the chain tables;
-`06-isolation.md`'s decision 13 records the choice. Added 2026-09-16 by the cross-tenant review
+when the role holds any write privilege, naming the table and the privilege, and it reads `relowner` and
+`pg_has_role(current_user, relowner, 'MEMBER')` in the same query and refuses when the runtime role owns a
+member or is a member of its owner, naming the table and the ownership. The privilege refusal names no
+flag. The ownership refusal names `06-isolation.md`'s `acknowledgeServingRoleOwnsAuditChain`, its own and
+not the shared plane's, because the closing round over this pass established that the split's first step
+needs a credential the host class that flag serves does not have; ISO-15 carries that reasoning.
+**Rewritten 2026-09-17** (`HARDENING-2026-09-17-review-debt.md`). Until that date this paragraph carved
+out one host shape on purpose, the host whose runtime role owns the chain tables, admitted it under the
+shared plane's decline flag, called it the weakest posture sol admits and said the audit trail there had
+no integrity guarantee at all. The carve-out is deleted: such a host is no longer a carve-out inside this
+invariant but a declared posture with its own flag and its own doctor line, and
+`06-isolation.md`'s section 7 decision 13 carries the argument. On that host both losses stand
+together, the integrity and the confidentiality of the chain, which the carve-out named only half of.
+Three things forced it. The carve-out
+contradicted the privilege check in the sentence above it, which named no flag and would have refused the
+very host the next sentence admitted, so the design did not say whether that host booted at all. The
+posture it admitted was total and cheap to exercise: eight statements on the runtime connection, no
+superuser anywhere, and both readers of WRM-05's shape answer satisfied over an emptied chain afterwards
+(**observed**, `_evidence/hardening-2026-09-17/engine/e2_chain_owner.txt`, E2-H1 to E2-H8), with the
+tamper repeatable at will [E2-H10] and a migration that revokes DML from the owner inert, since the owner
+revokes from itself and grants it straight back [E2-H9]. And the carve-out was wider than it said: on that
+host the owner-scoped `FOR SELECT` policy the third panel added for the tail read is the runtime role's
+own policy, so inside one tenant's claim the runtime role reads every tenant's chain rows and the platform
+rows too [E2-H0c], which is a confidentiality loss the paragraph never named while claiming only an
+integrity one. Under the split every one of the six operations is refused with `42501` and its own message
+[E2-S1 to E2-S6], fifteen further attempts from the runtime role are each refused [E2-X1 to E2-X16], the
+chain still numbers 1 then 2 through the owner tail read and the runtime role still reads only its own
+tenant [E2-C1, E2-C2, E2-C3], and no superuser is needed to provision any of it [E2-P1 to E2-P13]. The
+option not taken, kept visible, is a dedicated flag for the audit trail, which would produce exactly the
+host this refusal removes and whose only effect would be a more precise line on a report that refuses
+nothing; `06-isolation.md`'s decision 13 records the choice. Added 2026-09-16 by the cross-tenant review
 (`REVIEW-2026-09-16-cross-tenant.md`), found while attacking the review's own mechanism: `08-scope.md`'s
 SCP-05 writes rows with no tenant into this table. **Extended 2026-09-17 by the review's third panel**:
-the owner-scoped tail-read policy, the honest carve-out and the `no guard` doctor line are that panel's,
-which found the chain would collide at its second append and the flagged host's trail had no integrity
-while WRM-05 read green.
+the owner-scoped tail-read policy is that panel's, which found the chain would collide at its second
+append, and so were the carve-out and the `no guard` doctor line that the same day's hardening pass then
+removed.
 
 *Altitude.* Replaces the append spelling every writer of the audit table uses, which a row policy
 refuses for any row written outside its own tenant's claim, and it replaces the best-effort catch that
@@ -1011,7 +1092,8 @@ Under this bundle's default, every host would have done so from its first boot.
 *Mechanism.* Three engine constructs and a derivation, all observed in section A of the review's run
 under a table owner that is neither superuser nor `BYPASSRLS`, since a superuser bypasses row security
 even under `FORCE` and would prove nothing. Privilege: the runtime role's direct insert is refused as a
-privilege, and its update and delete are refused the same way. A single choke at the engine: the
+privilege, and its update and delete are refused the same way, each observed in that section. A single
+choke at the engine: the
 definer function writes a row for tenant A outside any claim, a row with no tenant, and a row for tenant
 B inside A's claim, which are the three appends the platform's writers make. A role-scoped policy:
 handing the insert privilege back to the runtime role alone still leaves it refused, now as a
@@ -1034,32 +1116,82 @@ removed, since the role holds no such privilege and WRM-05's triggers refuse it 
 chained, so it is visible for good, but it is written, and WRM-07's comparison of the row's tenant with
 the active scope runs in sol's writer before the call and not in the function. And a host whose
 migrations run as a superuser owns the function as a superuser, which bypasses row security, so the
-scoped policy says nothing there and the privilege is the only layer; a host whose application connects
-as the owner, or as a member of it, has neither layer. **Corrected the same day**: the first version
-said the boot check reports the owner it finds, which is a report and not a control; `06-isolation.md`'s
-ISO-15 now refuses to boot either host unless it declined the shared plane's backstop in writing, and
-lists it in the doctor when it did.
+scoped policy says nothing there and the privilege is the only layer. **Corrected the same day**: the
+first version said the boot check reports the owner it finds, which is a report and not a control;
+`06-isolation.md`'s ISO-15 now refuses to boot either host unless it declined the shared plane's backstop
+in writing, and lists it in the doctor when it did. **Corrected again 2026-09-17**
+(`HARDENING-2026-09-17-review-debt.md`): the host whose application connects as the owner, or as a member
+of it, which this field named as having neither layer, no longer boots at all and no flag admits it, so
+that clause is withdrawn with the carve-out. The superuser-owner clause stands, because ISO-15 refuses a
+serving role that is a superuser and says nothing about the role a host's migrations historically ran as;
+what the split now forces is that the owner is the provisioning role, and ISO-15 reads whether that owner
+is privileged rather than trusting the name.
+
+The first of the two things that stay expressible is the larger, and it is now priced rather than merely
+admitted. Code that can call the append function writes a row attributed to any tenant, and because the
+row is chained by the function's own tail read it carries a correct predecessor hash and position, so
+WRM-03's verify passes over it and nothing distinguishes it from a real row. Permanence is the property
+this invariant delivers and authenticity was never claimed, and the same permanence is what makes a forged
+row unfalsifiable. What the hardening pass took is the step that costs no privilege change: the function
+stamps `session_user`, `pg_backend_pid()`, `inet_client_addr()` and `clock_timestamp()` into columns the
+caller cannot supply, and WRM-08's disposition map declares each new column, which is the existing
+mechanism rather than a new one. **Corrected the same day by this pass's closing round**, which built the
+split posture and forged a row through the function: the first version stamped `current_user`, which
+inside a `SECURITY DEFINER` function is the function's owner and reads the same on a genuine row and a
+forged one and on every row forever, and `application_name`, which the runtime role sets to any string
+with no privilege, so the forged row and the genuine row carried identical values in every column this
+paragraph had called engine-asserted. Both are gone. What the four remaining columns buy is stated with
+the reach they have: they separate a row written from another host, another connection or another moment,
+and they do not separate sol's writer from other code in the same process, so a reader who finds them
+agreeing has learned that the two rows came from the same place and not that either is genuine. A row
+carrying five columns that read as engine-asserted while the principal is caller-chosen is worse for a
+reader than four that say what they are, which is why the correction is a deletion and not an addition. What it did not take, and records as the option not taken, is the step
+that would make the attribution an engine refusal: the function reading the transaction's own claims
+instead of trusting its tenant argument, refusing a tenant that is neither the transaction's tenant claim
+nor covered by a platform claim holding a declared write grant. That forbids the third of the three
+appends the statement above admits, a row for tenant B inside A's claim, so every writer that legitimately
+writes about another tenant would have to hold a platform claim first, which moves sol's own audit writer
+inside SCP-05's session on paths where today it is outside one and reorders wave 8. The third step, a
+signature the function computes with a key the runtime role cannot read, is a key-management design and is
+refused for this pass.
 
 *Fail posture.* The audited request keeps WRM-03's best-effort posture: an append that fails emits a
 high-severity event and does not fail the request, and the failure it can no longer meet is a claim
-refusal, because the function is admitted whatever claim the transaction carries. Boot failure when the
-runtime role holds a write privilege on a member of the array, except on the flagged host ISO-15
-describes.
+refusal, because the function is admitted whatever claim the transaction carries. Boot failure, with no
+flag to name, when the runtime role holds a write privilege on a member of the array. Boot failure under
+`06-isolation.md`'s `acknowledgeServingRoleOwnsAuditChain` when the runtime role owns a member or is a
+member of its owner, and the doctor's line for that flag reads `no guard`. Boot failure under
+`isolation.acknowledgeUnhardenedAuditTriggers` when a member's trigger shape is not what the shape paragraph above
+requires. The trigger function's definition is reported and never refused on, because its text belongs to
+the host.
 
 *Mutant.* Red first, holding under the old policy: an admin row written outside its tenant's claim and a
 row with no tenant are refused (observed). Hand the insert privilege back alone: still refused, by row
 security (observed), and so is tenant A's own row (observed). Hand it back and write the insert policy
 for everyone: tenant A writes a row for tenant B (observed). Hand it back and write the tenant policy
 `FOR ALL`: tenant A writes its own row with no function in the way (observed). Grant the runtime role
-`INSERT` on `worm_ledger` in a fixture: the boot check refuses naming the table and the privilege. Null
-mutant: the three appends of the statement succeed through the function and the reads keep their shape
-(observed).
+`INSERT` on `worm_ledger` in a fixture: the boot check refuses naming the table and the privilege. Make
+the runtime role the owner of `worm_ledger` in a fixture: the boot refuses naming the table and the
+ownership, and with the refusal disabled the same role disables the triggers, rewrites the chain and
+restores the posture while the reader answers satisfied [E2-H1 to E2-H8]; owned by a separate role, every
+one of those six is refused [E2-S1 to E2-S6]. Create a member's triggers without `ALWAYS`: the boot
+refuses naming the trigger, and with the refusal disabled a replica session rewrites a chained row
+[E5-G4]. Recreate a member's triggers `ENABLE ALWAYS` with `WHEN (false)`: the shape read refuses naming
+the `WHEN` clause, and with the refusal disabled the owner rewrites a chained row and deletes the genesis
+row while `tgenabled` reads `A` and the function's digest is byte-identical, which is the mutant the
+first version of this check passed. Replace the trigger function's body with `RETURN NEW`: the doctor's
+line reports the definition differs, the boot does not refuse, and the trigger fires and permits while
+`tgenabled` still reads `A` [E5-G8]. Null mutant: the
+three appends of the statement succeed through the function and the reads keep their shape (observed).
 
 *Guard.* `audit_append_engine.spec.ts` in the fault-injection tier, which is section A of the review's
 run promoted and which, like the other engine specs, first proves its runtime role and the table's
-owner are neither superuser nor `BYPASSRLS`; the boot check with a spec per privilege and one for the
-flagged host; ISO-13's function scan, whose search-path subject covers these functions; and corpus
-entries for the two layer mutants and the two single-layer controls.
+owner are neither superuser nor `BYPASSRLS`; the boot check with a spec per privilege, one for the
+ownership refusal and one for the trigger verdict; `chain_owner_split.spec.ts` in the same tier, which is
+`_evidence/hardening-2026-09-17/engine/e2_chain_owner.mjs` promoted, with the eight-statement tamper as
+its red-first case and the fifteen refusals as its green one; ISO-13's function scan, whose search-path
+subject covers these functions; and corpus entries for the two layer mutants, the two single-layer
+controls, the ownership mutant and the two trigger mutants.
 
 *Anchors.*
 - `derivation` `packages/sol/src/audit/chain_table_grants.ts` must contain `IMMUTABLE_TABLES`

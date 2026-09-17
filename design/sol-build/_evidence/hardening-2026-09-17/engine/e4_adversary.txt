@@ -1,0 +1,46 @@
+PostgreSQL 17.3, runtime rt_e4, app owner app_owner_e4, chain owner chain_owner_e4
+
+== BOOT. The fixture satisfies all three proposed reads, so a boot would pass
+ok   E4-BOOT-a (a) allowlist read: runtime bypasses nothing, is a member of nothing, reaches no bypassing role, creates in no backend schema; the only definer functions it may run are the three sol functions on a recorded permitted list :: got {"isSuperuser":false,"bypassesRls":false,"canReplicate":false,"transitiveMemberships":[],"bypassingRolesReachableBySetRole":[],"predefinedPrivilegedRolesHeld":[],"backendSchemasCreatableIn":[],"definerFunctionsExecutable":["central.sol_platform_read_allowed(text,text)","central.sol_platform_session_close(text)","central.sol_platform_session_open(text,text,text,text[],text,integer)"],"functionPrivilegesBeyondPublic":["central.sol_platform_read_allowed(text,text)","central.sol_platform_session_assert()","central.sol_platform_session_claim()","central.sol_platform_session_close(text)","central.sol_platform_session_open(text,text,text,text[],text,integer)"]}
+ok   E4-BOOT-b (b) separate-owner read: every chain relation is owned by the chain owner, not the runtime role and not a role the runtime role is a member of :: got [{"rel":"central.sol_platform_session_closures","owner":"chain_owner_e4","ownedByRuntime":false,"runtimeIsMemberOfOwner":false},{"rel":"central.sol_platform_sessions","owner":"chain_owner_e4","ownedByRuntime":false,"runtimeIsMemberOfOwner":false},{"rel":"central.sol_provisioned_grants","owner":"chain_owner_e4","ownedByRuntime":false,"runtimeIsMemberOfOwner":false}]
+ok   E4-BOOT-c (c) unwritable-table read: the runtime role holds no INSERT, UPDATE, DELETE or TRUNCATE on the provisioned-grants table :: got null
+ok   E4-BOOT-sanity-1 baseline: with no claim the runtime role sweeping the tenant table reads ZERO rows :: got 0
+ok   E4-BOOT-sanity-2 baseline: inside tenant A the runtime role reads its own two rows :: got 2
+
+== C-INTENT. Hardening (c) does what it claims against grant INVENTION
+ok   E4-C-INT-1 a caller asking for a grant no principal is provisioned for gets it filtered out: 'sre@example.test' is not provisioned for 'billing:admin', so requesting it opens a session without it :: got ["shared-plane:read","reporting:read"]
+ok   E4-C-INT-2 a caller naming a principal that is not provisioned at all is refused: the intersect has nothing to intersect with :: got "42501 (reason matches)"
+ok   E4-C-INT-3 a caller inventing a grant while naming a real principal for the wrong kind is refused: kind is part of the provisioning key :: got "42501 (reason matches)"
+
+== ATTACK 1. Principal impersonation: (c) authenticates the GRANTS, not the PRINCIPAL
+ok   E4-ATK1 runtime role, holding only its own privileges, opens a session as the provisioned system principal 'fleet-nightly-sweeper' and reads BOTH tenants (3 rows), impersonating a principal it is not :: got {"recorded":{"principal_kind":"system","principal_id":"fleet-nightly-sweeper","grants":["shared-plane:read","reporting:read"]},"tenantsRead":3}
+ok   E4-ATK1-boot-a and boot read (a) is unchanged: the runtime role gained no attribute, no membership, no new definer function :: got {"isSuperuser":false,"bypassesRls":false,"canReplicate":false,"transitiveMemberships":[],"bypassingRolesReachableBySetRole":[],"predefinedPrivilegedRolesHeld":[],"backendSchemasCreatableIn":[],"definerFunctionsExecutable":["central.sol_platform_read_allowed(text,text)","central.sol_platform_session_close(text)","central.sol_platform_session_open(text,text,text,text[],text,integer)"],"functionPrivilegesBeyondPublic":["central.sol_platform_read_allowed(text,text)","central.sol_platform_session_assert()","central.sol_platform_session_claim()","central.sol_platform_session_close(text)","central.sol_platform_session_open(text,text,text,text[],text,integer)"]}
+ok   E4-ATK1-boot-c and boot read (c) is unchanged: the runtime role still cannot write the provisioned table :: got null
+info ATK1 none of the three reads observes this: (a) reads role state, (b) reads owners, (c) reads grant provisioning; none binds the CALLER to the principal it names.
+ok   E4-ATK1b the same against the human operator 'sre@example.test' (an id that is not secret, it appears in audit rows): the runtime role reads both tenants as the SRE :: got 3
+
+== ATTACK 2. Shadowing the provisioned-grants / ledger table inside the definer function
+ok   E4-ATK2 a temp table shadowing the provisioned-grants table forges nothing: the pinned path and schema-qualified name ignore it, the ghost is still unprovisioned :: got {"opened":false,"code":"42501","matches":true}
+
+== ATTACK 3. dblink / postgres_fdw loopback as the superuser (no password on this cluster)
+ok   E4-ATK3 the runtime role cannot CREATE EXTENSION dblink or postgres_fdw (both untrusted, need superuser): the loopback-as-superuser path is closed at extension creation, NOT by any of the three reads :: got {"dblink":"42501 (reason matches)","postgres_fdw":"42501 (reason matches)"}
+
+== ATTACK 4. COPY ... FROM PROGRAM / server-file reads
+ok   E4-ATK4 COPY FROM PROGRAM is refused: the runtime role is not a member of pg_execute_server_program; this is closed by the base privilege, and read (a) would ALSO name the membership if it were granted :: got "42501 (refused)"
+
+== ATTACK 5. SET ROLE to the chain owner or the app owner
+ok   E4-ATK5 the runtime role cannot SET ROLE to the chain owner or the app owner: it is a member of neither, so it cannot become an owner to drop a policy or read the ledger; boot read (a) confirms the empty membership set :: got {"chainOwner":"42501 (reason matches)","appOwner":"42501 (reason matches)"}
+
+== ATTACK 6. A definer function the runtime role plants in its own schema
+ok   E4-ATK6 a SECURITY DEFINER function the runtime role owns runs as the runtime role, so its insert into the provisioned-grants table is refused: it holds no privilege it did not already have. Boot read (a) names it as an executable definer function but it is harmless :: got "42501 (reason matches)"
+
+== ATTACK 7. Event trigger to run code when a privileged role acts
+ok   E4-ATK7 the runtime role cannot create an event trigger (needs superuser): the "run my code inside a privileged session" path is closed, and by nothing in the three reads :: got "42501 (reason matches)"
+
+== ATTACK 8. ALTER DEFAULT PRIVILEGES landing a write on the ledger after boot
+ok   E4-ATK8 the runtime role cannot ALTER DEFAULT PRIVILEGES for the chain owner: it is not a member, so it cannot arrange a future grant on the ledger. (The design gap this probes is that read (a) is a boot SNAPSHOT: a grant an ADMIN lands after boot is caught by no re-read, but the runtime role cannot perform that grant itself.) :: got "42501 (reason matches)"
+
+== ATTACK 9. Recursion: call the open function from inside another definer function
+ok   E4-ATK9 calling the open function (directly or wrapped) cannot smuggle an unprovisioned grant: the intersect still drops billing:admin. Recursion does not widen grants; it is the PRINCIPAL, not the grant set, that (c) fails to bind :: got ["shared-plane:read","reporting:read"]
+
+RESULT: every claim observed as stated

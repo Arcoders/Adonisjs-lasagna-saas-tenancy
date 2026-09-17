@@ -27,7 +27,10 @@
     "anchorFloor is the other shape: a floor that only rises, for a field no invariant carried when it",
     "was introduced. It is measured and never chosen, and 23-invariant-anchors.md's ANC-07 is what",
     "makes it move. It was 0 at introduction, then 7 once the ANC family anchored itself to the gates",
-    "it owns, and it is 8 now that GRD-05 anchors to check-isthmus-pillar.mjs. A block that declares",
+    "it owns, 8 once GRD-05 anchored to check-isthmus-pillar.mjs, 25 after the cross-tenant review of",
+    "2026-09-16, and it is 27 now: the hardening pass of 2026-09-17 added ISO-16, whose anchors await the",
+    "packages/ tree, and VRF-06, whose two anchors are spans of check-record-closing-round.mjs in this",
+    "tree and are read rather than awaited. A block that declares",
     "anchors raises the floor in the same commit, which is the only way the floor stays honest."
   ],
   "missingFields": {
@@ -52,5 +55,5 @@
       "VRF-01", "VRF-02", "VRF-03", "VRF-04", "VRF-05"
     ]
   },
-  "anchorFloor": 25
+  "anchorFloor": 27
 }

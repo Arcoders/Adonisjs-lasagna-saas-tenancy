@@ -195,6 +195,32 @@ Named here so no document has to re-argue it.
     while `grep -c` still answers with a plausible count. The idiom those files use is correct; the
     encoding is not. Sol ships `check-no-control-bytes.mjs`, and it is the cheapest guard in the
     bundle because a verification pass that cannot read a file will report it green.
+14. **A record that adds or changes an invariant closes with a behaviour-only round, and the record
+    says what that round found, including when it found nothing.** The round's lenses are forbidden, in
+    writing, every finding about wording, counts, citations, specs and evidence scripts, and are asked
+    for one thing: a concrete sequence of events in which the built system does something wrong. One
+    lens is given a side and told to build the strongest case that the changes this record just made
+    left a real host worse off, because a neutral lens defers to the mechanism most recently written
+    and an assigned one has to attack it. A finding that is going to change a mechanism is reproduced
+    before the fix is written, and the reproduction lands in `_evidence/` with the assertion that names
+    it. A round that comes back empty says so in those words, because a round that found nothing and a
+    round nobody sat are different facts and only one of them is evidence. The measured reason: the
+    third panel over `REVIEW-2026-09-16-cross-tenant.md` found that `13-audit-worm.md`'s WRM-11 broke
+    the WORM chain at its second append, a defect the review had planted itself, and the two earlier
+    panels over the same text had both read past it. `19-verification.md`'s VRF-06 is this rule with
+    the seven fields and a gate, and the gate can force the shape and never the round, which it says in
+    its own docblock.
+15. **A mechanism described by analogy inherits the credibility of what it is compared to and none of
+    its evidence.** The words `the same shape`, `the same construct`, `the same way`, `likewise` and
+    `similarly`, inside an invariant's Statement, Mechanism or Altitude, import a construct that has
+    been observed into a claim that has not, and the import is invisible because the surrounding
+    paragraph usually carries real `**Observed**` markers. A block that leans on one owes two things in
+    the same field: the address of what it is comparing to, an invariant ID or a line of an
+    `_evidence/` result, and, where that thing was observed and this claim was not, the word `read`,
+    `not run` or `design` in its own sentence rather than in an honesty bound four hundred lines away.
+    WRM-11's tail read is the case that produced the rule, and what makes it sharp is that the
+    primitive which refuted it, `FORCE` binding the owner, was already an assertion of the very run the
+    paragraph was citing.
 
 ## 5. The forcing constructs that actually work here
 

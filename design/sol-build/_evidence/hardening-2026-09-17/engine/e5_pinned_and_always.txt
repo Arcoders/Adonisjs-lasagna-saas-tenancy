@@ -1,0 +1,30 @@
+# probe e5 :: ISO-15's predefined-role axis, and WRM-05's ENABLE ALWAYS
+# port 55497, database probe_e5, roles app_rt_e5, owner_e5, fresh_role_e5, server_version_num 170003
+
+== T. The predefined-role axis: can a boot read the set the server itself pins
+ok   E5-T1 the dependency read returns nothing, because this server carries no deptype p row in either pg_shdepend or pg_depend: the set the server pins has no dependency projection on PostgreSQL 14 or later :: got {"pinnedRoles":[],"shdependPinnedRows":0,"dependPinnedRows":0,"shdependRowsAtAll":true}
+ok   E5-T2 so the read is the OID threshold, PostgreSQL's own FirstNormalObjectId of 16384, which the runtime role can issue and which answers the pinned set on PostgreSQL 17.3 :: got ["pg_checkpoint","pg_create_subscription","pg_database_owner","pg_execute_server_program","pg_maintain","pg_monitor","pg_read_all_data","pg_read_all_settings","pg_read_all_stats","pg_read_server_files","pg_signal_backend","pg_stat_scan_tables","pg_use_reserved_connections","pg_write_all_data","pg_write_server_files","postgres"]
+ok   E5-T3 the threshold is a C constant with no projection of its own, which is the case the engine version pin exists for: nothing in the catalog says the boundary is 16384, and the lowest role this host created sits above it :: got {"pinnedCount":16,"lowestHostRoleIsAbove":true}
+ok   E5-T4 ISO-15 as written names three of these by rolname and reaches two more through the ledger privilege, so eleven of the sixteen are outside every predicate it issues :: got ["pg_checkpoint","pg_create_subscription","pg_database_owner","pg_maintain","pg_monitor","pg_read_all_settings","pg_read_all_stats","pg_signal_backend","pg_stat_scan_tables","pg_use_reserved_connections","postgres"]
+ok   E5-T5 a freshly created role is outside the set, so the read answers the roles the server pins and not merely every role on the cluster :: got {"inOid":false,"unchanged":true}
+ok   E5-T6 compared against a recorded set missing one member, the comparison names the unadjudicated role, which is how a boot notices PostgreSQL added a predefined role :: got {"grew":["pg_maintain"],"vanished":[]}
+ok   E5-T7 and against the recorded set as it stands it names nothing, so the axis is silent until the vocabulary changes :: got {"grew":[],"vanished":[]}
+ok   E5-T8 the same column comparison runs over pg_auth_members, because PostgreSQL 16 put capability into that catalog's columns rather than into pg_authid's :: got ["admin_option","grantor","inherit_option","member","oid","roleid","set_option"]
+ok   E5-T9 the runtime role reads the column set of pg_authid without holding SELECT on pg_authid, because pg_attribute is world readable and pg_authid's rows are not :: got {"columns":true,"rows":"42501"}
+ok   E5-T10 current_user cannot be schema-qualified: pg_catalog.current_user parses as a table reference and raises 42P01, which is the error the first version of these reads made and the reason every read above qualifies its functions and not its keywords :: got "42P01"
+
+== G. ENABLE ALWAYS: does an immutability trigger fire under session_replication_role = replica
+ok   E5-G1 the catalog distinguishes the two: tgenabled is O for an ordinary enabled trigger and A for one enabled ALWAYS, so a boot read can tell which it has :: got {"origin":["O","O"],"always":["A","A"]}
+ok   E5-G2 outside a replica session both tables refuse an update, so the ALWAYS trigger costs the ordinary path nothing :: got ["42501","42501"]
+ok   E5-G3 session_replication_role is SUSET: the table owner, a non-superuser, cannot set it, so the route needs a privileged session and a restore is exactly that :: got "42501"
+ok   E5-G4 in a replica session the ordinary trigger does not fire and the row is rewritten, while the ALWAYS trigger fires and refuses: this is the route WRM-05 could not see, closed by one keyword :: got {"origin":"no-error","always":"42501"}
+ok   E5-G5 the same holds for a delete, so a restore into a chain table erases rows on the ordinary trigger and is refused on the ALWAYS one :: got {"origin":"no-error","always":"42501"}
+ok   E5-G6 and the projection is unchanged by the tamper, which is why reading tgenabled after the fact reports nothing about what got through: both tables read exactly as they did before :: got {"origin":["O","O"],"always":["A","A"],"originRows":1,"alwaysRows":2}
+ok   E5-G7 a boot that asserts tgenabled is A rather than reporting it names the downgraded table: the comparison is one predicate over the projection G1 already reads :: got ["chain_origin.no_delete","chain_origin.no_update"]
+ok   E5-G8 the route ALWAYS does not close: the function owner replaces the trigger body with a no-op, the ALWAYS trigger fires and permits, and tgenabled still reads A, so the enablement read is not a proof the trigger refuses anything :: got {"update":"no-error","enablement":["A","A"]}
+ok   E5-G9 what does see it is a digest of the function definition, which differs for the no-op and returns to its value when the body is restored, so the digest is tamper evidence and not prevention :: got {"differs":true,"restored":true}
+
+== Z. Cleanup
+ok   E5-Z1 the probe database and every _e5 role are gone, and the other records' evidence is untouched :: got {"roles":"0","dbs":"0","other":"1"}
+
+GREEN, probe_e5 and its roles dropped

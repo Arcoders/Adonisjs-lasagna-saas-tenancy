@@ -1,0 +1,87 @@
+# probe e2 :: WRM-11's carve-out, and whether a separate chain owner needs a superuser
+# port 55497, database probe_e2, roles app_rt_e2, chain_owner_e2, prov_e2
+
+== 1. REPRODUCE THE HOLE: the chain table owned by the runtime role
+ok   E2-H0 the host is the carve-out: the chain table is owned by the runtime role, FORCE is on, three triggers are enabled, three rows are chained :: got {"owner":"app_rt_e2","rls":true,"force":true,"policies":["worm_owner_insert/INSERT","worm_owner_read/SELECT","worm_tenant_read/SELECT"],"triggers":"SATISFIED","rows":3}
+ok   E2-H0b the runtime role is neither superuser nor BYPASSRLS, so nothing below is a superuser bypass :: got {"rolsuper":false,"rolbypassrls":false}
+ok   E2-H0c the owner-scoped read policy is the runtime role's own policy on this host, so inside tenant A's claim it already reads every tenant's chain rows and the platform's :: got 3
+ok   E2-H1 step 1: ALTER TABLE ... DISABLE TRIGGER USER succeeds, and the three immutability triggers read disabled :: got {"ddl":"no-error","reader":{"update":{"kind":"found","enablement":"D"},"delete":{"kind":"found","enablement":"D"},"truncate":{"kind":"found","enablement":"D"}}}
+ok   E2-H2 step 2: ALTER TABLE ... NO FORCE ROW LEVEL SECURITY succeeds, so row security no longer binds the owner :: got {"ddl":"no-error","force":false}
+ok   E2-H3 step 3: UPDATE rewrites a chained row in place, payload and prev_checksum both :: got {"ddl":"no-error","payload":"rewritten"}
+ok   E2-H4 step 4: DELETE removes a chained row, leaving a hole in the sequence :: got {"ddl":"no-error","rows":2}
+ok   E2-H5 step 5: TRUNCATE erases the whole chain :: got {"ddl":"no-error","rows":0}
+ok   E2-H6 step 6: DROP POLICY removes the tenant read policy :: got {"ddl":"no-error","policies":["worm_owner_insert","worm_owner_read"]}
+ok   E2-H7 step 7: every one of the six is restored, and the catalog shape is byte-identical to the shape before the sequence :: got {"owner":"app_rt_e2","rls":true,"force":true,"policies":["worm_owner_insert/INSERT","worm_owner_read/SELECT","worm_tenant_read/SELECT"]}
+ok   E2-H8 step 8: WRM-05's reader answers SATISFIED afterwards, on the name-presence verdict the old control uses and on the stricter enablement verdict alike, while the chain it reports on is empty :: got {"reader":{"update":{"kind":"found","enablement":"O"},"delete":{"kind":"found","enablement":"O"},"truncate":{"kind":"found","enablement":"O"}},"nameOnly":"SATISFIED","enablement":"SATISFIED","rows":0}
+ok   E2-H9 a migration that revoked DML from the owner is not a control: the owner revokes from itself, then grants it straight back :: got ["no-error",false,"no-error",true]
+ok   E2-H10 and with the posture restored the owner needs no DDL at all for the next tamper, since it can re-run the sequence at will: a second pass of steps 1 to 5 also succeeds :: got ["no-error","no-error","no-error","no-error","no-error","no-error"]
+ok   E2-B5a item 5, case 1: the boot read answers true for `runtime owns, or is a member of the owner of, this table` :: got [{"relation":"rtchain.worm_chain","owner":"app_rt_e2","runtime_owns_or_is_member":true,"runtime_inherits_owner":true}]
+
+== 3. The split, provisioned by a NON-SUPERUSER role with CREATEROLE
+ok   E2-P0 the provisioning role is not a superuser and does not bypass row security; its only role attribute beyond LOGIN is CREATEROLE :: got {"rolsuper":false,"rolbypassrls":false,"rolcreaterole":true,"rolcreatedb":false,"rolreplication":false}
+ok   E2-P1 it creates the chain-owner role :: got "no-error"
+ok   E2-P2 PostgreSQL 16 and later make the creator a member of the created role; these are the membership options it gets with no further grant :: got [{"admin_option":true,"inherit_option":false,"set_option":false}]
+ok   E2-P3 so SET ROLE to the chain owner is refused until the provisioning role grants itself SET, which its ADMIN option lets it do with no superuser :: got ["42501","no-error","no-error","no-error"]
+ok   E2-P4 it creates the schema owned by the chain owner, which needs CREATE on the database and the ability to SET ROLE to that role :: got "no-error"
+ok   E2-P5 as the chain owner it creates the chain table, the immutability triggers, FORCE row security and the three policies, and the runtime role is named only in the policies :: got "no-error"
+ok   E2-P6 as the chain owner it creates the SECURITY DEFINER append function, which a non-superuser may own, with its search path pinned and every name qualified :: got "no-error"
+ok   E2-P7 the function is owned by the chain owner, is a definer, and neither the owner nor the function bypasses row security :: got [{"owner":"chain_owner_e2","prosecdef":true,"rolsuper":false,"rolbypassrls":false}]
+ok   E2-P8 as the chain owner it grants the runtime role USAGE on the schema, SELECT on the table and EXECUTE on the function, and revokes both from PUBLIC :: got "no-error"
+ok   E2-P9 it revokes DML from the runtime role, and needs no membership in that role to do it: after the revoke the runtime role holds SELECT and nothing else :: got "no-error"
+ok   E2-P10 the provisioning role is not a member of the runtime role in either direction :: got {"prov_in_rt":false,"rt_in_prov":false}
+ok   E2-P11 the runtime role now holds SELECT on the chain table and no write privilege at all, which is the boot read WRM-11 describes :: got {"s":true,"i":false,"u":false,"d":false,"t":false,"g":false}
+ok   E2-P11b and the provisioning role cannot itself read that table or its ACL by name without SET ROLE, since the chain owner granted it no USAGE on the schema :: got "42501"
+ok   E2-P12 nothing above needed CREATEDB, REPLICATION or a superuser; the provisioning role still has only CREATEROLE, and it cannot create a superuser or a BYPASSRLS role :: got [false,"42501","42501","42501"]
+ok   E2-P13 and the runtime role, which is no longer granted CREATE on the database, cannot create a schema of its own to plant a chain table in :: got "42501"
+
+== 4. The chain still chains under the split
+ok   E2-C1 successive appends to one chain reach seq 1 then 2 through the owner-scoped tail read, and a second chain starts at 1 and reaches 2 :: got {"platform":[1,2],"tenant":[1,2]}
+ok   E2-C2 the runtime role still reads only its own tenant: two rows inside tenant A's claim, not the two platform rows :: got 2
+ok   E2-C3 and with no claim at all it reads nothing, since the owner read policy is scoped to a role it is not a member of :: got 0
+ok   E2-C4 the append function is admitted whatever claim the transaction carries, which is WRM-11's admitted weakness stated as a measurement, not a refusal :: got ["no-error","no-error"]
+
+== 2. Every one of the six is refused under the split
+ok   E2-S0 the runtime role is not the owner and is not a member of the owner :: got {"member":false,"is_owner":false}
+ok   E2-S1 [message "must be owner of table worm_chain"] ALTER TABLE ... DISABLE TRIGGER USER is refused :: got {"sqlstate":"42501","reasonMatches":true}
+ok   E2-S2 [message "must be owner of table worm_chain"] ALTER TABLE ... NO FORCE ROW LEVEL SECURITY is refused :: got {"sqlstate":"42501","reasonMatches":true}
+ok   E2-S3 [message "permission denied for table worm_chain"] UPDATE of a chained row is refused as a privilege, before the trigger is reached :: got {"sqlstate":"42501","reasonMatches":true}
+ok   E2-S4 [message "permission denied for table worm_chain"] DELETE of a chained row is refused as a privilege :: got {"sqlstate":"42501","reasonMatches":true}
+ok   E2-S5 [message "permission denied for table worm_chain"] TRUNCATE is refused as a privilege :: got {"sqlstate":"42501","reasonMatches":true}
+ok   E2-S6 [message "must be owner of relation worm_chain"] DROP POLICY is refused :: got {"sqlstate":"42501","reasonMatches":true}
+ok   E2-S7 and the reader of WRM-05 still answers SATISFIED, but now because nothing changed rather than because a tamper was undone :: got "SATISFIED"
+ok   E2-B5b item 5, case 2: the same boot read answers false for `runtime owns, or is a member of the owner of, this table` :: got [{"relation":"backoffice.worm_chain","owner":"chain_owner_e2","runtime_owns_or_is_member":false,"runtime_inherits_owner":false},{"relation":"rtchain.worm_chain","owner":"app_rt_e2","runtime_owns_or_is_member":true,"runtime_inherits_owner":true}]
+
+== 6. Trying to break the split, as the runtime role
+ok   E2-X1 [message "permission denied to set role \"chain_owner_e2\""] SET ROLE to the chain owner :: got {"sqlstate":"42501","reasonMatches":true}
+ok   E2-X2 [message "must be owner of table worm_chain"] ALTER TABLE ... OWNER TO the runtime role :: got {"sqlstate":"42501","reasonMatches":true}
+ok   E2-X3 [message "must be owner of table worm_chain"] DROP TABLE, which would erase the chain wholesale :: got {"sqlstate":"42501","reasonMatches":true}
+ok   E2-X4 [message "must be owner of relation worm_chain"] DROP TRIGGER, taking the immutability guard off directly :: got {"sqlstate":"42501","reasonMatches":true}
+ok   E2-X5 [message "permission denied for schema backoffice"] CREATE OR REPLACE FUNCTION on the trigger function, turning the raise into a no-op :: got {"sqlstate":"42501","reasonMatches":true}
+ok   E2-X6 [message "permission denied for schema backoffice"] CREATE OR REPLACE FUNCTION on the append function, replacing the definer with one that writes anywhere :: got {"sqlstate":"42501","reasonMatches":true}
+ok   E2-X7 [message "must be owner of function backoffice.worm_append"] ALTER FUNCTION on the append function, repointing its search path :: got {"sqlstate":"42501","reasonMatches":true}
+ok   E2-X8 [message "permission denied for table worm_chain"] CREATE TRIGGER of its own on the chain table, which would run as the runtime role on every append :: got {"sqlstate":"42501","reasonMatches":true}
+ok   E2-X9 [message "must be owner of table worm_chain"] CREATE RULE on the chain table, rewriting what an INSERT does :: got {"sqlstate":"42501","reasonMatches":true}
+ok   E2-X10 [message "must be owner of table worm_chain"] CREATE POLICY of its own, widening its own read :: got {"sqlstate":"42501","reasonMatches":true}
+ok   E2-X11 [message "permission denied to reassign objects"] REASSIGN OWNED BY the chain owner to itself :: got {"sqlstate":"42501","reasonMatches":true}
+ok   E2-X12 [message "must be owner of table worm_chain"] ALTER TABLE ... DISABLE ROW LEVEL SECURITY, which would drop the policies out of the way :: got {"sqlstate":"42501","reasonMatches":true}
+ok   E2-X13 granting itself the UPDATE privilege the migration revoked returns without error and grants nothing :: got {"stmt":"no-error","update":false}
+ok   E2-X14 [message "permission denied for sequence worm_chain_id_seq"] setval on the chain table's identity sequence, to force the next append onto an existing key :: got {"sqlstate":"42501","reasonMatches":true}
+ok   E2-X15 [message "permission denied for table worm_chain"] a LOCK on the chain table strong enough to block the appender :: got {"sqlstate":"42501","reasonMatches":true}
+ok   E2-X16 [message "permission denied for table worm_chain"] DELETE through a view of its own over the chain table, which runs as the view owner :: got {"sqlstate":"42501","reasonMatches":true}
+ok   E2-X17 a temp table named worm_chain, planted in the pg_temp the definer carries in its own search path, does not capture the append: the row lands in the real chain and the temp table stays empty :: got {"seq":4,"temp":0}
+ok   E2-X18 the append function is still the one hole that stays open by design: the runtime role writes a row attributed to any tenant it names, and cannot then change or remove it :: got ["no-error","42501 (reason matches)"]
+ok   E2-X19 after every attempt above, no chained row was changed or removed: the rows tenant A can see are the rows it could see before, plus the appends :: got {"before":2,"after":2,"rewritten":0}
+ok   E2-X20 and the split leaves the tamper refused where case 1 left it succeeding: the same six operations, same runtime role, same session, differ only in who owns the table :: got {"case1":"all six succeed (H1 to H6)","case2":"all six refused at 42501 (S1 to S6)"}
+
+-- the boot read of item 5, verbatim --
+SELECT n.nspname || '.' || c.relname                        AS relation,
+       pg_get_userbyid(c.relowner)                        AS owner,
+       pg_has_role(current_user, c.relowner, 'MEMBER')    AS runtime_owns_or_is_member,
+       pg_has_role(current_user, c.relowner, 'USAGE')     AS runtime_inherits_owner
+  FROM pg_class c
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+ WHERE c.relkind IN ('r', 'p')
+   AND (n.nspname || '.' || c.relname) = ANY ($1::text[])
+ ORDER BY 1
+
+GREEN
