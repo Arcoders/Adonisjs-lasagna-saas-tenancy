@@ -14,9 +14,19 @@ handles: a tenant whose lifecycle changes while a scope is open.
   did it.
 - **`unscoped(fn, { reason })`** is the sanctioned escape, and it emits exactly one attributed audit
   event per **outermost** bypass, so nesting does not flood.
+  **Corrected 2026-09-16** by the cross-tenant review (`REVIEW-2026-09-16-cross-tenant.md`): "the
+  sanctioned escape" describes the old tree, where the function has no production caller at all
+  (`_evidence/review-2026-09-16/old-tree/RESULT.md`, section 4). In sol, under SCP-02's extension, it is
+  the release of the seal for work that needs no tenant, and the sanctioned route across tenants is
+  SCP-05's platform session.
 - **`withTenantScope`** refuses a scope-less query with a message that names both remedies:
   `tenancy.run(tenant)` for a tenant operation, `unscoped(fn)` for a cross-tenant one. That error text
   is unusually good and it carries across unchanged.
+  **Corrected 2026-09-16** by the cross-tenant review (`REVIEW-2026-09-16-cross-tenant.md`): the
+  message carries across with its second remedy changed. Under SCP-02's extension `unscoped` releases
+  sol's scope seal and reaches no tenant's rows, so naming it for a cross-tenant operation would send a
+  reader to a spelling that reads nothing on a default host; the second remedy names
+  `tenancy.runAsPlatform` for a read across tenants, and `unscoped` for work that needs no tenant at all.
 - **Four seals** back all of this at runtime: `seal.scope_required`, `seal.scope_owner_mismatch`,
   `seal.connection_identity` and `seal.tenant_context`. The third is the one that catches a connection
   whose identity does not match the scope, which is the failure a compile-time mechanism cannot see.
@@ -58,6 +68,24 @@ that makes the exposure a number somebody chose.
 **Three: `unscoped`'s audit is best-effort and the sink's absence is indistinguishable from a write
 failure.** `13-audit-worm.md`'s WRM-04 owns the fix. The interaction belongs here: `unscoped` is the
 escape hatch, and its audit event is the only record that it was used.
+
+**Four: nothing says who reads across tenants, under what authority, or until when.** Added 2026-09-16 by
+the cross-tenant review (`REVIEW-2026-09-16-cross-tenant.md`), which validated an architecture report on
+cross-tenant analytics and the three-plane model, stored verbatim at
+`design/_inputs/cross-tenant-analytics-y-tres-planos.md`. **Observed** in the old tree
+(`_evidence/review-2026-09-16/old-tree/RESULT.md`, sections 1, 4, 5 and 7): `unscoped()` has no
+production caller anywhere in the monorepo, and the two packages that do read tenant data go around every
+control. The admin reads tenant data through ten per-tenant handlers, one tenant at a time through
+services handed a raw tenant id, and reads the fleet twice, the tenant list through the tenant repository
+and the health report through the doctor, which walks every tenant; the reporting satellite reads the
+shared plane through a raw `db.connection(backofficeConnectionName)`. The admin writes no audit row for
+any of the twelve handlers that return a tenant's data or state, and the one event `unscoped()` would
+write carries `actorType: 'system'`, no actor id and an optional reason, under a limiter that drops every
+event past the fiftieth in ten seconds into a counter nothing reads. **Observed** against a real
+PostgreSQL (`_evidence/review-2026-09-16/engine/RESULT.txt`): the backoffice policy `06-isolation.md`'s
+ISO-09 installs by default since 2026-09-15 returns zero rows to every read that does not carry one
+tenant's claim, so on a default host no spelling reads more than one tenant, the legitimate sweep
+included. SCP-05 owns this gap and `06-isolation.md`'s ISO-13 owns its engine half.
 
 ## 3. The invariants
 
@@ -137,6 +165,23 @@ compile.
 *Guard.* The compiler, plus the existing outermost-bypass audit which now always has a reason.
 
 *Additive or breaking.* Breaking at every `unscoped` call site.
+
+**Extended 2026-09-16 by the cross-tenant review** (`REVIEW-2026-09-16-cross-tenant.md`), which the
+report it validated framed as `unscoped` against a platform session and answered as "they coexist",
+with the jobs narrowed so the two cannot be mistaken for each other. `unscoped(reason, fn)` releases
+sol's own scope-required seal for code that must run with no tenant scope, central-plane work, a
+migration, a maintenance command, and it releases nothing else. It opens no route to a per-tenant row:
+on the tenant plane the adapter needs a tenant to name a schema or a claim, and on the shared plane the
+default backstop answers zero rows to a read that carries no claim (**Observed**,
+`_evidence/review-2026-09-16/engine/RESULT.txt`, section O), while a platform-scoped relation, which
+holds no per-tenant row and carries no policy, stays readable inside it as it is outside it. So code
+that has to read across tenants opens SCP-05's platform session, which is the only spelling sol
+publishes that does; code holding a raw connection and the runtime role is the residue
+`06-isolation.md`'s ISO-13 names in its honesty field. The bypass row keeps its
+posture under `13-audit-worm.md`'s WRM-07, and when a platform session is active it carries that
+session's id and principal rather than an anonymous `system` actor. "Breaking at every call site" is a
+count of zero in the old tree, **Observed**: no production file calls `unscoped()`
+(`_evidence/review-2026-09-16/old-tree/RESULT.md`, section 4).
 
 **SCP-03. The bootstrapper lifecycle is total over entry kinds.**
 
@@ -257,6 +302,303 @@ plane, where `db.transaction()` keeps its spelling and `tenant_ledger_reconcile.
 ledger entry. The satellites were not surveyed for `{ client: trx }` sites, so the breaking count
 outside core is unknown and is a `04-crosswalk.md` row.
 
+**Extended 2026-09-16 by the cross-tenant review** (`REVIEW-2026-09-16-cross-tenant.md`), after its
+panel found that `06-isolation.md`'s ISO-13, as first written, made two sentences above false and
+could not route a single sweep. First, "`scope.transaction(fn)` is the only way to open a transaction
+against the tenant plane or the backoffice plane": SCP-05's `PlatformSession` carries two more mints,
+`session.readTransaction(fn)` and `session.unattributedTransaction(fn)`, which open transactions
+against the backoffice plane and are scoped to no tenant. Second, the explicit-client branch refuses a
+client when no scope is active, and a platform read transaction runs with no tenant scope by
+construction, while Lucid's static `query(options)` hands `options.client` to the adapter, which
+returns it (`orm/base_model/index.js:179-181` and `orm/adapter/index.js:26-28` in 22.4.2, read by the
+panel and not run), so as written the branch would refuse every model query `acrossTenants` builds.
+
+The branch therefore admits a `PlatformReadTransaction` or an `UnattributedWriteTransaction`,
+identified by its brand and by nothing else, for a model on the backoffice plane, when no tenant scope
+is active and when the client's connection name is the backoffice connection's. It refuses either brand
+for a model on the tenant plane, whose data a platform principal reaches only through SCP-05's
+`enterTenant`, and it refuses either brand while a tenant scope is active, because a tenant scope and a
+platform claim in one unit of work is the combination ISO-13's honesty field names, under which the
+engine admits every tenant's rows. The first sentence now reads: `scope.transaction(fn)` is the only
+way to open a tenant-scoped transaction against those planes, and SCP-05's two mints are the only way to
+open a platform one. `check-no-raw-transaction.mjs` declares the platform mints' module in its ledger
+with that reason, beside the central-plane sites, so the two `.transaction(` calls those mints make are
+legal by declaration and a third is a scan hit. Mutant: hand a platform read transaction to a
+tenant-plane model, refused at the adapter; pass one inside an open tenant scope, refused; add a
+`.transaction(` call to the mints' module beyond the two declared, red. Null mutant:
+`acrossTenants(trx, reason)` inside a platform read transaction routes with no cast. The extension lands
+in wave 4 with ISO-13's mints, which are what it admits.
+
+**Corrected 2026-09-16 by the same review**, after its second panel: "`worm_ledger_writer.ts:286`, whose
+plane is `13-audit-worm.md`'s to decide", in this block's additive-or-breaking field, is decided.
+`13-audit-worm.md`'s decision 11 places both chain tables on the shared plane, so the writer's own
+transaction, which WRM-07's extension keeps apart from any read transaction, is a shared-plane
+transaction opened outside a tenant scope, and `check-no-raw-transaction.mjs` declares the writer's
+module in its ledger with that reason, beside the platform mints' module.
+
+**SCP-05. A read across tenants, and a platform principal's entry into one tenant's data, happen
+inside a platform session that sol mints, the host attributes and authorizes, the engine reads, and a
+horizon bounds.**
+
+*Statement.* `tenancy.runAsPlatform(source, { grants, reason, horizonMs }, fn)`, with `horizonMs`
+optional, is the only way to obtain a `PlatformSession`: a class with a private constructor and a
+unique-symbol brand, carrying a `PlatformSessionId` sol generates for correlation, the principal, the
+granted grants, the reason, the expiry, and a secret of 64 hexadecimal characters drawn from a
+cryptographic source, which the object holds in a private field, never serializes and never exposes.
+The id is what audit rows carry; the secret is what `06-isolation.md`'s ISO-13 claim carries; they are
+different values, so nothing an audit row or the ledger stores is a claim.
+
+`source` has two shapes, exclusive, and no third. `{ operator: { request } }` is an operator acting
+through an HTTP request, where `request` is an `OperatorRequest`: a unique-symbol brand minted only by
+sol's HTTP middleware for a context it dispatched, which records the context in a registry held by
+reference and answers `tenancy.operatorRequestOf(ctx)` with
+`{ kind: 'dispatched'; request } | { kind: 'not-dispatched' }`, so a context the framework's factory
+built, or one a caller assembled, is a member and not an error the caller forgot to catch. sol, not the
+caller, asks the host's `platform.resolveOperator(ctx)`, passing the context the request was minted for,
+who the operator is, which is the rule `packages/admin` states in prose in the old tree
+(`admin_actor.ts:6-12`: the acting admin comes from a host hook and never from the request body); the
+hook answers `{ kind: 'operator'; id: string } | { kind: 'anonymous' }`, so "nobody is signed in" is a
+member and not a `null`. `{ system: { entry, name } }` is code reading across tenants on its own account:
+a sweep, a scheduled verify, a provider webhook looking a customer up by the provider's id, the operator
+command `tenant_exec`. `grants` is a non-empty tuple over `PlatformGrant`, which is
+`keyof PlatformGrantRegistry`, an interface sol declares with four members, `shared-plane:read`,
+`shared-plane:write-unattributed`, `tenant:enter` and `audit:read`, and that a satellite widens by module
+augmentation, the pattern `11-config-boot.md` section 1 records for `SatelliteConfigRegistry`, so a grant
+is a closed union at every consumer's compile time and each member is declared by the package whose code
+enforces it.
+
+For an operator source sol then asks the host's `platform.authorize({ principal, grants, reason })`,
+which answers `{ kind: 'granted'; grants } | { kind: 'refused'; why }`, and the session carries the
+intersection of the grants the caller asked for and the grants the answer returned, so a grant the
+authorizer returns unasked is dropped; with no authorizer configured every operator session is refused
+with a typed error naming the hook. A system source has no authorizer, because its grants are chosen by
+the code that opens it, and each such call site is instead an entry in a declared ledger.
+
+Before `fn` runs, sol opens the session through the ledger's open function, in its own committed
+transaction on the central connection, passing the secret, the principal, the grants, the reason and a
+horizon of `horizonMs` or `DEFAULT_PLATFORM_SESSION_HORIZON_MS`, capped by
+`MAX_PLATFORM_SESSION_HORIZON_MS`, which the function caps again; the runtime role holds no privilege on
+`sol_platform_sessions` or `sol_platform_session_closures`, which are written only through
+`SECURITY DEFINER` functions this block's central-plane migration creates, together with the definer
+function the adapter's per-statement check calls to ask whether a session is open (panel 3, advocate-7);
+the migration writes the no-privilege end state as an explicit `REVOKE ALL ... FROM PUBLIC` and from the
+configured runtime role, not an assumption, since `ALTER DEFAULT PRIVILEGES` on the schema can grant DML
+on a relation created after it and a host that set one would otherwise leave the runtime role holding
+`INSERT` on the ledger, which opens a session (panel 3, advocate-2); the check functions ISO-13's
+policies call are created by ISO-13's own central-plane migration in wave 4. When `fn` settles, resolved
+or thrown, sol closes the session through the close function, which takes the secret; `fn` may close it
+earlier with `session.close(reason)`. Revoking another principal's session is not a runtime operation:
+`node ace sol:platform:revoke <id> --reason` runs on the provisioning connection `06-isolation.md`'s
+ISO-15 names, as the relations' owner, and writes the closure row with its cause and reason. That
+connection is registered only in the `console` environment, never in a web or worker process, so request
+and job code cannot open it and act as the owner, and ISO-15 refuses a serving boot that carries it
+(panel 3, advocate-5). ISO-13 reads
+both relations inside the engine, so a session that was not written cannot read, an expired one stops
+reading at its next statement, and a closed one stops at the next statement of whichever connection holds
+it, since the mints pin read committed.
+
+The session exposes `session.enterTenant(tenant, { accepts }, fn)`, which requires `tenant:enter`,
+classifies the tenant through `07-lifecycle.md`'s LIF-02 like every other entry, mints the
+`ActiveTenantScope` with the actor member LIF-02 now carries set to this session and with a horizon no
+later than the session's expiry, and writes an entry row naming that tenant, which joins that tenant's
+own audit chain once the audit table is chained, so the scope, the rows written inside it and every
+refusal name who entered. The platform rows use `13-audit-worm.md`'s `PLATFORM_AUDIT_OUTCOMES` and its
+payload record, which land with this block in wave 3; the audit service writes them unchained until
+WRM-03 chains the audit table in wave 8, and the Isthmus events are spelled as literals until wave 10
+registers `09-isthmus.md`'s `audit.platform_session` row, the way the `scope:bypass` rename is. On
+`sqlite-memory` the ledger is two plain tables sol writes directly, with no functions, and nothing in
+the engine reads them. Because ISO-13's engine half does
+not reach the tenant plane, the adapter checks a scope whose actor is a platform session against the
+ledger before each statement, through a definer function that answers whether the session is open, so
+a closure reaches an operator's tenant scope at its next statement too.
+
+On the HTTP path, the request's own scope is opened by `tenancy.runForRequest` with the tenant actor.
+A request that resolved tenant X keeps `seal.tenant_context` as it is, which refuses a scope for any
+other tenant whatever its actor, so an operator console served on one tenant's domain cannot enter a
+second tenant. A request that resolved no tenant, which is the admin's and every central-domain
+request, may open a tenant scope only when its actor is a platform session: that widens
+`seal.tenant_context`, which today compares the two only when the request resolved a tenant, so that an
+operator's code on the central domain cannot enter a tenant scope as though it were the tenant's own
+work.
+
+Added 2026-09-16 by the cross-tenant review (`REVIEW-2026-09-16-cross-tenant.md`), taken from the
+validated report's `PlatformScope` and renumbered, because SCP-04 was already the scope-minted
+transaction. The report's spelling is corrected in four places the review measured: the operator is
+resolved by the host from a request sol dispatched rather than passed by the caller, the grants are
+granted by the host rather than asserted by the caller, the vocabulary is closed by augmentation rather
+than opened with `(string & {})`, which the review compiled accepting a misspelt grant with no
+diagnostic, and the per-call horizon the report's appendix B carries is kept and capped. Rewritten the
+same day after the review's panel, which found that the first version let any code holding the runtime
+role read a live session's id from the ledger and use it as a claim, let a caller hand in any object as
+the request, and let an operator's tenant scope outlive a closed session.
+
+*Altitude.* Replaces four per-call-site answers to "who read across tenants, under what authority, and
+until when". First, `packages/admin` in the old tree resolves its actor per route for mutations, records
+nothing for the twelve handlers that return a tenant's data or state, ten of them per tenant and two
+over the fleet, and writes `actorId: null` for a mutation when no resolver is wired, which is
+`01-diagnosis.md`'s condition two on the most privileged rows the platform writes (**Observed**,
+`_evidence/review-2026-09-16/old-tree/RESULT.md`, sections 1 and 2). Second, `unscoped()`'s event is
+written with `actorType: 'system'`, no actor id and an optional reason, behind a limiter whose dropped
+count nothing reads, while `unscoped()` itself has no production caller and the two real readers of
+tenant data go around it (sections 1, 4, 5 and 7). Third, `02-boundary.md` section 7's sentence "sol
+publishes the actor-attribution seam and the audit floor" named a seam that no invariant, no ABI row
+and no crosswalk row carried, which is prose under `00-foundation.md`'s discipline rule 10. Fourth, and
+the reason this is urgent rather than tidy: `06-isolation.md`'s ISO-09 installs the backoffice backstop
+by default since 2026-09-15, its policy answers zero rows to every read that carries no single tenant's
+claim (**Observed**, `_evidence/review-2026-09-16/engine/RESULT.txt`, section O), and without a
+session no legitimate sweep reads more than one tenant on a default host, so every host that has one
+would be pushed to set `acknowledgeNoBackofficeBackstop`, which defeats the default in practice.
+
+*Mechanism.* Seven constructs, and the type-level ones were compiled by the review against TypeScript
+5.9.3 and `@adonisjs/lucid` 22.4.2 under sol's flags (**Observed**,
+`_evidence/review-2026-09-16/types/RESULT.txt`, whose verifier was itself mutated seven times and went
+red each time).
+
+- **The session's brand**, the catalogue's third construct: `new PlatformSession(...)` fails with
+  "Constructor of class 'PlatformSession' is private", and a literal fails on the missing brand.
+- **The request's brand**, the same construct with a runtime registry behind it: a request object the
+  caller builds, and a context `HttpContextFactory` builds with no cast, both fail with "Property
+  '[requestBrand]' is missing"; a double cast compiles, as it does for every brand, and the middleware's
+  registry answers `not-dispatched` for a context it never saw, which is the runtime half and was not
+  run.
+- **The source's shape.** An operator source written as a fresh literal carrying an `id` is an
+  excess-property error. The same object held in a variable compiles, which the probe records as a
+  residue: the `id` rides along and names nobody, because the source type has no member for it and
+  `resolveOperator` reads the dispatched context alone. So the control is the resolver's input, not the
+  error. The union is exclusive, each member declaring the other key `never`, so an object carrying both
+  an operator and a system shape is refused even when it is held in a variable, which the review's second
+  panel found compiling against the first version.
+- **The vocabulary.** `keyof` an augmentable interface is the catalogue's first construct with an
+  interface as the closed key source. `13-audit-worm.md`'s WRM-08 argues that shape for `keyof
+  WormLedgerEntry` on the ground that an interface's keys are closed, and this interface is open by
+  design, so the argument is restated for it: the keys are closed at each consumer's compile time, over
+  the augmentations that compilation includes, which is the same property an `as const` array has over
+  the files that declare it. A misspelt grant fails with "is not assignable to type 'keyof
+  PlatformGrantRegistry'", an empty tuple fails, a horizon that is not a number fails, a
+  `Record<PlatformGrant, V>` holding the four kernel grants and missing a satellite's augmented member
+  fails, an exhaustive `switch` over the union compiles, and removing the satellite's augmentation
+  breaks every use of its grant. The report's spelling, the same ten names opened with `(string & {})`,
+  was compiled beside it and accepts `'analytics:raed'` with no diagnostic, and a total map keyed on
+  that open type still reads a misspelt key; that is `00-foundation.md`'s discipline rule 12 met from the
+  other side: an opening that keeps a `Record` total is still an opening, and an authorization
+  vocabulary cannot carry one.
+- **The host seams**, discipline rule 4: a boot-time check that `platform.resolveOperator` and
+  `platform.authorize`, when present, are functions, and a request-time consumer that fails closed on
+  a missing hook, a `not-dispatched` request, an `anonymous` resolution or a `refused` answer, every
+  answer typed as a result object, the fourth construct.
+- **The mint as a single choke with a scan**, the sixth construct. `runAsPlatform` is the only caller of
+  the ledger's open and close functions in sol. `check-platform-sessions.mjs` reads the TypeScript syntax
+  tree over `06-isolation.md`'s ISO-10 derived production file set, not the text, so a call prettier
+  splits across lines is seen. It fails on a call to either ledger function outside the mint's module,
+  and on either ledger relation's name outside five declared exclusions, each with its reason: this
+  block's migration, ISO-13's policy renderer, the doctor's open-session line, the revoke command, and
+  `06-isolation.md`'s ISO-15 owner read in the boot probe, which names both relations to read the
+  privileges the runtime role holds on them. It requires every `runAsPlatform` call whose source is a
+  system source to spell that source as an object literal at the call site, with `name` a string literal
+  that has a line in `platform-sessions.ledger.json`, the ratchet ISO-03's sweep ledger already uses,
+  each line carrying the grants, the reason and a review reference, so a source held in a variable or
+  built at runtime is a scan hit rather than an unledgered session. And it fails on `HttpContextFactory`
+  and on `new HttpContext(` in a production file, which is the construction the request's brand cannot
+  see.
+- **The horizon**, discipline rule 3's pair, with the per-call value capped by the pair in sol and again
+  by the open function in SQL, and the engine half, which is ISO-13 and is why the recording is not an
+  audit side effect: the ledger row is the precondition the policy reads. **Observed** in the review's
+  run: the runtime role holds no privilege on the ledger [N16], the owner is refused updates, deletes
+  and truncates on both relations [N16b], a ten-hour horizon is capped at one hour by the open
+  function [N20], closing takes the secret and an id closes nothing [N21b], a session closed from
+  another connection is refused at the next statement of the one reading [N13b], and neither the id nor
+  the stored hash is a claim [N9b].
+
+*Why this is honestly weak, in six places.* What becomes inexpressible is a read across tenants on a
+default host without a recorded, unexpired, unclosed and granted session, and a platform principal's
+entry into a tenant from the central domain without a session: every spelling sol publishes for either
+takes the session, so the compiler refuses the others, and every spelling it does not publish reaches
+an engine that refuses a claimed read with no session row. Six things stay expressible.
+
+1. **A system session is as trustworthy as the review of its ledger line.** Its grants and reason are
+   chosen by the code that opens it, and the scan makes a new one a CI failure in sol; it does not reach
+   a satellite or a host that does not run it.
+2. **An authorizer that grants everything** compiles and runs; that is a posture the host chose, and the
+   doctor reports whether an authorizer is configured without calling it.
+3. **The runtime role can open a session for anyone.** The open function runs for any caller holding
+   that role, with the principal and grants the caller passes [N17]; what that leaves behind is a ledger
+   row naming them, which is the attribution record and not a defence.
+4. **The request's brand is a type and a registry.** A double cast fabricates the type, and a satellite
+   that dispatches requests outside sol's middleware gets `not-dispatched` for every one of them, which
+   refuses its operator sessions rather than admitting them.
+5. **The request-path rule is the HTTP path's.** It reads the framework's `HttpContext.get()`, as the old
+   tree's context seal already does (`services/tenant_context_resolver.ts:51` and `:70`), so it holds
+   wherever that seal holds and nowhere else. A job or a command that calls `tenancy.run(tenant, fn)`
+   opens a scope with the tenant actor, so an operator's code running in a job the host wrote is
+   recorded as the tenant's own work unless it enters through `enterTenant`; sol routes its own
+   operator command, `tenant_exec`, through a ledgered system session, and a host's jobs are the host's.
+6. **Revocation is per statement.** It stops the next statement on the shared plane and, through the
+   adapter's check, in an operator's tenant scope, at the price of one round trip per statement there;
+   it does not recall rows already returned to the application.
+
+*Fail posture.* Fail-closed. A missing resolver or authorizer, a `not-dispatched` request, an
+`anonymous` resolution and a `refused` answer each refuse the session with a typed error, and the
+refusal writes an `isthmus:audit:platform:refused` row. A failure to write the session row refuses the
+session, the opposite of `13-audit-worm.md`'s WRM-03 posture for audit rows and so on purpose: the row
+is what the engine reads, and a session that could exist unwritten is one the engine would refuse
+mid-flight. A failure to write the closure row emits a high-severity event and leaves the session
+bounded by its horizon. A tenant scope with no platform actor, opened for a tenant by a request that
+resolved none, is refused and emits under `seal.tenant_context`; so is a statement in an operator's
+tenant scope whose session is no longer open.
+
+*Mutant.* Pass an operator id in a fresh source: compile error, observed. Misspell a grant: compile
+error, observed; the report's open spelling stays in the corpus as the mutant that compiles, with its
+diagnostic-free build as the recorded outcome. Hand in a request the caller built, or a context the
+framework's factory built: compile error, observed; a double cast of a context the middleware never
+dispatched: refused at runtime. Remove the authorizer from the fixture host: an operator session is
+refused naming `platform.authorize`. Make the fixture's authorizer return a grant the caller did not
+ask for: the session does not carry it; null mutant, an authorizer that grants a subset yields a session
+carrying exactly that subset. Make the mint skip the open call: the first read in `fn` raises at the
+engine, because a claim no session holds raises (observed). Ask for a ten-hour horizon: the session
+expires at one hour, observed at the open function. Hold a system source in a variable, or add a system
+call site with no ledger line, or write `new HttpContextFactory()` in a production file: the scan goes
+red. Close a session from a second connection while a read runs on the first: the next statement
+raises (observed). Close the session while `fn` holds a tenant scope it entered: the scope's next
+statement is refused. Call `session.enterTenant` without `tenant:enter`: typed refusal; with it, the
+tenant's chain carries the entry row naming the operator. Inside a request that resolved no tenant, call
+`tenancy.run(tenant, fn)` with no session: refused under `seal.tenant_context`; the same work through
+`session.enterTenant` routes. Inside a request that resolved tenant X, call `session.enterTenant(Y)`:
+refused.
+
+*Guard.* The compiler for the two brands, the source shape and the vocabulary;
+`check-platform-sessions.mjs` with its own `--self-test`; `platform_session.spec.ts` in the unit tier
+for the hook postures, the intersection rule, the close on throw, the request registry and the
+request-path refusal; `platform_session_engine.spec.ts` in the fault-injection tier, which exercises the
+ledger, the closure, the expiry and the adapter's per-statement check through sol's mint rather than
+hand-written SQL; `16-health-doctor.md`'s HLT-04 lines for the platform hooks and the open sessions; the
+Isthmus audit row `audit.platform_session`, whose events are `isthmus:audit:platform:<outcome>` over the
+closed outcome array `13-audit-worm.md`'s WRM-07 extension names and which `09-isthmus.md` records for
+wave 10's registry; and corpus entries for the skipped open call, the unledgered system session, the
+unasked grant, the widened seal and the session outlived by its tenant scope.
+
+*Anchors.*
+- `brand` `packages/sol/src/scope/platform_session.ts` must contain `class PlatformSession`
+- `choke` `packages/sol/src/scope/platform_session.ts` must contain `sol_platform_session_open`
+- `brand` `packages/sol/src/http/operator_request.ts` must contain `OperatorRequest`
+- `constraint` `packages/sol/src/types/platform_grants.ts` must contain `interface PlatformGrantRegistry`
+- `scan` `packages/sol/scripts/check-platform-sessions.mjs` must contain `platform-sessions.ledger.json`
+- `spec` `packages/sol/tests/unit/scope/platform_session.spec.ts` must contain `platform.authorize`
+
+*Additive or breaking.* Breaking. Additive to the published surface, which gains
+`tenancy.runAsPlatform` and `tenancy.operatorRequestOf` on `.`; `PlatformSession`, `PlatformSessionId`,
+`PlatformPrincipal`, `PlatformSource`, `OperatorRequest`, `PlatformGrant`, the augmentable
+`PlatformGrantRegistry`, the two host-hook answer types, and ISO-13's `PlatformReadTransaction` and
+`UnattributedWriteTransaction` on `/types`, beside `ScopedTransaction`; the revoke command on
+`/commands`; a `platform` block with two host hooks in the configuration; and one central-plane
+migration. Breaking for three consumers and two kinds of host: `packages/admin` opens an operator
+session for its reads and mutations, and its `resolveAdminActor` becomes sol's
+`platform.resolveOperator`; `packages/reporting` opens a session per report instead of reading through
+a raw `db.connection`; `13-audit-worm.md`'s WRM-02 verify across tenants runs in a system session; a
+host that enters a tenant scope from a request that resolved no tenant, a signup flow on the central
+domain for instance, does so through `session.enterTenant` inside a ledgered system session, which is
+the behaviour change the request-path rule makes on purpose and section 7 puts to the user; and a host
+whose application connects as the role that runs its migrations meets ISO-15 in the same wave.
+
 ## 4. Fix order
 
 SCP-01 after `07-lifecycle.md`'s LIF-02, because it adds a field to the brand LIF-02 introduces. Landing SCP-01 first
@@ -273,6 +615,24 @@ ISO-02 lands `forTenant`, because `forTenant` takes the brand as its client type
 ships for one wave accepting any `TransactionClientContract` is the explicit-client route reopened
 under a new name. `20-execution.md`'s section 4 carries the ordering as a row. Added by the audit of
 2026-09-14 (`AUDIT-2026-09-14.md`, section O).
+
+SCP-05 in wave 3, after LIF-02, SCP-01 and SCP-04, because the actor it sets is a member of LIF-02's
+brand, its horizon is SCP-01's construct applied to a second object, and `enterTenant` mints the same
+scope SCP-04's transaction is minted from. Its central-plane migration, which creates the session ledger,
+its closures, the open and close functions and the definer function that answers whether a session is
+open, lands with it and runs on the provisioning connection, so
+the ledger is born owned by the role `06-isolation.md`'s ISO-15 checks from wave 4; so do
+`PLATFORM_AUDIT_OUTCOMES` and its payload record, since this block writes those rows from its first day.
+The two platform mints, their brands and SCP-04's extension admitting them land in wave 4 with ISO-13,
+whose read transaction they are. SCP-05 lands before ISO-13, and never after it, because ISO-13's check
+functions read the relations this invariant's migration creates: a check function shipped first reads a
+relation that is not there. Corrected the same day after the review's second panel, which found the first
+version of this paragraph placing the mints in wave 3 and the owner read beside them. Between the two
+waves a session is written and attributes its entries while nothing in the engine reads it yet, which is
+the honest intermediate state and costs nothing, since the default backstop that makes the engine half
+necessary lands in wave 4 too. `platform_session.spec.ts` lands in wave 3;
+`platform_session_engine.spec.ts` lands in wave 4, because what it exercises is ISO-13 reading the
+ledger. Added 2026-09-16 by the cross-tenant review (`REVIEW-2026-09-16-cross-tenant.md`).
 
 ## 5. Acceptance
 
@@ -291,6 +651,25 @@ under a new name. `20-execution.md`'s section 4 carries the ordering as a row. A
   central-plane file is not.
 - After SCP-01, sharpened: the four-minute-job spec above runs one query before the horizon and one
   after it without leaving the scope, and the second is the one refused.
+- Red first for SCP-05, against the old tree and stated in its own vocabulary: an admin handler that
+  returns tenant B's audit logs writes no audit row, and a mutation with no resolver writes
+  `actorId: null`. Both hold today (`_evidence/review-2026-09-16/old-tree/RESULT.md`, sections 1 and 2).
+- After SCP-05: an operator session with no `platform.authorize` configured is refused naming the hook;
+  a granted session carries only the grants both asked for and returned, and not a grant the authorizer
+  returned unasked; a misspelt grant, an empty grant list, a non-numeric horizon, an operator id in a
+  fresh source, a request the caller built and a context the framework's factory built are
+  compile-failure specs in the style the plugin surface already uses; a context sol's middleware never
+  dispatched answers `not-dispatched` and the session is refused; the ledger holds the session row
+  before `fn`'s first statement and the closure row after `fn` throws; a horizon above the maximum is
+  capped; `session.enterTenant` writes the entry row naming the entered tenant, chained into that tenant's
+  chain from wave 8, and a statement in
+  that tenant scope after the session closes is refused; a `tenancy.run(tenant, fn)` inside a request
+  that resolved no tenant, with no platform actor, is refused under `seal.tenant_context`, and
+  `session.enterTenant(Y)` inside a request that resolved X is refused; `check-platform-sessions.mjs
+  --self-test` goes red on a system source held in a variable, a system call site with no ledger line,
+  a ledger function called outside the mint's module, a ledger relation named outside the five declared
+  exclusions, and `new HttpContextFactory()` in a production file. Added 2026-09-16 by the cross-tenant
+  review, and widened the same day after its panel.
 
 ## 6. The honesty bound
 
@@ -319,7 +698,23 @@ under a new name. `20-execution.md`'s section 4 carries the ordering as a row. A
   outside the adapter's branch (**Observed** in the old tree, `grep -rn` for `{ client:` and
   `useTransaction(` over `packages/core/src`). Added by the audit of 2026-09-14
   (`AUDIT-2026-09-14.md`, finding 2).
-- Nothing here was verified by planting a mutant.
+- **SCP-05's type claims were compiled and its engine claims were run; nothing of it was built.** The
+  probes in `_evidence/review-2026-09-16/types/` compile stand-ins for the session, the request, the
+  grant registry and the source shape under sol's flags, and the run in
+  `_evidence/review-2026-09-16/engine/` exercises the session ledger through SQL written for the review,
+  against PostgreSQL 17.3 only. The hook contracts, the middleware's registry of dispatched contexts,
+  the mint's transaction handling, the close on throw, the revoke command, the adapter's per-statement
+  check in an operator's tenant scope and the request-path rule are readings. The four kernel grants are
+  a judgement about which grants sol's own code enforces, and one more may be missing; the fourth,
+  `audit:read`, was added the same day, when `13-audit-worm.md`'s WRM-11 put sol's own chain tables
+  behind the platform read clause. Section 7's decision 6 makes a request the unit of work, so the admin's
+  reads in one request share one session; whether a finer unit suits some admin screen is the admin's
+  question, and this document does not answer it. Added 2026-09-16 by the cross-tenant review.
+- Nothing here was verified by planting a mutant. **Corrected 2026-09-16** by the cross-tenant review:
+  still true of SCP-01 to SCP-04; SCP-05's engine half, which is `06-isolation.md`'s ISO-13, had eight
+  mutants planted against a real PostgreSQL, its ledger's privileges and triggers were run against the
+  runtime role and the owner, and its vocabulary had the report's open spelling compiled beside it as the
+  mutant that compiles.
 
 ## 7. Open decisions owned by the user
 
@@ -333,3 +728,70 @@ under a new name. `20-execution.md`'s section 4 carries the ordering as a row. A
 3. **Does `unscoped`'s reason become a closed vocabulary rather than a free string?** Recommended: a
    free string for now, and revisit once there are enough call sites to see the categories. A
    vocabulary invented before the cases are known is the hardwiring `00-foundation.md` forbids.
+
+Items 4 to 9 were added 2026-09-16 by the cross-tenant review (`REVIEW-2026-09-16-cross-tenant.md`)
+and each was decided that day by the orchestrator under the user's instruction to confirm and apply
+the validated report, taking the recommendation below; each is reversible, and the alternative is kept
+visible beside it.
+
+4. **Which grants does sol declare?** Decided: four, `shared-plane:read`,
+   `shared-plane:write-unattributed`, `tenant:enter` and `audit:read`, because those are the four sol's
+   own code enforces, in ISO-13's policies, in SCP-05's `enterTenant`, and in the platform policy of
+   sol's own chain tables under `13-audit-worm.md`'s WRM-11, and a satellite declares the rest by
+   augmentation where its code enforces them. The report's ten capabilities land as follows, each on
+   the package whose code would enforce it. `analytics:read` becomes the reporting satellite's
+   `reporting:read`. `analytics:compare` is dropped. `tenant:list` and `tenant:read` are the admin's to
+   declare if it wants them finer than `tenant:enter`, since listing tenants reads the host's registry
+   and reading one tenant's data is an entry. `tenant:support` is `tenant:enter`, whose entry row
+   already records who entered and why. `tenant:financial` is billing's own grant. `tenant:pii` has no
+   enforcer anywhere, because nothing in sol classifies personal data, and is left to the compliance
+   satellite, which would have to build the classification first. `tenant:impersonate` becomes the
+   impersonation satellite's own grant, `impersonation:start`, the name this document uses from here
+   on. `audit:read` for one's own tenant is a tenant scope and not a grant. `audit:cross-tenant` is
+   `shared-plane:read` plus the chain tables' own grant, which is sol's `audit:read`. The alternatives
+   kept visible are the report's ten names opened with `(string & {})`, which the review compiled
+   accepting a misspelt grant, and the report's starting four, `analytics:read`, `tenant:read`,
+   `tenant:impersonate` and `audit:read`, of which only the last is enforced by sol, and then only in its
+   cross-tenant sense. The report's rule, that a grant has an owner, a reason and a falsification or it
+   is not a grant, is kept, and it is what removed `analytics:compare`: a comparison is a read, and no
+   code can tell the two apart.
+5. **Does an operator session need the host's authorizer, or is a resolved operator enough?** Decided:
+   the authorizer is required and there is no acknowledgement flag, because there is no weaker posture
+   to choose in writing: a host that wants every signed-in operator to hold every grant writes that in
+   one line of its own source, and the doctor lists it. The alternative kept visible is the old admin's
+   posture, where one host middleware gates every route and every operator can do everything.
+6. **What is the platform session's default horizon, and what is a session's unit of work?** Decided:
+   one session per unit of work, a request or a report run, with `DEFAULT_PLATFORM_SESSION_HORIZON_MS`
+   at five minutes, the same number SCP-01 recommends, and `MAX_PLATFORM_SESSION_HORIZON_MS` at one
+   hour, so a report longer than that re-opens and is recorded twice. A call may ask for its own
+   horizon with `horizonMs`, which the report's appendix B proposed as `horizon?`, so a twenty-minute
+   report asks for twenty minutes without raising the default for every operator session; the maximum
+   caps it in sol and again in the ledger's open function. The alternative kept visible is a session
+   per operator sign-in, which makes the closure the only bound and makes a forgotten tab a day-long
+   grant. Both numbers are guesses to revise against real report durations, which is why they are a
+   pair with a host override.
+7. **Do `unscoped` and the platform session coexist?** Decided: yes, with the jobs SCP-02's extension
+   states, `unscoped` releasing sol's scope seal and nothing else and the session being the only route
+   across tenants, which is the report's option B with its "a legitimate sweep, once, with no identity"
+   reading refused: a legitimate sweep has an identity, the system principal of its ledger line. The
+   alternative kept visible is the report's option A, `unscoped` becoming the session, which would give
+   central-plane maintenance a grant vocabulary it has no use for.
+8. **Is a request-path tenant scope for a tenant the request did not resolve refused without a
+   platform actor?** Decided: yes, in the two halves SCP-05's statement spells out. A request that
+   resolved no tenant opens a tenant scope only with a platform actor, because it is the one rule that
+   stops an operator's code from being recorded as the tenant's own work; a request that resolved tenant
+   X keeps today's seal, which refuses a scope for any other tenant whatever its actor, so a platform
+   session does not widen what a tenant's own domain can reach. Its cost is stated in SCP-05's
+   additive-or-breaking field: a host entering a tenant from the central domain, a signup flow or a
+   provider webhook, does so through a ledgered system session. The alternative kept visible is to
+   leave such entries attributed to the tenant and rely on each satellite's own review, which is the
+   state the old admin is in.
+9. **Who can end another principal's session?** Added and decided the same day, after the review's
+   panel. Decided: only the owner, through `node ace sol:platform:revoke` on the provisioning connection,
+   and never the runtime role, because the runtime role is what every request and job runs as, and a
+   close by id would let any of them end any operator's session from an id it read in an audit row; the
+   holder ends its own session through the object that carries the secret. The alternative kept visible
+   is a revoke function the runtime role may call when its own transaction carries a platform claim with
+   a revoke grant, which would put revocation in the admin's hands at request time and would add a fifth
+   kernel grant; it waits for a measured need, since the one-hour maximum already bounds a session nobody
+   can reach.

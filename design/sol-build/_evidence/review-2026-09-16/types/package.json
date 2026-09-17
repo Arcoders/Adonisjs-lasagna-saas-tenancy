@@ -1,0 +1,10 @@
+{
+  "name": "review-2026-09-16-type-probes",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@adonisjs/core": "^7.5.0",
+    "@adonisjs/lucid": "^22.4.2",
+    "typescript": "^5.9.3"
+  }
+}

@@ -163,6 +163,28 @@ configuration that cannot fit is refused, which is the derivation `11-config-boo
 for on every other bound and the one number that decides whether schema-per-tenant scales. BGD-03's
 fan-out cap in wave 9 reads the derived number rather than the configured one.
 
+**Added 2026-09-16 by the cross-tenant review** (`REVIEW-2026-09-16-cross-tenant.md`). The wave also
+lands `08-scope.md`'s SCP-05, after LIF-02, SCP-01 and SCP-04: `tenancy.runAsPlatform`, the session and
+request brands, the grant registry, the two host hooks of the `platform` configuration block, sol's
+central-plane migration for the session ledger, its closures and the open, close and is-open functions,
+run on
+the provisioning connection so the ledger is born owned by the role `06-isolation.md`'s ISO-15 checks a
+wave later, a wave-3 `pg_has_role` read that the provisioning role is not a role the application serves
+requests or jobs with and that no serving role is a member of it, so the ledger is born under a
+non-serving owner and the eleventh ordering holds without the wave-4 owner read (panel 3, advocate-6), the
+revoke command, `13-audit-worm.md`'s `PLATFORM_AUDIT_OUTCOMES` and its payload record
+for the rows the session writes unchained until wave 8, `enterTenant` minting the scope with LIF-02's new
+actor member and the adapter's per-statement session check, the request-path widening of
+`seal.tenant_context`, `tenant_exec` entering through a ledgered system session, and
+`check-platform-sessions.mjs` with its ledger. Corrected the same day after the review's second panel,
+which found the first version of this paragraph landing the platform mints' admission and ISO-15's owner
+read here, on machinery that lands in wave 4. The validated
+report placed its `PlatformScope` in wave 2 in its section 3.5 and in wave 3 in its section 1.9, and
+the review settled on wave 3, because the session's actor is a member of the brand this wave
+introduces and a wave-2 golden would have frozen a session with nothing to attach to. The wave's
+reviewable artefact grows a third half: an operator session refused for want of an authorizer, beside
+the job that refuses a suspended tenant and the transaction that cannot cross scopes.
+
 ### Wave 4: the shared-plane boundary
 
 `06-isolation.md`, ISO-01 then ISO-02 then ISO-03. Touches 117 call sites across seven packages, which is why it
@@ -183,6 +205,32 @@ scope-minted transaction has no spelling at compile time. The raw-builder and pr
 default fails boots that pass today for a host with a declared per-tenant relation and no policy, which
 is the point, and it lands here rather than later because wave 10's satellites write their first
 backoffice migration against whatever posture this wave leaves.
+
+**Added 2026-09-16 by the cross-tenant review** (`REVIEW-2026-09-16-cross-tenant.md`). The default
+backstop lands with its one door, in the same change: `06-isolation.md`'s ISO-13, the platform read and
+unattributed write policies rendered per relation from each model's `platformRead` and `tenantNull`
+declarations, with a `FOR SELECT` tenant policy on the two chain tables, leaf policies on every partition
+with grants on the parent only, ISO-13's own central-plane migration creating the check functions, the
+two platform transaction mints at read committed with their brands and SCP-04's extension admitting them,
+`acrossTenants` taking the platform read transaction under ISO-03's extension with the marker retired,
+the second overload of `backoffice.table` looking names up in ISO-01's registry, the four new subjects of
+`check-rls-scope-choke.mjs`, and `guard.rls_guc_name` comparing each relation's policies, its leaves and
+the plane functions with the renderer's output. ISO-14 lands with ISO-01's extension, before the renderer
+that is a `Record` over its meanings, and ISO-15's owner read lands with its flag and
+`backstop_owner.spec.ts`, reading every serving connection. The review measured why the door cannot wait:
+under the default policy alone, every read that carries no single tenant's claim returns zero rows, so a
+host with one sweep would decline the backstop on its first boot
+(`_evidence/review-2026-09-16/engine/RESULT.txt`, section O). The same change lands the engine half of
+`13-audit-worm.md`'s WRM-11, with `IMMUTABLE_TABLES` moved ahead of WRM-05's reader: the runtime role's
+write privileges on the two chain tables revoked explicitly, their append functions, the ledger writer's
+definer tail read and chained append, since that writer already chains, their role-scoped insert policies,
+the owner-scoped `FOR SELECT` policy the definer tail read needs so `FORCE` does not blind it (panel 3,
+advocate-1), and the
+boot check on privileges, because the default policy otherwise refuses every audit row written outside
+its own tenant's claim from the first boot (section A of the same run). The wave's acceptance gains the
+five fault-injection specs `18-testing.md` section 6 places here: `backstop_owner.spec.ts`,
+`platform_read_engine.spec.ts`, `nullable_tenant_column.spec.ts`, `audit_append_engine.spec.ts` and
+`platform_session_engine.spec.ts`.
 
 **Added by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 8 and roadmap steps 2 and 4) **and
 by the step 0c probe of 2026-09-15.** Two more items are this wave's acceptance beside `06-isolation.md`
@@ -263,6 +311,18 @@ follows the event under that document's decision 6; and the alias is deleted in 
 It lands in this wave rather than in wave 10 because WRM-04 rewrites `recordScopeBypass` here, and
 the name it writes should be written once.
 
+**Added 2026-09-16 by the cross-tenant review** (`REVIEW-2026-09-16-cross-tenant.md`).
+`13-audit-worm.md`'s WRM-10 lands inside WRM-02's part of this wave, beside WRM-08's breaking halves and
+before WRM-03, since WRM-03 chains a table whose tenant is nullable, with its lock on the old writer's
+single-key spelling until EGR-07 lands in wave 9 and `worm_chain_key.spec.ts` beside it; WRM-07's
+platform member lands in WRM-07's own step, after WRM-01 and before WRM-03, the outcome array having
+landed in wave 3; the audit log's half of WRM-11's writer, its definer tail read and chained append,
+lands with WRM-03, the ledger's having landed in wave 4; and WRM-04's rewrite of `recordScopeBypass`
+carries the dropped count its limiter used to swallow. SCP-05's audit rows, written since wave 3 through
+the audit service, are chained from this wave on, and their chain starts at the migration like every
+other, under `13-audit-worm.md` section 8's decision 3; the session ledger itself is not an audit table
+and is not chained.
+
 ### Wave 9: egress, health, background
 
 `15-egress.md`, `16-health-doctor.md`, `17-background.md`. Three documents, one wave, because they
@@ -312,6 +372,17 @@ Audit is not in this list, and `02-boundary.md` section 6 says why.
 The rule is that `build-crosswalk.mjs` regenerates after every step and its unplaced count stays
 zero.
 
+**Added 2026-09-16 by the cross-tenant review** (`REVIEW-2026-09-16-cross-tenant.md`). Two consumers
+change shape here and not only imports. `admin` opens an operator session for its reads and its
+mutations, its `resolveAdminActor` becomes sol's `platform.resolveOperator`, and a mutation stops being
+recorded with a null actor. `reporting`, one of the nine satellites that declare a `lasagnaSatellite`
+block (`_evidence/MEASUREMENTS.md:190`) and the existing home of cross-tenant analytics, reads through a
+session's platform read transaction instead of `db.connection(backofficeConnectionName)`, declares
+`reporting:read` by augmentation, and carries the four requirements `02-boundary.md` section 12's
+decision 4 records, one of which, seconds-scale freshness, is new work rather than a migration. The
+validated report proposed an eighth satellite and a wave of its own for analytics; neither is needed,
+since the satellite exists.
+
 ### Wave 12: the deletion
 
 `packages/core` is deleted when, and only when, all four hold:
@@ -329,6 +400,8 @@ The deletion is one commit, and it removes the `build` script, the `build:all` e
 ## 4. The orderings that may not be reversed
 
 Eight, each argued in its own document and collected here because a wave plan is where they get lost.
+**Extended 2026-09-16** by the cross-tenant review (`REVIEW-2026-09-16-cross-tenant.md`): eleven, rows 9
+to 11 below.
 
 | # | Ordering | Why reversing it is worse than slow |
 |---|---|---|
@@ -340,6 +413,9 @@ Eight, each argued in its own document and collected here because a wave plan is
 | 6 | MTR-06 before any new quota name | A misspelled name silently means unlimited. Two satellites are about to add names, and every one added before MTR-06 is a permanent trap. |
 | 7 | The RLS default before the six satellites write their first backoffice migration | A satellite written against an optional backstop will assume it is absent, and write its policies, its sweeps and its tests on that assumption; once six of them have, the default is a breaking change to six packages instead of a wave item in one. `06-isolation.md`'s ISO-09 carries the default and section 4 of that document the argument. |
 | 8 | The scope brand before `forTenant` and before `scope.transaction` | Both take it. Landing either first means inventing the brand in the wrong module and migrating it later, which `08-scope.md`'s section 4 already forbids for SCP-01, and a `forTenant` that accepts an unbranded client for one wave is the explicit-client route reopened under a new name. Added by the audit of 2026-09-14 (`AUDIT-2026-09-14.md`, section O). |
+| 9 | The platform read clause in the same change as the default backstop, never after it | Under the default policy alone every read that carries no single tenant's claim returns zero rows, observed; a host with one legitimate sweep meets that on its first boot and sets `acknowledgeNoBackofficeBackstop` to get the sweep back, and once hosts have, the default is the exception and re-enabling it is a breaking change to each of them. `06-isolation.md`'s ISO-13 carries the door and its section 4 the argument. Added 2026-09-16 by the cross-tenant review. |
+| 10 | The session ledger before the platform read clause | ISO-13's check functions read the relations `08-scope.md`'s SCP-05 migration creates; a check function shipped first reads a relation that does not exist, and every platform read fails at the engine for a reason nobody designed. Added 2026-09-16 by the cross-tenant review, and corrected the same day, twice, as the functions' home settled on ISO-13's own migration. |
+| 11 | The provisioning connection before sol's first migration on a host, and the owner read with the default backstop | Once sol's migrations have run as the role the application connects as, that role owns the ledger, the functions and the chain tables, and every privilege `06-isolation.md`'s ISO-15 and `13-audit-worm.md`'s WRM-11 revoke is void; moving ownership afterwards is a reassignment per object on every host, done by hand. So wave 3's migration already runs on the provisioning connection, and the read that refuses a runtime role owning or bypassing the backstop lands with the backstop in wave 4, where the flag it names ships. ISO-15 carries the read and its section 4 the argument. Added 2026-09-16 by the cross-tenant review, and corrected the same day after its second panel. **Extended 2026-09-17 by the third panel**: wave 3 also reads, with `pg_has_role`, that the provisioning role is disjoint from every serving role, so on a default host the ledger is born under a non-serving owner rather than the runtime role, which the full owner read cannot correct until wave 4; a host whose reference apps connect as one superuser role, such as the example and rental apps, is refused at wave 4 until it splits the provisioning role from the serving one, and that split is the wave-4 work the migration path names (panel 3, advocate-6). |
 
 ## 5. Cadence, and what to run when
 
@@ -372,15 +448,15 @@ Every wave ends with the repo green and something a person can look at.
 | 0 | Core's golden count goes from 4 to 20, and the first diff shows what sixteen entry points were publishing unwatched. |
 | 1 | `packages/sol` builds, its suite runs, and `npm run check` passes with a package that does nothing. |
 | 2 | Seventeen goldens. This is sol's specification and the largest single reviewable artefact in the programme. |
-| 3 | A job refusing a suspended tenant, with the Isthmus event. |
-| 4 | 117 call sites carrying an explicit tenant, and a compile error where one is missing. Extended by the audit of 2026-09-14 (`AUDIT-2026-09-14.md`, findings 1 and 8) on 2026-09-15: the backoffice backstop installed by default on a fresh host, a boot refusal on the host that declined it without the flag, and `check-emitted-statics.mjs` green over the wave's build output with its `--self-test` red on the `declare`-less twin. |
+| 3 | A job refusing a suspended tenant, with the Isthmus event. Extended 2026-09-16 by the cross-tenant review: an operator session refused for want of an authorizer. |
+| 4 | 117 call sites carrying an explicit tenant, and a compile error where one is missing. Extended by the audit of 2026-09-14 (`AUDIT-2026-09-14.md`, findings 1 and 8) on 2026-09-15: the backoffice backstop installed by default on a fresh host, a boot refusal on the host that declined it without the flag, and `check-emitted-statics.mjs` green over the wave's build output with its `--self-test` red on the `declare`-less twin. Extended 2026-09-16 by the cross-tenant review: a sweep reading every tenant inside a platform session and zero rows outside one, against a real PostgreSQL, an audit row with no tenant written through its append function on the same default host, and a boot refused because the application connects as the role that owns the session ledger. |
 | 5 | The plugin doctor reporting red on a configuration it reports green on today. |
 | 6 | `dependencies: {}` and a golden containing no third-party identifier. |
 | 7 | `settle` returning a verdict, and the AI package's hand-rolled validator deleted. |
-| 8 | One hash chain with a bounded verdict, consumed by crypto and audit. |
+| 8 | One hash chain with a bounded verdict, consumed by crypto and audit. Extended 2026-09-16 by the cross-tenant review: a platform row and a tenant row each at `seq` 1 of their own chains, where the old constraint admitted two rows at one position. |
 | 9 | The AI bundle's `05-egress.md` fix compiling for the first time. |
 | 10 | Six satellites, and a `/services` entry point that no longer exists to shrink. |
-| 11 | `abi-demand.mjs` reporting zero legacy imports. |
+| 11 | `abi-demand.mjs` reporting zero legacy imports. Extended 2026-09-16 by the cross-tenant review: every admin read and every report run leaving a platform session row, and no raw `db.connection` to the shared plane left in `reporting`. |
 | 12 | The commit that deletes 35,447 lines. |
 
 ## 7. Risks

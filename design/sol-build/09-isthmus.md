@@ -181,6 +181,17 @@ spec admits an event outside the taxonomy only when it equals that constant
 rename touches two surfaces: `GRD-05`'s mechanism decides the emission, and section 7's decision 6
 decides the stored value.
 
+**A sixth row on the audit plane is designed, not copied.** Added 2026-09-16 by the cross-tenant review
+(`REVIEW-2026-09-16-cross-tenant.md`): `08-scope.md`'s SCP-05 writes rows for a platform session, and
+they are registered as `audit.platform_session` with events `isthmus:audit:platform:<outcome>` over
+`13-audit-worm.md`'s closed `PLATFORM_AUDIT_OUTCOMES`, `opened`, `refused`, `swept`, `tenant-entered`
+and `closed`, whose payloads that document's WRM-07 extension writes. Its `failMode` is `'open'` for the
+same reason as `audit.scope_bypass`, since an audit row must never break the read it records; the
+precondition that is fail-closed is a different record, the session ledger's row, which SCP-05 writes
+before any read and without which the engine admits none. The row is written by `defineIsthmusRow` in
+wave 10 under `GRD-05` rather than typed here, because the block above is a copy of what ships and this
+row has never shipped.
+
 ## 2. The gap
 
 **One: `guardFile` is a path relative to `packages/core/`.** The registry's own comment says so, so

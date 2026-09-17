@@ -43,6 +43,16 @@ reports a row whose closer lives outside the document owning its surface, five o
 `21-demand-coverage.md` carries how that was measured and why no other table in this bundle could
 have shown it.
 
+Two dated records sit beside the documents and are read after them. `AUDIT-2026-09-14.md` is the
+pre-implementation audit, with its execution recorded in its section R and the cross-tenant review's
+corrections to it in its section S. `REVIEW-2026-09-16-cross-tenant.md` validated an architecture
+report on cross-tenant analytics and the three-plane model claim by claim, found that the backoffice
+backstop made the default on 2026-09-15 had no door for a legitimate read across tenants and that
+nothing said who owns it, and added `08-scope.md`'s SCP-05, `06-isolation.md`'s ISO-13, ISO-14 and
+ISO-15, and `13-audit-worm.md`'s WRM-10 and WRM-11, with its evidence in
+`_evidence/review-2026-09-16/`. `check-crossrefs.mjs` resolves every record-shaped name inside a
+backtick span, and every `_evidence/` path, in every markdown file of the bundle.
+
 Then `00-foundation.md`, in full, whatever you intend to touch. Three of its parts change how everything
 else reads: the baseline ledger of controls that already work and must be carried across rather than
 reinvented, the discipline rules, and the catalogue of constructs that actually force something under
@@ -70,7 +80,7 @@ An ID is `<FAMILY>-<NN>`. The family is three letters, claimed once in
 invariants live in. So the ID is an address rather than a label:
 
 ```bash
-grep -rn 'ISO-09' design/          # the block, and all 14 places that cite it
+grep -rn 'ISO-09' design/          # the block, and every line that cites it
 grep -rl 'ISO-' design/            # every document that touches isolation
 ```
 
@@ -109,7 +119,7 @@ could not be followed without guessing. `23-invariant-anchors.md` section 2 carr
 | `23-invariant-anchors.md` | The layer under the invariants: the ID scheme, the four gates that keep it, and how an invariant reaches the code that enforces it once code exists. Read it before writing a new invariant. | written |
 | `CROSSWALK.md` | 157 symbols mapped to their sol entry point. | **generated** |
 | `BUNDLE-IMPACT.md` | The 70 documents in the three finished design bundles that name a moved symbol. | **generated** |
-| `INVARIANTS.md` | All 127 invariants, addressed to the line, with a completeness check on each BLOCK, not on the document name, and the debt named per field. | **generated** |
+| `INVARIANTS.md` | All 133 invariants, addressed to the line, with a completeness check on each BLOCK, not on the document name, and the debt named per field. | **generated** |
 | `DEMAND-COVERAGE.md` | The 68 demands from `design/core-readiness/`: 37 closed, 27 partial, 0 open, 4 declined, with the open ones grouped by the document that must adopt them. | **generated** |
 
 `_evidence/` holds twelve scripts, the JSON they produce, and `MEASUREMENTS.md`, which records what

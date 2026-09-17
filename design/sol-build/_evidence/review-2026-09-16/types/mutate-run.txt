@@ -1,0 +1,9 @@
+ok   null mutant: the probes as written: exit 0 (expected 0); RESULT: every claim observed as stated
+ok   a second error on a line that carries a directive: exit 1 (expected 1); RESULT: 2 claim(s) did not hold
+ok   the platform read transaction's brand removed: exit 1 (expected 1); RESULT: 7 claim(s) did not hold
+ok   the operator request's brand removed: exit 1 (expected 1); RESULT: 2 claim(s) did not hold
+ok   the typo probe with no typo left in it, only the widening: exit 1 (expected 1); RESULT: 1 claim(s) did not hold
+ok   the session's private constructor made public: exit 1 (expected 1); RESULT: 4 claim(s) did not hold
+ok   the platform read declaration no longer exclusive, so a grant and a denial together register (panel 2): exit 1 (expected 1); RESULT: 4 claim(s) did not hold
+ok   the session source no longer exclusive, so an object carrying both shapes is accepted (panel 2): exit 1 (expected 1); RESULT: 4 claim(s) did not hold
+RESULT: the verifier went red for every mutant and green for the null mutant

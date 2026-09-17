@@ -152,6 +152,27 @@ dropped, because a flag nobody needs is a line an operator should see. These lin
 HLT-02's sense and carry no `pass`: they report a posture the host chose, the way `18-testing.md`'s
 TST-04 lists what the suite deliberately does not enforce.
 
+**Extended 2026-09-16 by the cross-tenant review** (`REVIEW-2026-09-16-cross-tenant.md`): the same report
+carries four more lines of the same kind, each derived rather than listed. One per plane whose protection
+under the active driver is `none`, read from `06-isolation.md`'s ISO-05 record, so a `sqlite-memory` host
+sees that it runs with no wall and a PostgreSQL host sees only the central plane. One saying whether
+`platform.resolveOperator` and `platform.authorize` are configured, since without them every operator
+session is refused and `08-scope.md`'s SCP-05 has no flag to list instead. One with the count of platform
+sessions that are open, and the oldest one's age, read from the session ledger on the provisioning
+connection, whose role owns it, since the runtime role holds no privilege on it; so a session that never
+closed is a number an operator sees. And, when `acknowledgeNoBackofficeBackstop` is set, the facts
+`06-isolation.md`'s ISO-15 found beside it, the runtime role's superuser or `BYPASSRLS` attribute, its
+membership in an owner, the objects owned by a bypassing role, so the flag's line says why the plane runs
+without its wall. **Extended 2026-09-17 by the review's third panel**: when that fact is the runtime role
+owning or being a member of the owner of `13-audit-worm.md`'s chain tables, the same line reports that the
+audit trail has `no guard`, not that the triggers guard it, since on that host the owner is request code
+and can disable the triggers and rewrite history while WRM-05 still reads enabled (panel 3, attack-2 and
+advocate-3).
+**Corrected the same day** after the review's panel: the first version had the doctor call the host's
+authorizer with a synthetic principal to see whether it grants everything, which runs host code with
+effects nobody declared from a report that is meant to read; the doctor reports whether the hook is
+configured and does not call it.
+
 *Altitude.* Replaces the assumption that a registered check is a running check, which is the
 assumption `10-platform.md`'s finding is made of.
 

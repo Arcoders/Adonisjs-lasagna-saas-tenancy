@@ -161,6 +161,65 @@ while every reader honours `backofficeSchemaName`, and the guard that exists to 
 control that covers the files somebody remembered is this bundle's subject, and here it is a second
 time, on the plane whose first control is a regular expression over one method name.
 
+### 2c. The default backstop has no door, nothing says who owns it, and a nullable tenant column has no meaning
+
+Added 2026-09-16 by the cross-tenant review (`REVIEW-2026-09-16-cross-tenant.md`), which validated an
+architecture report stored at `design/_inputs/cross-tenant-analytics-y-tres-planos.md` and ran what the
+report asserted against a real PostgreSQL 17.3 as a runtime role with neither superuser nor
+`BYPASSRLS` (`_evidence/review-2026-09-16/engine/RESULT.txt`).
+
+**Observed, section O of that run:** the backoffice policy the old stub ships, and which ISO-09 installs
+by default since 2026-09-15,
+`USING ((tenant_id)::text = nullif(current_setting('app.backoffice_tenant_id', true), ''))` with the
+same `WITH CHECK` and no other policy (`enable_rls_backoffice_isolation.stub:61-62`), answers a tenant's
+own rows inside that tenant's claim and zero rows to everything else. A read with the setting unset sees
+nothing, and so does the read the stub's own comment prescribes for sweeps, the setting reset to `''`
+(`:20`); the comment then says at `:26-27` that a sweep "needs the GUC UNSET", because "under this
+policy it would otherwise return zero rows" (the two quotes are one sentence of the stub, split here at
+a dash), and under the policy at `:61-62` both spellings return zero. No spelling available to the
+runtime role reads two tenants. So the design as it stood on 2026-09-15 contradicted itself: section 5
+asserts that `Model.acrossTenants(reason)` returns both tenants' rows in the fault-injection tier, which
+runs against a real PostgreSQL with the default backstop installed, and ISO-12's own mutant asserts that
+the same engine returns zero of tenant B's rows to a read that carries no filter. Every legitimate
+sweep, a webhook retry drain, an audit export, a report, a provider webhook looking a customer up by the
+provider's id, `13-audit-worm.md`'s verify across tenants, is either impossible on a default host or
+possible only after the host sets `acknowledgeNoBackofficeBackstop`, which turns the default into the
+exception the moment a host has one sweep. ISO-13 gives the plane its one door.
+
+**Observed, section U of the same run and one mutant in its section M, and read from the audit:**
+`AUDIT-2026-09-14.md`'s finding 18, rated important, found two Conto tables with a nullable tenant
+column and no legal ISO-01 declaration for them, and no document routed it. A nullable tenant column is
+two different designs, a row that belongs to no tenant yet and a default every tenant reads, and the
+engine enforces them differently: under a single `FOR ALL` policy of the second kind, a tenant deletes
+the default every other tenant reads. ISO-14 gives the column a declared meaning and the engine a policy
+per command.
+
+**Observed, section K and mutant M12 of the same run, and read from the old tree: nothing says who owns
+the backstop.** Every engine control this document relies on, `FORCE ROW LEVEL SECURITY`, a privilege
+revoked from the runtime role, a function that runs with its owner's rights, holds only while the role
+the application connects as is neither a superuser, nor `BYPASSRLS`, nor a member of the role that owns
+the protected relations. The old stub states the first two in a comment, "The app's runtime role must NOT
+have BYPASSRLS or SUPERUSER" (`enable_rls_backoffice_isolation.stub:28-29`), and no code in the old tree
+reads either attribute for that purpose: the two production files that read `rolsuper` warn about
+pgvector and about the AI audit triggers (`services/doctor/checks/pgvector_extension_check.ts:64`,
+`packages/ai/src/services/ai_audit_check.ts:85`). The old tree also creates the shared schema, runs its
+migrations and creates every tenant schema through the application's own connection
+(`commands/setup_backoffice.ts:21`, `services/isolation/schema_pg_driver.ts:78`), so on a host built the
+way the old tree builds it the runtime role owns what the policies protect. The run shows what that
+costs: a runtime role made a member of the owner role turns `FORCE` off and reads every tenant and the
+session ledger with no claim, and a view owned by a superuser reads every tenant through a policy that
+answers zero to the same role reading the table. ISO-15 makes the boot read the owners.
+
+**Read from the old tree and observed in section O: one relation on the stub's list cannot carry the
+stub's policy.** `tenant_webhook_deliveries` is created with a `webhook_id` and no `tenant_id`
+(`create_tenant_webhook_deliveries_table.stub:10-17`), and the stub's hand-written `TABLES` array lists
+it (`enable_rls_backoffice_isolation.stub:42`) beside `TENANT_COLUMN = 'tenant_id'` (`:44`). The stub
+skips a relation that does not exist and not one that exists without the column, so on a host that
+installed the webhooks tables the migration fails at that relation: the run's copy of the loop over a
+relation shaped the same way fails with `42703`, undefined column. It is the table section 2 names as
+per-tenant through its parent, section 7's first decision is where its scope axis is decided, and until
+that decision is taken ISO-01's plane rule does not classify it.
+
 ## 3. The invariants
 
 **ISO-01. A model declares its plane, a backoffice model declares its scope axis beside it, and
@@ -298,6 +357,56 @@ the path `isolation_kind.ts:10-13` in the old core advertised, which becomes `st
 default; a model that extends one of the three base classes or composes one of the three mixins, four
 of each since 2026-09-15, is
 unchanged, because the shim writes the static for it.
+
+**Extended 2026-09-16 by the cross-tenant review** (`REVIEW-2026-09-16-cross-tenant.md`), in two halves.
+First, the per-tenant member of `ScopeDeclared` gains two required statics beside `tenantColumn`, and
+both are the model's own lines because no shim can know them: `tenantNull`, one of ISO-14's
+`TENANT_NULL_MEANINGS`, and `platformRead`, which is `{ grant: PlatformGrant; denied?: never }` or
+`{ denied: reason; grant?: never }`, an exclusive union so a declaration carrying both a grant and a
+denial has no representation, and which ISO-13 renders into the relation's platform policy. The
+per-tenant member is therefore `{ scope: 'per-tenant'; tenantColumn; tenantNull; platformRead }`.
+**Observed** by the review's type probe against Lucid 22.4.2 under sol's flags
+(`_evidence/review-2026-09-16/types/`): `registerModel` refuses a per-tenant model with no `tenantNull`
+("Property 'tenantNull' is missing"), one with no `platformRead`, one whose `platformRead` names a grant
+the registry does not carry ("Type '{ readonly grant: "reporting:raed"; }' is not assignable to type
+'PlatformRead'"), one whose `platformRead` carries a grant and a denial together, and one whose
+`tenantNull` was written without `as const` and widened to `string`, which is the same trap section 3's
+paragraph on `static scope` records; a model declaring all four registers. The union was not exclusive in
+the first version, and the review's second panel registered a model declaring `{ grant, denied }`, which
+a renderer testing the grant first would have turned into a read across tenants of a relation its author
+meant to deny; the probe now carries that mutant, and removing the `never` members turns the verifier
+red. Second, the rule the report asked this bundle to write, which plane a table without a tenant column
+goes to, is written here rather than in `02-boundary.md`, because it is a rule about declarations and
+this is the block that owns them. The report's own wording, that a table goes to the central plane if and
+only if it has no tenant column, fails on the old tree: three of its eighteen backoffice models carry no
+tenant column and still live in the shared schema, as section 2 counts, and they are three different
+cases rather than one. `Tenant` is the host's registry, created in that schema
+(`create_tenants_table.stub:24`) behind a model that extends `BackofficeBaseModel` in both demo
+applications (`examples/api/app/models/backoffice/tenant.ts:43`,
+`apps/rental/app/models/backoffice/tenant.ts:40`); `TenantWebhookDelivery` is per-tenant through its
+parent webhook; and the third is a spec fixture (`_evidence/MEASUREMENTS.md:132-133`). So the absence of
+a tenant column does not decide the plane, and the rule below is two facts the code already holds plus
+the two open decisions it must not take silently. It applies to relations outside a tenant's own schema,
+since a tenant-plane relation needs no tenant column at all. A shared relation that carries a tenant
+column, nullable or not, is on the shared plane and declared per-tenant, and is never central. A shared
+relation that carries none and whose rows belong to a tenant through a parent is not platform-scoped:
+section 7's first decision, still open, decides its axis, and until it is taken the discovery scan
+reports such a relation as undecided and registration, reading the relations the model declares to Lucid,
+refuses a `platform` declaration on a model that belongs to a per-tenant model, because a platform-scoped
+relation carries no row policy and every tenant's deliveries would be readable by any code on the shared
+connection with no claim. That refusal is a boot-time shape check and was not built or run. A shared
+relation that carries none and whose rows belong to no tenant is platform-scoped, and its plane is
+decided by who owns its migration: the central plane when sol owns it, which is sol's own session ledger,
+on the central connection the old tree already gives central models (`central_base_model.ts:13`,
+`static connection = 'public'`); and the shared plane, declared `scope: 'platform'` with its reason, when
+a satellite owns it. Where the host's `Tenant` lives is section 7's second decision, also still open, and
+this rule does not move it: the old tree keeps it in the shared schema, and moving it would be a breaking
+migration on every host that the decision has to price first. The discovery scan in the guard field above
+gains the three predicates this rule makes checkable: a model in a satellite package never declares
+`plane = 'central'`; a model on the shared plane whose table carries the tenant column, read from the
+same `declare tenantId` or `columnName` mapping section 6 names, declares the per-tenant scope; and a
+model on the shared plane with no tenant column that names a parent relation to a per-tenant model is
+reported as undecided rather than accepted as `platform`.
 
 **ISO-02. A per-tenant backoffice model cannot be queried without a scope, by any method.**
 
@@ -462,7 +571,13 @@ unfiltered builder. The reason is a required string. **Extended 2026-09-15, by t
 audit's step 0b**, because ISO-12 cited a marker this block never defined: the builder
 `acrossTenants` returns carries a module-private marker, a `unique symbol` property minted inside
 `acrossTenants` and nowhere else, which is how ISO-12's relation hooks tell a declared sweep from a
-query that forgot its scope.
+query that forgot its scope. **Retired 2026-09-16** by the cross-tenant review, with the reason in the
+extension at the end of this block: the platform read transaction `acrossTenants` now takes carries the
+same signal as its brand, so the marker, its mechanism sentence, its mutant field's second sentence, the
+guard field's clause about the marker's cast spelling and section 5's marker bullet describe a construct
+that is not built; ISO-12's statement, which refuses a relation query whose builder lacks the marker,
+reads the client's brand instead under ISO-12's extension. The mutant field's first sentence, the ledger
+ratchet, stands.
 
 *Altitude.* Replaces `// backoffice-scope-exempt: <reason>`, a comment, which
 `00-foundation.md`'s discipline rule 10 says is not a control.
@@ -490,11 +605,47 @@ red, because ISO-12's hook then filters the declared sweep to A's rows (added 20
 marker's spelling.
 
 *Anchors.*
-- `brand` `packages/sol/src/models/across_tenants.ts` must contain `ACROSS_TENANTS_MARKER`
+- `constraint` `packages/sol/src/models/across_tenants.ts` must contain `trx: PlatformReadTransaction`
 - `spec` `packages/sol/tests/@guarantees/isolation/integration/across_tenants_sweep.spec.ts` must contain `acrossTenants`
 
 *Additive or breaking.* Breaking for the current exemption comments, of which the delivery sweep in
 `webhook_service` is the known one, and it leaves with the webhooks satellite anyway.
+
+**Extended 2026-09-16 by the cross-tenant review** (`REVIEW-2026-09-16-cross-tenant.md`). The
+signature becomes `Model.acrossTenants(trx, reason)`, where `trx` is ISO-13's
+`PlatformReadTransaction`, minted by an open `08-scope.md` SCP-05 session and by nothing else, and the
+reason stays required. The report the review validated asked for exactly this, in its list of what not
+to do: no `acrossTenants` without a platform session. Two things change with it. First, the sweep
+acquires what it lacked: a principal, a grant and a horizon, which are the session's, and a door
+through the engine, which is ISO-13's; before this extension `acrossTenants(reason)` carried a reason
+and nothing else, and on a host with ISO-09's default backstop it read zero rows (section 2c).
+**Observed** by the review's type probe: `acrossTenants` refuses a raw Lucid transaction, a
+`ScopedTransaction`, the unattributed write transaction, the session itself, and a raw transaction with
+the session attached at runtime through `Object.assign`, requires the reason, and accepts the platform
+read transaction with no cast; a double cast still fabricates the brand and compiles, which ISO-11's
+cast scan covers once it carries this brand's spelling. Second, the first bullet of section 5 that
+names the marker, and this block's mutant, assumed a sweep that reads both tenants' rows inside tenant
+A's open scope. Under the default backstop that assumption was unreachable, since the tenant claim is
+the only claim such a read carried; the corrected spelling runs the sweep inside a platform read
+transaction, which is its own transaction and never carries a tenant claim.
+
+**The marker is retired, the same day** (panel 1 of the review). Once `acrossTenants` can only be given
+a platform read transaction, the transaction's brand says everything the marker said: ISO-12's relation
+hooks read the query's client, and a client carrying the platform read brand is a declared sweep by
+construction. A marker set beside that brand would say the same thing twice and could only ever
+disagree with it, and the mutant above, "remove the marker", could no longer go red, because the hooks
+admit the query by its client whatever the builder carries. So `ACROSS_TENANTS_MARKER` is not built,
+the mutant is replaced by "hand `acrossTenants` a client without the brand", which the compiler refuses
+(observed) and a cast turns into a scan hit, and the anchor that named the marker names the signature
+instead. The ratchet, the ledger and the count this block exists for are unchanged, and
+`across_tenants_sweep.spec.ts` keeps its subject: a sweep in a platform read transaction reads both
+tenants, and the same builder on a scoped client reads one.
+
+Breaking for every `acrossTenants` call, of which the old tree has none because the method is this
+bundle's, and for the webhook delivery sweep in the webhooks satellite, which acquires a system session
+and a ledger line. The adapter's explicit-client branch, which `08-scope.md`'s SCP-04 seals, admits the
+platform read transaction by its brand under that block's extension of the same day, since otherwise
+it would refuse every sweep for carrying no tenant scope.
 
 **ISO-04. The tenant plane's read-only firewall is reachable.**
 
@@ -603,6 +754,17 @@ What does become a boot failure under the default is the opposite state: a backo
 ISO-09's decline flag, refuses to boot naming the migration id and the flag, so the weaker posture is
 chosen in writing or not at all.
 
+**Corrected 2026-09-16 by the cross-tenant review** (`REVIEW-2026-09-16-cross-tenant.md`): "the
+per-tenant backoffice relations this bundle names are all satellites'" is false of the old tree, which
+creates both of sol's chain tables, `tenant_audit_logs` and `worm_ledger`, in the `backoffice` schema
+with a tenant column, the first behind a model that extends `BackofficeBaseModel`
+(`_evidence/review-2026-09-16/old-tree/RESULT.md`, section 8). `13-audit-worm.md`'s WRM-11 and its
+section 8 decision 11 keep them there as per-tenant shared-plane relations sol owns, so a fresh host's
+derived set carries two relations from its first boot and is not empty. The re-scoping above is
+therefore unnecessary rather than wrong, which is what section 6's bullet on the default install
+predicted, and it stays, since it costs nothing and covers a host that has not yet run sol's own
+migrations.
+
 *Mutant.* Add a per-tenant model on the backoffice plane in a host that has applied the backstop
 migration, create no policy for it, and boot: red, naming the relation. Second, on the completeness
 half: declare a per-tenant model in a file the fixture application never imports, and the
@@ -640,6 +802,42 @@ refuses an empty one.
 a superset of any correctly maintained list, so the breakage is a boot failure naming relations the
 host had forgotten, which is the point. It is also breaking for a third-party driver, which gains a
 required contract member and will not compile until it answers.
+
+**Extended 2026-09-16 by the cross-tenant review** (`REVIEW-2026-09-16-cross-tenant.md`). The report
+the review validated asked for three things this block already had in code and nowhere in one place: a
+table of what each plane's wall is under each driver, a rule for when a plane may be weak, and a gate on
+the pair. The table is the `protection` record's literal content, and the record, being total over two
+closed arrays, is what keeps it true; the rendering below is for the reader, and where it and the
+record disagree the record wins.
+
+| Driver | Tenant plane | Shared plane | Central plane |
+|---|---|---|---|
+| `schema-pg` | `schema`, a PostgreSQL schema per tenant | `row-scope`, installed by default under ISO-09, declinable only with `acknowledgeNoBackofficeBackstop` | `none`, no per-tenant rows |
+| `database-pg` | `database`, a database per tenant | `row-scope`, as above | `none` |
+| `rowscope-pg` | `row-scope`, not declinable, since the predicate is the whole wall | `row-scope`, as above | `none` |
+| `sqlite-memory` | `none`, with the reason that it is a test driver with no engine | `none`, same reason | `none` |
+
+Four cells of the report's version of this table describe two layers where there is one, and they are
+worth naming so nobody copies them. The shared plane under `schema-pg`, `database-pg` and
+`rowscope-pg`, written "Schema + RLS", "Database + RLS" and "Row predicate + RLS", is one schema for
+every tenant under every driver, so its wall is the row policy alone. And the tenant plane under
+`rowscope-pg`, written "Row predicate + RLS", is one layer, because under that driver the row predicate
+is the RLS. Every `row-scope` cell above also holds only for a runtime role ISO-15 admits: a role that
+is a superuser, `BYPASSRLS` or a member of the relations' owner passes through all of them. ISO-13
+answers one more question per plane, whether a platform session may read the plane across tenants,
+and that answer is not a column of this record: it lives in ISO-09's `PLANE_ROW_SCOPE`, as the
+`platformReadClause` member that record's extension adds. It is yes on the shared plane, per relation
+and under that relation's declared grant; no on the tenant plane under every driver, for the reason
+ISO-09's extension writes; and not asked on the central plane, whose entry carries no row scope at
+all. The rule for a weak plane is `00-foundation.md`'s discipline rule 7 as it stands, a flag attached
+to a refusal in every environment and listed by the doctor, and not the report's "never in
+production", which is the environment branch `11-config-boot.md`'s CFG-05 removed because it gave the
+deliberate posture and the forgotten one the same running system everywhere tests run; a
+`sqlite-memory` host chose its posture by naming the driver, and `16-health-doctor.md`'s HLT-04 now
+lists every plane whose protection is `none`, derived from this record. The gate on the pair already
+exists in three places: this block's `Record` over the plane array, ISO-09's conditional type that
+refuses `row-scope` for a plane with no GUC, compiled by the audit, and ISO-06's boot refusal of
+`row-scope` with `catalog: 'none'`.
 
 **ISO-06. The catalog probe is published, and it runs on every boot that has a protected relation and a
 driver that can answer.**
@@ -1092,6 +1290,55 @@ either applies the migration sol's configure step now publishes or sets
 `acknowledgeNoBackofficeBackstop`, and it fails the boot of a host with a declared per-tenant relation
 and no policy, which the audit's roadmap step 4 calls the point.
 
+**Extended 2026-09-16 by the cross-tenant review** (`REVIEW-2026-09-16-cross-tenant.md`). The record
+is written out once here, because the statement and two extensions have each named part of it. Its
+first member, for a plane that can be row-scope, carries five questions beside its tag:
+
+```ts
+type PlaneRowScope =
+  | {
+      readonly rowScope: true
+      readonly guc: string
+      readonly set: GucSetter
+      readonly installedBy: MigrationId
+      readonly declinable: { readonly flag: AcknowledgementFlag } | { readonly declinable: false; readonly reason: string }
+      readonly platformReadClause:
+        | { readonly kind: 'admitted'; readonly claim: 'app.platform_session'; readonly functions: PlatformReadFunctions }
+        | { readonly kind: 'refused'; readonly reason: string }
+    }
+  | { readonly rowScope: false; readonly reason: string }
+```
+
+The name is `platformReadClause` and not `platformRead`, because `platformRead` is already the static a
+per-tenant model declares under ISO-01's extension, and two things under one name is the defect the
+review renamed "capabilities" to "grants" to avoid. None of this type was compiled; the member is
+design, like `declinable` before it. The shared plane answers `admitted`. The tenant plane, whose entry
+is the first member too, answers `refused`, with the reason that a tenant's data is read one tenant
+at a time through `08-scope.md`'s SCP-05 `enterTenant`, since a fleet read of tenant rows would exist
+under `rowscope-pg` and not under `schema-pg` or `database-pg`, which is a capability that would change
+with the driver. The central plane is the second member and is not asked, since it has no row scope.
+
+The functions `PlatformReadFunctions` names are created by ISO-13's central-plane migration in wave 4,
+and the two ledger relations they read by SCP-05's in wave 3, both rather than by this plane's
+`installedBy` migration, in the central plane's schema and qualified with it, so they exist on every
+PostgreSQL host whether or not it declined this plane's backstop, and a satellite's policy can name them
+on a declined host as on a default one.
+
+`guard.rls_guc_name` cannot find the claim's name in a policy's qualifier, because a rendered platform
+policy names only the check function,
+`(SELECT central.sol_platform_read_allowed('<grant>', '<relation>'))`; the review's run printed that
+qualifier as `pg_policies` returns it. So the guard reads two more things in the same boot query, both
+**Observed** to be readable by the runtime role in section K of that run [K6, K7]: the functions each
+derived relation's platform policy depends on, through `pg_depend` from the policy to `pg_proc`, which
+must all be members of `PlatformReadFunctions`; and, for each member, `prosecdef`, `proconfig` and the
+body, so that the check function is a definer, every member carries `search_path=pg_catalog, pg_temp`,
+and the claim function's body names the claim this record names. A renamed claim, a function that lost
+its definer flag or its pinned path, and a policy that calls a function the plane did not create each
+refuse the boot. That is section 7's decision 7 taken in its platform half, decided 2026-09-16: the
+claim's name lives in one database object and the guard reads that object's body. The decision's other
+half, moving the tenant GUC itself into a function, stays open, and the tenant policy ISO-14 renders
+still names the GUC in its qualifier, where the guard already reads it.
+
 **ISO-10. A file sol ships as a template carries no literal for a name the configuration owns, and the
 scan's subject is derived from what the package compiles and ships.**
 
@@ -1334,6 +1581,471 @@ enters ISO-05's derived set and the choke knows its column, and for the two `.pr
 leave with the webhooks satellite and arrive there already filtered. Additive to the published surface,
 one namespace object on `/isolation`.
 
+**Extended 2026-09-16 by the cross-tenant review** (`REVIEW-2026-09-16-cross-tenant.md`). The choke
+gains a second overload, `backoffice.table(trx: PlatformReadTransaction, name)`, which looks the name up
+in the same set as the first, refuses an undeclared relation the same way, and returns an unfiltered
+builder attached to the platform read transaction, whose engine admits the rows under ISO-13 and whose
+mint opened it read-only. **Observed** by the review's type probe: the overload is chosen by the
+client, so a `ScopedTransaction` gets the filtered builder and has no spelling for the unfiltered one.
+The relation hooks treat a query whose client carries the platform read brand as a declared sweep,
+which is the signal ISO-03's retired marker was meant to carry, so a `preload` inside a platform read is
+not refused for lacking a tenant scope. This is the spelling `packages/reporting` moves to from its raw
+`db.connection(backofficeConnectionName)` (`_evidence/review-2026-09-16/old-tree/RESULT.md`, section 7).
+
+**Corrected 2026-09-16 by the same review**, on two sentences of 2026-09-15 the review's panel found
+while reading this block. "It looks the name up in ISO-05's derived set" names the wrong set: ISO-05's
+derived set is filtered to the planes the active driver arms and whose `installedBy` migration the host
+applied, so it is empty on a host that declined the backstop and on a host whose migration has not run,
+and the choke would refuse every relation exactly where ISO-09 says the plane "runs on the type, ISO-12's
+choke filter and the scan alone". It also holds per-tenant relations only, so "a platform-scoped
+relation returns an unfiltered builder" named a case the set never contains. The choke looks a name up
+in ISO-01's registry of shared-plane declarations, per-tenant and platform-scoped alike, before any
+filter by driver or migration; the filter stays what it was, the answer to which relations must carry a
+policy. The same reading applies to this block's two other phrases: "from ISO-05's registry" in the
+statement means the registry of declarations, so a hook is registered on a declined host too, and a
+model that "enters ISO-05's derived set" in the additive-or-breaking field enters that registry, and the
+derived set only on a host that armed the plane.
+
+**ISO-13. The shared plane's engine backstop admits a read across tenants only inside a recorded,
+unexpired, unclosed and granted platform session, at read committed, and admits no write to a tenant's
+row from one.**
+
+*Statement.* Every per-tenant shared-plane relation carries, beside its tenant policy, platform policies
+rendered from its model's `platformRead` and `tenantNull` declarations (ISO-01's extension), naming every
+function with the central plane's schema, written `<central>` here: for `{ grant }`,
+`FOR SELECT USING ((SELECT <central>.sol_platform_read_allowed('<grant>', '<relation>')))`; for
+`{ denied }`, `FOR SELECT USING ((SELECT <central>.sol_platform_read_denied('<relation>')))`, the two
+members being exclusive under ISO-01's extension; and for a relation whose `tenantNull` is `unattributed`
+under ISO-14, an `INSERT` and a `DELETE` policy admitting a null row only, under
+`sol_platform_unattributed_write_allowed('<grant>', '<relation>')`, unless the relation is a member of
+`13-audit-worm.md`'s `IMMUTABLE_TABLES`, whose writes WRM-11 owns and which the renderer reads for that
+reason: for a member of that array the renderer emits no platform write policy, and its tenant policy is
+`FOR SELECT` only, never the old stub's `FOR ALL`, since a tenant half that admits writes lets a tenant
+append its own row past WRM-11's function the moment the insert privilege comes back [M8b, M16]; and for a
+member of that array the renderer also emits one `FOR SELECT TO <owner> USING (true)` policy, so WRM-11's
+owner-defined append can read the chain's tail, which runs as the owner and which `FORCE` would otherwise
+return nothing (**observed**, `_evidence/review-2026-09-16/engine/RESULT.txt`, A10, A11 and mutant M17;
+panel 3, advocate-1). A
+partitioned relation is granted to the runtime role on its parent only, and the renderer emits `ENABLE`
+and `FORCE ROW LEVEL SECURITY` and the tenant policy on every partition it creates.
+
+The two relations the check reads, `sol_platform_sessions` and `sol_platform_session_closures`, and the
+functions that open and close a session, are created by `08-scope.md`'s SCP-05 central-plane migration
+in wave 3; the check functions the policies call are created by a second central-plane migration, which
+this block's renderer emits in wave 4. Both run on the provisioning connection of every PostgreSQL host,
+whatever it decided about ISO-09's backstop, so their objects are owned by the role ISO-15 requires, and
+every function is created with `SET search_path = pg_catalog, pg_temp` and every name in its body
+qualified. The ledger is reached only through `SECURITY DEFINER` functions: one opens a session from a
+secret, a principal, grants, a reason and a horizon the function caps; one closes a session given its
+secret; and the check reads it. The runtime role holds no privilege on either relation, and both refuse
+an update, a delete and a truncate by trigger, the owner included.
+
+The platform claim is the setting `app.platform_session`, and its value is `<secret>.<stamp>`. The
+secret is 64 hexadecimal characters the mint draws from a cryptographic source for the session and
+keeps inside the `PlatformSession` object; the ledger stores only its SHA-256, and the session id that
+audit rows carry is a different value. The stamp is the transaction's `now()` in epoch microseconds,
+written by the mint in the same statement that sets the claim. Exactly two mints set the claim, both
+on SCP-05's `PlatformSession`, and both set it with `set_config(name, value, true)`, so it is
+transaction-local. `session.readTransaction(fn)` opens `BEGIN TRANSACTION ISOLATION LEVEL READ COMMITTED
+READ ONLY`, sets the claim, runs `sol_platform_session_assert()` before its first read, and hands `fn`
+a `PlatformReadTransaction`, a Lucid `TransactionClientContract` carrying a brand and the session.
+`session.unattributedTransaction(fn)` does the same at read committed in a read-write transaction and
+hands out an `UnattributedWriteTransaction`, whose only write the engine admits is a null-tenant row of
+an `unattributed` relation under `shared-plane:write-unattributed` and that relation's own grant.
+ISO-03's `acrossTenants` and ISO-12's `backoffice.table` take the read transaction, and SCP-04's
+explicit-client branch admits both brands on the shared plane under that block's extension.
+
+`sol_platform_read_allowed` answers false when no claim is present, which is every tenant-path
+statement. When a claim is present it raises with SQLSTATE `42501`, each with its own message, when the
+claim is malformed, when its stamp is not this transaction's, when the transaction is not at read
+committed, when no session holds its secret, when the session expired by the wall clock, when it was
+closed, and when it lacks `shared-plane:read` or the relation's grant; so a claimed session never reads
+zero rows in silence where a row policy runs. On `sqlite-memory`, which has neither row security nor
+settings, the mints open a plain transaction, set nothing and hand out the same brands, and ISO-05's
+record already lists that driver's planes as `none`. Added 2026-09-16 by the cross-tenant review
+(`REVIEW-2026-09-16-cross-tenant.md`), and rewritten the same day after its panel: the first version let
+any code holding the runtime role read a live session's id from the ledger and use it as a claim, ran at
+whatever isolation the host defaulted to, and said nothing about partitions or owners.
+
+*Altitude.* Replaces the contradiction section 2c records, in which the default backstop left every
+legitimate sweep a choice between reading nothing and declining the backstop, and it replaces the
+per-satellite decision about how a sweep reads the shared plane, which the old tree answered with a raw
+connection in the reporting satellite and with a comment that prescribes a spelling returning zero
+rows in the stub.
+
+*Mechanism.* Engine constructs first, because they are what holds against code sol does not see, and
+every one of them was run against PostgreSQL 17.3 as a runtime role and a table owner that are neither
+superuser nor `BYPASSRLS` (**Observed**, `_evidence/review-2026-09-16/engine/RESULT.txt`; the
+identifiers in brackets are that run's assertions and mutants).
+
+- **Commands.** Permissive policies are chosen per command, and the platform policy is `FOR SELECT`,
+  which is what keeps a claim from writing: even in a read-write transaction a claimed session reads
+  every row of the fixture and updates and deletes none, and an insert for another tenant violates the
+  tenant policy [N4, N4b]. Written `FOR ALL`, the same policy lets a claim update tenant B's row [M1].
+- **The read mint's transaction.** It refuses a write with `25006` [N3], and neither its read-only mode
+  nor its isolation level can be changed after its first statement, each attempt failing with `25001`
+  [N12].
+- **Read committed, checked.** The check refuses a claim in a repeatable-read transaction [N12b].
+  Without that check, a session closed from another connection keeps reading inside a repeatable-read
+  transaction, because the snapshot hides the closure row [M10]; at read committed the next statement is
+  refused [N13b].
+- **A secret, not an id.** An unknown secret is refused [N8]; neither the session id audit rows carry
+  nor the hash the ledger stores is a claim [N9b]; the runtime role cannot select, insert, update or
+  delete either ledger relation [N16]; the owner is refused updates, deletes and truncates on both by
+  trigger [N16b]; closing needs the secret, so an id read from an audit row closes nothing [N21b];
+  closing twice is not an error [N21]; and a ten-hour horizon is capped at one hour by the open function
+  itself [N20].
+- **A stamp, not only a local setting.** The claim is transaction-local and does not survive `COMMIT`
+  on a pooled connection [N11]. A claim set for the session does survive it, and the next transaction
+  refuses it because its stamp is not that transaction's [N11b]; so does a claim given as a connection
+  startup option [N11c]. Without the stamp check, the session-level claim reads every tenant in the
+  next transaction [M2].
+- **The wall clock.** The expiry is compared with `clock_timestamp()`, so a session that expires during
+  a long transaction is refused at its next statement [N13]; compared with `now()`, the transaction's
+  start, it keeps reading [M3].
+- **Closure and grants.** A closed session is refused [N6] and, without the closure check, reads again
+  [M4]; a session without the relation's grant is refused for that reason [N7]; a relation declared
+  `denied` refuses any claim for that reason and still serves its tenant [N14, N14b]; and a malformed
+  claim is refused rather than cast [N9].
+- **Once per statement.** The check is wrapped in a scalar subquery with literal arguments, which
+  PostgreSQL plans as an `InitPlan` evaluated once for the statement: over 20,003 rows the wrapped form
+  called the function twice, once for the mint's assert and once for the statement, and the same policy
+  written as a bare call, or as a wrap whose argument reads the row, called it 20,004 times [P1]. The
+  call counts are asserted; the times the run prints moved between runs and are not. That is why the
+  wrapping, and the literal arguments, are part of the mechanism and not a style.
+- **The mint's assert.** A row policy is not evaluated when a relation yields no row: an expired claim
+  over an empty relation reads zero rows and raises nothing without the assert [N18], and is refused
+  before any read with it [N18b].
+- **Pinned path, qualified names.** PostgreSQL searches the temporary schema first for a relation name
+  unless the search path places it, and resolves an operator through the caller's path in a function
+  that pins none. With every name qualified, a temporary table shadowing the ledger forges nothing
+  [N19]; written unqualified under a path that places the temporary schema after `pg_catalog`, the same
+  table forges a session, the fleet is read, and the real ledger holds no row for it [M7a]. With the path
+  pinned, an operator the runtime role defines in a schema it owns cannot answer the grant check [N19b];
+  with no `SET` clause, it does, and a session without the relation's grant reads the fleet [M7b].
+- **Partitions.** With privileges on the parent only, the parent serves the tenant and the claim, a
+  routed insert goes through, and a direct read or delete of a leaf is a privilege refusal [N22]; a leaf
+  privilege granted by mistake still meets the leaf's own policy [N22b]; the leaf's row security off
+  alone leaves the missing privilege refusing [M11a]; with a privilege granted on the leaf and the leaf's
+  row security removed, tenant B's leaf is read and emptied with no claim [M11]. The catalog a boot reads
+  shows every leaf's row-security flags and owner [N22c].
+- **Owners.** `FORCE` binds a table owner that is not a superuser [O0b], so a view that owner owns reads
+  zero rows with no claim [N23], while the same view owned by a superuser reads every tenant [M12].
+  ISO-15 is the boot read that keeps the owner so.
+
+Compile-level: the two transactions are type aliases carrying a unique-symbol brand, not classes, so no
+value built outside the mints' module can name the property and only a cast spells the type.
+**Observed** by the review's type probe: the sweep refuses a raw transaction, a `ScopedTransaction`, the
+unattributed write transaction, the session itself and a raw transaction with the session attached
+through `Object.assign`; the choke hands a `ScopedTransaction` its filtered builder, which has no
+unfiltered member, and refuses the other four with "No overload matches this call"; a double cast
+compiles, and ISO-11's cast scan is what reaches it.
+
+Scan-level: `check-rls-scope-choke.mjs`, which ISO-09 already charges with one mint site per plane
+brand, gains four subjects over ISO-10's derived file set, read through the TypeScript syntax tree and
+not as text. First, the claim's name in any spelling that sets a setting, outside the mints' module:
+`set_config(`, `SET`, `SET LOCAL`, `RESET`, a connection `options` string, `ALTER ROLE ... SET` and
+`ALTER DATABASE ... SET`; inside that module, exactly two set sites; and no exported binding whose value
+is the name. Second, `set_config(` whose third argument is anything other than the literal `true`,
+anywhere in sol, which means the old tree's setter spelling, `set_config(?, ?, ?)` with the flag bound
+as a parameter (`services/isolation/rls.ts:91`), is not carried across. Third, over the migration
+renderer's output, a platform policy whose command is not `SELECT`, `INSERT` or `DELETE`, or whose check
+is not a scalar subquery calling a plane function with literal arguments only. Fourth, over the same
+output, a plane function without `SET search_path = pg_catalog, pg_temp`, without `SECURITY DEFINER`
+where the renderer declares one, or with an unqualified relation, function or operator name in its body.
+
+Boot-level: `guard.rls_guc_name` compares every policy of each derived relation with the renderer's
+output for its declaration, field by field as `pg_policies` returns them, the command, the
+permissiveness, the qualifier and the check; the run shows the runtime connection reading those four
+fields, the command changing when a policy is written `FOR ALL`, and the qualifier as the renderer
+spells it [K6, M1b]. It reads the plane functions as ISO-09's extension describes, and the run shows the
+dependency, the definer flag, the pinned path and the claim's name in the body, and the path missing
+when a function drops it [K7, M7c]. ISO-07's probe, with `PROBED_RELKINDS` reading the partitioned
+parent, also reads each of its partitions, and a leaf without row security, without the tenant policy,
+or with any privilege held by the runtime role refuses the boot naming the leaf, including a partition a
+host attached after sol's migration.
+
+*Why this is honestly weak, in seven places.* What becomes inexpressible is a read across tenants on a
+default host that no recorded, unexpired, unclosed and granted session admits, a claim forged from a
+stored value, a claim carried out of the transaction that set it, and a write to a tenant's row from a
+platform claim. Seven things stay expressible, each named with where it is caught, if anywhere.
+
+1. **Opening is open to the runtime role.** The mint runs as that role, so any code holding it can call
+   the open function with any principal and any grants it names, set the claim, and read [N17]. The
+   engine admits the read, and what is left is a ledger row naming the principal and reason that code
+   chose, which is attribution and not a defence. The scan catches the spelling in sol only.
+2. **A satellite's own function.** A satellite that writes its own policy function instead of calling
+   the plane's can leave a name unqualified or its path open, which reopens M7a or M7b for its
+   relations. The scan reads sol's renderer output only; the boot comparison refuses a policy whose
+   qualifier differs from the renderer's, which covers every relation whose model declares
+   `platformRead`, and not a relation no model declares.
+3. **Two claims combine.** Permissive policies combine with `OR`, so a transaction carrying both a tenant
+   claim and a platform claim reads every tenant [N15]; the two mints never share a transaction, and the
+   scan is what keeps it so.
+4. **An empty relation after expiry.** A session that expires in the middle of a transaction and then
+   reads an empty relation gets zero rows and no error [N18c], which is a true answer and a missed
+   refusal.
+5. **Rows already read.** Revocation stops the next statement at read committed and does not recall
+   rows already returned to the application, nor rows a `WITH HOLD` cursor declared inside the session
+   materialized at commit, which are data read while the session was open.
+6. **Who connects.** A superuser, a `BYPASSRLS` role or a member of the owner passes through every
+   policy here, the owner itself can disable a trigger or drop a policy, and ISO-15 is what refuses such
+   a runtime role at boot; the owner is trusted, as migrations are.
+7. **Where it was run.** PostgreSQL 17.3 only, on one machine, with SQL written for the review; the
+   functions use nothing a supported PostgreSQL lacks, which is a reading, and the cost of a platform
+   policy on a partitioned relation under a real plan was not measured. `sqlite-memory` has no engine,
+   so none of this runs there.
+
+*Fail posture.* Fail-closed and loud at the engine: `42501` whenever a claim is present and not
+admitted, with a message per reason, `25006` for a write in a read transaction, and `25001` for an
+attempt to change the transaction's mode after the mint. Zero rows only when no claim is present, which
+is the tenant path and the path of code that forgot to open a session. Boot failure when a derived
+relation's policies, a plane function or a leaf disagree with the renderer. CI failure for the
+spellings.
+
+*Mutant.* The eight planted in the review's run, each observed breaking the property it names: the
+platform policy written `FOR ALL` [M1], the stamp check removed [M2], the expiry compared with `now()`
+[M3], the closure check removed [M4], the ledger named without its schema under a path that places the
+temporary schema after `pg_catalog` [M7a], the functions created with no `SET` clause [M7b], the
+isolation check removed [M10], and a privilege granted on a leaf with the leaf's row security removed
+[M11], with the leaf's single-layer control beside it [M11a]. Three more the run observed as variants
+rather than as planted mutants: the mint's assert skipped [N18], and the check written as a bare call or
+as a wrap whose argument reads the row [P1]. Null mutant: a live, granted session in a read-only,
+read-committed transaction reads every tenant [N2], and the tenant path is unchanged [N10].
+
+*Guard.* `platform_read_engine.spec.ts` in the fault-injection tier, which is the review's sections N and
+P promoted, against a real PostgreSQL under a runtime role and an owner the spec first proves are
+neither superuser nor `BYPASSRLS`, the way the old tree's `isolation_rowscope_rls.spec.ts` proves its
+role; the spec installs the functions and policies from the renderer's output rather than from
+hand-written SQL, since a mutant of the renderer can only turn red a spec that installs what the
+renderer emits. The scan's four new subjects with their own `--self-test` fixtures; the
+`guard.rls_guc_name` comparison with a boot spec per declaration kind and one per leaf fault; the
+compile-failure specs for the two brands; and corpus entries for the eight mutants, the leaf's
+single-layer control and the three variants.
+
+*Anchors.*
+- `derivation` `packages/sol/src/isolation/plane_migration.ts` must contain `sol_platform_read_allowed`
+- `brand` `packages/sol/src/isolation/platform_transaction.ts` must contain `PlatformReadTransaction`
+- `choke` `packages/sol/src/isolation/platform_transaction.ts` must contain `READ COMMITTED READ ONLY`
+- `scan` `packages/sol/scripts/check-rls-scope-choke.mjs` must contain `app.platform_session`
+- `spec` `packages/sol/tests/@integration/fault_injection/platform_read_engine.spec.ts` must contain `not set in this transaction`
+
+*Additive or breaking.* Breaking. Every per-tenant shared-plane relation's migration carries platform
+policies, so every satellite writes them through the renderer; every partitioned relation loses its
+leaf grants; every sweep changes its spelling to take a platform read transaction; and every host runs
+the functions' migration under the owner ISO-15 requires. It is additive in effect for the one thing
+that had no spelling before on a default host, a read across tenants, which is the reason the invariant
+exists.
+
+**ISO-14. A shared-plane relation says what a null tenant means, the engine enforces the answer per
+command, and boot refuses a declaration its column contradicts.**
+
+*Statement.* `TENANT_NULL_MEANINGS = ['not-null', 'unattributed', 'shared-default'] as const`, and every
+per-tenant shared-plane model declares `static tenantNull`, one member, as a value (ISO-01's extension).
+`not-null`: the column is `NOT NULL`, and the tenant policy of the old stub is the whole tenant half,
+except on a member of `13-audit-worm.md`'s `IMMUTABLE_TABLES`, whose tenant policy is `FOR SELECT` only
+under every meaning, as ISO-13's statement says. `unattributed`: a null row belongs to no tenant yet; a
+tenant neither reads nor writes one; a platform session reads it under the relation's grant, and inserts
+or deletes it only through ISO-13's unattributed write transaction, under a session holding
+`shared-plane:read`, `shared-plane:write-unattributed` and the relation's own grant, except on a member
+of `13-audit-worm.md`'s `IMMUTABLE_TABLES`, which WRM-11 writes through its own append function and which
+nothing deletes; no tenant row is written that way; and attributing a row to a tenant is a new row
+written inside that tenant's scope, never an update of the null row, because no policy admits one.
+`shared-default`: a null row is a default every tenant reads and no tenant changes, so `SELECT` admits
+`tenant_id IS NULL` or the tenant's own rows, and `INSERT`, `UPDATE` and `DELETE` each admit the tenant's
+own rows only, as three separate policies whose write checks never admit a null tenant, so a tenant can
+neither plant a default nor turn its own row into one. `forTenant(scope)` filters on the tenant for
+`not-null` and `unattributed` and on the tenant or null for `shared-default`. At boot, ISO-05's
+derivation compares each declaration with the column's `scopeColumnNotNull`, which ISO-08's projection
+already reads: `not-null` over a nullable column, or a nullable meaning over a `NOT NULL` column, refuses
+the boot naming the relation. Closes `AUDIT-2026-09-14.md`'s finding 18, which found Conto's
+`billing_processed_events` and `billing_subscriptions` with a nullable tenant column and no legal
+declaration; which meaning each carries is Conto's to declare, in Conto's own execution plan and against
+the declaration sol ships in wave 4, since Conto is not one of sol's waves. Added 2026-09-16 by the
+cross-tenant review (`REVIEW-2026-09-16-cross-tenant.md`), whose validated report asked for exactly this
+rule, a nullable tenant column declaring whether its null means "no tenant" or "every tenant", and whose
+engine run showed that the second meaning written carelessly is a cross-tenant write in three different
+ways.
+
+*Altitude.* Replaces the per-table decision about what a null tenant means, taken today in the
+satellite that writes the table and visible nowhere a reviewer of the shared plane looks, and it
+replaces the per-policy decision about which commands may touch a null row, which is the decision the
+obvious policy gets wrong.
+
+*Mechanism.* The catalogue's first construct over `TENANT_NULL_MEANINGS`: the policy renderer is a
+`Record` over the array, so a fourth meaning does not compile until it renders. ISO-01's registration
+constraint, **Observed** by the review's type probe refusing a model with no `tenantNull` and one whose
+literal widened to `string`. The boot comparison, which is discipline rule 4's boot-time shape check
+between a declaration and the catalog. And the engine policies per command, **Observed** in the
+review's run (`_evidence/review-2026-09-16/engine/RESULT.txt`, the identifiers in brackets):
+
+- under `unattributed`, a tenant sees its own row and not the null one [U1] and cannot insert a null
+  row [U3]; a platform session reads all three rows [U2], inserts and deletes a null row, deletes no
+  tenant row and updates nothing [U4], and is refused an insert for a tenant [U5], a write without the
+  write grant [U6] and a write without the relation's grant [U7], each for its own reason;
+- under `shared-default`, a tenant reads the default and its own row [D1], deletes and updates no
+  default and deletes its own row [D2], and cannot insert a null row or update its own row to null
+  [D3].
+
+*Why this is honestly weak.* The meaning is the author's judgement, and the engine enforces the meaning
+declared rather than the meaning intended; a table declared `shared-default` that should have been
+`unattributed` shows every tenant a row that was meant for nobody, and no construct here can tell. What
+becomes inexpressible is the undeclared nullable column and the declaration its column contradicts.
+
+*Fail posture.* Compile failure at registration for a missing or widened declaration, boot failure for
+a contradiction with the column, and `42501` at the engine for a write the meaning forbids.
+
+*Mutant.* Five policy mutants, each observed breaking the property it names. The shared-default
+policy written as one `FOR ALL` policy: a tenant deletes the default every tenant reads [M5]. The
+shared-default insert check admitting null: a tenant plants a default another tenant reads, while the
+update check still holds [M13]. The shared-default update check admitting null: a tenant turns its own
+row into a default another tenant reads, while the insert check still holds [M14]. The unattributed
+insert policy removed: the platform ingest raises [M6]. The relation's own grant dropped from the
+unattributed write check: a session without that grant writes a null row [M15]. Beside them, a model
+registered without `tenantNull` fails to compile (observed), and `not-null` declared over a nullable
+column refuses the boot naming the relation. Null mutant: the three meanings, each over the column shape
+it declares, boot and serve as stated.
+
+*Guard.* The compiler at the registration choke; a boot spec per contradiction;
+`nullable_tenant_column.spec.ts` in the fault-injection tier, which is the review's sections U and D
+promoted and installs the renderer's output; and corpus entries for the five policy mutants.
+
+*Anchors.*
+- `record` `packages/sol/src/isolation/plane_migration.ts` must contain `TENANT_NULL_MEANINGS`
+- `constraint` `packages/sol/src/models/registry.ts` must contain `tenantNull`
+- `spec` `packages/sol/tests/@integration/fault_injection/nullable_tenant_column.spec.ts` must contain `shared-default`
+
+*Additive or breaking.* Breaking for every per-tenant shared-plane model, which gains a required static,
+and for the two Conto tables finding 18 names, which cannot register until Conto declares their
+meaning.
+
+**ISO-15. The role the application connects as cannot bypass or own the engine backstop, and boot reads
+the catalog to prove it.**
+
+*Statement.* At boot, on every connection the application serves requests and jobs with, the central and
+the shared plane's when they are two, and in the same catalog query ISO-06 already issues, sol reads the
+facts every engine control of this document rests on: whether the connection's role is a superuser,
+`BYPASSRLS` or `REPLICATION`, the last because a replication connection streams the write-ahead log and
+takes base backups, which carry every tenant's rows and which no row policy governs; whether it is a
+member, by `pg_has_role(current_user, owner, 'MEMBER')`, of the owner of any relation in the subject;
+whether any relation in the subject is owned by a role that is a superuser or `BYPASSRLS`; whether any
+view or materialized view in the shared or central schema is owned by such a role; whether any function
+in those schemas is owned by the connection's role, by a role the connection's role is a member of, or by
+a bypassing role; whether the connection's role can create objects in either schema; whether it can
+become, by `SET ROLE`, any other role that is a superuser or `BYPASSRLS`, which
+`pg_has_role(current_user, role, 'MEMBER')` answers whether or not the membership inherits; which
+privileges it holds on the two ledger relations, by `has_table_privilege`, since a predefined role such
+as `pg_write_all_data` grants them with no `GRANT` that names the ledger; and whether it is a member of,
+or can `SET ROLE` to, any of the predefined roles that reach the operating system,
+`pg_execute_server_program`, `pg_read_server_files` and `pg_write_server_files`, which grant command
+execution and server-file access as the database's own OS account, a total bypass, and which carry no
+role attribute and no table privilege that any read above would name (panel 3, attack-1). The subject is
+ISO-05's derived set on every armed plane, with each partition of a partitioned member, both members of
+`13-audit-worm.md`'s `IMMUTABLE_TABLES`, and `08-scope.md`'s SCP-05 session ledger and its closures. Any
+positive answer voids the backstop of the plane it touches, and the boot refuses naming the fact, the
+object and that plane's decline flag from ISO-09's `PLANE_ROW_SCOPE`; with the flag set the boot proceeds
+and the doctor lists the flag with the fact beside it. A plane whose entry is not declinable, the tenant
+plane under `rowscope-pg`, refuses with no flag to name. The ledger, the chain tables and the plane
+functions belong to the shared plane's door, so a fact about them names the shared plane's flag. No new
+flag exists for this: a runtime role that passes through the backstop is the posture
+`acknowledgeNoBackofficeBackstop` already declares, a plane that runs on the type, the choke and the scan
+alone. sol's own migrations, the ledger, the plane functions, the chain tables and the renderer's
+policies, run on the connection the configuration names for provisioning,
+`isolation.provisionConnectionName`, which the old tree already carries for one purpose and defaults to
+the central connection (`services/isolation/vector_provisioning.ts:114-116`); the boot does not trust the
+name, it reads the owners. That provisioning connection is registered only when the application
+environment is `console`, never in a web or worker process, and a serving boot in which an owner-capable
+provisioning connection is configured is refused, since ISO-15's guarantee that request and job code
+cannot act as the owner rests on the owner's credentials being absent from the serving process; the old
+tree instead exports the provisioning name and opens it from in-app code (`services/index.ts:118`,
+`services/isolation/vector_provisioning.ts:154`), which is the posture this refuses (panel 3,
+advocate-5). Added 2026-09-16 by the cross-tenant review (`REVIEW-2026-09-16-cross-tenant.md`), found
+while correcting the review's own mechanism after its panel, since every privilege that mechanism revokes
+is void for a runtime role that owns the relation. **Extended 2026-09-17 by the review's third panel**:
+the operating-system predefined roles, the console-only provisioning connection and the refusal of a
+serving boot that carries it are that panel's.
+
+*Altitude.* Replaces a sentence in a migration stub's comment, "The app's runtime role must NOT have
+BYPASSRLS or SUPERUSER" (`enable_rls_backoffice_isolation.stub:28-29`), which nothing reads, and it
+replaces the per-host assumption, never written, that the role that runs the migrations and the role
+that serves requests are different. The old tree makes them the same role by construction: it creates
+the shared schema, runs its migrations and creates tenant schemas through the application's own
+connection (`commands/setup_backoffice.ts:21`, `services/isolation/schema_pg_driver.ts:78`).
+
+*Mechanism.* A boot-time shape check, discipline rule 4, reading the catalog through ISO-08's
+declaration, whose projection gains the owner facts beside `policyRoles`; ISO-07's verdict then answers
+`unprotected` for a relation whose owner the connection is a member of or whose owner bypasses row
+security, with that reason, so the existing fail-closed path carries the refusal rather than a second
+one. Every read in the statement was run as the runtime role against PostgreSQL 17.3 and returns what the
+check needs (**Observed**, `_evidence/review-2026-09-16/engine/RESULT.txt`, the identifiers in brackets).
+On the fixture as this document requires it, the read answers no fact at all [K1]. With the runtime role
+made a member of the owner role, it names every relation in the subject, the plane functions and both
+schemas [K2], and that membership is the whole backstop gone: the member turns `FORCE` off and reads
+every tenant and the session ledger with no claim [K3]. Revoked, the read is clean again and the sweep
+reads zero rows [K4]. A superuser connection answers true and can create in both schemas [K5]. The same
+query shape reads the policies and the functions ISO-13's boot comparison needs [K6, K7]. A `BYPASSRLS`
+role granted to the runtime role without inheritance is named, and `SET ROLE` to it reads every tenant
+with no claim [K8]. The predefined `pg_read_all_data` and `pg_write_all_data` granted to the runtime role
+give it every ledger privilege but `TRUNCATE`, which the read lists, and a direct insert then opens a
+ten-year session the open function would have capped, which reads every tenant [K9]; revoked, the read is
+clean [K10]. `REPLICATION` given to the runtime role is reported, and a replication-protocol connection
+that was refused before, with "permission denied to start WAL sender", opens and answers
+`IDENTIFY_SYSTEM` [K11]; that the stream then carries every tenant's rows is PostgreSQL's documented
+behaviour and was not replayed here. `pg_execute_server_program` granted to the runtime role, which no
+attribute above names, is reported by the read, and a `COPY ... FROM PROGRAM` that was refused before then
+runs an operating-system program, the read clean again once the role is revoked [K12]. A view owned by a
+superuser, which reads every tenant through a policy that answers zero to the same role reading the table
+[M12], is named by the read [M12b].
+
+*Why this is honestly weak.* The check is a closed enumeration of the role attributes and predefined-role
+memberships PostgreSQL treats as privileged, superuser, `BYPASSRLS`, `REPLICATION`, membership in or the
+ability to become one of those or the owner, the data roles read through the ledger privilege, and the
+three operating-system roles; a predefined role a future PostgreSQL adds, or a `SECURITY DEFINER` function
+owned by another privileged role in a schema outside the two ISO-06 reads, is a capability this
+enumeration does not name until it is added to it. The check reads the objects sol derived and the two
+schemas it knows; a host that creates a table, a view or a function under another schema and grants it to
+the runtime role is outside the subject, and a policy ISO-05 does not derive is outside ISO-06's reach
+already. The privilege
+read covers the ledger; a data role's privileges on the chain tables meet WRM-11's own boot check and its
+owner-scoped insert policy, and on the per-tenant relations they meet the row policies, so
+`pg_read_all_data` alone reveals ledger hashes and session ids, neither of which is a claim [N9b]. A role
+granted membership in the owner, or a bypassing role, after boot passes until the next boot, and the
+doctor's line is the only report in between. The replication half reads the attribute and not
+`pg_hba.conf`, so a host that admits replication connections for another role, one the application never
+uses, is outside the check; the attribute was missed by the first version of this read and found by the
+review's second panel. The check refuses a posture; it cannot make a host provision two roles, which for
+a managed PostgreSQL means a second set of credentials the host has to hold, and whether every provider
+lets a non-superuser own a `SECURITY DEFINER` function was not checked.
+
+*Fail posture.* Fail-closed at boot, naming the fact, the object and the flag, with the flag as the only
+way through and the doctor as its report, per discipline rule 7. No relaxed posture in development or
+test, per `11-config-boot.md`'s CFG-05.
+
+*Mutant.* Grant the owner role to the runtime role in a fixture: the boot refuses naming every relation
+[K2], and the same fixture with the refusal disabled reads every tenant [K3]. Connect as a superuser: the
+boot refuses naming the fact [K5]; set `acknowledgeNoBackofficeBackstop`: it boots and the doctor lists
+the flag beside the fact. Grant the runtime role a `BYPASSRLS` role without inheritance: the boot refuses
+naming that role [K8]. Grant it `pg_write_all_data`: the boot refuses naming the ledger privileges [K9].
+Give it `REPLICATION`: the boot refuses naming the attribute [K11]. Grant it
+`pg_execute_server_program`: the boot refuses naming the role [K12]. Create a superuser-owned view in the
+shared schema: the boot refuses naming the view [M12b]. Under `rowscope-pg`, connect as a `BYPASSRLS`
+role with every flag set: the boot still refuses, naming the tenant plane. Null mutant: the fixture as
+required boots with no fact [K1].
+
+*Guard.* `backstop_owner.spec.ts` in the fault-injection tier, which is section K of the review's run
+promoted, with a boot spec per fact; the doctor spec for the flag's line; and corpus entries for the
+membership, becoming, data-role, superuser, replication, operating-system-role and view mutants, the last
+of which is the run's planted M12.
+
+*Anchors.*
+- `derivation` `packages/sol/src/isolation/rls_boot_probe.ts` must contain `pg_has_role(current_user, c.relowner`
+- `spec` `packages/sol/tests/@integration/fault_injection/backstop_owner.spec.ts` must contain `rolbypassrls`
+
+*Additive or breaking.* Breaking for every host whose application connects as the role that ran its
+migrations, which is every host built the way the old tree builds one: such a host either provisions a
+second role and runs sol's migrations under it, or sets the shared plane's decline flag and is listed
+by the doctor. Additive to the published surface.
+
 ## 4. Fix order
 
 ISO-01 before ISO-02, without exception. ISO-02's `forTenant` needs to know the tenant column, and it needs to
@@ -1379,6 +2091,26 @@ a choke with nothing to bind to. ISO-09's default install before wave 10, withou
 satellite's first backoffice migration is written either against a backstop it can assume or against
 one it must not, and the second assumption is permanent once written; `20-execution.md` section 4
 carries it as the seventh ordering.
+
+**Added 2026-09-16 by the cross-tenant review** (`REVIEW-2026-09-16-cross-tenant.md`). ISO-13 lands in
+the same wave and the same change as ISO-09's default install, never after it: a default backstop with no
+door returns zero rows to every sweep, and a host that meets that on its first boot declines the backstop
+to get its sweep back, after which the default is the exception; `20-execution.md` section 4 carries it
+as the ninth ordering. ISO-13 lands after `08-scope.md`'s SCP-05, whose wave-3 central-plane migration
+creates the relations ISO-13's check functions read; ISO-13's own central-plane migration, which its
+renderer emits, creates those functions in wave 4, with the two platform mints, their brands and SCP-04's
+extension admitting them. ISO-14 lands with ISO-01's extension and before ISO-13's renderer, because the
+renderer is a `Record` over its meanings. ISO-03's new signature lands with ISO-13, since the transaction
+it takes is ISO-13's. ISO-15 lands in wave 4, in the same change as ISO-09's default install and ISO-13,
+because every fact it reads voids an engine control that exists only from that wave, it reads through
+ISO-06, ISO-07 and ISO-08, which land there, and its refusal names the decline flag that ships there.
+What cannot wait for wave 4 is the provisioning connection: SCP-05's migration in wave 3 already runs on
+it, so the ledger is born owned by the role ISO-15 later checks, and a host never has to reassign it.
+`20-execution.md` section 4 carries the pair as the eleventh ordering, and section 7's decision 13
+records the flag it reuses. Corrected the same day after the review's second panel, which found the first
+placement, wave 3, reading machinery that lands a wave later. The fault-injection specs
+`backstop_owner.spec.ts`, `platform_read_engine.spec.ts` and `nullable_tenant_column.spec.ts` land in
+wave 4.
 
 ## 5. Acceptance
 
@@ -1464,6 +2196,48 @@ carries it as the seventh ordering.
   reaches the engine, and a call that hands it a bare scope or a `db.transaction()` client is a
   compile-failure spec in the style the plugin surface already uses, since neither is a
   `ScopedTransaction`.
+- **Corrected 2026-09-16** by the cross-tenant review (`REVIEW-2026-09-16-cross-tenant.md`): the
+  marker bullet above that reads both tenants' rows inside tenant A's open scope cannot hold on a host
+  with the default backstop, whose policy answers only A's claim there; it holds as ISO-03's extension
+  restates it, with the sweep inside a platform read transaction whose brand is the signal the retired
+  marker was meant to carry, and the "respects RLS" bullet above means exactly ISO-13's policy. The
+  bullet before this one looks the name up in ISO-01's registry of shared-plane declarations, not in
+  ISO-05's derived set, per ISO-12's correction of the same day.
+- Red first for ISO-13, which holds against the old stub today (`_evidence/review-2026-09-16/engine/`,
+  section O): with the backoffice policy installed, a read with the claim unset and a read with the
+  claim reset to `''` both return zero rows, no spelling available to the runtime role reads two
+  tenants, and the stub's loop fails with `42703` on a relation that has no tenant column.
+- After ISO-13, in the fault-injection tier, with the renderer's output installed, under a runtime role
+  and an owner the spec proves are neither superuser nor `BYPASSRLS`: a live, granted session in the
+  read mint reads every tenant; the mint refuses a write with `25006` and a change of mode or isolation
+  with `25001`; a claimed session in a read-write transaction updates and deletes nothing and is refused
+  an insert for a tenant; an expired, closed, ungranted, unknown or malformed claim, a claim carrying
+  another transaction's stamp, a claim set for the session or at connection start, a claim in a
+  repeatable-read transaction, a session id and the stored hash each raise `42501` with their own
+  message; a session that expires mid-transaction, or is closed from another connection, is refused at
+  the next statement; a relation declared `denied` raises for a claimed session and serves its tenant;
+  the runtime role holds no privilege on the ledger and the owner cannot update, delete or truncate it;
+  closing takes the secret and a ten-hour horizon is capped; the wrapped check runs once per statement;
+  a temporary table named like the ledger and an operator the runtime role defines both forge nothing;
+  a partitioned relation serves through its parent and refuses its leaves; and a view the owner owns
+  reads nothing without a claim. Each of the eight planted mutants turns its assertion red, and the
+  leaf's single-layer control stays refused.
+- After ISO-14, in the same tier: the `unattributed` assertions of the review's section U, the
+  `shared-default` assertions of its section D, including the refused null insert and null update, a
+  boot refusal for `not-null` declared over a nullable column, and each of the five policy mutants red.
+- After ISO-15, in the same tier from wave 4: the owner read answers no fact on the fixture as required,
+  on each serving connection; a runtime role granted the owner role, one that can become a bypassing role,
+  one holding the predefined data roles, one with `REPLICATION`, a superuser connection and a
+  superuser-owned view each refuse the boot naming the fact and the object; the shared plane's flag lets
+  each of them through with a doctor line naming the fact; and under `rowscope-pg` a `BYPASSRLS` runtime
+  role is refused whatever flags are set.
+- `check-rls-scope-choke.mjs --self-test` plants, and goes red on each: the claim's name in a
+  `set_config(` outside the mints' module, in a `SET LOCAL`, in a `RESET`, in a connection `options`
+  string and in an `ALTER ROLE ... SET`; an exported binding holding the name; a third set site inside
+  the module; a `set_config(` whose third argument is `false` or a bound parameter; a bare-call platform
+  policy; a wrapped policy whose argument reads the row; a `FOR ALL` platform policy; and a plane
+  function with an unqualified relation, an unqualified operator, no pinned search path, or no
+  `SECURITY DEFINER` where the renderer declares one.
 
 ## 6. The honesty bound
 
@@ -1573,6 +2347,10 @@ carries it as the seventh ordering.
   `qualifyBackofficeTable` and whose plane `08-scope.md`'s SCP-04 records as that document's to
   decide. If a later document gives sol such a relation, the fresh-host derived set stops being empty
   and the re-scoping becomes unnecessary rather than wrong.
+  **Corrected 2026-09-16** by the cross-tenant review: the grep read the design and not the tree. The
+  old tree creates `tenant_audit_logs` and `worm_ledger` in the `backoffice` schema, and
+  `13-audit-worm.md`'s section 8 decision 11 now places both on the shared plane as sol's own per-tenant
+  relations, so the case this bullet anticipated is the case that holds.
 - **ISO-12's relation half is read from Lucid's build, not run.** The hook runners at
   `orm/query_builder/index.js:361`, `:625` and `:655-656`, the class relationship at
   `orm/relations/base/query_builder.js:13`, the `exec()` at `:145-160` and the `client.knexQuery()`
@@ -1594,6 +2372,34 @@ carries it as the seventh ordering.
 - **The old tree's 144 raw-spelling lines are the audit's count, not this document's.** They were not
   recounted here; what was re-observed is the seven production files calling `qualifyBackofficeTable(`,
   the five `.withSchema(` lines, the two `.preload(` sites and the AI ledger's raw path named in ISO-12.
+- **ISO-13, ISO-14 and ISO-15 are observed at the engine and read everywhere else.** Added 2026-09-16
+  by the cross-tenant review, and rewritten the same day after its panel. The policies, the functions,
+  the session ledger, the partitions and the owner read were run as SQL written for the review against
+  PostgreSQL 17.3 only, 107 assertions from an empty database, twice, with identical output apart from
+  timings; the brands and the registration constraint were compiled as stand-ins under sol's flags.
+  The migration renderer, the two mints, the boot comparisons, the four new scan subjects, the relation
+  hooks' treatment of a platform read transaction and the registration refusal of an undecided
+  through-parent relation are readings, and the cost of a platform policy on a partitioned relation
+  under a real plan was not measured.
+- **The measurement of where the check runs is one run on one machine.** Twenty thousand rows, one
+  sequential scan, a wrapped check called twice, and a bare call and a wrap whose argument reads the row
+  each called 20,004 times. It settles the shape and says nothing about a plan with joins or an index
+  scan, where the planner may place the check differently. The times it printed moved from one run to
+  the next, which is why only the call counts are asserted.
+- **Both search-path attacks were planted, each against the construct that stops it.** A temporary table
+  shadowing the ledger forges a session when names are unqualified under a path that places the
+  temporary schema after `pg_catalog`, and forges nothing when they are qualified; an operator the
+  runtime role defines for `text[]` in a schema it owns, with that schema on its search path, answers the
+  grant check of a function with no `SET` clause, and not of one with the path pinned. The first run of
+  the review planted only the first and credited the pinned path with stopping it, which the panel
+  showed was the qualification's work.
+- **A platform claim is still a setting, and the mint still runs as the runtime role.** Since the panel,
+  a claim cannot be copied from anything the database stores, cannot be carried out of the transaction
+  that set it, and cannot close another principal's session. What stays true is that any code holding
+  the runtime role can call the open function with the principal and grants it chooses and read what
+  those grants admit; the engine then holds a ledger row naming what that code chose, which is the
+  attribution record and not a defence, and nothing in this bundle makes the open function refuse its
+  own caller.
 
 ## 7. Open decisions owned by the user
 
@@ -1649,6 +2455,13 @@ carries it as the seventh ordering.
    function rather than repeating `current_setting`; ISO-09's `guard.rls_guc_name` then reads that
    function's body instead of each policy's qualifier. The alternative is a migration whose only effect
    is its ledger row, which is honest and thin and leaves the GUC name repeated in every policy.
+   **Decided 2026-09-16 in its platform half** by the cross-tenant review
+   (`REVIEW-2026-09-16-cross-tenant.md`), under the user's instruction to confirm and apply the report
+   it validated: the platform claim's name lives in the body of one function, created by ISO-13's
+   central-plane migration rather than by this plane's, every platform policy calls a function and
+   never reads the setting, and `guard.rls_guc_name` reads that function's body, its definer flag and its
+   pinned path (ISO-09's extension). The tenant half, the backoffice GUC moved into a function, stays
+   open as written, and the policy ISO-14 renders still names that GUC in its qualifier.
 8. **Does sol's configure step eject and patch Lucid's `make/model/main.stub` so `make:model` writes
    `extends compose(XSchema, <Plane>)`?** Added on the audit of 2026-09-14, finding 4, and the
    roadmap's step 0c of 2026-09-15. Lucid 22.4.2's `make:model` scaffolds `extends {{ modelSchemaName }}`
@@ -1673,3 +2486,62 @@ carries it as the seventh ordering.
    not a choke. The alternative is a `scope.connection()` choke of the same shape as
    `scope.transaction(fn)`, which is stronger and is a second brand the adapter would have to compare,
    so it waits for the first measured need rather than being designed against none.
+
+Items 10 to 13 were added 2026-09-16 by the cross-tenant review (`REVIEW-2026-09-16-cross-tenant.md`),
+each decided that day by the orchestrator under the user's instruction to confirm and apply the
+validated report, taking the recommendation below; each is reversible, and the alternative is kept
+visible beside it.
+
+10. **Does sol model a hierarchy of tenants, an agency over its clients or a group of tenants?**
+    Decided: no, and the decision is written so it is not rediscovered. A row belongs to exactly one
+    tenant, and a sub-tenant is a tenant. An agency is a customer, not the platform, so an agency user
+    reading its clients' data is delegation between tenants, which is a different trust model from an
+    operator's, and routing it through `08-scope.md`'s platform session would turn the session into the
+    superuser the validated report itself warns against. A grouping relation, which tenants belong to
+    which agency, is a platform-scoped relation its owner declares under ISO-01's rule. The alternative
+    kept visible is the report's option B, a root tenant column with a sub-scope column, which needs a
+    new axis on every per-tenant declaration, a second claim in every policy and a delegation grant
+    model; the decision reopens on the first measured consumer that needs a tenant principal, not an
+    operator, to read another tenant's rows.
+11. **Where do analytics aggregates live, and is there a fourth plane for them?** Decided: on the shared
+    plane, as per-tenant relations of the satellite that computes them, each declaring its
+    `tenantNull` and its `platformRead` grant, with no fourth plane and no second shared schema. The
+    satellite exists: the old tree's `@adonisjs-lasagna/reporting` calls itself "Cross-tenant analytics
+    & reporting", reads `tenant_metrics` (`reporting_service.ts:47`) and, when a host enables it, a
+    monthly rollup, and is one of the nine satellites that declare a `lasagnaSatellite` block
+    (`_evidence/MEASUREMENTS.md:190`). An aggregate that carries no tenant column, a fleet total, is a
+    platform-scoped relation under ISO-01's rule and has no row policy, so any code on the shared
+    connection reads it with no session; a satellite that wants such a total behind a grant stores it
+    per tenant, or keeps it off the shared plane. The alternatives kept visible are the report's
+    `analytics` plane, which would
+    add a member to `ISOLATION_PLANES` that every driver's `protection` and `PLANE_ROW_SCOPE` must
+    answer for a satellite's convenience, and its `analytics.*` schema, which would sit outside ISO-05's
+    derivation, ISO-10's subject and ISO-12's choke, all of which read one `backofficeSchemaName`. The
+    report's reasons for a separate schema are answered where they belong: a different retention is
+    the satellite's own pruning, and a different access is ISO-13's per-relation grant, which lets a
+    platform session read aggregates without reading `billing_customers`.
+12. **Does a relation that holds secrets declare `platformRead: { denied }`, and who decides?**
+    Decided: the satellite that owns the relation decides, and a relation carrying credentials or key
+    material declares `denied`, the SSO configuration first, because no report needs a client secret and
+    an engine that refuses a claimed read of one costs nothing. The alternative kept visible is a grant
+    per sensitive relation, which puts the secret behind an operator's authorization instead of behind
+    no route at all.
+13. **Does a runtime role that passes through the backstop get a flag of its own?** Added and decided
+    the same day, with ISO-15, by the same instruction. Decided: no. A superuser, a `BYPASSRLS` role or a
+    member of the owner running the application is a host on which the shared plane runs on the type,
+    the choke and the scan alone, which is exactly the posture `acknowledgeNoBackofficeBackstop` already
+    declares, so ISO-15's refusal names that flag, and the tenant plane under `rowscope-pg`, which is not
+    declinable, has no flag to name. A second flag would say the same thing in a second place and would
+    push `11-config-boot.md`'s configuration past its bound of 32 top-level fields. The alternative kept
+    visible is a dedicated `acknowledgeRuntimeRoleOwnsBackstop`, which would let a host say "I know my
+    role is privileged" separately from "I declined the policies". **Corrected 2026-09-17 by the
+    review's third panel.** The first version called that a distinction with no behaviour behind it; it
+    is not. A runtime role that does not own the chain tables is refused every tamper by privilege
+    (`42501` on disabling a trigger, on `NO FORCE`, on a direct write), while a runtime role that owns
+    them or is a member of the owner succeeds at all of them, so the two hosts the one flag conflates
+    have different audit integrity, and `13-audit-worm.md`'s WRM-11 now says the flagged host's trail
+    has none. The decision to reuse the flag stands for this pass, since a dedicated flag is the visible
+    alternative and adopting it in the closing round would change the configuration surface without a
+    panel over it; the honest reason is cost and reversibility, not the absence of a difference, and the
+    stronger posture, a dedicated flag or a separate owner for `IMMUTABLE_TABLES`, is recorded in WRM-11
+    as the audit-integrity option not taken (panel 3, advocate-2 and advocate-3).

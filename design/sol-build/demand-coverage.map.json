@@ -385,9 +385,10 @@
     "43": {
       "verdict": "partial",
       "invariants": [
-        "BGD-01"
+        "BGD-01",
+        "SCP-05"
       ],
-      "note": "Lowered from closed by the audit of 2026-09-14 (AUDIT-2026-09-14.md, finding 9). BGD-01 gives a scope entry a kind from the closed array request, job, command, tick, which says what opened the scope and reaches the refusal event. The demand asks for a second kind on the registered-schedule union, one that runs a single sweep for the deployment instead of fanning out through repo.each over active tenants, so that an anchored tenant contributing zero rows, or a tenant no longer in the repository, is still covered. That is a scope axis on the schedule, deployment or tenant, and BGD-01's axis is who entered. No invariant in 17-background.md states the deployment-scoped kind; BGD-03 bounds the per-tenant fan-out and does not remove it. What is left is the kind itself and the registration path that runs it once.",
+      "note": "Lowered from closed by the audit of 2026-09-14 (AUDIT-2026-09-14.md, finding 9). BGD-01 gives a scope entry a kind from the closed array request, job, command, tick, which says what opened the scope and reaches the refusal event. The demand asks for a second kind on the registered-schedule union, one that runs a single sweep for the deployment instead of fanning out through repo.each over active tenants, so that an anchored tenant contributing zero rows, or a tenant no longer in the repository, is still covered. That is a scope axis on the schedule, deployment or tenant, and BGD-01's axis is who entered. No invariant in 17-background.md states the deployment-scoped kind; BGD-03 bounds the per-tenant fan-out and does not remove it. What is left is the kind itself and the registration path that runs it once. Added 2026-09-16 by the cross-tenant review (REVIEW-2026-09-16-cross-tenant.md): SCP-05 is cited for the half of the ask a default host could not have met at all, since under the backoffice backstop ISO-09 installs by default a single sweep over the shared plane reads zero rows unless it runs in a platform session, which SCP-05 mints for a system principal with a ledger line, and ISO-13 admits at the engine. It does not give the schedule its deployment kind, which stays owed by 17-background.md.",
       "surface": "background"
     },
     "44": {

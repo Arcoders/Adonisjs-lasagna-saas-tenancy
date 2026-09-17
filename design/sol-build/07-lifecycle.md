@@ -186,6 +186,31 @@ module's own tests, plus the compile-time brand.
 `getActiveDriver` has four production consumers in the demand set (`admin`, `ai`, `crypto`,
 `websockets`), and `04-crosswalk.md` places it in `/isolation`. Each has to be read.
 
+**Extended 2026-09-16 by the cross-tenant review** (`REVIEW-2026-09-16-cross-tenant.md`).
+`ActiveTenantScope` carries a fifth fact, a required `actor` of type `ScopeActor`,
+`{ kind: 'tenant' } | { kind: 'platform'; session: PlatformSession }`, published from `/types`: whether
+the scope is the tenant's own work, a request the tenant's user made or a job the tenant's data enqueued,
+or an entry by a platform principal through `08-scope.md`'s SCP-05 `enterTenant`. The validated report
+proposed an `OperatorOnTenantScope` beside the tenant scope; the review took its substance as a member of
+the one scope object instead, because a second scope type is the second handle section N of
+`AUDIT-2026-09-14.md` argued the design out of, and because the classifier, the horizon, the entry kind
+and the transaction mint must be the same for both. The actor reaches the refusal event of LIF-04, the
+audit rows written inside the scope, and the request-path rule SCP-05 adds to the context seal.
+**Observed** by the review's type probe (`_evidence/review-2026-09-16/types/`): a platform actor without
+its session does not type, a literal scope does not type, and a `Record` over the actor kinds stops
+compiling when a third kind is added, which is how a future actor, an impersonator for instance, arrives
+at every consumer that must answer for it. The constructor that sets the actor is the same private one,
+reached through `tenancy.run` and `tenancy.runForRequest` for the tenant and through `enterTenant` for a
+platform principal, and nowhere else. A scope whose actor is a platform session expires at the earlier
+of SCP-01's horizon and the session's own expiry, and the adapter asks the session ledger before each
+statement in such a scope whether the session is still open, because the engine check SCP-05's session
+relies on reaches the shared plane and not a tenant's schema; the price is one round trip per statement
+in an operator's scope, which is rare and short by construction. What the actor cannot tell apart is an
+operator's code that entered through `tenancy.run` in a job or a command rather than through
+`enterTenant`: that scope says `tenant`, which is SCP-05's fifth honest limit, and sol's own operator
+command, `tenant_exec`, enters through a ledgered system session for that reason. Widened the same day
+after the review's panel.
+
 **LIF-03. An operation that destroys data names the dispositions it accepts.**
 
 *Statement.* Entering a scope for a destructive operation declares its accepted set explicitly, and

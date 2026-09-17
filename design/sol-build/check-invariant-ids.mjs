@@ -119,6 +119,14 @@ export const EXEMPT = [
   { doc: '15-egress.md', tokens: ['F7', 'F38', 'F97', 'F99', 'F117'], reason: 'FINDINGS.md row ids, the buffered pinned path and the four escapes from the failure taxonomy per audit finding 27' },
   { doc: '20-execution.md', tokens: ['F31', 'F32', 'F94', 'F85', 'F86', 'F87', 'F88', 'F89', 'F26', 'F81', 'F38', 'F97', 'F99', 'F117', 'F65'], reason: 'FINDINGS.md row ids carried as wave items per audit findings 26, 27 and 28' },
   { doc: '21-demand-coverage.md', tokens: ['F94'], reason: 'FINDINGS.md row id, the explicit-client route SCP-04 closes, named in section 6 to say why the map has no row for it' },
+  // Added on 2026-09-16 by the cross-tenant review. ISO-13, ISO-14, ISO-15 and SCP-05 cite each engine
+  // claim by the identifier its assertion or mutant prints in the review's engine run, so a reader can
+  // find the line that observed it. Every token below was checked against that run's RESULT.txt by a
+  // script that refuses a legacy-shaped token the run does not print; the run's section formerly named R
+  // was renamed K before these were written, because R6 already means the defect shape in 06-isolation.md.
+  { doc: '06-isolation.md', tokens: ['A10', 'A11', 'D1', 'D2', 'D3', 'K1', 'K2', 'K3', 'K4', 'K5', 'K6', 'K7', 'K8', 'K9', 'K10', 'K11', 'K12', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M10', 'M11', 'M12', 'M13', 'M14', 'M15', 'M16', 'M17', 'N2', 'N3', 'N4', 'N6', 'N7', 'N8', 'N9', 'N10', 'N11', 'N12', 'N13', 'N14', 'N15', 'N16', 'N17', 'N18', 'N19', 'N20', 'N21', 'N22', 'N23', 'P1', 'U1', 'U2', 'U3', 'U4', 'U5', 'U6', 'U7'], reason: "assertion and mutant identifiers of the cross-tenant review's engine run, _evidence/review-2026-09-16/engine/RESULT.txt" },
+  { doc: '08-scope.md', tokens: ['N16', 'N17', 'N20'], reason: "assertion identifiers of the cross-tenant review's engine run, _evidence/review-2026-09-16/engine/RESULT.txt" },
+  { doc: '13-audit-worm.md', tokens: ['A10', 'A11', 'M8', 'M9', 'M16', 'M17'], reason: "assertion, mutant and control identifiers of the cross-tenant review's engine run, _evidence/review-2026-09-16/engine/RESULT.txt" },
 ]
 
 /**

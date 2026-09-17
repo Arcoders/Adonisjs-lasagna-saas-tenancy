@@ -167,6 +167,29 @@ an uninstalled package into free inference.
 | Feature flags | no | no | no | satellite |
 | Impersonation | no | no | no | satellite, section 7 |
 | Compliance | no | no | no | satellite |
+| Platform session, operator attribution, and the engine's one door across tenants | **yes** | yes | yes | **sol**, section 7 |
+| Cross-tenant reporting and its aggregates | no | no | no | satellite, `reporting`, which already exists |
+
+The last two rows were added 2026-09-16 by the cross-tenant review (`REVIEW-2026-09-16-cross-tenant.md`),
+which validated an architecture report that applied this test to an analytics satellite and reached
+the right verdict by one wrong step. The platform session passes T1 by section 6's own argument, since
+an operator reading a tenant's rows is an access across the tenant boundary and its record cannot be
+conditional on an install; it passes T2, because the admin, the reporting satellite, impersonation and
+compliance must all present the same session and the same grant vocabulary to the same engine
+policy; and it passes T3, because sol's own verify across tenants, `13-audit-worm.md`'s WRM-02, reads
+the shared plane across tenants and needs the door itself. Reporting fails all three. The report
+answered T2 yes for it, on the ground that the admin and the satellite must agree on an aggregate's
+shape, "igual que metering", and the comparison is where it goes wrong. The metering contract passes T2
+because `ai`, `billing` and `conto` each produce or consume a reservation, none of them depends on
+another to do it, and all three must name the same shape to interoperate, which is section 4's
+argument. An aggregate has one producer, reporting, and one reader the report names, the admin, and a
+reader depending on its producer's published types is an ordinary package dependency: nothing breaks if
+the shape lives in reporting, since there is no second producer the admin must also understand. That
+the admin is itself satellite-shaped, under decision 5 below, does not change the count, because T2
+asks for two independent parties agreeing, and one package importing another is one party depending.
+So the report's `AnalyticsReadContract` is not a kernel contract here, and it would become one on the
+day a second, independent producer of the same aggregates exists. What sol owes reporting is the session
+and the door, which the first of the two rows already carries.
 
 ## 6. Why audit is the one that cannot leave
 
@@ -194,6 +217,18 @@ that writes its chain removes a seam rather than adding one.
 `CapabilityRegistry` loses the first-party exercise the plan had assigned to it. Section 4 reassigns
 that to metering.
 
+**Corrected 2026-09-16 by the cross-tenant review** (`REVIEW-2026-09-16-cross-tenant.md`): the promise
+quoted above is the registry's words, and the old tree keeps less of it than the words say.
+**Observed** (`_evidence/review-2026-09-16/old-tree/RESULT.md`, sections 4 and 5 for the event, sections
+1 and 7 for the readers): "attributed" means an `actorType` of `system` with no actor id and a reason the
+caller may omit; "rate-limited" means that every bypass past the fiftieth in a ten-second window is
+dropped into a counter nothing reads, so above that rate the escape is invisible; and the function the
+promise is about has no production caller, while the two packages that do read tenant data, the admin
+and the reporting satellite, never reach it. The argument of this section stands, and
+is stronger for it: the promise has to live in sol, and sol has to make it true.
+`13-audit-worm.md`'s WRM-04 now reports the dropped count, and `08-scope.md`'s SCP-05 gives the reads
+that went around the promise a recorded principal.
+
 ## 7. Impersonation leaves, but its audit obligation does not
 
 Impersonation is the one satellite verdict worth defending, because "acting as another user" sounds
@@ -207,6 +242,19 @@ already pairs the two.
 So sol publishes the actor-attribution seam and the audit floor. The impersonation satellite is a
 consumer of both. The rule generalises: **a feature leaves, its obligation to be observable does
 not.**
+
+**Corrected 2026-09-16 by the cross-tenant review** (`REVIEW-2026-09-16-cross-tenant.md`): "sol
+publishes the actor-attribution seam" named a seam that no invariant, no ABI row and no crosswalk row
+carried, which is prose under `00-foundation.md`'s discipline rule 10, and the review found it by
+following the validated report's claim that the design had no concept of an operator's identity. The
+claim was half right: the old tree has one, `resolveAdminActor`, but it lives in `packages/admin`, it is
+consulted for mutations only, and a mutation without it is recorded with a null actor. The seam is now
+`08-scope.md`'s SCP-05: the host resolves the operator through `platform.resolveOperator`, sol mints the
+session, and the actor reaches the scope through `07-lifecycle.md`'s LIF-02 and the audit rows through
+`13-audit-worm.md`'s WRM-07. The impersonation satellite consumes it as this section said, and so do two
+more: the admin, whose reads were never recorded, and reporting, which reads the fleet. The rule above
+applies to reporting exactly as to impersonation: the aggregates leave, and the obligation that reading
+the fleet is attributed stays.
 
 ## 8. Where the extraction plan was right, and the one place it was wrong
 
@@ -298,6 +346,10 @@ happens without it, which is the step the extraction plan had to invent from scr
 - The claim that Conto is reconciled with the extraction plan is observed from Conto's own documents.
   Whether its reconciliation is **correct** was not re-derived; its R2b price, that the usage sweep
   must run under 48 hours or lose a day of counter, is taken as Conto states it.
+- **The two rows added on 2026-09-16 are judgements like the rest, with one measurement under each.**
+  That reporting exists, calls itself cross-tenant analytics and reads the shared plane raw is observed
+  in the old tree; that the platform session passes T3 rests on `13-audit-worm.md`'s WRM-02 verifying
+  across tenants, which is design.
 - Nothing here was verified by planting a mutant.
 
 ## 12. Open decisions owned by the user
@@ -316,3 +368,43 @@ happens without it, which is the step the extraction plan had to invent from scr
    in sol on T3, for the reason this decision already gives.
 3. **Does `sol.membership.json` live in the package or in `scripts/`?** Recommended: the package, so
    a satellite author can read the test that excluded their idea.
+
+Items 4 and 5 were added 2026-09-16 by the cross-tenant review (`REVIEW-2026-09-16-cross-tenant.md`),
+each decided that day by the orchestrator under the user's instruction to confirm and apply the
+validated report, reversible, with the alternative kept visible.
+
+4. **Is cross-tenant analytics a new satellite with a kernel contract?** Decided: no. It is the existing
+   `@adonisjs-lasagna/reporting` satellite, which migrates in wave 11 like the other consumers, reads
+   through `08-scope.md`'s SCP-05 session and `06-isolation.md`'s ISO-13 door instead of a raw
+   connection, and keeps its aggregates on the shared plane per `06-isolation.md` section 7's decision
+   11. Four requirements travel with it, recorded here because its design is not in this repository.
+   Freshness is derived when an aggregate is read, from its `asOf` and a declared maximum age, and never
+   stored as a column, because a stored `fresh` goes stale by the passage of time with no write to tell
+   it; the report's section 1.5 asks for a `freshness` that says whether an aggregate is stale, and its
+   appendix B stores it as a model column, which is the part refused. "No data yet" is a member of a
+   result object rather than the `null` today's `getDataAsOf()` returns
+   (`_evidence/review-2026-09-16/old-tree/RESULT.md`, section 7). Provenance, which the report's first
+   proposed analytics invariant asks for beside freshness, is a member of the same result: which source
+   an aggregate was computed from and over which window, since the old satellite already chooses between
+   the monthly rollup and the daily base for the same query and returns neither choice to its caller
+   (section 7). And the report's freshness target, aggregates "eventualmente consistentes
+   (segundos-minutos)" in its section 1.5 and a job that consolidates pending events "cada N segundos" in
+   its section 1.8, is recorded as a requirement the existing satellite does not meet: in the old tree
+   the base table is filled by `tenant:metrics:flush`, whose own documentation pairs it with a daily
+   schedule, the default read path aggregates that base on read, and the monthly rollup is opt-in, off by
+   default and served only for whole, closed months (section 7). So the old tree's answer is on-read over
+   a daily base with an optional monthly rollup, not the report's option C, and a seconds-scale freshness
+   is new work for reporting, not a property it has; the report's per-use-case query latencies in its
+   section 1.1 are a different number, a response time, and were not measured either. The alternatives
+   kept visible are the report's: an eighth satellite, a wave of its own between 9 and 10, and an
+   `AnalyticsReadContract` in sol, which fails T2 as section 5's note says. Whether aggregates are
+   computed on write, on read or by a periodic job is reporting's own decision. **Corrected the same
+   day** after the review's panel, which found the first version calling the old tree "already hybrid" on
+   the strength of a file that only chooses where to read from.
+5. **Is `packages/admin` an application or a satellite?** Decided: it stays what the old tree already
+   makes it, a private package that declares a `lasagnaSatellite` manifest with a provider, an install
+   line, a coverage floor and a documentation page (`_evidence/review-2026-09-16/old-tree/RESULT.md`,
+   section 3), and it migrates first in wave 11 onto the platform session. The report's recommendation,
+   that the admin is an application like `apps/rental`, is refuted as a description and not taken as a
+   change, because moving it would drop the manifest machinery for no gain, and the property the report
+   wanted from the move, that the admin consumes sol and extends nothing in it, already holds.

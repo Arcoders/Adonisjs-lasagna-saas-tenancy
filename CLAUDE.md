@@ -32,6 +32,25 @@ the document owning its surface; five rows declare one, each with a reason the g
 `design/core-readiness/HANDOFF.md` is the measured inventory the design rests on: 68 demands on the
 kernel and 124 defects in the old core, every row anchored to a file and a line.
 
+`design/sol-build/REVIEW-2026-09-16-cross-tenant.md` is the newest record and it changed the design in a
+place a reader of the audit would not expect. It validated an architecture report on cross-tenant
+analytics (kept verbatim in `design/_inputs/`) claim by claim and **ran** what it could: the backoffice
+backstop the audit made the default on 2026-09-15 turned out to have **no door**, since its policy
+returns zero rows to every read that does not carry one tenant's claim, so a legitimate sweep could not
+exist on a default host. `08-scope.md`'s SCP-05 (a platform session the host attributes and authorizes)
+and `06-isolation.md`'s ISO-13 (the engine admits a read across tenants only inside such a session, at
+read committed, and never a write to a tenant's row from one) are the answer, and `06-isolation.md`'s
+ISO-15 is the precondition nobody had written down: the role the application connects as must not be a
+superuser, `BYPASSRLS` or `REPLICATION`, nor able to become one, nor a member of the role that owns what
+the policies protect, nor a member of the predefined roles that reach the operating system, and boot
+reads it. The engine half was observed against a real PostgreSQL (107 assertions, seventeen planted
+mutants) and the type half compiled as stand-ins, in `design/sol-build/_evidence/review-2026-09-16/`; the
+host hooks, the mints, the boot reads and the scans are design. It was rewritten after three adversarial
+panels over two days: the first found that the first version let any code read a live session id and use
+it as a claim, and the third, a behaviour-only closing round, found that the WORM chain as written breaks
+after its first append and fixed it. The report's query-scope option, fourth plane and new analytics
+satellite were refuted with evidence; read the record's section C before re-proposing any of them.
+
 ## The design gates, and the rule about them
 
 Four bundles ship their own generators and gates. They run from the repository root and they are
@@ -52,7 +71,7 @@ node design/conto-universal-monetization/check-traceability.mjs --sources=<dir>
 ```
 
 Every sol gate also takes `--self-test`, and that is the half worth running: it plants each violation
-against a patched input and asserts the run goes red. `check-crossrefs` has 9 cases,
+against a patched input and asserts the run goes red. `check-crossrefs` has 23 cases,
 `check-invariant-ids` 13, `build-invariants` 12, `check-anchors` 22, `build-demand-coverage` 20,
 `check-readme-counts` 13, `check-isthmus-pillar` 18.
 
@@ -92,7 +111,13 @@ with `*Mechanism.* See `10-platform.md``, and it never opens the file. So a defe
 target being renumbered, renamed, or rewritten into something that no longer carries the mechanism.
 The new gate resolves every reference, requires a deferral to stay inside this bundle, and requires
 the target to answer it back with an `*Answers.* `<doc>`'s `<ID>`` line. Six deferrals were
-unanswered when it was written.
+unanswered when it was written. Since 2026-09-16 its rule 4 also resolves every record-shaped name
+inside a backtick span (`AUDIT-2026-09-14.md`, `REVIEW-2026-09-16-cross-tenant.md`, with a path, an
+anchor or no extension), and every `_evidence/` path, in every markdown file of the bundle, not only the
+numbered documents: before it, the 105 references the numbered documents carried to the audit were
+checked by nothing, and a misspelt record name read as a citation. Its first version read the numbered
+documents only and let three gate mutants live; its seventeen planted mutants, and the three null runs
+that stay green, are in `design/sol-build/_evidence/review-2026-09-16/mutate-check-crossrefs.mjs`.
 
 **Generated tables are never edited by hand.** `COVERAGE.md`, `FIXORDER.md`, `CROSSWALK.md`,
 `INVARIANTS.md`, `DEMAND-COVERAGE.md` and `BUNDLE-IMPACT.md` come from their generators. Editing one

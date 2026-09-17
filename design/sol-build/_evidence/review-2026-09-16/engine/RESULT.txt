@@ -1,0 +1,138 @@
+PostgreSQL 17.3, runtime role app_rt, owner sol_owner
+
+== O. The backoffice policy as the old stub ships it, and as ISO-09 installs it by default
+ok   O0 neither the runtime role nor the owner is superuser or BYPASSRLS, so a zero below is the policy :: got [{"rolsuper":false,"rolbypassrls":false},{"rolsuper":false,"rolbypassrls":false}]
+ok   O0b FORCE binds the owner too: the owner reads zero rows without a claim :: got 0
+ok   O1 tenant A inside its GUC sees its own two rows :: got 2
+ok   O2 a cross-tenant sweep with the GUC unset sees ZERO rows :: got 0
+ok   O3 the stub comment's advice, reset the GUC to '' for sweeps, also sees ZERO rows :: got 0
+ok   O4 only a superuser sees every tenant :: got 3
+ok   O5 with the old policy alone, no spelling available to the runtime role reads both tenants :: got [0,2,1]
+ok   O6 the old stub loops over a relation with no tenant column, as it does over tenant_webhook_deliveries, and the policy fails to create :: got "42703 (reason matches)"
+
+== N. The platform read clause (ISO-13) and the session ledger (SCP-05)
+ok   N1 no claim: the sweep still sees zero rows :: got 0
+ok   N2 a live, granted session in the read mint sees every tenant :: got 3
+ok   N3 the read mint cannot write :: got "25006 (reason matches)"
+ok   N4 a claim in a read-write transaction reads all and writes no tenant row :: got {"select":3,"update":0,"delete":0}
+ok   N4b and an insert for tenant B under the claim alone violates the tenant policy :: got "42501 (reason matches)"
+ok   N5 the row policy refuses an expired session :: got "42501 (reason matches)"
+ok   N6 the row policy refuses a closed session :: got "42501 (reason matches)"
+ok   N7 the row policy refuses a session without the relation grant :: got "42501 (reason matches)"
+ok   N8 an unknown secret is refused :: got "42501 (reason matches)"
+ok   N9 a malformed claim is refused rather than cast :: got "42501 (reason matches)"
+ok   N9b neither the session's id, which audit rows carry, nor the hash the ledger stores is a claim :: got ["42501 (reason matches)","42501 (reason matches)"]
+ok   N10 the tenant path is unchanged :: got 2
+ok   N11 a transaction-local claim does not survive COMMIT on a pooled connection :: got {"claim":"","rows":0}
+ok   N11b a claim set for the session survives COMMIT and is refused in the next transaction, because its stamp is not that transaction's :: got "42501 (reason matches)"
+ok   N11c a claim given as a connection startup option is refused the same way :: got "42501 (reason matches)"
+ok   N12 read only and read committed cannot be changed once the mint has run its first statement :: got ["25001","25001","25001"]
+ok   N12b a claim in a repeatable-read transaction is refused, so a snapshot cannot hide a closure :: got "42501 (reason matches)"
+ok   N13 a session that expires during a long transaction is refused at the next statement :: got "42501 (reason matches)"
+ok   N13b a session closed from another connection is refused at the next statement of the one reading :: got "42501 (reason matches)"
+ok   N14 a relation declared platformRead denied refuses any claim, for that reason :: got "42501 (reason matches)"
+ok   N14b and still serves its tenant :: got 1
+ok   N15 permissive policies OR together: a transaction carrying both claims reads every tenant, so the tenant mint never sets the platform claim :: got 3
+ok   N16 the runtime role holds no privilege on either ledger relation: select, insert, update, delete and truncate are each refused on both :: got {"statements":10,"outcomes":["42501 (reason matches)"]}
+ok   N16b the owner, who holds every privilege, is refused updates, deletes and truncates on both ledger tables by trigger :: got ["P0001 (reason matches)","P0001 (reason matches)","P0001 (reason matches)","P0001 (reason matches)","P0001 (reason matches)","P0001 (reason matches)",true]
+ok   N17 honest bound: any code with the runtime role can open a session through the function, for a principal and grants it names, and read what they admit; the ledger records what it named :: got {"recorded":[{"principal_id":"hostile","grants":["shared-plane:read","reporting:read"]}],"tenantsRead":3}
+ok   N18 without the mint check, an expired claim over an EMPTY relation reads zero rows and raises nothing :: got "no-error"
+ok   N18b with the mint check, the same claim is refused before anything is read :: got "42501 (reason matches)"
+ok   N18c residue: a session that expires mid-transaction and then reads an EMPTY relation gets zero rows silently :: got "no-error"
+ok   N19 qualified names: a temporary table shadowing the ledger forges nothing :: got "42501 (reason matches)"
+ok   N19b a pinned search path: an operator the runtime role defines in its own schema cannot answer the grant check :: got "42501 (reason matches)"
+ok   N20 a requested horizon of ten hours is capped at the maximum by the ledger function :: got true
+ok   N21 closing a session twice is not an error :: got ["no-error","no-error"]
+ok   N21b a session's id, which audit rows carry, does not close it: closing takes the secret :: got {"byId":"42501 (reason matches)","stillReads":3}
+
+== N (partitions and owners)
+ok   N22 a partitioned relation with privileges on its parent only: the parent serves the claim, the leaves refuse direct access :: got {"parentInA":1,"routedInsert":1,"platformViaParent":3,"leafRead":"42501 (reason matches)","leafDelete":"42501 (reason matches)"}
+ok   N22b a leaf privilege granted by mistake still meets the leaf's own policy: zero rows and zero deletes with no claim :: got [0,0]
+ok   N22c the catalog a boot probe reads: every leaf carries row security and the owner is the unprivileged role :: got [["metrics_p",false,true,true,"sol_owner"],["metrics_p_a",true,true,true,"sol_owner"],["metrics_p_b",true,true,true,"sol_owner"]]
+ok   N23 a view owned by the unprivileged owner reads zero rows with no claim, because FORCE binds its owner :: got 0
+
+== K. Who keeps the backstop (ISO-15): the catalog reads a boot runs on the runtime connection
+ok   K1 the fixture as the design requires it: the runtime connection bypasses nothing and owns nothing the backstop relies on :: got {"connectionIsSuperuser":false,"connectionBypassesRls":false,"connectionCanReplicate":false,"relationsOwnedByConnection":[],"relationsWithBypassingOwner":[],"viewsWithBypassingOwner":[],"functionsOwnedByConnectionOrBypassing":[],"schemasTheConnectionCanCreateIn":[],"bypassingRolesTheConnectionCanBecome":[],"ledgerPrivilegesTheConnectionHolds":[],"osReachingRolesTheConnectionHolds":[]}
+ok   K2 the runtime role made a member of the owner role: the same read names every relation, every plane function and both schemas :: got {"relations":7,"functions":true,"schemas":["backoffice","central"]}
+ok   K3 and that membership is the whole backstop gone: with no claim, the member turns FORCE off, reads every tenant, and reads the ledger :: got {"tenantsRead":3,"ledgerRowsRead":true}
+ok   K4 membership revoked: the read is clean again and the sweep reads zero rows :: got {"probe":{"connectionIsSuperuser":false,"connectionBypassesRls":false,"connectionCanReplicate":false,"relationsOwnedByConnection":[],"relationsWithBypassingOwner":[],"viewsWithBypassingOwner":[],"functionsOwnedByConnectionOrBypassing":[],"schemasTheConnectionCanCreateIn":[],"bypassingRolesTheConnectionCanBecome":[],"ledgerPrivilegesTheConnectionHolds":[],"osReachingRolesTheConnectionHolds":[]},"rows":0}
+ok   K5 a superuser connection answers true, which a boot refuses unless the host acknowledged it :: got [true,["backoffice","central"]]
+ok   K6 the runtime connection reads a relation's policies as the boot compares them: command, permissiveness, qualifier and check :: got [{"policyname":"backoffice_platform_read","cmd":"SELECT","permissive":"PERMISSIVE","qual":"( SELECT central.sol_platform_read_allowed('reporting:read'::text, 'tenant_metrics'::text) AS sol_platform_read_allowed)","with_check":null},{"policyname":"backoffice_tenant_isolation","cmd":"ALL","permissive":"PERMISSIVE","qual":"((tenant_id)::text = NULLIF(current_setting('app.backoffice_tenant_id'::text, true), ''::text))","with_check":"((tenant_id)::text = NULLIF(current_setting('app.backoffice_tenant_id'::text, true), ''::text))"}]
+ok   K7 and the functions behind them: the policy's dependency names the check function, and the catalog carries each function's definer flag, pinned path and whether its body names the claim :: got {"dependsOn":["central.sol_platform_read_allowed(text,text)"],"functions":[{"proname":"sol_platform_read_allowed","prosecdef":true,"proconfig":["search_path=pg_catalog, pg_temp"],"namesClaim":false},{"proname":"sol_platform_session_claim","prosecdef":false,"proconfig":["search_path=pg_catalog, pg_temp"],"namesClaim":true}]}
+ok   K8 the runtime role granted a BYPASSRLS role without inheritance: the read names it, and SET ROLE to it reads every tenant with no claim :: got {"named":["k_bypass"],"tenantsRead":3}
+ok   K9 the runtime role granted pg_read_all_data and pg_write_all_data: the read lists ledger privileges, and a direct insert opens a ten-year session the open function would have capped, which then reads every tenant :: got {"privileges":["central.sol_platform_session_closures:DELETE","central.sol_platform_session_closures:INSERT","central.sol_platform_session_closures:SELECT","central.sol_platform_session_closures:UPDATE","central.sol_platform_sessions:DELETE","central.sol_platform_sessions:INSERT","central.sol_platform_sessions:SELECT","central.sol_platform_sessions:UPDATE"],"inserted":"no-error","tenantsRead":3}
+ok   K10 the data roles revoked: the read is clean again :: got {"connectionIsSuperuser":false,"connectionBypassesRls":false,"connectionCanReplicate":false,"relationsOwnedByConnection":[],"relationsWithBypassingOwner":[],"viewsWithBypassingOwner":[],"functionsOwnedByConnectionOrBypassing":[],"schemasTheConnectionCanCreateIn":[],"bypassingRolesTheConnectionCanBecome":[],"ledgerPrivilegesTheConnectionHolds":[],"osReachingRolesTheConnectionHolds":[]}
+ok   K11 the runtime role given REPLICATION: the read reports it, and a replication-protocol connection that was refused before now opens :: got {"before":"42501 (reason matches)","reported":true,"after":"replication connection answered IDENTIFY_SYSTEM"}
+ok   K12 the runtime role granted pg_execute_server_program: no attribute above names it, but the read reports the membership, a COPY FROM PROGRAM that was refused before now runs an OS program, and the read is clean again once revoked :: got {"before":"42501 (refused)","named":["pg_execute_server_program","pg_read_server_files"],"after":"ran an OS program","cleanAfterRevoke":[]}
+
+== U. A nullable tenant column (ISO-14, audit finding 18)
+ok   U1 unattributed: tenant A sees its row and not the null row :: got 1
+ok   U2 unattributed: a session granted the relation reads all three, the null row included :: got 3
+ok   U3 unattributed: a tenant cannot write a null row :: got "42501 (reason matches)"
+ok   U4 unattributed write mint: inserts and deletes null rows, deletes no tenant row, updates nothing :: got {"insertNull":1,"deleteNull":1,"deleteB":0,"updateNull":0}
+ok   U5 unattributed write mint: an insert for a tenant is refused :: got "42501 (reason matches)"
+ok   U6 unattributed write mint: a session without the write grant is refused for that reason :: got "42501 (reason matches)"
+ok   U7 unattributed write mint: a session without the relation's grant is refused for that reason :: got "42501 (reason matches)"
+ok   D1 shared-default: tenant A reads the default and its own row :: got 2
+ok   D2 shared-default: tenant A cannot delete or update the default, and can delete its own row :: got {"deleteDefault":0,"updateDefault":0,"deleteOwn":1}
+ok   D3 shared-default: tenant A cannot plant a new default, and cannot turn its own row into one :: got ["42501 (reason matches)","42501 (reason matches)"]
+
+== A. The audit table under the backstop (WRM-11)
+ok   A1 old policy: an admin row for tenant A written outside A's claim, as the old admin writes it, is refused :: got "42501 (reason matches)"
+ok   A2 old policy: a row with no tenant, a bypass or a platform row, is refused :: got "42501 (reason matches)"
+ok   A3 old policy: the only admitted spelling is a row inside its own tenant's claim :: got "no-error"
+ok   A4 append function: a row for tenant A outside any claim, a row with no tenant, and a row for B inside A's claim are written :: got ["no-error","no-error","no-error"]
+ok   A5 the runtime role cannot insert into the audit table directly, as a privilege refusal :: got "42501 (reason matches)"
+ok   A6 tenant A reads its own audit rows only, not B's and not the platform rows :: got 3
+ok   A7 a session granted audit:read reads all seven audit rows :: got 7
+ok   A8 the runtime role holds no UPDATE or DELETE on the audit table :: got ["42501 (reason matches)","42501 (reason matches)"]
+ok   A9 an audit row cannot be written inside the read mint, so the audit writer uses its own transaction :: got "25006 (reason matches)"
+ok   A10 the chained append reads the tail through the owner-scoped read policy, so two appends to one chain get seq 1 then 2, and a second chain starts at 1 (advocate-1) :: got {"platform":[1,2],"tenantChain":1}
+ok   A11 the owner read policy does not widen the runtime role: in tenant A's claim it reads its own chain row only, not the two platform rows :: got 1
+
+== W. The WORM chain key for rows with no tenant (WRM-10)
+ok   W1 UNIQUE(tenant_id, seq) over a nullable tenant admits two rows at seq 1 of the null chain :: got "no-error"
+ok   W1b and both rows are there :: got 2
+ok   W2 an explicit chain key refuses the duplicate :: got "23505 (reason matches)"
+ok   W3 UNIQUE NULLS NOT DISTINCT refuses it too, on PostgreSQL 15 and later only :: got "23505"
+ok   W4 a boot check reads the constraint by its columns and type, not by its name :: got {"cols":["chain_key","seq"],"contype":"u"}
+
+== P. Where the session check runs (the call counts are asserted, the times are printed)
+info P the fleet now holds 20003 rows across tenants A and B
+info P wrapped: 20003 rows, sol_platform_read_allowed called 2 times (one of them the mint check), 25.2 ms
+info P bare: 20003 rows, sol_platform_read_allowed called 20004 times (one of them the mint check), 1043.0 ms
+info P correlatedWrap: 20003 rows, sol_platform_read_allowed called 20004 times (one of them the mint check), 1115.1 ms
+ok   P1 wrapped with literal arguments, the check runs once for the statement plus once for the mint; a bare call, or a wrap whose argument reads the row, runs once per row :: got {"wrapped":2,"bare":20004,"correlatedWrap":20004}
+info P plan of the platform read:
+    Aggregate
+      InitPlan 1
+        ->  Result
+      ->  Seq Scan on tenant_metrics
+            Filter: (((tenant_id)::text = NULLIF(current_setting('app.backoffice_tenant_id'::text, true), ''::text)) OR (InitPlan 1).col1)
+
+== M. Mutants: each property above must BREAK when its construct is removed
+ok   M1 platform policy FOR ALL: a claim updates every one of tenant B's rows, so FOR SELECT is load-bearing (N4) :: got 10001
+ok   M1b and the boot's policy read sees the command it would compare (K6) :: got "ALL"
+ok   M2 stamp check removed: a claim set for the session reads every row of every tenant in the next transaction, so the stamp is load-bearing (N11b) :: got 20003
+ok   M3 now() instead of clock_timestamp(): the expired session keeps reading inside its transaction (N13) :: got "no-error"
+ok   M4 closure check removed: a closed session reads again (N6) :: got true
+ok   M5 shared-default as one FOR ALL policy: tenant A deletes the default every tenant reads (D2) :: got 1
+ok   M13 shared-default insert check that admits null: tenant A plants a default that tenant B reads, while the update check still holds (D3) :: got {"plant":"no-error","orphan":"42501 (reason matches)","bReads":["default","planted by A"]}
+ok   M14 shared-default update check that admits null: tenant A turns its own row into a default that tenant B reads, while the insert check still holds (D3) :: got {"plant":"42501 (reason matches)","orphan":"no-error","bReads":["a-again","default","planted by A"]}
+ok   M6 unattributed insert policy removed: the platform ingest is refused (U4) :: got "42501 (reason matches)"
+ok   M15 relation-grant half removed: a session without the relation's grant writes a null row (U7) :: got "no-error"
+ok   M7a unqualified relation names under the pinned path: a temporary table forges a session, the fleet is read, and the real ledger holds no row for it (N19) :: got {"fleetRead":20003,"ledgerRows":0}
+ok   M7b no pinned search path: the runtime role's own operator answers the grant check and a session without reporting:read reads the fleet (N19b) :: got 20003
+ok   M7c and the boot's function read sees the missing path (K7) :: got null
+ok   M8 the audit insert privilege handed back alone: the owner-scoped policy still refuses, as row security (A5) :: got "42501 (reason matches)"
+ok   M8b and tenant A's own row inside its own claim is refused the same way, because the tenant policy on a chain table is SELECT only (A5) :: got "42501 (reason matches)"
+ok   M16 privilege handed back AND the chain table's tenant policy written FOR ALL, as the old stub writes it: tenant A writes its own audit row with no function in the way (A5) :: got "no-error"
+ok   M9 privilege handed back AND the insert policy for everyone: tenant A writes a row attributed to tenant B (A5) :: got "no-error"
+ok   M17 chain owner-read policy removed: the definer tail read sees nothing under FORCE and the second append to a chain collides at seq 1, so the owner read is load-bearing (A10) :: got "23505 (reason matches)"
+ok   M10 isolation check removed: in a repeatable-read transaction a session closed from another connection keeps reading, because the snapshot hides the closure (N12b) :: got {"first":20003,"afterClose":20003}
+ok   M11a leaf row security off alone: the missing leaf privilege still refuses direct access (N22) :: got ["42501 (reason matches)","42501 (reason matches)"]
+ok   M11 leaf privilege granted AND leaf row security off: with no claim, tenant B's leaf is read and emptied directly (N22) :: got [1,1]
+ok   M12 the same view owned by a superuser: with no claim it reads every tenant (N23) :: got 20003
+ok   M12b and the boot's owner read names that view, which is how a boot refuses it (K1) :: got ["backoffice.metrics_view_su"]
+
+RESULT: every engine claim observed as stated

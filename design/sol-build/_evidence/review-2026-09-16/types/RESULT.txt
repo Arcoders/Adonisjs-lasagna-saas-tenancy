@@ -1,0 +1,52 @@
+run 1, probes as written: exit 0
+run 2, directives blanked: exit 2, 38 errors, 38 directives
+  ok   p1_report_open_capabilities.ts:48 TS2345 "not assignable to parameter of type 'never'"
+  ok   p1_report_open_capabilities.ts:55 TS2741 "Property '"audit:cross-tenant"' is missing"
+  ok   p2_use.ts:26 TS2820 "Type '"reporting:raed"' is not assignable to type 'keyof PlatformGrantRegistry'"
+  ok   p2_use.ts:34 TS2322 "Source has 0 element(s) but target requires 1"
+  ok   p2_use.ts:42 TS2322 "Type 'string' is not assignable to type 'number'"
+  ok   p2_use.ts:49 TS2353 "'id' does not exist in type '{ readonly request: OperatorRequest; }'"
+  ok   p2_use.ts:64 TS2345 "Types of property 'system' are incompatible"
+  ok   p2_use.ts:74 TS2741 "Property '[requestBrand]' is missing"
+  ok   p2_use.ts:83 TS2741 "Property '[requestBrand]' is missing"
+  ok   p2_use.ts:109 TS2673 "Constructor of class 'PlatformSession' is private"
+  ok   p2_use.ts:111 TS2741 "Property '[sessionBrand]' is missing"
+  ok   p2_use.ts:116 TS2741 "Property '"reporting:read"' is missing"
+  ok   p3_query_scope_option.ts:14 TS2353 "'scope' does not exist in type 'ModelAdapterOptions'"
+  ok   p3_query_scope_option.ts:25 TS2349 "This expression is not callable"
+  ok   p3_query_scope_option.ts:27 TS2349 "This expression is not callable"
+  ok   p4_legal_combinations.ts:14 TS2741 "Property 'analytics' is missing"
+  ok   p5_platform_read_transaction.ts:76 TS2379 "Argument of type 'TransactionClientContract' is not assignable to parameter of type 'PlatformReadTransaction'"
+  ok   p5_platform_read_transaction.ts:80 TS2379 "Argument of type 'ScopedTransaction' is not assignable to parameter of type 'PlatformReadTransaction'"
+  ok   p5_platform_read_transaction.ts:85 TS2379 "Argument of type 'UnattributedWriteTransaction' is not assignable to parameter of type 'PlatformReadTransaction'"
+  ok   p5_platform_read_transaction.ts:89 TS2554 "Expected 3 arguments, but got 2"
+  ok   p5_platform_read_transaction.ts:93 TS2345 "Argument of type 'PlatformSession' is not assignable to parameter of type 'PlatformReadTransaction'"
+  ok   p5_platform_read_transaction.ts:97 TS2379 "Property '[readBrand]' is missing"
+  ok   p5_platform_read_transaction.ts:102 TS2551 "Property 'unfiltered' does not exist on type '{ readonly filteredTo: string; }'"
+  ok   p5_platform_read_transaction.ts:107 TS2769 "No overload matches this call"
+  ok   p5_platform_read_transaction.ts:109 TS2769 "No overload matches this call"
+  ok   p5_platform_read_transaction.ts:111 TS2769 "No overload matches this call"
+  ok   p5_platform_read_transaction.ts:113 TS2769 "No overload matches this call"
+  ok   p6_scope_actor.ts:44 TS2741 "Property '[scopeBrand]' is missing"
+  ok   p6_scope_actor.ts:48 TS2322 "Property 'session' is missing in type '{ kind: "platform"; }'"
+  ok   p6_scope_actor.ts:53 TS2741 "Property 'impersonator' is missing"
+  ok   p7_scope_axis.ts:80 TS2379 "Property 'tenantNull' is missing in type 'typeof NoNullDecl'"
+  ok   p7_scope_axis.ts:89 TS2379 "Property 'platformRead' is missing in type 'typeof NoPlatformDecl'"
+  ok   p7_scope_axis.ts:100 TS2379 "Type '{ readonly grant: "reporting:raed"; }' is not assignable to type 'PlatformRead'"
+  ok   p7_scope_axis.ts:111 TS2379 "Types of property 'tenantNull' are incompatible"
+  ok   p7_scope_axis.ts:123 TS2379 "Type '{ readonly grant: "reporting:read"; readonly denied: "client secrets never cross tenants"; }' is not assignable to type 'PlatformRead'"
+  ok   p8_worm_scope.ts:44 TS2741 "Property 'platform' is missing"
+  ok   p8_worm_scope.ts:52 TS2322 "Type 'null' is not assignable to type 'WormChainKey'"
+  ok   p8_worm_scope.ts:64 TS2345 "Argument of type '{ readonly kind: "deployment"; }' is not assignable to parameter of type 'never'"
+run 3a, planted unused directive: exit 2, TS2578 count 1 (expected exit 2 and 1)
+run 3b, augmentation removed: exit 2, 5 errors
+  src-control/p2_use.ts(18,5): error TS2322: Type '["shared-plane:read", "reporting:read"]' is not assignable to type 'readonly [keyof PlatformGrantRegistry, ...(keyof PlatformGrantRegistry)[]]'.
+  src-control/p2_use.ts(115,1): error TS2578: Unused '@ts-expect-error' directive.
+  src-control/p2_use.ts(131,10): error TS2678: Type '"reporting:read"' is not comparable to type 'keyof PlatformGrantRegistry'.
+  src-control/p5_platform_read_transaction.ts(58,27): error TS2322: Type '"reporting:read"' is not assignable to type 'keyof PlatformGrantRegistry'.
+  src-control/p7_scope_axis.ts(68,15): error TS2379: Argument of type 'typeof Metric' is not assignable to parameter of type 'LucidModel & PlaneDeclaredModel' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.
+  ok   a use of the removed grant in p2_use.ts stopped compiling
+  ok   a use of the removed grant in p2_use.ts stopped compiling
+  ok   a use of the removed grant in p5_platform_read_transaction.ts stopped compiling
+  ok   a use of the removed grant in p7_scope_axis.ts stopped compiling
+RESULT: every claim observed as stated

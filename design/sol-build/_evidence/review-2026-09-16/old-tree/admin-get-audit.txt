@@ -1,0 +1,16 @@
+GET /tenants                                       AdminController.list: writes an audit row = false
+GET /tenants/:id                                   AdminController.show: writes an audit row = false
+GET /tenants/:id/queue/stats                       AdminController.queueStats: writes an audit row = false
+GET /health/report                                 AdminController.healthReport: writes an audit row = false
+GET /tenants/:id/audit-logs                        AuditLogsController.list: writes an audit row = false
+GET /tenants/:id/webhooks                          WebhooksController.list: writes an audit row = false
+GET /tenants/:id/webhooks/:webhookId/deliveries    WebhooksController.listDeliveries: writes an audit row = false
+GET /tenants/:id/feature-flags                     FeatureFlagsController.list: writes an audit row = false
+GET /tenants/:id/branding                          BrandingController.show: writes an audit row = false
+GET /tenants/:id/sso                               SsoController.show: writes an audit row = false
+GET /tenants/:id/metrics                           MetricsController.list: writes an audit row = false
+GET /tenants/:id/quotas                            QuotasController.show: writes an audit row = false
+GET /actions                                       undefined.list: writes an audit row = UNRESOLVED
+GET /actions/contract-version                      undefined.contractVersion: writes an audit row = UNRESOLVED
+GET handlers matched: 14; resolved by this script: 12; of the resolved, writing an audit row: 0
+(the two documentation routes, /openapi.json and /docs, are inline closures and serve no tenant data)

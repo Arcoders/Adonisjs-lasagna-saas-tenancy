@@ -65,6 +65,30 @@ admits, what boot derives rather than accepts, and the ordering the provider lif
   is named once, in ISO-09's `PLANE_ROW_SCOPE` entry, and the config type carries it as a key beginning
   `acknowledge`, which is the shape `16-health-doctor.md`'s HLT-04 derives the doctor's list of set
   flags from, so a third flag cannot be added to the type without reaching the doctor.
+  **Extended 2026-09-16 by the cross-tenant review** (`REVIEW-2026-09-16-cross-tenant.md`): sol's
+  configuration gains one top-level block, `platform`, carrying the two host hooks `08-scope.md`'s
+  SCP-05 reads, `resolveOperator(ctx)`, called with the context sol's middleware dispatched, and
+  `authorize({ principal, grants, reason })`, and the `DEFAULT_PLATFORM_SESSION_HORIZON_MS` override
+  bounded by its `MAX_*` pair. Both hooks are optional in the type and neither has a flag: without them
+  an operator session is refused, which is the only posture there is, and a system session needs
+  neither. Discipline rule 4 applies to both, a boot-time check that a present hook is a function and a
+  request-time consumer that fails closed. The block is the kernel's to own, like
+  `authorizeTenantAccess`, because the session passes the correctness floor in `02-boundary.md`'s
+  membership table; it is not a satellite block, so CFG-03's scan does not refuse it. The field count
+  in section 5's acceptance line stays within its bound of 32: the three satellite blocks and three of
+  the four resolution fields leave 29, `platform` makes 30, and the two new acknowledgement flags,
+  `acknowledgeNoBackofficeBackstop` and `13-audit-worm.md`'s `acknowledgeUnscopedAuditAppends`, make
+  32, which is why `06-isolation.md`'s ISO-15 names the first of them rather than adding a third, and
+  why `16-health-doctor.md`'s `acknowledgeNoReadinessChecks`, if its decision lands, needs a field to
+  leave first. `isolation.provisionConnectionName`, which the old tree already carries inside
+  `isolation` for vector provisioning (`services/isolation/vector_provisioning.ts:114-116`), becomes the
+  connection sol's own migrations run on, and ISO-15 reads the owners it produced rather than trusting
+  the name; it adds no top-level field. **Extended 2026-09-17 by the review's third panel**: that
+  connection is registered only when the application environment is `console`, so a web or worker process
+  never holds owner credentials, and ISO-15 refuses a serving boot in which it is configured; the old
+  tree instead exports the name and opens it from in-app code (`services/index.ts:118`,
+  `services/isolation/vector_provisioning.ts:154`), which is the posture ISO-15 refuses (panel 3,
+  advocate-5).
 
 ## 2. The gap
 

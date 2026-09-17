@@ -86,6 +86,23 @@ from 634 published today.
 | `/testing` | The test surface sol publishes. | 2 |
 | `/commands` | The ace command index. Referenced by string from `adonisrc`, imported by nobody. | 0 |
 
+**Extended 2026-09-16 by the cross-tenant review** (`REVIEW-2026-09-16-cross-tenant.md`), with no new
+entry point, and corrected the same day after its panel, which found the first version publishing two
+transaction brands away from the one they sit beside and one type nowhere. `.` gains
+`tenancy.runAsPlatform` and `tenancy.operatorRequestOf` (`08-scope.md`'s SCP-05); a session is closed
+early through its own `close` method, so no close function is exported. `/types` gains
+`PlatformSession`, `PlatformSessionId`, `PlatformPrincipal`, `PlatformSource`, `OperatorRequest`,
+`PlatformGrant` and the augmentable `PlatformGrantRegistry`, the two host-hook answer types,
+`PlatformReadTransaction` and `UnattributedWriteTransaction` (`06-isolation.md`'s ISO-13), which
+publish beside `ScopedTransaction` for the reason the `/isolation` row gives for it, `ScopeActor`
+(`07-lifecycle.md`'s LIF-02 extension), and `TENANT_NULL_MEANINGS` with its type (ISO-14). `/audit`
+gains `WormChainKey` and `PLATFORM_AUDIT_OUTCOMES` (`13-audit-worm.md`'s WRM-10 and WRM-07 extension),
+since `/audit` is where the writer's row and entry types publish. `/isolation` gains the second overload
+of `backoffice.table` (ISO-12's extension). `/commands` gains the platform session revoke command.
+`/models` gains nothing new to import, and its per-tenant forms gain two required statics a model
+writes itself. Each name enters the golden of its entry under ABI-01 and carries its `@published-for`
+tag under ABI-04.
+
 Seventeen entries plus `/commands`, against twenty today. Four decisions are worth stating because
 each is breaking and each buys something.
 

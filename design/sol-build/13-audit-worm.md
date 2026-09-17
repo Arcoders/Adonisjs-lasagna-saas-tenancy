@@ -185,6 +185,30 @@ outside the service goes red.
 *Additive or breaking.* Additive to the table (three nullable columns, then backfilled), breaking for
 anything constructing an audit row by hand.
 
+**Extended 2026-09-16 by the cross-tenant review** (`REVIEW-2026-09-16-cross-tenant.md`). "Chained
+through the writer" names a chain the writer cannot key for every row this table holds.
+`tenant_audit_logs.tenant_id` is nullable in the old tree (`create_tenant_audit_logs_table.stub:12`),
+and a row with no tenant is exactly the row this table exists for: a scope bypass, an admin action with
+no tenant, and since `08-scope.md`'s SCP-05 every platform session's opening, refusal and closing. The
+writer keys its chain on a tenant (`worm_ledger_writer.ts:61` and `:86`, `readonly tenantId: string`)
+and its uniqueness on `(tenant_id, seq)`, which for a nullable column is no uniqueness at all:
+**Observed**, PostgreSQL admits two rows at `seq` 1 with a null tenant under that constraint
+(`_evidence/review-2026-09-16/engine/RESULT.txt`, section W). WRM-10 gives the chain its key, and the
+columns the table gains become five, `chain_key`, `seq`, `checksum` and `prev_checksum`, and WRM-08's
+`format`. **Corrected the same day** after the review's panel, which counted four and found that a
+`NOT NULL` key cannot simply be added to a table that already holds rows: the migration adds
+`chain_key` as a nullable column, fills it for every existing row from that row's tenant, `tenant:<id>`
+or `platform`, and only then sets it `NOT NULL`, while where those rows stand in their chains stays
+section 8's decision 3. **Extended 2026-09-17 by the review's third panel**, which ran the fill and found
+it changes no row: the migration runs as the table's owner and `FORCE` binds the owner (WRM-11, the
+review's O0b), so the fill `UPDATE` sees no row through the claim-bound policies and the later `SET NOT
+NULL` fails with `23502` on every host whose table already holds rows. The fill migration therefore turns
+`FORCE` off and disables the triggers around itself, on the provisioning connection, and restores both,
+the way any owner-run maintenance on a chain table must; and row deletion is not a supported operation on
+`IMMUTABLE_TABLES`, so a retention or erasure job that runs against one under `FORCE` deletes nothing and
+must not read its own `DELETE 0` as success. Erasure of a subject's payload is crypto-shredding the row's
+ciphertext, never deleting the chain row (panel 3, advocate-4).
+
 **WRM-04. The sink's two failure conditions are distinguished.**
 
 *Statement.* `recordScopeBypass`'s catch separates "the container is not booted" from "the write
@@ -219,6 +243,19 @@ break because auditing failed. The failure to record is a high-severity event.
 widened**, per the extraction plan's warning about exactly this line.
 
 *Additive or breaking.* Additive.
+
+**Extended 2026-09-16 by the cross-tenant review** (`REVIEW-2026-09-16-cross-tenant.md`). The catch
+swallows two conditions, and the limiter in front of it swallows a third. **Observed** in the old tree
+(`_evidence/review-2026-09-16/old-tree/RESULT.md`, section 5): `recordScopeBypass` admits fifty events
+per process in a ten-second window (`scope_bypass_audit.ts:12`) and counts the rest in
+`suppressedInWindow`, which is written at four lines and read at none, so every bypass past the
+fiftieth is neither recorded nor counted anywhere an operator can see, and the registry row's promise
+that a cross-tenant escape is never invisible is false above that rate. The limiter stays, for the
+reason its comment gives, and its dropped count becomes an outcome: when a window with a non-zero
+dropped count rolls over, the next recorded bypass row carries that count in its metadata, and a
+named-constant metric counts it per discipline rule 6, so a flood is one row that says how many it
+stands for rather than fifty rows and a silence. Mutant: fire sixty bypasses in one window and assert
+the next window's first row reports ten; null mutant, fire forty and assert no count appears.
 
 **WRM-05. Sol publishes a reader that reports immutability-trigger enablement per table and per trigger over a closed vocabulary, so no consumer can report satisfied from a name.**
 
@@ -292,6 +329,14 @@ Finally, the migration stub sol generates for its own two tables is generated fr
 which is construct seven and the only part of WRM-05 that forces membership rather than observation: a
 table cannot receive triggers from sol without being in the array, because the array is what the stub
 generator iterates.
+
+**Extended 2026-09-17 by the review's third panel.** The reader reports enablement at read time, which is
+not evidence that no tampering happened: a role that owns a chain table disables the trigger, rewrites a
+row and re-enables it between two reads, and the reader reads `satisfied` over the rewritten trail
+(panel 3, attack-2). On a host ISO-15 admits, the runtime role is not that owner, so the disable is
+refused and the reader's `satisfied` carries its ordinary weight; on the flagged host of WRM-11's
+carve-out the owner is request code, and there the reader is enablement only and the trail has no
+integrity, which is why WRM-11's doctor line reads `no guard` rather than resting on this reader.
 
 *Why the pattern becomes inexpressible.* There is no trigger name in the reader's output, so there is
 nothing to test for presence, and there is no aggregate per table, so "the triggers are fine" is not a
@@ -521,6 +566,59 @@ in consumer packages while that type is unexported, so this lands after WRM-01 a
 published it. Landing it before them would be a breaking change that nothing outside sol can see fail,
 which is the worst of both.
 
+**Extended 2026-09-16 by the cross-tenant review** (`REVIEW-2026-09-16-cross-tenant.md`).
+`WormWriteScope` gains a fourth member, `{ kind: 'platform'; session: PlatformSessionId }`, for the
+rows `08-scope.md`'s SCP-05 writes. A platform row is **never refused**, by construction and for the
+same reason `bypass` is not: it is the record of an access across tenants, and a fail-closed default
+that refused it would turn the promise this document exists to keep into an event. When a platform
+session is active, a `bypass` row carries that session's id and principal instead of an anonymous
+`system` actor.
+
+The rows are a closed vocabulary, `PLATFORM_AUDIT_OUTCOMES = ['opened', 'refused', 'swept',
+'tenant-entered', 'closed'] as const`, each written as the event `isthmus:audit:platform:<outcome>` of
+`09-isthmus.md`'s `audit.platform_session` row, and their payloads are a `Record` over that array, so a
+sixth outcome does not compile until it says what it carries. `opened` carries the session id, the
+principal's kind and id, the granted grants, the reason, the expiry and, for a system source, its entry
+and name. `refused` carries the principal as resolved, or `anonymous`, the grants asked for, the reason,
+and which refusal it was: a missing hook, a request sol did not dispatch, an anonymous resolution, or
+the authorizer's `refused` with its `why`. `swept` is written once per session and relation, at the
+first sweep of that relation, and carries the session id, the relation, the relation's grant and the
+reason the sweep gave. `tenant-entered` carries the session id, the principal, the accepted
+dispositions and the reason, and it is the one outcome whose row names a tenant, so it is written under
+`{ kind: 'scoped' }` into that tenant's chain, and the tenant's own audit trail says who entered its
+data. `closed` carries the session id, the cause, one of `settled`, `threw`, `closed-early` and
+`revoked`, and the session's duration in milliseconds.
+
+The validated report proposed these rows in its section 1.7 and its section 3.4, and each of its fields
+has a verdict here. `action` is adopted, as the outcome under the Isthmus taxonomy rather than as a
+dotted name. `seq` is adopted, as the row's position in the chain WRM-10 keys, which the report assumed
+without a key.
+`sessionId` is adopted as the session id, which is not the secret the engine's claim carries.
+`operator` is adopted as the principal, which is an operator or a system entry and not always a
+person. `capabilities` is adopted as the grants. `reason` is adopted on every outcome. `ts` is the
+row's own write time, which the table already carries. `durationMs` is adopted on `closed`.
+`tenantIds` on a sweep row is refused, because the kernel routes a sweep's query and does not read its
+result, so a list of the tenants a sweep returned is something only the reading satellite can record;
+on a `tenant-entered` row the single tenant is the row's own tenant.
+
+The platform chain is WRM-10's and a row joins it by naming no tenant, which is every outcome except
+`tenant-entered`. The writer appends in its own transaction on the shared plane's connection, which
+`08-scope.md`'s SCP-04 correction declares in `check-no-raw-transaction.mjs`'s ledger, and never inside
+the session's platform read transaction: that transaction is read-only and refuses the append with
+`25006` (**Observed**, `_evidence/review-2026-09-16/engine/RESULT.txt`, section A), and a read-write
+platform transaction would tie the audit row's fate to the read's commit.
+
+**Observed** by the review's type probe: a posture table keyed on the three members this block had stops
+compiling when the fourth is added, and the chain renderer stops compiling when a third chain kind is
+added. That the key is derived from the row's tenant alone is how the probe's function is written, and
+no directive would fail if it were derived otherwise, so that clause is design. The member lands in
+WRM-07's own step in wave 8, after WRM-01 and before WRM-03 chains the audit table; the outcome array
+and its payload record land earlier, in wave 3 with SCP-05, whose rows the audit service writes
+unchained until WRM-03 chains them.
+**Corrected the same day** after the review's panel, which found the first version of this paragraph
+placing the member inside WRM-02's step, before the type it extends is published, and deriving the chain
+from the write scope where the probe derived it from the row.
+
 **WRM-08. The canonical serialisation is pinned by bytes, every column is dispositioned, and a row this build cannot render is unverifiable rather than broken.**
 
 *Statement.* Core's `worm_ledger_writer.ts:151-162`, `canonicalWormFields(row: WormLedgerRow, seq:
@@ -568,12 +666,14 @@ what the chain exists to report.
 
 Third, the ordered array is `CANONICAL_WORM_FIELDS`, declared
 `as const satisfies readonly (keyof WormLedgerEntry)[]` so a stray name is a compile error, carrying
-core's eight elements in core's order with `seq` in position two. Order is not type-checkable and is
-not claimed to be; the golden is what pins it. What is type-checked is that the array and the map's
-`canonical` keys are the same set, in both directions, by an `Exclude`-to-`never` assertion consumed
-by a `const`. Without it the array is closed against deletion and open against addition, and a new
-audit column falls outside the checksum while the golden stays green, because the fixture row does not
-carry it.
+core's eight elements in core's order with `seq` in position two. Order is not type-checkable and is not
+claimed to be; the golden is what pins it. **Extended 2026-09-16** by the cross-tenant review
+(`REVIEW-2026-09-16-cross-tenant.md`): nine elements once WRM-10 lands, the ninth being `chain`, whose
+position the golden pins like the others, and whose disposition is `canonical`. What is type-checked is
+that the array and the map's `canonical` keys are the same set, in both directions, by an
+`Exclude`-to-`never` assertion consumed by a `const`. Without it the array is closed against deletion and
+open against addition, and a new audit column falls outside the checksum while the golden stays green,
+because the fixture row does not carry it.
 
 Fourth, the golden is a checked-in fixture compared byte for byte over a `Buffer`, not a parsed
 comparison, because a parsed comparison is insensitive to exactly the changes at issue: key order,
@@ -708,7 +808,12 @@ constraint exists under the expected name, so a rename that reached the stub and
 the constant and not a host's existing table, is a boot failure rather than a silent no-retry. That is
 discipline rule 4's boot-time shape check, which `00-foundation.md` section 5 does not list among the
 eight, and calling it a derivation would be the same overclaim in a new coat: nothing here is computed
-from anything, a constant is compared against what the database reports.
+from anything, a constant is compared against what the database reports. **Corrected 2026-09-16** by
+the cross-tenant review (`REVIEW-2026-09-16-cross-tenant.md`): the check compares the constraint's
+columns and type, read from `pg_constraint.conkey` and `contype`, and not its name, under WRM-10; a name
+alone passes a host that renamed an old `(tenant_id, seq)` constraint to the expected name, and the name
+this block uses as its example, `worm_ledger_tenant_seq_uniq`, is not even the old stub's, which is
+`worm_ledger_tenant_seq_uq` (`create_worm_ledger_table.stub:40`).
 
 *Why the pattern becomes inexpressible, and where it is only made harder.* The predicate has no
 signature that can be called without saying which constraint, so "is this a unique violation" is not a
@@ -752,6 +857,219 @@ differently, which is a state sol cannot see from here and cannot rule out.
 ledger table carries the constraint under a different name**, which now fails boot instead of silently
 never retrying. That is the intended behaviour and it is still a break, and it is the reason the boot
 failure message names the constraint it looked for rather than saying the check failed.
+
+**WRM-10. A chained row names the chain it joins as a closed value, and a nullable column is never a
+chain key.**
+
+*Statement.* `WormLedgerEntry` gains `chain: WormChainKey`, where `WormChainKey` is
+`{ kind: 'tenant'; tenantId: TenantId } | { kind: 'platform' }`, rendered by one function into a
+`chain_key text NOT NULL` column as `tenant:<id>` or `platform`. The chain a row joins is derived from
+the tenant the row names and from nothing else: a row that names a tenant joins that tenant's chain
+whichever write-scope member wrote it, a bypass row about tenant B included, and a row that names no
+tenant, a platform row under WRM-07's fourth member, a tenantless bypass or admin action, joins the
+platform chain. The uniqueness WRM-09's retry depends on is `UNIQUE (chain_key, seq)`. The writer
+serializes a chain's tail read and append on an advisory lock keyed on the chain key: until
+`15-egress.md`'s EGR-07 allocator lands in wave 9, with the old writer's own single-key spelling,
+`pg_advisory_xact_lock(hashtext(prefix || chain_key))` (`worm_ledger_writer.ts:287-289` keys it on the
+tenant today), and from wave 9 through `advisoryLockKey('worm_ledger', chainKey)`, the WORM key EGR-07
+already names. WRM-09's boot check finds the constraint by what it is, a unique constraint whose columns
+are exactly `chain_key` and `seq`, read from `pg_constraint.contype` and `conkey`, and not by its name,
+since a host's table may carry the old `(tenant_id, seq)` constraint under whatever name its stub
+shipped. Added 2026-09-16 by the cross-tenant review (`REVIEW-2026-09-16-cross-tenant.md`), and corrected
+the same day after its panel, which found the first version assigning a bypass row to both chains,
+keying the lock through an allocator that lands a wave later, naming the disposition by its column
+rather than its field, and checking the constraint by name.
+
+*Altitude.* Replaces the per-table decision about what a missing tenant means to the chain, which the
+old tree never took because its one chained table, `worm_ledger`, has a `NOT NULL` tenant, while the
+table WRM-03 chains next has a nullable one. It also replaces the option of making the null the key,
+which is `01-diagnosis.md`'s condition two written into a unique index.
+
+*Mechanism.* The catalogue's second construct: the renderer is a closed `switch` with `assertNever`, so a
+third chain kind stops compiling there, and `WormChainKey` has no member for "no chain". **Observed** by
+the review's type probe: `null` is refused as a key, and a third kind stops the renderer compiling; the
+derivation from the row's tenant alone is the probe's function as written, which no directive tests, and
+the mutant field's spec is what would. The engine half is a `NOT NULL` column under a unique
+constraint, **Observed** against PostgreSQL 17.3 (`_evidence/review-2026-09-16/engine/RESULT.txt`,
+section W): `UNIQUE (tenant_id, seq)` over a nullable tenant admits two rows at `seq` 1 of the null
+chain, `UNIQUE (chain_key, seq)` refuses the second with `23505`, and the catalog read a boot check
+needs returns the constraint's columns and type as `{ cols: ['chain_key', 'seq'], contype: 'u' }`.
+PostgreSQL 15's `UNIQUE NULLS NOT DISTINCT` also refuses the duplicate, observed on 17.3, and is not
+taken, because it keeps the null as the key and ties the chain's integrity to a server version.
+`CHECKSUM_DISPOSITION` under WRM-08, keyed on the entry's fields, disposes of `chain` as `canonical`,
+rendered through the same function as the column, so the chain a row claims to belong to is inside its
+checksum, and `CANONICAL_WORM_FIELDS` carries nine elements where WRM-08 counted core's eight, the ninth
+being `chain`, whose position the golden pins.
+
+*Why the pattern becomes inexpressible, and what stays expressible.* A chained row with no chain has no
+representation in the type and no row in the table, and two rows at one position of one chain have no
+row either. What the key does not decide is whether a writer computed it honestly: a writer that renders
+a tenant's row into the platform chain compiles, and only the derivation's single function and its spec
+stand in its way. And every row that names no tenant, across the whole deployment, serializes on one
+lock: the platform chain is one tail, so its append rate is bounded by one lock's throughput, which is
+acceptable for session openings, closings and sweeps and would not be for a per-request row, which is
+why section 8's decision 10 writes none.
+
+*Fail posture.* Compile failure for a key with no chain, `23505` at the engine for a duplicate position,
+which WRM-09 retries only for its own constraint, and boot failure when no unique constraint over
+exactly `(chain_key, seq)` exists.
+
+*Mutant.* Red first, against the old shape: a nullable tenant under `UNIQUE (tenant_id, seq)` takes two
+rows at `seq` 1 (observed). Render the platform chain as `null`: compile failure (observed). Add a third
+chain kind without rendering it: compile failure (observed). Drop the unique constraint: WRM-09's boot
+check refuses. Rename the old `(tenant_id, seq)` constraint to the expected name on a fixture table
+that also has `chain_key`: the boot check still refuses, since the columns are wrong. Move `chain` to
+`excluded` in the disposition map: WRM-08's golden goes red. Derive the key from the write scope rather
+than the row, and write a bypass row about tenant B from tenant A's scope: the spec that asserts the row
+joins B's chain goes red. Null mutant: two chains, one tenant and the platform, each take `seq` 1.
+
+*Guard.* The compiler; `worm_chain_key.spec.ts` in the fault-injection tier, which is the review's
+section W promoted and creates the constraint from the stub's rendered output; WRM-09's boot check with
+a spec for the misnamed constraint; and WRM-08's golden.
+
+*Anchors.*
+- `exhaustive` `packages/sol/src/audit/worm_chain_key.ts` must contain `WormChainKey`
+- `spec` `packages/sol/tests/@integration/fault_injection/worm_chain_key.spec.ts` must contain `chain_key`
+
+*Additive or breaking.* Breaking on `WormLedgerEntry`, which gains a required field, and on the
+`worm_ledger` and `tenant_audit_logs` tables, which gain a column filled from each existing row's tenant
+before it becomes `NOT NULL` (WRM-03's extension) and a unique constraint over it; all of it is paid in
+WRM-02's wave beside WRM-08's two breaking halves, so the canonical format those halves introduce is
+born with the key. The golden section 5 takes first, over today's canonicaliser, is unaffected, since it
+pins the format that existed before any of the three.
+
+**WRM-11. A row reaches a chain table through one append function the table's owner defines, the
+runtime role holds no write privilege on the table, and the engine admits the append whatever claim
+the writing transaction carries.**
+
+*Statement.* The subject is `IMMUTABLE_TABLES`, WRM-05's array, so the rule reaches every table sol
+chains and no other. Both members are per-tenant shared-plane relations sol owns: in the old tree
+`tenant_audit_logs` is created in the `backoffice` schema with a nullable tenant
+(`create_tenant_audit_logs_table.stub:12`) behind a model that extends `BackofficeBaseModel`
+(`models/satellites/tenant_audit_log.ts`), and it is on the old RLS stub's table list
+(`enable_rls_backoffice_isolation.stub:35`); `worm_ledger` is created in the same schema with a
+`NOT NULL` tenant (`create_worm_ledger_table.stub:12`). Under `06-isolation.md`'s ISO-01 extension they
+declare `tenantNull: 'unattributed'` and `'not-null'` respectively, and both declare
+`platformRead: { grant: 'audit:read' }`, a grant sol declares because sol enforces it. For each member,
+the runtime role holds `SELECT` and nothing else, `INSERT`, `UPDATE`, `DELETE` and `TRUNCATE` explicitly
+revoked (`REVOKE ALL` from `PUBLIC` and from the role the runtime connection's configuration names,
+written into the migration and not left to an assumed end state, since `ALTER DEFAULT PRIVILEGES` on the
+schema can grant DML on a table created after it and `08-scope.md`'s SCP-05 migration therefore revokes
+the ledger the same way; panel 3, advocate-2); every append goes through one function per table,
+`sol_audit_append(...)` for the audit log and the writer's own for the ledger, each `SECURITY DEFINER`,
+owned by the table's owner, which `06-isolation.md`'s ISO-15 keeps a different role from the runtime role
+and one the runtime role is not a member of, created with `SET search_path = pg_catalog, pg_temp` and
+every name in its body qualified, `EXECUTE` revoked from `PUBLIC` and granted to the runtime role; the
+table's only `INSERT` policy is scoped `TO` the owner; its tenant policy is `FOR SELECT` only, never the
+old stub's `FOR ALL`, which ISO-09's default install therefore does not put on either member; its second
+`SELECT` policy is `06-isolation.md`'s ISO-13 platform policy under `audit:read`; and a third `SELECT`
+policy, scoped `TO` the owner with `USING (true)`, lets the append function read the chain's tail,
+because that function runs as the owner and `FORCE` binds the owner (the review's O0b), so without it the
+tail read returns no row under the two claim-bound policies, every append computes `seq` 1, and the
+second append to any chain collides at `23505`, which fails the chained writer closed and loses every row
+after the first (**observed**, `_evidence/review-2026-09-16/engine/RESULT.txt`, A10 and A11: successive
+appends chain to `seq` 1 then 2 while the runtime role still reads only its own tenant, and the owner
+read removed is mutant M17). That owner read does not widen what the runtime role sees, since it is
+scoped to the owner and ISO-15 keeps the runtime role out of the owner. The tail read WRM-03's chained
+writer needs before an append is that same owner-defined definer read, since a chain's last row may
+belong to a claim the writing transaction does not carry, and it is never a function the runtime role may
+call for a tail, which would report every chain's length. ISO-13's renderer emits no platform `INSERT` or
+`DELETE` policy for a member of this array, whatever its `tenantNull`, because the renderer reads the
+array. A boot check reads `has_table_privilege` for the runtime role on every member and refuses the boot
+when the role holds any write privilege, naming the table and the privilege. One host shape is carved out
+on purpose, and it is the weakest posture sol admits, named as such: when the runtime role owns the chain
+tables or is a member of their owner, which `06-isolation.md`'s ISO-15 refuses unless the shared plane's
+decline flag is set, the migration cannot revoke from the owner, since the append function runs as that
+owner. On that host the chain tables have no integrity guarantee at all, not the triggers alone: the
+owner is ordinary request and job code, and as the tables' owner it disables the triggers, turns `FORCE`
+off, rewrites or truncates history and restores the posture, every step non-superuser owner DDL, while
+WRM-05's reader, which reports trigger enablement at read time and not the absence of tampering, reads
+satisfied afterwards (panel 3, attack-2 and advocate-3). The doctor says so in those words, that the
+audit trail has `no guard`, not `triggers only`. The stronger posture this pass did not take, kept
+visible, is a dedicated flag for the audit trail, or a separate owner for `IMMUTABLE_TABLES` even on a
+host that declines the shared-plane backstop, so the runtime role never owns the chain tables;
+`06-isolation.md`'s decision 13 records the choice. Added 2026-09-16 by the cross-tenant review
+(`REVIEW-2026-09-16-cross-tenant.md`), found while attacking the review's own mechanism: `08-scope.md`'s
+SCP-05 writes rows with no tenant into this table. **Extended 2026-09-17 by the review's third panel**:
+the owner-scoped tail-read policy, the honest carve-out and the `no guard` doctor line are that panel's,
+which found the chain would collide at its second append and the flagged host's trail had no integrity
+while WRM-05 read green.
+
+*Altitude.* Replaces the append spelling every writer of the audit table uses, which a row policy
+refuses for any row written outside its own tenant's claim, and it replaces the best-effort catch that
+hides that refusal. **Observed** (`_evidence/review-2026-09-16/engine/RESULT.txt`, section A): under the
+backoffice policy the old stub ships and ISO-09 installs by default, an admin row for tenant A written
+outside A's claim, which is how `packages/admin` writes every row it writes, is refused, and so is a
+row with no tenant, which is every bypass row, every tenantless admin row and every platform session
+row; the only admitted spelling is a row for the tenant whose claim the transaction already carries.
+In the old tree both writers swallow the refusal (`packages/admin/src/controllers/helpers.ts:70-84`
+turns it into one `admin.audit.write_failed` log line, `models/scope_bypass_audit.ts:78-80` drops it
+with no line at all), so a host that applied the opt-in bundle lost the audit row of every
+administrative action and every escape, with a log line for the first and nothing for the second.
+Under this bundle's default, every host would have done so from its first boot.
+
+*Mechanism.* Three engine constructs and a derivation, all observed in section A of the review's run
+under a table owner that is neither superuser nor `BYPASSRLS`, since a superuser bypasses row security
+even under `FORCE` and would prove nothing. Privilege: the runtime role's direct insert is refused as a
+privilege, and its update and delete are refused the same way. A single choke at the engine: the
+definer function writes a row for tenant A outside any claim, a row with no tenant, and a row for tenant
+B inside A's claim, which are the three appends the platform's writers make. A role-scoped policy:
+handing the insert privilege back to the runtime role alone still leaves it refused, now as a
+row-security refusal and not a privilege one, for a row about another tenant [M8] and for the tenant's own
+row inside its own claim [M8b], so the two layers are independent; removing both lets tenant A write a row
+attributed to tenant B with no function in the way [M9]. The second layer holds only because the tenant
+policy is `FOR SELECT`: written `FOR ALL`, as the old stub writes it, it admits tenant A's own row the
+moment the privilege comes back [M16]. The derivation is the
+catalogue's seventh construct: the grants, the policies and the functions are rendered for exactly the
+members of `IMMUTABLE_TABLES`, so a third chained table is covered on the day it is added to the array,
+and WRM-05 already makes the array the only way a table receives sol's triggers. Reads keep their
+shape: tenant A reads its own audit rows and neither B's nor the platform rows, and a session granted
+`audit:read` reads all of them.
+
+*Why this is honestly weak, in two places.* What becomes inexpressible is a write to a chain table by
+the runtime role through any path but the append function, and an append the table's own row policy
+would have refused. Two things stay expressible. The function takes the row's tenant as an argument, so
+code that can call it can write a row attributed to any tenant; the row cannot then be changed or
+removed, since the role holds no such privilege and WRM-05's triggers refuse it anyway, and it is
+chained, so it is visible for good, but it is written, and WRM-07's comparison of the row's tenant with
+the active scope runs in sol's writer before the call and not in the function. And a host whose
+migrations run as a superuser owns the function as a superuser, which bypasses row security, so the
+scoped policy says nothing there and the privilege is the only layer; a host whose application connects
+as the owner, or as a member of it, has neither layer. **Corrected the same day**: the first version
+said the boot check reports the owner it finds, which is a report and not a control; `06-isolation.md`'s
+ISO-15 now refuses to boot either host unless it declined the shared plane's backstop in writing, and
+lists it in the doctor when it did.
+
+*Fail posture.* The audited request keeps WRM-03's best-effort posture: an append that fails emits a
+high-severity event and does not fail the request, and the failure it can no longer meet is a claim
+refusal, because the function is admitted whatever claim the transaction carries. Boot failure when the
+runtime role holds a write privilege on a member of the array, except on the flagged host ISO-15
+describes.
+
+*Mutant.* Red first, holding under the old policy: an admin row written outside its tenant's claim and a
+row with no tenant are refused (observed). Hand the insert privilege back alone: still refused, by row
+security (observed), and so is tenant A's own row (observed). Hand it back and write the insert policy
+for everyone: tenant A writes a row for tenant B (observed). Hand it back and write the tenant policy
+`FOR ALL`: tenant A writes its own row with no function in the way (observed). Grant the runtime role
+`INSERT` on `worm_ledger` in a fixture: the boot check refuses naming the table and the privilege. Null
+mutant: the three appends of the statement succeed through the function and the reads keep their shape
+(observed).
+
+*Guard.* `audit_append_engine.spec.ts` in the fault-injection tier, which is section A of the review's
+run promoted and which, like the other engine specs, first proves its runtime role and the table's
+owner are neither superuser nor `BYPASSRLS`; the boot check with a spec per privilege and one for the
+flagged host; ISO-13's function scan, whose search-path subject covers these functions; and corpus
+entries for the two layer mutants and the two single-layer controls.
+
+*Anchors.*
+- `derivation` `packages/sol/src/audit/chain_table_grants.ts` must contain `IMMUTABLE_TABLES`
+- `choke` `packages/sol/src/audit/chain_table_grants.ts` must contain `SECURITY DEFINER`
+- `spec` `packages/sol/tests/@integration/fault_injection/audit_append_engine.spec.ts` must contain `has_table_privilege`
+
+*Additive or breaking.* Breaking. Every writer of either table goes through its function, which for sol
+is the writer WRM-01 publishes and for a host or satellite that inserted audit rows by hand is a lost
+privilege; the tables' grants change on every host; and the migration that creates each table creates
+its function and its policies beside it.
 
 ## 4. What does not change
 
@@ -814,6 +1132,27 @@ and not `closed`.
 WRM-09 before WRM-03 as well, and for a plainer reason: WRM-03 puts sol's own audit rows through the writer, so
 whichever retry policy the writer holds at that moment is the one the audit path inherits.
 
+WRM-10 inside WRM-02's wave, beside WRM-08's breaking halves, and before WRM-03, because WRM-03 chains a
+table with a nullable tenant and cannot be written until the chain has a key for the null. Its lock
+takes the old writer's single-key spelling over the chain key in wave 8 and moves to `15-egress.md`'s
+EGR-07 allocator with every other advisory lock in wave 9, since the allocator does not exist a wave
+earlier. WRM-07's platform member lands in WRM-07's own step, after WRM-01 publishes the type it
+extends, and WRM-07 lands before WRM-03, whose chained audit rows are the first writer of the platform
+chain. Added 2026-09-16 by the cross-tenant review (`REVIEW-2026-09-16-cross-tenant.md`), and corrected
+the same day after its panel, which found the first version placing the platform member inside
+WRM-02's step, before WRM-01, and keying the lock through the wave-9 allocator.
+
+WRM-11 in the same change as `06-isolation.md`'s ISO-09 default install, in wave 4, and never after it:
+the default installs the row policy on both chain tables, and without the append function every audit
+row written outside its tenant's claim is refused from the first boot. `IMMUTABLE_TABLES` moves in the
+same change, ahead of WRM-05's reader and stub generator, because WRM-11's derivation and ISO-13's
+renderer read it in wave 4. The two chain tables differ in what they need before wave 8. The ledger's
+writer already chains, so its definer tail read and chained append land in wave 4 too: under the
+default policy its own tail read, run outside any claim, would see no row and collide at `seq` 1 on
+every append. The audit log is unchained until WRM-03, so its append function takes the row as the
+unchained writer writes it today, and its tail read lands with WRM-03 in wave 8. Added 2026-09-16 by the
+cross-tenant review, and corrected the same day after its second panel.
+
 None of these five collides with another's guard, and one near-collision is worth recording because
 the previous draft of this document shipped it. WRM-05's choke scan was written over `pg_trigger`,
 `pg_class`, `pg_constraint` and `information_schema.`, and WRM-09's boot check reads `pg_constraint` from
@@ -874,6 +1213,31 @@ readers in sol are named in WRM-05's mechanism.
   boot fails when the ledger table has no constraint under the expected name; and passing the
   constraint name as a string literal at the retry call site reddens
   `check-no-bare-sqlstate.mjs`.
+- Red first for WRM-10, against the old shape and holding today
+  (`_evidence/review-2026-09-16/engine/RESULT.txt`, section W): two rows at `seq` 1 with a null tenant
+  under `UNIQUE (tenant_id, seq)`. After WRM-10: the same pair under `UNIQUE (chain_key, seq)` is refused
+  with `23505`, a platform row and a tenant row each take `seq` 1 of their own chains, a row naming no
+  tenant joins the platform chain whichever member wrote it, a bypass row about tenant B written from
+  tenant A's scope joins B's chain, the migration over a table that already holds rows fills `chain_key`
+  before setting it `NOT NULL`, and a boot over a table whose `(tenant_id, seq)` constraint carries the
+  expected name is refused because its columns are wrong. Added 2026-09-16 by the cross-tenant review.
+- An append under WRM-07's platform member is written with `acknowledgeUnscopedAuditAppends` unset, and a
+  bypass row written inside a platform session carries that session's id and principal. Each of the five
+  platform outcomes writes a row carrying its declared payload, and an outcome added to the array without
+  a payload fails to compile. An append attempted inside the session's read transaction is refused with
+  `25006`, which the writer never does, since it appends in its own transaction. Sixty bypasses in one
+  window make the next window's first row report ten dropped, and forty report none. Added 2026-09-16 by
+  the cross-tenant review.
+- Red first for WRM-11, holding today under the backoffice policy
+  (`_evidence/review-2026-09-16/engine/RESULT.txt`, section A): an admin row written outside its tenant's
+  claim and a row with no tenant are refused. After WRM-11, in the fault-injection tier, with a table
+  owner and a runtime role the spec proves are neither superuser nor `BYPASSRLS`: the three appends go
+  through the function; a direct insert, update or delete by the runtime role is a privilege refusal;
+  the insert privilege handed back alone is still a row-security refusal, for tenant B's row and for
+  tenant A's own; the tenant policy written `FOR ALL` with the privilege back admits A's own row, which is
+  why it is `FOR SELECT`; tenant A reads only its own
+  audit rows; a session granted `audit:read` reads all of them; and a boot with the runtime role holding
+  `INSERT` on either chain table refuses naming both. Added 2026-09-16 by the cross-tenant review.
 
 ## 7. The honesty bound
 
@@ -973,6 +1337,22 @@ readers in sol are named in WRM-05's mechanism.
   the wave-10 line asserting its control answers action-needed for a present but disabled trigger, and
   `00-foundation.md` owes the catalogue row named above. Both are named here so they are visible rather
   than assumed.
+- **WRM-11's engine half is observed and its writer half is read.** Added 2026-09-16 by the cross-tenant
+  review. The grants, the definer function, the role-scoped policy and the reads were run against
+  PostgreSQL 17.3 with an owner that is neither superuser nor `BYPASSRLS`, and so was the refusal of an
+  append inside a read-only platform transaction; the definer tail read, the boot check and the
+  renderer's reading of `IMMUTABLE_TABLES` are design. Whether a managed PostgreSQL lets a host's
+  migration role own a `SECURITY DEFINER` function was not checked for any provider.
+- **WRM-10's engine half is observed and its writer half is read.** Added 2026-09-16 by the cross-tenant
+  review. The unique-constraint behaviour and the catalog read of a constraint's columns and type were
+  run against PostgreSQL 17.3; the renderer, the derivation from the row's tenant, the lock keyed on the
+  chain, the backfill and the disposition of `chain` are design. From wave 9 the lock goes through
+  EGR-07's allocator, whose key derivation for a string was not re-read for this block. The platform
+  chain is one tail for the deployment, so every row naming no tenant waits on one lock; its rate was
+  not measured, and section 8's decision 10 keeps it to session-level rows for that reason.
+- **The platform outcomes and their payloads are design.** Added the same day. The report's fields were
+  given a verdict each, and no row was written by sol; `09-isthmus.md` records the Isthmus row for wave
+  10 and does not type it.
 - **Three claims in WRM-05, WRM-08 and WRM-09 are "would stay green" claims and only one of them has a row in
   `19-verification.md`'s VRF-03 table**, whose table is hand-listed and whose count appears in five
   sentences that the table does not generate. The companion edit adds WRM-08's and names all five. Until
@@ -1032,3 +1412,40 @@ readers in sol are named in WRM-05's mechanism.
    only guaranteed consumer is its own mutant. The case for the other answer is that this particular
    check reads a control the package's own migrations installed, so a host that took the migration and
    declines the check is in a state sol created and cannot see.
+
+Items 8 to 11 were added 2026-09-16 by the cross-tenant review (`REVIEW-2026-09-16-cross-tenant.md`),
+each decided that day by the orchestrator under the user's instruction to confirm and apply the
+validated report, reversible, with the alternative kept visible.
+
+8. **Is a platform session's row ever refused?** Decided: never, by construction, for decision 4's
+   reason about `bypass`: it is the record of an access across tenants, so refusing it by default would
+   hide the one thing this document keeps visible. The alternative kept visible is to treat it as an
+   `unscoped` append, which the default refuses, which would make every platform session depend on a
+   host having set `acknowledgeUnscopedAuditAppends`.
+9. **Is the chain key an explicit column, or `UNIQUE NULLS NOT DISTINCT` over the tenant?** Decided: the
+   explicit column, because it makes the platform chain a declared value, keeps the null out of the key,
+   and does not tie the chain's integrity to PostgreSQL 15 or later. The alternative kept visible is the
+   constraint option, which the review observed working on 17.3, and which would leave the null as the
+   key.
+10. **Which rows does a platform session write, and does the audit trail answer "who saw tenant X"?**
+    Decided: one row when a session opens, is refused or closes, one row per session and relation
+    swept, and one row in the entered tenant's own chain for every `enterTenant`; sol writes no row per
+    query. So the question has two answers of different precision: every session that entered X,
+    exactly, from X's chain; and every session that swept a relation holding X's rows while it was open,
+    as a superset, since the kernel does not read a sweep's result to learn which tenants it contained.
+    A satellite that needs the exact set for a sweep records the tenant ids it returned, in its own rows.
+    The five rows are WRM-07's closed outcome array, `opened`, `refused`, `swept`, `tenant-entered` and
+    `closed`, with the payloads and the per-field verdicts that block's extension writes. The report's
+    compliance question, sessions whose tenant ids contain X, is answered for entries by X's own chain
+    and for sweeps by joining the `swept` rows to the relations that hold X's rows. The alternative kept
+    visible is the report's row per query carrying the tenant ids read, which puts a write on every read
+    of the fleet and asks the kernel to inspect results it only routes.
+11. **On which plane do the two chain tables live, and who reads them across tenants?** Decided: both are
+    per-tenant shared-plane relations sol owns, which is where the old tree already puts them, and
+    `08-scope.md`'s SCP-04 had left `worm_ledger`'s plane to this document. `tenant_audit_logs` declares
+    `tenantNull: 'unattributed'`, since a row with no tenant is a platform row no tenant should read;
+    `worm_ledger` declares `'not-null'`; both declare `platformRead: { grant: 'audit:read' }`, which makes
+    `audit:read` a fourth grant sol declares, and both are written only through WRM-11. The alternative
+    kept visible is to place both on the central plane, out of the backstop's reach, which would leave a
+    tenant's own audit rows readable by any code on the central connection and would make "a tenant reads
+    its own audit trail" a filter somebody has to remember again.

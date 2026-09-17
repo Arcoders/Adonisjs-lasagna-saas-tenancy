@@ -347,6 +347,34 @@ TST-07 any time.
   `.withSchema(` outside the declared choke files and goes red on each, and plants each inside them and
   stays green. Each entry is planted the way `19-verification.md`'s VRF-02 requires, by patching source
   in a scratch tree, never by a flag the production path reads.
+- **Added 2026-09-16 by the cross-tenant review** (`REVIEW-2026-09-16-cross-tenant.md`): six specs in
+  the same tier, and they are not new designs but the review's engine run
+  (`_evidence/review-2026-09-16/engine/rls-platform-read.mjs`, 107 assertions) promoted and split by the
+  invariant each part serves, each landing in the wave whose code it exercises.
+  `backstop_owner.spec.ts` for `06-isolation.md`'s ISO-15, the run's section K, in wave 4.
+  `platform_read_engine.spec.ts` for ISO-13, its sections N and P, with the old policy's zero-row sweep
+  as its red first, in wave 4. `nullable_tenant_column.spec.ts` for ISO-14, its sections U and D, in wave
+  4. `audit_append_engine.spec.ts` for `13-audit-worm.md`'s WRM-11, its section A, with the old policy's
+  refused admin and bypass rows as its red first, in wave 4. `platform_session_engine.spec.ts` for
+  `08-scope.md`'s SCP-05, which exercises the ledger, the closure, the expiry and the adapter's
+  per-statement check through sol's mint rather than through hand-written SQL, in wave 4, when ISO-13
+  first reads the ledger. And `worm_chain_key.spec.ts` for WRM-10, its section W, in wave 8. Each opens
+  by proving its runtime role and the tables' owner are neither superuser nor `BYPASSRLS`, as the old
+  tree's `isolation_rowscope_rls.spec.ts` proves its role, because a spec that runs as a superuser passes
+  every row policy for the wrong reason. Each installs its functions, policies and constraints from the
+  renderer's and the stubs' output rather than from SQL written in the spec, because a mutant of the
+  renderer can only turn red a spec that installs what the renderer emits. The corpus under VRF-02
+  gains twenty-nine entries, each patching the rendered policy, a plane function, a grant, a privilege,
+  a role or the mint in a scratch tree: the run's seventeen planted mutants; its three single-layer
+  controls, as the null halves of the layered pairs they belong to; ISO-13's three variants; and
+  ISO-15's six fixture mutants, a runtime role granted the owner, one that can become a bypassing role,
+  one holding the predefined data roles, one with `REPLICATION`, one holding
+  `pg_execute_server_program`, and a superuser connection. The run's
+  detection checks, which assert that a boot read sees what a mutant changed, become the boot specs of
+  ISO-13 and ISO-15. Corrected the same day after the
+  review's first panel, which found the first version counting nine mutants where the invariants counted
+  seven, and naming specs whose promoted SQL no renderer mutant could reach, and after its second, which
+  found this paragraph's corpus count short of what the invariants' guard fields name.
 
 ## 7. The honesty bound
 
