@@ -376,6 +376,28 @@ TST-07 any time.
   review's first panel, which found the first version counting nine mutants where the invariants counted
   seven, and naming specs whose promoted SQL no renderer mutant could reach, and after its second, which
   found this paragraph's corpus count short of what the invariants' guard fields name.
+- **Added 2026-09-17 by the hardening pass** (`HARDENING-2026-09-17-review-debt.md`): two more specs in
+  the same tier, promoted from that pass's own five probes
+  (`_evidence/hardening-2026-09-17/engine/`, 186 assertions), and eleven more corpus entries, which
+  takes the corpus from twenty-nine to forty. `chain_owner_split.spec.ts` for `13-audit-worm.md`'s
+  WRM-11, promoted from `e2_chain_owner.mjs`, in wave 4: its red first is the eight-statement tamper a
+  serving role that owns a chain table performs with no superuser, and its green is the same six
+  operations refused under a separate owner plus the fifteen further attempts that follow.
+  `engine_version_pin.spec.ts` for `06-isolation.md`'s ISO-16, in wave 4 beside
+  `backstop_owner.spec.ts`, which also grows to cover ISO-15's layer two: one boot spec per axis, the
+  three per-major axes asserted as `notCompared` on a major the flag admits, and the doctor's lines for
+  the three new `isolation` flags. The eleven corpus entries are the five axis mutants of layer two, a
+  role on no list, an `EXECUTE` grant on `pg_read_file`, a definer function owned by a bypassing role in
+  a third schema, a per-database `search_path`, and a recorded set with one member removed; the ownership
+  mutant, a serving role made the owner of a member of `IMMUTABLE_TABLES`; three trigger mutants, a
+  trigger created without `ALWAYS`, one recreated `ENABLE ALWAYS` with `WHEN (false)`, and a trigger
+  function whose body is replaced with `RETURN NEW`, the last of which must turn the doctor's line red
+  and the boot green, since its verdict is a report; a roster mutant, an unprovisioned principal; and a
+  stamping mutant, a session opened with a caller-chosen `application_name`, whose assertion is that no
+  stamped column separates it from sol's own mint, which is the finding rather than the guard. Each spec
+  opens by proving its roles as the six above do. **The `WHEN (false)` mutant is the one to keep**: it
+  passed the first version of this pass's own boot check, and it is the reason that check reads a
+  trigger's shape rather than its enablement.
 
 ## 7. The honesty bound
 
