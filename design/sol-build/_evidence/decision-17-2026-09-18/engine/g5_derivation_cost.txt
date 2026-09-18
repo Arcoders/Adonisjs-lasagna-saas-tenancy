@@ -1,0 +1,14 @@
+
+=== T. The boot read, on two hundred relations ===
+ok   G5-T1 the schema is the size the measurement claims :: got [200,true]
+ok   G5-T2 the derivation finds the hundred references planted wrong and NOT the hundred keys, :: got 100
+ok   G5-T2b because a key a caller cannot collide with is not a namespace, and INSERT brings all two hundred back :: got 200
+    minimum 81.1 ms, median 98.6 ms over twenty runs, 200 relations, 799 constraints, 600 indexes
+ok   G5-T3 one boot read over a fleet-sized schema costs under a quarter of a second at the median :: got true
+    ^ The number worth quoting is the ORDER and not the figure: this is one catalog query on a
+      warm cache on one machine, and a boot already issues ISO-06's probe and ISO-15's six axes.
+
+=== Z. Residue ===
+ok   G5-Z1 this run left neither its roles nor its database behind :: got [0,0]
+
+ALL ASSERTIONS HELD

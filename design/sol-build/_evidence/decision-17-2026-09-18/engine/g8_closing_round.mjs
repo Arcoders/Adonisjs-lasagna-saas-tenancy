@@ -1,0 +1,568 @@
+// Probe g8: the behaviour-only closing round's findings, reproduced before their fixes were written.
+//
+// The round sat over the finished text. Its running lens raised two blocking findings and two major
+// ones against ISO-17 as written, and each of the four is a sequence of statements rather than a
+// reading, so each is here.
+//
+//   BB  the repair ISO-17 recommends DISARMS ISO-17's own refusal: a column list exists on the delete
+//       path and not on the update path, and a check that reads the delete path's list alone is
+//       satisfied by a constraint whose update path writes the tenant column
+//   CC  the privilege filter that keeps a key out of the inventory is defeated three ways, one of
+//       which `13-audit-worm.md`'s WRM-11 mandates
+//   DD  on ISO-17's own `not-null` subject, ON DELETE SET DEFAULT hands one tenant's row to another
+//   EE  ON UPDATE CASCADE writes the tenant column by definition, and the action test did not read it
+//
+//   node g8_closing_round.mjs
+//
+// Isolation: database probe_g8, roles app_rt_g8, sol_owner_g8.
+import { createRequire } from 'node:module'
+import { derivationV2, REFUSING } from './derivation.mjs'
+
+const require = createRequire(process.env.PG_MODULE_FROM ?? 'C:/multitenancy-package/package.json')
+const { Client } = require('pg')
+const PORT = Number(process.env.PGPORT ?? 55497)
+const DB = 'probe_g8'
+const RT = 'app_rt_g8'
+const OWNER = 'sol_owner_g8'
+const A = '11111111-1111-4111-8111-111111111111'
+const B = '22222222-2222-4222-8222-222222222222'
+const TENANT_GUC = 'app.backoffice_tenant_id'
+const V2 = derivationV2('backoffice', 'app_rt_g8')
+
+let failures = 0
+function out(s) {
+  console.log(s)
+}
+function check(id, claim, actual, expected) {
+  const ok = JSON.stringify(actual) === JSON.stringify(expected)
+  if (!ok) failures++
+  out(`${ok ? 'ok  ' : 'FAIL'} G8-${id} ${claim} :: got ${JSON.stringify(actual)}${ok ? '' : `, expected ${JSON.stringify(expected)}`}`)
+}
+async function sqlstateOf(fn) {
+  try {
+    await fn()
+    return 'no-error'
+  } catch (e) {
+    return e.code ?? String(e.message)
+  }
+}
+async function connect(user, database = DB) {
+  const c = new Client({ host: '127.0.0.1', port: PORT, user, database })
+  await c.connect()
+  return c
+}
+async function asTenant(conn, tenant, fn) {
+  await conn.query('BEGIN')
+  try {
+    await conn.query(`SELECT set_config($1, $2, true)`, [TENANT_GUC, tenant])
+    const r = await fn()
+    await conn.query('COMMIT')
+    return r
+  } catch (e) {
+    await conn.query('ROLLBACK')
+    throw e
+  }
+}
+let su
+let app
+
+async function findings(object) {
+  const rows = (await app.query(V2)).rows
+  return rows.filter((r) => r.obj.includes(object)).map((r) => r.finding).sort()
+}
+/** What the boot does with what the derivation says: a refusing kind refuses, everything else reports. */
+async function bootVerdict(object) {
+  const f = await findings(object)
+  return f.some((k) => REFUSING.includes(k)) ? 'REFUSES' : 'BOOTS'
+}
+async function declare(relname, tenantCol = 'tenant_id', tenantNull = 'not-null') {
+  await su.query(`INSERT INTO public.sol_declared (relname, tenant_col, tenant_null) VALUES ($1, $2, $3)`,
+    [relname, tenantCol, tenantNull])
+}
+async function policy(relname, sharedDefault = false, grants = 'SELECT, INSERT, UPDATE, DELETE') {
+  await su.query(`
+    ALTER TABLE ${relname} ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE ${relname} FORCE ROW LEVEL SECURITY;
+    CREATE POLICY t ON ${relname}
+      USING (${sharedDefault ? 'tenant_id IS NULL OR ' : ''}(tenant_id)::text = nullif(current_setting('${TENANT_GUC}', true), ''))
+      WITH CHECK ((tenant_id)::text = nullif(current_setting('${TENANT_GUC}', true), ''));
+    GRANT ${grants} ON ${relname} TO ${RT};
+  `)
+}
+
+async function fixture() {
+  const root = await connect('postgres', 'postgres')
+  await root.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`)
+  for (const r of [RT, OWNER]) {
+    await root.query(
+      `DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${r}') THEN EXECUTE 'DROP OWNED BY ${r}'; END IF; END $$`
+    )
+    await root.query(`DROP ROLE IF EXISTS ${r}`)
+  }
+  await root.query(`CREATE DATABASE ${DB}`)
+  await root.query(`CREATE ROLE ${RT} LOGIN NOSUPERUSER NOBYPASSRLS NOREPLICATION NOCREATEROLE NOCREATEDB`)
+  await root.query(`CREATE ROLE ${OWNER} NOLOGIN NOSUPERUSER NOBYPASSRLS`)
+  await root.end()
+  su = await connect('postgres')
+  await su.query(`
+    CREATE EXTENSION IF NOT EXISTS btree_gist;
+    CREATE SCHEMA backoffice AUTHORIZATION ${OWNER};
+    GRANT USAGE ON SCHEMA backoffice TO ${RT};
+    CREATE TABLE public.sol_declared (relname text PRIMARY KEY, tenant_col name NULL, tenant_null text NULL);
+    GRANT SELECT ON public.sol_declared TO ${RT};
+    SET ROLE ${OWNER};
+    -- BY DEFAULT rather than ALWAYS, because section BB fires the update action by rewriting the
+    -- parent's surrogate key, which an ALWAYS identity refuses outright.
+    CREATE TABLE backoffice.parent (
+      id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+      tenant_id uuid NOT NULL,
+      CONSTRAINT parent_tenant_id_key UNIQUE (tenant_id, id));
+    RESET ROLE;`)
+  await declare('backoffice.parent')
+  await policy('backoffice.parent')
+}
+
+async function main() {
+  await fixture()
+  app = await connect(RT)
+
+  out('')
+  out('=== BB. The repair disarms the refusal, and the update path has no repair at all ===')
+  await su.query(`
+    SET ROLE ${OWNER};
+    CREATE TABLE backoffice.bb_child (
+      id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      tenant_id uuid NULL,
+      parent_id bigint NULL,
+      note text NOT NULL,
+      CONSTRAINT bb_child_fkey FOREIGN KEY (tenant_id, parent_id)
+        REFERENCES backoffice.parent (tenant_id, id)
+        ON DELETE SET NULL (parent_id) ON UPDATE SET NULL);
+    RESET ROLE;`)
+  await declare('backoffice.bb_child', 'tenant_id', 'shared-default')
+  await policy('backoffice.bb_child', true)
+  const cat = (
+    await su.query(`SELECT confdeltype, confupdtype, to_jsonb(c) ->> 'confdelsetcols' AS setcols
+                      FROM pg_constraint c WHERE conname = 'bb_child_fkey'`)
+  ).rows[0]
+  check('BB1', 'the delete path names the columns to write and the update path cannot',
+    [cat.confdeltype, cat.confupdtype, cat.setcols !== null], ['n', 'n', true])
+  check('BB2', 'and the engine refuses a column list on the update path, so there is no spelling that keeps both',
+    await sqlstateOf(() =>
+      su.query(`ALTER TABLE backoffice.bb_child ADD CONSTRAINT bb_child_fkey2
+                  FOREIGN KEY (tenant_id, parent_id) REFERENCES backoffice.parent (tenant_id, id)
+                  ON DELETE SET NULL (parent_id) ON UPDATE SET NULL (parent_id)`)),
+    '0A000')
+  const bbParent = Number(
+    (await su.query(`INSERT INTO backoffice.parent (tenant_id) VALUES ('${A}') RETURNING id`)).rows[0].id
+  )
+  await asTenant(app, A, () =>
+    app.query(`INSERT INTO backoffice.bb_child (tenant_id, parent_id, note) VALUES ($1, $2, 'A private note')`, [A, bbParent]))
+  // The provisioning connection rewrites the parent's surrogate key, which is the update this action
+  // fires on. A tenant cannot write the parent's tenant column, which is the honest bound.
+  await su.query(`UPDATE backoffice.parent SET id = 9000 WHERE id = ${bbParent}`)
+  check('BB3', 'the update path wrote the tenant column, which the delete path column list does not govern',
+    (await su.query(`SELECT tenant_id IS NULL AS stripped, parent_id IS NULL AS detached FROM backoffice.bb_child`)).rows
+      .map((r) => [r.stripped, r.detached]),
+    [[true, true]])
+  check('BB4', 'so a tenant that never saw the row reads it, which is the publication ISO-17 exists to refuse',
+    await asTenant(app, B, async () => (await app.query(`SELECT note FROM backoffice.bb_child`)).rows.map((r) => r.note)),
+    ['A private note'])
+  check('BB5', 'and the derivation reading only the delete path would have answered nothing: it now refuses',
+    [await findings('bb_child_fkey'), await bootVerdict('bb_child_fkey')],
+    [['reference-action-writes-tenant'], 'REFUSES'])
+  out('    ^ BB is the finding that matters most in this round: the repair ISO-17 recommends, a column')
+  out('      list on the delete path, silenced the check that recommends it, while the update path has')
+  out('      no column list in the engine at all. The rule now reads the two paths separately.')
+
+  out('')
+  out('=== CC. The privilege filter, defeated three ways ===')
+  await su.query(`
+    SET ROLE ${OWNER};
+    CREATE TABLE backoffice.cc_contacts (
+      id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      tenant_id uuid NOT NULL,
+      email text NOT NULL,
+      CONSTRAINT cc_contacts_email_key UNIQUE (email));
+    CREATE FUNCTION backoffice.cc_append(p_tenant uuid, p_email text) RETURNS bigint
+      LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, backoffice, pg_temp AS $fn$
+        INSERT INTO backoffice.cc_contacts (tenant_id, email) VALUES (p_tenant, p_email) RETURNING id
+      $fn$;
+    CREATE VIEW backoffice.cc_contacts_v AS SELECT id, tenant_id, email FROM backoffice.cc_contacts;
+    RESET ROLE;
+    INSERT INTO backoffice.cc_contacts (tenant_id, email) VALUES ('${B}', 'ceo@bravo.example');
+    GRANT SELECT ON backoffice.cc_contacts TO ${RT};
+    GRANT SELECT, INSERT ON backoffice.cc_contacts_v TO ${RT};
+    GRANT EXECUTE ON FUNCTION backoffice.cc_append(uuid, text) TO ${RT};
+    ALTER TABLE backoffice.cc_contacts ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE backoffice.cc_contacts FORCE ROW LEVEL SECURITY;
+    CREATE POLICY t ON backoffice.cc_contacts
+      USING ((tenant_id)::text = nullif(current_setting('${TENANT_GUC}', true), ''))
+      WITH CHECK ((tenant_id)::text = nullif(current_setting('${TENANT_GUC}', true), ''));`)
+  await declare('backoffice.cc_contacts')
+  check('CC1', 'the runtime role holds neither INSERT nor UPDATE on the relation, and reads no row of B',
+    [
+      (await app.query(`SELECT has_table_privilege('backoffice.cc_contacts','INSERT') AS i,
+                               has_table_privilege('backoffice.cc_contacts','UPDATE') AS u`)).rows[0],
+      await asTenant(app, A, async () => (await app.query(`SELECT count(*)::int AS n FROM backoffice.cc_contacts`)).rows[0].n),
+    ],
+    [{ i: false, u: false }, 0])
+  check('CC2', 'so the inventory says nothing about its fleet-wide key', await findings('cc_contacts_email_key'), [])
+  check('CC3', 'and yet a definer function the design itself mandates collides with that key',
+    await asTenant(app, A, () => sqlstateOf(() => app.query(`SELECT backoffice.cc_append($1, 'ceo@bravo.example')`, [A]))),
+    '23505')
+  check('CC4', 'while an address nobody holds is accepted, so the pair is the oracle again',
+    await asTenant(app, A, () => sqlstateOf(() => app.query(`SELECT backoffice.cc_append($1, 'free@nowhere.example')`, [A]))),
+    'no-error')
+  check('CC5', 'and an auto-updatable view reaches the same key with the same answer',
+    await asTenant(app, A, () => sqlstateOf(() =>
+      app.query(`INSERT INTO backoffice.cc_contacts_v (tenant_id, email) VALUES ($1, 'ceo@bravo.example')`, [A]))),
+    '23505')
+  check('CC6', 'granting INSERT directly brings the line back, which is what the filter reads and all it reads',
+    await (async () => {
+      await su.query(`GRANT INSERT ON backoffice.cc_contacts TO ${RT}`)
+      const f = await findings('cc_contacts_email_key')
+      await su.query(`REVOKE INSERT ON backoffice.cc_contacts FROM ${RT}`)
+      return f
+    })(),
+    ['unique-key-fleet-wide'])
+  out('    ^ CC bounds the privilege filter rather than repairing it: the inventory REFUSES nothing, so')
+  out('      a line it misses is a line and not a hole, and ISO-17 says so in its own weak places. What')
+  out('      it costs is that a host reading a quiet report has not been told there is no key to reach.')
+
+  out('')
+  out('=== DD. On the not-null subject, SET DEFAULT hands one tenant a row of another ===')
+  await su.query(`
+    SET ROLE ${OWNER};
+    CREATE TABLE backoffice.dd_child (
+      id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      tenant_id uuid NOT NULL DEFAULT '${B}',
+      parent_id bigint NOT NULL DEFAULT 0,
+      note text NOT NULL,
+      CONSTRAINT dd_child_fkey FOREIGN KEY (tenant_id, parent_id)
+        REFERENCES backoffice.parent (tenant_id, id) ON DELETE SET DEFAULT);
+    RESET ROLE;`)
+  await declare('backoffice.dd_child')
+  await policy('backoffice.dd_child')
+  await su.query(`INSERT INTO backoffice.parent (id, tenant_id) OVERRIDING SYSTEM VALUE VALUES (0, '${B}')`)
+  const ddParent = Number(
+    (await su.query(`INSERT INTO backoffice.parent (tenant_id) VALUES ('${A}') RETURNING id`)).rows[0].id
+  )
+  await asTenant(app, A, () =>
+    app.query(`INSERT INTO backoffice.dd_child (tenant_id, parent_id, note) VALUES ($1, $2, 'A note')`, [A, ddParent]))
+  await asTenant(app, A, () => app.query(`DELETE FROM backoffice.parent WHERE id = $1`, [ddParent]))
+  check('DD1', 'tenant A deleting its own parent moved A\u2019s row to tenant B, whole and readable',
+    await asTenant(app, B, async () => (await app.query(`SELECT note FROM backoffice.dd_child`)).rows.map((r) => r.note)),
+    ['A note'])
+  check('DD2', 'and the derivation refuses it on every meaning now, not only on shared-default',
+    [await findings('dd_child_fkey'), await bootVerdict('dd_child_fkey')],
+    [['reference-action-writes-tenant'], 'REFUSES'])
+
+  out('')
+  out('=== EE. ON UPDATE CASCADE writes the tenant column by definition ===')
+  await su.query(`
+    SET ROLE ${OWNER};
+    CREATE TABLE backoffice.ee_child (
+      id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      tenant_id uuid NOT NULL,
+      parent_id bigint NOT NULL,
+      CONSTRAINT ee_child_fkey FOREIGN KEY (tenant_id, parent_id)
+        REFERENCES backoffice.parent (tenant_id, id) ON UPDATE CASCADE);
+    RESET ROLE;`)
+  await declare('backoffice.ee_child')
+  await policy('backoffice.ee_child')
+  const eeParent = Number(
+    (await su.query(`INSERT INTO backoffice.parent (tenant_id) VALUES ('${A}') RETURNING id`)).rows[0].id
+  )
+  await asTenant(app, A, () =>
+    app.query(`INSERT INTO backoffice.ee_child (tenant_id, parent_id) VALUES ($1, $2)`, [A, eeParent]))
+  check('EE1', 'a tenant cannot reach it: rewriting the parent\u2019s tenant column is refused by the policy',
+    await sqlstateOf(() => asTenant(app, A, () => app.query(`UPDATE backoffice.parent SET tenant_id = $1 WHERE id = $2`, [B, eeParent]))),
+    '42501')
+  await su.query(`UPDATE backoffice.parent SET tenant_id = '${B}' WHERE id = ${eeParent}`)
+  check('EE2', 'but the provisioning connection moves the parent and the children follow across the boundary',
+    [
+      await asTenant(app, A, async () => (await app.query(`SELECT count(*)::int AS n FROM backoffice.ee_child`)).rows[0].n),
+      await asTenant(app, B, async () => (await app.query(`SELECT count(*)::int AS n FROM backoffice.ee_child`)).rows[0].n),
+    ],
+    [0, 1])
+  check('EE3', 'so it is reported rather than refused, and a boot that passes no longer means no action writes it',
+    [await findings('ee_child_fkey'), await bootVerdict('ee_child_fkey')],
+    [['reference-action-cascades-tenant'], 'BOOTS'])
+
+  out('')
+  out('=== FF. A partitioned CHILD, where the engine removes the staged repair outright ===')
+  await su.query(`
+    SET ROLE ${OWNER};
+    CREATE TABLE backoffice.ff_child (
+      id bigint GENERATED BY DEFAULT AS IDENTITY,
+      tenant_id uuid NOT NULL,
+      parent_id bigint NOT NULL,
+      created_month date NOT NULL,
+      PRIMARY KEY (id, created_month),
+      CONSTRAINT ff_child_fkey FOREIGN KEY (parent_id) REFERENCES backoffice.parent (id)
+    ) PARTITION BY RANGE (created_month);
+    CREATE TABLE backoffice.ff_child_10 PARTITION OF backoffice.ff_child
+      FOR VALUES FROM ('2026-10-01') TO ('2026-11-01');
+    RESET ROLE;`)
+  await declare('backoffice.ff_child')
+  await policy('backoffice.ff_child')
+  check('FF1', 'the staged repair does not exist on a partitioned child, and not only over bad data',
+    await sqlstateOf(() =>
+      su.query(`ALTER TABLE backoffice.ff_child ADD CONSTRAINT ff_child_tenant_fkey
+                  FOREIGN KEY (tenant_id, parent_id) REFERENCES backoffice.parent (tenant_id, id) NOT VALID`)),
+    '42809')
+  check('FF2', 'so the rule reports it and refuses nothing, where the first version refused a state with no exit',
+    [await findings('ff_child_fkey'), await bootVerdict('ff_child_fkey')],
+    [['reference-partitioned'], 'BOOTS'])
+  check('FF3', 'and the validated form is still available to a host that can repair its data first',
+    await sqlstateOf(() =>
+      su.query(`ALTER TABLE backoffice.ff_child ADD CONSTRAINT ff_child_tenant_fkey
+                  FOREIGN KEY (tenant_id, parent_id) REFERENCES backoffice.parent (tenant_id, id)`)),
+    'no-error')
+
+  out('')
+  out('=== GG. The declared names, and the search path ISO-15 empties ===')
+  await su.query(`
+    SET ROLE ${OWNER};
+    CREATE TABLE backoffice.gg_child (
+      id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+      tenant_id uuid NOT NULL,
+      parent_id bigint NOT NULL,
+      CONSTRAINT gg_child_fkey FOREIGN KEY (parent_id) REFERENCES backoffice.parent (id));
+    RESET ROLE;`)
+  await declare('gg_child')
+  await policy('backoffice.gg_child')
+  check('GG1', 'a declared name written without its schema resolves, and the crossing reference refuses',
+    [await findings('gg_child_fkey'), await bootVerdict('gg_child_fkey')],
+    [['reference-without-tenant'], 'REFUSES'])
+  check('GG2', 'and it still resolves with search_path emptied, which is the window ISO-15 reads in',
+    await (async () => {
+      await app.query(`SET search_path = ''`)
+      const f = [await findings('gg_child_fkey'), await bootVerdict('gg_child_fkey')]
+      await app.query(`RESET search_path`)
+      return f
+    })(),
+    [['reference-without-tenant'], 'REFUSES'])
+  out('    ^ GG2 is the fail-open the round found: the first version resolved a declared name through')
+  out('      search_path, and ISO-15 sets it to the empty string for the duration of its own axes, so a')
+  out('      read issued in that window answered nothing at all on a host with a crossing reference.')
+
+  out('')
+  out('=== HH. The lines a healthy host cannot clear ===')
+  await su.query(`
+    SET ROLE ${OWNER};
+    CREATE TABLE backoffice.hh_events (
+      id bigint GENERATED BY DEFAULT AS IDENTITY,
+      tenant_id uuid NOT NULL,
+      created_day date NOT NULL,
+      PRIMARY KEY (id, created_day)) PARTITION BY RANGE (created_day);
+    CREATE TABLE backoffice.hh_events_01 PARTITION OF backoffice.hh_events FOR VALUES FROM ('2026-10-01') TO ('2026-10-02');
+    CREATE TABLE backoffice.hh_events_02 PARTITION OF backoffice.hh_events FOR VALUES FROM ('2026-10-02') TO ('2026-10-03');
+    CREATE TABLE backoffice.hh_events_03 PARTITION OF backoffice.hh_events FOR VALUES FROM ('2026-10-03') TO ('2026-10-04');
+    RESET ROLE;`)
+  await declare('backoffice.hh_events')
+  await policy('backoffice.hh_events')
+  check('HH1', 'a partitioned relation prints ONE line for its root and none per partition',
+    await findings('hh_events'), ['surrogate-key-sequential'])
+  await su.query(`
+    SET ROLE ${OWNER};
+    CREATE TABLE backoffice.hh_owner (tenant_id uuid PRIMARY KEY);
+    CREATE TABLE backoffice.hh_subs (
+      id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+      tenant_id uuid NULL REFERENCES backoffice.hh_owner (tenant_id) ON DELETE SET NULL);
+    RESET ROLE;`)
+  await declare('backoffice.hh_owner')
+  await policy('backoffice.hh_owner')
+  await declare('backoffice.hh_subs', 'tenant_id', 'unattributed')
+  await policy('backoffice.hh_subs')
+  check('HH2', 'and the deliberate detach of the corpus, a reference whose whole key is the tenant column on an unattributed relation, prints no reference line',
+    (await findings('hh_subs')).filter((k) => k.startsWith('reference')), [])
+  await su.query(`INSERT INTO public.sol_declared (relname, tenant_col, tenant_null) VALUES ('backoffice.parent_renamed', 'tenant_id', 'not-null')`)
+  check('HH3', 'while a declared relation that is gone is still a line, which is a thing a host can fix',
+    await findings('parent_renamed'), ['declared-relation-missing'])
+  await su.query(`DELETE FROM public.sol_declared WHERE relname = 'backoffice.parent_renamed'`)
+  await su.query(`UPDATE public.sol_declared SET tenant_col = 'tenant_uuid' WHERE relname = 'gg_child'`)
+  check('HH4', 'and a declaration naming a column the relation lacks is its own finding, not a downgraded refusal',
+    (await findings('gg_child')).includes('declared-column-missing'), true)
+  await su.query(`UPDATE public.sol_declared SET tenant_col = 'tenant_id' WHERE relname = 'gg_child'`)
+
+  out('')
+  out('=== II. What the shape costs a parent, permanently ===')
+  await su.query(`
+    SET ROLE ${OWNER};
+    CREATE TABLE backoffice.ii_plain (id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, tenant_id uuid NOT NULL, body text NOT NULL);
+    CREATE TABLE backoffice.ii_keyed (id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, tenant_id uuid NOT NULL, body text NOT NULL,
+      CONSTRAINT ii_keyed_tenant_id_key UNIQUE (tenant_id, id));
+    RESET ROLE;`)
+  const load = async (rel) => {
+    const t0 = process.hrtime.bigint()
+    await su.query(`INSERT INTO backoffice.${rel} (tenant_id, body)
+                      SELECT '${A}', repeat('x', 40) FROM generate_series(1, 100000)`)
+    return Number(process.hrtime.bigint() - t0) / 1e6
+  }
+  // Both orders, because a lens withdrew its own version of this measurement when swapping the arms
+  // flipped the sign, and a number that moves with cache order is not a number.
+  const plainFirst = await load('ii_plain')
+  const keyedFirst = await load('ii_keyed')
+  await su.query(`TRUNCATE backoffice.ii_plain, backoffice.ii_keyed`)
+  const keyedSecond = await load('ii_keyed')
+  const plainSecond = await load('ii_plain')
+  const pct = (a, b) => Math.round(((b - a) / a) * 100)
+  out(`    100k rows: plain ${plainFirst.toFixed(0)}/${plainSecond.toFixed(0)} ms, with the extra key ${keyedFirst.toFixed(0)}/${keyedSecond.toFixed(0)} ms`)
+  out(`    the extra key costs ${pct(plainFirst, keyedFirst)}% and ${pct(plainSecond, keyedSecond)}% of the write path, in the two orders`)
+  out('    ^ the write-path percentage moves with cache order between runs, so it is printed and NOT')
+  out('      asserted: a lens withdrew its own version of this number for exactly that reason, and the')
+  out('      design quotes the size below, which is deterministic.')
+  check('II1', 'both orders agree that the extra key costs write time rather than saving it',
+    [pct(plainFirst, keyedFirst) > 0, pct(plainSecond, keyedSecond) > 0], [true, true])
+  const size = (await su.query(`
+    SELECT pg_total_relation_size('backoffice.ii_plain') AS plain, pg_total_relation_size('backoffice.ii_keyed') AS keyed`)).rows[0]
+  out(`    total relation size: ${size.plain} against ${size.keyed} bytes, ${pct(Number(size.plain), Number(size.keyed))}% more`)
+  check('II2', 'and it grows the relation by tens of per cent, which is permanent and not a migration cost',
+    pct(Number(size.plain), Number(size.keyed)) > 20, true)
+  const other = await connect(RT)
+  await su.query('BEGIN')
+  await su.query(`ALTER TABLE backoffice.gg_child ADD CONSTRAINT gg_child_staged
+                    FOREIGN KEY (tenant_id, parent_id) REFERENCES backoffice.parent (tenant_id, id) NOT VALID`)
+  const locks = (await su.query(`
+    SELECT c.relname::text AS rel, l.mode FROM pg_locks l JOIN pg_class c ON c.oid = l.relation
+     WHERE l.pid = pg_backend_pid() AND c.relname IN ('parent', 'gg_child') AND l.mode LIKE 'Share%'
+     ORDER BY 1`)).rows.map((r) => `${r.rel}:${r.mode}`)
+  await other.query(`SET lock_timeout = '300ms'`)
+  const blocked = await sqlstateOf(() =>
+    asTenant(other, A, () => other.query(`INSERT INTO backoffice.parent (tenant_id) VALUES ($1)`, [A])))
+  await su.query('ROLLBACK')
+  await other.end()
+  check('II3', 'the NOT VALID step holds a lock on the PARENT, a second live relation the migration does not name',
+    locks, ['gg_child:ShareRowExclusiveLock', 'parent:ShareRowExclusiveLock'])
+  check('II4', 'and a tenant writing that parent meanwhile is blocked, which the design priced at nothing',
+    blocked, '55P03')
+
+  out('')
+  out('=== JJ. The host walk of the closing round, reproduced ===')
+  // JJ1 and JJ2: the line the record promised an operator, which the derivation could not produce.
+  await su.query(`
+    SET ROLE ${OWNER};
+    CREATE TABLE backoffice.jj_serial (
+      id bigserial PRIMARY KEY,
+      tenant_id uuid NOT NULL);
+    CREATE TABLE backoffice.jj_random (
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+      tenant_id uuid NOT NULL);
+    RESET ROLE;`)
+  await declare('backoffice.jj_serial')
+  await declare('backoffice.jj_random')
+  await policy('backoffice.jj_serial')
+  await policy('backoffice.jj_random')
+  check('JJ1', 'a per-tenant relation keyed by a sequence is named, which is what the oracle needs',
+    await findings('jj_serial'), ['surrogate-key-sequential'])
+  check('JJ2', 'and one keyed by a random default is not, which is the difference the first version lost',
+    await findings('jj_random'), [])
+  out('    ^ JJ1 with JJ2: the surrogate exemption treats a sequence and a random default alike, which')
+  out('      is right for exempting a key and wrong for telling an operator which relations are exposed.')
+  out('      The record promised this line and the derivation could not produce it until now.')
+
+  // JJ3: the step nobody named. The old single-column reference is still a finding after the composite
+  // one is added, so the staged path has a third step, and it is the one with the widest lock.
+  await su.query(`
+    SET ROLE ${OWNER};
+    CREATE TABLE backoffice.jj_child (
+      id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+      tenant_id uuid NOT NULL,
+      parent_id bigint NOT NULL,
+      CONSTRAINT jj_child_old_fkey FOREIGN KEY (parent_id) REFERENCES backoffice.parent (id));
+    RESET ROLE;`)
+  await declare('backoffice.jj_child')
+  await policy('backoffice.jj_child')
+  await su.query(`ALTER TABLE backoffice.jj_child ADD CONSTRAINT jj_child_fkey
+                    FOREIGN KEY (tenant_id, parent_id) REFERENCES backoffice.parent (tenant_id, id) NOT VALID`)
+  check('JJ3', 'the old single-column reference is STILL refused after the composite one is added',
+    [await findings('jj_child_old_fkey'), await bootVerdict('jj_child_old_fkey')],
+    [['reference-without-tenant'], 'REFUSES'])
+  const dropLocks = await (async () => {
+    await su.query('BEGIN')
+    await su.query(`ALTER TABLE backoffice.jj_child DROP CONSTRAINT jj_child_old_fkey`)
+    const l = (await su.query(`
+      SELECT c.relname::text AS rel, l.mode FROM pg_locks l JOIN pg_class c ON c.oid = l.relation
+       WHERE l.pid = pg_backend_pid() AND c.relname IN ('parent', 'jj_child') AND l.mode = 'AccessExclusiveLock'
+       ORDER BY 1`)).rows.map((r) => r.rel)
+    await su.query('COMMIT')
+    return l
+  })()
+  check('JJ4', 'and dropping it takes ACCESS EXCLUSIVE on BOTH relations, which is the widest lock of the path',
+    dropLocks, ['jj_child', 'parent'])
+  check('JJ5', 'with the old reference gone no reference line is left, so the third step is the one that clears it',
+    (await findings('jj_child')).filter((k) => k.startsWith('reference') && k !== 'reference-not-validated'), [])
+
+  // JJ6: the recipe the round improved. A composite reference does NOT need a unique CONSTRAINT on the
+  // parent: a plain unique INDEX is enough, so the ACCESS EXCLUSIVE attach step can be dropped.
+  await su.query(`
+    SET ROLE ${OWNER};
+    CREATE TABLE backoffice.jj_p2 (id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, tenant_id uuid NOT NULL);
+    CREATE UNIQUE INDEX jj_p2_tenant_id_idx ON backoffice.jj_p2 (tenant_id, id);
+    CREATE TABLE backoffice.jj_c2 (id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, tenant_id uuid NOT NULL, parent_id bigint NOT NULL);
+    RESET ROLE;`)
+  check('JJ6', 'a composite reference is accepted against a plain unique INDEX, with no constraint attached',
+    await sqlstateOf(() =>
+      su.query(`ALTER TABLE backoffice.jj_c2 ADD CONSTRAINT jj_c2_fkey
+                  FOREIGN KEY (tenant_id, parent_id) REFERENCES backoffice.jj_p2 (tenant_id, id)`)),
+    'no-error')
+  out('    ^ JJ6 removes a step from the staged path: CREATE UNIQUE INDEX CONCURRENTLY alone suffices,')
+  out('      and the ADD CONSTRAINT ... USING INDEX that follows it in the first version is not needed.')
+
+  // JJ7 and JJ8: a bare SET NULL over a NOT NULL tenant column is accepted at DDL time and turns the
+  // parent's own delete into a permanent refusal. It is refused at boot, which is why the refusal earns
+  // its place on that shape rather than being a report.
+  await su.query(`
+    SET ROLE ${OWNER};
+    CREATE TABLE backoffice.jj_c3 (
+      id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+      tenant_id uuid NOT NULL,
+      parent_id bigint NOT NULL,
+      CONSTRAINT jj_c3_fkey FOREIGN KEY (tenant_id, parent_id)
+        REFERENCES backoffice.parent (tenant_id, id) ON DELETE SET NULL);
+    RESET ROLE;`)
+  await declare('backoffice.jj_c3')
+  await policy('backoffice.jj_c3')
+  const jjParent = Number(
+    (await su.query(`INSERT INTO backoffice.parent (tenant_id) VALUES ('${A}') RETURNING id`)).rows[0].id
+  )
+  await asTenant(app, A, () =>
+    app.query(`INSERT INTO backoffice.jj_c3 (tenant_id, parent_id) VALUES ($1, $2)`, [A, jjParent]))
+  check('JJ7', 'a bare SET NULL over a NOT NULL tenant column is accepted at DDL time and breaks the delete',
+    await sqlstateOf(() => asTenant(app, A, () => app.query(`DELETE FROM backoffice.parent WHERE id = $1`, [jjParent]))),
+    '23502')
+  check('JJ8', 'and the boot refuses it, so the host is told at a boot rather than at its first deletion',
+    [await findings('jj_c3_fkey'), await bootVerdict('jj_c3_fkey')],
+    [['reference-action-writes-tenant'], 'REFUSES'])
+
+  out('')
+  out('=== Residue ===')
+  await app.end()
+  await su.end()
+  const root = await connect('postgres', 'postgres')
+  await root.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`)
+  for (const r of [RT, OWNER]) {
+    await root.query(
+      `DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${r}') THEN EXECUTE 'DROP OWNED BY ${r}'; END IF; END $$`
+    )
+    await root.query(`DROP ROLE IF EXISTS ${r}`)
+  }
+  check('ZZ1', 'this run left neither its roles nor its database behind',
+    [
+      Number((await root.query(`SELECT count(*)::int AS n FROM pg_roles WHERE rolname IN ('${RT}', '${OWNER}')`)).rows[0].n),
+      Number((await root.query(`SELECT count(*)::int AS n FROM pg_database WHERE datname = '${DB}'`)).rows[0].n),
+    ],
+    [0, 0])
+  await root.end()
+
+  out('')
+  out(failures === 0 ? 'ALL ASSERTIONS HELD' : `${failures} ASSERTION(S) FAILED`)
+  process.exit(failures === 0 ? 0 : 1)
+}
+
+main().catch((e) => {
+  console.error(e)
+  process.exit(2)
+})

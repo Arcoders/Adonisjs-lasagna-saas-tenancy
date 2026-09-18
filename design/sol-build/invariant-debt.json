@@ -30,7 +30,8 @@
     "it owns, 8 once GRD-05 anchored to check-isthmus-pillar.mjs, 25 after the cross-tenant review of",
     "2026-09-16, and it is 27 now: the hardening pass of 2026-09-17 added ISO-16, whose anchors await the",
     "packages/ tree, and VRF-06, whose two anchors are spans of check-record-closing-round.mjs in this",
-    "tree and are read rather than awaited. A block that declares",
+    "tree and are read rather than awaited. It is 28 since 2026-09-18: ISO-17 declares four anchors and",
+    "raises the floor in the same commit, which is the only way the floor stays honest. A block that declares",
     "anchors raises the floor in the same commit, which is the only way the floor stays honest."
   ],
   "missingFields": {
@@ -55,5 +56,5 @@
       "VRF-01", "VRF-02", "VRF-03", "VRF-04", "VRF-05"
     ]
   },
-  "anchorFloor": 27
+  "anchorFloor": 28
 }

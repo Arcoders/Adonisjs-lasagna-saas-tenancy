@@ -1,0 +1,45 @@
+
+=== A. The posture every assertion below runs in ===
+ok   G1-A1 the runtime role is not a superuser, not BYPASSRLS, not REPLICATION, not CREATEROLE :: got [false,false,false,false]
+ok   G1-A2 the runtime role does not own what the policies protect :: got "sol_owner_g1"
+ok   G1-A3 inside tenant A's claim the engine shows A one workspace and none of B's three rows :: got ["alpha"]
+ok   G1-A4 no platform session exists and no role is designated, so nothing below uses either :: got [0,0]
+
+=== B. A global natural key shares one namespace with every tenant ===
+ok   G1-B1 tenant A cannot take a slug tenant B holds, though A cannot read the row that holds it :: got "23505"
+ok   G1-B2 and a slug nobody holds is accepted, which is what makes the refusal an answer :: got "no-error"
+ok   G1-B3 the refusal carries NO key value, because the engine redacts it where row security applies :: got "23505: duplicate key value violates unique constraint \"workspaces_slug_key\""
+ok   G1-B3b and the same violation on a relation with no row security DOES carry it, which is what :: got "23505: Key (slug)=(beta) already exists."
+    ^ B3 with B3b: the redaction is caused by row security and by nothing else. So the leak is
+      one BIT per probe, existence, and not the other tenant's value. The engine already
+      narrowed this path and the design had not noticed either half.
+ok   G1-B4 A still reads only its own rows, so the probe is an oracle and not a read :: got 2
+
+=== C. A foreign key to another tenant's row is accepted ===
+ok   G1-C1 tenant A cannot see B's workspace by any read :: got 0
+ok   G1-C2 and yet A may write a row of its own that REFERENCES it :: got "no-error"
+ok   G1-C3 while the same write naming an id that exists for nobody is refused :: got "23503"
+    ^ C2 against C3 is the existence oracle: one statement, two answers, over the primary keys
+      of a relation the caller cannot read a single row of.
+
+=== D. What the accepted reference then does to the OTHER tenant ===
+ok   G1-D0 B removes every referencing row B can read, and then reads none :: got 0
+ok   G1-D1 B still cannot delete its own workspace, pinned by a row B cannot read :: got "23503"
+ok   G1-D2 and the refusal names A's relation back at B while redacting the key, as B3 found :: got "23503: Key is still referenced from table \"documents\"."
+    ^ D1 is a denial of service one tenant inflicts on another by writing a row of its own,
+      and the message tells B which relation holds it, which B has no read of.
+ok   G1-D3 under ON DELETE CASCADE the same delete now succeeds for B :: got "no-error"
+ok   G1-D4 and it destroyed a row of tenant A, inside tenant B's claim, with no session and no grant :: got [2,1]
+    ^ D4 is the cross-tenant WRITE. B named only its own row; the engine deleted A's.
+
+=== E. Two volume channels beside the four above ===
+ok   G1-E1 pg_class.reltuples hands the runtime role the fleet-wide row count, with no claim set :: got 3
+ok   G1-E2 the identity sequence is fleet-wide, so A's own two ids count B's five inserts between them :: got 5
+    ^ E1 and E2 are volume and not rows, and neither is closed by a key shape. They are
+      recorded here because the design says nothing about either today.
+
+=== Z. Residue ===
+ok   G1-Z1 this run created exactly its own two roles :: got 2
+ok   G1-Z2 and left neither of them nor its database behind :: got [0,0]
+
+ALL ASSERTIONS HELD

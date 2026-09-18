@@ -1,0 +1,69 @@
+
+=== U. Widening a unique key over a nullable tenant column REMOVES a uniqueness ===
+ok   G7-U1 before: one fleet-wide key refuses a second default carrying the same name :: got "23505"
+ok   G7-U2 after the widening the same write is ACCEPTED, because a btree treats nulls as distinct :: got "no-error"
+ok   G7-U3 and every tenant now reads two rows where the product guaranteed one :: got 2
+    ^ U1 to U3: the uniqueness rule, written unconditionally, is a REGRESSION on the two ISO-14
+      meanings that make the tenant column nullable. This is one of three measured reasons the
+      uniqueness half is declined as a rule, and it was raised by the lens given a side.
+
+=== V. A composite reference over a nullable tenant column deletes a check that exists today ===
+ok   G7-V1 before: a single-column reference refuses an unattributed child naming a row nobody holds :: got "23503"
+ok   G7-V2 after: the same write is accepted, because MATCH SIMPLE skips a key with any null in it :: got "no-error"
+ok   G7-V3 and the parent of an attached unattributed child deletes out from under it, silently :: got "no-error"
+ok   G7-V4 leaving the orphan behind :: got 1
+    ^ V1 against V2 and V3: on a nullable tenant column the prescribed shape does not leave a
+      hole open, it CLOSES a check the host has today. So the reference rule is restricted to a
+      NOT NULL tenant column, which is ISO-14's `not-null` meaning and nothing else.
+
+=== W. A partitioned parent has no form of the prescribed shape ===
+ok   G7-W1 the unique key a tenant-carrying reference needs cannot exist on a partitioned parent :: got "0A000"
+ok   G7-W2 including the partition key makes it legal, and changes what the key promises :: got "no-error"
+ok   G7-W3 so the child reference the rule asks for is refused: no unique constraint matches it :: got "42830"
+ok   G7-W4 and the workaround loses per-tenant uniqueness across partitions, with the tenant column IN the key :: got "no-error"
+    ^ W1 to W4: for a partitioned parent the rule has no reachable form, so the derivation
+      reports it and never refuses it, and W4 is why a key containing the tenant column is not
+      by itself evidence that it separates anything.
+
+=== X. The prescribed reference pulls the tenant column into the referential action ===
+ok   G7-X1 under the SINGLE-column reference the action nulls the reference and the tenant survives :: got [false]
+ok   G7-X2 under the COMPOSITE reference the same action nulls the TENANT column as well :: got [true]
+ok   G7-X3 so tenant B reads a row tenant A wrote, after a delete A performed on a row of its own :: got ["composite"]
+ok   G7-X4 and a third tenant reads it too, which is what publication means here :: got ["composite"]
+ok   G7-X5 SET DEFAULT needs no nullable column and hands the row to the tenant the default names :: got [[true,"A note"]]
+ok   G7-X6 and the engine takes a column list, which is the repair and is PostgreSQL 15 or later :: got "no-error"
+    ^ X1 against X2: the mechanism INTRODUCES this. Under the single-column reference the tenant
+      column is not in the key and the action cannot touch it. That is why the rule carries the
+      action and not only the columns, and why the derivation refuses the action that writes it.
+
+=== Y. The exempt surrogate key is not a one-bit oracle ===
+ok   G7-Y1 tenant A reads no row of B and the key it probes is the PRIMARY key this design exempts :: got 0
+ok   G7-Y2 a predicate over the invisible row that is FALSE answers no-error :: got "no-error"
+ok   G7-Y3 and one that is TRUE answers 42501, which is one bit per statement over any expression :: got "42501"
+ok   G7-Y4 so a binary search over the same statement reads another tenant’s VALUE, not its existence :: got "topsecret"
+    ^ Y4 is the residue of g2-H1 re-priced. It needs a guessable surrogate key and nothing else:
+      no session, no grant, no reference and no unique key of the design’s own making. It is why
+      the doctor reports a per-tenant relation whose surrogate key is sequential.
+
+=== Z. Whose row the cross-tenant cascade destroys ===
+ok   G7-Z1 the cascade destroyed exactly one row and it carries the tenant that PLANTED the reference :: got ["33333333-3333-4333-8333-333333333333"]
+ok   G7-Z2 and a tenant cannot aim it elsewhere, because it cannot write a row carrying another tenant :: got "42501"
+    ^ Z1 with Z2 re-prices decision 17’s headline. The engine does write a row of a tenant other
+      than the one running the statement, and that row always belongs to whoever created the
+      crossing reference. The durable effect on a third party is the PIN of G1-D1, a denial, and
+      the record says so rather than leaving "reaches a cross-tenant write" to carry it.
+
+=== AA. The definer functions nobody declares ===
+ok   G7-AA1 an ordinary insert of A’s own returns B’s secret, through a trigger nobody declared :: got "topsecret"
+ok   G7-AA2 and the read that would have seen it is the owner join ISO-15 already makes, on tgfoid :: got [["leak",true]]
+ok   G7-AA3 an owner-owned definer function reads nothing with no claim, which is a vacuous zero :: got 0
+ok   G7-AA4 and WITH a claim set it reads that tenant and no other, which is the assertion that counts :: got [1,1]
+    ^ AA1 with AA2: the subject test decision 16 is about reaches the functions a host DECLARES,
+      and a trigger function is attached to a relation without being declared anywhere. AA3 with
+      AA4 is this pass correcting its own probe: the zero g4-O3 asserted was true of every
+      function, including one that bypasses everything.
+
+=== Residue ===
+ok   G7-ZZ1 this run left none of its three roles and no database behind :: got [0,0]
+
+ALL ASSERTIONS HELD

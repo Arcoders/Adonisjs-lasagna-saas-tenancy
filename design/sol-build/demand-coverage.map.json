@@ -518,7 +518,7 @@
     "59": {
       "verdict": "partial",
       "invariants": [],
-      "note": "06-isolation open decision 2 recommends declaring the expectation on TenantRepositoryContract rather than in a base class, because sol never imports the host's model. That is a recommendation in an open-decisions section, not an invariant, and an open decision is not closure.",
+      "note": "06-isolation open decision 2 recommends declaring the expectation on TenantRepositoryContract rather than in a base class, because sol never imports the host's model. That is a recommendation in an open-decisions section, not an invariant, and an open decision is not closure. Extended 2026-09-18 by the referential-integrity pass (DECISION-2026-09-18-referential-integrity.md): ISO-17 answers what a satellite's foreign key into a per-tenant relation must look like, the tenant column carried on both sides at the same position, while a reference into a platform-scoped relation stays single-column and leaks nothing the caller could not already read. That is the shape of the reference and not the name of the relation, so this row's own ask, a published way to name the host's tenant relation, is untouched and the verdict does not move.",
       "surface": "isolation"
     },
     "60": {

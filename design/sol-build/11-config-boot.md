@@ -131,6 +131,21 @@ admits, what boot derives rather than accepts, and the ordering the provider lif
   the same pass. That is four `acknowledge` keys the design names, two at the top level and two inside
   `isolation`, and the honest reading of the bound is that it counts fields and says nothing about how
   many postures a host may decline.
+  **Extended 2026-09-18 by the referential-integrity pass**
+  (`DECISION-2026-09-18-referential-integrity.md`): `06-isolation.md`'s ISO-17 adds nothing at either
+  level, and the interesting part is what it declined to add. The `isolation` block gains one member and the top
+  level gains none: `isolation.acknowledgeUnkeyedTenantReferences`, ISO-17's decline flag, added by that
+  record's own closing round after it measured the refusal to be a deadlock without one, since AdonisJS
+  boots the application before it runs a migration and the refusal would fire inside the command that
+  repairs it. It is a posture and not a list, which is the distinction the same round enforced twice:
+  the pass first wrote an
+  `isolation.tenantKeyExceptions`, one entry per relation and constraint with a reason, of the
+  shape `isolation.runtimeRolePermitted` has, and its own panel withdrew it: that list is testable
+  because sol derives the verdict for an entry's subject, and for a key there is no second derivation
+  sol can run, so the reason string would be the whole control. It is the second construct in two days
+  this bundle has written and withdrawn for the same class of reason, after the `platform.connectionName`
+  of 2026-09-18, and both are recorded here rather than deleted, because a bullet that lists only what
+  the block contains teaches nobody what it refuses.
 
 ## 2. The gap
 

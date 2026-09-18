@@ -1001,6 +1001,29 @@ WRM-02's wave beside WRM-08's two breaking halves, so the canonical format those
 born with the key. The golden section 5 takes first, over today's canonicaliser, is unaffected, since it
 pins the format that existed before any of the three.
 
+**Extended 2026-09-18 by the referential-integrity pass**
+(`DECISION-2026-09-18-referential-integrity.md`), because that pass first proposed a rule this
+invariant contradicts and three of its five lenses found it independently. The rule was that every
+uniqueness constraint on a per-tenant shared-plane relation carries ISO-01's declared tenant column; the
+uniqueness here is `UNIQUE (chain_key, seq)` and WRM-09's boot check requires exactly those columns, so
+on every host, from its first boot, one boot read would have reported what the other requires, and the
+repair would have re-opened the defect this invariant closed (**observed**,
+`_evidence/decision-17-2026-09-18/engine/g6_mutants.txt`, G6-S1 and G6-S2). The uniqueness rule is
+declined for that reason among three, which `06-isolation.md` section 7's decision 18 carries. What
+this invariant owes in return is the sentence that says why the chain key is not the defect it looked
+like: `chain_key` is rendered from the row's tenant alone, so two rows that collide on it are the same
+tenant's, and the runtime role holds `SELECT` on a member of `IMMUTABLE_TABLES` and nothing else, so
+no caller can collide with it at all. ISO-17's inventory reads that privilege rather than a list of
+table names, which is why these two relations are absent from it without being named in it, and why
+granting the runtime role `INSERT` on one brings the line back [G6-S3, G6-S4]. **That holds on a host
+whose chain tables have the owner this invariant asks for, and not on the one class of host that
+declines it.** Under `isolation.acknowledgeServingRoleOwnsAuditChain` the serving role owns them, so it
+holds the write privilege by ownership and both chain keys appear in ISO-17's inventory as a permanent
+line whose only inferable repair WRM-09 refuses (**observed**,
+`_evidence/decision-17-2026-09-18/engine/g8_closing_round.txt`). ISO-17's eleventh weak place carries
+it, and it is written here too because the sentence above is this invariant's and a reader meets it
+here first.
+
 **WRM-11. A row reaches a chain table through one append function the table's owner defines, the
 runtime role holds no write privilege on the table, and the engine admits the append whatever claim
 the writing transaction carries.**

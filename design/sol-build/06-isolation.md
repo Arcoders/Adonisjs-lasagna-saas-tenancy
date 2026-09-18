@@ -1857,10 +1857,10 @@ parent, also reads each of its partitions, and a leaf without row security, with
 or with any privilege held by the runtime role refuses the boot naming the leaf, including a partition a
 host attached after sol's migration.
 
-*Why this is honestly weak, in eleven places.* What becomes inexpressible is a read across tenants on a
+*Why this is honestly weak, in twelve places.* What becomes inexpressible is a read across tenants on a
 default host that no recorded, unexpired, unclosed and granted session admits, a claim forged from a
 stored value, a claim carried out of the transaction that set it, and a write to a tenant's row from a
-platform claim. Eleven things stay expressible, each named with where it is caught, if anywhere.
+platform claim. Twelve things stay expressible, each named with where it is caught, if anywhere.
 
 1. **Opening is open to the runtime role, and until 2026-09-18 this paragraph called it the largest
    thing in this document that no mechanism closes. It is not, and what is larger is below.** The mint runs as that role, so any code holding it can call the open function
@@ -1984,6 +1984,16 @@ platform claim. Eleven things stay expressible, each named with where it is caug
    on a host that has not narrowed, `opened_by` is the same role for the honest mint and the forger and
    the flood is invisible. `08-scope.md` section 7's decision 10 leaves the mint reachable partly
    because the row it writes is a trace, and this is the honest size of that trace.
+12. **The engine's own referential integrity crosses the boundary with no claim, and it is not this
+   block's subject.** A unique index, an exclusion constraint and a foreign-key check run with row
+   security bypassed, so a caller inside one tenant's claim separates another tenant's namespace one
+   `23505` at a time, writes a reference to a row it cannot read, pins that row against its owner's
+   delete and, under `ON DELETE CASCADE`, has its own row destroyed when the owner deletes
+   (**observed**, `_evidence/decision-17-2026-09-18/engine/g1_ri_crosses.txt`). None of it uses the
+   platform session, the designated set or the tenant GUC. ISO-17 takes the half that is expressible,
+   a reference between two `not-null` per-tenant relations, and section 7's decision 18 carries the
+   half it declined. What weak place 1 says about enumeration stands and this is a second route past
+   it, reached without a mint.
 *Fail posture.* Fail-closed and loud at the engine: `42501` whenever a claim is present and not
 admitted, with a message per reason, the designated-connection refusal included, which names the
 `session_user` it was presented on so an operator reading it learns which process asked, `25006` for a
@@ -2117,6 +2127,26 @@ promoted and installs the renderer's output; and corpus entries for the five pol
 *Additive or breaking.* Breaking for every per-tenant shared-plane model, which gains a required static,
 and for the two Conto tables finding 18 names, which cannot register until Conto declares their
 meaning.
+
+**Extended 2026-09-18 by the referential-integrity pass**
+(`DECISION-2026-09-18-referential-integrity.md`), because ISO-17 stops at this block's door and a reader
+of either one needs to know why. A nullable tenant column and a tenant-carrying foreign key do not
+compose, and the reason is the engine rather than this design: a composite key containing a null is not
+checked at all under `MATCH SIMPLE`, so an `unattributed` child may name a parent that exists for nobody
+and its parent may be deleted from under it, both of which a single-column key refused (**observed**,
+`_evidence/decision-17-2026-09-18/engine/g7_panel_findings.txt`, G7-V1 to G7-V4); and `MATCH FULL` is
+not the repair, because it admits a key null in every column and refuses one mixing a null with a value,
+so it forbids an unattributed child from referencing its own parent [G3-J3, G3-J4]. So a relation under
+`unattributed` or `shared-default` keeps single-column references, and what its tenant cannot reach
+through them is what ISO-13's policies already say: a tenant cannot write a null tenant column under
+either meaning [G3-J5], so the branch the engine stops checking is the platform's own ingest and not one
+tenant's isolation from another. Two more facts belong here rather than in ISO-17. Under
+`shared-default` a composite reference to the default row is refused, because a foreign key cannot
+express "my tenant or null" [G3-K1], so a relation whose tenants reference defaults keeps a
+single-column key or its defaults move to a platform-scoped relation, where a plain reference leaks
+nothing the caller could not already read [G3-K2, G3-K3]. And a referential action that nulls the tenant
+column of a `shared-default` relation publishes that row to every tenant, which is the one ISO-17
+refuses [G7-X2, G7-X3].
 
 **ISO-15. The role the application connects as cannot bypass or own the engine backstop, and boot
 proves it by comparing whole sets against a record rather than by asking a list of questions.**
@@ -2474,6 +2504,44 @@ ledger, so that host must split the role before sol's first migration rather tha
 Breaking a second time for every host on a managed provider or with an extension installed, until axis 5
 carries a baseline for it or the host declares the difference. Additive to the published surface.
 
+**Extended 2026-09-18 by the referential-integrity pass**
+(`DECISION-2026-09-18-referential-integrity.md`), which answers section 7's decision 16 and widens this
+invariant's subject by one read. What a declared `SECURITY DEFINER` function confers on the connection
+is what its OWNER's ATTRIBUTES confer, and ownership of the relations is not part of it: measured inside
+a tenant's claim, a definer function owned by a `BYPASSRLS` role hands its caller every tenant's rows,
+the same body owned by an ordinary role hands back exactly what the caller already had, and owned by the
+relations' own owner it hands back the same, because `FORCE` binds the owner (**observed**,
+`_evidence/decision-17-2026-09-18/engine/g4_definer_subjects.txt`, G4-O0 to G4-O3). So the test for a
+declared function is the attribute half of the role test above, applied to `pg_proc.proowner`, and
+**not** the whole of it: the ownership clause would refuse `13-audit-worm.md`'s WRM-11 append functions,
+which are owned by the chain tables' owner by design, which is the shape a host declares to keep a real
+job alive and the shape a third chained table will write. The recommendation section 7's decision 16
+carried, that the entry be tested by "the role test ISO-15 already spells", is therefore refused in the
+same pass that answers it, and this paragraph is the answer.
+
+The subject widens because the declared functions are not the only ones. A `SECURITY DEFINER` **trigger**
+function owned by a `BYPASSRLS` role returns another tenant's data from an ordinary insert by
+request-path code, and nothing declares it anywhere: it is attached to a relation rather than listed
+(**observed**, `_evidence/decision-17-2026-09-18/engine/g7_panel_findings.txt`, G7-AA1). The read that
+sees it is the join this invariant already makes, pointed at `pg_trigger.tgfoid` and at the functions a
+`CHECK` constraint names [G7-AA2], so that read gains the definer functions attached to a relation
+ISO-01 declares per-tenant, tested by the same attribute half. **Two things about it are the closing
+round's, and both narrow it.** Its subject is ISO-01's declarations and not ISO-05's set filtered by the
+applied backstop migration, for the reason ISO-17 gives: a host that declined the row policies did not
+decline this, and the same pass writing the two subjects differently was an inconsistency a lens found
+by reading them side by side. And it **reports** rather than refusing: the trigger function a host
+already has was created by whoever ran the migration, so its owner is commonly a superuser, layer two's
+two-way comparison would refuse that host's boot, and the only exit is
+`ALTER FUNCTION ... OWNER TO`, which for a definer function is often a redesign of the reason it is
+definer at all. A refusal there is one on a state a real host cannot leave with the credential it has,
+which is the failure the pass of 2026-09-17 made four times, so this lands as a doctor line and a
+registered guard beside the layer-two re-read, and the refusal is left to the day a host asks for it. Two honest bounds come with it.
+The test reads one function's owner and a body is a call graph: a definer function owned by an ordinary
+role whose body calls one owned by a `BYPASSRLS` role hands its caller the fleet, and the owner join
+answers the ordinary role [G4-O4b]. And the owner is one `ALTER FUNCTION` away at any moment [G4-O5],
+which is section 7's decision 14's window and not a new one, so the doctor's re-read is what carries this
+fact rather than the boot alone.
+
 **ISO-16. The engine major is adjudicated, and a vocabulary with no catalog projection refuses an
 unadjudicated one.**
 
@@ -2569,6 +2637,286 @@ declared as not compared, and appears in the doctor's report saying so, which is
 host chose and not a refusal. The generator that produces a baseline is what turns that host into a
 compared one, and until it has been run on a second major this invariant's own honest reach is one.
 
+**ISO-17. A reference between two per-tenant relations carries the tenant claim, because the engine's
+referential integrity reads no policy, and boot derives every reference that does not.**
+
+*Statement.* Added 2026-09-18 by the referential-integrity pass
+(`DECISION-2026-09-18-referential-integrity.md`), which is also where the half of it this invariant
+does NOT take is argued. PostgreSQL applies a unique index, an exclusion constraint and a
+referential-integrity check with row security bypassed, so nothing in this document is consulted on any
+of those paths.
+**Observed** from zero (`_evidence/decision-17-2026-09-18/engine/g1_ri_crosses.txt`), as an ordinary
+runtime role that is not a superuser, not `BYPASSRLS` and owns nothing the policies protect, inside one
+tenant's claim, with no platform session in existence and no role designated [G1-A1, G1-A2, G1-A4]: a
+reference from tenant A's row to a row of B's that A cannot read is accepted [G1-C1, G1-C2], while the
+same reference to an id that exists for nobody is refused `23503` [G1-C3], which is an existence oracle
+over another tenant's primary keys; after it exists B cannot delete its own row even having deleted
+every referencing row B can see [G1-D0, G1-D1]; and under `ON DELETE CASCADE` B's delete of its own row
+destroys A's [G1-D3, G1-D4]. So, on a per-tenant shared-plane relation whose tenant column is
+`NOT NULL`: **every foreign key whose referenced relation is another such relation carries the tenant
+column on both sides and at the same position**, `FOREIGN KEY (tenant_column, parent_id) REFERENCES
+parent (tenant_column, id)`, which the parent answers with `UNIQUE (tenant_column, id)`; **and no
+referential action on such a key writes the tenant column**. The two halves are one invariant. The
+composite key closes the oracle, the pin and the cascade [G2-F2 to G2-F5b] and it is itself what lets
+`ON DELETE SET NULL` and `ON DELETE SET DEFAULT` rewrite the tenant column, which a single-column key
+cannot do [G7-X1, G7-X2]: under the first a tenant's own delete publishes its row to every tenant
+[G7-X3, G7-X4] and under the second it hands the row to the tenant the column default names [G7-X5],
+so a rule that stopped at the columns would open what it closed. The engine's own column list is the
+repair, `ON DELETE SET NULL (parent_id)`, from PostgreSQL 15 [G7-X6].
+
+**The two clauses have different subjects, and saying so is the first thing this pass's own closing
+round made it write down.** The first clause, the key that carries the tenant column, applies where the
+tenant column is `NOT NULL` on both relations and neither is partitioned. The second, the referential
+action, applies to **any** key that carries the tenant column at all, whatever the column's nullability,
+because the action writes that column and the nullability is what makes the write possible rather than
+what makes it harmless. A single restriction covering both was the shape the round broke: it left the
+action clause reachable only on the population the first clause excludes.
+
+**A nullable tenant column is out of the FIRST clause**, because there the composite key is not a
+tighter check but no check: `MATCH SIMPLE` skips a key with any null in it, so an unattributed child
+may name a parent that exists for nobody, and that parent may then be deleted out from under it, both
+of which the single-column key refused [G7-V1 to G7-V4]; `MATCH FULL` is not the repair, since it
+refuses the legitimate pair, an unattributed child under an unattributed parent, for the same reason
+[G3-J3, G3-J4]. **A partitioned relation is out of it on either end**, because a unique constraint on a
+partitioned table must contain every partition column, so `UNIQUE (tenant_column, id)` is refused
+`0A000` on a partitioned parent and the child's reference is then refused `42830` [G7-W1 to G7-W3];
+and on a partitioned CHILD the engine refuses `ADD CONSTRAINT ... NOT VALID` outright, `42809`, even
+over clean data [G8-FF1], so the staged repair does not exist there at all and a refusal would be one
+with no exit. Both are reported and neither is refused, which is `00-foundation.md`'s discipline rule 8
+applied to this block rather than cited by it. **And uniqueness is not part of this invariant**, which
+is the largest thing this pass declined: section 7's decision 18 carries the three measurements that
+took it out and what is done instead.
+
+**What the second clause costs to write correctly**, because the engine is asymmetric here and the
+first version of this block was wrong about it. `ON DELETE SET NULL` and `ON DELETE SET DEFAULT` take
+a column list, so a host names the reference column and leaves the tenant column alone. `ON UPDATE`
+takes no column list at all: PostgreSQL refuses one with `0A000` [G8-BB2], so an update action of
+either kind writes every referencing column including the tenant's, and the only repair is to drop the
+action. A derivation reading the delete path's list as though it governed both answers nothing for
+`ON DELETE SET NULL (parent_id) ON UPDATE SET NULL`, which is what a host writes when it applies this
+block's own recommended repair, and that constraint then publishes a tenant's row to the fleet on an
+ordinary key rewrite [G8-BB3, G8-BB4]. `ON UPDATE CASCADE` writes the tenant column too, and it is
+reported rather than refused, because it moves a subtree consistently rather than across a boundary and
+because no tenant can reach it: rewriting a parent's tenant column is refused by the policy [G8-EE1],
+while the provisioning connection doing it carries the children with it [G8-EE2, G8-EE3].
+
+*Altitude.* Replaces the per-reference decision to notice that `REFERENCES parent (id)` on a shared
+table names every tenant's rows, which is a decision nobody writes down and which reads correct in
+review because it is exactly what a single-tenant schema says. It also replaces the reading of the
+cascade this design carried for a day: the row the engine destroys belongs to whoever planted the
+crossing reference, and a third tenant is untouched [G7-Z1], while a tenant cannot aim it elsewhere
+because it cannot write a row carrying another tenant [G7-Z2]. What one tenant durably does to another
+is the pin, a refused `DELETE`, and this block says that rather than letting the words "cross-tenant
+write" carry a severity the measurement does not support.
+
+*Mechanism.* A boot-time derivation over one catalog query, with no new declaration, no new
+configuration field and no flag. Its subject is every per-tenant relation of every plane the active driver walls
+with `row-scope`, closed over `pg_inherits` so a partition or an inheritance child carries its parent's
+declaration. **That is two sources and not one, which this pass's closing round measured the hard way.**
+On the shared plane the tenant column is ISO-01's declaration. On the tenant plane under `rowscope-pg`
+there is no such declaration, because ISO-01 says the shared plane is the only plane that owes a scope,
+and the column is the one the driver is configured with: a subject read from ISO-01 alone omits every
+tenant-plane relation on the one driver where the row predicate is the whole wall, and the crossing
+write and the existence oracle are live there with the derivation producing neither a refusal nor a
+line. What the subject is deliberately **not** is ISO-05's set filtered by the applied backstop
+migration: a host that declined the row policies under `acknowledgeNoBackofficeBackstop` declined
+policies and did not thereby decline referential integrity, and one boolean waiving a second guarantee
+is the conflation section 7's decision 13 spent a pass undoing. The query reads the runtime role's own
+privileges, so a key no caller can collide with is not in the report at all, which is what keeps
+`13-audit-worm.md`'s chain tables out of it without naming them: the runtime role holds `SELECT` on a
+member of `IMMUTABLE_TABLES` and nothing else, and granting it `INSERT` brings the line back
+[G6-S3, G6-S4]. Two findings refuse a boot, a reference that does not carry and pair the tenant column
+and a referential action that writes it; every other finding is a line the doctor prints, which
+`16-health-doctor.md`'s HLT-04 carries. The derivation and its two versions are in
+`_evidence/decision-17-2026-09-18/engine/derivation.mjs`; one boot read over two hundred relations, 799
+constraints and 600 indexes costs of the order of a tenth of a second on one warm machine
+[G5-T1 to G5-T3], beside ISO-06's probe and ISO-15's six axes, and the design quotes the order and not
+the figure.
+
+Four clauses of that query exist because this pass's closing round measured a host getting worse
+without them, and they are listed rather than implied. It reads a constraint once, at
+`conparentid = 0`, because a partition inherits its parent's constraint as a row of its own and the
+first version judged the partitioned case as a plain one and named it once per partition. It resolves
+a declared relation's name **schema-qualified** and never through `search_path`, because ISO-15 empties
+that setting for the duration of its own axes and an unqualified read there resolves every declared
+name to nothing, which is this whole invariant answering silently green on a host that has the defect
+[G8-GG1, G8-GG2]. A declared column the relation does not carry is its own finding rather than a NULL
+that downgrades a refusal to a report [G8-HH4]. And the surrogate exemption counts a partitioned
+relation's partition columns as part of its primary key rather than against it, because PostgreSQL
+requires them there, and requiring one column outright printed a line per partition, one more every day
+on a daily-partitioned relation [G8-HH1].
+
+The repair is always available and it is staged, which is what makes the refusal reachable. A host
+whose rows already cross cannot add the constraint at all, `23503` [G3-L2]; `NOT VALID` adds it over
+the same data [G3-L3], still refuses the next row that would cross [G3-L4], and the catalog says it is
+unvalidated so the doctor can read it [G3-L5]; `VALIDATE` refuses until the host repairs [G3-L6] and
+passes after [G3-L7]. **What that path costs is measured and not free.** The `NOT VALID` step takes a
+`ShareRowExclusiveLock` on the PARENT as well as on the relation being altered, so a tenant writing
+that parent meanwhile is refused `55P03` [G8-II3, G8-II4], which is a second live relation the
+migration does not name. The parent's `UNIQUE (tenant_column, id)` is one index build, and a host that
+cannot take the lock builds it with `CREATE UNIQUE INDEX CONCURRENTLY`, which needs a migration that
+does not run inside a transaction: a plain unique INDEX is enough for the reference to name, so the
+`ADD CONSTRAINT ... USING INDEX` the first version of this paragraph prescribed is not needed and its
+second exclusive lock is not paid [G8-JJ6]. Two steps this paragraph did not name and now does. The
+in-place index build stops the CHILD's writes too, because every child insert locks the parent for its
+own check. And the OLD single-column reference has to be dropped, or this derivation keeps refusing it
+[G8-JJ3]; that drop takes `ACCESS EXCLUSIVE` on both relations [G8-JJ4] and is the widest lock of the
+path, so the staged migration is three steps and its last one is the one to schedule. A cancelled
+concurrent build leaves an index behind that is unique, live and not valid, the retry then fails
+`42P07`, and the repair is a `DROP INDEX` this design would not otherwise have mentioned. Every
+duration here is a lower bound, because one long reader in front of a three-millisecond exclusive step
+holds every later statement behind it, which is why the migration sets `lock_timeout` and retries
+rather than waiting. And the index is permanent: on 100,000 rows it cost 42 and 49 per cent of the parent's write path in the
+two orders the measurement was run in, and 33 per cent of the relation's total size [G8-II1, G8-II2].
+That is the price of this invariant on every per-tenant relation that is the parent of a reference, it
+is paid forever rather than at the migration, and nothing here makes it smaller.
+
+*Why this is honestly weak, in eleven places.* What becomes inexpressible is a reference between two
+`not-null` per-tenant relations that the engine will resolve across the tenant boundary, on a host
+whose boot reads this. Eleven things stay expressible, and the last four were added by this pass's own
+closing round.
+
+1. **The surrogate primary key is exempt, and it is not a one-bit oracle.** A caller that can name
+   another tenant's primary key reads that row's VALUES, not its existence:
+   `INSERT ... ON CONFLICT (id) DO UPDATE ... WHERE <predicate over the conflicting row>` evaluates the
+   predicate over the invisible row and answers `42501` or nothing, and a binary search over the same
+   statement recovered a nine-character secret of another tenant's (**observed**, G7-Y1 to G7-Y4). No
+   key shape reaches it, because a composite primary key breaks every reference that names the parent
+   by id alone and sol declares no id type. What stands there instead is that the id be unguessable,
+   and the doctor reports a per-tenant relation whose surrogate key is sequential rather than random,
+   which is the one fact that decides whether this paragraph is reachable at all.
+2. **Volume, twice.** `pg_class.reltuples` hands the runtime role the fleet-wide row count [G1-E1],
+   and the sequence behind a surrogate key is fleet-wide, so a tenant's own two consecutive ids count
+   every other tenant's inserts in between [G1-E2, G2-H2]. Neither is closed by any key shape and
+   neither is closed here.
+3. **A partitioned relation.** Out of scope above, and the workaround is worse than it looks: with the
+   partition key in the unique key a tenant holds two rows with the same natural key in different
+   partitions, and a derivation that tests containment sees the tenant column in the key and accepts it
+   [G7-W4]. So a key containing the tenant column is not by itself evidence that it separates anything.
+4. **A relation nobody declared.** The derivation reports one, and reporting is all it can do: its
+   rows belong to a tenant through a parent and no column says so, which is section 7's decision 1.
+   The only cascade sol itself ships that crosses tenants is exactly that shape, and it is live on
+   every host that ran `create_tenant_webhook_deliveries_table`.
+5. **The declared column and the policy's column are compared by nobody here.** A key that carries the
+   declared tenant column while the relation's policy reads a different one separates nothing, and the
+   derivation stays silent by design [G6-R2a, G6-R2b], because that disagreement is ISO-13's boot
+   comparison between a relation's policies and the renderer, and a second reader for one fact is how
+   two answers start disagreeing.
+6. **Definer functions attached rather than declared.** A `SECURITY DEFINER` trigger function owned by
+   a `BYPASSRLS` role returns another tenant's data from an ordinary insert [G7-AA1]; ISO-15's
+   extension below is where that lands, and it is named here because a reader of this block will ask
+   what else bypasses the boundary without a key.
+7. **One machine, one major.** PostgreSQL 17.3, on a cluster created for this pass and discarded
+   after it, with SQL written for this pass. `ON DELETE SET NULL` with a column list is PostgreSQL 15
+   and later, and a host on an older major has the vector of the statement above and not the repair.
+   Beside the major, one thing this rule does not read is how the two sides COMPARE: a nondeterministic
+   collation on one side and not the other makes the reference resolve between two tenant strings that
+   differ, and the derivation sees a correct composite key. The reason it is a limit here and not a
+   defect is that the relation's policy reads the same column, so the two tenants are already one
+   tenant at the engine before any key is consulted, and what breaks first is not this.
+8. **The privilege read that keeps a key out of the inventory is a noise filter and not a control.**
+   The inventory asks whether the runtime role holds `INSERT` or `UPDATE` on the relation, and
+   request-path code reaches a key three ways that read does not see: a `SECURITY DEFINER` function,
+   which is the shape `13-audit-worm.md`'s WRM-11 mandates; an auto-updatable view; and a definer
+   trigger on a relation the role may write. Measured on a relation the runtime role may only read,
+   holding a fleet-wide natural key: the inventory says nothing, and the caller collides with that key
+   through the function and through the view, one bit per probe [G8-CC1 to G8-CC5]. This costs nothing
+   in refusals, because the inventory refuses nothing, and it costs a reader of a quiet report the
+   belief that there was no key to reach.
+9. **The doctor's lines on a healthy host, and what a host can do about them.** A relation nobody
+   declared, a reference into or out of one, and a reference whose parent is partitioned are each a
+   line that a host may not be able to clear at all: the first is section 7's decision 1, and the
+   third has no form of the shape this block asks for. Two of the permanent ones were removed by the
+   closing round rather than argued away, a partitioned relation's primary key and the corpus's own
+   deliberate detach under `unattributed` [G8-HH1, G8-HH2], and what is left is stated here so nobody
+   reads a quiet report as an all-clear or a noisy one as a defect. On the corpus this design measures
+   against, the first report of a stock install is four kinds over seven objects and not one of them
+   names anything the host wrote: two are sol's own relation and sol's own cascade, frozen until
+   section 7's decision 1 is answered; one is a satellite's deliberate nullability; and four are the
+   provider ids and idempotency keys decision 18 calls deliberate.
+10. **A reference that leaves the shared plane's schema is invisible in both directions.** The
+   undeclared findings are bounded by the schema this read walks, so a satellite referencing a relation
+   in the central schema or in `public` produces no line at all, and a host reading a clean report
+   cannot tell "no such reference" from "the reference leaves the schema I look at".
+11. **On a host that owns its own audit chain, the report is written by its subject.** Under
+   `isolation.acknowledgeServingRoleOwnsAuditChain` the serving role owns `13-audit-worm.md`'s chain
+   tables, so it holds the write privilege this block's inventory reads and both chain keys appear in
+   it; the only repair a reader would infer from that line, widening `UNIQUE (chain_key, seq)`, is
+   refused by WRM-09's boot check, which is the loop decision 18 was declined to avoid. And the same
+   role can revoke its own write privilege in one statement to clear the line while remaining the owner
+   and able to grant it back. Both halves are properties of that host class rather than of this
+   derivation, and they are named here because that class is the one with the weakest audit posture
+   this design admits.
+
+*Fail posture.* Boot failure, before the first request, naming each constraint and the staged migration
+that repairs it, on the two refusing findings only. Everything else is a doctor line and never a
+refusal, because the states it names are ones a real host cannot always leave. Never at runtime: the
+derivation reads the catalog and not a request. On a driver with no engine, `sqlite-memory`, there is
+no catalog to read and ISO-05's `protection` record is where that is already said.
+
+**Two things about that refusal are this pass's own closing round, and without them it is a deadlock.**
+First, it is **not raised in a process that does not serve**. AdonisJS boots the application before it
+constructs the migration runner, because `migration:run` declares `startApp: true` and the kernel runs
+`app.boot()` for exactly that flag, both read in the framework this bundle targets. A boot-phase
+refusal therefore fires inside the command that applies its own repair, and the host cannot boot and
+cannot migrate: the only exits are a hand-written psql session this design never mentions, or rolling
+sol back. So the refusal's subject is a serving process, which is the `console` environment ISO-15
+already reads for its provisioning connection, and every `ace` command boots regardless of what the
+derivation found. The doctor prints the findings there, so the operator sees them in the process that
+can act on them. Second, it carries `isolation.acknowledgeUnkeyedTenantReferences`, attached to the
+refusal and never to a warning, which is `00-foundation.md`'s discipline rule 7 and what every sibling
+refusal in this bundle already has: ISO-09's default install has `acknowledgeNoBackofficeBackstop` and
+ISO-16 has `isolation.acknowledgeUnadjudicatedEngineVersion`. A host that cannot repair today declares
+that in writing and is listed by HLT-04, rather than choosing between an outage and a rollback. That
+flag is a posture and not the per-constraint exception list this pass wrote and its panel withdrew: it
+declares that this host's references are unkeyed, it admits no entries, and sol derives nothing from
+it.
+
+*Mutant.* Take a correct composite reference and write it back as `FOREIGN KEY (parent_id) REFERENCES
+parent (id)`: the derivation names it [G6-P0 against the shipped fixture]. Transpose the two column
+lists of a correct one, `(parent_id, tenant_id) REFERENCES parent (tenant_id, id)`, which is a name
+test's blind spot: the engine resolves a child of A's onto a row of B's [G6-M5a, G6-M5b]
+and the derivation names it [G6-M5d]. Add `ON DELETE SET NULL` to a correct composite key on a
+`shared-default` relation: a tenant's own delete publishes its row [G6-M12a, G6-M12b] and the
+derivation names it [G6-M12d]. Declare a relation that no longer exists: the first version of this
+derivation took the whole read down with `42P01` [G6-M14a] and this one names it [G6-M14b]. Null
+mutants, which must stay silent: a correct pair produces nothing [G6-P0]; a unique key written
+`(email, tenant_id)` rather than `(tenant_id, email)` separates namespaces and is not a finding
+[G6-M13a, G6-M13c]; and a chain table under WRM-10's `(chain_key, seq)` produces nothing while the
+runtime role cannot write it [G6-S3].
+
+*Guard.* The boot derivation is one half and it cannot be watched going red in CI, so the other half
+is a scan in the check suite over the same query with the fourteen shapes of
+`_evidence/decision-17-2026-09-18/engine/g6_mutants.mjs` as its planted cases, each asserting the
+finding kind by name, plus the three null mutants above. One integration fixture boots a two-relation
+application with a crossing reference and asserts the refusal names the constraint; one asserts that
+the same fixture with the composite key boots. The doctor's lines are HLT-04's and carry its guard.
+
+*Anchors.*
+- `derivation` `packages/sol/src/isolation/tenant_keys.ts` must contain `deriveReferenceFindings`
+- `exhaustive` `packages/sol/src/isolation/tenant_keys.ts` must contain `REFERENCE_FINDING_KINDS`
+- `scan` `packages/sol/scripts/check-tenant-keys.mjs` must contain `reference-without-tenant`
+- `spec` `packages/sol/tests/@integration/fault_injection/tenant_keys.spec.ts` must contain `reference-action-writes-tenant`
+
+*Additive or breaking.* Breaking for a host holding a reference between two `not-null` per-tenant
+relations that does not carry the tenant column, which is a boot failure naming the constraint, and
+breaking for one whose composite reference carries `ON DELETE SET NULL` or `SET DEFAULT` over the
+tenant column. Additive for every other host, and on the corpus this design measures against it is
+additive for all of them: the old tree holds two foreign keys, one whose referencing column is the
+tenant column itself and one on a relation with no tenant column at all, so this invariant refuses
+nothing there today. That is a total read with an empty subject on the only corpus measured, and it is
+written here rather than discovered later. **And the sentence above is a measurement of one driver, so
+it says what driver.** The old tree is `schema-pg`, where a tenant's own relations live in a schema of
+their own and carry no tenant column, so on that driver the shared plane is the whole subject and the
+two references it holds are out of it. Under `rowscope-pg` every business relation is a per-tenant
+relation on the tenant plane and every reference between two of them is in scope, which is a schema
+rather than a pair, so the cost there is one index build per referenced parent and one staged
+constraint per reference, over the host's own application. Both belong here, because a reader who
+meets only the first prices this invariant at nothing, and the pass's own closing round first
+overstated the second by assuming those relations are ISO-01 declarations, which they are not: they
+reach the subject through the driver's plane and its configured column, which is why the mechanism
+above reads two sources.
+
 ## 4. Fix order
 
 ISO-01 before ISO-02, without exception. ISO-02's `forTenant` needs to know the tenant column, and it needs to
@@ -2634,6 +2982,14 @@ records the flag it reuses. Corrected the same day after the review's second pan
 placement, wave 3, reading machinery that lands a wave later. The fault-injection specs
 `backstop_owner.spec.ts`, `platform_read_engine.spec.ts` and `nullable_tenant_column.spec.ts` land in
 wave 4.
+
+ISO-17 lands in wave 4 beside ISO-13 and ISO-15, and its ordering against the satellites is the one that
+matters: its derivation must run before any satellite's first per-tenant migration on a host, because a
+reference written without the tenant column is cheap to write and expensive to repair, and the repair is
+a data question rather than a schema one. It reads ISO-01's declarations rather than ISO-05's filtered
+set, so it does not wait for the backstop migration and is not declined with it. Its own restriction
+means it lands with nothing to refuse on a host whose per-tenant relations are all `unattributed` or
+`shared-default`, which is stated in its verdict rather than discovered.
 
 ## 5. Acceptance
 
@@ -2761,6 +3117,16 @@ wave 4.
   policy; a wrapped policy whose argument reads the row; a `FOR ALL` platform policy; and a plane
   function with an unqualified relation, an unqualified operator, no pinned search path, or no
   `SECURITY DEFINER` where the renderer declares one.
+- After ISO-17, in the same tier from wave 4: a fixture holding a reference between two `not-null`
+  per-tenant relations that names the parent by id alone refuses the boot naming the constraint; the
+  same fixture with the composite key boots; a composite key carrying `ON DELETE SET NULL` over the
+  tenant column refuses the boot, and the same key with the engine's column list boots; a nullable
+  tenant column, a partitioned parent, an unvalidated constraint, an invalid unique index, a relation
+  nobody declared and a reference from one each produce a doctor line and no refusal.
+  `check-tenant-keys.mjs --self-test` plants the fourteen shapes of
+  `_evidence/decision-17-2026-09-18/engine/g6_mutants.mjs` and asserts each finding kind by name, with
+  the three null mutants green: a correct pair, a unique key written `(email, tenant_id)`, and a chain
+  table under `13-audit-worm.md`'s WRM-10 shape while the runtime role cannot write it.
 
 ## 6. The honesty bound
 
@@ -2929,6 +3295,19 @@ wave 4.
   those grants admit; the engine then holds a ledger row naming what that code chose, which is the
   attribution record and not a defence, and nothing in this bundle makes the open function refuse its
   own caller.
+- **The engine's key checks read no policy, and ISO-17 takes one half of that.** What it takes is a
+  reference between two `not-null` per-tenant relations, and it takes it on a corpus where that has no
+  instance: the old tree holds two foreign keys and neither is in the subject, so on the only tree this
+  design measures against the invariant refuses nothing today. What it does not take is uniqueness, for
+  three measured reasons section 7's decision 18 carries, and the effect is that a per-tenant relation
+  may hold a fleet-wide natural key with nothing in this bundle refusing it. Beside both, three channels
+  stay open and no key shape reaches any of them: `pg_class.reltuples`, the fleet-wide sequence behind a
+  surrogate key, and the surrogate key itself, over which `INSERT ... ON CONFLICT ... DO UPDATE ... WHERE`
+  reads another tenant's VALUES rather than their existence (**observed**,
+  `_evidence/decision-17-2026-09-18/engine/g7_panel_findings.txt`, G7-Y4). The last of those is the one
+  a reader should carry away, because it is the residue that decides whether the rest matters: where a
+  per-tenant relation's surrogate key is guessable, the oracle this document narrows elsewhere is open
+  by arithmetic, and all the doctor does is say so.
 
 ## 7. Open decisions owned by the user
 
@@ -2937,6 +3316,16 @@ wave 4.
    the parent model named, so `forTenant` can join rather than filter. The alternative, adding a
    `tenant_id` column to the deliveries table, is a migration on a table that can be large and buys
    denormalised correctness. This affects one table today and the answer sets the pattern.
+   **Sharpened 2026-09-18 by the referential-integrity pass** (`DECISION-2026-09-18-referential-integrity.md`),
+   which found that this open decision is what blocks the only measured instance of ISO-17's defect.
+   `tenant_webhook_deliveries` carries `webhook_id uuid REFERENCES backoffice.tenant_webhooks (id) ON
+   DELETE CASCADE` in sol's own stub, so on every host that ran it a tenant writes a delivery row
+   referencing another tenant's webhook, reads every delivery row in the fleet because a relation with
+   no tenant column carries no policy, and the owner's delete destroys the writer's row. ISO-17 cannot
+   reach it, because the relation declares no tenant column and is in nobody's per-tenant set: its
+   derivation reports the relation and the reference as undeclared and refuses neither. So this
+   decision is no longer only about a scope axis and a join; it is the repair for a live crossing, and
+   the pass that answers it owns that migration.
 2. **Does `Tenant` itself live on this plane?** It is the host's model, it has no tenant column, and
    it is `platform` by any reading. Recommended: sol declares the expectation in
    `TenantRepositoryContract` rather than in a base class, since sol never imports the host's model.
@@ -3190,6 +3579,39 @@ visible beside it.
     an entry yet and a test invented before its cases are known is the hardwiring
     `00-foundation.md` forbids.
 
+    **Decided 2026-09-18** (`DECISION-2026-09-18-referential-integrity.md`), and the recommendation
+    above is refused in the same pass that answers the question. **The test is the ATTRIBUTE half of
+    ISO-15's role test applied to `pg_proc.proowner`, and not the whole of it**, because the whole of
+    it refuses the legitimate shape: `13-audit-worm.md`'s WRM-11 requires every append function to be
+    owned by the chain table's owner, and that owner owns relations in ISO-05's derived subject, so a
+    test asking "owns none of them" refuses the entry a host writes to keep a real job alive. What the
+    attribute half separates is what actually differs: inside a tenant's claim, a definer function
+    owned by a `BYPASSRLS` role hands its caller every tenant's rows, while the same body owned by an
+    ordinary role, or by the relations' own owner under `FORCE`, hands back exactly what the caller
+    already had (**observed**, `_evidence/decision-17-2026-09-18/engine/g4_definer_subjects.txt`, G4-O0
+    to G4-O3). The reason the earlier reading held, that the test would be invented before its cases,
+    is answered by the measurement and by a case the pass did not expect: **the subject was too narrow,
+    not the test**. A `SECURITY DEFINER` trigger function owned by a `BYPASSRLS` role returns another
+    tenant's data from an ordinary insert, and nothing declares it anywhere, because it is attached to
+    a relation rather than listed [G7-AA1]; the read that sees it is the join ISO-15 already makes,
+    pointed at `pg_trigger.tgfoid` [G7-AA2]. So ISO-15's read gains the definer functions
+    attached to a relation ISO-01 declares per-tenant, and the declared entry is tested by the same
+    half. **The closing round then narrowed that twice**: the widened read REPORTS rather than
+    refusing, because the trigger function a host already has was created by whoever ran the migration
+    and its owner is commonly a superuser, so a refusal would be one on a state the host cannot leave
+    without redesigning why the function is definer at all; and its subject is ISO-01's declarations
+    rather than ISO-05's filtered set, because the same pass had written the two subjects differently
+    and a host that declined the row policies has not declined this. Two bounds
+    are written beside it rather than implied: the owner join reads one function and a body is a call
+    graph, so an ordinary owner whose function calls a bypassing one confers the fleet and the join
+    says otherwise [G4-O4b]; and the owner is one `ALTER FUNCTION` away at any time [G4-O5], which is
+    decision 14's window, so the doctor's re-read carries this fact and not the boot alone. **And this
+    pass's own probe had to be corrected before any of it counted**: the first version of G4-O2 and
+    G4-O3 asserted a zero with no claim set, where the policy denies everything and every function
+    answers zero, including one that bypasses everything. The panel's bypass lens caught it, the
+    assertions now set the claim, and the answer changed from "reads nothing" to "reads what the
+    caller would".
+
 17. **Do the engine's referential-integrity checks cross the tenant boundary, and whose subject is
     that?** Added 2026-09-18 by the decision-10 panel's closing round
     (`DECISION-2026-09-18-mint-and-read.md`) and **left open, which is a decision and not an omission**,
@@ -3215,3 +3637,70 @@ visible beside it.
     subject rather than ISO-13's policy. It affects only a relation carrying a unique natural key or a
     foreign key, which is why it is a decision and not a refusal: the measurement is in
     `_evidence/decision-10-2026-09-18/` and the panel that answers it owns the migration.
+
+    **Decided 2026-09-18 in one half and declined in the other**
+    (`DECISION-2026-09-18-referential-integrity.md`). The reference half is taken and is ISO-17: on a
+    per-tenant shared-plane relation whose tenant column is `NOT NULL`, a foreign key to another such
+    relation carries the tenant column on both sides at the same position, and no referential action on
+    such a key writes that column. The second clause is not decoration: the composite key is itself what
+    lets `ON DELETE SET NULL` and `SET DEFAULT` rewrite the tenant column, which a single-column key
+    cannot do, so a rule stopping at the columns would open a publication vector while closing an oracle
+    (**observed**, `_evidence/decision-17-2026-09-18/engine/g7_panel_findings.txt`, G7-X1 to G7-X5).
+    Three restrictions are part of the decision and each is a measurement: a nullable tenant column is
+    out, because there the composite key is not checked at all and the single-column key it replaces
+    was [G7-V1 to G7-V4]; a partitioned parent is out, because the unique constraint the reference needs
+    cannot exist there [G7-W1 to G7-W3]; and the uniqueness half is out, which decision 18 carries.
+    What it costs and what it does not reach are in ISO-17's own fields, including that on the corpus
+    this design measures against it refuses nothing today. **Its own closing round then added the two
+    things that make the refusal survivable**, after measuring that without them it is a deadlock: it
+    is not raised in a process that does not serve, because AdonisJS boots the application before it
+    runs a migration and the refusal would otherwise fire inside the command that repairs it; and it
+    carries `isolation.acknowledgeUnkeyedTenantReferences`, which is discipline rule 7 and what every
+    sibling refusal in this bundle already had.
+
+    The alternatives kept visible. **Doing nothing**, which is what stood until this pass, leaves a
+    cross-tenant reference writable by request-path code with no session and no claim, and the argument
+    for it is that the row the cascade destroys belongs to whoever planted the reference and no third
+    party is reached [G7-Z1, G7-Z2], so what one tenant durably does to another is the pin, a refused
+    `DELETE`. **Composite primary keys**, which would close the surrogate oracle as well, are refused
+    because they break every reference that names a parent by id alone and sol declares no id type.
+    **And a declared exception list**, of the shape `isolation.runtimeRolePermitted` has, was written by
+    this pass and withdrawn by its own panel: for a role ISO-15 derives the verdict for the subject, and
+    for a key there is no second derivation sol can run, so the reason string would be the whole control,
+    which is `01-diagnosis.md`'s R4 shape wearing the name of a construct that refuses it.
+
+18. **Does a per-tenant relation's UNIQUENESS carry the tenant column, and what could force it?** Added
+    2026-09-18 by the referential-integrity pass (`DECISION-2026-09-18-referential-integrity.md`) and
+    **left open, which is a decline and not an omission**: the pass proposed the rule, its panel broke
+    it in three independent places, and it is written here with the measurements rather than softened
+    into ISO-17. The rule proposed was that every uniqueness constraint on a per-tenant shared-plane
+    relation carries the tenant column. What broke it. **First, sol's own audit chain.**
+    `13-audit-worm.md`'s WRM-10 requires the uniqueness on both chain tables to be
+    `UNIQUE (chain_key, seq)` and WRM-09's boot check finds the constraint by exactly those columns, so
+    the rule reports sol's own relations on every host from its first boot, and the repair it points at
+    is refused by the other boot check (**observed**,
+    `_evidence/decision-17-2026-09-18/engine/g6_mutants.txt`, G6-S1, G6-S2). **Second, a nullable tenant
+    column.** Widening a fleet-wide key to carry a nullable tenant column REMOVES a uniqueness the host
+    holds today, because a btree treats nulls as distinct, and every tenant then reads two rows where
+    the product guaranteed one [G7-U1 to G7-U3]. **Third, the corpus.** On the only tree this design
+    measures against, every per-tenant natural key already carries the tenant and every fleet-wide key
+    is deliberate: a provider's customer id, a provider's subscription id, a webhook event id that is
+    an idempotency key, where per-tenant uniqueness would process one provider event once per tenant.
+    No catalog read can tell a deliberate fleet-wide key from a forgotten one, which is the honest
+    reason and the one that stands on its own.
+
+    What the pass took instead, and it is one line rather than a rule: the derivation reports, as an
+    inventory the doctor prints and never as a refusal, every unique key on a per-tenant relation that
+    a caller can collide with and that does not carry the tenant column, read through the runtime
+    role's own privileges so that a relation the role may only read is not in it [G6-S3, G6-S4].
+    Recommended, for the pass that answers this: the fact belongs on the model rather than in the
+    host's configuration, as a fifth member of ISO-01's per-tenant `ScopeDeclared` form beside
+    `tenantNull` and `platformRead`, because a key that is fleet-wide on purpose is a fact about the
+    migration a satellite wrote and not about the host's cluster, which is section 7's decision 12's own
+    reasoning; the boot then compares the declaration with the catalog and a relation whose key
+    contradicts its declaration refuses the boot, which is a comparison sol can actually run. The cost
+    is a required static on every per-tenant model and a line in every satellite, and the alternative
+    kept visible is the inventory alone, which is what ships until this is answered. It blocks nothing
+    before wave 4 and it should be answered with ISO-01's extension rather than after it, because
+    adding a required static to a registration choke twice is the breakage that annoys a host for no
+    reason.

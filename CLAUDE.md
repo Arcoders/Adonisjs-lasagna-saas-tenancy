@@ -32,8 +32,38 @@ the document owning its surface; five rows declare one, each with a reason the g
 `design/core-readiness/HANDOFF.md` is the measured inventory the design rests on: 68 demands on the
 kernel and 124 defects in the old core, every row anchored to a file and a line.
 
-`design/sol-build/DECISION-2026-09-18-mint-and-read.md` is the newest record and it is the one to read
-first, because it corrects the record below it in the place that record called its own largest finding.
+`design/sol-build/DECISION-2026-09-18-referential-integrity.md` is the newest record and it is the one
+to read first. It is the panel the record below it asked for over `06-isolation.md` section 7's decisions
+16 and 17, and it is a record of a construct **half taken and half declined**, which is the part worth
+carrying. The engine applies a unique index, an exclusion constraint and a foreign-key check with row
+security bypassed, so request-path code inside one tenant's claim, with no platform session in existence,
+separates another tenant's namespace one `23505` at a time, writes a reference to a row it cannot read,
+pins that row against its owner's delete and, under `ON DELETE CASCADE`, has its own row destroyed when
+the owner deletes. What is taken is **ISO-17**: on a per-tenant shared-plane relation whose tenant column
+is `NOT NULL`, a foreign key to another such relation carries the tenant column on both sides at the same
+position, and no referential action on such a key writes that column, because the composite key is itself
+what lets `ON DELETE SET NULL` and `SET DEFAULT` rewrite the tenant and publish a row to the fleet. What
+is **declined** is the other half, that every unique key carry the tenant column, and it was declined
+because three of the pass's five lenses broke it independently: it reports sol's own audit chain on every
+host, where `13-audit-worm.md`'s WRM-10 requires `UNIQUE (chain_key, seq)` and WRM-09's boot check
+requires exactly those columns; widening a key over a nullable tenant column REMOVES a uniqueness a host
+holds today; and on the only corpus this design measures against every fleet-wide key is deliberate, one
+of them an idempotency key whose per-tenant version would process a provider's webhook once per tenant.
+It is now section 7's decision 18, with the measurements attached. **Decision 16 is answered by refusing
+the recommendation it carried**: testing a declared definer function by the whole of ISO-15's role test
+would refuse WRM-11's own append functions, so the test is the attribute half applied to the owner, and
+the subject widens to the definer functions a relation carries rather than declares, because a trigger
+function owned by a `BYPASSRLS` role returns another tenant's data from an ordinary insert. Two facts
+this record measured change how the defect above should be read: the engine **redacts** the key value
+from the error wherever row security applies, so the oracle leaks one bit and not a value; and the row
+the cascade destroys always belongs to whoever planted the reference, so what one tenant durably does to
+another is the pin. And one is worse than anything the pass set out to find: where a per-tenant
+relation's surrogate primary key is guessable, `INSERT ... ON CONFLICT ... DO UPDATE ... WHERE` reads
+another tenant's VALUES, which no key shape reaches. 157 assertions across seven probes sit in
+`_evidence/decision-17-2026-09-18/`.
+
+`design/sol-build/DECISION-2026-09-18-mint-and-read.md` is the record before it, and it corrects the one
+below it in the place that record called its own largest finding.
 `08-scope.md` section 7's decision 10, left open on 2026-09-17 for a panel, is **declined**: the
 construct it proposed moved the session mint and not the read, so the same secret presented on the
 serving connection still read every tenant; it refused the mint in the process decision 8 four

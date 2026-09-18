@@ -214,6 +214,32 @@ a report that omitted it would be silent exactly where it is most needed. Its ow
 the read path is named here rather than assumed: the first version of this paragraph described a line
 the process that serves cannot produce.
 
+**Extended 2026-09-18 by the referential-integrity pass**
+(`DECISION-2026-09-18-referential-integrity.md`), with the derived lines `06-isolation.md`'s ISO-17
+reports through. They are read on the connection the application serves with, because the catalog
+answers that role (**observed**, `_evidence/decision-17-2026-09-18/engine/g4_definer_subjects.txt`, and
+`g6_mutants.txt` throughout), which is what separates them from the platform lines above that need the
+provisioning connection. One line per finding kind ISO-17's derivation produces and does not refuse:
+a relation in the shared plane's schema that no model declared, and a reference into or out of one,
+since its rows may belong to a tenant with no column saying so; a reference whose tenant column is
+nullable or whose parent is partitioned, both of which ISO-17 leaves alone with its reason; a
+constraint the host added `NOT VALID` and has not validated, which is the staged repair in progress;
+a unique index that is not valid, which enforces nothing while reading like a key; a referential
+action that clears a tenant column or cascades one, which are the two writes of it this design admits;
+a declared relation that no longer exists and a declared tenant column a relation does not carry, both
+of which are a rename nobody followed; and the inventory of unique keys a caller can collide with that
+do not carry the tenant column, which is a list and not a verdict, because no catalog read can tell a
+key that is fleet-wide on purpose from one that forgot, and because the privilege read it is filtered
+through is a noise filter that a definer function or an updatable view walks past, which ISO-17's own
+weak places say. One line of the report is therefore about the report: a host reading no inventory
+lines has been told that no key was reached through a privilege the runtime role holds, and not that
+none exists.
+One more line is not a finding of the derivation and is the one an operator should read first: every
+per-tenant relation whose surrogate primary key is sequential rather than unguessable, because that is
+the fact that decides whether the oracle ISO-17's own honest-limit field describes is arithmetic or
+guesswork. The `Record` over the kinds stays total, so a kind added to the derivation and not to the
+report is a compile error.
+
 *Altitude.* Replaces the assumption that a registered check is a running check, which is the
 assumption `10-platform.md`'s finding is made of.
 

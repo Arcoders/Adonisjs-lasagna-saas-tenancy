@@ -43,7 +43,7 @@ reports a row whose closer lives outside the document owning its surface, five o
 `21-demand-coverage.md` carries how that was measured and why no other table in this bundle could
 have shown it.
 
-Four dated records sit beside the documents and are read after them, newest last, and each one
+Five dated records sit beside the documents and are read after them, newest last, and each one
 corrects the one before it in at least one place. `AUDIT-2026-09-14.md` is the
 pre-implementation audit, with its execution recorded in its section R and the cross-tenant review's
 corrections to it in its section S. `REVIEW-2026-09-16-cross-tenant.md` validated an architecture
@@ -57,7 +57,12 @@ defects in it, four of them one mistake in four places: a boot refusal with no f
 host cannot leave. `DECISION-2026-09-18-mint-and-read.md` is the panel that record asked for over
 `08-scope.md`'s decision 10; it declined the construct on the table, corrected the premise that ranked
 it first, and bound a cross-tenant read to a designated connection instead, with its evidence in
-`_evidence/decision-10-2026-09-18/`. `check-crossrefs.mjs` resolves every record-shaped name inside a
+`_evidence/decision-10-2026-09-18/`. `DECISION-2026-09-18-referential-integrity.md` is the panel that
+record's own closing round asked for over `06-isolation.md`'s decisions 16 and 17; it took the
+reference half as ISO-17, declined the uniqueness half after three of its five lenses broke it on sol's
+own audit chain, answered decision 16 by refusing the recommendation that decision carried, and
+measured that the engine redacts what the oracle leaks and that the cascade destroys the row of
+whoever planted it, with its evidence in `_evidence/decision-17-2026-09-18/`. `check-crossrefs.mjs` resolves every record-shaped name inside a
 backtick span, and every `_evidence/` path, in every markdown file of the bundle.
 
 Then `00-foundation.md`, in full, whatever you intend to touch. Three of its parts change how everything
@@ -126,7 +131,7 @@ could not be followed without guessing. `23-invariant-anchors.md` section 2 carr
 | `23-invariant-anchors.md` | The layer under the invariants: the ID scheme, the four gates that keep it, and how an invariant reaches the code that enforces it once code exists. Read it before writing a new invariant. | written |
 | `CROSSWALK.md` | 157 symbols mapped to their sol entry point. | **generated** |
 | `BUNDLE-IMPACT.md` | The 70 documents in the three finished design bundles that name a moved symbol. | **generated** |
-| `INVARIANTS.md` | All 135 invariants, addressed to the line, with a completeness check on each BLOCK, not on the document name, and the debt named per field. | **generated** |
+| `INVARIANTS.md` | All 136 invariants, addressed to the line, with a completeness check on each BLOCK, not on the document name, and the debt named per field. | **generated** |
 | `DEMAND-COVERAGE.md` | The 68 demands from `design/core-readiness/`: 37 closed, 27 partial, 0 open, 4 declined, with the open ones grouped by the document that must adopt them. | **generated** |
 
 `_evidence/` holds twelve scripts, the JSON they produce, and `MEASUREMENTS.md`, which records what

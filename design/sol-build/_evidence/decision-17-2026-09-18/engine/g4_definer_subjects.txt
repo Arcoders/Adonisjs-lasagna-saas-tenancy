@@ -1,0 +1,24 @@
+
+=== O. Decision 16: what a declared definer function confers ===
+ok   G4-O0 the claim is set and an ordinary function reads exactly one row, so a zero below means something :: got 1
+ok   G4-O1 a definer function owned by a BYPASSRLS role reads the whole fleet for its caller :: got 2
+ok   G4-O2 the same body owned by an ordinary role reads what the caller would, no more :: got 1
+ok   G4-O3 and owned by the relations OWNER it reads the claim and no other tenant, which is what FORCE is for :: got 1
+    ^ O1 against O2 and O3: what separates them is one ATTRIBUTE of the owner and not ownership.
+      A definer function owned by a BYPASSRLS role hands its caller the fleet; owned by an
+      ordinary role, or by the relations own owner under FORCE, it hands back what the caller
+      already had. And all three answered ZERO before this probe set the claim, which is the
+      vacuity the panel caught: the first version proved nothing about any of them.
+ok   G4-O4 and the read that answers it is one join the boot already makes, on the runtime connection :: got ["report_bypass:bypass_g4:false:true","report_chain:sol_owner_g4:false:false","report_owner:sol_owner_g4:false:false","report_plain:plain_g4:false:false"]
+ok   G4-O4b a function whose OWNER is ordinary and whose BODY calls a bypassing one reads the fleet :: got [2,"sol_owner_g4"]
+    ^ O4b is the limit of the owner test, raised by the panel and measured rather than argued:
+      the test reads one function owner and a body is a call graph. What the boot sees is every
+      definer function in every schema, ISO-15 axis 4, and not which of them another calls.
+ok   G4-O5 the owner can change after the declaration, so the test is a snapshot like every other :: got [2,"bypass_g4"]
+    ^ O5 is decision 14's window, not a new one: the same ALTER a DBA runs during an incident
+      moves this fact too, and the doctor re-read is what sees it.
+
+=== Z. Residue ===
+ok   G4-Z1 this run left none of its four roles and no database behind :: got [0,0]
+
+ALL ASSERTIONS HELD

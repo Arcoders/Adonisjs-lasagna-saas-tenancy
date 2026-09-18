@@ -1,0 +1,53 @@
+
+=== J. A nullable tenant column, and what MATCH SIMPLE does with it ===
+ok   G3-J1 the composite key still refuses a tenant's reference to another tenant's row :: got "23503"
+ok   G3-J2 but a row whose tenant is NULL may reference an id that exists for nobody at all :: got "no-error"
+    ^ J2 is MATCH SIMPLE: with any key column null the constraint is not checked at all. The
+      answer of g2, written without a word about nullability, silently stops enforcing on the
+      two ISO-14 meanings that make the column nullable.
+ok   G3-J3 under MATCH FULL the same write is refused, naming the mixture rather than the row :: got "23503: insert or update on table \"inbound_lines\" violates foreign key constraint \"lines_inbound_fkey\""
+ok   G3-J4 but MATCH FULL also refuses the LEGITIMATE pair: an unattributed line under an unattributed row :: got "23503"
+    ^ J4 is why MATCH FULL is not the answer either. MATCH FULL admits a key that is null in
+      EVERY column and refuses one that mixes a null with a value, and a reference is always a
+      value, so on a nullable tenant column MATCH FULL does not tighten the check: it forbids
+      an unattributed row from referencing its own parent at all.
+ok   G3-J5 and the unchecked branch is unreachable by a tenant, which is what makes MATCH SIMPLE bearable :: got "42501"
+    ^ J1 with J5: a TENANT cannot reach the branch MATCH SIMPLE stops checking, because the
+      policy refuses it a null tenant column. What the hole costs is the integrity of rows the
+      PLATFORM writes, under ISO-13's unattributed write, and not one tenant's isolation from
+      another. That is a different bill and the design should say which one it is paying.
+ok   G3-J6 a tenant reads none of these rows either way, so none of this moved a read :: got 0
+
+=== K. The reference the composite key forbids, and the parent that needs none ===
+ok   G3-K1 a tenant referencing a null-tenant parent row is refused by the composite key :: got "23503"
+    ^ K1 is the cost. Under ISO-14's `shared-default` a tenant legitimately reads a null-tenant
+      row, and a foreign key carrying the tenant column cannot express "my tenant or null".
+      A relation that needs that reference keeps a single-column key and declares it, or the
+      defaults move to a platform-scoped relation, which is what K2 measures.
+ok   G3-K2 a foreign key to a PLATFORM-scoped parent needs no tenant column and leaks nothing new :: got "no-error"
+ok   G3-K3 because the same caller reads every row of that parent anyway, with no claim at all :: got 2
+
+=== L. The staged path, for a host whose rows already cross the boundary ===
+ok   G3-L1 the host already holds a row that crosses the boundary, which is the defect itself :: got 1
+ok   G3-L2 so the constraint cannot be added at all: the migration fails on the data :: got "23503"
+ok   G3-L3 NOT VALID adds it over the same data :: got "no-error"
+ok   G3-L4 and a NOT VALID constraint still refuses the NEXT row that would cross, which is the point :: got "23503"
+ok   G3-L5 the catalog says it is unvalidated, which is what a doctor line reads :: got false
+ok   G3-L6 VALIDATE refuses until the host repairs the row that crosses :: got "23503"
+ok   G3-L7 and passes once it has, which is the whole of the migration a live host runs :: got "no-error"
+ok   G3-L8 the old single-column key is still there beside it, and removing it is a second step :: got 2
+
+=== M. The other kinds of constraint that bypass row security the same way ===
+ok   G3-M0 btree_gist is available on this cluster, which the tenant-carrying exclusion needs :: got "no-error"
+ok   G3-M1 an exclusion constraint crosses the boundary exactly as a unique key does :: got "23P01"
+ok   G3-M2 and carrying the tenant column into it closes that exactly as the unique key does :: got "no-error"
+ok   G3-M3 a PARTIAL unique index leaks the same way, so the rule is about every unique index :: got "23505"
+ok   G3-M4 and so does a unique index on an EXPRESSION, which no column list names :: got "23505"
+ok   G3-M5 a SELF-referencing foreign key crosses the boundary too, inside one relation :: got "no-error"
+    ^ M5 matters because a tree inside one relation reads like the safest shape there is, and
+      the rule has to name it: the parent of a row is a row of the same tenant.
+
+=== Z. Residue ===
+ok   G3-Z1 this run left neither its roles nor its database behind :: got [0,0]
+
+ALL ASSERTIONS HELD

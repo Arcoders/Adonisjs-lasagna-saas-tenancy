@@ -1,0 +1,35 @@
+
+=== F. The four leaks of g1, against the composite shape ===
+ok   G2-F0 the same posture as g1: an ordinary runtime role that owns nothing :: got [false,false]
+ok   G2-F1 G1-B1 closes: tenant A takes a slug tenant B holds, because the namespace is per tenant :: got "no-error"
+ok   G2-F1b and A still cannot take a slug A itself holds, so the constraint did not stop constraining :: got "23505"
+ok   G2-F2 G1-C2 closes: a reference to another tenant's row is refused :: got "23503"
+ok   G2-F3 G1-C3 closes as an ORACLE: the two refusals are one string, so the answer carries no bit :: got true
+    ^ both read: 23503: insert or update on table "documents" violates foreign key constraint "documents_workspace_fkey" | Key is not present in table "workspaces".
+      A cannot tell a row of B's from a row of nobody's, which is the whole of the fix on this
+      path. It works because the engine redacts the key under row security, which g1-B3b
+      measured, so the composite key and the redaction close it together.
+ok   G2-F4 G1-D1 closes: B deletes its own workspace, with A's row still in the table :: got "no-error"
+ok   G2-F5 G1-D4 closes: B deleting its remaining workspace touches nothing of A's under CASCADE :: got "deleted"
+ok   G2-F5b A's documents are untouched, which is the cross-tenant write gone :: got [2,2]
+
+=== G. What the constraint must still do, inside one tenant ===
+ok   G2-G1 a tenant's own reference is accepted, so the foreign key still does its job :: got "no-error"
+ok   G2-G2 and deleting its own parent cascades to its own children only :: got 0
+ok   G2-G3pre tenant A holds exactly one document again, so the next assertion has a subject :: got 1
+ok   G2-G3 a tenant cannot re-point its own row at another tenant by rewriting its tenant column :: got "42501"
+ok   G2-G4 and a write claiming to be another tenant is refused by the policy before any key is read :: got "42501"
+
+=== H. What survives, recorded as residue and not argued away ===
+ok   G2-H0 tenant A reads none of the row the next assertion probes for :: got 0
+ok   G2-H1 the surrogate primary key is still one namespace, so an explicit id probes existence :: got "23505"
+    ^ H1 is the oracle g1-B1 measured, moved from the natural key to the surrogate one. A
+      composite primary key would break every foreign key that names the parent by id alone,
+      and sol declares no id type, so what closes H1 is an unguessable id and nothing here.
+ok   G2-H2 the identity sequence is still fleet-wide, so G1-E2 is untouched by any key shape :: got 4
+ok   G2-H3 and so is the catalog's row count, which no constraint reaches :: got true
+
+=== Z. Residue ===
+ok   G2-Z1 this run left neither its roles nor its database behind :: got [0,0]
+
+ALL ASSERTIONS HELD
