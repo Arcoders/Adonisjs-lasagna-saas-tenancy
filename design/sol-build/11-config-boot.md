@@ -89,6 +89,18 @@ admits, what boot derives rather than accepts, and the ordering the provider lif
   tree instead exports the name and opens it from in-app code (`services/index.ts:118`,
   `services/isolation/vector_provisioning.ts:154`), which is the posture ISO-15 refuses (panel 3,
   advocate-5).
+  **Extended 2026-09-18 by the decision-10 panel** (`DECISION-2026-09-18-mint-and-read.md`), and the
+  extension is that **the configuration gains nothing, at either level**, which is worth a bullet
+  because the pass first thought otherwise. `06-isolation.md`'s ISO-13 admits a read across tenants
+  only on a connection whose `session_user` the host designated, and the designated set is a relation
+  the provisioning connection writes, not a field. A `platform.connectionName` was written that morning
+  and withdrawn by the same pass's closing round: `08-scope.md`'s SCP-04 admits a platform brand only
+  when the client's connection name is the backoffice connection's, so the field made the posture it
+  existed for unreachable, and a serving process holding the connection it named reached the fleet
+  anyway. No flag is added either, because ISO-13's migration seeds the set and refuses no boot. The
+  pass considered widening `16-health-doctor.md`'s HLT-04 derivation to every block of the
+  configuration type so that a flag could live under `platform`, and declined it: no flag lands, and a
+  mechanism built for a case with no instance is the hardwiring `00-foundation.md` forbids.
   **Extended 2026-09-17 by the hardening pass** (`HARDENING-2026-09-17-review-debt.md`): the `isolation`
   block gains two members and the top level gains none. `isolation.runtimeRolePermitted` is the recorded
   set ISO-15's layer two compares against, each entry a role name, a definer function identity or a

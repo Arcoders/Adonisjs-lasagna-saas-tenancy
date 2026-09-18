@@ -199,6 +199,21 @@ authorizer with a synthetic principal to see whether it grants everything, which
 effects nobody declared from a report that is meant to read; the doctor reports whether the hook is
 configured and does not call it.
 
+**Extended 2026-09-18 by the decision-10 panel** (`DECISION-2026-09-18-mint-and-read.md`): one more
+line of the same derived kind, and it is a line and not a flag because that pass adds no flag. It is read **on the provisioning
+connection**, for the reason the open-session line above it is, since ISO-13 leaves neither the runtime
+role nor a designated role any privilege on the relation. It names the roles the designated set carries
+live, marks any of them that no longer exists in `pg_roles`, since the set stores a name and a rotation
+or a rename orphans a row, and marks any live platform session whose `opened_by` is not a designated
+role, which is the one detection rule the clause creates for free and which nothing else in this design
+reads: on a narrowed host that row is a session minted by request-path code. And it says whether each
+role the application serves with is designated, so a host reads that its cross-tenant clause admits
+every connection it has, which is the seeded posture and the one every host starts in. Without the line
+the two postures are indistinguishable from outside the database and the first of them is the weaker, so
+a report that omitted it would be silent exactly where it is most needed. Its own closing round is why
+the read path is named here rather than assumed: the first version of this paragraph described a line
+the process that serves cannot produce.
+
 *Altitude.* Replaces the assumption that a registered check is a running check, which is the
 assumption `10-platform.md`'s finding is made of.
 

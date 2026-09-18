@@ -32,14 +32,38 @@ the document owning its surface; five rows declare one, each with a reason the g
 `design/core-readiness/HANDOFF.md` is the measured inventory the design rests on: 68 demands on the
 kernel and 124 defects in the old core, every row anchored to a file and a line.
 
-`design/sol-build/HARDENING-2026-09-17-review-debt.md` is the newest record, and read it before the
+`design/sol-build/DECISION-2026-09-18-mint-and-read.md` is the newest record and it is the one to read
+first, because it corrects the record below it in the place that record called its own largest finding.
+`08-scope.md` section 7's decision 10, left open on 2026-09-17 for a panel, is **declined**: the
+construct it proposed moved the session mint and not the read, so the same secret presented on the
+serving connection still read every tenant; it refused the mint in the process decision 8 four
+paragraphs above it requires it in; and its boot refusal had no non-circular fact to read. **And the
+premise that ranked it first is wrong in a way that matters more than the decision.** In-process code
+execution on a serving host is a whole-fleet read, and it is one with NO platform session in existence:
+the tenant GUC is not a secret and the tenant registry is a relation the application reads to resolve
+tenants at all, so one loop over it reaches every tenant with no ledger row and no refusal. The mint was
+never the route. What is taken instead is one clause, no configuration field and no flag:
+`06-isolation.md`'s ISO-13 admits a cross-tenant read only on a connection whose `session_user` the host
+designated, the set is a relation the provisioning connection alone writes, and its migration seeds it
+by asking each serving connection `SELECT session_user`, so no host is refused a boot. **Its own closing
+round then raised 25 findings and the first withdrew a construct the same record had written that
+morning**, a `platform.connectionName` that SCP-04 would have refused, making the posture it existed for
+unreachable. 105 assertions across six probes sit in `_evidence/decision-10-2026-09-18/`. Two things it
+found are larger than itself and are left open on purpose as `06-isolation.md` section 7's decisions 16
+and 17, the second being that the engine's referential-integrity checks cross the tenant boundary with
+no claim at all, reaching a cross-tenant write.
+
+`design/sol-build/HARDENING-2026-09-17-review-debt.md` is the record before it, and read it before the
 review below, because it corrects the review in seven invariants and re-answers one of its decisions
 twice. It took four concerns the user raised about that review, confirmed all four, and then found two
 things larger than any of them. The first: a platform session's mint opens a session for its own caller,
 so in-process code execution on any serving host is a whole-fleet read with an attribution the attacker
 chooses, and the reason it ranks above everything the user named is that it falsifies the sentence
 ISO-13's own mechanism opened with, "they are what holds against code sol does not see", when all
-request-path code holds the runtime connection. The second: `09-isthmus.md`'s GRD-05 carried a dual event
+request-path code holds the runtime connection. **The conclusion of that sentence survives and its
+attribution to the mint does not**, which the record of 2026-09-18 measured: the same read is available
+with no session in existence, so the mint was never the route and the hole is larger than that record
+said. The second: `09-isthmus.md`'s GRD-05 carried a dual event
 emission whose only stated reason its own block refuted eleven lines below it. ISO-15 is restated in a
 permitted form after three capabilities were made real against a live cluster with all eleven of its
 reads clean, ISO-16 pins the engine major, and 186 assertions across five probes sit in

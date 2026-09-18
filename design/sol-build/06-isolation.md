@@ -1635,8 +1635,8 @@ model that "enters ISO-05's derived set" in the additive-or-breaking field enter
 derived set only on a host that armed the plane.
 
 **ISO-13. The shared plane's engine backstop admits a read across tenants only inside a recorded,
-unexpired, unclosed and granted platform session, at read committed, and admits no write to a tenant's
-row from one.**
+unexpired, unclosed and granted platform session, on a connection the host designated, at read
+committed, and admits no write to a tenant's row from one.**
 
 *Statement.* Every per-tenant shared-plane relation carries, beside its tenant policy, platform policies
 rendered from its model's `platformRead` and `tenantNull` declarations (ISO-01's extension), naming every
@@ -1690,7 +1690,64 @@ committed, when no session holds its secret, when the session expired by the wal
 closed, and when it lacks `shared-plane:read` or the relation's grant; so a claimed session never reads
 zero rows in silence where a row policy runs. On `sqlite-memory`, which has neither row security nor
 settings, the mints open a plain transaction, set nothing and hand out the same brands, and ISO-05's
-record already lists that driver's planes as `none`. Added 2026-09-16 by the cross-tenant review
+record already lists that driver's planes as `none`.
+
+**Extended 2026-09-18 by the decision-10 panel** (`DECISION-2026-09-18-mint-and-read.md`):
+`sol_platform_read_allowed` carries an eighth refusal, raised before it reads the ledger, and it is the
+one that binds a claim to a connection rather than to a secret alone. A read across tenants is admitted
+only when `session_user` names a row of `sol_platform_designated_roles`, a central-plane relation the
+provisioning connection alone writes, owned by the owner of the ledger, on which neither the runtime
+role nor a designated role holds any privilege (**observed**,
+`_evidence/decision-10-2026-09-18/engine/f2_designated_set.txt`, F2-V1 and F2-V2) while the definer
+check reads it [F2-V3]. `session_user` and not `current_user`, because inside a definer function
+`current_user` is the owner while `session_user` is the caller [F1-D0, F1-D0b], `SET SESSION
+AUTHORIZATION` is refused to a non-superuser [F1-D2], and `SET ROLE` moves `current_user` and leaves
+`session_user` untouched, so a member who reaches the mint is still refused the read [F1-D3, F1-D3c].
+The clause is carried by **all three** functions a platform claim
+reaches and not by the read alone, which is that pass's own closing round: `sol_platform_read_allowed`,
+`sol_platform_unattributed_write_allowed`, and `sol_platform_session_assert()`, which the mints call
+before their first read. The write function needs it because an `INSERT` requires no visibility, so an
+undesignated connection injects null-tenant rows into an `unattributed` relation while every read of it
+is refused (**observed**, `_evidence/decision-10-2026-09-18/engine/f6_round_findings.txt`, F6-Q2, and
+refused once the clause is on both, F6-Q3). Its `DELETE` half needed nothing, and that is measured
+rather than assumed: a `DELETE ... WHERE` must see the rows it deletes, so the read clause already
+refuses it [F6-Q1]. The assert needs it because a policy is not evaluated over a relation that yields no
+row, so without it an undesignated sweep over an empty relation reports zero rows and no error, which is
+`01-diagnosis.md`'s R6 shape and the thing the assert exists to prevent.
+
+**The seeding reads the engine and does not read a name.** The migration opens each connection the
+application serves with and asks it `SELECT session_user`, seeding what the backend answers, one row per
+distinct answer. A first version of this invariant seeded "the role the configuration names for the
+application", and its closing round refuted that in one run: an application that authenticates through a
+connection string, a `PGUSER`, a pooler that rewrites the server-side user, or simply a second
+credential for its jobs, is seeded with a name that matches no backend, boots clean, serves tenants
+normally, and refuses every cross-tenant read at its first sweep [F6-N1, F6-N2, F6-N3]; seeded from the
+observed `session_user` the upgrade is the no-op it was claimed to be [F6-N4]. This is the rule
+`11-config-boot.md` already states for `provisionConnectionName`, that the boot does not trust the name
+and reads what the name produced, applied here because the round found this pass breaking it.
+
+The relation is **append-only**: a withdrawal is a row with `withdrawn_at` and `withdrawn_by` set, never
+a `DELETE`, under a unique index over the live rows alone, so "who designated this role, who withdrew
+it and when" survives the withdrawal and the set cannot say two things about one role at once [F6-R1,
+F6-R2, F6-R3]. Its migration writes the no-privilege end state as an explicit `REVOKE ALL ... FROM
+PUBLIC` and from the configured runtime role, for the reason `08-scope.md`'s SCP-05 gives about its own
+ledger and not by analogy: `ALTER DEFAULT PRIVILEGES` on the schema grants DML on a relation created
+after it, and a host that set one would otherwise leave request-path code able to designate itself.
+`node ace sol:platform:designate <role> --reason` and `--withdraw` are the writers, on the provisioning
+connection, the shape decision 9 already gave revocation, because an act with no interface is performed
+with hand-written SQL by whoever has the owner's credentials. The renderer that grants the shared plane
+to the runtime role grants it to every live designated role in the same pass, since being designated is
+not being granted and a sweep on a role without the plane fails with the same `42501` the clause itself
+raises [F6-P2, F6-P3, F6-P4]. The set stores a role NAME, so a rename or a rotation orphans a row and a
+reused name silently designates a new role; `16-health-doctor.md`'s HLT-04 reports a designated role
+that no longer exists for that reason. On `sqlite-memory` none of this exists, as none of this
+document's engine half does.
+
+So this clause refuses no boot and adds no acknowledgement flag. What it is worth on a host that has not
+narrowed the set is nothing, which weak place 8 states, and what it is worth anywhere is bounded by the
+correction that pass measured: the mint was never how request-path code reaches a second tenant.
+
+Added 2026-09-16 by the cross-tenant review
 (`REVIEW-2026-09-16-cross-tenant.md`), and rewritten the same day after its panel: the first version let
 any code holding the runtime role read a live session's id from the ledger and use it as a claim, ran at
 whatever isolation the host defaulted to, and said nothing about partitions or owners.
@@ -1800,13 +1857,13 @@ parent, also reads each of its partitions, and a leaf without row security, with
 or with any privilege held by the runtime role refuses the boot naming the leaf, including a partition a
 host attached after sol's migration.
 
-*Why this is honestly weak, in seven places.* What becomes inexpressible is a read across tenants on a
+*Why this is honestly weak, in eleven places.* What becomes inexpressible is a read across tenants on a
 default host that no recorded, unexpired, unclosed and granted session admits, a claim forged from a
 stored value, a claim carried out of the transaction that set it, and a write to a tenant's row from a
-platform claim. Seven things stay expressible, each named with where it is caught, if anywhere.
+platform claim. Eleven things stay expressible, each named with where it is caught, if anywhere.
 
-1. **Opening is open to the runtime role, and this is the largest thing in this document that no
-   mechanism closes.** The mint runs as that role, so any code holding it can call the open function
+1. **Opening is open to the runtime role, and until 2026-09-18 this paragraph called it the largest
+   thing in this document that no mechanism closes. It is not, and what is larger is below.** The mint runs as that role, so any code holding it can call the open function
    with any principal and any grants it names, set the claim, and read [N17]. The engine admits the
    read, and what is left is a ledger row naming the principal and reason that code chose, which is
    attribution and not a defence. The scan catches the spelling in sol only. **Measured 2026-09-17**
@@ -1819,8 +1876,12 @@ platform claim. Seven things stay expressible, each named with where it is caugh
    because `session_user` is the same runtime role for both and the function has no input that differs
    [E3-R3]. Three things follow, and they are recorded here so the next pass starts from measurement
    rather than from this paragraph. What was taken on 2026-09-17 is the cheap half: the open function
-   stamps `current_user`, `pg_backend_pid()`, `application_name`, `inet_client_addr()` and
-   `clock_timestamp()` into ledger columns the caller cannot supply, and refuses a principal absent
+   stamps `session_user`, `pg_backend_pid()`, `inet_client_addr()` and
+   `clock_timestamp()` into ledger columns the caller cannot supply, four and not the six a first
+   version of this sentence listed, since `current_user` inside a definer function is the owner and is
+   therefore one constant for every caller forever and `application_name` is caller-forged free text,
+   which `08-scope.md`'s SCP-05 and `13-audit-worm.md` have both recorded since 2026-09-17 and this
+   paragraph went on publishing until 2026-09-18, and refuses a principal absent
    from a roster the provisioning connection writes and the runtime role cannot, so a forged row
    becomes detectable rather than affirmatively misleading; `08-scope.md`'s SCP-05 carries it. What was
    measured and **refuted** is the reading that a roster closes the hole: the reachable rows are
@@ -1829,14 +1890,23 @@ platform claim. Seven things stay expressible, each named with where it is caugh
    and nothing about confidentiality. Also refuted, in five steps, is a secret the mint must present:
    the comparison can only be against a digest, so the plaintext lives in the serving process, and once
    it does any code there presents a byte-identical call [E3-S6, E3-S7], while `current_setting` hands
-   the plaintext back inside the mint's own transaction [E3-S5]. What is **not** taken, and is
-   `08-scope.md` section 7's decision 10, is the construct that would actually narrow it, the one
-   ISO-15 already took for the provisioning connection: `EXECUTE` on the open and close functions goes
-   to a third role whose credentials are present only in processes the host designates, and a serving
-   boot that carries them elsewhere is refused. That reduces the blast radius from any web or worker
-   process to the processes that legitimately sweep, and it does not reach zero, since code execution
-   inside a designated process still opens sessions. It changes the configuration surface and the
-   deployment story for two satellites, which is why it is a decision and not an edit.
+   the plaintext back inside the mint's own transaction [E3-S5]. **Decided 2026-09-18** (`DECISION-2026-09-18-mint-and-read.md`), and the
+   paragraph above it is corrected by the same measurement. `08-scope.md` section 7's decision 10, which
+   would have moved `EXECUTE` on the open and close functions to a third role held only in designated
+   processes, is declined: it moves the mint and not the read, since the same secret presented on the
+   runtime connection reads every tenant [F1-C2], and it refuses the mint in the process decision 8
+   requires it in. What is taken is the clause this block's statement now carries, which binds the read
+   to a connection instead. **And the size of this weak place is corrected downward in the one direction
+   that matters, by measuring it from the other end**: opening is not how request-path code reaches a
+   second tenant. With no session in existence, one loop over the tenant registry setting the tenant GUC
+   reads every tenant, writing no ledger row and meeting no refusal (**observed**,
+   `_evidence/decision-10-2026-09-18/engine/f4_guc_enumeration.txt`, F4-G4, F4-G5, F4-G6), because the
+   GUC is not a secret and the registry is a relation the application reads to resolve tenants at all.
+   So what this document's engine backstop governs, and all it has ever governed, is the read that
+   carries no tenant claim: one statement instead of N, needing no tenant id, reaching rows no registry
+   enumerates [F4-H3]. The clause narrows that read to a designated connection. Nothing here narrows
+   enumeration, and no construct inside the database can, since the value an attacker needs is one the
+   application must be able to set.
 2. **A satellite's own function.** A satellite that writes its own policy function instead of calling
    the plane's can leave a name unqualified or its path open, which reopens M7a or M7b for its
    relations. The scan reads sol's renderer output only; the boot comparison refuses a policy whose
@@ -1848,9 +1918,19 @@ platform claim. Seven things stay expressible, each named with where it is caugh
 4. **An empty relation after expiry.** A session that expires in the middle of a transaction and then
    reads an empty relation gets zero rows and no error [N18c], which is a true answer and a missed
    refusal.
-5. **Rows already read.** Revocation stops the next statement at read committed and does not recall
-   rows already returned to the application, nor rows a `WITH HOLD` cursor declared inside the session
-   materialized at commit, which are data read while the session was open.
+5. **Rows already read, and the unit is a PORTAL and not a statement.** Revocation stops the next
+   statement at read committed and does not recall rows already returned to the application.
+   **Measured 2026-09-18 by this pass's closing round** (`DECISION-2026-09-18-mint-and-read.md`), which
+   found the sentence above true of a statement and false of a cursor: the policy's `(SELECT ...)` is an
+   `InitPlan` evaluated once per portal, so a cursor declared inside a platform read keeps fetching
+   across both a closure and a withdrawal from the designated set, returning every tenant, while an
+   ordinary statement on the same connection in the same transaction is refused. The 2026-09-18 clause
+   inherits that lag exactly, which is why it is written here rather than left to be discovered. A
+   `WITH HOLD` cursor is worse and its bound is new: it survives the commit, the closure and the
+   withdrawal, and of the resets a connection pool performs between borrowers only `DISCARD ALL` and
+   `CLOSE ALL` clear it, so the rows are fetchable by whatever code next borrows that connection and not
+   only by the code that opened it. A platform mint therefore owes `DISCARD ALL`, or a refusal of
+   `DECLARE ... WITH HOLD`, on the way out; neither is written yet and the choice is open.
 6. **Who connects.** A superuser, a `BYPASSRLS` role or a member of the owner passes through every
    policy here, the owner itself can disable a trigger or drop a policy, and ISO-15 is what refuses such
    a runtime role at boot; the owner is trusted, as migrations are.
@@ -1858,10 +1938,57 @@ platform claim. Seven things stay expressible, each named with where it is caugh
    functions use nothing a supported PostgreSQL lacks, which is a reading, and the cost of a platform
    policy on a partitioned relation under a real plan was not measured. `sqlite-memory` has no engine,
    so none of this runs there.
+8. **The designated set is seeded with the serving role, so on a fresh host this clause admits every
+   connection the host has.** Added 2026-09-18 (`DECISION-2026-09-18-mint-and-read.md`), and it is the
+   price of the seeding rather than an oversight in it: the alternative was an empty set, which refuses
+   every cross-tenant read on every host with nothing to set [F2-U1], and this document would rather
+   ship a posture a host improves than a refusal a host cannot satisfy. So the guarantee arrives when a
+   host runs its sweeps as a role its request path does not hold, and not before.
+   `16-health-doctor.md`'s HLT-04 reports which of the two postures a host is in, because from outside
+   the database they are indistinguishable and the seeded one is the weaker. Nothing here forces the
+   narrowing and nothing can: which processes exist is the host's, not sol's. **Three bounds on the
+   narrowed posture, found by this pass's closing round and stated rather than fixed.** A host narrows by
+   running its cross-tenant work as a role its request path does not hold, so the separation it buys is
+   exactly the separation between its processes: a host that serves `packages/admin` from the process
+   that serves tenant traffic designates that process, and in-process code execution there reaches the
+   fleet as before. Since SCP-05 mints an operator session only from a context sol's HTTP middleware
+   dispatched, every operator session is opened in a process that serves HTTP, so this is the common case
+   and not the corner. A host that already set `acknowledgeServingRoleOwnsAuditChain`, because it cannot
+   perform `20-execution.md`'s ordering 12 bootstrap, cannot narrow either: creating the designated role
+   with the only credential it has makes its serving role a transitive member of it, which is a fact
+   layer two's second axis reads. And what a connection pooler does to `session_user` when it multiplexes
+   backends across processes was **not judged** by this pass; the design names no pooler and nothing here
+   was run against one.
 
+9. **The set is a set of NAMES, and a role's lifecycle moves the boundary with no provisioning write.**
+   Added 2026-09-18 (`DECISION-2026-09-18-mint-and-read.md`), measured. `ALTER ROLE ... RENAME` silently
+   undesignates, fail closed, leaving a row that names nothing; `DROP ROLE` succeeds and says nothing
+   about the set; and a role later created with a name the set still carries is designated on arrival,
+   with nobody having written to the relation. So "written only through the provisioning connection" is
+   true of the relation and false of the membership, which is string equality against `session_user`.
+   `16-health-doctor.md`'s HLT-04 reports a designated name that matches no role, which makes the first
+   two visible and not the third.
+10. **One ordinary migration on the designated relation stalls every cross-tenant read in the fleet.**
+   A cross-tenant read leaves an `AccessShareLock` on it for the length of its transaction, so an
+   `ALTER TABLE` waits behind a sweep and every other sweep then fails `55P03` behind the `ALTER`. It
+   clears when the sweep ends, so it is a stall and not a deadlock, and its bound was measured beside
+   it: a tenant-path statement takes no lock there because the claim check returns before the relation
+   is read, provisioning's own inserts and deletes neither block nor are blocked, and the runtime role
+   cannot reach `TRUNCATE`, `ALTER TABLE` or `LOCK TABLE` at all. It is a single point of lock
+   contention this document did not have before 2026-09-18 and it is reachable by an operator rather
+   than by an attacker.
+11. **The mint is not rate limited, so the trace it leaves can be buried in it.** Three thousand
+   sessions opened from an undesignated runtime connection in four seconds, none refused, none
+   redeemable for a read, and nothing in the ledger's columns separating them from a real one. On a
+   narrowed host HLT-04's `opened_by` line marks every one of them, so the flood is itself the signal;
+   on a host that has not narrowed, `opened_by` is the same role for the honest mint and the forger and
+   the flood is invisible. `08-scope.md` section 7's decision 10 leaves the mint reachable partly
+   because the row it writes is a trace, and this is the honest size of that trace.
 *Fail posture.* Fail-closed and loud at the engine: `42501` whenever a claim is present and not
-admitted, with a message per reason, `25006` for a write in a read transaction, and `25001` for an
-attempt to change the transaction's mode after the mint. Zero rows only when no claim is present, which
+admitted, with a message per reason, the designated-connection refusal included, which names the
+`session_user` it was presented on so an operator reading it learns which process asked, `25006` for a
+write in a read transaction, and `25001` for an attempt to change the transaction's mode after the
+mint. Zero rows only when no claim is present, which
 is the tenant path and the path of code that forgot to open a session. Boot failure when a derived
 relation's policies, a plane function or a leaf disagree with the renderer. CI failure for the
 spellings.
@@ -1873,8 +2000,17 @@ temporary schema after `pg_catalog` [M7a], the functions created with no `SET` c
 isolation check removed [M10], and a privilege granted on a leaf with the leaf's row security removed
 [M11], with the leaf's single-layer control beside it [M11a]. Three more the run observed as variants
 rather than as planted mutants: the mint's assert skipped [N18], and the check written as a bare call or
-as a wrap whose argument reads the row [P1]. Null mutant: a live, granted session in a read-only,
-read-committed transaction reads every tenant [N2], and the tenant path is unchanged [N10].
+as a wrap whose argument reads the row [P1]. Two more for the designated clause, added 2026-09-18
+(`DECISION-2026-09-18-mint-and-read.md`) and both observed in
+`_evidence/decision-10-2026-09-18/engine/`. Remove the clause and present a session's secret on a
+connection that is not designated: it reads every tenant and the whole relation [F1-C2, F1-C2b];
+restore it and the same read is refused `42501` naming the connection [F1-D1] while the designated one
+still reads every tenant [F1-D1b]. Ship the designated relation empty, which is the mutant of the
+seeding rather than of the clause: every cross-tenant read on every connection refuses, the designated
+one included [F2-U1], which is the state ordering 13 exists to prevent. Null mutant: a live, granted
+session in a read-only, read-committed transaction on a designated connection reads every tenant [N2,
+F1-D1b], the tenant path is unchanged [N10, F1-D1c], and a serving process that is not designated still
+mints, still writes its ledger row and still does its own per-tenant work [F3-Y1, F3-Y2, F3-Y3].
 
 *Guard.* `platform_read_engine.spec.ts` in the fault-injection tier, which is the review's sections N and
 P promoted, against a real PostgreSQL under a runtime role and an owner the spec first proves are
@@ -3030,3 +3166,52 @@ visible beside it.
     is a derivation's output rather than a hand-typed list, and with the doctor reporting that the
     baseline is the host's own rather than sol's. This decision blocks nothing before wave 4 and it
     must be answered in wave 4, because the axis refuses a managed host until it is.
+
+16. **What is the subject test for a declared DEFINER FUNCTION, as opposed to a declared role?** Added
+    2026-09-18 by the decision-10 panel (`DECISION-2026-09-18-mint-and-read.md`) and **left open**,
+    which is a smaller thing than it looks and is recorded because the pass found it rather than
+    because it blocks anything. `isolation.runtimeRolePermitted` admits three kinds of entry, a role
+    name, a definer function identity and a catalog grant, and ISO-15 spells the question it asks of a
+    declared **role** in full: what does it confer on the subject, answered by privilege on ISO-05's
+    derived set, on `13-audit-worm.md`'s `IMMUTABLE_TABLES`, on SCP-05's ledger and its closures, plus
+    ownership and attributes and what it can become. For a declared **function** it spells nothing, and
+    a function is the entry a host writes to keep a real job alive. The case that made it concrete was
+    measured: `dblink_connect_u`, granted to a reporting role, opens a backend whose `session_user` is
+    any role the server admits, which is the one variable ISO-13's designated clause rests on
+    (**observed**, `_evidence/decision-10-2026-09-18/engine/f5_axis5_gap.txt`, F5-A7, F5-A8 and F5-A9,
+    with F5-A10 showing the restricted `dblink` refused `2F003` for want of a password, so the finding
+    is not an artefact of a cluster with trust authentication). **A panel lens reported that no axis
+    names that capability and this pass refuted it rather than acting on it**: `dblink_connect_u` is
+    itself `SECURITY DEFINER`, so axis 4, which has read every schema since 2026-09-17, names it and
+    the boot refuses [F5-A3]. So the boot is not blind; what is missing is the sentence that tells a
+    host what it is vouching for when it declares such a function, and the recommendation is that a
+    declared function is tested by what its OWNER confers, by the role test ISO-15 already spells,
+    since a definer function runs as its owner. It is not taken here because no host has written such
+    an entry yet and a test invented before its cases are known is the hardwiring
+    `00-foundation.md` forbids.
+
+17. **Do the engine's referential-integrity checks cross the tenant boundary, and whose subject is
+    that?** Added 2026-09-18 by the decision-10 panel's closing round
+    (`DECISION-2026-09-18-mint-and-read.md`) and **left open, which is a decision and not an omission**,
+    because it is larger than the pass that found it and it is not ISO-13's subject. PostgreSQL applies a
+    unique index and a foreign-key check with row security bypassed, which its own documentation states
+    and which the round measured on shared-plane relations carrying this document's tenant policy and
+    `FORCE ROW LEVEL SECURITY`, acting only inside one tenant's claim, with no platform session in
+    existence and the designated set empty. A caller confined to tenant A reads none of tenant B by
+    `SELECT`, and then: an insert carrying a natural key that belongs to B is refused `23505`, which
+    separates the whole namespace one probe at a time; a foreign key from A's row to a workspace of B's
+    that A cannot see is **accepted**, while the same key to an id that exists for nobody is refused
+    `23503`, which is an existence oracle over another tenant's primary keys; B can then no longer
+    delete its own workspace, `23503`, with the message naming A's relation back at it; and under
+    `ON DELETE CASCADE` B deleting its own row silently destroys A's. Separately and lesser,
+    `pg_class.reltuples` hands an undesignated runtime role the fleet-wide row count of a shared-plane
+    relation. None of this uses the tenant GUC, so it is a second route past the argument that no
+    construct inside the database can close enumeration, and unlike that one it reaches a cross-tenant
+    **write**. The shape of an answer is visible and this pass deliberately does not take it, because
+    inventing a mechanism of that size inside a closing round is exactly what discipline rule 14 forbids
+    and what this pass declined decision 10 for: a natural key on a per-tenant shared-plane relation is
+    unique per tenant and not globally, and a foreign key between two per-tenant relations carries the
+    tenant column into the reference, both of which are ISO-01's declaration and ISO-05's derived
+    subject rather than ISO-13's policy. It affects only a relation carrying a unique natural key or a
+    foreign key, which is why it is a decision and not a refusal: the measurement is in
+    `_evidence/decision-10-2026-09-18/` and the panel that answers it owns the migration.

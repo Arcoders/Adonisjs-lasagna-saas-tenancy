@@ -1,0 +1,26 @@
+ok   F5-A1 dblink is available on this cluster, so the grant a DBA would make is reachable here :: got 1
+ok   F5-A2 the runtime role cannot install it itself, which is the door that is closed :: got "42501"
+
+=== The two ISO-15 axes that could name it, run as ISO-15 spells them ===
+ok   F5-A3 axis 4 DOES name it, because dblink_connect_u is itself SECURITY DEFINER: ISO-15 refuses this boot :: got [true,true]
+ok   F5-A4 axis 5 reads pg_catalog only, and the extension is in public, so it does not name it either :: got false
+ok   F5-A5 axis 5 widened past pg_catalog would name it too, which is a second reading and not a fix :: got ["dblink_connect_u(text,text)"]
+
+=== And what the grant actually confers: a backend that IS the designated role ===
+ok   F5-A6 session_user on the runtime connection is the runtime role, as every read of layer one says :: got "app_rt_f8"
+ok   F5-A7 the runtime role opens a side connection AS THE DESIGNATED ROLE with no membership anywhere :: got "OK"
+ok   F5-A8 and session_user on that backend is the designated role, so the clause admits its reads :: got "sol_mint_f8"
+ok   F5-A9 no membership explains it: the runtime role reaches no role at all :: got []
+
+    ^ ISO-15 axis 4 refuses this boot (A3), so nothing here is a hole in the invariant as written.
+      What A6 to A10 measure is what a host DECLARES when it puts this signature in
+      isolation.runtimeRolePermitted to keep a reporting job working, which is the entry ISO-15
+      spells no subject test for. `dblink_connect_u` is the unrestricted variant, superuser-only
+      by default precisely because it skips the password requirement, so this is not an artefact
+      of the fixture trust auth: the plain `dblink` was refused 2F003 for want of a password.
+ok   F5-A10 the restricted variant is refused for want of a password, which is what makes _u the finding :: got "2F003"
+
+=== Residue ===
+ok   F5-R1 after cleanup this probe leaves none of its own roles behind :: got []
+
+11 assertions, 0 failed

@@ -43,14 +43,21 @@ reports a row whose closer lives outside the document owning its surface, five o
 `21-demand-coverage.md` carries how that was measured and why no other table in this bundle could
 have shown it.
 
-Two dated records sit beside the documents and are read after them. `AUDIT-2026-09-14.md` is the
+Four dated records sit beside the documents and are read after them, newest last, and each one
+corrects the one before it in at least one place. `AUDIT-2026-09-14.md` is the
 pre-implementation audit, with its execution recorded in its section R and the cross-tenant review's
 corrections to it in its section S. `REVIEW-2026-09-16-cross-tenant.md` validated an architecture
 report on cross-tenant analytics and the three-plane model claim by claim, found that the backoffice
 backstop made the default on 2026-09-15 had no door for a legitimate read across tenants and that
 nothing said who owns it, and added `08-scope.md`'s SCP-05, `06-isolation.md`'s ISO-13, ISO-14 and
 ISO-15, and `13-audit-worm.md`'s WRM-10 and WRM-11, with its evidence in
-`_evidence/review-2026-09-16/`. `check-crossrefs.mjs` resolves every record-shaped name inside a
+`_evidence/review-2026-09-16/`. `HARDENING-2026-09-17-review-debt.md` paid that review's own debt,
+restated ISO-15 in a permitted form, added ISO-16, and then had its own closing round find six blocking
+defects in it, four of them one mistake in four places: a boot refusal with no flag on a state a real
+host cannot leave. `DECISION-2026-09-18-mint-and-read.md` is the panel that record asked for over
+`08-scope.md`'s decision 10; it declined the construct on the table, corrected the premise that ranked
+it first, and bound a cross-tenant read to a designated connection instead, with its evidence in
+`_evidence/decision-10-2026-09-18/`. `check-crossrefs.mjs` resolves every record-shaped name inside a
 backtick span, and every `_evidence/` path, in every markdown file of the bundle.
 
 Then `00-foundation.md`, in full, whatever you intend to touch. Three of its parts change how everything

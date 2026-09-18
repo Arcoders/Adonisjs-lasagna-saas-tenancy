@@ -1,0 +1,36 @@
+
+=== U. The boot after the upgrade, which is where four blocking defects came from last time ===
+ok   F2-U1 with the designated table EMPTY, every cross-tenant read on every connection refuses :: got ["42501 (reason matches)","42501 (reason matches)"]
+    ^ U1 is the defect shape: an empty set is fail-closed and it breaks every sweep that worked
+      the day before the upgrade, on every host, with no flag to set. The migration must SEED it.
+ok   F2-U2 seeded with the role the host already connects as, the upgrade is a no-op for the sweep :: got ["11111111-1111-4111-8111-111111111111","22222222-2222-4222-8222-222222222222"]
+ok   F2-U3 and the host then narrows it by one insert and one delete, with no migration and no deploy :: got ["42501 (reason matches)",["11111111-1111-4111-8111-111111111111","22222222-2222-4222-8222-222222222222"]]
+ok   F2-U4 the narrowing takes effect on an ALREADY OPEN connection at its next statement, not at reconnect :: got "42501 (reason matches)"
+
+=== V. Who can write the designated set, which decides whether code execution can widen it ===
+ok   F2-V1 the serving role cannot read it, insert into it, or delete from it :: got ["42501","42501","42501"]
+ok   F2-V2 and neither can the DESIGNATED role, so code execution in a designated process cannot widen it :: got ["42501","42501"]
+ok   F2-V3 the function reads it anyway, because it is SECURITY DEFINER and the owner owns the table :: got ["11111111-1111-4111-8111-111111111111","22222222-2222-4222-8222-222222222222"]
+
+=== W. What the clause costs per CHECK, isolated from the round trips that hide it ===
+    20000 checks per statement, minimum of nine with the spread beside it, microseconds per check:
+    no clause            19.51 us  (worst of nine 34.82)
+    clause, role literal 19.16 us  (worst of nine 21.35)
+    clause, table read   27.81 us  (worst of nine 30.15)
+    the table read adds  8.31 us per check over no clause
+ok   F2-W1 every form of the check stays under 1000 us, an order below the boot read ISO-15 accepted :: got true
+ok   F2-W2 and the clause is not separable from noise here: its measured difference is inside the spread :: got true
+    ONE check runs per relation per statement, not per row: the policy wraps it in (SELECT ...),
+    which is the InitPlan spelling ISO-13 already requires for exactly this reason.
+
+=== X. The literal form, and the price it charges for designating a second process ===
+ok   F2-X1 with the role name rendered into the function, the designated table has no effect at all :: got "42501 (reason matches)"
+    ^ so under the literal form, designating a second process is a CREATE OR REPLACE FUNCTION,
+      which is a migration, which is a deploy. Under the table form it is one insert. Both refuse
+      the undesignated connection identically; they differ only in what it costs to change.
+
+=== Residue ===
+ok   F2-Z1 after cleanup this probe leaves none of its own roles behind :: got []
+ok   F2-Z2 and no database of its own :: got []
+
+12 assertions, 0 failed

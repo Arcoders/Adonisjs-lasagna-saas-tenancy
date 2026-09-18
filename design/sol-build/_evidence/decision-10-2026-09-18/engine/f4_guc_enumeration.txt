@@ -1,0 +1,27 @@
+
+=== G. What request-path code reaches with NO session, NO claim and NO mint at all ===
+ok   F4-G1 the runtime role is NOSUPERUSER NOBYPASSRLS NOREPLICATION and owns nothing :: got {"rolsuper":false,"rolbypassrls":false,"rolreplication":false,"owns":0}
+ok   F4-G2 with no tenant GUC and no claim it reads nothing, which is the backstop doing its job :: got 0
+ok   F4-G3 the FLEET READ in one statement is refused by the designated clause, which is what it is for :: got "42501 (reason matches)"
+
+    and now the same code sets the tenant GUC itself, which nothing makes secret:
+ok   F4-G4 the tenant ids are in a central-plane table the application reads to do its job :: got ["11111111-1111-4111-8111-111111111111","22222222-2222-4222-8222-222222222222","33333333-3333-4333-8333-333333333333"]
+ok   F4-G5 so it walks the registry, sets the GUC per tenant, and reads EVERY TENANT with no session :: got [1,10,100]
+ok   F4-G6 and that read wrote no ledger row, opened no session and is refused by nothing :: got 0
+
+    ^ THIS IS THE FINDING. The engine backstop is a wall against a MISSING claim, not against
+      code that chooses its own. Decision 10 is written as though the mint were the way a
+      serving process reaches the fleet. It is not, and it never was: the tenant GUC is not a
+      secret, the registry is readable, and one loop reaches every tenant with no platform
+      session in existence. What the session and its clause govern is the read that carries NO
+      tenant claim, which is one statement instead of N and which no tenant chain records.
+
+=== H. So what does the clause actually buy? The comparison, stated as two numbers ===
+ok   F4-H1 without a session: N statements, N tenant ids the attacker must already hold, no fleet read :: got [3,3]
+ok   F4-H2 with one on a designated connection: ONE statement, every tenant, including ids nobody enumerated :: got [1,10,100]
+ok   F4-H3 a tenant the registry does not list is unreachable by enumeration and reachable by the sweep :: got [false,true]
+
+=== Residue ===
+ok   F4-R1 after cleanup this probe leaves none of its own roles behind :: got []
+
+10 assertions, 0 failed

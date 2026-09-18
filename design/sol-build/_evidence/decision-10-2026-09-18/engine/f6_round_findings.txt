@@ -1,0 +1,31 @@
+
+=== N. The seeding trusts a NAME, and the clause compares session_user ===
+ok   F6-N1 the application authenticates as a role the configuration does not name :: got ["app_real_f9","app_rt_f9"]
+ok   F6-N2 so the seeded upgrade is NOT a no-op: every cross-tenant read refuses, on a host that did nothing :: got "42501 (reason matches)"
+ok   F6-N3 the tenant path keeps working, so nothing before the first sweep says a word :: got ["11111111-1111-4111-8111-111111111111"]
+    ^ N2 is the round finding, confirmed: the design refuses to trust a connection NAME two
+      bullets away in 11-config-boot.md and this clause trusted one.
+ok   F6-N4 seeded from the OBSERVED session_user, the upgrade is the no-op it was claimed to be :: got ["11111111-1111-4111-8111-111111111111","22222222-2222-4222-8222-222222222222"]
+
+=== P. What designating a NEW role actually costs ===
+ok   F6-P1 the worker role is designated by one insert, exactly as the record priced it :: got 1
+ok   F6-P2 and its sweep still fails, because being designated is not being GRANTED the plane :: got "42501"
+ok   F6-P3 the two failures are the SAME sqlstate and an operator cannot tell them apart by code alone :: got ["42501","designated reads fine"]
+ok   F6-P4 granting the plane is what completes it, and that is a migration and not an insert :: got ["11111111-1111-4111-8111-111111111111","22222222-2222-4222-8222-222222222222"]
+
+=== Q. The clause was written on the READ function only. The round said that leaves the ===
+===    unattributed WRITE path open. Half of that is true and the engine refutes the other half ===
+ok   F6-Q1 REFUTED half: the DELETE reaches nothing, because a DELETE ... WHERE must SEE its rows and the read clause already refuses :: got "42501 (reason matches)"
+ok   F6-Q2 CONFIRMED half: an INSERT needs no visibility, so an undesignated connection injects unattributed work :: got 1
+ok   F6-Q3 with the clause on the write function too, the same insert is refused and says why :: got "42501 (reason matches)"
+ok   F6-Q4 and the designated connection still performs it, so the path is narrowed and not removed :: got 1
+
+=== R. A withdrawal that is a row, not a DELETE ===
+ok   F6-R1 the history answers who designated a role, who withdrew it and when, after the withdrawal :: got ["app_rt_f9/prov_f9/true","app_real_f9/prov_f9/true","sol_mint_f9/prov_f9/false"]
+ok   F6-R2 a withdrawn row does not designate, and the partial unique index still admits a re-designation :: got [1,2]
+ok   F6-R3 and two live rows for one role are refused by the index, so the set cannot say two things at once :: got "23505"
+
+=== Residue ===
+ok   F6-Z1 after cleanup this probe leaves none of its own roles behind :: got []
+
+16 assertions, 0 failed

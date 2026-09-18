@@ -412,6 +412,22 @@ not reach the tenant plane, the adapter checks a scope whose actor is a platform
 ledger before each statement, through a definer function that answers whether the session is open, so
 a closure reaches an operator's tenant scope at its next statement too.
 
+**Extended 2026-09-18 by the decision-10 panel** (`DECISION-2026-09-18-mint-and-read.md`): nothing in
+this block's surface moves, and the sentence that says so is worth as much as the change itself.
+`06-isolation.md`'s ISO-13 now admits a read across tenants only on a connection whose `session_user`
+the host designated, and **designation is a property of the role a process connects as and of nothing
+else**, so the two mints keep opening on the connection this block already names and SCP-04's compare
+above is untouched. A first version of this pass added a `platform.connectionName` naming a second
+connection for those transactions, and **its own closing round withdrew it the same day for two
+reasons**: SCP-04 admits a platform brand only when the client's connection name is the backoffice
+connection's, so a host that configured the field had every model query its sweep builds refused by
+sol's adapter before the engine was reached, which made the narrowed posture unreachable; and a serving
+process holding a designated connection is a serving process that reaches the fleet, so the field was
+also the escape hatch that voided the control. A host narrows by running its cross-tenant work in a
+process that connects as a designated role, which is a deployment act and not a configuration field.
+The mint itself does not move either: decision 10 proposed to move it and the panel measured that the
+read and not the mint is where a serving process reaches a second tenant's rows.
+
 On the HTTP path, the request's own scope is opened by `tenancy.runForRequest` with the tenant actor.
 A request that resolved tenant X keeps `seal.tenant_context` as it is, which refuses a scope for any
 other tenant whatever its actor, so an operator console served on one tenant's domain cannot enter a
@@ -581,8 +597,13 @@ an engine that refuses a claimed read with no session row. Six things stay expre
    because the comparison can only be against a digest, so the plaintext has to reach the serving
    process, and once there any code presents a byte-identical call [E3-S6, E3-S7] while
    `current_setting` hands the plaintext back inside the mint's own transaction [E3-S5]; the only
-   plaintext-free variant needs a second database role [E3-S8], which is decision 10's construct under
-   another name. The construct that would actually narrow this is section 7's decision 10, left open.
+   plaintext-free variant needs a second database role [E3-S8]. **Answered 2026-09-18**
+   (`DECISION-2026-09-18-mint-and-read.md`): section 7's decision 10 is declined, because moving the
+   mint moves nothing a serving process needed, and `06-isolation.md`'s ISO-13 binds the READ to a
+   designated connection instead. This weak place therefore stands as written and is re-ranked rather
+   than closed: opening stays open to the runtime role, and what an opened session then buys its holder
+   on an undesignated connection is zero rows and a `42501` naming the connection [F1-D1]. The row it
+   wrote remains, which is the trace, and keeping the mint here is what keeps it.
 4. **The request's brand is a type and a registry.** A double cast fabricates the type, and a satellite
    that dispatches requests outside sol's middleware gets `not-dispatched` for every one of them, which
    refuses its operator sessions rather than admitting them.
@@ -855,27 +876,43 @@ visible beside it.
    a revoke grant, which would put revocation in the admin's hands at request time and would add a fifth
    kernel grant; it waits for a measured need, since the one-hour maximum already bounds a session nobody
    can reach.
-10. **Does the mint move to a connection the serving processes do not hold?** Added 2026-09-17 by the
-    hardening pass (`HARDENING-2026-09-17-review-debt.md`) and **left open, which is itself the
-    decision for this pass.** SCP-05's third weak place is that any code holding the runtime connection
-    opens a session for any provisioned principal, and the pass established by measurement that no
-    control inside the database can close it: the function cannot tell its callers apart, and a secret
-    it must be shown has to live in the process that is the problem. The construct that narrows it is
-    the one ISO-15 already took for the provisioning connection. `EXECUTE` on the open and close
-    functions goes to a third role; a `platform.connectionName` under the existing `platform` block
-    names the connection that holds it, so no top-level field is added; that connection is registered
-    only in the processes the host designates, the worker that runs sweeps and the administrative
-    process; and a boot that carries it in a process the host did not designate is refused, as ISO-15
-    already refuses one that carries the provisioning connection. Request-path code in a tenant-facing
-    process then meets `42501` on the function rather than an engine that admits its read. Recommended
-    default: take it, in wave 3, with the split named in `20-execution.md`'s eleventh ordering. It is
-    not taken here for a reason this pass records rather than hides: it changes the configuration
-    surface and the deployment story of `packages/admin` and `packages/reporting`, which connect today
-    on the connection they serve on, and `00-foundation.md`'s discipline rule 14 forbids this pass from
-    landing a mechanism of that size in its own closing round without a panel over it, which is the
-    rule the same pass wrote. The alternative kept visible is to leave the mint where it is and rely on
-    the roster, the stamping and the scan, which the pass measured as buying attribution and vocabulary
-    and not confidentiality, so leaving it is choosing to carry the hole knowingly. The residue of
-    taking it, which must be written when it is taken: code execution inside a designated process still
-    opens sessions, and that is irreducible without moving authorization out of the database's trust
-    boundary altogether.
+10. **Does the mint move to a connection the serving processes do not hold?** Added 2026-09-17 by
+    the hardening pass (`HARDENING-2026-09-17-review-debt.md`) and left open for a panel, which sat on
+    2026-09-18. **Decided: no, and the construct is declined in the form it was written**
+    (`DECISION-2026-09-18-mint-and-read.md`), because the panel measured its premise to be wrong about
+    where the hole is. What the proposal moved was the mint; the read is a different transaction on the
+    connection the application serves with, and the same session secret presented there reads every
+    tenant and the whole table (**observed**,
+    `_evidence/decision-10-2026-09-18/engine/f1_mint_split.txt`, F1-C2 and F1-C2b). It also refused the
+    mint in the process decision 8 above requires it in, since a signup flow and a provider webhook are
+    HTTP and SCP-05's statement names the webhook as a system source; its boot refusal had no
+    non-circular fact to read, because the only process-class discriminator this bundle carries is the
+    `console` environment ISO-15 uses for provisioning and both designated classes sit on the wrong side
+    of it; a later `SECURITY DEFINER` wrapper over the mint would have inherited `PUBLIC EXECUTE`, which
+    a fresh function carries with no `GRANT` anybody writes [F1-B1]; and no host class reaches the
+    posture with the credential it holds, since a serving role without `CREATEROLE` cannot create the
+    role [F1-E2] and one with it defeats the split in a second statement [F1-E3b2] on a host ISO-15's
+    first axis already refuses [F1-E3c].
+
+    **What is taken instead, and it is narrower and cheaper:** `06-isolation.md`'s ISO-13 admits a read
+    across tenants only on a connection whose `session_user` the host has designated, the designated set
+    is a central-plane relation the provisioning connection alone writes, and its migration seeds it
+    with the role the application already connects as, so no boot is refused, no flag is added and no
+    host class is left unable to start. No configuration field is added at all: `platform.connectionName` was
+    written by this pass and withdrawn by its own closing round, because SCP-04 refuses a platform brand
+    whose client is not on the backoffice connection and because a serving process holding a designated
+    connection reaches the fleet anyway. A host narrows by running its cross-tenant work as a designated
+    role, which is a deployment act. The alternative kept visible is the `EXECUTE` split itself,
+    whose remaining argument is attribution and not confidentiality, and which loses it: under the
+    clause, code that mints in a serving process still cannot read across tenants, so what it forges is
+    a row and not a read, and that row is the only trace the incident leaves, since a platform read
+    writes none.
+
+    **The premise is corrected in the same pass and it is the larger result.** In-process code execution
+    on a serving host is a whole-fleet read, and it is one with no platform session in existence: the
+    tenant GUC is not a secret and the tenant registry is a central-plane relation the application reads
+    to resolve tenants at all, so one loop over it reaches every tenant with no ledger row and no
+    refusal (**observed**, `_evidence/decision-10-2026-09-18/engine/f4_guc_enumeration.txt`, F4-G4,
+    F4-G5, F4-G6). The mint was never the route. What the session and the clause govern is the read that
+    carries no tenant claim at all: one statement instead of N, needing no tenant id, and reaching rows
+    no registry enumerates [F4-H3].

@@ -71,10 +71,10 @@ keys on document names noticing.
 | `ISO-10` | `06-isolation.md:1369` | A file sol ships as a template carries no literal for a name the configuration owns, and the scan's subject is derived from what the package compiles and ships. | additive | other | yes |
 | `ISO-11` | `06-isolation.md:1443` | `withTenantRls` hands back a transaction a Lucid model can bind to, and the type says the GUC has been set. | additive | other | yes |
 | `ISO-12` | `06-isolation.md:1498` | A raw read or write of a shared-plane relation, and a relationship load onto one, go through one choke that binds them to the active scope, and a spelling that goes around it is a CI failure. | breaking | closed | yes |
-| `ISO-13` | `06-isolation.md:1637` | The shared plane's engine backstop admits a read across tenants only inside a recorded, unexpired, unclosed and granted platform session, at read committed, and admits no write to a tenant's row from one. | breaking | closed | yes |
-| `ISO-14` | `06-isolation.md:1903` | A shared-plane relation says what a null tenant means, the engine enforces the answer per command, and boot refuses a declaration its column contradicts. | breaking | other | yes |
-| `ISO-15` | `06-isolation.md:1985` | The role the application connects as cannot bypass or own the engine backstop, and boot proves it by comparing whole sets against a record rather than by asking a list of questions. | breaking | closed | yes |
-| `ISO-16` | `06-isolation.md:2341` | The engine major is adjudicated, and a vocabulary with no catalog projection refuses an unadjudicated one. | additive | closed | yes |
+| `ISO-13` | `06-isolation.md:1637` | The shared plane's engine backstop admits a read across tenants only inside a recorded, unexpired, unclosed and granted platform session, on a connection the host designated, at read committed, and admits no write to a tenant's row from one. | breaking | closed | yes |
+| `ISO-14` | `06-isolation.md:2039` | A shared-plane relation says what a null tenant means, the engine enforces the answer per command, and boot refuses a declaration its column contradicts. | breaking | other | yes |
+| `ISO-15` | `06-isolation.md:2121` | The role the application connects as cannot bypass or own the engine backstop, and boot proves it by comparing whole sets against a record rather than by asking a list of questions. | breaking | closed | yes |
+| `ISO-16` | `06-isolation.md:2477` | The engine major is adjudicated, and a vocabulary with no catalog projection refuses an unadjudicated one. | additive | closed | yes |
 | `LIF-01` | `07-lifecycle.md:115` | The disposition vocabulary is transport-neutral, and each transport maps it. | breaking | closed | yes |
 | `LIF-02` | `07-lifecycle.md:151` | Opening a tenant connection requires a disposition, and there is no other way to get one. | breaking | closed | yes |
 | `LIF-03` | `07-lifecycle.md:214` | An operation that destroys data names the dispositions it accepts. | breaking | closed | yes |
@@ -98,11 +98,11 @@ keys on document names noticing.
 | `PLT-02` | `10-platform.md:204` | Declared permissions are enforced, and the enforcement is the same object. | breaking | other | yes |
 | `PLT-03` | `10-platform.md:232` | The doctor reports reachability, not configuration. | additive | other | yes |
 | `PLT-04` | `10-platform.md:257` | The capability registry gets its first first-party provider. | additive | other | deferred |
-| `CFG-01` | `11-config-boot.md:148` | Every numeric config field has a declared bound, and the set is derived. | additive | other | **no: guard** |
-| `CFG-02` | `11-config-boot.md:171` | Configuration that expresses one thing has one field. | breaking | other | **no: guard** |
-| `CFG-03` | `11-config-boot.md:190` | A satellite's config block cannot be a field of sol's type. | breaking | other | **no: guard** |
-| `CFG-04` | `11-config-boot.md:212` | The provider phases have a checked contract. | additive | other | **no: guard** |
-| `CFG-05` | `11-config-boot.md:232` | A client-trust resolver without a membership hook and without the acknowledgement flag does not boot. | breaking | other | yes |
+| `CFG-01` | `11-config-boot.md:160` | Every numeric config field has a declared bound, and the set is derived. | additive | other | **no: guard** |
+| `CFG-02` | `11-config-boot.md:183` | Configuration that expresses one thing has one field. | breaking | other | **no: guard** |
+| `CFG-03` | `11-config-boot.md:202` | A satellite's config block cannot be a field of sol's type. | breaking | other | **no: guard** |
+| `CFG-04` | `11-config-boot.md:224` | The provider phases have a checked contract. | additive | other | **no: guard** |
+| `CFG-05` | `11-config-boot.md:244` | A client-trust resolver without a membership hook and without the acknowledgement flag does not boot. | breaking | other | yes |
 | `CTR-01` | `12-contracts.md:81` | Sol declares no runtime dependencies. | breaking | other | yes |
 | `CTR-02` | `12-contracts.md:127` | Each library sits behind a sol interface with zero third-party imports. | breaking | other | yes |
 | `CTR-03` | `12-contracts.md:205` | `luxon` is a required peer, permanently, and the argument lives beside the declaration. | ? | other | **no: posture, mutant, guard** |
@@ -193,9 +193,9 @@ keys on document names noticing.
 - `ISO-08` (`06-isolation.md:1052`): The row type and the catalog projection come from one declaration, and the field that distinguishes a role-restricted policy has a reader inside sol.
 - `ISO-09` (`06-isolation.md:1136`): Each isolation plane's GUC name, its setter and its migration are one declaration, and a row-scope read cannot be reached without going through the setter.
 - `ISO-12` (`06-isolation.md:1498`): A raw read or write of a shared-plane relation, and a relationship load onto one, go through one choke that binds them to the active scope, and a spelling that goes around it is a CI failure.
-- `ISO-13` (`06-isolation.md:1637`): The shared plane's engine backstop admits a read across tenants only inside a recorded, unexpired, unclosed and granted platform session, at read committed, and admits no write to a tenant's row from one.
-- `ISO-14` (`06-isolation.md:1903`): A shared-plane relation says what a null tenant means, the engine enforces the answer per command, and boot refuses a declaration its column contradicts.
-- `ISO-15` (`06-isolation.md:1985`): The role the application connects as cannot bypass or own the engine backstop, and boot proves it by comparing whole sets against a record rather than by asking a list of questions.
+- `ISO-13` (`06-isolation.md:1637`): The shared plane's engine backstop admits a read across tenants only inside a recorded, unexpired, unclosed and granted platform session, on a connection the host designated, at read committed, and admits no write to a tenant's row from one.
+- `ISO-14` (`06-isolation.md:2039`): A shared-plane relation says what a null tenant means, the engine enforces the answer per command, and boot refuses a declaration its column contradicts.
+- `ISO-15` (`06-isolation.md:2121`): The role the application connects as cannot bypass or own the engine backstop, and boot proves it by comparing whole sets against a record rather than by asking a list of questions.
 - `LIF-01` (`07-lifecycle.md:115`): The disposition vocabulary is transport-neutral, and each transport maps it.
 - `LIF-02` (`07-lifecycle.md:151`): Opening a tenant connection requires a disposition, and there is no other way to get one.
 - `LIF-03` (`07-lifecycle.md:214`): An operation that destroys data names the dispositions it accepts.
@@ -212,9 +212,9 @@ keys on document names noticing.
 - `GRD-06` (`09-isthmus.md:473`): A guard row declares what its silence means, and only the meaning that reassures costs a witness.
 - `PLT-01` (`10-platform.md:122`): Plugin code receives its capabilities as a value, and there is no ambient trust predicate.
 - `PLT-02` (`10-platform.md:204`): Declared permissions are enforced, and the enforcement is the same object.
-- `CFG-02` (`11-config-boot.md:171`): Configuration that expresses one thing has one field.
-- `CFG-03` (`11-config-boot.md:190`): A satellite's config block cannot be a field of sol's type.
-- `CFG-05` (`11-config-boot.md:232`): A client-trust resolver without a membership hook and without the acknowledgement flag does not boot.
+- `CFG-02` (`11-config-boot.md:183`): Configuration that expresses one thing has one field.
+- `CFG-03` (`11-config-boot.md:202`): A satellite's config block cannot be a field of sol's type.
+- `CFG-05` (`11-config-boot.md:244`): A client-trust resolver without a membership hook and without the acknowledgement flag does not boot.
 - `CTR-01` (`12-contracts.md:81`): Sol declares no runtime dependencies.
 - `CTR-02` (`12-contracts.md:127`): Each library sits behind a sol interface with zero third-party imports.
 - `CTR-05` (`12-contracts.md:251`): The extension seam has one published spelling, and a narrowed seam cannot be filled with sol's invoker.
