@@ -19,6 +19,12 @@
 import { readFileSync, readdirSync, statSync, writeFileSync, existsSync } from 'node:fs'
 import { join, sep } from 'node:path'
 
+// Guarded so that importing this file does nothing. It exports no helper today, and the guard is
+// here anyway because the property this repository wants is uniform: a module that rewrites a
+// generated table merely because something imported it is one flag away from writing a ledger nobody
+// asked it to touch. check-generators-honour-check.mjs rule 2 enforces it by importing every module
+// and asserting the import prints nothing and writes nothing.
+if (import.meta.main) {
 const posix = (p) => p.split(sep).join('/')
 const partition = JSON.parse(readFileSync('design/sol-build/_evidence/abi-partition.json', 'utf8'))
 
@@ -158,4 +164,5 @@ for (const [file, list] of ranked.slice(0, 12)) {
 if (drift) {
   console.log('VIOLACION  BUNDLE-IMPACT.md does not match its sources. Regenerate it without --check.')
   process.exit(1)
+}
 }

@@ -38,7 +38,7 @@
  * Test:   node design/sol-build/check-generators-honour-check.mjs --self-test
  */
 import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, rmSync, cpSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
@@ -127,12 +127,76 @@ export function probe(script, cwd) {
   return v
 }
 
-/** A scratch copy of `design/` that the generators can be run against. */
+/**
+ * Every `.mjs` under the roots this gate watches, whether or not it is a generator. The import rule
+ * below applies to all of them.
+ */
+export function modules(roots = [ROOT, 'scripts']) {
+  const out = []
+  const walk = (dir) => {
+    if (!existsSync(dir)) return
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      if (SKIP.has(e.name) || e.name.startsWith('_evidence')) continue
+      const p = join(dir, e.name)
+      if (e.isDirectory()) walk(p)
+      else if (e.name.endsWith('.mjs')) out.push(p.split('\\').join('/'))
+    }
+  }
+  for (const r of roots) walk(r)
+  return out.sort()
+}
+
+/**
+ * Rule 2, and it is about every module here rather than about the generators. IMPORTING a gate must
+ * do nothing: no output, no writes. Ten of this repository's thirteen exporting modules ran their
+ * whole body on import, because each exports helpers for its own self-test and the body sat
+ * unguarded below them. Importing `check-anchors.mjs` to reuse `parseDeclared` printed 72 lines of
+ * that gate's own report, and a gate whose flags are read from `process.argv` at import time is one
+ * `--record` away from rewriting a ledger nobody asked it to touch.
+ *
+ * Judged by running, not by scanning for `import.meta.main`: `rails.mjs` exports a constant, carries
+ * no guard and needs none, and a scan would report it. What is being tested is whether the import
+ * DOES anything.
+ */
+export function importIsSilent(file, cwd) {
+  const url = 'file:///' + resolve(cwd, file).split('\\').join('/')
+  const before = snapshot(cwd)
+  let out = ''
+  let code = 0
+  try {
+    out = execFileSync(process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(url)})`], {
+      cwd,
+      encoding: 'utf8',
+      stdio: 'pipe',
+    })
+  } catch (e) {
+    code = e.status ?? 1
+    out = `${e.stdout || ''}${e.stderr || ''}`
+  }
+  const after = snapshot(cwd)
+  const v = []
+  if (code !== 0) v.push(`${file}: importing it exits ${code}`)
+  if (out.trim().length) {
+    v.push(`${file}: importing it prints ${out.trim().split('\n').length} line(s), so the module body runs on import`)
+  }
+  for (const [k, sig] of after) {
+    if (before.get(k) !== sig) v.push(`${file}: importing it wrote ${k}`)
+  }
+  return v
+}
+
+/**
+ * A scratch copy of the roots this gate reads. Both of them: the first version copied `design/`
+ * only, so rule 2 imported every module under `scripts/` from a directory that did not contain it
+ * and reported each one as a twenty line failure that was its own module-not-found stack.
+ */
 function scratch(name) {
   const dir = join(tmpdir(), name)
   rmSync(dir, { recursive: true, force: true })
   mkdirSync(dir, { recursive: true })
-  cpSync(ROOT, join(dir, ROOT), { recursive: true })
+  for (const r of [ROOT, 'scripts']) {
+    if (existsSync(r)) cpSync(r, join(dir, r), { recursive: true })
+  }
   return dir
 }
 
@@ -166,8 +230,28 @@ function selfTest() {
     if (!ok) failed++
     console.log(`  ${ok ? 'ok  ' : 'FAIL'}  ${mode.padEnd(22)} ${expected[mode] ? 'violacion' : 'limpio'}: ${v[0] ? v[0].split(': ')[1] : 'limpio'}`)
   }
+  // Rule 2's own cases. A module that prints on import, one that writes on import, and two that do
+  // neither: a guarded gate and a pure data module with no guard and no need of one.
+  const imports = {
+    'runs-on-import': "console.log('a gate report')\n",
+    'writes-on-import': "import { writeFileSync } from 'node:fs'\nwriteFileSync('design/fixture/OUT-written.md', 'x')\n",
+    'guarded': "export const helper = 1\nif (import.meta.main) { console.log('only when run') }\n",
+    'pure-data-no-guard': 'export const TABLE = { a: 1 }\n',
+  }
+  const expectImport = { 'runs-on-import': 1, 'writes-on-import': 1, guarded: 0, 'pure-data-no-guard': 0 }
+  for (const [name, body] of Object.entries(imports)) {
+    const rel = `design/fixture/mod-${name}.mjs`
+    writeFileSync(join(dir, rel), body)
+    writeFileSync(join(dir, 'design', 'fixture', 'OUT-written.md'), 'before\n')
+    const v = importIsSilent(rel, dir)
+    const got = v.length ? 1 : 0
+    const ok = got === expectImport[name]
+    if (!ok) failed++
+    console.log(`  ${ok ? 'ok  ' : 'FAIL'}  import:${name.padEnd(15)} ${expectImport[name] ? 'violacion' : 'limpio'}: ${v[0] ? v[0].split(': ')[1] : 'limpio'}`)
+  }
+
   rmSync(dir, { recursive: true, force: true })
-  console.log(`\ncasos: ${Object.keys(bodies).length}   fallos: ${failed}`)
+  console.log(`\ncasos: ${Object.keys(bodies).length + Object.keys(imports).length}   fallos: ${failed}`)
   process.exit(failed ? 1 : 0)
 }
 
@@ -186,9 +270,15 @@ if (import.meta.main) {
     violations.push(...v)
     if (!v.some((x) => x.includes('writes nothing'))) outputs++
   }
+
+  // Rule 2, over every module rather than over the generators, in the scratch copy so a module that
+  // does write on import writes there.
+  const mods = modules()
+  for (const m of mods) violations.push(...importIsSilent(m, dir))
+
   rmSync(dir, { recursive: true, force: true })
 
-  console.log(`generadores: ${scripts.length}   con salida: ${outputs}`)
+  console.log(`generadores: ${scripts.length}   con salida: ${outputs}   modulos importados: ${mods.length}`)
   for (const v of violations) console.log(`VIOLACION  ${v}`)
   if (violations.length) process.exit(1)
 }

@@ -16,6 +16,12 @@
  */
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 
+// Guarded so that importing this file does nothing. It exports no helper today, and the guard is
+// here anyway because the property this repository wants is uniform: a module that runs a gate, or
+// rewrites a generated table, merely because something imported it is one `--record` away from
+// writing a ledger nobody asked it to touch. check-generators-honour-check.mjs rule 2 enforces it
+// by importing every module and asserting the import prints nothing and writes nothing.
+if (import.meta.main) {
 const demand = JSON.parse(readFileSync('design/sol-build/_evidence/abi-demand.json', 'utf8'))
 const partition = JSON.parse(readFileSync('design/sol-build/_evidence/abi-partition.json', 'utf8'))
 
@@ -313,4 +319,5 @@ if (unplaced.length) console.log('  ' + unplaced.sort().join(', '))
 if (drift) {
   console.log('VIOLACION  CROSSWALK.md does not match its sources. Regenerate it without --check.')
   process.exit(1)
+}
 }

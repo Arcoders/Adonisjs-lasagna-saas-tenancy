@@ -344,6 +344,12 @@ function selfTest() {
   process.exit(bad === 0 ? 0 : 1)
 }
 
+// Guarded, because this module exports helpers that its own self-test and other tools import, and
+// an unguarded body means importing one gate silently runs a whole gate pass with whatever argv the
+// importer happens to carry. Found on 2026-09-19 when a script that imported parseDeclared printed
+// this gate's report instead of its own. The body below is unchanged and deliberately not
+// re-indented, so the diff is this comment plus two lines.
+if (import.meta.main) {
 if (process.argv.includes('--self-test')) selfTest()
 
 const { demands, malformed } = parseDemands(readFileSync(DEMANDS, 'utf8'))
@@ -494,3 +500,4 @@ console.log(`invariantes visibles en el bundle: ${invariantIds.size}`)
 console.log(`desajustes declarados entre propietario y cerrador: ${Object.values(map.demands).filter((e) => 'ownerMismatch' in e).length}`)
 for (const x of violations) console.log(`VIOLACION  ${x}`)
 process.exitCode = violations.length > 0 ? 1 : 0
+}

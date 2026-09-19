@@ -32,6 +32,7 @@ import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 
 const DIR = 'design/sol-build'
+const DEBT = 'design/sol-build/anchor-debt.json'
 const LEDGER = 'design/sol-build/invariant-anchors.hash.json'
 
 /**
@@ -168,13 +169,17 @@ export function parseMarkers(files) {
  *
  * `files` is a Map of path to text, covering every file the scan reached.
  */
-export function validate({ declared, malformed = [], files, ledger = {}, sourceRootsPresent }) {
+export function validate({ declared, malformed = [], files, ledger = {}, sourceRootsPresent, anchorDebt = {} }) {
   const v = [...malformed]
   const { markers, unclosed } = parseMarkers(files)
   v.push(...unclosed)
   // The roots that exist. `true` means all of them, which is what the self-test's fixtures assume.
   const present = sourceRootsPresent === true ? SOURCE_ROOTS : Array.isArray(sourceRootsPresent) ? sourceRootsPresent : []
   const awaiting = []
+  const owed = anchorDebt.unbuilt ?? {}
+  const debt = []
+  const debtUsed = new Set()
+  const awaitingKeys = new Set()
 
   const found = new Map(markers.map((m) => [m.id + '|' + m.kind + '|' + m.path, m]))
   const wanted = new Set(declared.map((d) => d.id + '|' + d.kind + '|' + d.path))
@@ -195,6 +200,21 @@ export function validate({ declared, malformed = [], files, ledger = {}, sourceR
       const root = d.path.split('/')[0]
       if (SOURCE_ROOTS.includes(root) && !present.includes(root)) {
         awaiting.push(`${d.id}: ${d.kind} ${d.path} awaits the ${root}/ tree`)
+        // An awaiting anchor is neither resolved nor debt, and a debt entry for one must not be
+        // read as stale: before this line, every entry in the list was reported as "delete it" on
+        // any tree without packages/, which is every tree until wave 1 lands.
+        awaitingKeys.add(`${d.id}|${d.kind}|${d.path}`)
+        continue
+      }
+      // Declared debt: the wave that fills this anchor is named, so the gate reports it instead of
+      // failing. Without this the commit that creates packages/ turns every awaiting anchor into a
+      // violation at once, 66 of them on the day wave 1 lands, and the gate stays red for eight
+      // waves over work nobody can do yet. Widening the awaiting branch instead would make every
+      // unbuilt mechanism permanently awaiting and kill the only rule that notices a deleted anchor.
+      const key = `${d.id}|${d.kind}|${d.path}`
+      if (key in owed) {
+        debtUsed.add(key)
+        debt.push(`${d.id}: ${d.kind} ${d.path} is declared debt, ${owed[key]}`)
         continue
       }
       v.push(`${d.id}: anchor names ${d.path}, which the scan did not reach`)
@@ -244,13 +264,34 @@ export function validate({ declared, malformed = [], files, ledger = {}, sourceR
     else if (!ledger[key]) review.push(`${m.path}:${m.line}  ${m.id} ${m.kind} has never been reviewed`)
   }
   // @sol-invariant-end ANC-06
-  return { violations: v, markers, review, awaiting, resolved: markers.length, declaredCount: declared.length, sourceRootsPresent: present }
+
+  // The debt list only shrinks. An entry whose anchor now resolves, or that names an anchor no
+  // document declares, is a violation, so closing a debt means deleting its line and a line cannot
+  // be parked there for an anchor that was never designed.
+  const declaredKeys = new Set(declared.map((d) => `${d.id}|${d.kind}|${d.path}`))
+  for (const key of Object.keys(owed)) {
+    if (!declaredKeys.has(key)) {
+      v.push(`anchor-debt.json lists ${key}, and no document declares that anchor`)
+    } else if (!debtUsed.has(key) && !awaitingKeys.has(key)) {
+      v.push(`anchor-debt.json still lists ${key}, which the scan now reaches. Delete the line`)
+    }
+  }
+
+  return { violations: v, markers, review, awaiting, debt, resolved: markers.length, declaredCount: declared.length, sourceRootsPresent: present }
 }
+
+/**
+ * Directories the scan does not enter. `build`, `dist`, `coverage` and `temp` joined the list on
+ * 2026-09-19, before wave 2 produces any of them: a compiled copy of an anchored source carries the
+ * same `@sol-invariant` markers, and rule 4 would then report each one as a marker no invariant
+ * declares, once per emitted file. Added by the closing round of wave 0.
+ */
+const NOT_WALKED = new Set(['node_modules', '.git', 'build', 'dist', 'coverage', 'temp'])
 
 function walk(root, out) {
   if (!existsSync(root)) return
   for (const e of readdirSync(root)) {
-    if (e === 'node_modules' || e === '.git' || e.startsWith('_evidence')) continue
+    if (NOT_WALKED.has(e) || e.startsWith('_evidence')) continue
     const p = join(root, e).replace(/\\/g, '/')
     if (statSync(p).isDirectory()) walk(p, out)
     else if (/\.(mjs|js|ts|tsx|sql|stub)$/.test(e)) out.set(p, readFileSync(p, 'utf8'))
@@ -270,9 +311,9 @@ function selfTest() {
   const open = (id, kind) => `// ${TAG} ${id} ${kind}`
   const close = (id) => `// ${TAG}-end ${id}`
   const marked = [open('AAA-01', 'choke'), 'export function withRowScope() {}', close('AAA-01'), ''].join('\n')
-  const run = (docs, files, ledger = {}, present = true) => {
+  const run = (docs, files, ledger = {}, present = true, anchorDebt = {}) => {
     const { declared, malformed } = parseDeclared(docs)
-    return validate({ declared, malformed, files, ledger, sourceRootsPresent: present })
+    return validate({ declared, malformed, files, ledger, sourceRootsPresent: present, anchorDebt })
   }
   const future = '- `choke` `packages/sol/x.ts` must contain `withRowScope`'
   const cases = [
@@ -325,9 +366,48 @@ function selfTest() {
   const okN = none.length === 0
   if (!okN) bad++
   console.log(`${okN ? 'ok  ' : 'FALLA'}  la deteccion de raices no lista ninguna cuando ninguna existe  (presentes: ${none.length})`)
+
+  // The declared-debt rules. `future` is an anchor into packages/ that no file satisfies; `present`
+  // is the list of roots that exist, so `['packages']` is the state wave 1 creates.
+  const KEY = 'AAA-01|choke|packages/sol/x.ts'
+  const d1 = run(doc(future), src(''), {}, ['packages'], {})
+  const okD1 = d1.violations.length === 1 && d1.violations[0].includes('which the scan did not reach') && d1.debt.length === 0
+  if (!okD1) bad++
+  console.log(`${okD1 ? 'ok  ' : 'FALLA'}  un ancla sin resolver que NO esta en la lista es violacion  (violaciones: ${d1.violations.length})`)
+
+  const d2 = run(doc(future), src(''), {}, ['packages'], { unbuilt: { [KEY]: 'wave 4, with 06-isolation.md' } })
+  const okD2 = d2.violations.length === 0 && d2.debt.length === 1 && d2.debt[0].includes('wave 4')
+  if (!okD2) bad++
+  console.log(`${okD2 ? 'ok  ' : 'FALLA'}  la misma ancla declarada como deuda se informa y no falla  (deuda: ${d2.debt.length})`)
+
+  // The list only shrinks: an entry whose anchor now resolves has to be deleted.
+  const d3 = run(doc(good), src(marked), {}, ['packages'], { unbuilt: { 'AAA-01|choke|x.ts': 'wave 4, with 06-isolation.md' } })
+  const okD3 = d3.violations.some((x) => x.includes('which the scan now reaches. Delete the line'))
+  if (!okD3) bad++
+  console.log(`${okD3 ? 'ok  ' : 'FALLA'}  una entrada cuya ancla ya resuelve exige borrarse  (violaciones: ${d3.violations.length})`)
+
+  const d4 = run(doc(good), src(marked), {}, ['packages'], { unbuilt: { 'ZZZ-99|choke|packages/sol/ghost.ts': 'wave 4' } })
+  const okD4 = d4.violations.some((x) => x.includes('no document declares that anchor'))
+  if (!okD4) bad++
+  console.log(`${okD4 ? 'ok  ' : 'FALLA'}  una entrada que ningun documento declara es violacion  (violaciones: ${d4.violations.length})`)
+
+  // The null mutant of d3, and the defect it was written for: with the root ABSENT the anchor is
+  // awaiting, not resolved, so its debt entry must not read as stale. Before this case every entry
+  // in the shipped list was reported as "delete it" on every tree without packages/.
+  const d5 = run(doc(future), src(''), {}, [], { unbuilt: { [KEY]: 'wave 4, with 06-isolation.md' } })
+  const okD5 = d5.violations.length === 0 && d5.awaiting.length === 1 && d5.debt.length === 0
+  if (!okD5) bad++
+  console.log(`${okD5 ? 'ok  ' : 'FALLA'}  con la raiz ausente la entrada de deuda NO se declara rancia  (violaciones: ${d5.violations.length})`)
+
   process.exitCode = bad > 0 ? 1 : 0
 }
 
+// Guarded, because this module exports helpers that its own self-test and other tools import, and
+// an unguarded body means importing one gate silently runs a whole gate pass with whatever argv the
+// importer happens to carry. Found on 2026-09-19 when a script that imported parseDeclared printed
+// this gate's report instead of its own. The body below is unchanged and deliberately not
+// re-indented, so the diff is this comment plus two lines.
+if (import.meta.main) {
 if (process.argv.includes('--self-test')) {
   selfTest()
 } else {
@@ -339,7 +419,8 @@ if (process.argv.includes('--self-test')) {
   const sourceRootsPresent = presentRoots()
   const ledger = existsSync(LEDGER) ? JSON.parse(readFileSync(LEDGER, 'utf8')).hashes ?? {} : {}
   const { declared, malformed } = parseDeclared(docs)
-  const r = validate({ declared, malformed, files, ledger, sourceRootsPresent })
+  const anchorDebt = existsSync(DEBT) ? JSON.parse(readFileSync(DEBT, 'utf8')) : {}
+  const r = validate({ declared, malformed, files, ledger, sourceRootsPresent, anchorDebt })
 
   if (process.argv.includes('--accept-review')) {
     const hashes = Object.fromEntries(r.markers.map((m) => [m.id + '|' + m.kind + '|' + m.path, m.hash]))
@@ -367,10 +448,12 @@ if (process.argv.includes('--self-test')) {
   // the absence of a source tree is reported as its own outcome and never as a green run.
   const where = sourceRootsPresent.length ? sourceRootsPresent.join(', ') : 'SIN ARBOL DE FUENTES'
   console.log(
-    `anclas declaradas: ${r.declaredCount}   marcadores resueltos: ${r.resolved}   en espera de arbol: ${r.awaiting.length}   arbol de produccion: ${where}`
+    `anclas declaradas: ${r.declaredCount}   marcadores resueltos: ${r.resolved}   en espera de arbol: ${r.awaiting.length}   deuda declarada: ${r.debt.length}   arbol de produccion: ${where}`
   )
   for (const x of r.awaiting) console.log(`EN ESPERA  ${x}`)
+  for (const x of r.debt) console.log(`DEUDA      ${x}`)
   for (const x of r.review) console.log(`REVISAR    ${x}`)
   for (const x of r.violations) console.log(`VIOLACION  ${x}`)
   process.exitCode = r.violations.length > 0 ? 1 : 0
+}
 }

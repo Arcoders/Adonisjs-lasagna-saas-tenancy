@@ -37,6 +37,12 @@ const SOURCE_FILES = {
   P2: 'okay-cerrar-los-puntos-vast-popcorn.md',
 }
 
+// Guarded so that importing this file does nothing. It exports no helper today, and the guard is
+// here anyway because the property this repository wants is uniform: a module that runs a gate, or
+// rewrites a generated table, merely because something imported it is one `--record` away from
+// writing a ledger nobody asked it to touch. check-generators-honour-check.mjs rule 2 enforces it
+// by importing every module and asserting the import prints nothing and writes nothing.
+if (import.meta.main) {
 const argv = process.argv.slice(2)
 const has = (flag) => argv.includes(flag)
 const valueOf = (name) => {
@@ -701,3 +707,4 @@ function main() {
 }
 
 main()
+}

@@ -53,6 +53,12 @@ const DEFAULT_ANALYSES = existsSync(VENDORED) ? VENDORED : EXTERNAL
 const RAIL_FLOOR = 13
 const INVARIANT_FLOOR = 100
 
+// Guarded so that importing this file does nothing. It exports no helper today, and the guard is
+// here anyway because the property this repository wants is uniform: a module that runs a gate, or
+// rewrites a generated table, merely because something imported it is one `--record` away from
+// writing a ledger nobody asked it to touch. check-generators-honour-check.mjs rule 2 enforces it
+// by importing every module and asserting the import prints nothing and writes nothing.
+if (import.meta.main) {
 const args = process.argv.slice(2)
 const explicitDir = args.find((a) => !a.startsWith('--'))
 const analysesDir = explicitDir ?? DEFAULT_ANALYSES
@@ -280,4 +286,5 @@ if (checkOnly) {
   console.log(
     `build-crosswalk: wrote CROSSWALK.md (${totalAnalysis} invariants across ${rails.length} rails, all carried)`
   )
+}
 }
