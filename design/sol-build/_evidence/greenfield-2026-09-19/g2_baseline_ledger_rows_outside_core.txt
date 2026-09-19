@@ -1,0 +1,16 @@
+G2. Three rows of 00-foundation.md section 3's baseline ledger name files that are not in
+packages/core, and sol is said to inherit them on day one.
+
+Rows 8, 9 and 10, 00-foundation.md lines 85 to 87:
+| The guarantee tree | `tests/@guarantees/`, `satellite-test-kit`, `assertGuaranteeTree` | Test layout is single-sourced and pinned per package. Sol inherits it on day one. |
+| Baseline guards in integration | `baseline_guard.ts`, `createBaselineGuards` | Named baselines restored between groups, naming the offender. The answer to shared-process test drift, already built. |
+| Deterministic spec order | `spec_order.ts`, a `files: () => URL[]` thunk | The run does not depend on the filesystem. |
+
+Where those three artefacts actually live in the frozen monorepo at e861abd:
+/c/multitenancy-package/packages/satellite-test-kit/src/baseline_guard.ts
+/c/multitenancy-package/packages/satellite-test-kit/src/guarantee_tree.ts
+/c/multitenancy-package/packages/satellite-test-kit/src/spec_order.ts
+
+None is under packages/core. All three are packages/satellite-test-kit/src/ files, so on a
+tree whose only package is sol there is nothing for sol to inherit, and the per item
+cadence of 20-execution.md line 47 has no test kit to run a suite with.

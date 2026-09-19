@@ -1,0 +1,194 @@
+/**
+ * Checks that every generator in this repository honours `--check`: that it compares without
+ * writing, and that it reports a violation when its committed output has drifted.
+ *
+ * WHY THIS EXISTS, MEASURED. `CLAUDE.md` records that `build-invariants.mjs` and
+ * `build-demand-coverage.mjs` "used to call `writeFileSync` unconditionally and never read the flag,
+ * so the two commands documented above as read-only gates regenerated the very files they were meant
+ * to verify and could not fail on drift", and that both were repaired. Two generators in the same
+ * directory were never audited. On 2026-09-19 the closing round of
+ * `DECISION-2026-09-19-greenfield-execution.md` found `build-crosswalk.mjs` by running it: it
+ * contained no occurrence of `argv` at all, while `23-invariant-anchors.md` section 5 asserts
+ * "`build-crosswalk.mjs --check`" **Met** among three gates. `build-bundle-impact.mjs` was the same.
+ * So the repair of two was a repair of a value and not of a cause, and this is the cause: nothing
+ * checked the checkers.
+ *
+ * WHY IT JUDGES BY RUNNING, AND WHY ITS FIRST VERSION WAS WRONG. A source scan proves that a file
+ * mentions `--check`, never that passing the flag changes what it does, and all four of the forms
+ * that pass a scan and fail in production are writable in ten lines: reading the flag and ignoring
+ * the result, writing before the branch, writing in both branches, comparing and then writing
+ * anyway. The first version of this gate still used a scan for one job, locating each generator's
+ * output by matching a string literal inside `writeFileSync(`. Its own self-test killed it in one
+ * run: every real generator here builds its path in a variable, `const out = join(DIR, ...)`, so the
+ * locator found nothing and reported six fixtures identically. The locator is now a run as well. The
+ * whole of `design/` is copied to a scratch directory, each generator is run there with no flag, and
+ * the files it WROTE are its outputs, by definition rather than by reading. Content alone does not
+ * show that, because a generator is idempotent, so the snapshot carries the modification time too.
+ *
+ * NOTHING IS WRITTEN IN THIS REPOSITORY. Every mutation and every run happens inside the copy, which
+ * is removed afterwards, so this gate cannot leave a generated table drifted the way a restore that
+ * fails halfway would.
+ *
+ * WHAT IT CANNOT TELL. Whether a generator's output is CORRECT: a generator whose renderer is wrong
+ * passes here and its table is wrong in the same way before and after. And a generator that writes
+ * nothing at all is reported rather than skipped, because a subject it cannot find is the twelfth
+ * form of inert guard and not a pass.
+ *
+ * Run:    node design/sol-build/check-generators-honour-check.mjs
+ * Test:   node design/sol-build/check-generators-honour-check.mjs --self-test
+ */
+import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, rmSync, cpSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { tmpdir } from 'node:os'
+
+const ROOT = 'design'
+/** The drift planted in a generated file, which `--check` must notice and must not repair. */
+const MUTANT = '\n<!-- check-generators-honour-check: planted drift -->\n'
+/** Directories inside the copy that no generator writes and that cost time to walk. */
+const SKIP = new Set(['node_modules', '.git'])
+
+/**
+ * Every generator, found by name rather than from a list, so one added later is covered without an
+ * edit here. A list would be the opt-in default `03-abi.md`'s ABI-01 exists to remove.
+ */
+export function generators(root = ROOT) {
+  const out = []
+  for (const bundle of readdirSync(root, { withFileTypes: true })) {
+    if (!bundle.isDirectory() || SKIP.has(bundle.name)) continue
+    const dir = join(root, bundle.name)
+    for (const f of readdirSync(dir)) {
+      if (/^build-[a-z0-9-]+\.mjs$/.test(f)) out.push(`${root}/${bundle.name}/${f}`)
+    }
+  }
+  return out.sort()
+}
+
+/**
+ * Every text file under a directory, as {relative path: "<mtimeMs>:<sha256>"}. The modification time
+ * is in the key and the content hash alone is not, because a generator is idempotent: running it
+ * over an up-to-date tree rewrites the same bytes and no hash moves. The first version of this
+ * function compared hashes only and reported all seven real generators as writing nothing, which is
+ * the discovery half of the same defect this gate exists to catch. What is being detected here is a
+ * WRITE, not a change.
+ */
+export function snapshot(base, rel = '', acc = new Map()) {
+  for (const e of readdirSync(join(base, rel), { withFileTypes: true })) {
+    if (SKIP.has(e.name)) continue
+    const r = rel ? `${rel}/${e.name}` : e.name
+    const abs = join(base, r)
+    if (e.isDirectory()) snapshot(base, r, acc)
+    else if (/\.(md|json)$/.test(e.name)) {
+      const h = createHash('sha256').update(readFileSync(abs)).digest('hex')
+      acc.set(r, `${statSync(abs).mtimeMs}:${h}`)
+    }
+  }
+  return acc
+}
+
+/** Run a script in a working directory and return its exit code, never throwing. */
+function run(script, args, cwd) {
+  try {
+    execFileSync(process.execPath, [script, ...args], { cwd, stdio: 'pipe' })
+    return 0
+  } catch (e) {
+    return typeof e.status === 'number' ? e.status : 1
+  }
+}
+
+/**
+ * The whole judgement for one generator inside a scratch tree, as a list of violations. Exported so
+ * `--self-test` runs the real thing against planted fixtures rather than a paraphrase of it.
+ */
+export function probe(script, cwd) {
+  const v = []
+  const before = snapshot(cwd)
+  run(script, [], cwd)
+  const after = snapshot(cwd)
+  const targets = [...after.keys()].filter((k) => !before.has(k) || before.get(k) !== after.get(k))
+  if (targets.length === 0) {
+    v.push(`${script}: writes nothing, so nothing here judges its --check`)
+    return v
+  }
+  for (const rel of targets) {
+    const abs = join(cwd, rel)
+    const original = readFileSync(abs, 'utf8')
+    writeFileSync(abs, original + MUTANT)
+    const code = run(script, ['--check'], cwd)
+    const now = readFileSync(abs, 'utf8')
+    if (!now.endsWith(MUTANT)) {
+      v.push(`${script}: --check WROTE ${rel}, so it repairs its subject before judging it`)
+    } else if (code === 0) {
+      v.push(`${script}: --check is green over a drifted ${rel}, so it cannot fail on drift`)
+    }
+    writeFileSync(abs, original)
+  }
+  return v
+}
+
+/** A scratch copy of `design/` that the generators can be run against. */
+function scratch(name) {
+  const dir = join(tmpdir(), name)
+  rmSync(dir, { recursive: true, force: true })
+  mkdirSync(dir, { recursive: true })
+  cpSync(ROOT, join(dir, ROOT), { recursive: true })
+  return dir
+}
+
+/**
+ * Plants one compliant generator and four defective ones, each a form a source scan would pass, plus
+ * one that writes nothing, and asserts this gate's verdict on each.
+ */
+function selfTest() {
+  const dir = join(tmpdir(), 'sol-gen-check-selftest')
+  rmSync(dir, { recursive: true, force: true })
+  mkdirSync(join(dir, 'design', 'fixture'), { recursive: true })
+  const bodies = {
+    good: `if (process.argv.includes('--check')) { if (!existsSync(OUT) || readFileSync(OUT,'utf8') !== rendered) process.exit(1) } else { writeFileSync(OUT, rendered) }`,
+    ignores: `writeFileSync(OUT, rendered)`,
+    'reads-then-writes': `const check = process.argv.includes('--check'); if (check) { /* compares nothing */ } writeFileSync(OUT, rendered)`,
+    'writes-before-branch': `writeFileSync(OUT, rendered); if (process.argv.includes('--check')) process.exit(0)`,
+    'compares-then-passes': `if (process.argv.includes('--check')) { readFileSync(OUT,'utf8'); process.exit(0) } else { writeFileSync(OUT, rendered) }`,
+    'writes-nothing': `if (rendered === '') process.exit(0)`,
+  }
+  const expected = { good: 0, ignores: 1, 'reads-then-writes': 1, 'writes-before-branch': 1, 'compares-then-passes': 1, 'writes-nothing': 1 }
+  let failed = 0
+  for (const [mode, tail] of Object.entries(bodies)) {
+    const script = `design/fixture/build-${mode}.mjs`
+    writeFileSync(
+      join(dir, script),
+      `import { readFileSync, writeFileSync, existsSync } from 'node:fs'\nconst OUT = ['design','fixture','OUT-${mode}.md'].join('/')\nconst rendered = 'generated\\n'\n${tail}\n`
+    )
+    const v = probe(script, dir)
+    const got = v.length ? 1 : 0
+    const ok = got === expected[mode]
+    if (!ok) failed++
+    console.log(`  ${ok ? 'ok  ' : 'FAIL'}  ${mode.padEnd(22)} ${expected[mode] ? 'violacion' : 'limpio'}: ${v[0] ? v[0].split(': ')[1] : 'limpio'}`)
+  }
+  rmSync(dir, { recursive: true, force: true })
+  console.log(`\ncasos: ${Object.keys(bodies).length}   fallos: ${failed}`)
+  process.exit(failed ? 1 : 0)
+}
+
+// Guarded, because `probe` is exported and an unguarded module body means importing this gate to
+// test one generator silently runs the whole ten second sweep first. Found by doing exactly that
+// while proving the gate reachable against the two pre-fix generators.
+if (import.meta.main) {
+  if (process.argv.includes('--self-test')) selfTest()
+
+  const dir = scratch('sol-gen-check-run')
+  const scripts = generators()
+  const violations = []
+  let outputs = 0
+  for (const s of scripts) {
+    const v = probe(s, dir)
+    violations.push(...v)
+    if (!v.some((x) => x.includes('writes nothing'))) outputs++
+  }
+  rmSync(dir, { recursive: true, force: true })
+
+  console.log(`generadores: ${scripts.length}   con salida: ${outputs}`)
+  for (const v of violations) console.log(`VIOLACION  ${v}`)
+  if (violations.length) process.exit(1)
+}

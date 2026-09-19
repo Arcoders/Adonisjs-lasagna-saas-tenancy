@@ -10,7 +10,10 @@
 > central claim, that core carries hard dependencies it imposes on every host, overlaps the boundary
 > `02-boundary.md` decides and was not adjudicated claim by claim the way the cross-tenant report was.
 > `HARDENING-2026-09-17-review-debt.md` section C.1 is where that state was found and declared, and it
-> adjudicates nothing here either.
+> adjudicates nothing here either. `DECISION-2026-09-19-greenfield-execution.md` engages with it once
+> more and adjudicates nothing either: section D of that record removes wave 1's dependency on this
+> document's section 3.3 by re-deriving the thirteen-box recipe from the frozen root directly, which
+> is what an execution plan may do with an input nobody has ruled on.
 > Read it as an input nobody has answered, not as a plan, and adjudicate it before acting on it.
 
 ## Por qué esto importa: no es limpieza, es la condición de plataforma

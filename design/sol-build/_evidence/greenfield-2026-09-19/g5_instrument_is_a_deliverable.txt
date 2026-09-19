@@ -1,0 +1,26 @@
+G5. The instrument is a deliverable and not a carry, and the eleven scripts wave 1 carries
+are all present in the frozen root.
+
+The frozen root holds 75 .mjs scripts. The only api-extractor one is the golden differ:
+  check-api-report.mjs
+
+check-api-entry-coverage.mjs, the subject of ABI-01, is in neither tree:
+  ls: cannot access '/c/multitenancy-package/scripts/check-api-entry-coverage.mjs': No such file or directory
+  ls: cannot access 'scripts/check-api-entry-coverage.mjs': No such file or directory
+
+What wave 1 carries, checked one by one in the frozen root:
+  gate                               present
+  check                              present
+  check-docs-code                    present
+  check-api-report                   present
+  check-lockfile-workspaces          present
+  check-provider-lifecycle           present
+  check-satellite-config-wiring      present
+  check-satellite-migrations         present
+  check-migration-order              present
+  check-publish-coverage             present
+  check-stability-versions           present
+  check-doc-paths                    present
+
+So ABI-01 is written here as new code and ABI-02 is a rule added to a script carried from
+there, which is what section C of the record says and why the two land in one commit.

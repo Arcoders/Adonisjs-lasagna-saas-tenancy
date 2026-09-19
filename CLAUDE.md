@@ -32,8 +32,23 @@ the document owning its surface; five rows declare one, each with a reason the g
 `design/core-readiness/HANDOFF.md` is the measured inventory the design rests on: 68 demands on the
 kernel and 124 defects in the old core, every row anchored to a file and a line.
 
-`design/sol-build/DECISION-2026-09-18-referential-integrity.md` is the newest record and it is the one
-to read first. It is the panel the record below it asked for over `06-isolation.md` section 7's decisions
+`design/sol-build/DECISION-2026-09-19-greenfield-execution.md` is the newest record and **it is the one
+to read first if you are about to execute.** `20-execution.md` was written to build sol inside the
+monorepo it replaces, and it was never re-pointed: its wave 0 lands an instrument on `packages/core`,
+its wave 2 moves the kernel out of that package, its wave 11 migrates thirteen workspaces and its wave
+12 deletes 35,447 lines, and none of those trees is here. That record re-points waves 0, 1, 2, 11 and
+12 under three decisions the user took the same day (this repository becomes the new monorepo with the
+satellites arriving later; sol's code is carried across from `e861abd` rather than rewritten; the
+re-point lands before any code). It also names two guards in this bundle that report a finished
+migration over a tree with no consumer in it, one of them wave 11's only rule; measures that
+`npm run check` is a dispatcher over 66 guard filenames of which wave 1 carries five; and finds that
+sol publishes no provider subpath, so no host can load the provider that carries the rule
+`20-execution.md` calls more important than the waves. **Its own closing round raised 47 findings and
+broke four of the five mechanisms the record had written that morning**, including two that had been
+run in a scratch directory and failed: api-extractor cannot load a config from outside the package, and
+wave 1's lockfile command dies `E404` on the second package the record told it to carry.
+
+`design/sol-build/DECISION-2026-09-18-referential-integrity.md` is the record before it. It is the panel the record below it asked for over `06-isolation.md` section 7's decisions
 16 and 17, and it is a record of a construct **half taken and half declined**, which is the part worth
 carrying. The engine applies a unique index, an exclusion constraint and a foreign-key check with row
 security bypassed, so request-path code inside one tenant's claim, with no platform session in existence,
@@ -132,6 +147,9 @@ node design/ai-rebuild/build-fixorder.mjs --check
 node design/ai-rebuild/build-crosswalk.mjs --check
 node design/sol-build/build-invariants.mjs --check
 node design/sol-build/build-demand-coverage.mjs --check
+node design/sol-build/build-crosswalk.mjs --check
+node design/sol-build/build-bundle-impact.mjs --check
+node design/sol-build/check-generators-honour-check.mjs
 node design/sol-build/check-crossrefs.mjs
 node design/sol-build/check-invariant-ids.mjs
 node design/sol-build/check-anchors.mjs
@@ -154,11 +172,20 @@ which then owes a behaviour-only closing round, or carries an entry in the ledge
 with a reason. Run `--record` in the same commit as the edit; the rewrite is a diff a reviewer reads
 beside the document that changed.
 
-**`--check` now means it.** `build-invariants.mjs` and `build-demand-coverage.mjs` used to call
-`writeFileSync` unconditionally and never read the flag, so the two commands documented above as
-read-only gates regenerated the very files they were meant to verify and could not fail on drift.
-Both now render, compare, and report a violation without writing. Verified by appending a line to
-`INVARIANTS.md`, watching `--check` go red, and confirming the line was still there afterwards.
+**`--check` now means it, and the first time it was said here it was true of two generators out of
+four.** `build-invariants.mjs` and `build-demand-coverage.mjs` used to call `writeFileSync`
+unconditionally and never read the flag, so the two commands documented above as read-only gates
+regenerated the very files they were meant to verify and could not fail on drift. Both were repaired.
+**On 2026-09-19 the closing round of `DECISION-2026-09-19-greenfield-execution.md` found the other
+two**: `build-crosswalk.mjs` contained no occurrence of `argv` at all, while `23-invariant-anchors.md`
+section 5 asserts `build-crosswalk.mjs --check` **Met**, and `build-bundle-impact.mjs` was the same.
+So the first repair fixed a value and not a cause, and the cause was that nothing checked the
+checkers. All four now render, compare and report without writing, and
+`check-generators-honour-check.mjs` is the gate: it copies `design/` to a scratch tree, discovers each
+generator's outputs **by running it and seeing what it wrote** rather than by reading its source, then
+plants drift and asserts `--check` neither repairs it nor passes over it. Six self-test cases, each a
+form a source scan would pass, and it was watched going red against the two real pre-fix generators
+restored from `HEAD` with the repaired sibling beside them as the null mutant.
 
 **`check-isthmus-pillar.mjs` was RED from the commit that wrote it until 2026-09-15, and that was its
 designed first state**, on the same footing as `GRD-02`'s first run. Its third rule asks that every

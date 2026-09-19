@@ -1,0 +1,30 @@
+G6. Two generators ignored --check, and the gate that now stops it was watched failing.
+
+Before the repair, measured over the committed versions at HEAD:
+  $ grep -c argv design/sol-build/build-crosswalk.mjs   ->  0
+  $ grep -c argv design/sol-build/build-bundle-impact.mjs ->  0
+
+CLAUDE.md records the same defect as FIXED for the two siblings, and 23-invariant-anchors.md
+line 442 asserts "build-crosswalk.mjs --check" Met among three gates:
+  `build-demand-coverage.mjs --check`, `check-crossrefs.mjs`, `build-crosswalk.mjs --check`. **Met.**
+
+REACHABILITY. The new gate was run against the two PRE-FIX generators restored from HEAD into
+a scratch copy of design/, with the repaired sibling beside them as the null mutant:
+
+  RED    build-crosswalk.mjs     --check WROTE CROSSWALK.md, so it repairs its subject before judging it
+  RED    build-bundle-impact.mjs  --check WROTE BUNDLE-IMPACT.md, so it repairs its subject before judging it
+  green  build-invariants.mjs     (repaired earlier, and the null mutant of this run)
+
+SELF-TEST, six planted forms, each one a scan would pass:
+  ok    good                   limpio: limpio
+  ok    ignores                violacion: --check WROTE design/fixture/OUT-ignores.md, so it repairs its subject before judging it
+  ok    reads-then-writes      violacion: --check WROTE design/fixture/OUT-reads-then-writes.md, so it repairs its subject before judging it
+  ok    writes-before-branch   violacion: --check WROTE design/fixture/OUT-writes-before-branch.md, so it repairs its subject before judging it
+  ok    compares-then-passes   violacion: --check is green over a drifted design/fixture/OUT-compares-then-passes.md, so it cannot fail on drift
+  ok    writes-nothing         violacion: writes nothing, so nothing here judges its --check
+
+casos: 6   fallos: 0
+
+AFTER THE REPAIR, the real run over this tree:
+generadores: 7   con salida: 7
+  EXIT=0

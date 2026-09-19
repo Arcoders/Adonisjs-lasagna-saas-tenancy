@@ -14,7 +14,7 @@
  *
  * Run: node design/sol-build/build-crosswalk.mjs
  */
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 
 const demand = JSON.parse(readFileSync('design/sol-build/_evidence/abi-demand.json', 'utf8'))
 const partition = JSON.parse(readFileSync('design/sol-build/_evidence/abi-partition.json', 'utf8'))
@@ -292,8 +292,25 @@ if (unplaced.length) {
   for (const s of unplaced.sort()) lines.push(`- \`${s}\``)
   lines.push('')
 }
-writeFileSync('design/sol-build/CROSSWALK.md', lines.join('\n'))
+// `--check` compares and never writes. Until 2026-09-19 this generator did not read the flag at all,
+// while `23-invariant-anchors.md` section 5 asserted `build-crosswalk.mjs --check` **Met** among three
+// gates, so the command a reader takes for a read-only verification regenerated its own subject and
+// could not fail on drift. The two siblings in this directory were repaired for exactly this and this
+// one was never audited, which is why the closing round of 2026-09-19 found it by running it.
+const rendered = lines.join('\n')
+const OUT = 'design/sol-build/CROSSWALK.md'
+let drift = false
+if (process.argv.includes('--check')) {
+  const current = existsSync(OUT) ? readFileSync(OUT, 'utf8') : ''
+  drift = current !== rendered
+} else {
+  writeFileSync(OUT, rendered)
+}
 
 console.log(`símbolos: ${rows.length}   sitios: ${totalSites}   paquetes: ${byPkg.size}`)
 console.log(`sin colocar: ${unplaced.length}`)
 if (unplaced.length) console.log('  ' + unplaced.sort().join(', '))
+if (drift) {
+  console.log('VIOLACION  CROSSWALK.md does not match its sources. Regenerate it without --check.')
+  process.exit(1)
+}

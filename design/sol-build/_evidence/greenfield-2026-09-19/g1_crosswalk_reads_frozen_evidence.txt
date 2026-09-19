@@ -1,0 +1,21 @@
+G1. The crosswalk gate reports a complete migration over a tree with no consumer in it.
+Run 2026-09-19 in C:\LASAGNA, which contains design and nothing else.
+
+$ node design/sol-build/build-crosswalk.mjs --check
+símbolos: 157   sitios: 579   paquetes: 13
+sin colocar: 0
+
+$ ls packages
+ls: cannot access 'packages': No such file or directory
+
+What it reads, build-crosswalk.mjs lines 17 to 20:
+import { readFileSync, writeFileSync } from 'node:fs'
+
+const demand = JSON.parse(readFileSync('design/sol-build/_evidence/abi-demand.json', 'utf8'))
+const partition = JSON.parse(readFileSync('design/sol-build/_evidence/abi-partition.json', 'utf8'))
+
+Both inputs are committed files under design/sol-build/_evidence/, measured in the old
+monorepo. So "sin colocar: 0" counts symbols with no row in a hand written placement map.
+It does not read this tree and cannot measure migration progress in it. 20-execution.md
+line 397 makes that count wave 11 rule: "build-crosswalk.mjs regenerates after every step
+and its unplaced count stays zero."

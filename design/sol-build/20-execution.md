@@ -1,13 +1,24 @@
-# 20 Execution: building sol beside core, and deleting core
+# 20 Execution: building sol in a new workspace root, and retiring the old one
 
 Read this before writing code. It carries the waves, the orderings that cannot be reversed, the rule
-that keeps two kernels from ever running in one process, and the condition under which
-`packages/core` is deleted.
+that keeps two kernels from ever running in one process, and the condition under which the monorepo
+sol replaces is declared retired.
+
+> **Re-pointed 2026-09-19** (`DECISION-2026-09-19-greenfield-execution.md`). This document was written
+> to build sol inside the monorepo it replaces, and sol is being built in a new repository instead.
+> Read that record before acting on any wave here. It re-points waves 0, 1, 2, 11 and 12, renames the
+> host in four of the fourteen orderings, and names two guards in this bundle that report a finished
+> migration over a tree with no consumer in it. Where a sentence below names `packages/core`,
+> `examples/api`, `apps/rental` or a sibling workspace, it names the frozen monorepo at
+> `C:\multitenancy-package` and not this tree, unless the sentence says otherwise.
 
 ## 1. The shape of the build
 
-Sol is a new workspace package, `packages/sol`, published as `@adonisjs-lasagna/sol` at `0.0.0`. Core
-stays in the tree, buildable and green, until the last consumer stops importing it.
+Sol is the first package of a new workspace, `packages/sol`, published as `@adonisjs-lasagna/sol` at
+`0.0.0`. **Re-pointed 2026-09-19**: the workspace root is built by wave 1 rather than inherited, and
+core does not stay in the tree because it is never in it. The old monorepo stays at
+`C:\multitenancy-package`, frozen at `e861abd`, and is the source the carry reads rather than a
+sibling that builds.
 
 The user's reason for building fresh rather than repairing was speed, and it buys more than that.
 The extraction plan's riskiest wave was wave 5, four batches moving eight features out of core, with
@@ -18,7 +29,11 @@ in. The guard-counting spec still gets written, and it counts across sol plus si
 than proving a move was lossless.
 
 What building fresh does not delete is the consumer migration, and `04-crosswalk.md` measures it at
-157 symbols across 579 sites in thirteen workspaces.
+157 symbols across 579 sites in thirteen workspaces. **Re-pointed 2026-09-19**: those thirteen are
+workspaces of the frozen monorepo and none of them is in this tree, so the migration becomes a carry
+and a re-point in one commit per package rather than an edit in place. Three of the thirteen,
+`examples/api`, `apps/rental` and `benchmarks`, are placed by no decision and are section J of
+`DECISION-2026-09-19-greenfield-execution.md`.
 
 ## 2. The rule that matters more than the waves
 
@@ -31,62 +46,127 @@ others, decided by provider order. The symptoms would be intermittent cross-tena
 the single worst failure this platform can have.
 
 *Mechanism.* Sol's provider asserts at `register()` that `@adonisjs-lasagna/saas-tenancy` is not
-resolvable, and refuses to boot if it is. Core gets the mirror assertion in the same commit that
-creates sol. Both messages name the other package and say to remove it.
+resolvable, and refuses to boot if it is. **Re-pointed 2026-09-19**: the assertion is one-sided and
+this document says so rather than promising a mirror it cannot land. Core receives no commit, because
+the only core is the frozen tree at `e861abd`, so the mirror assertion is retired with it. The
+detection is one-sided only in which message an operator reads, since sol's assertion is evaluated on
+every boot whatever the install order; what is lost is the case where a host installs the frozen core
+into an application that already runs sol and never boots sol again.
 
-*Why this is not paranoia.* During waves 8 through 11 the monorepo contains both, and every demo
-application and every satellite migrates one at a time. The window in which a half-migrated app has
-both in its dependency tree is weeks long, and the failure is silent.
+*Why this is not paranoia.* **Re-pointed 2026-09-19**: the window is not inside a monorepo, because
+this tree never holds both. It is on the host. An application that has the frozen core installed and
+adds sol has both in its dependency tree, and so does a carried satellite whose peer range still names
+the old package, for the interval between the commit that carries it and the commit that re-points its
+manifest. The failure is silent either way.
 
 *Fail posture.* Fail-closed at boot, loudly, with the package name in the message.
 
-*Mutant.* Install both in the fixture app: boot must throw.
+*Mutant.* Install both in the fixture app: boot must throw. **Re-pointed 2026-09-19**: the fixture
+application is the one wave 2 carries, and the frozen core is installed beside it from an `npm pack`
+tarball of the frozen tree, since there is no sibling workspace to resolve and the package is on no
+registry.
 
 ## 3. The waves
 
 Each wave is an independent pull request, red first, gated per item by the package's unit suite plus
 `npm run gate -- sol` plus `npm run check`, and per wave by `npm run build:all && npm run typecheck`
-plus `npm run lint` plus `node scripts/check-docs-code.mjs`.
+plus `npm run lint` plus `node scripts/check-docs-code.mjs`. **Re-pointed 2026-09-19**: every one of
+those scripts is built or carried by wave 1, so no wave before wave 1 is gated by any of them, and
+wave 0 is gated by its own `--self-test` alone.
 
-### Wave 0: the instrument, against core
+### Wave 0: the instrument here, the baseline off the frozen tree
 
-`03-abi.md`'s ABI-01 and ABI-02, landed on **core**, before `packages/sol` exists.
+`03-abi.md`'s ABI-01 and ABI-02, landed in this root's `scripts/`, before `packages/sol` exists.
 
-This is the wave most likely to be skipped and it is the one that must not be. It runs against core
-because core is what exists, and because the sixteen missing configs and the 49 committed warnings
-are core's, and their first red run is the baseline everything later is diffed against. A gate built
-after the surface it measures has no baseline and cannot tell a regression from an inheritance.
+This is the wave most likely to be skipped and it is the one that must not be. **Re-pointed
+2026-09-19**, and the ordering survives with a stronger argument than it had. The instrument is
+written here because it exists nowhere: `check-api-entry-coverage.mjs` is absent from the frozen
+root's `scripts/` as well as from this one, so it is a deliverable and not a carry. The baseline is
+still read off core, because core is where the sixteen missing configs and the 49 committed warnings
+are, and because under a carry the golden diff is the only artefact that can show the surface after
+the rename is the surface intended rather than the surface that happened to compile, which
+`03-abi.md` section 6 argues and which a carry with no rename tracking makes load bearing.
 
-Deliverable: `check-api-entry-coverage.mjs` with `--self-test`, the sixteen missing api-extractor
-configs, the goldens they produce, and the warning rule. Core's golden set goes from four to twenty.
+The capture writes nothing into the frozen tree. Its inputs were verified to exist: that package
+declares twenty `exports` keys against four api-extractor configs and four goldens, its `build/`
+holds 348 `.d.ts` files, and `@microsoft/api-extractor` is installed at the frozen root. So the
+sixteen configs are written here and point at that build output, and the twenty goldens they produce
+are committed here as a baseline artefact. They are never a gate in this repository, and sol's own
+first run is green over a package with one entry point.
 
-### Wave 1: the skeleton
+Deliverable: `scripts/check-api-entry-coverage.mjs` with `--self-test`, written against **eighteen**
+entries rather than seventeen, per `DECISION-2026-09-19-greenfield-execution.md` section C and the
+audit of 2026-09-14; `scripts/check-api-report.mjs` carried from the frozen root with ABI-02's warning
+rule added in the same commit; the sixteen configs; and the twenty captured goldens with the 49
+warnings visible in them.
+
+### Wave 1: the root, and the skeleton
 
 `packages/sol` at `0.0.0`, empty of behaviour and complete in machinery. This is the wave that proves
 the platform's own onboarding path, which is the extraction plan's argument restated: if creating a
 kernel package needs a step nobody wrote down, we find out here rather than in wave 10.
 
-The thirteen boxes from the extraction plan's section 3.3 apply, plus the four places a new workspace
-must be registered or CI breaks: a `build:sol` script and its position in the `build:all` chain, the
-lockfile via `npm install --package-lock-only --legacy-peer-deps`, `publish.yml`, and
-`docs/reference/stability.md`. `scripts/check-lockfile-workspaces.mjs` guards the third of those in
-the first CI job.
+**Re-pointed 2026-09-19, and the wave stops being a registration.** Every slot a new workspace is
+registered into is a slot this tree does not have, so each is created here with one row. The root
+comes first, before the package: a `package.json` declaring `packages/*` with the scripts section 5's
+cadence names, carried from the frozen root and reduced to one workspace, and beside it
+`scripts/gate.mjs`, `scripts/check.mjs`, `scripts/check-docs-code.mjs` and
+`scripts/check-lockfile-workspaces.mjs`, all carried. `gate.mjs` derives its dependents from the
+workspace graph on every run, so it needs no edit to cover one package. The four registration places
+become three, since a `build:all` chain with one entry is the chain: `build:sol` and its position, the
+first lockfile via `npm install --package-lock-only --legacy-peer-deps`, `publish.yml` with one row,
+and `docs/reference/stability.md` with one row.
+
+**The wave carries a second package, and it is forced rather than chosen.** Rows 8, 9 and 10 of
+`00-foundation.md` section 3 name `assertGuaranteeTree`, `baseline_guard.ts` and `spec_order.ts`, and
+the first says sol inherits the guarantee tree on day one. All three are
+`packages/satellite-test-kit/src/` files and none is in core, so `satellite-test-kit` is carried here
+as this root's second package and its later migration becomes a rewiring for its other consumers.
+Without it the per-item cadence has no suite runner and `19-verification.md` has no corpus harness.
+
+**And the wave owes a fence the old plan never needed.** Ten scripts under `_evidence/` run in this
+tree today: six throw on a missing `packages` directory and four already exit zero reporting
+`paquete: core`. The commit that creates `packages/` makes the six quiet. Each is re-pointed at this
+root's declared workspaces or made to refuse, and doing neither is the whole of
+`DECISION-2026-09-19-greenfield-execution.md` section D's last paragraph.
+
+The thirteen boxes the extraction plan's section 3.3 lists are re-derived from the frozen root
+directly rather than from that input, which declares itself not adjudicated. Two of them are satellite
+shapes that do not fit a kernel, and its box 1's peer dependency on core is struck, since sol is what
+core was.
 
 Sol declares `minMergedCoverage` on day one, measured from its first green run rather than
 aspirational, which closes the gap where core is the only published package without one.
 
-### Wave 2: the kernel, moved
+### Wave 2: the kernel, carried across
 
 Types, the three base models, the isolation drivers, `ConnectionLru`, scope activation, config and
 boot, the Isthmus registry, the SDK and the plugin surface. Pure moves with renames, no behaviour
 change, following `04-crosswalk.md`'s placement map.
 
-The gate on this wave is unusual and it is the point: **the api-extractor goldens for sol's seventeen
-entry points are generated here, and they are the specification.** Every later wave's diff is against
-these.
+**Re-pointed 2026-09-19, and a carry is not a move.** The source is the frozen tree at `e861abd` and
+not a sibling directory, so the wave produces file additions and no renames, and the diff in which a
+changed spec stands out as an anomaly does not exist. Three things follow, and they are the condition
+of the wave rather than advice about it. Every file is carried byte-identical and the renames are
+applied as a separate step. The wave's commit records a cross-repository diff against the frozen tree
+with every surviving difference justified by the invariant that authorised it, so a spec that changes
+without such a line is visible. And `04-crosswalk.md` is not the manifest this needs: it maps the 157
+symbols a consumer imports, while 477 published symbols and every unexported module have no row, so
+the file-level carry manifest of `DECISION-2026-09-19-greenfield-execution.md` section E lands before
+this wave starts.
 
-Nothing consumes sol yet. It builds, it typechecks, its suite is core's suite moved, and no
-application imports it.
+The wave also lands `22-manifest.md`'s MFT-07 and MFT-08, which no wave named before 2026-09-19.
+MFT-07 lands before the goldens, per that document's section 4.
+
+The gate on this wave is unusual and it is the point: **the api-extractor goldens for sol's seventeen
+entry points, eighteen with `/commands`, are generated here, and they are the specification.** Every
+later wave's diff is against these, and the frozen capture of wave 0 is what this generation is first
+read against.
+
+Nothing consumes sol yet. It builds, it typechecks, its suite is core's suite carried across with
+every spec passing through discipline rule 9 and `19-verification.md`'s mutant corpus, and no
+application imports it. The fixture application is carried in this wave and is what waves 3 and 4
+boot, since the example and rental applications are not in this tree.
 
 **Added by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 26). "No behaviour change" above
 has three named exceptions, the adapter's ledger rows `00-foundation.md` section 3 now lists against
@@ -395,7 +475,15 @@ Audit is not in this list, and `02-boundary.md` section 6 says why.
 `crypto`, then the six satellites' own consumers, then `ai` and the two demo applications.
 
 The rule is that `build-crosswalk.mjs` regenerates after every step and its unplaced count stays
-zero.
+zero. **Re-pointed 2026-09-19, and this rule measured nothing.** Run in a tree with no `packages`
+directory at all it prints 157 symbols, 579 sites, thirteen packages and zero unplaced, because it
+reads two committed JSON files and never the tree
+(`_evidence/greenfield-2026-09-19/g1_crosswalk_reads_frozen_evidence.txt`). The unplaced count is a
+completeness check on a hand-written placement map, which is worth keeping and is not migration
+progress. The rule that measures progress is `abi-demand.mjs` re-run over this root's declared
+workspaces after each step, which is wave 12's first condition promoted to this wave's rule; its four
+hard-coded roots are re-pointed in wave 1. This wave also carries each workspace across from the
+frozen tree and re-points it in the same commit, rather than editing a package already here.
 
 **Added 2026-09-16 by the cross-tenant review** (`REVIEW-2026-09-16-cross-tenant.md`). Two consumers
 change shape here and not only imports. `admin` opens an operator session for its reads and its
@@ -408,19 +496,24 @@ decision 4 records, one of which, seconds-scale freshness, is new work rather th
 validated report proposed an eighth satellite and a wave of its own for analytics; neither is needed,
 since the satellite exists.
 
-### Wave 12: the deletion
+### Wave 12: the retirement
 
-`packages/core` is deleted when, and only when, all four hold:
+**Re-pointed 2026-09-19.** Nothing is deleted, because nothing of core is ever in this tree. The old
+monorepo is declared retired at `e861abd` when, and only when, all four hold:
 
-1. `abi-demand.mjs` reports zero import sites resolving to `@adonisjs-lasagna/saas-tenancy` anywhere
-   in the workspace.
+1. `abi-demand.mjs`, with its roots re-pointed at this root's declared workspaces, reports a non-empty
+   corpus and zero import sites in it resolving to `@adonisjs-lasagna/saas-tenancy`. The non-empty half
+   is the re-point: a corpus of zero files also reports zero sites.
 2. `build-bundle-impact.mjs` reports zero non-ambiguous mentions in the three design bundles, and the
    six ambiguous names have been read by a person.
 3. The demo applications' end-to-end suites pass against sol, including the 263-test rental suite.
+   **This condition names no suite that can be run here** until section J of
+   `DECISION-2026-09-19-greenfield-execution.md` places `examples/api` and `apps/rental`.
 4. `test:fault` runs green against sol.
 
-The deletion is one commit, and it removes the `build` script, the `build:all` entry, the
-`publish.yml` row and the workspace directory together.
+The retirement is one commit in this tree, and it records the four conditions' evidence beside the
+declaration. It removes nothing anywhere, which is weaker than a deletion and is said so plainly: no
+gate in this repository can prove the frozen tree stopped being used.
 
 ## 4. The orderings that may not be reversed
 
@@ -432,6 +525,15 @@ to 11 below. **Twelve since 2026-09-17** (`HARDENING-2026-09-17-review-debt.md`)
 twelve rows for a day is the second half of this note and the reason it now names every pass: row 12 was
 added without its count, no gate reaches a number in a numbered document, and the drift was found by
 grepping the old count rather than by a run.
+
+**Re-pointed 2026-09-19, and none of the fourteen is reversed.** Eleven survive with their subject
+renamed from a sibling workspace to a carried one. Row 7 splits, because the nine satellites carried
+across were each written at `e861abd` against an optional backstop and so have already missed it, and
+each one's migrations, sweeps and tests are re-read against the default in the commit that carries it.
+Rows 11 to 14 name the example and rental applications as the hosts that need the role bootstrap: that
+subject becomes the fixture application wave 2 carries, and every carried satellite's integration tier,
+all of which connect as one role today. `DECISION-2026-09-19-greenfield-execution.md` section G carries
+the row-by-row reading.
 
 | # | Ordering | Why reversing it is worse than slow |
 |---|---|---|
@@ -462,6 +564,14 @@ Per wave with a behaviour change (3, 4, 5, 7, 8, 9, and since the audit of 2026-
 carries the three adapter routing fixes and CFG-05's refusal as declared exceptions to "no behaviour
 change"): `npm run test:integration`, then
 `cd examples/api && npx tsx ace.ts backoffice:setup && npx tsx ace.ts test e2e`.
+
+**Re-pointed 2026-09-19.** Every script named in this section is built or carried by wave 1, and
+until it is, no wave is gated by any of them. The second half of the behaviour-change line names an
+application this tree does not contain: it becomes the fixture application wave 2 carries, booted
+through its own `backoffice:setup`, and the example and rental applications return to this line only
+if section J of `DECISION-2026-09-19-greenfield-execution.md` places them here. The per-wave line's
+`node scripts/check-docs-code.mjs` presumes a `docs/` tree that wave 1 creates one row of, so it is
+green over one row until there is prose to check.
 
 Before wave 12: `npm run test:fault`.
 
@@ -496,14 +606,14 @@ Every wave ends with the repo green and something a person can look at.
 
 | # | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|---|
-| R1 | Sol and core both load in one app during waves 8 to 11 | medium | **critical** | Section 2's mutual boot assertion, landed in wave 1 |
+| R1 | A host loads sol and the frozen core in one process while its packages are carried across | medium | **critical** | Section 2's one-sided boot assertion in sol, landed in wave 1, evaluated on every boot whatever the install order. Re-pointed 2026-09-19: the mirror assertion in core is retired with the frozen tree, so the case sol cannot name is a host that installs core into an application already running sol and never boots sol again |
 | R2 | ISO-02's mechanism does not survive Lucid's decorator machinery | medium | high | `19-verification.md`'s first item compiles a scratch model under sol's exact `compilerOptions` before wave 4 is planned. **Performed by the roadmap's step 0c on 2026-09-15**: eighteen `declare static <name>: never` on a class extending the real `BaseModel` of `@adonisjs/lucid` 22.4.2 compile under sol's flags, emit nothing and leave the runtime untouched, so the mechanism survives. Two amendments are recorded in `06-isolation.md`'s ISO-02 from the same run: the narrowing is type-level, with the adapter's seals as the runtime backstop for callers `tsc` never sees, and the per-name list is closed by a spec rather than by the compiler, because the twin without `declare` compiles identically and throws on every query, which is why wave 4 carries the emit scan |
 | R3 | PLT-01 cannot thread a capability through `executeExtension` without changing its published signature | medium | high | Read it before wave 5 is planned; if it breaks, it becomes a crosswalk row rather than a surprise. **Resolved by the roadmap's step 0c on 2026-09-15**, by compile rather than by reading: a variant that mints the capability inside the closure the invoker already takes compiles with zero errors against the old core's `execute_extension.ts:69-72` imported unchanged, so no signature change is needed and no crosswalk row is forced by the machinery. PLT-01 and CTR-05 are two tokens in one statement at `authorizer_registry.ts:147` on two exports subpaths, `./plugin` and `./services`, so they are one break only if `12-contracts.md` section 8 decision 5 is taken as one object, which `10-platform.md` section 6 now records |
-| R4 | Wave 4 and wave 11 collide on the same files | high | medium | Wave 4 lands first, deliberately, and wave 11 rebases onto it |
+| R4 | A package is carried across before wave 4's shape is final and has to be read a second time | high | medium | Wave 4 lands before the first carry, and every carried consumer is written against its shape in the one read that brings it here. Re-pointed 2026-09-19: the collision is no longer two waves editing one file, because wave 11 is what creates the file |
 | R5 | A guard disappears in wave 10 and nobody notices | medium | high | The counting spec, 23 before and 23 after, distributed across sol and six satellites |
 | R6 | The two waiting bundles are executed against a surface that moved | medium | high | `04-crosswalk.md`'s XWK-03 gate, and the ordering in its section 9 item 1 |
 | R7 | Coverage falls because the best-covered code left | high | medium | The aggregate lcov floor never moves; each package meets its own measured floor; no threshold is lowered in the whole programme |
-| R8 | Sol's suite is core's suite moved, so it tests the old guarantees | high | medium | Discipline rule 9 on every rewritten spec, and `19-verification.md`'s corpus |
+| R8 | Sol's suite is core's suite carried across, so it tests the old guarantees | high | medium | Discipline rule 9 on every rewritten spec, `19-verification.md`'s corpus, and, since 2026-09-19, the byte-identical carry whose recorded cross-repository diff makes a changed spec visible, because a carry produces additions and no renames and the anomaly signal this row relied on does not exist without it |
 | R9 | The demo database loses backoffice tables during wave 10 | high | low | Re-run `backoffice:setup` after each batch |
 
 R8 deserves a note rather than a row. Wave 2 moves 335 specs, and every one of them can be adjusted

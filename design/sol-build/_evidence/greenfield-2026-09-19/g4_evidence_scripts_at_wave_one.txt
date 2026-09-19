@@ -1,0 +1,30 @@
+G4. What the evidence scripts do the moment packages/ exists, which is wave 1.
+
+Today, with no packages/ directory, four of them throw:
+  abi-demand             EXIT 1  ENOENT: no such file or directory
+  abi-supply             EXIT 1  ENOENT: no such file or directory
+  command-coverage       EXIT 0   comandos con commandName: 0
+  lint-scope-drift       EXIT 1  ENOENT: no such file or directory
+  test-coverage-gap      EXIT 0   paquete: core
+  test-audit             EXIT 0   paquete: core
+  specs-that-pin         EXIT 0   paquete: core
+  backoffice-models      EXIT 1  ENOENT: no such file or directory
+  backoffice-reach       EXIT 1  ENOENT: no such file or directory
+  background-floor       EXIT 1  ENOENT: no such file or directory
+
+The roots abi-demand.mjs walks, lines 74 to 82:
+
+for (const pkg of readdirSync('packages')) {
+  if (pkg === 'core' || pkg === 'README.md') continue
+  walk(join('packages', pkg), pkg)
+}
+walk('examples/api', 'examples/api')
+walk('apps/rental', 'apps/rental')
+walk('benchmarks', 'benchmarks')
+
+
+Those roots are the OLD monorepo layout. The moment wave 1 creates packages/ in this
+tree, the readdirSync stops throwing and the script walks one package, sol, reporting a
+consumer corpus of whatever it finds. A script that throws is loud. A script that reports
+zero over a corpus it never walked is the failure mode the README already names for four
+of these twelve, and wave 1 is what converts the loud ones into quiet ones.

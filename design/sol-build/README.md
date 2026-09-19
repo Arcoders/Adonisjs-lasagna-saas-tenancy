@@ -43,8 +43,13 @@ reports a row whose closer lives outside the document owning its surface, five o
 `21-demand-coverage.md` carries how that was measured and why no other table in this bundle could
 have shown it.
 
-Five dated records sit beside the documents and are read after them, newest last, and each one
-corrects the one before it in at least one place. `AUDIT-2026-09-14.md` is the
+Six dated records sit beside the documents and are read after them, newest last, and each one
+corrects the one before it in at least one place. **The newest,
+`DECISION-2026-09-19-greenfield-execution.md`, is the one to read first if you are about to execute**,
+because it re-points `20-execution.md` from the monorepo it was written for to this repository, which
+has no `packages/core` in it and no workspace root until wave 1 builds one. It also names two guards
+in this bundle that report a finished migration over a tree with no consumer in it, and it leaves two
+decisions open in its section J. `AUDIT-2026-09-14.md` is the
 pre-implementation audit, with its execution recorded in its section R and the cross-tenant review's
 corrections to it in its section S. `REVIEW-2026-09-16-cross-tenant.md` validated an architecture
 report on cross-tenant analytics and the three-plane model claim by claim, found that the backoffice
@@ -81,7 +86,9 @@ Then the one surface you own. Each is executable alone and follows the same seve
 out at the end of `00-foundation.md`.
 
 `20-execution.md` before writing code, for the wave your surface sits in and the orderings that
-cannot be reversed. `_evidence/MEASUREMENTS.md` whenever you want to disagree with a number.
+cannot be reversed, and `DECISION-2026-09-19-greenfield-execution.md` beside it, because that document
+was written for a different repository and five of its waves do not mean here what they say.
+`_evidence/MEASUREMENTS.md` whenever you want to disagree with a number.
 
 `23-invariant-anchors.md` before you write a new invariant, or when you cannot find an old one.
 

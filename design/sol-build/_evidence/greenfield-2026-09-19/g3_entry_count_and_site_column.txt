@@ -1,0 +1,46 @@
+G3. The acceptance line wave 0's gate is written from is off by one, and the entry table's
+site column is hand assigned.
+
+Rows of the entry point table of 03-abi.md section 3, counted over the table itself:
+   1  `.`              54
+   2  `/types`         111
+   3  `/models`        32
+   4  `/sdk`           71
+   5  `/plugin`        27
+   6  `/events`        35
+   7  `/egress`        27
+   8  `/health`        30
+   9  `/observability` 20
+  10  `/exceptions`    15
+  11  `/isolation`     12
+  12  `/secrets`       11
+  13  `/audit`         9
+  14  `/metering`      8
+  15  `/jobs`          5
+  16  `/middleware`    2
+  17  `/testing`       2
+  18  `/commands`      0
+
+  rows=18  sites_column_sum=471
+
+What the acceptance says, 03-abi.md line 270:
+  `check-api-entry-coverage.mjs` reports seventeen entries, each with a config and a golden.
+
+What the audit of 2026-09-14 says, AUDIT-2026-09-14.md lines 58 and 1176:
+One package, `@adonisjs-lasagna/sol` at `0.0.0`, seventeen entry points plus `/commands`, designed
+- `check-api-entry-coverage.mjs` reports seventeen entries plus `/commands`, each with a golden and no
+
+Seventeen plus /commands reconciles to eighteen, so the acceptance line is the stale one,
+and it is the line the wave 0 gate is written from.
+
+On the site column: 03-abi.md line 65 states 530 import sites, and the committed evidence
+reproduces that number exactly, keyed on the OLD subpaths:
+  abi-partition.json sol key: 136 symbols, 530 sites, 16 old subpaths
+  the new entry table sums to 471
+
+No script re-partitions the old subpaths onto the new entries: abi-report.mjs groups by
+r.subpath, which is the old one. So the column is hand assigned and the 59 site gap is
+reconciled by nothing. This is not a drift of a generated number and it is not called a
+defect here. It is named because wave 11 acceptance, zero import sites resolving to a
+subpath sol does not publish, is the only thing that would catch a site the hand mapping
+lost, and it runs last.

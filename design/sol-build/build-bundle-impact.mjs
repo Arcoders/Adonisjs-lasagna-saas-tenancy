@@ -16,7 +16,7 @@
  *
  * Run: node design/sol-build/build-bundle-impact.mjs
  */
-import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { readFileSync, readdirSync, statSync, writeFileSync, existsSync } from 'node:fs'
 import { join, sep } from 'node:path'
 
 const posix = (p) => p.split(sep).join('/')
@@ -135,11 +135,27 @@ for (const s of [...AMBIGUOUS].sort()) {
   lines.push(`- \`${s}\`: ${n} raw text matches across the three bundles`)
 }
 lines.push('')
-writeFileSync('design/sol-build/BUNDLE-IMPACT.md', lines.join('\n'))
+// `--check` compares and never writes, for the reason `build-crosswalk.mjs` carries beside the same
+// construct: a generator that repairs its subject before judging it cannot fail on drift. Added
+// 2026-09-19 by the closing round of `DECISION-2026-09-19-greenfield-execution.md`, which found two
+// generators in this directory still writing unconditionally after the other three were repaired.
+const rendered = lines.join('\n')
+const OUT = 'design/sol-build/BUNDLE-IMPACT.md'
+let drift = false
+if (process.argv.includes('--check')) {
+  const current = existsSync(OUT) ? readFileSync(OUT, 'utf8') : ''
+  drift = current !== rendered
+} else {
+  writeFileSync(OUT, rendered)
+}
 
 console.log(`documentos afectados: ${byFile.size}`)
 console.log(`símbolos que causan reapunte: ${bySymbol.size}`)
 console.log(`menciones totales: ${solid.reduce((a, h) => a + h.n, 0)}`)
 for (const [file, list] of ranked.slice(0, 12)) {
   console.log(`  ${String(list.reduce((a, h) => a + h.n, 0)).padStart(4)} menciones  ${file}`)
+}
+if (drift) {
+  console.log('VIOLACION  BUNDLE-IMPACT.md does not match its sources. Regenerate it without --check.')
+  process.exit(1)
 }
