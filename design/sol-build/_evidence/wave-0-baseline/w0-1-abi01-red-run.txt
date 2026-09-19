@@ -1,0 +1,43 @@
+W0-1. ABI-01's first run, against the frozen core at e861abd. Red with sixteen, as designed.
+
+This is the baseline measurement 03-abi.md section 6 asks for. It is a measurement of CORE's
+surface and it is never a gate in this repository: sol's own first run is green over a package
+with one entry point. Nothing was written into the frozen tree; the gate reads JSON only.
+
+$ node scripts/check-api-entry-coverage.mjs --package C:/multitenancy-package/packages/core
+paquetes: 1   entradas publicadas: 20   configs: 4
+VIOLACION  @adonisjs-lasagna/saas-tenancy: exports key ./config has no api-extractor config (expected api-extractor.config.json)
+VIOLACION  @adonisjs-lasagna/saas-tenancy: exports key ./safe-fetch has no api-extractor config (expected api-extractor.safe-fetch.json)
+VIOLACION  @adonisjs-lasagna/saas-tenancy: exports key ./signals has no api-extractor config (expected api-extractor.signals.json)
+VIOLACION  @adonisjs-lasagna/saas-tenancy: exports key ./internal has no api-extractor config (expected api-extractor.internal.json)
+VIOLACION  @adonisjs-lasagna/saas-tenancy: exports key ./base-models has no api-extractor config (expected api-extractor.base-models.json)
+VIOLACION  @adonisjs-lasagna/saas-tenancy: exports key ./models/satellites has no api-extractor config (expected api-extractor.models-satellites.json)
+VIOLACION  @adonisjs-lasagna/saas-tenancy: exports key ./middleware has no api-extractor config (expected api-extractor.middleware.json)
+VIOLACION  @adonisjs-lasagna/saas-tenancy: exports key ./services has no api-extractor config (expected api-extractor.services.json)
+VIOLACION  @adonisjs-lasagna/saas-tenancy: exports key ./events has no api-extractor config (expected api-extractor.events.json)
+VIOLACION  @adonisjs-lasagna/saas-tenancy: exports key ./jobs has no api-extractor config (expected api-extractor.jobs.json)
+VIOLACION  @adonisjs-lasagna/saas-tenancy: exports key ./types has no api-extractor config (expected api-extractor.types.json)
+VIOLACION  @adonisjs-lasagna/saas-tenancy: exports key ./exceptions has no api-extractor config (expected api-extractor.exceptions.json)
+VIOLACION  @adonisjs-lasagna/saas-tenancy: exports key ./providers/multitenancy_provider has no api-extractor config (expected api-extractor.providers-multitenancy_provider.json)
+VIOLACION  @adonisjs-lasagna/saas-tenancy: exports key ./commands has no api-extractor config (expected api-extractor.commands.json)
+VIOLACION  @adonisjs-lasagna/saas-tenancy: exports key ./testing has no api-extractor config (expected api-extractor.testing.json)
+VIOLACION  @adonisjs-lasagna/saas-tenancy: exports key ./health has no api-extractor config (expected api-extractor.health.json)
+EXIT=1
+
+The four keys that pass are '.', './sdk', './plugin' and './mixins', which are the four configs
+the frozen tree carries. They satisfy every one of the six rules, including rule 4, which asks
+that a config pin the surface its own key publishes rather than the main entry a second time.
+
+SELF-TEST, ten cases, one per rule plus two null mutants:
+  ok    compliant                        limpio: limpio
+  ok    rule1-missing-config             violacion: @scope/thing: exports key ./sdk has no api-extractor config (expected api-extractor.sdk.json)
+  ok    rule2-orphan-config              violacion: @scope/thing: api-extractor.ghost.json pins a surface that no exports key publishes
+  ok    rule3-missing-golden             violacion: @scope/thing: api-extractor.sdk.json names golden etc/thing.sdk.api.md, which does not exist
+  ok    rule4-points-at-main             violacion: @scope/thing: api-extractor.sdk.json pins <projectFolder>/build/src/index.d.ts but exports key ./sdk publishes ./build/src/sdk/index.js, so its golden would watch another surface
+  ok    rule5-unenumerable-dotted-key    violacion: @scope/thing: exports key ./models.satellites needs config api-extractor.models.satellites.json, which check-api-report.mjs cannot enumerate
+  ok    rule5-null-two-segment-key       limpio: limpio
+  ok    rule6-no-exports                 violacion: @scope/thing: declares no exports map, so this gate has no subject in it
+  ok    jsonc-comments-are-not-an-error  limpio: limpio
+  ok    rule6-no-subject                 violacion: a run with no package is refused below
+
+casos: 10   fallos: 0

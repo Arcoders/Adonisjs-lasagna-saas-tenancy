@@ -41,8 +41,11 @@ to catch exactly this cannot see the file.
 
 **The alarm was disarmed in place.** The one golden that does report forgotten-export warnings has
 **49 of them committed into it as expected content**, so the diff matches on every run and the alarm
-cannot fire. Read from the inventory, not re-observed here. This is worse than no gate, because a
-green gate is evidence and a missing one is not.
+cannot fire. **Observed 2026-09-19 by wave 0** (`WAVE-0-2026-09-19-instrument-and-baseline.md`), where
+this sentence read "Read from the inventory, not re-observed here": the number is exact, and it is 43
+warnings in the short shape plus 6 in the long one, in this one golden. The other three goldens carry
+five more, so the frozen corpus is 54. This is worse than no gate, because a green gate is evidence
+and a missing one is not.
 
 **And it is drifting, not merely wrong.** The extraction plan recorded four configs for seventeen
 subpaths on 16 August. Today it is four for twenty. Three entry points were added and none acquired a
@@ -141,15 +144,27 @@ config together; the gate stays green.
 *Additive or breaking.* Additive as a script, breaking in effect, because it will fail on day one
 against sixteen missing configs. That is the point, and section 6 orders it accordingly.
 
-**ABI-02. A golden may not contain the detector's own warning text.**
+**ABI-02. A golden may not contain the detector's own diagnostics.**
 *Altitude.* Replaces trusting that a green diff means a clean surface.
-*Mechanism.* `check-api-report.mjs` gains a rule that a golden containing a `Warning:` line fails,
-independently of whether the diff matches. The 49 committed warnings become 49 failures on the first
-run and are fixed rather than re-committed.
-*Why it becomes inexpressible.* A warning cannot be silenced by promoting it to expected output,
-because the expected output is checked for warnings.
+*Mechanism.* `check-api-report.mjs` fails on a golden carrying a line with an api-extractor message
+code, independently of whether the diff matches, and refuses a config whose effective `messages` block
+takes such a code out of the report. The 49 committed warnings become 49 failures on the first run and
+are fixed rather than re-committed. **Corrected 2026-09-19 by wave 0**
+(`WAVE-0-2026-09-19-instrument-and-baseline.md`), which built the rule and ran it against the real
+corpus. This said "a golden containing a `Warning:` line", and the tool writes the same diagnostic in
+two shapes, the short `// Warning: (ae-forgotten-export) ...` and the long
+`// src/tenancy.ts:147:21 - (ae-forgotten-export) ...`, which carries no prefix. The golden section 2
+names holds 43 of the first and 6 of the second, so a rule written from the old sentence finds 43 of
+the 49 and the other six stay invisible. The second clause is the other half the same round measured:
+the diagnostics reach a golden only because api-extractor's defaults set `addToApiReportFile` true on
+six message ids, a switch independent of `logLevel`, so one override empties every golden without
+touching a byte of source (`_evidence/wave-0-baseline/w0-2-abi02-real-corpus.txt`).
+*Why it becomes inexpressible.* A diagnostic cannot be silenced by promoting it to expected output,
+because the expected output is checked for diagnostics, nor by switching it off in the config, because
+the config is read.
 *Fail posture.* CI failure.
-*Mutant.* Paste a warning line into a golden; the gate goes red even though the diff matches.
+*Mutant.* Paste either shape into a golden; the gate goes red even though the diff matches. Null
+mutants: prose containing the word "warns", and a published symbol named `warningFor`, both green.
 *Additive or breaking.* Additive rule, breaking on the current goldens.
 
 **ABI-03. No third-party type appears in any published signature.**
@@ -267,7 +282,10 @@ baseline every later wave is diffed against.
   entries; green after the configs land.
 - A golden containing a `Warning:` line fails even when the diff matches. Verified by planting one.
 - The `/services` and `/internal` entry points are absent from `exports`, and
-  `check-api-entry-coverage.mjs` reports seventeen entries, each with a config and a golden.
+  `check-api-entry-coverage.mjs` reports **eighteen** entries, each with a config and a golden: the
+  seventeen of section 3 plus `/commands`. **Corrected 2026-09-19 by wave 0**, which was written from
+  this line: it said seventeen, section 3's table has eighteen rows, and `AUDIT-2026-09-14.md` says
+  "seventeen entry points plus `/commands`" at its lines 58 and 1176.
 - `abi-demand.mjs` run against the workspace after the migration reports zero import sites resolving
   to a subpath sol does not publish.
 - No golden contains an identifier from `bullmq`, `opossum`, `bentocache`, `@opentelemetry/api` or

@@ -1,0 +1,19 @@
+W0-4. The frozen build is current with its source, which the whole baseline rests on.
+
+Wave 0 reads declarations out of C:/multitenancy-package/packages/core/build. If that output
+were stale against src/, every golden captured would describe a compilation nobody could
+reproduce, and the baseline would be a measurement of an artefact rather than of a surface.
+Nothing in the bundle had checked it.
+
+src .ts files           : 346
+build .d.ts files       : 348
+newest src              : 2026-08-15 17:21:40  C:\multitenancy-package\packages\core\src\utils\safe_fetch.ts
+newest build .d.ts      : 2026-08-31 17:52:41  C:\multitenancy-package\packages\core\build\index.d.ts
+oldest build .d.ts      : 2026-08-31 17:52:25  C:\multitenancy-package\packages\core\build\src\concurrency.d.ts
+
+source files NEWER than their own .d.ts : 0
+source files with NO .d.ts              : 0
+
+So the 346 source files, which is the count CLAUDE.md carries, all have a declaration, none is
+newer than its own declaration, and the whole build was emitted on 2026-08-31, sixteen days
+after the newest source. The baseline describes the source.

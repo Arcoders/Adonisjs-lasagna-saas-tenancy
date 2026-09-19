@@ -1,0 +1,48 @@
+W0-2. ABI-02 run against the real corpus, and the correction that run forced.
+
+ABI-02 says: 'a golden containing a Warning: line fails'. api-extractor writes the SAME
+diagnostic in two shapes, and only one of them carries that prefix:
+
+  // Warning: (ae-forgotten-export) The symbol "X" needs to be exported by the entry point
+  // src/tenancy.ts:147:21 - (ae-forgotten-export) The symbol "run" needs to be exported ...
+
+Counted over the frozen goldens, which are clean against e861abd (git status empty):
+
+  saas-tenancy.api.md             Warning:=43   long-form=6    total=49
+  saas-tenancy.mixins.api.md      Warning:=1    long-form=0    total=1
+  saas-tenancy.plugin.api.md      Warning:=2    long-form=0    total=2
+  saas-tenancy.sdk.api.md         Warning:=2    long-form=0    total=2
+
+So 03-abi.md section 2's '49 of them committed into it as expected content', which that
+document marks 'Read from the inventory, not re-observed here', is EXACTLY the main golden's
+43 + 6. The number was right. A gate written from ABI-02's sentence finds 43 of them and the
+other 6 stay invisible, which is the failure ABI-02 exists to end.
+
+The rule's subject is therefore an api-extractor MESSAGE CODE, which both shapes carry.
+
+$ node scripts/check-api-report.mjs --package C:/multitenancy-package/packages/core
+paquetes: 1   configs: 4   goldens leidos: 4
+VIOLACION  @adonisjs-lasagna/saas-tenancy:api-extractor.json: golden carries an api-extractor diagnostic at line 55: // Warning: (ae-forgotten-export) The symbol "LogOptions" needs to be exported by the entry point index.d.ts
+VIOLACION  @adonisjs-lasagna/saas-tenancy:api-extractor.json: golden carries an api-extractor diagnostic at line 56: // Warning: (ae-forgotten-export) The symbol "TenantAuditLog" needs to be exported by the entry point index.d.ts
+VIOLACION  @adonisjs-lasagna/saas-tenancy:api-extractor.json: golden carries an api-extractor diagnostic at line 72: // Warning: (ae-forgotten-export) The symbol "IsolationKind" needs to be exported by the entry point index.d.ts
+  ... (54 diagnostics in total, listed in full by the run)
+     49   api-extractor.json
+      1   api-extractor.mixins.json
+      2   api-extractor.plugin.json
+      2   api-extractor.sdk.json
+
+The run also reports that api-extractor is not installed in THIS root, so the golden diff did
+not run and the gate exits non-zero rather than passing. That is change 2 of the carry.
+
+SELF-TEST, nine cases, including the long form and two null mutants:
+  ok    clean-golden           esperado 0, obtenido 0
+  ok    short-form             esperado 1, obtenido 1
+  ok    short-form-commented   esperado 1, obtenido 1
+  ok    long-form-no-prefix    esperado 1, obtenido 1
+  ok    tsdoc-category         esperado 1, obtenido 1
+  ok    the-word-in-prose      esperado 0, obtenido 0
+  ok    a-symbol-named-warning esperado 0, obtenido 0
+  ok    two-warnings           esperado 2, obtenido 2
+  ok    no-config-is-not-a-pass 0 configs, refused by the run below
+
+casos: 9   fallos: 0

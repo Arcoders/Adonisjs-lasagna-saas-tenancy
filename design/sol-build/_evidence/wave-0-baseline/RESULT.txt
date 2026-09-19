@@ -1,0 +1,44 @@
+W0-3. The wave 0 baseline: the frozen kernel's twenty goldens, captured read-only.
+
+source package : @adonisjs-lasagna/saas-tenancy@0.3.0 at C:/multitenancy-package (frozen at e861abd)
+api-extractor  : 7.58.9
+exports keys   : 20
+code surfaces  : 20
+
+  captured   .                                  saas-tenancy.api.md                       49 diagnostics
+  captured   ./config                           saas-tenancy.config.api.md                 3 diagnostics
+  captured   ./safe-fetch                       saas-tenancy.safe-fetch.api.md             0 diagnostics
+  captured   ./signals                          saas-tenancy.signals.api.md                0 diagnostics
+  captured   ./internal                         saas-tenancy.internal.api.md              16 diagnostics
+  captured   ./base-models                      saas-tenancy.base-models.api.md            2 diagnostics
+  captured   ./models/satellites                saas-tenancy.models-satellites.api.md      1 diagnostics
+  captured   ./middleware                       saas-tenancy.middleware.api.md             5 diagnostics
+  captured   ./services                         saas-tenancy.services.api.md              36 diagnostics
+  captured   ./events                           saas-tenancy.events.api.md                 6 diagnostics
+  captured   ./jobs                             saas-tenancy.jobs.api.md                   4 diagnostics
+  captured   ./types                            saas-tenancy.types.api.md                  9 diagnostics
+  captured   ./exceptions                       saas-tenancy.exceptions.api.md             0 diagnostics
+  captured   ./providers/multitenancy_provider  saas-tenancy.providers-multitenancy_provider.api.md   0 diagnostics
+  captured   ./commands                         saas-tenancy.commands.api.md               0 diagnostics
+  captured   ./testing                          saas-tenancy.testing.api.md                6 diagnostics
+  captured   ./health                           saas-tenancy.health.api.md                 7 diagnostics
+  captured   ./sdk                              saas-tenancy.sdk.api.md                    2 diagnostics
+  captured   ./plugin                           saas-tenancy.plugin.api.md                 2 diagnostics
+  captured   ./mixins                           saas-tenancy.mixins.api.md                 1 diagnostics
+
+The four goldens the frozen tree committed, regenerated here by the same route.
+Both verdicts are reported. Raw compares bytes; normalised compares content with line
+endings folded, because the frozen tree is not self-consistent about them: three of its
+four goldens are CRLF and the fourth is LF, measured, and this repository normalises to LF
+on commit through its own .gitattributes.
+
+  raw=differs  normalised=differs  delta=  -936  saas-tenancy.api.md
+  raw=differs  normalised=same     delta=  -322  saas-tenancy.sdk.api.md
+  raw=differs  normalised=same     delta=  -375  saas-tenancy.plugin.api.md
+  raw=same     normalised=same     delta=     0  saas-tenancy.mixins.api.md
+
+captured: 20/20   not built: 0   failed: 0   refused: 0
+committed goldens reproduced: 1/4 raw, 3/4 line-ending normalised (declared: 3)
+api-extractor diagnostics across the captured baseline: 149
+
+goldens/ replaced by a complete run: 20 files, with goldens.sha256 beside them.
