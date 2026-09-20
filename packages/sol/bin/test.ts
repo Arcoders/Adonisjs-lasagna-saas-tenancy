@@ -1,0 +1,39 @@
+import { fileURLToPath } from 'node:url'
+import { runUnitSuite } from '../tests/helpers/runner_entries.js'
+import { guaranteeGlobs } from '../tests/helpers/guarantees.js'
+import { resolveOrderedSpecFiles } from '../tests/helpers/spec_order.js'
+import {
+  auditSuite,
+  everySpecFile,
+  COVERED_GUARANTEES,
+  UNIT_SUITE,
+} from '../tests/helpers/suite.js'
+
+// The unit and architectural specs run as a test environment. Without this NODE_ENV is unset, which
+// the kernel's resolution-safety reads treat as fail-closed like production, so a fixture config
+// with a client-controlled strategy would hard-fail in the ambient env. `??=` respects an env set
+// by CI.
+process.env.NODE_ENV ??= 'test'
+
+const cwd = fileURLToPath(new URL('..', import.meta.url))
+const globs = guaranteeGlobs(UNIT_SUITE).unit
+
+// THE AUDIT RUNS BEFORE THE SUITE, and it is the only thing that pins WHAT is about to run rather
+// than only that something did. `tests/helpers/suite.ts` carries the measurement that produced it:
+// deleting a whole guarantee's directory left `npm test` and `npm run check` both green.
+const selected = (await resolveOrderedSpecFiles(globs, cwd)).map((url) => fileURLToPath(url))
+const problems = auditSuite({
+  allSpecs: await everySpecFile(cwd),
+  selected,
+  required: COVERED_GUARANTEES,
+})
+if (problems.length > 0) {
+  console.error('sol test harness: the suite about to run is not the suite this package declares.')
+  for (const problem of problems) console.error(`  - ${problem}`)
+  process.exit(1)
+}
+
+// Unit plus architectural specs (the no-DB, source harness). The globs and the Japa config live in
+// the harness so every package's unit runner collapses to one identical line; see runUnitSuite.
+// Imported from SOURCE (not from a build) so the fast unit loop still needs no build step.
+runUnitSuite(UNIT_SUITE)

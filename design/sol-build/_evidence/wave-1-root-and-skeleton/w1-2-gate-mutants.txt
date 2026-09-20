@@ -1,0 +1,10 @@
+W1-G. ABI-01 and ABI-02 planted against packages/sol as it ships.
+
+NULL MUTANT  ABI-01 on the tree as committed                exit 0
+NULL MUTANT  ABI-02 on the tree as committed                exit 0
+
+G1  an exports key with no api-extractor config             exit 1   RED
+G2  a diagnostic pasted into the committed golden            exit 1   RED
+G3  a config override that empties the report                exit 1   RED
+
+RESTORED     ABI-01 exit 0   ABI-02 exit 0

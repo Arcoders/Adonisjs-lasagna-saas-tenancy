@@ -10,6 +10,13 @@
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, sep } from 'node:path'
+import { declareCorpus, assertWalked, CORPUS } from './corpus.mjs'
+
+declareCorpus({
+  script: 'backoffice-reach.mjs',
+  kind: CORPUS,
+  reads: ['packages', 'examples/api', 'apps/rental'],
+})
 
 const posix = (p) => p.split(sep).join('/')
 
@@ -47,6 +54,7 @@ function discoverModels() {
 
 const { scoped: SCOPED_MODELS, unscoped: UNSCOPED_MODELS } = discoverModels()
 const MODELS = [...SCOPED_MODELS, ...UNSCOPED_MODELS].sort()
+assertWalked(MODELS.length, 'backoffice models', 'backoffice-reach.mjs')
 // Every Lucid static that reaches a row, not only `.query(`.
 const METHODS = [
   'query',

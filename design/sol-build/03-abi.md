@@ -88,6 +88,7 @@ from 634 published today.
 | `/middleware` | The kernel middlewares, without the two plan-derived ones. | 2 |
 | `/testing` | The test surface sol publishes. | 2 |
 | `/commands` | The ace command index. Referenced by string from `adonisrc`, imported by nobody. | 0 |
+| `/providers/sol_provider` | The provider a host registers. **Added 2026-09-19** by `DECISION-2026-09-19-greenfield-execution.md` section H and landed 2026-09-20 by wave 1 (`WAVE-1-2026-09-20-root-and-skeleton.md`). The set above had eighteen rows and none of them was a provider, while core publishes `./providers/multitenancy_provider` and its `configure` writes that exact string into the host's own git-tracked `adonisrc.ts`. Running the line a host runs after the rename gave `ERR_PACKAGE_PATH_NOT_EXPORTED`, so `20-execution.md` section 2's rule, the one that document calls more important than the waves, lived inside a module no host could load. Referenced by string, imported by nobody, and the same shape as `/commands` for the same reason. | 0 |
 
 **Extended 2026-09-16 by the cross-tenant review** (`REVIEW-2026-09-16-cross-tenant.md`), with no new
 entry point, and corrected the same day after its panel, which found the first version publishing two
@@ -103,10 +104,11 @@ gains `WormChainKey` and `PLATFORM_AUDIT_OUTCOMES` (`13-audit-worm.md`'s WRM-10 
 since `/audit` is where the writer's row and entry types publish. `/isolation` gains the second overload
 of `backoffice.table` (ISO-12's extension). `/commands` gains the platform session revoke command.
 `/models` gains nothing new to import, and its per-tenant forms gain two required statics a model
-writes itself. Each name enters the golden of its entry under ABI-01 and carries its `@published-for`
+writes itself. Each name enters the golden of its entry under ABI-01 and carries its `@publishedFor`
 tag under ABI-04.
 
-Seventeen entries plus `/commands`, against twenty today. Four decisions are worth stating because
+Seventeen entries plus `/commands` and the provider subpath, **nineteen** in all, against twenty
+today. Four decisions are worth stating because
 each is breaking and each buys something.
 
 **`/services` is deleted.** It published 207 symbols, 158 of them imported by nothing, and it was
@@ -189,8 +191,15 @@ count.
 **ABI-04. Every published symbol has a consumer or a written reason.**
 *Altitude.* Replaces the accumulation that produced 460 unimported symbols.
 *Mechanism.* `check-abi-demand.mjs` runs `abi-demand.mjs`'s scan across the workspace and fails when a
-published symbol has no importer and no `@published-for` tag giving the reason (a host-facing API a
+published symbol has no importer and no `@publishedFor` tag giving the reason (a host-facing API a
 satellite would not import, a type reachable through a signature, a documented extension point).
+**Corrected 2026-09-20 by wave 1** (`WAVE-1-2026-09-20-root-and-skeleton.md`), which wrote the first
+one and watched it fail: this said `@publishedFor`, and a hyphen is not legal in a TSDoc tag name,
+so api-extractor answered `tsdoc-characters-after-block-tag` and told the author to escape the `@`.
+A tag nobody can write is not a mechanism, and the escaped form is prose. The name is now a legal
+identifier and the tag is DECLARED, in `packages/sol/tsdoc.json`, which is what makes it a tag
+rather than a string somebody greps for; the declaration is the reason the warning stops rather than
+being silenced.
 *Why it becomes inexpressible.* A symbol cannot be exported speculatively, because "somebody might
 want it" is not one of the accepted reasons and the tag has to name which one it is.
 *Fail posture.* CI failure.
@@ -282,10 +291,15 @@ baseline every later wave is diffed against.
   entries; green after the configs land.
 - A golden containing a `Warning:` line fails even when the diff matches. Verified by planting one.
 - The `/services` and `/internal` entry points are absent from `exports`, and
-  `check-api-entry-coverage.mjs` reports **eighteen** entries, each with a config and a golden: the
-  seventeen of section 3 plus `/commands`. **Corrected 2026-09-19 by wave 0**, which was written from
-  this line: it said seventeen, section 3's table has eighteen rows, and `AUDIT-2026-09-14.md` says
-  "seventeen entry points plus `/commands`" at its lines 58 and 1176.
+  `check-api-entry-coverage.mjs` reports **nineteen** entries, each with a config and a golden: the
+  seventeen of section 3 plus `/commands` and `/providers/sol_provider`. **Corrected 2026-09-19 by
+  wave 0**, which was written from this line: it said seventeen, section 3's table had eighteen rows,
+  and `AUDIT-2026-09-14.md` says "seventeen entry points plus `/commands`" at its lines 58 and 1176.
+  **Corrected again 2026-09-20 by wave 1**, which added the provider row section H of
+  `DECISION-2026-09-19-greenfield-execution.md` found missing, and the count moved with it. The line
+  is the acceptance for the COMPLETED surface: at `0.0.0` sol publishes one of the nineteen, the
+  provider, and the gate reports one entry with one config and one golden, which is green and is not
+  this line.
 - `abi-demand.mjs` run against the workspace after the migration reports zero import sites resolving
   to a subpath sol does not publish.
 - No golden contains an identifier from `bullmq`, `opossum`, `bentocache`, `@opentelemetry/api` or

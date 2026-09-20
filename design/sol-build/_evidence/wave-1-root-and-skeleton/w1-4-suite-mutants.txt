@@ -1,0 +1,20 @@
+W1-S. The suite pins WHAT ran, planted.
+
+NULL MUTANT (unmutated tree)                                        exit 0   GREEN, as it must be
+
+  S1  a whole guarantee directory is deleted, and its two specs go with it
+      exit 1   RED   (all passed)   as expected
+  S2  a failing spec one level ABOVE a unit leaf, which no glob reaches
+      exit 1   RED   (all passed)   as expected
+  S3  the architecture tier is switched off at the single source
+      exit 1   RED   (all passed)   as expected
+  S4  the sort leaves the deterministic-order module
+      exit 1   RED   Tests  40 passed, 1 failed (41)   as expected
+  S5  the uncaughtException half of the handler pair is deleted
+      exit 1   RED   Tests  40 passed, 1 failed (41)   as expected
+  S6  the build config stops declaring its own includes and inherits the ones covering tests/
+      exit 1   RED   (all passed)   as expected
+  S7  a spec added inside a unit leaf is selected and runs   [NULL]
+      exit 0   GREEN   (all passed)   as expected
+
+RESTORED                                                            exit 0

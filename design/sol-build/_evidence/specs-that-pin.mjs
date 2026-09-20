@@ -25,6 +25,9 @@
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, sep } from 'node:path'
+import { declareCorpus, assertWalked, CORPUS } from './corpus.mjs'
+
+declareCorpus({ script: 'specs-that-pin.mjs', kind: CORPUS, reads: ['packages'] })
 
 const pkg = process.argv[2] ?? 'core'
 const posix = (p) => p.split(sep).join('/')
@@ -77,6 +80,7 @@ const BREAKING_SUBJECTS = [
 ]
 
 const files = walk(join('packages', pkg, 'tests'))
+assertWalked(files.length, `spec files under packages/${pkg}/tests`, 'specs-that-pin.mjs')
 const hits = []
 for (const f of files) {
   const src = readFileSync(f, 'utf8')

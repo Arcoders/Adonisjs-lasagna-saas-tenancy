@@ -1,0 +1,22 @@
+W1-F. The twelve scanners of _evidence/, before the fence and after it.
+
+corpus for the third column: C:/multitenancy-package
+
+scanner              before the fence                              after, no corpus   pointed at the corpus
+----------------------------------------------------------------------------------------------------------------------
+abi-demand           EXIT 1  ENOENT on readdirSync(packages)        exit 2             exit 2  
+abi-partition        EXIT 0  printed a table AND rewrote its commit exit 2             exit 2  
+abi-report           EXIT 0  read the committed census, correctly   exit 0             exit 0  ## /services  (45 símbolos)
+abi-supply           EXIT 1  ENOENT on packages/core                exit 2             exit 2  
+background-floor     EXIT 1  ENOENT on readdirSync(packages)        exit 2             exit 0  llamadas reales a tenancy.run / runForRequest: 36
+backoffice-models    EXIT 1  ENOENT on readdirSync(packages)        exit 2             exit 0  modelos backoffice: 18
+backoffice-reach     EXIT 1  ENOENT on readdirSync(packages)        exit 2             exit 0  modelos backoffice descubiertos: 18
+command-coverage     EXIT 0  comandos con commandName: 0            exit 2             exit 0  comandos con commandName: 37
+lint-scope-drift     EXIT 1  ENOENT on eslint.config.js, which wave exit 2             exit 0  ficheros en la lista de eslint: 24
+specs-that-pin       EXIT 0  paquete: core, over nothing            exit 2             exit 0  paquete: core
+test-audit           EXIT 0  paquete: core, over nothing            exit 2             exit 0  paquete: core
+test-coverage-gap    EXIT 0  paquete: core, over nothing            exit 2             exit 0  paquete: core
+
+committed censuses, before this run: abi-demand.json:180187 abi-partition.json:24999 abi-supply.json:17782
+committed censuses, after  this run: abi-demand.json:180187 abi-partition.json:24999 abi-supply.json:17782
+UNCHANGED, which is the whole point of the fence.

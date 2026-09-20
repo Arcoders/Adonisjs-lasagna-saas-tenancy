@@ -708,7 +708,11 @@ They arrive together, or the field is decoration.
   currently succeeds. That spec is the gap, it goes green today, and LIF-02 turns it red, at which point
   it is rewritten to assert the refusal and the emission.
 - `background-floor.mjs`, promoted into `npm run check`, reports zero scope entries that do not pass
-  through the classifier. Today it reports 33 of 36.
+  through the classifier, **beside the number of production source files it walked**, and the line is
+  not met when that number is zero. Today it reports 33 of 36. **Added 2026-09-20 by wave 1**
+  (`WAVE-1-2026-09-20-root-and-skeleton.md`): a zero with no corpus size beside it is
+  indistinguishable from a scan that walked nothing, and the scanner now refuses rather than printing
+  that zero, which is the mechanism this line reads.
 - The three transport maps are total over `REFUSAL_PERMANENCE`, asserted by a spec that fails when a
   member is added to the array without an entry.
 - A driver `connect` call from outside the isolation module does not compile. Verified by a spec that

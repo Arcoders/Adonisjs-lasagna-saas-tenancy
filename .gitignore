@@ -14,3 +14,12 @@ bash.exe.stackdump
 
 # graft's local graph cache — regenerable, not committed (run `graft build`).
 /graft/
+
+# Scratch trees a spec builds inside a package and removes in its own finally.
+.tmp-*/
+
+# api-extractor scratch (the committed golden is etc/<pkg>.api.md; temp/ is not).
+packages/*/temp/
+
+# check-docs-code.mjs compiles the documentation fences in a scratch tree.
+.docs-code-tmp/

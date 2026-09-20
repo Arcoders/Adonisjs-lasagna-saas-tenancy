@@ -1,0 +1,54 @@
+{
+  "name": "@adonisjs-lasagna/sol",
+  "version": "0.0.0",
+  "description": "Sol: the multitenancy kernel for AdonisJS. Schema-based PostgreSQL tenancy, the isolation driver seam, the platform session and the satellite ABI",
+  "type": "module",
+  "license": "MIT",
+  "author": "Ismael Haytam Tanane",
+  "publishConfig": {
+    "access": "public"
+  },
+  "homepage": "https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy.git",
+    "directory": "packages/sol"
+  },
+  "bugs": {
+    "url": "https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/issues"
+  },
+  "keywords": [
+    "adonisjs",
+    "adonis",
+    "saas",
+    "multitenancy",
+    "multi-tenant",
+    "postgresql",
+    "schema-based"
+  ],
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "files": [
+    "build"
+  ],
+  "exports": {
+    "./providers/sol_provider": {
+      "types": "./build/src/providers/sol_provider.d.ts",
+      "import": "./build/src/providers/sol_provider.js"
+    }
+  },
+  "scripts": {
+    "build": "node -e \"require('fs').rmSync('build',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx bin/test.ts",
+    "test:coverage": "c8 --temp-directory=../../coverage/.v8/unit tsx bin/test.ts"
+  },
+  "peerDependencies": {
+    "@adonisjs/core": "^7.0.0"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@adonisjs/core": "^7.0.0"
+  }
+}

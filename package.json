@@ -1,0 +1,56 @@
+{
+  "name": "@adonisjs-lasagna/lasagna-monorepo",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Workspace root for sol, the multitenancy kernel for AdonisJS, and the satellites that will be carried here",
+  "type": "module",
+  "license": "MIT",
+  "author": "Ismael Haytam Tanane",
+  "homepage": "https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/issues"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build:sol": "npm run build --workspace @adonisjs-lasagna/sol",
+    "build:all": "npm run build:sol",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "gate": "node scripts/gate.mjs",
+    "check": "node scripts/check.mjs",
+    "lint": "eslint packages",
+    "lint:fix": "eslint packages --fix",
+    "test": "npm run test --workspace @adonisjs-lasagna/sol",
+    "test:coverage": "npm run test:coverage --workspace @adonisjs-lasagna/sol",
+    "check:api-report": "node scripts/check-api-report.mjs",
+    "check:api-entry-coverage": "node scripts/check-api-entry-coverage.mjs",
+    "knip": "knip --no-exit-code",
+    "knip:deps": "knip --include dependencies",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "prettier": "@adonisjs/prettier-config",
+  "devDependencies": {
+    "@adonisjs/eslint-config": "^3.0.0",
+    "@adonisjs/prettier-config": "^1.4.0",
+    "@japa/assert": "^4.0.1",
+    "@japa/runner": "^4.2.0",
+    "@microsoft/api-extractor": "^7.58.9",
+    "@types/node": "^24.0.0",
+    "c8": "^11.0.0",
+    "eslint": "^10.0.0",
+    "fast-glob": "^3.3.3",
+    "knip": "^5.0.0",
+    "prettier": "^3.4.2",
+    "tsx": "^4.19.0",
+    "typescript": "~6.0"
+  }
+}

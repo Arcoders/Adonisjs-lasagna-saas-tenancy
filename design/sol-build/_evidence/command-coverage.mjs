@@ -17,6 +17,13 @@
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, sep } from 'node:path'
+import { declareCorpus, assertWalked, CORPUS } from './corpus.mjs'
+
+declareCorpus({
+  script: 'command-coverage.mjs',
+  kind: CORPUS,
+  reads: ['packages/core/tests', 'packages/core/src/commands', 'examples/api', 'apps/rental'],
+})
 
 const posix = (p) => p.split(sep).join('/')
 
@@ -52,6 +59,8 @@ const haystack = testFiles
   .join('\n')
 
 const commandFiles = walk('packages/core/src/commands', /\.ts$/)
+assertWalked(testFiles.length, 'test files', 'command-coverage.mjs')
+assertWalked(commandFiles.length, 'command files', 'command-coverage.mjs')
 const rows = []
 for (const f of commandFiles) {
   const src = readFileSync(f, 'utf8')

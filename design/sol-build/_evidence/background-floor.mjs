@@ -14,6 +14,13 @@
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, sep } from 'node:path'
+import { declareCorpus, assertWalked, CORPUS } from './corpus.mjs'
+
+declareCorpus({
+  script: 'background-floor.mjs',
+  kind: CORPUS,
+  reads: ['packages', 'examples/api', 'apps/rental'],
+})
 
 const posix = (p) => p.split(sep).join('/')
 
@@ -30,6 +37,7 @@ function walk(dir, out = []) {
 const files = [...walk('packages'), ...walk('examples/api'), ...walk('apps/rental')].filter(
   (f) => !/\/tests?\//.test(f)
 )
+assertWalked(files.length, 'production source files', 'background-floor.mjs')
 
 const CALL = /(?:^|[^.\w])tenancy\.run\s*\(/
 const RUN_FOR_REQUEST = /(?:^|[^.\w])tenancy\.runForRequest\s*\(/
@@ -74,6 +82,12 @@ for (const c of calls) {
   if (!byKind.has(k)) byKind.set(k, [])
   byKind.get(k).push(c)
 }
+
+// The corpus floor above answers "did I read any files"; this one answers "did I measure
+// anything", and only the second is what a reader takes from the numbers below. Both are here
+// because a corpus of TypeScript files with no scope entry in it prints the same zeroes as a
+// corpus that was never walked, which is finding 1 of the closing round of 2026-09-20.
+assertWalked(calls.length, `scope entries in ${files.length} production source files`, 'background-floor.mjs')
 
 console.log(`llamadas reales a tenancy.run / runForRequest: ${calls.length}`)
 console.log(`lectores del clasificador de ciclo de vida: ${floors.length}\n`)

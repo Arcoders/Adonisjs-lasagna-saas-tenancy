@@ -46,13 +46,13 @@ keys on document names noticing.
 | `BND-01` | `02-boundary.md:298` | Every module in sol passes a recorded membership test. | additive | other | **no: altitude, guard** |
 | `BND-02` | `02-boundary.md:310` | A T2 contract in sol names its consumers, and the naming is checked. | additive | other | **no: altitude, guard** |
 | `BND-03` | `02-boundary.md:319` | A satellite's absence has a declared posture, and the declaration is in the policy matrix. | additive | both | **no: altitude, guard** |
-| `ABI-01` | `03-abi.md:132` | The gate's subject is the `exports` map, and an entry point without a golden fails. | additive | other | **no: guard** |
-| `ABI-02` | `03-abi.md:147` | A golden may not contain the detector's own diagnostics. | additive | other | **no: guard** |
-| `ABI-03` | `03-abi.md:170` | No third-party type appears in any published signature. | additive | other | **no: guard** |
-| `ABI-04` | `03-abi.md:189` | Every published symbol has a consumer or a written reason. | additive | other | **no: guard** |
-| `ABI-05` | `03-abi.md:202` | Removal is dated, never silent. | additive | other | **no: guard** |
-| `ABI-06` | `03-abi.md:216` | There is no unstable-by-name subpath. | breaking | other | **no: guard** |
-| `ABI-07` | `03-abi.md:226` | The contract version of every published surface is derived, not hand-listed. | breaking | other | **no: guard** |
+| `ABI-01` | `03-abi.md:134` | The gate's subject is the `exports` map, and an entry point without a golden fails. | additive | other | **no: guard** |
+| `ABI-02` | `03-abi.md:149` | A golden may not contain the detector's own diagnostics. | additive | other | **no: guard** |
+| `ABI-03` | `03-abi.md:172` | No third-party type appears in any published signature. | additive | other | **no: guard** |
+| `ABI-04` | `03-abi.md:191` | Every published symbol has a consumer or a written reason. | additive | other | **no: guard** |
+| `ABI-05` | `03-abi.md:211` | Removal is dated, never silent. | additive | other | **no: guard** |
+| `ABI-06` | `03-abi.md:225` | There is no unstable-by-name subpath. | breaking | other | **no: guard** |
+| `ABI-07` | `03-abi.md:235` | The contract version of every published surface is derived, not hand-listed. | breaking | other | **no: guard** |
 | `XWK-01` | `04-crosswalk.md:75` | The crosswalk is generated, and a symbol with no placement is visible. | additive | other | **no: guard** |
 | `XWK-02` | `04-crosswalk.md:89` | Every renamed symbol carries a dated deprecation in the old package for one release. | additive | other | **no: guard** |
 | `XWK-03` | `04-crosswalk.md:114` | The two waiting bundles are re-pointed before either is executed, and the re-pointing is checked. | additive | other | **no: guard** |
@@ -182,8 +182,8 @@ keys on document names noticing.
 
 ## Breaking changes, which is the migration
 
-- `ABI-06` (`03-abi.md:216`): There is no unstable-by-name subpath.
-- `ABI-07` (`03-abi.md:226`): The contract version of every published surface is derived, not hand-listed.
+- `ABI-06` (`03-abi.md:225`): There is no unstable-by-name subpath.
+- `ABI-07` (`03-abi.md:235`): The contract version of every published surface is derived, not hand-listed.
 - `IDN-01` (`05-identity.md:82`): The synchronous resolver's inability to answer is its own result.
 - `ISO-01` (`06-isolation.md:225`): A model declares its plane, a backoffice model declares its scope axis beside it, and both declarations are required.
 - `ISO-02` (`06-isolation.md:411`): A per-tenant backoffice model cannot be queried without a scope, by any method.

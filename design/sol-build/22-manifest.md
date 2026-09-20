@@ -554,8 +554,8 @@ the entry does not own.
 *Why the pattern becomes inexpressible.* A module in the entry's directory is published or CI is red, so
 "exported from the file and reachable from nowhere" has no spelling on this entry. It is worth saying
 which way this runs against `03-abi.md`'s ABI-04, which fails CI when a published symbol has no importer and
-no `@published-for` tag: `export *` publishes every symbol in its module, so an unconsumed helper does
-not become invisible, it becomes an **ABI-04 failure**, and the cost lands on the `@published-for` tag or on
+no `@publishedFor` tag: `export *` publishes every symbol in its module, so an unconsumed helper does
+not become invisible, it becomes an **ABI-04 failure**, and the cost lands on the `@publishedFor` tag or on
 moving the helper out. That is a louder failure than an absence and it is the trade this invariant makes,
 not an interaction it overlooked.
 

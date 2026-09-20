@@ -18,6 +18,13 @@
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { basename, join, sep } from 'node:path'
+import { declareCorpus, assertWalked, CORPUS } from './corpus.mjs'
+
+declareCorpus({
+  script: 'test-coverage-gap.mjs',
+  kind: CORPUS,
+  reads: ['packages', 'examples/api/tests', 'apps/rental/tests'],
+})
 
 const pkg = process.argv[2] ?? 'core'
 const SRC = join('packages', pkg, 'src')
@@ -41,6 +48,8 @@ function walk(dir, match, out = []) {
 
 const srcFiles = walk(SRC, /\.ts$/).filter((f) => !/\/index\.ts$/.test(f))
 const specFiles = walk(TESTS, /\.spec\.ts$/)
+assertWalked(srcFiles.length, `source files under ${SRC}`, 'test-coverage-gap.mjs')
+assertWalked(specFiles.length, `spec files under ${TESTS}`, 'test-coverage-gap.mjs')
 
 /**
  * The demo applications' suites count too, and leaving them out is how this

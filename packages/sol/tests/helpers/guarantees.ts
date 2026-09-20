@@ -1,0 +1,87 @@
+// Single source of truth for the guarantee taxonomy and the test-suite globs the
+// `@`-prefixed directory convention derives from. Pure: imports nothing from
+// `@adonisjs/*`, lucid, the app, or `@japa/*`, so it is safe to import before the
+// app boots AND from the no-build unit loop via a relative source path (the unit
+// runners must not pull in anything that needs a build).
+//
+// The broad globs use `**` and so never enumerate the individual guarantees:
+// adding a guarantee is a new directory, discovered automatically. The taxonomy
+// below exists for VALIDATION (the anti-drift architectural test, the
+// `test:guarantee` argument, the `guaranteeFilter`), not for building the globs.
+
+export const GUARANTEES = [
+  'isolation',
+  'security',
+  'behavior',
+  'resilience',
+  'performance',
+] as const
+
+export type Guarantee = (typeof GUARANTEES)[number]
+
+/**
+ * The harness leaves that live inside every guarantee. `unit` runs against
+ * source with tsx and no database; `integration` boots the shared Ignitor and
+ * PostgreSQL. Nothing else is a valid child of a guarantee directory.
+ */
+export const HARNESS_LEAVES = ['unit', 'integration'] as const
+
+/** The sub-tiers under `tests/@architecture/` (static, unit-harness guards). */
+export const ARCHITECTURE_TIERS = ['boundaries', 'contracts', 'docs'] as const
+
+/**
+ * The sub-tiers under `tests/@integration/`. `drivers` is gated on every
+ * integration run; `fault_injection` is the slow chaos tier with its own
+ * runner. `e2e` is the demo-app full-scenario tier (only `examples/api`).
+ * `evals` scores a real model against a golden corpus and needs both that
+ * corpus and provider credentials, so it too has its own runner and is never
+ * part of a gating run.
+ */
+export const INTEGRATION_TIERS = ['drivers', 'fault_injection', 'e2e', 'evals'] as const
+
+/**
+ * The directories allowed at the top of a package's `tests/`. The `@`-prefixed
+ * ones are the guarantee tree; `helpers` and `fixtures` hold shared, non-spec
+ * support. This is the allow-list the anti-drift guard pins the layout against,
+ * so a stray legacy `unit/` or `e2e/` at the top level can never reappear.
+ */
+export const TOP_LEVEL_DIRS = [
+  '@guarantees',
+  '@architecture',
+  '@integration',
+  'helpers',
+  'fixtures',
+] as const
+
+export interface GuaranteeGlobsOptions {
+  /** Include the unit-harness architectural specs (`tests/@architecture/**`). */
+  withArchitecture?: boolean
+}
+
+export interface GuaranteeGlobs {
+  /** Unit harness: every guarantee's `unit/` leaf, plus architecture when asked. */
+  unit: string[]
+}
+
+/**
+ * Build the unit-suite globs for the guarantee-oriented test tree. The harness (unit versus
+ * integration) is the leaf inside each guarantee, so each runner selects only its own specs with a
+ * recursive `**` glob.
+ *
+ * REDUCED IN THE CARRY, for the reason `runner_logic.ts` carries in its own header and which the
+ * closing round of 2026-09-20 pointed out had not been applied here. The frozen version also
+ * returns `integration`, `fault`, `evals` and `guarantee()`, and the frozen module also exports
+ * `isGuarantee`, `guaranteeTag` and `resolveSuiteGlobs`. Every one of them is read by an
+ * integration or evaluation runner that wave 2 carries, so here they would be values whose only
+ * reader is their own spec: the spec then guards a real safety property, that a gating run must not
+ * select the chaos and evaluation tiers, over a list nothing consumes. The taxonomy constants above
+ * stay whole, because `guarantee_tree.ts` reads all five of them today.
+ */
+export function guaranteeGlobs(options: GuaranteeGlobsOptions = {}): GuaranteeGlobs {
+  return {
+    unit: [
+      'tests/@guarantees/**/unit/**/*.spec.ts',
+      ...(options.withArchitecture ? ['tests/@architecture/**/*.spec.ts'] : []),
+    ],
+  }
+}

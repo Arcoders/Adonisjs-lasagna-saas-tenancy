@@ -483,7 +483,7 @@ behind them, which is the eleventh way a guard goes inert wearing a green spec.
 
 *Guard.* The factory's own specs, the workspace scan with its declared false-positive class, and a
 corpus mutant naming the scan. `03-abi.md`'s ABI-04 is not the reachability guard here and this block
-does not claim it: ABI-04 fails only when a published symbol has no importer **and** no `@published-for`
+does not claim it: ABI-04 fails only when a published symbol has no importer **and** no `@publishedFor`
 tag, and "a documented extension point" is one of its three accepted reasons, so a factory published
 for satellites would satisfy ABI-04 with a tag and no importer indefinitely. What keeps this from
 becoming a published copy nobody enters is that sol's own registries are its first consumers on the
@@ -778,11 +778,11 @@ mode is chosen in production. The read-back at `idempotency.ts:1096` is not a cu
 because AI's IDN-01 deletes it; it is the read this seam makes repairable, which is why the demand exists
 and not evidence that anyone enters the mode today. `03-abi.md`'s ABI-04 does not settle reachability and
 this block does not claim it does: ABI-04 fails only when a published symbol has no importer **and** no
-`@published-for` tag, and "a documented extension point" is one of its accepted reasons, so a tag
+`@publishedFor` tag, and "a documented extension point" is one of its accepted reasons, so a tag
 would keep this seam alive forever with nobody entering it, which is the eleventh way a guard goes
 inert applied to the guard that was supposed to catch it. The commitment instead is a decision
 recorded here and checkable in a diff: `shared-only` lands in the wave that lands a consumer that
-enters it, it carries no `@published-for` tag, and if no consumer enters it the mode is deleted rather
+enters it, it carries no `@publishedFor` tag, and if no consumer enters it the mode is deleted rather
 than tagged. That contingency is why demand 48 is routed `partial` rather than `closed`, since a
 `closed` row prints no note and the contingency would vanish from the only table anyone reads. It
 pins nothing about the default tenant stack's L1, which is demand 29 and stays partial.

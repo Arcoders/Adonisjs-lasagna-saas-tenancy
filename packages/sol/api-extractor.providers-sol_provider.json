@@ -1,0 +1,25 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/api-extractor/v7/api-extractor.schema.json",
+
+  // The golden for the `./providers/sol_provider` subpath, which is the whole of what sol
+  // publishes at 0.0.0. There is no `api-extractor.json` beside this one on purpose: that name is
+  // the config for a `.` entry point, and ABI-01's second rule fails a config with no exports key,
+  // so a base config to extend cannot exist until wave 2 publishes `.`.
+  //
+  // Messages are NOT silenced, and that is a departure from the four configs the frozen tree
+  // carries. All four set every category to `logLevel: none`, which is how 49 forgotten-export
+  // warnings could sit committed inside a golden as expected content with nobody reading them.
+  // ABI-02 refuses a golden carrying a diagnostic, so on this package a diagnostic has to be
+  // visible where it is produced rather than only where it is diffed.
+  "mainEntryPointFilePath": "<projectFolder>/build/src/providers/sol_provider.d.ts",
+
+  "apiReport": {
+    "enabled": true,
+    "reportFolder": "<projectFolder>/etc/",
+    "reportTempFolder": "<projectFolder>/temp/",
+    "reportFileName": "sol.providers-sol_provider.api.md"
+  },
+  "docModel": { "enabled": false },
+  "dtsRollup": { "enabled": false },
+  "tsdocMetadata": { "enabled": false }
+}

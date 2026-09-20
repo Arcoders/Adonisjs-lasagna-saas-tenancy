@@ -10,6 +10,9 @@
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, sep } from 'node:path'
+import { declareCorpus, assertWalked, CORPUS } from './corpus.mjs'
+
+declareCorpus({ script: 'backoffice-models.mjs', kind: CORPUS, reads: ['packages'] })
 
 const posix = (p) => p.split(sep).join('/')
 
@@ -23,8 +26,10 @@ function walk(dir, out = []) {
   return out
 }
 
+const sources = walk('packages')
+
 const rows = []
-for (const f of walk('packages')) {
+for (const f of sources) {
   const src = readFileSync(f, 'utf8')
   const m = src.match(/class\s+([A-Za-z_$][\w$]*)\s+extends\s+BackofficeBaseModel/)
   if (!m) continue
@@ -34,6 +39,8 @@ for (const f of walk('packages')) {
   const tableName = src.match(/static\s+table\s*=\s*'([^']+)'/)?.[1] ?? '(derived)'
   rows.push({ model: m[1], file: f, table: tableName, tenantScoped: hasTenantId })
 }
+
+assertWalked(rows.length, 'backoffice models', 'backoffice-models.mjs')
 
 rows.sort((a, b) => Number(b.tenantScoped) - Number(a.tenantScoped) || a.model.localeCompare(b.model))
 

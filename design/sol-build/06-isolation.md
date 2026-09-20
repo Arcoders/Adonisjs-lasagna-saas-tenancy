@@ -899,7 +899,7 @@ nothing to do with whether a relation carries a policy.
 
 *Mechanism.* Three constructs, one per half. The four names enter `/isolation`'s entry in the exports
 map, which already carries a golden under `03-abi.md`'s ABI-01, so the publication is a golden diff
-rather than a silent addition, and `03-abi.md`'s ABI-04 requires each name to carry a `@published-for`
+rather than a silent addition, and `03-abi.md`'s ABI-04 requires each name to carry a `@publishedFor`
 tag naming its reason: a documented extension point for the three functions, and a type reachable
 through a signature for `RlsCatalogRow`. Second, `catalog` is a required member of the driver
 contract, the same construct ISO-05 uses on `protection` and for the same reason, with `DRIVER_CATALOG`
@@ -2998,7 +2998,11 @@ means it lands with nothing to refuse on a host whose per-tenant relations are a
   becomes a compile-failure spec in the style the plugin surface already uses.
 - `backoffice-reach.mjs`, promoted into `npm run check`, reports zero sites outside the guard's
   subject, because there is no longer a subject to be outside of: every access is `forTenant` or
-  `acrossTenants`.
+  `acrossTenants`, **beside the number of backoffice models it discovered**, and the line is not met
+  when that number is zero. **Added 2026-09-20 by wave 1** (`WAVE-1-2026-09-20-root-and-skeleton.md`):
+  a zero with no corpus size beside it is indistinguishable from a scan that walked nothing, and the
+  scan walked nothing in this repository from its first commit until that wave. The scanner now
+  refuses rather than printing that zero, which is the mechanism this line reads.
 - Every backoffice model in every package declares a scope, and every model declares a plane (added
   by the audit of 2026-09-14, finding 4). Asserted by the discovery scan, which already walks every
   package.
@@ -3050,7 +3054,7 @@ means it lands with nothing to refuse on a host whose per-tenant relations are a
 - `check-no-hardcoded-backoffice.mjs` runs with a derived subject, its `--self-test` finds a planted
   literal under `src/` and one under `stubs/` and does **not** count one planted in a compiled twin
   under `outDir`, and no stub in sol contains a schema or GUC literal.
-- `/isolation`'s golden carries the four published names with their `@published-for` tags,
+- `/isolation`'s golden carries the four published names with their `@publishedFor` tags,
   `check-abi-demand.mjs` is green over them, and `check-rls-probe-choke.mjs` reports exactly one
   unconditional call of the boot assertion, goes red when that call is wrapped in a condition, and
   goes red when its argument is anything but the identifier the derivation bound.

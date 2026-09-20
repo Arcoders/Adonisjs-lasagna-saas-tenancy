@@ -1,0 +1,24 @@
+W1-M. The wave-1 mutant battery for `20-execution.md` section 2.
+
+Every case plants one defect, runs `npm test`, restores the file and runs again.
+A case marked NULL must NOT be seen: it is here because a reading of this battery was once
+wrong in that direction, and a mutant that does not remove the property proves nothing.
+
+NULL MUTANT (unmutated tree)                                        exit 0   GREEN, as it must be
+
+  M1  the provider never calls the assertion: the wiring is deleted and the fold is untouched
+      exit 1   RED   Tests  37 passed, 4 failed (41)   as expected
+  M2  the provider resolves from its OWN module url instead of the application root
+      exit 1   RED   Tests  38 passed, 3 failed (41)   as expected
+  M3  the resolver catch-all: ANY failure reads as absence, which is R6 with a fail-open ending
+      exit 1   RED   Tests  39 passed, 2 failed (41)   as expected
+  M4  a package whose exports refuse a subpath is read as ABSENT rather than present
+      exit 1   RED   Tests  40 passed, 1 failed (41)   as expected
+  M5a the refusal drops the package name from ONE of the three places it says it   [NULL]
+      exit 0   GREEN   (all passed)   as expected
+  M5b it drops the name from EVERY place, leaving only the resolved location
+      exit 1   RED   Tests  37 passed, 4 failed (41)   as expected
+  M6  the zero-spec guard leaves the unit runner fold
+      exit 1   RED   Tests  39 passed, 2 failed (41)   as expected
+
+RESTORED                                                            exit 0

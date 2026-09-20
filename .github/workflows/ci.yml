@@ -1,0 +1,107 @@
+name: CI
+
+# WHY THIS EXISTS, MEASURED. Until wave 1 this repository had exactly one workflow, the manual
+# publish fallback, whose steps are install, typecheck, build and publish. Nothing ran the test
+# suite, the coverage floor, `npm run check` or any of the sixteen design gates, so the guard
+# register wave 1 built was a register of guards that no automation dispatched, and the coverage
+# floor could sit red in a working tree with nothing saying so. The closing round of 2026-09-20
+# found both by looking for what runs the guards and finding nothing.
+#
+# The two jobs are split by what they need. The design gates read markdown and JSON and are
+# deliberately runnable with no `node_modules` at all, which is the property that let wave 0 land
+# an instrument before there was a package; giving them their own job keeps that true and makes a
+# red gate legible without waiting for an install.
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+
+jobs:
+  design:
+    name: Design gates (no install)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+
+      # Each gate is named rather than globbed. A glob over `design/**/check-*.mjs` would silently
+      # stop covering a gate the day somebody renames one, and it would run a generator's helper as
+      # if it were a gate; the list is what a reviewer reads, in the same shape `CLAUDE.md` carries.
+      - name: Generators honour --check
+        run: |
+          node design/ai-rebuild/build-coverage.mjs --check
+          node design/ai-rebuild/build-fixorder.mjs --check
+          node design/ai-rebuild/build-crosswalk.mjs --check
+          node design/sol-build/build-invariants.mjs --check
+          node design/sol-build/build-demand-coverage.mjs --check
+          node design/sol-build/build-crosswalk.mjs --check
+          node design/sol-build/build-bundle-impact.mjs --check
+          node design/sol-build/check-generators-honour-check.mjs
+
+      - name: Bundle gates
+        run: |
+          node design/sol-build/check-crossrefs.mjs
+          node design/sol-build/check-invariant-ids.mjs
+          node design/sol-build/check-anchors.mjs
+          node design/sol-build/check-readme-counts.mjs
+          node design/sol-build/check-isthmus-pillar.mjs
+          node design/sol-build/check-record-closing-round.mjs
+          node design/sol-build/check-evidence-corpus.mjs
+          node design/check-inputs-adjudicated.mjs
+
+      # The half worth running: each gate plants its own violations against a patched input and
+      # asserts the run goes red. A gate whose self-test stops passing is a gate that has stopped
+      # being able to fail, which is worse than a red gate.
+      - name: Gate self-tests
+        run: |
+          node design/sol-build/build-invariants.mjs --self-test
+          node design/sol-build/build-demand-coverage.mjs --self-test
+          node design/sol-build/check-crossrefs.mjs --self-test
+          node design/sol-build/check-invariant-ids.mjs --self-test
+          node design/sol-build/check-anchors.mjs --self-test
+          node design/sol-build/check-readme-counts.mjs --self-test
+          node design/sol-build/check-isthmus-pillar.mjs --self-test
+          node design/sol-build/check-record-closing-round.mjs --self-test
+          node design/sol-build/check-evidence-corpus.mjs --self-test
+          node design/sol-build/check-generators-honour-check.mjs --self-test
+          node design/check-inputs-adjudicated.mjs --self-test
+
+  code:
+    name: Build, suite, guards
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Build
+        run: npm run build:all
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      # `test:coverage` and not `test`: the floor in `packages/sol/.c8rc.json` is enforced in
+      # process by c8 on this run and by nothing else, so running the suite without coverage is
+      # running it with the floor switched off.
+      - name: Suite and coverage floor
+        run: npm run test:coverage
+
+      - name: Guard register
+        run: npm run check
+
+      - name: Each guard's own self-test
+        run: node scripts/check.mjs --guard-self-tests
+
+      - name: Unused dependencies
+        run: npm run knip:deps

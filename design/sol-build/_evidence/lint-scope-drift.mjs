@@ -12,6 +12,13 @@
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, sep } from 'node:path'
+import { declareCorpus, assertWalked, CORPUS } from './corpus.mjs'
+
+declareCorpus({
+  script: 'lint-scope-drift.mjs',
+  kind: CORPUS,
+  reads: ['eslint.config.js', 'packages/core/src/sdk', 'packages/core/src/exceptions'],
+})
 
 const posix = (p) => p.split(sep).join('/')
 const cfg = readFileSync('eslint.config.js', 'utf8')
@@ -19,6 +26,11 @@ const cfg = readFileSync('eslint.config.js', 'utf8')
 // The file list is the `files: [...]` array in the block that turns the two
 // rules on. Take the last `files:` array in the config.
 const blocks = [...cfg.matchAll(/files:\s*\[([^\]]*)\]/g)]
+// A config with no `files:` block at all is not a drift of zero: it is a config this scan cannot
+// read. The last version indexed straight into an empty array and died on a TypeError, which reads
+// as a crash rather than as a refusal, and a crash says nothing about what was needed. Found by
+// `check-evidence-corpus.mjs`'s rule 7 on its first run, over a corpus holding an empty file.
+assertWalked(blocks.length, 'files: blocks in eslint.config.js', 'lint-scope-drift.mjs')
 const listed = new Set(
   [...blocks[blocks.length - 1][1].matchAll(/'([^']+)'/g)].map((m) => m[1])
 )
@@ -36,6 +48,13 @@ function tsFiles(dir) {
 
 const sdk = tsFiles('packages/core/src/sdk')
 const exceptions = tsFiles('packages/core/src/exceptions')
+assertWalked(listed.size, 'files named by the eslint rule block', 'lint-scope-drift.mjs')
+// One floor per declared root, not a sum. A summed floor is met by either half alone, so an
+// empty exceptions/ directory would pass behind a populated sdk/ and the drift number would be
+// computed over half the surface it claims. The two siblings that walk several roots,
+// command-coverage.mjs and test-coverage-gap.mjs, already floor each one separately.
+assertWalked(sdk.length, 'files under packages/core/src/sdk', 'lint-scope-drift.mjs')
+assertWalked(exceptions.length, 'files under packages/core/src/exceptions', 'lint-scope-drift.mjs')
 
 const sdkUncovered = sdk.filter((f) => !listed.has(f))
 const anyHits = []

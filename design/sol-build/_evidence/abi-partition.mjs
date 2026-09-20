@@ -10,6 +10,14 @@
  * Run: node design/sol-build/_evidence/abi-partition.mjs
  */
 import { readFileSync, writeFileSync } from 'node:fs'
+import { declareCorpus, HISTORICAL } from './corpus.mjs'
+
+const corpus = declareCorpus({
+  script: 'abi-partition.mjs',
+  kind: HISTORICAL,
+  output: '_evidence/abi-partition.json',
+  artefacts: ['design/sol-build/_evidence/abi-demand.json', 'design/sol-build/_evidence/abi-supply.json'],
+})
 
 const rows = JSON.parse(readFileSync('design/sol-build/_evidence/abi-demand.json', 'utf8'))
 const prod = rows.filter((r) => !r.isTest)

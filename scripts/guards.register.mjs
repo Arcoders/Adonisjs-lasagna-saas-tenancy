@@ -1,0 +1,124 @@
+/**
+ * The guard register: the data half of `check.mjs`.
+ *
+ * It is a separate module for a measured reason. `check.mjs`'s first self-test asserted its
+ * exported functions and never spawned the script, so both of its non-zero exits could be deleted
+ * with every case still green, which is verbatim the defect wave 0's closing round removed from
+ * `check-api-entry-coverage.mjs` and `check-api-report.mjs` and which reappeared in the one file
+ * that runs them. A self-test that spawns needs a register it can patch, and a register in the same
+ * file as the runner cannot be patched without rewriting the runner.
+ */
+
+/** Runs in the per-item line and must pass. */
+export const ACTIVE = 'active'
+
+/** Runs too, and is named here because `20-execution.md` section 5 also runs it per wave. */
+export const CADENCE = 'cadence'
+
+/** Present, and RED today because its subject does not exist yet. Run, and pinned red. */
+export const AWAITING_SUBJECT = 'awaiting-subject'
+
+/** Not a guard. */
+export const TOOL = 'tool'
+
+/** Not here. The wave that brings its subject brings it back. */
+export const AWAITED = 'awaited'
+
+export const STATES = [ACTIVE, CADENCE, AWAITING_SUBJECT, TOOL, AWAITED]
+
+/** A satellite carried in wave 11, with the guards that travel with it. */
+const carried = (wave, subject, files) =>
+  files.map((file) => ({ file, state: AWAITED, wave, why: subject }))
+
+export const REGISTER = [
+  // Running in the per-item line. `selfTest` is whether the guard ships its own `--self-test`, and
+  // a `false` carries the wave that writes one: a guard nobody has watched fail is not a guard, and
+  // the register is where that debt is visible rather than assumed.
+  { file: 'check-lockfile-workspaces.mjs', state: ACTIVE, selfTest: false, wave: 2, why: 'carried from the frozen root with no self-test; wave 2 writes one with the lockfile cases it needs' },
+  { file: 'check-api-entry-coverage.mjs', state: ACTIVE, selfTest: true },
+  { file: 'check-publish-coverage.mjs', state: ACTIVE, selfTest: true },
+  { file: 'check-japa-thunk-contract.mjs', state: ACTIVE, selfTest: false, wave: 2, why: 'it IS a canary against the installed @japa/runner, so its subject is a third-party contract rather than a rule of ours; wave 2 decides whether a canary can have a meaningful self-test at all' },
+  { file: 'check-typecheck-covers-tests.mjs', state: ACTIVE, selfTest: false, wave: 2, why: 'carried from the frozen root with no self-test; wave 2 writes one' },
+
+  // Runs here and in the per-wave line. It is NOT a lighter obligation: it passes or the run fails,
+  // which is what closes the demotion route a closing round found, where moving a row out of
+  // `active` with a sentence made the guard stop mattering.
+  {
+    file: 'check-api-report.mjs',
+    state: CADENCE,
+    selfTest: true,
+    wave: 'per wave',
+    why: 'regenerates every golden through api-extractor, so it needs a build and takes ten seconds. `20-execution.md` section 5 also runs it per wave, and the api-extractor golden per item when the public surface moved',
+  },
+
+  // Here, and RED today, for a reason this row names and the run re-checks on every pass. When it
+  // starts passing the run goes red and demands promotion, so this state only shrinks.
+  {
+    file: 'check-docs-code.mjs',
+    state: AWAITING_SUBJECT,
+    wave: 2,
+    why: 'compiles every documentation fence against the built types and REFUSES when no fence imports @adonisjs-lasagna/*, in its own words "a broken extractor, not a clean docs tree". At 0.0.0 sol publishes one provider subpath and nothing a fence can import, so it exits 1 and `20-execution.md` section 5\'s "green over one row" is corrected in the wave-1 record. Wave 2 gives it a surface and this row becomes active',
+  },
+
+  // Not guards. A `tool` row may not be named like a guard, so the state cannot be used to park one.
+  { file: 'check.mjs', state: TOOL, why: 'this register\'s runner' },
+  { file: 'guards.register.mjs', state: TOOL, why: 'this register' },
+  { file: 'gate.mjs', state: TOOL, why: 'the narrow per-item build and typecheck, run as `npm run gate -- sol`' },
+  { file: 'read-jsonc.mjs', state: TOOL, why: 'a JSON-with-comments reader shared by the guards that read tsconfig files' },
+
+  // Awaited: the subject arrives with the wave named.
+  { file: 'check-stub-render.mjs', state: AWAITED, wave: 2, why: "renders every stub through AdonisJS's Stub class; sol's `configure` and its stubs are carried in wave 2" },
+  { file: 'check-migration-order.mjs', state: AWAITED, wave: 3, why: "guards a migration that runs before the table it needs; sol's first migration is wave 3's, under ordering 11" },
+  { file: 'check-doc-paths.mjs', state: AWAITED, wave: 2, why: 'reads the docs/{start,guides,reference}/ tree; wave 1 creates one reference page and wave 2 is where the surface worth documenting arrives' },
+  { file: 'check-docs-tables.mjs', state: AWAITED, wave: 2, why: 'every markdown table row in docs/ must match its header; same tree, same wave' },
+  { file: 'check-positioning.mjs', state: AWAITED, wave: 2, why: 'pins the PostgreSQL-only and AdonisJS-only decisions against the prose that states them, and that prose arrives with the documentation tree' },
+  { file: 'check-stability-versions.mjs', state: AWAITED, wave: 2, why: 'carried and run on 2026-09-20 against wave 1: green on the matrix row itself, red for want of .github/SECURITY.md and four docs/reference pages it requires, plus a README stability badge. Those pages are wave 2 work and writing five empty ones to make a gate green is the habit this repository exists to remove' },
+  { file: 'check-readme-links.mjs', state: AWAITED, wave: 2, why: 'checks package README links in the two contexts the docs build never sees; the README grows a surface to link to in wave 2' },
+  { file: 'check-readme-counts.mjs', state: AWAITED, wave: 2, why: "pins the structural counts a package README advertises; sol's README advertises one entry point today and the counts start in wave 2" },
+  { file: 'check-contributing-gates.mjs', state: AWAITED, wave: 2, why: 'asserts CONTRIBUTING.md documents the blocking CI gates honestly; this repository has no CONTRIBUTING.md and its content is this register, which wave 1 is what created' },
+  { file: 'check-community-health.mjs', state: AWAITED, wave: 2, why: 'the GitHub community-health files, which arrive with the documentation tree' },
+  { file: 'check-corpus-pathspecs.mjs', state: AWAITED, wave: 2, why: 'no source scan may ask git for its corpus with a `**` pathspec; the scans it polices are carried in wave 2' },
+  { file: 'check-isthmus.mjs', state: AWAITED, wave: 2, why: "reads the Isthmus registry's two single-source modules; `09-isthmus.md`'s registry is carried in wave 2" },
+  { file: 'check-tenant-statuses.mjs', state: AWAITED, wave: 2, why: 'pins the tenant lifecycle status space across the places that re-declare it; the vocabulary is carried in wave 2' },
+  { file: 'check-backoffice-isolation.mjs', state: AWAITED, wave: 4, why: "the cross-tenant guard over backoffice models, which is wave 4's subject" },
+  { file: 'check-no-hardcoded-backoffice.mjs', state: AWAITED, wave: 4, why: 'the backoffice schema and connection are configuration, never a literal; same wave, same shared plane' },
+  { file: 'check-plugin-permissions.mjs', state: AWAITED, wave: 5, why: "a satellite's declared plugin permissions stay coherent between the two places they live; the platform is wave 5" },
+  { file: 'check-plugin-keys.mjs', state: AWAITED, wave: 5, why: 'every scheduler identifier that must stay coherent; the plugin platform is wave 5' },
+  { file: 'check-no-silent-catch.mjs', state: AWAITED, wave: 5, why: 'bans a silently swallowed catch on the plugin-platform seam files, which arrive in wave 5' },
+  { file: 'check-extension-contracts.mjs', state: AWAITED, wave: 6, why: "every surface hosting third-party extensions declares a contract version; `12-contracts.md` is wave 6" },
+  { file: 'check-peer-ranges.mjs', state: AWAITED, wave: 6, why: 'the peer ranges across the kernel and the satellites that declare them; wave 6 is where the dependency contracts land' },
+  { file: 'check-quota-key-tenant-scoped.mjs', state: AWAITED, wave: 7, why: 'the quota reservation cost model; metering is wave 7' },
+  { file: 'check-safe-fetch-classification.mjs', state: AWAITED, wave: 9, why: 'a SafeFetchError is never classified by its class alone; egress is wave 9' },
+  { file: 'check-satellite-graduation.mjs', state: AWAITED, wave: 10, why: 'the label a satellite may carry and the merged coverage floor it must declare; the first satellites here are wave 10' },
+  { file: 'check-satellite-config-wiring.mjs', state: AWAITED, wave: 10, why: 'every config-bearing satellite exposes the same config-authoring surface' },
+  { file: 'check-satellite-migrations.mjs', state: AWAITED, wave: 10, why: 'guards a silent per-tenant-migration compilation drift in a satellite' },
+  { file: 'check-routes-options-naming.mjs', state: AWAITED, wave: 10, why: 'the naming of every public routes-options type a satellite exports' },
+  { file: 'check-abi-boot-assertion.mjs', state: AWAITED, wave: 10, why: "every satellite shipping a provider asserts the Satellite ABI at boot. Its subject is satellites and not the kernel, so it does NOT cover sol's own provider: wave 1's refusal is watched by its own specs instead" },
+  { file: 'check-provider-lifecycle.mjs', state: AWAITED, wave: 10, why: 'every provider class defines only the public methods AdonisJS calls. Carried and run on 2026-09-20: it discovers its subject through the satellite manifests, so it reaches no kernel provider and covers nothing here' },
+  { file: 'check-optional-tiers-in-ci.mjs', state: AWAITED, wave: 10, why: 'the optional tiers CI runs must be the optional tiers the repository has; the first optional tier arrives with the satellites' },
+  {
+    file: 'check-bench-paths.mjs',
+    state: AWAITED,
+    wave: 'J',
+    why: 'guards the runtime file paths of the benchmarks workspace, and whether `benchmarks` comes here at all is the first open decision of `DECISION-2026-09-19-greenfield-execution.md` section J. It is the one row in this register whose wave is a decision rather than a reading',
+  },
+  ...carried(11, 'travels with @adonisjs-lasagna/ai, carried in wave 11', [
+    'check-ai-invariant-1.mjs', 'check-ai-invariant-2.mjs', 'check-ai-invariant-4.mjs',
+    'check-ai-invariant-5.mjs', 'check-ai-invariant-7.mjs', 'check-ai-invariant-8.mjs',
+    'check-ai-invariant-9.mjs', 'check-ai-invariant-10.mjs', 'check-ai-invariant-11.mjs',
+    'check-ai-invariant-12.mjs', 'check-ai-invariant-13.mjs', 'check-ai-invariant-14.mjs',
+    'check-ai-no-baked-models.mjs', 'check-ai-no-baked-pricing.mjs',
+    'check-ai-no-baked-regulations.mjs', 'check-ai-no-prompt-logging-for-training.mjs',
+    'check-ai-no-provider-prompt-cache.mjs', 'check-ai-architecture-doc.mjs',
+    'check-ai-purge-covers-stores.mjs',
+  ]),
+  ...carried(11, 'travels with @adonisjs-lasagna/crypto, carried in wave 11', [
+    'check-crypto-invariant-1.mjs', 'check-crypto-invariant-2.mjs', 'check-crypto-invariant-3.mjs',
+    'check-crypto-invariant-4.mjs', 'check-crypto-invariant-5.mjs', 'check-crypto-invariant-6.mjs',
+    'check-crypto-invariant-7.mjs', 'check-crypto-invariant-8.mjs', 'check-crypto-invariant-9.mjs',
+    'check-crypto-invariant-10.mjs', 'check-crypto-invariant-11.mjs',
+  ]),
+  ...carried(11, 'travels with @adonisjs-lasagna/billing, carried in wave 11', [
+    'check-billing-provider-neutral.mjs', 'check-billing-driver-name-canonical.mjs',
+  ]),
+]

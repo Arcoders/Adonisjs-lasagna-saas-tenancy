@@ -1,0 +1,67 @@
+name: Publish Packages (manual fallback)
+
+# Break-glass / manual publisher, carried from the monorepo sol replaces and reduced to this
+# repository's one package. It is idempotent: each package publishes only if its exact version is
+# not already on npm, so re-running it is safe.
+#
+# `scripts/check.mjs` runs check-publish-coverage.mjs, which asserts in BOTH directions that the
+# list at the bottom is exactly the set of non-private workspaces: a missing one never ships, and a
+# stale one aborts the release mid-run under `set -euo pipefail`, leaving a partial set of versions
+# on npm. Both happened in the tree this was carried from.
+on:
+  workflow_dispatch:
+
+jobs:
+  publish:
+    name: Build & Publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --include=optional
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build all packages
+        run: npm run build:all
+
+      - name: Publish (idempotent, dependency order)
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          publish_pkg() {
+            local dir="$1"
+            local name version tag
+            name=$(node -p "require('./$dir/package.json').name")
+            version=$(node -p "require('./$dir/package.json').version")
+            # Prerelease versions (anything after a `-`) go under the `next` dist-tag so they never
+            # override `latest`.
+            if [[ "$version" == *-* ]]; then tag="next"; else tag="latest"; fi
+
+            if npm view "$name@$version" version >/dev/null 2>&1; then
+              echo "✓ $name@$version already published — skipping"
+              return 0
+            fi
+
+            echo "→ publishing $name@$version (dist-tag: $tag)"
+            npm publish --workspace "$name" --access public --tag "$tag"
+          }
+
+          # The kernel first, so a satellite resolves a published peer. Only the publishable
+          # workspaces belong here; check-publish-coverage.mjs asserts that both ways.
+          publish_pkg "packages/sol"

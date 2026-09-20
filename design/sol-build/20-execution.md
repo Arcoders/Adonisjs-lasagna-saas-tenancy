@@ -135,8 +135,17 @@ directly rather than from that input, which declares itself not adjudicated. Two
 shapes that do not fit a kernel, and its box 1's peer dependency on core is struck, since sol is what
 core was.
 
-Sol declares `minMergedCoverage` on day one, measured from its first green run rather than
+Sol declares its coverage floor on day one, measured from its first green run rather than
 aspirational, which closes the gap where core is the only published package without one.
+**Corrected 2026-09-20 by wave 1** (`WAVE-1-2026-09-20-root-and-skeleton.md`): this said
+`minMergedCoverage`, and that field is read by `check-satellite-coverage.mjs` and
+`check-satellite-graduation.mjs`, both of which skip a package with no `lasagnaSatellite` block and
+enforce only on a `release candidate` or `stable` label. Sol is the kernel and is `experimental`, so
+the field would have been declared on day one and read by nobody, which is `01-diagnosis.md`'s R4 in
+the commit whose whole purpose is that R4 has no room to form. What wave 1 declares is the floor c8
+enforces in process on every coverage run, in `packages/sol/.c8rc.json`, at the four numbers its
+first green run measured. The MERGED floor is a unit plus integration number and wave 1 has one
+tier, so it lands in wave 2 with the integration tier and with a reader that reaches the kernel.
 
 ### Wave 2: the kernel, carried across
 
@@ -570,8 +579,14 @@ until it is, no wave is gated by any of them. The second half of the behaviour-c
 application this tree does not contain: it becomes the fixture application wave 2 carries, booted
 through its own `backoffice:setup`, and the example and rental applications return to this line only
 if section J of `DECISION-2026-09-19-greenfield-execution.md` places them here. The per-wave line's
-`node scripts/check-docs-code.mjs` presumes a `docs/` tree that wave 1 creates one row of, so it is
-green over one row until there is prose to check.
+`node scripts/check-docs-code.mjs` presumes a `docs/` tree that wave 1 creates one row of.
+**Corrected 2026-09-20 by wave 1**, which carried that script and ran it: the sentence went on to
+say it would be "green over one row until there is prose to check", and it is not. The script
+refuses, by design, when no fence imports `@adonisjs-lasagna/*`, in its own words "a broken
+extractor, not a clean docs tree", and at `0.0.0` sol publishes one provider subpath and nothing a
+fence can import. The refusal is right and weakening it would be closing a red gate by pruning its
+corpus, so the script is carried, is listed in `scripts/check.mjs`'s register as deferred to wave 2,
+and enters this line in the wave that gives it a surface to compile against.
 
 Before wave 12: `npm run test:fault`.
 

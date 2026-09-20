@@ -13,6 +13,14 @@
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
+import { declareCorpus, HISTORICAL } from './corpus.mjs'
+
+const corpus = declareCorpus({
+  script: 'abi-supply.mjs',
+  kind: HISTORICAL,
+  output: '_evidence/abi-supply.json',
+  reads: ['packages/core'],
+})
 
 const CORE = 'packages/core'
 const pkg = JSON.parse(readFileSync(join(CORE, 'package.json'), 'utf8'))
@@ -87,7 +95,9 @@ for (const [key, target] of Object.entries(pkg.exports)) {
   supply[key] = { file: posix(file), symbols: [...names.keys()].sort() }
 }
 
-writeFileSync('design/sol-build/_evidence/abi-supply.json', JSON.stringify(supply, null, 1))
+// `--print` re-derives the census without touching the committed one, which is what makes
+// the number falsifiable rather than merely protected.
+if (corpus.write !== false) writeFileSync('design/sol-build/_evidence/abi-supply.json', JSON.stringify(supply, null, 1))
 
 const demand = JSON.parse(readFileSync('design/sol-build/_evidence/abi-demand.json', 'utf8'))
 const demandBySub = new Map()

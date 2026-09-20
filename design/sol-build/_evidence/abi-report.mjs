@@ -8,6 +8,13 @@
  * Run: node design/sol-build/_evidence/abi-report.mjs [--all]
  */
 import { readFileSync } from 'node:fs'
+import { declareCorpus, COMMITTED } from './corpus.mjs'
+
+declareCorpus({
+  script: 'abi-report.mjs',
+  kind: COMMITTED,
+  artefacts: ['design/sol-build/_evidence/abi-demand.json'],
+})
 
 const rows = JSON.parse(readFileSync('design/sol-build/_evidence/abi-demand.json', 'utf8'))
 const includeTests = process.argv.includes('--all')

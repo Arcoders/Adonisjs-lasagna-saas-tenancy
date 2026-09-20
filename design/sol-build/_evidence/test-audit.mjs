@@ -17,6 +17,9 @@
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, sep } from 'node:path'
+import { declareCorpus, assertWalked, CORPUS } from './corpus.mjs'
+
+declareCorpus({ script: 'test-audit.mjs', kind: CORPUS, reads: ['packages'] })
 
 const pkg = process.argv[2] ?? 'core'
 const ROOT = join('packages', pkg, 'tests')
@@ -38,6 +41,7 @@ function walk(dir, out = []) {
 }
 
 const files = walk(ROOT)
+assertWalked(files.length, `spec files under ${ROOT}`, 'test-audit.mjs')
 
 /**
  * Split a spec file into its individual `test(...)` bodies by brace depth.

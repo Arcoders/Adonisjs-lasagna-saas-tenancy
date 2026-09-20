@@ -7,10 +7,17 @@ Guidance for Claude Code working in this repository.
 Lasagna: multitenancy for AdonisJS, built around a kernel called **sol**. It replaces
 `packages/core` of an older monorepo at `C:\multitenancy-package` rather than repairing it.
 
-**There is no source code yet.** The first commit is 7.1 MB of design and nothing else. Do not
-describe, plan against, or reference code that does not exist here. If a memory or a design document
-names a path under `packages/`, that path is in the OLD repository unless you have checked this tree
-and found it.
+**There is code now, and this paragraph said there was none for two commits after there was.** The
+first commit was 7.1 MB of design and nothing else; `dc4136c` landed wave 0's two instruments in
+`scripts/`, and wave 1 landed the workspace root and `packages/sol` at `0.0.0`. What is here is a
+package that publishes ONE entry point, `./providers/sol_provider`, and is otherwise machinery: a
+build, a typecheck, a 41-spec unit suite that audits itself before it runs, a coverage floor measured
+at 100 per cent of lines, and a committed api-extractor golden. The kernel itself is carried in wave 2.
+
+So the rule this paragraph carried still holds with a narrower subject: do not describe, plan
+against, or reference code that does not exist here. If a memory or a design document names a path
+under `packages/`, check this tree before believing it, because almost every such path is still in
+the OLD repository. `packages/sol/src` holds two files.
 
 ## Where to start
 
@@ -32,8 +39,28 @@ the document owning its surface; five rows declare one, each with a reason the g
 `design/core-readiness/HANDOFF.md` is the measured inventory the design rests on: 68 demands on the
 kernel and 124 defects in the old core, every row anchored to a file and a line.
 
-`design/sol-build/DECISION-2026-09-19-greenfield-execution.md` is the newest record and **it is the one
-to read first if you are about to execute.** `20-execution.md` was written to build sol inside the
+`design/sol-build/WAVE-1-2026-09-20-root-and-skeleton.md` is the newest record and **it is the one to
+read first if you are about to execute**, because it is the state of the build rather than a plan for
+it. Wave 1 created the workspace root, landed `packages/sol` at `0.0.0` publishing one entry point,
+rewrote `npm run check` from a hard-coded list of 66 guard filenames into a register where a guard
+leaves only with a row naming its wave, and fenced the twelve scanners in `_evidence/` behind a
+declaration of what each reads. It also ran five things `20-execution.md` asserted and found four of
+them false, which is its section E: `@published-for` is not a legal TSDoc tag and the first one
+written produced a diagnostic; `check-docs-code.mjs` refuses rather than going green over one docs
+row; `minMergedCoverage` on day one would have been read by nobody, which is R4 in the commit whose
+purpose is that R4 cannot form; and two carried guards that look like they cover sol's provider cover
+nothing here. **Its own closing round raised 44 findings, 23 blocking, and broke BOTH mechanisms the
+wave had just built** plus the rule the wave exists to land: the refusal was fail-open under pnpm and
+yarn, and the suite pinned that something ran and never what ran, so deleting a whole guarantee tier
+left every gate green. Its section G carries the forty-four with their verdicts.
+
+`design/sol-build/WAVE-0-2026-09-19-instrument-and-baseline.md` is the record below it: the two ABI
+instruments and the twenty goldens of the frozen kernel, captured as a baseline. Its closing round
+raised 69 findings, 63 survivors and 13 blocking, which were six root defects, and its section C
+carries the correction of ABI-02 that made the rule find 49 diagnostics rather than 43.
+
+`design/sol-build/DECISION-2026-09-19-greenfield-execution.md` is the record below THAT, and it is
+the plan waves 0 and 1 execute. `20-execution.md` was written to build sol inside the
 monorepo it replaces, and it was never re-pointed: its wave 0 lands an instrument on `packages/core`,
 its wave 2 moves the kernel out of that package, its wave 11 migrates thirteen workspaces and its wave
 12 deletes 35,447 lines, and none of those trees is here. That record re-points waves 0, 1, 2, 11 and
@@ -156,15 +183,22 @@ node design/sol-build/check-anchors.mjs
 node design/sol-build/check-readme-counts.mjs
 node design/sol-build/check-isthmus-pillar.mjs
 node design/sol-build/check-record-closing-round.mjs
+node design/sol-build/check-evidence-corpus.mjs
 node design/check-inputs-adjudicated.mjs
 node design/conto-universal-monetization/check-traceability.mjs --sources=<dir>
 ```
 
+Since wave 1 the repository also has the code gates, which need `npm install` first and are run
+through the cadence of `20-execution.md` section 5 rather than one by one: `npm run check` (the guard
+register), `npm run gate -- sol`, `npm test`, `npm run build:all && npm run typecheck`,
+`npm run lint`, `npm run knip:deps`.
+
 Every sol gate also takes `--self-test`, and that is the half worth running: it plants each violation
 against a patched input and asserts the run goes red. `check-crossrefs` has 23 cases,
-`check-invariant-ids` 13, `build-invariants` 12, `check-anchors` 22, `build-demand-coverage` 20,
-`check-readme-counts` 13, `check-isthmus-pillar` 18, `check-record-closing-round` 26 and
-`check-inputs-adjudicated` 24.
+`check-invariant-ids` 13, `build-invariants` 12, `check-anchors` 27, `build-demand-coverage` 20,
+`check-readme-counts` 13, `check-isthmus-pillar` 18, `check-record-closing-round` 26,
+`check-inputs-adjudicated` 24 and `check-evidence-corpus` 12. In `scripts/`, `check.mjs` has 14, every one of which spawns the runner,
+`check-api-entry-coverage.mjs` 20 and `check-api-report.mjs` 17.
 
 `check-record-closing-round.mjs` also takes `--record`, which rewrites `invariant-bodies.hash.json`.
 That ledger pins every invariant block's body, and a block whose hash has moved either names a record,
@@ -276,9 +310,18 @@ gaps by ID rather than by count, and `invariant-debt.json` is the declared list:
 fails the run, and a declared gap that has since been filled fails it too, so the list only shrinks.
 57 gaps across 5 fields were measured when the tests were sharpened; none of them was new.
 
-Four of the kernel bundle's evidence scripts under `design/sol-build/_evidence/` measure the old
-monorepo's `packages/core`, which does not exist here. **In this repository they are historical
-measurements, not gates.** Do not present their output as a current fact about this tree.
+**All twelve of the kernel bundle's evidence scripts under `design/sol-build/_evidence/` measure the
+old monorepo, not this tree, and since wave 1 they say so themselves instead of leaving it to this
+paragraph.** It used to read "four of them", and the measurement is worse: run here before wave 1,
+six threw `ENOENT` and six exited zero, four of those printing `paquete: core` or a count of zero
+over a corpus they had never walked. Each now declares what it reads. Eleven refuse with exit 2 and
+a reason; `abi-report.mjs` runs anywhere because it reads a committed census. To re-derive a
+measurement, point one at the frozen tree: `node design/sol-build/_evidence/test-audit.mjs --corpus
+C:\multitenancy-package`. The three whose output IS a committed census, `abi-demand.mjs`,
+`abi-supply.mjs` and `abi-partition.mjs`, refuse everywhere and always, because running them again
+is how a 180 KB census becomes two bytes and `build-crosswalk.mjs` then renders a finished migration
+over nothing. `check-evidence-corpus.mjs` is what holds it, and its sixth rule RUNS each scanner,
+because a declaration whose call is disarmed passes every source rule and changes nothing.
 
 ## What the design is for, in one paragraph
 
