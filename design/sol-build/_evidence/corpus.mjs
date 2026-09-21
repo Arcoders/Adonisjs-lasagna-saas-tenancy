@@ -16,25 +16,48 @@
  * list that exists in neither tree. So the fence lands in the same commit as the tree that breaks
  * them, which is the only commit in which a person can watch both states.
  *
- * WHAT IT IS NOT. It is not a re-point. `abi-demand.mjs`, `abi-supply.mjs` and `abi-partition.mjs`
- * each END by writing a committed JSON census of the frozen tree, and pointing them at this root's
- * workspaces is precisely what empties the census: measured in that record, `abi-demand.json` goes
- * from 180 KB to two bytes and `abi-partition.json` to 142, after which `build-crosswalk.mjs`
+ * WHAT IT IS NOT. It is not a re-point. `abi-demand.mjs` and `abi-supply.mjs` MEASURE the frozen
+ * tree, and pointing them at this root's workspaces is precisely what empties the census: measured
+ * in that record, `abi-demand.json` goes from 180 KB to two bytes, after which `build-crosswalk.mjs`
  * renders a table reading zero symbols and zero packages and reports it as a finished migration.
- * Those three refuse, and their answer is the committed file. They have exactly one way to run,
+ * Both refuse, and their answer is the committed file. They have exactly one way to run,
  * `--corpus <dir> --print`, which re-derives the measurement and writes nothing: without it the
  * argument that protects the census also makes it unfalsifiable, which the closing round of
  * 2026-09-20 pointed out and which is the position `CLAUDE.md` flags three times as the dangerous
  * one.
  *
- * THE THREE KINDS, AND WHY THERE IS NO FOURTH. A scanner either reads a source corpus, in which
- * case it needs one named and refuses without it; or it reads only artefacts committed beside it,
- * in which case it runs anywhere; or its output IS a committed artefact of the frozen tree, in
- * which case running it again can only destroy the measurement. A script that fits none of the
- * three is not an evidence script.
+ * THE THREE KINDS, AND WHAT DECIDES ONE. A scanner either reads a source corpus, in which case it
+ * needs one named and refuses without it; or it reads only artefacts committed beside it, in which
+ * case it runs anywhere; or it MEASURES a source corpus and its output IS the committed record of
+ * that measurement, in which case running it again against another tree can only destroy it. What
+ * decides the kind is the INPUT, and the repair of 2026-09-20 is where that became a rule rather
+ * than a habit. `abi-partition.mjs` was HISTORICAL, declared no corpus root at all, and was a pure
+ * function of two committed censuses plus a hand-written owner map: a derivation wearing the clothes
+ * of a measurement. Treating it as historical took away the only thing that could regenerate its
+ * output, so the first boundary decision that moved would have left a generated 25 KB file with
+ * nothing able to rewrite it. It is now `build-abi-partition.mjs`, a generator of this bundle, and
+ * a HISTORICAL scanner that names no `reads` is a violation rather than a fourth kind.
  */
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { join } from 'node:path'
+
+/**
+ * Where the caller stood when this module was loaded, captured BEFORE any chdir can happen.
+ *
+ * A scanner imports this module at its top and calls {@link declareCorpus} on the line after, so
+ * this runs first and the value is the repository root a person typed the command in. Everything
+ * committed in this bundle is resolved against it and never against the working directory, and the
+ * reason is measured. On 2026-09-20 `abi-supply.mjs` read
+ * `design/sol-build/_evidence/abi-demand.json` by a bare relative path on line 102, which is AFTER
+ * the chdir below has moved the process into the corpus. Against `C:\multitenancy-package` it read
+ * that tree's own untracked copy of this bundle and got away with it, because the two copies are
+ * byte-identical today by luck. Against any other corpus it dies on a raw ENOENT with exit 1, which
+ * this bundle reads as a finding rather than as a refusal. So the re-derivation opened to make a
+ * census falsifiable was reading, in the one corpus anybody would point it at, a copy of the census
+ * it was re-deriving.
+ */
+export const REPO_ROOT = process.cwd()
 
 /** Reads a source corpus. Needs `--corpus <dir>` and refuses without it. */
 export const CORPUS = 'corpus'
@@ -64,7 +87,20 @@ export const REFUSED = 2
  */
 export const NO_SUBJECT = 3
 
-/** The flag that lets a HISTORICAL scanner run without writing. */
+/**
+ * The exit code of a re-derivation that does NOT match the committed census, and it is a fourth
+ * code rather than a reuse of {@link REFUSED} or 1.
+ *
+ * `--print` exists so a reader can watch a committed number come out of the tree it names. That has
+ * exactly two outcomes and they mean opposite things: the census reproduces, or it does not. Folding
+ * the second into 1 would put it in the same bucket as an uncaught throw, and the gate that spawns
+ * these runs would then have to guess which it was looking at. It guessed wrong in the first draft
+ * of this repair, which is why the code exists: a rule that says "exit 1 means a scanner read a path
+ * the chdir moved under it" is a docblock making a diagnosis its code cannot make.
+ */
+export const DIVERGED = 4
+
+/** The flag that lets a HISTORICAL scanner re-derive its census without writing. */
 export const PRINT_ONLY = '--print'
 
 /**
@@ -107,7 +143,30 @@ export function decide(spec, corpus, exists, printOnly = false) {
           reason: `${spec.script}: the corpus at ${corpus} has no ${absent.join(', no ')}.`,
         }
       }
-      return { ok: true, root: corpus, write: false }
+      // The committed inputs are checked HERE, before the chdir, and they were checked by nothing
+      // until 2026-09-20. `abi-partition.mjs` declared two of them and the HISTORICAL branch read
+      // only `reads`, so the declaration was decoration; `abi-supply.mjs` read one and declared
+      // none at all. Both are resolved against REPO_ROOT from here on, so naming them is the only
+      // way to reach one and the chdir cannot redirect it.
+      // The committed census this run re-derives has to be reachable too, or `publish` compares
+      // against a file that is not there and calls the result DIVERGED. Run from anywhere but the
+      // repository root, `abi-demand.mjs --print` reported a false divergence instead of refusing,
+      // while `abi-supply.mjs` refused correctly for the unrelated reason that it declares an
+      // artefact. Found by the closing round of 2026-09-20.
+      const ungiven = [
+        ...(spec.artefacts ?? []).filter((file) => !exists(file)),
+        ...(exists(join('design/sol-build', spec.output)) ? [] : [spec.output]),
+      ]
+      if (ungiven.length > 0) {
+        return {
+          ok: false,
+          reason:
+            `${spec.script} reads ${ungiven.join(', ')}, which is not here. Those are artefacts ` +
+            `committed in this bundle, read by a path relative to the repository root, so run it ` +
+            `from there: node ${spec.script} --corpus <dir> ${PRINT_ONLY}.`,
+        }
+      }
+      return { ok: true, root: corpus, print: true }
     }
     return {
       ok: false,
@@ -209,7 +268,90 @@ export function declareCorpus(spec) {
     .slice(0, 2)
     .concat(withoutCorpusFlag(process.argv.slice(2)).filter((a) => a !== PRINT_ONLY))
   if (verdict.root !== undefined) process.chdir(verdict.root)
-  return verdict
+  return {
+    ...verdict,
+    artefact: (rel) => artefactPath(spec, rel),
+    publish: (value) => publish(spec, value),
+  }
+}
+
+/**
+ * The absolute path of a committed artefact this scanner DECLARED, resolved against
+ * {@link REPO_ROOT}.
+ *
+ * Refuses an undeclared one, and that is the whole point rather than tidiness: a bare relative
+ * string is resolved by the working directory, the working directory is the corpus after the chdir
+ * above, and a corpus is a tree somebody else controls. Going through a declared name is the only
+ * way to reach a committed file from inside a scanner, so the set of files a scanner can read from
+ * this bundle is the set it wrote down.
+ */
+export function artefactOf(spec, rel) {
+  if (!(spec.artefacts ?? []).includes(rel)) {
+    return {
+      ok: false,
+      reason:
+        `${spec.script} reads ${rel}, which it did not declare in artefacts. A committed artefact is ` +
+        `reachable only by a declared name, because a bare relative path resolves against the ` +
+        `corpus once the fence has moved the process into it.`,
+    }
+  }
+  return { ok: true, path: join(REPO_ROOT, rel) }
+}
+
+/** {@link artefactOf} with the refusal carried out. Pure above, exits here, so the rule is plantable. */
+export function artefactPath(spec, rel) {
+  const verdict = artefactOf(spec, rel)
+  if (!verdict.ok) {
+    console.error(verdict.reason)
+    process.exit(REFUSED)
+  }
+  return verdict.path
+}
+
+/**
+ * THE CHOKE. A census script hands its value here and has no write of its own.
+ *
+ * WHY IT IS NOT A FLAG, MEASURED. Until 2026-09-20 the fence decided and handed the decision back:
+ * `decide` returned `write: false` and each script carried `if (corpus.write !== false)
+ * writeFileSync(...)`. Three scripts re-implemented one contract. `abi-partition.mjs` omitted the
+ * guard entirely and its `--print` run overwrote the census in whatever tree it was pointed at,
+ * reproduced with a sentinel that came back as 24999 bytes. And the two that carried the guard were
+ * correct by accident: the HISTORICAL branch of `decide` refuses every run that is not `--print`,
+ * and on a `--print` run the flag is always false, so `corpus.write !== false` could never be true
+ * in either of them. One contract, three implementations, and all three were unreachable as
+ * written, which is why a reviewer reading two correct-looking files could not see the third.
+ *
+ * So the write is not guarded here, it is ABSENT. There is no path through this function that
+ * writes, for any kind, and the scripts import no writer at all. What it does instead is the thing
+ * `--print` was opened for: serialise, hash, and say whether the re-derivation reproduces the
+ * committed census, exiting {@link DIVERGED} when it does not.
+ *
+ * WHAT IT CANNOT DO. It cannot stop a scanner reaching `node:fs` by another name or by a dynamic
+ * import. Rule 8 of `check-evidence-corpus.mjs` reads the source for a writer, and rule 9 spawns the
+ * run and fingerprints three trees around it; this function is the choke, and those two are what
+ * make going around it visible.
+ */
+export function publish(spec, value) {
+  const rendered = JSON.stringify(value, null, spec.space ?? 1)
+  const bytes = Buffer.byteLength(rendered)
+  const sha = createHash('sha256').update(rendered).digest('hex')
+  const committed = join(REPO_ROOT, 'design/sol-build', spec.output)
+  if (!existsSync(committed)) {
+    console.log(`censo ${spec.output}: ${bytes} bytes sha256:${sha}  SIN COMMITEAR`)
+    process.exitCode = DIVERGED
+    return
+  }
+  const have = readFileSync(committed)
+  const haveSha = createHash('sha256').update(have).digest('hex')
+  if (haveSha === sha) {
+    console.log(`censo ${spec.output}: ${bytes} bytes sha256:${sha}  IDENTICO`)
+    return
+  }
+  console.log(
+    `censo ${spec.output}: ${bytes} bytes sha256:${sha}  DIFIERE ` +
+      `(commiteado: ${have.length} bytes sha256:${haveSha})`
+  )
+  process.exitCode = DIVERGED
 }
 
 /**

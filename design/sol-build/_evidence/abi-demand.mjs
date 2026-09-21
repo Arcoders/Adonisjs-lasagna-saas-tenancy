@@ -10,15 +10,21 @@
  *
  * Run: node design/sol-build/_evidence/abi-demand.mjs
  */
-import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, sep } from 'node:path'
-import { declareCorpus, HISTORICAL } from './corpus.mjs'
+import { declareCorpus, assertWalked, HISTORICAL } from './corpus.mjs'
 
 const corpus = declareCorpus({
   script: 'abi-demand.mjs',
   kind: HISTORICAL,
   output: '_evidence/abi-demand.json',
+  space: 1,
   reads: ['packages', 'examples/api', 'apps/rental', 'benchmarks'],
+  // The smallest corpus this scan can actually walk, so rule 9 of `check-evidence-corpus.mjs` can
+  // spawn the `--print` path and watch it reach the choke. Rule 7 uses the EMPTY corpus and asks a
+  // different question, whether the floor below is real; over an empty corpus this scan never gets
+  // as far as publishing anything, so one fixture cannot answer both.
+  fixture: 'abi-demand.fixture.json',
 })
 
 const CORE = '@adonisjs-lasagna/saas-tenancy'
@@ -88,9 +94,16 @@ walk('examples/api', 'examples/api')
 walk('apps/rental', 'apps/rental')
 walk('benchmarks', 'benchmarks')
 
-// `--print` re-derives the census without touching the committed one, which is what makes
-// the number falsifiable rather than merely protected.
-if (corpus.write !== false) writeFileSync('design/sol-build/_evidence/abi-demand.json', JSON.stringify(rows, null, 1))
+// The subject floor, and it is ONE on purpose. A second floor on the files the walk visited would
+// fire FIRST over the empty corpus rule 7 builds, and rule 7 is the only thing that ever plants a
+// constant into this line. A floor that is masked by another floor is a floor nobody has watched,
+// which is the defect this repair is about, one level in.
+assertWalked(rows.length, 'import sites of @adonisjs-lasagna/saas-tenancy across the declared roots', 'abi-demand.mjs')
+
+// The census is handed to the fence, which never writes it. See `corpus.mjs`'s `publish`: until
+// 2026-09-20 this line was `if (corpus.write !== false) writeFileSync(...)`, a guard on a flag that
+// could not be true on any reachable run, in two of the three scripts that carried the contract.
+corpus.publish(rows)
 
 function report(label, set) {
   const bySub = new Map()

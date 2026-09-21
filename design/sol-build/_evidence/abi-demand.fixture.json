@@ -1,0 +1,4 @@
+{
+ "_": "The smallest corpus abi-demand.mjs can walk. Rule 9 of check-evidence-corpus.mjs builds it, points the scanner at it with --print, and requires the run to reach the choke in corpus.mjs and report DIFIERE without writing anywhere. Keys are paths under the corpus root; the declared roots are created empty first, so only files that must hold something appear here.",
+ "packages/probe/a.ts": "import { tenancy } from '@adonisjs-lasagna/saas-tenancy'\n"
+}

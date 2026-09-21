@@ -11,19 +11,36 @@
  *
  * Run: node design/sol-build/_evidence/abi-supply.mjs
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
-import { declareCorpus, HISTORICAL } from './corpus.mjs'
+import { declareCorpus, assertWalked, HISTORICAL } from './corpus.mjs'
 
 const corpus = declareCorpus({
   script: 'abi-supply.mjs',
   kind: HISTORICAL,
   output: '_evidence/abi-supply.json',
+  space: 1,
   reads: ['packages/core'],
+  // Declared for the first time on 2026-09-20. This file has read it since it was written, by a
+  // bare relative path on the line below the census, which is AFTER the fence has moved the process
+  // into the corpus. See `corpus.mjs`'s REPO_ROOT.
+  artefacts: ['design/sol-build/_evidence/abi-demand.json'],
+  // The smallest corpus with a published surface to resolve, so rule 9 can spawn `--print` and
+  // watch it reach the choke rather than stopping at the floor below.
+  fixture: 'abi-supply.fixture.json',
 })
 
 const CORE = 'packages/core'
-const pkg = JSON.parse(readFileSync(join(CORE, 'package.json'), 'utf8'))
+const manifest = join(CORE, 'package.json')
+// ONE floor, and the first draft of this file had two. Over a corpus whose `packages/core` exists
+// and holds nothing, an absent manifest used to die on a raw ENOENT with exit 1, which this bundle
+// reads as a finding rather than as an empty subject; a floor on the manifest fixed that and then
+// stood in front of the floor on the entry-point count, so the second one could be replaced by a
+// constant with every gate green. That is the masked-floor defect this same commit documents
+// avoiding in `abi-demand.mjs`, committed one file away, and the closing round of 2026-09-20 found
+// it. Both emptiness conditions now arrive at the same assertion, which is the one rule 7 drives.
+const pkg = existsSync(manifest) ? JSON.parse(readFileSync(manifest, 'utf8')) : {}
+assertWalked(Object.keys(pkg.exports ?? {}).length, 'entry points in packages/core/package.json', 'abi-supply.mjs')
 const posix = (p) => p.split(sep).join('/')
 
 /** Map an exports-map target (./build/src/x.js) back to its source file. */
@@ -95,11 +112,13 @@ for (const [key, target] of Object.entries(pkg.exports)) {
   supply[key] = { file: posix(file), symbols: [...names.keys()].sort() }
 }
 
-// `--print` re-derives the census without touching the committed one, which is what makes
-// the number falsifiable rather than merely protected.
-if (corpus.write !== false) writeFileSync('design/sol-build/_evidence/abi-supply.json', JSON.stringify(supply, null, 1))
+// The census is handed to the fence, which never writes it. See `corpus.mjs`'s `publish`.
+corpus.publish(supply)
 
-const demand = JSON.parse(readFileSync('design/sol-build/_evidence/abi-demand.json', 'utf8'))
+// Through a DECLARED name, resolved against the repository root rather than against the corpus the
+// fence has already moved this process into. By a bare relative path, this line read the corpus's
+// own copy of the census, which the one corpus anybody points this at happens to carry.
+const demand = JSON.parse(readFileSync(corpus.artefact('design/sol-build/_evidence/abi-demand.json'), 'utf8'))
 const demandBySub = new Map()
 for (const r of demand) {
   const k = r.subpath === '.' ? '.' : r.subpath

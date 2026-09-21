@@ -176,6 +176,7 @@ node design/sol-build/build-invariants.mjs --check
 node design/sol-build/build-demand-coverage.mjs --check
 node design/sol-build/build-crosswalk.mjs --check
 node design/sol-build/build-bundle-impact.mjs --check
+node design/sol-build/build-abi-partition.mjs --check
 node design/sol-build/check-generators-honour-check.mjs
 node design/sol-build/check-crossrefs.mjs
 node design/sol-build/check-invariant-ids.mjs
@@ -197,7 +198,7 @@ Every sol gate also takes `--self-test`, and that is the half worth running: it 
 against a patched input and asserts the run goes red. `check-crossrefs` has 23 cases,
 `check-invariant-ids` 13, `build-invariants` 12, `check-anchors` 27, `build-demand-coverage` 20,
 `check-readme-counts` 13, `check-isthmus-pillar` 18, `check-record-closing-round` 26,
-`check-inputs-adjudicated` 24 and `check-evidence-corpus` 12. In `scripts/`, `check.mjs` has 14, every one of which spawns the runner,
+`check-inputs-adjudicated` 24, `check-evidence-corpus` 33 and `build-abi-partition` 10. In `scripts/`, `check.mjs` has 14, every one of which spawns the runner,
 `check-api-entry-coverage.mjs` 20 and `check-api-report.mjs` 17.
 
 `check-record-closing-round.mjs` also takes `--record`, which rewrites `invariant-bodies.hash.json`.
@@ -310,18 +311,26 @@ gaps by ID rather than by count, and `invariant-debt.json` is the declared list:
 fails the run, and a declared gap that has since been filled fails it too, so the list only shrinks.
 57 gaps across 5 fields were measured when the tests were sharpened; none of them was new.
 
-**All twelve of the kernel bundle's evidence scripts under `design/sol-build/_evidence/` measure the
+**All eleven of the kernel bundle's evidence scripts under `design/sol-build/_evidence/` measure the
 old monorepo, not this tree, and since wave 1 they say so themselves instead of leaving it to this
 paragraph.** It used to read "four of them", and the measurement is worse: run here before wave 1,
 six threw `ENOENT` and six exited zero, four of those printing `paquete: core` or a count of zero
 over a corpus they had never walked. Each now declares what it reads. Eleven refuse with exit 2 and
 a reason; `abi-report.mjs` runs anywhere because it reads a committed census. To re-derive a
 measurement, point one at the frozen tree: `node design/sol-build/_evidence/test-audit.mjs --corpus
-C:\multitenancy-package`. The three whose output IS a committed census, `abi-demand.mjs`,
-`abi-supply.mjs` and `abi-partition.mjs`, refuse everywhere and always, because running them again
-is how a 180 KB census becomes two bytes and `build-crosswalk.mjs` then renders a finished migration
-over nothing. `check-evidence-corpus.mjs` is what holds it, and its sixth rule RUNS each scanner,
-because a declaration whose call is disarmed passes every source rule and changes nothing.
+C:\multitenancy-package`. **The two whose output IS a committed census, `abi-demand.mjs` and
+`abi-supply.mjs`, do not refuse everywhere and always, and this paragraph said they did from the day
+wave 1 gave them the one way they run.** They refuse every run but `--corpus <dir> --print`, which
+re-derives the census and writes nothing, because the argument that protects a census also makes it
+unfalsifiable. A bare run is what turns a 180 KB census into two bytes and makes
+`build-crosswalk.mjs` render a finished migration over nothing. There were three of them until
+2026-09-20, and `abi-partition.mjs` was never one: it measures no tree, it is a pure function of the
+demand census and a hand-written owner map, and it is now `build-abi-partition.mjs` with a `--check`
+like any other generator. `check-evidence-corpus.mjs` is what holds all of it, and its **sixth,
+seventh and ninth rules RUN each scanner**, because a declaration whose call is disarmed passes every
+source rule and changes nothing. The ninth is the one to read: rules 6 and 7 watch a scanner being
+STOPPED, and until 2026-09-20 nothing at all spawned `--print`, the one path on which one is let
+through, which is where all four defects that pass found lived.
 
 ## What the design is for, in one paragraph
 

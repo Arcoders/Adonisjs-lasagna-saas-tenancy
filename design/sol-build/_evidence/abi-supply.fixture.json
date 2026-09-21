@@ -1,0 +1,5 @@
+{
+ "_": "The smallest corpus abi-supply.mjs can walk: one package manifest with one entry point, and the source file that entry resolves to. Rule 9 of check-evidence-corpus.mjs builds it, points the scanner at it with --print, and requires the run to reach the choke in corpus.mjs and report DIFIERE without writing anywhere.",
+ "packages/core/package.json": "{ \"exports\": { \".\": \"./build/src/index.js\" } }\n",
+ "packages/core/src/index.ts": "export const probe = 1\n"
+}

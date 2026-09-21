@@ -65,8 +65,13 @@ Designed from the demand data rather than from where files sit. The right-hand c
 production demand that lands in each entry after the boundary in `02-boundary.md` removes 22 symbols
 belonging to the six departing satellites and the quota engine.
 
-**Observed, `_evidence/abi-partition.mjs`: sol publishes 136 symbols across 530 import sites**, down
-from 634 published today.
+**Observed, `build-abi-partition.mjs`: sol publishes 136 symbols across 530 import sites**, down
+from 634 published today. The instrument was `abi-partition.mjs`, an evidence script, until
+2026-09-20, when it moved and became a generator with a `--check`, because it measures no tree: it
+is a pure function of
+the committed demand census and a hand-written owner map. Of the 158 symbols it partitions, 130 have
+no row in that map and are assumed to be sol's, which is a declared ceiling that can only shrink and
+not a decision anybody has taken; `HARDENING-2026-09-20-evidence-fence.md` carries the measurement.
 
 | Entry | What it carries | Sites |
 |---|---|---|

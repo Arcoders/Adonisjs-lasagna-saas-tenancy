@@ -168,6 +168,15 @@ so the case has to RUN the scanner, and it only reaches a printed zero when the 
 in the tree it is standing in, which is what this repository looks like the moment `packages/`
 appears.
 
+> **Corrected 2026-09-20 by `HARDENING-2026-09-20-evidence-fence.md`.** Eleven cases ran, not nine,
+> and the script itself printed `OK (12 casos)` from two hard-coded literals, so one file carried
+> three different counts of the same list and `CLAUDE.md` repeated the third. The count is derived
+> now, and the number is 21. The claim that the sixth rule is the one that matters also did not
+> survive: rules 6 and 7 both watch a scanner being STOPPED, and the path on which one is LET
+> THROUGH, `--corpus <dir> --print`, was opened by this same round and spawned by nothing. Rule 7
+> had no case of its own either, so the mutant it exists for, a floor on a constant, had never been
+> watched. Rules 8 and 9 are the repair and rule 7 gained the case.
+
 ## E. What the plan said and the run refuted
 
 Five claims were tested by executing them. Four were false.
@@ -340,6 +349,18 @@ three load-bearing numbers re-derivable by no command at all, so the argument th
 census also makes it unfalsifiable. `--corpus <dir> --print` now runs the scan and skips the write.
 Run against the frozen tree it prints 174 symbols across 930 sites, which is the number `03-abi.md`
 section 1 carries, and the three committed files come back byte-identical.
+
+> **Corrected 2026-09-20 by `HARDENING-2026-09-20-evidence-fence.md`.** The last clause of the
+> paragraph above is false, and the round half knew it: finding 44 below records that it re-derived
+> one of the three and not all three. The third, `abi-partition.mjs`, did not come back
+> byte-identical because it WROTE: it carried no write guard, and a sentinel of 22 bytes planted in
+> its output came back a full 24999-byte census. It also read its input census out of the corpus the
+> fence had chdir'd into rather than out of this repository, which went unnoticed because the frozen
+> tree carries an untracked copy of this bundle. And the guard the other two carried could not fire
+> on any reachable run, so all three implementations of one contract were wrong and two of them
+> harmlessly. The write now belongs to the fence, `abi-partition.mjs` is a generator rather than a
+> measurement, and the two remaining censuses print their own `IDENTICO` line with a sha256 a reader
+> can reproduce.
 
 **The forty-four, with their verdicts.** The mutation lens raised 1 to 8, the executor lens 9 to 16,
 the quiet-green lens 17 to 27, the lens over the two mechanisms 28 to 40, and the lens with a side 41

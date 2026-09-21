@@ -25,10 +25,9 @@ few seconds against the working tree, with no build and no database.
 
 | Script | Answers |
 |---|---|
-| `abi-demand.mjs` | What every consumer actually imports from core, per subpath, per symbol, split by production and test. Writes `abi-demand.json`. |
-| `abi-supply.mjs` | What core publishes per entry point, resolved through the barrels, and which of it nobody imports. Writes `abi-supply.json`. |
+| `abi-demand.mjs` | What every consumer actually imports from core, per subpath, per symbol, split by production and test. Its answer IS the committed `abi-demand.json`; it writes nothing. Re-derive it with `node design/sol-build/_evidence/abi-demand.mjs --corpus <dir> --print`, which prints `censo _evidence/abi-demand.json: <n> bytes sha256:<hex>  IDENTICO` against the tree it measured. |
+| `abi-supply.mjs` | What core publishes per entry point, resolved through the barrels, and which of it nobody imports. Its answer IS the committed `abi-supply.json`; it writes nothing. Re-derive it the same way, with `--corpus <dir> --print`. |
 | `abi-report.mjs` | The demand set printed by subpath and symbol, which is the input to the entry-point design in `03-abi.md`. |
-| `abi-partition.mjs` | Where each demanded symbol lands after the boundary in `02-boundary.md`. Writes `abi-partition.json`. |
 | `backoffice-reach.mjs` | How many shared-schema access sites the cross-tenant guard cannot see, split by Lucid method, and how many are on a table that even has a tenant column. |
 | `backoffice-models.mjs` | Which backoffice models are tenant-scoped and which are not, which is the distinction the guard cannot make. |
 | `background-floor.mjs` | Every production entry into a tenant scope, split by whether it passes the lifecycle floor. |

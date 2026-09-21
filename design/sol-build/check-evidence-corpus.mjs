@@ -16,12 +16,25 @@
  * `eslint.config.js`, which `lint-scope-drift.mjs` reads. A script that throws is useless and
  * honest; a script that prints zeroes is useless and looks like a result.
  *
- * WHAT IT CHECKS, AND WHY THE LAST RULE IS THE ONE THAT MATTERS. Rules 1 to 5 read source: a
+ * WHAT IT CHECKS, AND WHY THE RUNNING RULES ARE THE ONES THAT MATTER. Rules 1 to 5 read source: a
  * scanner declares itself, its kind is one of the three, a corpus reader names its roots and
- * asserts a floor, a historical one names the committed file that IS its answer. Rule 6 RUNS each
- * one with no corpus and asserts the refusal, because a scan proves what a call site says and
- * never what it means: a declaration with the call commented out passes every source rule and
- * changes nothing about what happens when a person types the command.
+ * asserts a floor, a historical one names the committed file that IS its answer, the tree it
+ * measured and the smallest corpus it can walk. Rule 8 reads source too and is the cheap half of
+ * the choke: no scanner in this directory imports a writer from `node:fs`, because a census hands
+ * its value to `corpus.publish` and has no write of its own. Rules 6, 7 and 9 RUN each one, because
+ * a scan proves what a call site says and never what it means: a declaration with the call
+ * commented out passes every source rule and changes nothing about what happens when a person types
+ * the command.
+ *
+ * AND RULE 9 IS HERE BECAUSE OF WHAT THE OTHER TWO RUNNING RULES HAVE IN COMMON. Rule 6 spawns with
+ * no corpus and requires the fence's refusal; rule 7 spawns over an empty corpus and requires the
+ * subject floor. Both watch a scanner being STOPPED. `--corpus <dir> --print` is the one path on
+ * which a historical census is LET THROUGH, it was opened by the same closing round that built this
+ * fence, and for a day nothing spawned it. On that path `abi-partition.mjs` overwrote its census in
+ * whatever tree it was pointed at, `abi-supply.mjs` read a committed artefact out of the corpus the
+ * chdir had moved it into, and `abi-demand.mjs` exited zero over a corpus of empty roots. An
+ * admission nobody gates is the same shape as a control nobody reads, one level up, and this time
+ * the control was the fence.
  *
  * WHAT IT CANNOT TELL. Whether a corpus someone names is the right one, and whether a measurement
  * committed beside a scanner was ever produced by it. The dated subdirectories are out of subject
@@ -31,24 +44,95 @@
  * Test:   node design/sol-build/check-evidence-corpus.mjs --self-test
  */
 import { readFileSync, writeFileSync, readdirSync, existsSync, mkdtempSync, mkdirSync, cpSync, rmSync, statSync } from 'node:fs'
-import { join, dirname, basename } from 'node:path'
+import { createHash } from 'node:crypto'
+import { join, dirname, basename, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
+// The fence's own pure halves, imported so the self-test can plant their branches without a child
+// process. `decide` has carried the comment "so the gate can plant every branch" since wave 1 and
+// this gate imported nothing from it until 2026-09-20, which is how two refusals shipped unwatched.
+import { decide, artefactOf, publish } from './_evidence/corpus.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const EVIDENCE = join(HERE, '_evidence')
 const KINDS = ['CORPUS', 'COMMITTED', 'HISTORICAL']
 const REFUSED = 2
 const NO_SUBJECT = 3
+const DIVERGED = 4
 
-/** The scanners this gate is about: `.mjs` files directly in `_evidence/`, never the module itself. */
+/**
+ * Every name `node:fs` and `node:fs/promises` export that can put bytes on disk.
+ *
+ * A closed list rather than a pattern, because a pattern over names is a guess and this is a
+ * vocabulary somebody can read against the module's own documentation. `openSync` and `open` are in
+ * it because a handle is a write waiting to happen, and `mkdirSync` because a scanner that creates
+ * a directory in a corpus has already left a mark on a tree it was only supposed to read.
+ */
+const WRITERS = [
+  'writeFileSync', 'writeFile', 'appendFileSync', 'appendFile', 'createWriteStream',
+  'openSync', 'open', 'mkdirSync', 'mkdir', 'mkdtempSync', 'mkdtemp', 'rmSync', 'rm',
+  'rmdirSync', 'rmdir', 'renameSync', 'rename', 'unlinkSync', 'unlink', 'cpSync', 'cp',
+  'copyFileSync', 'copyFile', 'truncateSync', 'truncate', 'writevSync', 'writev',
+  'ftruncateSync', 'ftruncate', 'utimesSync', 'utimes', 'chmodSync', 'chmod',
+]
+
+/**
+ * The scanners this gate is about: JavaScript files directly in `_evidence/`, never the module
+ * itself.
+ *
+ * All three extensions, because the subject used to be `.mjs` alone and renaming a census producer
+ * to `.js` took it out of every rule at once while the printed count went quietly down by one.
+ * Found by the closing round of 2026-09-20. The count is floored in the main entry for the same
+ * reason: a smaller number in a summary line is not a decision anybody made.
+ */
 export function scanners(dir) {
   if (!existsSync(dir)) return []
   return readdirSync(dir, { withFileTypes: true })
-    .filter((e) => e.isFile() && e.name.endsWith('.mjs') && e.name !== 'corpus.mjs')
+    .filter((e) => e.isFile() && /\.(mjs|cjs|js)$/.test(e.name) && e.name !== 'corpus.mjs')
     .map((e) => e.name)
     .sort()
+}
+
+/**
+ * The declared floor on how many scanners this directory holds.
+ *
+ * It only shrinks, and lowering it is an edit a reviewer reads, which is the discipline
+ * `invariant-debt.json` and `anchor-debt.json` already use here. Without it, every rule in this
+ * gate reports success over a smaller subject than yesterday and the only trace is a number in a
+ * summary line nobody diffs.
+ */
+export const SCANNER_FLOOR = 11
+
+/**
+ * The declared floor on this gate's own self-test cases.
+ *
+ * Deriving the count from the run removed the disagreement between three hard-coded numbers and put
+ * nothing in its place: with every case deleted the self-test printed `OK (0 casos)` and exited 0.
+ * A derived number is honest about what ran and says nothing about what stopped running, so the
+ * floor is the half that only shrinks by an edit a reviewer reads.
+ */
+export const CASE_FLOOR = 30
+
+/**
+ * A path a scanner DECLARED, resolved under the directory the gate is allowed to build in, or a
+ * reason it is refused.
+ *
+ * WHY THIS EXISTS. Rules 7 and 9 create files and directories from strings a scanner wrote down: a
+ * declared corpus root and a declared fixture key. Both were joined straight onto a temporary
+ * directory. The closing round of 2026-09-20 declared `reads: ['../../../x']` and a fixture key that
+ * climbed out of the corpus, and the gate happily truncated a file elsewhere on the drive and then
+ * reported nothing, because its three fingerprints only ever look inside the corpus, the bundle and
+ * the tree the children run in. A gate that builds a fixture from untrusted strings is a write
+ * primitive, and this one is run by a person typing one command.
+ */
+export function containedIn(base, rel) {
+  const at = resolve(base, rel)
+  const root = resolve(base)
+  if (at !== root && !at.startsWith(root + sep)) {
+    return `resolves to ${at}, which is outside the directory this gate builds in`
+  }
+  return undefined
 }
 
 /**
@@ -64,15 +148,51 @@ export function declarationOf(source) {
   const script = /script:\s*'([^']+)'/.exec(body)
   const kind = /kind:\s*([A-Z]+)/.exec(body)
   const reads = /reads:\s*\[([^\]]*)\]/.exec(body)
+  const artefacts = /artefacts:\s*\[([^\]]*)\]/.exec(body)
   const output = /output:\s*'([^']+)'/.exec(body)
+  const fixture = /fixture:\s*'([^']+)'/.exec(body)
   return {
     script: script?.[1],
     kind: kind?.[1],
     reads: reads ? [...reads[1].matchAll(/'([^']+)'/g)].map((m) => m[1]) : undefined,
+    artefacts: artefacts ? [...artefacts[1].matchAll(/'([^']+)'/g)].map((m) => m[1]) : undefined,
     output: output?.[1],
+    fixture: fixture?.[1],
     imports: /from '\.\/corpus\.mjs'/.test(source),
     floors: (source.match(/assertWalked\(/g) ?? []).length,
+    writers: writersIn(source),
   }
+}
+
+/**
+ * The write entry points a module imports from `node:fs`, by name.
+ *
+ * Deliberately textual and deliberately narrow: it reads `import { ... } from 'node:fs'` clauses and
+ * nothing else. What it CANNOT see is a dynamic `await import('node:fs')`, a namespace import used
+ * as `fs.writeFileSync`, or a writer reached through another module, and rule 9 is what covers
+ * those, by spawning the run and fingerprinting three trees around it. Saying which of the two rules
+ * holds which half is the point of writing it down here rather than claiming the scan is complete.
+ */
+export function writersIn(source) {
+  const found = new Set()
+  // Both specifiers and both quote styles. The first version required `node:fs` and single quotes,
+  // so `from 'fs'` and `from "node:fs"` walked past it; the closing round of 2026-09-20 planted
+  // both and the gate stayed green.
+  const FS = String.raw`['"](?:node:)?fs(?:/promises)?['"]`
+  const named = new RegExp(String.raw`import\s*\{([^}]*)\}\s*from\s*${FS}`, 'g')
+  let m
+  while ((m = named.exec(source))) {
+    for (const part of m[1].split(',')) {
+      const name = part.trim().split(/\s+as\s+/)[0].trim()
+      if (WRITERS.includes(name)) found.add(name)
+    }
+  }
+  // A namespace or default binding of the module IS a writer, because every name in WRITERS is
+  // reachable through it and no scan of member expressions would be a closed vocabulary. There is
+  // no read-only way to bind the whole of node:fs, so naming the binding is the honest report.
+  const whole = new RegExp(String.raw`import\s+(?:\*\s+as\s+)?([A-Za-z_$][\w$]*)\s*(?:,|\s+)?from\s*${FS}`, 'g')
+  while ((m = whole.exec(source))) found.add(`the whole of node:fs as ${m[1]}`)
+  return [...found].sort()
 }
 
 /** Rules 1 to 5, over one scanner's source. Pure, so the self-test plants each branch directly. */
@@ -99,15 +219,89 @@ export function lint(name, source, bundleHas) {
     }
   }
 
+  // A declared path is resolved by its BASENAME below, so `../../../elsewhere/abi-demand.json` was
+  // silently answered by `_evidence/abi-demand.json` and reported as present. A declaration that
+  // says one thing and is checked as another is a declaration nobody is reading, so the two have to
+  // be the same string. Found by the closing round of 2026-09-20.
+  for (const [field, rel] of [['output', d.output], ['fixture', d.fixture]]) {
+    if (rel && rel.replace(/^_evidence\//, '') !== basename(rel)) {
+      v.push(
+        `${name}: declares ${field} ${rel}, which is not a plain name inside _evidence/. It would be ` +
+          `resolved by its basename, so the file checked is not the file declared`
+      )
+    }
+  }
+
   if (d.kind === 'HISTORICAL') {
     if (!d.output) v.push(`${name}: declares HISTORICAL and names no committed output to read instead`)
     else if (!bundleHas(d.output)) v.push(`${name}: declares output ${d.output}, which is not in this bundle`)
+
+    // WHAT DECIDES THE KIND IS THE INPUT, and until 2026-09-20 nothing said so. `abi-partition.mjs`
+    // declared HISTORICAL, named no corpus root, and was a pure function of two committed censuses
+    // and a hand-written map. Being called a measurement is what took its write away, and taking
+    // the write away is what would have left a generated 25 KB file with nothing able to rewrite it
+    // the first time a boundary decision moved. A census that measures no tree is a generator, and
+    // that one is now `build-abi-partition.mjs`.
+    if (!d.reads || d.reads.length === 0) {
+      v.push(
+        `${name}: declares HISTORICAL and names no corpus root. A historical census is the record of ` +
+          `a MEASUREMENT, so it reads a tree; one that reads only committed artefacts is a derivation ` +
+          `and belongs with the bundle's generators, where a --check can judge it`
+      )
+    }
+
+    // The same floor a CORPUS scanner owes, for the same reason and against a sharper measurement:
+    // pointed with --print at a corpus whose declared roots exist and are empty, `abi-demand.mjs`
+    // exited ZERO printing a census of zeros, because rule 4 asked a floor of CORPUS only and rule 7
+    // spawned CORPUS only. The one path on which a historical census is let through was the one path
+    // with no floor under it.
+    if (d.floors === 0) {
+      v.push(
+        `${name}: declares HISTORICAL and asserts no subject floor. Its --print run walks a corpus ` +
+          `somebody names, and a corpus whose roots exist and hold nothing produces a census of zeros ` +
+          `that exits 0 and reads as a re-derivation`
+      )
+    }
+
+    if (!d.fixture) {
+      v.push(
+        `${name}: declares HISTORICAL and names no fixture. Rule 9 needs the smallest corpus this ` +
+          `scan can actually walk, or its --print run stops at the subject floor and the choke that ` +
+          `holds the write is never reached on this scanner`
+      )
+    } else if (!bundleHas(d.fixture)) {
+      v.push(`${name}: declares fixture ${d.fixture}, which is not in this bundle`)
+    }
   }
 
   if (d.kind === 'COMMITTED' && d.reads && d.reads.length > 0) {
     v.push(`${name}: declares COMMITTED and also names corpus roots, which is two answers to one question`)
   }
   return v
+}
+
+/**
+ * Rule 8: a scanner in this directory imports no writer, because the write is not its to make.
+ *
+ * SEPARATE FROM `lint` ON PURPOSE, and the reason is a defect this rule nearly caused. `inspect`
+ * skips spawning any scanner that carries a source violation, so folding this into rules 1 to 5
+ * would have silenced self-test case 9, whose whole subject is a planted scanner that imports
+ * `writeFileSync` and writes during a no-corpus run. The gate's only watch of its own write
+ * tripwire would have gone green by never running the thing it watches. A violation here is
+ * reported and changes nothing about whether the scanner is spawned.
+ *
+ * WHAT IT CANNOT SEE is written in `writersIn`: a dynamic import, a namespace import, a writer
+ * reached through another module. Rule 9 is the half that covers those.
+ */
+export function noWriter(name, source) {
+  const found = writersIn(source)
+  if (found.length === 0) return []
+  return [
+    `${name}: imports ${found.join(', ')} from node:fs. A scanner in this directory has no write of ` +
+      `its own: a census hands its value to corpus.publish, which serialises, hashes and compares ` +
+      `against the committed file and never writes. Until 2026-09-20 this contract was three ifs in ` +
+      `three files, one of them missing and the other two on a flag that could not be true`,
+  ]
 }
 
 /**
@@ -163,10 +357,14 @@ export function behaviour(dir, name, kind, cwd) {
  * So the corpus is built here, with every root the scanner declared present and EMPTY, and the
  * scanner is required to answer `NO_SUBJECT`. A floor on a constant never does.
  */
-export function floorIsReal(dir, name, reads, cwd) {
+export function floorIsReal(dir, name, reads, cwd, extraArgs = []) {
   const corpus = mkdtempSync(join(tmpdir(), 'evidence-empty-corpus-'))
   try {
     for (const root of reads) {
+      // A declared root is a string the scanner wrote, so it is checked before it is built. One
+      // that climbs out truncated a file elsewhere on the drive and returned no violation.
+      const escapes = containedIn(corpus, root)
+      if (escapes) return `${name}: declares the root ${root}, which ${escapes}`
       const at = join(corpus, root)
       // A declared root can be a file (`eslint.config.js`), and an empty file is the empty case
       // for it exactly as an empty directory is for a tree.
@@ -181,7 +379,7 @@ export function floorIsReal(dir, name, reads, cwd) {
     const env = { ...process.env }
     delete env.SOL_EVIDENCE_CORPUS
     try {
-      execFileSync(process.execPath, [join(dir, name), '--corpus', corpus], {
+      execFileSync(process.execPath, [join(dir, name), '--corpus', corpus, ...extraArgs], {
         encoding: 'utf8',
         stdio: 'pipe',
         cwd,
@@ -202,6 +400,126 @@ export function floorIsReal(dir, name, reads, cwd) {
   }
 }
 
+/**
+ * Rule 9: what a HISTORICAL scanner does on the one path where the fence LETS IT THROUGH.
+ *
+ * WHY IT EXISTS, AND IT IS THE FINDING OF 2026-09-20 RATHER THAN A RULE SOMEBODY WANTED. This gate
+ * had two behavioural rules and both watched a scanner being STOPPED: rule 6 spawns with no corpus
+ * and requires the fence's refusal, rule 7 spawns a CORPUS scanner over an empty corpus and requires
+ * the floor. `--corpus <dir> --print` is the one path on which a historical census is admitted, it
+ * was opened by the same closing round that built the fence, and nothing spawned it for a day. On
+ * that unwatched path `abi-partition.mjs` wrote 24999 bytes over whatever stood in its output, which
+ * a sentinel of 22 bytes proved, and `abi-demand.mjs` exited zero printing a census of zeros.
+ *
+ * THE FIXTURE IS THE SCANNER'S OWN, and that is what keeps this rule generic. A corpus of empty
+ * roots stops every scan at its subject floor, so the choke in `corpus.mjs` would never be reached
+ * and this rule would assert, twice, the thing rule 7 already asserts one spawn earlier. So each
+ * HISTORICAL scanner declares the smallest corpus it can walk, the run reaches `publish`, and what
+ * is required is the closed answer {@link DIVERGED}: the re-derivation ran and does not match the
+ * committed census, which is the only honest outcome over a two-file fixture.
+ *
+ * THREE FINGERPRINTS, and they carry a content hash beside the modification time. The sibling gate
+ * `check-generators-honour-check.mjs` reached that shape first and its `snapshot` says why: what is
+ * being detected is a WRITE, not a change. The `fingerprint` here was path and SIZE until
+ * 2026-09-20, which cannot see the write this rule exists for, because a census rewritten over an
+ * identical committed census is 24999 bytes before and after. Reproduced both ways on that date:
+ * with the census in place the bytes did not move and the modification time did.
+ */
+export function printIsClean(dir, name, declared, cwd) {
+  const corpus = mkdtempSync(join(tmpdir(), 'evidence-print-corpus-'))
+  try {
+    for (const root of declared.reads ?? []) {
+      const escapes = containedIn(corpus, root)
+      if (escapes) return [`${name}: declares the root ${root}, which ${escapes}`]
+      mkdirSync(join(corpus, root), { recursive: true })
+    }
+
+    let fixture
+    try {
+      // A malformed fixture used to throw here and abandon every remaining rule mid-run, so one
+      // scanner's bad JSON took the whole gate down and reported nothing about anybody.
+      fixture = JSON.parse(readFileSync(join(dir, basename(declared.fixture)), 'utf8'))
+    } catch (e) {
+      return [`${name}: its fixture ${declared.fixture} could not be read as JSON: ${e.message}`]
+    }
+    for (const [rel, body] of Object.entries(fixture)) {
+      if (rel === '_') continue
+      const escapes = containedIn(corpus, rel)
+      if (escapes) return [`${name}: its fixture names ${rel}, which ${escapes}`]
+      // A fixture may not plant this bundle's own shape inside a corpus. That is not tidiness: the
+      // defect rule 9 exists to catch is a scanner reading a committed artefact out of the corpus
+      // the chdir moved it into, and it goes unnoticed in real life precisely because the frozen
+      // monorepo carries an untracked copy of this bundle. A fixture that planted one would hand a
+      // scanner the very file the choke exists to route, and the catch would depend on the
+      // declaration of the thing being caught.
+      if (resolve(corpus, rel).startsWith(resolve(corpus, 'design', 'sol-build') + sep)) {
+        return [`${name}: its fixture names ${rel}, which plants a copy of this bundle inside the corpus`]
+      }
+      mkdirSync(dirname(join(corpus, rel)), { recursive: true })
+      writeFileSync(join(corpus, rel), body)
+    }
+
+    // Two trees, not three. The bundle copy is a subtree of `cwd` at every call site, so walking it
+    // separately hashed 298 files twice for a violation that can never fire on its own, and this
+    // gate's wall clock is paid on every run of the cadence.
+    const before = [fingerprint(corpus), fingerprint(cwd)]
+    let status = 0
+    let out = ''
+    const env = { ...process.env }
+    delete env.SOL_EVIDENCE_CORPUS
+    try {
+      out = execFileSync(process.execPath, [join(dir, name), '--corpus', corpus, '--print'], {
+        encoding: 'utf8',
+        stdio: 'pipe',
+        cwd,
+        env,
+      })
+    } catch (e) {
+      status = e.status ?? -1
+      out = (e.stdout ?? '') + (e.stderr ?? '')
+    }
+    const after = [fingerprint(corpus), fingerprint(cwd)]
+
+    const v = []
+    for (const [i, where] of ['the corpus', 'the tree it ran in'].entries()) {
+      if (before[i] !== after[i]) {
+        v.push(
+          `${name}: its --print run WROTE somewhere under ${where}. That path re-derives a census ` +
+            `and reports it; the committed file is the answer and nothing on this path may replace it`
+        )
+      }
+    }
+
+    // BOTH outcomes of the choke are legitimate and this rule accepts both, which the first draft
+    // did not: it required DIVERGED, so a fixture that happened to reproduce the committed census
+    // would have turned the gate red on a scanner that had done nothing wrong, and the message
+    // would have called the correct answer a failure. What the rule is really asserting is that the
+    // run REACHED the choke and came out through one of its two doors, so the `censo` line is the
+    // subject and the exit code is read against it.
+    const identical = status === 0 && /censo .*IDENTICO/.test(out)
+    const differs = status === DIVERGED && /censo .*DIFIERE/.test(out)
+    if (!identical && !differs) {
+      // The message says what it SAW rather than what it guesses. A run can print the choke's line
+      // and still end on another code, which is exactly what a scanner does when it publishes and
+      // then crashes on a committed artefact the chdir moved under it, and a message that reported
+      // "prints no censo line" there would send a reviewer looking in the wrong place.
+      const saw = /censo .*(IDENTICO|DIFIERE)/.exec(out)
+      v.push(
+        `${name}: over the corpus it declares as its fixture, its --print run exits ${status} and ` +
+          (saw
+            ? `printed "${saw[0]}", so it reached the choke and then ended on a code that does not ` +
+              `match it. 0 goes with IDENTICO and ${DIVERGED} with DIFIERE; anything after that line ` +
+              `is work the run did beyond publishing`
+            : `printed no "censo" line at all, so it never reached the choke in corpus.mjs. ` +
+              `${REFUSED} is the fence and ${NO_SUBJECT} is an empty subject`)
+      )
+    }
+    return v
+  } finally {
+    rmSync(corpus, { recursive: true, force: true })
+  }
+}
+
 /** The whole judgement for one `_evidence/` directory, run from `cwd` (the repository root). */
 export function inspect(dir, { run = true, cwd = join(dir, '..', '..', '..') } = {}) {
   const names = scanners(dir)
@@ -211,30 +529,77 @@ export function inspect(dir, { run = true, cwd = join(dir, '..', '..', '..') } =
   }
   const bundleHas = (rel) => existsSync(join(dir, basename(rel)))
   let ran = 0
+  let printed = 0
   for (const name of names) {
     const source = readFileSync(join(dir, name), 'utf8')
     const found = lint(name, source, bundleHas)
     violations.push(...found)
+    // Rule 8 is REPORTED here and deliberately does not join `found`, because `found` decides
+    // whether the scanner is spawned below. See `noWriter`: gating on it would silence the one
+    // self-test case that watches this gate's own write tripwire.
+    violations.push(...noWriter(name, source))
     if (!run || found.length > 0) continue
     const declared = declarationOf(source)
     const failed = behaviour(dir, name, declared?.kind, cwd)
     ran++
     if (failed) violations.push(failed)
-    if (declared?.kind === 'CORPUS' && (declared.reads ?? []).length > 0) {
-      const inert = floorIsReal(dir, name, declared.reads, cwd)
+    const roots = declared?.reads ?? []
+    if ((declared?.kind === 'CORPUS' || declared?.kind === 'HISTORICAL') && roots.length > 0) {
+      // A HISTORICAL scanner is refused outright without `--print`, so without the flag this rule
+      // would read the fence's refusal as the floor's failure and report the wrong thing.
+      const extra = declared.kind === 'HISTORICAL' ? ['--print'] : []
+      const inert = floorIsReal(dir, name, roots, cwd, extra)
       if (inert) violations.push(inert)
     }
+    if (declared?.kind === 'HISTORICAL' && declared.fixture) {
+      violations.push(...printIsClean(dir, name, declared, cwd))
+      printed++
+    }
+    if (declared?.kind === 'HISTORICAL' && declared.output) {
+      // The census itself, held against the collapse it exists to survive. Emptied to two bytes,
+      // `abi-supply.json` left every gate in this bundle green, which the closing round of
+      // 2026-09-20 measured. This is a floor and not a ledger: it cannot tell a right census from a
+      // wrong one, only a census from nothing, and what pins the bytes is that they are committed.
+      const at = join(dir, basename(declared.output))
+      let entries = -1
+      try {
+        const parsed = JSON.parse(readFileSync(at, 'utf8'))
+        entries = Array.isArray(parsed) ? parsed.length : Object.keys(parsed).length
+      } catch {
+        entries = -1
+      }
+      if (entries <= 0) {
+        violations.push(
+          `${name}: its committed answer ${declared.output} holds ${entries < 0 ? 'nothing this gate can parse' : 'no entry'}. ` +
+            `That file IS the measurement, and a scan downstream reads an empty one as a finished migration`
+        )
+      }
+    }
   }
-  return { violations, scanners: names.length, ran }
+
+  // The fence module is not a scanner and is excluded from `scanners()`, but it is the file that
+  // holds the choke: if IT imported a writer the whole arrangement is decoration.
+  const fence = join(dir, 'corpus.mjs')
+  if (existsSync(fence)) violations.push(...noWriter('corpus.mjs', readFileSync(fence, 'utf8')))
+
+  return { violations, scanners: names.length, ran, printed }
 }
 
 /**
- * Every file under a tree, with its size, at any depth.
+ * Every file under a tree, at any depth, keyed by modification time AND content hash.
  *
  * The first version listed the top-level `.json` of `_evidence/` only, which the closing round of
  * 2026-09-20 walked straight past: a planted scanner declaring `COMMITTED` rewrote
  * `_evidence/wave-0-baseline/closing-round.json` and `DEMAND-COVERAGE.md` and the gate exited 0.
  * A tripwire that covers one directory level is a tripwire around one directory level.
+ *
+ * AND THE SECOND VERSION KEYED ON SIZE, which cannot see the write it exists for. The write this
+ * whole repair is about is `abi-partition.mjs` putting its own 24999-byte census over an identical
+ * committed 24999-byte file, and reproduced on 2026-09-20 the bytes did not move while the
+ * modification time did. A size is not a content hash and a content hash is not a write: a census
+ * script is idempotent, so re-deriving it over the real tree rewrites the same bytes and no hash
+ * moves either. Both halves are here for that reason, which is the shape `snapshot` in
+ * `check-generators-honour-check.mjs` reached first and argues in its own docblock.
  */
 function fingerprint(dir) {
   const out = []
@@ -242,7 +607,10 @@ function fingerprint(dir) {
     for (const entry of readdirSync(at, { withFileTypes: true })) {
       const full = join(at, entry.name)
       if (entry.isDirectory()) walk(full)
-      else out.push(`${full.slice(dir.length)}:${statSync(full).size}`)
+      else {
+        const h = createHash('sha256').update(readFileSync(full)).digest('hex')
+        out.push(`${full.slice(dir.length)}:${statSync(full).mtimeMs}:${h}`)
+      }
     }
   }
   if (existsSync(dir)) walk(dir)
@@ -252,7 +620,14 @@ function fingerprint(dir) {
 function selfTest() {
   const failures = []
   const root = mkdtempSync(join(tmpdir(), 'check-evidence-corpus-'))
+  // The count is DERIVED. It read `12 casos` while eleven `say` calls ran, in two hard-coded
+  // literals, and `CLAUDE.md` and the wave-1 record repeated the wrong number with a third value
+  // between them. A number typed beside a list is a number that disagrees with the list, and the
+  // repair is the deletion of the literal rather than the installation of a better one: there is
+  // nothing left here for a run to contradict.
+  let cases = 0
   const say = (label, ok) => {
+    cases++
     if (!ok) failures.push(label)
     console.log(`${ok ? 'ok  ' : 'FALLA'}  ${label}`)
   }
@@ -379,13 +754,257 @@ function selfTest() {
   for (const f of readdirSync(c8)) if (f.endsWith('.mjs')) rmSync(join(c8, f))
   say('8  un directorio sin scanners falla en vez de pasar sobre nada', inspect(c8).violations.length > 0)
 
+  // 10. RULE 8, source. A scanner that imports a writer at all, with no call anywhere.
+  const c10 = make('imports-a-writer', (d) => {
+    const p = join(d, 'test-audit.mjs')
+    const src = readFileSync(p, 'utf8').replace("from 'node:fs'", "from 'node:fs'\nimport { writeFileSync } from 'node:fs'")
+    writeFileSync(p, src)
+  })
+  say(
+    '10 un scanner que IMPORTA un escritor de node:fs falla, sin llamada ninguna',
+    inspect(c10, { run: false }).violations.some((v) => v.includes('test-audit.mjs') && v.includes('writeFileSync'))
+  )
+
+  // 11. THE NULL HALF OF 10, and it is the case that keeps case 9 alive. `inspect` skips spawning a
+  // scanner that carries a source violation, so if rule 8 joined rules 1 to 5 the planted writer of
+  // case 9 would never run and the gate's only watch of its own tripwire would go green by never
+  // firing. Asserted where it is decided, on the two functions, rather than through a second full
+  // inspection that would spawn twelve children to prove one boolean.
+  const plantedWriter = readFileSync(join(c10, 'test-audit.mjs'), 'utf8')
+  say(
+    '11 la regla 8 vive FUERA de lint, asi que no decide si el scanner se lanza y el caso 9 sigue vivo',
+    lint('test-audit.mjs', plantedWriter, () => true).length === 0 &&
+      noWriter('test-audit.mjs', plantedWriter).length === 1
+  )
+
+  // 12. The fence module itself. It is not a scanner, and it is the file that holds the choke.
+  const c12 = make('fence-writes', (d) => {
+    const p = join(d, 'corpus.mjs')
+    writeFileSync(p, readFileSync(p, 'utf8').replace("from 'node:fs'", "from 'node:fs'\nimport { writeFileSync } from 'node:fs'"))
+  })
+  say('12 un escritor importado en corpus.mjs, que no es un scanner, tambien falla', inspect(c12, { run: false }).violations.some((v) => v.includes('corpus.mjs')))
+
+  // 13. What decides the kind is the INPUT. This is `abi-partition.mjs`'s shape before 2026-09-20.
+  const c13 = make('historical-reads-nothing', (d) => {
+    const p = join(d, 'abi-demand.mjs')
+    writeFileSync(p, readFileSync(p, 'utf8').replace(/reads: \[[^\]]*\],/, ''))
+  })
+  say('13 un HISTORICAL que no nombra raiz de corpus falla: no mide nada, es una derivacion', inspect(c13, { run: false }).violations.some((v) => v.includes('names no corpus root')))
+
+  // 14. The floor rule 4 asked of CORPUS only, which is why the --print path had none under it.
+  const c14 = make('historical-nofloor', (d) => {
+    const p = join(d, 'abi-demand.mjs')
+    writeFileSync(p, readFileSync(p, 'utf8').replace(/^assertWalked\(.*$/m, '// floor removed'))
+  })
+  say('14 un HISTORICAL sin suelo de sujeto falla, igual que un CORPUS', inspect(c14, { run: false }).violations.some((v) => v.includes('abi-demand.mjs') && v.includes('subject floor')))
+
+  // 15. Without a fixture the --print run stops at the floor and rule 9 never reaches the choke.
+  const c15 = make('historical-nofixture', (d) => {
+    const p = join(d, 'abi-supply.mjs')
+    writeFileSync(p, readFileSync(p, 'utf8').replace(/fixture: '[^']*',/, ''))
+  })
+  say('15 un HISTORICAL sin fixture falla, porque la regla 9 se quedaria en el suelo', inspect(c15, { run: false }).violations.some((v) => v.includes('abi-supply.mjs') && v.includes('names no fixture')))
+
+  // 16. RULE 7 OVER A HISTORICAL SCANNER, which is the mutant rule 7 was written for and which
+  // nothing had ever planted. Rule 4 counts `assertWalked(` as a token, so a constant satisfies it
+  // in one edit; only a run over an empty corpus can tell the difference.
+  const c16 = make('historical-constant-floor', (d) => {
+    const p = join(d, 'abi-demand.mjs')
+    writeFileSync(p, readFileSync(p, 'utf8').replace(/^assertWalked\(rows\.length,/m, 'assertWalked(1,'))
+  })
+  const d16 = declarationOf(readFileSync(join(c16, 'abi-demand.mjs'), 'utf8'))
+  say(
+    '16 un suelo con una CONSTANTE en un HISTORICAL lo caza la regla 7, que es el mutante que nadie habia plantado',
+    // The exit code is pinned, not merely the presence of a violation. With the constant in place
+    // the walk finds nothing, the floor waves it through and the run reaches the choke, so it ends
+    // DIVERGED instead of NO_SUBJECT. A case that only asserts "something went red" passes when the
+    // plant breaks the fixture instead of the rule.
+    (floorIsReal(c16, 'abi-demand.mjs', d16.reads, join(c16, '..', '..', '..'), ['--print']) ?? '').includes(
+      `it exits ${DIVERGED} rather than ${NO_SUBJECT}`
+    )
+  )
+
+  // 17. RULE 9, THE WRITE. This is D1 planted back: a census script that writes on the one path the
+  // fence lets it through. The corpus fingerprint is what sees it.
+  const c17 = make('print-writes', (d) => {
+    const p = join(d, 'abi-demand.mjs')
+    const src = readFileSync(p, 'utf8')
+      .replace("from 'node:fs'", "from 'node:fs'\nimport { writeFileSync as planted } from 'node:fs'")
+      .replace('corpus.publish(rows)', "planted('planted-census.json', JSON.stringify(rows))\ncorpus.publish(rows)")
+    writeFileSync(p, src)
+  })
+  const d17 = declarationOf(readFileSync(join(c17, 'abi-demand.mjs'), 'utf8'))
+  say(
+    '17 una ESCRITURA en la corrida --print la caza la regla 9, que es el defecto de 2026-09-20 replantado',
+    printIsClean(c17, 'abi-demand.mjs', d17, join(c17, '..', '..', '..')).some((v) => v.includes('WROTE'))
+  )
+
+  // 18. RULE 9, THE CHDIR'D READ. This is D5 planted back: a committed artefact reached by a bare
+  // relative path, which resolves against the corpus once the fence has moved the process into it.
+  const c18 = make('print-reads-the-corpus-copy', (d) => {
+    const p = join(d, 'abi-supply.mjs')
+    const src = readFileSync(p, 'utf8').replace(
+      "corpus.artefact('design/sol-build/_evidence/abi-demand.json')",
+      "'design/sol-build/_evidence/abi-demand.json'"
+    )
+    writeFileSync(p, src)
+  })
+  const d18 = declarationOf(readFileSync(join(c18, 'abi-supply.mjs'), 'utf8'))
+  say(
+    '18 un artefacto commiteado leido por ruta relativa pelada tras el chdir lo caza la regla 9',
+    // Pinned to exit 1 AND to the fact that the choke was reached first, which is what tells this
+    // apart from a scanner that never published at all. 1 is the raw ENOENT the bare path produces
+    // once the fence has moved the process into a corpus carrying no copy of this bundle. Against
+    // the one corpus anybody would really point it at, the frozen monorepo, that read SUCCEEDS on a
+    // stray untracked copy, which is why this case builds a corpus that has none.
+    printIsClean(c18, 'abi-supply.mjs', d18, join(c18, '..', '..', '..')).some(
+      (v) => v.includes('exits 1 and') && v.includes('reached the choke and then ended on a code')
+    )
+  )
+
+  // 18b. The null half of 17 and 18: the real scanners, unpatched, pass rule 9. Without it every red
+  // above could be the fixture rather than the plant.
+  const c18b = make('print-clean', () => {})
+  const dDemand = declarationOf(readFileSync(join(c18b, 'abi-demand.mjs'), 'utf8'))
+  const dSupply = declarationOf(readFileSync(join(c18b, 'abi-supply.mjs'), 'utf8'))
+  const root18b = join(c18b, '..', '..', '..')
+  say(
+    '18b mutante nulo: los dos censos reales, sin tocar, pasan la regla 9 sobre su propio fixture',
+    printIsClean(c18b, 'abi-demand.mjs', dDemand, root18b).length === 0 &&
+      printIsClean(c18b, 'abi-supply.mjs', dSupply, root18b).length === 0
+  )
+
+  // 19. RULE 8 OVER THE FORMS THE FIRST VERSION MISSED. It required `node:fs` and single quotes, so
+  // `from 'fs'`, `from "node:fs"` and a namespace binding all walked past a rule whose whole job is
+  // to see a writer. Planted and reported green by the closing round of 2026-09-20.
+  const forms = [
+    ["import { writeFileSync } from 'fs'", 'la especificacion sin node:'],
+    ['import { writeFileSync } from "node:fs"', 'las comillas dobles'],
+    ["import * as nodefs from 'node:fs'", 'el binding de namespace'],
+    ["import fsdefault from 'node:fs'", 'el binding por defecto'],
+    ["import { writeFileSync as put } from 'node:fs'", 'el renombrado'],
+  ]
+  say(
+    '19 la regla 8 ve las cinco formas de importar un escritor, no solo la que el primer intento miraba',
+    forms.every(([src]) => writersIn(src).length === 1)
+  )
+  say(
+    '19b mutante nulo: importar solo lectores de node:fs no es una violacion',
+    writersIn("import { readFileSync, existsSync } from 'node:fs'").length === 0
+  )
+
+  // 20. THE GATE'S OWN WRITE PRIMITIVE. Rules 7 and 9 build fixtures out of strings a scanner
+  // declared, and both joined them straight onto a temporary directory. A root or a fixture key
+  // that climbs out made the gate truncate a file elsewhere on the drive and report nothing, which
+  // is worse than anything it was watching for, and it was found in the round that closed the
+  // commit that added it.
+  say(
+    '20 una raiz declarada que se sale del corpus la caza la regla 7 en vez de construirla',
+    (floorIsReal(EVIDENCE, 'abi-demand.mjs', ['../../escapes'], HERE) ?? '').includes('outside the directory')
+  )
+  const c20b = make('fixture-escapes', (d) => {
+    writeFileSync(join(d, 'abi-demand.fixture.json'), JSON.stringify({ '../../escapes.txt': 'x' }))
+  })
+  const d20b = declarationOf(readFileSync(join(c20b, 'abi-demand.mjs'), 'utf8'))
+  say(
+    '20b una clave de fixture que se sale del corpus la caza la regla 9 en vez de escribirla',
+    printIsClean(c20b, 'abi-demand.mjs', d20b, join(c20b, '..', '..', '..')).some((v) => v.includes('outside the directory'))
+  )
+
+  // 20c. A fixture may not plant a copy of this bundle inside the corpus, because that is exactly
+  // the condition under which the defect rule 9 exists for goes unnoticed in real life.
+  const c20c = make('fixture-plants-the-bundle', (d) => {
+    writeFileSync(join(d, 'abi-supply.fixture.json'), JSON.stringify({ 'design/sol-build/_evidence/abi-demand.json': '[]' }))
+  })
+  const d20c = declarationOf(readFileSync(join(c20c, 'abi-supply.mjs'), 'utf8'))
+  say(
+    '20c un fixture que planta una copia de este bundle dentro del corpus se rechaza',
+    printIsClean(c20c, 'abi-supply.mjs', d20c, join(c20c, '..', '..', '..')).some((v) => v.includes('plants a copy of this bundle'))
+  )
+
+  // 21. A malformed fixture used to throw and abandon every remaining rule mid-run.
+  const c21 = make('fixture-malformed', (d) => {
+    writeFileSync(join(d, 'abi-demand.fixture.json'), 'NOT JSON')
+  })
+  const d21 = declarationOf(readFileSync(join(c21, 'abi-demand.mjs'), 'utf8'))
+  say(
+    '21 un fixture ilegible es una violacion con nombre, no una excepcion que se lleva el resto de la corrida',
+    printIsClean(c21, 'abi-demand.mjs', d21, join(c21, '..', '..', '..')).some((v) => v.includes('could not be read as JSON'))
+  )
+
+  // 22. THE CHOKE'S TWO BRANCHES, tested directly on the exported function. Rule 9 drives the
+  // DIFIERE branch and by construction can never drive the other one, so `if (haveSha === sha)`
+  // could be replaced by `if (false)` with all twenty-one cases and every gate green: every future
+  // re-derivation would report a false divergence and the only place anyone would see it is a
+  // frozen monorepo that exists on one machine and is in no CI job.
+  const census = JSON.parse(readFileSync(join(EVIDENCE, 'abi-demand.json'), 'utf8'))
+  const saidIt = []
+  const realLog = console.log
+  const keptExit = process.exitCode
+  console.log = (s) => saidIt.push(String(s))
+  try {
+    publish({ script: 'x', output: '_evidence/abi-demand.json', space: 1 }, census)
+    const identical = saidIt.some((s) => s.includes('IDENTICO')) && process.exitCode === keptExit
+    saidIt.length = 0
+    publish({ script: 'x', output: '_evidence/abi-demand.json', space: 1 }, census.slice(0, -1))
+    const differs = saidIt.some((s) => s.includes('DIFIERE')) && process.exitCode === 4
+    process.exitCode = keptExit
+    console.log = realLog
+    say('22 la rama IDENTICO del choke se afirma sobre el censo real, no solo la rama DIFIERE', identical)
+    say('22b y un solo elemento de menos produce DIFIERE con codigo 4', differs)
+  } finally {
+    console.log = realLog
+    process.exitCode = keptExit
+  }
+
+  // 23. THE TWO REFUSALS THE COMMIT ADDED FOR THE CHDIR'D READ. Both were unreachable from every
+  // test: deleting either left the gate and all twenty-one cases green, so the sentence "a
+  // committed artefact is reachable only by a declared name" was enforced by nothing.
+  say(
+    '23 un artefacto NO declarado se rechaza, que es la mitad que hace que declararlo signifique algo',
+    artefactOf({ script: 'x.mjs', artefacts: [] }, 'design/sol-build/_evidence/abi-demand.json').ok === false
+  )
+  say(
+    '23b y uno declarado que no esta en el arbol se rechaza antes del chdir, no despues',
+    decide(
+      { script: 'x.mjs', kind: 'historical', output: '_evidence/abi-demand.json', artefacts: ['nope.json'], reads: ['packages'] },
+      '/corpus',
+      (p) => !String(p).includes('nope.json'),
+      true
+    ).ok === false
+  )
+
+  // 24. The derived count closed the disagreement and installed no floor, so a self-test with every
+  // case deleted printed OK over nothing. Same shape as the main entry's floor on rule 9.
+  say('24 el propio contador de casos tiene suelo, asi que borrar casos no deja la corrida verde sobre nada', cases + 1 >= CASE_FLOOR)
+
+  // 25. A declared path checked by its basename. `output: '../../../x/abi-demand.json'` was answered
+  // by `_evidence/abi-demand.json` and reported present, so the declaration and the check were two
+  // different strings.
+  const c25 = make('output-escapes-by-basename', (d) => {
+    const p = join(d, 'abi-demand.mjs')
+    writeFileSync(p, readFileSync(p, 'utf8').replace("output: '_evidence/abi-demand.json'", "output: '../../../elsewhere/abi-demand.json'"))
+  })
+  say(
+    '25 un output o fixture declarado con ruta se rechaza, porque se resolveria por su basename',
+    inspect(c25, { run: false }).violations.some((v) => v.includes('not a plain name inside _evidence/'))
+  )
+
   rmSync(root, { recursive: true, force: true })
 
-  if (failures.length > 0) {
-    console.error(`\ncheck-evidence-corpus --self-test: FALLA (${failures.length} de 12)`)
+  if (cases < CASE_FLOOR) {
+    console.error(
+      `\ncheck-evidence-corpus --self-test: ${cases} casos, por debajo del suelo declarado de ${CASE_FLOOR}. ` +
+        'Un caso borrado es una regla que deja de estar vigilada, y el contador derivado no puede verlo por si solo'
+    )
     process.exit(1)
   }
-  console.log('\ncheck-evidence-corpus --self-test: OK (12 casos)')
+
+  if (failures.length > 0) {
+    console.error(`\ncheck-evidence-corpus --self-test: FALLA (${failures.length} de ${cases})`)
+    process.exit(1)
+  }
+  console.log(`\ncheck-evidence-corpus --self-test: OK (${cases} casos)`)
 }
 
 if (import.meta.main) {
@@ -405,13 +1024,42 @@ if (import.meta.main) {
     const evidenceCopy = join(bundleCopy, '_evidence')
 
     const realBefore = fingerprint(HERE)
-    const before = fingerprint(bundleCopy)
+    // THE WHOLE SCRATCH ROOT, not the bundle copy inside it. Rules 6 and 7 spawn nine scanners this
+    // tripwire never covered, because it walked `design/sol-build` alone: the closing round of
+    // 2026-09-20 planted a write into `packages/sol/src` in a COMMITTED scanner, which takes no
+    // chdir, and the gate reported nothing. A COMMITTED scanner runs with the working directory
+    // this gate chose, so every relative write it makes lands somewhere under this root.
+    const before = fingerprint(scratch)
     const r = inspect(evidenceCopy, { cwd: scratch })
-    const after = fingerprint(bundleCopy)
+    const after = fingerprint(scratch)
     const realAfter = fingerprint(HERE)
     rmSync(scratch, { recursive: true, force: true })
 
-    console.log(`scanners: ${r.scanners}   ejecutados sin corpus: ${r.ran}`)
+    console.log(
+      `scanners: ${r.scanners} (suelo ${SCANNER_FLOOR})   ejecutados sin corpus: ${r.ran}   ` +
+        `corridas --print: ${r.printed}`
+    )
+
+    if (r.scanners < SCANNER_FLOOR) {
+      r.violations.push(
+        `this directory holds ${r.scanners} scanners, below the declared floor of ${SCANNER_FLOOR}. ` +
+          'Every rule here reports success over whatever it finds, so a set that shrinks quietly is a ' +
+          'gate that checks less and says so nowhere. Lower the floor in the same commit as the removal'
+      )
+    }
+
+    // Rule 9's own subject floor. A rule that spawns nothing is green over nothing, which is the
+    // twelfth form of inert guard and the thing this whole directory exists to refuse. The two
+    // committed censuses under `_evidence/` are the measurements the bundle rests on, and a state
+    // in which nothing re-derives them is the unfalsifiable position `corpus.mjs` argues against,
+    // so reaching it has to be a deliberate edit here rather than a quiet zero.
+    if (r.printed === 0) {
+      r.violations.push(
+        'no HISTORICAL scanner was exercised on the --print path, so rule 9 judged nothing. Either ' +
+          'the censuses lost their producers, in which case nothing re-derives them, or this floor ' +
+          'is out of date and the commit that emptied the set says so'
+      )
+    }
     if (before !== after) {
       r.violations.push(
         'una corrida de este gate ESCRIBIO en el bundle, que es exactamente lo que la valla existe ' +

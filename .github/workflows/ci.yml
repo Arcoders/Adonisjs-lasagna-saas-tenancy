@@ -32,25 +32,37 @@ jobs:
       # if it were a gate; the list is what a reviewer reads, in the same shape `CLAUDE.md` carries.
       - name: Generators honour --check
         run: |
-          node design/ai-rebuild/build-coverage.mjs --check
-          node design/ai-rebuild/build-fixorder.mjs --check
-          node design/ai-rebuild/build-crosswalk.mjs --check
-          node design/sol-build/build-invariants.mjs --check
-          node design/sol-build/build-demand-coverage.mjs --check
-          node design/sol-build/build-crosswalk.mjs --check
-          node design/sol-build/build-bundle-impact.mjs --check
-          node design/sol-build/check-generators-honour-check.mjs
+          fail=0
+          gate() { echo "--- $*"; node "$@" || fail=1; }
+          gate design/ai-rebuild/build-coverage.mjs --check
+          gate design/ai-rebuild/build-fixorder.mjs --check
+          gate design/ai-rebuild/build-crosswalk.mjs --check
+          gate design/sol-build/build-invariants.mjs --check
+          gate design/sol-build/build-demand-coverage.mjs --check
+          gate design/sol-build/build-crosswalk.mjs --check
+          gate design/sol-build/build-bundle-impact.mjs --check
+          gate design/sol-build/build-abi-partition.mjs --check
+          gate design/sol-build/check-generators-honour-check.mjs
+          exit $fail
 
+      # One `run:` block is one shell, so `set -e` makes the first red gate skip every gate below
+      # it. Measured on 2026-09-20: a red `build-invariants.mjs --check` hid five later commands in
+      # its own step, including the two that commit added, and the gate the same commit was written
+      # to build never ran at all. A reviewer reading one failure would have believed it was one
+      # failure. Each gate now reports, and the step fails at the end with all of them visible.
       - name: Bundle gates
         run: |
-          node design/sol-build/check-crossrefs.mjs
-          node design/sol-build/check-invariant-ids.mjs
-          node design/sol-build/check-anchors.mjs
-          node design/sol-build/check-readme-counts.mjs
-          node design/sol-build/check-isthmus-pillar.mjs
-          node design/sol-build/check-record-closing-round.mjs
-          node design/sol-build/check-evidence-corpus.mjs
-          node design/check-inputs-adjudicated.mjs
+          fail=0
+          gate() { echo "--- $*"; node "$@" || fail=1; }
+          gate design/sol-build/check-crossrefs.mjs
+          gate design/sol-build/check-invariant-ids.mjs
+          gate design/sol-build/check-anchors.mjs
+          gate design/sol-build/check-readme-counts.mjs
+          gate design/sol-build/check-isthmus-pillar.mjs
+          gate design/sol-build/check-record-closing-round.mjs
+          gate design/sol-build/check-evidence-corpus.mjs
+          gate design/check-inputs-adjudicated.mjs
+          exit $fail
 
       # The half worth running: each gate plants its own violations against a patched input and
       # asserts the run goes red. A gate whose self-test stops passing is a gate that has stopped
@@ -59,6 +71,7 @@ jobs:
         run: |
           node design/sol-build/build-invariants.mjs --self-test
           node design/sol-build/build-demand-coverage.mjs --self-test
+          node design/sol-build/build-abi-partition.mjs --self-test
           node design/sol-build/check-crossrefs.mjs --self-test
           node design/sol-build/check-invariant-ids.mjs --self-test
           node design/sol-build/check-anchors.mjs --self-test
