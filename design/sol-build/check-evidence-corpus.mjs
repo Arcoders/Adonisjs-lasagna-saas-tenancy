@@ -102,7 +102,7 @@ export function scanners(dir) {
  * gate reports success over a smaller subject than yesterday and the only trace is a number in a
  * summary line nobody diffs.
  */
-export const SCANNER_FLOOR = 11
+export const SCANNER_FLOOR = 12
 
 /**
  * The declared floor on this gate's own self-test cases.
@@ -112,7 +112,7 @@ export const SCANNER_FLOOR = 11
  * A derived number is honest about what ran and says nothing about what stopped running, so the
  * floor is the half that only shrinks by an edit a reviewer reads.
  */
-export const CASE_FLOOR = 30
+export const CASE_FLOOR = 37
 
 /**
  * A path a scanner DECLARED, resolved under the directory the gate is allowed to build in, or a
@@ -126,6 +126,26 @@ export const CASE_FLOOR = 30
  * the tree the children run in. A gate that builds a fixture from untrusted strings is a write
  * primitive, and this one is run by a person typing one command.
  */
+/**
+ * Build one declared root inside a corpus this gate owns.
+ *
+ * ONE function, because rules 7 and 9 each had their own and they disagreed. Rule 7 knew that a
+ * declared root can be a FILE and created an empty one; rule 9 called `mkdirSync` on every root,
+ * so the first scanner to declare a file root would have had a directory created where its
+ * fixture then tried to write a file, and rule 9 would have died on EISDIR reporting nothing
+ * about anybody. Found by the closing round of 2026-09-21, one commit before a scanner declared
+ * one. An empty file is the empty case for a file exactly as an empty directory is for a tree.
+ */
+function makeRoot(corpus, root) {
+  const at = join(corpus, root)
+  if (/\.[a-z]+$/.test(root)) {
+    mkdirSync(dirname(at), { recursive: true })
+    if (!existsSync(at)) writeFileSync(at, '')
+  } else {
+    mkdirSync(at, { recursive: true })
+  }
+}
+
 export function containedIn(base, rel) {
   const at = resolve(base, rel)
   const root = resolve(base)
@@ -365,15 +385,7 @@ export function floorIsReal(dir, name, reads, cwd, extraArgs = []) {
       // that climbs out truncated a file elsewhere on the drive and returned no violation.
       const escapes = containedIn(corpus, root)
       if (escapes) return `${name}: declares the root ${root}, which ${escapes}`
-      const at = join(corpus, root)
-      // A declared root can be a file (`eslint.config.js`), and an empty file is the empty case
-      // for it exactly as an empty directory is for a tree.
-      if (/\.[a-z]+$/.test(root)) {
-        mkdirSync(dirname(at), { recursive: true })
-        writeFileSync(at, '')
-      } else {
-        mkdirSync(at, { recursive: true })
-      }
+      makeRoot(corpus, root)
     }
     let status
     const env = { ...process.env }
@@ -425,13 +437,21 @@ export function floorIsReal(dir, name, reads, cwd, extraArgs = []) {
  * identical committed census is 24999 bytes before and after. Reproduced both ways on that date:
  * with the census in place the bytes did not move and the modification time did.
  */
-export function printIsClean(dir, name, declared, cwd) {
+/**
+ * The fixture corpus a HISTORICAL scanner declares, built and handed to `body`, then removed.
+ *
+ * Extracted on 2026-09-21 when rule 10 needed the same corpus rule 9 builds. Two copies of this
+ * would have been two places for a containment check to be forgotten, and the containment here is
+ * not decoration: the closing round of 2026-09-20 declared a root that climbed out of the
+ * temporary directory and watched this gate truncate a file elsewhere on the drive.
+ */
+function withFixtureCorpus(dir, name, declared, body) {
   const corpus = mkdtempSync(join(tmpdir(), 'evidence-print-corpus-'))
   try {
     for (const root of declared.reads ?? []) {
       const escapes = containedIn(corpus, root)
       if (escapes) return [`${name}: declares the root ${root}, which ${escapes}`]
-      mkdirSync(join(corpus, root), { recursive: true })
+      makeRoot(corpus, root)
     }
 
     let fixture
@@ -442,7 +462,7 @@ export function printIsClean(dir, name, declared, cwd) {
     } catch (e) {
       return [`${name}: its fixture ${declared.fixture} could not be read as JSON: ${e.message}`]
     }
-    for (const [rel, body] of Object.entries(fixture)) {
+    for (const [rel, content] of Object.entries(fixture)) {
       if (rel === '_') continue
       const escapes = containedIn(corpus, rel)
       if (escapes) return [`${name}: its fixture names ${rel}, which ${escapes}`]
@@ -456,39 +476,54 @@ export function printIsClean(dir, name, declared, cwd) {
         return [`${name}: its fixture names ${rel}, which plants a copy of this bundle inside the corpus`]
       }
       mkdirSync(dirname(join(corpus, rel)), { recursive: true })
-      writeFileSync(join(corpus, rel), body)
+      writeFileSync(join(corpus, rel), content)
     }
+    return body(corpus)
+  } finally {
+    rmSync(corpus, { recursive: true, force: true })
+  }
+}
 
-    // Two trees, not three. The bundle copy is a subtree of `cwd` at every call site, so walking it
-    // separately hashed 298 files twice for a violation that can never fire on its own, and this
-    // gate's wall clock is paid on every run of the cadence.
-    const before = [fingerprint(corpus), fingerprint(cwd)]
-    let status = 0
-    let out = ''
-    const env = { ...process.env }
-    delete env.SOL_EVIDENCE_CORPUS
-    try {
-      out = execFileSync(process.execPath, [join(dir, name), '--corpus', corpus, '--print'], {
-        encoding: 'utf8',
-        stdio: 'pipe',
-        cwd,
-        env,
-      })
-    } catch (e) {
-      status = e.status ?? -1
-      out = (e.stdout ?? '') + (e.stderr ?? '')
-    }
-    const after = [fingerprint(corpus), fingerprint(cwd)]
+/** Spawn a scanner around two fingerprints, and report any tree it wrote to. */
+function spawnWatched(dir, name, args, corpus, cwd, path) {
+  // Two trees, not three. The bundle copy is a subtree of `cwd` at every call site, so walking it
+  // separately hashed 298 files twice for a violation that can never fire on its own, and this
+  // gate's wall clock is paid on every run of the cadence.
+  const before = [fingerprint(corpus), fingerprint(cwd)]
+  let status = 0
+  let out = ''
+  const env = { ...process.env }
+  delete env.SOL_EVIDENCE_CORPUS
+  try {
+    out = execFileSync(process.execPath, [join(dir, name), ...args], {
+      encoding: 'utf8',
+      stdio: 'pipe',
+      cwd,
+      env,
+      maxBuffer: 256 * 1024 * 1024,
+    })
+  } catch (e) {
+    status = e.status ?? -1
+    out = (e.stdout ?? '') + (e.stderr ?? '')
+  }
+  const after = [fingerprint(corpus), fingerprint(cwd)]
 
-    const v = []
-    for (const [i, where] of ['the corpus', 'the tree it ran in'].entries()) {
-      if (before[i] !== after[i]) {
-        v.push(
-          `${name}: its --print run WROTE somewhere under ${where}. That path re-derives a census ` +
-            `and reports it; the committed file is the answer and nothing on this path may replace it`
-        )
-      }
+  const wrote = []
+  for (const [i, where] of ['the corpus', 'the tree it ran in'].entries()) {
+    if (before[i] !== after[i]) {
+      wrote.push(
+        `${name}: its ${path} run WROTE somewhere under ${where}. That path re-derives a census ` +
+          `and reports it; the committed file is the answer and nothing on this path may replace it`
+      )
     }
+  }
+  return { status, out, wrote }
+}
+
+export function printIsClean(dir, name, declared, cwd) {
+  return withFixtureCorpus(dir, name, declared, (corpus) => {
+    const { status, out, wrote } = spawnWatched(dir, name, ['--corpus', corpus, '--print'], corpus, cwd, '--print')
+    const v = [...wrote]
 
     // BOTH outcomes of the choke are legitimate and this rule accepts both, which the first draft
     // did not: it required DIVERGED, so a fixture that happened to reproduce the committed census
@@ -515,9 +550,47 @@ export function printIsClean(dir, name, declared, cwd) {
       )
     }
     return v
-  } finally {
-    rmSync(corpus, { recursive: true, force: true })
-  }
+  })
+}
+
+/**
+ * Rule 10: what a HISTORICAL scanner does on the SECOND admission path, the one that takes a census
+ * for the first time.
+ *
+ * WHY IT EXISTS, AND IT IS THE SAME FINDING AS RULE 9'S ONE DAY LATER. The fence gained `--emit` on
+ * 2026-09-21 because it had covered a census's whole life except its beginning: every historical
+ * run whose committed output was absent was refused, with a message about the working directory,
+ * and there was no command that could produce a census that did not exist yet. Opening a second
+ * way in is exactly what rule 9's own docblock says went wrong with the first one, where the door
+ * `--print` opened went unspawned for a day and four defects lived behind it. So the door is
+ * watched in the same commit that cuts it.
+ *
+ * WHAT IT ASSERTS is the refusal, because for every scanner in this directory the census exists:
+ * that is what being committed means. A birth over a census that is already here is the overwrite
+ * the whole fence exists to prevent, so the required answer is {@link REFUSED} with nothing written
+ * anywhere. The admission half is driven by `take-census.mjs --self-test`, which plants a scanner
+ * with no census and watches one being born, because there is no scanner here that has not got one.
+ */
+export function emitIsRefused(dir, name, declared, cwd) {
+  return withFixtureCorpus(dir, name, declared, (corpus) => {
+    const { status, out, wrote } = spawnWatched(
+      dir,
+      name,
+      ['--corpus', corpus, '--print', '--emit'],
+      corpus,
+      cwd,
+      '--emit'
+    )
+    const v = [...wrote]
+    if (status !== REFUSED || !/born once/.test(out)) {
+      v.push(
+        `${name}: asked to take ${declared.output} for the first time over a census that is already ` +
+          `here, it exits ${status} rather than ${REFUSED}. A census is born once, and a second ` +
+          `birth is the overwrite this fence exists to prevent`
+      )
+    }
+    return v
+  })
 }
 
 /** The whole judgement for one `_evidence/` directory, run from `cwd` (the repository root). */
@@ -530,6 +603,9 @@ export function inspect(dir, { run = true, cwd = join(dir, '..', '..', '..') } =
   const bundleHas = (rel) => existsSync(join(dir, basename(rel)))
   let ran = 0
   let printed = 0
+  // Rule 10 counts separately from rule 9. They share a condition and not a call, so one counter
+  // for both would report a subject rule 10 no longer has.
+  let emitted = 0
   for (const name of names) {
     const source = readFileSync(join(dir, name), 'utf8')
     const found = lint(name, source, bundleHas)
@@ -554,6 +630,8 @@ export function inspect(dir, { run = true, cwd = join(dir, '..', '..', '..') } =
     if (declared?.kind === 'HISTORICAL' && declared.fixture) {
       violations.push(...printIsClean(dir, name, declared, cwd))
       printed++
+      violations.push(...emitIsRefused(dir, name, declared, cwd))
+      emitted++
     }
     if (declared?.kind === 'HISTORICAL' && declared.output) {
       // The census itself, held against the collapse it exists to survive. Emptied to two bytes,
@@ -582,7 +660,7 @@ export function inspect(dir, { run = true, cwd = join(dir, '..', '..', '..') } =
   const fence = join(dir, 'corpus.mjs')
   if (existsSync(fence)) violations.push(...noWriter('corpus.mjs', readFileSync(fence, 'utf8')))
 
-  return { violations, scanners: names.length, ran, printed }
+  return { violations, scanners: names.length, ran, printed, emitted }
 }
 
 /**
@@ -874,6 +952,32 @@ function selfTest() {
       printIsClean(c18b, 'abi-supply.mjs', dSupply, root18b).length === 0
   )
 
+  // 18c. RULE 10, THE SECOND ADMISSION PATH. `--emit` was cut into the fence on 2026-09-21 so a
+  // census could be taken for the first time, and the lesson of the day before is that a door
+  // nobody spawns is R4 with the fence itself as the control. Over every scanner here the census
+  // exists, so the required answer is the refusal, and the mutant is the fence forgetting to give
+  // it: with `emit && born` disarmed, a birth over a committed census runs the whole scan and
+  // prints a second copy of a measurement somebody already took.
+  const c18c = make('emit-over-a-census-that-exists', (d) => {
+    const p = join(d, 'corpus.mjs')
+    writeFileSync(p, readFileSync(p, 'utf8').replace('if (emit && born) {', 'if (false) {'))
+  })
+  const d18c = declarationOf(readFileSync(join(c18c, 'abi-demand.mjs'), 'utf8'))
+  say(
+    '18c la regla 10 caza una valla que deja nacer un censo que ya existe, que seria sobrescribirlo',
+    emitIsRefused(c18c, 'abi-demand.mjs', d18c, join(c18c, '..', '..', '..')).some((v) => v.includes('born once'))
+  )
+
+  // 18d. The null half. Without it the red above could be the copy rather than the plant, and it
+  // is also the only assertion that the real fence refuses a birth it should refuse.
+  const c18d = make('emit-clean', () => {})
+  const root18d = join(c18d, '..', '..', '..')
+  say(
+    '18d mutante nulo: la valla real niega el parto sobre los dos censos commiteados y no escribe nada',
+    emitIsRefused(c18d, 'abi-demand.mjs', declarationOf(readFileSync(join(c18d, 'abi-demand.mjs'), 'utf8')), root18d).length === 0 &&
+      emitIsRefused(c18d, 'abi-supply.mjs', declarationOf(readFileSync(join(c18d, 'abi-supply.mjs'), 'utf8')), root18d).length === 0
+  )
+
   // 19. RULE 8 OVER THE FORMS THE FIRST VERSION MISSED. It required `node:fs` and single quotes, so
   // `from 'fs'`, `from "node:fs"` and a namespace binding all walked past a rule whose whole job is
   // to see a writer. Planted and reported green by the closing round of 2026-09-20.
@@ -974,10 +1078,6 @@ function selfTest() {
     ).ok === false
   )
 
-  // 24. The derived count closed the disagreement and installed no floor, so a self-test with every
-  // case deleted printed OK over nothing. Same shape as the main entry's floor on rule 9.
-  say('24 el propio contador de casos tiene suelo, asi que borrar casos no deja la corrida verde sobre nada', cases + 1 >= CASE_FLOOR)
-
   // 25. A declared path checked by its basename. `output: '../../../x/abi-demand.json'` was answered
   // by `_evidence/abi-demand.json` and reported present, so the declaration and the check were two
   // different strings.
@@ -989,6 +1089,27 @@ function selfTest() {
     '25 un output o fixture declarado con ruta se rechaza, porque se resolveria por su basename',
     inspect(c25, { run: false }).violations.some((v) => v.includes('not a plain name inside _evidence/'))
   )
+
+  // 23c. A FLAG THE SCANNER CANNOT HONOUR. Both census flags mean nothing to a CORPUS or a
+  // COMMITTED scanner, and until 2026-09-21 they were accepted and ignored, so
+  // `test-audit.mjs --corpus <dir> --print --emit` ran an ordinary scan and exited 0. Found by
+  // the executor lens of that day's closing round, by typing it.
+  const flagged = (kind, printOnly, emit) =>
+    decide({ script: 'x.mjs', kind, reads: ['packages'] }, '/corpus', () => true, printOnly, emit)
+  say('23c --print o --emit sobre un scanner que no es historical se rechazan en vez de ignorarse',
+    flagged('corpus', true, false).ok === false &&
+      flagged('corpus', false, true).ok === false &&
+      flagged('committed', true, true).ok === false)
+  say('23d mutante nulo: el mismo scanner sin esos flags se admite', flagged('corpus', false, false).ok === true)
+
+  // 24. The derived count closed the disagreement and installed no floor, so a self-test with every
+  // case deleted printed OK over nothing. Same shape as the main entry's floor on rule 9.
+  //
+  // IT RUNS LAST, and until 2026-09-21 it ran two cases from the end against a floor three below
+  // the count. Both halves of that were slack: the floor left three cases deletable in silence, and
+  // the case asserting the floor could not see the cases after itself. Here `cases` is every case
+  // but this one, so the comparison is exact and a deleted case fails it.
+  say('24 el propio contador de casos tiene suelo, asi que borrar casos no deja la corrida verde sobre nada', cases + 1 >= CASE_FLOOR)
 
   rmSync(root, { recursive: true, force: true })
 
@@ -1037,7 +1158,7 @@ if (import.meta.main) {
 
     console.log(
       `scanners: ${r.scanners} (suelo ${SCANNER_FLOOR})   ejecutados sin corpus: ${r.ran}   ` +
-        `corridas --print: ${r.printed}`
+        `corridas --print: ${r.printed}   corridas --emit: ${r.emitted}`
     )
 
     if (r.scanners < SCANNER_FLOOR) {
@@ -1058,6 +1179,18 @@ if (import.meta.main) {
         'no HISTORICAL scanner was exercised on the --print path, so rule 9 judged nothing. Either ' +
           'the censuses lost their producers, in which case nothing re-derives them, or this floor ' +
           'is out of date and the commit that emptied the set says so'
+      )
+    }
+    // RULE 10 OWES THE SAME FLOOR, and without it the round of 2026-09-21 planted the deletion of
+    // its call in `inspect` and every gate stayed green: the self-test drives `emitIsRefused`
+    // directly, so it proves the rule works and says nothing about the rule being WIRED. A counter
+    // nobody asserts is a number in a summary line, which is what this floor's sibling exists to
+    // say about rule 9.
+    if (r.emitted === 0) {
+      r.violations.push(
+        'no HISTORICAL scanner was exercised on the --emit path, so rule 10 judged nothing and the ' +
+          'second way into this fence is admitted by a door nobody watches, which is the defect the ' +
+          'repair of 2026-09-20 was about'
       )
     }
     if (before !== after) {

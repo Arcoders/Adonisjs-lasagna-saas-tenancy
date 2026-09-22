@@ -1,0 +1,6 @@
+simbolos colocados leidos de CROSSWALK.md: 157
+ficheros que declaran algun simbolo que el mapa coloca: 105
+ficheros que PARTEN entre dos destinos: 3
+   src/services/hook_registry.ts -> /sdk, /types
+   src/services/quota_service.ts -> /metering, @adonisjs-lasagna/quotas
+   src/types/config.ts -> /observability, /types

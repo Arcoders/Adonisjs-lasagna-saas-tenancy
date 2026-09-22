@@ -75,6 +75,21 @@ export const CLAIMS = [
     readme: /\| `DEMAND-COVERAGE\.md` \| The (\d+) demands/,
   },
   {
+    label: 'CARRY-MANIFEST.md file count',
+    file: 'CARRY-MANIFEST.md',
+    generated: /^Every file wave 2 has to decide about: (\d+) files/m,
+    readme: /\| `CARRY-MANIFEST\.md` \| The (\d+) files/,
+  },
+  {
+    // The number this instrument exists for. It is a separate claim rather than a second group on
+    // the row above, for the reason the INVARIANTS.md claim gives: a claim captures exactly what
+    // both sides state, and a group made optional to carry two numbers collapses whole.
+    label: 'CARRY-MANIFEST.md unrowed count',
+    file: 'CARRY-MANIFEST.md',
+    generated: /, (\d+) with no row \(ceiling/,
+    readme: /\| `CARRY-MANIFEST\.md` \|[^|]*?(\d+) have no row today/,
+  },
+  {
     label: 'DEMAND-COVERAGE.md verdict split',
     file: 'DEMAND-COVERAGE.md',
     generated: /(\d+) closed, (\d+) partial, (\d+) open, (\d+) declined/,
@@ -141,8 +156,10 @@ function selfTest() {
         '| `CROSSWALK.md` | 157 symbols mapped. | **generated** |\n' +
         '| `BUNDLE-IMPACT.md` | The 70 documents in three bundles. | **generated** |\n' +
         '| `INVARIANTS.md` | All 121 invariants, addressed to the line. | **generated** |\n' +
-        '| `DEMAND-COVERAGE.md` | The 68 demands: 39 closed, 25 partial, 0 open, 4 declined. | **generated** |\n'],
+        '| `DEMAND-COVERAGE.md` | The 68 demands: 39 closed, 25 partial, 0 open, 4 declined. | **generated** |\n' +
+        '| `CARRY-MANIFEST.md` | The 368 files of the frozen package. 368 have no row today. | **generated** |\n'],
       ['CROSSWALK.md', 'Blah.\n157 symbols,\n579 import sites, 13 packages.\n'],
+      ['CARRY-MANIFEST.md', 'Every file wave 2 has to decide about: 368 files of the package frozen at `e861abd`. 0 placed, 368 with no row (ceiling 368).\n'],
       ['BUNDLE-IMPACT.md', '70 documents across 3 bundles name at least one moved symbol.\n'],
       ['INVARIANTS.md', '121 invariants in 21 families across 21 documents. 53 are breaking.\n'],
       ['DEMAND-COVERAGE.md', '68 demands from `design/core-readiness/DEMANDS.md`. 39 closed, 25 partial, 0 open, 4 declined.\n'],
@@ -178,13 +195,20 @@ function selfTest() {
         'When the mapping was first built it read 41 closed, 23 partial, 0 open, 4 declined.\n' +
         f.get('README.md').replace('39 closed, 25 partial, 0 open, 4 declined',
                                    '38 closed, 26 partial, 0 open, 4 declined'))), 2],
+    // The instrument of 2026-09-21. The unrowed count is the number the whole table exists for,
+    // and the front door states it, so the shrink is visible where a new reader looks first.
+    ['a manifest whose unrowed count moved fails until the README moves with it',
+      patch((f) => f.set('CARRY-MANIFEST.md', 'Every file wave 2 has to decide about: 368 files of the package frozen at `e861abd`. 12 placed, 356 with no row (ceiling 356).\n')), 1],
+    ['a manifest whose file count moved fails',
+      patch((f) => f.set('CARRY-MANIFEST.md', 'Every file wave 2 has to decide about: 369 files of the package frozen at `e861abd`. 0 placed, 368 with no row (ceiling 368).\n')), 1],
     // Null mutants.
     ['null mutant: reordering the README rows stays green',
       patch((f) => f.set('README.md',
         '| `DEMAND-COVERAGE.md` | The 68 demands: 39 closed, 25 partial, 0 open, 4 declined. | **generated** |\n' +
         '| `INVARIANTS.md` | All 121 invariants, addressed to the line. | **generated** |\n' +
         '| `BUNDLE-IMPACT.md` | The 70 documents in three bundles. | **generated** |\n' +
-        '| `CROSSWALK.md` | 157 symbols mapped. | **generated** |\n')), 0],
+        '| `CROSSWALK.md` | 157 symbols mapped. | **generated** |\n' +
+        '| `CARRY-MANIFEST.md` | The 368 files of the frozen package. 368 have no row today. | **generated** |\n')), 0],
     ['null mutant: rewording prose that carries no number stays green',
       patch((f) => f.set('BUNDLE-IMPACT.md', '70 documents across 3 bundles name at least one moved symbol. Reworded entirely.\n')), 0],
   ]

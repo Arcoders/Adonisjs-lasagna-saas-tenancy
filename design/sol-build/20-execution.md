@@ -94,9 +94,9 @@ sixteen configs are written here and point at that build output, and the twenty 
 are committed here as a baseline artefact. They are never a gate in this repository, and sol's own
 first run is green over a package with one entry point.
 
-Deliverable: `scripts/check-api-entry-coverage.mjs` with `--self-test`, written against **eighteen**
-entries rather than seventeen, per `DECISION-2026-09-19-greenfield-execution.md` section C and the
-audit of 2026-09-14; `scripts/check-api-report.mjs` carried from the frozen root with ABI-02's warning
+Deliverable: `scripts/check-api-entry-coverage.mjs` with `--self-test`, written against **nineteen**
+entries rather than seventeen, per `DECISION-2026-09-19-greenfield-execution.md` section C, the
+audit of 2026-09-14 and `03-abi.md` section 3, whose nineteenth row wave 1 added; `scripts/check-api-report.mjs` carried from the frozen root with ABI-02's warning
 rule added in the same commit; the sixteen configs; and the twenty captured goldens with the 49
 warnings visible in them.
 
@@ -160,15 +160,22 @@ of the wave rather than advice about it. Every file is carried byte-identical an
 applied as a separate step. The wave's commit records a cross-repository diff against the frozen tree
 with every surviving difference justified by the invariant that authorised it, so a spec that changes
 without such a line is visible. And `04-crosswalk.md` is not the manifest this needs: it maps the 157
-symbols a consumer imports, while 477 published symbols and every unexported module have no row, so
+symbols a consumer imports, while 374 published symbols and every unexported module have no row, so
 the file-level carry manifest of `DECISION-2026-09-19-greenfield-execution.md` section E lands before
-this wave starts.
+this wave starts. **That number read 477 until 2026-09-21, and it was not inflated so much as
+incommensurable**: core publishes 634 (entry, symbol) PAIRS over 531 distinct NAMES, because 94
+symbols publish from more than one entry, and 634 minus the crosswalk's 157 subtracted a count of
+names from a count of pairs. The honest figures are 374 names with no row, or 419 pairs, and neither
+is 477. Re-derived from the committed censuses by `build-carry-manifest.mjs`'s own subject, and the
+manifest it names is `CARRY-MANIFEST.md`, which is here with 368 rows and none of them decided.
 
 The wave also lands `22-manifest.md`'s MFT-07 and MFT-08, which no wave named before 2026-09-19.
 MFT-07 lands before the goldens, per that document's section 4.
 
-The gate on this wave is unusual and it is the point: **the api-extractor goldens for sol's seventeen
-entry points, eighteen with `/commands`, are generated here, and they are the specification.** Every
+The gate on this wave is unusual and it is the point: **the api-extractor goldens for sol's nineteen
+entry points are generated here, and they are the specification.** Seventeen of `03-abi.md` section 3
+plus `/commands` and `/providers/sol_provider`; this line said seventeen and eighteen until 2026-09-21,
+when `build-carry-manifest.mjs` began reading the set out of the document that owns it. Every
 later wave's diff is against these, and the frozen capture of wave 0 is what this generation is first
 read against.
 
@@ -179,7 +186,7 @@ boot, since the example and rental applications are not in this tree.
 
 **Added by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 26). "No behaviour change" above
 has three named exceptions, the adapter's ledger rows `00-foundation.md` section 3 now lists against
-the three-adapter model, and they are fixed in the move rather than carried, so the seventeen goldens
+the three-adapter model, and they are fixed in the move rather than carried, so the nineteen goldens
 are generated over an adapter that does not carry them. F31: the connection decision reads the plane
 marker, so a model that declares the marker without a `static connection` reaches the right driver.
 F32: the request carries one authoritative "no tenant for this request" mark that routing honours,
@@ -546,7 +553,7 @@ the row-by-row reading.
 
 | # | Ordering | Why reversing it is worse than slow |
 |---|---|---|
-| 1 | The instrument before any surface it measures | Wave 2 generates seventeen goldens. Without wave 0, there is no baseline and no way to tell an inherited leak from a new one. Two independent passes reached this ordering separately. |
+| 1 | The instrument before any surface it measures | Wave 2 generates nineteen goldens. Without wave 0, there is no baseline and no way to tell an inherited leak from a new one. Two independent passes reached this ordering separately. |
 | 2 | LIF-01 before LIF-02 | LIF-02 forces ten background sites to invent a transport mapping in one commit, under exactly the pressure that produced the gap. |
 | 3 | ISO-01 before ISO-02 | `forTenant` needs the tenant column and the exempt set. Without ISO-01 that is eighteen guesses in the commit that breaks 117 sites. |
 | 4 | PLT-01 before PLT-02 | Enforcing permissions against the inert predicate produces an inert enforcement that tests green, which is worse than the current state because it looks closed. |

@@ -280,6 +280,13 @@ if (import.meta.main) {
 if (process.argv.includes('--self-test')) {
   selfTest()
 } else {
+  // A refusal rather than a raw ENOENT, for the reason `build-carry-manifest.mjs` gives in its
+  // own `required`: this bundle reads exit 1 with a node stack as a finding, and the census is
+  // the file somebody restoring a checkout is most likely not to have.
+  if (!existsSync(IN)) {
+    console.error(`${IN} is not here, and this generator is a pure function of it. Restore it from git.`)
+    process.exit(1)
+  }
   const rows = JSON.parse(readFileSync(IN, 'utf8'))
   const { owned, unowned, foreign, symbols, prod } = partition(rows)
   const violations = validate({ prod, symbols, unowned: unowned.size, foreign })

@@ -76,6 +76,29 @@ export const RECORD_TOKEN = /((?:[A-Za-z0-9_.-]+\/)*)(?<![A-Za-z0-9])([A-Z]+-\d{
 /** A span that is a path under the bundle's evidence directory, with an optional line or anchor. */
 export const EVIDENCE_SPAN = /^(?:design\/sol-build\/)?(_evidence\/[^\s*<>:#]*)(?::\d+(?:-\d+)?)?(?:#\S*)?$/
 
+/**
+ * The fourth resolvable form: a bare name that can only be a generated table or a generator.
+ *
+ * WHY THESE TWO SHAPES AND NOT EVERY FILENAME, MEASURED. Rule 4 resolved three forms, a numbered
+ * document, a dated record and an `_evidence/` path, and a generated table's name in a backtick
+ * span resolved to nothing at all, so a citation of `CARRY-MANIFEST.md` misspelt in either
+ * direction read as a reference forever. The obvious widening, requiring every file-shaped span to
+ * resolve, was measured over this bundle on 2026-09-21 and produces 91 reds of which almost all are
+ * correct prose: sixty of them name a guard a later wave builds, which is what a design bundle is
+ * FOR, and the rest name files of the monorepo sol replaces or glob patterns. A rule that has to be
+ * silenced sixty times on the day it lands is a rule nobody will keep.
+ *
+ * These two shapes have no such class. Every ALL-CAPS markdown name in this repository is a
+ * generated table or a front door that exists today, and every `build-<name>.mjs` is a generator
+ * that exists today, because a generator with no output fails
+ * `check-generators-honour-check.mjs`. Both sets were green across the whole bundle when this was
+ * written, which is the point: a rule written on the day a number breaks proves nothing about the
+ * number.
+ *
+ * WHAT IT CANNOT SEE is a misspelt `check-<name>.mjs`, deliberately, for the reason above.
+ */
+export const BUNDLE_ARTEFACT = /^(?:[A-Z][A-Z0-9-]*\.md|build-[a-z0-9-]+\.mjs)$/
+
 /** Rule 4 reads every markdown file; rules 2 and 3 read the numbered documents only. */
 export const isNumbered = (name) => /^\d\d-.*\.md$/.test(name)
 export const isMarkdown = (name) => name.endsWith('.md')
@@ -139,8 +162,15 @@ export function attributeDeferrals(text) {
  * for a path relative to the repository root, and is how a record under another path and an evidence
  * path are resolved.
  */
-export function validate({ docs, siblingDocs, records, pathExists }) {
+export function validate({ docs, siblingDocs, records, pathExists, artefactRoots }) {
   const v = []
+  // An empty root list makes rule 4d report every artefact span, and a missing one would make it
+  // report none. Neither is a verdict, so the rule says so about itself rather than being quietly
+  // inert or loudly wrong, which is the R6 shape this bundle is named after.
+  if (!Array.isArray(artefactRoots) || artefactRoots.length === 0) {
+    v.push('rule 4d was given no roots to resolve a generated table or a generator against, so it checked nothing')
+  }
+  const roots = Array.isArray(artefactRoots) ? artefactRoots : []
   const here = new Set([...docs.keys()].filter(isNumbered))
 
   for (const [doc, text] of docs) {
@@ -165,6 +195,23 @@ export function validate({ docs, siblingDocs, records, pathExists }) {
       const e = EVIDENCE_SPAN.exec(span)
       if (e && !pathExists(`${DIR}/${e[1]}`)) {
         v.push(`${doc}: references \`${span}\`, and ${DIR}/${e[1]} does not exist`)
+      }
+      // Rule 4d, the fourth form. See BUNDLE_ARTEFACT for why the shape is this narrow.
+      // The citing file's own directory is a root as well as the fixed ones. A README under
+      // `_evidence/step-0c/` names its sibling `RESULT.md` with no path, which is how a person
+      // writes it and how every other rule here already resolves a relative citation.
+      const near = posix.dirname(`${DIR}/${doc}`)
+      const reach = [`${near}/`, ...roots]
+      // A dated record's name also matches the ALL-CAPS shape, and it is already resolved above by
+      // RECORD_TOKEN against the right roots. Without this the two rules report the same span
+      // twice, which the self-test case for a record cited from a README caught on the day rule 4d
+      // was written.
+      const isRecord = RECORD_FILE.test(span)
+      if (roots.length > 0 && !isRecord && BUNDLE_ARTEFACT.test(span) && !reach.some((r) => pathExists(`${r}${span}`))) {
+        v.push(
+          `${doc}: references \`${span}\`, which is shaped like a generated table or a generator ` +
+            `and is no file beside it or under ${roots.map((r) => r || '(the repository root)').join(', ')}`
+        )
       }
     }
   }
@@ -231,7 +278,10 @@ function selfTest() {
         `${DIR}/_evidence/review-2026-09-16/engine/RESULT.txt`,
         `${DIR}/_evidence/review-2026-09-16/types/`,
         'design/other-bundle/NOTES-2026-01-02.md',
+        `${DIR}/CARRY-MANIFEST.md`,
+        `${DIR}/build-crosswalk.mjs`,
       ].includes(p),
+    artefactRoots: [`${DIR}/`, ''],
   })
   const patch = (fn) => {
     const b = base()
@@ -240,6 +290,41 @@ function selfTest() {
   }
   const cases = [
     ['a clean bundle passes', base(), 0],
+    // Rule 4d, the fourth resolvable form. Until 2026-09-21 a generated table's name in a span
+    // resolved against nothing at all, so a misspelt citation of one read as a reference forever.
+    [
+      'a reference to a generated table that exists passes',
+      patch((b) => b.docs.set('99-x.md', 'the table is `CARRY-MANIFEST.md` and it only shrinks')),
+      0,
+    ],
+    [
+      'a misspelt generated table fails, which is the hole rule 4d closes',
+      patch((b) => b.docs.set('99-x.md', 'the table is `CARRY-MANIFESTO.md` and it only shrinks')),
+      1,
+    ],
+    [
+      'a reference to a generator that exists passes',
+      patch((b) => b.docs.set('99-x.md', 'regenerate with `build-crosswalk.mjs`')),
+      0,
+    ],
+    [
+      'a misspelt generator fails',
+      patch((b) => b.docs.set('99-x.md', 'regenerate with `build-crosswalks.mjs`')),
+      1,
+    ],
+    [
+      'a guard a later wave builds is NOT a violation, which is why the shape is this narrow',
+      patch((b) => b.docs.set('99-x.md', 'wave 7 lands `check-isthmus.mjs` beside it')),
+      0,
+    ],
+    [
+      'with no roots the rule says it checked nothing instead of reporting every span or none',
+      patch((b) => {
+        b.artefactRoots = []
+        b.docs.set('99-x.md', 'the table is `CARRY-MANIFEST.md`')
+      }),
+      1,
+    ],
     [
       'a reference to no document anywhere fails',
       patch((b) => b.docs.set('99-x.md', 'see `77-ghost.md` for this')),
@@ -433,7 +518,30 @@ for (const bundle of readdirSync(DESIGN)) {
 
 const records = new Set(readdirSync(DIR).filter((f) => RECORD_FILE.test(f)))
 
-const violations = validate({ docs, siblingDocs, records, pathExists: (p) => existsSync(p) })
+/**
+ * Where a generated table or a generator can live, for rule 4d: every directory under `design/`,
+ * plus `scripts/` and the repository root.
+ *
+ * EVERY DIRECTORY, not the bundles' top levels, and the reason is a real citation rather than
+ * caution. `_evidence/step-0c/README.md` says "a `RESULT.md` describes the day it was measured",
+ * which is a generic reference to four files one level below it. A root list that stopped at each
+ * bundle reported it four times, and the alternative, excluding `RESULT.md` and `README.md` by
+ * name, would be an allowlist inside a rule whose whole value is that it has none. The repository
+ * root is here because `CLAUDE.md` is cited from seven files in this bundle.
+ *
+ * It stays effective for what it was written for: no misspelling of a generated table's name is a
+ * file anywhere under `design/`.
+ */
+function directoriesUnder(root, acc = []) {
+  acc.push(`${root}/`)
+  for (const e of readdirSync(root, { withFileTypes: true })) {
+    if (e.isDirectory()) directoriesUnder(`${root}/${e.name}`, acc)
+  }
+  return acc
+}
+const artefactRoots = [...directoriesUnder(DESIGN), 'scripts/', '']
+
+const violations = validate({ docs, siblingDocs, records, pathExists: (p) => existsSync(p), artefactRoots })
 // The subject is wired here, where no self-test reaches, so the run asserts it read the files rule 4
 // was hardened for: every record it resolves, and the README.
 for (const must of ['README.md', ...records]) {
@@ -444,13 +552,14 @@ const refCount = numbered.reduce((n, t) => n + [...t.matchAll(REF)].length, 0)
 const spans = [...docs.values()].flatMap((t) => [...t.matchAll(SPAN)].map((s) => s[1]))
 const recordRefs = spans.reduce((n, s) => n + [...s.matchAll(RECORD_TOKEN)].length, 0)
 const evidenceRefs = spans.filter((s) => EVIDENCE_SPAN.test(s)).length
+const artefactRefs = spans.filter((s) => !RECORD_FILE.test(s) && BUNDLE_ARTEFACT.test(s)).length
 const deferrals = numbered.reduce((n, t) => n + attributeDeferrals(t).length, 0)
 
 console.log(
   `documentos: ${numbered.length}   ficheros markdown: ${docs.size}   referencias: ${refCount}   ` +
     `diferimientos: ${deferrals}   documentos hermanos visibles: ${siblingDocs.size}   ` +
     `referencias a registros: ${recordRefs} (registros: ${records.size})   ` +
-    `referencias a _evidence: ${evidenceRefs}`
+    `referencias a _evidence: ${evidenceRefs}   referencias a tablas y generadores: ${artefactRefs}`
 )
 for (const x of violations) console.log(`VIOLACION  ${x}`)
 process.exitCode = violations.length > 0 ? 1 : 0

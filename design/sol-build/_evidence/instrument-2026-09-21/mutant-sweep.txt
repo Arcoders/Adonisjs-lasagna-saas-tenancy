@@ -1,0 +1,32 @@
+ROJO   el techo sin fila deja de mirar hacia arriba
+ROJO   el techo sin fila deja de mirar hacia abajo, que es lo que lo hace encoger
+ROJO   el conjunto cerrado de veredictos se abre
+ROJO   la colision de dos ficheros en un destino deja de reportarse
+ROJO   el choque con anchor-debt.json deja de reportarse
+ROJO   la contradiccion con CROSSWALK.md deja de reportarse
+ROJO   el suelo de entradas de 03-abi.md se desarma
+ROJO   una fila que nombra un fichero fuera del censo deja de reportarse
+ROJO   un destino fuera de packages/sol/ deja de reportarse
+ROJO   el generador escribe con --check en vez de comparar
+ROJO   la tabla generada se edita a mano
+ROJO   la cifra del README se queda atras
+ROJO   la cifra sin fila del README se queda atras
+ROJO   el escaner del censo pierde su suelo de sujeto
+ROJO   el escaner del censo deja de declarar su fixture
+ROJO   el censo commiteado se vacia a dos bytes
+ROJO   el escaner del censo importa un escritor
+ROJO   la valla deja nacer un censo que ya existe
+ROJO   la valla deja nacer un censo que ya existe (visto por take-census)
+ROJO   el parto se escribe sin comprobar el digest
+ROJO   la herramienta escribe fuera de _evidence/
+ROJO   se borra un escaner y el suelo no se mueve
+ROJO   la regla 4d se desarma
+ROJO   una cita a la tabla generada se escribe mal
+ROJO   el suelo de CROSSWALK.md se desarma, que dejaria la comprobacion cruzada inerte
+ROJO   la valla vuelve a aceptar --print y --emit en un scanner que no es historical
+ROJO   la linea de comandos de take-census vuelve a saltarse el escaner
+ROJO   el generador vuelve a morir con ENOENT en vez de negarse
+ROJO   se borra la llamada a la regla 10 y el contador no lo nota
+ROJO   la tabla nueva sale del conjunto NOT_A_RECORD
+
+mutantes: 30   rojos: 30   SUPERVIVIENTES: 0   nulos rojos: 0

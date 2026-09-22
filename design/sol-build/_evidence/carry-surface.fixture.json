@@ -1,0 +1,6 @@
+{
+ "_": "The smallest corpus carry-surface.mjs can walk: one package manifest with one entry point, the source file that entry resolves to, and a second file the first one re-exports, so the closure it measures has an edge in it rather than a single node. Rules 9 and 10 of check-evidence-corpus.mjs build it, point the scanner at it with --print and with --print --emit, and require the first to reach the choke in corpus.mjs and report DIFIERE without writing anywhere, and the second to be refused because the census is already committed.",
+ "packages/core/package.json": "{ \"exports\": { \".\": \"./build/src/index.js\" } }\n",
+ "packages/core/src/index.ts": "export * from './probe.js'\n",
+ "packages/core/src/probe.ts": "export const probe = 1\n"
+}

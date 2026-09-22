@@ -43,9 +43,17 @@ reports a row whose closer lives outside the document owning its surface, five o
 `21-demand-coverage.md` carries how that was measured and why no other table in this bundle could
 have shown it.
 
-Six dated records sit beside the documents and are read after them, newest last, and each one
-corrects the one before it in at least one place. **The newest,
-`DECISION-2026-09-19-greenfield-execution.md`, is the one to read first if you are about to execute**,
+The dated records sit beside the documents and are read after them, newest last, and each one
+corrects the one before it in at least one place. There is no count here on purpose: it was six for
+long enough to be wrong by four, and `check-record-closing-round.mjs` prints how many there are on
+every run. **The newest, `INSTRUMENT-2026-09-21-carry-manifest.md`, is the one to read first if you
+are about to execute**, because it lands `CARRY-MANIFEST.md`, the table wave 2's carry is taken
+against, with all 368 of its rows undecided, and because its own closing round raised fourteen
+findings of which six are blocking and two are defects the files carrying them cite themselves as
+having removed. `WAVE-1-2026-09-20-root-and-skeleton.md` and
+`HARDENING-2026-09-20-evidence-fence.md` are the two below it, the workspace root and the repair of
+the fence this instrument then found a hole in.
+`DECISION-2026-09-19-greenfield-execution.md` is the plan the waves execute,
 because it re-points `20-execution.md` from the monorepo it was written for to this repository, which
 has no `packages/core` in it and no workspace root until wave 1 builds one. It also names two guards
 in this bundle that report a finished migration over a tree with no consumer in it, and it leaves two
@@ -140,14 +148,19 @@ could not be followed without guessing. `23-invariant-anchors.md` section 2 carr
 | `BUNDLE-IMPACT.md` | The 70 documents in the three finished design bundles that name a moved symbol. | **generated** |
 | `INVARIANTS.md` | All 136 invariants, addressed to the line, with a completeness check on each BLOCK, not on the document name, and the debt named per field. | **generated** |
 | `DEMAND-COVERAGE.md` | The 68 demands from `design/core-readiness/`: 37 closed, 27 partial, 0 open, 4 declined, with the open ones grouped by the document that must adopt them. | **generated** |
+| `CARRY-MANIFEST.md` | The 368 files of the package frozen at `e861abd` that wave 2 has to decide about, each with its destination under `packages/sol`, its entry point or the word unpublished, and one of carried, rewritten or dropped. 368 have no row today, and that count only shrinks and reaches zero before the first file is carried. | **generated** |
 
-`_evidence/` holds twelve scripts, the JSON they produce, and `MEASUREMENTS.md`, which records what
-was run and what it returned. **Ten of the twelve read `packages/core`, which this repository does
-not contain**, because the measurements were taken in the monorepo sol replaces. Six of those ten
-fail loudly here with a non-zero exit. The other four are the ones to be careful with: they run,
-report zeroes that read like measurements, and exit zero. In this repository the twelve are a record
-of what was measured, not a suite anybody can re-run, and a zero from one of them is a missing tree
-rather than a finding.
+`_evidence/` holds the scanners, the JSON they produce, and `MEASUREMENTS.md`, which records what
+was run and what it returned. **Almost all of them read `packages/core`, which this repository does
+not contain**, because the measurements were taken in the monorepo sol replaces. Until 2026-09-20
+that was a paragraph rather than a mechanism, and half of them ran here and printed zeroes that read
+like measurements. Each one now declares what it reads and the fence in `_evidence/corpus.mjs`
+refuses it: `check-evidence-corpus.mjs` is the gate over that arrangement, it prints how many
+scanners it found against a floor that only shrinks, and it RUNS them rather than reading their
+source. The censuses are committed answers. One is re-derived with
+`node <scanner> --corpus <dir> --print`, which writes nothing and says whether it still reproduces,
+and one is taken for the first time with `take-census.mjs`, which is the only write in the
+arrangement.
 
 ## 5. What is different about this bundle
 

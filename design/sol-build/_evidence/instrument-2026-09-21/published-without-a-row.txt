@@ -1,0 +1,7 @@
+pares (entrada, simbolo): 634
+nombres distintos: 531
+simbolos en CROSSWALK.md: 157
+nombres publicados SIN fila: 374
+pares publicados SIN fila: 419
+nombres que publican desde mas de una entrada: 94
+pares de mas por esa causa: 103

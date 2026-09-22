@@ -73,19 +73,12 @@ export const INPUT_PATH = /^(?:design\/)?_inputs\/([A-Za-z0-9._\-/]+?)(?::\d+(?:
 /** A home-directory citation, which no gate can resolve. */
 export const EXTERNAL_PLAN = /^~\/\.claude\/plans\/([A-Za-z0-9._-]+)$/
 
-/** The generated tables and the front door of the bundle, which are not records. */
-export const NOT_A_RECORD = new Set([
-  'README.md',
-  'INVARIANTS.md',
-  'DEMAND-COVERAGE.md',
-  'CROSSWALK.md',
-  'BUNDLE-IMPACT.md',
-  'COVERAGE.md',
-  'FIXORDER.md',
-])
-
-/** A numbered topic document, which adjudicates nothing: it is the design, not a ruling on an input. */
-export const NUMBERED = /^\d\d-[a-z0-9-]+\.md$/
+// Re-exported from the bundle rather than restated here. This gate and
+// `sol-build/check-record-closing-round.mjs` answer the same question for different reasons, and
+// each carried its own copy of the answer. See `sol-build/bundle-files.mjs`.
+import { NOT_A_RECORD, NUMBERED } from './sol-build/bundle-files.mjs'
+// Re-exported because this gate's own self-test reaches them through it.
+export { NOT_A_RECORD, NUMBERED }
 
 /** Strip fenced code and HTML comments, so a span inside either is not a claim. */
 export function prose(text) {

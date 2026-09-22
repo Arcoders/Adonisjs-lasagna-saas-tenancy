@@ -40,6 +40,8 @@ executed rather than reviewed. It is the last document written before there is c
 3. **Wave 2 stops being a move and becomes a carry, and the carry has no manifest.** `04-crosswalk.md`
    is a consumer map over the 157 symbols a consumer imports. It is not a file map over the 346 source
    files that have to arrive, and 477 published symbols plus every unexported module have no row in it.
+   **Corrected 2026-09-21 by the commit that landed `CARRY-MANIFEST.md`**: the figure is 374. See
+   section E.
    A second generated table lands before wave 2.
 4. **Wave 12 stops being a deletion and becomes a retirement.** Nothing is deleted in this tree,
    because nothing of core is ever in it.
@@ -187,12 +189,26 @@ A spec that changes without such a line is the quiet retreat R8 names, and it is
 
 **The placement map is not a carry manifest.** `04-crosswalk.md` maps the 157 symbols a production
 consumer imports. Core publishes 634 symbols and holds 346 TypeScript files under `packages/core/src`,
-so the map has no row for 477 published symbols and none at all for a module nobody exports. Decision
+so the map has no row for 477 published symbols and none at all for a module nobody exports.
+**The 477 is wrong and it is wrong in a way worth naming, corrected 2026-09-21 by the commit that
+landed the manifest.** Core publishes 634 (entry, symbol) PAIRS over 531 distinct NAMES, because 94
+symbols publish from more than one entry and account for 103 pairs of the difference, so subtracting
+the crosswalk's 157 names from 634 pairs subtracted one denominator from another. The figures are 374
+names with no row, or 419 pairs, and neither of them is 477. Re-derived from the committed censuses,
+which is what makes this a correction rather than a second guess. Decision
 2's phrase "following `04-crosswalk.md`'s placement map" therefore names an artefact that covers a
 fifth of the job. A second generated table lands before wave 2, with one row per source file of the
 frozen `src/` tree carrying its destination under `packages/sol/src`, its entry point or the word
 unpublished, and one of carried, rewritten or dropped, with its unrowed count printed the way
 `CROSSWALK.md` prints unplaced. `CROSSWALK.md` stays exactly what it is.
+
+**The subject is wider than `src/`, decided by the user on 2026-09-20, and this record's own closing
+round is what found the hole.** Its finding 2 confirmed that the manifest specified here stops at
+`src/` while the two artefacts deciding what a host's database becomes are outside it, and this
+record contains no occurrence of `configure` or `stubs`. The subject is every file under `src/`,
+every template under `stubs/`, and the two at the package root the published surface reaches, which
+is 368 rows rather than 346. `CARRY-MANIFEST.md` landed with that subject on 2026-09-21, with the
+unrowed count at 368 and the rule that it reaches zero before the first file is carried.
 
 **`22-manifest.md` is landed by no wave.** `20-execution.md` contains no occurrence of that document's
 name and none of `MFT-`, while the manifest's own section 4 puts MFT-07 before the goldens wave 2
@@ -412,7 +428,7 @@ restated here. What follows is every finding and its verdict, in the order the l
 43. **The baseline capture, written the way section C describes it, writes into the frozen tree** [assigned side] **Refuted.** The mechanism needs a step the record forbids twice in the same paragraph: 'the twenty goldens they produce are committed **here**, in `wave-0-baseline`' and 'The frozen tree is read and never written, which is what decision 1 means by frozen.' Reaching the frozen `etc/` needs reportFolder left at its default, which contradicts 
 44. **npm run check, the per-item cadence command, is red from wave 1 to wave 10, and the only way to make it green is a green over nothing** [assigned side] **Confirmed.** Ran it.
 45. **The baseline the record keeps wave 0 for has no diff target for 279 of core's 634 published symbols** [assigned side] **Refuted.** The arithmetic holds: summing `_evidence/abi-supply.json` gives 634 across 20 subpaths, and the nine with no sol counterpart hold 279, of which `./services` is 207. What does not hold is that this is a defect the record hid.
-46. **Wave 2's rename step is called mechanical but has no per-symbol map for 477 of 634 symbols, and the file-level table the record proposes cannot express the split** [assigned side] **Refuted.** The mechanism needs at least one source file whose exports land in two different sol entries, and the finding shows none; it shows 36 to 40 files scattering across entries, which a per-file table expresses exactly.
+46. **Wave 2's rename step is called mechanical but has no per-symbol map for 477 of 634 symbols, and the file-level table the record proposes cannot express the split** [assigned side] **Refuted, and the refutation was wrong in its second half.** The mechanism needs at least one source file whose exports land in two different sol entries, and the finding shows none; it shows 36 to 40 files scattering across entries, which a per-file table expresses exactly. **Corrected 2026-09-21, measured rather than read.** There are three such files, not none: `src/types/config.ts` declares symbols `CROSSWALK.md` sends to `/types` and to `/observability`, `src/services/hook_registry.ts` to `/types` and to `/sdk`, and `src/services/quota_service.ts` to `/metering` and to the departing quota engine, which crosses the package boundary rather than an entry point. The original verdict was reached by reading the `/services` barrel; the correction comes from `build-carry-manifest.mjs`, which joins the committed file census to the committed crosswalk and prints the disagreement. The conclusion survives and its argument does not: a per-file table does express the split, by placing the file once and letting a second barrel re-export it, and the manifest now refuses a row that contradicts the crosswalk rather than leaving the two artefacts to disagree quietly. The first half's 477 is also wrong; see section E.
 47. **Promoting the fixture host to wave 2 deletes the only instance of the host class ordering 12 exists for, and carries a self-skip precedent into the wave-4 privilege proofs** [assigned side] **Refuted.** Contradicted by the text it rests on. Section G's row for orderings 11 to 14 reads 'Their subject is the fixture host wave 2 **carries** and every carried satellite's integration tier, **all of which connect as one role today**', and the re-pointed `20-execution.md` section 4 note says the same in the same words.
 
 The lens given a side raised ten and two survived, neither of them its central case. It argued that

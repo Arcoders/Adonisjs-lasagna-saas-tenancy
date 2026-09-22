@@ -39,9 +39,25 @@ the document owning its surface; five rows declare one, each with a reason the g
 `design/core-readiness/HANDOFF.md` is the measured inventory the design rests on: 68 demands on the
 kernel and 124 defects in the old core, every row anchored to a file and a line.
 
-`design/sol-build/WAVE-1-2026-09-20-root-and-skeleton.md` is the newest record and **it is the one to
-read first if you are about to execute**, because it is the state of the build rather than a plan for
-it. Wave 1 created the workspace root, landed `packages/sol` at `0.0.0` publishing one entry point,
+`design/sol-build/INSTRUMENT-2026-09-21-carry-manifest.md` is the newest record and **it is the one
+to read first if you are about to execute**. It lands `CARRY-MANIFEST.md`, the table wave 2's carry
+is taken against: 368 rows, one per file of the frozen package that a carry has to decide about, and
+**none of them decided**. The unrowed count is a ceiling that only shrinks and reaches zero before
+the first file is carried. Its subject is wider than the record that specified it, by the user's
+decision of 2026-09-20: `configure.ts` and the nineteen templates under `stubs/` decide what a
+host's database becomes and sit outside `src/`. Landing it cost a hole in the fence: **a census had
+no way to be BORN**, because `decide` refused every historical run whose committed output was absent
+and told the caller to run it from the repository root, which is where they already were. That is
+what `take-census.mjs` is, and it holds the only write in the arrangement, outside `_evidence/` so
+rule 8 stays worth something. **Its own closing round raised fourteen findings, six blocking, and
+two of them are the defect the very files carrying them cite as having removed**: a subject floor
+that a second floor masked from the one rule that drives it, and a refusal naming the wrong cause,
+committed inside the tool written because the fence did that. It also corrects five numbers in four
+committed documents, among them the 477, which is not inflated but incommensurable: 634 is a count
+of pairs and 157 a count of names, and the answer is 374 or 419.
+
+`design/sol-build/WAVE-1-2026-09-20-root-and-skeleton.md` is the record below it, and **it is the
+state of the build** rather than a plan for it. Wave 1 created the workspace root, landed `packages/sol` at `0.0.0` publishing one entry point,
 rewrote `npm run check` from a hard-coded list of 66 guard filenames into a register where a guard
 leaves only with a row naming its wave, and fenced the twelve scanners in `_evidence/` behind a
 declaration of what each reads. It also ran five things `20-execution.md` asserted and found four of
@@ -177,6 +193,7 @@ node design/sol-build/build-demand-coverage.mjs --check
 node design/sol-build/build-crosswalk.mjs --check
 node design/sol-build/build-bundle-impact.mjs --check
 node design/sol-build/build-abi-partition.mjs --check
+node design/sol-build/build-carry-manifest.mjs --check
 node design/sol-build/check-generators-honour-check.mjs
 node design/sol-build/check-crossrefs.mjs
 node design/sol-build/check-invariant-ids.mjs
@@ -195,10 +212,11 @@ register), `npm run gate -- sol`, `npm test`, `npm run build:all && npm run type
 `npm run lint`, `npm run knip:deps`.
 
 Every sol gate also takes `--self-test`, and that is the half worth running: it plants each violation
-against a patched input and asserts the run goes red. `check-crossrefs` has 23 cases,
+against a patched input and asserts the run goes red. `check-crossrefs` has 29 cases,
 `check-invariant-ids` 13, `build-invariants` 12, `check-anchors` 27, `build-demand-coverage` 20,
-`check-readme-counts` 13, `check-isthmus-pillar` 18, `check-record-closing-round` 26,
-`check-inputs-adjudicated` 24, `check-evidence-corpus` 33 and `build-abi-partition` 10. In `scripts/`, `check.mjs` has 14, every one of which spawns the runner,
+`check-readme-counts` 15, `check-isthmus-pillar` 18, `check-record-closing-round` 26,
+`check-inputs-adjudicated` 24, `check-evidence-corpus` 37, `build-abi-partition` 10,
+`build-carry-manifest` 26 and `take-census` 20. In `scripts/`, `check.mjs` has 14, every one of which spawns the runner,
 `check-api-entry-coverage.mjs` 20 and `check-api-report.mjs` 17.
 
 `check-record-closing-round.mjs` also takes `--record`, which rewrites `invariant-bodies.hash.json`.
@@ -289,7 +307,8 @@ documents only and let three gate mutants live; its seventeen planted mutants, a
 that stay green, are in `design/sol-build/_evidence/review-2026-09-16/mutate-check-crossrefs.mjs`.
 
 **Generated tables are never edited by hand.** `COVERAGE.md`, `FIXORDER.md`, `CROSSWALK.md`,
-`INVARIANTS.md`, `DEMAND-COVERAGE.md` and `BUNDLE-IMPACT.md` come from their generators. Editing one
+`INVARIANTS.md`, `DEMAND-COVERAGE.md`, `BUNDLE-IMPACT.md` and `CARRY-MANIFEST.md` come from their
+generators. Editing one
 by hand produces a file that disagrees with its own source and passes review because it reads right.
 
 ## Invariant IDs
@@ -327,10 +346,16 @@ unfalsifiable. A bare run is what turns a 180 KB census into two bytes and makes
 2026-09-20, and `abi-partition.mjs` was never one: it measures no tree, it is a pure function of the
 demand census and a hand-written owner map, and it is now `build-abi-partition.mjs` with a `--check`
 like any other generator. `check-evidence-corpus.mjs` is what holds all of it, and its **sixth,
-seventh and ninth rules RUN each scanner**, because a declaration whose call is disarmed passes every
-source rule and changes nothing. The ninth is the one to read: rules 6 and 7 watch a scanner being
-STOPPED, and until 2026-09-20 nothing at all spawned `--print`, the one path on which one is let
-through, which is where all four defects that pass found lived.
+seventh, ninth and tenth rules RUN each scanner**, because a declaration whose call is disarmed
+passes every source rule and changes nothing. The ninth is the one to read: rules 6 and 7 watch a
+scanner being STOPPED, and until 2026-09-20 nothing at all spawned `--print`, the one path on which
+one is let through, which is where all four defects that pass found lived. The tenth is the same
+lesson applied the moment a second door was cut: on 2026-09-21 the fence gained `--emit`, because a
+census had no way to be born, and rule 10 spawns it and requires the refusal in the same commit.
+**A census is born once**, by `take-census.mjs`, which is the only write in the arrangement and
+lives outside `_evidence/` so that `corpus.mjs` still imports no writer. There are twelve scanners
+now: `carry-surface.mjs` measures the 368 carriable files of the frozen package, and its committed
+answer is what `build-carry-manifest.mjs` reads.
 
 ## What the design is for, in one paragraph
 

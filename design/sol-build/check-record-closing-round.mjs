@@ -59,24 +59,12 @@ const DIR = 'design/sol-build'
 const HASHES = 'design/sol-build/invariant-bodies.hash.json'
 // @sol-invariant-end VRF-06
 
-/**
- * The generated tables and the front door, which are not records and not numbered documents. Every
- * other markdown file in the bundle IS a record, derived by exclusion rather than by a filename
- * shape, because the round found that a record named with its date last was invisible to a pattern
- * and therefore owed nothing.
- */
-export const NOT_A_RECORD = new Set([
-  'README.md',
-  'INVARIANTS.md',
-  'DEMAND-COVERAGE.md',
-  'CROSSWALK.md',
-  'BUNDLE-IMPACT.md',
-  'COVERAGE.md',
-  'FIXORDER.md',
-])
-
-/** A numbered topic document. */
-export const NUMBERED = /^\d\d-[a-z0-9-]+\.md$/
+// The two are re-exported rather than restated. Both gates classified the bundle's markdown files
+// with their own character-for-character copy of this set until 2026-09-21, and a fifth generated
+// table was about to be added to one copy and not the other. See `bundle-files.mjs`.
+import { NOT_A_RECORD, NUMBERED } from './bundle-files.mjs'
+// Re-exported because this gate's own self-test reaches them through it.
+export { NOT_A_RECORD, NUMBERED }
 
 /** An invariant block opens with its ID in bold, which is `00-foundation.md` section 7's template. */
 export const INVARIANT_OPEN = /^\*\*([A-Z]{3}-\d{2})\.\s/gm

@@ -1,0 +1,682 @@
+#!/usr/bin/env node
+/**
+ * Generates CARRY-MANIFEST.md: every file wave 2 has to decide about, with where it lands, which
+ * sol entry publishes it, and whether it is carried, rewritten or dropped.
+ *
+ * WHY IT EXISTS, AND WHY `CROSSWALK.md` IS NOT IT.
+ * `DECISION-2026-09-19-greenfield-execution.md` section E measured the hole and named this table as
+ * the answer. `04-crosswalk.md` maps the 157 symbols a production consumer imports; the frozen
+ * package holds 368 carriable files, of which 86 declare a symbol that map places and 260 have no
+ * guidance of any kind. So decision 2's phrase "following `04-crosswalk.md`'s placement map" named
+ * an artefact covering a fifth of the job, and the other four fifths were a set of decisions nobody
+ * had written down. `CROSSWALK.md` stays exactly what it is; this table is per FILE and the two
+ * answer different questions.
+ *
+ * THE UNROWED COUNT IS THE POINT OF THE FIRST COMMIT. It lands at 368 with an empty map, which is
+ * the honest state: every file is a decision nobody has taken. It only shrinks, the same discipline
+ * `invariant-debt.json`, `anchor-debt.json` and `build-abi-partition.mjs`'s `UNOWNED_CEILING`
+ * already use here, and the rule wave 2 inherits is that it reaches ZERO before the first file is
+ * carried. A carry that starts with rows missing is a carry whose gaps are discovered one compile
+ * error at a time, which is how the tree this replaces came to hold 120 files nothing imports.
+ *
+ * WHAT IS BY HAND AND WHAT IS MEASURED. `PLACEMENT` below is by hand: every row is a decision. The
+ * subject it is taken over is measured, and it is `_evidence/carry-surface.json`, a census of the
+ * package frozen at `e861abd` that no run of this generator can reach. That split is forced rather
+ * than chosen: `check-generators-honour-check.mjs` runs every generator with no arguments in a
+ * scratch tree holding `design/` and `scripts/`, so a generator that walked the frozen monorepo
+ * would fail that gate in CI and pass on one machine.
+ *
+ * THE ENTRY SET IS READ FROM THE DOCUMENT THAT OWNS IT rather than retyped here. `03-abi.md`
+ * section 3 is where sol's entry points are decided, and the set changed under three committed
+ * records that went on saying seventeen and eighteen: `20-execution.md` still says it in three
+ * places and `22-manifest.md` in one. A copy here would have been the fifth place to correct.
+ *
+ * WHAT IT CANNOT TELL. Whether a placement is RIGHT. It checks that a row names a file that exists,
+ * an entry that exists, a verdict inside a closed set, a destination inside sol and claimed by no
+ * other file, and a wave that does not contradict `anchor-debt.json`. It cannot tell whether
+ * `src/services/tenant_service.ts` belongs at the path somebody typed beside it, and no gate here
+ * can: that is what the review of the second commit is for.
+ *
+ * Run:    node design/sol-build/build-carry-manifest.mjs
+ * Check:  node design/sol-build/build-carry-manifest.mjs --check
+ * Test:   node design/sol-build/build-carry-manifest.mjs --self-test
+ */
+import { readFileSync, writeFileSync, existsSync } from 'node:fs'
+
+/**
+ * A committed input, or a refusal that names it and says how it is made.
+ *
+ * `readFileSync` on an absent census died on a raw `node:fs` stack with exit 1, which this
+ * bundle reads as a finding rather than as a missing file, and the census is exactly the file a
+ * person without the frozen monorepo does not have. Found by the executor lens of the closing
+ * round of 2026-09-21; `build-abi-partition.mjs` carried the same shape and is repaired with it.
+ */
+function required(path, how) {
+  if (existsSync(path)) return readFileSync(path, 'utf8')
+  console.error(`${path} is not here, and this generator is a pure function of it. ${how}`)
+  process.exit(1)
+}
+
+const CENSUS = 'design/sol-build/_evidence/carry-surface.json'
+const ABI = 'design/sol-build/03-abi.md'
+const ANCHORS = 'design/sol-build/anchor-debt.json'
+const CROSSWALK = 'design/sol-build/CROSSWALK.md'
+const OUT = 'design/sol-build/CARRY-MANIFEST.md'
+
+/** The closed set of verdicts. A row naming anything else is a violation, not a fourth verdict. */
+export const VERDICTS = ['carried', 'rewritten', 'dropped']
+
+/** The word a row uses when sol publishes the file from no entry at all. */
+export const UNPUBLISHED = 'unpublished'
+
+/** Everything a carried file lands under. A destination outside it is not sol's to write. */
+export const DESTINATION_ROOT = 'packages/sol/'
+
+/** The wave that carries. A destination `anchor-debt.json` gives to another wave is a contradiction. */
+export const CARRY_WAVE = 2
+
+/**
+ * Where each file of the frozen package lands, as `path: [destination, entry, verdict]`.
+ *
+ * Every row is a decision and there are 368 of them to take. `entry` is a sol entry point from
+ * `03-abi.md` section 3, or {@link UNPUBLISHED} when sol ships the file without publishing it.
+ * `destination` is a path under `packages/sol/`, or the empty string for a `dropped` row, which is
+ * the one verdict that has no destination.
+ */
+export const PLACEMENT = {}
+
+/**
+ * Files with no row in {@link PLACEMENT}.
+ *
+ * It only shrinks. Lower it in the same commit as the rows that close the gap, and never raise it:
+ * a rise means a file reached the census with nobody deciding what happens to it.
+ */
+export const UNROWED_CEILING = 368
+
+/**
+ * The number of entry points `03-abi.md` section 3 must still yield.
+ *
+ * A parse that stops matching reports an empty set, every row's entry then reads as unknown, and
+ * the run is red for a reason that has nothing to do with the manifest. That is loud, which is the
+ * right failure, and this floor is what makes a QUIET version of it impossible: a table reworded so
+ * that fifteen of nineteen rows still match would otherwise pass while four real entries were
+ * refused. It moves in the same commit as a decision that adds or removes an entry.
+ */
+export const ENTRY_FLOOR = 19
+
+/**
+ * The number of placed symbols `CROSSWALK.md` must still yield.
+ *
+ * Without it the cross-check against that table is inert the moment the table is emptied or its
+ * row shape changes: `destinationsFor` returns nothing for every file, no row can contradict
+ * anything, and the run is green over a rule that checked nothing. Same argument as
+ * {@link ENTRY_FLOOR} and the same discipline: it moves in the commit that moves the table.
+ */
+export const CROSSWALK_FLOOR = 157
+
+/**
+ * Sol's entry points, read from the table in `03-abi.md` section 3.
+ *
+ * The first cell of every row of that table is the entry in a backtick span, and every entry is
+ * either `.` or starts with a slash. Nothing else in the document has that shape, which is what
+ * makes a regex honest here rather than a guess: the alternative was a copy of the list, and a copy
+ * is what left three committed records saying seventeen after the set reached nineteen.
+ */
+export function entriesFrom(abi) {
+  const out = []
+  for (const m of abi.matchAll(/^\|\s*`(\.|\/[a-z0-9_/-]+)`\s*\|/gm)) {
+    if (!out.includes(m[1])) out.push(m[1])
+  }
+  return out
+}
+
+/** Every `packages/sol/` path `anchor-debt.json` has already given to a wave, mapped to that wave. */
+export function anchorWaves(debt) {
+  const out = new Map()
+  for (const [key, value] of Object.entries(debt.unbuilt ?? {})) {
+    const path = key.split('|').pop()
+    const wave = /^wave\s+(\d+)/.exec(String(value))
+    if (path && wave) out.set(path, Number(wave[1]))
+  }
+  return out
+}
+
+/**
+ * What core does with a file today, as one of four words plus its evidence.
+ *
+ * The four are a closed vocabulary over the two reachability questions `carry-surface.mjs`
+ * measures plus the third kind of reach neither of them sees. `internal` and `orphan` are the ones
+ * worth separating: both are unpublished, and conflating them is how a carry drops a file that
+ * eleven others import.
+ */
+export function reachOf(file) {
+  if (file.publishedBy.length > 0) return { kind: 'published', detail: file.publishedBy.map((e) => `\`${e}\``).join(', ') }
+  if (file.namedBy !== null) return { kind: 'named', detail: `by \`${file.namedBy}\`` }
+  if (file.imports > 0) return { kind: 'internal', detail: `${file.imports} entr${file.imports === 1 ? 'y' : 'ies'} import it` }
+  return { kind: 'orphan', detail: 'nothing reaches it' }
+}
+
+/**
+ * Where `CROSSWALK.md` sends each symbol, read from the generated table rather than from the
+ * generator that writes it.
+ *
+ * The table is committed and `build-crosswalk.mjs --check` is in the cadence, so reading it here is
+ * reading a guarded artefact. The alternative was parsing the generator's source, because its map
+ * sits inside `if (import.meta.main)` and cannot be imported, and a gate that parses another gate's
+ * source is a gate that goes quiet the day somebody reformats it.
+ */
+export function crosswalkDestinations(crosswalk) {
+  const out = new Map()
+  for (const m of crosswalk.matchAll(/^\| `([^`]+)` \| (?:value|type) \| `[^`]*` \| `([^`]+)` \|/gm)) {
+    out.set(m[1], m[2])
+  }
+  return out
+}
+
+/**
+ * The destinations `CROSSWALK.md` already gives to the symbols one file declares, split into sol's
+ * entry points and the satellite packages that leave.
+ *
+ * WHY THIS IS A RULE AND NOT A NOTE. `CROSSWALK.md` and this manifest are two committed artefacts
+ * deciding the same thing at two granularities, symbol and file, and nothing held them against each
+ * other. A row placing `src/types/config.ts` at `/models` would contradict four rows of the
+ * crosswalk and both files would read correctly on their own.
+ *
+ * AND THE SPLIT CASE IS REAL, AGAINST A COMMITTED FINDING. Finding 46 of the closing round of
+ * 2026-09-19 reads "The mechanism needs at least one source file whose exports land in two
+ * different sol entries, and the finding shows none", and it was reached by reading one barrel.
+ * Measured on 2026-09-21 over this census and that table there are three: `src/types/config.ts` to
+ * `/types` and `/observability`, `src/services/hook_registry.ts` to `/types` and `/sdk`, and
+ * `src/services/quota_service.ts` to `/metering` and to the departing quota engine, which is the
+ * harder case because it crosses the package boundary rather than an entry point. A split is not a
+ * violation: a file can land once and be re-exported from two barrels. What is a violation is a row
+ * naming a destination the crosswalk gives to none of its symbols.
+ */
+export function destinationsFor(file, placed) {
+  const entries = new Set()
+  const leaving = new Set()
+  for (const symbol of file.declares) {
+    const to = placed.get(symbol)
+    if (to === undefined) continue
+    if (to.startsWith('.') || to.startsWith('/')) entries.add(to)
+    else leaving.add(to)
+  }
+  return { entries, leaving }
+}
+
+/**
+ * Files of the census with no row in the map.
+ *
+ * ONE definition, because `validate` and `summarise` each had their own and they were not the same
+ * arithmetic: one counted census files without a row, the other counted the census minus the rows
+ * that name a census file. They agree only while every row names a real file, which is the one
+ * condition `validate` exists to check, so the gate and the number it prints would have disagreed
+ * exactly when something was wrong.
+ */
+export function unrowedCount(files, placement) {
+  return files.filter((f) => !Object.hasOwn(placement, f.path)).length
+}
+
+/** Every rule this generator enforces, pure so the self-test plants each one against an input. */
+export function validate({ files, entries, placement, anchors = new Map(), placed = new Map(), ceiling = UNROWED_CEILING, entryFloor = ENTRY_FLOOR, crosswalkFloor = CROSSWALK_FLOOR }) {
+  const v = []
+  const known = new Map(files.map((f) => [f.path, f]))
+
+  if (files.length === 0) {
+    v.push('the carry census holds no file, so every number below is a zero nobody measured')
+  }
+  if (entries.length < entryFloor) {
+    v.push(
+      `03-abi.md section 3 yields ${entries.length} entry points, below the declared floor of ${entryFloor}. ` +
+        `Either an entry was removed by a decision, in which case move the floor in that commit, or ` +
+        `the table was reworded out of this generator's reach and every row's entry is now unchecked`
+    )
+  }
+
+  if (placed.size < crosswalkFloor) {
+    v.push(
+      `CROSSWALK.md yields ${placed.size} placed symbols, below the declared floor of ${crosswalkFloor}. ` +
+        `Either the table shrank by a decision, in which case move the floor in that commit, or its ` +
+        `rows changed shape and no row here is checked against it any more`
+    )
+  }
+
+  const claimed = new Map()
+  for (const [path, row] of Object.entries(placement).sort()) {
+    const [to, entry, verdict] = row
+    if (!known.has(path)) {
+      v.push(`${path} has a row and is not in the census, so it names a file the frozen package does not hold`)
+    }
+    if (!VERDICTS.includes(verdict)) {
+      v.push(`${path} is ${verdict}, which is not one of ${VERDICTS.join(', ')}`)
+    }
+    if (entry !== UNPUBLISHED && !entries.includes(entry)) {
+      v.push(`${path} publishes from ${entry}, which is not an entry point of 03-abi.md section 3 and is not ${UNPUBLISHED}`)
+    }
+
+    // The crosswalk, held against this table. See `destinationsFor`.
+    const file = known.get(path)
+    if (file) {
+      const { entries: says } = destinationsFor(file, placed)
+      if (says.size > 0 && !says.has(entry)) {
+        v.push(
+          `${path} is given ${entry} here and CROSSWALK.md sends the symbols it declares to ` +
+            `${[...says].sort().join(', ')}. Two committed artefacts then place the same code in two ` +
+            `places, and each reads correctly on its own`
+        )
+      }
+    }
+    if (verdict === 'dropped') {
+      if (to !== '') v.push(`${path} is dropped and names the destination ${to}. A dropped file lands nowhere`)
+      if (entry !== UNPUBLISHED) v.push(`${path} is dropped and publishes from ${entry}. A dropped file publishes nothing`)
+    } else {
+      if (to === '') {
+        v.push(`${path} is ${verdict} and names no destination, so nothing says where it lands`)
+      } else if (!to.startsWith(DESTINATION_ROOT)) {
+        v.push(`${path} lands at ${to}, which is outside ${DESTINATION_ROOT}`)
+      }
+    }
+    if (to !== '') {
+      if (claimed.has(to)) {
+        v.push(`${to} is claimed by both ${claimed.get(to)} and ${path}. A carry that writes two files to one path loses one`)
+      } else {
+        claimed.set(to, path)
+      }
+      // The two committed artefacts held against each other. `anchor-debt.json` already says which
+      // wave writes 28 paths under `packages/sol/src/`, and a manifest row that lands a carried
+      // file at one of them moves that work into wave 2 without the ledger moving with it. Neither
+      // file is wrong on its own, which is exactly why nothing would have reported it.
+      const wave = anchors.get(to)
+      if (wave !== undefined && wave !== CARRY_WAVE) {
+        v.push(
+          `${path} lands at ${to}, which anchor-debt.json gives to wave ${wave}. Two committed ` +
+            `artefacts then disagree about who writes that file: either the carry does not land it ` +
+            `there, or the debt row moves to wave ${CARRY_WAVE} in the same commit`
+        )
+      }
+    }
+  }
+
+  const unrowed = unrowedCount(files, placement)
+  if (unrowed > ceiling) {
+    v.push(
+      `${unrowed} files have no row in the placement map, above the declared ceiling of ${ceiling}. ` +
+        `A rise means a file reached the census with nobody deciding what happens to it`
+    )
+  }
+  if (unrowed < ceiling) {
+    v.push(
+      `${unrowed} files have no row in the placement map, below the declared ceiling of ${ceiling}. ` +
+        `Lower UNROWED_CEILING to ${unrowed} in the same commit, so the list can only shrink`
+    )
+  }
+  return v
+}
+
+/** The counts the table states about itself, derived once so the prose and the rows cannot disagree. */
+export function summarise(files, placement) {
+  const byReach = { published: 0, internal: 0, named: 0, orphan: 0 }
+  for (const f of files) byReach[reachOf(f).kind]++
+  const rows = Object.entries(placement)
+  const byVerdict = Object.fromEntries(VERDICTS.map((k) => [k, 0]))
+  let withdrawn = 0
+  for (const [path, [, entry, verdict]] of rows) {
+    if (Object.hasOwn(byVerdict, verdict)) byVerdict[verdict]++
+    const f = files.find((x) => x.path === path)
+    if (f && f.publishedBy.length > 0 && entry === UNPUBLISHED) withdrawn++
+  }
+  return {
+    total: files.length,
+    placed: rows.length,
+    unrowed: unrowedCount(files, placement),
+    byReach,
+    byVerdict,
+    withdrawn,
+    bytes: files.reduce((a, f) => a + f.bytes, 0),
+    lines: files.reduce((a, f) => a + f.newlines, 0),
+  }
+}
+
+/** The directory each file belongs to for the shape table, one level under `src/` and whole elsewhere. */
+export function groupOf(path) {
+  if (path.startsWith('src/')) {
+    const rest = path.slice(4)
+    return rest.includes('/') ? `src/${rest.split('/')[0]}` : 'src'
+  }
+  if (path.startsWith('stubs/')) return 'stubs'
+  return '(root)'
+}
+
+export function render(census, entries, placement, placed = new Map()) {
+  const files = census.files
+  const s = summarise(files, placement)
+  const groups = new Map()
+  for (const f of files) {
+    const g = groupOf(f.path)
+    if (!groups.has(g)) groups.set(g, { files: 0, placed: 0 })
+    groups.get(g).files++
+    if (Object.hasOwn(placement, f.path)) groups.get(g).placed++
+  }
+
+  const out = []
+  out.push('# CARRY-MANIFEST: the frozen package, file by file')
+  out.push('')
+  out.push('**Generated by `build-carry-manifest.mjs`. Do not edit by hand.**')
+  out.push('')
+  out.push(
+    `Every file wave 2 has to decide about: ${s.total} files of the package frozen at ` +
+      `\`${census.frozenAt}\`, ${s.bytes} bytes and ${s.lines} lines, measured by ` +
+      '`_evidence/carry-surface.mjs`. ' +
+      `${s.placed} placed, ${s.unrowed} with no row (ceiling ${UNROWED_CEILING}). ` +
+      'The unrowed count only shrinks and it reaches zero before the first file is carried.'
+  )
+  out.push('')
+  out.push(
+    'The subject is wider than `src/`, under the decision of 2026-09-20: every file under `src/`, ' +
+      'every template under `stubs/`, and the two at the package root the published surface reaches. ' +
+      '`configure.ts` and the templates are what decide what a host database becomes, and the record ' +
+      'that specified this table stops at `src/`.'
+  )
+  out.push('')
+  const namers = [...new Set(files.filter((f) => f.namedBy !== null).map((f) => f.namedBy))].sort()
+  out.push(
+    `Core publishes ${s.byReach.published} of these files from at least one of its ` +
+      `${Object.keys(census.entries).length} entry points. Of the rest, ${s.byReach.internal} are ` +
+      `imported by a published file without being published themselves, ${s.byReach.named} are ` +
+      `reached by NAME rather than by an import, and ${s.byReach.orphan} are reached by nothing at ` +
+      'all. Those last two classes are the ones a carry gets wrong, because a file nothing imports ' +
+      'looks dead: ' +
+      namers
+        .map((n) => `${files.filter((f) => f.namedBy === n).length} are loaded by writing their names in \`${n}\``)
+        .join(', ') +
+      '.'
+  )
+  out.push('')
+  out.push(
+    `Of the files core publishes, ${s.withdrawn} are marked \`${UNPUBLISHED}\` here. That is a ` +
+      'withdrawal of published surface, and it is a decision rather than a consequence of one.'
+  )
+  out.push('')
+  const guided = files.filter((f) => destinationsFor(f, placed).entries.size > 0)
+  const split = files.filter((f) => destinationsFor(f, placed).entries.size > 1)
+  const leaving = files.filter((f) => {
+    const d = destinationsFor(f, placed)
+    return d.leaving.size > 0 && d.entries.size > 0
+  })
+  out.push(
+    `\`CROSSWALK.md\` already places ${placed.size} symbols, and ${guided.length} of these files ` +
+      `declare at least one of them, so ${files.length - guided.length} rows are decisions with no ` +
+      'guidance of any kind. A row that contradicts the crosswalk is a violation here, which is the ' +
+      'only thing holding the two artefacts together: they decide the same thing at two ' +
+      'granularities and each reads correctly on its own.'
+  )
+  out.push('')
+  if (split.length > 0 || leaving.length > 0) {
+    out.push(
+      `${split.length} of these files ${split.length === 1 ? 'declares' : 'declare'} symbols the ` +
+        `crosswalk sends to two different entry ` +
+        `points, and ${leaving.length} ${leaving.length === 1 ? 'declares' : 'declare'} symbols that ` +
+        'leave the package altogether. Finding 46 ' +
+        'of the closing round of `DECISION-2026-09-19-greenfield-execution.md` says there are none of ' +
+        'the first kind, reached by reading one barrel. They are decisions rather than violations: a ' +
+        'file can land once and be re-exported from two places.'
+    )
+    out.push('')
+    out.push('| File | Goes to |')
+    out.push('|---|---|')
+    for (const f of [...new Set([...split, ...leaving])].sort((a, b) => a.path.localeCompare(b.path))) {
+      const d = destinationsFor(f, placed)
+      out.push(`| \`${f.path}\` | ${[...d.entries, ...d.leaving].sort().map((x) => `\`${x}\``).join(', ')} |`)
+    }
+    out.push('')
+  }
+  out.push('## The shape of the work')
+  out.push('')
+  out.push('| Directory | Files | Placed | With no row |')
+  out.push('|---|---|---|---|')
+  for (const [g, c] of [...groups].sort((a, b) => b[1].files - a[1].files || a[0].localeCompare(b[0]))) {
+    out.push(`| \`${g}\` | ${c.files} | ${c.placed} | ${c.files - c.placed} |`)
+  }
+  out.push('')
+  out.push('## Verdicts')
+  out.push('')
+  out.push('| Verdict | Files | What it means |')
+  out.push('|---|---|---|')
+  out.push(`| carried | ${s.byVerdict.carried} | The bytes land unchanged, and wave 2's diff against the frozen tree has no line for it. |`)
+  out.push(`| rewritten | ${s.byVerdict.rewritten} | The file is replaced by sol's own, and the invariant that authorised the change is named in the wave record. |`)
+  out.push(`| dropped | ${s.byVerdict.dropped} | Nothing lands. The file's absence is the decision. |`)
+  out.push(`| (no row) | ${s.unrowed} | Nobody has decided. This column reaches zero before the carry starts. |`)
+  out.push('')
+  out.push('## The manifest')
+  out.push('')
+  out.push('| File | Core reach | To | Entry | Verdict |')
+  out.push('|---|---|---|---|---|')
+  for (const f of files) {
+    const reach = reachOf(f)
+    const row = placement[f.path]
+    const [to, entry, verdict] = row ?? ['', '', '']
+    out.push(
+      `| \`${f.path}\` | ${reach.kind === 'published' ? reach.detail : `${reach.kind}, ${reach.detail}`} | ` +
+        `${to ? `\`${to}\`` : ''} | ${entry ? (entry === UNPUBLISHED ? UNPUBLISHED : `\`${entry}\``) : ''} | ${verdict} |`
+    )
+  }
+  out.push('')
+  return out.join('\n')
+}
+
+function selfTest() {
+  const failures = []
+  const say = (label, ok, detail = '') => {
+    if (!ok) failures.push(label)
+    console.log(`${ok ? 'ok  ' : 'FALLA'}  ${label}${ok || !detail ? '' : `  (${detail})`}`)
+  }
+  const file = (path, over = {}) => ({
+    path,
+    bytes: 10,
+    newlines: 1,
+    sha256: 'x',
+    crlf: false,
+    publishedBy: [],
+    depth: null,
+    imports: 0,
+    namedBy: null,
+    declares: [],
+    ...over,
+  })
+  const files = [file('src/a.ts', { publishedBy: ['.'], depth: 0, imports: 1 }), file('src/b.ts', { imports: 1 }), file('stubs/c.stub', { namedBy: 'configure.ts' })]
+  const entries = ['.', '/types', '/models', '/sdk', '/plugin', '/events', '/egress', '/health', '/observability', '/exceptions', '/isolation', '/secrets', '/audit', '/metering', '/jobs', '/middleware', '/testing', '/commands', '/providers/sol_provider']
+  const good = {
+    'src/a.ts': ['packages/sol/src/a.ts', '.', 'carried'],
+    'src/b.ts': ['packages/sol/src/b.ts', UNPUBLISHED, 'rewritten'],
+    'stubs/c.stub': ['', UNPUBLISHED, 'dropped'],
+  }
+  const base = (over = {}) => ({ files, entries, placement: good, ceiling: 0, crosswalkFloor: 0, ...over })
+
+  const cases = [
+    ['mutante nulo: tres filas bien puestas y un techo de cero no violan nada', base(), 0],
+    ['una fila que nombra un fichero fuera del censo falla', base({ placement: { ...good, 'src/gone.ts': ['packages/sol/src/gone.ts', '.', 'carried'] } }), 1],
+    ['un veredicto fuera del conjunto cerrado falla', base({ placement: { 'src/a.ts': ['packages/sol/src/a.ts', '.', 'moved'] }, ceiling: 2 }), 1],
+    ['una entrada que 03-abi.md no declara falla', base({ placement: { 'src/a.ts': ['packages/sol/src/a.ts', '/nope', 'carried'] }, ceiling: 2 }), 1],
+    ['un dropped con destino falla', base({ placement: { 'src/a.ts': ['packages/sol/src/a.ts', UNPUBLISHED, 'dropped'] }, ceiling: 2 }), 1],
+    ['un dropped que publica falla', base({ placement: { 'src/a.ts': ['', '.', 'dropped'] }, ceiling: 2 }), 1],
+    ['un carried sin destino falla', base({ placement: { 'src/a.ts': ['', '.', 'carried'] }, ceiling: 2 }), 1],
+    ['un destino fuera de packages/sol/ falla', base({ placement: { 'src/a.ts': ['packages/other/a.ts', '.', 'carried'] }, ceiling: 2 }), 1],
+    [
+      'dos ficheros al mismo destino falla, porque un acarreo que escribe dos veces pierde uno',
+      base({ placement: { 'src/a.ts': ['packages/sol/src/a.ts', '.', 'carried'], 'src/b.ts': ['packages/sol/src/a.ts', '.', 'carried'] }, ceiling: 1 }),
+      1,
+    ],
+    [
+      'un destino que anchor-debt.json le da a otra ola falla, que es el choque de dos artefactos commiteados',
+      base({ placement: { 'src/a.ts': ['packages/sol/src/models/registry.ts', '.', 'carried'] }, ceiling: 2, anchors: new Map([['packages/sol/src/models/registry.ts', 4]]) }),
+      1,
+    ],
+    [
+      'mutante nulo: el mismo destino cuando el lastre ya dice ola 2 no falla',
+      base({ placement: { 'src/a.ts': ['packages/sol/src/models/registry.ts', '.', 'carried'] }, ceiling: 2, anchors: new Map([['packages/sol/src/models/registry.ts', 2]]) }),
+      0,
+    ],
+    // The crosswalk held against this table, which is the rule that keeps two committed artefacts
+    // from placing the same code in two places while each reads correctly on its own.
+    [
+      'una fila que contradice a CROSSWALK.md falla',
+      base({
+        files: [file('src/a.ts', { publishedBy: ['.'], depth: 0, imports: 1, declares: ['Widget'] }), files[1], files[2]],
+        placement: { 'src/a.ts': ['packages/sol/src/a.ts', '/models', 'carried'] },
+        placed: new Map([['Widget', '/types']]),
+        ceiling: 2,
+      }),
+      1,
+    ],
+    [
+      'mutante nulo: la misma fila de acuerdo con CROSSWALK.md no falla',
+      base({
+        files: [file('src/a.ts', { publishedBy: ['.'], depth: 0, imports: 1, declares: ['Widget'] }), files[1], files[2]],
+        placement: { 'src/a.ts': ['packages/sol/src/a.ts', '/types', 'carried'] },
+        placed: new Map([['Widget', '/types']]),
+        ceiling: 2,
+      }),
+      0,
+    ],
+    [
+      'un fichero que parte entre dos entradas acepta cualquiera de las dos y no la tercera',
+      base({
+        files: [file('src/a.ts', { publishedBy: ['.'], depth: 0, imports: 1, declares: ['Widget', 'Gadget'] }), files[1], files[2]],
+        placement: { 'src/a.ts': ['packages/sol/src/a.ts', '/sdk', 'carried'] },
+        placed: new Map([['Widget', '/types'], ['Gadget', '/sdk']]),
+        ceiling: 2,
+      }),
+      0,
+    ],
+    [
+      'un destino de satelite no cuenta como entrada de sol, asi que no contradice una fila',
+      base({
+        files: [file('src/a.ts', { publishedBy: ['.'], depth: 0, imports: 1, declares: ['Widget', 'Gone'] }), files[1], files[2]],
+        placement: { 'src/a.ts': ['packages/sol/src/a.ts', '/types', 'carried'] },
+        placed: new Map([['Widget', '/types'], ['Gone', '@adonisjs-lasagna/quotas']]),
+        ceiling: 2,
+      }),
+      0,
+    ],
+    [
+      'retirar de la superficie un fichero cuyos simbolos CROSSWALK.md publica falla',
+      base({
+        files: [file('src/a.ts', { publishedBy: ['.'], depth: 0, imports: 1, declares: ['Widget'] }), files[1], files[2]],
+        placement: { 'src/a.ts': ['packages/sol/src/a.ts', UNPUBLISHED, 'carried'] },
+        placed: new Map([['Widget', '/types']]),
+        ceiling: 2,
+      }),
+      1,
+    ],
+    ['un censo vacio falla', base({ files: [], placement: {}, ceiling: 0 }), 1],
+    ['un techo por encima del recuento falla, asi que la lista solo encoge', base({ ceiling: 1 }), 1],
+    ['un techo por debajo del recuento falla', { files, entries, placement: {}, ceiling: 2, crosswalkFloor: 0 }, 1],
+    ['un conjunto de entradas por debajo del suelo falla', base({ entries: entries.slice(0, 4) }), 1],
+    [
+      'un CROSSWALK.md vaciado deja la comprobacion cruzada inerte, asi que tiene suelo',
+      base({ placed: new Map(), crosswalkFloor: 157 }),
+      1,
+    ],
+  ]
+
+  for (const [label, input, want] of cases) {
+    const got = validate(input).length
+    say(label, got === want, `esperaba ${want}, dio ${got}`)
+  }
+
+  // The entry set comes out of the real document, which is the half a pure input cannot check.
+  const abi = existsSync(ABI) ? readFileSync(ABI, 'utf8') : ''
+  const parsed = entriesFrom(abi)
+  say(`el set de entradas sale de 03-abi.md y da ${parsed.length}`, parsed.length >= ENTRY_FLOOR && parsed.includes('.') && parsed.includes('/providers/sol_provider'), parsed.join(' '))
+
+  // And a reworded table is a LOUD failure rather than a quiet one.
+  say('una tabla reformulada deja el set por debajo del suelo y la corrida roja', validate({ files, entries: entriesFrom('no table here'), placement: {}, ceiling: 3 }).some((v) => v.includes('below the declared floor')))
+
+  // The crosswalk reader, over the committed table rather than over a paraphrase of it, and the
+  // split measurement that refutes finding 46 of the closing round of 2026-09-19.
+  const table = existsSync(CROSSWALK) ? readFileSync(CROSSWALK, 'utf8') : ''
+  const placedReal = crosswalkDestinations(table)
+  say(`CROSSWALK.md da ${placedReal.size} simbolos colocados`, placedReal.size >= 157)
+
+  // The anchor reader, over the committed ledger rather than over a paraphrase of it.
+  const debt = existsSync(ANCHORS) ? JSON.parse(readFileSync(ANCHORS, 'utf8')) : { unbuilt: {} }
+  const waves = anchorWaves(debt)
+  say(`anchor-debt.json da ${waves.size} rutas con ola`, waves.size >= 28 && [...waves.values()].every((w) => Number.isInteger(w)))
+
+  // The render is a table a person reads, so one case watches its shape.
+  const shaped = render(
+    { frozenAt: 'e861abd', entries: { '.': 'src/index.ts' }, files },
+    entries,
+    good,
+    new Map([['Widget', '/types']])
+  )
+  const shapeOk =
+    shaped.startsWith('# CARRY-MANIFEST') &&
+    shaped.includes('| File | Core reach | To | Entry | Verdict |') &&
+    shaped.includes('| `stubs/c.stub` | named, by `configure.ts` |') &&
+    shaped.endsWith('\n')
+  say('el render lleva cabecera, la tabla y una fila por fichero del censo', shapeOk)
+
+  const total = cases.length + 5
+  const FLOOR = 26
+  if (total < FLOOR) {
+    console.error(`\nbuild-carry-manifest --self-test: ${total} casos, por debajo del suelo declarado de ${FLOOR}`)
+    process.exit(1)
+  }
+  if (failures.length > 0) {
+    console.error(`\nbuild-carry-manifest --self-test: FALLA (${failures.length} de ${total})`)
+    process.exit(1)
+  }
+  console.log(`\nbuild-carry-manifest --self-test: OK (${total} casos)`)
+}
+
+// Guarded so that importing this file does nothing: no read, no write, no output.
+// `check-generators-honour-check.mjs` rule 2 enforces it by importing every module under `design/`
+// and `scripts/` and failing any that prints or writes.
+if (import.meta.main) {
+  if (process.argv.includes('--self-test')) selfTest()
+  else {
+    const census = JSON.parse(
+      required(CENSUS, 'It is a committed measurement of the package frozen at e861abd: restore it from git, or take it again with node design/sol-build/take-census.mjs carry-surface.mjs --corpus <dir>.')
+    )
+    const entries = entriesFrom(required(ABI, 'It is the document that decides sol\'s entry points.'))
+    const anchors = anchorWaves(JSON.parse(required(ANCHORS, 'It is the committed anchor ledger.')))
+    const placed = crosswalkDestinations(required(CROSSWALK, 'Generate it with node design/sol-build/build-crosswalk.mjs.'))
+    const violations = validate({ files: census.files, entries, placement: PLACEMENT, anchors, placed })
+
+    const rendered = render(census, entries, PLACEMENT, placed)
+    if (process.argv.includes('--check')) {
+      const current = existsSync(OUT) ? readFileSync(OUT, 'utf8') : ''
+      if (current !== rendered) violations.push(`${OUT} does not match its sources. Regenerate it without --check.`)
+    } else {
+      writeFileSync(OUT, rendered)
+    }
+
+    const s = summarise(census.files, PLACEMENT)
+    console.log(
+      `ficheros: ${s.total}   colocados: ${s.placed}   sin fila: ${s.unrowed} (techo ${UNROWED_CEILING})   ` +
+        `entradas de sol: ${entries.length}`
+    )
+    console.log(
+      `publicados por core: ${s.byReach.published}   internos: ${s.byReach.internal}   ` +
+        `por nombre: ${s.byReach.named}   huerfanos: ${s.byReach.orphan}`
+    )
+    const guided = census.files.filter((f) => destinationsFor(f, placed).entries.size > 0)
+    const split = census.files.filter((f) => destinationsFor(f, placed).entries.size > 1)
+    console.log(
+      `simbolos colocados por CROSSWALK.md: ${placed.size}   ficheros con guia: ${guided.length}   ` +
+        `ficheros que parten entre dos entradas: ${split.length}`
+    )
+    for (const f of split) {
+      console.log(`  parte  ${f.path} -> ${[...destinationsFor(f, placed).entries].sort().join(', ')}`)
+    }
+    for (const f of census.files) {
+      const d = destinationsFor(f, placed)
+      if (d.leaving.size > 0 && d.entries.size > 0) {
+        console.log(`  se parte del paquete  ${f.path} -> ${[...d.entries, ...d.leaving].sort().join(', ')}`)
+      }
+    }
+    for (const v of violations) console.log(`VIOLACION  ${v}`)
+    process.exitCode = violations.length > 0 ? 1 : 0
+  }
+}

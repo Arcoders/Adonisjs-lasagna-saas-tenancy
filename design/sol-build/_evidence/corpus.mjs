@@ -104,6 +104,53 @@ export const DIVERGED = 4
 export const PRINT_ONLY = '--print'
 
 /**
+ * The flag that takes a census for the FIRST time, and the hole it closes was measured rather than
+ * imagined.
+ *
+ * This fence covered a census's whole life except its beginning. `decide` refused every HISTORICAL
+ * run whose committed output was absent, with a message telling the caller to run it from the
+ * repository root, so on 2026-09-21 the second census this bundle needed was refused by that
+ * message while standing in the repository root, and the refusal named a cause that was not the
+ * cause. There was no command that could produce a census that did not exist yet. The two that do
+ * exist were committed on 2026-09-08, before any of this, so nothing had ever needed one, and an
+ * arrangement with no way in is one a person leaves by hand: a throwaway script with a
+ * `writeFileSync` in it, which is precisely the shape rule 8 of `check-evidence-corpus.mjs` exists
+ * to make impossible inside this directory.
+ *
+ * SO BIRTH IS A PATH AND NOT AN EXCEPTION, and it is admitted under the same conditions as a
+ * re-derivation plus two of its own: the committed file must NOT exist, and the caller must have
+ * typed this flag. A census is born once. Asking for it again over a census that is already here
+ * is refused, which is what keeps this from being the write the repair of 2026-09-20 removed.
+ */
+export const EMIT = '--emit'
+
+/**
+ * The exit code of a birth, and it is a fifth code for the same reason {@link DIVERGED} is a
+ * fourth: it is a closed outcome that means something no other code means.
+ *
+ * A birth is not a success in the sense a green run is. The census has been taken and it is not
+ * yet anywhere, so the run that produced it has done half of a job that only `take-census.mjs`
+ * finishes. Folding it into 0 would make a birth indistinguishable from `IDENTICO` to anything
+ * that reads exit codes, and rule 9 reads exit codes.
+ */
+export const EMITTED = 5
+
+/**
+ * The markers around a census on its way out through stdout, which is how the bytes leave a
+ * process that owns no write.
+ *
+ * WHY STDOUT AND NOT A WRITE HERE. `check-evidence-corpus.mjs`'s rule 8 is applied to this module
+ * by name: `inspect` reads `corpus.mjs` and requires that it import no writer from `node:fs`, on
+ * the argument that if the file holding the choke could write then the whole arrangement is
+ * decoration. That argument is right and this repair does not spend it. The bytes are printed with
+ * their digest, `take-census.mjs` captures them, checks the digest and performs the single write,
+ * and that write lives in a module under `design/sol-build/` where the generator gate already
+ * imports every module and asserts what an import does.
+ */
+export const BIRTH_OPEN = '--- censo ---'
+export const BIRTH_CLOSE = '--- fin del censo ---'
+
+/**
  * Where the caller pointed this run, from `--corpus <dir>` or `SOL_EVIDENCE_CORPUS`.
  * Exported so the gate can drive the resolution without spawning.
  */
@@ -120,9 +167,26 @@ export function corpusFrom(argv = process.argv.slice(2), env = process.env) {
  * The pure rule, so the gate can plant every branch without a filesystem or a child process.
  * Returns `{ ok: true, root }` or `{ ok: false, reason }`.
  */
-export function decide(spec, corpus, exists, printOnly = false) {
+export function decide(spec, corpus, exists, printOnly = false, emit = false) {
   if (!KINDS.includes(spec.kind)) {
     return { ok: false, reason: `${spec.script}: declares kind "${spec.kind}", which is not one of ${KINDS.join(', ')}` }
+  }
+
+  // A FLAG THE SCANNER CANNOT HONOUR IS A TYPO, NOT A NO-OP. Both flags below exist for a
+  // HISTORICAL census and mean nothing to the other two kinds, and until 2026-09-21 they were
+  // accepted and ignored: `test-audit.mjs --corpus <dir> --print --emit` ran an ordinary scan
+  // and exited 0, so a CI job could believe it had taken a census and have taken nothing. That
+  // is an absence folded into a value with the flag as the value, which is R6 with this module
+  // as the subject. Found by the executor lens of this commit's closing round.
+  if (spec.kind !== HISTORICAL && (printOnly || emit)) {
+    const given = [printOnly ? PRINT_ONLY : null, emit ? EMIT : null].filter(Boolean).join(' and ')
+    return {
+      ok: false,
+      reason:
+        `${spec.script} was given ${given}, and it declares ${spec.kind} rather than ${HISTORICAL}. ` +
+        `Those flags re-derive or take a committed census and this scanner has none, so honouring ` +
+        `them would be doing nothing while reporting success. Run it without them.`,
+    }
   }
 
   if (spec.kind === HISTORICAL) {
@@ -148,15 +212,7 @@ export function decide(spec, corpus, exists, printOnly = false) {
       // only `reads`, so the declaration was decoration; `abi-supply.mjs` read one and declared
       // none at all. Both are resolved against REPO_ROOT from here on, so naming them is the only
       // way to reach one and the chdir cannot redirect it.
-      // The committed census this run re-derives has to be reachable too, or `publish` compares
-      // against a file that is not there and calls the result DIVERGED. Run from anywhere but the
-      // repository root, `abi-demand.mjs --print` reported a false divergence instead of refusing,
-      // while `abi-supply.mjs` refused correctly for the unrelated reason that it declares an
-      // artefact. Found by the closing round of 2026-09-20.
-      const ungiven = [
-        ...(spec.artefacts ?? []).filter((file) => !exists(file)),
-        ...(exists(join('design/sol-build', spec.output)) ? [] : [spec.output]),
-      ]
+      const ungiven = (spec.artefacts ?? []).filter((file) => !exists(file))
       if (ungiven.length > 0) {
         return {
           ok: false,
@@ -166,7 +222,40 @@ export function decide(spec, corpus, exists, printOnly = false) {
             `from there: node ${spec.script} --corpus <dir> ${PRINT_ONLY}.`,
         }
       }
-      return { ok: true, root: corpus, print: true }
+
+      // The committed census this run re-derives has to be reachable too, or `publish` compares
+      // against a file that is not there and calls the result DIVERGED. Run from anywhere but the
+      // repository root, `abi-demand.mjs --print` reported a false divergence instead of refusing,
+      // while `abi-supply.mjs` refused correctly for the unrelated reason that it declares an
+      // artefact. Found by the closing round of 2026-09-20.
+      //
+      // AND IT USED TO BE THE SAME CHECK AS THE ONE ABOVE, which is how the absence of a census
+      // came to be reported as a caller standing in the wrong directory. Two different situations
+      // arrived at one message: a scanner run from somewhere else, which the message fixes, and a
+      // census that has never been taken, which no command could fix. They are separated here, and
+      // the second one now has a way out rather than a wrong diagnosis. See EMIT.
+      const born = exists(join('design/sol-build', spec.output))
+      if (emit && born) {
+        return {
+          ok: false,
+          reason:
+            `${spec.script} is asked to take ${spec.output} for the first time and that file is ` +
+            `already here. A census is born once: after that it is a committed measurement, and a ` +
+            `second birth over it is the overwrite this fence exists to prevent, whatever tree it ` +
+            `was taken against. Compare instead: node ${spec.script} --corpus <dir> ${PRINT_ONLY}.`,
+        }
+      }
+      if (!emit && !born) {
+        return {
+          ok: false,
+          reason:
+            `${spec.script} re-derives ${spec.output} and that census has never been taken, so ` +
+            `there is nothing to compare against. Run it from the repository root if the file is ` +
+            `there and this says otherwise. To take it for the first time: node ` +
+            `design/sol-build/take-census.mjs ${spec.script} --corpus <dir>.`,
+        }
+      }
+      return { ok: true, root: corpus, print: true, emit }
     }
     return {
       ok: false,
@@ -259,19 +348,28 @@ export function withoutCorpusFlag(argv) {
  * change what a committed measurement means, and none of them is the subject of this wave.
  */
 export function declareCorpus(spec) {
-  const verdict = decide(spec, corpusFrom(), existsSync, process.argv.includes(PRINT_ONLY))
+  const verdict = decide(
+    spec,
+    corpusFrom(),
+    existsSync,
+    process.argv.includes(PRINT_ONLY),
+    process.argv.includes(EMIT)
+  )
   if (!verdict.ok) {
     console.error(verdict.reason)
     process.exit(REFUSED)
   }
+  // BOTH flags are consumed, for the reason `withoutCorpusFlag` gives about `--corpus`: four
+  // scanners here read a positional argument of their own, and one left in place was read as a
+  // package name on the first run against a real corpus.
   process.argv = process.argv
     .slice(0, 2)
-    .concat(withoutCorpusFlag(process.argv.slice(2)).filter((a) => a !== PRINT_ONLY))
+    .concat(withoutCorpusFlag(process.argv.slice(2)).filter((a) => a !== PRINT_ONLY && a !== EMIT))
   if (verdict.root !== undefined) process.chdir(verdict.root)
   return {
     ...verdict,
     artefact: (rel) => artefactPath(spec, rel),
-    publish: (value) => publish(spec, value),
+    publish: (value) => publish(spec, value, verdict),
   }
 }
 
@@ -331,12 +429,30 @@ export function artefactPath(spec, rel) {
  * run and fingerprints three trees around it; this function is the choke, and those two are what
  * make going around it visible.
  */
-export function publish(spec, value) {
+export function publish(spec, value, verdict) {
   const rendered = JSON.stringify(value, null, spec.space ?? 1)
   const bytes = Buffer.byteLength(rendered)
   const sha = createHash('sha256').update(rendered).digest('hex')
+
+  // A BIRTH LEAVES THROUGH STDOUT, because this module may not write and that rule is worth more
+  // than the convenience of writing here. The digest goes out on the line above the payload so the
+  // reader of these bytes can tell whether what it captured is what was rendered, which a pipe on
+  // a machine with a different console encoding is not guaranteed to preserve.
+  if (verdict?.emit) {
+    console.log(`censo ${spec.output}: ${bytes} bytes sha256:${sha}  NACIENDO`)
+    console.log(BIRTH_OPEN)
+    console.log(rendered)
+    console.log(BIRTH_CLOSE)
+    process.exitCode = EMITTED
+    return
+  }
+
   const committed = join(REPO_ROOT, 'design/sol-build', spec.output)
   if (!existsSync(committed)) {
+    // Unreachable through `declareCorpus`, which refuses an unborn census before the scan runs.
+    // Kept because `publish` is exported and `check-evidence-corpus.mjs` drives both of its
+    // outcomes directly, and because a file deleted between the fence and this line is a state
+    // nothing else reports.
     console.log(`censo ${spec.output}: ${bytes} bytes sha256:${sha}  SIN COMMITEAR`)
     process.exitCode = DIVERGED
     return

@@ -647,7 +647,7 @@ only if this lands after wave 2, which section 4 argues against.
 
 ## 4. Fix order
 
-**MFT-07 first, in wave 2, before anything else here.** `20-execution.md`'s wave 2 generates the seventeen
+**MFT-07 first, in wave 2, before anything else here.** `20-execution.md`'s wave 2 generates the nineteen
 goldens and calls them the specification. If the barrel becomes module-scoped after they exist, MFT-01
 through MFT-06 land as silent additions to an entry nobody is diffing yet. If it happens in wave 2, every
 later invariant here arrives as a reviewed golden diff.

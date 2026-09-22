@@ -1,0 +1,48 @@
+=== 1. lo que el escaner hace sin corpus, que es lo que un CI escribiria por error
+[exit  2] carry-surface.mjs (sin nada)
+          carry-surface.mjs does not run. Its output IS the measurement: _evidence/carry-surface.json in this bundle, taken against the monorepo sol replaces at e861abd. 
+
+=== 2. el parto sobre un censo que ya existe
+[exit  1] take-census carry-surface.mjs --corpus <frozen>
+          carry-surface.mjs: the scanner exited 2 rather than 5. 2 is the fence refusing, and it refuses a birth when the census is already here. Its own message says whi
+
+=== 3. desde otro directorio, que es el caso que el mensaje viejo diagnosticaba mal
+[exit  1] take-census desde design/sol-build/
+          design/sol-build/_evidence/carry-surface.mjs is not here. Run this from the repository root
+[exit  2] carry-surface --print desde design/sol-build/
+          carry-surface.mjs re-derives _evidence/carry-surface.json and that census has never been taken, so there is nothing to compare against. Run it from the reposito
+
+=== 4. sin argumentos y con argumentos mal puestos
+[exit  1] take-census (sin nada)
+          no scanner was named. Run: node design/sol-build/take-census.mjs <scanner.mjs> --corpus <dir>
+[exit  1] take-census sin --corpus
+          no corpus was named. A census is a measurement of a tree, so the tree has to be named: --corpus <dir>
+[exit  1] take-census con el orden invertido
+          carry-surface.mjs: the scanner exited 2 rather than 5. 2 is the fence refusing, and it refuses a birth when the census is already here. Its own message says whi
+[exit  1] take-census con un escaner que no existe
+          design/sol-build/_evidence/nope.mjs is not here. Run this from the repository root
+
+=== 5. --emit sobre un escaner CORPUS, que nunca deberia nacer nada
+[exit  2] test-audit.mjs --corpus <frozen> --print --emit
+          test-audit.mjs was given --print and --emit, and it declares corpus rather than historical. Those flags re-derive or take a committed census and this scanner ha
+
+=== 6. la variable de entorno, que es la otra via a un corpus
+[exit  0] carry-surface --print con SOL_EVIDENCE_CORPUS
+          censo _evidence/carry-surface.json: 141657 bytes sha256:566146d15562502b4f6629af12bd0fa29b8e45a23b0dcdbc7308ed3e59d6161d  IDENTICO
+
+=== 7. un corpus que no es el arbol congelado
+[exit  4] carry-surface --print contra un corpus ajeno
+          censo _evidence/carry-surface.json: 395 bytes sha256:9378ed797370a189560cdae81644116166172faada3010cc59db60164400d419  DIFIERE (commiteado: 141657 bytes sha256:
+[exit  1] take-census contra un corpus ajeno
+          carry-surface.mjs: the scanner exited 2 rather than 5. 2 is the fence refusing, and it refuses a birth when the census is already here. Its own message says whi
+
+=== 8. el censo borrado: lo que ve quien no tiene el arbol congelado
+[exit  2] carry-surface --print con el censo ausente
+          carry-surface.mjs re-derives _evidence/carry-surface.json and that census has never been taken, so there is nothing to compare against. Run it from the reposito
+[exit  1] check-evidence-corpus con el censo ausente
+          scanners: 12 (suelo 12)   ejecutados sin corpus: 11   corridas --print: 2   corridas --emit: 2
+[exit  1] build-carry-manifest con el censo ausente
+          design/sol-build/_evidence/carry-surface.json is not here, and this generator is a pure function of it. It is a committed measurement of the package frozen at e
+[exit  0] take-census con el censo ausente
+          censo _evidence/carry-surface.json: 141657 bytes sha256:566146d15562502b4f6629af12bd0fa29b8e45a23b0dcdbc7308ed3e59d6161d  ESCRITO
+          re-nacido identico al commiteado: true

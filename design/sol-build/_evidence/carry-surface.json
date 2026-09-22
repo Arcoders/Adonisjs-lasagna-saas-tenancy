@@ -1,0 +1,6457 @@
+{
+ "frozenAt": "e861abd",
+ "package": "packages/core",
+ "entries": {
+  ".": "src/index.ts",
+  "./config": "src/config.ts",
+  "./safe-fetch": "src/utils/safe_fetch.ts",
+  "./signals": "src/utils/signals.ts",
+  "./internal": "src/internal.ts",
+  "./base-models": "src/models/base/index.ts",
+  "./models/satellites": "src/models/satellites/index.ts",
+  "./middleware": "src/middleware/index.ts",
+  "./services": "src/services/index.ts",
+  "./events": "src/events/index.ts",
+  "./jobs": "src/jobs/index.ts",
+  "./types": "src/types/index.ts",
+  "./exceptions": "src/exceptions/index.ts",
+  "./providers/multitenancy_provider": "src/providers/multitenancy_provider.ts",
+  "./commands": "src/commands/main.ts",
+  "./testing": "src/testing/index.ts",
+  "./health": "src/health/index.ts",
+  "./sdk": "src/sdk/index.ts",
+  "./plugin": "src/sdk/plugin.ts",
+  "./mixins": "src/models/mixins/index.ts"
+ },
+ "files": [
+  {
+   "path": "configure.ts",
+   "bytes": 31608,
+   "newlines": 720,
+   "sha256": "87ea9e089dd5df376ea5978ed78b0edb192bd79676d6936a623778e9aa653a4c",
+   "crlf": true,
+   "publishedBy": [
+    "."
+   ],
+   "depth": 1,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "ALL_FEATURES",
+    "ApiCompatPartition",
+    "CORE_SCAFFOLD",
+    "ENV_VALIDATIONS",
+    "KNOWN_FEATURES",
+    "OPT_IN_BUNDLES",
+    "SATELLITE_BUNDLES",
+    "configure",
+    "default",
+    "filterUnknown",
+    "parseWithFlag",
+    "partitionSatellitesByApiCompat",
+    "resolveMigrationStubs"
+   ]
+  },
+  {
+   "path": "index.ts",
+   "bytes": 32,
+   "newlines": 1,
+   "sha256": "483cf3828290f8b5ac56edaa9044268d612098ba4fca878d24626184e2ffdbc1",
+   "crlf": true,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": null,
+   "declares": []
+  },
+  {
+   "path": "src/commands/activate_tenant.ts",
+   "bytes": 1556,
+   "newlines": 43,
+   "sha256": "285702712333f79a529ed72474fca8c2b9d66db15f131cfe8afdfadd337e1696",
+   "crlf": true,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "src/commands/commands.json",
+   "declares": [
+    "ActivateTenant",
+    "default"
+   ]
+  },
+  {
+   "path": "src/commands/audit_cli_action.ts",
+   "bytes": 1633,
+   "newlines": 45,
+   "sha256": "3d9739f03fb35b7a6f9680030191b67428bcd1a1946dc6713ad8b60664979371",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 3,
+   "namedBy": null,
+   "declares": [
+    "AuditCliActionOptions",
+    "auditCliAction"
+   ]
+  },
+  {
+   "path": "src/commands/commands.json",
+   "bytes": 32521,
+   "newlines": 569,
+   "sha256": "c43d23c33fef519337ec5f1df7b1768b5f86cec90c0f6e013879b731fbfe0c41",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": null,
+   "declares": []
+  },
+  {
+   "path": "src/commands/create_tenant.ts",
+   "bytes": 2522,
+   "newlines": 68,
+   "sha256": "7a7b88fbcfa344297b47f16115213ae26d24b3d690fce20980bd6f85935c84f2",
+   "crlf": true,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "src/commands/commands.json",
+   "declares": [
+    "CreateTenant",
+    "default"
+   ]
+  },
+  {
+   "path": "src/commands/destroy_tenant.ts",
+   "bytes": 4277,
+   "newlines": 104,
+   "sha256": "7d6fc6a896d00043707b6325afd31c97fc6af93b7658ba643b4d72452d31475d",
+   "crlf": true,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "src/commands/commands.json",
+   "declares": [
+    "DestroyTenant",
+    "default"
+   ]
+  },
+  {
+   "path": "src/commands/health_check.ts",
+   "bytes": 4205,
+   "newlines": 120,
+   "sha256": "4363a96f5039c355008486253ec6a2026fdc59d9c4512af26b4691abed2133d4",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "src/commands/commands.json",
+   "declares": [
+    "HealthCheck",
+    "default"
+   ]
+  },
+  {
+   "path": "src/commands/index.ts",
+   "bytes": 2796,
+   "newlines": 39,
+   "sha256": "89ef12b1a562a367b7c23cae2976d70c74817a185caa64bed9afab4b5f91f9b2",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": null,
+   "declares": []
+  },
+  {
+   "path": "src/commands/list_tenants.ts",
+   "bytes": 1547,
+   "newlines": 48,
+   "sha256": "f2f801da9e53b1f54be423c32654cec458620e7ad23eb78c571a8e70761feec1",
+   "crlf": true,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "src/commands/commands.json",
+   "declares": [
+    "ListTenants",
+    "default"
+   ]
+  },
+  {
+   "path": "src/commands/main.ts",
+   "bytes": 773,
+   "newlines": 27,
+   "sha256": "8bcee7cbecc75d47993c388641cdb315f6f6dd28298141dc4ff60344eb34cd3a",
+   "crlf": true,
+   "publishedBy": [
+    "./commands"
+   ],
+   "depth": 0,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "getCommand",
+    "getMetaData"
+   ]
+  },
+  {
+   "path": "src/commands/migration_task_error.ts",
+   "bytes": 767,
+   "newlines": 15,
+   "sha256": "bef08c0dcae3489639a09fd8fff52b003f75ccf8e3f929b27a738aeccd31197f",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": null,
+   "declares": [
+    "migrationTaskError"
+   ]
+  },
+  {
+   "path": "src/commands/plugin_doctor.ts",
+   "bytes": 3133,
+   "newlines": 79,
+   "sha256": "76e0b7696802d347c5e5caaf515110b3a485f1b9f3f623c04de4fb08e81929d5",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "src/commands/commands.json",
+   "declares": [
+    "PluginDoctor",
+    "default"
+   ]
+  },
+  {
+   "path": "src/commands/rollback_tenant_migrations.ts",
+   "bytes": 2868,
+   "newlines": 84,
+   "sha256": "0384cc9a1828fa00cbdcefab8692433b85c6326d42e3009ab84cfe82a39a867f",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "src/commands/commands.json",
+   "declares": [
+    "RollbackTenantMigrations",
+    "default"
+   ]
+  },
+  {
+   "path": "src/commands/run_tenant_migrations.ts",
+   "bytes": 5518,
+   "newlines": 147,
+   "sha256": "c32c0930487d580b7726c3ff6dba570c16f17a6698977829e3e927d7b2fc9aa1",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "src/commands/commands.json",
+   "declares": [
+    "RunTenantMigrations",
+    "default"
+   ]
+  },
+  {
+   "path": "src/commands/setup_backoffice.ts",
+   "bytes": 2141,
+   "newlines": 51,
+   "sha256": "eecb96f5e6c188ed76e71078ee42339a803481a22aaec082e05d09f96cbb0d9e",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "src/commands/commands.json",
+   "declares": [
+    "SetupBackoffice",
+    "default"
+   ]
+  },
+  {
+   "path": "src/commands/suspend_tenant.ts",
+   "bytes": 1559,
+   "newlines": 43,
+   "sha256": "a2a151c308f69403376c5828509a19bd9c7ca62e14e9588eb34c63c730f4cb75",
+   "crlf": true,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "src/commands/commands.json",
+   "declares": [
+    "SuspendTenant",
+    "default"
+   ]
+  },
+  {
+   "path": "src/commands/tenant_audit_export.ts",
+   "bytes": 4556,
+   "newlines": 124,
+   "sha256": "0a78a36623a000a05809be1425015322b271df2b2611a0c5f5637c2fc10d2bb4",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "src/commands/commands.json",
+   "declares": [
+    "TenantAuditExport",
+    "default"
+   ]
+  },
+  {
+   "path": "src/commands/tenant_compliance_report.ts",
+   "bytes": 3764,
+   "newlines": 109,
+   "sha256": "a84312f6da7e688e510a28bc6ce71b9c66f7559479cf04f17924b401380efec8",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "src/commands/commands.json",
+   "declares": [
+    "TenantComplianceReport",
+    "default"
+   ]
+  },
+  {
+   "path": "src/commands/tenant_doctor.ts",
+   "bytes": 13828,
+   "newlines": 419,
+   "sha256": "9edebb41fdbb59b25406218c5fbf842d2619da032d22f8c7ab8a157ea1974715",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "src/commands/commands.json",
+   "declares": [
+    "TenantDoctor",
+    "default"
+   ]
+  },
+  {
+   "path": "src/commands/tenant_exec.ts",
+   "bytes": 6383,
+   "newlines": 188,
+   "sha256": "9040679c5ad84ec04de3d41ada34d7672fefb00d061f0ccd7354697cfc74d42e",
+   "crlf": true,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "src/commands/commands.json",
+   "declares": [
+    "TenantExec",
+    "default"
+   ]
+  },
+  {
+   "path": "src/commands/tenant_feature_flag_delete.ts",
+   "bytes": 1571,
+   "newlines": 49,
+   "sha256": "ff968ee93fc9bd2fd936c3e4d03b5af79b85fb09c094377d17fb2a3ff1bc8115",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "src/commands/commands.json",
+   "declares": [
+    "TenantFeatureFlagDelete",
+    "default"
+   ]
+  },
+  {
+   "path": "src/commands/tenant_feature_flag_get.ts",
+   "bytes": 1388,
+   "newlines": 42,
+   "sha256": "b0ba82e4d0f6a8c11a6fe490edf37f5873dce743a1a04daeb9630e9adb1508fc",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "src/commands/commands.json",
+   "declares": [
+    "TenantFeatureFlagGet",
+    "default"
+   ]
+  },
+  {
+   "path": "src/commands/tenant_feature_flag_list.ts",
+   "bytes": 1873,
+   "newlines": 62,
+   "sha256": "fe342f35b1006e07435749992688f6ba74747c2f214346e9760c1925cc2d88a6",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "src/commands/commands.json",
+   "declares": [
+    "TenantFeatureFlagList",
+    "default"
+   ]
+  },
+  {
+   "path": "src/commands/tenant_feature_flag_set.ts",
+   "bytes": 3079,
+   "newlines": 91,
+   "sha256": "ecdf81b8a78f6c56f0e608942c90c2600f3013c713e2c7e638320a3674212119",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "src/commands/commands.json",
+   "declares": [
+    "TenantFeatureFlagSet",
+    "default"
+   ]
+  },
+  {
+   "path": "src/commands/tenant_gdpr_anonymize.ts",
+   "bytes": 5543,
+   "newlines": 146,
+   "sha256": "4539665945f698476e3995454a16debe67f426e8cb0a3190b62e27f3cac88b34",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "src/commands/commands.json",
+   "declares": [
+    "TenantGdprAnonymize",
+    "default"
+   ]
+  },
+  {
+   "path": "src/commands/tenant_heal.ts",
+   "bytes": 5573,
+   "newlines": 145,
+   "sha256": "641957e5919d784ddeffdc1ad51f6d834e334f7c9dd8bb9601d3cb34586686ca",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "src/commands/commands.json",
+   "declares": [
+    "HealTenant",
+    "default"
+   ]
+  },
+  {
+   "path": "src/commands/tenant_impersonate.ts",
+   "bytes": 3775,
+   "newlines": 93,
+   "sha256": "a68f0f314bfbddf278a74fc69e0289519306a8dac0369274697acbdae339121b",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "src/commands/commands.json",
+   "declares": [
+    "TenantImpersonate",
+    "default"
+   ]
+  },
+  {
+   "path": "src/commands/tenant_maintenance.ts",
+   "bytes": 3128,
+   "newlines": 85,
+   "sha256": "1ef60e3a9c9f2ac9219f3d6a76d45560caab29ce95a1b70d7889439167c0c739",
+   "crlf": true,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "src/commands/commands.json",
+   "declares": [
+    "TenantMaintenance",
+    "default"
+   ]
+  },
+  {
+   "path": "src/commands/tenant_metrics_flush.ts",
+   "bytes": 1623,
+   "newlines": 41,
+   "sha256": "e9ef2aa2a0fad5954613df29ea097ca3e160da291c7075471155babb21c6208b",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "src/commands/commands.json",
+   "declares": [
+    "TenantMetricsFlush",
+    "default"
+   ]
+  },
+  {
+   "path": "src/commands/tenant_metrics_rollup.ts",
+   "bytes": 1392,
+   "newlines": 34,
+   "sha256": "06509811ccdacd184e61c5dc290f057ab445efeee6ae4cc3a7bae0b390230f40",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "src/commands/commands.json",
+   "declares": [
+    "TenantMetricsRollup",
+    "default"
+   ]
+  },
+  {
+   "path": "src/commands/tenant_migrate.ts",
+   "bytes": 3985,
+   "newlines": 115,
+   "sha256": "311337c610c54bfc9db324c76c8c1ab9edeecdab560c50a9bcd5693fb22d7cfb",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "src/commands/commands.json",
+   "declares": [
+    "TenantMigrate",
+    "default"
+   ]
+  },
+  {
+   "path": "src/commands/tenant_migrate_fresh.ts",
+   "bytes": 4666,
+   "newlines": 145,
+   "sha256": "631bd1c44a1ac1c7ead6399461537aa251517729eabec20bc879eb50c25da749",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "src/commands/commands.json",
+   "declares": [
+    "TenantMigrateFresh",
+    "default"
+   ]
+  },
+  {
+   "path": "src/commands/tenant_migrate_rollback.ts",
+   "bytes": 4140,
+   "newlines": 113,
+   "sha256": "8fca4a45c81048e6831677fd279cc9a1402d55ab51d1400895505775b45afb4e",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "src/commands/commands.json",
+   "declares": [
+    "TenantMigrateRollback",
+    "default"
+   ]
+  },
+  {
+   "path": "src/commands/tenant_purge_expired.ts",
+   "bytes": 3795,
+   "newlines": 110,
+   "sha256": "20959a1913bd9dd3dd812e8ea4d59f718e82a88046059e6d68fe4def893276d1",
+   "crlf": true,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "src/commands/commands.json",
+   "declares": [
+    "TenantPurgeExpired",
+    "default"
+   ]
+  },
+  {
+   "path": "src/commands/tenant_queue_stats.ts",
+   "bytes": 1907,
+   "newlines": 54,
+   "sha256": "17bf43000b57bebe35842cbee8da6cc38b1af0666325d2a2c30b3b7c710ef676",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "src/commands/commands.json",
+   "declares": [
+    "TenantQueueStats",
+    "default"
+   ]
+  },
+  {
+   "path": "src/commands/tenant_repl.ts",
+   "bytes": 2709,
+   "newlines": 70,
+   "sha256": "684a72aa9fb80f5341c2ba4fa00890d796fbd36d87a22852a5563ba411737cdc",
+   "crlf": true,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "src/commands/commands.json",
+   "declares": [
+    "TenantRepl",
+    "default"
+   ]
+  },
+  {
+   "path": "src/commands/tenant_reprovision.ts",
+   "bytes": 4146,
+   "newlines": 107,
+   "sha256": "62aa8da57033e47573bb7d442906a4e7d6dca62b0059e00b4b41ec89a2f4f1f7",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "src/commands/commands.json",
+   "declares": [
+    "ReprovisionTenant",
+    "default"
+   ]
+  },
+  {
+   "path": "src/commands/tenant_satellite_remove.ts",
+   "bytes": 5516,
+   "newlines": 131,
+   "sha256": "af7ad0df4ad857d521341afd5d866434a41418835790f27a4a7fcff79037a834",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "src/commands/commands.json",
+   "declares": [
+    "TenantSatelliteRemove",
+    "default"
+   ]
+  },
+  {
+   "path": "src/commands/tenant_secrets_reencrypt.ts",
+   "bytes": 5101,
+   "newlines": 125,
+   "sha256": "48fd106c04b554592c8a72d8611ec6273335628ba2a57c556577082c064fa2b1",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "src/commands/commands.json",
+   "declares": [
+    "TenantSecretsReencrypt",
+    "default"
+   ]
+  },
+  {
+   "path": "src/commands/tenant_seed.ts",
+   "bytes": 2863,
+   "newlines": 85,
+   "sha256": "73d97bf6a6b536a75074481946c8b9c8e55a231633c72e866d8a5a11bd570054",
+   "crlf": true,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "src/commands/commands.json",
+   "declares": [
+    "TenantSeed",
+    "default"
+   ]
+  },
+  {
+   "path": "src/commands/tenant_vector_provision.ts",
+   "bytes": 2366,
+   "newlines": 61,
+   "sha256": "53f17580a3b5d194918160504a2f6576736ddbe22b75a04a355702e77fe474d8",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "src/commands/commands.json",
+   "declares": [
+    "TenantVectorProvision",
+    "default"
+   ]
+  },
+  {
+   "path": "src/commands/tenant_webhooks_encrypt_secrets.ts",
+   "bytes": 3107,
+   "newlines": 81,
+   "sha256": "36fe98fef4b6930bbcd21793c73b4403218f02e804529dbc9156c54035c5c9eb",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "src/commands/commands.json",
+   "declares": [
+    "TenantWebhooksEncryptSecrets",
+    "default"
+   ]
+  },
+  {
+   "path": "src/commands/tenant_webhooks_retry.ts",
+   "bytes": 604,
+   "newlines": 15,
+   "sha256": "ff9cd8580b888f05ed03e10b48903a4699380d9fd3c943f9134ea91964849792",
+   "crlf": true,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "src/commands/commands.json",
+   "declares": [
+    "TenantWebhooksRetry",
+    "default"
+   ]
+  },
+  {
+   "path": "src/concurrency.ts",
+   "bytes": 2730,
+   "newlines": 72,
+   "sha256": "fdea55f1a83051397e01feed0ff3e22c275ca6b49238fb16bda619e02158e788",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "BoundedBatchOptions",
+    "BoundedBatchResult",
+    "boundedBatch"
+   ]
+  },
+  {
+   "path": "src/config.ts",
+   "bytes": 5118,
+   "newlines": 99,
+   "sha256": "bbbc62d7182609cc4eaafd0322ba6dac8a251b967c72e0483bed98fdebae9e1c",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./config"
+   ],
+   "depth": 0,
+   "imports": 13,
+   "namedBy": null,
+   "declares": [
+    "defineConfig",
+    "defineWarmPool",
+    "getConfig",
+    "setConfig"
+   ]
+  },
+  {
+   "path": "src/config_defaults.ts",
+   "bytes": 6311,
+   "newlines": 141,
+   "sha256": "a1ad019cbb67dfe560a88f349d325b48f356267ea8c57c21c53a21d45d3a7e2e",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 13,
+   "namedBy": null,
+   "declares": [
+    "CONFIG_DEFAULTS",
+    "resolveConfig"
+   ]
+  },
+  {
+   "path": "src/config_store.ts",
+   "bytes": 2291,
+   "newlines": 47,
+   "sha256": "98c2f1680578857e534555de945cba9c20339913310611ec84a0d35632e11986",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 13,
+   "namedBy": null,
+   "declares": [
+    "ConfigStore",
+    "getStore"
+   ]
+  },
+  {
+   "path": "src/events/dependency_degraded.ts",
+   "bytes": 1394,
+   "newlines": 33,
+   "sha256": "feb64f865bdb3245ec9a1b3d21f0f83488a992aca12997b4878a75fc093125cf",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./events"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "DependencyDegraded",
+    "DependencyDegradedPayload",
+    "default"
+   ]
+  },
+  {
+   "path": "src/events/index.ts",
+   "bytes": 1944,
+   "newlines": 31,
+   "sha256": "51c3bd57612867fc878048938822cbc9cdf62b687ad646ef449e00ba757f0911",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./events"
+   ],
+   "depth": 0,
+   "imports": 2,
+   "namedBy": null,
+   "declares": []
+  },
+  {
+   "path": "src/events/isthmus_guard_tripped.ts",
+   "bytes": 1118,
+   "newlines": 23,
+   "sha256": "81526109303a1a520fdb547ec617fbd1a745b1c70d190254dfd5d10c564a72ba",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./events"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "IsthmusGuardTripped",
+    "default"
+   ]
+  },
+  {
+   "path": "src/events/metric_recorded.ts",
+   "bytes": 1135,
+   "newlines": 30,
+   "sha256": "9c0acd284740009dac953a15bc7f1edfd08523181d110d9eade72796f96d5b83",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./events"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "MetricRecorded",
+    "MetricRecordedPayload",
+    "default"
+   ]
+  },
+  {
+   "path": "src/events/metrics_flushed.ts",
+   "bytes": 1113,
+   "newlines": 26,
+   "sha256": "4a03aa2a2c5e14cc22b47c7bcd75ebc4cf8c4eae9c41fc276d206fd77d1498d3",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./events"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "MetricsFlushed",
+    "MetricsFlushedPayload",
+    "default"
+   ]
+  },
+  {
+   "path": "src/events/quota_tracked.ts",
+   "bytes": 791,
+   "newlines": 22,
+   "sha256": "0fb0987451c3df0be9aa33423220f9b4e216761bbbd11ac4c10f3ff8f500a88e",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./events"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "QuotaTracked",
+    "default"
+   ]
+  },
+  {
+   "path": "src/events/tenant_activated.ts",
+   "bytes": 706,
+   "newlines": 16,
+   "sha256": "39d4439975586126b86776c21432384b190c6d280f7049ea5f5c3154ceef38c1",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./events"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "TenantActivated",
+    "default"
+   ]
+  },
+  {
+   "path": "src/events/tenant_anonymized.ts",
+   "bytes": 715,
+   "newlines": 18,
+   "sha256": "368cf8e59f37dad426c6469c58ded06858bee8cfdb4302ba7c0a33a5cb154eb8",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./events"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "TenantAnonymized",
+    "default"
+   ]
+  },
+  {
+   "path": "src/events/tenant_backed_up.ts",
+   "bytes": 710,
+   "newlines": 18,
+   "sha256": "2b23bc771a245a7378be2483aa504d1733910f783c68dedd81bbfa1a9399d2e4",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./events"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "TenantBackedUp",
+    "default"
+   ]
+  },
+  {
+   "path": "src/events/tenant_cloned.ts",
+   "bytes": 733,
+   "newlines": 19,
+   "sha256": "20d5284cfda420293d70870485f416dadae58f4010d005b7c53465254a3320ad",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./events"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "TenantCloned",
+    "default"
+   ]
+  },
+  {
+   "path": "src/events/tenant_created.ts",
+   "bytes": 759,
+   "newlines": 17,
+   "sha256": "d77a3904a2ab64d7fb91a0c51ae93a8470cca74aaa52f7a4afd4e7b91fadd28e",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./events"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "TenantCreated",
+    "default"
+   ]
+  },
+  {
+   "path": "src/events/tenant_data_changed.ts",
+   "bytes": 2618,
+   "newlines": 57,
+   "sha256": "645f3d8cec1ef08412751be145b52ede895a9ca54d85cd9f4533bea43feeb744",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./events",
+    "./mixins",
+    "./plugin"
+   ],
+   "depth": 1,
+   "imports": 4,
+   "namedBy": null,
+   "declares": [
+    "TenantDataChangeOperation",
+    "TenantDataChangePayload",
+    "TenantDataChangeSubscription",
+    "TenantDataChanged",
+    "default"
+   ]
+  },
+  {
+   "path": "src/events/tenant_deleted.ts",
+   "bytes": 720,
+   "newlines": 16,
+   "sha256": "21429b97b2f4e8399ba2dd5a45392752a39c4e1d85b9d71faf2e2170e37883a6",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./events"
+   ],
+   "depth": 1,
+   "imports": 3,
+   "namedBy": null,
+   "declares": [
+    "TenantDeleted",
+    "default"
+   ]
+  },
+  {
+   "path": "src/events/tenant_entered_maintenance.ts",
+   "bytes": 860,
+   "newlines": 20,
+   "sha256": "99ef1ed8aeb624684d73a766a8ce67de0ca9526fa7cce6b150a3c456d5e0c6c0",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./events"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "TenantEnteredMaintenance",
+    "default"
+   ]
+  },
+  {
+   "path": "src/events/tenant_exited_maintenance.ts",
+   "bytes": 713,
+   "newlines": 17,
+   "sha256": "a266dec968ac8420d93211832891683c3f536157578b7cce6473d44452095fff",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./events"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "TenantExitedMaintenance",
+    "default"
+   ]
+  },
+  {
+   "path": "src/events/tenant_migrated.ts",
+   "bytes": 1274,
+   "newlines": 28,
+   "sha256": "f76c8a6ad10fea29cf0690e00bdb062484720512f88b939270ab6dc2f3d839d2",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./events"
+   ],
+   "depth": 1,
+   "imports": 5,
+   "namedBy": null,
+   "declares": [
+    "TenantMigrated",
+    "TenantMigrationDirection",
+    "default"
+   ]
+  },
+  {
+   "path": "src/events/tenant_provisioned.ts",
+   "bytes": 709,
+   "newlines": 17,
+   "sha256": "62cf7420f5bed6560756d92896f16541914f41a9c1f0e02a66cc5799bc757343",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./events"
+   ],
+   "depth": 1,
+   "imports": 5,
+   "namedBy": null,
+   "declares": [
+    "TenantProvisioned",
+    "default"
+   ]
+  },
+  {
+   "path": "src/events/tenant_quota_exceeded.ts",
+   "bytes": 1040,
+   "newlines": 25,
+   "sha256": "27806aadec7306b8e20c5604ea22af458694ec6101f4076b8b25e8de43a57eb2",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./events"
+   ],
+   "depth": 1,
+   "imports": 5,
+   "namedBy": null,
+   "declares": [
+    "TenantQuotaExceeded",
+    "default"
+   ]
+  },
+  {
+   "path": "src/events/tenant_restored.ts",
+   "bytes": 959,
+   "newlines": 22,
+   "sha256": "ec7f1f095b68be2f4d5eaf0ec237e0327cde2f30258de2dedcdd62aa2da61590",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./events"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "TenantRestored",
+    "default"
+   ]
+  },
+  {
+   "path": "src/events/tenant_suspended.ts",
+   "bytes": 649,
+   "newlines": 17,
+   "sha256": "52168ea62535c1212a04b186048ace1ffa93278119c6d3a00397e6a4e78d6cec",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./events"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "TenantSuspended",
+    "default"
+   ]
+  },
+  {
+   "path": "src/events/tenant_updated.ts",
+   "bytes": 1017,
+   "newlines": 22,
+   "sha256": "cc0e600b5da5953354461556a86ea30548f2356c95253944c12a42e7c2399a14",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./events"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "TenantUpdated",
+    "default"
+   ]
+  },
+  {
+   "path": "src/exceptions/capability_collision_exception.ts",
+   "bytes": 504,
+   "newlines": 12,
+   "sha256": "15d8dc22eb5fb874c454f44e7c5182e74c71963a028c3139f8203183b7f0921c",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 3,
+   "namedBy": null,
+   "declares": [
+    "CapabilityCollisionException",
+    "default"
+   ]
+  },
+  {
+   "path": "src/exceptions/capability_trust_exception.ts",
+   "bytes": 921,
+   "newlines": 18,
+   "sha256": "1aafdd20f5956bfcc4a988dd4f100e3b55b24a54d03c3a066dd0d730612b5644",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 3,
+   "namedBy": null,
+   "declares": [
+    "CapabilityTrustException",
+    "default"
+   ]
+  },
+  {
+   "path": "src/exceptions/central_route_violation_exception.ts",
+   "bytes": 604,
+   "newlines": 10,
+   "sha256": "047e0b3b3e8684c161b5b12c57a3ca6f0d10244825fbb88a245579b2ccea8586",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./exceptions"
+   ],
+   "depth": 1,
+   "imports": 3,
+   "namedBy": null,
+   "declares": [
+    "CentralRouteViolationException",
+    "default"
+   ]
+  },
+  {
+   "path": "src/exceptions/circuit_open_exception.ts",
+   "bytes": 601,
+   "newlines": 12,
+   "sha256": "ce47e8105e08b86a1479dfa602713c9ef2540dd99e99b26ba67ab3a94613da43",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./exceptions"
+   ],
+   "depth": 1,
+   "imports": 3,
+   "namedBy": null,
+   "declares": [
+    "CircuitOpenException",
+    "default"
+   ]
+  },
+  {
+   "path": "src/exceptions/dependency_unavailable_exception.ts",
+   "bytes": 2123,
+   "newlines": 54,
+   "sha256": "8854ea860123b4b460eb5291548279f8ffb2d6af4f767987f6ac60d588a089db",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./exceptions"
+   ],
+   "depth": 1,
+   "imports": 7,
+   "namedBy": null,
+   "declares": [
+    "DependencyUnavailableContext",
+    "DependencyUnavailableException",
+    "default"
+   ]
+  },
+  {
+   "path": "src/exceptions/extension_collision_exception.ts",
+   "bytes": 981,
+   "newlines": 19,
+   "sha256": "0d5ef66612b08b06848f0d98db1a1fc8627dddf2b780f322616510cebc9b762a",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 9,
+   "namedBy": null,
+   "declares": [
+    "ExtensionCollisionException",
+    "default"
+   ]
+  },
+  {
+   "path": "src/exceptions/impersonation_invalid_exception.ts",
+   "bytes": 645,
+   "newlines": 13,
+   "sha256": "b46eead94d31e85d2d6b0922dde0ebe74c670c78c892271138a3b89ef0865971",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./exceptions"
+   ],
+   "depth": 1,
+   "imports": 3,
+   "namedBy": null,
+   "declares": [
+    "ImpersonationInvalidException",
+    "default"
+   ]
+  },
+  {
+   "path": "src/exceptions/index.ts",
+   "bytes": 1824,
+   "newlines": 20,
+   "sha256": "537bc533f7abdc43cd21b1eaa3152d3dfb7194c1eba934a4f1bd99342a09f889",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./exceptions"
+   ],
+   "depth": 0,
+   "imports": 1,
+   "namedBy": null,
+   "declares": []
+  },
+  {
+   "path": "src/exceptions/invalid_tenant_identifier_exception.ts",
+   "bytes": 767,
+   "newlines": 15,
+   "sha256": "373a043c7ffe7e71bf7d7f6bc962d7bfc5958bf96d432c235b78ec6957ef1653",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./exceptions"
+   ],
+   "depth": 1,
+   "imports": 4,
+   "namedBy": null,
+   "declares": [
+    "InvalidTenantIdentifierException",
+    "default"
+   ]
+  },
+  {
+   "path": "src/exceptions/isolation_config_exception.ts",
+   "bytes": 729,
+   "newlines": 16,
+   "sha256": "1c2bf2c7fd89cbc086ce5a78f17d0472c754510c2a4ad1e647bcc4f0358ad445",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./exceptions"
+   ],
+   "depth": 1,
+   "imports": 3,
+   "namedBy": null,
+   "declares": [
+    "IsolationConfigException",
+    "default"
+   ]
+  },
+  {
+   "path": "src/exceptions/isthmus_tenant_mismatch_exception.ts",
+   "bytes": 1368,
+   "newlines": 30,
+   "sha256": "e2bd250130464c26dfeb9baae2d200fe6c08c382d1906a2bb9bf8cc74804e378",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./exceptions"
+   ],
+   "depth": 1,
+   "imports": 3,
+   "namedBy": null,
+   "declares": [
+    "IsthmusTenantMismatchException",
+    "default"
+   ]
+  },
+  {
+   "path": "src/exceptions/missing_tenant_header_exception.ts",
+   "bytes": 975,
+   "newlines": 25,
+   "sha256": "9acc719105dd44e3f25d7e65db5f15963eca16d6c811c3837193a96d5d565208",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./exceptions"
+   ],
+   "depth": 1,
+   "imports": 6,
+   "namedBy": null,
+   "declares": [
+    "MissingTenantHeaderException",
+    "default"
+   ]
+  },
+  {
+   "path": "src/exceptions/plugin_authorizer_exception.ts",
+   "bytes": 590,
+   "newlines": 13,
+   "sha256": "b28600400197e8b44057585f0110972c405abc1d4b52e2ef8e207bb15e600e9c",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 4,
+   "namedBy": null,
+   "declares": [
+    "PluginAuthorizerException",
+    "default"
+   ]
+  },
+  {
+   "path": "src/exceptions/plugin_boot_exception.ts",
+   "bytes": 963,
+   "newlines": 25,
+   "sha256": "176328b1cf6a030e4ae41affaeb5ff375582052f06464013ff42695aba4b043a",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 4,
+   "namedBy": null,
+   "declares": [
+    "PluginBootContext",
+    "PluginBootException",
+    "default"
+   ]
+  },
+  {
+   "path": "src/exceptions/plugin_exception.ts",
+   "bytes": 1059,
+   "newlines": 28,
+   "sha256": "8f23954073f59eb94d1c91a44484151a10f808f59f654d3af8875337b35a8a2a",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 10,
+   "namedBy": null,
+   "declares": [
+    "PluginException",
+    "PluginExceptionContext",
+    "default"
+   ]
+  },
+  {
+   "path": "src/exceptions/plugin_middleware_exception.ts",
+   "bytes": 577,
+   "newlines": 13,
+   "sha256": "1b8f8fe44dbf02f03bbc394ac0fd164b1d475cd37a1c527c2bb921c3c1ddc4c1",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "PluginMiddlewareException",
+    "default"
+   ]
+  },
+  {
+   "path": "src/exceptions/quota_exceeded_exception.ts",
+   "bytes": 1342,
+   "newlines": 40,
+   "sha256": "e073e2bb9086173d10c88c80f999032e2a3d0fb5928b3eadb35081dc4ab3df57",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./exceptions"
+   ],
+   "depth": 1,
+   "imports": 5,
+   "namedBy": null,
+   "declares": [
+    "QuotaExceededException",
+    "default"
+   ]
+  },
+  {
+   "path": "src/exceptions/rate_limit_unavailable_exception.ts",
+   "bytes": 742,
+   "newlines": 15,
+   "sha256": "de6b0ea8bed0bbd3c5198b08d64ea1c7bc602c04490e82f401111aefcf13604e",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./exceptions"
+   ],
+   "depth": 1,
+   "imports": 7,
+   "namedBy": null,
+   "declares": [
+    "RateLimitUnavailableException",
+    "default"
+   ]
+  },
+  {
+   "path": "src/exceptions/request_macro_collision_exception.ts",
+   "bytes": 551,
+   "newlines": 13,
+   "sha256": "e1b2ec4f6e88b567c3375be5ee006d1802ad37068864b39d13065d1b69d4d0e5",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 5,
+   "namedBy": null,
+   "declares": [
+    "RequestMacroCollisionException",
+    "default"
+   ]
+  },
+  {
+   "path": "src/exceptions/scheduler_tick_exception.ts",
+   "bytes": 1084,
+   "newlines": 27,
+   "sha256": "94cbf75823e58b26986d8750ec56c681829d769874d437caaf4876dcb21e836e",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 4,
+   "namedBy": null,
+   "declares": [
+    "SchedulerTickContext",
+    "SchedulerTickException",
+    "default"
+   ]
+  },
+  {
+   "path": "src/exceptions/tenant_access_forbidden_exception.ts",
+   "bytes": 633,
+   "newlines": 14,
+   "sha256": "eb0464018d52d64ff122ad3bb20e04dfd23058143c18f25c56e5c1e1595c4f3e",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./exceptions"
+   ],
+   "depth": 1,
+   "imports": 3,
+   "namedBy": null,
+   "declares": [
+    "TenantAccessForbiddenException",
+    "default"
+   ]
+  },
+  {
+   "path": "src/exceptions/tenant_connection_limit_exception.ts",
+   "bytes": 706,
+   "newlines": 14,
+   "sha256": "049a7bf4e3d5a1b4dc8ab2e1fd317dc25ef52b1774c422bf701791e7c5cde833",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./exceptions"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "TenantConnectionLimitException",
+    "default"
+   ]
+  },
+  {
+   "path": "src/exceptions/tenant_header_domain_mismatch_exception.ts",
+   "bytes": 727,
+   "newlines": 15,
+   "sha256": "4a32788f95b9cf8d40c122d31cffe2b3f52d2943f10633dc12f79394ed4a8e0f",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./exceptions"
+   ],
+   "depth": 1,
+   "imports": 3,
+   "namedBy": null,
+   "declares": [
+    "TenantHeaderDomainMismatchException",
+    "default"
+   ]
+  },
+  {
+   "path": "src/exceptions/tenant_maintenance_exception.ts",
+   "bytes": 1240,
+   "newlines": 29,
+   "sha256": "547ed46b71ab82c41fae0c547a2d058595d79a0fd7bca0f03ab426db62f32b82",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./exceptions"
+   ],
+   "depth": 1,
+   "imports": 3,
+   "namedBy": null,
+   "declares": [
+    "TenantMaintenanceException",
+    "default"
+   ]
+  },
+  {
+   "path": "src/exceptions/tenant_not_found_exception.ts",
+   "bytes": 540,
+   "newlines": 12,
+   "sha256": "621d18d9b29cd642fd6b8f94cbd42717b1f78f1a4118a3223e97251e44eaa8ac",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./exceptions"
+   ],
+   "depth": 1,
+   "imports": 6,
+   "namedBy": null,
+   "declares": [
+    "TenantNotFoundException",
+    "default"
+   ]
+  },
+  {
+   "path": "src/exceptions/tenant_not_ready_exception.ts",
+   "bytes": 687,
+   "newlines": 14,
+   "sha256": "82579b51bc2c30125ec9fac112aa094528284ca6f6780b0d5fb8a89f17ac3b10",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./exceptions"
+   ],
+   "depth": 1,
+   "imports": 3,
+   "namedBy": null,
+   "declares": [
+    "TenantNotReadyException",
+    "default"
+   ]
+  },
+  {
+   "path": "src/exceptions/tenant_suspended_exception.ts",
+   "bytes": 585,
+   "newlines": 12,
+   "sha256": "e78dc378059603a4ed71e29a730ee15e0f0711fad6448997842dcbce39b34129",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./exceptions"
+   ],
+   "depth": 1,
+   "imports": 6,
+   "namedBy": null,
+   "declares": [
+    "TenantSuspendedException",
+    "default"
+   ]
+  },
+  {
+   "path": "src/exceptions/too_many_requests_exception.ts",
+   "bytes": 618,
+   "newlines": 13,
+   "sha256": "ddfa1d9d261fbba4f58389c65ee6874994fb1f8f4e8b8b1355f6671f92d3b94d",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./exceptions"
+   ],
+   "depth": 1,
+   "imports": 7,
+   "namedBy": null,
+   "declares": [
+    "TooManyRequestsException",
+    "default"
+   ]
+  },
+  {
+   "path": "src/exceptions/unauthorized_core_access_exception.ts",
+   "bytes": 972,
+   "newlines": 19,
+   "sha256": "de459438ad8f1e08f4be91ff30c92c698c0267a45c5f5c922049b0ad0dda59fe",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 9,
+   "namedBy": null,
+   "declares": [
+    "UnauthorizedCoreAccessException",
+    "default"
+   ]
+  },
+  {
+   "path": "src/extensions/request.ts",
+   "bytes": 20073,
+   "newlines": 454,
+   "sha256": "cbff6cb90020f8f1b0da11450cbf4d83a3b322b9788870271e4079de85fa400b",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./plugin"
+   ],
+   "depth": 1,
+   "imports": 5,
+   "namedBy": null,
+   "declares": [
+    "TenantRequestMacroSpec",
+    "__resetRequestMacrosForTests",
+    "__resetResolutionCacheRefForTests",
+    "__resetResolverRegistryCacheForTests",
+    "__setMemoizedTenant",
+    "__setResolutionCacheForTests",
+    "dependencyUnavailable",
+    "findTenantByIdCached",
+    "hasDecidedHttpStatus",
+    "mapTenantConnectError",
+    "mapTenantQueryError",
+    "memoizedTenantId",
+    "primeResolvedTenant",
+    "registerTenantRequestMacro",
+    "resolveTenant",
+    "resolveTenantId",
+    "setResolverRegistry"
+   ]
+  },
+  {
+   "path": "src/extensions/router.ts",
+   "bytes": 8479,
+   "newlines": 203,
+   "sha256": "3247923e3b676128d8a24f591c74b38a174e0b71db1664ef5db7eb9a50b63ab8",
+   "crlf": false,
+   "publishedBy": [
+    "."
+   ],
+   "depth": 1,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "RouteScopeCallback",
+    "__resetRouterMacrosForTests",
+    "autoLoadScopedRouteFiles",
+    "installRouterMacros",
+    "toRouteMiddleware"
+   ]
+  },
+  {
+   "path": "src/freshness.ts",
+   "bytes": 2960,
+   "newlines": 61,
+   "sha256": "f737bd5f2711083a1f3271b32f4c88533eb56166b8ecdc728d4dad7f84f286f6",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "isStale",
+    "mapDataAsOf",
+    "staleDays"
+   ]
+  },
+  {
+   "path": "src/health/assert_metrics_guarded.ts",
+   "bytes": 2443,
+   "newlines": 51,
+   "sha256": "fb1541bf4382e401b6a685c49816d1ec302bfe7448c02dfb8af11f3ec9e42c01",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "assertMetricsGuarded",
+    "isAbsentMiddleware"
+   ]
+  },
+  {
+   "path": "src/health/default_checks.ts",
+   "bytes": 7257,
+   "newlines": 181,
+   "sha256": "ffd6ca9a226718a3d64089d4f912a116f3b79fcdaba2933352d93576e2a5425b",
+   "crlf": false,
+   "publishedBy": [
+    "./health"
+   ],
+   "depth": 1,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "backofficeDbCheck",
+    "makeCircuitBreakerCheck",
+    "readReplicasCheck",
+    "redisCheck",
+    "registerDefaultChecks",
+    "tenantPoolSaturationThreshold",
+    "tenantPoolsCheck"
+   ]
+  },
+  {
+   "path": "src/health/health_controller.ts",
+   "bytes": 1759,
+   "newlines": 41,
+   "sha256": "b2f24c8a37259189fc886bd222cbdd3878662036905ffeb0131a5b704f23a04d",
+   "crlf": false,
+   "publishedBy": [
+    "./health"
+   ],
+   "depth": 1,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "HealthController",
+    "default"
+   ]
+  },
+  {
+   "path": "src/health/health_service.ts",
+   "bytes": 8903,
+   "newlines": 224,
+   "sha256": "e86d2a0e0a9a62ade00a096ce7826b7d001a3b4d72806a2971748bf104e4c272",
+   "crlf": false,
+   "publishedBy": [
+    "./health"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "AddCheckOptions",
+    "CheckResult",
+    "CheckStatus",
+    "HealthCheckFn",
+    "HealthReport",
+    "HealthService",
+    "PublicCheckResult",
+    "PublicHealthReport",
+    "default",
+    "toPublicHealthReport"
+   ]
+  },
+  {
+   "path": "src/health/index.ts",
+   "bytes": 1403,
+   "newlines": 50,
+   "sha256": "77089ca4f738c20d902ed35f942919bbe4f128f28d130a312dea3957bb1053e8",
+   "crlf": false,
+   "publishedBy": [
+    "./health"
+   ],
+   "depth": 0,
+   "imports": 1,
+   "namedBy": null,
+   "declares": []
+  },
+  {
+   "path": "src/health/metrics_collector.ts",
+   "bytes": 7440,
+   "newlines": 194,
+   "sha256": "43a6d22bf3f907ae392c2975d37c05d0110950a71fb26664a7ef5376485a6c0e",
+   "crlf": false,
+   "publishedBy": [
+    "./health"
+   ],
+   "depth": 1,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "collectSnapshot"
+   ]
+  },
+  {
+   "path": "src/health/metrics_exporter.ts",
+   "bytes": 10323,
+   "newlines": 241,
+   "sha256": "07b1ce8853c9ffcf840f9120e373baaea30b9c1fc80bc0949376b195f25ea9b5",
+   "crlf": false,
+   "publishedBy": [
+    "./health"
+   ],
+   "depth": 1,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "MetricsSnapshot",
+    "QuotaCeilingStat",
+    "renderPrometheus"
+   ]
+  },
+  {
+   "path": "src/health/routes.ts",
+   "bytes": 4213,
+   "newlines": 98,
+   "sha256": "1572c54a9cc8230f3b39b38010187aedbe7981b828fef756e855f720c1b654dc",
+   "crlf": false,
+   "publishedBy": [
+    "./health"
+   ],
+   "depth": 1,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "MultitenancyRoutesOptions",
+    "RouteMiddleware",
+    "RouteMiddlewareEntry",
+    "multitenancyRoutes"
+   ]
+  },
+  {
+   "path": "src/health/satellite_metrics.ts",
+   "bytes": 15361,
+   "newlines": 397,
+   "sha256": "21bd12a4b26c253c7245f38c8c4787f28cfb52d3a5f177c76c12e4a25950c819",
+   "crlf": false,
+   "publishedBy": [
+    "./health"
+   ],
+   "depth": 1,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "CollectSatelliteMetricsOptions",
+    "CollectedSatelliteFamily",
+    "FORBIDDEN_SATELLITE_LABEL",
+    "KERNEL_METRIC_PREFIX",
+    "MAX_SATELLITE_LABEL_VALUE_LENGTH",
+    "MAX_SATELLITE_METRIC_FAMILIES",
+    "MAX_SATELLITE_METRIC_SAMPLES",
+    "SATELLITE_METRICS_TIMEOUT_MS",
+    "SatelliteMetricDropReason",
+    "SatelliteMetricFamily",
+    "SatelliteMetricSample",
+    "SatelliteMetricsCollector",
+    "SatelliteMetricsSnapshot",
+    "__resetSatelliteMetricDrops",
+    "clearSatelliteMetrics",
+    "collectSatelliteMetrics",
+    "registerSatelliteMetrics",
+    "registeredSatellites"
+   ]
+  },
+  {
+   "path": "src/helpers/index.ts",
+   "bytes": 70,
+   "newlines": 1,
+   "sha256": "487c2934d0fb27650dbfffebbcf5bbb03f05d4aae9a42c7bf96d3dfaa2eeee76",
+   "crlf": false,
+   "publishedBy": [
+    "."
+   ],
+   "depth": 1,
+   "imports": 1,
+   "namedBy": null,
+   "declares": []
+  },
+  {
+   "path": "src/helpers/tenant_worker_options.ts",
+   "bytes": 1676,
+   "newlines": 44,
+   "sha256": "157fab815685e8842f566433cbe61fc60b42af313c15626aa0b2cb151d09338a",
+   "crlf": false,
+   "publishedBy": [
+    "."
+   ],
+   "depth": 2,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "buildTenantWorkerOptions"
+   ]
+  },
+  {
+   "path": "src/index.ts",
+   "bytes": 6512,
+   "newlines": 160,
+   "sha256": "ac5174cc2323d227b0df1825a58b2e850c5e29e1119d85c93d3b553868a400a5",
+   "crlf": false,
+   "publishedBy": [
+    "."
+   ],
+   "depth": 0,
+   "imports": 1,
+   "namedBy": null,
+   "declares": []
+  },
+  {
+   "path": "src/internal.ts",
+   "bytes": 5747,
+   "newlines": 92,
+   "sha256": "cb656e1e5c1706fcdf1a77006fd4ae5bee36df1e34efcc02f0e4116c3726ce45",
+   "crlf": false,
+   "publishedBy": [
+    "./internal"
+   ],
+   "depth": 0,
+   "imports": 1,
+   "namedBy": null,
+   "declares": []
+  },
+  {
+   "path": "src/isthmus/audit.ts",
+   "bytes": 2585,
+   "newlines": 54,
+   "sha256": "f44152379fec9c2055b173e838ebf9d6eddfa4dedf39178b0b20a548ee157e7e",
+   "crlf": false,
+   "publishedBy": [
+    "./internal"
+   ],
+   "depth": 1,
+   "imports": 12,
+   "namedBy": null,
+   "declares": [
+    "ISTHMUS_BUDGETS",
+    "IsthmusCountersSnapshot",
+    "IsthmusEmitOptions",
+    "__resetIsthmusCounters",
+    "__resetIsthmusRateLimit",
+    "__setIsthmusDispatcherForTests",
+    "allowIsthmusEvent",
+    "emitIsthmusEvent",
+    "snapshotIsthmusCounters"
+   ]
+  },
+  {
+   "path": "src/isthmus/guarded_identifier.ts",
+   "bytes": 4146,
+   "newlines": 84,
+   "sha256": "67d117d3cc5c46dccf1176bd334e0d53a5779d626da23eaff1f09d2ecfbd61bc",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./internal",
+    "./sdk",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 7,
+   "namedBy": null,
+   "declares": [
+    "assertSafeIdentifier",
+    "guardedSafeIdentifier"
+   ]
+  },
+  {
+   "path": "src/isthmus/no_silent_guard_allowlist.ts",
+   "bytes": 3976,
+   "newlines": 34,
+   "sha256": "064ce11bb527ac49c9c4ae2908196c24dbd1a7635e89fb6d1a0ca4c547af2428",
+   "crlf": false,
+   "publishedBy": [
+    "./internal"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "NO_SILENT_GUARD_ALLOWLIST"
+   ]
+  },
+  {
+   "path": "src/isthmus/registry.ts",
+   "bytes": 16813,
+   "newlines": 461,
+   "sha256": "2af120e3212da5b6f5753d60f62de7db785ff2c2af335e912f4febae6823abf5",
+   "crlf": false,
+   "publishedBy": [
+    "./internal"
+   ],
+   "depth": 1,
+   "imports": 12,
+   "namedBy": null,
+   "declares": [
+    "ISTHMUS_REGISTRY",
+    "IsthmusGuardId",
+    "IsthmusRegistryEntry",
+    "isthmusEntry"
+   ]
+  },
+  {
+   "path": "src/jobs/index.ts",
+   "bytes": 551,
+   "newlines": 8,
+   "sha256": "ccf48ef531e70c2731a0310030cc234bd7de4c590d775324f773d49a2186e067",
+   "crlf": false,
+   "publishedBy": [
+    "./jobs"
+   ],
+   "depth": 0,
+   "imports": 1,
+   "namedBy": null,
+   "declares": []
+  },
+  {
+   "path": "src/jobs/install_tenant.ts",
+   "bytes": 5665,
+   "newlines": 117,
+   "sha256": "edb168cd8e053943f2a4685f8291712dde19dd9ce00e254cb56f87ef3f987d04",
+   "crlf": false,
+   "publishedBy": [
+    "./jobs"
+   ],
+   "depth": 1,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "InstallTenant",
+    "default"
+   ]
+  },
+  {
+   "path": "src/jobs/tenant_job.ts",
+   "bytes": 3079,
+   "newlines": 80,
+   "sha256": "9a65179c68966342cadb766448ad2ca25dc934275fcd98226d8680f7a3340fe9",
+   "crlf": false,
+   "publishedBy": [
+    "./jobs"
+   ],
+   "depth": 1,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "TenantJob",
+    "TenantJobPayload",
+    "default"
+   ]
+  },
+  {
+   "path": "src/jobs/tenant_scheduler_tick_job.ts",
+   "bytes": 2477,
+   "newlines": 52,
+   "sha256": "5846d1d358ed06095f60f2c8b06f0ddb779c1f676afab63403c62cb9081a6d5f",
+   "crlf": false,
+   "publishedBy": [
+    "./jobs"
+   ],
+   "depth": 1,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "TenantSchedulerTickJob",
+    "default"
+   ]
+  },
+  {
+   "path": "src/jobs/uninstall_tenant.ts",
+   "bytes": 2794,
+   "newlines": 62,
+   "sha256": "33c474189e2ad50d7bd64b5be06d0ed647b61e38fe87d3c1969e6481ee6300f2",
+   "crlf": true,
+   "publishedBy": [
+    "./jobs"
+   ],
+   "depth": 1,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "UninstallTenant",
+    "default"
+   ]
+  },
+  {
+   "path": "src/middleware/central_only_middleware.ts",
+   "bytes": 734,
+   "newlines": 19,
+   "sha256": "aa1ebd91415979c9d3609bd956a21428117736f1604e1ba8bcd69751dc2ab31b",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./middleware"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "CentralOnlyMiddleware",
+    "default"
+   ]
+  },
+  {
+   "path": "src/middleware/custom_domain_middleware.ts",
+   "bytes": 4935,
+   "newlines": 99,
+   "sha256": "76fa22447b49e4adad20ade30c8a1c89d7b7cb3b908ebc06f08d2251d461e29e",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./middleware"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "CustomDomainMiddleware",
+    "CustomDomainOptions",
+    "default"
+   ]
+  },
+  {
+   "path": "src/middleware/enforce_quota_middleware.ts",
+   "bytes": 2510,
+   "newlines": 66,
+   "sha256": "113f07b60157e6a98a06b2af92127d8dc38d2086a6792c8db0e703304d48f13b",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./middleware"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "EnforceQuotaOptions",
+    "__setQuotaServiceResolverForTests",
+    "enforceQuota"
+   ]
+  },
+  {
+   "path": "src/middleware/enforce_rate_limit_middleware.ts",
+   "bytes": 5069,
+   "newlines": 119,
+   "sha256": "7a23a745965a2d013c9af3720a95f42241b2152b435ce4d4bb862f1cd182ba49",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./middleware"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "EnforceRateLimitOptions",
+    "__setRateLimitServiceResolverForTests",
+    "__setRateLimiterForTests",
+    "enforceRateLimit"
+   ]
+  },
+  {
+   "path": "src/middleware/impersonation_middleware.ts",
+   "bytes": 4618,
+   "newlines": 104,
+   "sha256": "e7890ffb297470509419d92cf5b9cd0fa130a51eb6962bdccb162d02bd967404",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./middleware"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "ImpersonationMiddleware",
+    "default"
+   ]
+  },
+  {
+   "path": "src/middleware/index.ts",
+   "bytes": 1071,
+   "newlines": 14,
+   "sha256": "e5442dc0b954708e1c541e9514132a04fceb16870905c96bc164722bafbe6bc3",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./middleware"
+   ],
+   "depth": 0,
+   "imports": 2,
+   "namedBy": null,
+   "declares": []
+  },
+  {
+   "path": "src/middleware/rate_limit_middleware.ts",
+   "bytes": 8789,
+   "newlines": 198,
+   "sha256": "3ecf9797634196045aebfe6e4f7948971886039a11c519b36996b1538f148b48",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./middleware"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "RateLimitMiddleware",
+    "RateLimitOptions",
+    "default"
+   ]
+  },
+  {
+   "path": "src/middleware/tenant_guard_middleware.ts",
+   "bytes": 7718,
+   "newlines": 149,
+   "sha256": "895b9018cb5e93d1ba46793749a175e455be73ffcd14c0c0f2f6457eb950bfd0",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./middleware"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "TenantGuardMiddleware",
+    "default"
+   ]
+  },
+  {
+   "path": "src/middleware/tenant_lifecycle_disposition.ts",
+   "bytes": 3092,
+   "newlines": 61,
+   "sha256": "16698675d57b50c4c1f68a515196f53088d2c1a612c35242a2a0590adda9e844",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 5,
+   "namedBy": null,
+   "declares": [
+    "TenantLifecycleDisposition",
+    "tenantLifecycleDisposition"
+   ]
+  },
+  {
+   "path": "src/middleware/track_metrics_middleware.ts",
+   "bytes": 5473,
+   "newlines": 128,
+   "sha256": "39b29bf230aaa240c9b79a5d15862758549feaf6b57ce99e8f958b80f50af72f",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./middleware"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "TrackMetricsMiddleware",
+    "TrackMetricsOptions",
+    "default"
+   ]
+  },
+  {
+   "path": "src/middleware/universal_middleware.ts",
+   "bytes": 7505,
+   "newlines": 169,
+   "sha256": "6bd047723423c2cf5e3357a73d7698ece23b6beb15c3ee0553e31fd2032e5441",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./middleware"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "UniversalMiddleware",
+    "default"
+   ]
+  },
+  {
+   "path": "src/models/adapters/default_lucid_adapter.ts",
+   "bytes": 4091,
+   "newlines": 109,
+   "sha256": "7a5802b864e8eb740f62aa39d69480cac2741aca10a503dccb8c979063b81463",
+   "crlf": false,
+   "publishedBy": [
+    "."
+   ],
+   "depth": 2,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "DefaultLucidAdapter",
+    "default"
+   ]
+  },
+  {
+   "path": "src/models/adapters/index.ts",
+   "bytes": 141,
+   "newlines": 2,
+   "sha256": "4a979c683ad2ead613a9aaa245f8a0542fb53115d659713633aea45b231528ad",
+   "crlf": true,
+   "publishedBy": [
+    "."
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": []
+  },
+  {
+   "path": "src/models/adapters/tenant_adapter.ts",
+   "bytes": 6092,
+   "newlines": 122,
+   "sha256": "e1ca6fb68c524e38dd224a30ac01aca7cab6a0779074ae7396a6f1ea6db7575e",
+   "crlf": false,
+   "publishedBy": [
+    "."
+   ],
+   "depth": 2,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "TenantAdapter",
+    "default"
+   ]
+  },
+  {
+   "path": "src/models/base/backoffice_base_model.ts",
+   "bytes": 317,
+   "newlines": 8,
+   "sha256": "3512e587fe23ecccb14408d2e9dadd7cf1f78e181c5035459b4a19736647d1de",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./base-models"
+   ],
+   "depth": 1,
+   "imports": 7,
+   "namedBy": null,
+   "declares": [
+    "BackofficeBaseModel"
+   ]
+  },
+  {
+   "path": "src/models/base/central_base_model.ts",
+   "bytes": 693,
+   "newlines": 17,
+   "sha256": "bbf184242da9ccebe51d6629e9164274150db05ad01cc3981a7c93a02d67f67c",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./base-models"
+   ],
+   "depth": 1,
+   "imports": 3,
+   "namedBy": null,
+   "declares": [
+    "CentralBaseModel"
+   ]
+  },
+  {
+   "path": "src/models/base/index.ts",
+   "bytes": 184,
+   "newlines": 3,
+   "sha256": "9e6885288a61f5534b9c1dd303bf274dbbd87ab9c422ee20dc86d133756f06a3",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./base-models"
+   ],
+   "depth": 0,
+   "imports": 3,
+   "namedBy": null,
+   "declares": []
+  },
+  {
+   "path": "src/models/base/isolation_kind.ts",
+   "bytes": 1165,
+   "newlines": 25,
+   "sha256": "5c9e2b0d3c1a815250c4811ec1df8755c4d3ce375841c873e781af009ee4a1eb",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 7,
+   "namedBy": null,
+   "declares": [
+    "IsolationKind",
+    "resolveIsolationKind"
+   ]
+  },
+  {
+   "path": "src/models/base/tenant_base_model.ts",
+   "bytes": 271,
+   "newlines": 7,
+   "sha256": "b8309ad968784fd85f96bd729c5a749952acc4b0ee541760436543dc33850316",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./base-models"
+   ],
+   "depth": 1,
+   "imports": 3,
+   "namedBy": null,
+   "declares": [
+    "TenantBaseModel"
+   ]
+  },
+  {
+   "path": "src/models/mixins/index.ts",
+   "bytes": 954,
+   "newlines": 19,
+   "sha256": "622d50443f1af7e8e73f160848d49718b840236366e85111f9a9cef3fc347954",
+   "crlf": false,
+   "publishedBy": [
+    "./mixins"
+   ],
+   "depth": 0,
+   "imports": 1,
+   "namedBy": null,
+   "declares": []
+  },
+  {
+   "path": "src/models/mixins/tracks_data_changes.ts",
+   "bytes": 7231,
+   "newlines": 179,
+   "sha256": "0bafe6f6231169ecadd8dc9b221476d8e382b73bf6a45f53897fedef25f45430",
+   "crlf": false,
+   "publishedBy": [
+    "./mixins"
+   ],
+   "depth": 1,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "TracksDataChanges",
+    "__setDataChangeDispatcherForTests"
+   ]
+  },
+  {
+   "path": "src/models/satellites/index.ts",
+   "bytes": 1020,
+   "newlines": 15,
+   "sha256": "fe6416b54436c2851ce8e470599140e79293355a862dd6aaa819bc8221932781",
+   "crlf": true,
+   "publishedBy": [
+    "./models/satellites"
+   ],
+   "depth": 0,
+   "imports": 1,
+   "namedBy": null,
+   "declares": []
+  },
+  {
+   "path": "src/models/satellites/tenant_audit_log.ts",
+   "bytes": 1166,
+   "newlines": 40,
+   "sha256": "8ced1dde63339da83ee9c051c80d88518d5efb1bffcf29f7f1d39a7e46623d69",
+   "crlf": false,
+   "publishedBy": [
+    "./models/satellites"
+   ],
+   "depth": 1,
+   "imports": 6,
+   "namedBy": null,
+   "declares": [
+    "AuditActorType",
+    "TenantAuditLog",
+    "default"
+   ]
+  },
+  {
+   "path": "src/models/satellites/tenant_branding.ts",
+   "bytes": 863,
+   "newlines": 37,
+   "sha256": "a15e3227166d71171200bb2af7f8dedfc3a397bc4c294473fef761a72d508efc",
+   "crlf": true,
+   "publishedBy": [
+    "./models/satellites"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "TenantBranding",
+    "default"
+   ]
+  },
+  {
+   "path": "src/models/satellites/tenant_custom_metric.ts",
+   "bytes": 1004,
+   "newlines": 32,
+   "sha256": "b2c130361d9eadaae9bf7f578c5cb8e1ed836cc5b171576be40981bcbb933714",
+   "crlf": false,
+   "publishedBy": [
+    "./models/satellites"
+   ],
+   "depth": 1,
+   "imports": 4,
+   "namedBy": null,
+   "declares": [
+    "TenantCustomMetric",
+    "default"
+   ]
+  },
+  {
+   "path": "src/models/satellites/tenant_feature_flag.ts",
+   "bytes": 722,
+   "newlines": 31,
+   "sha256": "41b095ac906b9659516c097548d451d4cb7d05803730bef87a675582f1fc445d",
+   "crlf": false,
+   "publishedBy": [
+    "./models/satellites"
+   ],
+   "depth": 1,
+   "imports": 3,
+   "namedBy": null,
+   "declares": [
+    "TenantFeatureFlag",
+    "default"
+   ]
+  },
+  {
+   "path": "src/models/satellites/tenant_metric.ts",
+   "bytes": 811,
+   "newlines": 28,
+   "sha256": "115f6c79673889cbaf976df4d43e7d61248c4bb988904dc5fe2853335e6efa30",
+   "crlf": true,
+   "publishedBy": [
+    "./models/satellites"
+   ],
+   "depth": 1,
+   "imports": 4,
+   "namedBy": null,
+   "declares": [
+    "TenantMetric",
+    "default"
+   ]
+  },
+  {
+   "path": "src/models/satellites/tenant_metric_monthly.ts",
+   "bytes": 1269,
+   "newlines": 36,
+   "sha256": "5cf84c66e03efadb65cf49dd29e4b8a4b7e6789fa28d73bebe1b38f235213ff4",
+   "crlf": false,
+   "publishedBy": [
+    "./models/satellites"
+   ],
+   "depth": 1,
+   "imports": 4,
+   "namedBy": null,
+   "declares": [
+    "TenantMetricMonthly",
+    "default"
+   ]
+  },
+  {
+   "path": "src/models/satellites/tenant_plan.ts",
+   "bytes": 672,
+   "newlines": 26,
+   "sha256": "4716782ccfb5532d5b299102d20fb3cc948c9b455d1dba394ebacc4d5b5c9552",
+   "crlf": true,
+   "publishedBy": [
+    "./models/satellites"
+   ],
+   "depth": 1,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "TenantPlan",
+    "TenantPlanSource",
+    "default"
+   ]
+  },
+  {
+   "path": "src/models/satellites/tenant_webhook.ts",
+   "bytes": 979,
+   "newlines": 36,
+   "sha256": "7ca1408f5ccc1b0662de02a5cf0f25913bd494f2f75d9a8de394178d353e1495",
+   "crlf": true,
+   "publishedBy": [
+    "./models/satellites"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "TenantWebhook",
+    "default"
+   ]
+  },
+  {
+   "path": "src/models/satellites/tenant_webhook_delivery.ts",
+   "bytes": 1143,
+   "newlines": 44,
+   "sha256": "e743f91de716096ee4de2194f3c80395bf588f0edc8a337b9b2f977045ac47a2",
+   "crlf": true,
+   "publishedBy": [
+    "./models/satellites"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "DeliveryStatus",
+    "TenantWebhookDelivery",
+    "default"
+   ]
+  },
+  {
+   "path": "src/models/scope_bypass_audit.ts",
+   "bytes": 2776,
+   "newlines": 81,
+   "sha256": "1c5a6b68a43f85c2aff944559a09f4c1185ae8408385a821385b50589e91f679",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "SCOPE_BYPASS_ACTION",
+    "__resetScopeBypassAuditRateLimit",
+    "allowScopeBypassAudit",
+    "recordScopeBypass",
+    "scopeBypassEntry"
+   ]
+  },
+  {
+   "path": "src/models/scoping.ts",
+   "bytes": 10838,
+   "newlines": 252,
+   "sha256": "1a9d754c7875ef553cc7f6982dfceab0a0c631bbeaf5c90f85107ba12daf1c02",
+   "crlf": false,
+   "publishedBy": [
+    "."
+   ],
+   "depth": 1,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "MissingTenantScopeException",
+    "isScopeBypassed",
+    "unscoped",
+    "withTenantScope"
+   ]
+  },
+  {
+   "path": "src/providers/assert_config_bounds.ts",
+   "bytes": 5776,
+   "newlines": 124,
+   "sha256": "fdf0422a724dfcbed58997bb3f3edadaed1c8371e2f44aaede7189c9c35eb632",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "assertConfigBounds"
+   ]
+  },
+  {
+   "path": "src/providers/assert_host_trust.ts",
+   "bytes": 2213,
+   "newlines": 41,
+   "sha256": "8fb5d82e76598009e121441f1a9053ca944e334763631caf6e299475061667b5",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "hostTrustWarning",
+    "resolutionUsesHostStrategy"
+   ]
+  },
+  {
+   "path": "src/providers/assert_plugin_limits.ts",
+   "bytes": 2391,
+   "newlines": 70,
+   "sha256": "13ca14b7fbe172c1c2da8ce553f20a8709d1a1a3b0c3645219d15c46cbb47057",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "PluginSurfaceCounts",
+    "assertPluginLimits"
+   ]
+  },
+  {
+   "path": "src/providers/installers/audit_wiring.ts",
+   "bytes": 1152,
+   "newlines": 25,
+   "sha256": "1d45c7695db2d5fe5c20964fa14e3ea1dbf8b6800ebe5cb3a2e2ef3efb4debcf",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "auditWiring"
+   ]
+  },
+  {
+   "path": "src/providers/installers/diagnostics_wiring.ts",
+   "bytes": 1765,
+   "newlines": 39,
+   "sha256": "04c2778b93f0b17527db51a0e2504bd60ca6fdf8d9e2d88bc4d4fcf989f85fcc",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "diagnosticsWiring"
+   ]
+  },
+  {
+   "path": "src/providers/installers/foundation_wiring.ts",
+   "bytes": 3123,
+   "newlines": 78,
+   "sha256": "526b04caf2f61ff1af70dbbe98b20f80bb06e89564eff95c00e6df724b7714ed",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "foundationWiring"
+   ]
+  },
+  {
+   "path": "src/providers/installers/http_extensions_wiring.ts",
+   "bytes": 1452,
+   "newlines": 35,
+   "sha256": "c1cb6b71d782908ffc5c46a029c71abdb377decda8d5f80169ae5aafe1abdb34",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "httpExtensionsWiring"
+   ]
+  },
+  {
+   "path": "src/providers/installers/index.ts",
+   "bytes": 2292,
+   "newlines": 48,
+   "sha256": "ac769433cf54fb7d027eccaf3012826fe646a1ff85f9b5d74d2c18d7110b84e9",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "INSTALLERS"
+   ]
+  },
+  {
+   "path": "src/providers/installers/installer.ts",
+   "bytes": 3659,
+   "newlines": 84,
+   "sha256": "692a0a86864009eeb0fc1bcaa43e1a52ad3b11bc468c70581685bd2a1f98a942",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "BootLogger",
+    "InstallerContext",
+    "ProviderInstaller",
+    "createInstallerContext"
+   ]
+  },
+  {
+   "path": "src/providers/installers/isolation_wiring.ts",
+   "bytes": 9731,
+   "newlines": 182,
+   "sha256": "2c6afd5b61649b3af5581f8e8f1091ad2f9634a3068eae8eeb3ffc8b9d73112c",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "isolationWiring"
+   ]
+  },
+  {
+   "path": "src/providers/installers/plugin_platform_wiring.ts",
+   "bytes": 3308,
+   "newlines": 61,
+   "sha256": "9e3aa28099e6cb6649708b5105e4fb95ebe0b996776a1078f8a2bac8d905e286",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "pluginPlatformWiring"
+   ]
+  },
+  {
+   "path": "src/providers/installers/queue_wiring.ts",
+   "bytes": 2220,
+   "newlines": 49,
+   "sha256": "0da2a79d06318257ddb4d94faa03d3c34a975ef23b0886cd7e06d584c97f38ed",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "queueWiring"
+   ]
+  },
+  {
+   "path": "src/providers/installers/resilience_wiring.ts",
+   "bytes": 1186,
+   "newlines": 23,
+   "sha256": "520103662a5adfe7bd5c31f4fa63ed1fab7dda920f13f8b8bf458342861a42b7",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "resilienceWiring"
+   ]
+  },
+  {
+   "path": "src/providers/installers/resolution_wiring.ts",
+   "bytes": 4849,
+   "newlines": 89,
+   "sha256": "ce263d01c60d745d7d70bedae17b21a2a391f94e967f4763a0bb4ee63dda0339",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "resolutionWiring"
+   ]
+  },
+  {
+   "path": "src/providers/installers/scheduler_wiring.ts",
+   "bytes": 1505,
+   "newlines": 35,
+   "sha256": "2c90c0a7bf0f0393d59b8a470079a52aa77b01c55a0e3bca9317608703551935",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "schedulerWiring"
+   ]
+  },
+  {
+   "path": "src/providers/installers/tenancy_context_wiring.ts",
+   "bytes": 3399,
+   "newlines": 72,
+   "sha256": "7aac418716e2cb03374aca987891849b88b58d752c74e84a0e7043b16b806b08",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "tenancyContextWiring"
+   ]
+  },
+  {
+   "path": "src/providers/multitenancy_provider.ts",
+   "bytes": 4305,
+   "newlines": 94,
+   "sha256": "e25f5635aeb0bce1cb5f1bed9c46eb196f100cad2ccaefd296ab30b4b10aad1c",
+   "crlf": false,
+   "publishedBy": [
+    "./providers/multitenancy_provider"
+   ],
+   "depth": 0,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "MultitenancyProvider",
+    "default"
+   ]
+  },
+  {
+   "path": "src/providers/numeric_config_fields.ts",
+   "bytes": 7673,
+   "newlines": 190,
+   "sha256": "212cdad27d928c492b556288c58c66e0232b5dc97b12f0bdd1c88865d6d6b761",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "NUMERIC_CONFIG_FIELDS",
+    "NumericConfigField",
+    "registeredNumericLeafNames"
+   ]
+  },
+  {
+   "path": "src/providers/resolution_cache_invalidation.ts",
+   "bytes": 2168,
+   "newlines": 64,
+   "sha256": "3499b088020df5e4ebb4f93c56bf4dd79f53aa7e21cea5c37a08a9d1888704ff",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "RESOLUTION_CACHE_INVALIDATING_EVENTS",
+    "ResolutionCacheLike",
+    "wireResolutionCacheInvalidation"
+   ]
+  },
+  {
+   "path": "src/providers/resolution_safety.ts",
+   "bytes": 2004,
+   "newlines": 46,
+   "sha256": "08ad80472ea19c32ae2867326be17628664e55e7f4e7f5fdbb999ca728ffdba4",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "ResolutionRiskCode",
+    "ResolutionSafetyFinding",
+    "resolutionSafetyAudit"
+   ]
+  },
+  {
+   "path": "src/providers/resolver_chain.ts",
+   "bytes": 4705,
+   "newlines": 108,
+   "sha256": "12e6c7b30b0f2551ba8cd5c29a59667b5be9e2cc5423303ce438ad076a93daca",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 5,
+   "namedBy": null,
+   "declares": [
+    "assertResolverChain",
+    "buildResolverRegistry",
+    "canonicalChainNames",
+    "isResolverInstance",
+    "wireResolverChain"
+   ]
+  },
+  {
+   "path": "src/providers/secret_config_fields.ts",
+   "bytes": 3149,
+   "newlines": 72,
+   "sha256": "ec12c85f1c5ccab666840656dca78f116eed5bc6f0725326f380b65694700003",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "SECRET_CONFIG_FIELDS",
+    "SecretConfigField",
+    "registeredSecretLeafNames"
+   ]
+  },
+  {
+   "path": "src/providers/shutdown_caches.ts",
+   "bytes": 1300,
+   "newlines": 29,
+   "sha256": "1bb956e0ebac4cd36ed4f261994e91eaa8b8e6825802dc2520100c28dba28ad9",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": null,
+   "declares": [
+    "resetModuleCaches"
+   ]
+  },
+  {
+   "path": "src/providers/shutdown_handles.ts",
+   "bytes": 1714,
+   "newlines": 31,
+   "sha256": "1f6dede66abe7e042101fc4903cf394969abdab09eace86b685d9cc8354bf799",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": null,
+   "declares": [
+    "closeOwnedHandles"
+   ]
+  },
+  {
+   "path": "src/rollup.ts",
+   "bytes": 4518,
+   "newlines": 110,
+   "sha256": "d296f18c0d1feec387689fac8855e41feb450898072e17545f550d23a0b2fefd",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": null,
+   "declares": [
+    "buildMonthlyRollupSql",
+    "endOfLastCompletedMonth",
+    "endOfMonth",
+    "firstOfMonth",
+    "monthBuckets",
+    "monthChunkBounds",
+    "resolveRollupWindow"
+   ]
+  },
+  {
+   "path": "src/sdk/api_version.ts",
+   "bytes": 5852,
+   "newlines": 128,
+   "sha256": "5837615f19566ddabb03efa0e0550a9f6ad96809a7f01b13862b900502a86fef",
+   "crlf": false,
+   "publishedBy": [
+    "./sdk"
+   ],
+   "depth": 1,
+   "imports": 10,
+   "namedBy": null,
+   "declares": [
+    "SATELLITE_API_VERSION",
+    "SatelliteApiCompat",
+    "assertSatelliteApiCompatAtBoot",
+    "checkSatelliteApiCompat"
+   ]
+  },
+  {
+   "path": "src/sdk/assert_never.ts",
+   "bytes": 683,
+   "newlines": 13,
+   "sha256": "2a363435062548b24ed00bef32af7f59b57350da68c6ca603a44cea5ccb35b13",
+   "crlf": false,
+   "publishedBy": [
+    "./plugin",
+    "./sdk"
+   ],
+   "depth": 1,
+   "imports": 10,
+   "namedBy": null,
+   "declares": [
+    "assertNever"
+   ]
+  },
+  {
+   "path": "src/sdk/brands.ts",
+   "bytes": 3913,
+   "newlines": 83,
+   "sha256": "faf0d80c963046e1b8f3115a83627452d1611bdb05f86dea911f7b8a131110ba",
+   "crlf": false,
+   "publishedBy": [
+    "./plugin"
+   ],
+   "depth": 1,
+   "imports": 11,
+   "namedBy": null,
+   "declares": [
+    "AuthorizerName",
+    "CapabilityKey",
+    "MacroName",
+    "MiddlewareName",
+    "ModelName",
+    "PluginName",
+    "ScheduleName",
+    "authorizerName",
+    "capabilityKey",
+    "macroName",
+    "middlewareName",
+    "modelName",
+    "pluginName",
+    "scheduleName"
+   ]
+  },
+  {
+   "path": "src/sdk/builders.ts",
+   "bytes": 6130,
+   "newlines": 153,
+   "sha256": "6b56842c159f161af199a6e112a91fb7535084b3a9826b5192e92e417488da53",
+   "crlf": false,
+   "publishedBy": [
+    "./plugin"
+   ],
+   "depth": 1,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "authorizer",
+    "defineCapability",
+    "middleware",
+    "requestMacro",
+    "schedule"
+   ]
+  },
+  {
+   "path": "src/sdk/capabilities.ts",
+   "bytes": 747,
+   "newlines": 19,
+   "sha256": "3fdde09ea15757f6f6c0bde2617abdc1f7ed6fa83199717e4017dce206821180",
+   "crlf": false,
+   "publishedBy": [
+    "./plugin"
+   ],
+   "depth": 1,
+   "imports": 3,
+   "namedBy": null,
+   "declares": [
+    "LasagnaCapabilities"
+   ]
+  },
+  {
+   "path": "src/sdk/configure_kit.ts",
+   "bytes": 22973,
+   "newlines": 581,
+   "sha256": "a4c40b17574374ca3100c129e7436310c2292c47135bd7d292cb363f499cf365",
+   "crlf": false,
+   "publishedBy": [
+    "./sdk"
+   ],
+   "depth": 1,
+   "imports": 4,
+   "namedBy": null,
+   "declares": [
+    "CodemodsLike",
+    "LoggerLike",
+    "ResolvedMigrationAlias",
+    "buildMigrationAliasMap",
+    "describePluginPermissions",
+    "discoverSatellites",
+    "filterAlreadyPublished",
+    "finalizeNewMigrations",
+    "indexSatellites",
+    "listExistingMigrations",
+    "migrationSlug",
+    "printSatelliteManifest",
+    "publishSatellite",
+    "registerSatelliteInRcFile",
+    "satelliteMigrationDirs",
+    "snapshotMigrationDir",
+    "stubMigrationName"
+   ]
+  },
+  {
+   "path": "src/sdk/contract.ts",
+   "bytes": 2030,
+   "newlines": 43,
+   "sha256": "8b5e30de4b94fd8025a73df4c513d9ad58357f2fc324cbbe15c3a80c913e5dd5",
+   "crlf": false,
+   "publishedBy": [
+    "./plugin",
+    "./sdk"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "SatelliteProviderConstructor",
+    "SatelliteProviderContract"
+   ]
+  },
+  {
+   "path": "src/sdk/contract_version.ts",
+   "bytes": 3780,
+   "newlines": 97,
+   "sha256": "21ebccaa00cda807d0494e2cd21375d3d105c0f67031564a5cee0a60d0d090fa",
+   "crlf": false,
+   "publishedBy": [
+    "./sdk"
+   ],
+   "depth": 1,
+   "imports": 10,
+   "namedBy": null,
+   "declares": [
+    "ContractCompatLevel",
+    "assertContractCompat",
+    "checkContractCompat",
+    "compareContractVersion"
+   ]
+  },
+  {
+   "path": "src/sdk/define_plugin.ts",
+   "bytes": 14780,
+   "newlines": 325,
+   "sha256": "a67893c701777eb11bd1f80e691af45354be1b80854ad15552d62fb2d7e2ad89",
+   "crlf": false,
+   "publishedBy": [
+    "./plugin"
+   ],
+   "depth": 1,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "PluginSection",
+    "PluginSpec",
+    "definePlugin"
+   ]
+  },
+  {
+   "path": "src/sdk/dependencies.ts",
+   "bytes": 7703,
+   "newlines": 206,
+   "sha256": "f7907af777f229028f5bd89105115e85ffcd4ab02bf16e61d84484731e54dd99",
+   "crlf": false,
+   "publishedBy": [
+    "./sdk"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "DependencyResolution",
+    "resolveSatelliteDependencies",
+    "satisfiesRange"
+   ]
+  },
+  {
+   "path": "src/sdk/guard_audit.ts",
+   "bytes": 16654,
+   "newlines": 385,
+   "sha256": "b746c2bd3a93ddf3db5ec810206e5a49f75f999d4ee81fac06f75eeb65621c78",
+   "crlf": false,
+   "publishedBy": [
+    "./sdk"
+   ],
+   "depth": 1,
+   "imports": 12,
+   "namedBy": null,
+   "declares": [
+    "CreateGuardAuditOptions",
+    "GuardAuditEntry",
+    "GuardAuditInstance",
+    "GuardCountersSnapshot",
+    "GuardDispatcher",
+    "GuardEmitOptions",
+    "GuardMetricSink",
+    "ISTHMUS_BUDGETS",
+    "MAX_ISTHMUS_METADATA_KEYS",
+    "MAX_ISTHMUS_METADATA_VALUE_LENGTH",
+    "createGuardAudit"
+   ]
+  },
+  {
+   "path": "src/sdk/index.ts",
+   "bytes": 6723,
+   "newlines": 155,
+   "sha256": "2c6c46a7e24e2c9bfd24867a84586ac9f41f22cefff612a2c0e96dca7d67916a",
+   "crlf": false,
+   "publishedBy": [
+    "./sdk"
+   ],
+   "depth": 0,
+   "imports": 1,
+   "namedBy": null,
+   "declares": []
+  },
+  {
+   "path": "src/sdk/manifest.ts",
+   "bytes": 19435,
+   "newlines": 476,
+   "sha256": "cf1f47809cb61a7c19797f3363c9747cd30e480b62340dfb94995c11bc5154ed",
+   "crlf": false,
+   "publishedBy": [
+    "./sdk"
+   ],
+   "depth": 1,
+   "imports": 10,
+   "namedBy": null,
+   "declares": [
+    "DiscoveredSatellite",
+    "SatelliteCoverageFloors",
+    "SatelliteDependency",
+    "SatelliteManifest",
+    "SatelliteMigrationAlias",
+    "isSafeRelativePath",
+    "readSatelliteManifest"
+   ]
+  },
+  {
+   "path": "src/sdk/plugin.ts",
+   "bytes": 5212,
+   "newlines": 123,
+   "sha256": "556ff0eb1492922d74a5d2efc68f784b294a7f630501eeca6e8b63c826e9cb30",
+   "crlf": false,
+   "publishedBy": [
+    "./plugin"
+   ],
+   "depth": 0,
+   "imports": 1,
+   "namedBy": null,
+   "declares": []
+  },
+  {
+   "path": "src/sdk/plugin_api_version.ts",
+   "bytes": 2150,
+   "newlines": 48,
+   "sha256": "f9c796d300996225ebf37ab71f757f7f5f604e7416ca106d06553b69a297bd3b",
+   "crlf": false,
+   "publishedBy": [
+    "./plugin"
+   ],
+   "depth": 1,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "LASAGNA_PLUGIN_API_VERSION",
+    "PLUGIN_API_CONTRACT_VERSION",
+    "assertPluginApiCompatAtBoot"
+   ]
+  },
+  {
+   "path": "src/sdk/plugin_env.ts",
+   "bytes": 3274,
+   "newlines": 72,
+   "sha256": "41231c04c35c5d4bbbd743bc74cd443167ac1968c50f3b94ca414ee4a89a2de6",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 3,
+   "namedBy": null,
+   "declares": [
+    "isTrustedSatellite",
+    "trustedSatellites"
+   ]
+  },
+  {
+   "path": "src/sdk/plugin_keys.ts",
+   "bytes": 2586,
+   "newlines": 53,
+   "sha256": "632734246538b4eb9a673583a932a374bed6fab7705dc0371a451f2184257930",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 4,
+   "namedBy": null,
+   "declares": [
+    "SCHEDULER_TICK_JOB_NAME",
+    "schedulerJobId",
+    "schedulerScheduleId"
+   ]
+  },
+  {
+   "path": "src/sdk/plugin_permissions.ts",
+   "bytes": 5231,
+   "newlines": 125,
+   "sha256": "ef97d2c0f51e53e75718503ccae544ae9a0be9321b2569715ce47d5ceaef1583",
+   "crlf": false,
+   "publishedBy": [
+    "./plugin"
+   ],
+   "depth": 1,
+   "imports": 10,
+   "namedBy": null,
+   "declares": [
+    "PLUGIN_PERMISSION_KINDS",
+    "PluginPermission",
+    "parsePluginPermission",
+    "parsePluginPermissions",
+    "permission",
+    "serializePluginPermission",
+    "serializePluginPermissions"
+   ]
+  },
+  {
+   "path": "src/sdk/tenant_token.ts",
+   "bytes": 2940,
+   "newlines": 60,
+   "sha256": "412ebdb1eacb4ccfcf6c9d5f8be7529029f87c2b561e58c6c56632e66d3df554",
+   "crlf": false,
+   "publishedBy": [
+    "./sdk"
+   ],
+   "depth": 1,
+   "imports": 3,
+   "namedBy": null,
+   "declares": [
+    "TENANT_TOKEN_PREFIX",
+    "tokenizeTenantId"
+   ]
+  },
+  {
+   "path": "src/services/audit_log_destination_registry.ts",
+   "bytes": 2558,
+   "newlines": 71,
+   "sha256": "e6d651a8fea2bf4bcdd8107465be0cf2bf991f3fdfcb06b392da1832d277ab29",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "AUDIT_CONTRACT_VERSION",
+    "AuditLogDestination",
+    "AuditLogDestinationRegistry",
+    "AuditLogEntry",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/audit_log_service.ts",
+   "bytes": 6155,
+   "newlines": 151,
+   "sha256": "1561a649a146dfb30d8ac9598666fa17a8ea091de2670a0abc353adf5ce65038",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 5,
+   "namedBy": null,
+   "declares": [
+    "AuditLogService",
+    "LogActionOptions",
+    "LogOptions",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/authorizer_registry.ts",
+   "bytes": 7746,
+   "newlines": 174,
+   "sha256": "5b09b2cda69259a300fcd6137d350d7ceb1d1cc3ea8a8ac07544796baa0d86e6",
+   "crlf": false,
+   "publishedBy": [
+    "./plugin"
+   ],
+   "depth": 1,
+   "imports": 4,
+   "namedBy": null,
+   "declares": [
+    "AUTHORIZER_CONTRACT_VERSION",
+    "AUTHORIZER_DEADLINE_MS",
+    "AuthorizerDecision",
+    "AuthorizerRegistry",
+    "TenantAuthorizer",
+    "TenantAuthorizerEntry",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/bootstrapper_registry.ts",
+   "bytes": 3401,
+   "newlines": 112,
+   "sha256": "baa200c1f6a1fd3771be52e41f316985626b3d20a170c10f38d628d5f8adfb29",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 7,
+   "namedBy": null,
+   "declares": [
+    "BootstrapperContext",
+    "BootstrapperRegistry",
+    "TenantBootstrapper",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/bootstrappers/cache_bootstrapper.ts",
+   "bytes": 3955,
+   "newlines": 84,
+   "sha256": "e65a4f7fb2320dae0806c7fe3aa8467c7bb67a00b4acc6d35ba78af41266a7dd",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 2,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "CACHE_NAMESPACE_PREFIX",
+    "__setNamespaceFactoryForTests",
+    "createCacheBootstrapper",
+    "default",
+    "tenantCache"
+   ]
+  },
+  {
+   "path": "src/services/bootstrappers/drive_bootstrapper.ts",
+   "bytes": 6482,
+   "newlines": 169,
+   "sha256": "4e4132f762354e4831889638a31a790be411978e6054286c0e72da2d8818f333",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 2,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "TENANT_DRIVE_PREFIX",
+    "createDriveBootstrapper",
+    "default",
+    "tenantDisk",
+    "tenantPrefix"
+   ]
+  },
+  {
+   "path": "src/services/bootstrappers/index.ts",
+   "bytes": 920,
+   "newlines": 35,
+   "sha256": "1f9f63436a5312cee0ffd6d11ec0cc6b5e74243e214121687e24bfe6181b6ca3",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 1,
+   "namedBy": null,
+   "declares": []
+  },
+  {
+   "path": "src/services/bootstrappers/mail_bootstrapper.ts",
+   "bytes": 4904,
+   "newlines": 124,
+   "sha256": "0bc58404ead7733bbb53d36da66ca789fbdeb43c23a151ee6a809bc342c9a12a",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 2,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "TENANT_MAIL_HEADER",
+    "createMailBootstrapper",
+    "default",
+    "tenantMailer"
+   ]
+  },
+  {
+   "path": "src/services/bootstrappers/session_bootstrapper.ts",
+   "bytes": 4569,
+   "newlines": 121,
+   "sha256": "cb45f2a5dc5af22186f5b29e9d1261f635fa4388dcba654762c04af56fa383db",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 2,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "TENANT_SESSION_PREFIX",
+    "createSessionBootstrapper",
+    "default",
+    "tenantSession",
+    "tenantSessionKey"
+   ]
+  },
+  {
+   "path": "src/services/bootstrappers/transmit_bootstrapper.ts",
+   "bytes": 6289,
+   "newlines": 153,
+   "sha256": "eeebc81923a4a66e1db67a387265947d1fc3da799d1b7eacd0cec74df9223f74",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 2,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "TENANT_BROADCAST_PREFIX",
+    "TransmitBootstrapperOptions",
+    "createTransmitBootstrapper",
+    "default",
+    "tenantBroadcast",
+    "tenantChannel"
+   ]
+  },
+  {
+   "path": "src/services/branding_service.ts",
+   "bytes": 3365,
+   "newlines": 88,
+   "sha256": "ad6e75fb44f5a0990c0eb3d3a09eab9525c72a598d573f96797fac458356d045",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "BrandingData",
+    "BrandingService",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/capability_registry.ts",
+   "bytes": 6364,
+   "newlines": 141,
+   "sha256": "8a7701c999a350c829a451c1104b95c233e1510676338376c074643d87a831ac",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./plugin",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 3,
+   "namedBy": null,
+   "declares": [
+    "CAPABILITY_CONTRACT_VERSION",
+    "CapabilityProvision",
+    "CapabilityRegistry",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/circuit_breaker_service.ts",
+   "bytes": 15023,
+   "newlines": 350,
+   "sha256": "0574ea0f040f7e59ebc7585bc6483def426e45e0838edd0d14e2df5be4e71037",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 6,
+   "namedBy": null,
+   "declares": [
+    "CircuitBreakerService",
+    "CircuitMetrics",
+    "CircuitState",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/compliance/compliance_report_service.ts",
+   "bytes": 2887,
+   "newlines": 94,
+   "sha256": "de0d8ffc08935429f9b7a88391f6a6cadcfe332965365e4f5304de3db3f6cad8",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 2,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "ComplianceReportService",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/compliance/controls/access_authorization_control.ts",
+   "bytes": 2263,
+   "newlines": 53,
+   "sha256": "04519ff43287f1415c777f1d24eb84ea541332b8d8372e6c0f4f144ff800e8c7",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 3,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/compliance/controls/audit_immutability_control.ts",
+   "bytes": 2579,
+   "newlines": 70,
+   "sha256": "51c61cb36cb630bda9a42757cc2b147bce6acd519de8092e1b393697ab772661",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 3,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/compliance/controls/data_retention_control.ts",
+   "bytes": 1571,
+   "newlines": 41,
+   "sha256": "1b3612538da765407f20aa5a45cf4014bb1a6cc085d6dd1d7ccb0b6f1e95a791",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 3,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/compliance/controls/index.ts",
+   "bytes": 1398,
+   "newlines": 26,
+   "sha256": "425ee3950b2561014203412cdb34578396a8d2eb6125ddee89937bc1b0c5fec5",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 2,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "builtInControls"
+   ]
+  },
+  {
+   "path": "src/services/compliance/controls/secret_encryption_control.ts",
+   "bytes": 1682,
+   "newlines": 40,
+   "sha256": "afcb629f9be28eaa7472c8fdcbd1db01e43effb530af20aa0842a68c35f96e55",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 3,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/compliance/controls/tenant_isolation_control.ts",
+   "bytes": 1938,
+   "newlines": 50,
+   "sha256": "a3bbdbd525181f3b937a9570a352a7f4b058eab9c42a756fad1d5bc153d6cf95",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 3,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/compliance/index.ts",
+   "bytes": 450,
+   "newlines": 18,
+   "sha256": "23a1e7f9ed5561b2bf2456511cbcf6e4aba2f2d8cc5502f338761a4ef1bc87aa",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 0,
+   "namedBy": null,
+   "declares": []
+  },
+  {
+   "path": "src/services/compliance/types.ts",
+   "bytes": 3917,
+   "newlines": 91,
+   "sha256": "a4fec3e9fb794b6c3d24cf974cfd0b78ec39e2303502f8f2534ed15e29594e36",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 2,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "ComplianceContext",
+    "ComplianceControl",
+    "ComplianceReport",
+    "ComplianceRunOptions",
+    "ControlDetection",
+    "ControlResult",
+    "ControlStatus"
+   ]
+  },
+  {
+   "path": "src/services/cross_domain_redirect_service.ts",
+   "bytes": 6828,
+   "newlines": 162,
+   "sha256": "eead358c2e496731ba638f39d71260d91fb5c7b08efb31dffd449a73d7dffbe6",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "BuildUrlOptions",
+    "CrossDomainRedirectService",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/doctor/apply_fix.ts",
+   "bytes": 8283,
+   "newlines": 216,
+   "sha256": "ba859d3304ec776c6c9f7c2678c36aec9060ac3c9fec10dd9722667d1b41785b",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "ApplyFixOptions",
+    "ApplyReconcileParams",
+    "applyFix",
+    "applyHeal",
+    "applyReconcile"
+   ]
+  },
+  {
+   "path": "src/services/doctor/checks/circuit_breaker_check.ts",
+   "bytes": 2327,
+   "newlines": 59,
+   "sha256": "6af7bbebcecc3f17900b18c0a8e57d5d6fe92995b0f31a5311084bddafd6ab1e",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 3,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/doctor/checks/connection_pool_check.ts",
+   "bytes": 4894,
+   "newlines": 143,
+   "sha256": "607fa6a790f6d222f2d7629eccfed348827637c164be0b32389e1021f5155402",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 3,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "TenantPoolStat",
+    "collectTenantPoolStats",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/doctor/checks/failed_tenants_check.ts",
+   "bytes": 1257,
+   "newlines": 34,
+   "sha256": "2662d6b4cc09bccb8f0767d255d34c848df1889bcebee736ed23ffdfa8b9334d",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 3,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/doctor/checks/index.ts",
+   "bytes": 3353,
+   "newlines": 63,
+   "sha256": "dcb044386fa5e209eb42d589c3297cc2a3c71847e2a47e47bb1833ede2e96ad7",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 2,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "builtInChecks"
+   ]
+  },
+  {
+   "path": "src/services/doctor/checks/long_running_queries_check.ts",
+   "bytes": 5377,
+   "newlines": 144,
+   "sha256": "520689d1ad4c42fd20430dae011984f519c89be7ad7648f57970b6e853cb14c0",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 3,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "ActivityRow",
+    "buildLongQueryIssue",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/doctor/checks/membership_gate_check.ts",
+   "bytes": 1195,
+   "newlines": 29,
+   "sha256": "52f178a3b499c20837614b80cc368660ad604fa975e67f4e3edb51313c326ee6",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 3,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/doctor/checks/metrics_freshness_check.ts",
+   "bytes": 2603,
+   "newlines": 75,
+   "sha256": "8eac4cba7e26148c17fc20acb5ac141b9bf720ba6b91f4e85fa38dbea50f90cf",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 3,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/doctor/checks/migration_drift_check.ts",
+   "bytes": 12935,
+   "newlines": 288,
+   "sha256": "42e9e61d904b0021645be6047dffe97eac96dcedb494cd8a7941f25f0164a6f2",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 3,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/doctor/checks/migration_state_check.ts",
+   "bytes": 3094,
+   "newlines": 80,
+   "sha256": "17a561d065cd5e128d1e6e888dc1a29f18ac28127b524e260f7c5e80461cc3a9",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 3,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/doctor/checks/pgbouncer_check.ts",
+   "bytes": 1773,
+   "newlines": 47,
+   "sha256": "c1ea5ce1aaf37d51dd2d03c5fc6ba56b5b25f14814dd71f5beeb71eb76332845",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 3,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/doctor/checks/pgvector_extension_check.ts",
+   "bytes": 6015,
+   "newlines": 143,
+   "sha256": "1ec683a19f58b746ec1e1446d346c6f41232f1a3b78c9e8dd85f71a0a8106b7e",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 3,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/doctor/checks/provisioning_stalled_check.ts",
+   "bytes": 2305,
+   "newlines": 62,
+   "sha256": "d234ac116717ba07bb7e346488f7f22b445ab7dbcd73b02ab5802c13da04d04d",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 3,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/doctor/checks/queue_stuck_check.ts",
+   "bytes": 4572,
+   "newlines": 114,
+   "sha256": "01da6bc3c334a08e3da4dc5343d84e4f18c219ac95fe729a537be57df67afffc",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 3,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/doctor/checks/replica_lag_check.ts",
+   "bytes": 7155,
+   "newlines": 177,
+   "sha256": "15571eb7df7f04cd9fc68b35da8959b4cd64ca0417c4ad9b88ca7091dc4d9340",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 3,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/doctor/checks/schema_drift_check.ts",
+   "bytes": 3849,
+   "newlines": 98,
+   "sha256": "16093f6f9fdb5eb845094847ecea36d101773c22abca160f3a3f3d444a67036c",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 3,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/doctor/checks/tenant_lifecycle_check.ts",
+   "bytes": 5540,
+   "newlines": 135,
+   "sha256": "70f40d8483f22e2e039ba858efd46fa11eb62f90b51fdbb20ae90551d7a0c230",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 3,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/doctor/doctor_service.ts",
+   "bytes": 5960,
+   "newlines": 161,
+   "sha256": "8bb0e3228543cb7aad8f3d257aed4bad0969cdf2fe25a2f8abced76b7d971ad2",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 2,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "DoctorService",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/doctor/health_lattice.ts",
+   "bytes": 4646,
+   "newlines": 96,
+   "sha256": "c723cf37c52862cc25a36c9b78c5d190de63bf227029effbb0a0dab486a2dca6",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": null,
+   "declares": [
+    "DataFingerprint",
+    "HealthVector",
+    "dataEqual",
+    "dataPreserves",
+    "healthEq",
+    "healthGe",
+    "healthGt",
+    "lifecycleLevel"
+   ]
+  },
+  {
+   "path": "src/services/doctor/index.ts",
+   "bytes": 641,
+   "newlines": 29,
+   "sha256": "ed2d9a24e7535fa19d957b075ea9eb24e8a2e4a9c84e58e4d3533d6be03f1cf9",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 0,
+   "namedBy": null,
+   "declares": []
+  },
+  {
+   "path": "src/services/doctor/safe_fix_registry.ts",
+   "bytes": 8551,
+   "newlines": 179,
+   "sha256": "c8a92f84308bc578e457b52f7c4d1b963a39a1c065fbc0f6143e06d90cdc0a52",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": null,
+   "declares": [
+    "FixEffectClass",
+    "FixEnvelope",
+    "HealthAxis",
+    "SAFE_FIXES",
+    "SAFE_FIX_BY_CODE",
+    "SURFACE_ONLY",
+    "SafeFix"
+   ]
+  },
+  {
+   "path": "src/services/doctor/tenant_ledger_reconcile.ts",
+   "bytes": 20094,
+   "newlines": 483,
+   "sha256": "bd87684b354bcca77e20c3be19bdd0e27639a113dab8fbca81a7cb81c5384e95",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "CentralLike",
+    "DataFingerprint",
+    "ExpectedStructure",
+    "LedgerRow",
+    "QueryLike",
+    "ReconcileContext",
+    "ReconcileDeps",
+    "ReconcileOutcome",
+    "RelocationVerdict",
+    "SchemaObjects",
+    "TransactionLike",
+    "classifyRelocation",
+    "probeExpectedStructure",
+    "reconcileTenantLedger"
+   ]
+  },
+  {
+   "path": "src/services/doctor/tenant_state_matrix.ts",
+   "bytes": 7540,
+   "newlines": 200,
+   "sha256": "a7eff3b7ecec273f1f1b580c7bdecf2e5648f3e57bfc2ce8d6a6a843ae137010",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": null,
+   "declares": [
+    "TENANT_STATE_MATRIX",
+    "TenantStateRow",
+    "tenantStateRow"
+   ]
+  },
+  {
+   "path": "src/services/doctor/types.ts",
+   "bytes": 8311,
+   "newlines": 180,
+   "sha256": "a6b5c5588cedcf0bf8eca6332eb2766544648bef25c6e8f1eba9acb62182e130",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 2,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "DiagnosisIssue",
+    "DiagnosisReport",
+    "DiagnosisScope",
+    "DiagnosisSeverity",
+    "DoctorCheck",
+    "DoctorContext",
+    "DoctorRunOptions",
+    "DoctorRunResult",
+    "DoctorRunStatus"
+   ]
+  },
+  {
+   "path": "src/services/evaluation_strategy_registry.ts",
+   "bytes": 4104,
+   "newlines": 113,
+   "sha256": "244f86a4b9b20b7ddad0891135033a7ca5ee0dbf74d6efbae5dd4758030a158b",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "DEFAULT_EVALUATION_STRATEGY",
+    "EvaluationStrategy",
+    "EvaluationStrategyRegistry",
+    "FEATURE_FLAGS_CONTRACT_VERSION",
+    "FeatureFlagEvaluationContext",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/extension_registry.ts",
+   "bytes": 5284,
+   "newlines": 118,
+   "sha256": "1245b73200d1a0d046b8fbd64dd7300cf1315be849588c3510681f78f725cc28",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 9,
+   "namedBy": null,
+   "declares": [
+    "ExtensionRegistry",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/extensions/execute_extension.ts",
+   "bytes": 6746,
+   "newlines": 150,
+   "sha256": "edfae3410f8934c8f37b123995d218ab4305e1fa00473c830bd5f9d3ed6d3d59",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 6,
+   "namedBy": null,
+   "declares": [
+    "ExecuteExtensionOptions",
+    "ExtensionTimeoutError",
+    "executeExtension"
+   ]
+  },
+  {
+   "path": "src/services/feature_flag_service.ts",
+   "bytes": 5484,
+   "newlines": 137,
+   "sha256": "9e7ace5a22e64bdeec8e2d9d783e7a21e633f9e8db2c4cdeee4543f8985525bc",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "FeatureFlagRecord",
+    "FeatureFlagService",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/hook_registry.ts",
+   "bytes": 4661,
+   "newlines": 161,
+   "sha256": "c9bd25486be2c3d40b4ba2073555c7d069355bb13bc28394bd570430f59febac",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 15,
+   "namedBy": null,
+   "declares": [
+    "DeclarativeHooks",
+    "HookContextByEvent",
+    "HookRegistry",
+    "TenantBackupHookContext",
+    "TenantCloneHookContext",
+    "TenantHookContext",
+    "TenantLifecycleEvent",
+    "TenantLifecycleHook",
+    "TenantLifecyclePhase",
+    "TenantMigrateHookContext",
+    "TenantRestoreHookContext",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/impersonation_service.ts",
+   "bytes": 10780,
+   "newlines": 302,
+   "sha256": "07c7484fd178cbccebfdcd5bd4333e224abd94e20cbcd5272e8649fe544ef777",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 4,
+   "namedBy": null,
+   "declares": [
+    "ImpersonationService",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/index.ts",
+   "bytes": 10294,
+   "newlines": 257,
+   "sha256": "8a5c50a28f847dec6cd0c3f4b17589a1d36c1cd5e42b42ac56afb052c15e9c9a",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 0,
+   "imports": 1,
+   "namedBy": null,
+   "declares": []
+  },
+  {
+   "path": "src/services/isolation/active_driver.ts",
+   "bytes": 1164,
+   "newlines": 33,
+   "sha256": "c702817469b1d8338d2fc9f97b88f4c4ab6f27ac5f8ec1f98d4e14b8562046a9",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./internal",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 9,
+   "namedBy": null,
+   "declares": [
+    "__resetActiveDriverCache",
+    "__setActiveDriverRegistryForTests",
+    "getActiveDriver"
+   ]
+  },
+  {
+   "path": "src/services/isolation/built_in_drivers.ts",
+   "bytes": 3053,
+   "newlines": 68,
+   "sha256": "b07993af533c28fe9c2b23ae4165173cc68bd9b3b7ebaf54447c342eb4ad4a97",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "BUILT_IN_ISOLATION_DRIVERS",
+    "BUILT_IN_ISOLATION_DRIVER_NAMES"
+   ]
+  },
+  {
+   "path": "src/services/isolation/connection_established.ts",
+   "bytes": 1443,
+   "newlines": 28,
+   "sha256": "35e5d110cd59c4de871639040beca8eb768908d6d985e319a8dbc54d1a6923e2",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "assertTenantConnectionEstablished"
+   ]
+  },
+  {
+   "path": "src/services/isolation/connection_identity_seal.ts",
+   "bytes": 2150,
+   "newlines": 41,
+   "sha256": "a300940d73c46ed12e269f9117ca6e5f807bb5c2a628c76dde7d2a3512aaa3c6",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "assertCachedConnectionIdentity"
+   ]
+  },
+  {
+   "path": "src/services/isolation/connection_lru.ts",
+   "bytes": 11172,
+   "newlines": 269,
+   "sha256": "51593b15cdf31858e8c375fd43daf02b37bcb8b18f629f5b46c453b23f3f8ef2",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 5,
+   "namedBy": null,
+   "declares": [
+    "ConnectionLru",
+    "ConnectionLruOptions",
+    "DEFAULT_EVICTION_GRACE_MS",
+    "DEFAULT_MAX_TENANT_CONNECTIONS",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/isolation/database_pg_driver.ts",
+   "bytes": 4813,
+   "newlines": 115,
+   "sha256": "2ea011b724b80d2b9c889154d2a0261a7e9a2e5d45a16e3ef902905bcbd37ee4",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 2,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "DatabasePgDriver",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/isolation/driver.ts",
+   "bytes": 15191,
+   "newlines": 337,
+   "sha256": "d53e340b9766668e679c3a7575350a69790a9fb8175d24cc6a91dc534411e34f",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./internal",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 15,
+   "namedBy": null,
+   "declares": [
+    "DestroyOptions",
+    "ISOLATION_CONTRACT_VERSION",
+    "IsolationDriver",
+    "IsolationDriverName",
+    "MigrateDirection",
+    "MigrateOptions",
+    "MigrateResult",
+    "ProvisionableDriver",
+    "ResetOptions",
+    "TableLocation",
+    "TableLocationConnection",
+    "TableLocationDatabase",
+    "TableLocationRowscope",
+    "TableLocationSchema",
+    "isProvisionableDriver"
+   ]
+  },
+  {
+   "path": "src/services/isolation/identifier.ts",
+   "bytes": 2639,
+   "newlines": 55,
+   "sha256": "0fdc3a506ab0fae176b91e06c11f2d423ca5db584cbc5effdc4f40fa92543b67",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./internal",
+    "./sdk",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 15,
+   "namedBy": null,
+   "declares": [
+    "SAFE_IDENT",
+    "UUID_V4",
+    "isSafeIdentifier",
+    "isUuidV4"
+   ]
+  },
+  {
+   "path": "src/services/isolation/index.ts",
+   "bytes": 1380,
+   "newlines": 44,
+   "sha256": "3e2820eddfcfbe3735ddc24e23efcd11ed5b669bd5f75b1260174e332f82b187",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 0,
+   "namedBy": null,
+   "declares": []
+  },
+  {
+   "path": "src/services/isolation/operational_budget.ts",
+   "bytes": 3868,
+   "newlines": 86,
+   "sha256": "52e6e512bbaf5ada25f28b4bc08c48cc0a90795d2bbc40d284519b4faba0501a",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 13,
+   "namedBy": null,
+   "declares": [
+    "DEFAULT_OPERATIONAL_CONNECTION_BUDGET",
+    "MAX_OPERATIONAL_CONNECTION_BUDGET",
+    "__operationalPermitsInUse",
+    "resolveMigrationConcurrency",
+    "resolveOperationalConnectionBudget",
+    "runWithinOperationalBudget"
+   ]
+  },
+  {
+   "path": "src/services/isolation/pgbouncer_probe.ts",
+   "bytes": 4884,
+   "newlines": 127,
+   "sha256": "6783bb00ad09cd012e735584c7a97b4035e8388bf962d48e8a545a584c1468bc",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "PgBouncerPosture",
+    "PgBouncerProbeDeps",
+    "__resetPgBouncerPostureForTests",
+    "determinePgBouncerPosture",
+    "getDetectedPgBouncerPosture",
+    "probePgBouncerAtBoot"
+   ]
+  },
+  {
+   "path": "src/services/isolation/pgvector.ts",
+   "bytes": 1373,
+   "newlines": 27,
+   "sha256": "ce9f0297406ad4b0373ac5e95e42a375d64045f31fc17c8e05afbb40f41aaf16",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "PGVECTOR_EXTENSION",
+    "PGVECTOR_EXTENSION_SCHEMA"
+   ]
+  },
+  {
+   "path": "src/services/isolation/pool_in_use.ts",
+   "bytes": 1122,
+   "newlines": 24,
+   "sha256": "e70676ec633d5eb80ede3f827ae7517270d0f827300819be184110ab729e3f5e",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "connectionHasActiveQuery"
+   ]
+  },
+  {
+   "path": "src/services/isolation/pooled_pg_driver.ts",
+   "bytes": 13936,
+   "newlines": 291,
+   "sha256": "8e18290e6f3847de3d94789450a535f8d8be4f6f3d7a83335873dbb9d33b1137",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "PooledPgDriver",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/isolation/registry.ts",
+   "bytes": 3501,
+   "newlines": 98,
+   "sha256": "7576f4e860810328456fe864b651d8533daaa1b39e30d4b58513c768bf0f7e99",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 2,
+   "imports": 9,
+   "namedBy": null,
+   "declares": [
+    "IsolationDriverRegistry",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/isolation/rls.ts",
+   "bytes": 6401,
+   "newlines": 145,
+   "sha256": "5b57dd4b67554606ee988838b170c7bd386c7fd94d6fc22e37d042a3f5066d0d",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "DEFAULT_RLS_GUC",
+    "RlsQueryRunner",
+    "RlsTransactor",
+    "SetTenantRlsGucOptions",
+    "WithTenantRlsOptions",
+    "setTenantRlsGuc",
+    "withTenantRls"
+   ]
+  },
+  {
+   "path": "src/services/isolation/rls_boot_probe.ts",
+   "bytes": 6133,
+   "newlines": 128,
+   "sha256": "9d459ddb3fea297516b4aadbcc6c5240e3c3915545a8362694c6a898cd37c6ba",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": null,
+   "declares": [
+    "RlsCatalogRow",
+    "assertRowScopeRlsPresent",
+    "assertRowScopeTablesDeclared",
+    "probeRlsCatalog"
+   ]
+  },
+  {
+   "path": "src/services/isolation/rowscope_pg_driver.ts",
+   "bytes": 5987,
+   "newlines": 146,
+   "sha256": "545a9a7caf4afbf6ca83390fd606787bac63066629e10e5b23ec17fdbe23fc78",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 2,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "RowScopePgDriver",
+    "configuredScopeColumn",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/isolation/schema_pg_driver.ts",
+   "bytes": 4022,
+   "newlines": 98,
+   "sha256": "706e569cc1ea251a34e288199e947ae773e5c65ff159be09bb916fba27f99924",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 2,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "SchemaPgDriver",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/isolation/sqlite_memory_driver.ts",
+   "bytes": 5041,
+   "newlines": 129,
+   "sha256": "b0323ebdff524edee1c52109a079ca2ded8fd4d8a9ed48ebb49a802860f57408",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 2,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "SqliteMemoryDriver",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/isolation/tenant_migration_runner.ts",
+   "bytes": 3549,
+   "newlines": 80,
+   "sha256": "9899196ccda9031ef955da82a18696745f9a3a58064716f309bf8ffa8cff347b",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "TenantMigrationDeps",
+    "runTenantMigrations"
+   ]
+  },
+  {
+   "path": "src/services/isolation/validate_driver_choice.ts",
+   "bytes": 1331,
+   "newlines": 27,
+   "sha256": "d07a3cb7c156500e96600fa507863838037b0461c3f510d97aba865c261dbd09",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "assertConfiguredDriverRegistered"
+   ]
+  },
+  {
+   "path": "src/services/isolation/vector_provisioning.ts",
+   "bytes": 12899,
+   "newlines": 329,
+   "sha256": "93a8a150b4dcaff397f17dd402c556fb1405a7f040a8e7d204d15125ea095961",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./plugin",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "ExtensionProvisionSummary",
+    "PGVECTOR_EXTENSION",
+    "PGVECTOR_EXTENSION_SCHEMA",
+    "ProvisionExtensionSpec",
+    "ProvisionLogger",
+    "VectorProvisionDeps",
+    "VectorProvisionOptions",
+    "VectorProvisionSummary",
+    "installExtension",
+    "provisionConnectionName",
+    "provisionExtension",
+    "provisionVectorExtension",
+    "withProvisionConnection"
+   ]
+  },
+  {
+   "path": "src/services/isolation/warm_pool_service.ts",
+   "bytes": 5578,
+   "newlines": 124,
+   "sha256": "f294d6166df14e948a10e1d8143bcba3848fed6a3793c35ea78f3de6d6c617db",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "DEFAULT_WARM_POOL_COUNT",
+    "WarmPoolDeps",
+    "WarmPoolResult",
+    "WarmPoolService",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/map_tenants.ts",
+   "bytes": 3382,
+   "newlines": 78,
+   "sha256": "35096b47860e139823861257152b8769943c0d0cc99731b80f51430f103af143",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "MapTenantsOptions",
+    "MapTenantsResult",
+    "mapTenants"
+   ]
+  },
+  {
+   "path": "src/services/membership_gate.ts",
+   "bytes": 2704,
+   "newlines": 50,
+   "sha256": "d37fecdd52ad97bbc019ade0333ef58c002d1e661d26734e24dea4423f99c477",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "isClientControlledStrategy",
+    "membershipGateRisk",
+    "resolutionIsClientControlled"
+   ]
+  },
+  {
+   "path": "src/services/metrics/flusher.ts",
+   "bytes": 5593,
+   "newlines": 161,
+   "sha256": "12e888918fe9df81bf0d2e02bb80a1cf78225861f14ab7ff38c84f106c4336f2",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 3,
+   "namedBy": null,
+   "declares": [
+    "FlushRedis",
+    "flushBuiltInCounters",
+    "flushCustomCounters"
+   ]
+  },
+  {
+   "path": "src/services/metrics_service.ts",
+   "bytes": 9016,
+   "newlines": 212,
+   "sha256": "75ed2ef54d9199b58efb10d1feb37df6f24db62b4ac15110d5aeb28d09a2b9ba",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 3,
+   "namedBy": null,
+   "declares": [
+    "MetricsService",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/metrics_validation.ts",
+   "bytes": 1884,
+   "newlines": 44,
+   "sha256": "22f0f1bc7f811d06fd2f954298d40f57b21575da63a248965504e9001b1efe4a",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 3,
+   "namedBy": null,
+   "declares": [
+    "assertEmitMetricArgs",
+    "assertMetricName",
+    "assertMetricValue"
+   ]
+  },
+  {
+   "path": "src/services/observability/names.ts",
+   "bytes": 2738,
+   "newlines": 78,
+   "sha256": "a29f1fcc8406d82d9c37c76c7b28ec696e3b9670de074941b74eedcec5b9c65f",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 7,
+   "namedBy": null,
+   "declares": [
+    "EXTENSION_OUTCOME",
+    "OBS_ATTR",
+    "OBS_ATTR_ALLOWLIST",
+    "OBS_EVENT",
+    "OBS_SPAN",
+    "QUOTA_CEILING_GAUGE",
+    "RESERVE_OUTCOME"
+   ]
+  },
+  {
+   "path": "src/services/observability/plugin_names.ts",
+   "bytes": 952,
+   "newlines": 18,
+   "sha256": "599b55f7ad3393ba2bb9f27440a099c4b5f4796300165d1c54cb3776f9e30440",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": null,
+   "declares": [
+    "PLUGIN_METRIC",
+    "PluginMetricName"
+   ]
+  },
+  {
+   "path": "src/services/plugin_core_access.ts",
+   "bytes": 1569,
+   "newlines": 32,
+   "sha256": "21f748734830dda137eb144d651dae45f1949fd1e42481fcaea279485c6cd97c",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 9,
+   "namedBy": null,
+   "declares": [
+    "assertCoreAccessAllowed"
+   ]
+  },
+  {
+   "path": "src/services/plugin_data_change.ts",
+   "bytes": 5933,
+   "newlines": 141,
+   "sha256": "793af3739d75a0f0035a222ec2fdd309fc10d719880652eefecb98ce9a6d381e",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": null,
+   "declares": [
+    "__setDataChangeScopeRunnerForTests",
+    "subscribeDataChange"
+   ]
+  },
+  {
+   "path": "src/services/plugin_doctor_service.ts",
+   "bytes": 7229,
+   "newlines": 173,
+   "sha256": "f742049b2a688195d57cf89fc15acf2518d66d0da423450bb469355575d6076d",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": null,
+   "declares": [
+    "PluginDoctorInput",
+    "PluginDoctorReport",
+    "PluginDoctorSatellite",
+    "PluginDoctorService",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/plugin_execution_scope.ts",
+   "bytes": 2848,
+   "newlines": 67,
+   "sha256": "d58d1f8631a72647992dc1725f6dae1a7892f445e261cdff5a8acbe31c18c799",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 9,
+   "namedBy": null,
+   "declares": [
+    "PluginExecutionContext",
+    "pluginScope"
+   ]
+  },
+  {
+   "path": "src/services/plugin_read_only_connection.ts",
+   "bytes": 2061,
+   "newlines": 46,
+   "sha256": "477e2b3238401044910c985258e3b9b486a490e538ce4f8184b33faa8424d1fc",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": null,
+   "declares": [
+    "READ_ONLY_CONNECTION_SUFFIX",
+    "buildReadOnlyConnectionConfig"
+   ]
+  },
+  {
+   "path": "src/services/quota/keys.ts",
+   "bytes": 12395,
+   "newlines": 300,
+   "sha256": "d7de73cd607c7ee192cd50a047d647e2497e5942f1ba0f0e0c0689b16b883d9c",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "DEFAULT_RESERVATION_TTL_MS",
+    "QUOTA_CONSUME_LUA",
+    "QUOTA_RELEASE_LUA",
+    "QUOTA_RESERVE_LUA",
+    "QUOTA_SETTLE_LUA",
+    "RESERVATION_CONTAINER_TTL_MS",
+    "ROLLING_TTL_SECONDS",
+    "amtKey",
+    "committedKey",
+    "holdsKey",
+    "opAmtKey",
+    "opCommittedKey",
+    "opHoldsKey",
+    "periodToday",
+    "rollingKey",
+    "snapshotKey",
+    "tenantKeyPattern"
+   ]
+  },
+  {
+   "path": "src/services/quota/plan_storage.ts",
+   "bytes": 2644,
+   "newlines": 70,
+   "sha256": "ad6db119ebb0209ccd60b3ce435e65d4a0ce45acbf8751b41b997d013caf5c9f",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 2,
+   "imports": 4,
+   "namedBy": null,
+   "declares": [
+    "PlanStorageMode",
+    "__resetPlanStorageProbe",
+    "resolveStorageMode"
+   ]
+  },
+  {
+   "path": "src/services/quota_service.ts",
+   "bytes": 30919,
+   "newlines": 754,
+   "sha256": "ebf4ac6b7a81f9bedf42490c39ea5a096f1d414288b877574b22d6837f2d3c42",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 4,
+   "namedBy": null,
+   "declares": [
+    "QuotaCheckResult",
+    "QuotaMode",
+    "QuotaReservation",
+    "QuotaService",
+    "QuotaStateSnapshot",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/rate_limiter.ts",
+   "bytes": 3146,
+   "newlines": 71,
+   "sha256": "f67fa8130246eb2c41848c092c63fe03c17e1cecf7f199eafd78dd550fbf675f",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 6,
+   "namedBy": null,
+   "declares": [
+    "ConsumeRateLimitArgs",
+    "RateLimitReading",
+    "consumeRateLimit"
+   ]
+  },
+  {
+   "path": "src/services/read_replica_service.ts",
+   "bytes": 8642,
+   "newlines": 201,
+   "sha256": "5a7b2412065a20e8632ad0bf0529c66857bf3b94c60f71a69bd3087d2ab66c9d",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "ReadReplicaService",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/resilience_service.ts",
+   "bytes": 4351,
+   "newlines": 110,
+   "sha256": "71e85df65223535615ff8c225fdad25569268a0aa950d336c85b6505f25f2d86",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 4,
+   "namedBy": null,
+   "declares": [
+    "ResilienceRunOptions",
+    "ResilienceService",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/resolve_database.ts",
+   "bytes": 1436,
+   "newlines": 27,
+   "sha256": "80f58a8f899cf418b38ed133d432b3cf0256a4e325a2ca9325c6ac44253b40a8",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "resolveDatabase"
+   ]
+  },
+  {
+   "path": "src/services/resolve_tenant_repository.ts",
+   "bytes": 2174,
+   "newlines": 36,
+   "sha256": "32ced3d2b504457d39d9d0b6e73b1fa9907c02abd76f61a8281df3368648eb1c",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 9,
+   "namedBy": null,
+   "declares": [
+    "resolveTenantRepository"
+   ]
+  },
+  {
+   "path": "src/services/resolvers/builtins.ts",
+   "bytes": 10077,
+   "newlines": 220,
+   "sha256": "204c31dba97b1f52c985bc6fe25d74a97bbd51bb67eba450728d606c016b210e",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 2,
+   "imports": 3,
+   "namedBy": null,
+   "declares": [
+    "DomainOrSubdomainResolver",
+    "HeaderResolver",
+    "PathResolver",
+    "RequestDataResolver",
+    "SubdomainResolver",
+    "builtInResolvers",
+    "expectedHostSuffixes",
+    "hostMatchesExpectedSuffix"
+   ]
+  },
+  {
+   "path": "src/services/resolvers/index.ts",
+   "bytes": 415,
+   "newlines": 11,
+   "sha256": "83718d35928cf60739402689a237cada9e4170934edda39da95772f3c05dde2c",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 6,
+   "namedBy": null,
+   "declares": []
+  },
+  {
+   "path": "src/services/resolvers/registry.ts",
+   "bytes": 5839,
+   "newlines": 139,
+   "sha256": "826660f9fee23bb4e6b2cb653a736efe799bb7aa9db46dd94a0a9c70d8d92a43",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 2,
+   "imports": 7,
+   "namedBy": null,
+   "declares": [
+    "TenantResolverRegistry",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/resolvers/resolver.ts",
+   "bytes": 7053,
+   "newlines": 143,
+   "sha256": "2fdb65a4a5bd365f0e9b718845f5b1d11ff0cfd8e958ca50a7ad488705d76005",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 2,
+   "imports": 15,
+   "namedBy": null,
+   "declares": [
+    "RESOLVER_CONTRACT_VERSION",
+    "ResolverHit",
+    "ResolverTrust",
+    "SyncTenantResolver",
+    "TenantHit",
+    "TenantResolveResult",
+    "TenantResolver"
+   ]
+  },
+  {
+   "path": "src/services/resolvers/resolver_trust.ts",
+   "bytes": 3397,
+   "newlines": 73,
+   "sha256": "4477e33c8c89b25bf87e041b9b6c8f3bdbf1cb6a80391643374f458e9df84da4",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "chainTrusts",
+    "entryTrust"
+   ]
+  },
+  {
+   "path": "src/services/supply_chain_audit.ts",
+   "bytes": 3366,
+   "newlines": 91,
+   "sha256": "439dc0af6413c37879a79dc871dd5cb22b04fe77328229300616a1a97e218b6b",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": null,
+   "declares": [
+    "AuditAdvisory",
+    "AuditReport",
+    "Severity",
+    "countAtOrAbove",
+    "hasInstallScripts",
+    "parseNpmAudit"
+   ]
+  },
+  {
+   "path": "src/services/telemetry_service.ts",
+   "bytes": 2685,
+   "newlines": 85,
+   "sha256": "d9018d47a4375218338ca77cc0407b32c28d3cba2933da5de44fbb05d38a3c5a",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 8,
+   "namedBy": null,
+   "declares": [
+    "TelemetryService",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/tenant_context_resolver.ts",
+   "bytes": 4956,
+   "newlines": 104,
+   "sha256": "b48b9689c72dc8a80eb04b4ddf696252172afd18177b549593699642bdedd7e2",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "TenantContextResolver",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/tenant_healer.ts",
+   "bytes": 16802,
+   "newlines": 346,
+   "sha256": "aacbf74fa156305fd38412c2b19441d6b720576524879a0f209ced05f1a82ae6",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 3,
+   "namedBy": null,
+   "declares": [
+    "HealTenantOptions",
+    "HealTenantResult",
+    "healTenant"
+   ]
+  },
+  {
+   "path": "src/services/tenant_log_context.ts",
+   "bytes": 2176,
+   "newlines": 65,
+   "sha256": "12683e658e0fe6d9604362a55d6d8459cda61a01118d5ded29218ba9db08edaf",
+   "crlf": true,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 7,
+   "namedBy": null,
+   "declares": [
+    "TenantLogContext",
+    "TenantLogContextData",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/tenant_logger.ts",
+   "bytes": 574,
+   "newlines": 15,
+   "sha256": "a19ebef16e4de6f72f0c2ba44ac9b5d335be869640be726f92acc5afc8c03d95",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "tenantLogger"
+   ]
+  },
+  {
+   "path": "src/services/tenant_middleware_registry.ts",
+   "bytes": 4135,
+   "newlines": 94,
+   "sha256": "abb9cb06db09df669001afcc78cb10a711fe017ede2e0ddfb5d1e915afb18376",
+   "crlf": false,
+   "publishedBy": [
+    "./plugin"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "TENANT_MIDDLEWARE_CONTRACT_VERSION",
+    "TenantMiddleware",
+    "TenantMiddlewareEntry",
+    "TenantMiddlewareHandle",
+    "TenantMiddlewareRegistry",
+    "TenantMiddlewareScope",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/tenant_queue_service.ts",
+   "bytes": 10842,
+   "newlines": 270,
+   "sha256": "c9afdb62f54799aecab56915f8f989321900cb6abee62ff2f06d39315709bd38",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 5,
+   "namedBy": null,
+   "declares": [
+    "DEFAULT_STATS_CONCURRENCY",
+    "TenantQueueService",
+    "TenantQueueStats",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/tenant_resolution_cache.ts",
+   "bytes": 3762,
+   "newlines": 97,
+   "sha256": "1526fd21341491f0819514b2eda31eb5dfe3b723357c5bbd01534526e615e406",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 5,
+   "namedBy": null,
+   "declares": [
+    "DEFAULT_RESOLUTION_CACHE_MAX",
+    "DEFAULT_RESOLUTION_CACHE_TTL_MS",
+    "TenantResolutionCache",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/tenant_scheduler_service.ts",
+   "bytes": 13415,
+   "newlines": 314,
+   "sha256": "f877d597c1bf2d3d477b923de18facbb676962a06e5514bc7823be9db09f08e2",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./plugin",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 4,
+   "namedBy": null,
+   "declares": [
+    "SCHEDULER_ACTIVE_STATUSES",
+    "SchedulerTickResult",
+    "TenantSchedule",
+    "TenantSchedulerService",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/webhook_service.ts",
+   "bytes": 17558,
+   "newlines": 406,
+   "sha256": "ba0c6d24c7239b6ef120a8730995173aee81c6bafa0c79f88137c000f1c46367",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "BACKOFF_BASE_SECONDS",
+    "MAX_ATTEMPTS",
+    "MAX_RESPONSE_BODY_CHARS",
+    "RegisterWebhookResult",
+    "WebhookService",
+    "WebhookServiceDeps",
+    "WebhookTransport",
+    "default",
+    "verifyWebhookSignature"
+   ]
+  },
+  {
+   "path": "src/services/webhook_transformer_registry.ts",
+   "bytes": 2904,
+   "newlines": 75,
+   "sha256": "c2a5086e3bcf7bdb55362e27b4c8a001fde07c1dc12c2b8ed10373507d437229",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "WEBHOOKS_CONTRACT_VERSION",
+    "WebhookPayloadTransformer",
+    "WebhookTransformerRegistry",
+    "default"
+   ]
+  },
+  {
+   "path": "src/services/worker_sandbox.ts",
+   "bytes": 3045,
+   "newlines": 66,
+   "sha256": "a2943a6a0a70e4f5d0b8b7892f3940cada97b5bcb1f6fde48677dbe2aba1675c",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": null,
+   "declares": [
+    "NODE_SANDBOX_FLAGS",
+    "WORKER_SANDBOX_STATE",
+    "WorkerSandboxState",
+    "assertNativeAddonsSandboxable",
+    "parseWorkerSandboxState"
+   ]
+  },
+  {
+   "path": "src/services/worm_ledger_writer.ts",
+   "bytes": 14033,
+   "newlines": 343,
+   "sha256": "56d4d726096e063dfb255bbe7cadee9eedc917b252f1323bc2a879dc9cdc0f88",
+   "crlf": false,
+   "publishedBy": [
+    "./internal"
+   ],
+   "depth": 1,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "WORM_LEDGER_COLUMNS",
+    "WORM_LEDGER_TABLE",
+    "WormDb",
+    "WormLedgerEntry",
+    "WormLedgerRow",
+    "WormLedgerScopeError",
+    "WormLedgerWriteError",
+    "WormLedgerWriter",
+    "WormLedgerWriterDeps",
+    "WormQueryClient",
+    "WormVerifyBreak",
+    "WormVerifyResult",
+    "canonicalWormFields",
+    "default",
+    "stableStringify",
+    "wormChecksum"
+   ]
+  },
+  {
+   "path": "src/tenancy.ts",
+   "bytes": 5780,
+   "newlines": 152,
+   "sha256": "7c943427202108e23939f686c62f8c4ee24069689d26f8da4e00160ababd77ce",
+   "crlf": false,
+   "publishedBy": [
+    "."
+   ],
+   "depth": 1,
+   "imports": 7,
+   "namedBy": null,
+   "declares": [
+    "__configureTenancyForTests",
+    "primeTenancy",
+    "tenancy"
+   ]
+  },
+  {
+   "path": "src/testing/authz_context.ts",
+   "bytes": 2166,
+   "newlines": 49,
+   "sha256": "c1fa4164f1540d7089af9af76ebc393356531a0008af979ef1dc79ad4320bcaa",
+   "crlf": false,
+   "publishedBy": [
+    "./testing"
+   ],
+   "depth": 1,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "TestAuthzContextOptions",
+    "createTestAuthzContext"
+   ]
+  },
+  {
+   "path": "src/testing/builders.ts",
+   "bytes": 1946,
+   "newlines": 62,
+   "sha256": "7748aea3bc21fab7e36067dfe4fb15d03c5bc25ce16e498c298fcb458ff67f58",
+   "crlf": true,
+   "publishedBy": [
+    "./internal",
+    "./testing"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "BuildTestTenantOverrides",
+    "buildTestTenant"
+   ]
+  },
+  {
+   "path": "src/testing/config_reset.ts",
+   "bytes": 342,
+   "newlines": 10,
+   "sha256": "a3bd89e42729f93111e2f3be16ce9cbc4391f2a3222d1315dd0ad1ff69a2aff3",
+   "crlf": false,
+   "publishedBy": [
+    "./testing"
+   ],
+   "depth": 1,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "__resetConfigForTests"
+   ]
+  },
+  {
+   "path": "src/testing/factory.ts",
+   "bytes": 3031,
+   "newlines": 100,
+   "sha256": "6865670aa3ab65bcecb8fdf0ef5b1099212b1cac7162d85ac4edab3714b589ae",
+   "crlf": false,
+   "publishedBy": [
+    "./testing"
+   ],
+   "depth": 1,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "CleanupFilter",
+    "CreateTestTenantOverrides",
+    "TestTenantRow",
+    "cleanupTenants",
+    "createTestTenant",
+    "destroyTestTenant",
+    "updateTestTenantStatus"
+   ]
+  },
+  {
+   "path": "src/testing/index.ts",
+   "bytes": 665,
+   "newlines": 20,
+   "sha256": "ac744aa8252d53fcb9491cef96ed7c3bd406794b3ea0d5ed760afcd3fef0410b",
+   "crlf": false,
+   "publishedBy": [
+    "./testing"
+   ],
+   "depth": 0,
+   "imports": 1,
+   "namedBy": null,
+   "declares": []
+  },
+  {
+   "path": "src/testing/mock_repository.ts",
+   "bytes": 3081,
+   "newlines": 107,
+   "sha256": "5be0cbc0dc7f44184115113d3eaadc4a126c455f40aca162955153d4755372e2",
+   "crlf": false,
+   "publishedBy": [
+    "./testing"
+   ],
+   "depth": 1,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "MockTenantRepository",
+    "mockTenantRepository"
+   ]
+  },
+  {
+   "path": "src/testing/resolver_baseline.ts",
+   "bytes": 2236,
+   "newlines": 48,
+   "sha256": "a56c5a4cedaf8969d23af1b8b12d621c60dbf0260d1ca39eed9b337297727533",
+   "crlf": false,
+   "publishedBy": [
+    "./internal"
+   ],
+   "depth": 1,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "ResolverStateBaseline",
+    "createResolverStateBaseline"
+   ]
+  },
+  {
+   "path": "src/testing/with_tenant.ts",
+   "bytes": 1059,
+   "newlines": 24,
+   "sha256": "8bc0c1bb939b028f15323747c56128f4f7ff739e74953a7b7804e29901f97100",
+   "crlf": false,
+   "publishedBy": [
+    "./testing"
+   ],
+   "depth": 1,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "setRequestTenant",
+    "withTenant"
+   ]
+  },
+  {
+   "path": "src/types/backup.ts",
+   "bytes": 996,
+   "newlines": 29,
+   "sha256": "8a76aec5458c16f972a2b278580de5802f90a166a0ccfca51ab51a8bb6655df5",
+   "crlf": false,
+   "publishedBy": [
+    "./types"
+   ],
+   "depth": 1,
+   "imports": 16,
+   "namedBy": null,
+   "declares": [
+    "BackupMetadata",
+    "CloneResult"
+   ]
+  },
+  {
+   "path": "src/types/config.ts",
+   "bytes": 33042,
+   "newlines": 754,
+   "sha256": "93020bdb72d06e9c7c1e9b93d3b23250e2bf774c308135f940d39f0d53610db2",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services",
+    "./types"
+   ],
+   "depth": 1,
+   "imports": 15,
+   "namedBy": null,
+   "declares": [
+    "BackupRetentionConfig",
+    "BackupRetentionTier",
+    "FailurePolicy",
+    "MultitenancyConfig",
+    "PlanDefinition",
+    "PlansConfig",
+    "PluginLimitsConfig",
+    "PluginPlatformConfig",
+    "PluginReadOnlyConfig",
+    "ReadReplicaHost",
+    "ReadReplicaStrategy",
+    "ReadReplicasConfig",
+    "RequestDataResolverConfig",
+    "ResilienceConfig",
+    "ResolvedCircuitBreakerConfig",
+    "ResolvedIsolationConfig",
+    "ResolvedMultitenancyConfig",
+    "ResolvedQueueConfig",
+    "ResolvedResolverCacheConfig",
+    "ResolvedResolverConfig",
+    "ResolverCacheConfig",
+    "ResolverConfig",
+    "RoutingConfig",
+    "SatelliteConfigRegistry",
+    "TenantAccessAuthorizer",
+    "TenantAnonymizer",
+    "TenantResolverStrategy"
+   ]
+  },
+  {
+   "path": "src/types/config/isolation.ts",
+   "bytes": 11599,
+   "newlines": 230,
+   "sha256": "d7944713e0e01eee4b5a0ae98aca03d6e9088c9429e5e015167ec917728f16aa",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services",
+    "./types"
+   ],
+   "depth": 2,
+   "imports": 15,
+   "namedBy": null,
+   "declares": [
+    "IsolationConfig",
+    "IsolationDriverChoice",
+    "PgBouncerConfig",
+    "WarmPoolConfig"
+   ]
+  },
+  {
+   "path": "src/types/contracts.ts",
+   "bytes": 6520,
+   "newlines": 153,
+   "sha256": "bb88e84d057f4896a3905d85ce7570941aa65db85a5610d8f780a837a689fece",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./plugin",
+    "./types"
+   ],
+   "depth": 1,
+   "imports": 16,
+   "namedBy": null,
+   "declares": [
+    "EachOptions",
+    "TENANT_REPOSITORY",
+    "TENANT_STATUSES",
+    "TenantMetadata",
+    "TenantModelContract",
+    "TenantRepositoryContract",
+    "TenantStatus",
+    "isKnownTenantStatus"
+   ]
+  },
+  {
+   "path": "src/types/impersonation.ts",
+   "bytes": 2337,
+   "newlines": 71,
+   "sha256": "b49c4bf08c5f24b55a312b01928a7b02dfb7578d87ee2b79f73a4823c9fb12b4",
+   "crlf": true,
+   "publishedBy": [
+    "."
+   ],
+   "depth": 1,
+   "imports": 0,
+   "namedBy": null,
+   "declares": [
+    "ImpersonationContext",
+    "ImpersonationSession",
+    "ImpersonationStartOptions",
+    "ImpersonationStartResult"
+   ]
+  },
+  {
+   "path": "src/types/index.ts",
+   "bytes": 1137,
+   "newlines": 36,
+   "sha256": "f622c34f3bdbe63c58108ec6273ef1c5ed977ccb66248f0cc20b25a5212e7168",
+   "crlf": false,
+   "publishedBy": [
+    "./types"
+   ],
+   "depth": 0,
+   "imports": 1,
+   "namedBy": null,
+   "declares": []
+  },
+  {
+   "path": "src/types/isthmus.ts",
+   "bytes": 2356,
+   "newlines": 55,
+   "sha256": "879d8208b0c2e66ca642cb6ebef8f4945f9ba1594879a715603462897372a788",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./events",
+    "./sdk",
+    "./types"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "IsthmusDropReason",
+    "IsthmusEvidence",
+    "IsthmusEvidenceKind",
+    "IsthmusFailMode",
+    "IsthmusGuardTrippedPayload",
+    "IsthmusPhase",
+    "IsthmusPillar",
+    "IsthmusSeverity"
+   ]
+  },
+  {
+   "path": "src/utils/audit_export.ts",
+   "bytes": 2372,
+   "newlines": 72,
+   "sha256": "6159ad4a077a00cd4d81d079f35925b6d6a01e3e92244d0013922006363a6d86",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": null,
+   "declares": [
+    "AUDIT_EXPORT_COLUMNS",
+    "AuditExportRecord",
+    "auditRowToRecord",
+    "csvHeader",
+    "toCsvRow"
+   ]
+  },
+  {
+   "path": "src/utils/backoffice_table.ts",
+   "bytes": 1955,
+   "newlines": 37,
+   "sha256": "de05ef11e41336a24d3fbbfe02f4fa10157d017a2dfac4cfe6a5de30d3de72df",
+   "crlf": false,
+   "publishedBy": [
+    "./sdk"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "backofficeTable",
+    "qualifyBackofficeTable"
+   ]
+  },
+  {
+   "path": "src/utils/cache.ts",
+   "bytes": 3493,
+   "newlines": 97,
+   "sha256": "415ac341d0db844342035999f55add49fcfd240a90c645790ccb23c51a914b71",
+   "crlf": false,
+   "publishedBy": [
+    ".",
+    "./services"
+   ],
+   "depth": 1,
+   "imports": 4,
+   "namedBy": null,
+   "declares": [
+    "CacheStackOptions",
+    "buildCacheStack",
+    "cacheFor",
+    "getCache"
+   ]
+  },
+  {
+   "path": "src/utils/concurrency.ts",
+   "bytes": 1274,
+   "newlines": 32,
+   "sha256": "7af86da37d262579a6c3709630870addd750863d417c99b6efb3b192fd1b1471",
+   "crlf": false,
+   "publishedBy": [
+    "./internal"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "mapWithConcurrency"
+   ]
+  },
+  {
+   "path": "src/utils/crypto.ts",
+   "bytes": 11157,
+   "newlines": 244,
+   "sha256": "af9d1ec66afd0d3df24ff1c454c89b1135db4168871178af5b3ad3772d6cd9b9",
+   "crlf": false,
+   "publishedBy": [
+    "./internal"
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "decrypt",
+    "decryptStrict",
+    "decryptWithAppKey",
+    "encrypt",
+    "isEncrypted",
+    "openV2WithKey",
+    "sealV2WithKey"
+   ]
+  },
+  {
+   "path": "src/utils/dependency_outage.ts",
+   "bytes": 3678,
+   "newlines": 96,
+   "sha256": "b15994328eca95950adfbd04648921020db6f5f97fa205a4f708e4af7f2d6578",
+   "crlf": false,
+   "publishedBy": [
+    "./sdk"
+   ],
+   "depth": 1,
+   "imports": 6,
+   "namedBy": null,
+   "declares": [
+    "isDependencyOutageError"
+   ]
+  },
+  {
+   "path": "src/utils/env.ts",
+   "bytes": 2886,
+   "newlines": 60,
+   "sha256": "091f6bb39da027d77da011041cf4de9ade879b0923106dbdce046c99e44f58a1",
+   "crlf": false,
+   "publishedBy": [
+    "./sdk"
+   ],
+   "depth": 1,
+   "imports": 13,
+   "namedBy": null,
+   "declares": [
+    "isDevOrTestNodeEnv",
+    "isProductionNodeEnv",
+    "readBooleanEnvFlag"
+   ]
+  },
+  {
+   "path": "src/utils/lazy_logger.ts",
+   "bytes": 1018,
+   "newlines": 21,
+   "sha256": "99a15a180904a943b5c77cbf48d021fb122015cea7cad726a57e1ae1a13dcb6e",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 7,
+   "namedBy": null,
+   "declares": [
+    "lazyLogger"
+   ]
+  },
+  {
+   "path": "src/utils/lucid_db.ts",
+   "bytes": 755,
+   "newlines": 14,
+   "sha256": "62a59e7490f9932ec461973c429808b942d842be07cf86665b48648e1c75389a",
+   "crlf": false,
+   "publishedBy": [
+    "./sdk"
+   ],
+   "depth": 1,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "resolveLucidDb"
+   ]
+  },
+  {
+   "path": "src/utils/safe_fetch.ts",
+   "bytes": 30770,
+   "newlines": 650,
+   "sha256": "22a6aac864a73526d2ebc06054caa67fb0b2a2e85dfb542360f3f1ac648fa9f8",
+   "crlf": true,
+   "publishedBy": [
+    "./safe-fetch"
+   ],
+   "depth": 0,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "SafeFetchError",
+    "SafeFetchFailureKind",
+    "SafeFetchOptions",
+    "TRUSTED_FETCH_HOSTS",
+    "classifyTransportFailure",
+    "connectionFailureReason",
+    "isPinRefusal",
+    "matchesDeclaredOrigin",
+    "pinnedLookup",
+    "pinnedLookupAll",
+    "safeFetch"
+   ]
+  },
+  {
+   "path": "src/utils/secret_at_rest.ts",
+   "bytes": 2893,
+   "newlines": 63,
+   "sha256": "372d4d2098267e9b108aacf48fdafb20d52238aa3df1ccd6a56d4e6327dba069",
+   "crlf": false,
+   "publishedBy": [
+    "."
+   ],
+   "depth": 1,
+   "imports": 2,
+   "namedBy": null,
+   "declares": [
+    "SECRET_AT_REST_COLUMNS",
+    "SECRET_CLASS",
+    "SecretClass",
+    "readSecret",
+    "writeSecret"
+   ]
+  },
+  {
+   "path": "src/utils/secrets_rotation.ts",
+   "bytes": 2862,
+   "newlines": 67,
+   "sha256": "25bf5c3f2184557be782e538063cf9f09695ba37559eb3a6735d73a198c53991",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": null,
+   "declares": [
+    "SecretRotation",
+    "classifySecretRotation"
+   ]
+  },
+  {
+   "path": "src/utils/signals.ts",
+   "bytes": 3027,
+   "newlines": 64,
+   "sha256": "62c1e8c8a96e7ec0e785c5c888207d85e3a20156c57ae9323c4cb286f14b0a4a",
+   "crlf": false,
+   "publishedBy": [
+    "./signals"
+   ],
+   "depth": 0,
+   "imports": 8,
+   "namedBy": null,
+   "declares": [
+    "composeSignals",
+    "onRequestDisconnect"
+   ]
+  },
+  {
+   "path": "src/utils/soft_delete.ts",
+   "bytes": 1916,
+   "newlines": 53,
+   "sha256": "3198aaa5f42345b1ca04494c302dd3f782243a4e6ac71892baf285a51ef5c19a",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "DEFAULT_SOFT_DELETE_RETENTION_DAYS",
+    "isExpired",
+    "selectPurgeable"
+   ]
+  },
+  {
+   "path": "src/utils/sql_splitter.ts",
+   "bytes": 4322,
+   "newlines": 190,
+   "sha256": "293dcf14d2461b160adc6b8423a8b3edb3a530fce1f246a559d33cebb5949737",
+   "crlf": false,
+   "publishedBy": [
+    "./internal"
+   ],
+   "depth": 1,
+   "imports": 1,
+   "namedBy": null,
+   "declares": [
+    "SqlToken",
+    "splitSqlStatements",
+    "splitSqlStatementsTagged"
+   ]
+  },
+  {
+   "path": "src/utils/url.ts",
+   "bytes": 26985,
+   "newlines": 592,
+   "sha256": "534392dd9f74901a31b8c9384325fe4cb82d0188cd087f2e77cd2564e3dfb460",
+   "crlf": false,
+   "publishedBy": [
+    "./internal",
+    "./safe-fetch"
+   ],
+   "depth": 1,
+   "imports": 3,
+   "namedBy": null,
+   "declares": [
+    "HostForms",
+    "HostResolver",
+    "PinnedHttpsTarget",
+    "allAddressesInternal",
+    "hostForms",
+    "isInternalAddressLiteral",
+    "isLoopbackUrl",
+    "resolvePinnedHttpsTarget",
+    "resolvePinnedInternalTarget",
+    "validateExternalHttpsUrl",
+    "validateResolvedHostIsPublic"
+   ]
+  },
+  {
+   "path": "stubs/config/multitenancy.stub",
+   "bytes": 3668,
+   "newlines": 96,
+   "sha256": "171bb299f05978dec2df6a9a5c5f4a482b0b9c517e6b853c23eec34950cfbc49",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "configure.ts",
+   "declares": []
+  },
+  {
+   "path": "stubs/migrations/add_maintenance_to_tenants_table.stub",
+   "bytes": 671,
+   "newlines": 22,
+   "sha256": "e2e7a7aefcb69a46b9dd1c371a6f7ef5a480736024260629b73a36c8f5a760e2",
+   "crlf": true,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "configure.ts",
+   "declares": []
+  },
+  {
+   "path": "stubs/migrations/create_tenant_audit_logs_table.stub",
+   "bytes": 4166,
+   "newlines": 82,
+   "sha256": "d783614a104bccce45bc3cc9bae3e1a57883e26ca9c1a814d7c2b2c667287416",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "configure.ts",
+   "declares": []
+  },
+  {
+   "path": "stubs/migrations/create_tenant_brandings_table.stub",
+   "bytes": 1049,
+   "newlines": 27,
+   "sha256": "de760b9704adc870f4e7a5e44293572290f50b17b671a73743ed7667a60f98b6",
+   "crlf": true,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "configure.ts",
+   "declares": []
+  },
+  {
+   "path": "stubs/migrations/create_tenant_custom_metrics_table.stub",
+   "bytes": 894,
+   "newlines": 25,
+   "sha256": "88641d644bf4a2bee7933a7ff0e6e90fb1eb0cceb7fff88afea5e3146c24582d",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "configure.ts",
+   "declares": []
+  },
+  {
+   "path": "stubs/migrations/create_tenant_feature_flags_table.stub",
+   "bytes": 1038,
+   "newlines": 26,
+   "sha256": "7165bb53cee788592c889f6d5993a03c72c9a8debbb9ae6e50cdb95f7523113a",
+   "crlf": true,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "configure.ts",
+   "declares": []
+  },
+  {
+   "path": "stubs/migrations/create_tenant_metrics_monthly_table.stub",
+   "bytes": 983,
+   "newlines": 26,
+   "sha256": "7f63a8135325229a25044bb6e9f49ed7822b96eb8f845522e12c152717844ee6",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "configure.ts",
+   "declares": []
+  },
+  {
+   "path": "stubs/migrations/create_tenant_metrics_table.stub",
+   "bytes": 995,
+   "newlines": 26,
+   "sha256": "0f01f843c937f67bffdad75fbffc58f752b60be9e674970d74059862bfeb6316",
+   "crlf": true,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "configure.ts",
+   "declares": []
+  },
+  {
+   "path": "stubs/migrations/create_tenant_plans_table.stub",
+   "bytes": 1247,
+   "newlines": 34,
+   "sha256": "4914a5a82870c91f3a9a3668b3480bd5c6bfb84ee599dfa7dc5fc5d9fc7fc81f",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "configure.ts",
+   "declares": []
+  },
+  {
+   "path": "stubs/migrations/create_tenant_webhook_deliveries_table.stub",
+   "bytes": 1317,
+   "newlines": 36,
+   "sha256": "2d2b37af585114215a273436eaf0899bb413220855c369425fb02787f4ea316e",
+   "crlf": true,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "configure.ts",
+   "declares": []
+  },
+  {
+   "path": "stubs/migrations/create_tenant_webhooks_table.stub",
+   "bytes": 993,
+   "newlines": 25,
+   "sha256": "938849a910e6b69b98054840b289720fb64a60820da911ba0bfc3321c63f87b3",
+   "crlf": true,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "configure.ts",
+   "declares": []
+  },
+  {
+   "path": "stubs/migrations/create_tenants_table.stub",
+   "bytes": 1806,
+   "newlines": 40,
+   "sha256": "456f806058afa18e5264db3b16742fdaae03210deb6d01c6561e03c7cb751b28",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "configure.ts",
+   "declares": []
+  },
+  {
+   "path": "stubs/migrations/create_worm_ledger_table.stub",
+   "bytes": 4511,
+   "newlines": 91,
+   "sha256": "4b320a2af5c976641824ad0546da58b0bd8e42ba2639b466042b7b58d727653e",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": null,
+   "declares": []
+  },
+  {
+   "path": "stubs/migrations/enable_rls_backoffice_isolation.stub",
+   "bytes": 3518,
+   "newlines": 81,
+   "sha256": "0fba807892c08a1ee94429011531d4cd6e8e01d260ab1cc28984675cd120ac7c",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "configure.ts",
+   "declares": []
+  },
+  {
+   "path": "stubs/migrations/enable_rls_tenant_isolation.stub",
+   "bytes": 4359,
+   "newlines": 83,
+   "sha256": "f74a1dd45a29814daa36fc638e1ee00ff9de60216cb233714dc7dd0ffc1566ba",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "configure.ts",
+   "declares": []
+  },
+  {
+   "path": "stubs/migrations/widen_tenant_audit_logs_actor_id_to_text.stub",
+   "bytes": 1577,
+   "newlines": 38,
+   "sha256": "73c45b01c20fddfde01b6897798ae85b5cef14bb6cd7bd3d400969644a942b6d",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": null,
+   "declares": []
+  },
+  {
+   "path": "stubs/models/tenant.stub",
+   "bytes": 4754,
+   "newlines": 171,
+   "sha256": "868137daa97212f5d17ceb8b81f0a2568cc492729daf9b5253dd8a09cef2816d",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "configure.ts",
+   "declares": []
+  },
+  {
+   "path": "stubs/providers/tenancy_provider.stub",
+   "bytes": 1030,
+   "newlines": 25,
+   "sha256": "04aaa78d697133dd70ffe60175621873369e5aec8821059defe0c7de1246387e",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "configure.ts",
+   "declares": []
+  },
+  {
+   "path": "stubs/repositories/tenant_repository.stub",
+   "bytes": 3978,
+   "newlines": 102,
+   "sha256": "f41c58d371bd62c06010300e5e0b6e9a0287d17fece46372218a28e53373caff",
+   "crlf": false,
+   "publishedBy": [],
+   "depth": null,
+   "imports": 0,
+   "namedBy": "configure.ts",
+   "declares": []
+  }
+ ]
+}

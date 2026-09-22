@@ -128,7 +128,10 @@ closing it needs the programmatic route that section E item 4 measured as worse.
   against `e861abd`; none of them is under `packages/core/etc` or `packages/core/build`, checked.
 - **Nothing in this wave proves sol's surface is right**, because sol has no surface. It proves what
   the kernel it replaces published, so that wave 2's seventeen goldens have something to be read
-  against.
+  against. **Corrected 2026-09-21: nineteen.** The count was already eighteen the day this was
+  written, under section C of the record this wave executes, and `03-abi.md` gained the nineteenth
+  row the next day. `build-carry-manifest.mjs` reads the set out of that document rather than
+  carrying a copy, which is why the number now moves with the decision.
 
 ## G. The closing round
 
