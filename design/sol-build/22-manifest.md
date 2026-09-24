@@ -519,8 +519,16 @@ fixture manifests are what keep it honest until wave 10.
 
 **MFT-07. The configure kit is published because its modules are, and a module the barrel does not name is a CI failure.**
 
-*Statement.* `/sdk` re-exports whole modules rather than hand-listed names, and a scan asserts that every
-`.ts` module under the entry's own directory appears in that entry's barrel. MFT-01's resolver and plan type,
+*Statement.* Every published entry re-exports whole modules rather than hand-listed names, and a scan
+asserts that every `.ts` module under the entry's own directory appears in that entry's barrel.
+**Extended 2026-09-24** by `DECISION-2026-09-24-carry-verdicts.md`, from `/sdk` to every published
+entry, under the user's decision of 2026-09-22, and the widening resolves a contradiction rather than
+extending a rule: this Statement said `/sdk` from the day it was written and the Mechanism below was
+already written over "a published entry's directory", so the two halves of one invariant decided
+different subjects and nothing reported it, because `check-barrel-covers-modules.mjs` does not exist
+yet and no gate in this bundle reads MFT-07 at all. The widened form is also what makes the carry
+manifest's entry column derivable for the rows `CROSSWALK.md` does not decide, since the directory a
+file lands in then decides which barrel must carry it. MFT-01's resolver and plan type,
 `finalizeNewMigrations`, `snapshotMigrationDir` and `stubMigrationName` are reachable from `/sdk` and
 appear in its golden. Two of demand 32's five names do not survive: **`satelliteMigrationDirs` is deleted
 by MFT-01**, whose plan replaces it, and **`resolveMigrationStubs` is deleted with it**, being a selector over
@@ -550,6 +558,22 @@ what makes the claim true: it fails when a `.ts` module under a published entry'
 regenerate the golden over. It ships `--self-test` with both fixtures. The cost is a discipline: a module
 inside a published entry is entirely published, so a helper that must not be published moves to a module
 the entry does not own.
+
+**And `export *` does not re-export a default binding, which is what this rule costs the carry in
+files.** Measured on 2026-09-22 against the committed census and `CROSSWALK.md`: 175 of the frozen
+package's 368 files declare a default export, 135 placed symbols land at a sol entry, and **36 of
+those 135 are exported only as a default binding**, among them all fourteen placed events, seven
+exceptions, `InstallTenant`, `UninstallTenant`, `HookRegistry`, `AuditLogService`, `WormLedgerWriter`,
+`TenantAuditLog`, `DoctorService` and `pgvectorExtensionCheck`. The frozen `/events` barrel writes 20
+of its 31 lines as `export { default as X } from` and `/exceptions` writes 18, which is precisely the
+spelling this scan fails, so those barrels cannot be carried and satisfy this rule at the same time.
+The user took the wide form with no exception on 2026-09-22: each of those 36 modules gains a named
+export in wave 2 and its barrel becomes `export *`. The cheaper option, an exception permitting
+`export { default as X } from` for a default binding, was refused because it leaves two barrel forms
+in one package and makes the second half of this scan unenforceable, which is the half that stops a
+barrel from being converted back into a hand list. The count is 36 rather than the 35 an earlier pass
+reported, and the difference is `pgvectorExtensionCheck`: it became attributable only when the census
+learned to read `const X = ...` followed by `export default X`.
 
 *Why the pattern becomes inexpressible.* A module in the entry's directory is published or CI is red, so
 "exported from the file and reachable from nowhere" has no spelling on this entry. It is worth saying

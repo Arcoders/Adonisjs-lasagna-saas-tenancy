@@ -75,7 +75,7 @@ not a decision anybody has taken; `HARDENING-2026-09-20-evidence-fence.md` carri
 
 | Entry | What it carries | Sites |
 |---|---|---|
-| `.` | Activation and configuration: `tenancy`, `withTenantScope`, `getConfig`, `setConfig`, `defineConfig`. | 54 |
+| `.` | Activation and configuration: `tenancy`, `withTenantScope`, `getConfig`, `setConfig`, `defineConfig`, and `configure`. **`configure` was added 2026-09-24** by `DECISION-2026-09-24-carry-verdicts.md`, and it is forced rather than chosen: `@adonisjs/core` 7.5.0's configure command does `this.app.import(packageName)` and then reads `packageExports.configure`, warning "the module does not export the configure hook" and publishing nothing when it is absent, which is read at `node_modules/@adonisjs/core/build/commands/configure.js:55` and `:119-120` of the frozen monorepo. There is no fallback to the `adonisjs.configure` field of `package.json`, which that file never reads. The frozen package carries the re-export at `src/index.ts:160` with the same reasoning beside it, written after `4dfdae9` found the quickstart's first command to be a silent no-op. This entry is where a host's database schema is decided, so an omission here is the same class of defect as the provider subpath wave 1 landed. | 54 |
 | `/types` | Contracts and closed vocabularies: `TenantModelContract`, `TenantStatus`, `TenantRepositoryContract`, `TENANT_REPOSITORY`, the resolver and Isthmus vocabularies, `MultitenancyConfig`, and the `Plane` and `ScopeAxis` vocabularies the model statics are typed over; and, added 2026-09-15 per `08-scope.md`'s SCP-04, the `ScopedTransaction` type the `/isolation` row's choke takes. | 111 |
 | `/models` | The three base classes and the mixins, four of each since 2026-09-15 when ISO-01 added the per-tenant backoffice form. Replaces `/base-models` and `/mixins`. **Corrected by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 4): the mixins come first, because under Lucid 22's generated schema classes `compose(CustomerSchema, TenantPlane)` is the default authoring shape and a base class is the exception. The entry carries the four plane mixins `TenantPlane`, `BackofficePlane`, `PerTenantBackofficePlane` and `CentralPlane`, the fourth added 2026-09-15 when ISO-01 settled who sets the per-tenant scope; the four base classes `TenantBaseModel`, `BackofficeBaseModel`, `TenantBackofficeModel` and `CentralBaseModel`, the third added the same day, as the convenience for a model with no schema class; `TracksDataChanges`; the registration choke `registerModel` with its `PlaneDeclaredModel` constraint, which is what forces the `plane` and `scope` statics, since neither a base class nor a mixin can force a static on a subclass; and the adapter's total read `planeOf`. The `Plane` and `ScopeAxis` vocabularies the constraint reads are closed vocabularies and publish from `/types` with the others. The site count is the old tree's measured demand, and the new names add nothing to it. | 32 |
 | `/sdk` | The satellite ABI: manifest, contract compatibility, configure kit, guard audit factory, identifier helpers. | 71 |
@@ -119,10 +119,17 @@ each is breaking and each buys something.
 **`/services` is deleted.** It published 207 symbols, 158 of them imported by nothing, and it was
 where anything without an obvious home landed. Nothing in its name says what belongs in it, which is
 why 158 symbols could accumulate there without any single act looking wrong. Its live contents move
-to `/isolation`, `/audit`, `/observability`, `/health` and `/metering`, and each of those names
-answers "does this belong here".
+to `/isolation`, `/audit`, `/observability`, `/health`, `/metering`, `/sdk` and `/types`, and each of
+those names answers "does this belong here". **This sentence listed five of those seven until
+2026-09-24**, and the two it omitted are not a rounding: `CROSSWALK.md` sends eight `/services`
+symbols to `/sdk`, among them `resolveTenantRepository`, `HookRegistry` and `consumeRateLimit`, and
+one to `/types`. `src/services/` is 117 of the 368 files of the frozen package, so this sentence is
+the main entry rule for a third of the carry manifest, and nothing held it against the generated
+table that contradicted it. Both artefacts were gated and both were green.
 
-**`/internal` is deleted.** Its nine live symbols move to `/secrets`, `/audit` and `/isolation`. A
+**`/internal` is deleted.** Its nine live symbols move to `/secrets`, `/audit`, `/isolation` and
+`/sdk`, the fourth being `mapWithConcurrency` and the fourth name added on 2026-09-24 by the same
+reading. A
 subpath that promises instability and has three dependent packages is a promise nobody can keep, and
 `packages/crypto/src/models/with_encrypted_fields.ts:19` already hand-copies a type rather than
 importing it, which is what happens when a boundary is unusable.

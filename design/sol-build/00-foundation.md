@@ -127,7 +127,13 @@ Named here so no document has to re-argue it.
   description in the project's own onboarding file is the same defect this bundle is about, and
   `05-identity.md` carries what the resolution path actually needs.
 - **The hand-listed lint scope.** Section 5 measures it.
-- **`SATELLITE_BUNDLES` as the home for six of its seven entries.** They become packages.
+- **`SATELLITE_BUNDLES` as the home for five of its six entries.** They become packages. The line read
+  "six of its seven" until 2026-09-24, when `DECISION-2026-09-24-carry-verdicts.md` read the frozen map
+  at `configure.ts:78-99`: its keys are `audit`, `feature_flags`, `webhooks`, `branding`, `metrics` and
+  `quotas`, six in all, covering nine migration templates, and `02-boundary.md` section 6 spends a
+  section arguing that audit is the one that cannot leave. So five leave with eight templates, and read
+  literally the old sentence emptied the map of the bundle that publishes
+  `create_tenant_audit_logs_table.stub`, which is the migration the audit floor sits on.
 - **The `.query(`-shaped cross-tenant boundary.** Measured at 45 blind sites in
   `_evidence/MEASUREMENTS.md`, and replaced by a type in `06-isolation.md`.
 

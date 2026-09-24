@@ -63,8 +63,41 @@ const ANCHORS = 'design/sol-build/anchor-debt.json'
 const CROSSWALK = 'design/sol-build/CROSSWALK.md'
 const OUT = 'design/sol-build/CARRY-MANIFEST.md'
 
-/** The closed set of verdicts. A row naming anything else is a violation, not a fourth verdict. */
-export const VERDICTS = ['carried', 'rewritten', 'dropped']
+/**
+ * The closed set of verdicts. A row naming anything else is a violation, not a fifth verdict.
+ *
+ * `departs` IS THE FOURTH AND IT WAS TAKEN BY THE USER ON 2026-09-22, over a set of three that had
+ * said "a row naming anything else is a violation, not a fourth verdict". The three folded two
+ * different decisions into `dropped`, whose legend reads "Nothing lands. The file's absence is the
+ * decision": a file nothing needs any more, and a file that lands in one of the seven packages wave
+ * 10 builds. Roughly sixty rows are the second kind and twenty of them are decided outright by
+ * `CROSSWALK.md`, which already sends their symbols to `@adonisjs-lasagna/metrics` and its
+ * siblings. That is `01-diagnosis.md`'s R6 shape, an absence conflated with a value, committed
+ * inside the instrument built to keep it out, and the cost of leaving it was that wave 10 would
+ * re-derive `02-boundary.md`'s membership test from nothing: its section names seven packages and
+ * says nowhere that their code comes from the frozen tree.
+ */
+export const VERDICTS = ['carried', 'rewritten', 'dropped', 'departs']
+
+/**
+ * The packages a `departs` row may name, which is the set wave 10 builds.
+ *
+ * `20-execution.md`'s wave 10 reads "`metrics`, `webhooks`, `branding`, `feature-flags`,
+ * `impersonation`, `compliance`, plus the `quotas` engine as a seventh package", and
+ * `02-boundary.md` section 5 is where each of the seven was decided against the membership test.
+ * The list is written here because neither sentence is machine readable, and {@link validate}
+ * holds it against `CROSSWALK.md`: every package that table sends a symbol to must appear here, so
+ * a satellite added to the design and not to this constant is a red run rather than a quiet one.
+ */
+export const SATELLITES = [
+  '@adonisjs-lasagna/branding',
+  '@adonisjs-lasagna/compliance',
+  '@adonisjs-lasagna/feature-flags',
+  '@adonisjs-lasagna/impersonation',
+  '@adonisjs-lasagna/metrics',
+  '@adonisjs-lasagna/quotas',
+  '@adonisjs-lasagna/webhooks',
+]
 
 /** The word a row uses when sol publishes the file from no entry at all. */
 export const UNPUBLISHED = 'unpublished'
@@ -142,17 +175,30 @@ export function anchorWaves(debt) {
 }
 
 /**
- * What core does with a file today, as one of four words plus its evidence.
+ * What core does with a file today, as one of five words plus its evidence.
  *
- * The four are a closed vocabulary over the two reachability questions `carry-surface.mjs`
+ * The five are a closed vocabulary over the two reachability questions `carry-surface.mjs`
  * measures plus the third kind of reach neither of them sees. `internal` and `orphan` are the ones
  * worth separating: both are unpublished, and conflating them is how a carry drops a file that
  * eleven others import.
+ *
+ * `chained` IS THE FIFTH AND IT WAS FOLDED INTO `orphan` UNTIL 2026-09-22. A file reached only
+ * because a module `commands.json` names imports it was reached by nothing as far as this column
+ * was concerned, which is the same conflation one level down: five files sat in the word a carry
+ * reads as dead code. The census gained `namedReach` and this reads it, so the distinction is a
+ * measurement rather than a reviewer's memory.
  */
 export function reachOf(file) {
   if (file.publishedBy.length > 0) return { kind: 'published', detail: file.publishedBy.map((e) => `\`${e}\``).join(', ') }
   if (file.namedBy !== null) return { kind: 'named', detail: `by \`${file.namedBy}\`` }
   if (file.imports > 0) return { kind: 'internal', detail: `${file.imports} entr${file.imports === 1 ? 'y' : 'ies'} import it` }
+  const chain = file.namedReach ?? []
+  if (chain.length > 0) {
+    return {
+      kind: 'chained',
+      detail: `only through ${chain.length} named file${chain.length === 1 ? '' : 's'}, one of them \`${chain[0]}\``,
+    }
+  }
   return { kind: 'orphan', detail: 'nothing reaches it' }
 }
 
@@ -241,6 +287,20 @@ export function validate({ files, entries, placement, anchors = new Map(), place
     )
   }
 
+  // {@link SATELLITES} is a hand-written list of what two committed sentences decided, and this is
+  // what keeps it from going stale in silence: every package `CROSSWALK.md` sends a symbol to has
+  // to be on it. A satellite added to the design and not here would otherwise make every row that
+  // departs to it read as naming a package wave 10 does not build.
+  for (const to of new Set([...placed.values()].filter((d) => !d.startsWith('.') && !d.startsWith('/')))) {
+    if (!SATELLITES.includes(to)) {
+      v.push(
+        `CROSSWALK.md sends symbols to ${to}, which is not in this generator's SATELLITES. Either a ` +
+          `satellite was added to the design and not here, in which case add it in that commit, or ` +
+          `the table names a package wave 10 does not build`
+      )
+    }
+  }
+
   const claimed = new Map()
   for (const [path, row] of Object.entries(placement).sort()) {
     const [to, entry, verdict] = row
@@ -257,7 +317,7 @@ export function validate({ files, entries, placement, anchors = new Map(), place
     // The crosswalk, held against this table. See `destinationsFor`.
     const file = known.get(path)
     if (file) {
-      const { entries: says } = destinationsFor(file, placed)
+      const { entries: says, leaving: leaves } = destinationsFor(file, placed)
       if (says.size > 0 && !says.has(entry)) {
         v.push(
           `${path} is given ${entry} here and CROSSWALK.md sends the symbols it declares to ` +
@@ -265,10 +325,33 @@ export function validate({ files, entries, placement, anchors = new Map(), place
             `places, and each reads correctly on its own`
         )
       }
+      // The same rule on the other side of the boundary. A row that departs to one package while
+      // the crosswalk sends that file's symbols to a different one is the same two artefacts
+      // disagreeing, and it decides which package wave 10 has to hold the code.
+      if (verdict === 'departs' && leaves.size > 0 && !leaves.has(to)) {
+        v.push(
+          `${path} departs to ${to} here and CROSSWALK.md sends the symbols it declares to ` +
+            `${[...leaves].sort().join(', ')}. Wave 10 then has two answers about which package holds it`
+        )
+      }
     }
     if (verdict === 'dropped') {
       if (to !== '') v.push(`${path} is dropped and names the destination ${to}. A dropped file lands nowhere`)
       if (entry !== UNPUBLISHED) v.push(`${path} is dropped and publishes from ${entry}. A dropped file publishes nothing`)
+    } else if (verdict === 'departs') {
+      // A departing row names a PACKAGE and not a path, because wave 10 has not decided any of
+      // those packages' layouts and a path here would be this table inventing one. What it must
+      // name is which of the seven receives the file, so that the extraction has a ledger.
+      if (!SATELLITES.includes(to)) {
+        v.push(
+          `${path} departs to ${to || 'nowhere'}, which is not one of the packages wave 10 builds: ` +
+            `${SATELLITES.join(', ')}. A file that leaves sol leaves for somewhere, and a row that ` +
+            `does not say where is the absence the fourth verdict exists to remove`
+        )
+      }
+      if (entry !== UNPUBLISHED) {
+        v.push(`${path} departs and publishes from ${entry}. A file sol does not ship publishes nothing from sol`)
+      }
     } else {
       if (to === '') {
         v.push(`${path} is ${verdict} and names no destination, so nothing says where it lands`)
@@ -276,7 +359,10 @@ export function validate({ files, entries, placement, anchors = new Map(), place
         v.push(`${path} lands at ${to}, which is outside ${DESTINATION_ROOT}`)
       }
     }
-    if (to !== '') {
+    // A package name is not a path, so a departing row claims nothing and collides with nothing:
+    // six files leaving for `@adonisjs-lasagna/metrics` is the expected shape and not a carry that
+    // writes two files to one place.
+    if (to !== '' && verdict !== 'departs') {
       if (claimed.has(to)) {
         v.push(`${to} is claimed by both ${claimed.get(to)} and ${path}. A carry that writes two files to one path loses one`)
       } else {
@@ -315,15 +401,23 @@ export function validate({ files, entries, placement, anchors = new Map(), place
 
 /** The counts the table states about itself, derived once so the prose and the rows cannot disagree. */
 export function summarise(files, placement) {
-  const byReach = { published: 0, internal: 0, named: 0, orphan: 0 }
+  const byReach = { published: 0, internal: 0, named: 0, chained: 0, orphan: 0 }
   for (const f of files) byReach[reachOf(f).kind]++
   const rows = Object.entries(placement)
   const byVerdict = Object.fromEntries(VERDICTS.map((k) => [k, 0]))
+  // WITHDRAWN COUNTS WHAT SOL SHIPS AND DOES NOT PUBLISH, and until 2026-09-22 it counted every
+  // published file whose row said `unpublished`, which swept in the dropped rows and, once the
+  // fourth verdict existed, the departing ones. Three different decisions in one number, and the
+  // sentence it feeds calls it "a withdrawal of published surface", which is only true of the
+  // first. A file that leaves for a satellite withdraws nothing from sol: it was never sol's.
   let withdrawn = 0
+  let leftPublished = 0
   for (const [path, [, entry, verdict]] of rows) {
     if (Object.hasOwn(byVerdict, verdict)) byVerdict[verdict]++
     const f = files.find((x) => x.path === path)
-    if (f && f.publishedBy.length > 0 && entry === UNPUBLISHED) withdrawn++
+    if (!f || f.publishedBy.length === 0) continue
+    if (entry === UNPUBLISHED && (verdict === 'carried' || verdict === 'rewritten')) withdrawn++
+    if (verdict === 'dropped' || verdict === 'departs') leftPublished++
   }
   return {
     total: files.length,
@@ -332,6 +426,7 @@ export function summarise(files, placement) {
     byReach,
     byVerdict,
     withdrawn,
+    leftPublished,
     bytes: files.reduce((a, f) => a + f.bytes, 0),
     lines: files.reduce((a, f) => a + f.newlines, 0),
   }
@@ -383,9 +478,10 @@ export function render(census, entries, placement, placed = new Map()) {
     `Core publishes ${s.byReach.published} of these files from at least one of its ` +
       `${Object.keys(census.entries).length} entry points. Of the rest, ${s.byReach.internal} are ` +
       `imported by a published file without being published themselves, ${s.byReach.named} are ` +
-      `reached by NAME rather than by an import, and ${s.byReach.orphan} are reached by nothing at ` +
-      'all. Those last two classes are the ones a carry gets wrong, because a file nothing imports ' +
-      'looks dead: ' +
+      `reached by NAME rather than by an import, ${s.byReach.chained} are reached only through the ` +
+      `module graph of a file that is itself reached by name, and ${s.byReach.orphan} are reached by ` +
+      'nothing at all. Those middle classes are the ones a carry gets wrong, because a file nothing ' +
+      'imports looks dead: ' +
       namers
         .map((n) => `${files.filter((f) => f.namedBy === n).length} are loaded by writing their names in \`${n}\``)
         .join(', ') +
@@ -393,11 +489,23 @@ export function render(census, entries, placement, placed = new Map()) {
   )
   out.push('')
   out.push(
-    `Of the files core publishes, ${s.withdrawn} are marked \`${UNPUBLISHED}\` here. That is a ` +
-      'withdrawal of published surface, and it is a decision rather than a consequence of one.'
+    `Of the files core publishes, ${s.withdrawn} land in sol marked \`${UNPUBLISHED}\`, which is a ` +
+      `withdrawal of published surface, and ${s.leftPublished} do not land in sol at all. Both are ` +
+      'decisions rather than consequences of one, and they are counted apart because a file that ' +
+      "leaves for a satellite withdraws nothing: it was never sol's to publish."
   )
   out.push('')
-  const guided = files.filter((f) => destinationsFor(f, placed).entries.size > 0)
+  // GUIDANCE IS NOT THE SAME AS GUIDANCE TOWARD A SOL ENTRY, and counting only the second read
+  // nineteen files as undecided that the crosswalk had already decided. A file whose symbols the
+  // table sends to `@adonisjs-lasagna/metrics` is carrying the strongest guidance there is, which
+  // is that it does not land in sol at all. Measured on 2026-09-22: 86 files toward an entry, 20
+  // toward a satellite, one in both, so 105 guided and 263 undecided rather than 282.
+  const toEntry = files.filter((f) => destinationsFor(f, placed).entries.size > 0)
+  const toSatellite = files.filter((f) => destinationsFor(f, placed).leaving.size > 0)
+  const guided = files.filter((f) => {
+    const d = destinationsFor(f, placed)
+    return d.entries.size > 0 || d.leaving.size > 0
+  })
   const split = files.filter((f) => destinationsFor(f, placed).entries.size > 1)
   const leaving = files.filter((f) => {
     const d = destinationsFor(f, placed)
@@ -405,8 +513,10 @@ export function render(census, entries, placement, placed = new Map()) {
   })
   out.push(
     `\`CROSSWALK.md\` already places ${placed.size} symbols, and ${guided.length} of these files ` +
-      `declare at least one of them, so ${files.length - guided.length} rows are decisions with no ` +
-      'guidance of any kind. A row that contradicts the crosswalk is a violation here, which is the ' +
+      `declare at least one of them: ${toEntry.length} toward a sol entry point and ` +
+      `${toSatellite.length} toward a satellite package, which is guidance that the file does not ` +
+      `land in sol at all. So ${files.length - guided.length} rows are decisions with no guidance of ` +
+      'any kind. A row that contradicts the crosswalk is a violation here, which is the ' +
       'only thing holding the two artefacts together: they decide the same thing at two ' +
       'granularities and each reads correctly on its own.'
   )
@@ -444,7 +554,14 @@ export function render(census, entries, placement, placed = new Map()) {
   out.push('|---|---|---|')
   out.push(`| carried | ${s.byVerdict.carried} | The bytes land unchanged, and wave 2's diff against the frozen tree has no line for it. |`)
   out.push(`| rewritten | ${s.byVerdict.rewritten} | The file is replaced by sol's own, and the invariant that authorised the change is named in the wave record. |`)
-  out.push(`| dropped | ${s.byVerdict.dropped} | Nothing lands. The file's absence is the decision. |`)
+  out.push(
+    `| dropped | ${s.byVerdict.dropped} | Nothing lands anywhere. The file's absence is the decision, ` +
+      'and no later wave is waiting for it. |'
+  )
+  out.push(
+    `| departs | ${s.byVerdict.departs} | Nothing lands in sol and the file is wave 10's to carry ` +
+      'into the package named beside it. Added 2026-09-22, because the row above said both things at once. |'
+  )
   out.push(`| (no row) | ${s.unrowed} | Nobody has decided. This column reaches zero before the carry starts. |`)
   out.push('')
   out.push('## The manifest')
@@ -480,6 +597,7 @@ function selfTest() {
     depth: null,
     imports: 0,
     namedBy: null,
+    namedReach: [],
     declares: [],
     ...over,
   })
@@ -504,6 +622,70 @@ function selfTest() {
     [
       'dos ficheros al mismo destino falla, porque un acarreo que escribe dos veces pierde uno',
       base({ placement: { 'src/a.ts': ['packages/sol/src/a.ts', '.', 'carried'], 'src/b.ts': ['packages/sol/src/a.ts', '.', 'carried'] }, ceiling: 1 }),
+      1,
+    ],
+    // THE FOURTH VERDICT. A departing row names a package and not a path, so every rule that reads
+    // the destination as a path has to be watched not firing on it, and the one rule that replaces
+    // them has to be watched firing.
+    [
+      'un departs que nombra uno de los siete paquetes de la ola 10 no viola nada',
+      base({ placement: { 'src/a.ts': ['@adonisjs-lasagna/metrics', UNPUBLISHED, 'departs'] }, ceiling: 2 }),
+      0,
+    ],
+    [
+      'un departs hacia un paquete que la ola 10 no construye falla',
+      base({ placement: { 'src/a.ts': ['@adonisjs-lasagna/inventado', UNPUBLISHED, 'departs'] }, ceiling: 2 }),
+      1,
+    ],
+    [
+      'un departs sin destino falla, porque un fichero que se va se va a alguna parte',
+      base({ placement: { 'src/a.ts': ['', UNPUBLISHED, 'departs'] }, ceiling: 2 }),
+      1,
+    ],
+    [
+      'un departs que aterriza bajo packages/sol falla: si aterriza en sol no se ha ido',
+      base({ placement: { 'src/a.ts': ['packages/sol/src/a.ts', UNPUBLISHED, 'departs'] }, ceiling: 2 }),
+      1,
+    ],
+    [
+      'un departs que publica desde una entrada de sol falla',
+      base({ placement: { 'src/a.ts': ['@adonisjs-lasagna/metrics', '/health', 'departs'] }, ceiling: 2 }),
+      1,
+    ],
+    [
+      'dos ficheros que se van al mismo paquete NO chocan, que es la forma esperada',
+      base({
+        placement: {
+          'src/a.ts': ['@adonisjs-lasagna/metrics', UNPUBLISHED, 'departs'],
+          'src/b.ts': ['@adonisjs-lasagna/metrics', UNPUBLISHED, 'departs'],
+        },
+        ceiling: 1,
+      }),
+      0,
+    ],
+    [
+      'un departs que contradice el paquete al que CROSSWALK.md manda sus simbolos falla',
+      base({
+        files: [file('src/a.ts', { publishedBy: ['.'], depth: 0, imports: 1, declares: ['Widget'] }), files[1], files[2]],
+        placement: { 'src/a.ts': ['@adonisjs-lasagna/webhooks', UNPUBLISHED, 'departs'] },
+        placed: new Map([['Widget', '@adonisjs-lasagna/metrics']]),
+        ceiling: 2,
+      }),
+      1,
+    ],
+    [
+      'mutante nulo: el mismo departs de acuerdo con CROSSWALK.md no falla',
+      base({
+        files: [file('src/a.ts', { publishedBy: ['.'], depth: 0, imports: 1, declares: ['Widget'] }), files[1], files[2]],
+        placement: { 'src/a.ts': ['@adonisjs-lasagna/metrics', UNPUBLISHED, 'departs'] },
+        placed: new Map([['Widget', '@adonisjs-lasagna/metrics']]),
+        ceiling: 2,
+      }),
+      0,
+    ],
+    [
+      'un satelite que CROSSWALK.md nombra y SATELLITES no lleva falla, asi que la lista no envejece en silencio',
+      base({ placement: {}, ceiling: 3, placed: new Map([['Widget', '@adonisjs-lasagna/nuevo']]) }),
       1,
     ],
     [
@@ -603,6 +785,22 @@ function selfTest() {
   const waves = anchorWaves(debt)
   say(`anchor-debt.json da ${waves.size} rutas con ola`, waves.size >= 28 && [...waves.values()].every((w) => Number.isInteger(w)))
 
+  // THE FIVE REACH WORDS, EACH WATCHED. `chained` was folded into `orphan` until 2026-09-22 and
+  // five real files sat in the word a carry reads as dead code, so the class gets a case and the
+  // fold gets a mutant: a reader that ignores `namedReach` answers `orphan` for the same file.
+  say('published gana a todo lo demas', reachOf(file('x', { publishedBy: ['.'], imports: 3, namedBy: 'configure.ts' })).kind === 'published')
+  say('named gana a imports', reachOf(file('x', { imports: 2, namedBy: 'src/commands/commands.json' })).kind === 'named')
+  say('internal es imports sin publicacion ni nombre', reachOf(file('x', { imports: 2 })).kind === 'internal')
+  const chainedFile = file('x', { namedReach: ['src/commands/tenant_doctor.ts'] })
+  say('chained es alcanzado solo por la cadena de un fichero nombrado', reachOf(chainedFile).kind === 'chained')
+  say('chained nombra una de las raices que lo alcanzan', reachOf(chainedFile).detail.includes('src/commands/tenant_doctor.ts'))
+  say('mutante: un lector que ignora namedReach devuelve huerfano sobre el mismo fichero', reachOf({ ...chainedFile, namedReach: [] }).kind === 'orphan')
+  say('orphan es no alcanzado por nada', reachOf(file('x')).kind === 'orphan')
+  say(
+    'un censo anterior a namedReach no rompe el lector, lo lee como huerfano',
+    reachOf({ publishedBy: [], imports: 0, namedBy: null }).kind === 'orphan'
+  )
+
   // The render is a table a person reads, so one case watches its shape.
   const shaped = render(
     { frozenAt: 'e861abd', entries: { '.': 'src/index.ts' }, files },
@@ -617,8 +815,10 @@ function selfTest() {
     shaped.endsWith('\n')
   say('el render lleva cabecera, la tabla y una fila por fichero del censo', shapeOk)
 
-  const total = cases.length + 5
-  const FLOOR = 26
+  // The five assertions outside the case table, plus the eight over `reachOf`'s five words that
+  // landed on 2026-09-22 with the `chained` class.
+  const total = cases.length + 13
+  const FLOOR = 43
   if (total < FLOOR) {
     console.error(`\nbuild-carry-manifest --self-test: ${total} casos, por debajo del suelo declarado de ${FLOOR}`)
     process.exit(1)
@@ -659,7 +859,8 @@ if (import.meta.main) {
     )
     console.log(
       `publicados por core: ${s.byReach.published}   internos: ${s.byReach.internal}   ` +
-        `por nombre: ${s.byReach.named}   huerfanos: ${s.byReach.orphan}`
+        `por nombre: ${s.byReach.named}   por cadena de uno nombrado: ${s.byReach.chained}   ` +
+        `huerfanos: ${s.byReach.orphan}`
     )
     const guided = census.files.filter((f) => destinationsFor(f, placed).entries.size > 0)
     const split = census.files.filter((f) => destinationsFor(f, placed).entries.size > 1)

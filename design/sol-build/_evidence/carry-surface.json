@@ -36,6 +36,7 @@
    "depth": 1,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "ALL_FEATURES",
     "ApiCompatPartition",
@@ -62,6 +63,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": null,
+   "namedReach": [],
    "declares": []
   },
   {
@@ -74,6 +76,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "src/commands/commands.json",
+   "namedReach": [],
    "declares": [
     "ActivateTenant",
     "default"
@@ -87,8 +90,17 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 3,
+   "imports": 4,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/activate_tenant.ts",
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/suspend_tenant.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_maintenance.ts",
+    "src/commands/tenant_reprovision.ts"
+   ],
    "declares": [
     "AuditCliActionOptions",
     "auditCliAction"
@@ -104,6 +116,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": null,
+   "namedReach": [],
    "declares": []
   },
   {
@@ -116,6 +129,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "src/commands/commands.json",
+   "namedReach": [],
    "declares": [
     "CreateTenant",
     "default"
@@ -131,6 +145,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "src/commands/commands.json",
+   "namedReach": [],
    "declares": [
     "DestroyTenant",
     "default"
@@ -146,6 +161,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "src/commands/commands.json",
+   "namedReach": [],
    "declares": [
     "HealthCheck",
     "default"
@@ -161,6 +177,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": null,
+   "namedReach": [],
    "declares": []
   },
   {
@@ -173,6 +190,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "src/commands/commands.json",
+   "namedReach": [],
    "declares": [
     "ListTenants",
     "default"
@@ -190,6 +208,7 @@
    "depth": 0,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "getCommand",
     "getMetaData"
@@ -205,6 +224,13 @@
    "depth": null,
    "imports": 0,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/rollback_tenant_migrations.ts",
+    "src/commands/run_tenant_migrations.ts",
+    "src/commands/tenant_migrate.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_migrate_rollback.ts"
+   ],
    "declares": [
     "migrationTaskError"
    ]
@@ -219,6 +245,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "src/commands/commands.json",
+   "namedReach": [],
    "declares": [
     "PluginDoctor",
     "default"
@@ -234,6 +261,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "src/commands/commands.json",
+   "namedReach": [],
    "declares": [
     "RollbackTenantMigrations",
     "default"
@@ -249,6 +277,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "src/commands/commands.json",
+   "namedReach": [],
    "declares": [
     "RunTenantMigrations",
     "default"
@@ -264,6 +293,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "src/commands/commands.json",
+   "namedReach": [],
    "declares": [
     "SetupBackoffice",
     "default"
@@ -279,6 +309,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "src/commands/commands.json",
+   "namedReach": [],
    "declares": [
     "SuspendTenant",
     "default"
@@ -294,6 +325,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "src/commands/commands.json",
+   "namedReach": [],
    "declares": [
     "TenantAuditExport",
     "default"
@@ -309,6 +341,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "src/commands/commands.json",
+   "namedReach": [],
    "declares": [
     "TenantComplianceReport",
     "default"
@@ -324,6 +357,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "src/commands/commands.json",
+   "namedReach": [],
    "declares": [
     "TenantDoctor",
     "default"
@@ -339,6 +373,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "src/commands/commands.json",
+   "namedReach": [],
    "declares": [
     "TenantExec",
     "default"
@@ -354,6 +389,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "src/commands/commands.json",
+   "namedReach": [],
    "declares": [
     "TenantFeatureFlagDelete",
     "default"
@@ -369,6 +405,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "src/commands/commands.json",
+   "namedReach": [],
    "declares": [
     "TenantFeatureFlagGet",
     "default"
@@ -384,6 +421,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "src/commands/commands.json",
+   "namedReach": [],
    "declares": [
     "TenantFeatureFlagList",
     "default"
@@ -399,6 +437,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "src/commands/commands.json",
+   "namedReach": [],
    "declares": [
     "TenantFeatureFlagSet",
     "default"
@@ -414,6 +453,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "src/commands/commands.json",
+   "namedReach": [],
    "declares": [
     "TenantGdprAnonymize",
     "default"
@@ -429,6 +469,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "src/commands/commands.json",
+   "namedReach": [],
    "declares": [
     "HealTenant",
     "default"
@@ -444,6 +485,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "src/commands/commands.json",
+   "namedReach": [],
    "declares": [
     "TenantImpersonate",
     "default"
@@ -459,6 +501,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "src/commands/commands.json",
+   "namedReach": [],
    "declares": [
     "TenantMaintenance",
     "default"
@@ -474,6 +517,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "src/commands/commands.json",
+   "namedReach": [],
    "declares": [
     "TenantMetricsFlush",
     "default"
@@ -489,6 +533,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "src/commands/commands.json",
+   "namedReach": [],
    "declares": [
     "TenantMetricsRollup",
     "default"
@@ -504,6 +549,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "src/commands/commands.json",
+   "namedReach": [],
    "declares": [
     "TenantMigrate",
     "default"
@@ -519,6 +565,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "src/commands/commands.json",
+   "namedReach": [],
    "declares": [
     "TenantMigrateFresh",
     "default"
@@ -534,6 +581,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "src/commands/commands.json",
+   "namedReach": [],
    "declares": [
     "TenantMigrateRollback",
     "default"
@@ -549,6 +597,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "src/commands/commands.json",
+   "namedReach": [],
    "declares": [
     "TenantPurgeExpired",
     "default"
@@ -564,6 +613,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "src/commands/commands.json",
+   "namedReach": [],
    "declares": [
     "TenantQueueStats",
     "default"
@@ -579,6 +629,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "src/commands/commands.json",
+   "namedReach": [],
    "declares": [
     "TenantRepl",
     "default"
@@ -594,6 +645,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "src/commands/commands.json",
+   "namedReach": [],
    "declares": [
     "ReprovisionTenant",
     "default"
@@ -609,6 +661,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "src/commands/commands.json",
+   "namedReach": [],
    "declares": [
     "TenantSatelliteRemove",
     "default"
@@ -624,6 +677,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "src/commands/commands.json",
+   "namedReach": [],
    "declares": [
     "TenantSecretsReencrypt",
     "default"
@@ -639,6 +693,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "src/commands/commands.json",
+   "namedReach": [],
    "declares": [
     "TenantSeed",
     "default"
@@ -654,6 +709,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "src/commands/commands.json",
+   "namedReach": [],
    "declares": [
     "TenantVectorProvision",
     "default"
@@ -669,6 +725,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "src/commands/commands.json",
+   "namedReach": [],
    "declares": [
     "TenantWebhooksEncryptSecrets",
     "default"
@@ -684,6 +741,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "src/commands/commands.json",
+   "namedReach": [],
    "declares": [
     "TenantWebhooksRetry",
     "default"
@@ -697,8 +755,9 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 1,
+   "imports": 2,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "BoundedBatchOptions",
     "BoundedBatchResult",
@@ -718,6 +777,27 @@
    "depth": 0,
    "imports": 13,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/create_tenant.ts",
+    "src/commands/plugin_doctor.ts",
+    "src/commands/setup_backoffice.ts",
+    "src/commands/tenant_compliance_report.ts",
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_metrics_flush.ts",
+    "src/commands/tenant_metrics_rollup.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_queue_stats.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_secrets_reencrypt.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts",
+    "src/commands/tenant_webhooks_encrypt_secrets.ts"
+   ],
    "declares": [
     "defineConfig",
     "defineWarmPool",
@@ -735,6 +815,27 @@
    "depth": null,
    "imports": 13,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/create_tenant.ts",
+    "src/commands/plugin_doctor.ts",
+    "src/commands/setup_backoffice.ts",
+    "src/commands/tenant_compliance_report.ts",
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_metrics_flush.ts",
+    "src/commands/tenant_metrics_rollup.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_queue_stats.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_secrets_reencrypt.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts",
+    "src/commands/tenant_webhooks_encrypt_secrets.ts"
+   ],
    "declares": [
     "CONFIG_DEFAULTS",
     "resolveConfig"
@@ -750,6 +851,28 @@
    "depth": null,
    "imports": 13,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/create_tenant.ts",
+    "src/commands/plugin_doctor.ts",
+    "src/commands/run_tenant_migrations.ts",
+    "src/commands/setup_backoffice.ts",
+    "src/commands/tenant_compliance_report.ts",
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_metrics_flush.ts",
+    "src/commands/tenant_metrics_rollup.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_queue_stats.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_secrets_reencrypt.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts",
+    "src/commands/tenant_webhooks_encrypt_secrets.ts"
+   ],
    "declares": [
     "ConfigStore",
     "getStore"
@@ -766,8 +889,9 @@
     "./events"
    ],
    "depth": 1,
-   "imports": 2,
+   "imports": 5,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "DependencyDegraded",
     "DependencyDegradedPayload",
@@ -785,8 +909,9 @@
     "./events"
    ],
    "depth": 0,
-   "imports": 2,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": []
   },
   {
@@ -800,8 +925,42 @@
     "./events"
    ],
    "depth": 1,
-   "imports": 2,
+   "imports": 13,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/activate_tenant.ts",
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/health_check.ts",
+    "src/commands/list_tenants.ts",
+    "src/commands/plugin_doctor.ts",
+    "src/commands/rollback_tenant_migrations.ts",
+    "src/commands/run_tenant_migrations.ts",
+    "src/commands/setup_backoffice.ts",
+    "src/commands/suspend_tenant.ts",
+    "src/commands/tenant_audit_export.ts",
+    "src/commands/tenant_doctor.ts",
+    "src/commands/tenant_exec.ts",
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_maintenance.ts",
+    "src/commands/tenant_metrics_flush.ts",
+    "src/commands/tenant_metrics_rollup.ts",
+    "src/commands/tenant_migrate.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_migrate_rollback.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_queue_stats.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts",
+    "src/commands/tenant_satellite_remove.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts",
+    "src/commands/tenant_webhooks_retry.ts"
+   ],
    "declares": [
     "IsthmusGuardTripped",
     "default"
@@ -818,8 +977,13 @@
     "./events"
    ],
    "depth": 1,
-   "imports": 2,
+   "imports": 6,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_metrics_flush.ts",
+    "src/commands/tenant_metrics_rollup.ts",
+    "src/commands/tenant_repl.ts"
+   ],
    "declares": [
     "MetricRecorded",
     "MetricRecordedPayload",
@@ -837,8 +1001,11 @@
     "./events"
    ],
    "depth": 1,
-   "imports": 2,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_metrics_flush.ts"
+   ],
    "declares": [
     "MetricsFlushed",
     "MetricsFlushedPayload",
@@ -856,8 +1023,9 @@
     "./events"
    ],
    "depth": 1,
-   "imports": 2,
+   "imports": 5,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "QuotaTracked",
     "default"
@@ -874,8 +1042,11 @@
     "./events"
    ],
    "depth": 1,
-   "imports": 2,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/activate_tenant.ts"
+   ],
    "declares": [
     "TenantActivated",
     "default"
@@ -892,8 +1063,11 @@
     "./events"
    ],
    "depth": 1,
-   "imports": 2,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_gdpr_anonymize.ts"
+   ],
    "declares": [
     "TenantAnonymized",
     "default"
@@ -910,8 +1084,9 @@
     "./events"
    ],
    "depth": 1,
-   "imports": 2,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "TenantBackedUp",
     "default"
@@ -928,8 +1103,9 @@
     "./events"
    ],
    "depth": 1,
-   "imports": 2,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "TenantCloned",
     "default"
@@ -946,8 +1122,11 @@
     "./events"
    ],
    "depth": 1,
-   "imports": 2,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/create_tenant.ts"
+   ],
    "declares": [
     "TenantCreated",
     "default"
@@ -966,8 +1145,9 @@
     "./plugin"
    ],
    "depth": 1,
-   "imports": 4,
+   "imports": 5,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "TenantDataChangeOperation",
     "TenantDataChangePayload",
@@ -987,8 +1167,12 @@
     "./events"
    ],
    "depth": 1,
-   "imports": 3,
+   "imports": 4,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/destroy_tenant.ts",
+    "src/commands/tenant_purge_expired.ts"
+   ],
    "declares": [
     "TenantDeleted",
     "default"
@@ -1005,8 +1189,11 @@
     "./events"
    ],
    "depth": 1,
-   "imports": 2,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_maintenance.ts"
+   ],
    "declares": [
     "TenantEnteredMaintenance",
     "default"
@@ -1023,8 +1210,11 @@
     "./events"
    ],
    "depth": 1,
-   "imports": 2,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_maintenance.ts"
+   ],
    "declares": [
     "TenantExitedMaintenance",
     "default"
@@ -1043,6 +1233,15 @@
    "depth": 1,
    "imports": 5,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/create_tenant.ts",
+    "src/commands/rollback_tenant_migrations.ts",
+    "src/commands/run_tenant_migrations.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_migrate.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_migrate_rollback.ts"
+   ],
    "declares": [
     "TenantMigrated",
     "TenantMigrationDirection",
@@ -1062,6 +1261,11 @@
    "depth": 1,
    "imports": 5,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/create_tenant.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_reprovision.ts"
+   ],
    "declares": [
     "TenantProvisioned",
     "default"
@@ -1080,6 +1284,7 @@
    "depth": 1,
    "imports": 5,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "TenantQuotaExceeded",
     "default"
@@ -1096,8 +1301,9 @@
     "./events"
    ],
    "depth": 1,
-   "imports": 2,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "TenantRestored",
     "default"
@@ -1114,8 +1320,11 @@
     "./events"
    ],
    "depth": 1,
-   "imports": 2,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/suspend_tenant.ts"
+   ],
    "declares": [
     "TenantSuspended",
     "default"
@@ -1132,8 +1341,9 @@
     "./events"
    ],
    "depth": 1,
-   "imports": 2,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "TenantUpdated",
     "default"
@@ -1147,8 +1357,9 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 3,
+   "imports": 4,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "CapabilityCollisionException",
     "default"
@@ -1162,8 +1373,9 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 3,
+   "imports": 4,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "CapabilityTrustException",
     "default"
@@ -1180,8 +1392,9 @@
     "./exceptions"
    ],
    "depth": 1,
-   "imports": 3,
+   "imports": 4,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "CentralRouteViolationException",
     "default"
@@ -1198,8 +1411,9 @@
     "./exceptions"
    ],
    "depth": 1,
-   "imports": 3,
+   "imports": 4,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "CircuitOpenException",
     "default"
@@ -1218,6 +1432,7 @@
    "depth": 1,
    "imports": 7,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "DependencyUnavailableContext",
     "DependencyUnavailableException",
@@ -1232,8 +1447,33 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 9,
+   "imports": 10,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/activate_tenant.ts",
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/rollback_tenant_migrations.ts",
+    "src/commands/run_tenant_migrations.ts",
+    "src/commands/suspend_tenant.ts",
+    "src/commands/tenant_audit_export.ts",
+    "src/commands/tenant_exec.ts",
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_maintenance.ts",
+    "src/commands/tenant_migrate.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_migrate_rollback.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts",
+    "src/commands/tenant_webhooks_retry.ts"
+   ],
    "declares": [
     "ExtensionCollisionException",
     "default"
@@ -1252,6 +1492,7 @@
    "depth": 1,
    "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "ImpersonationInvalidException",
     "default"
@@ -1268,8 +1509,9 @@
     "./exceptions"
    ],
    "depth": 0,
-   "imports": 1,
+   "imports": 2,
    "namedBy": null,
+   "namedReach": [],
    "declares": []
   },
   {
@@ -1283,8 +1525,9 @@
     "./exceptions"
    ],
    "depth": 1,
-   "imports": 4,
+   "imports": 7,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "InvalidTenantIdentifierException",
     "default"
@@ -1301,8 +1544,9 @@
     "./exceptions"
    ],
    "depth": 1,
-   "imports": 3,
+   "imports": 4,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "IsolationConfigException",
     "default"
@@ -1321,6 +1565,7 @@
    "depth": 1,
    "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "IsthmusTenantMismatchException",
     "default"
@@ -1339,6 +1584,7 @@
    "depth": 1,
    "imports": 6,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "MissingTenantHeaderException",
     "default"
@@ -1354,6 +1600,7 @@
    "depth": null,
    "imports": 4,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "PluginAuthorizerException",
     "default"
@@ -1367,8 +1614,9 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 4,
+   "imports": 5,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "PluginBootContext",
     "PluginBootException",
@@ -1385,6 +1633,34 @@
    "depth": null,
    "imports": 10,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/activate_tenant.ts",
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/list_tenants.ts",
+    "src/commands/rollback_tenant_migrations.ts",
+    "src/commands/run_tenant_migrations.ts",
+    "src/commands/suspend_tenant.ts",
+    "src/commands/tenant_audit_export.ts",
+    "src/commands/tenant_doctor.ts",
+    "src/commands/tenant_exec.ts",
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_maintenance.ts",
+    "src/commands/tenant_migrate.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_migrate_rollback.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_queue_stats.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts",
+    "src/commands/tenant_webhooks_retry.ts"
+   ],
    "declares": [
     "PluginException",
     "PluginExceptionContext",
@@ -1399,8 +1675,9 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 2,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "PluginMiddlewareException",
     "default"
@@ -1419,6 +1696,7 @@
    "depth": 1,
    "imports": 5,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "QuotaExceededException",
     "default"
@@ -1437,6 +1715,19 @@
    "depth": 1,
    "imports": 7,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/activate_tenant.ts",
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/suspend_tenant.ts",
+    "src/commands/tenant_audit_export.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_maintenance.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts"
+   ],
    "declares": [
     "RateLimitUnavailableException",
     "default"
@@ -1452,6 +1743,7 @@
    "depth": null,
    "imports": 5,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "RequestMacroCollisionException",
     "default"
@@ -1465,8 +1757,9 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 4,
+   "imports": 5,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "SchedulerTickContext",
     "SchedulerTickException",
@@ -1484,8 +1777,9 @@
     "./exceptions"
    ],
    "depth": 1,
-   "imports": 3,
+   "imports": 4,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "TenantAccessForbiddenException",
     "default"
@@ -1502,8 +1796,9 @@
     "./exceptions"
    ],
    "depth": 1,
-   "imports": 2,
+   "imports": 4,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "TenantConnectionLimitException",
     "default"
@@ -1522,6 +1817,7 @@
    "depth": 1,
    "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "TenantHeaderDomainMismatchException",
     "default"
@@ -1538,8 +1834,9 @@
     "./exceptions"
    ],
    "depth": 1,
-   "imports": 3,
+   "imports": 4,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "TenantMaintenanceException",
     "default"
@@ -1558,6 +1855,7 @@
    "depth": 1,
    "imports": 6,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "TenantNotFoundException",
     "default"
@@ -1574,8 +1872,9 @@
     "./exceptions"
    ],
    "depth": 1,
-   "imports": 3,
+   "imports": 4,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "TenantNotReadyException",
     "default"
@@ -1594,6 +1893,7 @@
    "depth": 1,
    "imports": 6,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "TenantSuspendedException",
     "default"
@@ -1612,6 +1912,19 @@
    "depth": 1,
    "imports": 7,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/activate_tenant.ts",
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/suspend_tenant.ts",
+    "src/commands/tenant_audit_export.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_maintenance.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts"
+   ],
    "declares": [
     "TooManyRequestsException",
     "default"
@@ -1627,6 +1940,30 @@
    "depth": null,
    "imports": 9,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/activate_tenant.ts",
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/list_tenants.ts",
+    "src/commands/rollback_tenant_migrations.ts",
+    "src/commands/run_tenant_migrations.ts",
+    "src/commands/suspend_tenant.ts",
+    "src/commands/tenant_doctor.ts",
+    "src/commands/tenant_exec.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_maintenance.ts",
+    "src/commands/tenant_migrate.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_migrate_rollback.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_queue_stats.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts"
+   ],
    "declares": [
     "UnauthorizedCoreAccessException",
     "default"
@@ -1645,6 +1982,7 @@
    "depth": 1,
    "imports": 5,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "TenantRequestMacroSpec",
     "__resetRequestMacrosForTests",
@@ -1675,8 +2013,9 @@
     "."
    ],
    "depth": 1,
-   "imports": 1,
+   "imports": 2,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "RouteScopeCallback",
     "__resetRouterMacrosForTests",
@@ -1696,8 +2035,9 @@
     "./services"
    ],
    "depth": 1,
-   "imports": 2,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "isStale",
     "mapDataAsOf",
@@ -1714,6 +2054,7 @@
    "depth": null,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "assertMetricsGuarded",
     "isAbsentMiddleware"
@@ -1729,8 +2070,9 @@
     "./health"
    ],
    "depth": 1,
-   "imports": 1,
+   "imports": 2,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "backofficeDbCheck",
     "makeCircuitBreakerCheck",
@@ -1753,6 +2095,7 @@
    "depth": 1,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "HealthController",
     "default"
@@ -1770,6 +2113,7 @@
    "depth": 1,
    "imports": 2,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "AddCheckOptions",
     "CheckResult",
@@ -1795,6 +2139,7 @@
    "depth": 0,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": []
   },
   {
@@ -1809,6 +2154,7 @@
    "depth": 1,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "collectSnapshot"
    ]
@@ -1825,6 +2171,7 @@
    "depth": 1,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "MetricsSnapshot",
     "QuotaCeilingStat",
@@ -1843,6 +2190,7 @@
    "depth": 1,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "MultitenancyRoutesOptions",
     "RouteMiddleware",
@@ -1862,6 +2210,7 @@
    "depth": 1,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "CollectSatelliteMetricsOptions",
     "CollectedSatelliteFamily",
@@ -1895,6 +2244,7 @@
    "depth": 1,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": []
   },
   {
@@ -1909,6 +2259,7 @@
    "depth": 2,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "buildTenantWorkerOptions"
    ]
@@ -1925,6 +2276,7 @@
    "depth": 0,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": []
   },
   {
@@ -1939,6 +2291,7 @@
    "depth": 0,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": []
   },
   {
@@ -1953,6 +2306,40 @@
    "depth": 1,
    "imports": 12,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/activate_tenant.ts",
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/health_check.ts",
+    "src/commands/list_tenants.ts",
+    "src/commands/plugin_doctor.ts",
+    "src/commands/rollback_tenant_migrations.ts",
+    "src/commands/run_tenant_migrations.ts",
+    "src/commands/setup_backoffice.ts",
+    "src/commands/suspend_tenant.ts",
+    "src/commands/tenant_audit_export.ts",
+    "src/commands/tenant_doctor.ts",
+    "src/commands/tenant_exec.ts",
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_maintenance.ts",
+    "src/commands/tenant_metrics_flush.ts",
+    "src/commands/tenant_metrics_rollup.ts",
+    "src/commands/tenant_migrate.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_migrate_rollback.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_queue_stats.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts",
+    "src/commands/tenant_satellite_remove.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts",
+    "src/commands/tenant_webhooks_retry.ts"
+   ],
    "declares": [
     "ISTHMUS_BUDGETS",
     "IsthmusCountersSnapshot",
@@ -1980,6 +2367,17 @@
    "depth": 1,
    "imports": 7,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/plugin_doctor.ts",
+    "src/commands/setup_backoffice.ts",
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_metrics_flush.ts",
+    "src/commands/tenant_metrics_rollup.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_vector_provision.ts"
+   ],
    "declares": [
     "assertSafeIdentifier",
     "guardedSafeIdentifier"
@@ -1997,6 +2395,7 @@
    "depth": 1,
    "imports": 2,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "NO_SILENT_GUARD_ALLOWLIST"
    ]
@@ -2013,6 +2412,40 @@
    "depth": 1,
    "imports": 12,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/activate_tenant.ts",
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/health_check.ts",
+    "src/commands/list_tenants.ts",
+    "src/commands/plugin_doctor.ts",
+    "src/commands/rollback_tenant_migrations.ts",
+    "src/commands/run_tenant_migrations.ts",
+    "src/commands/setup_backoffice.ts",
+    "src/commands/suspend_tenant.ts",
+    "src/commands/tenant_audit_export.ts",
+    "src/commands/tenant_doctor.ts",
+    "src/commands/tenant_exec.ts",
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_maintenance.ts",
+    "src/commands/tenant_metrics_flush.ts",
+    "src/commands/tenant_metrics_rollup.ts",
+    "src/commands/tenant_migrate.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_migrate_rollback.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_queue_stats.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts",
+    "src/commands/tenant_satellite_remove.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts",
+    "src/commands/tenant_webhooks_retry.ts"
+   ],
    "declares": [
     "ISTHMUS_REGISTRY",
     "IsthmusGuardId",
@@ -2030,8 +2463,9 @@
     "./jobs"
    ],
    "depth": 0,
-   "imports": 1,
+   "imports": 2,
    "namedBy": null,
+   "namedReach": [],
    "declares": []
   },
   {
@@ -2044,8 +2478,11 @@
     "./jobs"
    ],
    "depth": 1,
-   "imports": 1,
+   "imports": 2,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/create_tenant.ts"
+   ],
    "declares": [
     "InstallTenant",
     "default"
@@ -2061,8 +2498,9 @@
     "./jobs"
    ],
    "depth": 1,
-   "imports": 1,
+   "imports": 2,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "TenantJob",
     "TenantJobPayload",
@@ -2079,8 +2517,9 @@
     "./jobs"
    ],
    "depth": 1,
-   "imports": 1,
+   "imports": 5,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "TenantSchedulerTickJob",
     "default"
@@ -2096,8 +2535,9 @@
     "./jobs"
    ],
    "depth": 1,
-   "imports": 1,
+   "imports": 2,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "UninstallTenant",
     "default"
@@ -2114,8 +2554,9 @@
     "./middleware"
    ],
    "depth": 1,
-   "imports": 2,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "CentralOnlyMiddleware",
     "default"
@@ -2134,6 +2575,7 @@
    "depth": 1,
    "imports": 2,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "CustomDomainMiddleware",
     "CustomDomainOptions",
@@ -2153,6 +2595,7 @@
    "depth": 1,
    "imports": 2,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "EnforceQuotaOptions",
     "__setQuotaServiceResolverForTests",
@@ -2172,6 +2615,7 @@
    "depth": 1,
    "imports": 2,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "EnforceRateLimitOptions",
     "__setRateLimitServiceResolverForTests",
@@ -2192,6 +2636,7 @@
    "depth": 1,
    "imports": 2,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "ImpersonationMiddleware",
     "default"
@@ -2210,6 +2655,7 @@
    "depth": 0,
    "imports": 2,
    "namedBy": null,
+   "namedReach": [],
    "declares": []
   },
   {
@@ -2225,6 +2671,7 @@
    "depth": 1,
    "imports": 2,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "RateLimitMiddleware",
     "RateLimitOptions",
@@ -2242,8 +2689,9 @@
     "./middleware"
    ],
    "depth": 1,
-   "imports": 2,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "TenantGuardMiddleware",
     "default"
@@ -2259,6 +2707,7 @@
    "depth": null,
    "imports": 5,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "TenantLifecycleDisposition",
     "tenantLifecycleDisposition"
@@ -2277,6 +2726,7 @@
    "depth": 1,
    "imports": 2,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "TrackMetricsMiddleware",
     "TrackMetricsOptions",
@@ -2294,8 +2744,9 @@
     "./middleware"
    ],
    "depth": 1,
-   "imports": 2,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "UniversalMiddleware",
     "default"
@@ -2313,6 +2764,7 @@
    "depth": 2,
    "imports": 2,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "DefaultLucidAdapter",
     "default"
@@ -2330,6 +2782,7 @@
    "depth": 1,
    "imports": 2,
    "namedBy": null,
+   "namedReach": [],
    "declares": []
   },
   {
@@ -2344,6 +2797,7 @@
    "depth": 2,
    "imports": 2,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "TenantAdapter",
     "default"
@@ -2360,8 +2814,28 @@
     "./base-models"
    ],
    "depth": 1,
-   "imports": 7,
+   "imports": 8,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/activate_tenant.ts",
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/suspend_tenant.ts",
+    "src/commands/tenant_audit_export.ts",
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_get.ts",
+    "src/commands/tenant_feature_flag_list.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_maintenance.ts",
+    "src/commands/tenant_metrics_flush.ts",
+    "src/commands/tenant_metrics_rollup.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts",
+    "src/commands/tenant_webhooks_retry.ts"
+   ],
    "declares": [
     "BackofficeBaseModel"
    ]
@@ -2379,6 +2853,7 @@
    "depth": 1,
    "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "CentralBaseModel"
    ]
@@ -2396,6 +2871,7 @@
    "depth": 0,
    "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": []
   },
   {
@@ -2406,8 +2882,28 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 7,
+   "imports": 8,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/activate_tenant.ts",
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/suspend_tenant.ts",
+    "src/commands/tenant_audit_export.ts",
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_get.ts",
+    "src/commands/tenant_feature_flag_list.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_maintenance.ts",
+    "src/commands/tenant_metrics_flush.ts",
+    "src/commands/tenant_metrics_rollup.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts",
+    "src/commands/tenant_webhooks_retry.ts"
+   ],
    "declares": [
     "IsolationKind",
     "resolveIsolationKind"
@@ -2426,6 +2922,7 @@
    "depth": 1,
    "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "TenantBaseModel"
    ]
@@ -2442,6 +2939,7 @@
    "depth": 0,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": []
   },
   {
@@ -2456,6 +2954,7 @@
    "depth": 1,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "TracksDataChanges",
     "__setDataChangeDispatcherForTests"
@@ -2473,6 +2972,7 @@
    "depth": 0,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": []
   },
   {
@@ -2487,6 +2987,19 @@
    "depth": 1,
    "imports": 6,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/activate_tenant.ts",
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/suspend_tenant.ts",
+    "src/commands/tenant_audit_export.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_maintenance.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts"
+   ],
    "declares": [
     "AuditActorType",
     "TenantAuditLog",
@@ -2503,8 +3016,11 @@
     "./models/satellites"
    ],
    "depth": 1,
-   "imports": 2,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_repl.ts"
+   ],
    "declares": [
     "TenantBranding",
     "default"
@@ -2520,8 +3036,13 @@
     "./models/satellites"
    ],
    "depth": 1,
-   "imports": 4,
+   "imports": 5,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_metrics_flush.ts",
+    "src/commands/tenant_metrics_rollup.ts",
+    "src/commands/tenant_repl.ts"
+   ],
    "declares": [
     "TenantCustomMetric",
     "default"
@@ -2537,8 +3058,15 @@
     "./models/satellites"
    ],
    "depth": 1,
-   "imports": 3,
+   "imports": 4,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_get.ts",
+    "src/commands/tenant_feature_flag_list.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_repl.ts"
+   ],
    "declares": [
     "TenantFeatureFlag",
     "default"
@@ -2554,8 +3082,13 @@
     "./models/satellites"
    ],
    "depth": 1,
-   "imports": 4,
+   "imports": 5,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_metrics_flush.ts",
+    "src/commands/tenant_metrics_rollup.ts",
+    "src/commands/tenant_repl.ts"
+   ],
    "declares": [
     "TenantMetric",
     "default"
@@ -2571,8 +3104,13 @@
     "./models/satellites"
    ],
    "depth": 1,
-   "imports": 4,
+   "imports": 5,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_metrics_flush.ts",
+    "src/commands/tenant_metrics_rollup.ts",
+    "src/commands/tenant_repl.ts"
+   ],
    "declares": [
     "TenantMetricMonthly",
     "default"
@@ -2588,8 +3126,9 @@
     "./models/satellites"
    ],
    "depth": 1,
-   "imports": 1,
+   "imports": 5,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "TenantPlan",
     "TenantPlanSource",
@@ -2606,8 +3145,12 @@
     "./models/satellites"
    ],
    "depth": 1,
-   "imports": 2,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_webhooks_retry.ts"
+   ],
    "declares": [
     "TenantWebhook",
     "default"
@@ -2623,8 +3166,12 @@
     "./models/satellites"
    ],
    "depth": 1,
-   "imports": 2,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_webhooks_retry.ts"
+   ],
    "declares": [
     "DeliveryStatus",
     "TenantWebhookDelivery",
@@ -2641,6 +3188,7 @@
    "depth": null,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "SCOPE_BYPASS_ACTION",
     "__resetScopeBypassAuditRateLimit",
@@ -2661,6 +3209,7 @@
    "depth": 1,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "MissingTenantScopeException",
     "isScopeBypassed",
@@ -2678,6 +3227,7 @@
    "depth": null,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "assertConfigBounds"
    ]
@@ -2690,8 +3240,9 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "hostTrustWarning",
     "resolutionUsesHostStrategy"
@@ -2707,6 +3258,7 @@
    "depth": null,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "PluginSurfaceCounts",
     "assertPluginLimits"
@@ -2722,6 +3274,7 @@
    "depth": null,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "auditWiring"
    ]
@@ -2736,6 +3289,7 @@
    "depth": null,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "diagnosticsWiring"
    ]
@@ -2750,6 +3304,7 @@
    "depth": null,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "foundationWiring"
    ]
@@ -2764,6 +3319,7 @@
    "depth": null,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "httpExtensionsWiring"
    ]
@@ -2778,6 +3334,7 @@
    "depth": null,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "INSTALLERS"
    ]
@@ -2792,6 +3349,7 @@
    "depth": null,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "BootLogger",
     "InstallerContext",
@@ -2809,6 +3367,7 @@
    "depth": null,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "isolationWiring"
    ]
@@ -2823,6 +3382,7 @@
    "depth": null,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "pluginPlatformWiring"
    ]
@@ -2837,6 +3397,7 @@
    "depth": null,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "queueWiring"
    ]
@@ -2851,6 +3412,7 @@
    "depth": null,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "resilienceWiring"
    ]
@@ -2865,6 +3427,7 @@
    "depth": null,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "resolutionWiring"
    ]
@@ -2879,6 +3442,7 @@
    "depth": null,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "schedulerWiring"
    ]
@@ -2893,6 +3457,7 @@
    "depth": null,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "tenancyContextWiring"
    ]
@@ -2909,6 +3474,7 @@
    "depth": 0,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "MultitenancyProvider",
     "default"
@@ -2924,6 +3490,7 @@
    "depth": null,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "NUMERIC_CONFIG_FIELDS",
     "NumericConfigField",
@@ -2940,6 +3507,7 @@
    "depth": null,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "RESOLUTION_CACHE_INVALIDATING_EVENTS",
     "ResolutionCacheLike",
@@ -2954,8 +3522,9 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "ResolutionRiskCode",
     "ResolutionSafetyFinding",
@@ -2972,6 +3541,7 @@
    "depth": null,
    "imports": 5,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "assertResolverChain",
     "buildResolverRegistry",
@@ -2990,6 +3560,7 @@
    "depth": null,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "SECRET_CONFIG_FIELDS",
     "SecretConfigField",
@@ -3004,8 +3575,9 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 0,
+   "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "resetModuleCaches"
    ]
@@ -3018,8 +3590,9 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 0,
+   "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "closeOwnedHandles"
    ]
@@ -3032,8 +3605,13 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 0,
+   "imports": 4,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_metrics_flush.ts",
+    "src/commands/tenant_metrics_rollup.ts",
+    "src/commands/tenant_repl.ts"
+   ],
    "declares": [
     "buildMonthlyRollupSql",
     "endOfLastCompletedMonth",
@@ -3054,8 +3632,34 @@
     "./sdk"
    ],
    "depth": 1,
-   "imports": 10,
+   "imports": 11,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/activate_tenant.ts",
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/plugin_doctor.ts",
+    "src/commands/rollback_tenant_migrations.ts",
+    "src/commands/run_tenant_migrations.ts",
+    "src/commands/suspend_tenant.ts",
+    "src/commands/tenant_audit_export.ts",
+    "src/commands/tenant_exec.ts",
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_maintenance.ts",
+    "src/commands/tenant_migrate.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_migrate_rollback.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts",
+    "src/commands/tenant_webhooks_retry.ts"
+   ],
    "declares": [
     "SATELLITE_API_VERSION",
     "SatelliteApiCompat",
@@ -3074,8 +3678,36 @@
     "./sdk"
    ],
    "depth": 1,
-   "imports": 10,
+   "imports": 11,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/activate_tenant.ts",
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/health_check.ts",
+    "src/commands/plugin_doctor.ts",
+    "src/commands/rollback_tenant_migrations.ts",
+    "src/commands/run_tenant_migrations.ts",
+    "src/commands/suspend_tenant.ts",
+    "src/commands/tenant_audit_export.ts",
+    "src/commands/tenant_exec.ts",
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_maintenance.ts",
+    "src/commands/tenant_migrate.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_migrate_rollback.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts",
+    "src/commands/tenant_satellite_remove.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts",
+    "src/commands/tenant_webhooks_retry.ts"
+   ],
    "declares": [
     "assertNever"
    ]
@@ -3092,6 +3724,37 @@
    "depth": 1,
    "imports": 11,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/activate_tenant.ts",
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/health_check.ts",
+    "src/commands/list_tenants.ts",
+    "src/commands/plugin_doctor.ts",
+    "src/commands/rollback_tenant_migrations.ts",
+    "src/commands/run_tenant_migrations.ts",
+    "src/commands/suspend_tenant.ts",
+    "src/commands/tenant_audit_export.ts",
+    "src/commands/tenant_doctor.ts",
+    "src/commands/tenant_exec.ts",
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_maintenance.ts",
+    "src/commands/tenant_migrate.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_migrate_rollback.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_queue_stats.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts",
+    "src/commands/tenant_satellite_remove.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts",
+    "src/commands/tenant_webhooks_retry.ts"
+   ],
    "declares": [
     "AuthorizerName",
     "CapabilityKey",
@@ -3121,6 +3784,7 @@
    "depth": 1,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "authorizer",
     "defineCapability",
@@ -3139,8 +3803,9 @@
     "./plugin"
    ],
    "depth": 1,
-   "imports": 3,
+   "imports": 4,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "LasagnaCapabilities"
    ]
@@ -3155,8 +3820,17 @@
     "./sdk"
    ],
    "depth": 1,
-   "imports": 4,
+   "imports": 5,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/create_tenant.ts",
+    "src/commands/health_check.ts",
+    "src/commands/plugin_doctor.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_migrate.ts",
+    "src/commands/tenant_migrate_rollback.ts",
+    "src/commands/tenant_satellite_remove.ts"
+   ],
    "declares": [
     "CodemodsLike",
     "LoggerLike",
@@ -3190,6 +3864,7 @@
    "depth": 1,
    "imports": 2,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "SatelliteProviderConstructor",
     "SatelliteProviderContract"
@@ -3205,8 +3880,33 @@
     "./sdk"
    ],
    "depth": 1,
-   "imports": 10,
+   "imports": 11,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/activate_tenant.ts",
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/rollback_tenant_migrations.ts",
+    "src/commands/run_tenant_migrations.ts",
+    "src/commands/suspend_tenant.ts",
+    "src/commands/tenant_audit_export.ts",
+    "src/commands/tenant_exec.ts",
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_maintenance.ts",
+    "src/commands/tenant_migrate.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_migrate_rollback.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts",
+    "src/commands/tenant_webhooks_retry.ts"
+   ],
    "declares": [
     "ContractCompatLevel",
     "assertContractCompat",
@@ -3226,6 +3926,7 @@
    "depth": 1,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "PluginSection",
     "PluginSpec",
@@ -3244,6 +3945,7 @@
    "depth": 1,
    "imports": 2,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "DependencyResolution",
     "resolveSatelliteDependencies",
@@ -3262,6 +3964,40 @@
    "depth": 1,
    "imports": 12,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/activate_tenant.ts",
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/health_check.ts",
+    "src/commands/list_tenants.ts",
+    "src/commands/plugin_doctor.ts",
+    "src/commands/rollback_tenant_migrations.ts",
+    "src/commands/run_tenant_migrations.ts",
+    "src/commands/setup_backoffice.ts",
+    "src/commands/suspend_tenant.ts",
+    "src/commands/tenant_audit_export.ts",
+    "src/commands/tenant_doctor.ts",
+    "src/commands/tenant_exec.ts",
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_maintenance.ts",
+    "src/commands/tenant_metrics_flush.ts",
+    "src/commands/tenant_metrics_rollup.ts",
+    "src/commands/tenant_migrate.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_migrate_rollback.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_queue_stats.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts",
+    "src/commands/tenant_satellite_remove.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts",
+    "src/commands/tenant_webhooks_retry.ts"
+   ],
    "declares": [
     "CreateGuardAuditOptions",
     "GuardAuditEntry",
@@ -3288,6 +4024,7 @@
    "depth": 0,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": []
   },
   {
@@ -3300,8 +4037,36 @@
     "./sdk"
    ],
    "depth": 1,
-   "imports": 10,
+   "imports": 11,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/activate_tenant.ts",
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/health_check.ts",
+    "src/commands/plugin_doctor.ts",
+    "src/commands/rollback_tenant_migrations.ts",
+    "src/commands/run_tenant_migrations.ts",
+    "src/commands/suspend_tenant.ts",
+    "src/commands/tenant_audit_export.ts",
+    "src/commands/tenant_exec.ts",
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_maintenance.ts",
+    "src/commands/tenant_migrate.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_migrate_rollback.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts",
+    "src/commands/tenant_satellite_remove.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts",
+    "src/commands/tenant_webhooks_retry.ts"
+   ],
    "declares": [
     "DiscoveredSatellite",
     "SatelliteCoverageFloors",
@@ -3324,6 +4089,7 @@
    "depth": 0,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": []
   },
   {
@@ -3338,6 +4104,7 @@
    "depth": 1,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "LASAGNA_PLUGIN_API_VERSION",
     "PLUGIN_API_CONTRACT_VERSION",
@@ -3352,8 +4119,11 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 3,
+   "imports": 4,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/plugin_doctor.ts"
+   ],
    "declares": [
     "isTrustedSatellite",
     "trustedSatellites"
@@ -3367,8 +4137,9 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 4,
+   "imports": 5,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "SCHEDULER_TICK_JOB_NAME",
     "schedulerJobId",
@@ -3385,8 +4156,36 @@
     "./plugin"
    ],
    "depth": 1,
-   "imports": 10,
+   "imports": 11,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/activate_tenant.ts",
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/health_check.ts",
+    "src/commands/plugin_doctor.ts",
+    "src/commands/rollback_tenant_migrations.ts",
+    "src/commands/run_tenant_migrations.ts",
+    "src/commands/suspend_tenant.ts",
+    "src/commands/tenant_audit_export.ts",
+    "src/commands/tenant_exec.ts",
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_maintenance.ts",
+    "src/commands/tenant_migrate.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_migrate_rollback.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts",
+    "src/commands/tenant_satellite_remove.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts",
+    "src/commands/tenant_webhooks_retry.ts"
+   ],
    "declares": [
     "PLUGIN_PERMISSION_KINDS",
     "PluginPermission",
@@ -3409,6 +4208,7 @@
    "depth": 1,
    "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "TENANT_TOKEN_PREFIX",
     "tokenizeTenantId"
@@ -3425,8 +4225,21 @@
     "./services"
    ],
    "depth": 1,
-   "imports": 2,
+   "imports": 5,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/activate_tenant.ts",
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/suspend_tenant.ts",
+    "src/commands/tenant_audit_export.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_maintenance.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts"
+   ],
    "declares": [
     "AUDIT_CONTRACT_VERSION",
     "AuditLogDestination",
@@ -3448,6 +4261,19 @@
    "depth": 1,
    "imports": 5,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/activate_tenant.ts",
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/suspend_tenant.ts",
+    "src/commands/tenant_audit_export.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_maintenance.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts"
+   ],
    "declares": [
     "AuditLogService",
     "LogActionOptions",
@@ -3467,6 +4293,7 @@
    "depth": 1,
    "imports": 4,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "AUTHORIZER_CONTRACT_VERSION",
     "AUTHORIZER_DEADLINE_MS",
@@ -3488,8 +4315,15 @@
     "./services"
    ],
    "depth": 1,
-   "imports": 7,
+   "imports": 8,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/create_tenant.ts",
+    "src/commands/tenant_exec.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_repl.ts"
+   ],
    "declares": [
     "BootstrapperContext",
     "BootstrapperRegistry",
@@ -3508,11 +4342,13 @@
     "./services"
    ],
    "depth": 2,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "CACHE_NAMESPACE_PREFIX",
     "__setNamespaceFactoryForTests",
+    "cacheBootstrapper",
     "createCacheBootstrapper",
     "default",
     "tenantCache"
@@ -3529,12 +4365,14 @@
     "./services"
    ],
    "depth": 2,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "TENANT_DRIVE_PREFIX",
     "createDriveBootstrapper",
     "default",
+    "driveBootstrapper",
     "tenantDisk",
     "tenantPrefix"
    ]
@@ -3550,8 +4388,9 @@
     "./services"
    ],
    "depth": 1,
-   "imports": 1,
+   "imports": 2,
    "namedBy": null,
+   "namedReach": [],
    "declares": []
   },
   {
@@ -3565,12 +4404,14 @@
     "./services"
    ],
    "depth": 2,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "TENANT_MAIL_HEADER",
     "createMailBootstrapper",
     "default",
+    "mailBootstrapper",
     "tenantMailer"
    ]
   },
@@ -3585,12 +4426,14 @@
     "./services"
    ],
    "depth": 2,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "TENANT_SESSION_PREFIX",
     "createSessionBootstrapper",
     "default",
+    "sessionBootstrapper",
     "tenantSession",
     "tenantSessionKey"
    ]
@@ -3606,15 +4449,17 @@
     "./services"
    ],
    "depth": 2,
-   "imports": 2,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "TENANT_BROADCAST_PREFIX",
     "TransmitBootstrapperOptions",
     "createTransmitBootstrapper",
     "default",
     "tenantBroadcast",
-    "tenantChannel"
+    "tenantChannel",
+    "transmitBootstrapper"
    ]
   },
   {
@@ -3628,8 +4473,11 @@
     "./services"
    ],
    "depth": 1,
-   "imports": 1,
+   "imports": 2,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_repl.ts"
+   ],
    "declares": [
     "BrandingData",
     "BrandingService",
@@ -3648,8 +4496,9 @@
     "./services"
    ],
    "depth": 1,
-   "imports": 3,
+   "imports": 4,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "CAPABILITY_CONTRACT_VERSION",
     "CapabilityProvision",
@@ -3670,6 +4519,9 @@
    "depth": 1,
    "imports": 6,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_repl.ts"
+   ],
    "declares": [
     "CircuitBreakerService",
     "CircuitMetrics",
@@ -3688,8 +4540,11 @@
     "./services"
    ],
    "depth": 2,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_compliance_report.ts"
+   ],
    "declares": [
     "ComplianceReportService",
     "default"
@@ -3706,9 +4561,11 @@
     "./services"
    ],
    "depth": 3,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
+    "accessAuthorizationControl",
     "default"
    ]
   },
@@ -3723,9 +4580,11 @@
     "./services"
    ],
    "depth": 3,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
+    "auditImmutabilityControl",
     "default"
    ]
   },
@@ -3740,9 +4599,11 @@
     "./services"
    ],
    "depth": 3,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
+    "dataRetentionControl",
     "default"
    ]
   },
@@ -3757,8 +4618,9 @@
     "./services"
    ],
    "depth": 2,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "builtInControls"
    ]
@@ -3774,10 +4636,12 @@
     "./services"
    ],
    "depth": 3,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
-    "default"
+    "default",
+    "secretEncryptionControl"
    ]
   },
   {
@@ -3791,10 +4655,12 @@
     "./services"
    ],
    "depth": 3,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
-    "default"
+    "default",
+    "tenantIsolationControl"
    ]
   },
   {
@@ -3808,8 +4674,9 @@
     "./services"
    ],
    "depth": 1,
-   "imports": 0,
+   "imports": 2,
    "namedBy": null,
+   "namedReach": [],
    "declares": []
   },
   {
@@ -3823,8 +4690,11 @@
     "./services"
    ],
    "depth": 2,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_compliance_report.ts"
+   ],
    "declares": [
     "ComplianceContext",
     "ComplianceControl",
@@ -3846,8 +4716,11 @@
     "./services"
    ],
    "depth": 1,
-   "imports": 2,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_impersonate.ts"
+   ],
    "declares": [
     "BuildUrlOptions",
     "CrossDomainRedirectService",
@@ -3862,8 +4735,9 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "ApplyFixOptions",
     "ApplyReconcileParams",
@@ -3883,9 +4757,11 @@
     "./services"
    ],
    "depth": 3,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
+    "circuitBreakerCheck",
     "default"
    ]
   },
@@ -3900,11 +4776,13 @@
     "./services"
    ],
    "depth": 3,
-   "imports": 2,
+   "imports": 4,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "TenantPoolStat",
     "collectTenantPoolStats",
+    "connectionPoolCheck",
     "default"
    ]
   },
@@ -3919,10 +4797,12 @@
     "./services"
    ],
    "depth": 3,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
-    "default"
+    "default",
+    "failedTenantsCheck"
    ]
   },
   {
@@ -3936,8 +4816,9 @@
     "./services"
    ],
    "depth": 2,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "builtInChecks"
    ]
@@ -3953,12 +4834,14 @@
     "./services"
    ],
    "depth": 3,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "ActivityRow",
     "buildLongQueryIssue",
-    "default"
+    "default",
+    "longRunningQueriesCheck"
    ]
   },
   {
@@ -3972,10 +4855,12 @@
     "./services"
    ],
    "depth": 3,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
-    "default"
+    "default",
+    "membershipGateCheck"
    ]
   },
   {
@@ -3989,10 +4874,12 @@
     "./services"
    ],
    "depth": 3,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
-    "default"
+    "default",
+    "metricsFreshnessCheck"
    ]
   },
   {
@@ -4006,10 +4893,12 @@
     "./services"
    ],
    "depth": 3,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
-    "default"
+    "default",
+    "migrationDriftCheck"
    ]
   },
   {
@@ -4023,10 +4912,12 @@
     "./services"
    ],
    "depth": 3,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
-    "default"
+    "default",
+    "migrationStateCheck"
    ]
   },
   {
@@ -4040,10 +4931,12 @@
     "./services"
    ],
    "depth": 3,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
-    "default"
+    "default",
+    "pgBouncerCheck"
    ]
   },
   {
@@ -4057,10 +4950,12 @@
     "./services"
    ],
    "depth": 3,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
-    "default"
+    "default",
+    "pgvectorExtensionCheck"
    ]
   },
   {
@@ -4074,10 +4969,12 @@
     "./services"
    ],
    "depth": 3,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
-    "default"
+    "default",
+    "provisioningStalledCheck"
    ]
   },
   {
@@ -4091,10 +4988,12 @@
     "./services"
    ],
    "depth": 3,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
-    "default"
+    "default",
+    "queueStuckCheck"
    ]
   },
   {
@@ -4108,10 +5007,12 @@
     "./services"
    ],
    "depth": 3,
-   "imports": 1,
+   "imports": 4,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
-    "default"
+    "default",
+    "replicaLagCheck"
    ]
   },
   {
@@ -4125,10 +5026,12 @@
     "./services"
    ],
    "depth": 3,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
-    "default"
+    "default",
+    "schemaDriftCheck"
    ]
   },
   {
@@ -4142,10 +5045,12 @@
     "./services"
    ],
    "depth": 3,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
-    "default"
+    "default",
+    "tenantLifecycleCheck"
    ]
   },
   {
@@ -4159,8 +5064,11 @@
     "./services"
    ],
    "depth": 2,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_doctor.ts"
+   ],
    "declares": [
     "DoctorService",
     "default"
@@ -4176,6 +5084,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "DataFingerprint",
     "HealthVector",
@@ -4198,8 +5107,9 @@
     "./services"
    ],
    "depth": 1,
-   "imports": 0,
+   "imports": 2,
    "namedBy": null,
+   "namedReach": [],
    "declares": []
   },
   {
@@ -4212,6 +5122,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "FixEffectClass",
     "FixEnvelope",
@@ -4230,8 +5141,9 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "CentralLike",
     "DataFingerprint",
@@ -4259,6 +5171,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "TENANT_STATE_MATRIX",
     "TenantStateRow",
@@ -4276,8 +5189,12 @@
     "./services"
    ],
    "depth": 2,
-   "imports": 2,
+   "imports": 4,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/plugin_doctor.ts",
+    "src/commands/tenant_doctor.ts"
+   ],
    "declares": [
     "DiagnosisIssue",
     "DiagnosisReport",
@@ -4301,8 +5218,13 @@
     "./services"
    ],
    "depth": 1,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_repl.ts"
+   ],
    "declares": [
     "DEFAULT_EVALUATION_STRATEGY",
     "EvaluationStrategy",
@@ -4320,8 +5242,33 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 9,
+   "imports": 10,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/activate_tenant.ts",
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/rollback_tenant_migrations.ts",
+    "src/commands/run_tenant_migrations.ts",
+    "src/commands/suspend_tenant.ts",
+    "src/commands/tenant_audit_export.ts",
+    "src/commands/tenant_exec.ts",
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_maintenance.ts",
+    "src/commands/tenant_migrate.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_migrate_rollback.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts",
+    "src/commands/tenant_webhooks_retry.ts"
+   ],
    "declares": [
     "ExtensionRegistry",
     "default"
@@ -4340,6 +5287,19 @@
    "depth": 1,
    "imports": 6,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/activate_tenant.ts",
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/suspend_tenant.ts",
+    "src/commands/tenant_audit_export.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_maintenance.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts"
+   ],
    "declares": [
     "ExecuteExtensionOptions",
     "ExtensionTimeoutError",
@@ -4357,8 +5317,13 @@
     "./services"
    ],
    "depth": 1,
-   "imports": 2,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_repl.ts"
+   ],
    "declares": [
     "FeatureFlagRecord",
     "FeatureFlagService",
@@ -4376,8 +5341,36 @@
     "./services"
    ],
    "depth": 1,
-   "imports": 15,
+   "imports": 16,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/plugin_doctor.ts",
+    "src/commands/rollback_tenant_migrations.ts",
+    "src/commands/run_tenant_migrations.ts",
+    "src/commands/setup_backoffice.ts",
+    "src/commands/tenant_compliance_report.ts",
+    "src/commands/tenant_exec.ts",
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_metrics_flush.ts",
+    "src/commands/tenant_metrics_rollup.ts",
+    "src/commands/tenant_migrate.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_migrate_rollback.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_queue_stats.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts",
+    "src/commands/tenant_secrets_reencrypt.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts",
+    "src/commands/tenant_webhooks_encrypt_secrets.ts"
+   ],
    "declares": [
     "DeclarativeHooks",
     "HookContextByEvent",
@@ -4406,6 +5399,9 @@
    "depth": 1,
    "imports": 4,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_impersonate.ts"
+   ],
    "declares": [
     "ImpersonationService",
     "default"
@@ -4422,8 +5418,9 @@
     "./services"
    ],
    "depth": 0,
-   "imports": 1,
+   "imports": 2,
    "namedBy": null,
+   "namedReach": [],
    "declares": []
   },
   {
@@ -4438,8 +5435,25 @@
     "./services"
    ],
    "depth": 1,
-   "imports": 9,
+   "imports": 10,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/rollback_tenant_migrations.ts",
+    "src/commands/run_tenant_migrations.ts",
+    "src/commands/tenant_exec.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_migrate.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_migrate_rollback.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts"
+   ],
    "declares": [
     "__resetActiveDriverCache",
     "__setActiveDriverRegistryForTests",
@@ -4456,6 +5470,7 @@
    "depth": null,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "BUILT_IN_ISOLATION_DRIVERS",
     "BUILT_IN_ISOLATION_DRIVER_NAMES"
@@ -4469,8 +5484,9 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "assertTenantConnectionEstablished"
    ]
@@ -4483,8 +5499,9 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "assertCachedConnectionIdentity"
    ]
@@ -4497,8 +5514,29 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 5,
+   "imports": 13,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/create_tenant.ts",
+    "src/commands/plugin_doctor.ts",
+    "src/commands/setup_backoffice.ts",
+    "src/commands/tenant_compliance_report.ts",
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_metrics_flush.ts",
+    "src/commands/tenant_metrics_rollup.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_queue_stats.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_secrets_reencrypt.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts",
+    "src/commands/tenant_webhooks_encrypt_secrets.ts"
+   ],
    "declares": [
     "ConnectionLru",
     "ConnectionLruOptions",
@@ -4518,8 +5556,9 @@
     "./services"
    ],
    "depth": 2,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "DatabasePgDriver",
     "default"
@@ -4537,8 +5576,36 @@
     "./services"
    ],
    "depth": 1,
-   "imports": 15,
+   "imports": 16,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/plugin_doctor.ts",
+    "src/commands/rollback_tenant_migrations.ts",
+    "src/commands/run_tenant_migrations.ts",
+    "src/commands/setup_backoffice.ts",
+    "src/commands/tenant_compliance_report.ts",
+    "src/commands/tenant_exec.ts",
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_metrics_flush.ts",
+    "src/commands/tenant_metrics_rollup.ts",
+    "src/commands/tenant_migrate.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_migrate_rollback.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_queue_stats.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts",
+    "src/commands/tenant_secrets_reencrypt.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts",
+    "src/commands/tenant_webhooks_encrypt_secrets.ts"
+   ],
    "declares": [
     "DestroyOptions",
     "ISOLATION_CONTRACT_VERSION",
@@ -4570,8 +5637,45 @@
     "./services"
    ],
    "depth": 1,
-   "imports": 15,
+   "imports": 16,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/activate_tenant.ts",
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/health_check.ts",
+    "src/commands/list_tenants.ts",
+    "src/commands/plugin_doctor.ts",
+    "src/commands/rollback_tenant_migrations.ts",
+    "src/commands/run_tenant_migrations.ts",
+    "src/commands/setup_backoffice.ts",
+    "src/commands/suspend_tenant.ts",
+    "src/commands/tenant_audit_export.ts",
+    "src/commands/tenant_compliance_report.ts",
+    "src/commands/tenant_doctor.ts",
+    "src/commands/tenant_exec.ts",
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_maintenance.ts",
+    "src/commands/tenant_metrics_flush.ts",
+    "src/commands/tenant_metrics_rollup.ts",
+    "src/commands/tenant_migrate.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_migrate_rollback.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_queue_stats.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts",
+    "src/commands/tenant_satellite_remove.ts",
+    "src/commands/tenant_secrets_reencrypt.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts",
+    "src/commands/tenant_webhooks_encrypt_secrets.ts",
+    "src/commands/tenant_webhooks_retry.ts"
+   ],
    "declares": [
     "SAFE_IDENT",
     "UUID_V4",
@@ -4590,8 +5694,9 @@
     "./services"
    ],
    "depth": 1,
-   "imports": 0,
+   "imports": 2,
    "namedBy": null,
+   "namedReach": [],
    "declares": []
   },
   {
@@ -4604,6 +5709,28 @@
    "depth": null,
    "imports": 13,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/create_tenant.ts",
+    "src/commands/plugin_doctor.ts",
+    "src/commands/run_tenant_migrations.ts",
+    "src/commands/setup_backoffice.ts",
+    "src/commands/tenant_compliance_report.ts",
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_metrics_flush.ts",
+    "src/commands/tenant_metrics_rollup.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_queue_stats.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_secrets_reencrypt.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts",
+    "src/commands/tenant_webhooks_encrypt_secrets.ts"
+   ],
    "declares": [
     "DEFAULT_OPERATIONAL_CONNECTION_BUDGET",
     "MAX_OPERATIONAL_CONNECTION_BUDGET",
@@ -4621,8 +5748,9 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "PgBouncerPosture",
     "PgBouncerProbeDeps",
@@ -4640,8 +5768,11 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 2,
+   "imports": 4,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_vector_provision.ts"
+   ],
    "declares": [
     "PGVECTOR_EXTENSION",
     "PGVECTOR_EXTENSION_SCHEMA"
@@ -4655,8 +5786,9 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 2,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "connectionHasActiveQuery"
    ]
@@ -4669,8 +5801,9 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "PooledPgDriver",
     "default"
@@ -4687,8 +5820,25 @@
     "./services"
    ],
    "depth": 2,
-   "imports": 9,
+   "imports": 10,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/rollback_tenant_migrations.ts",
+    "src/commands/run_tenant_migrations.ts",
+    "src/commands/tenant_exec.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_migrate.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_migrate_rollback.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts"
+   ],
    "declares": [
     "IsolationDriverRegistry",
     "default"
@@ -4705,8 +5855,9 @@
     "./services"
    ],
    "depth": 1,
-   "imports": 2,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "DEFAULT_RLS_GUC",
     "RlsQueryRunner",
@@ -4725,8 +5876,9 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 0,
+   "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "RlsCatalogRow",
     "assertRowScopeRlsPresent",
@@ -4745,8 +5897,9 @@
     "./services"
    ],
    "depth": 2,
-   "imports": 2,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "RowScopePgDriver",
     "configuredScopeColumn",
@@ -4764,8 +5917,9 @@
     "./services"
    ],
    "depth": 2,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "SchemaPgDriver",
     "default"
@@ -4782,8 +5936,9 @@
     "./services"
    ],
    "depth": 2,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "SqliteMemoryDriver",
     "default"
@@ -4797,8 +5952,9 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "TenantMigrationDeps",
     "runTenantMigrations"
@@ -4814,6 +5970,7 @@
    "depth": null,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "assertConfiguredDriverRegistered"
    ]
@@ -4830,8 +5987,11 @@
     "./services"
    ],
    "depth": 1,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_vector_provision.ts"
+   ],
    "declares": [
     "ExtensionProvisionSummary",
     "PGVECTOR_EXTENSION",
@@ -4858,6 +6018,7 @@
    "depth": null,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "DEFAULT_WARM_POOL_COUNT",
     "WarmPoolDeps",
@@ -4877,8 +6038,9 @@
     "./services"
    ],
    "depth": 1,
-   "imports": 1,
+   "imports": 2,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "MapTenantsOptions",
     "MapTenantsResult",
@@ -4893,8 +6055,9 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "isClientControlledStrategy",
     "membershipGateRisk",
@@ -4909,8 +6072,13 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 3,
+   "imports": 4,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_metrics_flush.ts",
+    "src/commands/tenant_metrics_rollup.ts",
+    "src/commands/tenant_repl.ts"
+   ],
    "declares": [
     "FlushRedis",
     "flushBuiltInCounters",
@@ -4928,8 +6096,13 @@
     "./services"
    ],
    "depth": 1,
-   "imports": 3,
+   "imports": 4,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_metrics_flush.ts",
+    "src/commands/tenant_metrics_rollup.ts",
+    "src/commands/tenant_repl.ts"
+   ],
    "declares": [
     "MetricsService",
     "default"
@@ -4943,8 +6116,13 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 3,
+   "imports": 4,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_metrics_flush.ts",
+    "src/commands/tenant_metrics_rollup.ts",
+    "src/commands/tenant_repl.ts"
+   ],
    "declares": [
     "assertEmitMetricArgs",
     "assertMetricName",
@@ -4961,6 +6139,19 @@
    "depth": null,
    "imports": 7,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/activate_tenant.ts",
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/suspend_tenant.ts",
+    "src/commands/tenant_audit_export.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_maintenance.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts"
+   ],
    "declares": [
     "EXTENSION_OUTCOME",
     "OBS_ATTR",
@@ -4979,8 +6170,9 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 0,
+   "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "PLUGIN_METRIC",
     "PluginMetricName"
@@ -4999,6 +6191,30 @@
    "depth": 1,
    "imports": 9,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/activate_tenant.ts",
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/list_tenants.ts",
+    "src/commands/rollback_tenant_migrations.ts",
+    "src/commands/run_tenant_migrations.ts",
+    "src/commands/suspend_tenant.ts",
+    "src/commands/tenant_doctor.ts",
+    "src/commands/tenant_exec.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_maintenance.ts",
+    "src/commands/tenant_migrate.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_migrate_rollback.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_queue_stats.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts"
+   ],
    "declares": [
     "assertCoreAccessAllowed"
    ]
@@ -5011,8 +6227,9 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 0,
+   "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "__setDataChangeScopeRunnerForTests",
     "subscribeDataChange"
@@ -5028,6 +6245,9 @@
    "depth": null,
    "imports": 0,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/plugin_doctor.ts"
+   ],
    "declares": [
     "PluginDoctorInput",
     "PluginDoctorReport",
@@ -5046,6 +6266,30 @@
    "depth": null,
    "imports": 9,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/activate_tenant.ts",
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/list_tenants.ts",
+    "src/commands/rollback_tenant_migrations.ts",
+    "src/commands/run_tenant_migrations.ts",
+    "src/commands/suspend_tenant.ts",
+    "src/commands/tenant_doctor.ts",
+    "src/commands/tenant_exec.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_maintenance.ts",
+    "src/commands/tenant_migrate.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_migrate_rollback.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_queue_stats.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts"
+   ],
    "declares": [
     "PluginExecutionContext",
     "pluginScope"
@@ -5059,8 +6303,9 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 0,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "READ_ONLY_CONNECTION_SUFFIX",
     "buildReadOnlyConnectionConfig"
@@ -5074,8 +6319,9 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 1,
+   "imports": 5,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "DEFAULT_RESERVATION_TTL_MS",
     "QUOTA_CONSUME_LUA",
@@ -5109,6 +6355,7 @@
    "depth": 2,
    "imports": 4,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "PlanStorageMode",
     "__resetPlanStorageProbe",
@@ -5128,6 +6375,7 @@
    "depth": 1,
    "imports": 4,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "QuotaCheckResult",
     "QuotaMode",
@@ -5150,6 +6398,19 @@
    "depth": 1,
    "imports": 6,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/activate_tenant.ts",
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/suspend_tenant.ts",
+    "src/commands/tenant_audit_export.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_maintenance.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts"
+   ],
    "declares": [
     "ConsumeRateLimitArgs",
     "RateLimitReading",
@@ -5167,8 +6428,9 @@
     "./services"
    ],
    "depth": 1,
-   "imports": 2,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "ReadReplicaService",
     "default"
@@ -5187,6 +6449,7 @@
    "depth": 1,
    "imports": 4,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "ResilienceRunOptions",
     "ResilienceService",
@@ -5204,8 +6467,9 @@
     "./services"
    ],
    "depth": 1,
-   "imports": 1,
+   "imports": 2,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "resolveDatabase"
    ]
@@ -5223,6 +6487,30 @@
    "depth": 1,
    "imports": 9,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/activate_tenant.ts",
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/list_tenants.ts",
+    "src/commands/rollback_tenant_migrations.ts",
+    "src/commands/run_tenant_migrations.ts",
+    "src/commands/suspend_tenant.ts",
+    "src/commands/tenant_doctor.ts",
+    "src/commands/tenant_exec.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_maintenance.ts",
+    "src/commands/tenant_migrate.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_migrate_rollback.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_queue_stats.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts"
+   ],
    "declares": [
     "resolveTenantRepository"
    ]
@@ -5238,8 +6526,9 @@
     "./services"
    ],
    "depth": 2,
-   "imports": 3,
+   "imports": 6,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "DomainOrSubdomainResolver",
     "HeaderResolver",
@@ -5264,6 +6553,7 @@
    "depth": 1,
    "imports": 6,
    "namedBy": null,
+   "namedReach": [],
    "declares": []
   },
   {
@@ -5279,6 +6569,7 @@
    "depth": 2,
    "imports": 7,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "TenantResolverRegistry",
     "default"
@@ -5295,8 +6586,36 @@
     "./services"
    ],
    "depth": 2,
-   "imports": 15,
+   "imports": 16,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/plugin_doctor.ts",
+    "src/commands/rollback_tenant_migrations.ts",
+    "src/commands/run_tenant_migrations.ts",
+    "src/commands/setup_backoffice.ts",
+    "src/commands/tenant_compliance_report.ts",
+    "src/commands/tenant_exec.ts",
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_metrics_flush.ts",
+    "src/commands/tenant_metrics_rollup.ts",
+    "src/commands/tenant_migrate.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_migrate_rollback.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_queue_stats.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts",
+    "src/commands/tenant_secrets_reencrypt.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts",
+    "src/commands/tenant_webhooks_encrypt_secrets.ts"
+   ],
    "declares": [
     "RESOLVER_CONTRACT_VERSION",
     "ResolverHit",
@@ -5315,8 +6634,9 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "chainTrusts",
     "entryTrust"
@@ -5332,6 +6652,9 @@
    "depth": null,
    "imports": 0,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/health_check.ts"
+   ],
    "declares": [
     "AuditAdvisory",
     "AuditReport",
@@ -5354,6 +6677,20 @@
    "depth": 1,
    "imports": 8,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/activate_tenant.ts",
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/suspend_tenant.ts",
+    "src/commands/tenant_audit_export.ts",
+    "src/commands/tenant_exec.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_maintenance.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts"
+   ],
    "declares": [
     "TelemetryService",
     "default"
@@ -5369,6 +6706,7 @@
    "depth": null,
    "imports": 2,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "TenantContextResolver",
     "default"
@@ -5385,8 +6723,12 @@
     "./services"
    ],
    "depth": 1,
-   "imports": 3,
+   "imports": 4,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/create_tenant.ts",
+    "src/commands/tenant_heal.ts"
+   ],
    "declares": [
     "HealTenantOptions",
     "HealTenantResult",
@@ -5404,8 +6746,15 @@
     "./services"
    ],
    "depth": 1,
-   "imports": 7,
+   "imports": 8,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/create_tenant.ts",
+    "src/commands/tenant_exec.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_repl.ts"
+   ],
    "declares": [
     "TenantLogContext",
     "TenantLogContextData",
@@ -5423,8 +6772,9 @@
     "./services"
    ],
    "depth": 1,
-   "imports": 1,
+   "imports": 2,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "tenantLogger"
    ]
@@ -5439,8 +6789,9 @@
     "./plugin"
    ],
    "depth": 1,
-   "imports": 2,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "TENANT_MIDDLEWARE_CONTRACT_VERSION",
     "TenantMiddleware",
@@ -5462,8 +6813,13 @@
     "./services"
    ],
    "depth": 1,
-   "imports": 5,
+   "imports": 6,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/create_tenant.ts",
+    "src/commands/tenant_queue_stats.ts",
+    "src/commands/tenant_repl.ts"
+   ],
    "declares": [
     "DEFAULT_STATS_CONCURRENCY",
     "TenantQueueService",
@@ -5482,8 +6838,29 @@
     "./services"
    ],
    "depth": 1,
-   "imports": 5,
+   "imports": 13,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/create_tenant.ts",
+    "src/commands/plugin_doctor.ts",
+    "src/commands/setup_backoffice.ts",
+    "src/commands/tenant_compliance_report.ts",
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_metrics_flush.ts",
+    "src/commands/tenant_metrics_rollup.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_queue_stats.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_secrets_reencrypt.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts",
+    "src/commands/tenant_webhooks_encrypt_secrets.ts"
+   ],
    "declares": [
     "DEFAULT_RESOLUTION_CACHE_MAX",
     "DEFAULT_RESOLUTION_CACHE_TTL_MS",
@@ -5503,8 +6880,9 @@
     "./services"
    ],
    "depth": 1,
-   "imports": 4,
+   "imports": 5,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "SCHEDULER_ACTIVE_STATUSES",
     "SchedulerTickResult",
@@ -5524,8 +6902,12 @@
     "./services"
    ],
    "depth": 1,
-   "imports": 1,
+   "imports": 2,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_webhooks_retry.ts"
+   ],
    "declares": [
     "BACKOFF_BASE_SECONDS",
     "MAX_ATTEMPTS",
@@ -5549,8 +6931,12 @@
     "./services"
    ],
    "depth": 1,
-   "imports": 2,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_webhooks_retry.ts"
+   ],
    "declares": [
     "WEBHOOKS_CONTRACT_VERSION",
     "WebhookPayloadTransformer",
@@ -5566,8 +6952,9 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 0,
+   "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "NODE_SANDBOX_FLAGS",
     "WORKER_SANDBOX_STATE",
@@ -5588,6 +6975,7 @@
    "depth": 1,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "WORM_LEDGER_COLUMNS",
     "WORM_LEDGER_TABLE",
@@ -5617,8 +7005,15 @@
     "."
    ],
    "depth": 1,
-   "imports": 7,
+   "imports": 8,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/create_tenant.ts",
+    "src/commands/tenant_exec.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_repl.ts"
+   ],
    "declares": [
     "__configureTenancyForTests",
     "primeTenancy",
@@ -5637,6 +7032,7 @@
    "depth": 1,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "TestAuthzContextOptions",
     "createTestAuthzContext"
@@ -5655,6 +7051,7 @@
    "depth": 1,
    "imports": 2,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "BuildTestTenantOverrides",
     "buildTestTenant"
@@ -5672,6 +7069,7 @@
    "depth": 1,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "__resetConfigForTests"
    ]
@@ -5688,6 +7086,7 @@
    "depth": 1,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "CleanupFilter",
     "CreateTestTenantOverrides",
@@ -5710,6 +7109,7 @@
    "depth": 0,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": []
   },
   {
@@ -5724,6 +7124,7 @@
    "depth": 1,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "MockTenantRepository",
     "mockTenantRepository"
@@ -5741,6 +7142,7 @@
    "depth": 1,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "ResolverStateBaseline",
     "createResolverStateBaseline"
@@ -5758,6 +7160,7 @@
    "depth": 1,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "setRequestTenant",
     "withTenant"
@@ -5775,6 +7178,34 @@
    "depth": 1,
    "imports": 16,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/plugin_doctor.ts",
+    "src/commands/rollback_tenant_migrations.ts",
+    "src/commands/run_tenant_migrations.ts",
+    "src/commands/setup_backoffice.ts",
+    "src/commands/tenant_compliance_report.ts",
+    "src/commands/tenant_exec.ts",
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_metrics_flush.ts",
+    "src/commands/tenant_metrics_rollup.ts",
+    "src/commands/tenant_migrate.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_migrate_rollback.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_queue_stats.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts",
+    "src/commands/tenant_secrets_reencrypt.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts",
+    "src/commands/tenant_webhooks_encrypt_secrets.ts"
+   ],
    "declares": [
     "BackupMetadata",
     "CloneResult"
@@ -5792,8 +7223,36 @@
     "./types"
    ],
    "depth": 1,
-   "imports": 15,
+   "imports": 16,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/plugin_doctor.ts",
+    "src/commands/rollback_tenant_migrations.ts",
+    "src/commands/run_tenant_migrations.ts",
+    "src/commands/setup_backoffice.ts",
+    "src/commands/tenant_compliance_report.ts",
+    "src/commands/tenant_exec.ts",
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_metrics_flush.ts",
+    "src/commands/tenant_metrics_rollup.ts",
+    "src/commands/tenant_migrate.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_migrate_rollback.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_queue_stats.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts",
+    "src/commands/tenant_secrets_reencrypt.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts",
+    "src/commands/tenant_webhooks_encrypt_secrets.ts"
+   ],
    "declares": [
     "BackupRetentionConfig",
     "BackupRetentionTier",
@@ -5836,8 +7295,36 @@
     "./types"
    ],
    "depth": 2,
-   "imports": 15,
+   "imports": 16,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/plugin_doctor.ts",
+    "src/commands/rollback_tenant_migrations.ts",
+    "src/commands/run_tenant_migrations.ts",
+    "src/commands/setup_backoffice.ts",
+    "src/commands/tenant_compliance_report.ts",
+    "src/commands/tenant_exec.ts",
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_metrics_flush.ts",
+    "src/commands/tenant_metrics_rollup.ts",
+    "src/commands/tenant_migrate.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_migrate_rollback.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_queue_stats.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts",
+    "src/commands/tenant_secrets_reencrypt.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts",
+    "src/commands/tenant_webhooks_encrypt_secrets.ts"
+   ],
    "declares": [
     "IsolationConfig",
     "IsolationDriverChoice",
@@ -5859,6 +7346,39 @@
    "depth": 1,
    "imports": 16,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/activate_tenant.ts",
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/list_tenants.ts",
+    "src/commands/plugin_doctor.ts",
+    "src/commands/rollback_tenant_migrations.ts",
+    "src/commands/run_tenant_migrations.ts",
+    "src/commands/setup_backoffice.ts",
+    "src/commands/suspend_tenant.ts",
+    "src/commands/tenant_compliance_report.ts",
+    "src/commands/tenant_doctor.ts",
+    "src/commands/tenant_exec.ts",
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_maintenance.ts",
+    "src/commands/tenant_metrics_flush.ts",
+    "src/commands/tenant_metrics_rollup.ts",
+    "src/commands/tenant_migrate.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_migrate_rollback.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_queue_stats.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts",
+    "src/commands/tenant_secrets_reencrypt.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts",
+    "src/commands/tenant_webhooks_encrypt_secrets.ts"
+   ],
    "declares": [
     "EachOptions",
     "TENANT_REPOSITORY",
@@ -5880,8 +7400,11 @@
     "."
    ],
    "depth": 1,
-   "imports": 0,
+   "imports": 4,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_impersonate.ts"
+   ],
    "declares": [
     "ImpersonationContext",
     "ImpersonationSession",
@@ -5901,6 +7424,7 @@
    "depth": 0,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": []
   },
   {
@@ -5916,8 +7440,42 @@
     "./types"
    ],
    "depth": 1,
-   "imports": 2,
+   "imports": 14,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/activate_tenant.ts",
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/health_check.ts",
+    "src/commands/list_tenants.ts",
+    "src/commands/plugin_doctor.ts",
+    "src/commands/rollback_tenant_migrations.ts",
+    "src/commands/run_tenant_migrations.ts",
+    "src/commands/setup_backoffice.ts",
+    "src/commands/suspend_tenant.ts",
+    "src/commands/tenant_audit_export.ts",
+    "src/commands/tenant_doctor.ts",
+    "src/commands/tenant_exec.ts",
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_maintenance.ts",
+    "src/commands/tenant_metrics_flush.ts",
+    "src/commands/tenant_metrics_rollup.ts",
+    "src/commands/tenant_migrate.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_migrate_rollback.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_queue_stats.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts",
+    "src/commands/tenant_satellite_remove.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts",
+    "src/commands/tenant_webhooks_retry.ts"
+   ],
    "declares": [
     "IsthmusDropReason",
     "IsthmusEvidence",
@@ -5939,6 +7497,9 @@
    "depth": null,
    "imports": 0,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_audit_export.ts"
+   ],
    "declares": [
     "AUDIT_EXPORT_COLUMNS",
     "AuditExportRecord",
@@ -5959,6 +7520,7 @@
    "depth": 1,
    "imports": 2,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "backofficeTable",
     "qualifyBackofficeTable"
@@ -5977,6 +7539,12 @@
    "depth": 1,
    "imports": 4,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_repl.ts"
+   ],
    "declares": [
     "CacheStackOptions",
     "buildCacheStack",
@@ -5996,6 +7564,10 @@
    "depth": 1,
    "imports": 2,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/run_tenant_migrations.ts",
+    "src/commands/tenant_heal.ts"
+   ],
    "declares": [
     "mapWithConcurrency"
    ]
@@ -6010,8 +7582,14 @@
     "./internal"
    ],
    "depth": 1,
-   "imports": 2,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_secrets_reencrypt.ts",
+    "src/commands/tenant_webhooks_encrypt_secrets.ts",
+    "src/commands/tenant_webhooks_retry.ts"
+   ],
    "declares": [
     "decrypt",
     "decryptStrict",
@@ -6034,6 +7612,7 @@
    "depth": 1,
    "imports": 6,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "isDependencyOutageError"
    ]
@@ -6050,6 +7629,28 @@
    "depth": 1,
    "imports": 13,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/create_tenant.ts",
+    "src/commands/plugin_doctor.ts",
+    "src/commands/setup_backoffice.ts",
+    "src/commands/tenant_compliance_report.ts",
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_metrics_flush.ts",
+    "src/commands/tenant_metrics_rollup.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_queue_stats.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_secrets_reencrypt.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts",
+    "src/commands/tenant_webhooks_encrypt_secrets.ts",
+    "src/commands/tenant_webhooks_retry.ts"
+   ],
    "declares": [
     "isDevOrTestNodeEnv",
     "isProductionNodeEnv",
@@ -6066,6 +7667,10 @@
    "depth": null,
    "imports": 7,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/create_tenant.ts",
+    "src/commands/tenant_heal.ts"
+   ],
    "declares": [
     "lazyLogger"
    ]
@@ -6082,6 +7687,7 @@
    "depth": 1,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "resolveLucidDb"
    ]
@@ -6096,8 +7702,12 @@
     "./safe-fetch"
    ],
    "depth": 0,
-   "imports": 2,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_webhooks_retry.ts"
+   ],
    "declares": [
     "SafeFetchError",
     "SafeFetchFailureKind",
@@ -6124,6 +7734,12 @@
    "depth": 1,
    "imports": 2,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_secrets_reencrypt.ts",
+    "src/commands/tenant_webhooks_encrypt_secrets.ts",
+    "src/commands/tenant_webhooks_retry.ts"
+   ],
    "declares": [
     "SECRET_AT_REST_COLUMNS",
     "SECRET_CLASS",
@@ -6142,6 +7758,9 @@
    "depth": null,
    "imports": 0,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_secrets_reencrypt.ts"
+   ],
    "declares": [
     "SecretRotation",
     "classifySecretRotation"
@@ -6159,6 +7778,20 @@
    "depth": 0,
    "imports": 8,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/activate_tenant.ts",
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/suspend_tenant.ts",
+    "src/commands/tenant_audit_export.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_maintenance.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_reprovision.ts",
+    "src/commands/tenant_webhooks_retry.ts"
+   ],
    "declares": [
     "composeSignals",
     "onRequestDisconnect"
@@ -6172,8 +7805,11 @@
    "crlf": false,
    "publishedBy": [],
    "depth": null,
-   "imports": 1,
+   "imports": 3,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_purge_expired.ts"
+   ],
    "declares": [
     "DEFAULT_SOFT_DELETE_RETENTION_DAYS",
     "isExpired",
@@ -6192,6 +7828,7 @@
    "depth": 1,
    "imports": 1,
    "namedBy": null,
+   "namedReach": [],
    "declares": [
     "SqlToken",
     "splitSqlStatements",
@@ -6209,8 +7846,12 @@
     "./safe-fetch"
    ],
    "depth": 1,
-   "imports": 3,
+   "imports": 4,
    "namedBy": null,
+   "namedReach": [
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_webhooks_retry.ts"
+   ],
    "declares": [
     "HostForms",
     "HostResolver",
@@ -6235,6 +7876,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "configure.ts",
+   "namedReach": [],
    "declares": []
   },
   {
@@ -6247,6 +7889,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "configure.ts",
+   "namedReach": [],
    "declares": []
   },
   {
@@ -6259,6 +7902,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "configure.ts",
+   "namedReach": [],
    "declares": []
   },
   {
@@ -6271,6 +7915,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "configure.ts",
+   "namedReach": [],
    "declares": []
   },
   {
@@ -6283,6 +7928,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "configure.ts",
+   "namedReach": [],
    "declares": []
   },
   {
@@ -6295,6 +7941,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "configure.ts",
+   "namedReach": [],
    "declares": []
   },
   {
@@ -6307,6 +7954,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "configure.ts",
+   "namedReach": [],
    "declares": []
   },
   {
@@ -6319,6 +7967,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "configure.ts",
+   "namedReach": [],
    "declares": []
   },
   {
@@ -6331,6 +7980,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "configure.ts",
+   "namedReach": [],
    "declares": []
   },
   {
@@ -6343,6 +7993,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "configure.ts",
+   "namedReach": [],
    "declares": []
   },
   {
@@ -6355,6 +8006,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "configure.ts",
+   "namedReach": [],
    "declares": []
   },
   {
@@ -6367,6 +8019,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "configure.ts",
+   "namedReach": [],
    "declares": []
   },
   {
@@ -6379,6 +8032,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": null,
+   "namedReach": [],
    "declares": []
   },
   {
@@ -6391,6 +8045,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "configure.ts",
+   "namedReach": [],
    "declares": []
   },
   {
@@ -6403,6 +8058,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "configure.ts",
+   "namedReach": [],
    "declares": []
   },
   {
@@ -6415,6 +8071,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": null,
+   "namedReach": [],
    "declares": []
   },
   {
@@ -6427,6 +8084,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "configure.ts",
+   "namedReach": [],
    "declares": []
   },
   {
@@ -6439,6 +8097,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "configure.ts",
+   "namedReach": [],
    "declares": []
   },
   {
@@ -6451,6 +8110,7 @@
    "depth": null,
    "imports": 0,
    "namedBy": "configure.ts",
+   "namedReach": [],
    "declares": []
   }
  ]

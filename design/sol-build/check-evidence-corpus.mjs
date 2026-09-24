@@ -310,18 +310,85 @@ export function lint(name, source, bundleHas) {
  * tripwire would have gone green by never running the thing it watches. A violation here is
  * reported and changes nothing about whether the scanner is spawned.
  *
- * WHAT IT CANNOT SEE is written in `writersIn`: a dynamic import, a namespace import, a writer
- * reached through another module. Rule 9 is the half that covers those.
+ * AND IT FOLLOWS THE SCANNER'S OWN SIBLINGS SINCE 2026-09-22, one level, because the arrangement
+ * stopped being one file deep that day. `carry-surface.mjs` moved its three readers to
+ * `../carry-readers.mjs` so a mutant could break one and a run could go red, which is the right
+ * repair and it takes the subject of this rule out from under it: a writer imported by that module
+ * is a writer the scanner reaches, and a source rule that reads one file would have reported a
+ * clean scanner. One level is not transitivity and does not pretend to be; what covers the rest is
+ * rule 9, which fingerprints the corpus and the tree around every spawn.
+ *
+ * WHAT IT CANNOT SEE is written in `writersIn`: a dynamic import, a namespace import, and now a
+ * writer two modules away. Rule 9 is the half that covers those.
  */
-export function noWriter(name, source) {
+export function noWriter(name, source, readModule = () => null) {
+  const v = []
   const found = writersIn(source)
-  if (found.length === 0) return []
-  return [
-    `${name}: imports ${found.join(', ')} from node:fs. A scanner in this directory has no write of ` +
-      `its own: a census hands its value to corpus.publish, which serialises, hashes and compares ` +
-      `against the committed file and never writes. Until 2026-09-20 this contract was three ifs in ` +
-      `three files, one of them missing and the other two on a flag that could not be true`,
-  ]
+  const why =
+    `A scanner in this directory has no write of its own: a census hands its value to ` +
+    `corpus.publish, which serialises, hashes and compares against the committed file and never ` +
+    `writes. Until 2026-09-20 this contract was three ifs in three files, one of them missing and ` +
+    `the other two on a flag that could not be true`
+  if (found.length > 0) {
+    v.push(`${name}: imports ${found.join(', ')} from node:fs. ${why}`)
+  }
+  for (const spec of localImports(source)) {
+    const sibling = readModule(spec)
+    if (sibling === null) continue
+    const inSibling = writersIn(sibling)
+    if (inSibling.length > 0) {
+      v.push(
+        `${name}: imports ${spec}, which imports ${inSibling.join(', ')} from node:fs. ${why}. ` +
+          `The write is reached through a module rather than named here, which is the shape this ` +
+          `rule stopped being able to see the day a scanner grew a sibling`
+      )
+    }
+  }
+  return v
+}
+
+/**
+ * Rule 11: a module a scanner imports from outside this directory carries a `--self-test`, and it
+ * passes.
+ *
+ * WHY IT EXISTS THE DAY THE FIRST SIBLING DOES. Moving `carry-surface.mjs`'s three readers to
+ * `../carry-readers.mjs` was a repair: inside the scanner they could not be imported, so no test
+ * could reach them, and the census they produced was wrong about thirteen files for three years'
+ * worth of reasons nobody could plant. Outside the scanner they are testable and they are also
+ * outside every gate in this bundle, because nothing here enumerates `design/sol-build/*.mjs` and
+ * `check-generators-honour-check.mjs` discovers generators by the name `build-`. A repair that
+ * trades an untestable reader for an unwatched one has moved the problem, so the fence asks the
+ * question instead: a module its scanners depend on is part of the arrangement and carries its own
+ * planted defects.
+ *
+ * The rule is derived and not a list. A scanner with no sibling exercises it zero times and that is
+ * not a violation; what is a violation is a sibling with no `--self-test`, or one whose run fails.
+ */
+export function siblingSelfTest(spec, at, spawn) {
+  const source = readFileSync(at, 'utf8')
+  if (!source.includes('--self-test')) {
+    return `${spec} is imported by a scanner in this directory and declares no --self-test. It holds ` +
+      `logic the census depends on, and nothing in this bundle runs it: no gate enumerates ` +
+      `design/sol-build/*.mjs and check-generators-honour-check.mjs discovers generators by name`
+  }
+  const { status, out } = spawn(at)
+  if (status !== 0) {
+    return `${spec}: its own --self-test fails, so the readers the census is built on are red. ${out.trim().split('\n').slice(-3).join(' ')}`
+  }
+  return null
+}
+
+/**
+ * The modules a scanner imports by relative path, which rule 8 reads as well as the scanner.
+ *
+ * Bounded by `[^'";]` rather than by a newline, for the reason `carry-readers.mjs` carries at
+ * length: a multi-line import block is the form this corpus writes and an expression that stops at
+ * the first newline cannot see one.
+ */
+export function localImports(source) {
+  const out = new Set()
+  for (const m of source.matchAll(/(?:^|\n)\s*import\s[^'";]*?from\s*['"](\.[^'"]+)['"]/g)) out.add(m[1])
+  return [...out]
 }
 
 /**
@@ -601,6 +668,7 @@ export function inspect(dir, { run = true, cwd = join(dir, '..', '..', '..') } =
     return { violations: [`${dir}: holds no scanner, so this gate checked nothing`], scanners: 0, ran: 0 }
   }
   const bundleHas = (rel) => existsSync(join(dir, basename(rel)))
+  const seenSiblings = new Set()
   let ran = 0
   let printed = 0
   // Rule 10 counts separately from rule 9. They share a condition and not a call, so one counter
@@ -613,7 +681,29 @@ export function inspect(dir, { run = true, cwd = join(dir, '..', '..', '..') } =
     // Rule 8 is REPORTED here and deliberately does not join `found`, because `found` decides
     // whether the scanner is spawned below. See `noWriter`: gating on it would silence the one
     // self-test case that watches this gate's own write tripwire.
-    violations.push(...noWriter(name, source))
+    violations.push(
+      ...noWriter(name, source, (spec) => {
+        const at = resolve(dir, spec)
+        return existsSync(at) ? readFileSync(at, 'utf8') : null
+      })
+    )
+    // Rule 11, over every sibling this scanner imports. Counted so the summary says how many
+    // modules outside this directory the arrangement now depends on.
+    for (const spec of localImports(source)) {
+      const at = resolve(dir, spec)
+      // Only modules OUTSIDE this directory. `./corpus.mjs` is the fence's own and rules 1 to 8
+      // are its test; asking it for a `--self-test` would be this gate reporting itself.
+      if (at.startsWith(dir + sep) || !existsSync(at) || seenSiblings.has(at)) continue
+      seenSiblings.add(at)
+      const failed = siblingSelfTest(spec, at, (target) => {
+        try {
+          return { status: 0, out: execFileSync(process.execPath, [target, '--self-test'], { encoding: 'utf8', stdio: 'pipe' }) }
+        } catch (e) {
+          return { status: e.status ?? -1, out: (e.stdout ?? '') + (e.stderr ?? '') }
+        }
+      })
+      if (failed) violations.push(failed)
+    }
     if (!run || found.length > 0) continue
     const declared = declarationOf(source)
     const failed = behaviour(dir, name, declared?.kind, cwd)
@@ -660,7 +750,7 @@ export function inspect(dir, { run = true, cwd = join(dir, '..', '..', '..') } =
   const fence = join(dir, 'corpus.mjs')
   if (existsSync(fence)) violations.push(...noWriter('corpus.mjs', readFileSync(fence, 'utf8')))
 
-  return { violations, scanners: names.length, ran, printed, emitted }
+  return { violations, scanners: names.length, ran, printed, emitted, siblings: seenSiblings.size }
 }
 
 /**
@@ -710,9 +800,28 @@ function selfTest() {
     console.log(`${ok ? 'ok  ' : 'FALLA'}  ${label}`)
   }
 
+  // The fixture carries the scanners AND the sibling modules they import, and the set is DERIVED
+  // from those imports rather than listed here. A copy holding only `_evidence/` was faithful for
+  // as long as no scanner imported anything outside it, and the day `carry-surface.mjs` moved its
+  // readers to `../carry-readers.mjs` every spawn in this self-test died on ERR_MODULE_NOT_FOUND
+  // and the null mutant went red for a reason that was the copy's rather than the gate's. A list
+  // here would go stale the same way one commit later, which is what `check-anchors.mjs` and
+  // `check-peer-ranges.mjs` both say in their own subjects: derive the expected set from the source
+  // of truth, then fail on divergence.
   const make = (name, mutate) => {
     const dir = join(root, name, 'design', 'sol-build', '_evidence')
     cpSync(EVIDENCE, dir, { recursive: true })
+    for (const scanner of readdirSync(EVIDENCE).filter((f) => f.endsWith('.mjs'))) {
+      for (const spec of localImports(readFileSync(join(EVIDENCE, scanner), 'utf8'))) {
+        const from = resolve(EVIDENCE, spec)
+        if (from.startsWith(EVIDENCE + sep)) continue
+        const to = resolve(dir, spec)
+        if (existsSync(from) && !existsSync(to)) {
+          mkdirSync(dirname(to), { recursive: true })
+          cpSync(from, to)
+        }
+      }
+    }
     mutate(dir)
     return dir
   }
@@ -997,6 +1106,53 @@ function selfTest() {
     writersIn("import { readFileSync, existsSync } from 'node:fs'").length === 0
   )
 
+  // 19x. RULE 11, DRIVEN THROUGH `inspect` AND NOT THROUGH ITS OWN FUNCTION. The closing round of
+  // 2026-09-21 spent finding 6 on exactly this distinction: a self-test that calls the rule proves
+  // the rule works and says nothing about the rule being reached, and deleting the call from
+  // `inspect` left every gate green. So the fixture carries a sibling whose `--self-test` fails and
+  // the assertion is on what `inspect` reports.
+  const c11 = make('sibling-red', (d) => {
+    writeFileSync(resolve(d, '..', 'carry-readers.mjs'), 'if (process.argv.includes("--self-test")) process.exit(1)\n')
+  })
+  const sawSibling = inspect(c11, { run: false }).violations.some((x) => x.includes('its own --self-test fails'))
+  say('11 un hermano cuyo --self-test falla lo reporta inspect, no solo la funcion de la regla', sawSibling)
+  const c11b = make('sibling-untested', (d) => {
+    writeFileSync(resolve(d, '..', 'carry-readers.mjs'), 'export const x = 1\n')
+  })
+  say(
+    '11b un hermano sin --self-test es una violacion, porque nada en el bundle lo correria',
+    inspect(c11b, { run: false }).violations.some((x) => x.includes('declares no --self-test'))
+  )
+  say(
+    '11c mutante nulo: el hermano real, copiado tal cual, no produce violacion de la regla 11',
+    !inspect(make('sibling-ok', () => {}), { run: false }).violations.some((x) => x.includes('--self-test'))
+  )
+
+  // 19c. RULE 8 THROUGH A SIBLING. The day a scanner moved its readers into a module beside the
+  // bundle, this rule's subject stopped being one file, and a source scan that read only the
+  // scanner would have called it clean while the write sat one import away.
+  const scannerWithSibling = "import { declareCorpus } from './corpus.mjs'\nimport { allSpecifiers } from '../carry-readers.mjs'\n"
+  say(
+    '19c la regla 8 ve un escritor importado a traves de un hermano del escaner',
+    noWriter('x.mjs', scannerWithSibling, (spec) =>
+      spec === '../carry-readers.mjs' ? "import { writeFileSync } from 'node:fs'" : null
+    ).length === 1
+  )
+  say(
+    '19d mutante nulo: el mismo hermano sin escritor no es una violacion',
+    noWriter('x.mjs', scannerWithSibling, (spec) =>
+      spec === '../carry-readers.mjs' ? "import { readFileSync } from 'node:fs'" : null
+    ).length === 0
+  )
+  say(
+    '19e los imports locales se leen aunque el bloque ocupe varias lineas',
+    localImports("import {\n  a,\n  b,\n} from '../carry-readers.mjs'\n").includes('../carry-readers.mjs')
+  )
+  say(
+    '19f un import de paquete no es un hermano y no se abre',
+    localImports("import { x } from 'node:fs'\nimport { y } from '@scope/pkg'").length === 0
+  )
+
   // 20. THE GATE'S OWN WRITE PRIMITIVE. Rules 7 and 9 build fixtures out of strings a scanner
   // declared, and both joined them straight onto a temporary directory. A root or a fixture key
   // that climbs out made the gate truncate a file elsewhere on the drive and report nothing, which
@@ -1158,7 +1314,8 @@ if (import.meta.main) {
 
     console.log(
       `scanners: ${r.scanners} (suelo ${SCANNER_FLOOR})   ejecutados sin corpus: ${r.ran}   ` +
-        `corridas --print: ${r.printed}   corridas --emit: ${r.emitted}`
+        `corridas --print: ${r.printed}   corridas --emit: ${r.emitted}   ` +
+        `modulos hermanos con self-test: ${r.siblings}`
     )
 
     if (r.scanners < SCANNER_FLOOR) {

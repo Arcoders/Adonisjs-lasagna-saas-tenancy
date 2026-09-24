@@ -27,8 +27,23 @@
  * a reader no way to tell an internal implementation file from dead code. So each row carries
  * both: `publishedBy` is the set of entry points whose re-export chain reaches the file, and
  * `imports` is the number of entry points whose whole static module graph reaches it. Measured
- * against `e861abd` the two disagree by a wide margin, 226 files published against 288 imported,
- * and the difference is exactly the class a carry must not drop by accident.
+ * against `e861abd` the two disagree by a wide margin, 227 files published against 301 imported,
+ * and the difference is exactly the class a carry must not drop by accident. This paragraph read
+ * 226 and 288 until 2026-09-22, and the census it sat beside said 227 on the day it was written:
+ * the first number was a docblock disagreeing with its own measurement, and the second is what the
+ * repair below moved.
+ *
+ * AND THE FIRST VERSION OF THIS SCAN WAS WRONG ABOUT THIRTEEN FILES, WHICH IS WHY THE READERS LEFT.
+ * The census committed on 2026-09-21 called 21 files reached by nothing at all and thirteen of them
+ * are reached. Three causes, each a class rather than a case: a specifier expression that could not
+ * cross a newline, so a multi-line import block was invisible and
+ * `src/services/isolation/rls_boot_probe.ts` read as dead while `providers/installers/isolation_wiring.ts`
+ * imports three symbols from it across five lines; no dynamic specifier read at all, so
+ * `src/providers/shutdown_handles.ts` and `shutdown_caches.ts`, which are the provider's entire
+ * shutdown path, read as dead; and a named file treated as a leaf, so the support modules of six ace
+ * commands read as dead. They live in `../carry-readers.mjs` now, where a mutant can break one and a
+ * run goes red. Eight files are reached by nothing after the repair, and `namedReach` below is the
+ * third door made visible rather than folded into the second.
  *
  * AND A THIRD KIND OF REACH THAT NEITHER SEES, WHICH THIS FILE GOT WRONG ONCE. Some files are
  * reached by NAME rather than by an import edge, and a closure that walks imports reports every one
@@ -68,6 +83,7 @@ import { readdirSync, readFileSync, existsSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { dirname, join, resolve, sep } from 'node:path'
 import { declareCorpus, assertWalked, HISTORICAL, FROZEN_AT } from './corpus.mjs'
+import { allSpecifiers, declaredNames, reExports } from '../carry-readers.mjs'
 
 const corpus = declareCorpus({
   script: 'carry-surface.mjs',
@@ -163,52 +179,15 @@ function read(fileRel) {
   return sourceOf.get(fileRel)
 }
 
-// The three readers below are NOT exported, and the export keyword was taken off them by the
-// closing round of 2026-09-21. Nothing can import this module: its body calls `declareCorpus`
-// at the top, which chdirs or exits. An export from here is a surface that looks tested and is
-// reached by nobody, which is R4 with three functions as the subject.
-
-/** The specifiers a file RE-EXPORTS from, which is what decides whether an entry publishes it. */
-function reExports(source) {
-  const out = new Set()
-  for (const m of source.matchAll(/export\s+\*\s+(?:as\s+[A-Za-z_$][\w$]*\s+)?from\s*'([^']+)'/g)) out.add(m[1])
-  for (const m of source.matchAll(/export\s+(?:type\s+)?\{[^}]*\}\s*from\s*'([^']+)'/g)) out.add(m[1])
-  return [...out]
-}
-
-/** Every specifier a file imports or re-exports, which is what decides whether anything needs it. */
-function allSpecifiers(source) {
-  const out = new Set()
-  for (const m of source.matchAll(/(?:^|\n)\s*(?:import|export)\s[^'"\n]*?from\s*['"]([^'"]+)['"]/g)) out.add(m[1])
-  for (const m of source.matchAll(/(?:^|\n)\s*import\s*['"]([^'"]+)['"]/g)) out.add(m[1])
-  return [...out]
-}
-
-/** The exported names a file DECLARES itself, ignoring what it forwards from elsewhere. */
-function declaredNames(source) {
-  const out = new Set()
-  const decl =
-    /^export\s+(?:declare\s+)?(?:abstract\s+)?(?:const|let|var|function|async function|class|interface|type|enum)\s+([A-Za-z_$][\w$]*)/gm
-  for (const m of source.matchAll(decl)) out.add(m[1])
-  for (const m of source.matchAll(/^export\s+\{([^}]*)\}\s*$/gm)) {
-    for (let part of m[1].split(',')) {
-      part = part.trim().replace(/^type\s+/, '')
-      if (!part) continue
-      const bits = part.split(/\s+as\s+/)
-      const name = (bits[1] ?? bits[0]).trim()
-      if (name && name !== 'default') out.add(name)
-    }
-  }
-  // A DEFAULT EXPORT CARRIES A NAME AND THE FIRST VERSION THREW IT AWAY, recording only `default`.
-  // Measured on 2026-09-21 against `CROSSWALK.md`: 54 of the 157 placed symbols were declared by no
-  // file this census could see, among them `HookRegistry`, `MetricsService` and eleven lifecycle
-  // events, because `export default class X` is how this corpus writes a service. A file's placement
-  // is decided by the symbols it declares, so losing the name is losing the decision.
-  const defaulted = /^export\s+default\s+(?:abstract\s+)?(?:async\s+)?(?:class|function)\s+([A-Za-z_$][\w$]*)/m.exec(source)
-  if (defaulted) out.add(defaulted[1])
-  if (/^export\s+default\s/m.test(source)) out.add('default')
-  return [...out].sort()
-}
+// THE THREE READERS LIVE IN `../carry-readers.mjs` SINCE 2026-09-22, and the move is a repair.
+// The closing round of 2026-09-21 took the `export` keyword off them here, correctly: nothing can
+// import this module, because its body calls `declareCorpus` at the top and that chdirs or exits,
+// so an export from here is a surface that looks tested and is reached by nobody. What that left
+// standing is worse than what it removed, three regular expressions deciding the reach column of
+// 368 rows with no way to plant a defect in one and watch a run go red, and the census they
+// produced was wrong for thirteen files. `take-census.mjs` is the precedent: a piece of the
+// arrangement moves out of this directory so that it can be tested, and what stays here is the
+// walk. That module carries the measurement of what was wrong and 33 self-test cases over it.
 
 /** A breadth-first closure from one file over one kind of edge, as a Map of file to chain length. */
 function closure(start, edgesOf) {
@@ -279,6 +258,31 @@ if (existsSync(configurePath)) {
   }
 }
 
+/**
+ * Every file the module graph of a NAMED root reaches, mapped to the roots that reach it.
+ *
+ * A NAMED FILE WAS A LEAF UNTIL 2026-09-22, AND THAT IS THE THIRD CAUSE OF THE THIRTEEN. The
+ * paragraph above about a third kind of reach stops one edge short of its own argument: the
+ * thirty-seven modules `commands.json` names were marked `namedBy` and their imports were never
+ * walked, so a module that exists only because `tenant_doctor.ts` imports it was reached by nothing
+ * at all. That is the same conflation one level down, and it reads as dead code to anybody taking a
+ * verdict from this column. Six ace commands carry support modules in that position.
+ *
+ * It is a SEPARATE field from `imports` rather than added to it, because the two answer different
+ * questions and one number for both is the R6 this file's own docblock is about: `imports` counts
+ * the entry points whose graph reaches a file, and a file reached only from a command is reached
+ * through a door the exports map does not open.
+ */
+const namedReach = new Map()
+for (const root of namedBy.keys()) {
+  if (!/\.(ts|tsx|js|mjs|cjs)$/.test(root)) continue
+  for (const file of closure(root, allSpecifiers).keys()) {
+    if (file === root) continue
+    if (!namedReach.has(file)) namedReach.set(file, new Set())
+    namedReach.get(file).add(root)
+  }
+}
+
 const TEXT = /\.(ts|tsx|js|mjs|cjs|json|stub|md|txt|sql|yaml|yml)$/
 
 const files = subject.map((path) => {
@@ -296,6 +300,7 @@ const files = subject.map((path) => {
     depth: published.length > 0 ? minDepth.get(path) : null,
     imports: importedBy.get(path) ?? 0,
     namedBy: namedBy.get(path) ?? null,
+    namedReach: [...(namedReach.get(path) ?? [])].sort(),
     declares: TEXT.test(path) && /\.(ts|tsx|js|mjs|cjs)$/.test(path) ? declaredNames(text) : [],
   }
 })
@@ -309,7 +314,12 @@ const files = subject.map((path) => {
 corpus.publish({ frozenAt: FROZEN_AT, package: CORE, entries, files })
 
 const published = files.filter((f) => f.publishedBy.length > 0)
-const orphans = files.filter((f) => f.publishedBy.length === 0 && f.imports === 0 && f.namedBy === null)
+const chained = files.filter(
+  (f) => f.publishedBy.length === 0 && f.imports === 0 && f.namedBy === null && f.namedReach.length > 0
+)
+const orphans = files.filter(
+  (f) => f.publishedBy.length === 0 && f.imports === 0 && f.namedBy === null && f.namedReach.length === 0
+)
 console.log(
   `ficheros acarreables: ${files.length}   publicados: ${published.length}   ` +
     `sin publicar: ${files.length - published.length}`
@@ -320,7 +330,8 @@ console.log(
     `alcanzados solo por su nombre: ${files.filter((f) => f.namedBy !== null && f.publishedBy.length === 0 && f.imports === 0).length}`
 )
 console.log(
-  `entradas: ${Object.keys(entries).length}   ni publicados ni importados: ${orphans.length}   ` +
+  `entradas: ${Object.keys(entries).length}   solo por la cadena de un fichero nombrado: ${chained.length}   ` +
+    `ni publicados ni importados ni nombrados: ${orphans.length}   ` +
     `con CRLF: ${files.filter((f) => f.crlf).length}`
 )
 console.log(

@@ -201,6 +201,21 @@ export function bodyHash(body) {
  * audit ... `06-isolation.md`'s ISO-09" would otherwise be read as naming a record this gate cannot
  * find.
  */
+/**
+ * The ledger's bytes, in the shape the committed file already has.
+ *
+ * WHY THE INDENT IS A RULE AND NOT A TASTE. `--record` wrote `JSON.stringify(next, null, 2)` over a
+ * file committed at one space, so every rewrite reformatted all 201 lines and the one hash that had
+ * actually moved sat inside a diff of 198 insertions and 198 deletions. This file exists so that an
+ * invariant's edit is "a diff a reviewer sees outside the document", which its own header says, and
+ * a whole-file reformat is the one thing that makes that diff unreadable. Found on 2026-09-24 the
+ * first time this ledger was rewritten after the shape drifted. `--self-test` asserts the round
+ * trip, so the next drift is a red run rather than another unreadable diff.
+ */
+export function renderLedger(ledger) {
+  return `${JSON.stringify(ledger, null, 1)}\n`
+}
+
 export function provenanceOf(body) {
   const out = []
   for (const m of [...body.matchAll(PROVENANCE_DATE)]) {
@@ -491,6 +506,21 @@ function selfTest() {
     console.log(`${ok ? 'ok  ' : 'FALLA'}  ${name}  (violaciones: ${violations.length}, esperadas: ${want})`)
     if (!ok) for (const x of violations) console.log(`        ${x}`)
   }
+
+  // THE LEDGER'S SHAPE, ROUND-TRIPPED AGAINST THE COMMITTED FILE. `--record` wrote at two spaces
+  // over a file committed at one, so the one hash that moved sat inside a 396-line reformat and the
+  // ledger stopped being the diff it exists to be. This case fails on the next drift instead.
+  if (existsSync(HASHES)) {
+    const committed = readFileSync(HASHES, 'utf8')
+    const rendered = renderLedger(JSON.parse(committed))
+    const ok = rendered === committed
+    if (!ok) bad++
+    console.log(
+      `${ok ? 'ok  ' : 'FALLA'}  el ledger se reescribe byte a byte igual, asi que --record no reformatea el fichero entero` +
+        `${ok ? '' : `  (${committed.length} bytes commiteados, ${rendered.length} escritos)`}`
+    )
+  }
+
   process.exitCode = bad > 0 ? 1 : 0
 }
 
@@ -508,7 +538,7 @@ if (process.argv.includes('--self-test')) {
   const hashes = {}
   for (const [, text] of docs) for (const b of blocksOf(text)) hashes[b.id] = bodyHash(b.body)
   const next = { _: prev._ ?? [], editorial: prev.editorial ?? [], hashes }
-  writeFileSync(HASHES, `${JSON.stringify(next, null, 2)}\n`)
+  writeFileSync(HASHES, renderLedger(next))
   console.log(`escritas ${Object.keys(hashes).length} huellas en ${HASHES}`)
 } else {
   const { records, docs } = readTree()

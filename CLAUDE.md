@@ -39,8 +39,29 @@ the document owning its surface; five rows declare one, each with a reason the g
 `design/core-readiness/HANDOFF.md` is the measured inventory the design rests on: 68 demands on the
 kernel and 124 defects in the old core, every row anchored to a file and a line.
 
-`design/sol-build/INSTRUMENT-2026-09-21-carry-manifest.md` is the newest record and **it is the one
-to read first if you are about to execute**. It lands `CARRY-MANIFEST.md`, the table wave 2's carry
+`design/sol-build/DECISION-2026-09-24-carry-verdicts.md` is the newest record and **it is the one to
+read first if you are about to execute**. It is not the verdicts commit: it is what a pass at the 368
+verdicts found underneath them. Four adversarial derivations of the decision procedure were run over
+the same 27 hard cases, each audited by a lens told to argue it produces wrong rows, and they agreed
+that **the destination column rests on nothing committed**: sol's `src` layout is written nowhere, and
+three of the four read one off `anchor-debt.json`, whose own header says its rows are files LATER
+waves write. So the layout is written first, as its own commit, and no row is taken before it. The
+user took four decisions on 2026-09-22: the layout is by subsystem and written before any row;
+`departs` becomes a **fourth verdict**, because three folded "nothing lands anywhere" into "lands in a
+package wave 10 builds", which is the R6 shape inside the instrument built to keep it out; published
+surface with no measured demand is withdrawn; and MFT-07 extends from `/sdk` to every published entry
+with no exception, which costs **36 modules a named export**, because `export *` does not re-export a
+default binding and 36 of the 135 placed symbols are default-only. **The census was wrong about
+thirteen files** in the direction that deletes live code: its specifier regex could not cross a
+newline, it read no `await import()`, and a file reached by name was a leaf, so the provider's whole
+shutdown path and the RLS boot probe read as orphans. The three readers moved to
+`design/sol-build/carry-readers.mjs` where a mutant can break one, the fence gained rule 11 so a
+module a scanner imports is tested rather than merely testable, and the repair closed by measurement
+the `pgvectorExtensionCheck` debt the instrument left for wave 2 to decide by hand. Its own closing
+round raised nine findings, three blocking, all three in mechanisms the same commit wrote, and the
+ninth is the ledger that exists to make an invariant's edit visible hiding it in a 396-line reformat.
+
+`design/sol-build/INSTRUMENT-2026-09-21-carry-manifest.md` is the record below it. It lands `CARRY-MANIFEST.md`, the table wave 2's carry
 is taken against: 368 rows, one per file of the frozen package that a carry has to decide about, and
 **none of them decided**. The unrowed count is a ceiling that only shrinks and reaches zero before
 the first file is carried. Its subject is wider than the record that specified it, by the user's
@@ -214,9 +235,13 @@ register), `npm run gate -- sol`, `npm test`, `npm run build:all && npm run type
 Every sol gate also takes `--self-test`, and that is the half worth running: it plants each violation
 against a patched input and asserts the run goes red. `check-crossrefs` has 29 cases,
 `check-invariant-ids` 13, `build-invariants` 12, `check-anchors` 27, `build-demand-coverage` 20,
-`check-readme-counts` 15, `check-isthmus-pillar` 18, `check-record-closing-round` 26,
-`check-inputs-adjudicated` 24, `check-evidence-corpus` 37, `build-abi-partition` 10,
-`build-carry-manifest` 26 and `take-census` 20. In `scripts/`, `check.mjs` has 14, every one of which spawns the runner,
+`check-readme-counts` 15, `check-isthmus-pillar` 18, `check-record-closing-round` 27,
+`check-inputs-adjudicated` 24, `check-evidence-corpus` 44, `build-abi-partition` 10,
+`build-carry-manifest` 43 and `take-census` 20. `carry-readers.mjs` has 33 and is not a gate: it is
+the three readers `_evidence/carry-surface.mjs` used to hold, moved out on 2026-09-24 so a mutant
+could break one, after the census they produced was found wrong about thirteen files. Rule 11 of
+`check-evidence-corpus.mjs` runs it, so a module a scanner imports from outside `_evidence/` is
+tested or the fence is red. In `scripts/`, `check.mjs` has 14, every one of which spawns the runner,
 `check-api-entry-coverage.mjs` 20 and `check-api-report.mjs` 17.
 
 `check-record-closing-round.mjs` also takes `--record`, which rewrites `invariant-bodies.hash.json`.

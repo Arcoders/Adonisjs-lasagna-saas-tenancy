@@ -6,11 +6,11 @@ Every file wave 2 has to decide about: 368 files of the package frozen at `e861a
 
 The subject is wider than `src/`, under the decision of 2026-09-20: every file under `src/`, every template under `stubs/`, and the two at the package root the published surface reaches. `configure.ts` and the templates are what decide what a host database becomes, and the record that specified this table stops at `src/`.
 
-Core publishes 227 of these files from at least one of its 20 entry points. Of the rest, 66 are imported by a published file without being published themselves, 54 are reached by NAME rather than by an import, and 21 are reached by nothing at all. Those last two classes are the ones a carry gets wrong, because a file nothing imports looks dead: 17 are loaded by writing their names in `configure.ts`, 37 are loaded by writing their names in `src/commands/commands.json`.
+Core publishes 227 of these files from at least one of its 20 entry points. Of the rest, 74 are imported by a published file without being published themselves, 54 are reached by NAME rather than by an import, 5 are reached only through the module graph of a file that is itself reached by name, and 8 are reached by nothing at all. Those middle classes are the ones a carry gets wrong, because a file nothing imports looks dead: 17 are loaded by writing their names in `configure.ts`, 37 are loaded by writing their names in `src/commands/commands.json`.
 
-Of the files core publishes, 0 are marked `unpublished` here. That is a withdrawal of published surface, and it is a decision rather than a consequence of one.
+Of the files core publishes, 0 land in sol marked `unpublished`, which is a withdrawal of published surface, and 0 do not land in sol at all. Both are decisions rather than consequences of one, and they are counted apart because a file that leaves for a satellite withdraws nothing: it was never sol's to publish.
 
-`CROSSWALK.md` already places 157 symbols, and 86 of these files declare at least one of them, so 282 rows are decisions with no guidance of any kind. A row that contradicts the crosswalk is a violation here, which is the only thing holding the two artefacts together: they decide the same thing at two granularities and each reads correctly on its own.
+`CROSSWALK.md` already places 157 symbols, and 106 of these files declare at least one of them: 87 toward a sol entry point and 20 toward a satellite package, which is guidance that the file does not land in sol at all. So 262 rows are decisions with no guidance of any kind. A row that contradicts the crosswalk is a violation here, which is the only thing holding the two artefacts together: they decide the same thing at two granularities and each reads correctly on its own.
 
 2 of these files declare symbols the crosswalk sends to two different entry points, and 1 declares symbols that leave the package altogether. Finding 46 of the closing round of `DECISION-2026-09-19-greenfield-execution.md` says there are none of the first kind, reached by reading one barrel. They are decisions rather than violations: a file can land once and be re-exported from two places.
 
@@ -50,7 +50,8 @@ Of the files core publishes, 0 are marked `unpublished` here. That is a withdraw
 |---|---|---|
 | carried | 0 | The bytes land unchanged, and wave 2's diff against the frozen tree has no line for it. |
 | rewritten | 0 | The file is replaced by sol's own, and the invariant that authorised the change is named in the wave record. |
-| dropped | 0 | Nothing lands. The file's absence is the decision. |
+| dropped | 0 | Nothing lands anywhere. The file's absence is the decision, and no later wave is waiting for it. |
+| departs | 0 | Nothing lands in sol and the file is wave 10's to carry into the package named beside it. Added 2026-09-22, because the row above said both things at once. |
 | (no row) | 368 | Nobody has decided. This column reaches zero before the carry starts. |
 
 ## The manifest
@@ -60,7 +61,7 @@ Of the files core publishes, 0 are marked `unpublished` here. That is a withdraw
 | `configure.ts` | `.` |  |  |  |
 | `index.ts` | orphan, nothing reaches it |  |  |  |
 | `src/commands/activate_tenant.ts` | named, by `src/commands/commands.json` |  |  |  |
-| `src/commands/audit_cli_action.ts` | internal, 3 entries import it |  |  |  |
+| `src/commands/audit_cli_action.ts` | internal, 4 entries import it |  |  |  |
 | `src/commands/commands.json` | orphan, nothing reaches it |  |  |  |
 | `src/commands/create_tenant.ts` | named, by `src/commands/commands.json` |  |  |  |
 | `src/commands/destroy_tenant.ts` | named, by `src/commands/commands.json` |  |  |  |
@@ -68,7 +69,7 @@ Of the files core publishes, 0 are marked `unpublished` here. That is a withdraw
 | `src/commands/index.ts` | orphan, nothing reaches it |  |  |  |
 | `src/commands/list_tenants.ts` | named, by `src/commands/commands.json` |  |  |  |
 | `src/commands/main.ts` | `./commands` |  |  |  |
-| `src/commands/migration_task_error.ts` | orphan, nothing reaches it |  |  |  |
+| `src/commands/migration_task_error.ts` | chained, only through 5 named files, one of them `src/commands/rollback_tenant_migrations.ts` |  |  |  |
 | `src/commands/plugin_doctor.ts` | named, by `src/commands/commands.json` |  |  |  |
 | `src/commands/rollback_tenant_migrations.ts` | named, by `src/commands/commands.json` |  |  |  |
 | `src/commands/run_tenant_migrations.ts` | named, by `src/commands/commands.json` |  |  |  |
@@ -101,7 +102,7 @@ Of the files core publishes, 0 are marked `unpublished` here. That is a withdraw
 | `src/commands/tenant_vector_provision.ts` | named, by `src/commands/commands.json` |  |  |  |
 | `src/commands/tenant_webhooks_encrypt_secrets.ts` | named, by `src/commands/commands.json` |  |  |  |
 | `src/commands/tenant_webhooks_retry.ts` | named, by `src/commands/commands.json` |  |  |  |
-| `src/concurrency.ts` | internal, 1 entry import it |  |  |  |
+| `src/concurrency.ts` | internal, 2 entries import it |  |  |  |
 | `src/config.ts` | `.`, `./config` |  |  |  |
 | `src/config_defaults.ts` | internal, 13 entries import it |  |  |  |
 | `src/config_store.ts` | internal, 13 entries import it |  |  |  |
@@ -126,12 +127,12 @@ Of the files core publishes, 0 are marked `unpublished` here. That is a withdraw
 | `src/events/tenant_restored.ts` | `.`, `./events` |  |  |  |
 | `src/events/tenant_suspended.ts` | `.`, `./events` |  |  |  |
 | `src/events/tenant_updated.ts` | `.`, `./events` |  |  |  |
-| `src/exceptions/capability_collision_exception.ts` | internal, 3 entries import it |  |  |  |
-| `src/exceptions/capability_trust_exception.ts` | internal, 3 entries import it |  |  |  |
+| `src/exceptions/capability_collision_exception.ts` | internal, 4 entries import it |  |  |  |
+| `src/exceptions/capability_trust_exception.ts` | internal, 4 entries import it |  |  |  |
 | `src/exceptions/central_route_violation_exception.ts` | `.`, `./exceptions` |  |  |  |
 | `src/exceptions/circuit_open_exception.ts` | `.`, `./exceptions` |  |  |  |
 | `src/exceptions/dependency_unavailable_exception.ts` | `.`, `./exceptions` |  |  |  |
-| `src/exceptions/extension_collision_exception.ts` | internal, 9 entries import it |  |  |  |
+| `src/exceptions/extension_collision_exception.ts` | internal, 10 entries import it |  |  |  |
 | `src/exceptions/impersonation_invalid_exception.ts` | `.`, `./exceptions` |  |  |  |
 | `src/exceptions/index.ts` | `.`, `./exceptions` |  |  |  |
 | `src/exceptions/invalid_tenant_identifier_exception.ts` | `.`, `./exceptions` |  |  |  |
@@ -139,13 +140,13 @@ Of the files core publishes, 0 are marked `unpublished` here. That is a withdraw
 | `src/exceptions/isthmus_tenant_mismatch_exception.ts` | `.`, `./exceptions` |  |  |  |
 | `src/exceptions/missing_tenant_header_exception.ts` | `.`, `./exceptions` |  |  |  |
 | `src/exceptions/plugin_authorizer_exception.ts` | internal, 4 entries import it |  |  |  |
-| `src/exceptions/plugin_boot_exception.ts` | internal, 4 entries import it |  |  |  |
+| `src/exceptions/plugin_boot_exception.ts` | internal, 5 entries import it |  |  |  |
 | `src/exceptions/plugin_exception.ts` | internal, 10 entries import it |  |  |  |
-| `src/exceptions/plugin_middleware_exception.ts` | internal, 2 entries import it |  |  |  |
+| `src/exceptions/plugin_middleware_exception.ts` | internal, 3 entries import it |  |  |  |
 | `src/exceptions/quota_exceeded_exception.ts` | `.`, `./exceptions` |  |  |  |
 | `src/exceptions/rate_limit_unavailable_exception.ts` | `.`, `./exceptions` |  |  |  |
 | `src/exceptions/request_macro_collision_exception.ts` | internal, 5 entries import it |  |  |  |
-| `src/exceptions/scheduler_tick_exception.ts` | internal, 4 entries import it |  |  |  |
+| `src/exceptions/scheduler_tick_exception.ts` | internal, 5 entries import it |  |  |  |
 | `src/exceptions/tenant_access_forbidden_exception.ts` | `.`, `./exceptions` |  |  |  |
 | `src/exceptions/tenant_connection_limit_exception.ts` | `.`, `./exceptions` |  |  |  |
 | `src/exceptions/tenant_header_domain_mismatch_exception.ts` | `.`, `./exceptions` |  |  |  |
@@ -197,7 +198,7 @@ Of the files core publishes, 0 are marked `unpublished` here. That is a withdraw
 | `src/models/base/backoffice_base_model.ts` | `.`, `./base-models` |  |  |  |
 | `src/models/base/central_base_model.ts` | `.`, `./base-models` |  |  |  |
 | `src/models/base/index.ts` | `.`, `./base-models` |  |  |  |
-| `src/models/base/isolation_kind.ts` | internal, 7 entries import it |  |  |  |
+| `src/models/base/isolation_kind.ts` | internal, 8 entries import it |  |  |  |
 | `src/models/base/tenant_base_model.ts` | `.`, `./base-models` |  |  |  |
 | `src/models/mixins/index.ts` | `./mixins` |  |  |  |
 | `src/models/mixins/tracks_data_changes.ts` | `./mixins` |  |  |  |
@@ -214,7 +215,7 @@ Of the files core publishes, 0 are marked `unpublished` here. That is a withdraw
 | `src/models/scope_bypass_audit.ts` | internal, 1 entry import it |  |  |  |
 | `src/models/scoping.ts` | `.` |  |  |  |
 | `src/providers/assert_config_bounds.ts` | internal, 1 entry import it |  |  |  |
-| `src/providers/assert_host_trust.ts` | internal, 1 entry import it |  |  |  |
+| `src/providers/assert_host_trust.ts` | internal, 3 entries import it |  |  |  |
 | `src/providers/assert_plugin_limits.ts` | internal, 1 entry import it |  |  |  |
 | `src/providers/installers/audit_wiring.ts` | internal, 1 entry import it |  |  |  |
 | `src/providers/installers/diagnostics_wiring.ts` | internal, 1 entry import it |  |  |  |
@@ -232,12 +233,12 @@ Of the files core publishes, 0 are marked `unpublished` here. That is a withdraw
 | `src/providers/multitenancy_provider.ts` | `./providers/multitenancy_provider` |  |  |  |
 | `src/providers/numeric_config_fields.ts` | internal, 1 entry import it |  |  |  |
 | `src/providers/resolution_cache_invalidation.ts` | internal, 1 entry import it |  |  |  |
-| `src/providers/resolution_safety.ts` | internal, 1 entry import it |  |  |  |
+| `src/providers/resolution_safety.ts` | internal, 3 entries import it |  |  |  |
 | `src/providers/resolver_chain.ts` | internal, 5 entries import it |  |  |  |
 | `src/providers/secret_config_fields.ts` | internal, 1 entry import it |  |  |  |
-| `src/providers/shutdown_caches.ts` | orphan, nothing reaches it |  |  |  |
-| `src/providers/shutdown_handles.ts` | orphan, nothing reaches it |  |  |  |
-| `src/rollup.ts` | orphan, nothing reaches it |  |  |  |
+| `src/providers/shutdown_caches.ts` | internal, 1 entry import it |  |  |  |
+| `src/providers/shutdown_handles.ts` | internal, 1 entry import it |  |  |  |
+| `src/rollup.ts` | internal, 4 entries import it |  |  |  |
 | `src/sdk/api_version.ts` | `./sdk` |  |  |  |
 | `src/sdk/assert_never.ts` | `./plugin`, `./sdk` |  |  |  |
 | `src/sdk/brands.ts` | `./plugin` |  |  |  |
@@ -253,8 +254,8 @@ Of the files core publishes, 0 are marked `unpublished` here. That is a withdraw
 | `src/sdk/manifest.ts` | `./sdk` |  |  |  |
 | `src/sdk/plugin.ts` | `./plugin` |  |  |  |
 | `src/sdk/plugin_api_version.ts` | `./plugin` |  |  |  |
-| `src/sdk/plugin_env.ts` | internal, 3 entries import it |  |  |  |
-| `src/sdk/plugin_keys.ts` | internal, 4 entries import it |  |  |  |
+| `src/sdk/plugin_env.ts` | internal, 4 entries import it |  |  |  |
+| `src/sdk/plugin_keys.ts` | internal, 5 entries import it |  |  |  |
 | `src/sdk/plugin_permissions.ts` | `./plugin` |  |  |  |
 | `src/sdk/tenant_token.ts` | `./sdk` |  |  |  |
 | `src/services/audit_log_destination_registry.ts` | `.`, `./services` |  |  |  |
@@ -280,7 +281,7 @@ Of the files core publishes, 0 are marked `unpublished` here. That is a withdraw
 | `src/services/compliance/index.ts` | `.`, `./services` |  |  |  |
 | `src/services/compliance/types.ts` | `.`, `./services` |  |  |  |
 | `src/services/cross_domain_redirect_service.ts` | `.`, `./services` |  |  |  |
-| `src/services/doctor/apply_fix.ts` | internal, 1 entry import it |  |  |  |
+| `src/services/doctor/apply_fix.ts` | internal, 3 entries import it |  |  |  |
 | `src/services/doctor/checks/circuit_breaker_check.ts` | `.`, `./services` |  |  |  |
 | `src/services/doctor/checks/connection_pool_check.ts` | `.`, `./services` |  |  |  |
 | `src/services/doctor/checks/failed_tenants_check.ts` | `.`, `./services` |  |  |  |
@@ -301,11 +302,11 @@ Of the files core publishes, 0 are marked `unpublished` here. That is a withdraw
 | `src/services/doctor/health_lattice.ts` | orphan, nothing reaches it |  |  |  |
 | `src/services/doctor/index.ts` | `.`, `./services` |  |  |  |
 | `src/services/doctor/safe_fix_registry.ts` | orphan, nothing reaches it |  |  |  |
-| `src/services/doctor/tenant_ledger_reconcile.ts` | internal, 1 entry import it |  |  |  |
+| `src/services/doctor/tenant_ledger_reconcile.ts` | internal, 3 entries import it |  |  |  |
 | `src/services/doctor/tenant_state_matrix.ts` | orphan, nothing reaches it |  |  |  |
 | `src/services/doctor/types.ts` | `.`, `./services` |  |  |  |
 | `src/services/evaluation_strategy_registry.ts` | `.`, `./services` |  |  |  |
-| `src/services/extension_registry.ts` | internal, 9 entries import it |  |  |  |
+| `src/services/extension_registry.ts` | internal, 10 entries import it |  |  |  |
 | `src/services/extensions/execute_extension.ts` | `.`, `./services` |  |  |  |
 | `src/services/feature_flag_service.ts` | `.`, `./services` |  |  |  |
 | `src/services/hook_registry.ts` | `.`, `./services` |  |  |  |
@@ -313,41 +314,41 @@ Of the files core publishes, 0 are marked `unpublished` here. That is a withdraw
 | `src/services/index.ts` | `.`, `./services` |  |  |  |
 | `src/services/isolation/active_driver.ts` | `.`, `./internal`, `./services` |  |  |  |
 | `src/services/isolation/built_in_drivers.ts` | internal, 1 entry import it |  |  |  |
-| `src/services/isolation/connection_established.ts` | internal, 1 entry import it |  |  |  |
-| `src/services/isolation/connection_identity_seal.ts` | internal, 1 entry import it |  |  |  |
-| `src/services/isolation/connection_lru.ts` | internal, 5 entries import it |  |  |  |
+| `src/services/isolation/connection_established.ts` | internal, 3 entries import it |  |  |  |
+| `src/services/isolation/connection_identity_seal.ts` | internal, 3 entries import it |  |  |  |
+| `src/services/isolation/connection_lru.ts` | internal, 13 entries import it |  |  |  |
 | `src/services/isolation/database_pg_driver.ts` | `.`, `./services` |  |  |  |
 | `src/services/isolation/driver.ts` | `.`, `./internal`, `./services` |  |  |  |
 | `src/services/isolation/identifier.ts` | `.`, `./internal`, `./sdk`, `./services` |  |  |  |
 | `src/services/isolation/index.ts` | `.`, `./services` |  |  |  |
 | `src/services/isolation/operational_budget.ts` | internal, 13 entries import it |  |  |  |
-| `src/services/isolation/pgbouncer_probe.ts` | internal, 1 entry import it |  |  |  |
-| `src/services/isolation/pgvector.ts` | internal, 2 entries import it |  |  |  |
-| `src/services/isolation/pool_in_use.ts` | internal, 2 entries import it |  |  |  |
-| `src/services/isolation/pooled_pg_driver.ts` | internal, 1 entry import it |  |  |  |
+| `src/services/isolation/pgbouncer_probe.ts` | internal, 3 entries import it |  |  |  |
+| `src/services/isolation/pgvector.ts` | internal, 4 entries import it |  |  |  |
+| `src/services/isolation/pool_in_use.ts` | internal, 3 entries import it |  |  |  |
+| `src/services/isolation/pooled_pg_driver.ts` | internal, 3 entries import it |  |  |  |
 | `src/services/isolation/registry.ts` | `.`, `./services` |  |  |  |
 | `src/services/isolation/rls.ts` | `.`, `./services` |  |  |  |
-| `src/services/isolation/rls_boot_probe.ts` | orphan, nothing reaches it |  |  |  |
+| `src/services/isolation/rls_boot_probe.ts` | internal, 1 entry import it |  |  |  |
 | `src/services/isolation/rowscope_pg_driver.ts` | `.`, `./services` |  |  |  |
 | `src/services/isolation/schema_pg_driver.ts` | `.`, `./services` |  |  |  |
 | `src/services/isolation/sqlite_memory_driver.ts` | `.`, `./services` |  |  |  |
-| `src/services/isolation/tenant_migration_runner.ts` | internal, 1 entry import it |  |  |  |
+| `src/services/isolation/tenant_migration_runner.ts` | internal, 3 entries import it |  |  |  |
 | `src/services/isolation/validate_driver_choice.ts` | internal, 1 entry import it |  |  |  |
 | `src/services/isolation/vector_provisioning.ts` | `.`, `./plugin`, `./services` |  |  |  |
 | `src/services/isolation/warm_pool_service.ts` | internal, 1 entry import it |  |  |  |
 | `src/services/map_tenants.ts` | `.`, `./services` |  |  |  |
-| `src/services/membership_gate.ts` | internal, 1 entry import it |  |  |  |
-| `src/services/metrics/flusher.ts` | internal, 3 entries import it |  |  |  |
+| `src/services/membership_gate.ts` | internal, 3 entries import it |  |  |  |
+| `src/services/metrics/flusher.ts` | internal, 4 entries import it |  |  |  |
 | `src/services/metrics_service.ts` | `.`, `./services` |  |  |  |
-| `src/services/metrics_validation.ts` | internal, 3 entries import it |  |  |  |
+| `src/services/metrics_validation.ts` | internal, 4 entries import it |  |  |  |
 | `src/services/observability/names.ts` | internal, 7 entries import it |  |  |  |
-| `src/services/observability/plugin_names.ts` | orphan, nothing reaches it |  |  |  |
+| `src/services/observability/plugin_names.ts` | internal, 1 entry import it |  |  |  |
 | `src/services/plugin_core_access.ts` | `.`, `./services` |  |  |  |
-| `src/services/plugin_data_change.ts` | orphan, nothing reaches it |  |  |  |
-| `src/services/plugin_doctor_service.ts` | orphan, nothing reaches it |  |  |  |
+| `src/services/plugin_data_change.ts` | internal, 1 entry import it |  |  |  |
+| `src/services/plugin_doctor_service.ts` | chained, only through 1 named file, one of them `src/commands/plugin_doctor.ts` |  |  |  |
 | `src/services/plugin_execution_scope.ts` | internal, 9 entries import it |  |  |  |
-| `src/services/plugin_read_only_connection.ts` | orphan, nothing reaches it |  |  |  |
-| `src/services/quota/keys.ts` | internal, 1 entry import it |  |  |  |
+| `src/services/plugin_read_only_connection.ts` | internal, 3 entries import it |  |  |  |
+| `src/services/quota/keys.ts` | internal, 5 entries import it |  |  |  |
 | `src/services/quota/plan_storage.ts` | `.`, `./services` |  |  |  |
 | `src/services/quota_service.ts` | `.`, `./services` |  |  |  |
 | `src/services/rate_limiter.ts` | `.`, `./services` |  |  |  |
@@ -359,8 +360,8 @@ Of the files core publishes, 0 are marked `unpublished` here. That is a withdraw
 | `src/services/resolvers/index.ts` | `.`, `./services` |  |  |  |
 | `src/services/resolvers/registry.ts` | `.`, `./services` |  |  |  |
 | `src/services/resolvers/resolver.ts` | `.`, `./services` |  |  |  |
-| `src/services/resolvers/resolver_trust.ts` | internal, 1 entry import it |  |  |  |
-| `src/services/supply_chain_audit.ts` | orphan, nothing reaches it |  |  |  |
+| `src/services/resolvers/resolver_trust.ts` | internal, 3 entries import it |  |  |  |
+| `src/services/supply_chain_audit.ts` | chained, only through 1 named file, one of them `src/commands/health_check.ts` |  |  |  |
 | `src/services/telemetry_service.ts` | `.`, `./services` |  |  |  |
 | `src/services/tenant_context_resolver.ts` | internal, 2 entries import it |  |  |  |
 | `src/services/tenant_healer.ts` | `.`, `./services` |  |  |  |
@@ -372,7 +373,7 @@ Of the files core publishes, 0 are marked `unpublished` here. That is a withdraw
 | `src/services/tenant_scheduler_service.ts` | `.`, `./plugin`, `./services` |  |  |  |
 | `src/services/webhook_service.ts` | `.`, `./services` |  |  |  |
 | `src/services/webhook_transformer_registry.ts` | `.`, `./services` |  |  |  |
-| `src/services/worker_sandbox.ts` | orphan, nothing reaches it |  |  |  |
+| `src/services/worker_sandbox.ts` | internal, 1 entry import it |  |  |  |
 | `src/services/worm_ledger_writer.ts` | `./internal` |  |  |  |
 | `src/tenancy.ts` | `.` |  |  |  |
 | `src/testing/authz_context.ts` | `./testing` |  |  |  |
@@ -390,7 +391,7 @@ Of the files core publishes, 0 are marked `unpublished` here. That is a withdraw
 | `src/types/impersonation.ts` | `.` |  |  |  |
 | `src/types/index.ts` | `./types` |  |  |  |
 | `src/types/isthmus.ts` | `.`, `./events`, `./sdk`, `./types` |  |  |  |
-| `src/utils/audit_export.ts` | orphan, nothing reaches it |  |  |  |
+| `src/utils/audit_export.ts` | chained, only through 1 named file, one of them `src/commands/tenant_audit_export.ts` |  |  |  |
 | `src/utils/backoffice_table.ts` | `./sdk` |  |  |  |
 | `src/utils/cache.ts` | `.`, `./services` |  |  |  |
 | `src/utils/concurrency.ts` | `./internal` |  |  |  |
@@ -401,9 +402,9 @@ Of the files core publishes, 0 are marked `unpublished` here. That is a withdraw
 | `src/utils/lucid_db.ts` | `./sdk` |  |  |  |
 | `src/utils/safe_fetch.ts` | `./safe-fetch` |  |  |  |
 | `src/utils/secret_at_rest.ts` | `.` |  |  |  |
-| `src/utils/secrets_rotation.ts` | orphan, nothing reaches it |  |  |  |
+| `src/utils/secrets_rotation.ts` | chained, only through 1 named file, one of them `src/commands/tenant_secrets_reencrypt.ts` |  |  |  |
 | `src/utils/signals.ts` | `./signals` |  |  |  |
-| `src/utils/soft_delete.ts` | internal, 1 entry import it |  |  |  |
+| `src/utils/soft_delete.ts` | internal, 3 entries import it |  |  |  |
 | `src/utils/sql_splitter.ts` | `./internal` |  |  |  |
 | `src/utils/url.ts` | `./internal`, `./safe-fetch` |  |  |  |
 | `stubs/config/multitenancy.stub` | named, by `configure.ts` |  |  |  |

@@ -46,9 +46,16 @@ have shown it.
 The dated records sit beside the documents and are read after them, newest last, and each one
 corrects the one before it in at least one place. There is no count here on purpose: it was six for
 long enough to be wrong by four, and `check-record-closing-round.mjs` prints how many there are on
-every run. **The newest, `INSTRUMENT-2026-09-21-carry-manifest.md`, is the one to read first if you
-are about to execute**, because it lands `CARRY-MANIFEST.md`, the table wave 2's carry is taken
-against, with all 368 of its rows undecided, and because its own closing round raised fourteen
+every run. **The newest, `DECISION-2026-09-24-carry-verdicts.md`, is the one to read first if you are
+about to execute**, because it is what a pass at the 368 verdicts found underneath them: the
+destination column rests on no committed authority, so sol's `src` layout is written before any row
+and lands in the commit after it; `departs` becomes a fourth verdict, because three folded "nothing
+lands anywhere" into "lands in a package wave 10 builds"; MFT-07 extends to every published entry at
+a cost of 36 modules; and the census was wrong about thirteen files in the direction that deletes
+live code, among them the provider's entire shutdown path.
+`INSTRUMENT-2026-09-21-carry-manifest.md` is the one below it, which lands `CARRY-MANIFEST.md`, the
+table wave 2's carry is taken
+against, with all 368 of its rows undecided, and whose own closing round raised fourteen
 findings of which six are blocking and two are defects the files carrying them cite themselves as
 having removed. `WAVE-1-2026-09-20-root-and-skeleton.md` and
 `HARDENING-2026-09-20-evidence-fence.md` are the two below it, the workspace root and the repair of
@@ -148,7 +155,7 @@ could not be followed without guessing. `23-invariant-anchors.md` section 2 carr
 | `BUNDLE-IMPACT.md` | The 70 documents in the three finished design bundles that name a moved symbol. | **generated** |
 | `INVARIANTS.md` | All 136 invariants, addressed to the line, with a completeness check on each BLOCK, not on the document name, and the debt named per field. | **generated** |
 | `DEMAND-COVERAGE.md` | The 68 demands from `design/core-readiness/`: 37 closed, 27 partial, 0 open, 4 declined, with the open ones grouped by the document that must adopt them. | **generated** |
-| `CARRY-MANIFEST.md` | The 368 files of the package frozen at `e861abd` that wave 2 has to decide about, each with its destination under `packages/sol`, its entry point or the word unpublished, and one of carried, rewritten or dropped. 368 have no row today, and that count only shrinks and reaches zero before the first file is carried. | **generated** |
+| `CARRY-MANIFEST.md` | The 368 files of the package frozen at `e861abd` that wave 2 has to decide about, each with its destination under `packages/sol`, its entry point or the word unpublished, and one of carried, rewritten, dropped or departs, the fourth added 2026-09-24 so that a file leaving for a package wave 10 builds stops reading as a file nothing needs. 368 have no row today, and that count only shrinks and reaches zero before the first file is carried. | **generated** |
 
 `_evidence/` holds the scanners, the JSON they produce, and `MEASUREMENTS.md`, which records what
 was run and what it returned. **Almost all of them read `packages/core`, which this repository does
