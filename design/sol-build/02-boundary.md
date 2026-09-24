@@ -305,7 +305,18 @@ this pass" fails CI, so the exception list cannot grow silently the way
 *Fail posture.* CI failure, never runtime.
 *Mutant.* Add a module with no row. Add a row claiming T3 for a module nothing calls, which is the
 quota case as it stands today and must go red.
+*Anchors.*
+- `scan` `packages/sol/scripts/check-sol-membership.mjs` must contain `sol.membership.json`
+- `exhaustive` `packages/sol/sol.membership.json` must contain `"test"`
+
 *Additive or breaking.* Additive, new file.
+*Note.* **Answered 2026-09-24 by `DECISION-2026-09-24-carry-layout.md`, which gave this invariant a
+wave and the anchors above.** Until that day `BND-` appeared zero times in `20-execution.md` and zero
+times in `anchor-debt.json`, so no wave landed `02-boundary.md` at all and this rule, the only one that
+would refuse a satellite module sitting inside sol, could never go red. That is `01-diagnosis.md`'s R4
+shape reached from the design side, and it was found by `24-layout.md`, which leans on this rule to
+keep `src/<entry>/unpublished/` from becoming the next `/services`. Wave 2 lands it, because the commit
+that creates the directories is the one where the register can be born complete rather than in pieces.
 
 **BND-02. A T2 contract in sol names its consumers, and the naming is checked.**
 *Mechanism.* Each contract module carries a `@consumers` tag listing package plus file.

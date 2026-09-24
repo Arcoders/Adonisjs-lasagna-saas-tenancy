@@ -86,6 +86,7 @@ export const EXEMPT = [
   { doc: '02-boundary.md', tokens: ['R2', 'R5'], reason: 'risk rows quoted from the conto and extraction plans' },
   { doc: '02-boundary.md', tokens: ['B3'], reason: 'a section title quoted from conto 14-execution-plan.md' },
   { doc: '03-abi.md', tokens: ['D4'], reason: 'defect D4 in the 16 August plan' },
+  { doc: '02-boundary.md', tokens: ['R4'], reason: "the defect shape, cited by BND-01's note as what an invariant landed by no wave is" },
   { doc: '03-abi.md', tokens: ['R4'], reason: 'the defect shape' },
   { doc: '06-isolation.md', tokens: ['F31', 'F32', 'F66', 'F94', 'F108'], reason: 'FINDINGS.md row ids; F31, F32 and F94 are the adapter routing rows section 1 and ISO-01 name since the audit of 2026-09-14' },
   { doc: '06-isolation.md', tokens: ['R4', 'R6'], reason: 'the two defect shapes; R6 is the absence the old core folded into a plane with declared ?? tenant' },

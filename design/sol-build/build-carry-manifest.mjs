@@ -6,8 +6,9 @@
  * WHY IT EXISTS, AND WHY `CROSSWALK.md` IS NOT IT.
  * `DECISION-2026-09-19-greenfield-execution.md` section E measured the hole and named this table as
  * the answer. `04-crosswalk.md` maps the 157 symbols a production consumer imports; the frozen
- * package holds 368 carriable files, of which 86 declare a symbol that map places and 260 have no
- * guidance of any kind. So decision 2's phrase "following `04-crosswalk.md`'s placement map" named
+ * package holds 368 carriable files, of which 106 declare a symbol that map places and 262 have no
+ * guidance of any kind. Those two numbers read 86 and 260 until 2026-09-24, when the count stopped
+ * ignoring the files whose symbols the table sends OUT of the package. So decision 2's phrase "following `04-crosswalk.md`'s placement map" named
  * an artefact covering a fifth of the job, and the other four fifths were a set of decisions nobody
  * had written down. `CROSSWALK.md` stays exactly what it is; this table is per FILE and the two
  * answer different questions.
@@ -33,7 +34,7 @@
  *
  * WHAT IT CANNOT TELL. Whether a placement is RIGHT. It checks that a row names a file that exists,
  * an entry that exists, a verdict inside a closed set, a destination inside sol and claimed by no
- * other file, and a wave that does not contradict `anchor-debt.json`. It cannot tell whether
+ * other file, and a destination `anchor-debt.json` does not give to a wave BEFORE the carry. It cannot tell whether
  * `src/services/tenant_service.ts` belongs at the path somebody typed beside it, and no gate here
  * can: that is what the review of the second commit is for.
  *
@@ -368,16 +369,27 @@ export function validate({ files, entries, placement, anchors = new Map(), place
       } else {
         claimed.set(to, path)
       }
-      // The two committed artefacts held against each other. `anchor-debt.json` already says which
-      // wave writes 28 paths under `packages/sol/src/`, and a manifest row that lands a carried
-      // file at one of them moves that work into wave 2 without the ledger moving with it. Neither
-      // file is wrong on its own, which is exactly why nothing would have reported it.
+      // The two committed artefacts held against each other, and what they mean is not the same
+      // thing. `anchor-debt.json` says which wave FILLS an anchor; this table says which wave
+      // CREATES the file. Until 2026-09-24 the generator read them as one question and refused any
+      // destination the ledger gave to another wave, which made six correct carry rows red and
+      // pushed the layout toward provisional filenames that existed only to dodge this rule.
+      //
+      // A LATER wave is the ordinary shape of a carry: wave 2 lands the file and wave 4 writes the
+      // mechanism into it, which `20-execution.md:249` already records for `ConnectionLru`, whose
+      // five ledger rows land in wave 3 because wave 2 moved the file carrying them. What makes it
+      // safe rather than merely permitted is that `check-anchors.mjs` gained the matching state on
+      // the same day: a declared debt row now covers "the file is carried and its marker is
+      // pending", so the anchor gate reports the row instead of firing three violations at it.
+      //
+      // An EARLIER wave is still a contradiction, because nobody fills an anchor in a file that
+      // does not exist yet, and it is the one direction no reading of the two fields reconciles.
       const wave = anchors.get(to)
-      if (wave !== undefined && wave !== CARRY_WAVE) {
+      if (wave !== undefined && wave < CARRY_WAVE) {
         v.push(
-          `${path} lands at ${to}, which anchor-debt.json gives to wave ${wave}. Two committed ` +
-            `artefacts then disagree about who writes that file: either the carry does not land it ` +
-            `there, or the debt row moves to wave ${CARRY_WAVE} in the same commit`
+          `${path} lands at ${to}, which anchor-debt.json gives to wave ${wave}, before the carry. ` +
+            `An anchor cannot be filled in a file no wave has written yet, so either the debt row ` +
+            `moves to wave ${CARRY_WAVE} or later, or the carry does not land the file there`
         )
       }
     }
@@ -689,8 +701,13 @@ function selfTest() {
       1,
     ],
     [
-      'un destino que anchor-debt.json le da a otra ola falla, que es el choque de dos artefactos commiteados',
+      'un destino que anchor-debt.json le da a una ola POSTERIOR no falla: la ola 2 crea el fichero y la 4 escribe el mecanismo',
       base({ placement: { 'src/a.ts': ['packages/sol/src/models/registry.ts', '.', 'carried'] }, ceiling: 2, anchors: new Map([['packages/sol/src/models/registry.ts', 4]]) }),
+      0,
+    ],
+    [
+      'un destino que el lastre le da a una ola ANTERIOR falla: nadie rellena un ancla en un fichero que no existe',
+      base({ placement: { 'src/a.ts': ['packages/sol/src/models/registry.ts', '.', 'carried'] }, ceiling: 2, anchors: new Map([['packages/sol/src/models/registry.ts', 1]]) }),
       1,
     ],
     [
@@ -818,7 +835,7 @@ function selfTest() {
   // The five assertions outside the case table, plus the eight over `reachOf`'s five words that
   // landed on 2026-09-22 with the `chained` class.
   const total = cases.length + 13
-  const FLOOR = 43
+  const FLOOR = 44
   if (total < FLOOR) {
     console.error(`\nbuild-carry-manifest --self-test: ${total} casos, por debajo del suelo declarado de ${FLOOR}`)
     process.exit(1)

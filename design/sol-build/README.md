@@ -46,8 +46,12 @@ have shown it.
 The dated records sit beside the documents and are read after them, newest last, and each one
 corrects the one before it in at least one place. There is no count here on purpose: it was six for
 long enough to be wrong by four, and `check-record-closing-round.mjs` prints how many there are on
-every run. **The newest, `DECISION-2026-09-24-carry-verdicts.md`, is the one to read first if you are
-about to execute**, because it is what a pass at the 368 verdicts found underneath them: the
+every run. **The newest, `DECISION-2026-09-24-carry-layout.md`, is the one to read first if you are about to
+execute**, because it lands `24-layout.md`, the authority every destination in `CARRY-MANIFEST.md`
+cites, and repairs the two gates the layout could not be honest without: `check-anchors.mjs` had no
+word for a file that arrives before its mechanism, which is what a carry of 265 files is, and
+`build-carry-manifest.mjs` refused every carried row landing on a later wave's anchored path.
+`DECISION-2026-09-24-carry-verdicts.md` is the record below it, because it is what a pass at the 368 verdicts found underneath them: the
 destination column rests on no committed authority, so sol's `src` layout is written before any row
 and lands in the commit after it; `departs` becomes a fourth verdict, because three folded "nothing
 lands anywhere" into "lands in a package wave 10 builds"; MFT-07 extends to every published entry at
@@ -151,6 +155,7 @@ could not be followed without guessing. `23-invariant-anchors.md` section 2 carr
 | `21-demand-coverage.md` | The 68 demands mapped to the invariants that answer them, and the gate that refuses closure by a name that resolves to nothing. | written |
 | `22-manifest.md` | The satellite manifest, the configure kit, and the migration publication seam. Numbered 22 because it arrived last, not because it is read last: it belongs beside `10-platform.md` and renumbering eleven documents would have rewritten references no gate could then check. | written |
 | `23-invariant-anchors.md` | The layer under the invariants: the ID scheme, the four gates that keep it, and how an invariant reaches the code that enforces it once code exists. Read it before writing a new invariant. | written |
+| `24-layout.md` | Where a file lives in sol: twenty-seven directories, nine placement rules in order, and how a frozen path becomes a sol path. Numbered 24 for the reason 22 is numbered 22. It carries no invariant family, because its subject is a decision and the invariants that constrain it live in `03-abi.md`, `22-manifest.md` and `02-boundary.md`. Read it before taking a row of `CARRY-MANIFEST.md`. | written |
 | `CROSSWALK.md` | 157 symbols mapped to their sol entry point. | **generated** |
 | `BUNDLE-IMPACT.md` | The 70 documents in the three finished design bundles that name a moved symbol. | **generated** |
 | `INVARIANTS.md` | All 136 invariants, addressed to the line, with a completeness check on each BLOCK, not on the document name, and the debt named per field. | **generated** |

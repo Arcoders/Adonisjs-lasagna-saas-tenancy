@@ -17,7 +17,7 @@ keys on document names noticing.
 
 | Family | Domain | Document | Count | Breaking | Anchored |
 |---|---|---|---|---|---|
-| `BND` | What belongs in the kernel at all, and what a satellite's absence means | `02-boundary.md` | 3 | 0 | 0 |
+| `BND` | What belongs in the kernel at all, and what a satellite's absence means | `02-boundary.md` | 3 | 0 | 1 |
 | `ABI` | The published surface: what sol exports and what gates it | `03-abi.md` | 7 | 2 | 0 |
 | `XWK` | The rename from core to sol, and re-pointing the waiting bundles | `04-crosswalk.md` | 3 | 0 | 0 |
 | `IDN` | Resolving which tenant a request belongs to | `05-identity.md` | 3 | 1 | 0 |
@@ -44,8 +44,8 @@ keys on document names noticing.
 | ID | Where | Statement | Change | Posture | Complete |
 |---|---|---|---|---|---|
 | `BND-01` | `02-boundary.md:298` | Every module in sol passes a recorded membership test. | additive | other | **no: altitude, guard** |
-| `BND-02` | `02-boundary.md:310` | A T2 contract in sol names its consumers, and the naming is checked. | additive | other | **no: altitude, guard** |
-| `BND-03` | `02-boundary.md:319` | A satellite's absence has a declared posture, and the declaration is in the policy matrix. | additive | both | **no: altitude, guard** |
+| `BND-02` | `02-boundary.md:321` | A T2 contract in sol names its consumers, and the naming is checked. | additive | other | **no: altitude, guard** |
+| `BND-03` | `02-boundary.md:330` | A satellite's absence has a declared posture, and the declaration is in the policy matrix. | additive | both | **no: altitude, guard** |
 | `ABI-01` | `03-abi.md:146` | The gate's subject is the `exports` map, and an entry point without a golden fails. | additive | other | **no: guard** |
 | `ABI-02` | `03-abi.md:161` | A golden may not contain the detector's own diagnostics. | additive | other | **no: guard** |
 | `ABI-03` | `03-abi.md:184` | No third-party type appears in any published signature. | additive | other | **no: guard** |
@@ -264,5 +264,5 @@ since been filled fails the run too, so this list can only shrink.
 | mutant | **4**: `GRD-04`, `CTR-03`, `HLT-04`, `VRF-03` |
 | guard | **45**: `BND-01`, `BND-02`, `BND-03`, `ABI-01`, `ABI-02`, `ABI-03`, `ABI-04`, `ABI-05`, `ABI-06`, `ABI-07`, `XWK-01`, `XWK-02`, `XWK-03`, `IDN-02`, `IDN-03`, `SCP-03`, `GRD-01`, `GRD-02`, `GRD-03`, `GRD-04`, `CFG-01`, `CFG-02`, `CFG-03`, `CFG-04`, `CTR-03`, `CTR-04`, `WRM-01`, `EGR-02`, `EGR-03`, `EGR-04`, `HLT-03`, `HLT-04`, `BGD-01`, `BGD-03`, `TST-02`, `TST-03`, `TST-04`, `TST-05`, `TST-06`, `TST-07`, `VRF-01`, `VRF-02`, `VRF-03`, `VRF-04`, `VRF-05` |
 
-Anchors declared: **28** of 136, against a floor of 28 that never falls.
+Anchors declared: **29** of 136, against a floor of 28 that never falls.
 `23-invariant-anchors.md` owns what an anchor is and when an invariant must carry one.

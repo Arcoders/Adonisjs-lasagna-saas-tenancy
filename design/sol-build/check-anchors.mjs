@@ -193,6 +193,7 @@ export function validate({ declared, malformed = [], files, ledger = {}, sourceR
   // Rule 2: declared minus found. An invariant designed and never built, or one a refactor deleted.
   for (const d of declared) {
     if (!(d.kind in ANCHOR_KINDS)) continue
+    const debtKey = `${d.id}|${d.kind}|${d.path}`
     if (!files.has(d.path)) {
       // A file under a source root that does not exist yet is awaiting its tree, an outcome with a
       // count. A file under a root that exists, or under a tool root, is a violation: the scan
@@ -211,19 +212,37 @@ export function validate({ declared, malformed = [], files, ledger = {}, sourceR
       // violation at once, 66 of them on the day wave 1 lands, and the gate stays red for eight
       // waves over work nobody can do yet. Widening the awaiting branch instead would make every
       // unbuilt mechanism permanently awaiting and kill the only rule that notices a deleted anchor.
-      const key = `${d.id}|${d.kind}|${d.path}`
-      if (key in owed) {
-        debtUsed.add(key)
-        debt.push(`${d.id}: ${d.kind} ${d.path} is declared debt, ${owed[key]}`)
+      if (debtKey in owed) {
+        debtUsed.add(debtKey)
+        debt.push(`${d.id}: ${d.kind} ${d.path} is declared debt, no file yet, ${owed[debtKey]}`)
         continue
       }
       v.push(`${d.id}: anchor names ${d.path}, which the scan did not reach`)
       continue
     }
-    if (!found.has(d.id + '|' + d.kind + '|' + d.path)) {
+
+    // THE FILE CAN ARRIVE BEFORE ITS MECHANISM, and until 2026-09-24 this gate had no word for
+    // that. Debt was keyed on the FILE being absent, so an anchor listed with its wave stopped
+    // being debt the moment anything created the file, and two violations fired for a state the
+    // ledger had already declared. That is not a corner: `20-execution.md`'s wave 2 carries 273
+    // files across from the frozen tree and waves 3 to 9 harden them in place, so on the day of the
+    // carry every anchor into a carried file would have gone red at once, over work whose own wave
+    // is written beside it. The layout of `packages/sol/src` measured the consequence first and
+    // reached for two provisional filenames to dodge it, one of which wave 9 would rename back; the
+    // user took the root instead on 2026-09-24. A debt row now says "this anchor is not built yet"
+    // rather than "this file is not here yet", which is what its wave always meant.
+    const marked = found.has(debtKey)
+    if (!marked && debtKey in owed) {
+      debtUsed.add(debtKey)
+      debt.push(`${d.id}: ${d.kind} ${d.path} is declared debt, file carried and marker pending, ${owed[debtKey]}`)
+      continue
+    }
+    if (!marked) {
       v.push(`${d.id}: ${d.path} carries no "@sol-invariant ${d.id} ${d.kind}" marker`)
     }
-    // Rule 3: the pattern. This is the control, and it fires only when the property has left.
+    // Rule 3: the pattern. This is the control, and it fires only when the property has left. It is
+    // asked only of an anchor whose marker is there, because a file whose mechanism a later wave
+    // writes has neither, and reporting the pattern as missing there would name the wrong thing.
     if (!files.get(d.path).includes(d.pattern)) {
       v.push(`${d.id}: ${d.path} no longer contains \`${d.pattern}\``)
     }
@@ -385,6 +404,44 @@ function selfTest() {
   const okD3 = d3.violations.some((x) => x.includes('which the scan now reaches. Delete the line'))
   if (!okD3) bad++
   console.log(`${okD3 ? 'ok  ' : 'FALLA'}  una entrada cuya ancla ya resuelve exige borrarse  (violaciones: ${d3.violations.length})`)
+
+  // THE STATE THE CARRY CREATES: the file is here and its mechanism is not. `src('')` writes x.ts
+  // with no marker and without the pattern, which is exactly a carried file whose hardening wave 4
+  // has not written yet. Before 2026-09-24 this was two violations whatever the ledger said.
+  const dc1 = run(doc(good), src(''), {}, ['packages'], { unbuilt: { 'AAA-01|choke|x.ts': 'wave 4, with 06-isolation.md' } })
+  const okDC1 = dc1.violations.length === 0 && dc1.debt.length === 1 && dc1.debt[0].includes('marker pending')
+  if (!okDC1) bad++
+  console.log(
+    `${okDC1 ? 'ok  ' : 'FALLA'}  un fichero acarreado sin su marca, declarado como deuda, se informa y no falla  ` +
+      `(violaciones: ${dc1.violations.length}, deuda: ${dc1.debt.length})`
+  )
+  // The mutant of that permission, and it is the one that matters: the same file with no debt row
+  // is still two violations, so declaring the wave is what buys the silence and nothing else.
+  const dc2 = run(doc(good), src(''), {}, ['packages'], {})
+  const okDC2 = dc2.violations.length === 2 && dc2.debt.length === 0
+  if (!okDC2) bad++
+  console.log(
+    `${okDC2 ? 'ok  ' : 'FALLA'}  el mismo fichero sin fila de deuda sigue siendo dos violaciones  ` +
+      `(violaciones: ${dc2.violations.length}, esperadas 2)`
+  )
+  // And the debt must not survive the mechanism landing: once the marker and the pattern are there,
+  // the entry is stale and the line has to go, which is the rule that makes the list only shrink.
+  const dc3 = run(doc(good), src(marked), {}, ['packages'], { unbuilt: { 'AAA-01|choke|x.ts': 'wave 4, with 06-isolation.md' } })
+  const okDC3 = dc3.violations.some((x) => x.includes('Delete the line')) && dc3.debt.length === 0
+  if (!okDC3) bad++
+  console.log(
+    `${okDC3 ? 'ok  ' : 'FALLA'}  cuando la marca aterriza, la fila de deuda se declara rancia  ` +
+      `(violaciones: ${dc3.violations.length}, deuda: ${dc3.debt.length})`
+  )
+  // A marked anchor whose pattern has left is still the control firing, debt row or not: the debt
+  // covers "not built yet", never "built and then broken".
+  const dc4 = run(doc(good), src(marked.replace('withRowScope', 'withScope')), {}, ['packages'], { unbuilt: { 'AAA-01|choke|x.ts': 'wave 4' } })
+  const okDC4 = dc4.violations.some((x) => x.includes('no longer contains'))
+  if (!okDC4) bad++
+  console.log(
+    `${okDC4 ? 'ok  ' : 'FALLA'}  un ancla marcada cuyo patron se fue sigue fallando aunque haya fila de deuda  ` +
+      `(violaciones: ${dc4.violations.length})`
+  )
 
   const d4 = run(doc(good), src(marked), {}, ['packages'], { unbuilt: { 'ZZZ-99|choke|packages/sol/ghost.ts': 'wave 4' } })
   const okD4 = d4.violations.some((x) => x.includes('no document declares that anchor'))

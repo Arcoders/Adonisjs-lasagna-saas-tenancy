@@ -172,6 +172,16 @@ manifest it names is `CARRY-MANIFEST.md`, which is here with 368 rows and none o
 The wave also lands `22-manifest.md`'s MFT-07 and MFT-08, which no wave named before 2026-09-19.
 MFT-07 lands before the goldens, per that document's section 4.
 
+**And it lands `02-boundary.md`'s BND-01, added 2026-09-24 by `DECISION-2026-09-24-carry-layout.md`.**
+`BND-` appeared zero times in this document and zero times in `anchor-debt.json`, so the one rule that
+would refuse a satellite module sitting inside sol was landed by no wave and could never go red, which
+is `01-diagnosis.md`'s R4 shape reached from the design side. It lands here because this is the wave
+that creates sol's directories, so `sol.membership.json` can be born with a row for every one of them
+rather than in pieces, and because `24-layout.md` leans on it: that document's `src/<entry>/unpublished/`
+directories are the three places most likely to become the next `/services`, and a membership row per
+top-level module is what answers "which test does this pass" before the directory fills. Its two
+anchors are declared debt for this wave.
+
 The gate on this wave is unusual and it is the point: **the api-extractor goldens for sol's nineteen
 entry points are generated here, and they are the specification.** Seventeen of `03-abi.md` section 3
 plus `/commands` and `/providers/sol_provider`; this line said seventeen and eighteen until 2026-09-21,
