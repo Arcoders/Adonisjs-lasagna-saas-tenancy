@@ -121,7 +121,16 @@ corpus.publish(supply)
 const demand = JSON.parse(readFileSync(corpus.artefact('design/sol-build/_evidence/abi-demand.json'), 'utf8'))
 const demandBySub = new Map()
 for (const r of demand) {
-  const k = r.subpath === '.' ? '.' : r.subpath
+  // TWO KINDS OF ROW SINCE 2026-09-28, and this scan is about NAMES. A module row records a consumer
+  // that demands a subpath with no symbol to bind, which three hosts' `adonisrc.ts` do for `/commands`
+  // and `/providers/multitenancy_provider`, and it carries no `symbol` key at all rather than a null.
+  // This loop read `r.symbol.replace` and threw on the first such row: the census gained a shape and its
+  // third consumer was not told. What a module row CANNOT do is make a published symbol look used, which
+  // is the question below, so skipping it here is the whole of the correction.
+  if (r.demand === 'module') continue
+  // A deep relative import reaches an emitted file and has no subpath, because the exports map is what
+  // blocks it. It demands a real name, so the name counts; it just belongs to no entry point.
+  const k = r.subpath ?? '(deep)'
   if (!demandBySub.has(k)) demandBySub.set(k, new Set())
   demandBySub.get(k).add(r.symbol.replace(/^default:.*/, 'default'))
 }

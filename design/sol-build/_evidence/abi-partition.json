@@ -147,7 +147,7 @@
   {
    "subpath": "/services",
    "symbol": "resolveTenantRepository",
-   "sites": 20,
+   "sites": 21,
    "pkgs": [
     "admin",
     "ai",
@@ -198,7 +198,7 @@
   {
    "subpath": "/services",
    "symbol": "getActiveDriver",
-   "sites": 4,
+   "sites": 5,
    "pkgs": [
     "admin",
     "ai",
@@ -299,6 +299,15 @@
    "pkgs": [
     "admin",
     "ai"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/internal",
+   "symbol": "validateExternalHttpsUrl",
+   "sites": 1,
+   "pkgs": [
+    "admin"
    ],
    "typeOnly": false
   },
@@ -432,23 +441,26 @@
   {
    "subpath": "/safe-fetch",
    "symbol": "safeFetch",
-   "sites": 7,
+   "sites": 8,
    "pkgs": [
     "ai",
     "apps/rental",
     "billing",
-    "crypto"
+    "crypto",
+    "sso"
    ],
    "typeOnly": false
   },
   {
    "subpath": ".",
    "symbol": "tenancy",
-   "sites": 9,
+   "sites": 13,
    "pkgs": [
     "ai",
+    "apps/rental",
     "benchmarks",
     "crypto",
+    "examples/api",
     "reporting",
     "websockets"
    ],
@@ -457,19 +469,21 @@
   {
    "subpath": ".",
    "symbol": "writeSecret",
-   "sites": 2,
+   "sites": 3,
    "pkgs": [
     "ai",
-    "examples/api"
+    "examples/api",
+    "sso"
    ],
    "typeOnly": false
   },
   {
    "subpath": ".",
    "symbol": "readSecret",
-   "sites": 1,
+   "sites": 2,
    "pkgs": [
-    "ai"
+    "ai",
+    "sso"
    ],
    "typeOnly": false
   },
@@ -512,7 +526,7 @@
   {
    "subpath": "/config",
    "symbol": "getConfig",
-   "sites": 41,
+   "sites": 43,
    "pkgs": [
     "ai",
     "backup",
@@ -520,6 +534,7 @@
     "billing",
     "crypto",
     "reporting",
+    "satellite-test-kit",
     "websockets"
    ],
    "typeOnly": false
@@ -852,6 +867,15 @@
    "typeOnly": false
   },
   {
+   "subpath": ".",
+   "symbol": "getConfig",
+   "sites": 1,
+   "pkgs": [
+    "ai"
+   ],
+   "typeOnly": false
+  },
+  {
    "subpath": "/types",
    "symbol": "BackupRetentionConfig",
    "sites": 2,
@@ -1043,9 +1067,10 @@
   {
    "subpath": "/services",
    "symbol": "getCache",
-   "sites": 1,
+   "sites": 3,
    "pkgs": [
-    "reporting"
+    "reporting",
+    "sso"
    ],
    "typeOnly": false
   },
@@ -1125,10 +1150,28 @@
   {
    "subpath": "/config",
    "symbol": "setConfig",
-   "sites": 3,
+   "sites": 4,
    "pkgs": [
     "benchmarks",
     "satellite-test-kit"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/internal",
+   "symbol": "createResolverStateBaseline",
+   "sites": 1,
+   "pkgs": [
+    "satellite-test-kit"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/internal",
+   "symbol": "validateResolvedHostIsPublic",
+   "sites": 1,
+   "pkgs": [
+    "sso"
    ],
    "typeOnly": false
   },
@@ -1355,6 +1398,38 @@
    "typeOnly": true
   },
   {
+   "subpath": "/middleware",
+   "symbol": "TenantGuardMiddleware",
+   "sites": 3,
+   "pkgs": [
+    "apps/rental",
+    "benchmarks",
+    "examples/api"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/middleware",
+   "symbol": "CustomDomainMiddleware",
+   "sites": 4,
+   "pkgs": [
+    "apps/rental",
+    "examples/api"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/middleware",
+   "symbol": "RateLimitMiddleware",
+   "sites": 6,
+   "pkgs": [
+    "apps/rental",
+    "benchmarks",
+    "examples/api"
+   ],
+   "typeOnly": false
+  },
+  {
    "subpath": "/health",
    "symbol": "multitenancyRoutes",
    "sites": 2,
@@ -1408,6 +1483,150 @@
     "benchmarks"
    ],
    "typeOnly": true
+  },
+  {
+   "symbol": "default:IsolationDriverRegistry",
+   "sites": 2,
+   "pkgs": [
+    "benchmarks"
+   ],
+   "typeOnly": false
+  },
+  {
+   "symbol": "isProvisionableDriver",
+   "sites": 2,
+   "pkgs": [
+    "benchmarks"
+   ],
+   "typeOnly": false
+  },
+  {
+   "symbol": "IsolationDriver",
+   "sites": 1,
+   "pkgs": [
+    "benchmarks"
+   ],
+   "typeOnly": true
+  },
+  {
+   "symbol": "default:TenantResolverRegistry",
+   "sites": 1,
+   "pkgs": [
+    "benchmarks"
+   ],
+   "typeOnly": false
+  },
+  {
+   "symbol": "HeaderResolver",
+   "sites": 1,
+   "pkgs": [
+    "benchmarks"
+   ],
+   "typeOnly": false
+  },
+  {
+   "symbol": "SubdomainResolver",
+   "sites": 1,
+   "pkgs": [
+    "benchmarks"
+   ],
+   "typeOnly": false
+  },
+  {
+   "symbol": "PathResolver",
+   "sites": 1,
+   "pkgs": [
+    "benchmarks"
+   ],
+   "typeOnly": false
+  },
+  {
+   "symbol": "DomainOrSubdomainResolver",
+   "sites": 1,
+   "pkgs": [
+    "benchmarks"
+   ],
+   "typeOnly": false
+  },
+  {
+   "symbol": "RequestDataResolver",
+   "sites": 1,
+   "pkgs": [
+    "benchmarks"
+   ],
+   "typeOnly": false
+  },
+  {
+   "symbol": "default:SchemaPgDriver",
+   "sites": 1,
+   "pkgs": [
+    "benchmarks"
+   ],
+   "typeOnly": false
+  },
+  {
+   "symbol": "default:ConnectionLru",
+   "sites": 1,
+   "pkgs": [
+    "benchmarks"
+   ],
+   "typeOnly": false
+  },
+  {
+   "symbol": "DEFAULT_MAX_TENANT_CONNECTIONS",
+   "sites": 1,
+   "pkgs": [
+    "benchmarks"
+   ],
+   "typeOnly": false
+  },
+  {
+   "symbol": "DEFAULT_EVICTION_GRACE_MS",
+   "sites": 1,
+   "pkgs": [
+    "benchmarks"
+   ],
+   "typeOnly": false
+  },
+  {
+   "symbol": "default:TenantAdapter",
+   "sites": 1,
+   "pkgs": [
+    "benchmarks"
+   ],
+   "typeOnly": false
+  },
+  {
+   "symbol": "withTenantScope",
+   "sites": 1,
+   "pkgs": [
+    "benchmarks"
+   ],
+   "typeOnly": false
+  },
+  {
+   "symbol": "__configureTenancyForTests",
+   "sites": 1,
+   "pkgs": [
+    "benchmarks"
+   ],
+   "typeOnly": false
+  },
+  {
+   "symbol": "createGuardAudit",
+   "sites": 1,
+   "pkgs": [
+    "benchmarks"
+   ],
+   "typeOnly": false
+  },
+  {
+   "symbol": "tokenizeTenantId",
+   "sites": 1,
+   "pkgs": [
+    "benchmarks"
+   ],
+   "typeOnly": false
   }
  ],
  "metrics": [
@@ -1433,6 +1652,15 @@
    "typeOnly": false
   },
   {
+   "subpath": "/events",
+   "symbol": "MetricsFlushed",
+   "sites": 1,
+   "pkgs": [
+    "reporting"
+   ],
+   "typeOnly": false
+  },
+  {
    "subpath": "/models/satellites",
    "symbol": "TenantCustomMetric",
    "sites": 1,
@@ -1447,6 +1675,16 @@
    "sites": 1,
    "pkgs": [
     "reporting"
+   ],
+   "typeOnly": false
+  },
+  {
+   "subpath": "/middleware",
+   "symbol": "TrackMetricsMiddleware",
+   "sites": 4,
+   "pkgs": [
+    "apps/rental",
+    "examples/api"
    ],
    "typeOnly": false
   }
@@ -1544,6 +1782,16 @@
     "admin"
    ],
    "typeOnly": false
+  },
+  {
+   "subpath": "/middleware",
+   "symbol": "ImpersonationMiddleware",
+   "sites": 4,
+   "pkgs": [
+    "apps/rental",
+    "examples/api"
+   ],
+   "typeOnly": false
   }
  ],
  "compliance": [
@@ -1588,7 +1836,7 @@
   {
    "subpath": "/services",
    "symbol": "QuotaService",
-   "sites": 7,
+   "sites": 10,
    "pkgs": [
     "admin",
     "ai",

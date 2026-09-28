@@ -45,7 +45,7 @@ import { tmpdir } from 'node:os'
 // The fence's own vocabulary, imported rather than retyped so the two cannot drift apart.
 import { BIRTH_OPEN, BIRTH_CLOSE, EMITTED, REFUSED } from './_evidence/corpus.mjs'
 // One comment stripper for the bundle, from the module that argues at length why it is not tidiness.
-import { stripComments } from './carry-readers.mjs'
+import { allSpecifiers } from './carry-readers.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const BUNDLE = 'design/sol-build'
@@ -94,6 +94,24 @@ export function rowOf(row) {
   }
   if (!Number.isInteger(row.census_bytes) || row.census_bytes <= 0) {
     return { ok: false, reason: `its row's census_bytes is ${JSON.stringify(row.census_bytes)} rather than a positive integer` }
+  }
+  // `instrument` IS SHAPE-CHECKED TOO, and it was the one field that was not. The gate dereferences it to
+  // name which module moved, so a row whose instrument is not an array of `{rel, sha256}` threw an
+  // uncaught TypeError out of `inspect` rather than failing it, which also skipped the violation report,
+  // the scratch cleanup and the gate's own write tripwire. Measured by the closing round of 2026-09-28.
+  if (!Array.isArray(row.instrument)) {
+    return { ok: false, reason: `its row's instrument is ${row.instrument === undefined ? 'absent' : typeof row.instrument} rather than an array of modules` }
+  }
+  for (const m of row.instrument) {
+    if (m === null || typeof m !== 'object' || typeof m.rel !== 'string' || !SHA.test(m.sha256 ?? '')) {
+      return {
+        ok: false,
+        reason:
+          `its row's instrument holds ${JSON.stringify(m)}, which is not a module of the form ` +
+          `{rel, sha256}. The gate reads this list to say WHICH module moved, so a malformed entry stops ` +
+          `it reporting anything about anybody`,
+      }
+    }
   }
   return { ok: true, row }
 }
@@ -226,36 +244,37 @@ export function parseBirth(stdout, status) {
 export function instrumentOf(name, cwd = process.cwd(), read = readFileSync, exists = existsSync) {
   const seen = new Map()
   const queue = [`${EVIDENCE}/${name}`]
-  const missing = []
+  const unresolved = []
   while (queue.length > 0) {
     const rel = queue.shift()
     if (seen.has(rel)) continue
     const at = resolve(cwd, rel)
     if (!exists(at)) {
-      missing.push(rel)
+      unresolved.push(rel)
       continue
     }
     const source = read(at, 'utf8')
     seen.set(rel, createHash('sha256').update(source).digest('hex'))
 
-    // COMMENTS ARE STRIPPED AND THE MATCH IS ANCHORED AT STATEMENT POSITION, and both halves were paid
-    // for immediately. Unanchored, this read `await import('./shutdown_handles.js')` and
-    // `import a from './a.js'` out of `carry-readers.mjs`'s own self-test FIXTURES, which are string
-    // literals holding synthetic source, and reported two modules of the arrangement missing. A docblock
-    // is the same hazard one step down, which is the reason `carry-readers.mjs` carries a stripper and
-    // argues that it is not tidiness. Its stripper is imported rather than retyped so there is one
-    // implementation and one set of planted defects.
+    // THE SPECIFIERS COME FROM `allSpecifiers`, AND THE FIRST VERSION OF THIS FILE CARRIED ITS OWN
+    // EXPRESSION, WHICH WAS STRICTLY WEAKER. That is the finding of the closing round of 2026-09-28 and
+    // it is the worst kind: this bundle already shipped a reader for exactly this question, with 33 cases
+    // and planted mutants, repaired on 2026-09-24 for the very forms the new one missed, and a second one
+    // was written beside it anyway. What the new one missed, both reproduced end to end with the gate
+    // exiting 0 over a census that no longer reproduced:
     //
-    // WHAT THIS DOES NOT FOLLOW, said plainly because a closure that quietly stops is worse than a
-    // narrow one: a relative DYNAMIC import inside a scanner. Anchoring is what makes a fixture string
-    // invisible, and a dynamic import legitimately sits mid-expression where no anchor reaches. No
-    // scanner or sibling here has one; if one appears, its module is outside the digest and this comment
-    // is the reason. `_evidence/corpus.mjs` and `../carry-readers.mjs`, the two that render and read for
-    // every census, are both reached statically.
+    //   - a bare SIDE-EFFECT import, `import './x.mjs'`, which has no `from` and so matched nothing. A
+    //     module imported that way can install a renderer over the very serialisation `publish` calls.
+    //   - a relative DYNAMIC import, which the old docblock DISCLAIMED in prose and left open. Prose is
+    //     not a control, which is this repository's first convention.
+    //
+    // A SPECIFIER THAT RESOLVES TO NOTHING IS NOT A MODULE, and it does not block. A template literal
+    // holding a real newline before a line beginning with `import` yields a phantom, and the first version
+    // refused the whole act over one, which made a census unpinnable by any command including the repair
+    // the gate itself printed. What catches a module that really disappeared is not this refusal but the
+    // row's own list of modules, which rule 12 diffs and reports as `(gone)`.
     const dir = rel.slice(0, rel.lastIndexOf('/'))
-    const specs = new Set()
-    const code = stripComments(source)
-    for (const m of code.matchAll(/(?:^|\n)\s*(?:import|export)\s[^'";]*?from\s*['"](\.[^'"]+)['"]/g)) specs.add(m[1])
+    const specs = new Set(allSpecifiers(source).filter((s) => s.startsWith('.')))
     for (const spec of specs) {
       // Resolved as a POSIX path against the module's own directory, then kept relative to the
       // repository root, so the digest is a statement about this tree and not about one machine.
@@ -269,9 +288,24 @@ export function instrumentOf(name, cwd = process.cwd(), read = readFileSync, exi
       queue.push(out.join('/'))
     }
   }
-  const modules = [...seen].sort((a, b) => (a[0] < b[0] ? -1 : 1))
-  const digest = createHash('sha256').update(modules.map(([r, h]) => `${r}:${h}`).join('\n')).digest('hex')
-  return { digest, modules: modules.map(([rel, sha256]) => ({ rel, sha256 })), missing: missing.sort() }
+  const modules = [...seen].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([rel, sha256]) => ({ rel, sha256 }))
+  return { digest: digestOf(modules), modules, unresolved: unresolved.sort() }
+}
+
+/**
+ * One instrument digest from a list of modules, EXPORTED so the gate computes it with this function
+ * rather than with a copy of it.
+ *
+ * WHY IT IS SEPARATE. Nothing held a row's `instrument_sha256` against the row's own `instrument` list,
+ * so the list was free-form and unread: a reviewer diffs it to see which module moved, and it could say
+ * anything at all while the digest beside it described a different instrument. Rule 12 recomputes it
+ * from the list, so the half a human reads carries the same guarantee as the half the rule compares, and
+ * editing one without the other is a violation rather than a silent disagreement.
+ */
+export function digestOf(modules) {
+  return createHash('sha256')
+    .update(modules.map((m) => `${m.rel}:${m.sha256}`).join('\n'))
+    .digest('hex')
 }
 
 /** Where a declared output lands, or the reason it may not land there. */
@@ -344,6 +378,25 @@ function spawn(rel, args, cwd) {
  * and the defect was latent, but the one committed record of WHICH tree a measurement describes could
  * be wrong. Recording the count makes it true.
  */
+/**
+ * Refuses to replace a row's recorded corpus with a LESS specific one.
+ *
+ * The field existed and no rule read it, which is R4 in the commit whose subject is R4, and three lenses
+ * said so. Adoption would happily overwrite `{ref: 'e861abd'}` with `{unknown: ...}` because the caller
+ * pointed at a directory that is not a git work tree, exit 0, and tell the operator to commit it: an act
+ * that reports success while replacing the only committed record of WHICH tree a measurement describes
+ * with the absence of one. Nothing here can check that a ref is the RIGHT tree, which needs the tree; it
+ * can refuse to forget one it already had, and that is what makes the field read by something.
+ */
+export function corpusIsNotWorse(was, now) {
+  if (was === undefined || was.ref === undefined) return null
+  if (now.ref === undefined) {
+    return `its row records the corpus ${was.ref} and this run measured a directory that is not a git work ` +
+      `tree, so recording it would replace the only note of which tree the census describes with none`
+  }
+  return null
+}
+
 function corpusIdentity(corpus) {
   const git = (args) => execFileSync('git', ['-C', corpus, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
   try {
@@ -419,11 +472,18 @@ export function takeCensus(name, corpus, cwd = process.cwd(), { adopt = false, o
     }
   }
   const instrument = instrumentOf(name, cwd)
-  if (instrument.missing.length > 0) {
-    return {
-      ok: false,
-      reason: `${name}: reaches ${instrument.missing.join(', ')}, which is not here, so its instrument cannot be digested`,
-    }
+  // A SPECIFIER THAT RESOLVES TO NOTHING NO LONGER STOPS THE ACT. It did, and the closing round of
+  // 2026-09-28 showed what that costs: a template literal whose next line begins with `import` yields a
+  // phantom, and with the refusal in place the gate went red and every act that could clear it refused,
+  // including the repair the gate printed, whose first step deletes the census. A state a committed
+  // command cannot leave is the shape this repository has recorded as a mistake in four places at once.
+  // It is reported and the act continues.
+  if (instrument.unresolved.length > 0) {
+    console.error(
+      `${name}: reaches ${instrument.unresolved.join(', ')}, which resolves to no file here, so it is in no ` +
+        `digest. A specifier that resolves to nothing is not a module. If one of those is a module that ` +
+        `really disappeared, rule 12 reports it as gone from the row's own list.`
+    )
   }
   const existing = ledger.doc.censuses
 
@@ -440,18 +500,64 @@ export function takeCensus(name, corpus, cwd = process.cwd(), { adopt = false, o
       // three scanners here and is nowhere written down, so the refusal below would have named a file that
       // does not exist for any scanner that ever breaks it. `publish` prints `censo <output>:` on every
       // outcome, IDENTICO or DIFIERE, so the declaration is readable from the run that just happened.
+      // THE REFUSAL NAMES THE CAUSE IT FOUND, and the first version named one cause for every path that
+      // did not print IDENTICO. Most of those paths never reached the choke at all: a refused corpus, a
+      // missing root, a subject floor, a scanner that threw. Telling all of them that the census does not
+      // reproduce is a refusal asserting something it did not measure, and it then printed a destructive
+      // repair, beginning with `git rm`, for a census that is very often fine. This bundle has committed
+      // that mistake twice and written it down both times.
       const named2 = /^censo\s+(\S+):/m.exec(run.out)
-      const output = named2 ? named2[1] : `the census ${name} declares`
+      const tail = run.out.trim().split('\n').slice(-3).join('\n')
+      if (!named2) {
+        return {
+          ok: false,
+          reason:
+            `${name}: its --print run exited ${run.status} without reaching the point where a census is ` +
+            `compared, so nothing here knows whether the committed census still reproduces and no row is ` +
+            `written. This is the scanner refusing or failing, not a census that diverged, and the repair ` +
+            `depends on which:\n${tail}`,
+        }
+      }
+      const diverged = /\sDIFIERE\b/.test(run.out)
+      return {
+        ok: false,
+        reason: diverged
+          ? `${name}: its committed census does not reproduce under this instrument, so there is nothing ` +
+            `honest to adopt: a row would pin bytes this scanner no longer produces. Replace the census, ` +
+            `which is a deletion and a birth in one diff: git rm ${BUNDLE}/${named2[1]} then node ` +
+            `${BUNDLE}/take-census.mjs ${name} --corpus <dir>\n${tail}`
+          : `${name}: its --print run reached ${named2[1]} and ended on ${run.status} without printing ` +
+            `either IDENTICO or DIFIERE, so what it measured is not a verdict this act can record:\n${tail}`,
+      }
+    }
+    // THE ROW IS BUILT FROM THE CENSUS FILE, NOT FROM WHAT THE CHILD PRINTED, and the first version did
+    // the opposite: it took the first stdout line matching the IDENTICO shape and copied the digest and
+    // the byte count out of that string, never opening a file. Two lenses of the closing round of
+    // 2026-09-28 reached it independently. One extra `console.log` in a scanner, or a line printed for a
+    // different census, and the act writes a row pinning bytes nobody read, which is the one thing the
+    // ledger exists to prevent. The printed line is still what PROVES the census reproduces, because only
+    // the scanner can say that; it is no longer what the row is made of.
+    const census = identico[1].slice(identico[1].lastIndexOf('/') + 1)
+    const at = resolve(cwd, EVIDENCE, census)
+    if (!existsSync(at)) {
       return {
         ok: false,
         reason:
-          `${name}: its committed census does not reproduce under this instrument, so there is nothing ` +
-          `honest to adopt. A row would pin bytes that this scanner no longer produces. Replace the ` +
-          `census instead, which is a deletion and a birth in one diff: git rm ${BUNDLE}/${output} ` +
-          `then node ${BUNDLE}/take-census.mjs ${name} --corpus <dir>\n${run.out.trim().split('\n').slice(-3).join('\n')}`,
+          `${name}: printed IDENTICO for ${identico[1]} and no file is there. The act verifies a census by ` +
+          `running the scanner and records it by reading the file, and those two have to be the same census`,
       }
     }
-    const census = identico[1].slice(identico[1].lastIndexOf('/') + 1)
+    const bytes = readFileSync(at)
+    const sha = createHash('sha256').update(bytes).digest('hex')
+    if (sha !== identico[3] || bytes.length !== Number(identico[2])) {
+      return {
+        ok: false,
+        reason:
+          `${name}: the scanner printed IDENTICO for ${identico[2]} bytes sha256:${identico[3]} and ` +
+          `${census} on disk is ${bytes.length} bytes sha256:${sha}. Those are two different measurements ` +
+          `and no row is written from a disagreement`,
+      }
+    }
     const already = rowOf(existing[census])
     // ADOPTION ALSO RE-RECORDS A MOVED INSTRUMENT, and that is what makes rule 12's red clearable by an
     // act rather than by a hand. The state is ordinary: a docblock repair, a reflow, or the
@@ -464,7 +570,19 @@ export function takeCensus(name, corpus, cwd = process.cwd(), { adopt = false, o
     // instrument is to DEMONSTRATE that the measurement still holds, which needs the corpus and is
     // exactly the evidence the red was asking for. An instrument that changed the answer cannot be
     // re-recorded at all, and its refusal names the deletion and the birth instead.
-    if (already.ok && already.row.instrument_sha256 === instrument.digest && already.row.census_sha256 === identico[3]) {
+    // EVERY FIELD RULE 12 CHECKS IS A FIELD THIS ACT CAN REPAIR, and two of them were not. A row whose
+    // `census_bytes` or `scanner` disagreed with the tree was red forever: rule 12 reported it and the one
+    // act that writes a row answered "there is nothing to record", so the only exit was the hand edit the
+    // ledger forbids. A gate with a red nothing can clear is the shape this repository has recorded as a
+    // mistake in four places at once. The refusal below now fires only when the row agrees with the
+    // measurement in ALL of them, which is the honest meaning of "nothing to record".
+    const agrees =
+      already.ok &&
+      already.row.instrument_sha256 === instrument.digest &&
+      already.row.census_sha256 === sha &&
+      already.row.census_bytes === bytes.length &&
+      already.row.scanner === name
+    if (agrees) {
       return {
         ok: false,
         reason:
@@ -476,16 +594,19 @@ export function takeCensus(name, corpus, cwd = process.cwd(), { adopt = false, o
     if (!already.ok && !already.absent) {
       return { ok: false, reason: `${name}: ${LEDGER} holds a row for ${census} and ${already.reason}. Repair that row's shape rather than recording over it` }
     }
+    const identity = corpusIdentity(corpus)
+    const worse = corpusIsNotWorse(already.ok ? already.row.corpus : undefined, identity)
+    if (worse) return { ok: false, reason: `${name}: ${worse}` }
     existing[census] = {
       scanner: name,
       instrument_sha256: instrument.digest,
       instrument: instrument.modules,
-      census_sha256: identico[3],
-      census_bytes: Number(identico[2]),
-      corpus: corpusIdentity(corpus),
+      census_sha256: sha,
+      census_bytes: bytes.length,
+      corpus: identity,
     }
     writeLedger(cwd, ledger.doc)
-    return { ok: true, act: 'adoption', refreshed: already.ok, output: identico[1], bytes: Number(identico[2]), sha: identico[3], census }
+    return { ok: true, act: 'adoption', refreshed: already.ok, output: identico[1], bytes: bytes.length, sha, census }
   }
 
   const run = spawn(named.rel, ['--corpus', corpus, '--print', '--emit'], cwd)
@@ -682,10 +803,23 @@ function selfTest() {
     )
     writeFileSync(corpusAt, corpusWas)
     say('19c mutante nulo: restaurado, el digest vuelve al mismo valor', instrumentOf('probe.mjs', dir).digest === inst1.digest)
+    // 19d. AN ESPECIFIER THAT RESOLVES TO NOTHING IS REPORTED AND DOES NOT BLOCK. It used to refuse the
+    // whole act, and the closing round of 2026-09-28 showed that one phantom from a template literal then
+    // made a census unpinnable by every command including the repair the gate printed.
+    const ghost = instrumentOf('probe.mjs', dir, () => "import { x } from './no-existe.mjs'\n", (p) => String(p).endsWith('probe.mjs'))
     say(
-      '19d un modulo que el escaner alcanza y no esta se reporta en vez de digerirse como ausente',
-      instrumentOf('probe.mjs', dir, () => "import { x } from './no-existe.mjs'\n", (p) => String(p).endsWith('probe.mjs')).missing.length === 1
+      '19d un especificador que no resuelve se reporta como no resuelto y NO entra en el digest',
+      ghost.unresolved.length === 1 && ghost.modules.length === 1 && typeof ghost.digest === 'string'
     )
+    // 19f. THE THREE FORMS THE FIRST READER MISSED, which is why this one uses `allSpecifiers` rather
+    // than an expression of its own. A bare side-effect import and a relative dynamic import were both
+    // reproduced end to end against the committed mechanism with the gate exiting 0 over a stale census.
+    const reaches = (src) =>
+      instrumentOf('probe.mjs', dir, (p) => (String(p).endsWith('probe.mjs') ? src : 'export const y = 1\n'), () => true).modules.map((m) => m.rel)
+    say('19f un import de efecto secundario entra en la clausura', reaches("import './side.mjs'\n").some((r) => r.endsWith('side.mjs')))
+    say('19g un import dinamico relativo entra en la clausura', reaches("const m = await import('./dyn.mjs')\n").some((r) => r.endsWith('dyn.mjs')))
+    say('19h un re-export relativo entra en la clausura', reaches("export * from './re.mjs'\n").some((r) => r.endsWith('re.mjs')))
+    say('19i un especificador de paquete NO es un modulo de la clausura', reaches("import x from 'node:fs'\n").every((r) => !r.includes('node:')))
     // 19e. THE COMMENT STRIPPER, and it had no case at all until the mutation run of 2026-09-27 removed
     // the stripper and watched the whole suite stay green. Case 19d passes a stub with no comments in it,
     // so it tests the walk and not the stripping. The form that matters is a commented-out import block,
@@ -696,7 +830,7 @@ function selfTest() {
     const commented = "/*\nimport ghost from './ghost.mjs'\n*/\nexport const x = 1\n"
     say(
       '19e un import dentro de un comentario NO se sigue, que es como dos modulos salieron ausentes',
-      instrumentOf('probe.mjs', dir, () => commented, (p) => String(p).endsWith('probe.mjs')).missing.length === 0
+      instrumentOf('probe.mjs', dir, () => commented, (p) => String(p).endsWith('probe.mjs')).unresolved.length === 0
     )
 
     // 20. ADOPTION: one row, no census, and only when the committed bytes reproduce. This is what
@@ -717,6 +851,19 @@ function selfTest() {
       '20b adoptar dos veces se niega, porque ya esta fijado',
       !takeCensus('probe.mjs', corpusDir, dir, { own: OWN, adopt: true }).ok
     )
+    // 20c. EVERY FIELD RULE 12 CHECKS HAS A REPAIR. Two did not: a row whose `census_bytes` or `scanner`
+    // disagreed with the tree was red forever, because this act answered "there is nothing to record".
+    for (const [field, value] of [['census_bytes', 7], ['scanner', 'otro.mjs']]) {
+      const led = readLedger(dir)
+      led.doc.censuses['probe.json'][field] = value
+      writeFileSync(join(dir, LEDGER), JSON.stringify(led.doc, null, 2) + '\n')
+      const repaired = takeCensus('probe.mjs', corpusDir, dir, { own: OWN, adopt: true })
+      say(
+        `20c una fila cuyo ${field} discrepa del arbol SI tiene reparacion, asi que el rojo se puede limpiar`,
+        repaired.ok && readLedger(dir).doc.censuses['probe.json'][field] !== value,
+        repaired.reason
+      )
+    }
     // 20c. THE HALF THAT MAKES ADOPTION HONEST. A row asserted over bytes the instrument no longer
     // produces would be a pin nobody checked, so the act is refused and it names the diff that fixes it.
     const led3 = readLedger(dir)
@@ -732,6 +879,29 @@ function selfTest() {
     writeFileSync(target, censusBefore)
     const readopted = takeCensus('probe.mjs', corpusDir, dir, { own: OWN, adopt: true })
     say('20e mutante nulo: restaurado el censo, la adopcion vuelve a admitirse', readopted.ok, readopted.reason)
+
+    // 20f. THE ROW COMES FROM THE FILE, NOT FROM WHAT THE CHILD PRINTED. Two lenses of the closing round
+    // of 2026-09-28 reached the old shape independently: it took the FIRST stdout line matching the
+    // IDENTICO header and copied the digest and the byte count straight out of that string, never opening
+    // a census. One `console.log` in a scanner, or a line printed about a different census, and the act
+    // wrote a row pinning bytes nobody had read, inside the ledger whose whole purpose is that a pin means
+    // somebody read them. The watchable property is the disagreement: a printed line that does not match
+    // the file on disk is two measurements, and no row is written from that.
+    const liar = join(dir, EVIDENCE, 'liar.mjs')
+    writeFileSync(
+      liar,
+      probeSource({ script: "'liar.mjs'", output: "'_evidence/probe.json'" }).replace(
+        "console.log('argv: '",
+        `console.log('censo _evidence/probe.json: 999999 bytes sha256:' + 'f'.repeat(64) + '  IDENTICO')\nconsole.log('argv: '`
+      )
+    )
+    const lied = takeCensus('liar.mjs', corpusDir, dir, { own: OWN, adopt: true })
+    say(
+      '20f una linea impresa que no cuadra con el fichero en disco no escribe fila, son dos medidas',
+      !lied.ok && /two different measurements/.test(lied.reason ?? ''),
+      lied.reason?.slice(0, 110)
+    )
+    rmSync(liar)
 
     // 21. REPLACING A CENSUS IS A DELETION AND A BIRTH, which is the act that replaced `--rederive`.
     // The row for the deleted census pins nothing, so the birth rewrites it rather than being refused
@@ -771,7 +941,7 @@ function selfTest() {
 
     // 23. THE ROW'S SHAPE, checked once. An ABSENT digest compared with `!==` reads as a moved
     // instrument, which is how the first version admitted the destructive write it existed to refuse.
-    const good = { scanner: 'probe.mjs', instrument_sha256: 'a'.repeat(64), census_sha256: 'b'.repeat(64), census_bytes: 12 }
+    const good = { scanner: 'probe.mjs', instrument_sha256: 'a'.repeat(64), census_sha256: 'b'.repeat(64), census_bytes: 12, instrument: [{ rel: 'x/probe.mjs', sha256: 'c'.repeat(64) }] }
     say('23 mutante nulo: una fila completa se admite', rowOf(good).ok)
     say('23b una fila ausente se distingue de una malformada', rowOf(undefined).absent === true && !rowOf(undefined).ok)
     say('23c una fila null se rechaza en vez de lanzar', !rowOf(null).ok && /null/.test(rowOf(null).reason))
@@ -783,6 +953,13 @@ function selfTest() {
       say(`23f un ${field} que es un numero se rechaza`, !rowOf({ ...good, [field]: 12345 }).ok)
     }
     say('23g una fila sin scanner se rechaza', !rowOf({ ...good, scanner: '' }).ok)
+    // 23i to 23k. `instrument` WAS THE ONE FIELD NOBODY SHAPE-CHECKED, and the gate dereferences it to
+    // name which module moved, so a malformed one threw out of `inspect` instead of failing it and took
+    // the violation report, the scratch cleanup and the write tripwire down with it.
+    say('23i una fila sin instrument se rechaza', !rowOf({ ...good, instrument: undefined }).ok)
+    say('23j un instrument que no es un array se rechaza', !rowOf({ ...good, instrument: 'x' }).ok)
+    say('23k un modulo del instrument sin sha valido se rechaza', !rowOf({ ...good, instrument: [{ rel: 'a', sha256: 'no' }] }).ok)
+    say('23l un modulo del instrument que es null se rechaza', !rowOf({ ...good, instrument: [null] }).ok)
     say('23h un census_bytes que no es un entero positivo se rechaza', !rowOf({ ...good, census_bytes: 0 }).ok)
 
     // 24. THE TREE THIS TOOL WRITES INTO IS ITS OWN. Run from any tree carrying a copy of the bundle,
@@ -793,6 +970,38 @@ function selfTest() {
       !elsewhere.ok && /two \r?\ncopies|two copies/.test(elsewhere.reason.replace(/\s+/g, ' ')),
       elsewhere.reason?.slice(0, 90)
     )
+    // 24f to 24i. REFUSALS THAT NO CASE REACHED. A lens of the closing round of 2026-09-28 took the suite
+    // apart looking for cases that cannot fail however the mechanism is broken, and found three refusals
+    // inside `takeCensus` each masked by a later one, so deleting any of them was invisible. A refusal
+    // with no case is a guard nobody has watched fail, which is this repository's first convention.
+    say(
+      '24f el corpus se comprueba ANTES que nada, asi que su negativa no la tapa otra',
+      !takeCensus('probe.mjs', '', dir, { own: OWN }).ok && /no corpus was named/.test(takeCensus('probe.mjs', '', dir, { own: OWN }).reason)
+    )
+    say(
+      '24g un escaner que no esta se niega por eso y no por otra cosa',
+      /is not here/.test(takeCensus('no-existe.mjs', corpusDir, dir, { own: OWN }).reason ?? '')
+    )
+    // 24h. THE CORPUS FIELD IS READ BY SOMETHING. It was written by the act and read by no rule, which is
+    // R4 inside the commit whose subject is R4, and adoption would replace a recorded ref with the
+    // absence of one and report success.
+    say(
+      '24h una adopcion no puede sustituir un ref de corpus por la ausencia de uno',
+      /replace the only note of which tree/.test(
+        (() => {
+          const led = readLedger(dir)
+          const row = led.doc.censuses['probe.json']
+          if (row === undefined) return ''
+          row.corpus = { ref: 'e861abd' }
+          row.instrument_sha256 = 'f'.repeat(64)
+          writeFileSync(join(dir, LEDGER), JSON.stringify(led.doc, null, 2) + '\n')
+          return takeCensus('probe.mjs', corpusDir, dir, { own: OWN, adopt: true }).reason ?? ''
+        })()
+      )
+    )
+    say('24i mutante nulo: un corpus que si es arbol de git no dispara esa negativa', corpusIsNotWorse({ ref: 'a' }, { ref: 'b' }) === null)
+    say('24j y sin ref previo tampoco, porque no hay nada que olvidar', corpusIsNotWorse({ unknown: 'x' }, { unknown: 'y' }) === null)
+
     say('24b parseArgs lee --adopt', parseArgs(['probe.mjs', '--corpus', '/tmp/x', '--adopt']).adopt === true)
     say('24c mutante nulo: sin el flag, parseArgs no lo inventa', parseArgs(['probe.mjs', '--corpus', '/tmp/x']).adopt === false)
   } finally {
@@ -805,7 +1014,7 @@ function selfTest() {
   // work set 36 against 39 and the closing round of 2026-09-27 disabled three cases in silence. The
   // sibling gate's own case 24 docblock says that slack WAS the defect, so the floor is the count and
   // deleting any case is red.
-  const FLOOR = 50
+  const FLOOR = 66
   if (cases < FLOOR) {
     console.error(`\ntake-census --self-test: ${cases} casos, por debajo del suelo declarado de ${FLOOR}`)
     process.exit(1)

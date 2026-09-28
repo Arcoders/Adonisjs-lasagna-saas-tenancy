@@ -170,7 +170,13 @@ export function declaredNames(source) {
 
 function selfTest() {
   const failures = []
+  // COUNTED, and the count is PRINTED, because rule 13 of `check-evidence-corpus.mjs` holds it against a
+  // declared floor since 2026-09-28. Before that the rule took an exit code as proof a suite had run, and
+  // a module whose entry block is deleted exits 0 for every argument: three lenses reproduced every gate
+  // staying green over a module running zero cases.
+  let cases = 0
   const say = (label, ok, detail = '') => {
+    cases++
     if (!ok) failures.push(`${label}${detail ? `: ${detail}` : ''}`)
     console.log(`${ok ? 'ok  ' : 'FALLA'} ${label}${ok || !detail ? '' : ` (${detail})`}`)
   }
@@ -255,7 +261,7 @@ function selfTest() {
   ]
   for (const m of mutants) say(`mutant is visible: ${m.label}`, m.run() === true)
 
-  console.log(`\n${failures.length === 0 ? 'carry-readers: OK' : `carry-readers: ${failures.length} FALLO(S)`}`)
+  console.log(`\n${failures.length === 0 ? `carry-readers: OK (${cases} casos)` : `carry-readers: ${failures.length} FALLO(S) de ${cases}`}`)
   for (const f of failures) console.log(`  - ${f}`)
   return failures.length
 }

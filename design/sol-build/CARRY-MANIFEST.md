@@ -10,15 +10,16 @@ Core publishes 227 of these files from at least one of its 20 entry points. Of t
 
 Of the files core publishes, 0 land in sol marked `unpublished`, which is a withdrawal of published surface, and 0 do not land in sol at all. Both are decisions rather than consequences of one, and they are counted apart because a file that leaves for a satellite withdraws nothing: it was never sol's to publish.
 
-`CROSSWALK.md` already places 157 symbols, and 106 of these files declare at least one of them: 87 toward a sol entry point and 20 toward a satellite package, which is guidance that the file does not land in sol at all. So 262 rows are decisions with no guidance of any kind. A row that contradicts the crosswalk is a violation here, which is the only thing holding the two artefacts together: they decide the same thing at two granularities and each reads correctly on its own.
+`CROSSWALK.md` already places 165 symbols, and 113 of these files declare at least one of them: 91 toward a sol entry point and 23 toward a satellite package, which is guidance that the file does not land in sol at all. So 255 rows are decisions with no guidance of any kind. A row that contradicts the crosswalk is a violation here, which is the only thing holding the two artefacts together: they decide the same thing at two granularities and each reads correctly on its own.
 
-2 of these files declare symbols the crosswalk sends to two different entry points, and 1 declares symbols that leave the package altogether. Finding 46 of the closing round of `DECISION-2026-09-19-greenfield-execution.md` says there are none of the first kind, reached by reading one barrel. They are decisions rather than violations: a file can land once and be re-exported from two places.
+3 of these files declare symbols the crosswalk sends to two different entry points, and 1 declares symbols that leave the package altogether. Finding 46 of the closing round of `DECISION-2026-09-19-greenfield-execution.md` says there are none of the first kind, reached by reading one barrel. They are decisions rather than violations: a file can land once and be re-exported from two places.
 
 | File | Goes to |
 |---|---|
 | `src/services/hook_registry.ts` | `/sdk`, `/types` |
 | `src/services/quota_service.ts` | `/metering`, `@adonisjs-lasagna/quotas` |
 | `src/types/config.ts` | `/observability`, `/types` |
+| `src/utils/url.ts` | `/egress`, `/internal` |
 
 ## The shape of the work
 

@@ -236,15 +236,26 @@ Every sol gate also takes `--self-test`, and that is the half worth running: it 
 against a patched input and asserts the run goes red. `check-crossrefs` has 29 cases,
 `check-invariant-ids` 13, `build-invariants` 12, `check-anchors` 27, `build-demand-coverage` 20,
 `check-readme-counts` 15, `check-isthmus-pillar` 18, `check-record-closing-round` 27,
-`check-inputs-adjudicated` 24, `check-evidence-corpus` 59, `build-abi-partition` 10,
-`build-carry-manifest` 43 and `take-census` 50. `carry-readers.mjs` has 33 and is not a gate: it is
-the three readers `_evidence/carry-surface.mjs` used to hold, moved out on 2026-09-24 so a mutant
-could break one, after the census they produced was found wrong about thirteen files. Rule 11 of
-`check-evidence-corpus.mjs` runs it, so a module a scanner imports from outside `_evidence/` is
-tested or the fence is red, and **rule 13 does the same for `take-census.mjs`**, which is neither a
-scanner nor imported by one: its self-test was the whole enforcement of the rule authorising every
-write in `_evidence/`, and until 2026-09-27 no register ran it. In `scripts/`, `check.mjs` has 14,
-every one of which spawns the runner, `check-api-entry-coverage.mjs` 20 and `check-api-report.mjs` 17.
+`check-inputs-adjudicated` 24, `check-evidence-corpus` 59, `build-abi-partition` 11,
+`build-carry-manifest` 43 and `take-census` 61. `carry-readers.mjs` has 33 and `demand-readers.mjs`
+34, and neither is a gate: they are the readers the two censuses are built on, kept outside
+`_evidence/` because a module that calls `declareCorpus` at the top cannot be imported, so a matcher
+living inside a scanner is one no test can reach. `carry-readers.mjs` was moved out on 2026-09-24
+after the census it produced was found wrong about thirteen files, and `demand-readers.mjs` on
+2026-09-28 for the same reason with the demand census. Rule 11 of `check-evidence-corpus.mjs` runs
+them, so a module a scanner imports from outside `_evidence/` is tested or the fence is red, and
+**rule 13 does the same for `take-census.mjs`**, which is neither a scanner nor imported by one: its
+self-test was the whole enforcement of the rule authorising every write in `_evidence/`, and until
+2026-09-27 no register ran it. In `scripts/`, `check.mjs` has 14, every one of which spawns the
+runner, `check-api-entry-coverage.mjs` 20 and `check-api-report.mjs` 17.
+
+**An exit code is not a suite, and a floor is what makes the difference visible.** Rules 11 and 13
+took "the source contains the string `--self-test`" plus "the child exited 0" as proof a suite had
+run, and a closing round on 2026-09-28 deleted a module's whole `if (import.meta.main)` block and
+watched every gate stay green while the gate printed that the writer was tested. Each module now
+prints its case count, the rule holds that count against `SIBLING_FLOORS`, and the same rule imports
+the module as a DEPENDENCY with `--self-test` in argv and requires silence, which is the class the
+guard below closes in one file tested rather than assumed.
 
 **A self-test that runs on IMPORT is a gate that reports success over nothing**, and that was measured
 here on 2026-09-27. `carry-readers.mjs` guarded its suite with `process.argv.includes('--self-test')`
@@ -393,13 +404,31 @@ answer is what `build-carry-manifest.mjs` reads.
 
 **Since 2026-09-27 every census is also PINNED to the instrument that produced it**, in
 `census-derivations.json`, and rule 12 of `check-evidence-corpus.mjs` is what holds it. The instrument
-is a **closure**, not a file: the scanner plus every module it reaches by a static relative import,
-transitively, which for these three is the scanner plus `_evidence/corpus.mjs` plus, for
-`carry-surface.mjs`, `../carry-readers.mjs`. Hashing the scanner alone was tried and broke in both
-directions: it missed the renderer, so reformatting one function in `corpus.mjs` moved all three
-censuses with the gate green, and it missed the sibling readers, so the one census whose readers had
-already been found wrong was the one the rule could not hold. The ledger has a second half worth as
-much: a census EDITED BY HAND is red, which nothing here could see before.
+is a **closure**, not a file: the scanner plus every module it reaches by a relative import,
+transitively, which for these three is the scanner plus `_evidence/corpus.mjs`, plus
+`../carry-readers.mjs` and `../demand-readers.mjs` where they apply. Hashing the scanner alone was
+tried and broke in both directions: it missed the renderer, so reformatting one function in
+`corpus.mjs` moved all three censuses with the gate green, and it missed the sibling readers, so the
+one census whose readers had already been found wrong was the one the rule could not hold. The ledger
+has a second half worth as much: a census EDITED BY HAND is red, which nothing here could see before.
+
+**The closure reader is `allSpecifiers` from `carry-readers.mjs` and NOT an expression of its own**,
+which is the worst finding of the round of 2026-09-28: a second, weaker reader had been written beside
+a tested one this bundle already shipped. It missed a bare side-effect import, `import './x.mjs'`,
+whose module can install a renderer over the very serialisation `publish` calls, and a relative dynamic
+import, which the docblock DISCLAIMED in prose while leaving open. Both were reproduced end to end with
+the gate exiting 0 over a census that no longer reproduced. **A specifier that resolves to nothing is
+not a module and does not block**: a template literal whose next line begins with `import` yields a
+phantom, and refusing over one made a census unpinnable by every command including the repair the gate
+printed, whose first step deletes the census. `carry-readers.mjs`'s own fixtures produce two such
+phantoms today.
+
+**What rule 12 cannot tell is that a digest was recorded rather than typed.** The ledger is a file in
+the repository, so recomputing a digest by hand clears its red with no scanner run, and on a machine
+without the frozen monorepo that is the only route from red to green. The cost is raised, since a row
+carries its whole module list and rule 12 recomputes the digest from it, and what makes the edit
+answerable is that it is a diff a reviewer reads. That is the same footing `invariant-bodies.hash.json`
+and `check-isthmus-pillar.mjs` stand on, and all three now say so.
 
 **`take-census.mjs` has two acts and neither can overwrite a census.** A birth writes a census that is
 absent. An **adoption** (`--adopt`) writes a ledger row and never a census, and is admitted only when

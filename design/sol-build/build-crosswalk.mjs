@@ -203,11 +203,73 @@ const MAP = {
   // --- /jobs
   InstallTenant: '/jobs',
   UninstallTenant: '/jobs',
+
+  // --- /middleware, visible for the first time on 2026-09-28. Three hosts load these through
+  // `import('...').then((m) => ({ default: m.X }))` in `start/kernel.ts`, which the old matcher could
+  // not see, so five classes a host cannot boot without read as demanded by nobody. Two of the five are
+  // NOT here: `ImpersonationMiddleware` and `TrackMetricsMiddleware` import a service that departs, and
+  // they depart with it, which was measured in the frozen sources rather than read off their names.
+  // The same measurement kept the other two: `rate_limit_middleware.ts` touches no quota engine and
+  // `custom_domain_middleware.ts` touches no branding, so both stay.
+  TenantGuardMiddleware: '/middleware',
+  RateLimitMiddleware: '/middleware',
+  CustomDomainMiddleware: '/middleware',
+
+  // --- /internal, also first visible on 2026-09-28, both reached by a dynamic import. The frozen
+  // package already publishes both here.
+  createResolverStateBaseline: '/internal',
+  validateResolvedHostIsPublic: '/internal',
+}
+
+/**
+ * Symbols that stay in sol and that NO entry point publishes, each with the reason, decided by the user
+ * on 2026-09-28.
+ *
+ * WHY THIS IS NOT `unplaced`, AND THE DISTINCTION IS THE WHOLE POINT. An unplaced symbol is one nobody
+ * has decided about, which is what the section below says in those words. A withheld symbol has been
+ * decided: it is demanded, the demand is recorded so the files that declare it are not withdrawn as
+ * dead, and sol publishes it anyway not. Folding the second into the first would put "decided against"
+ * and "nobody looked" into one representation, which is R6 with this generator as the subject.
+ *
+ * ALL THIRTEEN HAVE ONE REASON and it is worth stating once. Their only consumer is `benchmarks`, which
+ * is the old monorepo's own harness rather than a published package, and it reaches them by a path into
+ * `packages/core/build/` PRECISELY BECAUSE the exports map blocks the subpath. Its own docblock says
+ * why: the micro tier runs with no Ignitor and must not touch the `/services` barrel, which re-exports
+ * `tenant_logger`, which top-level-awaits `app.booted()` and throws. This design's rule is that published
+ * surface with no measured demand is withdrawn; its converse is not that all measured demand is
+ * published, least of all when the demander rounds the exports map on purpose and the reason it does is a
+ * defect of sol's own barrel that wave 3 fixes at the source. Wave 11 rewrites `benchmarks`.
+ *
+ * The list can only shrink, like `anchor-debt.json` and `invariant-debt.json`: publishing one means
+ * deleting its line.
+ */
+const BENCH = 'demanded only by the benchmark harness, by a deep path that rounds the exports map on purpose'
+const WITHHELD = {
+  HeaderResolver: BENCH,
+  SubdomainResolver: BENCH,
+  PathResolver: BENCH,
+  DomainOrSubdomainResolver: BENCH,
+  RequestDataResolver: BENCH,
+  'default:TenantResolverRegistry': BENCH,
+  'default:IsolationDriverRegistry': BENCH,
+  'default:SchemaPgDriver': BENCH,
+  'default:ConnectionLru': BENCH,
+  'default:TenantAdapter': BENCH,
+  DEFAULT_MAX_TENANT_CONNECTIONS: BENCH,
+  DEFAULT_EVICTION_GRACE_MS: BENCH,
+  __configureTenancyForTests: `${BENCH}, and it is a test seam the published surface must not carry`,
 }
 
 const bySymbol = new Map()
 for (const r of demand) {
   if (r.isTest) continue
+  // A MODULE ROW IS NOT A SYMBOL, and this table places symbols. Since 2026-09-28 the demand census
+  // records a second kind of row: a consumer that demands a subpath with no name to bind, which three
+  // hosts' `adonisrc.ts` do for `/commands` and `/providers/multitenancy_provider`. Such a row carries no
+  // `symbol` key at all, so without this line they all collapse into one entry keyed `undefined` and the
+  // table reports an unplaced symbol whose name is empty. What that demand decides is whether an ENTRY
+  // POINT must exist, which `03-abi.md` owns and this generator does not.
+  if (r.demand === 'module') continue
   if (!bySymbol.has(r.symbol)) {
     bySymbol.set(r.symbol, { from: new Set(), sites: 0, pkgs: new Set(), typeOnly: true })
   }
@@ -220,12 +282,22 @@ for (const r of demand) {
 
 const rows = []
 const unplaced = []
+const withheld = []
 for (const [symbol, e] of [...bySymbol].sort((a, b) => b[1].sites - a[1].sites)) {
   const leaving = LEAVING.get(symbol)
   let to
   let rename = ''
   if (leaving) {
     to = `@adonisjs-lasagna/${leaving}`
+  } else if (Object.hasOwn(WITHHELD, symbol)) {
+    // WITHHELD ROWS DO NOT JOIN THE MAIN TABLE, and the first attempt put them there with `withheld` in
+    // the destination column. That column's vocabulary is closed, an entry point of sol or a satellite
+    // package, and `build-carry-manifest.mjs` reads it as exactly that: it answered at once that the
+    // crosswalk was sending symbols to a package wave 10 does not build. A third word in a closed
+    // vocabulary is how a downstream reader ends up parsing a state nobody told it about, so the
+    // withheld set lives in its own section with its own reason column and this table keeps its shape.
+    withheld.push(symbol)
+    continue
   } else {
     const placed = MAP[symbol]
     if (!placed) {
@@ -287,6 +359,21 @@ for (const r of rows) {
   )
 }
 lines.push('')
+if (withheld.length) {
+  lines.push('## Withheld')
+  lines.push('')
+  lines.push(
+    `${withheld.length} symbols are demanded, stay in sol, and no entry point publishes them. Each is a ` +
+      `decision with a reason, taken on 2026-09-28, and not an absence of one: the section below is what ` +
+      `an undecided symbol looks like. Recording the demand is what keeps the files that declare these ` +
+      `from being withdrawn as dead; publishing them is a separate question and the answer is no.`
+  )
+  lines.push('')
+  lines.push('| Symbol | Why no entry point publishes it |')
+  lines.push('|---|---|')
+  for (const s of withheld.sort()) lines.push(`| \`${s}\` | ${WITHHELD[s]} |`)
+  lines.push('')
+}
 if (unplaced.length) {
   lines.push('## Unplaced')
   lines.push('')
@@ -314,8 +401,33 @@ if (process.argv.includes('--check')) {
 }
 
 console.log(`símbolos: ${rows.length}   sitios: ${totalSites}   paquetes: ${byPkg.size}`)
-console.log(`sin colocar: ${unplaced.length}`)
+console.log(`sin colocar: ${unplaced.length}   retenidos: ${withheld.length} (declarados, suelo ${Object.keys(WITHHELD).length})`)
 if (unplaced.length) console.log('  ' + unplaced.sort().join(', '))
+
+// AN UNPLACED SYMBOL NOW FAILS THE RUN, and it did not until 2026-09-28. Every symbol the census sees is
+// decided: it departs with a satellite, it lands at an entry point, or it is withheld with a reason. So a
+// symbol in none of those is one a measurement surfaced and nobody answered, which is exactly what the
+// re-derivation of the demand census produced twenty-one of. Printing that and exiting 0 is how the
+// number stays on a summary line nobody reads, which this bundle has measured twice.
+if (unplaced.length) {
+  console.log(
+    `VIOLACION  ${unplaced.length} symbols are placed by nothing. Each one is demand a consumer really ` +
+      `makes, so it lands at an entry point, departs with a satellite in build-abi-partition.mjs, or is ` +
+      `withheld with its reason in WITHHELD. Leaving it here is the fourth option and it is not one.`
+  )
+  process.exit(1)
+}
+// A DECLARED ROW THAT NO LONGER APPLIES FAILS TOO, so the list can only shrink. Without it a symbol that
+// stopped being demanded, or that was later published, would keep a withheld row forever and the table
+// would carry a decision about nothing.
+const stale = Object.keys(WITHHELD).filter((s) => !withheld.includes(s))
+if (stale.length > 0) {
+  console.log(
+    `VIOLACION  WITHHELD declares ${stale.join(', ')}, which the census no longer demands or which is now ` +
+      `placed. Delete the line in the same commit, so the list only shrinks`
+  )
+  process.exit(1)
+}
 if (drift) {
   console.log('VIOLACION  CROSSWALK.md does not match its sources. Regenerate it without --check.')
   process.exit(1)

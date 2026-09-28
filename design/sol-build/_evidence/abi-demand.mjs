@@ -13,6 +13,10 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, sep } from 'node:path'
 import { declareCorpus, assertWalked, HISTORICAL } from './corpus.mjs'
+// The readers, outside this file because a module that calls declareCorpus at the top cannot be
+// imported, so a matcher living here is a matcher no test can reach. See demand-readers.mjs; rule 11 of
+// check-evidence-corpus.mjs runs its self-test.
+import { demandIn } from '../demand-readers.mjs'
 
 const corpus = declareCorpus({
   script: 'abi-demand.mjs',
@@ -27,7 +31,6 @@ const corpus = declareCorpus({
   fixture: 'abi-demand.fixture.json',
 })
 
-const CORE = '@adonisjs-lasagna/saas-tenancy'
 const rows = []
 
 const posix = (p) => p.split(sep).join('/')
@@ -49,40 +52,9 @@ function walk(dir, pkg) {
 }
 
 function scan(file, pkg) {
-  const src = readFileSync(file, 'utf8')
-  // The clause may span newlines (multi-line named imports are the norm here)
-  // but may NOT contain a quote or backtick. That single restriction is what
-  // keeps the match inside its own statement: to reach a later specifier the
-  // lazy quantifier would have to cross the quotes of the one in between.
-  //
-  // It is also what excludes the fixture case. Four crypto architectural specs
-  // build synthetic source as backticked lines, one of which imports
-  // `@adonisjs-lasagna/saas-tenancy/crypto`, a subpath core does not export.
-  // A spanning matcher counted 27 symbols from a path that resolves nowhere.
-  const re = /^[ \t]*import\s+(type\s+)?([^'"`]*?)\s*from\s*'(@adonisjs-lasagna\/saas-tenancy[^']*)'/gm
-  let m
-  while ((m = re.exec(src))) {
-    const clause = m[2].trim()
-    const typeOnly = Boolean(m[1])
-    const subpath = m[3].slice(CORE.length) || '.'
-    const syms = []
-    const braced = clause.match(/\{([\s\S]*)\}/)
-    if (braced) {
-      for (let part of braced[1].split(',')) {
-        part = part.trim()
-        if (!part) continue
-        const isType = /^type\s+/.test(part)
-        part = part.replace(/^type\s+/, '')
-        const name = part.split(/\s+as\s+/)[0].trim()
-        if (name) syms.push({ name, type: typeOnly || isType })
-      }
-    }
-    const def = clause.match(/^([A-Za-z_$][\w$]*)\s*(,|$)/)
-    if (def && !clause.startsWith('{')) syms.push({ name: `default:${def[1]}`, type: typeOnly })
-    const isTest = /\/tests?\//.test(posix(file))
-    for (const s of syms) {
-      rows.push({ pkg, file: posix(file), subpath, symbol: s.name, typeOnly: s.type, isTest })
-    }
+  const isTest = /\/tests?\//.test(posix(file))
+  for (const row of demandIn(readFileSync(file, 'utf8'))) {
+    rows.push({ pkg, file: posix(file), ...row, isTest })
   }
 }
 
@@ -105,29 +77,54 @@ assertWalked(rows.length, 'import sites of @adonisjs-lasagna/saas-tenancy across
 // could not be true on any reachable run, in two of the three scripts that carried the contract.
 corpus.publish(rows)
 
+/**
+ * Where a row's demand is addressed: an exports-map subpath, or an emitted file a deep relative import
+ * reaches by path. They are printed apart because they are different questions, and a deep import exists
+ * precisely BECAUSE the exports map blocks the subpath, so printing one under the other would report an
+ * entry that does not exist.
+ */
+const addressOf = (r) => (r.subpath !== undefined ? r.subpath : `(deep) ${r.path}`)
+
+/**
+ * The table a person reads, and the two columns are not one.
+ *
+ * A MODULE ROW IS NOT A SYMBOL. Until 2026-09-28 this function keyed every row by `r.symbol`, and once
+ * the readers began recording demand on a module with no name to bind, those rows all collapsed into one
+ * entry keyed `undefined` and the table reported `/commands` as having one symbol. That is an absence
+ * folded into the same representation as a real answer, in the printed half of the very census being
+ * repaired for it. They are counted in their own column.
+ */
 function report(label, set) {
-  const bySub = new Map()
+  const byAddr = new Map()
   for (const r of set) {
-    if (!bySub.has(r.subpath)) bySub.set(r.subpath, new Map())
-    const m = bySub.get(r.subpath)
-    if (!m.has(r.symbol)) m.set(r.symbol, { n: 0, pkgs: new Set(), value: 0 })
-    const e = m.get(r.symbol)
-    e.n++
-    if (!r.typeOnly) e.value++
+    const addr = addressOf(r)
+    if (!byAddr.has(addr)) byAddr.set(addr, { syms: new Map(), modules: 0, pkgs: new Set() })
+    const e = byAddr.get(addr)
     e.pkgs.add(r.pkg)
+    if (r.demand === 'module') {
+      e.modules++
+      continue
+    }
+    if (!e.syms.has(r.symbol)) e.syms.set(r.symbol, { n: 0, value: 0 })
+    const s = e.syms.get(r.symbol)
+    s.n++
+    if (!r.typeOnly) s.value++
   }
   console.log(`\n### ${label}`)
-  console.log('subpath                símbolos  imports  de-valor  paquetes')
-  for (const [sub, m] of [...bySub].sort((a, b) => b[1].size - a[1].size)) {
-    const n = [...m.values()].reduce((a, e) => a + e.n, 0)
-    const v = [...m.values()].filter((e) => e.value > 0).length
-    const pkgs = new Set([...m.values()].flatMap((e) => [...e.pkgs]))
+  console.log('direccion              símbolos  imports  de-valor  módulo  paquetes')
+  for (const [addr, e] of [...byAddr].sort((a, b) => b[1].syms.size - a[1].syms.size)) {
+    const n = [...e.syms.values()].reduce((a, s) => a + s.n, 0)
+    const v = [...e.syms.values()].filter((s) => s.value > 0).length
     console.log(
-      `${(sub + ' '.repeat(22)).slice(0, 22)} ${String(m.size).padStart(7)} ${String(n).padStart(8)} ${String(v).padStart(9)}  ${pkgs.size}`
+      `${(addr + ' '.repeat(22)).slice(0, 22)} ${String(e.syms.size).padStart(7)} ${String(n).padStart(8)} ` +
+        `${String(v).padStart(9)} ${String(e.modules).padStart(7)}  ${e.pkgs.size}`
     )
   }
+  const symbolRows = set.filter((r) => r.demand === 'symbol')
+  const moduleRows = set.filter((r) => r.demand === 'module')
   console.log(
-    `TOTAL ${label}: ${new Set(set.map((r) => r.subpath + '#' + r.symbol)).size} símbolos / ${set.length} sitios`
+    `TOTAL ${label}: ${new Set(symbolRows.map((r) => addressOf(r) + '#' + r.symbol)).size} símbolos en ` +
+      `${symbolRows.length} sitios, más ${moduleRows.length} sitios que demandan un módulo sin nombrar símbolo`
   )
 }
 

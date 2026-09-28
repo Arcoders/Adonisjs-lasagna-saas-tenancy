@@ -79,19 +79,66 @@ const FAST = [
   {
     label: 'the instrument stops following the modules the scanner imports',
     file: TAKE,
-    from: "    for (const m of code.matchAll(/(?:^|\\n)\\s*(?:import|export)\\s[^'\";]*?from\\s*['\"](\\.[^'\"]+)['\"]/g)) specs.add(m[1])",
-    to: "    void code",
-    expect: ['19', '19b'],
+    from: "    const specs = new Set(allSpecifiers(source).filter((s) => s.startsWith('.')))",
+    to: '    const specs = new Set()',
+    expect: ['19', '19b', '19f', '19g', '19h'],
   },
   {
-    label: 'the instrument reader stops stripping comments, so a docblock becomes an import',
-    file: TAKE,
-    from: '    const code = stripComments(source)',
-    to: '    const code = source',
-    // Caught by 19e and NOT by 19d, and the distinction is the finding: 19d passes a stub with no comment
-    // in it, so it exercises the walk and never the stripping. 19e was written on 2026-09-27 because this
-    // mutant was planted and the whole suite stayed green.
+    // THE CLOSURE READER LIVES IN carry-readers.mjs SINCE 2026-09-28, because the one that lived here was
+    // strictly weaker than it and missed two supported import forms. Planting in the real reader is what
+    // proves the census-level cases are wired to it rather than to a copy.
+    label: 'the shared reader stops stripping comments, so a docblock becomes an import',
+    file: READERS,
+    // THE ANCHOR CARRIES THE SIGNATURE, because the bare line is not unique: all three readers in that
+    // file open with it, and without the signature this mutant edited `reExports` and then reported that
+    // the census suite had missed a stripper nobody had removed.
+    from: 'export function allSpecifiers(source) {\n  const clean = stripComments(source)',
+    to: 'export function allSpecifiers(source) {\n  const clean = source',
     expect: ['19e'],
+  },
+  {
+    label: 'the shared reader stops seeing a bare side-effect import, which is the hole of 2026-09-28',
+    file: READERS,
+    from: "  for (const m of clean.matchAll(/(?:^|\\n)\\s*import\\s*['\"]([^'\"]+)['\"]/g)) out.add(m[1])",
+    to: '  void 0',
+    expect: ['19f'],
+  },
+  {
+    label: 'the shared reader stops seeing a dynamic import, the other half of that hole',
+    file: READERS,
+    from: "  for (const m of clean.matchAll(/\\bimport\\s*\\(\\s*['\"]([^'\"]+)['\"]\\s*\\)/g)) out.add(m[1])",
+    to: '  void 0',
+    expect: ['19g'],
+  },
+  {
+    // ADOPTION BUILDS THE ROW FROM THE FILE, NOT FROM WHAT THE CHILD PRINTED, since 2026-09-28. Two
+    // lenses reached the old shape independently: one extra console.log and the act wrote a row pinning
+    // bytes nobody had read.
+    label: 'adoption stops comparing what the child printed with the census on disk',
+    file: TAKE,
+    from: '    if (sha !== identico[3] || bytes.length !== Number(identico[2])) {',
+    to: '    if (false) {',
+    // NOT the line that builds the row. With this comparison in place, building the row from the printed
+    // digest is equivalent code and that mutant was green for the right reason; the guard is the
+    // comparison, so the guard is what gets removed.
+    expect: ['20f'],
+  },
+  {
+    label: 'a row whose instrument is malformed stops being shape-checked, so the gate throws',
+    file: TAKE,
+    from: '  if (!Array.isArray(row.instrument)) {',
+    to: '  if (false) {',
+    // A CRASH IS THE CORRECT MANIFESTATION, as for the other null guards here: the guard is what stops the
+    // loop below iterating something that is not an array, so removing it throws rather than failing a
+    // named case. That the gate CRASHES instead of reporting is the whole reason the guard exists.
+    expectRed: true,
+  },
+  {
+    label: 'a field rule 12 checks loses its repair, so a red cannot be cleared',
+    file: TAKE,
+    from: '      already.row.census_bytes === bytes.length &&\n      already.row.scanner === name',
+    to: '      true',
+    expect: ['20c'],
   },
   {
     label: 'a birth stops replacing the stale row of a census that was deleted',
@@ -162,8 +209,39 @@ const SLOW = [
 ]
 
 const originals = new Map(FILES.map((f) => [f, readFileSync(f, 'utf8')]))
+
+/**
+ * Puts back exactly what this script planted, and REFUSES if the file on disk is not that.
+ *
+ * WHY, MEASURED ON 2026-09-28 BY LOSING WORK TO IT. This script is a writer: it captures three files at
+ * start and writes them back at the end. A run takes about twenty minutes because seven of its mutants
+ * are judged by a suite that spawns twelve scanners, and during one of those runs the tree was edited.
+ * The restore then put the twenty-minute-old capture over four edits, and the only reason it was noticed
+ * is that the digests were compared by hand afterwards. A blind restore is an overwrite wearing the word
+ * "restore", which is the same shape this whole commit is about one level down: a write that reports
+ * success while destroying a measurement.
+ *
+ * So the file has to hold what this script last wrote to it. If it does not, somebody else did, and the
+ * right answer is to stop and say which file rather than to guess whose bytes matter more.
+ */
+const planted = new Map()
 const restore = () => {
+  const foreign = []
+  for (const f of FILES) {
+    const expected = planted.get(f)
+    if (expected !== undefined && readFileSync(f, 'utf8') !== expected) foreign.push(f)
+  }
+  if (foreign.length > 0) {
+    console.error(
+      `\n${foreign.join(', ')} changed while this run held ${foreign.length === 1 ? 'it' : 'them'}, so what ` +
+        `is on disk is not what this script planted and restoring would overwrite somebody else's work. ` +
+        `Nothing is written. The captured originals are the ones from the start of this run; recover from ` +
+        `git, or re-run this script when the tree is still.`
+    )
+    process.exit(2)
+  }
   for (const f of FILES) writeFileSync(f, originals.get(f))
+  planted.clear()
 }
 
 function run(script) {
@@ -193,7 +271,9 @@ function judge(mutants, script, label) {
       alive++
       continue
     }
-    writeFileSync(m.file, src.replace(m.from, m.to))
+    const mutated = src.replace(m.from, m.to)
+    writeFileSync(m.file, mutated)
+    planted.set(m.file, mutated)
     const r = run(script)
     restore()
 

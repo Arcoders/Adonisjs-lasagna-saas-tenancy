@@ -34,19 +34,27 @@
   "censuses": {
     "abi-demand.json": {
       "scanner": "abi-demand.mjs",
-      "instrument_sha256": "4369b6aa6140667aa238b501791c2381ce7c2e20fb3e0074796f03a4f53a0f0e",
+      "instrument_sha256": "a82bee9d4b8822065a35e13b6f07858fc56a94331f61d1936f43add45ce03e79",
       "instrument": [
         {
           "rel": "design/sol-build/_evidence/abi-demand.mjs",
-          "sha256": "bc6aacb23f9c0f87e636c5c0e1b296e49b9449eda62e7a62497804755c3f9960"
+          "sha256": "7871959ed6b15d4c05d6289dd301030c1f95a2812e8d8cde1fa8dab9b727262b"
         },
         {
           "rel": "design/sol-build/_evidence/corpus.mjs",
           "sha256": "4b297fe698ea59965cc84dfe8a66831c8092f83a7313a2a822e77fba895b1ba5"
+        },
+        {
+          "rel": "design/sol-build/carry-readers.mjs",
+          "sha256": "f06c2732f41056753dc1095a7f78f3c5e5cb8440d3cc2c36076a3c56366f1216"
+        },
+        {
+          "rel": "design/sol-build/demand-readers.mjs",
+          "sha256": "39d02fe61472c2989740360e11fe0045aea114caead992879c01f42334dcc116"
         }
       ],
-      "census_sha256": "7eee755f62a711df9be1e7bb979175a03914234214123403ddb8947dcb96f43f",
-      "census_bytes": 180187,
+      "census_sha256": "b42d271fab4c9b7539f4cb20a3e6a667d38b92b848b611edf3db22013918462a",
+      "census_bytes": 235740,
       "corpus": {
         "ref": "e861abd",
         "dirty": 13
@@ -54,11 +62,11 @@
     },
     "abi-supply.json": {
       "scanner": "abi-supply.mjs",
-      "instrument_sha256": "be6c2545b66c7c90b0fca5da34ea6e85085351384b9229b6533fadf5914df891",
+      "instrument_sha256": "5db8e7e1bb1debcd30d4843eba4a41db1a07d3c099d0c15a31c2ae5e0a13fc88",
       "instrument": [
         {
           "rel": "design/sol-build/_evidence/abi-supply.mjs",
-          "sha256": "765063f571e63da12f02e0e174bd9da2306aaf04c22251e81f42512232a20937"
+          "sha256": "dbb32a60395baceacbf8417ec5a04b3c2ef78081c975dcad0f0c2f2f38663b65"
         },
         {
           "rel": "design/sol-build/_evidence/corpus.mjs",
@@ -74,7 +82,7 @@
     },
     "carry-surface.json": {
       "scanner": "carry-surface.mjs",
-      "instrument_sha256": "731f14f8671272a443ad59abe25f7867bb48dfe3f8cd16985e205273a2aa27b8",
+      "instrument_sha256": "f4cd4a0fe7c3b69f7d679483169ede3e0e4eef2b54894d4b8ae480998574ffab",
       "instrument": [
         {
           "rel": "design/sol-build/_evidence/carry-surface.mjs",
@@ -86,7 +94,7 @@
         },
         {
           "rel": "design/sol-build/carry-readers.mjs",
-          "sha256": "d31536e3048f86db8d595b5e5d34511f8acfdf5c8595ed1735ce07237bebdf64"
+          "sha256": "f06c2732f41056753dc1095a7f78f3c5e5cb8440d3cc2c36076a3c56366f1216"
         }
       ],
       "census_sha256": "db713f6e307c0fbde6fb5642b5ae748e2ce63811fd6dab8c037a2819a26482e6",

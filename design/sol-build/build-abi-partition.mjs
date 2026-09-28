@@ -60,6 +60,14 @@ export const OWNERS = [
 export const OWNER = {
   // --- the six departing satellites, plus the quota engine
   MetricsService: 'metrics',
+  // Both first visible on 2026-09-28. `TrackMetricsMiddleware` imports `MetricsService`. `MetricsFlushed`
+  // is declared in `src/events/metrics_flushed.ts` and emitted by `src/commands/tenant_metrics_flush.ts`,
+  // so the event leaves with the engine that raises it, and `reporting`, which subscribes to it through
+  // `await import('@adonisjs-lasagna/saas-tenancy/events')`, takes it from the metrics package instead.
+  // That subscription is the row that refuted `22-manifest.md`'s rule 5 excluding `/events` from its
+  // blind class on the ground that a subscription is a static import.
+  TrackMetricsMiddleware: 'metrics',
+  MetricsFlushed: 'metrics',
   TenantMetric: 'metrics',
   TenantCustomMetric: 'metrics',
   TenantMetricMonthly: 'metrics',
@@ -75,6 +83,12 @@ export const OWNER = {
   TenantFeatureFlag: 'feature-flags',
   EvaluationStrategyRegistry: 'feature-flags',
   ImpersonationService: 'impersonation',
+  // Visible for the first time on 2026-09-28, when the demand census learned to read the
+  // `import('...').then((m) => ({ default: m.X }))` three hosts load their middleware with. It departs
+  // because it imports `ImpersonationService`, which departs, and that was MEASURED in the frozen source
+  // rather than inferred from the name: the same measurement KEPT `RateLimitMiddleware`, which touches no
+  // quota engine, and `CustomDomainMiddleware`, which touches no branding.
+  ImpersonationMiddleware: 'impersonation',
   ComplianceReportService: 'compliance',
   ComplianceControl: 'compliance',
   ControlDetection: 'compliance',
@@ -103,7 +117,14 @@ export const OWNER = {
  * It only shrinks. Lower it in the same commit as the rows that close the gap, and never raise it:
  * a rise means a new symbol reached the census with nobody deciding where it goes.
  */
-export const UNOWNED_CEILING = 130
+// 130 until 2026-09-28, when the demand census was re-derived against a repaired reader and eighteen
+// more symbols became visible to this partition: twenty-one in total, of which three were given a
+// satellite owner in the same commit. The rest are sol's by the default this file argues for, and that
+// includes the thirteen `CROSSWALK.md` withholds, because withheld means sol keeps it and publishes it
+// nowhere, which is a placement question and not an ownership one. The ceiling moves with the
+// measurement rather than against it: the number rose because the instrument stopped being blind, not
+// because the boundary moved.
+export const UNOWNED_CEILING = 148
 
 /**
  * Group the production demand rows by (subpath, symbol) and assign each to an owner.
@@ -115,7 +136,12 @@ export const UNOWNED_CEILING = 130
  * spec for it would be a spec over an empty subject: the guard is the lookup itself.
  */
 export function partition(rows, owner = OWNER) {
-  const prod = rows.filter((r) => !r.isTest)
+  // A MODULE ROW IS NOT A SYMBOL, and this partition assigns symbols to owners. Since 2026-09-28 the
+  // demand census records a second kind of row, a consumer demanding a subpath with no name to bind, and
+  // it carries no `symbol` key. Without this filter every such row keys on `undefined` and the unowned
+  // ceiling counts a symbol that does not exist. Filtered HERE rather than at the call site so that
+  // `partition` is total over whatever census it is handed, which is what its self-test drives.
+  const prod = rows.filter((r) => !r.isTest && r.demand !== 'module')
   const bySymbol = new Map()
   for (const r of prod) {
     const key = r.subpath + '#' + r.symbol
@@ -213,6 +239,19 @@ function selfTest() {
       { ...counts([...base, row('OnlyInATest', { isTest: true })]), ceiling: 1 },
       0,
     ],
+    // A MODULE ROW IS NOT A SYMBOL. The demand census gained a second kind of row on 2026-09-28, for a
+    // consumer that demands a subpath with no name to bind, and such a row carries no `symbol` key at
+    // all. Unfiltered it keys on `undefined` and the unowned ceiling counts a symbol that does not
+    // exist, which is an absence given the representation of a real answer inside the generator whose
+    // ceiling exists to make absences visible.
+    [
+      'null mutant: una fila de MODULO no es un simbolo y no mueve el recuento',
+      {
+        ...counts([...base, { pkg: 'p', file: 'p/a.ts', subpath: '/commands', demand: 'module', typeOnly: false, isTest: false }]),
+        ceiling: 1,
+      },
+      0,
+    ],
     // The closed set over the WHOLE map. Five of the thirty-two owner rows name a symbol no
     // production consumer imports, so before 2026-09-20 a destination typed wrong in one of them
     // reached no rule at all: `foreign` is built while walking the census, and the census never
@@ -254,7 +293,7 @@ function selfTest() {
   const total = cases.length + 2
   // A derived count says what ran and nothing about what stopped running, so it carries a floor
   // that only shrinks by an edit a reviewer reads. Same shape as `check-evidence-corpus.mjs`'s.
-  const FLOOR = 10
+  const FLOOR = 11
   if (total < FLOOR) {
     console.error(`\nbuild-abi-partition --self-test: ${total} casos, por debajo del suelo declarado de ${FLOOR}`)
     process.exit(1)

@@ -46,7 +46,7 @@
 import { readFileSync, writeFileSync, readdirSync, existsSync, mkdtempSync, mkdirSync, cpSync, rmSync, statSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { join, dirname, basename, resolve, sep } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 // The fence's own pure halves, imported so the self-test can plant their branches without a child
@@ -55,7 +55,8 @@ import { tmpdir } from 'node:os'
 import { decide, artefactOf, publish } from './_evidence/corpus.mjs'
 // The provenance readers, imported from the module that owns the write rather than retyped, so the gate
 // and the tool cannot disagree about what an instrument is or what a row must look like.
-import { instrumentOf, readLedger, rowOf } from './take-census.mjs'
+import { instrumentOf, readLedger, rowOf, digestOf } from './take-census.mjs'
+import { allSpecifiers } from './carry-readers.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const EVIDENCE = join(HERE, '_evidence')
@@ -378,7 +379,53 @@ export function noWriter(name, source, readModule = () => null) {
  * The rule is derived and not a list. A scanner with no sibling exercises it zero times and that is
  * not a violation; what is a violation is a sibling with no `--self-test`, or one whose run fails.
  */
-export function siblingSelfTest(spec, at, spawn) {
+/**
+ * How many cases each module this directory depends on must be SEEN to run.
+ *
+ * A DECLARED NUMBER, because the closing round of 2026-09-28 measured what the absence of one costs.
+ * The rule took "the source contains the string --self-test" plus "the child exited 0" as proof a suite
+ * had run, and neither is evidence: deleting `take-census.mjs`'s whole `if (import.meta.main)` block
+ * leaves a module that exits 0 for any argument, and three lenses reproduced every gate staying green
+ * while the writer became a dead CLI whose 50 cases never ran. Each module prints its own count and this
+ * is what that count is held against, so a suite that shrinks does so in a commit that says so.
+ */
+export const SIBLING_FLOORS = {
+  '../carry-readers.mjs': 33,
+  '../demand-readers.mjs': 34,
+  '../take-census.mjs': 66,
+}
+
+/**
+ * Runs a module this directory depends on, either as a program or as a DEPENDENCY.
+ *
+ * `cwd` IS THE SYSTEM TEMP DIRECTORY AND NOT THE REPOSITORY ROOT. Rule 13 spawned the writer with the
+ * live repository as its working directory and no containment, so a relative write from inside that
+ * suite landed in the real tree while this gate's tripwires, which cover the scratch copy and
+ * `design/sol-build`, reported nothing. Every self-test here builds its own tree under `tmpdir()`, so
+ * none of them needs the repository root to be anywhere in particular.
+ */
+function spawnSibling(target, args = ['--self-test'], asDependency = false) {
+  let entry = target
+  let scratch = null
+  if (asDependency) {
+    // A REAL ENTRY FILE RATHER THAN `-e`, because node parses what follows `-e` as its OWN options and
+    // answered `bad option: --self-test`, which would have made this rule report every module as
+    // hijacking its importer. The harness has to be a module the flag reaches as a script argument,
+    // exactly as an ordinary importer would.
+    scratch = mkdtempSync(join(tmpdir(), 'sibling-import-'))
+    entry = join(scratch, 'harness.mjs')
+    writeFileSync(entry, `import ${JSON.stringify(pathToFileURL(target).href)}\n`)
+  }
+  try {
+    return { status: 0, out: execFileSync(process.execPath, [entry, ...args], { encoding: 'utf8', stdio: 'pipe', cwd: tmpdir() }) }
+  } catch (e) {
+    return { status: e.status ?? -1, out: (e.stdout ?? '') + (e.stderr ?? '') }
+  } finally {
+    if (scratch) rmSync(scratch, { recursive: true, force: true })
+  }
+}
+
+export function siblingSelfTest(spec, at, spawn, floors = SIBLING_FLOORS) {
   const source = readFileSync(at, 'utf8')
   if (!source.includes('--self-test')) {
     return `${spec} is imported by a scanner in this directory and declares no --self-test. It holds ` +
@@ -388,6 +435,38 @@ export function siblingSelfTest(spec, at, spawn) {
   const { status, out } = spawn(at)
   if (status !== 0) {
     return `${spec}: its own --self-test fails, so the readers the census is built on are red. ${out.trim().split('\n').slice(-3).join(' ')}`
+  }
+  // AN EXIT CODE IS NOT A SUITE. The count the module printed is, and it is held against a declared
+  // floor: a module whose entry block is gone prints nothing and exits 0, which is the state that read as
+  // "escritor probado: si" over a writer running zero cases.
+  const ran = /\bOK\s*\((\d+)\s+casos\)/.exec(out)
+  const want = floors[spec]
+  if (want === undefined) {
+    return `${spec} is depended on by this directory and declares no case floor in SIBLING_FLOORS, so the ` +
+      `number of its cases that ran is compared with nothing`
+  }
+  if (!ran) {
+    return `${spec}: its --self-test exited 0 and printed no case count, so nothing says a single case ran. ` +
+      `A module whose entry block is deleted exits 0 for every argument`
+  }
+  if (Number(ran[1]) < want) {
+    return `${spec}: its --self-test ran ${ran[1]} cases, below the declared floor of ${want}. Deleting a case ` +
+      `is removing a guard, so the floor moves in the commit that removes it`
+  }
+  // AND IT MUST BE SILENT WHEN IMPORTED. This is the class the `import.meta.main` guard closed in ONE
+  // file on 2026-09-27, and a lens of the round after it pointed out that the class was still open for
+  // every other module on this gate's import chain. It is not a hypothesis: without the guard,
+  // `carry-readers.mjs` ran its whole suite and called `process.exit` inside any process whose argv
+  // carried `--self-test`, and since this gate imports `take-census.mjs` which imports that module, this
+  // gate's own 59 cases reported success having never run. A rule that trusts the next author to
+  // remember the guard is prose. This imports the module as a DEPENDENCY, with the flag in argv, and
+  // requires it to do nothing.
+  const asDependency = spawn(at, ['--self-test'], true)
+  if (asDependency.status !== 0 || asDependency.out.trim() !== '') {
+    return `${spec}: importing it with --self-test in argv exits ${asDependency.status} and prints ` +
+      `${JSON.stringify(asDependency.out.trim().slice(0, 80))}. A module on this gate's import chain that ` +
+      `acts on process.argv at module scope hijacks whatever imports it, and that is how a 59-case suite ` +
+      `once exited 0 having run none of them. Guard it with import.meta.main`
   }
   return null
 }
@@ -415,6 +494,17 @@ export function siblingSelfTest(spec, at, spawn) {
  * pins bytes to a source closure. Whether that closure asks the right question is what a panel found out
  * about `abi-demand.mjs` by reading production sources, and no digest here would have reported it. Nor
  * does a moved digest mean the answer changed: a comment moves it. What answers that is `--print`.
+ *
+ * AND IT CANNOT TELL A RECORDED DIGEST FROM A TYPED ONE. This is the weak point of the whole
+ * arrangement, named here rather than left for the next round to find: the ledger is a file in the
+ * repository, so recomputing the digest by hand and typing it in clears this rule's red without any
+ * scanner ever running, and on a machine without the frozen monorepo that is the ONLY route from red to
+ * green. Raising the cost is all that was done about it: a row carries the whole module list, so a hand
+ * edit has to be right about every module's hash as well, and a wrong one is caught the moment anybody
+ * runs `--print` against the corpus. What makes the edit ANSWERABLE is that it is a diff a reviewer
+ * reads, which is the same footing `invariant-bodies.hash.json` stands on and the same footing
+ * `check-isthmus-pillar.mjs` states for its own rows. An honest weak mechanism is usable here; a
+ * dishonest strong one is how the corpus this design replaces got where it is.
  */
 export function censusPinned(name, census, instrument, censusSha, censusBytes, ledger) {
   if (!ledger.ok) return [`${name}: ${ledger.reason}, so ${census} is held by nothing`]
@@ -434,6 +524,19 @@ export function censusPinned(name, census, instrument, censusSha, censusBytes, l
       `${name}: census-derivations.json's row for ${census} names ${row.scanner} as its scanner, and this ` +
         `scanner declares that output. A row whose scanner nothing checks records a claim that cannot be ` +
         `contradicted`
+    )
+  }
+  // THE ROW'S OWN TWO HALVES MUST AGREE. The digest is what the rule below compares and the module list
+  // is what a reviewer reads, and nothing held them against each other, so the list was free-form: it
+  // could name any modules at all while the digest beside it described others. Recomputing it here is
+  // what makes the readable half load-bearing.
+  const recomputed = digestOf(row.instrument)
+  if (recomputed !== row.instrument_sha256) {
+    v.push(
+      `${name}: census-derivations.json's row for ${census} lists modules that digest to ` +
+        `${recomputed.slice(0, 12)} and records instrument_sha256 ${String(row.instrument_sha256).slice(0, 12)}. ` +
+        `The row disagrees with itself, so one of its two halves was written by something other than the ` +
+        `tool and the list a reviewer reads describes a different instrument from the one the rule compares`
     )
   }
   if (row.instrument_sha256 !== instrument.digest) {
@@ -474,9 +577,13 @@ export function censusPinned(name, census, instrument, censusSha, censusBytes, l
  * the first newline cannot see one.
  */
 export function localImports(source) {
-  const out = new Set()
-  for (const m of source.matchAll(/(?:^|\n)\s*import\s[^'";]*?from\s*['"](\.[^'"]+)['"]/g)) out.add(m[1])
-  return [...out]
+  // IT IS `allSpecifiers` NOW, for the reason `instrumentOf` learned on 2026-09-28 one level down: this
+  // bundle ships one tested reader for this question and every hand-written second one has been weaker.
+  // This one missed `export * from '../x.mjs'`, which `instrumentOf` catches, so a sibling could sit
+  // INSIDE a census's pinned closure and never be reached by rule 11, which is the rule that requires a
+  // sibling to carry a self-test; it also missed a bare side-effect import, so rule 8's writer scan never
+  // opened such a module either. Both are the same defect wearing two rule numbers.
+  return allSpecifiers(source).filter((s) => s.startsWith('.'))
 }
 
 /**
@@ -791,13 +898,7 @@ export function inspect(dir, { run = true, cwd = join(dir, '..', '..', '..') } =
       // are its test; asking it for a `--self-test` would be this gate reporting itself.
       if (at.startsWith(dir + sep) || !existsSync(at) || seenSiblings.has(at)) continue
       seenSiblings.add(at)
-      const failed = siblingSelfTest(spec, at, (target) => {
-        try {
-          return { status: 0, out: execFileSync(process.execPath, [target, '--self-test'], { encoding: 'utf8', stdio: 'pipe' }) }
-        } catch (e) {
-          return { status: e.status ?? -1, out: (e.stdout ?? '') + (e.stderr ?? '') }
-        }
-      })
+      const failed = siblingSelfTest(spec, at, spawnSibling)
       if (failed) violations.push(failed)
     }
 
@@ -866,6 +967,26 @@ export function inspect(dir, { run = true, cwd = join(dir, '..', '..', '..') } =
     }
   }
 
+  // RULE 12 READ THE LEDGER ONLY FROM THE SCANNERS INWARDS, so a row nothing points at was held by
+  // nothing: a census that stopped being declared, a row for a file that never existed, or a row whose
+  // scanner was renamed all sat there green, and the `corpus` field of such a row could name any tree at
+  // all with no rule to say so. Walking it the other way costs one loop and closes the direction.
+  if (ledger.ok) {
+    const declared = new Set()
+    for (const name of names) {
+      const d = declarationOf(readFileSync(join(dir, name), 'utf8'))
+      if (d?.kind === 'HISTORICAL' && d.output) declared.add(basename(d.output))
+    }
+    for (const census of Object.keys(ledger.doc.censuses ?? {})) {
+      if (declared.has(census)) continue
+      violations.push(
+        `census-derivations.json holds a row for ${census}, which no scanner in this directory declares as ` +
+          `its output. A row nothing points at is pinned by nothing and checked by nothing: either the ` +
+          `census left and its row goes with it in that commit, or a scanner stopped declaring it`
+      )
+    }
+  }
+
   // The fence module is not a scanner and is excluded from `scanners()`, but it is the file that
   // holds the choke: if IT imported a writer the whole arrangement is decoration.
   // RULE 13: the tool that WRITES this directory carries a self-test, and it passes.
@@ -883,13 +1004,7 @@ export function inspect(dir, { run = true, cwd = join(dir, '..', '..', '..') } =
         'or a ledger row. Without it this directory has no way in, which is the hole --emit was cut to close'
     )
   } else {
-    const failed = siblingSelfTest('../take-census.mjs', writer, (target) => {
-      try {
-        return { status: 0, out: execFileSync(process.execPath, [target, '--self-test'], { encoding: 'utf8', stdio: 'pipe' }) }
-      } catch (e) {
-        return { status: e.status ?? -1, out: (e.stdout ?? '') + (e.stderr ?? '') }
-      }
-    })
+    const failed = siblingSelfTest('../take-census.mjs', writer, spawnSibling)
     if (failed) violations.push(failed)
     else writerTested = true
   }
@@ -1364,7 +1479,7 @@ function selfTest() {
   const c12j = make('ledger-wrong-bytes', editLedger((doc) => { doc.censuses['abi-demand.json'].census_bytes = 7 }))
   say(
     '12j un census_bytes que no cuadra se reporta, asi que ese campo tambien lo lee alguien',
-    inspect(c12j, { run: false }).violations.some((v) => v.includes('is 180187 bytes and its row records 7'))
+    inspect(c12j, { run: false }).violations.some((v) => /abi-demand\.json is \d+ bytes and its row records 7/.test(v))
   )
   // 12k. RULE 12'S SUBJECT CAN FALL WITHOUT REACHING ZERO, which is why its floor is a declared number.
   const c12k = make('historical-reclassified', (d) => {
@@ -1634,12 +1749,19 @@ if (import.meta.main) {
     // 2026-09-27 rewrote one scanner's declaration from HISTORICAL to COMMITTED and watched this subject
     // fall from three censuses to two, green, with a 180 KB measurement left held by nothing. Zero is not
     // the only inert state a counter can reach.
-    if (r.pinned < PINNED_FLOOR) {
+    // IT BINDS IN BOTH DIRECTIONS, which it did not until 2026-09-28. As a one-sided floor it pinned only
+    // the three censuses that existed when the literal was typed: a fourth could be born, live and be
+    // dropped with the gate green throughout and the status line reading `censos fijados: 4 (suelo 3)`,
+    // so the number that exists to make the subject visible was describing a subject nobody had declared.
+    // This is the discipline `UNOWNED_CEILING` already carries and the reason it carries it.
+    if (r.pinned !== PINNED_FLOOR) {
       r.violations.push(
-        `rule 12 held ${r.pinned} committed censuses against census-derivations.json, below the declared ` +
-          `floor of ${PINNED_FLOOR}. Either a census lost its producer or a scanner stopped declaring ` +
-          `HISTORICAL, and in both cases a committed measurement is now pinned by nothing. Move the floor ` +
-          `in the commit that removes the census`
+        `rule 12 held ${r.pinned} committed censuses against census-derivations.json and PINNED_FLOOR ` +
+          `declares ${PINNED_FLOOR}. ${
+            r.pinned < PINNED_FLOOR
+              ? 'A census lost its producer or a scanner stopped declaring HISTORICAL, so a committed measurement is pinned by nothing.'
+              : 'A census was added without declaring it here, so the number that makes this rule’s subject visible describes a subject nobody wrote down.'
+          } Move the number in the same commit`
       )
     }
     if (!r.writerTested) {
