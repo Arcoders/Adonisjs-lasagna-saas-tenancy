@@ -260,6 +260,17 @@ function selfTest() {
   return failures.length
 }
 
-if (process.argv.includes('--self-test')) {
+// GUARDED BY `import.meta.main`, AND IT WAS NOT UNTIL 2026-09-27. Without the guard this module runs its
+// suite and calls `process.exit` inside ANY process that imports it while `--self-test` sits in argv, and
+// the first importer proved it: `take-census.mjs` began importing `stripComments`, the fence gate imports
+// `take-census.mjs`, and `check-evidence-corpus.mjs --self-test` then printed this file's 35 lines and
+// exited 0 without running a single one of its own 37 cases. A gate reporting success over a suite it
+// never ran is the exact shape this bundle exists to refuse, and it was reachable because a flag meant
+// for a command line was read by a module that can be a dependency.
+//
+// `check-generators-honour-check.mjs`'s rule 2 asserts that importing a module prints nothing and writes
+// nothing, and it passed over this file only because its own argv carries no such flag. The spawn in rule
+// 11 of the fence is unaffected: there this file IS the entry point.
+if (import.meta.main && process.argv.includes('--self-test')) {
   process.exit(selfTest() === 0 ? 0 : 1)
 }

@@ -236,13 +236,22 @@ Every sol gate also takes `--self-test`, and that is the half worth running: it 
 against a patched input and asserts the run goes red. `check-crossrefs` has 29 cases,
 `check-invariant-ids` 13, `build-invariants` 12, `check-anchors` 27, `build-demand-coverage` 20,
 `check-readme-counts` 15, `check-isthmus-pillar` 18, `check-record-closing-round` 27,
-`check-inputs-adjudicated` 24, `check-evidence-corpus` 44, `build-abi-partition` 10,
-`build-carry-manifest` 43 and `take-census` 20. `carry-readers.mjs` has 33 and is not a gate: it is
+`check-inputs-adjudicated` 24, `check-evidence-corpus` 59, `build-abi-partition` 10,
+`build-carry-manifest` 43 and `take-census` 50. `carry-readers.mjs` has 33 and is not a gate: it is
 the three readers `_evidence/carry-surface.mjs` used to hold, moved out on 2026-09-24 so a mutant
 could break one, after the census they produced was found wrong about thirteen files. Rule 11 of
 `check-evidence-corpus.mjs` runs it, so a module a scanner imports from outside `_evidence/` is
-tested or the fence is red. In `scripts/`, `check.mjs` has 14, every one of which spawns the runner,
-`check-api-entry-coverage.mjs` 20 and `check-api-report.mjs` 17.
+tested or the fence is red, and **rule 13 does the same for `take-census.mjs`**, which is neither a
+scanner nor imported by one: its self-test was the whole enforcement of the rule authorising every
+write in `_evidence/`, and until 2026-09-27 no register ran it. In `scripts/`, `check.mjs` has 14,
+every one of which spawns the runner, `check-api-entry-coverage.mjs` 20 and `check-api-report.mjs` 17.
+
+**A self-test that runs on IMPORT is a gate that reports success over nothing**, and that was measured
+here on 2026-09-27. `carry-readers.mjs` guarded its suite with `process.argv.includes('--self-test')`
+and nothing else, so the moment `take-census.mjs` imported its comment stripper, and the fence gate
+imported `take-census.mjs`, `check-evidence-corpus.mjs --self-test` printed that module's 35 lines and
+exited 0 having run none of its own 59 cases. The guard is now `import.meta.main && ...`. Before adding
+an import edge between two modules of this bundle, check what the importee does with `process.argv`.
 
 `check-record-closing-round.mjs` also takes `--record`, which rewrites `invariant-bodies.hash.json`.
 That ledger pins every invariant block's body, and a block whose hash has moved either names a record,
@@ -381,6 +390,28 @@ census had no way to be born, and rule 10 spawns it and requires the refusal in 
 lives outside `_evidence/` so that `corpus.mjs` still imports no writer. There are twelve scanners
 now: `carry-surface.mjs` measures the 368 carriable files of the frozen package, and its committed
 answer is what `build-carry-manifest.mjs` reads.
+
+**Since 2026-09-27 every census is also PINNED to the instrument that produced it**, in
+`census-derivations.json`, and rule 12 of `check-evidence-corpus.mjs` is what holds it. The instrument
+is a **closure**, not a file: the scanner plus every module it reaches by a static relative import,
+transitively, which for these three is the scanner plus `_evidence/corpus.mjs` plus, for
+`carry-surface.mjs`, `../carry-readers.mjs`. Hashing the scanner alone was tried and broke in both
+directions: it missed the renderer, so reformatting one function in `corpus.mjs` moved all three
+censuses with the gate green, and it missed the sibling readers, so the one census whose readers had
+already been found wrong was the one the rule could not hold. The ledger has a second half worth as
+much: a census EDITED BY HAND is red, which nothing here could see before.
+
+**`take-census.mjs` has two acts and neither can overwrite a census.** A birth writes a census that is
+absent. An **adoption** (`--adopt`) writes a ledger row and never a census, and is admitted only when
+the committed census still reproduces, which the scanner's own `--print` run must say. So the only way
+to clear a moved instrument is to demonstrate the measurement still holds. **Replacing a census is
+`git rm` and then a birth**, which is one deletion and one creation in one diff. A third act that
+overwrote a census in place was written on 2026-09-26 and **withdrawn** on 2026-09-27 by its own closing
+round: its write reset the ledger row from the instrument it had just hashed, so its precondition left
+no postcondition in the tree and a committed overwrite was indistinguishable from the state rule 12
+forbids. Flipping one hex character of the ledger replaced a 180187-byte census with 140 bytes and left
+every gate green. Do not reinstate it; see
+`design/sol-build/HARDENING-2026-09-27-census-provenance.md`.
 
 ## What the design is for, in one paragraph
 

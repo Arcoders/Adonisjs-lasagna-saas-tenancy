@@ -53,6 +53,9 @@ import { tmpdir } from 'node:os'
 // process. `decide` has carried the comment "so the gate can plant every branch" since wave 1 and
 // this gate imported nothing from it until 2026-09-20, which is how two refusals shipped unwatched.
 import { decide, artefactOf, publish } from './_evidence/corpus.mjs'
+// The provenance readers, imported from the module that owns the write rather than retyped, so the gate
+// and the tool cannot disagree about what an instrument is or what a row must look like.
+import { instrumentOf, readLedger, rowOf } from './take-census.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const EVIDENCE = join(HERE, '_evidence')
@@ -105,6 +108,17 @@ export function scanners(dir) {
 export const SCANNER_FLOOR = 12
 
 /**
+ * How many committed censuses rule 12 must still hold.
+ *
+ * A DECLARED NUMBER and not a test for zero, for the reason {@link SCANNER_FLOOR} carries: the closing
+ * round of 2026-09-27 rewrote one scanner's declaration from HISTORICAL to COMMITTED and watched this
+ * subject fall from three to two with the run green and a 180 KB census left held by nothing. A set that
+ * shrinks quietly is a rule that checks less and says so nowhere, so removing a census moves this number
+ * in the same commit.
+ */
+export const PINNED_FLOOR = 3
+
+/**
  * The declared floor on this gate's own self-test cases.
  *
  * Deriving the count from the run removed the disagreement between three hard-coded numbers and put
@@ -112,7 +126,7 @@ export const SCANNER_FLOOR = 12
  * A derived number is honest about what ran and says nothing about what stopped running, so the
  * floor is the half that only shrinks by an edit a reviewer reads.
  */
-export const CASE_FLOOR = 37
+export const CASE_FLOOR = 59
 
 /**
  * A path a scanner DECLARED, resolved under the directory the gate is allowed to build in, or a
@@ -376,6 +390,80 @@ export function siblingSelfTest(spec, at, spawn) {
     return `${spec}: its own --self-test fails, so the readers the census is built on are red. ${out.trim().split('\n').slice(-3).join(' ')}`
   }
   return null
+}
+
+/**
+ * Rule 12: every committed census is pinned to the INSTRUMENT that produced it and to its own bytes.
+ *
+ * WHY IT EXISTS, AND IT IS A GUARANTEE THIS BUNDLE DID NOT HAVE. Nothing anywhere connected a scanner to
+ * its census. `abi-demand.mjs` was edited on 2026-09-20 in the fence repair and no gate asked whether
+ * the census committed on 2026-09-08 still reproduced under it; it did, and that was luck. The other
+ * half is worse: a census is a file in a repository, and a hand edit to one was invisible to every rule
+ * here. The floor beside this one asks whether the file parses and holds an entry, which an edited or a
+ * stale census does.
+ *
+ * WHY THE SUBJECT IS A CLOSURE AND NOT A FILE. The first version hashed the scanner's own bytes and two
+ * lenses of the closing round of 2026-09-27 broke it in opposite directions. `_evidence/corpus.mjs`
+ * renders every census and is excluded from `scanners()`, so changing one function's indentation moved
+ * all three committed censuses while this gate exited 0 and reported three pinned. And
+ * `carry-surface.mjs` reaches three readers in `../carry-readers.mjs`, extracted on 2026-09-24 precisely
+ * because the census they produced was wrong about thirteen files, so the one census whose instrument
+ * has already been found wrong once was the one this rule could not hold. `instrumentOf` walks the
+ * scanner's relative imports transitively, which is what makes the sentence below true.
+ *
+ * WHAT IT CANNOT TELL, and `census-derivations.json`'s header says it too: whether a census is RIGHT. It
+ * pins bytes to a source closure. Whether that closure asks the right question is what a panel found out
+ * about `abi-demand.mjs` by reading production sources, and no digest here would have reported it. Nor
+ * does a moved digest mean the answer changed: a comment moves it. What answers that is `--print`.
+ */
+export function censusPinned(name, census, instrument, censusSha, censusBytes, ledger) {
+  if (!ledger.ok) return [`${name}: ${ledger.reason}, so ${census} is held by nothing`]
+  const found = rowOf((ledger.doc.censuses ?? {})[census])
+  if (found.absent) {
+    return [
+      `${name}: ${census} is committed and census-derivations.json has no row for it, so nothing records ` +
+        `which instrument produced it. Adopt it, which writes the row and never the census: node ` +
+        `design/sol-build/take-census.mjs ${name} --corpus <dir> --adopt`,
+    ]
+  }
+  if (!found.ok) return [`${name}: ${census} is committed and ${found.reason}`]
+  const row = found.row
+  const v = []
+  if (row.scanner !== name) {
+    v.push(
+      `${name}: census-derivations.json's row for ${census} names ${row.scanner} as its scanner, and this ` +
+        `scanner declares that output. A row whose scanner nothing checks records a claim that cannot be ` +
+        `contradicted`
+    )
+  }
+  if (row.instrument_sha256 !== instrument.digest) {
+    // WHICH module moved, because a digest that moved says nothing a reader can act on, and the answer
+    // is the difference between a repaired reader and a reflowed comment.
+    const was = new Map((row.instrument ?? []).map((m) => [m.rel, m.sha256]))
+    const moved = instrument.modules
+      .filter((m) => was.get(m.rel) !== m.sha256)
+      .map((m) => (was.has(m.rel) ? m.rel : `${m.rel} (new)`))
+    const gone = [...was.keys()].filter((r) => !instrument.modules.some((m) => m.rel === r))
+    v.push(
+      `${name}: its instrument hashes to ${instrument.digest.slice(0, 12)} and census-derivations.json ` +
+        `pins ${census} to ${String(row.instrument_sha256).slice(0, 12)}. Moved: ` +
+        `${[...moved, ...gone.map((r) => `${r} (gone)`)].join(', ') || 'nothing this rule can name, so the row lists no modules'}. ` +
+        `The source that produced the committed census is not the source that is here. If the answer ` +
+        `really changed, replace the census, which is one diff: git rm design/sol-build/_evidence/${census} ` +
+        `then node design/sol-build/take-census.mjs ${name} --corpus <dir>`
+    )
+  }
+  if (row.census_sha256 !== censusSha) {
+    v.push(
+      `${name}: ${census} hashes to ${censusSha.slice(0, 12)} and census-derivations.json pins it to ` +
+        `${String(row.census_sha256).slice(0, 12)}. A census is produced by a scanner, and the floor beside ` +
+        `this rule cannot tell an edited measurement from a measured one`
+    )
+  }
+  if (row.census_bytes !== censusBytes) {
+    v.push(`${name}: ${census} is ${censusBytes} bytes and its row records ${row.census_bytes}`)
+  }
+  return v
 }
 
 /**
@@ -674,6 +762,14 @@ export function inspect(dir, { run = true, cwd = join(dir, '..', '..', '..') } =
   // Rule 10 counts separately from rule 9. They share a condition and not a call, so one counter
   // for both would report a subject rule 10 no longer has.
   let emitted = 0
+  // Rule 12 counts too, by the same argument, and its floor is a DECLARED NUMBER rather than a test for
+  // zero. The closing round of 2026-09-27 reclassified one scanner out of HISTORICAL and watched the
+  // subject fall from three censuses to two with no violation, which is the shape `SCANNER_FLOOR` already
+  // exists to refuse one level up.
+  let pinned = 0
+  let writerTested = false
+  const root = resolve(dir, '..', '..', '..')
+  const ledger = readLedger(root)
   for (const name of names) {
     const source = readFileSync(join(dir, name), 'utf8')
     const found = lint(name, source, bundleHas)
@@ -704,8 +800,33 @@ export function inspect(dir, { run = true, cwd = join(dir, '..', '..', '..') } =
       })
       if (failed) violations.push(failed)
     }
-    if (!run || found.length > 0) continue
+
     const declared = declarationOf(source)
+
+    // RULE 12, HERE AND NOT BESIDE THE CENSUS FLOOR. It was written next to that floor, which sits after
+    // the `continue` below, so every `inspect(dir, { run: false })` in this file walked past it and all
+    // four cases planting its defects reported green. It reads files and spawns nothing, which makes it a
+    // source rule in the sense rules 1 to 8 are, and a source rule that runs only when the whole
+    // directory is being spawned is one nothing cheap can watch.
+    if (declared?.kind === 'HISTORICAL' && declared.output) {
+      const censusAt = join(dir, basename(declared.output))
+      if (existsSync(censusAt)) {
+        pinned++
+        const bytes = readFileSync(censusAt)
+        violations.push(
+          ...censusPinned(
+            name,
+            basename(declared.output),
+            instrumentOf(name, resolve(dir, '..', '..', '..')),
+            createHash('sha256').update(bytes).digest('hex'),
+            bytes.length,
+            ledger
+          )
+        )
+      }
+    }
+
+    if (!run || found.length > 0) continue
     const failed = behaviour(dir, name, declared?.kind, cwd)
     ran++
     if (failed) violations.push(failed)
@@ -747,10 +868,36 @@ export function inspect(dir, { run = true, cwd = join(dir, '..', '..', '..') } =
 
   // The fence module is not a scanner and is excluded from `scanners()`, but it is the file that
   // holds the choke: if IT imported a writer the whole arrangement is decoration.
+  // RULE 13: the tool that WRITES this directory carries a self-test, and it passes.
+  //
+  // It exists because of the adversarial lens of 2026-09-27, which went looking for what enforced the
+  // rule authorising the only writes in the arrangement and found nothing: `take-census.mjs` is not a
+  // scanner, so `scanners()` skips it; no scanner imports it, so rule 11 never reaches it; and
+  // `check-generators-honour-check.mjs` discovers generators by the `build-` prefix. Its self-test was
+  // the whole enforcement and no register ran it, which is rule 11's argument with a different subject:
+  // a module this directory depends on is part of the arrangement and carries its own planted defects.
+  const writer = resolve(dir, '..', 'take-census.mjs')
+  if (!existsSync(writer)) {
+    violations.push(
+      'design/sol-build/take-census.mjs is not here, and it is the only module that may write a census ' +
+        'or a ledger row. Without it this directory has no way in, which is the hole --emit was cut to close'
+    )
+  } else {
+    const failed = siblingSelfTest('../take-census.mjs', writer, (target) => {
+      try {
+        return { status: 0, out: execFileSync(process.execPath, [target, '--self-test'], { encoding: 'utf8', stdio: 'pipe' }) }
+      } catch (e) {
+        return { status: e.status ?? -1, out: (e.stdout ?? '') + (e.stderr ?? '') }
+      }
+    })
+    if (failed) violations.push(failed)
+    else writerTested = true
+  }
+
   const fence = join(dir, 'corpus.mjs')
   if (existsSync(fence)) violations.push(...noWriter('corpus.mjs', readFileSync(fence, 'utf8')))
 
-  return { violations, scanners: names.length, ran, printed, emitted, siblings: seenSiblings.size }
+  return { violations, scanners: names.length, ran, printed, emitted, pinned, writerTested, siblings: seenSiblings.size }
 }
 
 /**
@@ -821,6 +968,13 @@ function selfTest() {
           cpSync(from, to)
         }
       }
+    }
+    // The provenance ledger and the WRITER live one level up and are part of the arrangement since
+    // 2026-09-27, so the copy carries them or rules 12 and 13 report every census unpinned and the writer
+    // untested in every case below, starting with the null mutant.
+    for (const rel of ['census-derivations.json', 'take-census.mjs']) {
+      const from = resolve(EVIDENCE, '..', rel)
+      if (existsSync(from)) cpSync(from, resolve(dir, '..', rel))
     }
     mutate(dir)
     return dir
@@ -1128,6 +1282,131 @@ function selfTest() {
     !inspect(make('sibling-ok', () => {}), { run: false }).violations.some((x) => x.includes('--self-test'))
   )
 
+  // 12. RULES 12 AND 13, DRIVEN THROUGH `inspect` for the reason case 11 states: a self-test that calls
+  // a rule proves the rule works and says nothing about the rule being reached, and the first version of
+  // rule 12 was wired after a `continue` so all four of its cases reported green.
+  //
+  // Every plant below is a state this bundle has been in or could not have detected. The first is the one
+  // the closing round of 2026-09-27 cared most about: the instrument is a CLOSURE, so moving a module the
+  // scanner imports has to be red. Under a hash of the scanner's own file it was green, and the census
+  // whose readers had already been found wrong once was the one the rule could not hold.
+  const moveModule = (rel) => (d) => {
+    const at = resolve(d, rel)
+    writeFileSync(at, readFileSync(at, 'utf8') + '\n// el instrumento se movio\n')
+  }
+  const c12a = make('instrument-scanner-moved', moveModule('abi-demand.mjs'))
+  say(
+    '12 un escaner movido lo reporta inspect, y nombra el modulo que se movio',
+    inspect(c12a, { run: false }).violations.some(
+      (v) => v.includes('is not the source that is here') && v.includes('abi-demand.mjs')
+    )
+  )
+  const c12b = make('instrument-renderer-moved', moveModule('corpus.mjs'))
+  say(
+    '12b mover el RENDERIZADOR es rojo, que es el caso que salia verde con un hash de un solo fichero',
+    inspect(c12b, { run: false }).violations.some((v) => v.includes('corpus.mjs'))
+  )
+  const c12c = make('instrument-sibling-moved', moveModule('../carry-readers.mjs'))
+  say(
+    '12c mover el HERMANO es rojo, y es el censo cuyos lectores ya salieron mal una vez',
+    inspect(c12c, { run: false }).violations.some((v) => v.includes('carry-readers.mjs'))
+  )
+  const c12d = make('census-edited', (d) => {
+    const at = resolve(d, 'abi-demand.json')
+    const rows = JSON.parse(readFileSync(at, 'utf8'))
+    rows.push({ pkg: 'inventado', file: 'a.ts', subpath: '.', symbol: 'AMano', typeOnly: false, isTest: false })
+    writeFileSync(at, JSON.stringify(rows, null, 1))
+  })
+  say(
+    '12d un censo editado A MANO lo caza la regla 12, que es lo que el suelo de al lado no puede ver',
+    inspect(c12d, { run: false }).violations.some((v) => v.includes('produced by a scanner'))
+  )
+  const editLedger = (fn) => (d) => {
+    const at = resolve(d, '..', 'census-derivations.json')
+    const doc = JSON.parse(readFileSync(at, 'utf8'))
+    fn(doc)
+    writeFileSync(at, JSON.stringify(doc, null, 2))
+  }
+  const c12e = make('ledger-no-row', editLedger((doc) => delete doc.censuses['abi-demand.json']))
+  say(
+    '12e un censo sin fila es una violacion, y nombra la adopcion como el acto que la escribe',
+    inspect(c12e, { run: false }).violations.some((v) => v.includes('has no row for it') && v.includes('--adopt'))
+  )
+  // 12f and 12g. THE ROW'S SHAPE. An absent digest compared with `!==` reads as a moved instrument, which
+  // is how the withdrawn `--rederive` admitted the destructive write it existed to refuse, and a null row
+  // threw a TypeError out of this gate instead of reporting anything about anybody.
+  const c12f = make('ledger-row-no-digest', editLedger((doc) => delete doc.censuses['abi-demand.json'].instrument_sha256))
+  say(
+    '12f una fila sin digest se reporta como malformada, no como instrumento movido',
+    inspect(c12f, { run: false }).violations.some((v) => v.includes('64 hex characters'))
+  )
+  const c12g = make('ledger-row-null', editLedger((doc) => { doc.censuses['abi-demand.json'] = null }))
+  let threw = false
+  let sawNull = false
+  try {
+    sawNull = inspect(c12g, { run: false }).violations.some((v) => v.includes('is null'))
+  } catch {
+    threw = true
+  }
+  say('12g una fila null se reporta, en vez de tumbar el gate con un TypeError', sawNull && !threw)
+  const c12h = make('ledger-broken', (d) => {
+    writeFileSync(resolve(d, '..', 'census-derivations.json'), '{ "censuses": { <<<<<<< HEAD')
+  })
+  say(
+    '12h un ledger que no parsea se reporta una vez por censo y no se trata como vacio',
+    inspect(c12h, { run: false }).violations.some((v) => v.includes('does not parse'))
+  )
+  const c12i = make('ledger-wrong-scanner', editLedger((doc) => { doc.censuses['abi-demand.json'].scanner = 'abi-supply.mjs' }))
+  say(
+    '12i una fila que nombra otro escaner se reporta, asi que ese campo lo lee alguien',
+    inspect(c12i, { run: false }).violations.some((v) => v.includes('names abi-supply.mjs as its scanner'))
+  )
+  const c12j = make('ledger-wrong-bytes', editLedger((doc) => { doc.censuses['abi-demand.json'].census_bytes = 7 }))
+  say(
+    '12j un census_bytes que no cuadra se reporta, asi que ese campo tambien lo lee alguien',
+    inspect(c12j, { run: false }).violations.some((v) => v.includes('is 180187 bytes and its row records 7'))
+  )
+  // 12k. RULE 12'S SUBJECT CAN FALL WITHOUT REACHING ZERO, which is why its floor is a declared number.
+  const c12k = make('historical-reclassified', (d) => {
+    const at = resolve(d, 'abi-demand.mjs')
+    writeFileSync(at, readFileSync(at, 'utf8').replace('kind: HISTORICAL', "kind: 'committed'"))
+  })
+  say(
+    '12k reclasificar un escaner baja el sujeto de la regla 12 sin llegar a cero, y el suelo es un numero declarado',
+    inspect(c12k, { run: false }).pinned === PINNED_FLOOR - 1 && PINNED_FLOOR === 3
+  )
+  // 13. THE WRITER. Its self-test was the whole enforcement of the rule authorising every write here and
+  // no register ran it, which the adversarial lens of 2026-09-27 measured by replacing that rule with
+  // `false` and watching every gate stay green.
+  const c13a = make('writer-red', (d) => {
+    writeFileSync(resolve(d, '..', 'take-census.mjs'), 'if (process.argv.includes("--self-test")) process.exit(1)\n')
+  })
+  say(
+    '13 un escritor cuyo --self-test falla lo reporta inspect',
+    inspect(c13a, { run: false }).violations.some((v) => v.includes('its own --self-test fails'))
+  )
+  const c13b = make('writer-untested', (d) => {
+    writeFileSync(resolve(d, '..', 'take-census.mjs'), 'export const x = 1\n')
+  })
+  say(
+    '13b un escritor sin --self-test es una violacion',
+    inspect(c13b, { run: false }).violations.some((v) => v.includes('declares no --self-test'))
+  )
+  const c13c = make('writer-absent', (d) => { rmSync(resolve(d, '..', 'take-census.mjs')) })
+  const r13c = inspect(c13c, { run: false })
+  say(
+    '13c sin escritor, el directorio no tiene puerta de entrada y se dice',
+    r13c.violations.some((v) => v.includes('no way in')) && r13c.writerTested === false
+  )
+  say(
+    '12z mutante nulo: el directorio real, con su ledger y su escritor, no produce violacion de 12 ni de 13',
+    (() => {
+      const r = inspect(make('provenance-ok', () => {}), { run: false })
+      return r.pinned === 3 && r.writerTested === true &&
+        !r.violations.some((v) => v.includes('census-derivations') || v.includes('take-census'))
+    })()
+  )
+
   // 19c. RULE 8 THROUGH A SIBLING. The day a scanner moved its readers into a module beside the
   // bundle, this rule's subject stopped being one file, and a source scan that read only the
   // scanner would have called it clean while the write sat one import away.
@@ -1315,6 +1594,7 @@ if (import.meta.main) {
     console.log(
       `scanners: ${r.scanners} (suelo ${SCANNER_FLOOR})   ejecutados sin corpus: ${r.ran}   ` +
         `corridas --print: ${r.printed}   corridas --emit: ${r.emitted}   ` +
+        `censos fijados: ${r.pinned} (suelo ${PINNED_FLOOR})   escritor probado: ${r.writerTested ? 'si' : 'NO'}   ` +
         `modulos hermanos con self-test: ${r.siblings}`
     )
 
@@ -1348,6 +1628,24 @@ if (import.meta.main) {
         'no HISTORICAL scanner was exercised on the --emit path, so rule 10 judged nothing and the ' +
           'second way into this fence is admitted by a door nobody watches, which is the defect the ' +
           'repair of 2026-09-20 was about'
+      )
+    }
+    // RULE 12 OWES A FLOOR, and it is a DECLARED NUMBER rather than a test for zero. The closing round of
+    // 2026-09-27 rewrote one scanner's declaration from HISTORICAL to COMMITTED and watched this subject
+    // fall from three censuses to two, green, with a 180 KB measurement left held by nothing. Zero is not
+    // the only inert state a counter can reach.
+    if (r.pinned < PINNED_FLOOR) {
+      r.violations.push(
+        `rule 12 held ${r.pinned} committed censuses against census-derivations.json, below the declared ` +
+          `floor of ${PINNED_FLOOR}. Either a census lost its producer or a scanner stopped declaring ` +
+          `HISTORICAL, and in both cases a committed measurement is now pinned by nothing. Move the floor ` +
+          `in the commit that removes the census`
+      )
+    }
+    if (!r.writerTested) {
+      r.violations.push(
+        'rule 13 did not watch take-census.mjs pass its own self-test, so the rule authorising every write ' +
+          'in this arrangement is enforced by nothing that runs'
       )
     }
     if (before !== after) {

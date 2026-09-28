@@ -1,0 +1,100 @@
+{
+  "_": [
+    "Each committed census in _evidence/, pinned to the INSTRUMENT that produced it and to its own bytes.",
+    "Rule 12 of check-evidence-corpus.mjs fails a census whose instrument no longer hashes to its row, and",
+    "one whose bytes no longer hash to theirs. Every row here is written by take-census.mjs. Nothing in",
+    "this file is typed by hand except this block.",
+    "",
+    "WHY IT EXISTS, MEASURED. Nothing connected a scanner to its census. abi-demand.mjs was edited on",
+    "2026-09-20 and no gate asked whether the census committed on 2026-09-08 still reproduced under it; it",
+    "did, and that was luck rather than a guarantee. The other half is worse: a census is a file in a",
+    "repository, and a hand edit to one was invisible to every rule in the bundle.",
+    "",
+    "THE INSTRUMENT IS A CLOSURE, not the scanner file. It is the scanner plus every module it reaches by a",
+    "static relative import, transitively, each hashed and digested in a stable order. Hashing the scanner",
+    "alone was tried and broke in both directions on 2026-09-27: it missed _evidence/corpus.mjs, which",
+    "renders every census here and whose reformatting moved all three at once with the gate green, and it",
+    "missed ../carry-readers.mjs, whose three readers carry-surface.json is a function of and which were",
+    "extracted on 2026-09-24 because the census they produced was wrong about thirteen files.",
+    "",
+    "THERE ARE TWO ACTS AND NEITHER CAN OVERWRITE A CENSUS. A birth writes a census that is absent. An",
+    "adoption writes a row for a census that is present and is admitted only when that census still",
+    "reproduces, so a row is never a pin on bytes nobody checked. Replacing a census is a git rm and then a",
+    "birth: one deletion and one creation in one diff. A --rederive that overwrote a census in place was",
+    "written and withdrawn the same day, because its write reset the row from the instrument it had just",
+    "hashed, leaving no post-condition in the tree and making a committed supersession indistinguishable",
+    "from the state rule 12 exists to forbid.",
+    "",
+    "WHAT THIS CANNOT TELL. Whether a census is RIGHT: it pins bytes to a source closure, and whether that",
+    "closure asks the right question is what a panel found out about abi-demand.mjs by reading production",
+    "sources, which no digest here would have reported. Nor does a moved digest mean an answer changed, as",
+    "a comment moves it. What answers that is: node design/sol-build/_evidence/<scanner> --corpus <dir>",
+    "--print."
+  ],
+  "censuses": {
+    "abi-demand.json": {
+      "scanner": "abi-demand.mjs",
+      "instrument_sha256": "4369b6aa6140667aa238b501791c2381ce7c2e20fb3e0074796f03a4f53a0f0e",
+      "instrument": [
+        {
+          "rel": "design/sol-build/_evidence/abi-demand.mjs",
+          "sha256": "bc6aacb23f9c0f87e636c5c0e1b296e49b9449eda62e7a62497804755c3f9960"
+        },
+        {
+          "rel": "design/sol-build/_evidence/corpus.mjs",
+          "sha256": "4b297fe698ea59965cc84dfe8a66831c8092f83a7313a2a822e77fba895b1ba5"
+        }
+      ],
+      "census_sha256": "7eee755f62a711df9be1e7bb979175a03914234214123403ddb8947dcb96f43f",
+      "census_bytes": 180187,
+      "corpus": {
+        "ref": "e861abd",
+        "dirty": 13
+      }
+    },
+    "abi-supply.json": {
+      "scanner": "abi-supply.mjs",
+      "instrument_sha256": "be6c2545b66c7c90b0fca5da34ea6e85085351384b9229b6533fadf5914df891",
+      "instrument": [
+        {
+          "rel": "design/sol-build/_evidence/abi-supply.mjs",
+          "sha256": "765063f571e63da12f02e0e174bd9da2306aaf04c22251e81f42512232a20937"
+        },
+        {
+          "rel": "design/sol-build/_evidence/corpus.mjs",
+          "sha256": "4b297fe698ea59965cc84dfe8a66831c8092f83a7313a2a822e77fba895b1ba5"
+        }
+      ],
+      "census_sha256": "e273e50b30ee33a58beb2bc40eb1206aeb36a7ede6b22b2fa091a92e6c311054",
+      "census_bytes": 17782,
+      "corpus": {
+        "ref": "e861abd",
+        "dirty": 13
+      }
+    },
+    "carry-surface.json": {
+      "scanner": "carry-surface.mjs",
+      "instrument_sha256": "731f14f8671272a443ad59abe25f7867bb48dfe3f8cd16985e205273a2aa27b8",
+      "instrument": [
+        {
+          "rel": "design/sol-build/_evidence/carry-surface.mjs",
+          "sha256": "51e7b15fa064db0f89823fccdbec9821e917b4fa130ec58c5f9d3a9b5a779277"
+        },
+        {
+          "rel": "design/sol-build/_evidence/corpus.mjs",
+          "sha256": "4b297fe698ea59965cc84dfe8a66831c8092f83a7313a2a822e77fba895b1ba5"
+        },
+        {
+          "rel": "design/sol-build/carry-readers.mjs",
+          "sha256": "d31536e3048f86db8d595b5e5d34511f8acfdf5c8595ed1735ce07237bebdf64"
+        }
+      ],
+      "census_sha256": "db713f6e307c0fbde6fb5642b5ae748e2ce63811fd6dab8c037a2819a26482e6",
+      "census_bytes": 198724,
+      "corpus": {
+        "ref": "e861abd",
+        "dirty": 13
+      }
+    }
+  }
+}
