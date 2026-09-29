@@ -62,6 +62,8 @@ const CENSUS = 'design/sol-build/_evidence/carry-surface.json'
 const ABI = 'design/sol-build/03-abi.md'
 const ANCHORS = 'design/sol-build/anchor-debt.json'
 const CROSSWALK = 'design/sol-build/CROSSWALK.md'
+const LAYOUT = 'design/sol-build/24-layout.md'
+const INVARIANTS = 'design/sol-build/INVARIANTS.md'
 const OUT = 'design/sol-build/CARRY-MANIFEST.md'
 
 /**
@@ -110,14 +112,385 @@ export const DESTINATION_ROOT = 'packages/sol/'
 export const CARRY_WAVE = 2
 
 /**
- * Where each file of the frozen package lands, as `path: [destination, entry, verdict]`.
+ * Where each file of the frozen package lands, as `path: [destination, entry, verdict]`, and for a
+ * `rewritten` row a fourth member, the reasons it is rewritten, from {@link REASONS}.
  *
- * Every row is a decision and there are 368 of them to take. `entry` is a sol entry point from
- * `03-abi.md` section 3, or {@link UNPUBLISHED} when sol ships the file without publishing it.
- * `destination` is a path under `packages/sol/`, or the empty string for a `dropped` row, which is
- * the one verdict that has no destination.
+ * Every row is a decision, and the 368 were taken on 2026-09-29 by `DECISION-2026-09-29-carry-rows.md`
+ * against `24-layout.md`'s rules, after the demand census was re-derived and four decisions the user
+ * took that day. `entry` is a sol entry point from `03-abi.md` section 3, or {@link UNPUBLISHED} when
+ * sol ships the file without publishing it. `destination` is a path under `packages/sol/`, a package
+ * name for a `departs` row, or the empty string for a `dropped` row.
  */
-export const PLACEMENT = {}
+export const PLACEMENT = {
+  'configure.ts': ['packages/sol/src/configure.ts', '.', 'rewritten', ['names-departing', 'old-name', 'split', 'string-paths']],
+  'index.ts': ['', 'unpublished', 'dropped'],
+  'src/commands/activate_tenant.ts': ['packages/sol/src/commands/activate_tenant.ts', 'unpublished', 'carried'],
+  'src/commands/audit_cli_action.ts': ['packages/sol/src/commands/audit_cli_action.ts', 'unpublished', 'carried'],
+  'src/commands/commands.json': ['packages/sol/src/commands/commands.json', 'unpublished', 'rewritten', ['names-departing']],
+  'src/commands/create_tenant.ts': ['packages/sol/src/commands/create_tenant.ts', 'unpublished', 'carried'],
+  'src/commands/destroy_tenant.ts': ['packages/sol/src/commands/destroy_tenant.ts', 'unpublished', 'carried'],
+  'src/commands/health_check.ts': ['packages/sol/src/commands/health_check.ts', 'unpublished', 'carried'],
+  'src/commands/index.ts': ['', 'unpublished', 'dropped'],
+  'src/commands/list_tenants.ts': ['packages/sol/src/commands/list_tenants.ts', 'unpublished', 'carried'],
+  'src/commands/main.ts': ['packages/sol/src/commands/main.ts', '/commands', 'carried'],
+  'src/commands/migration_task_error.ts': ['packages/sol/src/commands/migration_task_error.ts', 'unpublished', 'carried'],
+  'src/commands/plugin_doctor.ts': ['packages/sol/src/commands/plugin_doctor.ts', 'unpublished', 'carried'],
+  'src/commands/rollback_tenant_migrations.ts': ['packages/sol/src/commands/rollback_tenant_migrations.ts', 'unpublished', 'carried'],
+  'src/commands/run_tenant_migrations.ts': ['packages/sol/src/commands/run_tenant_migrations.ts', 'unpublished', 'carried'],
+  'src/commands/setup_backoffice.ts': ['packages/sol/src/commands/setup_backoffice.ts', 'unpublished', 'carried'],
+  'src/commands/suspend_tenant.ts': ['packages/sol/src/commands/suspend_tenant.ts', 'unpublished', 'carried'],
+  'src/commands/tenant_audit_export.ts': ['packages/sol/src/commands/tenant_audit_export.ts', 'unpublished', 'carried'],
+  'src/commands/tenant_compliance_report.ts': ['@adonisjs-lasagna/compliance', 'unpublished', 'departs'],
+  'src/commands/tenant_doctor.ts': ['packages/sol/src/commands/tenant_doctor.ts', 'unpublished', 'carried'],
+  'src/commands/tenant_exec.ts': ['packages/sol/src/commands/tenant_exec.ts', 'unpublished', 'carried'],
+  'src/commands/tenant_feature_flag_delete.ts': ['@adonisjs-lasagna/feature-flags', 'unpublished', 'departs'],
+  'src/commands/tenant_feature_flag_get.ts': ['@adonisjs-lasagna/feature-flags', 'unpublished', 'departs'],
+  'src/commands/tenant_feature_flag_list.ts': ['@adonisjs-lasagna/feature-flags', 'unpublished', 'departs'],
+  'src/commands/tenant_feature_flag_set.ts': ['@adonisjs-lasagna/feature-flags', 'unpublished', 'departs'],
+  'src/commands/tenant_gdpr_anonymize.ts': ['@adonisjs-lasagna/compliance', 'unpublished', 'departs'],
+  'src/commands/tenant_heal.ts': ['packages/sol/src/commands/tenant_heal.ts', 'unpublished', 'carried'],
+  'src/commands/tenant_impersonate.ts': ['@adonisjs-lasagna/impersonation', 'unpublished', 'departs'],
+  'src/commands/tenant_maintenance.ts': ['packages/sol/src/commands/tenant_maintenance.ts', 'unpublished', 'carried'],
+  'src/commands/tenant_metrics_flush.ts': ['@adonisjs-lasagna/metrics', 'unpublished', 'departs'],
+  'src/commands/tenant_metrics_rollup.ts': ['@adonisjs-lasagna/metrics', 'unpublished', 'departs'],
+  'src/commands/tenant_migrate.ts': ['packages/sol/src/commands/tenant_migrate.ts', 'unpublished', 'carried'],
+  'src/commands/tenant_migrate_fresh.ts': ['packages/sol/src/commands/tenant_migrate_fresh.ts', 'unpublished', 'carried'],
+  'src/commands/tenant_migrate_rollback.ts': ['packages/sol/src/commands/tenant_migrate_rollback.ts', 'unpublished', 'carried'],
+  'src/commands/tenant_purge_expired.ts': ['packages/sol/src/commands/tenant_purge_expired.ts', 'unpublished', 'carried'],
+  'src/commands/tenant_queue_stats.ts': ['packages/sol/src/commands/tenant_queue_stats.ts', 'unpublished', 'carried'],
+  'src/commands/tenant_repl.ts': ['packages/sol/src/commands/tenant_repl.ts', 'unpublished', 'rewritten', ['imports-departing']],
+  'src/commands/tenant_reprovision.ts': ['packages/sol/src/commands/tenant_reprovision.ts', 'unpublished', 'carried'],
+  'src/commands/tenant_satellite_remove.ts': ['packages/sol/src/commands/tenant_satellite_remove.ts', 'unpublished', 'carried'],
+  'src/commands/tenant_secrets_reencrypt.ts': ['packages/sol/src/commands/tenant_secrets_reencrypt.ts', 'unpublished', 'carried'],
+  'src/commands/tenant_seed.ts': ['packages/sol/src/commands/tenant_seed.ts', 'unpublished', 'carried'],
+  'src/commands/tenant_vector_provision.ts': ['packages/sol/src/commands/tenant_vector_provision.ts', 'unpublished', 'carried'],
+  'src/commands/tenant_webhooks_encrypt_secrets.ts': ['@adonisjs-lasagna/webhooks', 'unpublished', 'departs'],
+  'src/commands/tenant_webhooks_retry.ts': ['@adonisjs-lasagna/webhooks', 'unpublished', 'departs'],
+  'src/concurrency.ts': ['packages/sol/src/sdk/unpublished/bounded_batch.ts', 'unpublished', 'carried'],
+  'src/config.ts': ['packages/sol/src/config.ts', '.', 'rewritten', ['old-name']],
+  'src/config_defaults.ts': ['packages/sol/src/boot/config_defaults.ts', 'unpublished', 'carried'],
+  'src/config_store.ts': ['packages/sol/src/boot/config_store.ts', 'unpublished', 'rewritten', ['old-name']],
+  'src/events/dependency_degraded.ts': ['packages/sol/src/events/unpublished/dependency_degraded.ts', 'unpublished', 'carried'],
+  'src/events/index.ts': ['', 'unpublished', 'dropped'],
+  'src/events/isthmus_guard_tripped.ts': ['packages/sol/src/events/isthmus_guard_tripped.ts', '/events', 'carried'],
+  'src/events/metric_recorded.ts': ['@adonisjs-lasagna/metrics', 'unpublished', 'departs'],
+  'src/events/metrics_flushed.ts': ['@adonisjs-lasagna/metrics', 'unpublished', 'departs'],
+  'src/events/quota_tracked.ts': ['@adonisjs-lasagna/quotas', 'unpublished', 'departs'],
+  'src/events/tenant_activated.ts': ['packages/sol/src/events/tenant_activated.ts', '/events', 'carried'],
+  'src/events/tenant_anonymized.ts': ['@adonisjs-lasagna/compliance', 'unpublished', 'departs'],
+  'src/events/tenant_backed_up.ts': ['packages/sol/src/events/tenant_backed_up.ts', '/events', 'carried'],
+  'src/events/tenant_cloned.ts': ['packages/sol/src/events/tenant_cloned.ts', '/events', 'carried'],
+  'src/events/tenant_created.ts': ['packages/sol/src/events/tenant_created.ts', '/events', 'carried'],
+  'src/events/tenant_data_changed.ts': ['packages/sol/src/events/tenant_data_changed.ts', '/events', 'carried'],
+  'src/events/tenant_deleted.ts': ['packages/sol/src/events/tenant_deleted.ts', '/events', 'carried'],
+  'src/events/tenant_entered_maintenance.ts': ['packages/sol/src/events/tenant_entered_maintenance.ts', '/events', 'carried'],
+  'src/events/tenant_exited_maintenance.ts': ['packages/sol/src/events/tenant_exited_maintenance.ts', '/events', 'carried'],
+  'src/events/tenant_migrated.ts': ['packages/sol/src/events/tenant_migrated.ts', '/events', 'carried'],
+  'src/events/tenant_provisioned.ts': ['packages/sol/src/events/tenant_provisioned.ts', '/events', 'carried'],
+  'src/events/tenant_quota_exceeded.ts': ['@adonisjs-lasagna/quotas', 'unpublished', 'departs'],
+  'src/events/tenant_restored.ts': ['packages/sol/src/events/tenant_restored.ts', '/events', 'carried'],
+  'src/events/tenant_suspended.ts': ['packages/sol/src/events/tenant_suspended.ts', '/events', 'carried'],
+  'src/events/tenant_updated.ts': ['packages/sol/src/events/tenant_updated.ts', '/events', 'carried'],
+  'src/exceptions/capability_collision_exception.ts': ['packages/sol/src/plugin/capability_collision_exception.ts', '/plugin', 'carried'],
+  'src/exceptions/capability_trust_exception.ts': ['packages/sol/src/plugin/capability_trust_exception.ts', '/plugin', 'carried'],
+  'src/exceptions/central_route_violation_exception.ts': ['packages/sol/src/exceptions/unpublished/central_route_violation_exception.ts', 'unpublished', 'carried'],
+  'src/exceptions/circuit_open_exception.ts': ['packages/sol/src/observability/circuit_open_exception.ts', '/observability', 'carried'],
+  'src/exceptions/dependency_unavailable_exception.ts': ['packages/sol/src/exceptions/unpublished/dependency_unavailable_exception.ts', 'unpublished', 'carried'],
+  'src/exceptions/extension_collision_exception.ts': ['packages/sol/src/plugin/extension_collision_exception.ts', '/plugin', 'carried'],
+  'src/exceptions/impersonation_invalid_exception.ts': ['@adonisjs-lasagna/impersonation', 'unpublished', 'departs'],
+  'src/exceptions/index.ts': ['', 'unpublished', 'dropped'],
+  'src/exceptions/invalid_tenant_identifier_exception.ts': ['packages/sol/src/exceptions/unpublished/invalid_tenant_identifier_exception.ts', 'unpublished', 'carried'],
+  'src/exceptions/isolation_config_exception.ts': ['packages/sol/src/exceptions/unpublished/isolation_config_exception.ts', 'unpublished', 'carried'],
+  'src/exceptions/isthmus_tenant_mismatch_exception.ts': ['packages/sol/src/exceptions/unpublished/isthmus_tenant_mismatch_exception.ts', 'unpublished', 'carried'],
+  'src/exceptions/missing_tenant_header_exception.ts': ['packages/sol/src/exceptions/missing_tenant_header_exception.ts', '/exceptions', 'carried'],
+  'src/exceptions/plugin_authorizer_exception.ts': ['packages/sol/src/plugin/plugin_authorizer_exception.ts', '/plugin', 'carried'],
+  'src/exceptions/plugin_boot_exception.ts': ['packages/sol/src/plugin/plugin_boot_exception.ts', '/plugin', 'carried'],
+  'src/exceptions/plugin_exception.ts': ['packages/sol/src/plugin/plugin_exception.ts', '/plugin', 'carried'],
+  'src/exceptions/plugin_middleware_exception.ts': ['packages/sol/src/plugin/plugin_middleware_exception.ts', '/plugin', 'carried'],
+  'src/exceptions/quota_exceeded_exception.ts': ['packages/sol/src/metering/quota_exceeded_exception.ts', '/metering', 'carried'],
+  'src/exceptions/rate_limit_unavailable_exception.ts': ['packages/sol/src/exceptions/unpublished/rate_limit_unavailable_exception.ts', 'unpublished', 'carried'],
+  'src/exceptions/request_macro_collision_exception.ts': ['packages/sol/src/plugin/request_macro_collision_exception.ts', '/plugin', 'carried'],
+  'src/exceptions/scheduler_tick_exception.ts': ['packages/sol/src/plugin/scheduler_tick_exception.ts', '/plugin', 'carried'],
+  'src/exceptions/tenant_access_forbidden_exception.ts': ['packages/sol/src/exceptions/tenant_access_forbidden_exception.ts', '/exceptions', 'carried'],
+  'src/exceptions/tenant_connection_limit_exception.ts': ['packages/sol/src/exceptions/unpublished/tenant_connection_limit_exception.ts', 'unpublished', 'carried'],
+  'src/exceptions/tenant_header_domain_mismatch_exception.ts': ['packages/sol/src/exceptions/unpublished/tenant_header_domain_mismatch_exception.ts', 'unpublished', 'carried'],
+  'src/exceptions/tenant_maintenance_exception.ts': ['packages/sol/src/exceptions/unpublished/tenant_maintenance_exception.ts', 'unpublished', 'carried'],
+  'src/exceptions/tenant_not_found_exception.ts': ['packages/sol/src/exceptions/tenant_not_found_exception.ts', '/exceptions', 'carried'],
+  'src/exceptions/tenant_not_ready_exception.ts': ['packages/sol/src/exceptions/tenant_not_ready_exception.ts', '/exceptions', 'carried'],
+  'src/exceptions/tenant_suspended_exception.ts': ['packages/sol/src/exceptions/tenant_suspended_exception.ts', '/exceptions', 'carried'],
+  'src/exceptions/too_many_requests_exception.ts': ['packages/sol/src/exceptions/unpublished/too_many_requests_exception.ts', 'unpublished', 'carried'],
+  'src/exceptions/unauthorized_core_access_exception.ts': ['packages/sol/src/plugin/unauthorized_core_access_exception.ts', '/plugin', 'carried'],
+  'src/extensions/request.ts': ['packages/sol/src/http/request_macros.ts', 'unpublished', 'rewritten', ['split']],
+  'src/extensions/router.ts': ['packages/sol/src/http/router_macros.ts', 'unpublished', 'rewritten', ['split']],
+  'src/freshness.ts': ['packages/sol/src/sdk/freshness.ts', '/sdk', 'carried'],
+  'src/health/assert_metrics_guarded.ts': ['packages/sol/src/health/unpublished/assert_metrics_guarded.ts', 'unpublished', 'carried'],
+  'src/health/default_checks.ts': ['packages/sol/src/health/unpublished/default_checks.ts', 'unpublished', 'carried'],
+  'src/health/health_controller.ts': ['packages/sol/src/health/unpublished/health_controller.ts', 'unpublished', 'carried'],
+  'src/health/health_service.ts': ['packages/sol/src/health/health_service.ts', '/health', 'carried'],
+  'src/health/index.ts': ['', 'unpublished', 'dropped'],
+  'src/health/metrics_collector.ts': ['packages/sol/src/health/unpublished/metrics_collector.ts', 'unpublished', 'rewritten', ['imports-departing']],
+  'src/health/metrics_exporter.ts': ['packages/sol/src/health/unpublished/metrics_exporter.ts', 'unpublished', 'carried'],
+  'src/health/routes.ts': ['packages/sol/src/health/routes.ts', '/health', 'carried'],
+  'src/health/satellite_metrics.ts': ['packages/sol/src/health/satellite_metrics.ts', '/health', 'rewritten', ['seam']],
+  'src/helpers/index.ts': ['', 'unpublished', 'dropped'],
+  'src/helpers/tenant_worker_options.ts': ['', 'unpublished', 'dropped'],
+  'src/index.ts': ['', 'unpublished', 'dropped'],
+  'src/internal.ts': ['', 'unpublished', 'dropped'],
+  'src/isthmus/audit.ts': ['packages/sol/src/isthmus/audit.ts', 'unpublished', 'carried'],
+  'src/isthmus/guarded_identifier.ts': ['packages/sol/src/sdk/guarded_identifier.ts', '/sdk', 'carried'],
+  'src/isthmus/no_silent_guard_allowlist.ts': ['packages/sol/src/isthmus/no_silent_guard_allowlist.ts', 'unpublished', 'rewritten', ['string-paths']],
+  'src/isthmus/registry.ts': ['packages/sol/src/isthmus/registry.ts', 'unpublished', 'rewritten', ['string-paths']],
+  'src/jobs/index.ts': ['', 'unpublished', 'dropped'],
+  'src/jobs/install_tenant.ts': ['packages/sol/src/jobs/install_tenant.ts', '/jobs', 'rewritten', ['forced-export']],
+  'src/jobs/tenant_job.ts': ['packages/sol/src/jobs/unpublished/tenant_job.ts', 'unpublished', 'carried'],
+  'src/jobs/tenant_scheduler_tick_job.ts': ['packages/sol/src/jobs/unpublished/tenant_scheduler_tick_job.ts', 'unpublished', 'carried'],
+  'src/jobs/uninstall_tenant.ts': ['packages/sol/src/jobs/uninstall_tenant.ts', '/jobs', 'rewritten', ['forced-export']],
+  'src/middleware/central_only_middleware.ts': ['packages/sol/src/middleware/unpublished/central_only_middleware.ts', 'unpublished', 'carried'],
+  'src/middleware/custom_domain_middleware.ts': ['packages/sol/src/middleware/custom_domain_middleware.ts', '/middleware', 'carried'],
+  'src/middleware/enforce_quota_middleware.ts': ['@adonisjs-lasagna/quotas', 'unpublished', 'departs'],
+  'src/middleware/enforce_rate_limit_middleware.ts': ['@adonisjs-lasagna/quotas', 'unpublished', 'departs'],
+  'src/middleware/impersonation_middleware.ts': ['@adonisjs-lasagna/impersonation', 'unpublished', 'departs'],
+  'src/middleware/index.ts': ['', 'unpublished', 'dropped'],
+  'src/middleware/rate_limit_middleware.ts': ['packages/sol/src/middleware/rate_limit_middleware.ts', '/middleware', 'carried'],
+  'src/middleware/tenant_guard_middleware.ts': ['packages/sol/src/middleware/tenant_guard_middleware.ts', '/middleware', 'carried'],
+  'src/middleware/tenant_lifecycle_disposition.ts': ['packages/sol/src/middleware/unpublished/tenant_lifecycle_disposition.ts', 'unpublished', 'carried'],
+  'src/middleware/track_metrics_middleware.ts': ['@adonisjs-lasagna/metrics', 'unpublished', 'departs'],
+  'src/middleware/universal_middleware.ts': ['packages/sol/src/middleware/unpublished/universal_middleware.ts', 'unpublished', 'carried'],
+  'src/models/adapters/default_lucid_adapter.ts': ['packages/sol/src/isolation/unpublished/default_lucid_adapter.ts', 'unpublished', 'carried'],
+  'src/models/adapters/index.ts': ['', 'unpublished', 'dropped'],
+  'src/models/adapters/tenant_adapter.ts': ['packages/sol/src/isolation/unpublished/tenant_adapter.ts', 'unpublished', 'carried'],
+  'src/models/base/backoffice_base_model.ts': ['packages/sol/src/models/backoffice_base_model.ts', '/models', 'carried'],
+  'src/models/base/central_base_model.ts': ['packages/sol/src/models/central_base_model.ts', '/models', 'rewritten', ['forced-export']],
+  'src/models/base/index.ts': ['', 'unpublished', 'dropped'],
+  'src/models/base/isolation_kind.ts': ['packages/sol/src/models/unpublished/isolation_kind.ts', 'unpublished', 'carried'],
+  'src/models/base/tenant_base_model.ts': ['packages/sol/src/models/tenant_base_model.ts', '/models', 'carried'],
+  'src/models/mixins/index.ts': ['', 'unpublished', 'dropped'],
+  'src/models/mixins/tracks_data_changes.ts': ['packages/sol/src/models/tracks_data_changes.ts', '/models', 'rewritten', ['forced-export', 'seam']],
+  'src/models/satellites/index.ts': ['', 'unpublished', 'dropped'],
+  'src/models/satellites/tenant_audit_log.ts': ['packages/sol/src/audit/tenant_audit_log.ts', '/audit', 'carried'],
+  'src/models/satellites/tenant_branding.ts': ['@adonisjs-lasagna/branding', 'unpublished', 'departs'],
+  'src/models/satellites/tenant_custom_metric.ts': ['@adonisjs-lasagna/metrics', 'unpublished', 'departs'],
+  'src/models/satellites/tenant_feature_flag.ts': ['@adonisjs-lasagna/feature-flags', 'unpublished', 'departs'],
+  'src/models/satellites/tenant_metric.ts': ['@adonisjs-lasagna/metrics', 'unpublished', 'departs'],
+  'src/models/satellites/tenant_metric_monthly.ts': ['@adonisjs-lasagna/metrics', 'unpublished', 'departs'],
+  'src/models/satellites/tenant_plan.ts': ['@adonisjs-lasagna/quotas', 'unpublished', 'departs'],
+  'src/models/satellites/tenant_webhook.ts': ['@adonisjs-lasagna/webhooks', 'unpublished', 'departs'],
+  'src/models/satellites/tenant_webhook_delivery.ts': ['@adonisjs-lasagna/webhooks', 'unpublished', 'departs'],
+  'src/models/scope_bypass_audit.ts': ['packages/sol/src/audit/unpublished/scope_bypass_audit.ts', 'unpublished', 'carried'],
+  'src/models/scoping.ts': ['packages/sol/src/scoping.ts', '.', 'rewritten', ['forced-export']],
+  'src/providers/assert_config_bounds.ts': ['packages/sol/src/boot/assert_config_bounds.ts', 'unpublished', 'carried'],
+  'src/providers/assert_host_trust.ts': ['packages/sol/src/boot/assert_host_trust.ts', 'unpublished', 'carried'],
+  'src/providers/assert_plugin_limits.ts': ['packages/sol/src/boot/assert_plugin_limits.ts', 'unpublished', 'carried'],
+  'src/providers/installers/audit_wiring.ts': ['packages/sol/src/boot/audit_wiring.ts', 'unpublished', 'rewritten', ['imports-departing']],
+  'src/providers/installers/diagnostics_wiring.ts': ['packages/sol/src/boot/diagnostics_wiring.ts', 'unpublished', 'rewritten', ['imports-departing']],
+  'src/providers/installers/foundation_wiring.ts': ['packages/sol/src/boot/foundation_wiring.ts', 'unpublished', 'rewritten', ['old-name']],
+  'src/providers/installers/http_extensions_wiring.ts': ['packages/sol/src/boot/http_extensions_wiring.ts', 'unpublished', 'carried'],
+  'src/providers/installers/index.ts': ['packages/sol/src/boot/installers.ts', 'unpublished', 'carried'],
+  'src/providers/installers/installer.ts': ['packages/sol/src/boot/installer.ts', 'unpublished', 'carried'],
+  'src/providers/installers/isolation_wiring.ts': ['packages/sol/src/boot/isolation_wiring.ts', 'unpublished', 'rewritten', ['barrel-no-successor']],
+  'src/providers/installers/plugin_platform_wiring.ts': ['packages/sol/src/boot/plugin_platform_wiring.ts', 'unpublished', 'rewritten', ['imports-departing']],
+  'src/providers/installers/queue_wiring.ts': ['packages/sol/src/boot/queue_wiring.ts', 'unpublished', 'rewritten', ['barrel-namespace']],
+  'src/providers/installers/resilience_wiring.ts': ['packages/sol/src/boot/resilience_wiring.ts', 'unpublished', 'rewritten', ['imports-departing']],
+  'src/providers/installers/resolution_wiring.ts': ['packages/sol/src/boot/resolution_wiring.ts', 'unpublished', 'rewritten', ['imports-departing']],
+  'src/providers/installers/scheduler_wiring.ts': ['packages/sol/src/boot/scheduler_wiring.ts', 'unpublished', 'carried'],
+  'src/providers/installers/tenancy_context_wiring.ts': ['packages/sol/src/boot/tenancy_context_wiring.ts', 'unpublished', 'carried'],
+  'src/providers/multitenancy_provider.ts': ['packages/sol/src/providers/sol_provider.ts', '/providers/sol_provider', 'rewritten', ['old-name', 'wave-1-collision']],
+  'src/providers/numeric_config_fields.ts': ['packages/sol/src/boot/numeric_config_fields.ts', 'unpublished', 'carried'],
+  'src/providers/resolution_cache_invalidation.ts': ['packages/sol/src/identity/resolution_cache_invalidation.ts', 'unpublished', 'carried'],
+  'src/providers/resolution_safety.ts': ['packages/sol/src/identity/resolution_safety.ts', 'unpublished', 'carried'],
+  'src/providers/resolver_chain.ts': ['packages/sol/src/identity/resolver_chain.ts', 'unpublished', 'rewritten', ['barrel-no-successor']],
+  'src/providers/secret_config_fields.ts': ['packages/sol/src/boot/secret_config_fields.ts', 'unpublished', 'carried'],
+  'src/providers/shutdown_caches.ts': ['packages/sol/src/boot/shutdown_caches.ts', 'unpublished', 'rewritten', ['seam']],
+  'src/providers/shutdown_handles.ts': ['packages/sol/src/boot/shutdown_handles.ts', 'unpublished', 'carried'],
+  'src/rollup.ts': ['@adonisjs-lasagna/metrics', 'unpublished', 'departs'],
+  'src/sdk/api_version.ts': ['packages/sol/src/sdk/api_version.ts', '/sdk', 'rewritten', ['old-name']],
+  'src/sdk/assert_never.ts': ['packages/sol/src/sdk/assert_never.ts', '/sdk', 'carried'],
+  'src/sdk/brands.ts': ['packages/sol/src/sdk/unpublished/brands.ts', 'unpublished', 'carried'],
+  'src/sdk/builders.ts': ['packages/sol/src/plugin/builders.ts', '/plugin', 'carried'],
+  'src/sdk/capabilities.ts': ['packages/sol/src/plugin/capabilities.ts', '/plugin', 'carried'],
+  'src/sdk/configure_kit.ts': ['packages/sol/src/sdk/configure_kit.ts', '/sdk', 'rewritten', ['old-name']],
+  'src/sdk/contract.ts': ['packages/sol/src/sdk/unpublished/contract.ts', 'unpublished', 'carried'],
+  'src/sdk/contract_version.ts': ['packages/sol/src/sdk/contract_version.ts', '/sdk', 'carried'],
+  'src/sdk/define_plugin.ts': ['packages/sol/src/plugin/define_plugin.ts', '/plugin', 'carried'],
+  'src/sdk/dependencies.ts': ['packages/sol/src/sdk/unpublished/dependencies.ts', 'unpublished', 'carried'],
+  'src/sdk/guard_audit.ts': ['packages/sol/src/sdk/guard_audit.ts', '/sdk', 'carried'],
+  'src/sdk/index.ts': ['', 'unpublished', 'dropped'],
+  'src/sdk/manifest.ts': ['packages/sol/src/sdk/manifest.ts', '/sdk', 'carried'],
+  'src/sdk/plugin.ts': ['', 'unpublished', 'dropped'],
+  'src/sdk/plugin_api_version.ts': ['packages/sol/src/plugin/plugin_api_version.ts', '/plugin', 'carried'],
+  'src/sdk/plugin_env.ts': ['packages/sol/src/plugin/unpublished/plugin_env.ts', 'unpublished', 'carried'],
+  'src/sdk/plugin_keys.ts': ['packages/sol/src/jobs/unpublished/plugin_keys.ts', 'unpublished', 'carried'],
+  'src/sdk/plugin_permissions.ts': ['packages/sol/src/plugin/plugin_permissions.ts', '/plugin', 'carried'],
+  'src/sdk/tenant_token.ts': ['packages/sol/src/sdk/tenant_token.ts', '/sdk', 'carried'],
+  'src/services/audit_log_destination_registry.ts': ['packages/sol/src/audit/audit_log_destination_registry.ts', '/audit', 'carried'],
+  'src/services/audit_log_service.ts': ['packages/sol/src/audit/audit_log_service.ts', '/audit', 'carried'],
+  'src/services/authorizer_registry.ts': ['packages/sol/src/plugin/unpublished/authorizer_registry.ts', 'unpublished', 'rewritten', ['seam-types']],
+  'src/services/bootstrapper_registry.ts': ['packages/sol/src/scope/bootstrapper_registry.ts', 'unpublished', 'carried'],
+  'src/services/bootstrappers/cache_bootstrapper.ts': ['packages/sol/src/scope/cache_bootstrapper.ts', 'unpublished', 'carried'],
+  'src/services/bootstrappers/drive_bootstrapper.ts': ['packages/sol/src/scope/drive_bootstrapper.ts', 'unpublished', 'carried'],
+  'src/services/bootstrappers/index.ts': ['', 'unpublished', 'dropped'],
+  'src/services/bootstrappers/mail_bootstrapper.ts': ['packages/sol/src/scope/mail_bootstrapper.ts', 'unpublished', 'carried'],
+  'src/services/bootstrappers/session_bootstrapper.ts': ['packages/sol/src/scope/session_bootstrapper.ts', 'unpublished', 'carried'],
+  'src/services/bootstrappers/transmit_bootstrapper.ts': ['packages/sol/src/scope/transmit_bootstrapper.ts', 'unpublished', 'carried'],
+  'src/services/branding_service.ts': ['@adonisjs-lasagna/branding', 'unpublished', 'departs'],
+  'src/services/capability_registry.ts': ['packages/sol/src/plugin/unpublished/capability_registry.ts', 'unpublished', 'rewritten', ['seam-types']],
+  'src/services/circuit_breaker_service.ts': ['packages/sol/src/observability/unpublished/circuit_breaker_service.ts', 'unpublished', 'carried'],
+  'src/services/compliance/compliance_report_service.ts': ['@adonisjs-lasagna/compliance', 'unpublished', 'departs'],
+  'src/services/compliance/controls/access_authorization_control.ts': ['@adonisjs-lasagna/compliance', 'unpublished', 'departs'],
+  'src/services/compliance/controls/audit_immutability_control.ts': ['@adonisjs-lasagna/compliance', 'unpublished', 'departs'],
+  'src/services/compliance/controls/data_retention_control.ts': ['@adonisjs-lasagna/compliance', 'unpublished', 'departs'],
+  'src/services/compliance/controls/index.ts': ['@adonisjs-lasagna/compliance', 'unpublished', 'departs'],
+  'src/services/compliance/controls/secret_encryption_control.ts': ['@adonisjs-lasagna/compliance', 'unpublished', 'departs'],
+  'src/services/compliance/controls/tenant_isolation_control.ts': ['@adonisjs-lasagna/compliance', 'unpublished', 'departs'],
+  'src/services/compliance/index.ts': ['@adonisjs-lasagna/compliance', 'unpublished', 'departs'],
+  'src/services/compliance/types.ts': ['@adonisjs-lasagna/compliance', 'unpublished', 'departs'],
+  'src/services/cross_domain_redirect_service.ts': ['@adonisjs-lasagna/branding', 'unpublished', 'departs'],
+  'src/services/doctor/apply_fix.ts': ['packages/sol/src/health/unpublished/apply_fix.ts', 'unpublished', 'carried'],
+  'src/services/doctor/checks/circuit_breaker_check.ts': ['packages/sol/src/health/unpublished/circuit_breaker_check.ts', 'unpublished', 'carried'],
+  'src/services/doctor/checks/connection_pool_check.ts': ['packages/sol/src/health/unpublished/connection_pool_check.ts', 'unpublished', 'carried'],
+  'src/services/doctor/checks/failed_tenants_check.ts': ['packages/sol/src/health/unpublished/failed_tenants_check.ts', 'unpublished', 'carried'],
+  'src/services/doctor/checks/index.ts': ['packages/sol/src/health/built_in_checks.ts', '/health', 'rewritten', ['imports-departing', 're-exports']],
+  'src/services/doctor/checks/long_running_queries_check.ts': ['packages/sol/src/health/unpublished/long_running_queries_check.ts', 'unpublished', 'carried'],
+  'src/services/doctor/checks/membership_gate_check.ts': ['packages/sol/src/health/unpublished/membership_gate_check.ts', 'unpublished', 'carried'],
+  'src/services/doctor/checks/metrics_freshness_check.ts': ['@adonisjs-lasagna/metrics', 'unpublished', 'departs'],
+  'src/services/doctor/checks/migration_drift_check.ts': ['packages/sol/src/health/unpublished/migration_drift_check.ts', 'unpublished', 'carried'],
+  'src/services/doctor/checks/migration_state_check.ts': ['packages/sol/src/health/unpublished/migration_state_check.ts', 'unpublished', 'carried'],
+  'src/services/doctor/checks/pgbouncer_check.ts': ['packages/sol/src/health/unpublished/pgbouncer_check.ts', 'unpublished', 'carried'],
+  'src/services/doctor/checks/pgvector_extension_check.ts': ['packages/sol/src/health/pgvector_extension_check.ts', '/health', 'carried'],
+  'src/services/doctor/checks/provisioning_stalled_check.ts': ['packages/sol/src/health/unpublished/provisioning_stalled_check.ts', 'unpublished', 'carried'],
+  'src/services/doctor/checks/queue_stuck_check.ts': ['packages/sol/src/health/unpublished/queue_stuck_check.ts', 'unpublished', 'carried'],
+  'src/services/doctor/checks/replica_lag_check.ts': ['packages/sol/src/health/unpublished/replica_lag_check.ts', 'unpublished', 'carried'],
+  'src/services/doctor/checks/schema_drift_check.ts': ['packages/sol/src/health/unpublished/schema_drift_check.ts', 'unpublished', 'carried'],
+  'src/services/doctor/checks/tenant_lifecycle_check.ts': ['packages/sol/src/health/unpublished/tenant_lifecycle_check.ts', 'unpublished', 'carried'],
+  'src/services/doctor/doctor_service.ts': ['packages/sol/src/health/doctor_service.ts', '/health', 'carried'],
+  'src/services/doctor/health_lattice.ts': ['packages/sol/src/health/unpublished/health_lattice.ts', 'unpublished', 'carried'],
+  'src/services/doctor/index.ts': ['', 'unpublished', 'dropped'],
+  'src/services/doctor/safe_fix_registry.ts': ['packages/sol/src/health/unpublished/safe_fix_registry.ts', 'unpublished', 'carried'],
+  'src/services/doctor/tenant_ledger_reconcile.ts': ['packages/sol/src/health/unpublished/tenant_ledger_reconcile.ts', 'unpublished', 'carried'],
+  'src/services/doctor/tenant_state_matrix.ts': ['packages/sol/src/health/unpublished/tenant_state_matrix.ts', 'unpublished', 'carried'],
+  'src/services/doctor/types.ts': ['packages/sol/src/health/types.ts', '/health', 'carried'],
+  'src/services/evaluation_strategy_registry.ts': ['@adonisjs-lasagna/feature-flags', 'unpublished', 'departs'],
+  'src/services/extension_registry.ts': ['packages/sol/src/sdk/extension_registry.ts', '/sdk', 'carried'],
+  'src/services/extensions/execute_extension.ts': ['packages/sol/src/sdk/execute_extension.ts', '/sdk', 'carried'],
+  'src/services/feature_flag_service.ts': ['@adonisjs-lasagna/feature-flags', 'unpublished', 'departs'],
+  'src/services/hook_registry.ts': ['packages/sol/src/sdk/hook_registry.ts', '/sdk', 'rewritten', ['split']],
+  'src/services/impersonation_service.ts': ['@adonisjs-lasagna/impersonation', 'unpublished', 'departs'],
+  'src/services/index.ts': ['', 'unpublished', 'dropped'],
+  'src/services/isolation/active_driver.ts': ['packages/sol/src/isolation/active_driver.ts', '/isolation', 'rewritten', ['seam']],
+  'src/services/isolation/built_in_drivers.ts': ['packages/sol/src/isolation/unpublished/built_in_drivers.ts', 'unpublished', 'carried'],
+  'src/services/isolation/connection_established.ts': ['packages/sol/src/isolation/unpublished/connection_established.ts', 'unpublished', 'carried'],
+  'src/services/isolation/connection_identity_seal.ts': ['packages/sol/src/isolation/unpublished/connection_identity_seal.ts', 'unpublished', 'carried'],
+  'src/services/isolation/connection_lru.ts': ['packages/sol/src/isolation/unpublished/connection_lru.ts', 'unpublished', 'carried'],
+  'src/services/isolation/database_pg_driver.ts': ['packages/sol/src/isolation/unpublished/database_pg_driver.ts', 'unpublished', 'carried'],
+  'src/services/isolation/driver.ts': ['packages/sol/src/isolation/driver.ts', '/isolation', 'carried'],
+  'src/services/isolation/identifier.ts': ['packages/sol/src/sdk/identifier.ts', '/sdk', 'carried'],
+  'src/services/isolation/index.ts': ['', 'unpublished', 'dropped'],
+  'src/services/isolation/operational_budget.ts': ['packages/sol/src/isolation/unpublished/operational_budget.ts', 'unpublished', 'carried'],
+  'src/services/isolation/pgbouncer_probe.ts': ['packages/sol/src/isolation/unpublished/pgbouncer_probe.ts', 'unpublished', 'carried'],
+  'src/services/isolation/pgvector.ts': ['packages/sol/src/isolation/pgvector.ts', '/isolation', 'carried'],
+  'src/services/isolation/pool_in_use.ts': ['packages/sol/src/isolation/unpublished/pool_in_use.ts', 'unpublished', 'carried'],
+  'src/services/isolation/pooled_pg_driver.ts': ['packages/sol/src/isolation/unpublished/pooled_pg_driver.ts', 'unpublished', 'carried'],
+  'src/services/isolation/registry.ts': ['packages/sol/src/isolation/registry.ts', '/isolation', 'carried'],
+  'src/services/isolation/rls.ts': ['packages/sol/src/isolation/rls.ts', '/isolation', 'carried'],
+  'src/services/isolation/rls_boot_probe.ts': ['packages/sol/src/isolation/rls_boot_probe.ts', '/isolation', 'carried'],
+  'src/services/isolation/rowscope_pg_driver.ts': ['packages/sol/src/isolation/unpublished/rowscope_pg_driver.ts', 'unpublished', 'carried'],
+  'src/services/isolation/schema_pg_driver.ts': ['packages/sol/src/isolation/unpublished/schema_pg_driver.ts', 'unpublished', 'carried'],
+  'src/services/isolation/sqlite_memory_driver.ts': ['packages/sol/src/isolation/unpublished/sqlite_memory_driver.ts', 'unpublished', 'carried'],
+  'src/services/isolation/tenant_migration_runner.ts': ['packages/sol/src/isolation/unpublished/tenant_migration_runner.ts', 'unpublished', 'carried'],
+  'src/services/isolation/validate_driver_choice.ts': ['packages/sol/src/isolation/unpublished/validate_driver_choice.ts', 'unpublished', 'carried'],
+  'src/services/isolation/vector_provisioning.ts': ['packages/sol/src/isolation/vector_provisioning.ts', '/isolation', 'carried'],
+  'src/services/isolation/warm_pool_service.ts': ['packages/sol/src/isolation/unpublished/warm_pool_service.ts', 'unpublished', 'carried'],
+  'src/services/map_tenants.ts': ['packages/sol/src/sdk/map_tenants.ts', '/sdk', 'carried'],
+  'src/services/membership_gate.ts': ['packages/sol/src/boot/assert_membership_gate.ts', 'unpublished', 'rewritten', ['wave-2-anchor']],
+  'src/services/metrics/flusher.ts': ['@adonisjs-lasagna/metrics', 'unpublished', 'departs'],
+  'src/services/metrics_service.ts': ['@adonisjs-lasagna/metrics', 'unpublished', 'departs'],
+  'src/services/metrics_validation.ts': ['@adonisjs-lasagna/metrics', 'unpublished', 'departs'],
+  'src/services/observability/names.ts': ['packages/sol/src/observability/unpublished/names.ts', 'unpublished', 'carried'],
+  'src/services/observability/plugin_names.ts': ['packages/sol/src/observability/unpublished/plugin_names.ts', 'unpublished', 'carried'],
+  'src/services/plugin_core_access.ts': ['packages/sol/src/plugin/unpublished/plugin_core_access.ts', 'unpublished', 'carried'],
+  'src/services/plugin_data_change.ts': ['packages/sol/src/plugin/unpublished/plugin_data_change.ts', 'unpublished', 'rewritten', ['imports-departing']],
+  'src/services/plugin_doctor_service.ts': ['packages/sol/src/plugin/unpublished/plugin_doctor_service.ts', 'unpublished', 'carried'],
+  'src/services/plugin_execution_scope.ts': ['packages/sol/src/plugin/unpublished/plugin_execution_scope.ts', 'unpublished', 'carried'],
+  'src/services/plugin_read_only_connection.ts': ['packages/sol/src/isolation/unpublished/plugin_read_only_connection.ts', 'unpublished', 'carried'],
+  'src/services/quota/keys.ts': ['@adonisjs-lasagna/quotas', 'unpublished', 'departs'],
+  'src/services/quota/plan_storage.ts': ['@adonisjs-lasagna/quotas', 'unpublished', 'departs'],
+  'src/services/quota_service.ts': ['@adonisjs-lasagna/quotas', 'unpublished', 'departs'],
+  'src/services/rate_limiter.ts': ['packages/sol/src/sdk/rate_limiter.ts', '/sdk', 'carried'],
+  'src/services/read_replica_service.ts': ['packages/sol/src/isolation/read_replica_service.ts', '/isolation', 'carried'],
+  'src/services/resilience_service.ts': ['packages/sol/src/observability/resilience.ts', '/observability', 'carried'],
+  'src/services/resolve_database.ts': ['', 'unpublished', 'dropped'],
+  'src/services/resolve_tenant_repository.ts': ['packages/sol/src/sdk/resolve_tenant_repository.ts', '/sdk', 'carried'],
+  'src/services/resolvers/builtins.ts': ['packages/sol/src/identity/builtins.ts', 'unpublished', 'carried'],
+  'src/services/resolvers/index.ts': ['', 'unpublished', 'dropped'],
+  'src/services/resolvers/registry.ts': ['packages/sol/src/identity/registry.ts', 'unpublished', 'carried'],
+  'src/services/resolvers/resolver.ts': ['packages/sol/src/identity/resolver_contract.ts', 'unpublished', 'rewritten', ['wave-2-anchor']],
+  'src/services/resolvers/resolver_trust.ts': ['packages/sol/src/identity/resolver_trust.ts', 'unpublished', 'carried'],
+  'src/services/supply_chain_audit.ts': ['packages/sol/src/health/unpublished/supply_chain_audit.ts', 'unpublished', 'carried'],
+  'src/services/telemetry_service.ts': ['packages/sol/src/observability/unpublished/telemetry_service.ts', 'unpublished', 'carried'],
+  'src/services/tenant_context_resolver.ts': ['packages/sol/src/identity/tenant_context_resolver.ts', 'unpublished', 'carried'],
+  'src/services/tenant_healer.ts': ['packages/sol/src/lifecycle/tenant_healer.ts', 'unpublished', 'carried'],
+  'src/services/tenant_log_context.ts': ['packages/sol/src/observability/tenant_log_context.ts', '/observability', 'rewritten', ['forced-export']],
+  'src/services/tenant_logger.ts': ['packages/sol/src/observability/tenant_logger.ts', '/observability', 'carried'],
+  'src/services/tenant_middleware_registry.ts': ['packages/sol/src/plugin/unpublished/tenant_middleware_registry.ts', 'unpublished', 'rewritten', ['seam-types']],
+  'src/services/tenant_queue_service.ts': ['packages/sol/src/observability/unpublished/tenant_queue_service.ts', 'unpublished', 'carried'],
+  'src/services/tenant_resolution_cache.ts': ['packages/sol/src/identity/tenant_resolution_cache.ts', 'unpublished', 'carried'],
+  'src/services/tenant_scheduler_service.ts': ['packages/sol/src/jobs/unpublished/tenant_scheduler_service.ts', 'unpublished', 'rewritten', ['seam-types']],
+  'src/services/webhook_service.ts': ['@adonisjs-lasagna/webhooks', 'unpublished', 'departs'],
+  'src/services/webhook_transformer_registry.ts': ['@adonisjs-lasagna/webhooks', 'unpublished', 'departs'],
+  'src/services/worker_sandbox.ts': ['packages/sol/src/plugin/unpublished/worker_sandbox.ts', 'unpublished', 'carried'],
+  'src/services/worm_ledger_writer.ts': ['packages/sol/src/audit/worm_ledger_writer.ts', '/audit', 'carried'],
+  'src/tenancy.ts': ['packages/sol/src/tenancy.ts', '.', 'rewritten', ['forced-export', 'seam']],
+  'src/testing/authz_context.ts': ['packages/sol/src/testing/authz_context.ts', '/testing', 'carried'],
+  'src/testing/builders.ts': ['packages/sol/src/testing/builders.ts', '/testing', 'carried'],
+  'src/testing/config_reset.ts': ['packages/sol/src/testing/config_reset.ts', '/testing', 'carried'],
+  'src/testing/factory.ts': ['packages/sol/src/testing/factory.ts', '/testing', 'carried'],
+  'src/testing/index.ts': ['', 'unpublished', 'dropped'],
+  'src/testing/mock_repository.ts': ['packages/sol/src/testing/mock_repository.ts', '/testing', 'carried'],
+  'src/testing/resolver_baseline.ts': ['packages/sol/src/testing/resolver_baseline.ts', '/testing', 'rewritten', ['forced-export']],
+  'src/testing/with_tenant.ts': ['packages/sol/src/testing/with_tenant.ts', '/testing', 'carried'],
+  'src/types/backup.ts': ['packages/sol/src/types/backup.ts', '/types', 'carried'],
+  'src/types/config.ts': ['packages/sol/src/types/config.ts', '/types', 'rewritten', ['split']],
+  'src/types/config/isolation.ts': ['packages/sol/src/types/isolation_config.ts', '/types', 'carried'],
+  'src/types/contracts.ts': ['packages/sol/src/types/contracts.ts', '/types', 'rewritten', ['old-name']],
+  'src/types/impersonation.ts': ['@adonisjs-lasagna/impersonation', 'unpublished', 'departs'],
+  'src/types/index.ts': ['', 'unpublished', 'dropped'],
+  'src/types/isthmus.ts': ['packages/sol/src/types/isthmus.ts', '/types', 'carried'],
+  'src/utils/audit_export.ts': ['packages/sol/src/audit/unpublished/audit_export.ts', 'unpublished', 'carried'],
+  'src/utils/backoffice_table.ts': ['packages/sol/src/isolation/backoffice_table.ts', '/isolation', 'carried'],
+  'src/utils/cache.ts': ['packages/sol/src/observability/cache.ts', '/observability', 'rewritten', ['forced-export']],
+  'src/utils/concurrency.ts': ['packages/sol/src/sdk/concurrency.ts', '/sdk', 'carried'],
+  'src/utils/crypto.ts': ['packages/sol/src/secrets/crypto.ts', '/secrets', 'carried'],
+  'src/utils/dependency_outage.ts': ['packages/sol/src/observability/dependency_outage.ts', '/observability', 'carried'],
+  'src/utils/env.ts': ['packages/sol/src/sdk/env.ts', '/sdk', 'carried'],
+  'src/utils/lazy_logger.ts': ['packages/sol/src/observability/unpublished/lazy_logger.ts', 'unpublished', 'carried'],
+  'src/utils/lucid_db.ts': ['packages/sol/src/sdk/lucid_db.ts', '/sdk', 'carried'],
+  'src/utils/safe_fetch.ts': ['packages/sol/src/egress/safe_fetch.ts', '/egress', 'carried'],
+  'src/utils/secret_at_rest.ts': ['packages/sol/src/secrets/secret_at_rest.ts', '/secrets', 'carried'],
+  'src/utils/secrets_rotation.ts': ['packages/sol/src/secrets/unpublished/secrets_rotation.ts', 'unpublished', 'carried'],
+  'src/utils/signals.ts': ['packages/sol/src/egress/signals.ts', '/egress', 'carried'],
+  'src/utils/soft_delete.ts': ['packages/sol/src/lifecycle/soft_delete.ts', 'unpublished', 'carried'],
+  'src/utils/sql_splitter.ts': ['packages/sol/src/isolation/sql_splitter.ts', '/isolation', 'carried'],
+  'src/utils/url.ts': ['packages/sol/src/egress/url.ts', '/egress', 'carried'],
+  'stubs/config/multitenancy.stub': ['packages/sol/stubs/config/multitenancy.stub', 'unpublished', 'rewritten', ['old-name']],
+  'stubs/migrations/add_maintenance_to_tenants_table.stub': ['packages/sol/stubs/migrations/add_maintenance_to_tenants_table.stub', 'unpublished', 'carried'],
+  'stubs/migrations/create_tenant_audit_logs_table.stub': ['packages/sol/stubs/migrations/create_tenant_audit_logs_table.stub', 'unpublished', 'carried'],
+  'stubs/migrations/create_tenant_brandings_table.stub': ['@adonisjs-lasagna/branding', 'unpublished', 'departs'],
+  'stubs/migrations/create_tenant_custom_metrics_table.stub': ['@adonisjs-lasagna/metrics', 'unpublished', 'departs'],
+  'stubs/migrations/create_tenant_feature_flags_table.stub': ['@adonisjs-lasagna/feature-flags', 'unpublished', 'departs'],
+  'stubs/migrations/create_tenant_metrics_monthly_table.stub': ['@adonisjs-lasagna/metrics', 'unpublished', 'departs'],
+  'stubs/migrations/create_tenant_metrics_table.stub': ['@adonisjs-lasagna/metrics', 'unpublished', 'departs'],
+  'stubs/migrations/create_tenant_plans_table.stub': ['@adonisjs-lasagna/quotas', 'unpublished', 'departs'],
+  'stubs/migrations/create_tenant_webhook_deliveries_table.stub': ['@adonisjs-lasagna/webhooks', 'unpublished', 'departs'],
+  'stubs/migrations/create_tenant_webhooks_table.stub': ['@adonisjs-lasagna/webhooks', 'unpublished', 'departs'],
+  'stubs/migrations/create_tenants_table.stub': ['packages/sol/stubs/migrations/create_tenants_table.stub', 'unpublished', 'carried'],
+  'stubs/migrations/create_worm_ledger_table.stub': ['packages/sol/stubs/migrations/create_worm_ledger_table.stub', 'unpublished', 'carried'],
+  'stubs/migrations/enable_rls_backoffice_isolation.stub': ['packages/sol/stubs/migrations/enable_rls_backoffice_isolation.stub', 'unpublished', 'carried'],
+  'stubs/migrations/enable_rls_tenant_isolation.stub': ['packages/sol/stubs/migrations/enable_rls_tenant_isolation.stub', 'unpublished', 'carried'],
+  'stubs/migrations/widen_tenant_audit_logs_actor_id_to_text.stub': ['', 'unpublished', 'dropped'],
+  'stubs/models/tenant.stub': ['packages/sol/stubs/models/tenant.stub', 'unpublished', 'rewritten', ['old-name']],
+  'stubs/providers/tenancy_provider.stub': ['packages/sol/stubs/providers/tenancy_provider.stub', 'unpublished', 'rewritten', ['old-name']],
+  'stubs/repositories/tenant_repository.stub': ['packages/sol/stubs/repositories/tenant_repository.stub', 'unpublished', 'rewritten', ['old-name']],
+}
 
 /**
  * Files with no row in {@link PLACEMENT}.
@@ -125,7 +498,7 @@ export const PLACEMENT = {}
  * It only shrinks. Lower it in the same commit as the rows that close the gap, and never raise it:
  * a rise means a file reached the census with nobody deciding what happens to it.
  */
-export const UNROWED_CEILING = 368
+export const UNROWED_CEILING = 0
 
 /**
  * The number of entry points `03-abi.md` section 3 must yield, exactly.
@@ -147,6 +520,86 @@ export const UNROWED_CEILING = 368
 export const ENTRY_FLOOR = 19
 
 /**
+ * The number of directory rows `24-layout.md` section 3 must still yield.
+ *
+ * Same argument as {@link ENTRY_FLOOR} and the same discipline. Without it the rule below goes inert
+ * the moment that table is reworded: `layoutDirectories` returns nothing, no directory is compared
+ * against anything, and the run is green over a check that checked nothing. It moves in the commit
+ * that adds or removes a directory.
+ */
+export const LAYOUT_DIR_FLOOR = 27
+
+/**
+ * The number of per-file rows `24-layout.md` section 7 must still yield.
+ *
+ * The table is titled "The thirty-one files the directory map cannot decide, or decides against their
+ * subject" and it says of itself that it is "thirty-one judgements nobody else has checked", so the
+ * floor is 31 and a table that yields fewer either lost a row or was reworded out of this reader's reach.
+ * It was 33 until 2026-09-29, when the rule below removed three rows that could never be applied, a
+ * file that departs and two that rule 3 drops, and the rows added one that overrides a directory.
+ */
+export const LAYOUT_FILE_FLOOR = 31
+
+/**
+ * Section 3 of `24-layout.md`, as `directory: files after wave 2`, plus the nested `unpublished/`
+ * class the table states as one row.
+ *
+ * WHY THIS IS A RULE AND NOT A NOTE, and it is the same argument `destinationsFor` carries one
+ * granularity down. `24-layout.md` and this table are two committed artefacts deciding the same
+ * thing, a directory's population and a file's destination, and nothing held them against each
+ * other. The cost was measured on 2026-09-25, when the rows below were first landed: the user's
+ * decision of 2026-09-24 moved two files from landing to departing, and five places in that document
+ * still counted the state before it, among them two cells of this very table. Each one reads
+ * correctly on its own, which is why a reviewer does not catch it.
+ *
+ * The `src/<entry>/unpublished/` row is a CLASS and not a directory, so it is returned apart: its
+ * cell reads "85 in 12", a file count and a directory count, and both are checked.
+ *
+ * AND THE ENTRY COLUMN IS READ TOO, since 2026-09-29, as `owners`: each directory's entry, or `none`.
+ * A row's `entry` is a function of its destination, which `24-layout.md` section 5 says in words, and
+ * until that day the generator compared a row's entry with anything only when the file declared a
+ * placed symbol, so for the rows that declare none the column was free. A lens of the panel of
+ * 2026-09-25 moved an entry to `/audit` on a destination inside `health/unpublished/` and watched the
+ * run stay green.
+ */
+export function layoutDirectories(layout) {
+  const out = new Map()
+  const owners = new Map()
+  let nested = null
+  for (const m of layout.matchAll(/^\|\s*`(src[^`]*)\/`\s*\|([^|]*)\|[^|]*\|\s*(\d+)(?:\s+in\s+(\d+))?\s*\|/gm)) {
+    const dir = m[1]
+    if (dir.includes('<entry>')) {
+      nested = { files: Number(m[3]), dirs: m[4] === undefined ? null : Number(m[4]) }
+      continue
+    }
+    if (!out.has(dir)) out.set(dir, Number(m[3]))
+    if (!owners.has(dir)) owners.set(dir, /`([^`]+)`/.exec(m[2])?.[1] ?? 'none')
+  }
+  return { directories: out, nested, owners }
+}
+
+/** Section 3's entry column alone, as `directory: entry`, for the rules that need it outside the layout block. */
+export function layoutOwnersFor(layout) {
+  return layoutDirectories(layout).owners
+}
+
+/**
+ * Section 7 of `24-layout.md`, as `frozen path: subsystem`.
+ *
+ * Its rows are two cells, a path and a subsystem, which is a shape nothing else in the document has.
+ * A file listed here that no longer lands is the drift this reader exists to report: the table is
+ * consulted by rule 6, which is reached only after rules 2 and 3 have not matched, so a row for a
+ * file that departs or is dropped is a row that can never be applied and reads as a live judgement.
+ */
+export function layoutSubsystems(layout) {
+  const out = new Map()
+  for (const m of layout.matchAll(/^\|\s*`(src\/[a-z0-9_/]+\.ts)`\s*\|\s*`([a-z]+)`\s*\|\s*$/gm)) {
+    out.set(m[1], m[2])
+  }
+  return out
+}
+
+/**
  * The number of placed symbols `CROSSWALK.md` must yield, exactly.
  *
  * Without it the cross-check against that table is inert the moment the table is emptied or its
@@ -160,7 +613,105 @@ export const ENTRY_FLOOR = 19
  * skips, and the count fell to 164 inside a floor of 157. `build-crosswalk.mjs` refuses to render that
  * row since the same day, and this is what still notices a row the reader cannot parse.
  */
-export const CROSSWALK_FLOOR = 165
+export const CROSSWALK_FLOOR = 166
+
+/**
+ * Why a `rewritten` row is rewritten: a closed vocabulary, each word with the authority a wave-2
+ * record names for it.
+ *
+ * WHY THE VERDICT NEEDS A REASON, MEASURED. The panel of 2026-09-25 swapped every `carried` and
+ * `rewritten` label in the first draft of the rows and `validate` reported nothing, so the verdict was a
+ * free column, read by nobody, which is the shape this bundle calls R4. The user decided the same day
+ * what `carried` means, the file's own content landing unchanged with only the specifiers the move forces
+ * and the named export MFT-07 forces, and a verdict that can be swapped for its opposite with nothing
+ * reporting it holds no such meaning. So a `rewritten` row names why and a `carried` row names nothing,
+ * and four of the words are held against committed data in both directions: `split` against the
+ * crosswalk, `imports-departing` against the import edges the carry census records, `wave-2-anchor`
+ * against the anchor ledger, and `wave-1-collision` against the files wave 1 committed. The other seven
+ * are declared, and the check that holds them is wave 2's diff against the frozen bodies.
+ */
+export const REASONS = {
+  split: 'rule 4 of 24-layout.md: the module keeps one entry and the rest moves, or the split its row states',
+  'imports-departing': "02-boundary.md's BND-01: an import of a module that leaves the package is removed",
+  'barrel-no-successor': "22-manifest.md's MFT-07: an import from a frozen barrel sol does not write is re-sourced module by module",
+  'barrel-namespace': "22-manifest.md's MFT-07: a namespace import of a barrel whose contents change, so what it iterated is re-sourced, or a job it registered stops being registered",
+  'string-paths': "rules 6 and 8 of 24-layout.md: frozen paths written as strings, or computed from the module's own location, move with their files or leave with them",
+  'names-departing': "02-boundary.md's BND-01: a file that names a departing file as data, a command in commands.json or a template in configure.ts's bundle maps, drops the name",
+  're-exports': "22-manifest.md's MFT-07: a published module that re-exports what its entry does not publish, what another entry publishes, or a default, drops the re-export, because the barrel is what publishes",
+  'old-name': '20-execution.md section 2: the package or provider name sol replaces, in code',
+  seam: "the user's decision 4 of 2026-09-25 under MFT-07: a process-wide test mutator moves to a module the entry does not own",
+  'seam-types': 'rules 4 and 9 of 24-layout.md: the types a published signature names split out of the module',
+  'forced-export': "03-abi.md's ABI-02: a declaration a published signature names gains an export",
+  'wave-2-anchor': 'the invariant anchor-debt.json names for wave 2, whose marker wave 2 writes into the file',
+  'wave-1-collision': 'the file wave 1 committed at the same path',
+}
+
+/**
+ * Symbols `CROSSWALK.md` places at a sol entry that sol writes anew rather than carries, each with the
+ * invariant that re-declares it.
+ *
+ * The crosswalk places symbols and knows nothing about files, so it cannot say that the declaration it
+ * points at is not the one that publishes. `QuotaReservation` is the case: `14-metering.md`'s MTR-01
+ * turns it into a discriminated union, and the user decided on 2026-09-25 that the quota engine departs
+ * and the contract half is a wave-2 module with no row. Without this list the file declaring the frozen
+ * type could not depart without contradicting the crosswalk, and with a list nobody checked the escape
+ * would be free, so each entry must name an invariant `INVARIANTS.md` holds, the symbol must still be
+ * placed at a sol entry, and no carried row may publish the frozen declaration from that entry.
+ */
+export const REDECLARED = { QuotaReservation: 'MTR-01' }
+
+/**
+ * The one module each module entry publishes. `24-layout.md` section 2: a module entry has no barrel,
+ * so the modules beside it publish nothing and only this one carries the entry.
+ */
+/**
+ * The files wave 1 committed under `packages/sol/`, which a landing row may only land on by saying
+ * `wave-1-collision`. `WAVE-1-2026-09-20-root-and-skeleton.md` is where they were written.
+ *
+ * A DECLARED LIST AND NOT A WALK OF THE TREE, and it was a walk for one day. The closing round of
+ * 2026-09-29 found two things wrong with reading `packages/sol/` from disk. The gates that copy
+ * `design/` alone into a scratch tree, `check-generators-honour-check.mjs` and the mutation harnesses,
+ * met a generator red before any mutant was planted, so the honour gate was inert for this generator
+ * and a committed harness's null run went red. And the walk answered the wrong question: it read what
+ * the tree holds now, so the first file wave 2 carries onto its own destination would have turned that
+ * row red as if it collided with wave 1. The self-test holds this list against the tree where the tree
+ * is present.
+ */
+export const WAVE_ONE_FILES = ['packages/sol/src/boot/single_kernel.ts', 'packages/sol/src/providers/sol_provider.ts']
+
+/**
+ * Files whose split the crosswalk cannot see, each with what leaves the module. `split` is held both
+ * ways: a file the crosswalk splits must say it, and a row that says it must be split by the crosswalk
+ * or named here. `configure.ts` publishes `configure` alone from `.` and its bundle tables and env
+ * validations move out of the published module, which no crosswalk row records.
+ */
+export const DECLARED_SPLITS = {
+  'configure.ts': 'the bundle tables and the env validations leave the published module',
+  // The `declare module` augmentations of the router and the request reached a host through `.`, which
+  // re-exported `installRouterMacros`, `autoLoadScopedRouteFiles` and `resolveTenantId`. Decision 3
+  // withdraws those names, so the augmentations move to a module `.` publishes, or `router.tenant()` and
+  // `request.tenant()` stop typechecking in every host. Found by the closing round of 2026-09-29.
+  'src/extensions/router.ts': 'its declare module augmentation moves to a module the root entry publishes',
+  'src/extensions/request.ts': 'its declare module augmentation moves to a module the root entry publishes',
+}
+
+/**
+ * Files a committed invariant says sol publishes, with the entry and the invariant. The demand census reads
+ * production imports, so a symbol an invariant publishes for a consumer that does not exist yet has no
+ * measured demand, and decision 3 would withdraw it; the closing round of 2026-09-29 found three rows doing
+ * exactly that against ISO-06, ISO-09 and PLT-04. Held: the invariant must be one INVARIANTS.md holds, and
+ * the row must publish from the entry named here.
+ */
+export const PUBLISHED_BY_INVARIANT = {
+  'src/services/isolation/rls_boot_probe.ts': ['/isolation', 'ISO-06'],
+  'src/services/isolation/rls.ts': ['/isolation', 'ISO-09'],
+  'src/sdk/capabilities.ts': ['/plugin', 'PLT-04'],
+}
+
+export const MODULE_ENTRY_FILES = {
+  '/commands': 'packages/sol/src/commands/main.ts',
+  '/providers/sol_provider': 'packages/sol/src/providers/sol_provider.ts',
+}
 
 /**
  * Sol's entry points, read from the table in `03-abi.md` section 3, and from nothing else in it.
@@ -196,7 +747,11 @@ export function anchorWaves(debt) {
   for (const [key, value] of Object.entries(debt.unbuilt ?? {})) {
     const path = key.split('|').pop()
     const wave = /^wave\s+(\d+)/.exec(String(value))
-    if (path && wave) out.set(path, Number(wave[1]))
+    // The EARLIEST wave, since 2026-09-29. It was the last row read, so a path with two anchors, which
+    // `safe_fetch.ts` and `metering/types.ts` already have, took whichever row the ledger listed last,
+    // and moving a line in the ledger moved a verdict. The earliest is the one both readers need: the
+    // rule against an anchor before the carry, and the one that makes wave 2's anchors rewrite a file.
+    if (path && wave) out.set(path, Math.min(out.get(path) ?? Infinity, Number(wave[1])))
   }
   return out
 }
@@ -265,16 +820,42 @@ export function crosswalkDestinations(crosswalk) {
  * violation: a file can land once and be re-exported from two barrels. What is a violation is a row
  * naming a destination the crosswalk gives to none of its symbols.
  */
-export function destinationsFor(file, placed) {
+export function destinationsFor(file, placed, renamed = new Map(), redeclared = {}) {
   const entries = new Set()
   const leaving = new Set()
+  const renamedTo = new Set()
   for (const symbol of file.declares) {
-    const to = placed.get(symbol)
-    if (to === undefined) continue
-    if (to.startsWith('.') || to.startsWith('/')) entries.add(to)
-    else leaving.add(to)
+    // A `default:X` row is demand for a default binding, which MFT-07 names `X`, so it places the file
+    // that declares `X`. The driver registry is the first such row the main table carries.
+    // Only for a file with a default export: a file declaring `X` as a named type, beside some other
+    // file's default `X`, is not the file the demand reached.
+    const key = placed.has(symbol) ? symbol : file.declares.includes('default') && placed.has(`default:${symbol}`) ? `default:${symbol}` : null
+    if (key === null) continue
+    // A symbol sol re-declares is not published by this declaration, and one the crosswalk renames is
+    // published under its new name by the wave that writes it. Neither holds the file at the entry.
+    if (Object.hasOwn(redeclared, symbol)) continue
+    const to = placed.get(key)
+    if (to.startsWith('.') || to.startsWith('/')) {
+      if (renamed.has(key)) renamedTo.add(to)
+      else entries.add(to)
+    } else leaving.add(to)
   }
-  return { entries, leaving }
+  return { entries, leaving, renamedTo }
+}
+
+/**
+ * The symbols `CROSSWALK.md` renames, as `symbol: new name`, read off its `Renamed` column.
+ *
+ * That column was read by nothing until 2026-09-29, which the panel of 2026-09-25 found: three rows
+ * published a frozen class name from `/observability` that the committed table renames, because rule 4
+ * and this generator both read the destination and nothing else.
+ */
+export function crosswalkRenames(crosswalk) {
+  const out = new Map()
+  for (const m of crosswalk.matchAll(/^\| `([^`]+)` \| (?:value|type) \| `[^`]*` \| `[^`]+` \| `([^`]+)` \|/gm)) {
+    out.set(m[1], m[2])
+  }
+  return out
 }
 
 /**
@@ -291,7 +872,7 @@ export function unrowedCount(files, placement) {
 }
 
 /** Every rule this generator enforces, pure so the self-test plants each one against an input. */
-export function validate({ files, entries, placement, anchors = new Map(), placed = new Map(), ceiling = UNROWED_CEILING, entryFloor = ENTRY_FLOOR, crosswalkFloor = CROSSWALK_FLOOR }) {
+export function validate({ files, entries, placement, anchors = new Map(), placed = new Map(), ceiling = UNROWED_CEILING, entryFloor = ENTRY_FLOOR, crosswalkFloor = CROSSWALK_FLOOR, layout = '', layoutDirFloor = LAYOUT_DIR_FLOOR, layoutFileFloor = LAYOUT_FILE_FLOOR, renamed = new Map(), redeclared = REDECLARED, invariantIds = null, committed = new Set(WAVE_ONE_FILES), declaredSplits = DECLARED_SPLITS, publishedByInvariant = PUBLISHED_BY_INVARIANT, checkEntries = true }) {
   const v = []
   const known = new Map(files.map((f) => [f.path, f]))
 
@@ -353,6 +934,34 @@ export function validate({ files, entries, placement, anchors = new Map(), place
     }
   }
 
+  // THE RE-DECLARED LIST HELD AGAINST WHAT IT CLAIMS. See {@link REDECLARED}: an escape nobody checked
+  // would let any file drop a crosswalk placement by naming it here.
+  for (const [symbol, id] of Object.entries(redeclared)) {
+    const to = placed.get(symbol)
+    if (to === undefined || !(to.startsWith('.') || to.startsWith('/'))) {
+      v.push(
+        `REDECLARED names ${symbol}, which CROSSWALK.md does not place at a sol entry, so the line is a ` +
+          `decision about nothing. Delete it in the commit that moved the symbol`
+      )
+      continue
+    }
+    if (invariantIds !== null && !invariantIds.has(id)) {
+      v.push(`REDECLARED says ${id} re-declares ${symbol}, and INVARIANTS.md holds no ${id}`)
+    }
+    for (const f of files) {
+      const r = placement[f.path]
+      if (!r || !(f.declares ?? []).includes(symbol)) continue
+      // From ANY entry, since 2026-09-29: the escape frees the declaring file from the crosswalk
+      // everywhere, so the guard has to hold everywhere, and it held only at the placed entry.
+      if ((r[2] === 'carried' || r[2] === 'rewritten') && r[1] !== UNPUBLISHED) {
+        v.push(
+          `${f.path} publishes ${symbol} from ${r[1]}, and REDECLARED says ${id} writes it anew at ${to}, so ` +
+            `the frozen declaration would publish beside the one sol writes`
+        )
+      }
+    }
+  }
+
   const claimed = new Map()
   for (const [path, row] of Object.entries(placement).sort()) {
     const [to, entry, verdict] = row
@@ -369,7 +978,33 @@ export function validate({ files, entries, placement, anchors = new Map(), place
     // The crosswalk, held against this table. See `destinationsFor`.
     const file = known.get(path)
     if (file) {
-      const { entries: says, leaving: leaves } = destinationsFor(file, placed)
+      const { entries: says, leaving: leaves, renamedTo } = destinationsFor(file, placed, renamed, redeclared)
+      // A file whose only placed symbols are renamed lands in its entry's `unpublished/`: the frozen
+      // declaration is the implementation behind the accessor a later wave publishes, and publishing
+      // it would put a name in the golden that the crosswalk has already decided against. The user's
+      // decision of 2026-09-29, for `CircuitBreakerService`, `TenantQueueService` and `TelemetryService`.
+      if (says.size === 0 && renamedTo.size > 0 && (verdict === 'carried' || verdict === 'rewritten')) {
+        // The entry's own directory, since 2026-09-29: before, any `unpublished/` passed, including one of
+        // another entry. Read from section 3's owners where a layout is given.
+        const ownDirs = [...layoutOwnersFor(layout)].filter(([, e]) => renamedTo.has(e)).map(([d]) => `${DESTINATION_ROOT}${d}/unpublished/`)
+        const inOwn = ownDirs.length === 0 ? to.includes('/unpublished/') : ownDirs.some((d) => to.startsWith(d) && !to.slice(d.length).includes('/'))
+        if (entry !== UNPUBLISHED || !inOwn) {
+          v.push(
+            `${path} declares only symbols CROSSWALK.md renames, published under their new names from ` +
+              `${[...renamedTo].sort().join(', ')} by a later wave, and lands at ${to} with entry ${entry}. ` +
+              `It belongs in that entry's unpublished/, or the golden carries a name the table renamed`
+          )
+        }
+      }
+      // A MIXED FILE, one renamed symbol and one plain: published from the plain symbol's entry, its
+      // `export *` carries the frozen name of the renamed one into that golden. It publishes only if
+      // it splits. Latent on 2026-09-29, when no real file is mixed, and found by the closing round.
+      if (says.size > 0 && renamedTo.size > 0 && entry !== UNPUBLISHED && !(row[3] ?? []).includes('split')) {
+        v.push(
+          `${path} publishes from ${entry} and also declares a symbol CROSSWALK.md renames, so its frozen ` +
+            `name would publish too. Such a file splits, and its row says split`
+        )
+      }
       if (says.size > 0 && !says.has(entry)) {
         v.push(
           `${path} is given ${entry} here and CROSSWALK.md sends the symbols it declares to ` +
@@ -446,6 +1081,296 @@ export function validate({ files, entries, placement, anchors = new Map(), place
     }
   }
 
+  // THE LAYOUT DOCUMENT, HELD AGAINST THE ROWS. `24-layout.md` is the authority every destination
+  // here cites, and until 2026-09-25 the citation ran one way only: the rows were derived from the
+  // document and nothing ever asked the document whether the rows it got were the rows it described.
+  // Landing all 368 for the first time answered that by measurement. Two cells of section 3's table
+  // and one row of section 7's still described the state before the user's decision of 2026-09-24,
+  // which moved `src/commands/tenant_gdpr_anonymize.ts` and `src/services/evaluation_strategy_registry.ts`
+  // out of sol: the commands cell said 31 where the rows land 30, the nested `unpublished/` cell said
+  // 101 where they land 100, and section 7 still gave a subsystem to a file that departs before rule
+  // 6 is ever reached. This is the shape the cadence keeps producing, a decision taken mid-pass and
+  // applied everywhere except in the places that counted the old state, and the only thing that
+  // catches it is a rule that reads both artefacts.
+  //
+  // The floors are what keep it from going quiet, for the reason ENTRY_FLOOR exists: a table reworded
+  // out of the reader's reach yields nothing to compare, and nothing to compare passes.
+  const { directories: layoutDirs, nested: layoutNested, owners: layoutOwners } = layoutDirectories(layout)
+  const layoutFiles = layoutSubsystems(layout)
+  if (layoutDirs.size < layoutDirFloor) {
+    v.push(
+      `24-layout.md section 3 yields ${layoutDirs.size} directory rows, below the declared floor of ` +
+        `${layoutDirFloor}. Either a directory was removed by a decision, in which case move the floor ` +
+        `in that commit, or the table was reworded out of this generator's reach and no directory's ` +
+        `population is checked against the rows any more`
+    )
+  }
+  if (layoutFiles.size < layoutFileFloor) {
+    v.push(
+      `24-layout.md section 7 yields ${layoutFiles.size} per-file rows, below the declared floor of ` +
+        `${layoutFileFloor}, so the thirty-three judgements that table carries are no longer checked ` +
+        `against the rows they decide`
+    )
+  }
+  if (layoutDirs.size > 0) {
+    const landed = new Map()
+    let nestedFiles = 0
+    const nestedDirs = new Set()
+    for (const r of Object.values(placement)) {
+      const [to, , verdict] = r
+      if (verdict === 'dropped' || verdict === 'departs' || !to.startsWith(DESTINATION_ROOT)) continue
+      const rel = to.slice(DESTINATION_ROOT.length)
+      if (!rel.startsWith('src/')) continue
+      const dir = rel.slice(0, rel.lastIndexOf('/'))
+      if (dir.endsWith('/unpublished')) {
+        nestedFiles++
+        nestedDirs.add(dir)
+        continue
+      }
+      landed.set(dir, (landed.get(dir) ?? 0) + 1)
+    }
+    // THE NESTED CLASS BY ITS PARENT, and until 2026-09-29 only as a total. The closing round moved a
+    // row into `src/services/unpublished/`, a directory named for a layer section 3 refuses, bumped the
+    // class's directory count as the red run asked, and the run went green; `src/boot/unpublished/`,
+    // under a directory no entry owns, and `src/health/checks/unpublished/`, two levels down, passed the
+    // same way. An `unpublished/` directory is the unpublished half of a directory a barrel entry owns,
+    // which section 5 says, so its parent must be one section 3 lists with such an entry.
+    for (const dir of nestedDirs) {
+      const parent = dir.slice(0, -'/unpublished'.length)
+      const owner = layoutOwners.get(parent)
+      if (owner === undefined || owner === 'none' || Object.hasOwn(MODULE_ENTRY_FILES, owner)) {
+        v.push(
+          `rows land files in ${dir}/, and ${parent}/ is ${owner === undefined ? 'a directory 24-layout.md section 3 does not list' : owner === 'none' ? 'a directory no entry owns, which stays flat' : `a module entry's directory, which has no barrel`}. ` +
+            `An unpublished/ directory is the half of a barrel entry's directory that entry does not publish`
+        )
+      }
+    }
+    // AND EVERY DESTINATION OUTSIDE src/, which this rule skipped. Only a template lands outside `src/`,
+    // and rule 1 keeps its frozen path because `configure.ts` addresses it by name, so a template moved
+    // off that path, or any other file landing outside `src/`, is a place the layout never decided.
+    for (const [path, [to, , verdict]] of Object.entries(placement)) {
+      if (verdict === 'dropped' || verdict === 'departs' || !to.startsWith(DESTINATION_ROOT)) continue
+      const rel = to.slice(DESTINATION_ROOT.length)
+      if (rel.startsWith('src/')) continue
+      if (!path.startsWith('stubs/') || rel !== path) {
+        v.push(
+          `${path} lands at ${to}, outside src/. Only a template lands outside src/, and it keeps its ` +
+            `frozen path, ${DESTINATION_ROOT}${path.startsWith('stubs/') ? path : 'stubs/...'}, because configure.ts addresses it by name`
+        )
+      }
+    }
+    for (const [dir, want] of layoutDirs) {
+      const got = landed.get(dir) ?? 0
+      if (got !== want) {
+        v.push(
+          `24-layout.md section 3 says ${dir}/ holds ${want} files after wave 2 and these rows land ` +
+            `${got} there. One of the two is stale, and the document is the authority the destination ` +
+            `column cites, so a row set that disagrees with it cites nothing`
+        )
+      }
+    }
+    for (const dir of landed.keys()) {
+      if (!layoutDirs.has(dir)) {
+        v.push(
+          `rows land ${landed.get(dir)} files in ${dir}/, which 24-layout.md section 3 does not list. ` +
+            `A directory the layout never decided is a directory this table invented`
+        )
+      }
+    }
+    if (layoutNested !== null) {
+      if (nestedFiles !== layoutNested.files) {
+        v.push(
+          `24-layout.md section 3 says the nested unpublished/ class holds ${layoutNested.files} files ` +
+            `and these rows land ${nestedFiles}`
+        )
+      }
+      if (layoutNested.dirs !== null && nestedDirs.size !== layoutNested.dirs) {
+        v.push(
+          `24-layout.md section 3 says the nested unpublished/ class spans ${layoutNested.dirs} ` +
+            `directories and these rows use ${nestedDirs.size}`
+        )
+      }
+    }
+  }
+  for (const [path, subsystem] of layoutFiles) {
+    const r = placement[path]
+    if (r === undefined) continue
+    const [to, , verdict] = r
+    if (verdict === 'dropped' || verdict === 'departs') {
+      v.push(
+        `24-layout.md section 7 gives ${path} the subsystem ${subsystem} and this table ${verdict === 'departs' ? 'sends it out of the package' : 'drops it'}. ` +
+          `Rule 6 reads that table only after rules 2 and 3 have not matched, so the row cannot be ` +
+          `applied and reads as a live judgement`
+      )
+      continue
+    }
+    const want = `${DESTINATION_ROOT}src/${subsystem}/`
+    if (!to.startsWith(want)) {
+      v.push(
+        `24-layout.md section 7 gives ${path} the subsystem ${subsystem} and this table lands it at ` +
+          `${to}, which is not under ${want}`
+      )
+    }
+  }
+
+  // A ROW'S ENTRY IS A FUNCTION OF ITS DESTINATION, which `24-layout.md` section 5 states with its three
+  // exemptions and which nothing checked until 2026-09-29: before, the entry was compared with the
+  // crosswalk only for a file declaring a placed symbol, so for the rows that declare none it was a free
+  // field. Skipped when section 3 yields nothing, because the floor above already turns that red.
+  if (checkEntries && layoutOwners.size > 0) {
+    for (const [path, [to, entry, verdict]] of Object.entries(placement)) {
+      if (verdict !== 'carried' && verdict !== 'rewritten') continue
+      if (!to.startsWith(DESTINATION_ROOT)) continue
+      const rel = to.slice(DESTINATION_ROOT.length)
+      let want
+      if (!rel.startsWith('src/')) want = UNPUBLISHED
+      else {
+        const dir = rel.slice(0, rel.lastIndexOf('/'))
+        const owner = dir.endsWith('/unpublished') ? 'none' : layoutOwners.get(dir)
+        if (owner === undefined) continue
+        if (owner === 'none') want = UNPUBLISHED
+        else if (Object.hasOwn(MODULE_ENTRY_FILES, owner)) want = MODULE_ENTRY_FILES[owner] === to ? owner : UNPUBLISHED
+        else want = owner
+      }
+      if (entry !== want) {
+        v.push(
+          `${path} lands at ${to} with entry ${entry}, and a file there has entry ${want} by 24-layout.md ` +
+            `section 3 and section 5. The entry column is derived, so a row that disagrees with its own ` +
+            `destination is two decisions where the layout makes one`
+        )
+      }
+    }
+    for (const [e, file] of Object.entries(MODULE_ENTRY_FILES)) {
+      if (!entries.includes(e) || ![...layoutOwners.values()].includes(e)) continue
+      const n = Object.values(placement).filter(([to]) => to === file).length
+      if (n !== 1) v.push(`${n} rows land at ${file}, the module ${e} publishes, and a module entry is exactly one module`)
+    }
+  }
+
+  // NO ROW LANDS WHERE WAVE 2 WRITES A BARREL. The collision rule above builds its claims from the rows,
+  // and wave 2 writes seventeen barrels that have no row, so a row landing on `src/sdk/index.ts` would
+  // pass it and overwrite the barrel MFT-07 requires. Found by the panel of 2026-09-25.
+  for (const [path, [to, , verdict]] of Object.entries(placement)) {
+    if (verdict !== 'carried' && verdict !== 'rewritten') continue
+    const rel = to.slice(DESTINATION_ROOT.length)
+    if (!to.startsWith(DESTINATION_ROOT) || !rel.startsWith('src/') || !rel.endsWith('/index.ts')) continue
+    const owner = layoutOwners.get(rel.slice(0, rel.lastIndexOf('/')))
+    if (owner !== undefined && owner !== 'none' && !Object.hasOwn(MODULE_ENTRY_FILES, owner)) {
+      v.push(`${path} lands at ${to}, where wave 2 writes ${owner}'s barrel, so the carry would overwrite it`)
+    }
+  }
+
+  // THE VERDICT HAS A REASON, and four of the eleven are held against committed data both ways. See
+  // {@link REASONS}. The census floor first: without the edges the rule that makes a carried file's
+  // imports checkable reads nothing, and a run over nothing passes.
+  if (files.length > 0 && !files.some((f) => Array.isArray(f.localImports))) {
+    v.push(
+      'the carry census records no import edges, so a carried file that imports a module that departs ' +
+        'is read by nothing. It is carry-surface.json with the localImports field, born by take-census.mjs'
+    )
+  }
+  const departing = new Set(Object.entries(placement).filter(([, r]) => r[2] === 'departs').map(([p]) => p))
+  // A DROPPED MODULE THAT DECLARES SOMETHING has no successor at all: a barrel is re-sourced to the
+  // barrel or the module wave 2 writes, and a dropped declaration is gone. So a landing file importing
+  // one would not compile, whatever its reasons. None does on 2026-09-29; the round found the rule absent.
+  const gone = new Set(Object.entries(placement).filter(([p, r]) => r[2] === 'dropped' && (known.get(p)?.declares ?? []).some((d) => d !== 'default')).map(([p]) => p))
+  for (const [path, [, , verdict]] of Object.entries(placement)) {
+    if (verdict !== 'carried' && verdict !== 'rewritten') continue
+    const hit = (known.get(path)?.localImports ?? []).filter((p) => gone.has(p))
+    if (hit.length > 0) v.push(`${path} lands and imports ${hit.join(', ')}, dropped with declarations no module carries, so it would not compile`)
+  }
+  for (const [path, row] of Object.entries(placement)) {
+    const [to, , verdict, reasons] = row
+    if (reasons !== undefined && !Array.isArray(reasons)) {
+      v.push(`${path} gives its reasons as ${typeof reasons}, and they are a list`)
+      continue
+    }
+    const rs = reasons ?? []
+    for (const r of rs) {
+      if (!Object.hasOwn(REASONS, r)) v.push(`${path} gives the reason ${r}, which is not one of ${Object.keys(REASONS).join(', ')}`)
+    }
+    if (verdict === 'rewritten' && rs.length === 0) {
+      v.push(`${path} is rewritten and names no reason, so nothing distinguishes it from a carried file`)
+    }
+    if (verdict !== 'rewritten' && rs.length > 0) {
+      v.push(`${path} is ${verdict} and names reasons, which only a rewritten row carries`)
+    }
+    if (verdict !== 'carried' && verdict !== 'rewritten') continue
+    const file = known.get(path)
+    if (file && destinationsFor(file, placed, renamed, redeclared).entries.size > 1 && !rs.includes('split')) {
+      v.push(`${path} declares symbols CROSSWALK.md sends to two entries, so it splits, and its row does not say split`)
+    }
+    const crosswalkSplits = file ? destinationsFor(file, placed, renamed, redeclared).entries.size > 1 : false
+    if (rs.includes('split') && !crosswalkSplits && !Object.hasOwn(declaredSplits, path) && !(file && destinationsFor(file, placed, renamed, redeclared).renamedTo.size > 0)) {
+      v.push(`${path} says split, and neither CROSSWALK.md splits it nor DECLARED_SPLITS names it`)
+    }
+    if (file && Array.isArray(file.localImports)) {
+      const gone = file.localImports.filter((p) => departing.has(p))
+      if (gone.length > 0 && !rs.includes('imports-departing')) {
+        v.push(
+          `${path} imports ${gone.join(', ')}, which ${gone.length === 1 ? 'departs' : 'depart'}, and its row ` +
+            `does not say imports-departing, so it would land holding an import with nowhere to point`
+        )
+      }
+      if (gone.length === 0 && rs.includes('imports-departing')) {
+        v.push(`${path} says imports-departing and imports nothing that departs`)
+      }
+    }
+    const anchored = anchors.get(to) === CARRY_WAVE
+    if (anchored && !rs.includes('wave-2-anchor')) {
+      v.push(`${path} lands at ${to}, whose anchor the ledger gives to wave ${CARRY_WAVE}, so wave ${CARRY_WAVE} writes into it and it is not carried unchanged`)
+    }
+    if (!anchored && rs.includes('wave-2-anchor')) v.push(`${path} says wave-2-anchor and the ledger gives ${to} to no anchor of wave ${CARRY_WAVE}`)
+    const exists = committed.has(to)
+    if (exists && !rs.includes('wave-1-collision')) v.push(`${path} lands at ${to}, which is already committed, and its row does not say wave-1-collision`)
+    if (!exists && rs.includes('wave-1-collision')) v.push(`${path} says wave-1-collision and nothing is committed at ${to}`)
+  }
+
+  // PUBLISHED BY AN INVARIANT, held both against the ledger of invariants and against the row.
+  for (const [path, [want, id]] of Object.entries(publishedByInvariant)) {
+    if (invariantIds !== null && !invariantIds.has(id)) v.push(`PUBLISHED_BY_INVARIANT cites ${id} for ${path}, and INVARIANTS.md holds no ${id}`)
+    const r = placement[path]
+    if (r !== undefined && r[1] !== want) v.push(`${path} is given ${r[1]} here, and ${id} publishes it from ${want}`)
+  }
+
+  // RE-EXPORTS AND NAMES OF DEPARTING FILES, both held both ways against the census. A published module
+  // that re-exports a module its entry does not publish, one another entry publishes, or a forwarded
+  // default must drop the re-export; a file the census records naming a departing file must drop the name.
+  const namesDeparting = new Map()
+  for (const f of files) {
+    if (f.namedBy && placement[f.path]?.[2] === 'departs') namesDeparting.set(f.namedBy, (namesDeparting.get(f.namedBy) ?? 0) + 1)
+  }
+  for (const [path, row] of Object.entries(placement)) {
+    const [, entry, verdict, reasons] = row
+    if (verdict !== 'carried' && verdict !== 'rewritten') continue
+    const rs = Array.isArray(reasons) ? reasons : []
+    const file = known.get(path)
+    let needs = false
+    if (file && entry !== UNPUBLISHED) {
+      for (const target of file.reExports ?? []) {
+        const tr = placement[target]
+        if (!tr || tr[2] === 'departs' || tr[2] === 'dropped') continue
+        if (tr[1] === UNPUBLISHED || tr[1] !== entry) needs = true
+      }
+      if ((file.reExportsDefault ?? []).length > 0) needs = true
+    }
+    if (needs && !rs.includes('re-exports')) {
+      v.push(`${path} publishes from ${entry} and re-exports what that entry does not publish, what another entry publishes, or a default, and its row does not say re-exports`)
+    }
+    if (!needs && rs.includes('re-exports')) v.push(`${path} says re-exports and publishes no re-export that needs dropping`)
+    const named = namesDeparting.get(path) ?? 0
+    if (named > 0 && !rs.includes('names-departing')) v.push(`${path} names ${named} departing file${named === 1 ? '' : 's'} as data, and its row does not say names-departing`)
+    if (named === 0 && rs.includes('names-departing')) v.push(`${path} says names-departing and the census records it naming no departing file`)
+  }
+  if (files.length > 0 && !files.some((f) => Array.isArray(f.reExports))) {
+    v.push('the carry census records no re-export edges, so a published module that republishes withdrawn surface is read by nothing')
+  }
+
+  for (const path of Object.keys(declaredSplits)) {
+    const r = placement[path]
+    if (r !== undefined && !(r[3] ?? []).includes('split')) v.push(`DECLARED_SPLITS names ${path}, whose row does not say split, so the line decides nothing`)
+  }
+
   const unrowed = unrowedCount(files, placement)
   if (unrowed > ceiling) {
     v.push(
@@ -505,7 +1430,11 @@ export function groupOf(path) {
   return '(root)'
 }
 
-export function render(census, entries, placement, placed = new Map()) {
+export function render(census, entries, placement, placed = new Map(), renamed = new Map()) {
+  // Guidance is read as `validate` reads it: a renamed symbol still guides its file toward its entry,
+  // into that entry's unpublished/, and a re-declared one guides nothing, since its frozen declaration
+  // is not what publishes.
+  const dest = (f) => destinationsFor(f, placed, renamed, REDECLARED)
   const files = census.files
   const s = summarise(files, placement)
   const groups = new Map()
@@ -563,15 +1492,15 @@ export function render(census, entries, placement, placed = new Map()) {
   // table sends to `@adonisjs-lasagna/metrics` is carrying the strongest guidance there is, which
   // is that it does not land in sol at all. Measured on 2026-09-22: 86 files toward an entry, 20
   // toward a satellite, one in both, so 105 guided and 263 undecided rather than 282.
-  const toEntry = files.filter((f) => destinationsFor(f, placed).entries.size > 0)
-  const toSatellite = files.filter((f) => destinationsFor(f, placed).leaving.size > 0)
+  const toEntry = files.filter((f) => dest(f).entries.size + dest(f).renamedTo.size > 0)
+  const toSatellite = files.filter((f) => dest(f).leaving.size > 0)
   const guided = files.filter((f) => {
-    const d = destinationsFor(f, placed)
-    return d.entries.size > 0 || d.leaving.size > 0
+    const d = dest(f)
+    return d.entries.size > 0 || d.renamedTo.size > 0 || d.leaving.size > 0
   })
-  const split = files.filter((f) => destinationsFor(f, placed).entries.size > 1)
+  const split = files.filter((f) => dest(f).entries.size > 1)
   const leaving = files.filter((f) => {
-    const d = destinationsFor(f, placed)
+    const d = dest(f)
     return d.leaving.size > 0 && d.entries.size > 0
   })
   out.push(
@@ -598,7 +1527,7 @@ export function render(census, entries, placement, placed = new Map()) {
     out.push('| File | Goes to |')
     out.push('|---|---|')
     for (const f of [...new Set([...split, ...leaving])].sort((a, b) => a.path.localeCompare(b.path))) {
-      const d = destinationsFor(f, placed)
+      const d = dest(f)
       out.push(`| \`${f.path}\` | ${[...d.entries, ...d.leaving].sort().map((x) => `\`${x}\``).join(', ')} |`)
     }
     out.push('')
@@ -615,8 +1544,16 @@ export function render(census, entries, placement, placed = new Map()) {
   out.push('')
   out.push('| Verdict | Files | What it means |')
   out.push('|---|---|---|')
-  out.push(`| carried | ${s.byVerdict.carried} | The bytes land unchanged, and wave 2's diff against the frozen tree has no line for it. |`)
-  out.push(`| rewritten | ${s.byVerdict.rewritten} | The file is replaced by sol's own, and the invariant that authorised the change is named in the wave record. |`)
+  out.push(
+    `| carried | ${s.byVerdict.carried} | The file's own content lands unchanged. The only differences wave 2's diff may ` +
+      'show for it are the relative specifiers the move forces, each resolving to the same declaration and rewritten ' +
+      'in a declared mechanical step, and the named export MFT-07 forces beside a default binding. Anything else makes ' +
+      'the row rewritten. The user decided this reading on 2026-09-25. |'
+  )
+  out.push(
+    `| rewritten | ${s.byVerdict.rewritten} | The file changes beyond that, for the reasons printed in its row, and the ` +
+      'wave-2 record names the authority of each reason, which the table below gives. |'
+  )
   out.push(
     `| dropped | ${s.byVerdict.dropped} | Nothing lands anywhere. The file's absence is the decision, ` +
       'and no later wave is waiting for it. |'
@@ -627,17 +1564,34 @@ export function render(census, entries, placement, placed = new Map()) {
   )
   out.push(`| (no row) | ${s.unrowed} | Nobody has decided. This column reaches zero before the carry starts. |`)
   out.push('')
+  out.push('## Why a row is rewritten')
+  out.push('')
+  out.push(
+    'A closed vocabulary. Four of the reasons are held by `build-carry-manifest.mjs` against committed data in both ' +
+      'directions: `split` against `CROSSWALK.md`, `imports-departing` against the import edges the carry census ' +
+      'records, `wave-2-anchor` against `anchor-debt.json`, and `wave-1-collision` against the files wave 1 committed. ' +
+      'The others are declared, and what holds them is wave 2\'s diff against the frozen bodies.'
+  )
+  out.push('')
+  out.push('| Reason | Rows | Authority and what changes |')
+  out.push('|---|---|---|')
+  for (const [reason, authority] of Object.entries(REASONS)) {
+    const n = Object.values(placement).filter((r) => (r[3] ?? []).includes(reason)).length
+    out.push(`| \`${reason}\` | ${n} | ${authority} |`)
+  }
+  out.push('')
   out.push('## The manifest')
   out.push('')
-  out.push('| File | Core reach | To | Entry | Verdict |')
-  out.push('|---|---|---|---|---|')
+  out.push('| File | Core reach | To | Entry | Verdict | Why |')
+  out.push('|---|---|---|---|---|---|')
   for (const f of files) {
     const reach = reachOf(f)
     const row = placement[f.path]
-    const [to, entry, verdict] = row ?? ['', '', '']
+    const [to, entry, verdict, reasons] = row ?? ['', '', '']
     out.push(
       `| \`${f.path}\` | ${reach.kind === 'published' ? reach.detail : `${reach.kind}, ${reach.detail}`} | ` +
-        `${to ? `\`${to}\`` : ''} | ${entry ? (entry === UNPUBLISHED ? UNPUBLISHED : `\`${entry}\``) : ''} | ${verdict} |`
+        `${to ? `\`${to}\`` : ''} | ${entry ? (entry === UNPUBLISHED ? UNPUBLISHED : `\`${entry}\``) : ''} | ${verdict} | ` +
+        `${(reasons ?? []).join(', ')} |`
     )
   }
   out.push('')
@@ -664,19 +1618,58 @@ function selfTest() {
     namedBy: null,
     namedReach: [],
     declares: [],
+    localImports: [],
+    reExports: [],
+    reExportsDefault: [],
     ...over,
   })
   const files = [file('src/a.ts', { publishedBy: ['.'], depth: 0, imports: 1 }), file('src/b.ts', { imports: 1 }), file('stubs/c.stub', { namedBy: 'configure.ts' })]
   const entries = ['.', '/types', '/models', '/sdk', '/plugin', '/events', '/egress', '/health', '/observability', '/exceptions', '/isolation', '/secrets', '/audit', '/metering', '/jobs', '/middleware', '/testing', '/commands', '/providers/sol_provider']
   const good = {
     'src/a.ts': ['packages/sol/src/a.ts', '.', 'carried'],
-    'src/b.ts': ['packages/sol/src/b.ts', UNPUBLISHED, 'rewritten'],
+    'src/b.ts': ['packages/sol/src/b.ts', UNPUBLISHED, 'rewritten', ['seam']],
     'stubs/c.stub': ['', UNPUBLISHED, 'dropped'],
   }
   // The crosswalk count binds both ways since 2026-09-29, so the fixture declares the size of whatever
   // map a case passes. DECLARED WORK SPLIT: this is tautological on purpose, so the cases that test other
   // rules do not also test the count; the cases for the count pass a literal and can fail.
-  const base = (over = {}) => ({ files, entries, placement: good, ceiling: 0, crosswalkFloor: (over.placed ?? new Map()).size, ...over })
+  // The layout document as a fixture. DECLARED WORK SPLIT, because this helper is deliberately
+  // tautological and a reader has to know it: it renders a section 3 table that agrees with whatever
+  // placement the case passes, so that the cases testing OTHER rules are not also testing this one and
+  // do not have to restate a count each. The cases that test the layout rule pass a LITERAL table
+  // instead, and they are the ones that can fail. Both layout floors are lowered here for the same
+  // reason, the entry-from-destination rule is off, the re-declared list is empty and the crosswalk
+  // count is the size of whatever map the case passes, and each of those has literal cases of its own.
+  const layoutFrom = (placement) => {
+    const dirs = new Map()
+    let nestedFiles = 0
+    const nestedDirs = new Set()
+    for (const [to, , verdict] of Object.values(placement)) {
+      if (verdict === 'dropped' || verdict === 'departs' || !to.startsWith(DESTINATION_ROOT)) continue
+      const rel = to.slice(DESTINATION_ROOT.length)
+      if (!rel.startsWith('src/')) continue
+      const dir = rel.slice(0, rel.lastIndexOf('/'))
+      if (dir.endsWith('/unpublished')) { nestedFiles++; nestedDirs.add(dir); continue }
+      dirs.set(dir, (dirs.get(dir) ?? 0) + 1)
+    }
+    const rows = [...dirs].map(([d, n]) => `| \`${d}/\` | \`.\` | what belongs in it | ${n} |`)
+    if (nestedFiles > 0) rows.push(`| \`src/<entry>/unpublished/\` | none | the unpublished half | ${nestedFiles} in ${nestedDirs.size} |`)
+    return rows.join('\n')
+  }
+  const base = (over = {}) => ({
+    files,
+    entries,
+    placement: good,
+    ceiling: 0,
+    crosswalkFloor: (over.placed ?? new Map()).size,
+    layout: layoutFrom(over.placement ?? good),
+    layoutDirFloor: 0,
+    layoutFileFloor: 0,
+    redeclared: {},
+    publishedByInvariant: {},
+    checkEntries: false,
+    ...over,
+  })
 
   const cases = [
     ['mutante nulo: tres filas bien puestas y un techo de cero no violan nada', base(), 0],
@@ -785,7 +1778,7 @@ function selfTest() {
     ],
     [
       'mutante nulo: el mismo destino cuando el lastre ya dice ola 2 no falla',
-      base({ placement: { 'src/a.ts': ['packages/sol/src/models/registry.ts', '.', 'carried'] }, ceiling: 2, anchors: new Map([['packages/sol/src/models/registry.ts', 2]]) }),
+      base({ placement: { 'src/a.ts': ['packages/sol/src/models/registry.ts', '.', 'rewritten', ['wave-2-anchor']] }, ceiling: 2, anchors: new Map([['packages/sol/src/models/registry.ts', 2]]) }),
       0,
     ],
     // The crosswalk held against this table, which is the rule that keeps two committed artefacts
@@ -814,7 +1807,7 @@ function selfTest() {
       'un fichero que parte entre dos entradas acepta cualquiera de las dos y no la tercera',
       base({
         files: [file('src/a.ts', { publishedBy: ['.'], depth: 0, imports: 1, declares: ['Widget', 'Gadget'] }), files[1], files[2]],
-        placement: { 'src/a.ts': ['packages/sol/src/a.ts', '/sdk', 'carried'] },
+        placement: { 'src/a.ts': ['packages/sol/src/a.ts', '/sdk', 'rewritten', ['split']] },
         placed: new Map([['Widget', '/types'], ['Gadget', '/sdk']]),
         ceiling: 2,
       }),
@@ -842,13 +1835,343 @@ function selfTest() {
     ],
     ['un censo vacio falla', base({ files: [], placement: {}, ceiling: 0 }), 1],
     ['un techo por encima del recuento falla, asi que la lista solo encoge', base({ ceiling: 1 }), 1],
-    ['un techo por debajo del recuento falla', { files, entries, placement: {}, ceiling: 2, crosswalkFloor: 0 }, 1],
+    // Written out rather than through `base` so that the placement really is empty, so it also states
+    // the layout floors it is not testing.
+    ['un techo por debajo del recuento falla', { files, entries, placement: {}, ceiling: 2, crosswalkFloor: 0, layout: '', layoutDirFloor: 0, layoutFileFloor: 0, redeclared: {}, publishedByInvariant: {} }, 1],
     ['un conjunto de entradas por debajo del suelo falla', base({ entries: entries.slice(0, 4) }), 1],
     [
       'un CROSSWALK.md vaciado deja la comprobacion cruzada inerte, asi que tiene suelo',
       base({ placed: new Map(), crosswalkFloor: 157 }),
       1,
     ],
+
+    // 24-LAYOUT.MD HELD AGAINST THE ROWS. Every case here passes a LITERAL table, because the helper
+    // above renders one that agrees by construction and could not fail. The first two are the drift
+    // measured on 2026-09-25, when the rows were landed for the first time and two cells of section 3
+    // still counted the state before the user's decision of 2026-09-24.
+    [
+      'una celda de la seccion 3 que cuenta un fichero mas que las filas falla',
+      base({ layout: '| `src/` | `.` | what belongs in it | 3 |' }),
+      1,
+    ],
+    [
+      'mutante nulo: la misma celda con el recuento que las filas aterrizan no falla',
+      base({ layout: '| `src/` | `.` | what belongs in it | 2 |' }),
+      0,
+    ],
+    [
+      'un directorio en el que las filas aterrizan y la seccion 3 no lista falla',
+      base({
+        placement: { 'src/a.ts': ['packages/sol/src/a.ts', '.', 'carried'], 'src/b.ts': ['packages/sol/src/models/b.ts', UNPUBLISHED, 'carried'] },
+        layout: '| `src/` | `.` | what belongs in it | 1 |',
+        ceiling: 1,
+      }),
+      1,
+    ],
+    [
+      'una tabla de directorios reformulada deja el suelo corto y la corrida roja, asi que no enmudece',
+      base({ layout: 'no table here', layoutDirFloor: 1 }),
+      1,
+    ],
+    [
+      'la clase unpublished/ anidada con un recuento de ficheros que no cuadra falla',
+      base({
+        placement: { 'src/a.ts': ['packages/sol/src/a.ts', '.', 'carried'], 'src/b.ts': ['packages/sol/src/models/unpublished/b.ts', UNPUBLISHED, 'carried'] },
+        layout: '| `src/` | `.` | what belongs in it | 1 |\n| `src/models/` | `/models` | what belongs in it | 0 |\n| `src/<entry>/unpublished/` | none | the unpublished half | 2 in 1 |',
+        ceiling: 1,
+      }),
+      1,
+    ],
+    [
+      'la clase unpublished/ anidada con un recuento de directorios que no cuadra falla',
+      base({
+        placement: { 'src/a.ts': ['packages/sol/src/a.ts', '.', 'carried'], 'src/b.ts': ['packages/sol/src/models/unpublished/b.ts', UNPUBLISHED, 'carried'] },
+        layout: '| `src/` | `.` | what belongs in it | 1 |\n| `src/models/` | `/models` | what belongs in it | 0 |\n| `src/<entry>/unpublished/` | none | the unpublished half | 1 in 2 |',
+        ceiling: 1,
+      }),
+      1,
+    ],
+    [
+      'una fila de la seccion 7 cuyo subsistema no es el destino de la fila falla',
+      base({ layout: '| `src/` | `.` | what belongs in it | 2 |\n| `src/b.ts` | `health` |' }),
+      1,
+    ],
+    [
+      'mutante nulo: la misma fila de la seccion 7 cuando el destino si esta bajo su subsistema no falla',
+      base({
+        placement: { 'src/a.ts': ['packages/sol/src/a.ts', '.', 'carried'], 'src/b.ts': ['packages/sol/src/health/b.ts', UNPUBLISHED, 'carried'] },
+        layout: '| `src/` | `.` | what belongs in it | 1 |\n| `src/health/` | `/health` | what belongs in it | 1 |\n| `src/b.ts` | `health` |',
+        ceiling: 1,
+      }),
+      0,
+    ],
+    [
+      'una fila de la seccion 7 para un fichero que se va falla, porque la regla 6 no llega a leerla nunca',
+      base({
+        placement: { 'src/a.ts': ['packages/sol/src/a.ts', '.', 'carried'], 'src/b.ts': ['@adonisjs-lasagna/metrics', UNPUBLISHED, 'departs'] },
+        layout: '| `src/` | `.` | what belongs in it | 1 |\n| `src/b.ts` | `health` |',
+        ceiling: 1,
+      }),
+      1,
+    ],
+    [
+      'una tabla de la seccion 7 vaciada deja las treinta y una sentencias sin comprobar, asi que tiene suelo',
+      base({ layoutFileFloor: 1 }),
+      1,
+    ],
+
+    // THE RE-DECLARED LIST, held against what it claims. A line naming a symbol the crosswalk does not
+    // place, an invariant INVARIANTS.md lacks, or a carried row publishing the frozen declaration from
+    // the same entry is red; the null is the quota contract's own shape, the declaring file departing.
+    ['un simbolo re-declarado que CROSSWALK.md no coloca en una entrada falla', base({ placement: {}, ceiling: 3, redeclared: { Nada: 'MTR-01' } }), 1],
+    [
+      'un simbolo re-declarado por un invariante que INVARIANTS.md no tiene falla',
+      base({ placement: {}, ceiling: 3, placed: new Map([['Widget', '/metering']]), redeclared: { Widget: 'MTR-99' }, invariantIds: new Set(['MTR-01']) }),
+      1,
+    ],
+    [
+      'una fila acarreada que publica el simbolo re-declarado desde su entrada falla',
+      base({
+        files: [file('src/a.ts', { publishedBy: ['.'], depth: 0, imports: 1, declares: ['Widget'] }), files[1], files[2]],
+        placement: { 'src/a.ts': ['packages/sol/src/metering/a.ts', '/metering', 'carried'] },
+        placed: new Map([['Widget', '/metering']]), redeclared: { Widget: 'MTR-01' }, invariantIds: new Set(['MTR-01']), ceiling: 2,
+      }),
+      1,
+    ],
+    [
+      'mutante nulo: el fichero que declara el simbolo re-declarado se va con su satelite y no falla',
+      base({
+        files: [file('src/a.ts', { publishedBy: ['.'], depth: 0, imports: 1, declares: ['Widget', 'Engine'] }), files[1], files[2]],
+        placement: { 'src/a.ts': ['@adonisjs-lasagna/quotas', UNPUBLISHED, 'departs'] },
+        placed: new Map([['Widget', '/metering'], ['Engine', '@adonisjs-lasagna/quotas']]), redeclared: { Widget: 'MTR-01' }, invariantIds: new Set(['MTR-01']), ceiling: 2,
+      }),
+      0,
+    ],
+
+    // A RENAMED SYMBOL does not publish from its frozen declaration: the file lands unpublished.
+    [
+      'un fichero cuyos simbolos colocados estan todos renombrados y publica su nombre congelado falla',
+      base({
+        files: [file('src/a.ts', { publishedBy: ['.'], depth: 0, imports: 1, declares: ['Widget'] }), files[1], files[2]],
+        placement: { 'src/a.ts': ['packages/sol/src/observability/a.ts', '/observability', 'carried'] },
+        placed: new Map([['Widget', '/observability']]), renamed: new Map([['Widget', 'widget']]), ceiling: 2,
+      }),
+      1,
+    ],
+    [
+      'mutante nulo: el mismo fichero en el unpublished/ de su entrada no falla',
+      base({
+        files: [file('src/a.ts', { publishedBy: ['.'], depth: 0, imports: 1, declares: ['Widget'] }), files[1], files[2]],
+        placement: { 'src/a.ts': ['packages/sol/src/observability/unpublished/a.ts', UNPUBLISHED, 'carried'] },
+        placed: new Map([['Widget', '/observability']]), renamed: new Map([['Widget', 'widget']]), ceiling: 2,
+      }),
+      0,
+    ],
+    [
+      'una fila default:X coloca el fichero que declara X, y contradecirla falla',
+      base({
+        files: [file('src/a.ts', { publishedBy: ['.'], depth: 0, imports: 1, declares: ['Widget', 'default'] }), files[1], files[2]],
+        placement: { 'src/a.ts': ['packages/sol/src/a.ts', '/models', 'carried'] },
+        placed: new Map([['default:Widget', '/types']]), ceiling: 2,
+      }),
+      1,
+    ],
+
+    // THE ENTRY IS A FUNCTION OF THE DESTINATION. Literal layouts, and the rule switched on.
+    [
+      'una fila cuya entrada no es la de su directorio falla',
+      base({ placement: { 'src/a.ts': ['packages/sol/src/health/a.ts', '/audit', 'carried'] }, ceiling: 2, layout: '| `src/health/` | `/health` | x | 1 |', checkEntries: true }),
+      1,
+    ],
+    [
+      'mutante nulo: la misma fila con la entrada de su directorio no falla',
+      base({ placement: { 'src/a.ts': ['packages/sol/src/health/a.ts', '/health', 'carried'] }, ceiling: 2, layout: '| `src/health/` | `/health` | x | 1 |', checkEntries: true }),
+      0,
+    ],
+    [
+      'una fila bajo unpublished/ con una entrada publicada falla',
+      base({ placement: { 'src/a.ts': ['packages/sol/src/health/unpublished/a.ts', '/health', 'carried'] }, ceiling: 2, layout: '| `src/health/` | `/health` | x | 0 |\n| `src/<entry>/unpublished/` | none | x | 1 in 1 |', checkEntries: true }),
+      1,
+    ],
+    [
+      'una fila en un directorio que no es de ninguna entrada con una entrada publicada falla',
+      base({ placement: { 'src/a.ts': ['packages/sol/src/boot/a.ts', '.', 'carried'] }, ceiling: 2, layout: '| `src/boot/` | none | x | 1 |', checkEntries: true }),
+      1,
+    ],
+    [
+      'en el directorio de una entrada de modulo solo su modulo lleva la entrada',
+      base({
+        placement: { 'src/a.ts': ['packages/sol/src/commands/main.ts', '/commands', 'carried'], 'src/b.ts': ['packages/sol/src/commands/b.ts', '/commands', 'carried'] },
+        ceiling: 1, layout: '| `src/commands/` | `/commands`, through `main.ts` | x | 2 |', checkEntries: true,
+      }),
+      1,
+    ],
+    [
+      'una entrada de modulo sin la fila de su modulo falla',
+      base({ placement: { 'src/b.ts': ['packages/sol/src/commands/b.ts', UNPUBLISHED, 'carried'] }, ceiling: 2, layout: '| `src/commands/` | `/commands`, through `main.ts` | x | 1 |', checkEntries: true }),
+      1,
+    ],
+
+    // NO ROW LANDS ON A BARREL WAVE 2 WRITES.
+    ['una fila que aterriza donde la ola 2 escribe un barril falla', base({ placement: { 'src/a.ts': ['packages/sol/src/sdk/index.ts', '/sdk', 'carried'] }, ceiling: 2, layout: '| `src/sdk/` | `/sdk` | x | 1 |' }), 1],
+    ['mutante nulo: index.ts en un directorio sin entrada no choca con ningun barril', base({ placement: { 'src/a.ts': ['packages/sol/src/boot/index.ts', UNPUBLISHED, 'carried'] }, ceiling: 2, layout: '| `src/boot/` | none | x | 1 |' }), 0],
+
+    // THE VERDICT HAS A REASON, and four reasons are held against committed data in both directions.
+    ['una razon fuera del vocabulario falla', base({ placement: { ...good, 'src/b.ts': ['packages/sol/src/b.ts', UNPUBLISHED, 'rewritten', ['porque si']] } }), 1],
+    ['una fila rewritten sin razon falla, que es lo que hacia libre la columna', base({ placement: { ...good, 'src/b.ts': ['packages/sol/src/b.ts', UNPUBLISHED, 'rewritten'] } }), 1],
+    ['una fila carried con razones falla', base({ placement: { ...good, 'src/a.ts': ['packages/sol/src/a.ts', '.', 'carried', ['seam']] } }), 1],
+    [
+      'un fichero que parte entre dos entradas sin decir split falla',
+      base({
+        files: [file('src/a.ts', { publishedBy: ['.'], depth: 0, imports: 1, declares: ['Widget', 'Gadget'] }), files[1], files[2]],
+        placement: { 'src/a.ts': ['packages/sol/src/a.ts', '/sdk', 'rewritten', ['seam']] },
+        placed: new Map([['Widget', '/types'], ['Gadget', '/sdk']]), ceiling: 2,
+      }),
+      1,
+    ],
+    [
+      'una fila acarreada que importa un fichero que se va falla: es la mitad de la regla de carried que el censo puede ver',
+      base({
+        files: [file('src/a.ts', { publishedBy: ['.'], depth: 0, imports: 1, localImports: ['src/b.ts'] }), files[1], files[2]],
+        placement: { 'src/a.ts': ['packages/sol/src/a.ts', '.', 'carried'], 'src/b.ts': ['@adonisjs-lasagna/metrics', UNPUBLISHED, 'departs'] }, ceiling: 1,
+      }),
+      1,
+    ],
+    [
+      'mutante nulo: la misma fila rewritten con imports-departing no falla',
+      base({
+        files: [file('src/a.ts', { publishedBy: ['.'], depth: 0, imports: 1, localImports: ['src/b.ts'] }), files[1], files[2]],
+        placement: { 'src/a.ts': ['packages/sol/src/a.ts', '.', 'rewritten', ['imports-departing']], 'src/b.ts': ['@adonisjs-lasagna/metrics', UNPUBLISHED, 'departs'] }, ceiling: 1,
+      }),
+      0,
+    ],
+    ['imports-departing sobre un fichero que no importa nada que se vaya falla', base({ placement: { ...good, 'src/b.ts': ['packages/sol/src/b.ts', UNPUBLISHED, 'rewritten', ['imports-departing']] } }), 1],
+    [
+      'un censo sin aristas deja la regla inerte, asi que es rojo',
+      base({ files: files.map(({ localImports, ...rest }) => rest) }),
+      1,
+    ],
+    ['un destino anclado en la ola 2 y acarreado sin decirlo falla', base({ placement: { 'src/a.ts': ['packages/sol/src/models/registry.ts', '.', 'carried'] }, ceiling: 2, anchors: new Map([['packages/sol/src/models/registry.ts', 2]]) }), 1],
+    ['wave-2-anchor en un destino sin ancla de la ola 2 falla', base({ placement: { ...good, 'src/b.ts': ['packages/sol/src/b.ts', UNPUBLISHED, 'rewritten', ['wave-2-anchor']] } }), 1],
+    ['una fila acarreada sobre un fichero ya commiteado falla', base({ committed: new Set(['packages/sol/src/a.ts']) }), 1],
+    ['mutante nulo: la misma fila rewritten con wave-1-collision no falla', base({ placement: { ...good, 'src/a.ts': ['packages/sol/src/a.ts', '.', 'rewritten', ['wave-1-collision']] }, committed: new Set(['packages/sol/src/a.ts']) }), 0],
+    ['wave-1-collision donde nada esta commiteado falla', base({ placement: { ...good, 'src/b.ts': ['packages/sol/src/b.ts', UNPUBLISHED, 'rewritten', ['wave-1-collision']] } }), 1],
+    // THE CLOSING ROUND OF 2026-09-29, lens 2: the layout rule by parent and outside src/, the reasons
+    // both ways, the renamed and re-declared rules tightened, and a case for each mutant it left alive.
+    ['un unpublished/ bajo un directorio que la seccion 3 no lista falla', base({ placement: { 'src/a.ts': ['packages/sol/src/a.ts', '.', 'carried'], 'src/b.ts': ['packages/sol/src/services/unpublished/b.ts', UNPUBLISHED, 'carried'] }, ceiling: 1, layout: '| `src/` | `.` | x | 1 |\n| `src/<entry>/unpublished/` | none | x | 1 in 1 |' }), 1],
+    ['un unpublished/ bajo un directorio sin entrada falla, porque ese directorio es plano', base({ placement: { 'src/a.ts': ['packages/sol/src/a.ts', '.', 'carried'], 'src/b.ts': ['packages/sol/src/boot/unpublished/b.ts', UNPUBLISHED, 'carried'] }, ceiling: 1, layout: '| `src/` | `.` | x | 1 |\n| `src/boot/` | none | x | 0 |\n| `src/<entry>/unpublished/` | none | x | 1 in 1 |' }), 1],
+    ['mutante nulo: un unpublished/ bajo el directorio de una entrada de barril no falla', base({ placement: { 'src/a.ts': ['packages/sol/src/a.ts', '.', 'carried'], 'src/b.ts': ['packages/sol/src/models/unpublished/b.ts', UNPUBLISHED, 'carried'] }, ceiling: 1, layout: '| `src/` | `.` | x | 1 |\n| `src/models/` | `/models` | x | 0 |\n| `src/<entry>/unpublished/` | none | x | 1 in 1 |' }), 0],
+    ['un fichero que aterriza fuera de src/ sin ser una plantilla falla', base({ placement: { ...good, 'src/a.ts': ['packages/sol/utils/a.ts', '.', 'carried'] } }), 1],
+    ['una plantilla movida de su ruta congelada falla', base({ placement: { ...good, 'stubs/c.stub': ['packages/sol/stubs/other.stub', UNPUBLISHED, 'carried'] } }), 1],
+    ['mutante nulo: la plantilla en su ruta congelada no falla', base({ placement: { ...good, 'stubs/c.stub': ['packages/sol/stubs/c.stub', UNPUBLISHED, 'carried'] } }), 0],
+    ['split sin particion en CROSSWALK.md ni en DECLARED_SPLITS falla', base({ placement: { ...good, 'src/b.ts': ['packages/sol/src/b.ts', UNPUBLISHED, 'rewritten', ['split']] } }), 1],
+    ['mutante nulo: el mismo split declarado en DECLARED_SPLITS no falla', base({ placement: { ...good, 'src/b.ts': ['packages/sol/src/b.ts', UNPUBLISHED, 'rewritten', ['split']] }, declaredSplits: { 'src/b.ts': 'x' } }), 0],
+    ['una linea de DECLARED_SPLITS cuya fila no dice split falla', base({ declaredSplits: { 'src/b.ts': 'x' } }), 1],
+    [
+      'un fichero mixto que publica y declara un simbolo renombrado sin partirse falla',
+      base({
+        files: [file('src/a.ts', { publishedBy: ['.'], depth: 0, imports: 1, declares: ['Widget', 'Gadget'] }), files[1], files[2]],
+        placement: { 'src/a.ts': ['packages/sol/src/types/a.ts', '/types', 'carried'] },
+        placed: new Map([['Widget', '/observability'], ['Gadget', '/types']]), renamed: new Map([['Widget', 'widget']]), ceiling: 2,
+      }),
+      1,
+    ],
+    [
+      'mutante nulo: el mismo fichero mixto partido no falla',
+      base({
+        files: [file('src/a.ts', { publishedBy: ['.'], depth: 0, imports: 1, declares: ['Widget', 'Gadget'] }), files[1], files[2]],
+        placement: { 'src/a.ts': ['packages/sol/src/types/a.ts', '/types', 'rewritten', ['split']] },
+        placed: new Map([['Widget', '/observability'], ['Gadget', '/types']]), renamed: new Map([['Widget', 'widget']]), ceiling: 2,
+      }),
+      0,
+    ],
+    [
+      'mutante nulo: un fichero de simbolos renombrados que se va no cae bajo la regla',
+      base({
+        files: [file('src/a.ts', { publishedBy: ['.'], depth: 0, imports: 1, declares: ['Widget'] }), files[1], files[2]],
+        placement: { 'src/a.ts': ['@adonisjs-lasagna/metrics', UNPUBLISHED, 'departs'] },
+        placed: new Map([['Widget', '/observability']]), renamed: new Map([['Widget', 'widget']]), ceiling: 2,
+      }),
+      0,
+    ],
+    [
+      'un fichero de simbolos renombrados marcado unpublished pero plano en el directorio de la entrada falla',
+      base({
+        files: [file('src/a.ts', { publishedBy: ['.'], depth: 0, imports: 1, declares: ['Widget'] }), files[1], files[2]],
+        placement: { 'src/a.ts': ['packages/sol/src/observability/a.ts', UNPUBLISHED, 'carried'] },
+        placed: new Map([['Widget', '/observability']]), renamed: new Map([['Widget', 'widget']]), ceiling: 2,
+      }),
+      1,
+    ],
+    [
+      'un fichero de simbolos renombrados en el unpublished/ de OTRA entrada falla',
+      base({
+        files: [file('src/a.ts', { publishedBy: ['.'], depth: 0, imports: 1, declares: ['Widget'] }), files[1], files[2]],
+        placement: { 'src/a.ts': ['packages/sol/src/health/unpublished/a.ts', UNPUBLISHED, 'carried'] },
+        placed: new Map([['Widget', '/observability']]), renamed: new Map([['Widget', 'widget']]), ceiling: 2,
+        layout: '| `src/observability/` | `/observability` | x | 0 |\n| `src/health/` | `/health` | x | 0 |\n| `src/<entry>/unpublished/` | none | x | 1 in 1 |',
+      }),
+      1,
+    ],
+    [
+      'una fila que publica el simbolo re-declarado desde otra entrada falla',
+      base({
+        files: [file('src/a.ts', { publishedBy: ['.'], depth: 0, imports: 1, declares: ['Widget'] }), files[1], files[2]],
+        placement: { 'src/a.ts': ['packages/sol/src/sdk/a.ts', '/sdk', 'rewritten', ['seam']] },
+        placed: new Map([['Widget', '/metering']]), redeclared: { Widget: 'MTR-01' }, invariantIds: new Set(['MTR-01']), ceiling: 2,
+      }),
+      1,
+    ],
+    [
+      'una fila que aterriza e importa un fichero descartado que declara algo falla',
+      base({
+        files: [file('src/a.ts', { publishedBy: ['.'], depth: 0, imports: 1, localImports: ['src/b.ts'] }), file('src/b.ts', { imports: 1, declares: ['Thing'] }), files[2]],
+        placement: { 'src/a.ts': ['packages/sol/src/a.ts', '.', 'carried'], 'src/b.ts': ['', UNPUBLISHED, 'dropped'] }, ceiling: 1,
+      }),
+      1,
+    ],
+    [
+      'mutante nulo: importar un barril descartado no falla, porque la ola 2 escribe su sucesor',
+      base({
+        files: [file('src/a.ts', { publishedBy: ['.'], depth: 0, imports: 1, localImports: ['src/b.ts'] }), file('src/b.ts', { imports: 1, declares: [] }), files[2]],
+        placement: { 'src/a.ts': ['packages/sol/src/a.ts', '.', 'carried'], 'src/b.ts': ['', UNPUBLISHED, 'dropped'] }, ceiling: 1,
+      }),
+      0,
+    ],
+    [
+      'una fila default:X no coloca un fichero que declara X sin exportacion por defecto',
+      base({
+        files: [file('src/a.ts', { publishedBy: ['.'], depth: 0, imports: 1, declares: ['Widget'] }), files[1], files[2]],
+        placement: { 'src/a.ts': ['packages/sol/src/a.ts', '/models', 'carried'] },
+        placed: new Map([['default:Widget', '/types']]), ceiling: 2,
+      }),
+      0,
+    ],
+    ['una plantilla con una entrada publicada falla cuando la entrada se deriva', base({ placement: { 'src/a.ts': ['packages/sol/src/a.ts', '.', 'carried'], 'stubs/c.stub': ['packages/sol/stubs/c.stub', '.', 'carried'] }, ceiling: 1, layout: '| `src/` | `.` | x | 1 |', checkEntries: true }), 1],
+    ['una fila sobre el barril de la entrada raiz falla', base({ placement: { 'src/a.ts': ['packages/sol/src/index.ts', '.', 'carried'] }, ceiling: 2, layout: '| `src/` | `.` | x | 1 |' }), 1],
+    ['mutante nulo: index.ts en el directorio de una entrada de modulo no choca con ningun barril', base({ placement: { 'src/a.ts': ['packages/sol/src/commands/index.ts', UNPUBLISHED, 'carried'] }, ceiling: 2, layout: '| `src/commands/` | `/commands`, through `main.ts` | x | 1 |' }), 0],
+    // THE CLOSING ROUND, the rest: re-exports, names of departing files, files an invariant publishes.
+    ['un modulo publicado que re-exporta un modulo sin publicar sin decirlo falla', base({ files: [file('src/a.ts', { publishedBy: ['.'], depth: 0, imports: 1, reExports: ['src/b.ts'] }), files[1], files[2]] }), 1],
+    ['mutante nulo: el mismo modulo con re-exports no falla', base({ files: [file('src/a.ts', { publishedBy: ['.'], depth: 0, imports: 1, reExports: ['src/b.ts'] }), files[1], files[2]], placement: { ...good, 'src/a.ts': ['packages/sol/src/a.ts', '.', 'rewritten', ['re-exports']] } }), 0],
+    ['mutante nulo: re-exportar un modulo de la misma entrada no pide nada', base({ files: [file('src/a.ts', { publishedBy: ['.'], depth: 0, imports: 1, reExports: ['src/b.ts'] }), files[1], files[2]], placement: { ...good, 'src/b.ts': ['packages/sol/src/b2.ts', '.', 'carried'] } }), 0],
+    ['re-exportar un default publica dos enlaces de un nombre, y sin decirlo falla', base({ files: [file('src/a.ts', { publishedBy: ['.'], depth: 0, imports: 1, reExports: ['src/b.ts'], reExportsDefault: ['src/b.ts'] }), files[1], files[2]], placement: { ...good, 'src/b.ts': ['packages/sol/src/b2.ts', '.', 'carried'] } }), 1],
+    ['re-exports en un modulo que no re-exporta nada falla', base({ placement: { ...good, 'src/a.ts': ['packages/sol/src/a.ts', '.', 'rewritten', ['re-exports']] } }), 1],
+    ['un censo sin aristas de re-exportacion es rojo', base({ files: files.map(({ reExports, ...rest }) => rest) }), 1],
+    [
+      'un fichero que el censo registra nombrando un fichero que se va, sin decirlo, falla',
+      base({ files: [file('src/a.ts', { publishedBy: ['.'], depth: 0, imports: 1 }), files[1], file('stubs/c.stub', { namedBy: 'src/a.ts' })], placement: { ...good, 'stubs/c.stub': ['@adonisjs-lasagna/metrics', UNPUBLISHED, 'departs'] } }),
+      1,
+    ],
+    [
+      'mutante nulo: el mismo fichero con names-departing no falla',
+      base({ files: [file('src/a.ts', { publishedBy: ['.'], depth: 0, imports: 1 }), files[1], file('stubs/c.stub', { namedBy: 'src/a.ts' })], placement: { ...good, 'src/a.ts': ['packages/sol/src/a.ts', '.', 'rewritten', ['names-departing']], 'stubs/c.stub': ['@adonisjs-lasagna/metrics', UNPUBLISHED, 'departs'] } }),
+      0,
+    ],
+    ['names-departing en un fichero que no nombra nada que se vaya falla', base({ placement: { ...good, 'src/b.ts': ['packages/sol/src/b.ts', UNPUBLISHED, 'rewritten', ['names-departing']] } }), 1],
+    ['un fichero que un invariante publica y la fila retira falla', base({ publishedByInvariant: { 'src/b.ts': ['/isolation', 'ISO-06'] } }), 1],
+    ['mutante nulo: la misma fila publicando desde la entrada del invariante no falla', base({ publishedByInvariant: { 'src/b.ts': ['/isolation', 'ISO-06'] }, placement: { ...good, 'src/b.ts': ['packages/sol/src/b.ts', '/isolation', 'rewritten', ['seam']] } }), 0],
+    ['un invariante que INVARIANTS.md no tiene en PUBLISHED_BY_INVARIANT falla', base({ publishedByInvariant: { 'src/b.ts': ['.', 'ISO-99'] }, invariantIds: new Set(['ISO-06']), placement: { ...good, 'src/b.ts': ['packages/sol/src/b.ts', '.', 'rewritten', ['seam']] } }), 1],
+    ['unas razones escritas como texto y no como lista fallan una vez', base({ placement: { ...good, 'src/b.ts': ['packages/sol/src/b.ts', UNPUBLISHED, 'rewritten', 'seam'] } }), 1],
   ]
 
   for (const [label, input, want] of cases) {
@@ -879,6 +2202,34 @@ function selfTest() {
   const table = existsSync(CROSSWALK) ? readFileSync(CROSSWALK, 'utf8') : ''
   const placedReal = crosswalkDestinations(table)
   say(`CROSSWALK.md da ${placedReal.size} simbolos colocados`, placedReal.size >= 157)
+
+  // The layout readers, over the committed document rather than over the fixture, which is the half a
+  // pure input cannot check: the fixture proves the rule fires, and only the real document proves the
+  // regexes still reach the two tables the rule reads.
+  const layoutReal = existsSync(LAYOUT) ? readFileSync(LAYOUT, 'utf8') : ''
+  const dirsReal = layoutDirectories(layoutReal)
+  say(`24-layout.md seccion 3 da ${dirsReal.directories.size} directorios`, dirsReal.directories.size >= LAYOUT_DIR_FLOOR && dirsReal.directories.has('src') && dirsReal.directories.has('src/commands'))
+  say(`24-layout.md seccion 3 da la clase unpublished/ anidada`, dirsReal.nested !== null && Number.isInteger(dirsReal.nested.files) && Number.isInteger(dirsReal.nested.dirs), JSON.stringify(dirsReal.nested))
+  const subsReal = layoutSubsystems(layoutReal)
+  say(`24-layout.md seccion 7 da ${subsReal.size} filas por fichero`, subsReal.size >= LAYOUT_FILE_FLOOR && subsReal.get('src/concurrency.ts') === 'sdk')
+
+  // THE NEW READERS OVER THE REAL DOCUMENTS, which is the half a fixture cannot check: that the regexes
+  // still reach the rows they read.
+  const renamesReal = crosswalkRenames(table)
+  say(`CROSSWALK.md da ${renamesReal.size} renombres`, renamesReal.get('CircuitBreakerService') === 'breaker' && renamesReal.size >= 3)
+  const ownersReal = layoutDirectories(layoutReal).owners
+  say('24-layout.md seccion 3 da la entrada de cada directorio', ownersReal.get('src') === '.' && ownersReal.get('src/commands') === '/commands' && ownersReal.get('src/boot') === 'none' && ownersReal.get('src/contracts') === '/observability')
+  say('cada simbolo re-declarado sigue colocado en una entrada de sol', Object.keys(REDECLARED).every((s) => (placedReal.get(s) ?? '').startsWith('/')))
+  const censusReal = existsSync(CENSUS) ? JSON.parse(readFileSync(CENSUS, 'utf8')) : { files: [] }
+  const pdc = censusReal.files.find((f) => f.path === 'src/services/plugin_data_change.ts')
+  // The ledger's earliest wave per path, whatever order its keys are in: the round moved a wave-2 row
+  // above two wave-9 rows of the same path and watched a carried row's verdict change.
+  const w1 = anchorWaves({ unbuilt: { 'X|a|p.ts': 'wave 9, x', 'Y|b|p.ts': 'wave 2, y' } }).get('p.ts')
+  const w2 = anchorWaves({ unbuilt: { 'Y|b|p.ts': 'wave 2, y', 'X|a|p.ts': 'wave 9, x' } }).get('p.ts')
+  say('el lastre da la ola mas temprana de una ruta, en cualquier orden de claves', w1 === 2 && w2 === 2, `${w1} ${w2}`)
+  // Wave 1's files are a declared list, held against the tree where the tree is present.
+  say('WAVE_ONE_FILES existe en el arbol donde el arbol esta', !existsSync('packages/sol/src') || WAVE_ONE_FILES.every((f) => existsSync(f)))
+  say('el censo registra las aristas, y la importacion dinamica de plugin_data_change.ts entre ellas', Array.isArray(pdc?.localImports) && pdc.localImports.includes('src/services/metrics_service.ts'))
 
   // The anchor reader, over the committed ledger rather than over a paraphrase of it.
   const debt = existsSync(ANCHORS) ? JSON.parse(readFileSync(ANCHORS, 'utf8')) : { unbuilt: {} }
@@ -921,7 +2272,7 @@ function selfTest() {
   // shape as a floor that cannot fall, so the count comes from `say`, the one place every assertion
   // passes through, and the floor stays a literal.
   const total = ran
-  const FLOOR = 51
+  const FLOOR = 132
   if (total < FLOOR) {
     console.error(`\nbuild-carry-manifest --self-test: ${total} casos, por debajo del suelo declarado de ${FLOOR}`)
     process.exit(1)
@@ -944,10 +2295,16 @@ if (import.meta.main) {
     )
     const entries = entriesFrom(required(ABI, 'It is the document that decides sol\'s entry points.'))
     const anchors = anchorWaves(JSON.parse(required(ANCHORS, 'It is the committed anchor ledger.')))
-    const placed = crosswalkDestinations(required(CROSSWALK, 'Generate it with node design/sol-build/build-crosswalk.mjs.'))
-    const violations = validate({ files: census.files, entries, placement: PLACEMENT, anchors, placed })
+    const crosswalkText = required(CROSSWALK, 'Generate it with node design/sol-build/build-crosswalk.mjs.')
+    const placed = crosswalkDestinations(crosswalkText)
+    const renamed = crosswalkRenames(crosswalkText)
+    const invariantIds = new Set(
+      [...required(INVARIANTS, 'Generate it with node design/sol-build/build-invariants.mjs.').matchAll(/\b([A-Z]{3}-\d{2})\b/g)].map((m) => m[1])
+    )
+    const layout = required(LAYOUT, 'It is the authority every destination in this table cites, and the rows are checked against its section 3 and section 7 tables.')
+    const violations = validate({ files: census.files, entries, placement: PLACEMENT, anchors, placed, layout, renamed, invariantIds })
 
-    const rendered = render(census, entries, PLACEMENT, placed)
+    const rendered = render(census, entries, PLACEMENT, placed, renamed)
     if (process.argv.includes('--check')) {
       const current = existsSync(OUT) ? readFileSync(OUT, 'utf8') : ''
       if (current !== rendered) violations.push(`${OUT} does not match its sources. Regenerate it without --check.`)
@@ -965,17 +2322,18 @@ if (import.meta.main) {
         `por nombre: ${s.byReach.named}   por cadena de uno nombrado: ${s.byReach.chained}   ` +
         `huerfanos: ${s.byReach.orphan}`
     )
-    const guided = census.files.filter((f) => destinationsFor(f, placed).entries.size > 0)
-    const split = census.files.filter((f) => destinationsFor(f, placed).entries.size > 1)
+    const dest = (f) => destinationsFor(f, placed, renamed, REDECLARED)
+    const guided = census.files.filter((f) => dest(f).entries.size + dest(f).renamedTo.size > 0)
+    const split = census.files.filter((f) => dest(f).entries.size > 1)
     console.log(
       `simbolos colocados por CROSSWALK.md: ${placed.size}   ficheros con guia: ${guided.length}   ` +
         `ficheros que parten entre dos entradas: ${split.length}`
     )
     for (const f of split) {
-      console.log(`  parte  ${f.path} -> ${[...destinationsFor(f, placed).entries].sort().join(', ')}`)
+      console.log(`  parte  ${f.path} -> ${[...dest(f).entries].sort().join(', ')}`)
     }
     for (const f of census.files) {
-      const d = destinationsFor(f, placed)
+      const d = dest(f)
       if (d.leaving.size > 0 && d.entries.size > 0) {
         console.log(`  se parte del paquete  ${f.path} -> ${[...d.entries, ...d.leaving].sort().join(', ')}`)
       }

@@ -39,8 +39,31 @@ the document owning its surface; five rows declare one, each with a reason the g
 `design/core-readiness/HANDOFF.md` is the measured inventory the design rests on: 68 demands on the
 kernel and 124 defects in the old core, every row anchored to a file and a line.
 
-`design/sol-build/DECISION-2026-09-24-carry-verdicts.md` is the newest record and **it is the one to
-read first if you are about to execute**. It is not the verdicts commit: it is what a pass at the 368
+`design/sol-build/DECISION-2026-09-29-carry-rows.md` is the newest record and **it is the one to read first if
+you are about to execute**. It takes the 368 rows of `CARRY-MANIFEST.md`, 280 landing (231 `carried`, 49
+`rewritten`), 62 departing and 26 dropped, against a `24-layout.md` it had to correct first from section 3
+to section 10. **Every `rewritten` row names why**, from a closed vocabulary of thirteen, and six of the
+reasons are held against committed data in both directions, because the panel of 2026-09-25 swapped every
+`carried` and `rewritten` label and the generator reported nothing; the carry census records import edges
+for that, re-born through `take-census.mjs`. A row's entry is derived from its destination, which nothing
+checked. It executes five decisions the user took that day: the driver registry publishes from `/isolation`,
+the three symbols the crosswalk renames land unpublished until wave 6, two helpers nothing reads are dropped
+with their specs, F42's `PluginException` family publishes from `/plugin`, and `TenantJob` is carried
+unpublished for wave 9. **Its closing round raised 21 findings, eight blocking**, among them three files
+three invariants publish that the rows withdrew, a published module whose re-exports node refuses to load,
+and a generator that read the working tree. It also corrects
+three invariant bodies whose premises the panel measured false, MFT-07's among them, which would have
+deleted the selector `node ace configure --with=audit` publishes the audit table through.
+
+`design/sol-build/HARDENING-2026-09-29-crosswalk-destinations.md` is the record below it. The re-derived
+demand census had placed two symbols at `/internal`, an entry `03-abi.md` deletes, with every gate green,
+because a crosswalk destination beginning with `/` was trusted as an entry on its first character. **The
+rule written to refuse it read every table in `03-abi.md`**, and its own closing round put `/internal` back
+through a table of deleted entries; the reader is scoped to section 3 and the entry and crosswalk counts
+bind in both directions.
+
+`design/sol-build/DECISION-2026-09-24-carry-verdicts.md` is below the census records of 2026-09-27 and
+2026-09-28, and it was the one to read first until the rows were taken. It is not the verdicts commit: it is what a pass at the 368
 verdicts found underneath them. Four adversarial derivations of the decision procedure were run over
 the same 27 hard cases, each audited by a lens told to argue it produces wrong rows, and they agreed
 that **the destination column rests on nothing committed**: sol's `src` layout is written nowhere, and

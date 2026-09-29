@@ -240,6 +240,60 @@ that emits an Isthmus event sits inside the function that emits (`F65`, `AUDIT-2
 30), as one rule in the emission gate `09-isthmus.md` section 1 names, with its acceptance line in
 `11-config-boot.md` section 5; added 2026-09-15, because the rule had a sentence and no owner.
 
+**Added 2026-09-29 by `DECISION-2026-09-29-carry-rows.md`, which took the 368 rows of `CARRY-MANIFEST.md`.**
+Seven things the rows decided are this wave's to carry out, and no row can hold any of them by itself.
+
+1. **The carried-diff check.** The user decided on 2026-09-25 that `carried` keeps its name and gains a
+   gate: a carried file's wave-2 body differs from its frozen body only in relative specifiers that
+   resolve to the same declaration, and in the named export MFT-07 forces beside a default binding.
+   Anything else makes the row `rewritten` with its reason. The check needs the carried tree, so it runs
+   in this wave against the frozen bodies. Until then `build-carry-manifest.mjs` holds the half it can:
+   every `rewritten` row names its reason from a closed vocabulary and every `carried` row names none, and
+   a `carried` row whose file imports a module that departs is refused against the import edges the carry
+   census records.
+2. **The package name in string content.** Twelve landing files name `@adonisjs-lasagna/saas-tenancy` or
+   `MultitenancyProvider` in code rather than in a comment: the two refusals a misconfigured host reads in
+   `src/config.ts`, a `Symbol.for` key in `src/config_store.ts`, the `TENANT_REPOSITORY` value `/types`
+   publishes, the provider and command strings `configure.ts` writes into a host's `adonisrc.ts`, and four
+   templates among them. Those rows are `rewritten`. What closes the class is a scan in this wave, no live
+   occurrence of either name under `packages/sol/` after the carry, because a rename applied to the files
+   somebody listed is the shape this bundle exists to remove. **The scan exempts one file and its two
+   specs by name**: `packages/sol/src/boot/single_kernel.ts`, which wave 1 committed, holds
+   `LEGACY_KERNEL = '@adonisjs-lasagna/saas-tenancy'` because refusing to boot beside the old package is
+   section 2's rule, and a scan written without the exemption is red on wave 1's own code, which the
+   closing round of the rows measured.
+3. **The metering contract.** The quota engine leaves with `quota_service.ts` by the user's decision of
+   2026-09-25, and `QuotaReservation` with the parser MTR-02 writes is a new module in `src/metering/`,
+   written to `14-metering.md`'s MTR-01, which has no row because the manifest is one row per frozen file.
+4. **Two modules and their specs do not arrive.** `resolve_database.ts` and `tenant_worker_options.ts` are
+   dropped by the user's decision of 2026-09-29, and the suite carried in this wave leaves out the specs
+   that test them, so it does not arrive holding tests of code that did not. `tenant_job.ts` was dropped by
+   the same decision and carried back unpublished the same day, because wave 9's `17-background.md` builds
+   its open decision 3 on `TenantJob`; its spec arrives with it.
+5. **The cross-entry class is owed a decision before the goldens are the specification.** `24-layout.md`'s
+   rule 9 measures 42 (entry, name) pairs in which a published module names a type another entry
+   publishes. api-extractor reports each as a forgotten export and MFT-07 forbids the re-export that
+   would silence it, so this wave's first golden run meets a red that is a decision rather than a defect,
+   and section 10 of that document carries it as undecided.
+6. **The package ships what the carried code reads.** `packages/sol/package.json` builds with tsc alone and
+   publishes `files: ["build"]`, so the built package has no `stubs/` and no `commands.json`: the frozen
+   build copied the index by hand, and `commands/main.ts` reads it beside itself. And `configure.ts`
+   computes its templates folder from its own module, one directory up, which was the package root while
+   it compiled to `build/configure.js` and is `build/` once it lands in `src/`; its row says
+   `string-paths`, and the rewrite climbs two. Nothing in the carried suite sees either: its configure
+   spec mocks the template writer, and under tsx the source depth happens to be right. The check is a
+   `node ace configure` against the built package in the fixture application.
+7. **Four rewrites whose content the rows cannot hold.** `built_in_checks.ts` drops its fifteen
+   `export { default as X } from` lines, because the barrel is what publishes: carried, they would publish
+   thirteen checks the rows withdraw, and the one for `pgvectorExtensionCheck` makes node refuse the
+   `/health` import as conflicting star exports, which tsc and api-extractor both pass. `queue_wiring.ts`
+   registers `TenantSchedulerTickJob` by name, because the `/jobs` barrel it iterated no longer holds it,
+   and a job the queue never registered fails every plugin schedule's tick. `shutdown_caches.ts` follows
+   the seams of `tenancy.ts` and `active_driver.ts` wherever decision 4 of 2026-09-25 moves them, and
+   since both assign module-private bindings, the state moves with the mutator. And the `declare module`
+   augmentations of `router.ts` and `request.ts` move to a module `.` publishes, or `router.tenant()` and
+   `request.tenant()` stop typechecking in every host.
+
 ### Wave 3: lifecycle
 
 `07-lifecycle.md`, LIF-01 then LIF-02 and LIF-04 together, then LIF-03. The ordering inside is irreversible and

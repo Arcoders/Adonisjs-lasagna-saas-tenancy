@@ -295,7 +295,7 @@
         "MFT-07",
         "MFT-01"
       ],
-      "note": "Three of the demand's five names are published by MFT-07's module-scoped barrel plus its coverage scan: finalizeNewMigrations, snapshotMigrationDir, stubMigrationName. The other two do not survive: satelliteMigrationDirs is deleted by MFT-01, and resolveMigrationStubs is deleted with it, being a selector over SATELLITE_BUNDLES, a map sol empties when the six satellites leave, so publishing it would publish a function that answers nothing. resolveMigrationPlan is what both resolve to and it is published. That is closure by replacement, not the reachability by name the demand asked for.",
+      "note": "Three of the demand's five names are published by MFT-07's module-scoped barrel plus its coverage scan: finalizeNewMigrations, snapshotMigrationDir, stubMigrationName. The other two are not published: satelliteMigrationDirs is deleted by MFT-01, and resolveMigrationPlan is what it resolves to and is published; resolveMigrationStubs stays unpublished inside configure, because it selects four of the ten templates sol ships, the audit table among them. Until 2026-09-29 this note said it was deleted as a selector over a map sol empties, and the map is not emptied. That is closure by replacement, not the reachability by name the demand asked for.",
       "surface": "manifest"
     },
     "33": {

@@ -46,8 +46,13 @@ have shown it.
 The dated records sit beside the documents and are read after them, newest last, and each one
 corrects the one before it in at least one place. There is no count here on purpose: it was six for
 long enough to be wrong by four, and `check-record-closing-round.mjs` prints how many there are on
-every run. **The newest, `DECISION-2026-09-24-carry-layout.md`, is the one to read first if you are about to
-execute**, because it lands `24-layout.md`, the authority every destination in `CARRY-MANIFEST.md`
+every run. **The newest, `DECISION-2026-09-29-carry-rows.md`, is the one to read first if you are about to
+execute**: it takes the 368 rows of `CARRY-MANIFEST.md` against a layout it had to correct first, and every
+`rewritten` row names why. Below it, `HARDENING-2026-09-29-crosswalk-destinations.md` repairs the crosswalk
+the rows are judged against, and `HARDENING-2026-09-28-demand-census.md` and
+`HARDENING-2026-09-27-census-provenance.md` re-derive the demand census and pin every census to the
+instrument that produced it. This paragraph named the layout record below them as the newest for four
+records after it stopped being so. `DECISION-2026-09-24-carry-layout.md` lands `24-layout.md`, the authority every destination in `CARRY-MANIFEST.md`
 cites, and repairs the two gates the layout could not be honest without: `check-anchors.mjs` had no
 word for a file that arrives before its mechanism, which is what a carry of 265 files is, and
 `build-carry-manifest.mjs` refused every carried row landing on a later wave's anchored path.
@@ -156,11 +161,11 @@ could not be followed without guessing. `23-invariant-anchors.md` section 2 carr
 | `22-manifest.md` | The satellite manifest, the configure kit, and the migration publication seam. Numbered 22 because it arrived last, not because it is read last: it belongs beside `10-platform.md` and renumbering eleven documents would have rewritten references no gate could then check. | written |
 | `23-invariant-anchors.md` | The layer under the invariants: the ID scheme, the four gates that keep it, and how an invariant reaches the code that enforces it once code exists. Read it before writing a new invariant. | written |
 | `24-layout.md` | Where a file lives in sol: twenty-seven directories, nine placement rules in order, and how a frozen path becomes a sol path. Numbered 24 for the reason 22 is numbered 22. It carries no invariant family, because its subject is a decision and the invariants that constrain it live in `03-abi.md`, `22-manifest.md` and `02-boundary.md`. Read it before taking a row of `CARRY-MANIFEST.md`. | written |
-| `CROSSWALK.md` | 165 symbols mapped to their sol entry point, plus 13 withheld with a reason. | **generated** |
+| `CROSSWALK.md` | 166 symbols mapped to their sol entry point, plus 12 withheld with a reason. | **generated** |
 | `BUNDLE-IMPACT.md` | The 70 documents in the three finished design bundles that name a moved symbol. | **generated** |
 | `INVARIANTS.md` | All 136 invariants, addressed to the line, with a completeness check on each BLOCK, not on the document name, and the debt named per field. | **generated** |
 | `DEMAND-COVERAGE.md` | The 68 demands from `design/core-readiness/`: 37 closed, 27 partial, 0 open, 4 declined, with the open ones grouped by the document that must adopt them. | **generated** |
-| `CARRY-MANIFEST.md` | The 368 files of the package frozen at `e861abd` that wave 2 has to decide about, each with its destination under `packages/sol`, its entry point or the word unpublished, and one of carried, rewritten, dropped or departs, the fourth added 2026-09-24 so that a file leaving for a package wave 10 builds stops reading as a file nothing needs. 368 have no row today, and that count only shrinks and reaches zero before the first file is carried. | **generated** |
+| `CARRY-MANIFEST.md` | The 368 files of the package frozen at `e861abd` that wave 2 has to decide about, each with its destination under `packages/sol`, its entry point or the word unpublished, and one of carried, rewritten, dropped or departs, the fourth added 2026-09-24 so that a file leaving for a package wave 10 builds stops reading as a file nothing needs. 0 have no row today: the 368 were taken on 2026-09-29 by `DECISION-2026-09-29-carry-rows.md`, 280 landing, 62 departing and 26 dropped, and each `rewritten` row names why. | **generated** |
 
 `_evidence/` holds the scanners, the JSON they produce, and `MEASUREMENTS.md`, which records what
 was run and what it returned. **Almost all of them read `packages/core`, which this repository does

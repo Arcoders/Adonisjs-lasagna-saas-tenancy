@@ -113,6 +113,27 @@ export function reExports(source) {
 }
 
 /**
+ * The specifiers of the re-export clauses that forward a DEFAULT binding, `export { default as X } from`.
+ *
+ * WHY THIS IS ITS OWN READER, measured on 2026-09-29. A published module that forwards another module's
+ * default under a name, beside a barrel that also carries that module, publishes two DIFFERENT bindings
+ * of one name once MFT-07 gives the default its named export: the forwarded one is the module's
+ * `default`, and where the default is an expression, `export default x`, that is a separate binding from
+ * `x`. Node refuses the import as conflicting star exports while tsc and api-extractor pass, which is
+ * what the closing round of the carry rows reproduced for `pgvectorExtensionCheck` in `/health`. A
+ * re-export of a named binding is the same binding everywhere and cannot do this, so only the clauses
+ * that name `default` are returned.
+ */
+export function defaultReExports(source) {
+  const clean = stripComments(source)
+  const out = new Set()
+  for (const m of clean.matchAll(/export\s+(?:type\s+)?\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/g)) {
+    if (/(?:^|[\s,])default(?:\s+as\b|\s*,|\s*$)/.test(m[1])) out.add(m[2])
+  }
+  return [...out]
+}
+
+/**
  * Every specifier a file imports or re-exports, which is what decides whether anything needs it.
  *
  * The head of the statement is bounded by `[^'";]`, which crosses a newline and stops at the quote
@@ -221,6 +242,15 @@ function selfTest() {
   say('a named re-export is one', has(reExports("export { default as A } from './a.js'"), './a.js'))
   say('a plain import is NOT a re-export', reExports("import a from './a.js'").length === 0)
   say('a multi-line named re-export is seen', has(reExports("export {\n  a,\n  b,\n} from './a.js'"), './a.js'))
+
+  // defaultReExports
+  say('a forwarded default is seen', has(defaultReExports("export { default as X } from './a.js'"), './a.js'))
+  say('a forwarded named binding is not', defaultReExports("export { X } from './a.js'").length === 0)
+  say('a multi-line clause forwarding a default is seen', has(defaultReExports("export {\n  default as X,\n  Y,\n} from './b.js'"), './b.js'))
+  say('a type clause forwarding a default is seen', has(defaultReExports("export type { default as T } from './c.js'"), './c.js'))
+  say('a name that begins with default is not a default', defaultReExports("export { defaultValue } from './e.js'").length === 0)
+  say('a forwarded default in a comment is not read', defaultReExports("// export { default as X } from './d.js'").length === 0)
+  say('export star does not forward a default and is not returned', defaultReExports("export * from './f.js'").length === 0)
 
   // declaredNames
   say('a const export is declared', has(declaredNames('export const A = 1'), 'A'))

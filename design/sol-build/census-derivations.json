@@ -34,7 +34,7 @@
   "censuses": {
     "abi-demand.json": {
       "scanner": "abi-demand.mjs",
-      "instrument_sha256": "a82bee9d4b8822065a35e13b6f07858fc56a94331f61d1936f43add45ce03e79",
+      "instrument_sha256": "45c982d994e656150290e3fabbee4ff59fcd4f58456b2620bb2d949a4a480a88",
       "instrument": [
         {
           "rel": "design/sol-build/_evidence/abi-demand.mjs",
@@ -46,7 +46,7 @@
         },
         {
           "rel": "design/sol-build/carry-readers.mjs",
-          "sha256": "f06c2732f41056753dc1095a7f78f3c5e5cb8440d3cc2c36076a3c56366f1216"
+          "sha256": "3bea8aba2635a914774b3a6da88716d3ec10679913d86ac1bdabe0b73bd98501"
         },
         {
           "rel": "design/sol-build/demand-readers.mjs",
@@ -82,11 +82,11 @@
     },
     "carry-surface.json": {
       "scanner": "carry-surface.mjs",
-      "instrument_sha256": "f4cd4a0fe7c3b69f7d679483169ede3e0e4eef2b54894d4b8ae480998574ffab",
+      "instrument_sha256": "bd93cf99983fd6ac12fcf93deb4c3793806f9575671d6ad423f9ac12f6967a76",
       "instrument": [
         {
           "rel": "design/sol-build/_evidence/carry-surface.mjs",
-          "sha256": "51e7b15fa064db0f89823fccdbec9821e917b4fa130ec58c5f9d3a9b5a779277"
+          "sha256": "2141ea6b486c40ce41724b21bdbc82ee27afdf15cdf1de5f2228724413bd9956"
         },
         {
           "rel": "design/sol-build/_evidence/corpus.mjs",
@@ -94,11 +94,11 @@
         },
         {
           "rel": "design/sol-build/carry-readers.mjs",
-          "sha256": "f06c2732f41056753dc1095a7f78f3c5e5cb8440d3cc2c36076a3c56366f1216"
+          "sha256": "3bea8aba2635a914774b3a6da88716d3ec10679913d86ac1bdabe0b73bd98501"
         }
       ],
-      "census_sha256": "db713f6e307c0fbde6fb5642b5ae748e2ce63811fd6dab8c037a2819a26482e6",
-      "census_bytes": 198724,
+      "census_sha256": "8830e66993f3e10a86f896f87d187b9d1388013985d7d21be04a0ebfdc790b23",
+      "census_bytes": 289193,
       "corpus": {
         "ref": "e861abd",
         "dirty": 13

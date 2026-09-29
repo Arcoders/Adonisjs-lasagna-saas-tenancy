@@ -559,7 +559,10 @@ check deriving the expected participant set from the satellites registered with 
 registry. That check cannot be built. Demand 47 records `ExtensionRegistry`'s admission as reachable
 by nobody, and its registrations carry an extension's name, contract version and `typeof`, never a
 satellite identity; `SATELLITE_BUNDLES` is listed in `00-foundation.md` section 3 under what does not
-carry, and demand 21 says sol empties it. There is no roster to derive from, and a check built on one
+carry as the home of the five satellite bundles, and once they leave it holds only sol's own audit bundle,
+so it names no satellite. **Corrected 2026-09-29** by `DECISION-2026-09-29-carry-rows.md`: this sentence
+said that demand 21 records sol emptying it, and demand 21 cites the map as a precedent and says no
+such thing. There is no roster to derive from, and a check built on one
 would additionally be unable to tell a satellite that stores nothing about tenants from a satellite
 that forgot, which is the same absence-conflated-with-a-value this document exists to remove. So the
 answer is the built-in row instead: every run carries at least one participant row from the first
@@ -775,7 +778,9 @@ They arrive together, or the field is decoration.
 - **LIF-07 forces completeness against a declaration, not against reality.** A store a satellite never
   declared is invisible to sol, and no participant roster exists to check declarations against:
   demand 47 records the extension registry's admission as reachable by nobody and carrying no
-  satellite identity, and demand 21 records that sol empties `SATELLITE_BUNDLES`.
+  satellite identity, and `SATELLITE_BUNDLES` keeps only sol's own audit bundle after the satellites
+  leave, so it names none of them. This line said demand 21 records sol emptying that map until
+  2026-09-29, and it does not.
 - **LIF-08 is weak on purpose and its block says which halves.** How many of the four `CROSSWALK.md`
   consumers of `TenantRepositoryContract` call a defaulting read rather than only naming the type is
   unmeasured, so the size of that break is unknown rather than small. Demand 45 is routed partial for

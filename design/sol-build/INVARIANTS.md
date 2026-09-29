@@ -43,16 +43,16 @@ keys on document names noticing.
 
 | ID | Where | Statement | Change | Posture | Complete |
 |---|---|---|---|---|---|
-| `BND-01` | `02-boundary.md:298` | Every module in sol passes a recorded membership test. | additive | other | **no: altitude, guard** |
-| `BND-02` | `02-boundary.md:321` | A T2 contract in sol names its consumers, and the naming is checked. | additive | other | **no: altitude, guard** |
-| `BND-03` | `02-boundary.md:330` | A satellite's absence has a declared posture, and the declaration is in the policy matrix. | additive | both | **no: altitude, guard** |
+| `BND-01` | `02-boundary.md:303` | Every module in sol passes a recorded membership test. | additive | other | **no: altitude, guard** |
+| `BND-02` | `02-boundary.md:326` | A T2 contract in sol names its consumers, and the naming is checked. | additive | other | **no: altitude, guard** |
+| `BND-03` | `02-boundary.md:335` | A satellite's absence has a declared posture, and the declaration is in the policy matrix. | additive | both | **no: altitude, guard** |
 | `ABI-01` | `03-abi.md:163` | The gate's subject is the `exports` map, and an entry point without a golden fails. | additive | other | **no: guard** |
 | `ABI-02` | `03-abi.md:178` | A golden may not contain the detector's own diagnostics. | additive | other | **no: guard** |
-| `ABI-03` | `03-abi.md:201` | No third-party type appears in any published signature. | additive | other | **no: guard** |
-| `ABI-04` | `03-abi.md:220` | Every published symbol has a consumer or a written reason. | additive | other | **no: guard** |
-| `ABI-05` | `03-abi.md:240` | Removal is dated, never silent. | additive | other | **no: guard** |
-| `ABI-06` | `03-abi.md:254` | There is no unstable-by-name subpath. | breaking | other | **no: guard** |
-| `ABI-07` | `03-abi.md:264` | The contract version of every published surface is derived, not hand-listed. | breaking | other | **no: guard** |
+| `ABI-03` | `03-abi.md:205` | No third-party type appears in any published signature. | additive | other | **no: guard** |
+| `ABI-04` | `03-abi.md:224` | Every published symbol has a consumer or a written reason. | additive | other | **no: guard** |
+| `ABI-05` | `03-abi.md:244` | Removal is dated, never silent. | additive | other | **no: guard** |
+| `ABI-06` | `03-abi.md:258` | There is no unstable-by-name subpath. | breaking | other | **no: guard** |
+| `ABI-07` | `03-abi.md:268` | The contract version of every published surface is derived, not hand-listed. | breaking | other | **no: guard** |
 | `XWK-01` | `04-crosswalk.md:75` | The crosswalk is generated, and a symbol with no placement is visible. | additive | other | **no: guard** |
 | `XWK-02` | `04-crosswalk.md:89` | Every renamed symbol carries a dated deprecation in the old package for one release. | additive | other | **no: guard** |
 | `XWK-03` | `04-crosswalk.md:114` | The two waiting bundles are re-pointed before either is executed, and the re-pointing is checked. | additive | other | **no: guard** |
@@ -83,7 +83,7 @@ keys on document names noticing.
 | `LIF-05` | `07-lifecycle.md:267` | Erasure speaks one outcome vocabulary, and a store nobody touched is a value in it. | additive | other | yes |
 | `LIF-06` | `07-lifecycle.md:368` | `TenantDeleted` carries the schema's fate, minted by the call that decided it. | breaking | closed | yes |
 | `LIF-07` | `07-lifecycle.md:443` | Erasure is one run over a declared participant set, and the verdict is a function of it. | breaking | both | yes |
-| `LIF-08` | `07-lifecycle.md:584` | The erasure target is resolved by sol, from reads that name their population. | breaking | closed | yes |
+| `LIF-08` | `07-lifecycle.md:587` | The erasure target is resolved by sol, from reads that name their population. | breaking | closed | yes |
 | `SCP-01` | `08-scope.md:92` | A scope carries a validity horizon. | breaking | closed | yes |
 | `SCP-02` | `08-scope.md:148` | `unscoped` states its reason, and the reason is required. | breaking | other | yes |
 | `SCP-03` | `08-scope.md:186` | The bootstrapper lifecycle is total over entry kinds. | breaking | other | **no: guard** |
@@ -164,14 +164,14 @@ keys on document names noticing.
 | `DMD-02` | `21-demand-coverage.md:155` | A demand cannot leave the ledger, or the map, silently. | additive | other | yes |
 | `DMD-03` | `21-demand-coverage.md:184` | The open count is a ratchet with a measured baseline. | additive | other | yes |
 | `DMD-04` | `21-demand-coverage.md:214` | Every demand names the surface that must adopt it, and every surface names its document. | additive | other | yes |
-| `MFT-01` | `22-manifest.md:160` | Migration directories reach a consumer only as a resolved plan, and there is exactly one resolver. | breaking | closed | yes |
-| `MFT-02` | `22-manifest.md:213` | The manifest's field set and its parser are one declaration, so a field nobody reads cannot be added and a key nobody declared cannot be ignored. | breaking | closed | yes |
-| `MFT-03` | `22-manifest.md:277` | The publisher takes a declared intent, and neither the manifest nor the intent can be assembled by a caller. | breaking | closed | yes |
-| `MFT-04` | `22-manifest.md:338` | Publication state is a verdict over a declared set of former names, and the symbol no longer has a boolean's name. | additive | closed | yes |
-| `MFT-05` | `22-manifest.md:396` | The order guard compares the declared channel set against the disk, and fails on divergence in either direction. | additive | closed | yes |
-| `MFT-06` | `22-manifest.md:463` | A prerequisite resolves against a closed core-feature vocabulary, and the answer is a result object. | breaking | closed | yes |
-| `MFT-07` | `22-manifest.md:520` | The configure kit is published because its modules are, and a module the barrel does not name is a CI failure. | additive | other | yes |
-| `MFT-08` | `22-manifest.md:600` | A satellite package name is a member of a declared set at every sol-owned site the compiler or the scan can reach. | breaking | closed | yes |
+| `MFT-01` | `22-manifest.md:162` | Migration directories reach a consumer only as a resolved plan, and there is exactly one resolver. | breaking | closed | yes |
+| `MFT-02` | `22-manifest.md:215` | The manifest's field set and its parser are one declaration, so a field nobody reads cannot be added and a key nobody declared cannot be ignored. | breaking | closed | yes |
+| `MFT-03` | `22-manifest.md:279` | The publisher takes a declared intent, and neither the manifest nor the intent can be assembled by a caller. | breaking | closed | yes |
+| `MFT-04` | `22-manifest.md:340` | Publication state is a verdict over a declared set of former names, and the symbol no longer has a boolean's name. | additive | closed | yes |
+| `MFT-05` | `22-manifest.md:398` | The order guard compares the declared channel set against the disk, and fails on divergence in either direction. | additive | closed | yes |
+| `MFT-06` | `22-manifest.md:465` | A prerequisite resolves against a closed core-feature vocabulary, and the answer is a result object. | breaking | closed | yes |
+| `MFT-07` | `22-manifest.md:522` | The configure kit is published because its modules are, and a module the barrel does not name is a CI failure. | additive | other | yes |
+| `MFT-08` | `22-manifest.md:609` | A satellite package name is a member of a declared set at every sol-owned site the compiler or the scan can reach. | breaking | closed | yes |
 | `ANC-01` | `23-invariant-anchors.md:97` | An invariant ID is unique across the repository, and a family is claimed once. | breaking | other | yes |
 | `ANC-02` | `23-invariant-anchors.md:137` | A reference to an invariant resolves, or the run is red. | additive | other | yes |
 | `ANC-03` | `23-invariant-anchors.md:175` | Every template field is tested by a regex that tests that field and nothing else, and every gap is owed by name. | additive | other | yes |
@@ -182,8 +182,8 @@ keys on document names noticing.
 
 ## Breaking changes, which is the migration
 
-- `ABI-06` (`03-abi.md:254`): There is no unstable-by-name subpath.
-- `ABI-07` (`03-abi.md:264`): The contract version of every published surface is derived, not hand-listed.
+- `ABI-06` (`03-abi.md:258`): There is no unstable-by-name subpath.
+- `ABI-07` (`03-abi.md:268`): The contract version of every published surface is derived, not hand-listed.
 - `IDN-01` (`05-identity.md:82`): The synchronous resolver's inability to answer is its own result.
 - `ISO-01` (`06-isolation.md:225`): A model declares its plane, a backoffice model declares its scope axis beside it, and both declarations are required.
 - `ISO-02` (`06-isolation.md:411`): A per-tenant backoffice model cannot be queried without a scope, by any method.
@@ -203,7 +203,7 @@ keys on document names noticing.
 - `LIF-03` (`07-lifecycle.md:214`): An operation that destroys data names the dispositions it accepts.
 - `LIF-06` (`07-lifecycle.md:368`): `TenantDeleted` carries the schema's fate, minted by the call that decided it.
 - `LIF-07` (`07-lifecycle.md:443`): Erasure is one run over a declared participant set, and the verdict is a function of it.
-- `LIF-08` (`07-lifecycle.md:584`): The erasure target is resolved by sol, from reads that name their population.
+- `LIF-08` (`07-lifecycle.md:587`): The erasure target is resolved by sol, from reads that name their population.
 - `SCP-01` (`08-scope.md:92`): A scope carries a validity horizon.
 - `SCP-02` (`08-scope.md:148`): `unscoped` states its reason, and the reason is required.
 - `SCP-03` (`08-scope.md:186`): The bootstrapper lifecycle is total over entry kinds.
@@ -243,11 +243,11 @@ keys on document names noticing.
 - `HLT-03` (`16-health-doctor.md:117`): `health:check` exits non-zero when it could not measure.
 - `BGD-01` (`17-background.md:49`): A background entry declares its kind, and the kind reaches the refusal.
 - `BGD-03` (`17-background.md:99`): Scheduled tick concurrency is derived from the connection ceiling.
-- `MFT-01` (`22-manifest.md:160`): Migration directories reach a consumer only as a resolved plan, and there is exactly one resolver.
-- `MFT-02` (`22-manifest.md:213`): The manifest's field set and its parser are one declaration, so a field nobody reads cannot be added and a key nobody declared cannot be ignored.
-- `MFT-03` (`22-manifest.md:277`): The publisher takes a declared intent, and neither the manifest nor the intent can be assembled by a caller.
-- `MFT-06` (`22-manifest.md:463`): A prerequisite resolves against a closed core-feature vocabulary, and the answer is a result object.
-- `MFT-08` (`22-manifest.md:600`): A satellite package name is a member of a declared set at every sol-owned site the compiler or the scan can reach.
+- `MFT-01` (`22-manifest.md:162`): Migration directories reach a consumer only as a resolved plan, and there is exactly one resolver.
+- `MFT-02` (`22-manifest.md:215`): The manifest's field set and its parser are one declaration, so a field nobody reads cannot be added and a key nobody declared cannot be ignored.
+- `MFT-03` (`22-manifest.md:279`): The publisher takes a declared intent, and neither the manifest nor the intent can be assembled by a caller.
+- `MFT-06` (`22-manifest.md:465`): A prerequisite resolves against a closed core-feature vocabulary, and the answer is a result object.
+- `MFT-08` (`22-manifest.md:609`): A satellite package name is a member of a declared set at every sol-owned site the compiler or the scan can reach.
 - `ANC-01` (`23-invariant-anchors.md:97`): An invariant ID is unique across the repository, and a family is claimed once.
 
 ## The debt

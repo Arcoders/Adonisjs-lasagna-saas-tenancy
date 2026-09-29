@@ -76,8 +76,10 @@ precedent in the repository for what this document asks for.
   case.
 - **`resolveMigrationStubs`** at `configure.ts:174-187` with `SATELLITE_BUNDLES` and `OPT_IN_BUNDLES`
   at `configure.ts:88-187`. **This is the precedent that matters**: core already knows how to select
-  which stubs to publish from a declared capability set. It knows it for its own bundles, internally,
-  in a map sol empties when the six satellites leave.
+  which stubs to publish from a declared capability set. It knows it for its own bundles, internally.
+  This line said "in a map sol empties when the six satellites leave" until 2026-09-29, and the maps are
+  not emptied: `audit` stays in `SATELLITE_BUNDLES` and all three keys of `OPT_IN_BUNDLES` stay, so the
+  selector still decides four of the ten templates sol ships, the audit table among them.
 - **`check-migration-order.mjs`**, which ships `--self-test`, `ordinalProblems` and `orderProblems`.
   The guard is well built; section 2 is about the set it runs over, not what it does with that set.
 - **`publishSatellite`** at `sdk/configure_kit.ts:453`, with basename-collision safety and a sorted
@@ -530,11 +532,18 @@ yet and no gate in this bundle reads MFT-07 at all. The widened form is also wha
 manifest's entry column derivable for the rows `CROSSWALK.md` does not decide, since the directory a
 file lands in then decides which barrel must carry it. MFT-01's resolver and plan type,
 `finalizeNewMigrations`, `snapshotMigrationDir` and `stubMigrationName` are reachable from `/sdk` and
-appear in its golden. Two of demand 32's five names do not survive: **`satelliteMigrationDirs` is deleted
-by MFT-01**, whose plan replaces it, and **`resolveMigrationStubs` is deleted with it**, being a selector over
-`SATELLITE_BUNDLES`, a map sol empties when the six satellites leave, so publishing it would publish a
-function that answers nothing, which is the R4 shape this bundle exists to delete reached from the other
-side. `resolveMigrationPlan` is the name both resolve to. Core exports `satelliteMigrationDirs` at
+appear in its golden. Two of demand 32's five names are not published from `/sdk`.
+**`satelliteMigrationDirs` is deleted by MFT-01**, whose plan replaces it, and `resolveMigrationPlan` is the
+name it resolves to. **`resolveMigrationStubs` is not deleted, and it is not a satellite's to call.** **Corrected
+2026-09-29** by `DECISION-2026-09-29-carry-rows.md`: this Statement deleted it until then, as "a selector over `SATELLITE_BUNDLES`, a map sol empties when the
+six satellites leave", and the premise was false, which the panel of 2026-09-25 found and the carry rows
+measure: `audit` stays in that map and all three keys of `OPT_IN_BUNDLES` stay, so the selector decides
+four of the ten templates sol ships, among them `create_tenant_audit_logs_table.stub`, the migration
+`13-audit-worm.md`'s floor rests on, and it is how `node ace configure --with=audit` publishes that table.
+Deleted on this Statement's word, sol's own configure command would have selected nothing for it. So it
+stays inside `configure`, moving with the bundle tables into the half of that module that does not
+publish when `configure.ts` splits, which is its row in `CARRY-MANIFEST.md`; a satellite's migrations reach
+a host through MFT-01's plan and never through it. Core exports `satelliteMigrationDirs` at
 `configure_kit.ts:176`, `finalizeNewMigrations` at `:392`, `snapshotMigrationDir` at `:342` and
 `stubMigrationName` at `:354`, re-exports none at `sdk/index.ts:89-99`, and has none in
 `etc/saas-tenancy.sdk.api.md`. `resolveMigrationStubs` is placed worse still, at `configure.ts:174-187`,
@@ -801,10 +810,11 @@ Routing, in the form the gate reads, so it is checkable against the map rather t
   data compiles after any rename. The control is a fixture app's boot, and whether wave 2's moved suite
   carries a fixture that installs a satellite is unmeasured, so the interval in which that control is
   armed is not established here.
-- **Demand 32 is routed `partial` on a decision this document makes.** `satelliteMigrationDirs` and
-  `resolveMigrationStubs` do not survive MFT-01, so a demander importing either by name still fails, and
-  `resolveMigrationPlan` is what they resolve to. That is closure by replacement, which is defensible and
-  is not what the demand asked for, so the verdict says so rather than claiming the name.
+- **Demand 32 is routed `partial` on a decision this document makes.** `satelliteMigrationDirs` does not
+  survive MFT-01 and `resolveMigrationStubs` is not published, so a demander importing either by name still
+  fails; `resolveMigrationPlan` is what a satellite resolves to, and `resolveMigrationStubs` stays inside
+  `configure`, selecting sol's own templates. That is closure by replacement, which is defensible and is
+  not what the demand asked for, so the verdict says so rather than claiming the name.
 - **MFT-05's `.mjs` guard reading manifests as data was not prototyped.** It is the same accommodation MFT-08
   makes and it is stated rather than tested, and the risk is that the guard's key rule and the reader's
   drift apart, which is the second copy this document is against.

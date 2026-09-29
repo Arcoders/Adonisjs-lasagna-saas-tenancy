@@ -90,19 +90,19 @@ ceiling, `UNOWNED_CEILING`, that can only shrink and not a decision anybody has 
 | `/types` | Contracts and closed vocabularies: `TenantModelContract`, `TenantStatus`, `TenantRepositoryContract`, `TENANT_REPOSITORY`, the resolver and Isthmus vocabularies, `MultitenancyConfig`, and the `Plane` and `ScopeAxis` vocabularies the model statics are typed over; and, added 2026-09-15 per `08-scope.md`'s SCP-04, the `ScopedTransaction` type the `/isolation` row's choke takes. |
 | `/models` | The three base classes and the mixins, four of each since 2026-09-15 when ISO-01 added the per-tenant backoffice form. Replaces `/base-models` and `/mixins`. **Corrected by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 4): the mixins come first, because under Lucid 22's generated schema classes `compose(CustomerSchema, TenantPlane)` is the default authoring shape and a base class is the exception. The entry carries the four plane mixins `TenantPlane`, `BackofficePlane`, `PerTenantBackofficePlane` and `CentralPlane`, the fourth added 2026-09-15 when ISO-01 settled who sets the per-tenant scope; the four base classes `TenantBaseModel`, `BackofficeBaseModel`, `TenantBackofficeModel` and `CentralBaseModel`, the third added the same day, as the convenience for a model with no schema class; `TracksDataChanges`; the registration choke `registerModel` with its `PlaneDeclaredModel` constraint, which is what forces the `plane` and `scope` statics, since neither a base class nor a mixin can force a static on a subclass; and the adapter's total read `planeOf`. The `Plane` and `ScopeAxis` vocabularies the constraint reads are closed vocabularies and publish from `/types` with the others. The measured demand `CROSSWALK.md` prints for this entry is the old tree's, and the new names add nothing to it. |
 | `/sdk` | The satellite ABI: manifest, contract compatibility, configure kit, guard audit factory, identifier helpers. |
-| `/plugin` | The plugin ABI: `definePlugin`, the builders, the API version. |
+| `/plugin` | The plugin ABI: `definePlugin`, the builders, the API version, and since 2026-09-29 the `PluginException` family the plugin platform throws. That family is F42 of `design/core-readiness/FINDINGS.md`: thrown from `define_plugin.ts:266` and from the registries and the scheduler, exported from no frozen entry, so a plugin author was thrown a class they could not `instanceof`, and no census can see demand for a class nobody can import. The user took F42's remedy on 2026-09-29, `DECISION-2026-09-29-carry-rows.md`: the family publishes from the surface that throws it. And `LasagnaCapabilities`, which `10-platform.md`'s PLT-04 publishes and a satellite extends with `declare module` on this entry, which only merges if the entry exports it. |
 | `/events` | Lifecycle events. |
 | `/egress` | `safeFetch`, its options and failure kinds, URL validation, the abort-signal helpers. Replaces `/safe-fetch` and `/signals`. |
 | `/health` | Probes, the doctor and its checks, satellite metric families, the routes helper. |
 | `/observability` | The tracer, cache, queue and breaker contracts and their accessors, the log context, resilience. |
 | `/exceptions` | Typed failures. |
-| `/isolation` | The driver seam, `getActiveDriver`, table location, vector provisioning, statement splitting. **Extended 2026-09-15** (the audit's step 0b, `06-isolation.md`'s ISO-12): the `backoffice` namespace with `backoffice.table(trx, name)`, the one raw spelling for a shared-plane relation, so the golden carries the choke's signature under ABI-01. Its argument comes from `08-scope.md`'s SCP-04 and publishes where the scope does: `scope.transaction(fn)` is a method of the scope `tenancy.run` mints from `.`, not an export of its own, and its `ScopedTransaction` type publishes from `/types` beside `Plane`. |
+| `/isolation` | The driver seam, `getActiveDriver`, the RLS helpers `withTenantRls`, `setTenantRlsGuc` and `DEFAULT_RLS_GUC` and the catalog probe, which `06-isolation.md`'s ISO-06, ISO-09 and ISO-11 publish and which the first draft of the carry rows withdrew until the closing round of 2026-09-29 found it, the driver registry a host registers a driver through, which the user published on 2026-09-29 because ISO's own mechanism reaches a runtime-registered driver through it, table location, vector provisioning, statement splitting. **Extended 2026-09-15** (the audit's step 0b, `06-isolation.md`'s ISO-12): the `backoffice` namespace with `backoffice.table(trx, name)`, the one raw spelling for a shared-plane relation, so the golden carries the choke's signature under ABI-01. Its argument comes from `08-scope.md`'s SCP-04 and publishes where the scope does: `scope.transaction(fn)` is a method of the scope `tenancy.run` mints from `.`, not an export of its own, and its `ScopedTransaction` type publishes from `/types` beside `Plane`. |
 | `/secrets` | `readSecret`, `writeSecret`, the secret class, and the envelope primitives that were in `/internal`. They keep the `enc_v2` envelope over the framework's `EncryptionManager`, per `15-egress.md` section 7's decision 8. |
 | `/audit` | The audit floor, the destination registry and its receipt, the audit row, the WORM writer and its db type, and the immutability-trigger reader with its three closed arrays and its enablement parser. |
 | `/metering` | The quota contract: the reservation type, its parser, the rail interface, the failure vocabulary and the exception. No engine. |
 | `/jobs` | `InstallTenant`, `UninstallTenant`. |
-| `/middleware` | The kernel middlewares, without the two plan-derived ones. |
-| `/testing` | The test surface sol publishes. |
+| `/middleware` | The kernel middlewares a host registers by name, which since the demand census could read `router.named` on 2026-09-28 are measured: `TenantGuardMiddleware`, `RateLimitMiddleware` and `CustomDomainMiddleware`. The two plan-derived ones leave with the quota engine, the impersonation and metrics ones leave with their satellites, and `CentralOnlyMiddleware` and `UniversalMiddleware`, which no host registers by name, land unpublished beside the router macros that use them. |
+| `/testing` | The test surface sol publishes: the frozen barrel's six modules, whose one consumer is a spec the demand census does not read, and since 2026-09-29 `createResolverStateBaseline`, which `satellite-test-kit` reaches by a dynamic import that the census does read. |
 | `/commands` | The ace command index. Referenced by string from `adonisrc`, imported by nobody. |
 | `/providers/sol_provider` | The provider a host registers. **Added 2026-09-19** by `DECISION-2026-09-19-greenfield-execution.md` section H and landed 2026-09-20 by wave 1 (`WAVE-1-2026-09-20-root-and-skeleton.md`). The set above had eighteen rows and none of them was a provider, while core publishes `./providers/multitenancy_provider` and its `configure` writes that exact string into the host's own git-tracked `adonisrc.ts`. Running the line a host runs after the rename gave `ERR_PACKAGE_PATH_NOT_EXPORTED`, so `20-execution.md` section 2's rule, the one that document calls more important than the waves, lived inside a module no host could load. Referenced by string, imported by nobody, and the same shape as `/commands` for the same reason. |
 
@@ -179,8 +179,12 @@ against sixteen missing configs. That is the point, and section 6 orders it acco
 *Altitude.* Replaces trusting that a green diff means a clean surface.
 *Mechanism.* `check-api-report.mjs` fails on a golden carrying a line with an api-extractor message
 code, independently of whether the diff matches, and refuses a config whose effective `messages` block
-takes such a code out of the report. The 49 committed warnings become 49 failures on the first run and
-are fixed rather than re-committed. **Corrected 2026-09-19 by wave 0**
+takes such a code out of the report. The committed warnings become failures on the first run and are
+fixed rather than re-committed. **Their number is 54 and not 49.** **Corrected 2026-09-29** by
+`DECISION-2026-09-29-carry-rows.md` on the panel of 2026-09-25's finding: 49 is the root golden, the one
+section 2 names, and the frozen tree watched four surfaces carrying 54, while the twenty goldens wave 0
+captured carry 149 (`WAVE-0-2026-09-19-instrument-and-baseline.md` section E). None of those is sol's
+number, which is what the first run over sol's nineteen entries in wave 2 reports. **Corrected 2026-09-19 by wave 0**
 (`WAVE-0-2026-09-19-instrument-and-baseline.md`), which built the rule and ran it against the real
 corpus. This said "a golden containing a `Warning:` line", and the tool writes the same diagnostic in
 two shapes, the short `// Warning: (ae-forgotten-export) ...` and the long
@@ -311,7 +315,7 @@ than the surface that happened to compile. Building the instrument second means 
 blind and then measuring the result.
 
 So: ABI-01 and ABI-02 land first, in the same commit, before any type in this bundle is written. The bundle
-starts red, with sixteen missing configs and 49 committed warnings, and that first red run is the
+starts red, with sixteen missing configs and 54 committed warnings, 49 of them in the root golden, and that first red run is the
 baseline every later wave is diffed against.
 
 ## 7. Acceptance

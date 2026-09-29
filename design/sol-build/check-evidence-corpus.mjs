@@ -390,7 +390,7 @@ export function noWriter(name, source, readModule = () => null) {
  * is what that count is held against, so a suite that shrinks does so in a commit that says so.
  */
 export const SIBLING_FLOORS = {
-  '../carry-readers.mjs': 33,
+  '../carry-readers.mjs': 40,
   '../demand-readers.mjs': 34,
   '../take-census.mjs': 66,
 }

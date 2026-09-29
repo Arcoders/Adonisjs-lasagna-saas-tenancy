@@ -72,12 +72,18 @@ const MAP = {
 
   // --- /isolation
   getActiveDriver: '/isolation',
+  // Withheld on 2026-09-28 as demanded only by the benchmark harness, and published by the user's
+  // decision of 2026-09-29 on a different ground: `06-isolation.md`'s ISO mechanism reaches a driver a
+  // host registers at runtime through this class, whose `assertShape` is the registration-time check,
+  // and a host that cannot import the class cannot register a driver, so the check would read a state
+  // production never enters. The frozen `src/internal.ts:23` already called it the third-party route.
+  // The demand is for the default binding, which MFT-07 names `IsolationDriverRegistry`.
+  'default:IsolationDriverRegistry': '/isolation',
   IsolationDriver: '/isolation',
   isProvisionableDriver: '/isolation',
   TableLocation: '/isolation',
   PGVECTOR_EXTENSION_SCHEMA: '/isolation',
   provisionVectorExtension: '/isolation',
-  pgvectorExtensionCheck: '/isolation',
   splitSqlStatementsTagged: '/isolation',
   ReadReplicaService: '/isolation',
   qualifyBackofficeTable: '/isolation',
@@ -110,6 +116,10 @@ const MAP = {
 
   // --- /health
   DoctorService: '/health',
+  // A doctor check, which `03-abi.md`'s `/health` row publishes with the doctor, and whose `DoctorCheck`
+  // and `DiagnosisIssue` types publish here. It was placed at `/isolation` until 2026-09-29, on its
+  // subject, which made `/isolation` publish a module naming two types of another entry.
+  pgvectorExtensionCheck: '/health',
   DoctorCheck: '/health',
   DoctorContext: '/health',
   DiagnosisIssue: '/health',
@@ -260,7 +270,6 @@ const WITHHELD = {
   DomainOrSubdomainResolver: BENCH,
   RequestDataResolver: BENCH,
   'default:TenantResolverRegistry': BENCH,
-  'default:IsolationDriverRegistry': BENCH,
   'default:SchemaPgDriver': BENCH,
   'default:ConnectionLru': BENCH,
   'default:TenantAdapter': BENCH,

@@ -83,7 +83,7 @@ import { readdirSync, readFileSync, existsSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { dirname, join, resolve, sep } from 'node:path'
 import { declareCorpus, assertWalked, HISTORICAL, FROZEN_AT } from './corpus.mjs'
-import { allSpecifiers, declaredNames, reExports } from '../carry-readers.mjs'
+import { allSpecifiers, declaredNames, reExports, defaultReExports } from '../carry-readers.mjs'
 
 const corpus = declareCorpus({
   script: 'carry-surface.mjs',
@@ -299,6 +299,30 @@ const files = subject.map((path) => {
     publishedBy: published,
     depth: published.length > 0 ? minDepth.get(path) : null,
     imports: importedBy.get(path) ?? 0,
+    // THE EDGES THEMSELVES, added 2026-09-29, because a count of entries that reach a file says
+    // nothing about what the file reaches, and that is what decides whether a carried file can land
+    // unchanged. `build-carry-manifest.mjs` holds a `carried` row against it: a file that imports a
+    // module that departs cannot land byte for byte, since the import has nowhere to point, and until
+    // this field existed that verdict was a free column, which a panel of 2026-09-25 measured by
+    // swapping every `carried` and `rewritten` label and watching the generator report nothing. Read
+    // with `allSpecifiers`, so a dynamic import counts, which is the class `plugin_data_change.ts`
+    // belongs to: its dynamic import of the metrics service, at its line 126, names a module that
+    // leaves. Said in words on purpose: a specifier written out in this comment was read as one by the
+    // closure reader that pins this instrument, and reported as a module that resolves to nothing.
+    localImports: /\.(ts|tsx|js|mjs|cjs)$/.test(path)
+      ? [...new Set(allSpecifiers(text).map((s) => resolveRelative(path, s)).filter(Boolean))].sort()
+      : [],
+    // AND THE RE-EXPORTS APART, added the same day by the closing round of the carry rows. A published
+    // module that re-exports another module publishes that module's names from its own entry, which is
+    // how `built_in_checks.ts` would have republished thirteen doctor checks the rows withdraw, and one
+    // that forwards a default can publish two bindings of one name beside the barrel, which node refuses.
+    // `build-carry-manifest.mjs` holds a published row against both.
+    reExports: /\.(ts|tsx|js|mjs|cjs)$/.test(path)
+      ? [...new Set(reExports(text).map((s) => resolveRelative(path, s)).filter(Boolean))].sort()
+      : [],
+    reExportsDefault: /\.(ts|tsx|js|mjs|cjs)$/.test(path)
+      ? [...new Set(defaultReExports(text).map((s) => resolveRelative(path, s)).filter(Boolean))].sort()
+      : [],
     namedBy: namedBy.get(path) ?? null,
     namedReach: [...(namedReach.get(path) ?? [])].sort(),
     declares: TEXT.test(path) && /\.(ts|tsx|js|mjs|cjs)$/.test(path) ? declaredNames(text) : [],

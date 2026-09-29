@@ -35,6 +35,14 @@
    ],
    "depth": 1,
    "imports": 1,
+   "localImports": [
+    "src/sdk/api_version.ts",
+    "src/sdk/configure_kit.ts",
+    "src/sdk/dependencies.ts",
+    "src/sdk/manifest.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -62,6 +70,13 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/index.ts"
+   ],
+   "reExports": [
+    "src/index.ts"
+   ],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": []
@@ -75,6 +90,13 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/commands/audit_cli_action.ts",
+    "src/events/tenant_activated.ts",
+    "src/services/resolve_tenant_repository.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "src/commands/commands.json",
    "namedReach": [],
    "declares": [
@@ -91,6 +113,11 @@
    "publishedBy": [],
    "depth": null,
    "imports": 4,
+   "localImports": [
+    "src/services/audit_log_service.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/activate_tenant.ts",
@@ -115,6 +142,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": []
@@ -128,6 +158,14 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/commands/audit_cli_action.ts",
+    "src/events/tenant_created.ts",
+    "src/jobs/install_tenant.ts",
+    "src/services/resolve_tenant_repository.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "src/commands/commands.json",
    "namedReach": [],
    "declares": [
@@ -144,6 +182,15 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/commands/audit_cli_action.ts",
+    "src/events/tenant_deleted.ts",
+    "src/services/hook_registry.ts",
+    "src/services/isolation/active_driver.ts",
+    "src/services/resolve_tenant_repository.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "src/commands/commands.json",
    "namedReach": [],
    "declares": [
@@ -160,6 +207,12 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/sdk/configure_kit.ts",
+    "src/services/supply_chain_audit.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "src/commands/commands.json",
    "namedReach": [],
    "declares": [
@@ -176,6 +229,120 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/commands/activate_tenant.ts",
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/health_check.ts",
+    "src/commands/list_tenants.ts",
+    "src/commands/plugin_doctor.ts",
+    "src/commands/rollback_tenant_migrations.ts",
+    "src/commands/run_tenant_migrations.ts",
+    "src/commands/setup_backoffice.ts",
+    "src/commands/suspend_tenant.ts",
+    "src/commands/tenant_audit_export.ts",
+    "src/commands/tenant_compliance_report.ts",
+    "src/commands/tenant_doctor.ts",
+    "src/commands/tenant_exec.ts",
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_get.ts",
+    "src/commands/tenant_feature_flag_list.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_maintenance.ts",
+    "src/commands/tenant_metrics_flush.ts",
+    "src/commands/tenant_metrics_rollup.ts",
+    "src/commands/tenant_migrate.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_migrate_rollback.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_queue_stats.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_satellite_remove.ts",
+    "src/commands/tenant_secrets_reencrypt.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts",
+    "src/commands/tenant_webhooks_encrypt_secrets.ts",
+    "src/commands/tenant_webhooks_retry.ts"
+   ],
+   "reExports": [
+    "src/commands/activate_tenant.ts",
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/health_check.ts",
+    "src/commands/list_tenants.ts",
+    "src/commands/plugin_doctor.ts",
+    "src/commands/rollback_tenant_migrations.ts",
+    "src/commands/run_tenant_migrations.ts",
+    "src/commands/setup_backoffice.ts",
+    "src/commands/suspend_tenant.ts",
+    "src/commands/tenant_audit_export.ts",
+    "src/commands/tenant_compliance_report.ts",
+    "src/commands/tenant_doctor.ts",
+    "src/commands/tenant_exec.ts",
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_get.ts",
+    "src/commands/tenant_feature_flag_list.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_maintenance.ts",
+    "src/commands/tenant_metrics_flush.ts",
+    "src/commands/tenant_metrics_rollup.ts",
+    "src/commands/tenant_migrate.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_migrate_rollback.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_queue_stats.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_satellite_remove.ts",
+    "src/commands/tenant_secrets_reencrypt.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts",
+    "src/commands/tenant_webhooks_encrypt_secrets.ts",
+    "src/commands/tenant_webhooks_retry.ts"
+   ],
+   "reExportsDefault": [
+    "src/commands/activate_tenant.ts",
+    "src/commands/create_tenant.ts",
+    "src/commands/destroy_tenant.ts",
+    "src/commands/health_check.ts",
+    "src/commands/list_tenants.ts",
+    "src/commands/plugin_doctor.ts",
+    "src/commands/rollback_tenant_migrations.ts",
+    "src/commands/run_tenant_migrations.ts",
+    "src/commands/setup_backoffice.ts",
+    "src/commands/suspend_tenant.ts",
+    "src/commands/tenant_audit_export.ts",
+    "src/commands/tenant_compliance_report.ts",
+    "src/commands/tenant_doctor.ts",
+    "src/commands/tenant_exec.ts",
+    "src/commands/tenant_feature_flag_delete.ts",
+    "src/commands/tenant_feature_flag_get.ts",
+    "src/commands/tenant_feature_flag_list.ts",
+    "src/commands/tenant_feature_flag_set.ts",
+    "src/commands/tenant_gdpr_anonymize.ts",
+    "src/commands/tenant_heal.ts",
+    "src/commands/tenant_impersonate.ts",
+    "src/commands/tenant_maintenance.ts",
+    "src/commands/tenant_metrics_flush.ts",
+    "src/commands/tenant_metrics_rollup.ts",
+    "src/commands/tenant_migrate.ts",
+    "src/commands/tenant_migrate_fresh.ts",
+    "src/commands/tenant_migrate_rollback.ts",
+    "src/commands/tenant_purge_expired.ts",
+    "src/commands/tenant_queue_stats.ts",
+    "src/commands/tenant_repl.ts",
+    "src/commands/tenant_satellite_remove.ts",
+    "src/commands/tenant_secrets_reencrypt.ts",
+    "src/commands/tenant_seed.ts",
+    "src/commands/tenant_vector_provision.ts",
+    "src/commands/tenant_webhooks_encrypt_secrets.ts",
+    "src/commands/tenant_webhooks_retry.ts"
+   ],
    "namedBy": null,
    "namedReach": [],
    "declares": []
@@ -189,6 +356,11 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/services/resolve_tenant_repository.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "src/commands/commands.json",
    "namedReach": [],
    "declares": [
@@ -207,6 +379,9 @@
    ],
    "depth": 0,
    "imports": 1,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -223,6 +398,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/rollback_tenant_migrations.ts",
@@ -244,6 +422,15 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/config.ts",
+    "src/sdk/configure_kit.ts",
+    "src/sdk/plugin_env.ts",
+    "src/services/doctor/types.ts",
+    "src/services/plugin_doctor_service.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "src/commands/commands.json",
    "namedReach": [],
    "declares": [
@@ -260,6 +447,16 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/commands/migration_task_error.ts",
+    "src/events/tenant_migrated.ts",
+    "src/services/hook_registry.ts",
+    "src/services/isolation/active_driver.ts",
+    "src/services/resolve_tenant_repository.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "src/commands/commands.json",
    "namedReach": [],
    "declares": [
@@ -276,6 +473,18 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/commands/migration_task_error.ts",
+    "src/events/tenant_migrated.ts",
+    "src/services/hook_registry.ts",
+    "src/services/isolation/active_driver.ts",
+    "src/services/isolation/operational_budget.ts",
+    "src/services/resolve_tenant_repository.ts",
+    "src/types/contracts.ts",
+    "src/utils/concurrency.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "src/commands/commands.json",
    "namedReach": [],
    "declares": [
@@ -292,6 +501,12 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/config.ts",
+    "src/isthmus/guarded_identifier.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "src/commands/commands.json",
    "namedReach": [],
    "declares": [
@@ -308,6 +523,13 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/commands/audit_cli_action.ts",
+    "src/events/tenant_suspended.ts",
+    "src/services/resolve_tenant_repository.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "src/commands/commands.json",
    "namedReach": [],
    "declares": [
@@ -324,6 +546,12 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/services/audit_log_service.ts",
+    "src/utils/audit_export.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "src/commands/commands.json",
    "namedReach": [],
    "declares": [
@@ -340,6 +568,12 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/services/compliance/compliance_report_service.ts",
+    "src/services/compliance/types.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "src/commands/commands.json",
    "namedReach": [],
    "declares": [
@@ -356,6 +590,12 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/services/doctor/doctor_service.ts",
+    "src/services/doctor/types.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "src/commands/commands.json",
    "namedReach": [],
    "declares": [
@@ -372,6 +612,13 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/services/resolve_tenant_repository.ts",
+    "src/tenancy.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "src/commands/commands.json",
    "namedReach": [],
    "declares": [
@@ -388,6 +635,11 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/services/feature_flag_service.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "src/commands/commands.json",
    "namedReach": [],
    "declares": [
@@ -404,6 +656,11 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/models/satellites/tenant_feature_flag.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "src/commands/commands.json",
    "namedReach": [],
    "declares": [
@@ -420,6 +677,11 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/models/satellites/tenant_feature_flag.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "src/commands/commands.json",
    "namedReach": [],
    "declares": [
@@ -436,6 +698,11 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/services/feature_flag_service.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "src/commands/commands.json",
    "namedReach": [],
    "declares": [
@@ -452,6 +719,15 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/config.ts",
+    "src/events/tenant_anonymized.ts",
+    "src/services/audit_log_service.ts",
+    "src/services/resolve_tenant_repository.ts",
+    "src/tenancy.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "src/commands/commands.json",
    "namedReach": [],
    "declares": [
@@ -468,6 +744,15 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/services/isolation/operational_budget.ts",
+    "src/services/resolve_tenant_repository.ts",
+    "src/services/tenant_healer.ts",
+    "src/types/contracts.ts",
+    "src/utils/concurrency.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "src/commands/commands.json",
    "namedReach": [],
    "declares": [
@@ -484,6 +769,13 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/services/cross_domain_redirect_service.ts",
+    "src/services/impersonation_service.ts",
+    "src/services/resolve_tenant_repository.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "src/commands/commands.json",
    "namedReach": [],
    "declares": [
@@ -500,6 +792,14 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/commands/audit_cli_action.ts",
+    "src/events/tenant_entered_maintenance.ts",
+    "src/events/tenant_exited_maintenance.ts",
+    "src/services/resolve_tenant_repository.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "src/commands/commands.json",
    "namedReach": [],
    "declares": [
@@ -516,6 +816,12 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/events/metrics_flushed.ts",
+    "src/services/metrics_service.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "src/commands/commands.json",
    "namedReach": [],
    "declares": [
@@ -532,6 +838,11 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/services/metrics_service.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "src/commands/commands.json",
    "namedReach": [],
    "declares": [
@@ -548,6 +859,16 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/commands/migration_task_error.ts",
+    "src/events/tenant_migrated.ts",
+    "src/sdk/configure_kit.ts",
+    "src/services/hook_registry.ts",
+    "src/services/isolation/active_driver.ts",
+    "src/services/resolve_tenant_repository.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "src/commands/commands.json",
    "namedReach": [],
    "declares": [
@@ -564,6 +885,17 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/commands/migration_task_error.ts",
+    "src/config.ts",
+    "src/events/tenant_migrated.ts",
+    "src/services/hook_registry.ts",
+    "src/services/isolation/active_driver.ts",
+    "src/services/resolve_tenant_repository.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "src/commands/commands.json",
    "namedReach": [],
    "declares": [
@@ -580,6 +912,16 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/commands/migration_task_error.ts",
+    "src/events/tenant_migrated.ts",
+    "src/sdk/configure_kit.ts",
+    "src/services/hook_registry.ts",
+    "src/services/isolation/active_driver.ts",
+    "src/services/resolve_tenant_repository.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "src/commands/commands.json",
    "namedReach": [],
    "declares": [
@@ -596,6 +938,16 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/config.ts",
+    "src/events/tenant_deleted.ts",
+    "src/services/hook_registry.ts",
+    "src/services/isolation/active_driver.ts",
+    "src/services/resolve_tenant_repository.ts",
+    "src/utils/soft_delete.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "src/commands/commands.json",
    "namedReach": [],
    "declares": [
@@ -612,6 +964,12 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/services/resolve_tenant_repository.ts",
+    "src/services/tenant_queue_service.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "src/commands/commands.json",
    "namedReach": [],
    "declares": [
@@ -628,6 +986,20 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/services/audit_log_service.ts",
+    "src/services/branding_service.ts",
+    "src/services/circuit_breaker_service.ts",
+    "src/services/feature_flag_service.ts",
+    "src/services/isolation/active_driver.ts",
+    "src/services/metrics_service.ts",
+    "src/services/resolve_tenant_repository.ts",
+    "src/services/tenant_log_context.ts",
+    "src/services/tenant_queue_service.ts",
+    "src/services/webhook_service.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "src/commands/commands.json",
    "namedReach": [],
    "declares": [
@@ -644,6 +1016,16 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/commands/audit_cli_action.ts",
+    "src/events/tenant_provisioned.ts",
+    "src/services/hook_registry.ts",
+    "src/services/isolation/active_driver.ts",
+    "src/services/isolation/driver.ts",
+    "src/services/resolve_tenant_repository.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "src/commands/commands.json",
    "namedReach": [],
    "declares": [
@@ -660,6 +1042,11 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/sdk/configure_kit.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "src/commands/commands.json",
    "namedReach": [],
    "declares": [
@@ -676,6 +1063,13 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/config.ts",
+    "src/utils/secret_at_rest.ts",
+    "src/utils/secrets_rotation.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "src/commands/commands.json",
    "namedReach": [],
    "declares": [
@@ -692,6 +1086,14 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/config.ts",
+    "src/services/isolation/active_driver.ts",
+    "src/services/resolve_tenant_repository.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "src/commands/commands.json",
    "namedReach": [],
    "declares": [
@@ -708,6 +1110,11 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/services/isolation/vector_provisioning.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "src/commands/commands.json",
    "namedReach": [],
    "declares": [
@@ -724,6 +1131,13 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/config.ts",
+    "src/utils/crypto.ts",
+    "src/utils/secret_at_rest.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "src/commands/commands.json",
    "namedReach": [],
    "declares": [
@@ -740,6 +1154,11 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/services/webhook_service.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "src/commands/commands.json",
    "namedReach": [],
    "declares": [
@@ -756,6 +1175,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 2,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -776,6 +1198,15 @@
    ],
    "depth": 0,
    "imports": 13,
+   "localImports": [
+    "src/config_defaults.ts",
+    "src/config_store.ts",
+    "src/types/config.ts",
+    "src/types/config/isolation.ts",
+    "src/utils/env.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/create_tenant.ts",
@@ -814,6 +1245,14 @@
    "publishedBy": [],
    "depth": null,
    "imports": 13,
+   "localImports": [
+    "src/services/isolation/connection_lru.ts",
+    "src/services/isolation/operational_budget.ts",
+    "src/services/tenant_resolution_cache.ts",
+    "src/types/config.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/create_tenant.ts",
@@ -850,6 +1289,11 @@
    "publishedBy": [],
    "depth": null,
    "imports": 13,
+   "localImports": [
+    "src/types/config.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/create_tenant.ts",
@@ -890,6 +1334,11 @@
    ],
    "depth": 1,
    "imports": 5,
+   "localImports": [
+    "src/types/config.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -910,6 +1359,74 @@
    ],
    "depth": 0,
    "imports": 3,
+   "localImports": [
+    "src/events/dependency_degraded.ts",
+    "src/events/isthmus_guard_tripped.ts",
+    "src/events/metric_recorded.ts",
+    "src/events/metrics_flushed.ts",
+    "src/events/quota_tracked.ts",
+    "src/events/tenant_activated.ts",
+    "src/events/tenant_anonymized.ts",
+    "src/events/tenant_backed_up.ts",
+    "src/events/tenant_cloned.ts",
+    "src/events/tenant_created.ts",
+    "src/events/tenant_data_changed.ts",
+    "src/events/tenant_deleted.ts",
+    "src/events/tenant_entered_maintenance.ts",
+    "src/events/tenant_exited_maintenance.ts",
+    "src/events/tenant_migrated.ts",
+    "src/events/tenant_provisioned.ts",
+    "src/events/tenant_quota_exceeded.ts",
+    "src/events/tenant_restored.ts",
+    "src/events/tenant_suspended.ts",
+    "src/events/tenant_updated.ts",
+    "src/types/isthmus.ts"
+   ],
+   "reExports": [
+    "src/events/dependency_degraded.ts",
+    "src/events/isthmus_guard_tripped.ts",
+    "src/events/metric_recorded.ts",
+    "src/events/metrics_flushed.ts",
+    "src/events/quota_tracked.ts",
+    "src/events/tenant_activated.ts",
+    "src/events/tenant_anonymized.ts",
+    "src/events/tenant_backed_up.ts",
+    "src/events/tenant_cloned.ts",
+    "src/events/tenant_created.ts",
+    "src/events/tenant_data_changed.ts",
+    "src/events/tenant_deleted.ts",
+    "src/events/tenant_entered_maintenance.ts",
+    "src/events/tenant_exited_maintenance.ts",
+    "src/events/tenant_migrated.ts",
+    "src/events/tenant_provisioned.ts",
+    "src/events/tenant_quota_exceeded.ts",
+    "src/events/tenant_restored.ts",
+    "src/events/tenant_suspended.ts",
+    "src/events/tenant_updated.ts",
+    "src/types/isthmus.ts"
+   ],
+   "reExportsDefault": [
+    "src/events/dependency_degraded.ts",
+    "src/events/isthmus_guard_tripped.ts",
+    "src/events/metric_recorded.ts",
+    "src/events/metrics_flushed.ts",
+    "src/events/quota_tracked.ts",
+    "src/events/tenant_activated.ts",
+    "src/events/tenant_anonymized.ts",
+    "src/events/tenant_backed_up.ts",
+    "src/events/tenant_cloned.ts",
+    "src/events/tenant_created.ts",
+    "src/events/tenant_data_changed.ts",
+    "src/events/tenant_deleted.ts",
+    "src/events/tenant_entered_maintenance.ts",
+    "src/events/tenant_exited_maintenance.ts",
+    "src/events/tenant_migrated.ts",
+    "src/events/tenant_provisioned.ts",
+    "src/events/tenant_quota_exceeded.ts",
+    "src/events/tenant_restored.ts",
+    "src/events/tenant_suspended.ts",
+    "src/events/tenant_updated.ts"
+   ],
    "namedBy": null,
    "namedReach": [],
    "declares": []
@@ -926,6 +1443,11 @@
    ],
    "depth": 1,
    "imports": 13,
+   "localImports": [
+    "src/types/isthmus.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/activate_tenant.ts",
@@ -978,6 +1500,9 @@
    ],
    "depth": 1,
    "imports": 6,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_metrics_flush.ts",
@@ -1002,6 +1527,9 @@
    ],
    "depth": 1,
    "imports": 3,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_metrics_flush.ts"
@@ -1024,6 +1552,11 @@
    ],
    "depth": 1,
    "imports": 5,
+   "localImports": [
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -1043,6 +1576,11 @@
    ],
    "depth": 1,
    "imports": 3,
+   "localImports": [
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/activate_tenant.ts"
@@ -1064,6 +1602,11 @@
    ],
    "depth": 1,
    "imports": 3,
+   "localImports": [
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_gdpr_anonymize.ts"
@@ -1085,6 +1628,12 @@
    ],
    "depth": 1,
    "imports": 3,
+   "localImports": [
+    "src/types/backup.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -1104,6 +1653,12 @@
    ],
    "depth": 1,
    "imports": 3,
+   "localImports": [
+    "src/types/backup.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -1123,6 +1678,11 @@
    ],
    "depth": 1,
    "imports": 3,
+   "localImports": [
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/create_tenant.ts"
@@ -1146,6 +1706,9 @@
    ],
    "depth": 1,
    "imports": 5,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -1168,6 +1731,11 @@
    ],
    "depth": 1,
    "imports": 4,
+   "localImports": [
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/destroy_tenant.ts",
@@ -1190,6 +1758,11 @@
    ],
    "depth": 1,
    "imports": 3,
+   "localImports": [
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_maintenance.ts"
@@ -1211,6 +1784,11 @@
    ],
    "depth": 1,
    "imports": 3,
+   "localImports": [
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_maintenance.ts"
@@ -1232,6 +1810,11 @@
    ],
    "depth": 1,
    "imports": 5,
+   "localImports": [
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/create_tenant.ts",
@@ -1260,6 +1843,11 @@
    ],
    "depth": 1,
    "imports": 5,
+   "localImports": [
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/create_tenant.ts",
@@ -1283,6 +1871,11 @@
    ],
    "depth": 1,
    "imports": 5,
+   "localImports": [
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -1302,6 +1895,11 @@
    ],
    "depth": 1,
    "imports": 3,
+   "localImports": [
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -1321,6 +1919,11 @@
    ],
    "depth": 1,
    "imports": 3,
+   "localImports": [
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/suspend_tenant.ts"
@@ -1342,6 +1945,11 @@
    ],
    "depth": 1,
    "imports": 3,
+   "localImports": [
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -1358,6 +1966,11 @@
    "publishedBy": [],
    "depth": null,
    "imports": 4,
+   "localImports": [
+    "src/exceptions/plugin_exception.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -1374,6 +1987,11 @@
    "publishedBy": [],
    "depth": null,
    "imports": 4,
+   "localImports": [
+    "src/exceptions/plugin_exception.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -1393,6 +2011,9 @@
    ],
    "depth": 1,
    "imports": 4,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -1412,6 +2033,9 @@
    ],
    "depth": 1,
    "imports": 4,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -1431,6 +2055,9 @@
    ],
    "depth": 1,
    "imports": 7,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -1448,6 +2075,11 @@
    "publishedBy": [],
    "depth": null,
    "imports": 10,
+   "localImports": [
+    "src/exceptions/plugin_exception.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/activate_tenant.ts",
@@ -1491,6 +2123,9 @@
    ],
    "depth": 1,
    "imports": 3,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -1510,6 +2145,66 @@
    ],
    "depth": 0,
    "imports": 2,
+   "localImports": [
+    "src/exceptions/central_route_violation_exception.ts",
+    "src/exceptions/circuit_open_exception.ts",
+    "src/exceptions/dependency_unavailable_exception.ts",
+    "src/exceptions/impersonation_invalid_exception.ts",
+    "src/exceptions/invalid_tenant_identifier_exception.ts",
+    "src/exceptions/isolation_config_exception.ts",
+    "src/exceptions/isthmus_tenant_mismatch_exception.ts",
+    "src/exceptions/missing_tenant_header_exception.ts",
+    "src/exceptions/quota_exceeded_exception.ts",
+    "src/exceptions/rate_limit_unavailable_exception.ts",
+    "src/exceptions/tenant_access_forbidden_exception.ts",
+    "src/exceptions/tenant_connection_limit_exception.ts",
+    "src/exceptions/tenant_header_domain_mismatch_exception.ts",
+    "src/exceptions/tenant_maintenance_exception.ts",
+    "src/exceptions/tenant_not_found_exception.ts",
+    "src/exceptions/tenant_not_ready_exception.ts",
+    "src/exceptions/tenant_suspended_exception.ts",
+    "src/exceptions/too_many_requests_exception.ts"
+   ],
+   "reExports": [
+    "src/exceptions/central_route_violation_exception.ts",
+    "src/exceptions/circuit_open_exception.ts",
+    "src/exceptions/dependency_unavailable_exception.ts",
+    "src/exceptions/impersonation_invalid_exception.ts",
+    "src/exceptions/invalid_tenant_identifier_exception.ts",
+    "src/exceptions/isolation_config_exception.ts",
+    "src/exceptions/isthmus_tenant_mismatch_exception.ts",
+    "src/exceptions/missing_tenant_header_exception.ts",
+    "src/exceptions/quota_exceeded_exception.ts",
+    "src/exceptions/rate_limit_unavailable_exception.ts",
+    "src/exceptions/tenant_access_forbidden_exception.ts",
+    "src/exceptions/tenant_connection_limit_exception.ts",
+    "src/exceptions/tenant_header_domain_mismatch_exception.ts",
+    "src/exceptions/tenant_maintenance_exception.ts",
+    "src/exceptions/tenant_not_found_exception.ts",
+    "src/exceptions/tenant_not_ready_exception.ts",
+    "src/exceptions/tenant_suspended_exception.ts",
+    "src/exceptions/too_many_requests_exception.ts"
+   ],
+   "reExportsDefault": [
+    "src/exceptions/central_route_violation_exception.ts",
+    "src/exceptions/circuit_open_exception.ts",
+    "src/exceptions/dependency_unavailable_exception.ts",
+    "src/exceptions/impersonation_invalid_exception.ts",
+    "src/exceptions/invalid_tenant_identifier_exception.ts",
+    "src/exceptions/isolation_config_exception.ts",
+    "src/exceptions/isthmus_tenant_mismatch_exception.ts",
+    "src/exceptions/missing_tenant_header_exception.ts",
+    "src/exceptions/quota_exceeded_exception.ts",
+    "src/exceptions/rate_limit_unavailable_exception.ts",
+    "src/exceptions/tenant_access_forbidden_exception.ts",
+    "src/exceptions/tenant_connection_limit_exception.ts",
+    "src/exceptions/tenant_header_domain_mismatch_exception.ts",
+    "src/exceptions/tenant_maintenance_exception.ts",
+    "src/exceptions/tenant_not_found_exception.ts",
+    "src/exceptions/tenant_not_ready_exception.ts",
+    "src/exceptions/tenant_suspended_exception.ts",
+    "src/exceptions/too_many_requests_exception.ts"
+   ],
    "namedBy": null,
    "namedReach": [],
    "declares": []
@@ -1526,6 +2221,9 @@
    ],
    "depth": 1,
    "imports": 7,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -1545,6 +2243,9 @@
    ],
    "depth": 1,
    "imports": 4,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -1564,6 +2265,9 @@
    ],
    "depth": 1,
    "imports": 3,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -1583,6 +2287,11 @@
    ],
    "depth": 1,
    "imports": 6,
+   "localImports": [
+    "src/config.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -1599,6 +2308,11 @@
    "publishedBy": [],
    "depth": null,
    "imports": 4,
+   "localImports": [
+    "src/exceptions/plugin_exception.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -1615,6 +2329,11 @@
    "publishedBy": [],
    "depth": null,
    "imports": 5,
+   "localImports": [
+    "src/exceptions/plugin_exception.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -1632,6 +2351,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 10,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/activate_tenant.ts",
@@ -1676,6 +2398,11 @@
    "publishedBy": [],
    "depth": null,
    "imports": 3,
+   "localImports": [
+    "src/exceptions/plugin_exception.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -1695,6 +2422,9 @@
    ],
    "depth": 1,
    "imports": 5,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -1714,6 +2444,9 @@
    ],
    "depth": 1,
    "imports": 7,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/activate_tenant.ts",
@@ -1742,6 +2475,11 @@
    "publishedBy": [],
    "depth": null,
    "imports": 5,
+   "localImports": [
+    "src/exceptions/plugin_exception.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -1758,6 +2496,11 @@
    "publishedBy": [],
    "depth": null,
    "imports": 5,
+   "localImports": [
+    "src/exceptions/plugin_exception.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -1778,6 +2521,9 @@
    ],
    "depth": 1,
    "imports": 4,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -1797,6 +2543,9 @@
    ],
    "depth": 1,
    "imports": 4,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -1816,6 +2565,9 @@
    ],
    "depth": 1,
    "imports": 3,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -1835,6 +2587,9 @@
    ],
    "depth": 1,
    "imports": 4,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -1854,6 +2609,9 @@
    ],
    "depth": 1,
    "imports": 6,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -1873,6 +2631,9 @@
    ],
    "depth": 1,
    "imports": 4,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -1892,6 +2653,9 @@
    ],
    "depth": 1,
    "imports": 6,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -1911,6 +2675,9 @@
    ],
    "depth": 1,
    "imports": 7,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/activate_tenant.ts",
@@ -1939,6 +2706,11 @@
    "publishedBy": [],
    "depth": null,
    "imports": 9,
+   "localImports": [
+    "src/exceptions/plugin_exception.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/activate_tenant.ts",
@@ -1981,6 +2753,29 @@
    ],
    "depth": 1,
    "imports": 5,
+   "localImports": [
+    "src/config.ts",
+    "src/exceptions/dependency_unavailable_exception.ts",
+    "src/exceptions/missing_tenant_header_exception.ts",
+    "src/exceptions/request_macro_collision_exception.ts",
+    "src/exceptions/tenant_not_found_exception.ts",
+    "src/exceptions/tenant_suspended_exception.ts",
+    "src/middleware/tenant_lifecycle_disposition.ts",
+    "src/providers/resolver_chain.ts",
+    "src/sdk/brands.ts",
+    "src/services/isolation/active_driver.ts",
+    "src/services/isolation/identifier.ts",
+    "src/services/resolve_tenant_repository.ts",
+    "src/services/resolvers/registry.ts",
+    "src/services/resolvers/resolver.ts",
+    "src/services/telemetry_service.ts",
+    "src/services/tenant_resolution_cache.ts",
+    "src/types/config.ts",
+    "src/types/contracts.ts",
+    "src/utils/dependency_outage.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -2014,6 +2809,14 @@
    ],
    "depth": 1,
    "imports": 2,
+   "localImports": [
+    "src/middleware/central_only_middleware.ts",
+    "src/middleware/tenant_guard_middleware.ts",
+    "src/middleware/universal_middleware.ts",
+    "src/services/tenant_middleware_registry.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -2036,6 +2839,9 @@
    ],
    "depth": 1,
    "imports": 3,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -2053,6 +2859,12 @@
    "publishedBy": [],
    "depth": null,
    "imports": 1,
+   "localImports": [
+    "src/health/routes.ts",
+    "src/isthmus/audit.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -2071,6 +2883,16 @@
    ],
    "depth": 1,
    "imports": 2,
+   "localImports": [
+    "src/config.ts",
+    "src/health/health_service.ts",
+    "src/services/circuit_breaker_service.ts",
+    "src/services/doctor/checks/connection_pool_check.ts",
+    "src/services/doctor/checks/replica_lag_check.ts",
+    "src/services/doctor/types.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -2094,6 +2916,13 @@
    ],
    "depth": 1,
    "imports": 1,
+   "localImports": [
+    "src/health/health_service.ts",
+    "src/health/metrics_collector.ts",
+    "src/health/metrics_exporter.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -2112,6 +2941,9 @@
    ],
    "depth": 1,
    "imports": 2,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -2138,6 +2970,28 @@
    ],
    "depth": 0,
    "imports": 1,
+   "localImports": [
+    "src/health/default_checks.ts",
+    "src/health/health_controller.ts",
+    "src/health/health_service.ts",
+    "src/health/metrics_collector.ts",
+    "src/health/metrics_exporter.ts",
+    "src/health/routes.ts",
+    "src/health/satellite_metrics.ts"
+   ],
+   "reExports": [
+    "src/health/default_checks.ts",
+    "src/health/health_controller.ts",
+    "src/health/health_service.ts",
+    "src/health/metrics_collector.ts",
+    "src/health/metrics_exporter.ts",
+    "src/health/routes.ts",
+    "src/health/satellite_metrics.ts"
+   ],
+   "reExportsDefault": [
+    "src/health/health_controller.ts",
+    "src/health/health_service.ts"
+   ],
    "namedBy": null,
    "namedReach": [],
    "declares": []
@@ -2153,6 +3007,20 @@
    ],
    "depth": 1,
    "imports": 1,
+   "localImports": [
+    "src/config.ts",
+    "src/health/metrics_exporter.ts",
+    "src/health/satellite_metrics.ts",
+    "src/isthmus/audit.ts",
+    "src/services/circuit_breaker_service.ts",
+    "src/services/doctor/checks/connection_pool_check.ts",
+    "src/services/quota/keys.ts",
+    "src/services/resolve_tenant_repository.ts",
+    "src/services/tenant_queue_service.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -2170,6 +3038,18 @@
    ],
    "depth": 1,
    "imports": 1,
+   "localImports": [
+    "src/health/satellite_metrics.ts",
+    "src/isthmus/audit.ts",
+    "src/isthmus/no_silent_guard_allowlist.ts",
+    "src/isthmus/registry.ts",
+    "src/services/circuit_breaker_service.ts",
+    "src/services/doctor/checks/connection_pool_check.ts",
+    "src/services/observability/names.ts",
+    "src/services/tenant_queue_service.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -2189,6 +3069,12 @@
    ],
    "depth": 1,
    "imports": 1,
+   "localImports": [
+    "src/health/assert_metrics_guarded.ts",
+    "src/health/health_controller.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -2209,6 +3095,9 @@
    ],
    "depth": 1,
    "imports": 1,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -2243,6 +3132,13 @@
    ],
    "depth": 1,
    "imports": 1,
+   "localImports": [
+    "src/helpers/tenant_worker_options.ts"
+   ],
+   "reExports": [
+    "src/helpers/tenant_worker_options.ts"
+   ],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": []
@@ -2258,6 +3154,11 @@
    ],
    "depth": 2,
    "imports": 1,
+   "localImports": [
+    "src/config.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -2275,6 +3176,49 @@
    ],
    "depth": 0,
    "imports": 1,
+   "localImports": [
+    "configure.ts",
+    "src/config.ts",
+    "src/events/index.ts",
+    "src/exceptions/index.ts",
+    "src/extensions/request.ts",
+    "src/extensions/router.ts",
+    "src/helpers/index.ts",
+    "src/middleware/index.ts",
+    "src/models/adapters/index.ts",
+    "src/models/base/index.ts",
+    "src/models/scoping.ts",
+    "src/services/index.ts",
+    "src/services/isolation/rls.ts",
+    "src/tenancy.ts",
+    "src/types/config.ts",
+    "src/types/contracts.ts",
+    "src/types/impersonation.ts",
+    "src/utils/secret_at_rest.ts"
+   ],
+   "reExports": [
+    "configure.ts",
+    "src/config.ts",
+    "src/events/index.ts",
+    "src/exceptions/index.ts",
+    "src/extensions/request.ts",
+    "src/extensions/router.ts",
+    "src/helpers/index.ts",
+    "src/middleware/index.ts",
+    "src/models/adapters/index.ts",
+    "src/models/base/index.ts",
+    "src/models/scoping.ts",
+    "src/services/index.ts",
+    "src/services/isolation/rls.ts",
+    "src/tenancy.ts",
+    "src/types/config.ts",
+    "src/types/contracts.ts",
+    "src/types/impersonation.ts",
+    "src/utils/secret_at_rest.ts"
+   ],
+   "reExportsDefault": [
+    "configure.ts"
+   ],
    "namedBy": null,
    "namedReach": [],
    "declares": []
@@ -2290,6 +3234,41 @@
    ],
    "depth": 0,
    "imports": 1,
+   "localImports": [
+    "src/isthmus/audit.ts",
+    "src/isthmus/guarded_identifier.ts",
+    "src/isthmus/no_silent_guard_allowlist.ts",
+    "src/isthmus/registry.ts",
+    "src/services/isolation/active_driver.ts",
+    "src/services/isolation/driver.ts",
+    "src/services/isolation/identifier.ts",
+    "src/services/worm_ledger_writer.ts",
+    "src/testing/builders.ts",
+    "src/testing/resolver_baseline.ts",
+    "src/utils/concurrency.ts",
+    "src/utils/crypto.ts",
+    "src/utils/sql_splitter.ts",
+    "src/utils/url.ts"
+   ],
+   "reExports": [
+    "src/isthmus/audit.ts",
+    "src/isthmus/guarded_identifier.ts",
+    "src/isthmus/no_silent_guard_allowlist.ts",
+    "src/isthmus/registry.ts",
+    "src/services/isolation/active_driver.ts",
+    "src/services/isolation/driver.ts",
+    "src/services/isolation/identifier.ts",
+    "src/services/worm_ledger_writer.ts",
+    "src/testing/builders.ts",
+    "src/testing/resolver_baseline.ts",
+    "src/utils/concurrency.ts",
+    "src/utils/crypto.ts",
+    "src/utils/sql_splitter.ts",
+    "src/utils/url.ts"
+   ],
+   "reExportsDefault": [
+    "src/services/worm_ledger_writer.ts"
+   ],
    "namedBy": null,
    "namedReach": [],
    "declares": []
@@ -2305,6 +3284,12 @@
    ],
    "depth": 1,
    "imports": 12,
+   "localImports": [
+    "src/isthmus/registry.ts",
+    "src/sdk/guard_audit.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/activate_tenant.ts",
@@ -2366,6 +3351,12 @@
    ],
    "depth": 1,
    "imports": 7,
+   "localImports": [
+    "src/isthmus/audit.ts",
+    "src/services/isolation/identifier.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/plugin_doctor.ts",
@@ -2394,6 +3385,9 @@
    ],
    "depth": 1,
    "imports": 2,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -2411,6 +3405,11 @@
    ],
    "depth": 1,
    "imports": 12,
+   "localImports": [
+    "src/types/isthmus.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/activate_tenant.ts",
@@ -2464,6 +3463,24 @@
    ],
    "depth": 0,
    "imports": 2,
+   "localImports": [
+    "src/jobs/install_tenant.ts",
+    "src/jobs/tenant_job.ts",
+    "src/jobs/tenant_scheduler_tick_job.ts",
+    "src/jobs/uninstall_tenant.ts"
+   ],
+   "reExports": [
+    "src/jobs/install_tenant.ts",
+    "src/jobs/tenant_job.ts",
+    "src/jobs/tenant_scheduler_tick_job.ts",
+    "src/jobs/uninstall_tenant.ts"
+   ],
+   "reExportsDefault": [
+    "src/jobs/install_tenant.ts",
+    "src/jobs/tenant_job.ts",
+    "src/jobs/tenant_scheduler_tick_job.ts",
+    "src/jobs/uninstall_tenant.ts"
+   ],
    "namedBy": null,
    "namedReach": [],
    "declares": []
@@ -2479,6 +3496,19 @@
    ],
    "depth": 1,
    "imports": 2,
+   "localImports": [
+    "src/config.ts",
+    "src/events/tenant_provisioned.ts",
+    "src/services/hook_registry.ts",
+    "src/services/isolation/active_driver.ts",
+    "src/services/isolation/driver.ts",
+    "src/services/resolve_tenant_repository.ts",
+    "src/services/tenant_healer.ts",
+    "src/services/tenant_log_context.ts",
+    "src/services/tenant_queue_service.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/create_tenant.ts"
@@ -2499,6 +3529,13 @@
    ],
    "depth": 1,
    "imports": 2,
+   "localImports": [
+    "src/services/resolve_tenant_repository.ts",
+    "src/tenancy.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -2518,6 +3555,12 @@
    ],
    "depth": 1,
    "imports": 5,
+   "localImports": [
+    "src/sdk/plugin_keys.ts",
+    "src/services/tenant_scheduler_service.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -2536,6 +3579,17 @@
    ],
    "depth": 1,
    "imports": 2,
+   "localImports": [
+    "src/events/tenant_deleted.ts",
+    "src/services/circuit_breaker_service.ts",
+    "src/services/hook_registry.ts",
+    "src/services/isolation/active_driver.ts",
+    "src/services/resolve_tenant_repository.ts",
+    "src/services/tenant_log_context.ts",
+    "src/services/tenant_queue_service.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -2555,6 +3609,12 @@
    ],
    "depth": 1,
    "imports": 3,
+   "localImports": [
+    "src/exceptions/central_route_violation_exception.ts",
+    "src/extensions/request.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -2574,6 +3634,16 @@
    ],
    "depth": 1,
    "imports": 2,
+   "localImports": [
+    "src/config.ts",
+    "src/exceptions/tenant_header_domain_mismatch_exception.ts",
+    "src/extensions/request.ts",
+    "src/services/resolve_tenant_repository.ts",
+    "src/services/resolvers/builtins.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -2594,6 +3664,11 @@
    ],
    "depth": 1,
    "imports": 2,
+   "localImports": [
+    "src/services/quota_service.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -2614,6 +3689,12 @@
    ],
    "depth": 1,
    "imports": 2,
+   "localImports": [
+    "src/middleware/rate_limit_middleware.ts",
+    "src/services/quota_service.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -2635,6 +3716,18 @@
    ],
    "depth": 1,
    "imports": 2,
+   "localImports": [
+    "src/config.ts",
+    "src/exceptions/impersonation_invalid_exception.ts",
+    "src/extensions/request.ts",
+    "src/services/impersonation_service.ts",
+    "src/services/resolve_tenant_repository.ts",
+    "src/services/resolvers/resolver.ts",
+    "src/tenancy.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -2654,6 +3747,37 @@
    ],
    "depth": 0,
    "imports": 2,
+   "localImports": [
+    "src/middleware/central_only_middleware.ts",
+    "src/middleware/custom_domain_middleware.ts",
+    "src/middleware/enforce_quota_middleware.ts",
+    "src/middleware/enforce_rate_limit_middleware.ts",
+    "src/middleware/impersonation_middleware.ts",
+    "src/middleware/rate_limit_middleware.ts",
+    "src/middleware/tenant_guard_middleware.ts",
+    "src/middleware/track_metrics_middleware.ts",
+    "src/middleware/universal_middleware.ts"
+   ],
+   "reExports": [
+    "src/middleware/central_only_middleware.ts",
+    "src/middleware/custom_domain_middleware.ts",
+    "src/middleware/enforce_quota_middleware.ts",
+    "src/middleware/enforce_rate_limit_middleware.ts",
+    "src/middleware/impersonation_middleware.ts",
+    "src/middleware/rate_limit_middleware.ts",
+    "src/middleware/tenant_guard_middleware.ts",
+    "src/middleware/track_metrics_middleware.ts",
+    "src/middleware/universal_middleware.ts"
+   ],
+   "reExportsDefault": [
+    "src/middleware/central_only_middleware.ts",
+    "src/middleware/custom_domain_middleware.ts",
+    "src/middleware/impersonation_middleware.ts",
+    "src/middleware/rate_limit_middleware.ts",
+    "src/middleware/tenant_guard_middleware.ts",
+    "src/middleware/track_metrics_middleware.ts",
+    "src/middleware/universal_middleware.ts"
+   ],
    "namedBy": null,
    "namedReach": [],
    "declares": []
@@ -2670,6 +3794,18 @@
    ],
    "depth": 1,
    "imports": 2,
+   "localImports": [
+    "src/config.ts",
+    "src/events/dependency_degraded.ts",
+    "src/exceptions/rate_limit_unavailable_exception.ts",
+    "src/exceptions/too_many_requests_exception.ts",
+    "src/extensions/request.ts",
+    "src/isthmus/guarded_identifier.ts",
+    "src/services/rate_limiter.ts",
+    "src/tenancy.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -2690,6 +3826,22 @@
    ],
    "depth": 1,
    "imports": 3,
+   "localImports": [
+    "src/config.ts",
+    "src/exceptions/circuit_open_exception.ts",
+    "src/exceptions/dependency_unavailable_exception.ts",
+    "src/exceptions/tenant_access_forbidden_exception.ts",
+    "src/exceptions/tenant_maintenance_exception.ts",
+    "src/exceptions/tenant_not_ready_exception.ts",
+    "src/exceptions/tenant_suspended_exception.ts",
+    "src/extensions/request.ts",
+    "src/middleware/tenant_lifecycle_disposition.ts",
+    "src/services/authorizer_registry.ts",
+    "src/services/circuit_breaker_service.ts",
+    "src/tenancy.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -2706,6 +3858,12 @@
    "publishedBy": [],
    "depth": null,
    "imports": 5,
+   "localImports": [
+    "src/types/contracts.ts",
+    "src/utils/lazy_logger.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -2725,6 +3883,14 @@
    ],
    "depth": 1,
    "imports": 2,
+   "localImports": [
+    "src/extensions/request.ts",
+    "src/isthmus/guarded_identifier.ts",
+    "src/services/metrics_service.ts",
+    "src/tenancy.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -2745,6 +3911,19 @@
    ],
    "depth": 1,
    "imports": 3,
+   "localImports": [
+    "src/exceptions/circuit_open_exception.ts",
+    "src/extensions/request.ts",
+    "src/middleware/tenant_lifecycle_disposition.ts",
+    "src/services/circuit_breaker_service.ts",
+    "src/services/isolation/active_driver.ts",
+    "src/services/isolation/identifier.ts",
+    "src/services/resolve_tenant_repository.ts",
+    "src/tenancy.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -2763,6 +3942,9 @@
    ],
    "depth": 2,
    "imports": 2,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -2781,6 +3963,18 @@
    ],
    "depth": 1,
    "imports": 2,
+   "localImports": [
+    "src/models/adapters/default_lucid_adapter.ts",
+    "src/models/adapters/tenant_adapter.ts"
+   ],
+   "reExports": [
+    "src/models/adapters/default_lucid_adapter.ts",
+    "src/models/adapters/tenant_adapter.ts"
+   ],
+   "reExportsDefault": [
+    "src/models/adapters/default_lucid_adapter.ts",
+    "src/models/adapters/tenant_adapter.ts"
+   ],
    "namedBy": null,
    "namedReach": [],
    "declares": []
@@ -2796,6 +3990,18 @@
    ],
    "depth": 2,
    "imports": 2,
+   "localImports": [
+    "src/config.ts",
+    "src/exceptions/isolation_config_exception.ts",
+    "src/models/adapters/default_lucid_adapter.ts",
+    "src/models/base/isolation_kind.ts",
+    "src/services/isolation/registry.ts",
+    "src/services/plugin_execution_scope.ts",
+    "src/services/resolvers/registry.ts",
+    "src/services/tenant_context_resolver.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -2815,6 +4021,11 @@
    ],
    "depth": 1,
    "imports": 8,
+   "localImports": [
+    "src/models/base/isolation_kind.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/activate_tenant.ts",
@@ -2852,6 +4063,12 @@
    ],
    "depth": 1,
    "imports": 3,
+   "localImports": [
+    "src/config.ts",
+    "src/models/base/isolation_kind.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -2870,6 +4087,17 @@
    ],
    "depth": 0,
    "imports": 3,
+   "localImports": [
+    "src/models/base/backoffice_base_model.ts",
+    "src/models/base/central_base_model.ts",
+    "src/models/base/tenant_base_model.ts"
+   ],
+   "reExports": [
+    "src/models/base/backoffice_base_model.ts",
+    "src/models/base/central_base_model.ts",
+    "src/models/base/tenant_base_model.ts"
+   ],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": []
@@ -2883,6 +4111,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 8,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/activate_tenant.ts",
@@ -2921,6 +4152,11 @@
    ],
    "depth": 1,
    "imports": 3,
+   "localImports": [
+    "src/models/base/isolation_kind.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -2938,6 +4174,17 @@
    ],
    "depth": 0,
    "imports": 1,
+   "localImports": [
+    "src/events/tenant_data_changed.ts",
+    "src/models/mixins/tracks_data_changes.ts"
+   ],
+   "reExports": [
+    "src/events/tenant_data_changed.ts",
+    "src/models/mixins/tracks_data_changes.ts"
+   ],
+   "reExportsDefault": [
+    "src/events/tenant_data_changed.ts"
+   ],
    "namedBy": null,
    "namedReach": [],
    "declares": []
@@ -2953,6 +4200,12 @@
    ],
    "depth": 1,
    "imports": 1,
+   "localImports": [
+    "src/events/tenant_data_changed.ts",
+    "src/tenancy.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -2971,6 +4224,39 @@
    ],
    "depth": 0,
    "imports": 1,
+   "localImports": [
+    "src/models/satellites/tenant_audit_log.ts",
+    "src/models/satellites/tenant_branding.ts",
+    "src/models/satellites/tenant_custom_metric.ts",
+    "src/models/satellites/tenant_feature_flag.ts",
+    "src/models/satellites/tenant_metric.ts",
+    "src/models/satellites/tenant_metric_monthly.ts",
+    "src/models/satellites/tenant_plan.ts",
+    "src/models/satellites/tenant_webhook.ts",
+    "src/models/satellites/tenant_webhook_delivery.ts"
+   ],
+   "reExports": [
+    "src/models/satellites/tenant_audit_log.ts",
+    "src/models/satellites/tenant_branding.ts",
+    "src/models/satellites/tenant_custom_metric.ts",
+    "src/models/satellites/tenant_feature_flag.ts",
+    "src/models/satellites/tenant_metric.ts",
+    "src/models/satellites/tenant_metric_monthly.ts",
+    "src/models/satellites/tenant_plan.ts",
+    "src/models/satellites/tenant_webhook.ts",
+    "src/models/satellites/tenant_webhook_delivery.ts"
+   ],
+   "reExportsDefault": [
+    "src/models/satellites/tenant_audit_log.ts",
+    "src/models/satellites/tenant_branding.ts",
+    "src/models/satellites/tenant_custom_metric.ts",
+    "src/models/satellites/tenant_feature_flag.ts",
+    "src/models/satellites/tenant_metric.ts",
+    "src/models/satellites/tenant_metric_monthly.ts",
+    "src/models/satellites/tenant_plan.ts",
+    "src/models/satellites/tenant_webhook.ts",
+    "src/models/satellites/tenant_webhook_delivery.ts"
+   ],
    "namedBy": null,
    "namedReach": [],
    "declares": []
@@ -2986,6 +4272,11 @@
    ],
    "depth": 1,
    "imports": 6,
+   "localImports": [
+    "src/models/base/backoffice_base_model.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/activate_tenant.ts",
@@ -3017,6 +4308,11 @@
    ],
    "depth": 1,
    "imports": 3,
+   "localImports": [
+    "src/models/base/backoffice_base_model.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_repl.ts"
@@ -3037,6 +4333,11 @@
    ],
    "depth": 1,
    "imports": 5,
+   "localImports": [
+    "src/models/base/backoffice_base_model.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_metrics_flush.ts",
@@ -3059,6 +4360,11 @@
    ],
    "depth": 1,
    "imports": 4,
+   "localImports": [
+    "src/models/base/backoffice_base_model.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_feature_flag_delete.ts",
@@ -3083,6 +4389,11 @@
    ],
    "depth": 1,
    "imports": 5,
+   "localImports": [
+    "src/models/base/backoffice_base_model.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_metrics_flush.ts",
@@ -3105,6 +4416,11 @@
    ],
    "depth": 1,
    "imports": 5,
+   "localImports": [
+    "src/models/base/backoffice_base_model.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_metrics_flush.ts",
@@ -3127,6 +4443,11 @@
    ],
    "depth": 1,
    "imports": 5,
+   "localImports": [
+    "src/models/base/backoffice_base_model.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -3146,6 +4467,12 @@
    ],
    "depth": 1,
    "imports": 3,
+   "localImports": [
+    "src/models/base/backoffice_base_model.ts",
+    "src/models/satellites/tenant_webhook_delivery.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_repl.ts",
@@ -3167,6 +4494,12 @@
    ],
    "depth": 1,
    "imports": 3,
+   "localImports": [
+    "src/models/base/backoffice_base_model.ts",
+    "src/models/satellites/tenant_webhook.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_repl.ts",
@@ -3187,6 +4520,12 @@
    "publishedBy": [],
    "depth": null,
    "imports": 1,
+   "localImports": [
+    "src/services/audit_log_service.ts",
+    "src/tenancy.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -3208,6 +4547,15 @@
    ],
    "depth": 1,
    "imports": 1,
+   "localImports": [
+    "src/config.ts",
+    "src/isthmus/audit.ts",
+    "src/models/scope_bypass_audit.ts",
+    "src/services/isolation/rowscope_pg_driver.ts",
+    "src/tenancy.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -3226,6 +4574,17 @@
    "publishedBy": [],
    "depth": null,
    "imports": 1,
+   "localImports": [
+    "src/isthmus/audit.ts",
+    "src/providers/numeric_config_fields.ts",
+    "src/providers/resolution_safety.ts",
+    "src/providers/resolver_chain.ts",
+    "src/providers/secret_config_fields.ts",
+    "src/types/config.ts",
+    "src/utils/env.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -3241,6 +4600,12 @@
    "publishedBy": [],
    "depth": null,
    "imports": 3,
+   "localImports": [
+    "src/services/resolvers/resolver_trust.ts",
+    "src/types/config.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -3257,6 +4622,12 @@
    "publishedBy": [],
    "depth": null,
    "imports": 1,
+   "localImports": [
+    "src/exceptions/plugin_boot_exception.ts",
+    "src/types/config.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -3273,6 +4644,14 @@
    "publishedBy": [],
    "depth": null,
    "imports": 1,
+   "localImports": [
+    "src/providers/installers/installer.ts",
+    "src/services/audit_log_destination_registry.ts",
+    "src/services/audit_log_service.ts",
+    "src/services/impersonation_service.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -3288,6 +4667,17 @@
    "publishedBy": [],
    "depth": null,
    "imports": 1,
+   "localImports": [
+    "src/health/default_checks.ts",
+    "src/health/health_service.ts",
+    "src/providers/installers/installer.ts",
+    "src/services/compliance/compliance_report_service.ts",
+    "src/services/compliance/controls/index.ts",
+    "src/services/doctor/checks/index.ts",
+    "src/services/doctor/doctor_service.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -3303,6 +4693,14 @@
    "publishedBy": [],
    "depth": null,
    "imports": 1,
+   "localImports": [
+    "src/config.ts",
+    "src/providers/assert_config_bounds.ts",
+    "src/providers/installers/installer.ts",
+    "src/types/config.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -3318,6 +4716,14 @@
    "publishedBy": [],
    "depth": null,
    "imports": 1,
+   "localImports": [
+    "src/extensions/request.ts",
+    "src/extensions/router.ts",
+    "src/providers/installers/installer.ts",
+    "src/types/config.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -3333,6 +4739,24 @@
    "publishedBy": [],
    "depth": null,
    "imports": 1,
+   "localImports": [
+    "src/providers/installers/audit_wiring.ts",
+    "src/providers/installers/diagnostics_wiring.ts",
+    "src/providers/installers/foundation_wiring.ts",
+    "src/providers/installers/http_extensions_wiring.ts",
+    "src/providers/installers/installer.ts",
+    "src/providers/installers/isolation_wiring.ts",
+    "src/providers/installers/plugin_platform_wiring.ts",
+    "src/providers/installers/queue_wiring.ts",
+    "src/providers/installers/resilience_wiring.ts",
+    "src/providers/installers/resolution_wiring.ts",
+    "src/providers/installers/scheduler_wiring.ts",
+    "src/providers/installers/tenancy_context_wiring.ts"
+   ],
+   "reExports": [
+    "src/providers/installers/installer.ts"
+   ],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -3348,6 +4772,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 1,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -3366,6 +4793,22 @@
    "publishedBy": [],
    "depth": null,
    "imports": 1,
+   "localImports": [
+    "src/config.ts",
+    "src/models/adapters/index.ts",
+    "src/models/base/index.ts",
+    "src/providers/installers/installer.ts",
+    "src/services/isolation/built_in_drivers.ts",
+    "src/services/isolation/pgbouncer_probe.ts",
+    "src/services/isolation/registry.ts",
+    "src/services/isolation/rls_boot_probe.ts",
+    "src/services/isolation/validate_driver_choice.ts",
+    "src/services/isolation/warm_pool_service.ts",
+    "src/services/resolvers/registry.ts",
+    "src/types/config.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -3381,6 +4824,20 @@
    "publishedBy": [],
    "depth": null,
    "imports": 1,
+   "localImports": [
+    "src/providers/assert_plugin_limits.ts",
+    "src/providers/installers/installer.ts",
+    "src/services/authorizer_registry.ts",
+    "src/services/capability_registry.ts",
+    "src/services/evaluation_strategy_registry.ts",
+    "src/services/hook_registry.ts",
+    "src/services/tenant_middleware_registry.ts",
+    "src/services/tenant_scheduler_service.ts",
+    "src/services/webhook_transformer_registry.ts",
+    "src/types/config.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -3396,6 +4853,13 @@
    "publishedBy": [],
    "depth": null,
    "imports": 1,
+   "localImports": [
+    "src/jobs/index.ts",
+    "src/providers/installers/installer.ts",
+    "src/services/tenant_queue_service.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -3411,6 +4875,15 @@
    "publishedBy": [],
    "depth": null,
    "imports": 1,
+   "localImports": [
+    "src/providers/installers/installer.ts",
+    "src/services/circuit_breaker_service.ts",
+    "src/services/quota_service.ts",
+    "src/services/read_replica_service.ts",
+    "src/services/resilience_service.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -3426,6 +4899,19 @@
    "publishedBy": [],
    "depth": null,
    "imports": 1,
+   "localImports": [
+    "src/extensions/request.ts",
+    "src/providers/installers/installer.ts",
+    "src/providers/resolution_cache_invalidation.ts",
+    "src/providers/resolution_safety.ts",
+    "src/providers/resolver_chain.ts",
+    "src/services/cross_domain_redirect_service.ts",
+    "src/services/resolvers/registry.ts",
+    "src/services/tenant_resolution_cache.ts",
+    "src/types/config.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -3441,6 +4927,12 @@
    "publishedBy": [],
    "depth": null,
    "imports": 1,
+   "localImports": [
+    "src/providers/installers/installer.ts",
+    "src/services/tenant_scheduler_service.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -3456,6 +4948,19 @@
    "publishedBy": [],
    "depth": null,
    "imports": 1,
+   "localImports": [
+    "src/providers/installers/installer.ts",
+    "src/services/bootstrapper_registry.ts",
+    "src/services/bootstrappers/cache_bootstrapper.ts",
+    "src/services/bootstrappers/drive_bootstrapper.ts",
+    "src/services/bootstrappers/mail_bootstrapper.ts",
+    "src/services/bootstrappers/session_bootstrapper.ts",
+    "src/services/bootstrappers/transmit_bootstrapper.ts",
+    "src/services/tenant_log_context.ts",
+    "src/tenancy.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -3473,6 +4978,13 @@
    ],
    "depth": 0,
    "imports": 1,
+   "localImports": [
+    "src/providers/installers/index.ts",
+    "src/providers/shutdown_caches.ts",
+    "src/providers/shutdown_handles.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -3489,6 +5001,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 1,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -3506,6 +5021,11 @@
    "publishedBy": [],
    "depth": null,
    "imports": 1,
+   "localImports": [
+    "src/events/index.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -3523,6 +5043,13 @@
    "publishedBy": [],
    "depth": null,
    "imports": 3,
+   "localImports": [
+    "src/providers/assert_host_trust.ts",
+    "src/services/membership_gate.ts",
+    "src/types/config.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -3540,6 +5067,15 @@
    "publishedBy": [],
    "depth": null,
    "imports": 5,
+   "localImports": [
+    "src/isthmus/audit.ts",
+    "src/services/resolvers/index.ts",
+    "src/services/resolvers/registry.ts",
+    "src/services/resolvers/resolver.ts",
+    "src/types/config.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -3559,6 +5095,11 @@
    "publishedBy": [],
    "depth": null,
    "imports": 1,
+   "localImports": [
+    "src/types/config.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -3576,6 +5117,13 @@
    "publishedBy": [],
    "depth": null,
    "imports": 1,
+   "localImports": [
+    "src/extensions/request.ts",
+    "src/services/isolation/active_driver.ts",
+    "src/tenancy.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -3591,6 +5139,11 @@
    "publishedBy": [],
    "depth": null,
    "imports": 1,
+   "localImports": [
+    "src/services/tenant_queue_service.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -3606,6 +5159,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 4,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_metrics_flush.ts",
@@ -3633,6 +5189,11 @@
    ],
    "depth": 1,
    "imports": 11,
+   "localImports": [
+    "src/sdk/manifest.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/activate_tenant.ts",
@@ -3679,6 +5240,9 @@
    ],
    "depth": 1,
    "imports": 11,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/activate_tenant.ts",
@@ -3723,6 +5287,12 @@
    ],
    "depth": 1,
    "imports": 11,
+   "localImports": [
+    "src/isthmus/audit.ts",
+    "src/services/isolation/identifier.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/activate_tenant.ts",
@@ -3783,6 +5353,18 @@
    ],
    "depth": 1,
    "imports": 1,
+   "localImports": [
+    "src/extensions/request.ts",
+    "src/sdk/brands.ts",
+    "src/sdk/capabilities.ts",
+    "src/services/authorizer_registry.ts",
+    "src/services/capability_registry.ts",
+    "src/services/tenant_middleware_registry.ts",
+    "src/services/tenant_scheduler_service.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -3804,6 +5386,9 @@
    ],
    "depth": 1,
    "imports": 4,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -3821,6 +5406,11 @@
    ],
    "depth": 1,
    "imports": 5,
+   "localImports": [
+    "src/sdk/manifest.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/create_tenant.ts",
@@ -3863,6 +5453,9 @@
    ],
    "depth": 1,
    "imports": 2,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -3881,6 +5474,11 @@
    ],
    "depth": 1,
    "imports": 11,
+   "localImports": [
+    "src/sdk/api_version.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/activate_tenant.ts",
@@ -3925,6 +5523,28 @@
    ],
    "depth": 1,
    "imports": 1,
+   "localImports": [
+    "src/events/tenant_data_changed.ts",
+    "src/exceptions/plugin_boot_exception.ts",
+    "src/extensions/request.ts",
+    "src/isthmus/guarded_identifier.ts",
+    "src/sdk/api_version.ts",
+    "src/sdk/assert_never.ts",
+    "src/sdk/brands.ts",
+    "src/sdk/contract.ts",
+    "src/sdk/plugin_api_version.ts",
+    "src/sdk/plugin_permissions.ts",
+    "src/services/authorizer_registry.ts",
+    "src/services/capability_registry.ts",
+    "src/services/hook_registry.ts",
+    "src/services/isolation/vector_provisioning.ts",
+    "src/services/plugin_data_change.ts",
+    "src/services/tenant_middleware_registry.ts",
+    "src/services/tenant_scheduler_service.ts",
+    "src/services/worker_sandbox.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -3944,6 +5564,11 @@
    ],
    "depth": 1,
    "imports": 2,
+   "localImports": [
+    "src/sdk/manifest.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -3963,6 +5588,12 @@
    ],
    "depth": 1,
    "imports": 12,
+   "localImports": [
+    "src/events/isthmus_guard_tripped.ts",
+    "src/types/isthmus.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/activate_tenant.ts",
@@ -4023,6 +5654,43 @@
    ],
    "depth": 0,
    "imports": 1,
+   "localImports": [
+    "src/isthmus/guarded_identifier.ts",
+    "src/sdk/api_version.ts",
+    "src/sdk/assert_never.ts",
+    "src/sdk/configure_kit.ts",
+    "src/sdk/contract.ts",
+    "src/sdk/contract_version.ts",
+    "src/sdk/dependencies.ts",
+    "src/sdk/guard_audit.ts",
+    "src/sdk/manifest.ts",
+    "src/sdk/tenant_token.ts",
+    "src/services/isolation/identifier.ts",
+    "src/types/isthmus.ts",
+    "src/utils/backoffice_table.ts",
+    "src/utils/dependency_outage.ts",
+    "src/utils/env.ts",
+    "src/utils/lucid_db.ts"
+   ],
+   "reExports": [
+    "src/isthmus/guarded_identifier.ts",
+    "src/sdk/api_version.ts",
+    "src/sdk/assert_never.ts",
+    "src/sdk/configure_kit.ts",
+    "src/sdk/contract.ts",
+    "src/sdk/contract_version.ts",
+    "src/sdk/dependencies.ts",
+    "src/sdk/guard_audit.ts",
+    "src/sdk/manifest.ts",
+    "src/sdk/tenant_token.ts",
+    "src/services/isolation/identifier.ts",
+    "src/types/isthmus.ts",
+    "src/utils/backoffice_table.ts",
+    "src/utils/dependency_outage.ts",
+    "src/utils/env.ts",
+    "src/utils/lucid_db.ts"
+   ],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": []
@@ -4038,6 +5706,11 @@
    ],
    "depth": 1,
    "imports": 11,
+   "localImports": [
+    "src/sdk/plugin_permissions.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/activate_tenant.ts",
@@ -4088,6 +5761,43 @@
    ],
    "depth": 0,
    "imports": 1,
+   "localImports": [
+    "src/events/tenant_data_changed.ts",
+    "src/extensions/request.ts",
+    "src/sdk/assert_never.ts",
+    "src/sdk/brands.ts",
+    "src/sdk/builders.ts",
+    "src/sdk/capabilities.ts",
+    "src/sdk/contract.ts",
+    "src/sdk/define_plugin.ts",
+    "src/sdk/plugin_api_version.ts",
+    "src/sdk/plugin_permissions.ts",
+    "src/services/authorizer_registry.ts",
+    "src/services/capability_registry.ts",
+    "src/services/isolation/vector_provisioning.ts",
+    "src/services/tenant_middleware_registry.ts",
+    "src/services/tenant_scheduler_service.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [
+    "src/events/tenant_data_changed.ts",
+    "src/extensions/request.ts",
+    "src/sdk/assert_never.ts",
+    "src/sdk/brands.ts",
+    "src/sdk/builders.ts",
+    "src/sdk/capabilities.ts",
+    "src/sdk/contract.ts",
+    "src/sdk/define_plugin.ts",
+    "src/sdk/plugin_api_version.ts",
+    "src/sdk/plugin_permissions.ts",
+    "src/services/authorizer_registry.ts",
+    "src/services/capability_registry.ts",
+    "src/services/isolation/vector_provisioning.ts",
+    "src/services/tenant_middleware_registry.ts",
+    "src/services/tenant_scheduler_service.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": []
@@ -4103,6 +5813,11 @@
    ],
    "depth": 1,
    "imports": 1,
+   "localImports": [
+    "src/sdk/contract_version.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -4120,6 +5835,12 @@
    "publishedBy": [],
    "depth": null,
    "imports": 4,
+   "localImports": [
+    "src/isthmus/guarded_identifier.ts",
+    "src/sdk/brands.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/plugin_doctor.ts"
@@ -4138,6 +5859,11 @@
    "publishedBy": [],
    "depth": null,
    "imports": 5,
+   "localImports": [
+    "src/sdk/brands.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -4157,6 +5883,13 @@
    ],
    "depth": 1,
    "imports": 11,
+   "localImports": [
+    "src/sdk/assert_never.ts",
+    "src/sdk/brands.ts",
+    "src/services/isolation/identifier.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/activate_tenant.ts",
@@ -4207,6 +5940,9 @@
    ],
    "depth": 1,
    "imports": 3,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -4226,6 +5962,12 @@
    ],
    "depth": 1,
    "imports": 5,
+   "localImports": [
+    "src/models/satellites/tenant_audit_log.ts",
+    "src/services/extension_registry.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/activate_tenant.ts",
@@ -4260,6 +6002,13 @@
    ],
    "depth": 1,
    "imports": 5,
+   "localImports": [
+    "src/models/satellites/tenant_audit_log.ts",
+    "src/services/audit_log_destination_registry.ts",
+    "src/services/extensions/execute_extension.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/activate_tenant.ts",
@@ -4292,6 +6041,17 @@
    ],
    "depth": 1,
    "imports": 4,
+   "localImports": [
+    "src/exceptions/plugin_authorizer_exception.ts",
+    "src/isthmus/audit.ts",
+    "src/sdk/brands.ts",
+    "src/services/extension_registry.ts",
+    "src/services/extensions/execute_extension.ts",
+    "src/types/config.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -4316,6 +6076,12 @@
    ],
    "depth": 1,
    "imports": 8,
+   "localImports": [
+    "src/services/extension_registry.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/create_tenant.ts",
@@ -4343,6 +6109,14 @@
    ],
    "depth": 2,
    "imports": 3,
+   "localImports": [
+    "src/isthmus/guarded_identifier.ts",
+    "src/services/bootstrapper_registry.ts",
+    "src/tenancy.ts",
+    "src/utils/cache.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -4366,6 +6140,13 @@
    ],
    "depth": 2,
    "imports": 3,
+   "localImports": [
+    "src/isthmus/guarded_identifier.ts",
+    "src/services/bootstrapper_registry.ts",
+    "src/tenancy.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -4389,6 +6170,27 @@
    ],
    "depth": 1,
    "imports": 2,
+   "localImports": [
+    "src/services/bootstrappers/cache_bootstrapper.ts",
+    "src/services/bootstrappers/drive_bootstrapper.ts",
+    "src/services/bootstrappers/mail_bootstrapper.ts",
+    "src/services/bootstrappers/session_bootstrapper.ts",
+    "src/services/bootstrappers/transmit_bootstrapper.ts"
+   ],
+   "reExports": [
+    "src/services/bootstrappers/cache_bootstrapper.ts",
+    "src/services/bootstrappers/drive_bootstrapper.ts",
+    "src/services/bootstrappers/mail_bootstrapper.ts",
+    "src/services/bootstrappers/session_bootstrapper.ts",
+    "src/services/bootstrappers/transmit_bootstrapper.ts"
+   ],
+   "reExportsDefault": [
+    "src/services/bootstrappers/cache_bootstrapper.ts",
+    "src/services/bootstrappers/drive_bootstrapper.ts",
+    "src/services/bootstrappers/mail_bootstrapper.ts",
+    "src/services/bootstrappers/session_bootstrapper.ts",
+    "src/services/bootstrappers/transmit_bootstrapper.ts"
+   ],
    "namedBy": null,
    "namedReach": [],
    "declares": []
@@ -4405,6 +6207,13 @@
    ],
    "depth": 2,
    "imports": 3,
+   "localImports": [
+    "src/isthmus/guarded_identifier.ts",
+    "src/services/bootstrapper_registry.ts",
+    "src/tenancy.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -4427,6 +6236,13 @@
    ],
    "depth": 2,
    "imports": 3,
+   "localImports": [
+    "src/isthmus/guarded_identifier.ts",
+    "src/services/bootstrapper_registry.ts",
+    "src/tenancy.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -4450,6 +6266,14 @@
    ],
    "depth": 2,
    "imports": 3,
+   "localImports": [
+    "src/isthmus/audit.ts",
+    "src/isthmus/guarded_identifier.ts",
+    "src/services/bootstrapper_registry.ts",
+    "src/tenancy.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -4474,6 +6298,13 @@
    ],
    "depth": 1,
    "imports": 2,
+   "localImports": [
+    "src/models/satellites/tenant_branding.ts",
+    "src/tenancy.ts",
+    "src/utils/cache.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_repl.ts"
@@ -4497,6 +6328,18 @@
    ],
    "depth": 1,
    "imports": 4,
+   "localImports": [
+    "src/exceptions/capability_collision_exception.ts",
+    "src/exceptions/capability_trust_exception.ts",
+    "src/isthmus/audit.ts",
+    "src/sdk/brands.ts",
+    "src/sdk/capabilities.ts",
+    "src/sdk/plugin_env.ts",
+    "src/services/extension_registry.ts",
+    "src/services/plugin_execution_scope.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -4518,6 +6361,12 @@
    ],
    "depth": 1,
    "imports": 6,
+   "localImports": [
+    "src/config.ts",
+    "src/services/isolation/active_driver.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_repl.ts"
@@ -4541,6 +6390,12 @@
    ],
    "depth": 2,
    "imports": 3,
+   "localImports": [
+    "src/config.ts",
+    "src/services/compliance/types.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_compliance_report.ts"
@@ -4562,6 +6417,11 @@
    ],
    "depth": 3,
    "imports": 3,
+   "localImports": [
+    "src/services/compliance/types.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -4581,6 +6441,11 @@
    ],
    "depth": 3,
    "imports": 3,
+   "localImports": [
+    "src/services/compliance/types.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -4600,6 +6465,12 @@
    ],
    "depth": 3,
    "imports": 3,
+   "localImports": [
+    "src/services/compliance/types.ts",
+    "src/utils/soft_delete.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -4619,6 +6490,28 @@
    ],
    "depth": 2,
    "imports": 3,
+   "localImports": [
+    "src/services/compliance/controls/access_authorization_control.ts",
+    "src/services/compliance/controls/audit_immutability_control.ts",
+    "src/services/compliance/controls/data_retention_control.ts",
+    "src/services/compliance/controls/secret_encryption_control.ts",
+    "src/services/compliance/controls/tenant_isolation_control.ts",
+    "src/services/compliance/types.ts"
+   ],
+   "reExports": [
+    "src/services/compliance/controls/access_authorization_control.ts",
+    "src/services/compliance/controls/audit_immutability_control.ts",
+    "src/services/compliance/controls/data_retention_control.ts",
+    "src/services/compliance/controls/secret_encryption_control.ts",
+    "src/services/compliance/controls/tenant_isolation_control.ts"
+   ],
+   "reExportsDefault": [
+    "src/services/compliance/controls/access_authorization_control.ts",
+    "src/services/compliance/controls/audit_immutability_control.ts",
+    "src/services/compliance/controls/data_retention_control.ts",
+    "src/services/compliance/controls/secret_encryption_control.ts",
+    "src/services/compliance/controls/tenant_isolation_control.ts"
+   ],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -4637,6 +6530,11 @@
    ],
    "depth": 3,
    "imports": 3,
+   "localImports": [
+    "src/services/compliance/types.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -4656,6 +6554,11 @@
    ],
    "depth": 3,
    "imports": 3,
+   "localImports": [
+    "src/services/compliance/types.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -4675,6 +6578,19 @@
    ],
    "depth": 1,
    "imports": 2,
+   "localImports": [
+    "src/services/compliance/compliance_report_service.ts",
+    "src/services/compliance/controls/index.ts",
+    "src/services/compliance/types.ts"
+   ],
+   "reExports": [
+    "src/services/compliance/compliance_report_service.ts",
+    "src/services/compliance/controls/index.ts",
+    "src/services/compliance/types.ts"
+   ],
+   "reExportsDefault": [
+    "src/services/compliance/compliance_report_service.ts"
+   ],
    "namedBy": null,
    "namedReach": [],
    "declares": []
@@ -4691,6 +6607,11 @@
    ],
    "depth": 2,
    "imports": 3,
+   "localImports": [
+    "src/types/config.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_compliance_report.ts"
@@ -4717,6 +6638,13 @@
    ],
    "depth": 1,
    "imports": 3,
+   "localImports": [
+    "src/config.ts",
+    "src/isthmus/audit.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_impersonate.ts"
@@ -4736,6 +6664,18 @@
    "publishedBy": [],
    "depth": null,
    "imports": 3,
+   "localImports": [
+    "src/commands/audit_cli_action.ts",
+    "src/config.ts",
+    "src/sdk/configure_kit.ts",
+    "src/services/doctor/tenant_ledger_reconcile.ts",
+    "src/services/doctor/types.ts",
+    "src/services/tenant_healer.ts",
+    "src/types/contracts.ts",
+    "src/utils/lazy_logger.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -4758,6 +6698,14 @@
    ],
    "depth": 3,
    "imports": 3,
+   "localImports": [
+    "src/commands/audit_cli_action.ts",
+    "src/services/circuit_breaker_service.ts",
+    "src/services/doctor/types.ts",
+    "src/utils/lazy_logger.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -4777,6 +6725,12 @@
    ],
    "depth": 3,
    "imports": 4,
+   "localImports": [
+    "src/config.ts",
+    "src/services/doctor/types.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -4798,6 +6752,12 @@
    ],
    "depth": 3,
    "imports": 3,
+   "localImports": [
+    "src/services/doctor/apply_fix.ts",
+    "src/services/doctor/types.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -4817,6 +6777,58 @@
    ],
    "depth": 2,
    "imports": 3,
+   "localImports": [
+    "src/services/doctor/checks/circuit_breaker_check.ts",
+    "src/services/doctor/checks/connection_pool_check.ts",
+    "src/services/doctor/checks/failed_tenants_check.ts",
+    "src/services/doctor/checks/long_running_queries_check.ts",
+    "src/services/doctor/checks/membership_gate_check.ts",
+    "src/services/doctor/checks/metrics_freshness_check.ts",
+    "src/services/doctor/checks/migration_drift_check.ts",
+    "src/services/doctor/checks/migration_state_check.ts",
+    "src/services/doctor/checks/pgbouncer_check.ts",
+    "src/services/doctor/checks/pgvector_extension_check.ts",
+    "src/services/doctor/checks/provisioning_stalled_check.ts",
+    "src/services/doctor/checks/queue_stuck_check.ts",
+    "src/services/doctor/checks/replica_lag_check.ts",
+    "src/services/doctor/checks/schema_drift_check.ts",
+    "src/services/doctor/checks/tenant_lifecycle_check.ts",
+    "src/services/doctor/types.ts"
+   ],
+   "reExports": [
+    "src/services/doctor/checks/circuit_breaker_check.ts",
+    "src/services/doctor/checks/connection_pool_check.ts",
+    "src/services/doctor/checks/failed_tenants_check.ts",
+    "src/services/doctor/checks/long_running_queries_check.ts",
+    "src/services/doctor/checks/membership_gate_check.ts",
+    "src/services/doctor/checks/metrics_freshness_check.ts",
+    "src/services/doctor/checks/migration_drift_check.ts",
+    "src/services/doctor/checks/migration_state_check.ts",
+    "src/services/doctor/checks/pgbouncer_check.ts",
+    "src/services/doctor/checks/pgvector_extension_check.ts",
+    "src/services/doctor/checks/provisioning_stalled_check.ts",
+    "src/services/doctor/checks/queue_stuck_check.ts",
+    "src/services/doctor/checks/replica_lag_check.ts",
+    "src/services/doctor/checks/schema_drift_check.ts",
+    "src/services/doctor/checks/tenant_lifecycle_check.ts"
+   ],
+   "reExportsDefault": [
+    "src/services/doctor/checks/circuit_breaker_check.ts",
+    "src/services/doctor/checks/connection_pool_check.ts",
+    "src/services/doctor/checks/failed_tenants_check.ts",
+    "src/services/doctor/checks/long_running_queries_check.ts",
+    "src/services/doctor/checks/membership_gate_check.ts",
+    "src/services/doctor/checks/metrics_freshness_check.ts",
+    "src/services/doctor/checks/migration_drift_check.ts",
+    "src/services/doctor/checks/migration_state_check.ts",
+    "src/services/doctor/checks/pgbouncer_check.ts",
+    "src/services/doctor/checks/pgvector_extension_check.ts",
+    "src/services/doctor/checks/provisioning_stalled_check.ts",
+    "src/services/doctor/checks/queue_stuck_check.ts",
+    "src/services/doctor/checks/replica_lag_check.ts",
+    "src/services/doctor/checks/schema_drift_check.ts",
+    "src/services/doctor/checks/tenant_lifecycle_check.ts"
+   ],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -4835,6 +6847,12 @@
    ],
    "depth": 3,
    "imports": 3,
+   "localImports": [
+    "src/config.ts",
+    "src/services/doctor/types.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -4856,6 +6874,13 @@
    ],
    "depth": 3,
    "imports": 3,
+   "localImports": [
+    "src/config.ts",
+    "src/providers/resolution_safety.ts",
+    "src/services/doctor/types.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -4875,6 +6900,13 @@
    ],
    "depth": 3,
    "imports": 3,
+   "localImports": [
+    "src/config.ts",
+    "src/freshness.ts",
+    "src/services/doctor/types.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -4894,6 +6926,18 @@
    ],
    "depth": 3,
    "imports": 3,
+   "localImports": [
+    "src/config.ts",
+    "src/isthmus/guarded_identifier.ts",
+    "src/sdk/configure_kit.ts",
+    "src/services/doctor/apply_fix.ts",
+    "src/services/doctor/tenant_ledger_reconcile.ts",
+    "src/services/doctor/types.ts",
+    "src/types/contracts.ts",
+    "src/utils/lazy_logger.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -4913,6 +6957,13 @@
    ],
    "depth": 3,
    "imports": 3,
+   "localImports": [
+    "src/config.ts",
+    "src/services/doctor/apply_fix.ts",
+    "src/services/doctor/types.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -4932,6 +6983,13 @@
    ],
    "depth": 3,
    "imports": 3,
+   "localImports": [
+    "src/config.ts",
+    "src/services/doctor/types.ts",
+    "src/services/isolation/pgbouncer_probe.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -4951,6 +7009,14 @@
    ],
    "depth": 3,
    "imports": 3,
+   "localImports": [
+    "src/config.ts",
+    "src/services/doctor/types.ts",
+    "src/services/isolation/active_driver.ts",
+    "src/services/isolation/pgvector.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -4970,6 +7036,12 @@
    ],
    "depth": 3,
    "imports": 3,
+   "localImports": [
+    "src/services/doctor/apply_fix.ts",
+    "src/services/doctor/types.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -4989,6 +7061,13 @@
    ],
    "depth": 3,
    "imports": 3,
+   "localImports": [
+    "src/config.ts",
+    "src/services/doctor/types.ts",
+    "src/services/tenant_queue_service.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -5008,6 +7087,13 @@
    ],
    "depth": 3,
    "imports": 4,
+   "localImports": [
+    "src/config.ts",
+    "src/services/doctor/types.ts",
+    "src/utils/env.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -5027,6 +7113,13 @@
    ],
    "depth": 3,
    "imports": 3,
+   "localImports": [
+    "src/config.ts",
+    "src/services/doctor/apply_fix.ts",
+    "src/services/doctor/types.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -5046,6 +7139,15 @@
    ],
    "depth": 3,
    "imports": 3,
+   "localImports": [
+    "src/config.ts",
+    "src/services/doctor/apply_fix.ts",
+    "src/services/doctor/types.ts",
+    "src/types/contracts.ts",
+    "src/utils/soft_delete.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -5065,6 +7167,13 @@
    ],
    "depth": 2,
    "imports": 3,
+   "localImports": [
+    "src/services/doctor/types.ts",
+    "src/services/resolve_tenant_repository.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_doctor.ts"
@@ -5083,6 +7192,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -5108,6 +7220,19 @@
    ],
    "depth": 1,
    "imports": 2,
+   "localImports": [
+    "src/services/doctor/checks/index.ts",
+    "src/services/doctor/doctor_service.ts",
+    "src/services/doctor/types.ts"
+   ],
+   "reExports": [
+    "src/services/doctor/checks/index.ts",
+    "src/services/doctor/doctor_service.ts",
+    "src/services/doctor/types.ts"
+   ],
+   "reExportsDefault": [
+    "src/services/doctor/doctor_service.ts"
+   ],
    "namedBy": null,
    "namedReach": [],
    "declares": []
@@ -5121,6 +7246,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -5142,6 +7270,15 @@
    "publishedBy": [],
    "depth": null,
    "imports": 3,
+   "localImports": [
+    "src/config.ts",
+    "src/isthmus/guarded_identifier.ts",
+    "src/sdk/configure_kit.ts",
+    "src/services/isolation/pgvector.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -5170,6 +7307,12 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/middleware/tenant_lifecycle_disposition.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -5190,6 +7333,11 @@
    ],
    "depth": 2,
    "imports": 4,
+   "localImports": [
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/plugin_doctor.ts",
@@ -5219,6 +7367,12 @@
    ],
    "depth": 1,
    "imports": 3,
+   "localImports": [
+    "src/services/extension_registry.ts",
+    "src/services/feature_flag_service.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_feature_flag_delete.ts",
@@ -5243,6 +7397,12 @@
    "publishedBy": [],
    "depth": null,
    "imports": 10,
+   "localImports": [
+    "src/exceptions/extension_collision_exception.ts",
+    "src/sdk/contract_version.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/activate_tenant.ts",
@@ -5286,6 +7446,16 @@
    ],
    "depth": 1,
    "imports": 6,
+   "localImports": [
+    "src/exceptions/rate_limit_unavailable_exception.ts",
+    "src/exceptions/too_many_requests_exception.ts",
+    "src/services/observability/names.ts",
+    "src/services/rate_limiter.ts",
+    "src/services/telemetry_service.ts",
+    "src/utils/signals.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/activate_tenant.ts",
@@ -5318,6 +7488,13 @@
    ],
    "depth": 1,
    "imports": 3,
+   "localImports": [
+    "src/models/satellites/tenant_feature_flag.ts",
+    "src/services/evaluation_strategy_registry.ts",
+    "src/utils/cache.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_feature_flag_delete.ts",
@@ -5342,6 +7519,12 @@
    ],
    "depth": 1,
    "imports": 16,
+   "localImports": [
+    "src/types/backup.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/create_tenant.ts",
@@ -5398,6 +7581,14 @@
    ],
    "depth": 1,
    "imports": 4,
+   "localImports": [
+    "src/config.ts",
+    "src/services/audit_log_service.ts",
+    "src/types/impersonation.ts",
+    "src/utils/cache.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_impersonate.ts"
@@ -5419,6 +7610,114 @@
    ],
    "depth": 0,
    "imports": 2,
+   "localImports": [
+    "src/freshness.ts",
+    "src/isthmus/guarded_identifier.ts",
+    "src/services/audit_log_destination_registry.ts",
+    "src/services/audit_log_service.ts",
+    "src/services/bootstrapper_registry.ts",
+    "src/services/bootstrappers/index.ts",
+    "src/services/branding_service.ts",
+    "src/services/capability_registry.ts",
+    "src/services/circuit_breaker_service.ts",
+    "src/services/compliance/index.ts",
+    "src/services/cross_domain_redirect_service.ts",
+    "src/services/doctor/index.ts",
+    "src/services/evaluation_strategy_registry.ts",
+    "src/services/extensions/execute_extension.ts",
+    "src/services/feature_flag_service.ts",
+    "src/services/hook_registry.ts",
+    "src/services/impersonation_service.ts",
+    "src/services/isolation/identifier.ts",
+    "src/services/isolation/index.ts",
+    "src/services/map_tenants.ts",
+    "src/services/metrics_service.ts",
+    "src/services/plugin_core_access.ts",
+    "src/services/quota_service.ts",
+    "src/services/rate_limiter.ts",
+    "src/services/read_replica_service.ts",
+    "src/services/resilience_service.ts",
+    "src/services/resolve_database.ts",
+    "src/services/resolve_tenant_repository.ts",
+    "src/services/resolvers/index.ts",
+    "src/services/telemetry_service.ts",
+    "src/services/tenant_healer.ts",
+    "src/services/tenant_log_context.ts",
+    "src/services/tenant_logger.ts",
+    "src/services/tenant_queue_service.ts",
+    "src/services/tenant_resolution_cache.ts",
+    "src/services/tenant_scheduler_service.ts",
+    "src/services/webhook_service.ts",
+    "src/services/webhook_transformer_registry.ts",
+    "src/types/config.ts",
+    "src/utils/cache.ts"
+   ],
+   "reExports": [
+    "src/freshness.ts",
+    "src/isthmus/guarded_identifier.ts",
+    "src/services/audit_log_destination_registry.ts",
+    "src/services/audit_log_service.ts",
+    "src/services/bootstrapper_registry.ts",
+    "src/services/bootstrappers/index.ts",
+    "src/services/branding_service.ts",
+    "src/services/capability_registry.ts",
+    "src/services/circuit_breaker_service.ts",
+    "src/services/compliance/index.ts",
+    "src/services/cross_domain_redirect_service.ts",
+    "src/services/doctor/index.ts",
+    "src/services/evaluation_strategy_registry.ts",
+    "src/services/extensions/execute_extension.ts",
+    "src/services/feature_flag_service.ts",
+    "src/services/hook_registry.ts",
+    "src/services/impersonation_service.ts",
+    "src/services/isolation/identifier.ts",
+    "src/services/isolation/index.ts",
+    "src/services/map_tenants.ts",
+    "src/services/metrics_service.ts",
+    "src/services/plugin_core_access.ts",
+    "src/services/quota_service.ts",
+    "src/services/rate_limiter.ts",
+    "src/services/read_replica_service.ts",
+    "src/services/resilience_service.ts",
+    "src/services/resolve_database.ts",
+    "src/services/resolve_tenant_repository.ts",
+    "src/services/resolvers/index.ts",
+    "src/services/telemetry_service.ts",
+    "src/services/tenant_healer.ts",
+    "src/services/tenant_log_context.ts",
+    "src/services/tenant_logger.ts",
+    "src/services/tenant_queue_service.ts",
+    "src/services/tenant_resolution_cache.ts",
+    "src/services/tenant_scheduler_service.ts",
+    "src/services/webhook_service.ts",
+    "src/services/webhook_transformer_registry.ts",
+    "src/types/config.ts",
+    "src/utils/cache.ts"
+   ],
+   "reExportsDefault": [
+    "src/services/audit_log_destination_registry.ts",
+    "src/services/audit_log_service.ts",
+    "src/services/bootstrapper_registry.ts",
+    "src/services/branding_service.ts",
+    "src/services/capability_registry.ts",
+    "src/services/circuit_breaker_service.ts",
+    "src/services/cross_domain_redirect_service.ts",
+    "src/services/evaluation_strategy_registry.ts",
+    "src/services/feature_flag_service.ts",
+    "src/services/hook_registry.ts",
+    "src/services/impersonation_service.ts",
+    "src/services/metrics_service.ts",
+    "src/services/quota_service.ts",
+    "src/services/read_replica_service.ts",
+    "src/services/resilience_service.ts",
+    "src/services/telemetry_service.ts",
+    "src/services/tenant_log_context.ts",
+    "src/services/tenant_queue_service.ts",
+    "src/services/tenant_resolution_cache.ts",
+    "src/services/tenant_scheduler_service.ts",
+    "src/services/webhook_service.ts",
+    "src/services/webhook_transformer_registry.ts"
+   ],
    "namedBy": null,
    "namedReach": [],
    "declares": []
@@ -5436,6 +7735,12 @@
    ],
    "depth": 1,
    "imports": 10,
+   "localImports": [
+    "src/services/isolation/driver.ts",
+    "src/services/isolation/registry.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/create_tenant.ts",
@@ -5469,6 +7774,16 @@
    "publishedBy": [],
    "depth": null,
    "imports": 1,
+   "localImports": [
+    "src/services/isolation/database_pg_driver.ts",
+    "src/services/isolation/driver.ts",
+    "src/services/isolation/rowscope_pg_driver.ts",
+    "src/services/isolation/schema_pg_driver.ts",
+    "src/services/isolation/sqlite_memory_driver.ts",
+    "src/types/config.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -5485,6 +7800,11 @@
    "publishedBy": [],
    "depth": null,
    "imports": 3,
+   "localImports": [
+    "src/exceptions/isolation_config_exception.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -5500,6 +7820,12 @@
    "publishedBy": [],
    "depth": null,
    "imports": 3,
+   "localImports": [
+    "src/exceptions/isolation_config_exception.ts",
+    "src/isthmus/audit.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -5515,6 +7841,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 13,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/create_tenant.ts",
@@ -5557,6 +7886,16 @@
    ],
    "depth": 2,
    "imports": 3,
+   "localImports": [
+    "src/config.ts",
+    "src/isthmus/guarded_identifier.ts",
+    "src/services/isolation/connection_identity_seal.ts",
+    "src/services/isolation/driver.ts",
+    "src/services/isolation/pooled_pg_driver.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -5577,6 +7916,12 @@
    ],
    "depth": 1,
    "imports": 16,
+   "localImports": [
+    "src/types/config.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/create_tenant.ts",
@@ -5638,6 +7983,9 @@
    ],
    "depth": 1,
    "imports": 16,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/activate_tenant.ts",
@@ -5695,6 +8043,35 @@
    ],
    "depth": 1,
    "imports": 2,
+   "localImports": [
+    "src/services/isolation/active_driver.ts",
+    "src/services/isolation/database_pg_driver.ts",
+    "src/services/isolation/driver.ts",
+    "src/services/isolation/registry.ts",
+    "src/services/isolation/rls.ts",
+    "src/services/isolation/rowscope_pg_driver.ts",
+    "src/services/isolation/schema_pg_driver.ts",
+    "src/services/isolation/sqlite_memory_driver.ts",
+    "src/services/isolation/vector_provisioning.ts"
+   ],
+   "reExports": [
+    "src/services/isolation/active_driver.ts",
+    "src/services/isolation/database_pg_driver.ts",
+    "src/services/isolation/driver.ts",
+    "src/services/isolation/registry.ts",
+    "src/services/isolation/rls.ts",
+    "src/services/isolation/rowscope_pg_driver.ts",
+    "src/services/isolation/schema_pg_driver.ts",
+    "src/services/isolation/sqlite_memory_driver.ts",
+    "src/services/isolation/vector_provisioning.ts"
+   ],
+   "reExportsDefault": [
+    "src/services/isolation/database_pg_driver.ts",
+    "src/services/isolation/registry.ts",
+    "src/services/isolation/rowscope_pg_driver.ts",
+    "src/services/isolation/schema_pg_driver.ts",
+    "src/services/isolation/sqlite_memory_driver.ts"
+   ],
    "namedBy": null,
    "namedReach": [],
    "declares": []
@@ -5708,6 +8085,11 @@
    "publishedBy": [],
    "depth": null,
    "imports": 13,
+   "localImports": [
+    "src/config_store.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/create_tenant.ts",
@@ -5749,6 +8131,12 @@
    "publishedBy": [],
    "depth": null,
    "imports": 3,
+   "localImports": [
+    "src/config.ts",
+    "src/types/config/isolation.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -5769,6 +8157,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 4,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_vector_provision.ts"
@@ -5787,6 +8178,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 3,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -5802,6 +8196,22 @@
    "publishedBy": [],
    "depth": null,
    "imports": 3,
+   "localImports": [
+    "src/config.ts",
+    "src/exceptions/isolation_config_exception.ts",
+    "src/exceptions/tenant_connection_limit_exception.ts",
+    "src/isthmus/guarded_identifier.ts",
+    "src/services/isolation/connection_established.ts",
+    "src/services/isolation/connection_lru.ts",
+    "src/services/isolation/driver.ts",
+    "src/services/isolation/pool_in_use.ts",
+    "src/services/isolation/tenant_migration_runner.ts",
+    "src/services/plugin_read_only_connection.ts",
+    "src/types/config.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -5821,6 +8231,12 @@
    ],
    "depth": 2,
    "imports": 10,
+   "localImports": [
+    "src/services/extension_registry.ts",
+    "src/services/isolation/driver.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/create_tenant.ts",
@@ -5856,6 +8272,12 @@
    ],
    "depth": 1,
    "imports": 3,
+   "localImports": [
+    "src/isthmus/audit.ts",
+    "src/isthmus/guarded_identifier.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -5877,6 +8299,11 @@
    "publishedBy": [],
    "depth": null,
    "imports": 1,
+   "localImports": [
+    "src/exceptions/isolation_config_exception.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -5898,6 +8325,15 @@
    ],
    "depth": 2,
    "imports": 3,
+   "localImports": [
+    "src/config.ts",
+    "src/isthmus/guarded_identifier.ts",
+    "src/services/isolation/driver.ts",
+    "src/services/isolation/rls.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -5918,6 +8354,17 @@
    ],
    "depth": 2,
    "imports": 3,
+   "localImports": [
+    "src/config.ts",
+    "src/isthmus/guarded_identifier.ts",
+    "src/services/isolation/connection_identity_seal.ts",
+    "src/services/isolation/driver.ts",
+    "src/services/isolation/pgvector.ts",
+    "src/services/isolation/pooled_pg_driver.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -5937,6 +8384,16 @@
    ],
    "depth": 2,
    "imports": 3,
+   "localImports": [
+    "src/config.ts",
+    "src/isthmus/guarded_identifier.ts",
+    "src/services/isolation/connection_established.ts",
+    "src/services/isolation/driver.ts",
+    "src/services/isolation/tenant_migration_runner.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -5953,6 +8410,12 @@
    "publishedBy": [],
    "depth": null,
    "imports": 3,
+   "localImports": [
+    "src/services/isolation/driver.ts",
+    "src/services/isolation/operational_budget.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -5969,6 +8432,11 @@
    "publishedBy": [],
    "depth": null,
    "imports": 1,
+   "localImports": [
+    "src/exceptions/isolation_config_exception.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -5988,6 +8456,17 @@
    ],
    "depth": 1,
    "imports": 3,
+   "localImports": [
+    "src/config.ts",
+    "src/isthmus/guarded_identifier.ts",
+    "src/services/isolation/active_driver.ts",
+    "src/services/isolation/driver.ts",
+    "src/services/isolation/pgvector.ts",
+    "src/services/resolve_tenant_repository.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_vector_provision.ts"
@@ -6017,6 +8496,18 @@
    "publishedBy": [],
    "depth": null,
    "imports": 1,
+   "localImports": [
+    "src/config.ts",
+    "src/services/isolation/active_driver.ts",
+    "src/services/isolation/driver.ts",
+    "src/services/isolation/operational_budget.ts",
+    "src/services/resolve_tenant_repository.ts",
+    "src/types/config/isolation.ts",
+    "src/types/contracts.ts",
+    "src/utils/concurrency.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -6039,6 +8530,13 @@
    ],
    "depth": 1,
    "imports": 2,
+   "localImports": [
+    "src/concurrency.ts",
+    "src/tenancy.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -6056,6 +8554,12 @@
    "publishedBy": [],
    "depth": null,
    "imports": 3,
+   "localImports": [
+    "src/services/resolvers/resolver_trust.ts",
+    "src/types/config.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -6073,6 +8577,13 @@
    "publishedBy": [],
    "depth": null,
    "imports": 4,
+   "localImports": [
+    "src/config.ts",
+    "src/models/satellites/tenant_custom_metric.ts",
+    "src/models/satellites/tenant_metric.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_metrics_flush.ts",
@@ -6097,6 +8608,18 @@
    ],
    "depth": 1,
    "imports": 4,
+   "localImports": [
+    "src/config.ts",
+    "src/events/metric_recorded.ts",
+    "src/models/satellites/tenant_metric.ts",
+    "src/models/satellites/tenant_metric_monthly.ts",
+    "src/rollup.ts",
+    "src/services/isolation/identifier.ts",
+    "src/services/metrics/flusher.ts",
+    "src/services/metrics_validation.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_metrics_flush.ts",
@@ -6117,6 +8640,12 @@
    "publishedBy": [],
    "depth": null,
    "imports": 4,
+   "localImports": [
+    "src/isthmus/audit.ts",
+    "src/isthmus/guarded_identifier.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_metrics_flush.ts",
@@ -6138,6 +8667,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 7,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/activate_tenant.ts",
@@ -6171,6 +8703,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 1,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -6190,6 +8725,13 @@
    ],
    "depth": 1,
    "imports": 9,
+   "localImports": [
+    "src/exceptions/unauthorized_core_access_exception.ts",
+    "src/isthmus/audit.ts",
+    "src/services/plugin_execution_scope.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/activate_tenant.ts",
@@ -6228,6 +8770,15 @@
    "publishedBy": [],
    "depth": null,
    "imports": 1,
+   "localImports": [
+    "src/events/tenant_data_changed.ts",
+    "src/services/metrics_service.ts",
+    "src/services/observability/plugin_names.ts",
+    "src/services/resolve_tenant_repository.ts",
+    "src/tenancy.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -6244,6 +8795,12 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/sdk/api_version.ts",
+    "src/services/doctor/types.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/plugin_doctor.ts"
@@ -6265,6 +8822,11 @@
    "publishedBy": [],
    "depth": null,
    "imports": 9,
+   "localImports": [
+    "src/sdk/brands.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/activate_tenant.ts",
@@ -6304,6 +8866,11 @@
    "publishedBy": [],
    "depth": null,
    "imports": 3,
+   "localImports": [
+    "src/types/config.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -6320,6 +8887,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 5,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -6354,6 +8924,12 @@
    ],
    "depth": 2,
    "imports": 4,
+   "localImports": [
+    "src/config.ts",
+    "src/models/satellites/tenant_plan.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -6374,6 +8950,25 @@
    ],
    "depth": 1,
    "imports": 4,
+   "localImports": [
+    "src/config.ts",
+    "src/events/quota_tracked.ts",
+    "src/events/tenant_quota_exceeded.ts",
+    "src/exceptions/quota_exceeded_exception.ts",
+    "src/models/satellites/tenant_plan.ts",
+    "src/services/observability/names.ts",
+    "src/services/quota/keys.ts",
+    "src/services/quota/plan_storage.ts",
+    "src/services/resilience_service.ts",
+    "src/services/telemetry_service.ts",
+    "src/types/config.ts",
+    "src/types/contracts.ts",
+    "src/utils/cache.ts"
+   ],
+   "reExports": [
+    "src/services/quota/plan_storage.ts"
+   ],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -6397,6 +8992,9 @@
    ],
    "depth": 1,
    "imports": 6,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/activate_tenant.ts",
@@ -6429,6 +9027,17 @@
    ],
    "depth": 1,
    "imports": 3,
+   "localImports": [
+    "src/config.ts",
+    "src/config_defaults.ts",
+    "src/services/isolation/active_driver.ts",
+    "src/services/isolation/connection_lru.ts",
+    "src/services/isolation/pool_in_use.ts",
+    "src/types/config.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -6448,6 +9057,14 @@
    ],
    "depth": 1,
    "imports": 4,
+   "localImports": [
+    "src/config.ts",
+    "src/events/dependency_degraded.ts",
+    "src/exceptions/dependency_unavailable_exception.ts",
+    "src/types/config.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -6468,6 +9085,11 @@
    ],
    "depth": 1,
    "imports": 2,
+   "localImports": [
+    "src/services/plugin_core_access.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -6486,6 +9108,12 @@
    ],
    "depth": 1,
    "imports": 9,
+   "localImports": [
+    "src/services/plugin_core_access.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/activate_tenant.ts",
@@ -6527,6 +9155,15 @@
    ],
    "depth": 2,
    "imports": 6,
+   "localImports": [
+    "src/config.ts",
+    "src/exceptions/invalid_tenant_identifier_exception.ts",
+    "src/services/isolation/identifier.ts",
+    "src/services/resolvers/resolver.ts",
+    "src/utils/env.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -6552,6 +9189,19 @@
    ],
    "depth": 1,
    "imports": 6,
+   "localImports": [
+    "src/services/resolvers/builtins.ts",
+    "src/services/resolvers/registry.ts",
+    "src/services/resolvers/resolver.ts"
+   ],
+   "reExports": [
+    "src/services/resolvers/builtins.ts",
+    "src/services/resolvers/registry.ts",
+    "src/services/resolvers/resolver.ts"
+   ],
+   "reExportsDefault": [
+    "src/services/resolvers/registry.ts"
+   ],
    "namedBy": null,
    "namedReach": [],
    "declares": []
@@ -6568,6 +9218,12 @@
    ],
    "depth": 2,
    "imports": 7,
+   "localImports": [
+    "src/services/extension_registry.ts",
+    "src/services/resolvers/resolver.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -6587,6 +9243,11 @@
    ],
    "depth": 2,
    "imports": 16,
+   "localImports": [
+    "src/services/isolation/identifier.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/create_tenant.ts",
@@ -6635,6 +9296,13 @@
    "publishedBy": [],
    "depth": null,
    "imports": 3,
+   "localImports": [
+    "src/services/resolvers/builtins.ts",
+    "src/services/resolvers/resolver.ts",
+    "src/types/config.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -6651,6 +9319,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/health_check.ts"
@@ -6676,6 +9347,9 @@
    ],
    "depth": 1,
    "imports": 8,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/activate_tenant.ts",
@@ -6705,6 +9379,18 @@
    "publishedBy": [],
    "depth": null,
    "imports": 2,
+   "localImports": [
+    "src/exceptions/isthmus_tenant_mismatch_exception.ts",
+    "src/exceptions/missing_tenant_header_exception.ts",
+    "src/extensions/request.ts",
+    "src/isthmus/audit.ts",
+    "src/sdk/tenant_token.ts",
+    "src/services/isolation/identifier.ts",
+    "src/services/resolvers/registry.ts",
+    "src/tenancy.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -6724,6 +9410,22 @@
    ],
    "depth": 1,
    "imports": 4,
+   "localImports": [
+    "src/commands/audit_cli_action.ts",
+    "src/config.ts",
+    "src/events/tenant_migrated.ts",
+    "src/events/tenant_provisioned.ts",
+    "src/sdk/configure_kit.ts",
+    "src/services/hook_registry.ts",
+    "src/services/isolation/active_driver.ts",
+    "src/services/isolation/driver.ts",
+    "src/services/resolve_tenant_repository.ts",
+    "src/tenancy.ts",
+    "src/types/contracts.ts",
+    "src/utils/lazy_logger.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/create_tenant.ts",
@@ -6747,6 +9449,9 @@
    ],
    "depth": 1,
    "imports": 8,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/create_tenant.ts",
@@ -6773,6 +9478,11 @@
    ],
    "depth": 1,
    "imports": 2,
+   "localImports": [
+    "src/services/tenant_log_context.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -6790,6 +9500,13 @@
    ],
    "depth": 1,
    "imports": 3,
+   "localImports": [
+    "src/exceptions/plugin_middleware_exception.ts",
+    "src/sdk/brands.ts",
+    "src/services/extension_registry.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -6814,6 +9531,12 @@
    ],
    "depth": 1,
    "imports": 6,
+   "localImports": [
+    "src/config.ts",
+    "src/services/isolation/connection_lru.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/create_tenant.ts",
@@ -6839,6 +9562,11 @@
    ],
    "depth": 1,
    "imports": 13,
+   "localImports": [
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/create_tenant.ts",
@@ -6881,6 +9609,18 @@
    ],
    "depth": 1,
    "imports": 5,
+   "localImports": [
+    "src/exceptions/plugin_boot_exception.ts",
+    "src/exceptions/scheduler_tick_exception.ts",
+    "src/jobs/tenant_scheduler_tick_job.ts",
+    "src/sdk/brands.ts",
+    "src/sdk/plugin_keys.ts",
+    "src/services/resolve_tenant_repository.ts",
+    "src/services/tenant_queue_service.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -6903,6 +9643,18 @@
    ],
    "depth": 1,
    "imports": 2,
+   "localImports": [
+    "src/isthmus/audit.ts",
+    "src/models/satellites/tenant_webhook.ts",
+    "src/models/satellites/tenant_webhook_delivery.ts",
+    "src/services/webhook_transformer_registry.ts",
+    "src/utils/env.ts",
+    "src/utils/safe_fetch.ts",
+    "src/utils/secret_at_rest.ts",
+    "src/utils/url.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_repl.ts",
@@ -6932,6 +9684,11 @@
    ],
    "depth": 1,
    "imports": 3,
+   "localImports": [
+    "src/services/extension_registry.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_repl.ts",
@@ -6953,6 +9710,11 @@
    "publishedBy": [],
    "depth": null,
    "imports": 1,
+   "localImports": [
+    "src/exceptions/plugin_boot_exception.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -6974,6 +9736,11 @@
    ],
    "depth": 1,
    "imports": 1,
+   "localImports": [
+    "src/utils/backoffice_table.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -7006,6 +9773,16 @@
    ],
    "depth": 1,
    "imports": 8,
+   "localImports": [
+    "src/services/bootstrapper_registry.ts",
+    "src/services/isolation/active_driver.ts",
+    "src/services/resolve_tenant_repository.ts",
+    "src/services/telemetry_service.ts",
+    "src/services/tenant_log_context.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/create_tenant.ts",
@@ -7031,6 +9808,12 @@
    ],
    "depth": 1,
    "imports": 1,
+   "localImports": [
+    "src/testing/builders.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -7050,6 +9833,12 @@
    ],
    "depth": 1,
    "imports": 2,
+   "localImports": [
+    "src/config.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -7068,6 +9857,11 @@
    ],
    "depth": 1,
    "imports": 1,
+   "localImports": [
+    "src/config_store.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -7085,6 +9879,12 @@
    ],
    "depth": 1,
    "imports": 1,
+   "localImports": [
+    "src/config.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -7108,6 +9908,23 @@
    ],
    "depth": 0,
    "imports": 1,
+   "localImports": [
+    "src/testing/authz_context.ts",
+    "src/testing/builders.ts",
+    "src/testing/config_reset.ts",
+    "src/testing/factory.ts",
+    "src/testing/mock_repository.ts",
+    "src/testing/with_tenant.ts"
+   ],
+   "reExports": [
+    "src/testing/authz_context.ts",
+    "src/testing/builders.ts",
+    "src/testing/config_reset.ts",
+    "src/testing/factory.ts",
+    "src/testing/mock_repository.ts",
+    "src/testing/with_tenant.ts"
+   ],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": []
@@ -7123,6 +9940,12 @@
    ],
    "depth": 1,
    "imports": 1,
+   "localImports": [
+    "src/testing/builders.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -7141,6 +9964,11 @@
    ],
    "depth": 1,
    "imports": 1,
+   "localImports": [
+    "src/services/resolvers/registry.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -7159,6 +9987,13 @@
    ],
    "depth": 1,
    "imports": 1,
+   "localImports": [
+    "src/extensions/request.ts",
+    "src/tenancy.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -7177,6 +10012,11 @@
    ],
    "depth": 1,
    "imports": 16,
+   "localImports": [
+    "src/types/contracts.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/create_tenant.ts",
@@ -7224,6 +10064,16 @@
    ],
    "depth": 1,
    "imports": 16,
+   "localImports": [
+    "src/services/hook_registry.ts",
+    "src/services/resolvers/resolver.ts",
+    "src/types/config/isolation.ts",
+    "src/types/contracts.ts"
+   ],
+   "reExports": [
+    "src/types/config/isolation.ts"
+   ],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/create_tenant.ts",
@@ -7296,6 +10146,11 @@
    ],
    "depth": 2,
    "imports": 16,
+   "localImports": [
+    "src/services/isolation/driver.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/create_tenant.ts",
@@ -7345,6 +10200,9 @@
    ],
    "depth": 1,
    "imports": 16,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/activate_tenant.ts",
@@ -7401,6 +10259,9 @@
    ],
    "depth": 1,
    "imports": 4,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_impersonate.ts"
@@ -7423,6 +10284,19 @@
    ],
    "depth": 0,
    "imports": 1,
+   "localImports": [
+    "src/types/backup.ts",
+    "src/types/config.ts",
+    "src/types/contracts.ts",
+    "src/types/isthmus.ts"
+   ],
+   "reExports": [
+    "src/types/backup.ts",
+    "src/types/config.ts",
+    "src/types/contracts.ts",
+    "src/types/isthmus.ts"
+   ],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": []
@@ -7441,6 +10315,9 @@
    ],
    "depth": 1,
    "imports": 14,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/activate_tenant.ts",
@@ -7496,6 +10373,11 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/models/satellites/tenant_audit_log.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_audit_export.ts"
@@ -7519,6 +10401,12 @@
    ],
    "depth": 1,
    "imports": 2,
+   "localImports": [
+    "src/config.ts",
+    "src/isthmus/guarded_identifier.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -7538,6 +10426,12 @@
    ],
    "depth": 1,
    "imports": 4,
+   "localImports": [
+    "src/config.ts",
+    "src/isthmus/guarded_identifier.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_feature_flag_delete.ts",
@@ -7563,6 +10457,9 @@
    ],
    "depth": 1,
    "imports": 2,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/run_tenant_migrations.ts",
@@ -7583,6 +10480,9 @@
    ],
    "depth": 1,
    "imports": 3,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_repl.ts",
@@ -7611,6 +10511,9 @@
    ],
    "depth": 1,
    "imports": 6,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -7628,6 +10531,9 @@
    ],
    "depth": 1,
    "imports": 13,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/create_tenant.ts",
@@ -7666,6 +10572,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 7,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/create_tenant.ts",
@@ -7686,6 +10595,9 @@
    ],
    "depth": 1,
    "imports": 1,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -7703,6 +10615,15 @@
    ],
    "depth": 0,
    "imports": 3,
+   "localImports": [
+    "src/isthmus/audit.ts",
+    "src/utils/signals.ts",
+    "src/utils/url.ts"
+   ],
+   "reExports": [
+    "src/utils/url.ts"
+   ],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_repl.ts",
@@ -7733,6 +10654,11 @@
    ],
    "depth": 1,
    "imports": 2,
+   "localImports": [
+    "src/utils/crypto.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_repl.ts",
@@ -7757,6 +10683,11 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [
+    "src/utils/crypto.ts"
+   ],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_secrets_reencrypt.ts"
@@ -7777,6 +10708,9 @@
    ],
    "depth": 0,
    "imports": 8,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/activate_tenant.ts",
@@ -7806,6 +10740,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 3,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_purge_expired.ts"
@@ -7827,6 +10764,9 @@
    ],
    "depth": 1,
    "imports": 1,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": [
@@ -7847,6 +10787,9 @@
    ],
    "depth": 1,
    "imports": 4,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [
     "src/commands/tenant_repl.ts",
@@ -7875,6 +10818,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "configure.ts",
    "namedReach": [],
    "declares": []
@@ -7888,6 +10834,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "configure.ts",
    "namedReach": [],
    "declares": []
@@ -7901,6 +10850,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "configure.ts",
    "namedReach": [],
    "declares": []
@@ -7914,6 +10866,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "configure.ts",
    "namedReach": [],
    "declares": []
@@ -7927,6 +10882,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "configure.ts",
    "namedReach": [],
    "declares": []
@@ -7940,6 +10898,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "configure.ts",
    "namedReach": [],
    "declares": []
@@ -7953,6 +10914,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "configure.ts",
    "namedReach": [],
    "declares": []
@@ -7966,6 +10930,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "configure.ts",
    "namedReach": [],
    "declares": []
@@ -7979,6 +10946,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "configure.ts",
    "namedReach": [],
    "declares": []
@@ -7992,6 +10962,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "configure.ts",
    "namedReach": [],
    "declares": []
@@ -8005,6 +10978,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "configure.ts",
    "namedReach": [],
    "declares": []
@@ -8018,6 +10994,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "configure.ts",
    "namedReach": [],
    "declares": []
@@ -8031,6 +11010,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": []
@@ -8044,6 +11026,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "configure.ts",
    "namedReach": [],
    "declares": []
@@ -8057,6 +11042,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "configure.ts",
    "namedReach": [],
    "declares": []
@@ -8070,6 +11058,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": null,
    "namedReach": [],
    "declares": []
@@ -8083,6 +11074,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "configure.ts",
    "namedReach": [],
    "declares": []
@@ -8096,6 +11090,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "configure.ts",
    "namedReach": [],
    "declares": []
@@ -8109,6 +11106,9 @@
    "publishedBy": [],
    "depth": null,
    "imports": 0,
+   "localImports": [],
+   "reExports": [],
+   "reExportsDefault": [],
    "namedBy": "configure.ts",
    "namedReach": [],
    "declares": []

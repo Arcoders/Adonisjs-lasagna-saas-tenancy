@@ -237,7 +237,12 @@ like a T1 concern.
 It is not. If impersonation is absent, nobody can impersonate, and no tenant boundary weakens. What
 must not be conditional is that an impersonated action is **recorded**, and that obligation belongs
 to whatever writes the audit trail, which is sol. `providers/installers/audit_wiring.ts:14-25`
-already pairs the two.
+already pairs the two. **That pairing is the frozen tree's and it does not survive the carry**, which the
+panel of 2026-09-25 found and `DECISION-2026-09-29-carry-rows.md` records: one of the three singletons
+those lines register is `ImpersonationService`, which departs, so the installer lands in sol `rewritten`
+and registering the audit service and its destination registry alone. The sentence is evidence that the
+two belonged together in core, and it is not a description of sol's wiring. In sol the pairing is the
+seam this section names below, and the correction of 2026-09-16 is what gave that seam an owner.
 
 So sol publishes the actor-attribution seam and the audit floor. The impersonation satellite is a
 consumer of both. The rule generalises: **a feature leaves, its obligation to be observable does
