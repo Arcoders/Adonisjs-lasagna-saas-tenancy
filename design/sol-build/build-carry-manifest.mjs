@@ -128,38 +128,64 @@ export const PLACEMENT = {}
 export const UNROWED_CEILING = 368
 
 /**
- * The number of entry points `03-abi.md` section 3 must still yield.
+ * The number of entry points `03-abi.md` section 3 must yield, exactly.
  *
  * A parse that stops matching reports an empty set, every row's entry then reads as unknown, and
  * the run is red for a reason that has nothing to do with the manifest. That is loud, which is the
- * right failure, and this floor is what makes a QUIET version of it impossible: a table reworded so
+ * right failure, and this count is what makes a QUIET version of it impossible: a table reworded so
  * that fifteen of nineteen rows still match would otherwise pass while four real entries were
  * refused. It moves in the same commit as a decision that adds or removes an entry.
+ *
+ * IT BINDS IN BOTH DIRECTIONS SINCE 2026-09-29, and it was a floor until then. The closing round over
+ * the rule that holds crosswalk destinations against this set added a table of deleted entries to
+ * `03-abi.md`, a table the document could plausibly carry, and watched `/internal` come back as an
+ * entry: the set grew to twenty-two, a floor of nineteen said nothing, and the defect the rule was
+ * written for passed it. The reader below is now scoped to its table as well, and this is the second
+ * half, the one that still holds if the table's header is ever repeated. `PINNED_FLOOR` in
+ * `check-evidence-corpus.mjs` took the same step on 2026-09-28 for the same reason.
  */
 export const ENTRY_FLOOR = 19
 
 /**
- * The number of placed symbols `CROSSWALK.md` must still yield.
+ * The number of placed symbols `CROSSWALK.md` must yield, exactly.
  *
  * Without it the cross-check against that table is inert the moment the table is emptied or its
  * row shape changes: `destinationsFor` returns nothing for every file, no row can contradict
  * anything, and the run is green over a rule that checked nothing. Same argument as
  * {@link ENTRY_FLOOR} and the same discipline: it moves in the commit that moves the table.
+ *
+ * AND IT BINDS BOTH WAYS for the reason {@link ENTRY_FLOOR} does. It was 157 and a floor while the
+ * table held 165, so eight rows could stop being read with nothing reporting it, and the closing round
+ * of 2026-09-29 produced one such row: a placement with an empty entry rendered a `To` cell the reader
+ * skips, and the count fell to 164 inside a floor of 157. `build-crosswalk.mjs` refuses to render that
+ * row since the same day, and this is what still notices a row the reader cannot parse.
  */
-export const CROSSWALK_FLOOR = 157
+export const CROSSWALK_FLOOR = 165
 
 /**
- * Sol's entry points, read from the table in `03-abi.md` section 3.
+ * Sol's entry points, read from the table in `03-abi.md` section 3, and from nothing else in it.
  *
  * The first cell of every row of that table is the entry in a backtick span, and every entry is
- * either `.` or starts with a slash. Nothing else in the document has that shape, which is what
- * makes a regex honest here rather than a guess: the alternative was a copy of the list, and a copy
+ * either `.` or starts with a slash. The alternative to reading it was a copy of the list, and a copy
  * is what left three committed records saying seventeen after the set reached nineteen.
+ *
+ * SCOPED TO THE TABLE SINCE 2026-09-29. This matched that row shape anywhere in the document, on the
+ * ground that nothing else in it had the shape. That was a fact about the document's current prose and
+ * not a property of the reader, and the closing round broke it with one realistic edit: a table of the
+ * entries sol deletes, under section 3's paragraph that deletes them, put `/internal` back in the set,
+ * and the rule holding crosswalk destinations against this set then let through the exact defect it was
+ * written to catch. The rows read are the ones under the header `| Entry | What it carries |`, up to the
+ * first line that is not a table row; a document with no such header yields nothing, which the count
+ * above turns into a red run rather than an empty set nobody notices.
  */
 export function entriesFrom(abi) {
   const out = []
-  for (const m of abi.matchAll(/^\|\s*`(\.|\/[a-z0-9_/-]+)`\s*\|/gm)) {
-    if (!out.includes(m[1])) out.push(m[1])
+  const lines = abi.split(/\r?\n/)
+  const header = lines.findIndex((l) => /^\|\s*Entry\s*\|\s*What it carries\s*\|/.test(l))
+  if (header < 0) return out
+  for (let i = header + 2; i < lines.length && lines[i].startsWith('|'); i++) {
+    const m = /^\|\s*`(\.|\/[a-z0-9_/-]+)`\s*\|/.exec(lines[i])
+    if (m && !out.includes(m[1])) out.push(m[1])
   }
   return out
 }
@@ -272,19 +298,26 @@ export function validate({ files, entries, placement, anchors = new Map(), place
   if (files.length === 0) {
     v.push('the carry census holds no file, so every number below is a zero nobody measured')
   }
-  if (entries.length < entryFloor) {
+  if (entries.length !== entryFloor) {
     v.push(
-      `03-abi.md section 3 yields ${entries.length} entry points, below the declared floor of ${entryFloor}. ` +
-        `Either an entry was removed by a decision, in which case move the floor in that commit, or ` +
-        `the table was reworded out of this generator's reach and every row's entry is now unchecked`
+      entries.length < entryFloor
+        ? `03-abi.md section 3 yields ${entries.length} entry points, below the declared ${entryFloor}. ` +
+            `Either an entry was removed by a decision, in which case move ENTRY_FLOOR in that commit, or ` +
+            `the table was reworded out of this generator's reach and every row's entry is now unchecked`
+        : `03-abi.md section 3 yields ${entries.length} entry points, above the declared ${entryFloor}. ` +
+            `Either an entry was added by a decision, in which case move ENTRY_FLOOR in that commit, or ` +
+            `the reader is taking rows that are not entries, and a destination nobody publishes now passes`
     )
   }
 
-  if (placed.size < crosswalkFloor) {
+  if (placed.size !== crosswalkFloor) {
     v.push(
-      `CROSSWALK.md yields ${placed.size} placed symbols, below the declared floor of ${crosswalkFloor}. ` +
-        `Either the table shrank by a decision, in which case move the floor in that commit, or its ` +
-        `rows changed shape and no row here is checked against it any more`
+      placed.size < crosswalkFloor
+        ? `CROSSWALK.md yields ${placed.size} placed symbols, below the declared ${crosswalkFloor}. Either ` +
+            `the table shrank by a decision, in which case move CROSSWALK_FLOOR in that commit, or rows ` +
+            `stopped being readable and are no longer checked against anything`
+        : `CROSSWALK.md yields ${placed.size} placed symbols, above the declared ${crosswalkFloor}. Move ` +
+            `CROSSWALK_FLOOR in the commit that grew the table, so a row lost later is a count that moves`
     )
   }
 
@@ -298,6 +331,24 @@ export function validate({ files, entries, placement, anchors = new Map(), place
         `CROSSWALK.md sends symbols to ${to}, which is not in this generator's SATELLITES. Either a ` +
           `satellite was added to the design and not here, in which case add it in that commit, or ` +
           `the table names a package wave 10 does not build`
+      )
+    }
+  }
+
+  // THE OTHER HALF OF THE SAME RULE, and it was missing until 2026-09-29. The loop above holds every
+  // destination that is a package against SATELLITES and let every destination beginning with `.` or
+  // `/` through unread, on the assumption that such a string is an entry point. It is only a string.
+  // The re-derivation of the demand census on 2026-09-28 placed `createResolverStateBaseline` and
+  // `validateResolvedHostIsPublic` at `/internal`, an entry `03-abi.md` section 3 deletes in a
+  // paragraph of its own, and every gate stayed green: this one read the table and trusted the prefix,
+  // and the only symptom was a row two rules downstream disagreeing with a destination nobody had
+  // questioned. A symbol placed at an entry sol does not have is a symbol no consumer can reach.
+  for (const to of new Set([...placed.values()].filter((d) => d.startsWith('.') || d.startsWith('/')))) {
+    if (!entries.includes(to)) {
+      v.push(
+        `CROSSWALK.md places symbols at ${to}, which is not an entry point of 03-abi.md section 3. ` +
+          `A consumer re-pointed there reaches nothing, so either the owner map in build-crosswalk.mjs ` +
+          `names the wrong entry or 03-abi.md gained an entry this table has not been told about`
       )
     }
   }
@@ -595,7 +646,9 @@ export function render(census, entries, placement, placed = new Map()) {
 
 function selfTest() {
   const failures = []
+  let ran = 0
   const say = (label, ok, detail = '') => {
+    ran++
     if (!ok) failures.push(label)
     console.log(`${ok ? 'ok  ' : 'FALLA'}  ${label}${ok || !detail ? '' : `  (${detail})`}`)
   }
@@ -620,7 +673,10 @@ function selfTest() {
     'src/b.ts': ['packages/sol/src/b.ts', UNPUBLISHED, 'rewritten'],
     'stubs/c.stub': ['', UNPUBLISHED, 'dropped'],
   }
-  const base = (over = {}) => ({ files, entries, placement: good, ceiling: 0, crosswalkFloor: 0, ...over })
+  // The crosswalk count binds both ways since 2026-09-29, so the fixture declares the size of whatever
+  // map a case passes. DECLARED WORK SPLIT: this is tautological on purpose, so the cases that test other
+  // rules do not also test the count; the cases for the count pass a literal and can fail.
+  const base = (over = {}) => ({ files, entries, placement: good, ceiling: 0, crosswalkFloor: (over.placed ?? new Map()).size, ...over })
 
   const cases = [
     ['mutante nulo: tres filas bien puestas y un techo de cero no violan nada', base(), 0],
@@ -699,6 +755,23 @@ function selfTest() {
       'un satelite que CROSSWALK.md nombra y SATELLITES no lleva falla, asi que la lista no envejece en silencio',
       base({ placement: {}, ceiling: 3, placed: new Map([['Widget', '@adonisjs-lasagna/nuevo']]) }),
       1,
+    ],
+    // The other half of the same rule. The first case is the defect of 2026-09-28 as it was
+    // committed: two symbols placed at `/internal`, an entry 03-abi.md deletes, with every gate green.
+    [
+      'un simbolo que CROSSWALK.md coloca en una entrada que 03-abi.md no declara falla',
+      base({ placement: {}, ceiling: 3, placed: new Map([['Widget', '/internal']]) }),
+      1,
+    ],
+    [
+      'un destino que empieza por punto y no es la entrada raiz falla, y no escapa entre las dos mitades',
+      base({ placement: {}, ceiling: 3, placed: new Map([['Widget', './testing']]) }),
+      1,
+    ],
+    [
+      'mutante nulo: el mismo simbolo en una entrada que 03-abi.md si declara no falla',
+      base({ placement: {}, ceiling: 3, placed: new Map([['Widget', '/testing']]) }),
+      0,
     ],
     [
       'un destino que anchor-debt.json le da a una ola POSTERIOR no falla: la ola 2 crea el fichero y la 4 escribe el mecanismo',
@@ -786,10 +859,20 @@ function selfTest() {
   // The entry set comes out of the real document, which is the half a pure input cannot check.
   const abi = existsSync(ABI) ? readFileSync(ABI, 'utf8') : ''
   const parsed = entriesFrom(abi)
-  say(`el set de entradas sale de 03-abi.md y da ${parsed.length}`, parsed.length >= ENTRY_FLOOR && parsed.includes('.') && parsed.includes('/providers/sol_provider'), parsed.join(' '))
+  say(`el set de entradas sale de 03-abi.md y da ${parsed.length}`, parsed.length === ENTRY_FLOOR && parsed.includes('.') && parsed.includes('/providers/sol_provider'), parsed.join(' '))
 
   // And a reworded table is a LOUD failure rather than a quiet one.
-  say('una tabla reformulada deja el set por debajo del suelo y la corrida roja', validate({ files, entries: entriesFrom('no table here'), placement: {}, ceiling: 3 }).some((v) => v.includes('below the declared floor')))
+  say('una tabla reformulada deja el set por debajo del suelo y la corrida roja', validate({ files, entries: entriesFrom('no table here'), placement: {}, ceiling: 3 }).some((v) => v.includes('entry points, below the declared')))
+
+  // THE READER IS SCOPED TO SECTION 3'S TABLE, and these are the closing round's reproduction of
+  // 2026-09-29, over the real document: a table of deleted entries added under the paragraph that
+  // deletes them put `/internal` back in the set while the reader matched the row shape anywhere.
+  const withDeleted = abi.replace('**`/internal` is deleted.**', '| Deleted entry | Where its symbols go |\n|---|---|\n| `/internal` | gone |\n\n**`/internal` is deleted.**')
+  const readDeleted = entriesFrom(withDeleted)
+  say('una tabla de entradas borradas en otra parte de 03-abi.md no se lee como entradas', withDeleted !== abi && !readDeleted.includes('/internal') && readDeleted.length === parsed.length, readDeleted.join(' '))
+  say('un documento sin la cabecera de la tabla no da ninguna entrada', entriesFrom('| `/types` | x |\n').length === 0)
+  say('una entrada de mas es tan roja como una de menos', validate({ files, entries: [...entries, '/internal'], placement: {}, ceiling: 3 }).some((v) => v.includes('entry points, above the declared')))
+  say('un CROSSWALK.md con una fila de mas que la cuenta declarada es rojo', validate({ files, entries, placement: {}, ceiling: 3, placed: new Map([['Widget', '/types']]), crosswalkFloor: 0 }).some((v) => v.includes('placed symbols, above the declared')))
 
   // The crosswalk reader, over the committed table rather than over a paraphrase of it, and the
   // split measurement that refutes finding 46 of the closing round of 2026-09-19.
@@ -832,10 +915,13 @@ function selfTest() {
     shaped.endsWith('\n')
   say('el render lleva cabecera, la tabla y una fila por fichero del censo', shapeOk)
 
-  // The five assertions outside the case table, plus the eight over `reachOf`'s five words that
-  // landed on 2026-09-22 with the `chained` class.
-  const total = cases.length + 13
-  const FLOOR = 44
+  // COUNTED RATHER THAN ADDED UP. This was `cases.length + 13`, one number for the case table and a
+  // hand-written one for the assertions outside it, and on 2026-09-29 four new assertions over the
+  // entry reader left the printed count at 46 where 50 ran. A suite that miscounts itself is the same
+  // shape as a floor that cannot fall, so the count comes from `say`, the one place every assertion
+  // passes through, and the floor stays a literal.
+  const total = ran
+  const FLOOR = 51
   if (total < FLOOR) {
     console.error(`\nbuild-carry-manifest --self-test: ${total} casos, por debajo del suelo declarado de ${FLOOR}`)
     process.exit(1)

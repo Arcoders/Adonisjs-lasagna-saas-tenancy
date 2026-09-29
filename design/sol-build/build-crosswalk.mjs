@@ -215,10 +215,19 @@ const MAP = {
   RateLimitMiddleware: '/middleware',
   CustomDomainMiddleware: '/middleware',
 
-  // --- /internal, also first visible on 2026-09-28, both reached by a dynamic import. The frozen
-  // package already publishes both here.
-  createResolverStateBaseline: '/internal',
-  validateResolvedHostIsPublic: '/internal',
+  // --- Two symbols first visible on 2026-09-28, both reached by a dynamic import of the frozen
+  // `/internal`. They were placed at `/internal` that day, on the ground that the frozen package
+  // publishes them there, and `03-abi.md` section 3 deletes that entry in a paragraph of its own, so
+  // the placement sent two consumers to a subpath sol does not have. Nothing refused it, because
+  // `build-carry-manifest.mjs` held a package destination against its satellite list and read a
+  // destination beginning with `/` as an entry point on the strength of its first character; it holds
+  // both halves since 2026-09-29. Each now goes where its subject publishes. The resolver baseline is
+  // test surface: `satellite-test-kit/src/run_integration_suite.ts:161` calls it only after a
+  // `typeof ... === 'function'` test, so an absent export would not fail a satellite's suite, it
+  // would silently drop the resolver backstop from it. The host check is URL validation, which the
+  // `/egress` row names, and `src/utils/url.ts` already lands there for `validateExternalHttpsUrl`.
+  createResolverStateBaseline: '/testing',
+  validateResolvedHostIsPublic: '/egress',
 }
 
 /**
@@ -260,6 +269,9 @@ const WITHHELD = {
   __configureTenancyForTests: `${BENCH}, and it is a test seam the published surface must not carry`,
 }
 
+/** How the `From` column spells a consumer that reaches the built package by a path. See the loop. */
+const DEEP = '(deep)'
+
 const bySymbol = new Map()
 for (const r of demand) {
   if (r.isTest) continue
@@ -274,7 +286,13 @@ for (const r of demand) {
     bySymbol.set(r.symbol, { from: new Set(), sites: 0, pkgs: new Set(), typeOnly: true })
   }
   const e = bySymbol.get(r.symbol)
-  e.from.add(r.subpath)
+  // A DEEP ROW HAS NO SUBPATH, and until 2026-09-29 the absence was rendered as one. A consumer that
+  // reaches the built package by a path rather than through the exports map carries `via: 'deep'` and no
+  // `subpath` key at all, so `add(undefined)` joined into the column as an empty token: five rows read
+  // "`/sdk `", with nothing to say that a second route existed or what it was. That is R6 in the half of
+  // this table a person reads, the absence of a value printed where a value goes. The token below is
+  // not a subpath, since every subpath begins with `.` or `/`, so it cannot be mistaken for one.
+  e.from.add(r.subpath ?? DEEP)
   e.sites++
   e.pkgs.add(r.pkg)
   if (!r.typeOnly) e.typeOnly = false
@@ -300,14 +318,19 @@ for (const [symbol, e] of [...bySymbol].sort((a, b) => b[1].sites - a[1].sites))
     continue
   } else {
     const placed = MAP[symbol]
-    if (!placed) {
+    // AN EMPTY PLACEMENT IS NO PLACEMENT, and until 2026-09-29 only a missing one counted. `!placed` is
+    // false for the array `['', 'resolverBaseline']`, so a rename pair with an empty entry rendered a
+    // row whose `To` cell the manifest's reader cannot parse: the closing round of that day watched the
+    // row vanish from the cross-check with every gate green, the count falling inside a floor. The
+    // entry and, for a pair, the new name must both be non-empty strings, or the symbol is unplaced.
+    const entry = Array.isArray(placed) ? placed[0] : placed
+    const newName = Array.isArray(placed) ? placed[1] : ''
+    if (typeof entry !== 'string' || entry === '' || (Array.isArray(placed) && (typeof newName !== 'string' || newName === ''))) {
       to = '?'
       unplaced.push(symbol)
-    } else if (Array.isArray(placed)) {
-      to = placed[0]
-      rename = placed[1]
     } else {
-      to = placed
+      to = entry
+      rename = newName
     }
   }
   rows.push({
@@ -348,6 +371,32 @@ lines.push('')
 lines.push('| Package | Symbols to re-point |')
 lines.push('|---|---|')
 for (const [p, n] of [...byPkg].sort((a, b) => b[1] - a[1])) lines.push(`| \`${p}\` | ${n} |`)
+lines.push('')
+// THE DEMAND EACH DESTINATION RECEIVES, generated because it used to be typed. `03-abi.md` section 3
+// carried a sites column beside its entry-point set, written once and never re-derived, and on
+// 2026-09-29 it disagreed with this table in fourteen of seventeen rows, `/sdk` by thirty-six sites
+// and `/middleware` by eleven, while every gate was green, because no gate read that column. A count
+// restated beside the generator that owns it is a copy nobody holds, so the column left that document
+// and the number lives here, where the only way to change it is to change what it counts.
+const byDest = new Map()
+for (const r of rows) {
+  const e = byDest.get(r.to) ?? { symbols: 0, sites: 0 }
+  e.symbols++
+  e.sites += r.sites
+  byDest.set(r.to, e)
+}
+lines.push('## Demand per destination')
+lines.push('')
+lines.push(
+  'The production import sites each destination receives, from the map below. An entry point of ' +
+    '`03-abi.md` section 3 with no row here has no measured import demand by name.'
+)
+lines.push('')
+lines.push('| Destination | Symbols | Sites |')
+lines.push('|---|---|---|')
+for (const [to, e] of [...byDest].sort((a, b) => b[1].sites - a[1].sites || (a[0] < b[0] ? -1 : 1))) {
+  lines.push(`| \`${to}\` | ${e.symbols} | ${e.sites} |`)
+}
 lines.push('')
 lines.push('## The map')
 lines.push('')
@@ -420,6 +469,26 @@ if (unplaced.length) {
 // A DECLARED ROW THAT NO LONGER APPLIES FAILS TOO, so the list can only shrink. Without it a symbol that
 // stopped being demanded, or that was later published, would keep a withheld row forever and the table
 // would carry a decision about nothing.
+// A MAP ROW THE DECISION ORDER CAN NEVER READ FAILS TOO. The loop above decides a symbol in a fixed
+// order, LEAVING first, then WITHHELD, then MAP, so a symbol that also carries a MAP row keeps that row
+// forever and the row decides nothing. It is the half-edit of the move this table exists to make
+// visible: publishing a withheld symbol means adding its MAP line AND deleting its WITHHELD line, and
+// with only the first the symbol stays withheld while the source reads as though it were published.
+// Compared on the bare name, because `default:X` and `X` are one class once MFT-07 gives the default
+// binding its named export, and the closing round of 2026-09-29 half-published `TenantAdapter` that way:
+// a MAP line `TenantAdapter` beside the WITHHELD line `default:TenantAdapter` was silent, since an exact
+// comparison saw two different keys.
+const bare = (s) => s.replace(/^default:/, '')
+const decidedFirst = new Set([...LEAVING.keys(), ...Object.keys(WITHHELD)].map(bare))
+const shadowed = Object.keys(MAP).filter((s) => decidedFirst.has(bare(s)))
+if (shadowed.length > 0) {
+  console.log(
+    `VIOLACION  MAP places ${shadowed.join(', ')}, which ${shadowed.length === 1 ? 'is' : 'are'} also ` +
+      `decided by LEAVING or WITHHELD, and those are read first, so the MAP row is read by nothing. ` +
+      `Delete the line that no longer holds, in the same commit`
+  )
+  process.exit(1)
+}
 const stale = Object.keys(WITHHELD).filter((s) => !withheld.includes(s))
 if (stale.length > 0) {
   console.log(

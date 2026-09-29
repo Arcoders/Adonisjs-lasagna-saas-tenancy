@@ -61,39 +61,50 @@ documented property nothing holds, and it is right.
 
 ## 3. Sol's entry-point set
 
-Designed from the demand data rather than from where files sit. The right-hand column is the measured
-production demand that lands in each entry after the boundary in `02-boundary.md` removes 22 symbols
-belonging to the six departing satellites and the quota engine.
+Designed from the demand data rather than from where files sit. The measured production demand that
+lands in each entry, after the boundary in `02-boundary.md` sends the six departing satellites' symbols
+and the quota engine's out, is printed per destination by `CROSSWALK.md`, and it is not restated here.
 
-**Observed, `build-abi-partition.mjs`: sol publishes 136 symbols across 530 import sites**, down
-from 634 published today. The instrument was `abi-partition.mjs`, an evidence script, until
-2026-09-20, when it moved and became a generator with a `--check`, because it measures no tree: it
-is a pure function of
-the committed demand census and a hand-written owner map. Of the 158 symbols it partitions, 130 have
-no row in that map and are assumed to be sol's, which is a declared ceiling that can only shrink and
-not a decision anybody has taken; `HARDENING-2026-09-20-evidence-fence.md` carries the measurement.
+**This table carried a sites column until 2026-09-29**, and the sentence below it carried the totals.
+Both were typed once and never re-derived, and nothing read either of them. When the demand census was
+re-derived on 2026-09-28 the column disagreed with the generated table in fourteen of its seventeen
+rows, `/sdk` by thirty-six sites and `/middleware` by eleven, and the sentence said sol publishes 136
+symbols across 530 import sites while the generator it cited printed 161 across 581. It was wrong in
+kind as well as in number: the generator counts (entry, symbol) pairs, so one symbol imported through
+two subpaths is two, which is the incommensurability `INSTRUMENT-2026-09-21-carry-manifest.md` found in
+the 477, and "publishes" was false for the thirteen names `CROSSWALK.md` withholds, which stay in sol
+and are published by nothing. A count restated beside the generator that owns it is a copy nobody
+holds, so the copies are gone.
 
-| Entry | What it carries | Sites |
-|---|---|---|
-| `.` | Activation and configuration: `tenancy`, `withTenantScope`, `getConfig`, `setConfig`, `defineConfig`, and `configure`. **`configure` was added 2026-09-24** by `DECISION-2026-09-24-carry-verdicts.md`, and it is forced rather than chosen: `@adonisjs/core` 7.5.0's configure command does `this.app.import(packageName)` and then reads `packageExports.configure`, warning "the module does not export the configure hook" and publishing nothing when it is absent, which is read at `node_modules/@adonisjs/core/build/commands/configure.js:55` and `:119-120` of the frozen monorepo. There is no fallback to the `adonisjs.configure` field of `package.json`, which that file never reads. The frozen package carries the re-export at `src/index.ts:160` with the same reasoning beside it, written after `4dfdae9` found the quickstart's first command to be a silent no-op. This entry is where a host's database schema is decided, so an omission here is the same class of defect as the provider subpath wave 1 landed. | 54 |
-| `/types` | Contracts and closed vocabularies: `TenantModelContract`, `TenantStatus`, `TenantRepositoryContract`, `TENANT_REPOSITORY`, the resolver and Isthmus vocabularies, `MultitenancyConfig`, and the `Plane` and `ScopeAxis` vocabularies the model statics are typed over; and, added 2026-09-15 per `08-scope.md`'s SCP-04, the `ScopedTransaction` type the `/isolation` row's choke takes. | 111 |
-| `/models` | The three base classes and the mixins, four of each since 2026-09-15 when ISO-01 added the per-tenant backoffice form. Replaces `/base-models` and `/mixins`. **Corrected by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 4): the mixins come first, because under Lucid 22's generated schema classes `compose(CustomerSchema, TenantPlane)` is the default authoring shape and a base class is the exception. The entry carries the four plane mixins `TenantPlane`, `BackofficePlane`, `PerTenantBackofficePlane` and `CentralPlane`, the fourth added 2026-09-15 when ISO-01 settled who sets the per-tenant scope; the four base classes `TenantBaseModel`, `BackofficeBaseModel`, `TenantBackofficeModel` and `CentralBaseModel`, the third added the same day, as the convenience for a model with no schema class; `TracksDataChanges`; the registration choke `registerModel` with its `PlaneDeclaredModel` constraint, which is what forces the `plane` and `scope` statics, since neither a base class nor a mixin can force a static on a subclass; and the adapter's total read `planeOf`. The `Plane` and `ScopeAxis` vocabularies the constraint reads are closed vocabularies and publish from `/types` with the others. The site count is the old tree's measured demand, and the new names add nothing to it. | 32 |
-| `/sdk` | The satellite ABI: manifest, contract compatibility, configure kit, guard audit factory, identifier helpers. | 71 |
-| `/plugin` | The plugin ABI: `definePlugin`, the builders, the API version. | 27 |
-| `/events` | Lifecycle events. | 35 |
-| `/egress` | `safeFetch`, its options and failure kinds, URL validation, the abort-signal helpers. Replaces `/safe-fetch` and `/signals`. | 27 |
-| `/health` | Probes, the doctor and its checks, satellite metric families, the routes helper. | 30 |
-| `/observability` | The tracer, cache, queue and breaker contracts and their accessors, the log context, resilience. | 20 |
-| `/exceptions` | Typed failures. | 15 |
-| `/isolation` | The driver seam, `getActiveDriver`, table location, vector provisioning, statement splitting. **Extended 2026-09-15** (the audit's step 0b, `06-isolation.md`'s ISO-12): the `backoffice` namespace with `backoffice.table(trx, name)`, the one raw spelling for a shared-plane relation, so the golden carries the choke's signature under ABI-01. Its argument comes from `08-scope.md`'s SCP-04 and publishes where the scope does: `scope.transaction(fn)` is a method of the scope `tenancy.run` mints from `.`, not an export of its own, and its `ScopedTransaction` type publishes from `/types` beside `Plane`. | 12 |
-| `/secrets` | `readSecret`, `writeSecret`, the secret class, and the envelope primitives that were in `/internal`. They keep the `enc_v2` envelope over the framework's `EncryptionManager`, per `15-egress.md` section 7's decision 8. | 11 |
-| `/audit` | The audit floor, the destination registry and its receipt, the audit row, the WORM writer and its db type, and the immutability-trigger reader with its three closed arrays and its enablement parser. | 9 |
-| `/metering` | The quota contract: the reservation type, its parser, the rail interface, the failure vocabulary and the exception. No engine. | 8 |
-| `/jobs` | `InstallTenant`, `UninstallTenant`. | 5 |
-| `/middleware` | The kernel middlewares, without the two plan-derived ones. | 2 |
-| `/testing` | The test surface sol publishes. | 2 |
-| `/commands` | The ace command index. Referenced by string from `adonisrc`, imported by nobody. | 0 |
-| `/providers/sol_provider` | The provider a host registers. **Added 2026-09-19** by `DECISION-2026-09-19-greenfield-execution.md` section H and landed 2026-09-20 by wave 1 (`WAVE-1-2026-09-20-root-and-skeleton.md`). The set above had eighteen rows and none of them was a provider, while core publishes `./providers/multitenancy_provider` and its `configure` writes that exact string into the host's own git-tracked `adonisrc.ts`. Running the line a host runs after the rename gave `ERR_PACKAGE_PATH_NOT_EXPORTED`, so `20-execution.md` section 2's rule, the one that document calls more important than the waves, lived inside a module no host could load. Referenced by string, imported by nobody, and the same shape as `/commands` for the same reason. | 0 |
+**Observed, `build-abi-partition.mjs`**, which prints the (entry, symbol) pairs of production demand
+that stay in sol and those that leave, against 634 pairs core publishes today. The instrument was
+`abi-partition.mjs`, an evidence script, until 2026-09-20, when it moved and became a generator with a
+`--check`, because it measures no tree: it is a pure function of the committed demand census and a
+hand-written owner map. The names with no row in that map are assumed to be sol's, which is a declared
+ceiling, `UNOWNED_CEILING`, that can only shrink and not a decision anybody has taken;
+`HARDENING-2026-09-20-evidence-fence.md` carries the measurement.
+
+| Entry | What it carries |
+|---|---|
+| `.` | Activation and configuration: `tenancy`, `withTenantScope`, `getConfig`, `setConfig`, `defineConfig`, and `configure`. **`configure` was added 2026-09-24** by `DECISION-2026-09-24-carry-verdicts.md`, and it is forced rather than chosen: `@adonisjs/core` 7.5.0's configure command does `this.app.import(packageName)` and then reads `packageExports.configure`, warning "the module does not export the configure hook" and publishing nothing when it is absent, which is read at `node_modules/@adonisjs/core/build/commands/configure.js:55` and `:119-120` of the frozen monorepo. There is no fallback to the `adonisjs.configure` field of `package.json`, which that file never reads. The frozen package carries the re-export at `src/index.ts:160` with the same reasoning beside it, written after `4dfdae9` found the quickstart's first command to be a silent no-op. This entry is where a host's database schema is decided, so an omission here is the same class of defect as the provider subpath wave 1 landed. |
+| `/types` | Contracts and closed vocabularies: `TenantModelContract`, `TenantStatus`, `TenantRepositoryContract`, `TENANT_REPOSITORY`, the resolver and Isthmus vocabularies, `MultitenancyConfig`, and the `Plane` and `ScopeAxis` vocabularies the model statics are typed over; and, added 2026-09-15 per `08-scope.md`'s SCP-04, the `ScopedTransaction` type the `/isolation` row's choke takes. |
+| `/models` | The three base classes and the mixins, four of each since 2026-09-15 when ISO-01 added the per-tenant backoffice form. Replaces `/base-models` and `/mixins`. **Corrected by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 4): the mixins come first, because under Lucid 22's generated schema classes `compose(CustomerSchema, TenantPlane)` is the default authoring shape and a base class is the exception. The entry carries the four plane mixins `TenantPlane`, `BackofficePlane`, `PerTenantBackofficePlane` and `CentralPlane`, the fourth added 2026-09-15 when ISO-01 settled who sets the per-tenant scope; the four base classes `TenantBaseModel`, `BackofficeBaseModel`, `TenantBackofficeModel` and `CentralBaseModel`, the third added the same day, as the convenience for a model with no schema class; `TracksDataChanges`; the registration choke `registerModel` with its `PlaneDeclaredModel` constraint, which is what forces the `plane` and `scope` statics, since neither a base class nor a mixin can force a static on a subclass; and the adapter's total read `planeOf`. The `Plane` and `ScopeAxis` vocabularies the constraint reads are closed vocabularies and publish from `/types` with the others. The measured demand `CROSSWALK.md` prints for this entry is the old tree's, and the new names add nothing to it. |
+| `/sdk` | The satellite ABI: manifest, contract compatibility, configure kit, guard audit factory, identifier helpers. |
+| `/plugin` | The plugin ABI: `definePlugin`, the builders, the API version. |
+| `/events` | Lifecycle events. |
+| `/egress` | `safeFetch`, its options and failure kinds, URL validation, the abort-signal helpers. Replaces `/safe-fetch` and `/signals`. |
+| `/health` | Probes, the doctor and its checks, satellite metric families, the routes helper. |
+| `/observability` | The tracer, cache, queue and breaker contracts and their accessors, the log context, resilience. |
+| `/exceptions` | Typed failures. |
+| `/isolation` | The driver seam, `getActiveDriver`, table location, vector provisioning, statement splitting. **Extended 2026-09-15** (the audit's step 0b, `06-isolation.md`'s ISO-12): the `backoffice` namespace with `backoffice.table(trx, name)`, the one raw spelling for a shared-plane relation, so the golden carries the choke's signature under ABI-01. Its argument comes from `08-scope.md`'s SCP-04 and publishes where the scope does: `scope.transaction(fn)` is a method of the scope `tenancy.run` mints from `.`, not an export of its own, and its `ScopedTransaction` type publishes from `/types` beside `Plane`. |
+| `/secrets` | `readSecret`, `writeSecret`, the secret class, and the envelope primitives that were in `/internal`. They keep the `enc_v2` envelope over the framework's `EncryptionManager`, per `15-egress.md` section 7's decision 8. |
+| `/audit` | The audit floor, the destination registry and its receipt, the audit row, the WORM writer and its db type, and the immutability-trigger reader with its three closed arrays and its enablement parser. |
+| `/metering` | The quota contract: the reservation type, its parser, the rail interface, the failure vocabulary and the exception. No engine. |
+| `/jobs` | `InstallTenant`, `UninstallTenant`. |
+| `/middleware` | The kernel middlewares, without the two plan-derived ones. |
+| `/testing` | The test surface sol publishes. |
+| `/commands` | The ace command index. Referenced by string from `adonisrc`, imported by nobody. |
+| `/providers/sol_provider` | The provider a host registers. **Added 2026-09-19** by `DECISION-2026-09-19-greenfield-execution.md` section H and landed 2026-09-20 by wave 1 (`WAVE-1-2026-09-20-root-and-skeleton.md`). The set above had eighteen rows and none of them was a provider, while core publishes `./providers/multitenancy_provider` and its `configure` writes that exact string into the host's own git-tracked `adonisrc.ts`. Running the line a host runs after the rename gave `ERR_PACKAGE_PATH_NOT_EXPORTED`, so `20-execution.md` section 2's rule, the one that document calls more important than the waves, lived inside a module no host could load. Referenced by string, imported by nobody, and the same shape as `/commands` for the same reason. |
 
 **Extended 2026-09-16 by the cross-tenant review** (`REVIEW-2026-09-16-cross-tenant.md`), with no new
 entry point, and corrected the same day after its panel, which found the first version publishing two
@@ -127,11 +138,17 @@ one to `/types`. `src/services/` is 117 of the 368 files of the frozen package, 
 the main entry rule for a third of the carry manifest, and nothing held it against the generated
 table that contradicted it. Both artefacts were gated and both were green.
 
-**`/internal` is deleted.** Its nine live symbols move to `/secrets`, `/audit`, `/isolation` and
-`/sdk`, the fourth being `mapWithConcurrency` and the fourth name added on 2026-09-24 by the same
-reading. A
-subpath that promises instability and has three dependent packages is a promise nobody can keep, and
-`packages/crypto/src/models/with_encrypted_fields.ts:19` already hand-copies a type rather than
+**`/internal` is deleted.** Its twelve live symbols move to `/secrets`, `/audit`, `/isolation`, `/sdk`,
+`/egress` and `/testing`. This sentence said nine and four destinations, the fourth being
+`mapWithConcurrency` and added on 2026-09-24, until the demand census was re-derived on 2026-09-28
+against a reader that crosses `await import()` and a re-export. That found three more:
+`validateExternalHttpsUrl`, re-exported by `packages/admin/src/controllers/helpers.ts:11`, and two
+reached only by a dynamic import, `validateResolvedHostIsPublic` from `packages/sso/src/sso_service.ts`
+and `createResolverStateBaseline` from `packages/satellite-test-kit/src/run_integration_suite.ts`. The
+same re-derivation placed those two at `/internal` itself, the entry this paragraph deletes, and no gate
+refused it until 2026-09-29; `build-carry-manifest.mjs` now holds every crosswalk destination against
+this table. A subpath that promises instability and has six dependent packages is a promise nobody can
+keep, and `packages/crypto/src/models/with_encrypted_fields.ts:19` already hand-copies a type rather than
 importing it, which is what happens when a boundary is unusable.
 
 **`/config` folds into `.`.** `getConfig` has 41 import sites, the second most-used symbol in the
@@ -288,7 +305,7 @@ same ordering from a completely different starting point, and neither knew of th
 a strong argument repeated; it is two arguments that happen to agree, which is rarer and worth more.
 
 There is a second reason specific to sol, which neither pass could have had. The whole build is a
-rename of 136 symbols across 530 import sites. The golden diff **is** the migration's proof: it is
+rename of every import site `CROSSWALK.md` counts. The golden diff **is** the migration's proof: it is
 the only artefact that can show that the surface after the rename is the surface intended, rather
 than the surface that happened to compile. Building the instrument second means doing the migration
 blind and then measuring the result.

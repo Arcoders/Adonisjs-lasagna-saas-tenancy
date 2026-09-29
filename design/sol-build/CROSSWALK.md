@@ -25,6 +25,37 @@ package rather than to a sol entry point.
 | `sso` | 13 |
 | `satellite-test-kit` | 5 |
 
+## Demand per destination
+
+The production import sites each destination receives, from the map below. An entry point of `03-abi.md` section 3 with no row here has no measured import demand by name.
+
+| Destination | Symbols | Sites |
+|---|---|---|
+| `/types` | 17 | 113 |
+| `/sdk` | 25 | 107 |
+| `.` | 4 | 63 |
+| `/health` | 11 | 50 |
+| `/models` | 4 | 31 |
+| `/observability` | 12 | 31 |
+| `/events` | 14 | 30 |
+| `/isolation` | 10 | 27 |
+| `/plugin` | 8 | 27 |
+| `/egress` | 10 | 26 |
+| `@adonisjs-lasagna/quotas` | 5 | 20 |
+| `@adonisjs-lasagna/metrics` | 6 | 16 |
+| `/middleware` | 3 | 13 |
+| `/secrets` | 6 | 13 |
+| `/audit` | 6 | 11 |
+| `/exceptions` | 5 | 11 |
+| `/metering` | 2 | 8 |
+| `@adonisjs-lasagna/branding` | 3 | 6 |
+| `/jobs` | 2 | 5 |
+| `@adonisjs-lasagna/compliance` | 4 | 5 |
+| `@adonisjs-lasagna/impersonation` | 2 | 5 |
+| `@adonisjs-lasagna/webhooks` | 3 | 5 |
+| `@adonisjs-lasagna/feature-flags` | 2 | 4 |
+| `/testing` | 1 | 1 |
+
 ## The map
 
 | Symbol | Kind | From | To | Renamed | Sites | Consumers |
@@ -80,9 +111,9 @@ package rather than to a sol entry point.
 | `TenantAccessAuthorizer` | type | `/types` | `/types` |  | 3 | ai apps/rental examples/api |
 | `TenantAccessForbiddenException` | value | `/exceptions` | `/exceptions` |  | 3 | ai apps/rental examples/api |
 | `assertNever` | value | `/sdk` | `/sdk` |  | 3 | ai crypto |
-| `tokenizeTenantId` | value | `/sdk ` | `/sdk` |  | 3 | ai benchmarks |
-| `createGuardAudit` | value | `/sdk ` | `/sdk` |  | 3 | ai benchmarks crypto |
-| `isProvisionableDriver` | value | `/internal ` | `/isolation` |  | 3 | backup benchmarks |
+| `tokenizeTenantId` | value | `(deep) /sdk` | `/sdk` |  | 3 | ai benchmarks |
+| `createGuardAudit` | value | `(deep) /sdk` | `/sdk` |  | 3 | ai benchmarks crypto |
+| `isProvisionableDriver` | value | `(deep) /internal` | `/isolation` |  | 3 | backup benchmarks |
 | `TenantQuotaExceeded` | value | `/events` | `@adonisjs-lasagna/quotas` |  | 3 | billing examples/api |
 | `TenantPlan` | value | `/models/satellites` | `@adonisjs-lasagna/quotas` |  | 3 | billing |
 | `sealV2WithKey` | value | `/internal` | `/secrets` |  | 3 | crypto |
@@ -91,7 +122,7 @@ package rather than to a sol entry point.
 | `EachOptions` | type | `/types` | `/types` |  | 3 | apps/rental benchmarks examples/api |
 | `TenantResolverStrategy` | type | `/types` | `/types` |  | 3 | apps/rental benchmarks examples/api |
 | `TenantGuardMiddleware` | value | `/middleware` | `/middleware` |  | 3 | apps/rental benchmarks examples/api |
-| `IsolationDriver` | type | `/services ` | `/isolation` |  | 3 | benchmarks |
+| `IsolationDriver` | type | `(deep) /services` | `/isolation` |  | 3 | benchmarks |
 | `TenantCreated` | value | `/events` | `/events` |  | 2 | admin examples/api |
 | `TenantUpdated` | value | `/events` | `/events` |  | 2 | admin examples/api |
 | `validateExternalHttpsUrl` | value | `/internal /safe-fetch` | `/egress` |  | 2 | admin ai |
@@ -137,7 +168,7 @@ package rather than to a sol entry point.
 | `enforceQuota` | value | `/middleware` | `@adonisjs-lasagna/quotas` |  | 2 | apps/rental examples/api |
 | `multitenancyRoutes` | value | `/health` | `/health` |  | 2 | apps/rental examples/api |
 | `CentralBaseModel` | value | `/base-models` | `/models` |  | 2 | apps/rental |
-| `withTenantScope` | value | `. ` | `.` |  | 2 | benchmarks |
+| `withTenantScope` | value | `(deep) .` | `.` |  | 2 | benchmarks |
 | `ImpersonationService` | value | `/services` | `@adonisjs-lasagna/impersonation` |  | 1 | admin |
 | `TenantEnteredMaintenance` | value | `/events` | `/events` |  | 1 | admin |
 | `TenantExitedMaintenance` | value | `/events` | `/events` |  | 1 | admin |
@@ -187,8 +218,8 @@ package rather than to a sol entry point.
 | `middleware` | value | `/plugin` | `/plugin` |  | 1 | satellite-template |
 | `defineCapability` | value | `/plugin` | `/plugin` |  | 1 | satellite-template |
 | `schedule` | value | `/plugin` | `/plugin` |  | 1 | satellite-template |
-| `createResolverStateBaseline` | value | `/internal` | `/internal` |  | 1 | satellite-test-kit |
-| `validateResolvedHostIsPublic` | value | `/internal` | `/internal` |  | 1 | sso |
+| `createResolverStateBaseline` | value | `/internal` | `/testing` |  | 1 | satellite-test-kit |
+| `validateResolvedHostIsPublic` | value | `/internal` | `/egress` |  | 1 | sso |
 | `isUuidV4` | value | `/sdk` | `/sdk` |  | 1 | websockets |
 | `TenantProvisioned` | value | `/events` | `/events` |  | 1 | examples/api |
 | `TenantMigrated` | value | `/events` | `/events` |  | 1 | examples/api |
