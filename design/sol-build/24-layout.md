@@ -313,13 +313,20 @@ the rows contradicted, and four decisions the user took that day each moved a ru
    `src/utils/cache.ts`, `src/models/base/central_base_model.ts`, `src/jobs/install_tenant.ts`,
    `src/jobs/uninstall_tenant.ts`, `src/services/tenant_log_context.ts`, and
    `src/testing/resolver_baseline.ts`, the last because rule 4 now publishes it.
-   **And the cross-entry class is the part this rule cannot settle.** A published module of one entry that
-   names a type another entry publishes is 42 (entry, name) pairs over 26 names from 12 of the 19 entries,
-   `TenantModelContract` from seven of them. api-extractor analyses one entry at a time and reports such a
-   type as forgotten from every entry but its own, which the frozen goldens show five times for
-   `TenantModelContract` alone, and MFT-07 forbids the obvious remedy of re-exporting it, because an
-   entry's barrel names only modules in the directories that entry owns. Section 10 carries it as
-   undecided.
+   **The cross-entry class is admitted by `03-abi.md`'s ABI-08**, decided 2026-10-01 by
+   `DECISION-2026-10-01-cross-entry-class.md`. A published module of one entry that names a type another
+   entry publishes is 46 (entry, name) pairs over 30 names from 10 of the 19 entries, `TenantModelContract`
+   from six of them besides its home, a count that takes the rows' seams, `configure.ts`'s split and the
+   two crosswalk splits into account. It read 42 over 26 from 12 until that date, a count taken file by
+   file that ignored all three. api-extractor analyses one entry at a time and reports such a type as
+   forgotten from every entry but its own, and MFT-07 forbids re-exporting it; ABI-08 replaces that one id
+   with a package-wide judgement, so each pair is a row of `etc/sol.cross-entry.md` and no barrel, row or
+   source byte changes. ABI-08 also refuses what MFT-07's barrel scan cannot see, a module inside an
+   entry's directory that re-exports a declaration from a directory the entry does not own, which on the
+   committed rows is `src/health/built_in_checks.ts` until its `re-exports` reason is carried out. And
+   the remedy this rule names grows the class, because a closure module that moves up turns its closure
+   pairs into cross-entry ones: 55 to 57 pairs under this rule as written, so the ledger's first
+   committed form is the one after the remedy.
 
 Run over the 368 files these rules leave nothing unplaced and nothing colliding: **280 land, 62 depart,
 26 are dropped, and of the 280, 113 publish from a sol entry and 167 do not; 231 are `carried` and 49
@@ -565,11 +572,16 @@ the answer for the nine: each keeps its subject, loses an import and is `rewritt
 **Twenty-three frozen modules that declare nothing are dropped and seventeen barrels are written**, and no
 barrel survives review as a carry. This said twenty-two and nineteen until 2026-09-29: `src/sdk/plugin.ts`
 is a barrel by rule 3's own test and its subject had missed it, and nineteen is the number of entries and
-of goldens, of which two are module entries that section 2 says have no barrel. **Thirty-seven modules
-whose placed symbol is a default binding gain a named export**, which is the user's decision of 2026-09-22
-and the measured price of one barrel form. It was thirty-six: three of those were the renamed three,
-which no longer publish under their frozen names, and four are new, the three middlewares the census
-could not see and the driver registry the user published on 2026-09-29. **Ten files are renamed**, and
+of goldens, of which two are module entries that section 2 says have no barrel. **Fifty modules whose default binding is not also exported by name gain a named export**, which is the
+user's decision of 2026-09-22 and the measured price of one barrel form. **Corrected 2026-10-01** by
+`DECISION-2026-10-01-cross-entry-class.md`: this said thirty-seven, which is the placed symbols alone,
+while MFT-07's mechanism governs every module in an entry's directory. Thirty-seven are the placed
+symbols, and it was thirty-six before 2026-09-29: three of those were the renamed three, which no longer
+publish under their frozen names, and four are new, the three middlewares the census could not see and
+the driver registry the user published on 2026-09-29. The rows add thirteen default-only modules that
+land in an entry's directory with no crosswalk row, `configure`, `HealthService`, `ExtensionRegistry` and
+the ten modules of the `PluginException` family. Thirty-four of the fifty export nothing else, and
+forty-five of the fifty are `carried`, which the legend's admission of MFT-07's named export covers. **Ten files are renamed**, and
 `20-execution.md`'s wave 2 already requires the renames to be a separate step from the byte-identical
 carry, so the ten are ten lines in that step and their rows stay `carried` where nothing else changes.
 
@@ -616,14 +628,13 @@ module that must export what its own signature names. It does not decide rule 9'
 what the frozen declarations measure, and wave 2's first api-extractor run over the carried tree is the
 oracle for the rest.
 
-**It does not decide the cross-entry class, and nothing yet does.** Rule 9 measures 42 (entry, name)
-pairs in which a published module names a type another entry publishes. api-extractor reports each as a
-forgotten export from the referring entry, ABI-02 makes that a failure, and MFT-07 forbids an entry's
-barrel from naming a module in a directory it does not own, so the remedy the other two rules would reach
-for is the one the third refuses. The panel of 2026-09-25 found this rule silent on the class, and
-`design/core-readiness/DEMANDS.md` had already measured 45 such types over the frozen twenty entries.
-Which of the three gives way is a decision, it is forced on the first golden run of wave 2 at the latest,
-and it is written here so that run meets a named question rather than a red it has to interpret.
+**It does not decide the cross-entry class, because `03-abi.md`'s ABI-08 does**, decided 2026-10-01 by
+`DECISION-2026-10-01-cross-entry-class.md`. api-extractor still analyses one entry at a time, and the gate
+replaces its one id with a package-wide judgement that admits a type another entry publishes from a
+directory it owns and refuses one no entry publishes. Rule 9 carries the count, 46 (entry, name) pairs.
+`design/core-readiness/DEMANDS.md`'s 45, which this paragraph called such types until that date, are a
+different class, types no frozen subpath exported at all, which ABI-02 and ABI-08 still refuse; the frozen
+cross-entry class was 91 pairs over 62 names.
 
 **And it leans on a rule no wave landed until 2026-09-24.** Section 5 rests on `02-boundary.md`'s BND-01
 giving every top-level module a row in `sol.membership.json` naming the test it passes, and `BND-`

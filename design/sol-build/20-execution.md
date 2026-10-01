@@ -270,11 +270,14 @@ Seven things the rows decided are this wave's to carry out, and no row can hold 
    that test them, so it does not arrive holding tests of code that did not. `tenant_job.ts` was dropped by
    the same decision and carried back unpublished the same day, because wave 9's `17-background.md` builds
    its open decision 3 on `TenantJob`; its spec arrives with it.
-5. **The cross-entry class is owed a decision before the goldens are the specification.** `24-layout.md`'s
-   rule 9 measures 42 (entry, name) pairs in which a published module names a type another entry
-   publishes. api-extractor reports each as a forgotten export and MFT-07 forbids the re-export that
-   would silence it, so this wave's first golden run meets a red that is a decision rather than a defect,
-   and section 10 of that document carries it as undecided.
+5. **The cross-entry class is admitted, not owed.** Decided 2026-10-01 by
+   `DECISION-2026-10-01-cross-entry-class.md`: `03-abi.md`'s ABI-08 writes the pairs in which a published
+   module names a type another entry publishes into `etc/sol.cross-entry.md`, 46 on the frozen
+   declarations under the committed rows, and refuses by declaration, at every depth and in one run, the
+   types no entry publishes, 25 declarations in rule 9's ten modules. The pin, the amended gate with its
+   canary, stamp and self-test, and `packages/sol/entry-directories.json` land before the first golden
+   run, and rule 9's remedy takes the closure to zero before the goldens are committed as the
+   specification.
 6. **The package ships what the carried code reads.** `packages/sol/package.json` builds with tsc alone and
    publishes `files: ["build"]`, so the built package has no `stubs/` and no `commands.json`: the frozen
    build copied the index by hand, and `commands/main.ts` reads it beside itself. And `configure.ts`
@@ -292,7 +295,54 @@ Seven things the rows decided are this wave's to carry out, and no row can hold 
    the seams of `tenancy.ts` and `active_driver.ts` wherever decision 4 of 2026-09-25 moves them, and
    since both assign module-private bindings, the state moves with the mutator. And the `declare module`
    augmentations of `router.ts` and `request.ts` move to a module `.` publishes, or `router.tenant()` and
-   `request.tenant()` stop typechecking in every host.
+   `request.tenant()` stop typechecking in every host. **Measured 2026-10-01** by
+   `DECISION-2026-10-01-cross-entry-class.md`: without the move a host importing only `.` gets five
+   TS2339, and moving the augmentations alone leaves `RouteScopeCallback` behind in an unpublished module.
+   So both augmentations move with it into one module `.` owns, `src/http_augmentations.ts`, which imports
+   `@adonisjs/core/http` itself or fails with TS2664, and the Router augmentation is spelled against
+   `@adonisjs/core/http`, the peer sol declares, rather than `@adonisjs/http-server`, which an isolated
+   install does not resolve. Each member is typed by a name `.` publishes, `RouteScopeCallback` among them,
+   so a golden prints its signature; those names need their rows in `03-abi.md` section 3 and ABI-04's
+   consumer or reason. And the module that declares `TenantRequestMacroSpec` imports the new file with no
+   clause, because `/plugin` reached the request augmentation in the frozen tree and under the committed
+   rows, and without that import a program importing only `/plugin` loses `request.tenant()`. Two hosts,
+   one importing only `.` and one only `/plugin`, typecheck both members with zero errors, and
+   `03-abi.md`'s ABI-09 holds it.
+
+**Added 2026-10-01 by `DECISION-2026-10-01-cross-entry-class.md`.** Five more things are this wave's, and
+each lands before the first golden run.
+
+8. **The ABI gates the decision adds or widens.** ABI-08 and ABI-09 in `check-api-report.mjs`, with their
+   register row, floor and self-test cases; `packages/sol/entry-directories.json`, held against
+   `24-layout.md` section 3; ABI-01's `types` twin clause in `check-api-entry-coverage.mjs`; and
+   `@microsoft/api-extractor` pinned at exactly `7.59.1` in the root `package.json`, where it reads
+   `^7.58.9` today. `packages/sol/package.json` declares `@types/luxon`, because ABI-03 keeps `luxon`'s
+   `DateTime` in `TenantModelContract` and `luxon` ships no declarations, so a host without it reads every
+   such field as `any`. Two messages of the committed gate are corrected in the same step: `disarmed()`
+   says that a `default` override removes nothing the 7.59.1 defaults name and is refused as an intent,
+   and a verify failure prints its warning count and its first ids rather than "extraction failed (0
+   error(s))", which it prints today when only warnings failed it.
+9. **The release-tag settings and the doc-comment repairs**, as `03-abi.md` section 9's decisions 4 and 5
+   took them on 2026-10-01, before any verify run, because verify fails on all nineteen entries until they
+   land: `ae-missing-release-tag` at `logLevel: none` in every config, and the broken links and doc
+   comments repaired, except a link to a name another entry exports, which stays a link and which ABI-08
+   admits. The `carried` rows the repair touches become `rewritten` in the same commit under a reason
+   word added to `build-carry-manifest.mjs`'s vocabulary, because the carried-diff check of item 1 refuses
+   them as `carried`.
+10. **The fifty named exports**, re-derived from the rows rather than read from `24-layout.md` section 9,
+    whose count until 2026-10-01 was the placed symbols alone.
+11. **`definePlugin`'s return type is a declaration `/plugin` owns.** Every frozen satellite's provider is
+    `export default definePlugin({...})` with its type inferred, and rule 9's remedy sends
+    `SatelliteProviderConstructor` up to `/sdk`, so a satellite whose provider imports only `/plugin`
+    fails declaration emit with TS2883, where the frozen `/plugin` re-exported the type and MFT-07 now
+    forbids it. The facade returns an interface `/plugin` owns, whose instance type is a ledger row to
+    `/sdk`, and a satellite fixture that imports only `/plugin` and writes its provider that way emits its
+    declarations with zero errors.
+12. **The order.** The pin; `packages/sol/entry-directories.json`; the gate; ABI-01's clause; the
+    release-tag settings; the carry, with the fifty named exports, the `built_in_checks` rewrite, the
+    doc-comment repairs and the Router move; then ABI-01; then the first golden run through `--update`;
+    then rule 9's remedy to zero, whose whole closure the gate names in one run, with item 11's facade
+    type; then the goldens and the ledger, committed.
 
 ### Wave 3: lifecycle
 
@@ -518,6 +568,18 @@ union two satellite rails compile total `Record`s against, so they are additive 
 in effect. This is the wave where the AI bundle's `05-egress.md` becomes buildable, since
 `isLoopbackUrl` acquires a public home.
 
+**Named 2026-10-01 by `DECISION-2026-10-01-cross-entry-class.md`, and owed before EGR-06 can be green.**
+`15-egress.md`'s EGR-06 lands in this wave with `/commands` as its one exception, and four modules wave 2
+carries into published entries throw in a bare Node process: `src/jobs/install_tenant.ts`,
+`src/jobs/uninstall_tenant.ts`, `src/services/tenant_logger.ts` and `src/health/routes.ts` each import an
+AdonisJS service module at their top, `@adonisjs/core/services/logger`, `/app` or `/router`, which
+dereferences an application nothing booted and throws
+`TypeError: Cannot read properties of undefined (reading 'booted')`, observed over the frozen package's
+emitted JavaScript. So `/jobs`, `/observability` and `/health` are red the day the gate lands, seven waves
+after the goldens become the specification. Either those modules reach their services lazily, which makes
+their rows `rewritten`, or the gate names them as exceptions with a reason each, and the choice is this
+wave's.
+
 The health decision from the audit's step 0b (`16-health-doctor.md` section 7, decision 4) applies in
 this wave: the check registry and runner are the framework's `HealthChecks` from `@adonisjs/core/health`,
 sol keeps the readiness derivation whose closed status array carries `unconfigured`, HLT-01's spec
@@ -548,6 +610,12 @@ against an external package and a spec that installs billing without quotas and 
 impersonation and compliance last.
 
 Audit is not in this list, and `02-boundary.md` section 6 says why.
+
+**Added 2026-10-01 by `DECISION-2026-10-01-cross-entry-class.md`.** `03-abi.md`'s ABI-08 judges a package
+only when it commits an owner map held against a layout table, and a package without one keeps
+`ae-forgotten-export` in its report under ABI-02. So each satellite this wave lands, and each package wave
+11 carries, either has no cross-entry reference and needs neither, or gains its `entry-directories.json`
+and the layout table its design names in the commit that lands it, before its first golden.
 
 ### Wave 11: the consumer migration
 

@@ -91,6 +91,8 @@ export const EXEMPT = [
   { doc: '03-abi.md', tokens: ['F42'], reason: 'FINDINGS.md row id, the PluginException family the /plugin row publishes since 2026-09-29' },
   { doc: '24-layout.md', tokens: ['F42'], reason: 'FINDINGS.md row id, the thrown class exported from no entry that rule 5 publishes from /plugin since 2026-09-29' },
   { doc: '24-layout.md', tokens: ['TS2308'], reason: "TypeScript's diagnostic for an ambiguous export *, which section 9 records a refuted claim about since 2026-09-29" },
+  { doc: '03-abi.md', tokens: ['TS2305', 'TS2339'], reason: 'TypeScript diagnostic codes a host received in the rounds of 2026-10-01, quoted in ABI-01 and ABI-09 as what each rule prevents' },
+  { doc: '20-execution.md', tokens: ['TS2339', 'TS2664', 'TS2883'], reason: "TypeScript diagnostic codes measured on 2026-10-01 for wave 2 items 7 and 11: a host's missing member, an augmentation module that does not load its own subject, and a satellite's inferred provider type that cannot be named" },
   { doc: '06-isolation.md', tokens: ['F31', 'F32', 'F66', 'F94', 'F108'], reason: 'FINDINGS.md row ids; F31, F32 and F94 are the adapter routing rows section 1 and ISO-01 name since the audit of 2026-09-14' },
   { doc: '06-isolation.md', tokens: ['R4', 'R6'], reason: 'the two defect shapes; R6 is the absence the old core folded into a plane with declared ?? tenant' },
   { doc: '07-lifecycle.md', tokens: ['G5', 'G6'], reason: "design/ai-rebuild/10-compliance-erasure.md's invariants" },

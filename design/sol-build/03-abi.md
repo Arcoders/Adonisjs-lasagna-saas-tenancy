@@ -165,13 +165,18 @@ does.
 three times in three weeks.
 *Mechanism.* `check-api-entry-coverage.mjs` reads `package.json`'s `exports` keys and the
 `api-extractor.*.json` set, and fails on any key with no config. It ships `--self-test` with a
-positive and a negative fixture.
+positive and a negative fixture. **Extended 2026-10-01** by `DECISION-2026-10-01-cross-entry-class.md`:
+it also fails a key whose `types` condition is not the declaration twin of its `import` target, the
+`.d.ts` tsc emits beside that `.js`. ABI-08 judges from the declarations a config names and a host
+reads the ones the `types` condition names, and a narrowed `types` condition left both gates green in
+the round of 2026-10-01 while a host importing twenty names the ledger admitted got TS2305 on each.
 *Why the pattern becomes inexpressible.* Adding an entry point without a golden is a CI failure, so
 the surface cannot outgrow its instrument. The opt-in default is what made that possible and it is the
 thing being removed.
 *Fail posture.* CI failure. Never runtime.
 *Mutant.* Add an `exports` key with no config; the gate goes red. Null mutant: add a key and its
-config together; the gate stays green.
+config together; the gate stays green. Point one key's `types` condition at a declaration file other
+than its `import` target's twin; the gate goes red.
 *Additive or breaking.* Additive as a script, breaking in effect, because it will fail on day one
 against sixteen missing configs. That is the point, and section 6 orders it accordingly.
 
@@ -280,6 +285,168 @@ map.
 derived, which is the same shape as `check-peer-ranges.mjs` and `buildMigrationAliasMap`, the two
 guards in this repo that already work this way.
 
+**ABI-08. Every package declaration a published signature reaches is exported by an entry that owns the directory declaring it, and `ae-forgotten-export` is judged by that property rather than read as it.**
+Added 2026-10-01 by `DECISION-2026-10-01-cross-entry-class.md`, which the user took after the three
+rounds of 2026-09-30 and 2026-10-01.
+*Altitude.* Replaces reading api-extractor's `ae-forgotten-export` as the judge of whether a type can be
+named. That id answers whether ONE entry exports a type, because api-extractor analyses one entry at a
+time, and it is wrong in one direction only: it reports a type another entry of the same package
+publishes. Under the committed rows that is 46 (entry, name) pairs over 30 names from 10 of the 19
+entries, the class `24-layout.md` rule 9 names. ABI-02 is not amended and its body is unchanged: this
+rule narrows what reaches ABI-02's golden scan by exactly one message id, inside the gate and never
+inside a config, and it puts the property that id approximated in its place.
+*Mechanism.* `check-api-report.mjs` is the one writer of a golden, through `--update`. It judges a package
+here only when the package commits an owner map, `entry-directories.json` beside its `package.json`, held
+against the layout table its design names, which for sol is `24-layout.md` section 3. A package with no
+owner map is not judged here: the gate leaves `ae-forgotten-export` in its report and ABI-02 reads it there
+as before, so no package loses the alarm by lacking a map, and a satellite comes under this rule when the
+wave that brings it writes its map and its layout table. For a package it judges, the gate runs every
+config with `ae-forgotten-export` alone taken out of the report, in memory, by spreading the merged
+messages object and never by deleting it, and ABI-02 still refuses a config that takes it out. In the
+same process it reads api-extractor's doc model, with `docModel.includeForgottenExports` on and
+`docModel.releaseTagsToTrim` empty, for every entry the `exports` map publishes, and it resolves every
+reference token of the first layer to its declaration with the TypeScript checker over the same
+declaration files, so that the judgement and the agreement below compare a declaration by its file and
+its declared name and never by name alone. Then:
+- it refuses an item an entry exports whose declaring file lies outside the directories that entry
+  owns, read from the package's owner map, and such an item does not count as nameable;
+- it refuses a declaration reachable from a published signature, at any depth, that no entry exports,
+  and names every entry that reaches it;
+- it refuses a first-layer reference whose declaration the doc model carries no item for, because such a
+  reference can be judged neither nameable nor unexported, and its message says that an initializer
+  api-extractor does not analyse is the usual cause and that an explicit annotation resolves it;
+- it writes a reachable declaration that another entry exports as a row of
+  `etc/<package>.cross-entry.md`, under the name the home entry publishes, read from the checker's
+  export table of the home entry's declaration file, generated and diffed like a golden;
+- it refuses such a declaration when the referring golden has to print it renamed (`X_2`) or under a
+  name its home does not publish, and when the signature naming it carries a wider release tag than the
+  declaration has, a check api-extractor makes inside one entry and never across two;
+- it holds, entry by entry, the first-layer declarations the judgement read to those api-extractor's
+  own `ae-forgotten-export` stream reports in the same run, compared by declaration;
+- it refuses a golden import line that is relative, that is `import ... = require(`, that names the
+  package at a subpath that is not an `exports` key or is the golden's own entry, or that is a bare
+  specifier whose declarations do not resolve, from the package's own directory as a host resolves them,
+  to a dependency, a peer or a Node builtin the package declares, because api-extractor prints each of
+  those with no diagnostic and a host reads the type behind it as `any` or cannot resolve it;
+- it admits an `ae-unresolved-link` message, one message at a time through api-extractor's message
+  callback, only when the checker resolves the link's name from the comment's own declaration file to a
+  declaration another entry exports, which is a link a host's editor follows; every other such message
+  fails verify as before, and since that id never reaches a report, no report and no config changes;
+- before it judges a package it runs four of its own fixtures against the installed api-extractor, an
+  unexported `@internal` type, an alias-only home, a two-layer closure and a null, and judges nothing
+  unless each ends as its case expects;
+- it reads a doc model only when the model's metadata names the api-extractor version the root
+  `package.json` pins exactly, and only when every field the judgement reads is present, and otherwise
+  judges nothing and fails;
+- its committed stamp records that version, its self-test's case count and a digest of the gate's
+  module closure read with `carry-readers.mjs`'s `allSpecifiers`, and its row in
+  `scripts/guards.register.mjs` holds the case count against a floor;
+- `--update` writes every report to api-extractor's temporary folder and copies goldens and the ledger
+  into `etc/` only when every clause above, ABI-02's scan included, passes over them, so a refused run
+  leaves `etc/` as it was.
+
+*Why it becomes inexpressible.* A type no entry publishes cannot reach a golden as a bare name, because
+the judgement reads the whole reachable closure by declaration and not the first layer by name, and a
+reference it cannot find a declaration for is refused rather than skipped. A namesake cannot stand in for
+it, because each reference is resolved to its file before it is compared. It cannot be published through
+a module that re-exports it into an entry's directory, because the exporting entry must own the declaring
+file. The one id cannot be taken out of the report by a config, because ABI-02 reads the config, and a
+golden written without the gate carries the id and fails ABI-02's scan. **Why this is honestly weak in
+five places.** A doc-model default removed a class the shape check could not see, measured twice on
+2026-09-30, and the rounds of 2026-10-01 then found a line that skipped a missing item and a namesake that
+masked one, which is why the no-item clause and the checker resolution exist. The stamp can be typed, as
+`invariant-bodies.hash.json` can, and the self-test that proves the gate against a new version runs only
+under `--guard-self-tests`, so the in-run canary is what the cadence sees. A doc model that attaches the
+right name to the wrong file passes. Nothing here says whether a cross-entry reference should exist: a
+signature of `/types` may name a `/testing` type and pass. And one golden does not say that a bare name
+belongs to another entry; the ledger does, and the gate's diff holds it.
+A satellite whose inferred export names a sol type must annotate it and import the type from its home
+entry, the one the ledger names, because TypeScript refuses to name it through the entry that referred
+to it and its message points the author at that entry. This cost is permanent, and the one inference
+every plugin satellite makes, a provider written `export default definePlugin({...})`, is kept out of it:
+`definePlugin`'s return type is a declaration `/plugin` owns, which `20-execution.md`'s wave 2 item 12
+holds with a satellite that imports only `/plugin`.
+*Fail posture.* CI failure.
+*Mutant.* Each of these goes red with the golden diff matching: a module inside `/isolation`'s directory
+that re-exports a type declared in a directory no entry owns, or one another entry owns, in the type
+form, the renamed form and the `export * as` form; a type no entry publishes, named three layers behind
+another entry's published type; a doc model that has lost an item, planted with a same-version
+api-extractor that trims `@internal`; an unexported enum named only in a const initializer beside a
+namesake another entry publishes; a cross-entry reference to a home bound only as a default; an
+`import ... = require` of a hidden type, alone and masked by a legitimate reference of the same name; a
+relative golden import line, a bare specifier to an ambient module the package declares, and a bare
+specifier to a dependency that ships no declarations and whose `@types` package the package does not
+declare; a link to a name no entry exports; a ledger row deleted; a cross-entry reference added without
+`--update`; a golden written by plain `api-extractor run --local`; an `--update` whose new golden fails
+the import-line clause, after which `etc/` is unchanged; the gate's override widened to
+`ae-incompatible-release-tags`; a doc model that has lost `fileUrlPath`, `canonicalReference`,
+`excerptTokens` or `releaseTag`, or that names another api-extractor version; the canary run under a tool
+that trims `@internal` at the pinned version; a module of the gate's closure changed with the stamp left
+as it was; and a second package with no owner map whose report the gate strips of the id. Null mutants,
+each green: a cross-entry reference in type, class-heritage and `typeof` position, one into a module
+entry, and one to an enum in a const initializer, each with its ledger row; an entry owning two
+directories through the owner map; an unexported `unique symbol` used as a computed key; a link to a name
+another entry exports, which stays a link; and a second package with no owner map and no forgotten
+export, which ABI-02 passes as before.
+*Guard.* `check-api-report.mjs --self-test`, whose ABI-08 cases spawn the gate over hand-written
+declarations with no compiler, run by its row in `scripts/guards.register.mjs` per wave with a floor on
+its case count; every golden and the ledger are written through the gate, so the judgement is reachable
+on every write.
+*Additive or breaking.* Additive rule. It admits two things ABI-02 or a verify run refused through
+api-extractor's per-entry analysis, a type another entry publishes and a link to one, and it refuses what
+nothing refused before: a declaration published through a directory its entry does not own, a reference
+the doc model cannot account for, and four golden import-line shapes a host reads as `any` or cannot
+resolve.
+
+**ABI-09. A module augmentation sol ships names only declarations some entry exports, by a type a golden prints, and every entry that reached it still does.**
+Added 2026-10-01 by `DECISION-2026-10-01-cross-entry-class.md`.
+*Altitude.* Replaces nothing, because nothing read augmentations before. api-extractor prints no
+member of a `declare module` block in any golden, so a type named only inside one ships unreviewed, a
+change to a member's signature leaves every golden byte-identical, and an augmentation whose declaration
+file no shipped declaration reaches is one no host ever loads. Under the committed rows the Router and
+request augmentations land unpublished, and a host importing only `.` got five TS2339, on
+`router.tenant`, `router.central`, `router.universal` and `request.tenant` twice, observed by the round of
+2026-10-01 against the built declarations.
+*Mechanism.* A scan in `check-api-report.mjs` over the built declarations of every published entry's
+closure, in a package the gate judges under ABI-08:
+- every declaration file carrying `declare module` is reached, by an import with or without a clause,
+  from the declarations of every entry whose declarations reached its counterpart in the frozen package,
+  which for the Router and request augmentations is `.` and `/plugin`, so a move cannot take an
+  augmentation away from an entry's consumers;
+- every member an augmentation declares has a type some entry publishes by name, so a golden prints the
+  member's signature and ABI-05 governs a change to it;
+- every type an augmentation names resolves to a declaration some entry exports or to a third-party
+  module, and every module an augmentation targets or names, and every bare import of its file, is a
+  dependency, a peer or a Node builtin the package declares;
+- no shipped declaration carries `declare global`, a triple-slash `path` reference or an
+  `import ... =` declaration, and `packages/sol/package.json` carries no `imports` field, because those
+  four spellings reach a type by routes that neither this scan nor ABI-08 reads by declaration: on
+  2026-10-01 a triple-slash reference to an unowned module carrying `declare global`, and a namespace's
+  `export import` alias of an unowned type, each shipped a type no entry exports with api-extractor
+  printing no diagnostic.
+
+*Why this is partial.* The scan proves that a type an augmentation names is exported, that its member
+types reach a golden, and that the file is reached from every entry that reached it before. It does not
+prove that the members arrive in a host, which depends on the host's own resolution, so the host checks
+`20-execution.md`'s wave 2 item 7 runs, one importing only `.` and one importing only `/plugin`, are
+what show that.
+*Fail posture.* CI failure.
+*Mutant.* A type no entry exports named only inside `declare module`, in an owned file and in an unowned
+one; the Router augmentation left in `src/http/router_macros.ts` with nothing importing its declaration
+file; the Router move with `RouteScopeCallback` left behind; the move with nothing in `/plugin`'s
+declarations importing the moved file, which a host importing only `/plugin` meets as TS2339 on
+`request.tenant()`; a member typed inline rather than by a published type; an augmentation targeting
+`@adonisjs/http-server`, which the package does not declare; a triple-slash path reference to an unowned
+module carrying `declare global`; a namespace's `export import` alias of an unowned type; an `imports`
+field and a `#` specifier. Null mutant: both augmentations moved with `RouteScopeCallback` into a module
+`.` owns, spelled against `@adonisjs/core/http`, with their members typed by names `.` publishes and the
+module that declares `TenantRequestMacroSpec` importing it, which hosts importing only `.` or only
+`/plugin` typecheck with zero errors.
+*Guard.* `check-api-report.mjs --self-test`, its ABI-09 cases, under the same register row and floor as
+ABI-08.
+*Additive or breaking.* Additive rule. It is breaking for the carry only where it forces the Router
+move, which `20-execution.md`'s wave 2 item 7 already owed.
+
 ## 5. What sol does not publish, and why that is a decision
 
 The 460 unimported symbols are not all dead weight. Three classes hide in there and only one is
@@ -292,7 +459,12 @@ simply removable.
 - **Reachable through a signature but exported nowhere**, the forgotten-export class. The inventory
   counted 45 by running api-extractor over all twenty entries. This bundle did not re-derive it, and
   `abi-supply.mjs` structurally cannot: it answers "which names are exported", not "which types are
-  reachable". ABI-01 makes the count visible on the first run; it does not fix it.
+  reachable". ABI-01 makes the count visible on the first run; it does not fix it. **Measured
+  2026-10-01** by `DECISION-2026-10-01-cross-entry-class.md`, by declaration with api-extractor 7.59.1
+  over the frozen twenty entries: 47 at the first layer and 52 in the whole closure, beside 91
+  diagnostics that were types another entry exports. On sol's committed rows the class is 25
+  declarations in `24-layout.md` rule 9's ten modules. Since ABI-08 the gate reports the whole closure
+  by declaration on the first run; it does not fix it.
 
 The user's open decision on whether the 45 are fixed in one pass or grandfathered into a shrinking
 allowlist is section 9, item 1.
@@ -323,6 +495,17 @@ baseline every later wave is diffed against.
 - `check-api-entry-coverage.mjs --self-test` green; the real run red on day one with sixteen named
   entries; green after the configs land.
 - A golden containing a `Warning:` line fails even when the diff matches. Verified by planting one.
+  `ae-forgotten-export` never reaches a golden the gate writes, because ABI-08 takes that one id out of
+  the report in memory and judges in its place whether every reachable declaration is exported by an
+  entry that owns it; a golden written without the gate still carries the id and still fails here.
+- The first golden run writes `etc/sol.cross-entry.md` with one row per cross-entry reference, 46 on the
+  frozen declarations under the committed rows, and refuses by declaration every type no entry exports,
+  which `24-layout.md` rule 9's remedy takes to zero before the goldens are committed.
+- A host importing only `.`, and a second importing only `/plugin`, typecheck `router.tenant(...)` and
+  `request.tenant()` against the built package with zero errors, which is ABI-09's null mutant run as
+  acceptance.
+- A satellite whose provider imports only `/plugin` and is written `export default definePlugin({...})`
+  emits its declarations with zero errors.
 - The `/services` and `/internal` entry points are absent from `exports`, and
   `check-api-entry-coverage.mjs` reports **nineteen** entries, each with a config and a golden: the
   seventeen of section 3 plus `/commands` and `/providers/sol_provider`. **Corrected 2026-09-19 by
@@ -348,7 +531,9 @@ baseline every later wave is diffed against.
   Every number here is a lower bound on demand and an upper bound on dead surface, and ABI-04's tag is
   where that limitation is absorbed rather than solved.
 - **The 45 forgotten exports are inherited.** Not re-derived, and not derivable by the scanner used
-  here.
+  here. **Corrected 2026-10-01**: re-derived by declaration in the rounds
+  `DECISION-2026-10-01-cross-entry-class.md` records, and section 5 carries the figures. The scripts
+  that measured them are scratch outputs that record names, and no census was committed.
 - **The 49 baked warnings are read**, not observed. The claim that the diff therefore matches was not
   verified by running the gate.
 - **No mutant was planted for any invariant here.** ABI-02's mechanism in particular is a reading of what
@@ -371,3 +556,22 @@ baseline every later wave is diffed against.
 3. **Is `/metering` its own entry, or part of `/types`?** Recommended: its own, so that
    `check-sol-contract-consumers.mjs` from `02-boundary.md` has a file to point at, and so that a
    host reading the entry list sees that metering is a contract sol publishes and does not implement.
+4. **Release tags.** **Decided 2026-10-01 by the user**, in `DECISION-2026-10-01-cross-entry-class.md`: sol
+   publishes `@public` only, and every config sets `ae-missing-release-tag` to `logLevel: none` with
+   `addToApiReportFile` untouched, which ABI-02 admits. On the committed rows api-extractor's verify mode
+   failed on all nineteen entries, under 405 `ae-missing-release-tag`, 26 `ae-unresolved-link` and 113 to
+   129 `tsdoc-*` warnings. Tagging every published declaration `@public` was declined: it is 403 sites in
+   112 rows, turns 93 carried rows into rewritten ones, and changes nothing a golden says, since every
+   untagged item already prints as `// @public`. A narrower tag that appears later is refused by ABI-08's
+   cross-entry comparison and by api-extractor's own `ae-incompatible-release-tags`.
+5. **The broken links and doc comments.** **Decided 2026-10-01 by the user**, in the same record: repaired,
+   and their detectors stay on. With only decision 4's id at `none`, fifteen of the nineteen entries still
+   fail verify. A broken `{@link}` is a defect a host reads in its editor, and switching off its detector is
+   the R4 shape. **Narrowed the same day by the record's closing round**: ten of the seventeen link sites
+   name a type another entry publishes, and those are not broken. The shipped declaration imports the
+   name, so a host's editor resolves and follows each one; api-extractor reports them only because it
+   analyses one entry at a time, which is the approximation ABI-08 replaces. So a link the checker resolves
+   to a declaration another entry exports stays a link and ABI-08 admits its message, and every other
+   broken link and doc comment is repaired. The carried rows the repair touches gain a reason word for a
+   doc-comment repair in the wave 2 commit that repairs them, rather than a widened `carried` legend, and
+   wave 2 re-derives which rows those are from the gate's own message list.

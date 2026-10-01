@@ -582,7 +582,14 @@ export in wave 2 and its barrel becomes `export *`. The cheaper option, an excep
 in one package and makes the second half of this scan unenforceable, which is the half that stops a
 barrel from being converted back into a hand list. The count is 36 rather than the 35 an earlier pass
 reported, and the difference is `pgvectorExtensionCheck`: it became attributable only when the census
-learned to read `const X = ...` followed by `export default X`.
+learned to read `const X = ...` followed by `export default X`. **Measured again 2026-10-01** by
+`DECISION-2026-10-01-cross-entry-class.md`, against the rows taken on 2026-09-29: the mechanism reaches
+**50** modules and not 36, because it governs every module in an entry's directory and not only placed
+symbols. The crosswalk places 40 default-only symbols at a sol entry and the three it renames land
+unpublished, which is `24-layout.md` section 9's thirty-seven, and the rows add thirteen default-only
+modules that land in an entry's directory with no crosswalk row: `configure`, `HealthService`,
+`ExtensionRegistry` and the ten modules of the `PluginException` family. Thirty-four of the fifty export
+nothing else, so under `export *` they would publish nothing at all.
 
 *Why the pattern becomes inexpressible.* A module in the entry's directory is published or CI is red, so
 "exported from the file and reachable from nowhere" has no spelling on this entry. It is worth saying

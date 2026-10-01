@@ -39,8 +39,21 @@ the document owning its surface; five rows declare one, each with a reason the g
 `design/core-readiness/HANDOFF.md` is the measured inventory the design rests on: 68 demands on the
 kernel and 124 defects in the old core, every row anchored to a file and a line.
 
-`design/sol-build/DECISION-2026-09-29-carry-rows.md` is the newest record and **it is the one to read first if
-you are about to execute**. It takes the 368 rows of `CARRY-MANIFEST.md`, 280 landing (231 `carried`, 49
+`design/sol-build/DECISION-2026-10-01-cross-entry-class.md` is the newest record and **it is the one to read
+first if you are about to execute**. It settles the class `24-layout.md` rule 9 left open, a published signature
+of one entry naming a type another entry publishes, which api-extractor reports as `ae-forgotten-export`, ABI-02
+fails and MFT-07 forbids re-exporting. **The class is 46 (entry, name) pairs over 30 names from 10 entries, not
+the 42 the documents carried.** `03-abi.md` gains ABI-08: the golden gate takes that one id out of the report in
+memory and judges, package-wide from api-extractor's doc model, that every reachable declaration is exported by an
+entry owning its directory, writing cross-entry references to `etc/sol.cross-entry.md`; ABI-02's body does not
+move and no carried row changes. It took three rounds: round 2 recommended rewriting the shipped declarations on
+the condition that its rule L1 survive, and round 3 broke L1 twice and found its publish guard disabled by this
+repository's own `ignore-scripts=true`. It also adds ABI-09 for module augmentations, widens ABI-01 to tie each
+`types` condition to its runtime twin, corrects the named-export count from 37 to 50, and names two things wave 2
+did not know: verify mode fails on all nineteen entries over 405 missing release tags, and EGR-06 will be red on
+`/jobs`, `/observability` and `/health` because four carried modules throw `booted` in a bare process.
+
+`design/sol-build/DECISION-2026-09-29-carry-rows.md` is the record below it. It takes the 368 rows of `CARRY-MANIFEST.md`, 280 landing (231 `carried`, 49
 `rewritten`), 62 departing and 26 dropped, against a `24-layout.md` it had to correct first from section 3
 to section 10. **Every `rewritten` row names why**, from a closed vocabulary of thirteen, and six of the
 reasons are held against committed data in both directions, because the panel of 2026-09-25 swapped every
