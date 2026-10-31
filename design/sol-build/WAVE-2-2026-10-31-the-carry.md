@@ -491,10 +491,54 @@ satisfied anyway, a row that is not TypeScript with no fixture of that shape, th
 named export MFT-07 appends is held as a recorded edit and NOT as an owed one, which is MFT-07's scan and
 the item below.
 
+**`scripts/check-barrel-covers-modules.mjs`, with 62 self-test cases and an `active` register row**,
+closes finding 2. The name is the one `22-manifest.md`, `24-layout.md` and the carry-verdicts record
+wrote for it, two of them in the present tense, and the file did not exist. It judges six rules.
+MFT-07's Statement is rule 1, every `.ts` module sitting directly in a directory a barrel entry owns
+appears in exactly one `export *` line of that entry's barrel, and its Mechanism's second half is rule
+2, a barrel carries those lines and nothing else, with `export { default as X } from` refused by name
+because that is the spelling 38 lines of the frozen `/events` and `/exceptions` barrels used.
+`24-layout.md` section 1's added rule is rule 3, a line reaches only a directory its own entry owns,
+which is what keeps `src/<entry>/unpublished/` meaning something. **Rule 4 is finding 2's own
+measurement**: a module a line names declares at least one named export, because the reproduction was a
+default-only module publishing nothing with every gate green. Section 2's reading that a module entry
+has no barrel is rule 5, so an `index.ts` appearing in `src/commands/` is red rather than a door nothing
+reads. Rule 6 is the one no owed text asked for and the tree needed: an owned directory the disk does
+not have is declared in `packages/sol/entry-directories.debt.json` with its reason, held in both
+directions so the list only shrinks, because without it a typo in a directory list takes a whole
+directory out of rule 1 in silence. **The one declaration today is `src/contracts/`**, which section 3's
+table gives `/observability` with a file count of zero and whose interfaces arrive with wave 6; the
+declaration is a file of its own rather than a field of the owner map, because `readOwnerMap` refuses an
+owner map carrying a field it does not read and one of the ABI gate's 198 cases plants exactly that.
+
+**What it measured when it landed: the content is clean.** 124 lines over 17 barrel entries, 124 modules
+covered, every line publishing something, both module entries without a barrel. So the late landing cost
+this tree nothing and the ordering everything after it. Both halves were watched going red on the real
+package and restored: a default-only `src/events/ghost_event.ts` with a barrel line, which is finding
+2's reproduction and which rule 4 names, and the same module with its line removed, which rule 1 names.
+A campaign of 29 mutants over the gate is committed at
+`_evidence/round-2026-10-31/kill-barrel-mutants.mjs`. **Two readers here are a parse rather than
+`carry-readers.mjs`'s `declaredNames`**, and the reason is not the regex: that reader answers which
+names a file declares, so it returns a default-only class's own name and the word `default`, and
+`export *` re-exports neither.
+
 **Owed by this wave, and the first is the largest.**
 
-- **MFT-07's scan**, finding 2, with its register row, plus rows for the ABI-03, ABI-04 and ABI-05
-  scanners so that `npm run check` can report what is awaited rather than staying silent about it.
+- **ABI-03's scan has no name**, which the item this list used to carry did not know. Its Mechanism in
+  `03-abi.md` names a scan over every golden for identifiers resolving outside sol's own module graph
+  and names no file, in any document of the bundle, so the register cannot carry a row without
+  inventing a filename the design never wrote. Naming it is an edit to an invariant body and therefore
+  a record with a behaviour-only closing round. The register says so where a row would be, and names
+  what is covered meanwhile: a type from a package sol does NOT declare is already refused by ABI-01's
+  rule over the import lines of the shipped declarations, and the uncovered half is a type from one of
+  the five sol does declare, which is ABI-03's own allowlist. **ABI-04's and ABI-05's rows landed**, by
+  the names `03-abi.md` writes, `check-abi-demand.mjs` at wave 11 and `check-deprecation-dates.mjs` at
+  wave 2, and the awaited count `npm run check` prints moved from 62 to 64.
+- **ABI-05's subject is already here and already violated**, which is the first thing writing those rows
+  measured. `src/audit/audit_log_service.ts:35` carries `@deprecated Renamed to {@link LogOptions}` with
+  no removal date, and `etc/sol.audit.api.md` prints the tag on `LogActionOptions`, while ABI-05 requires
+  the form `removed no earlier than <ISO date>`. It is a carried alias rather than anything this wave
+  wrote. Closing it is a date, which is the user's to choose, or the scanner that refuses its absence.
 - **The carried suite**, 335 specs and about 44,000 lines, which is item 1's other half. Nine spec files
   exist in the tree today, all wave 1's.
 - **`stripComments` and regex literals**, finding 11, in its own diff, because the module is pinned by

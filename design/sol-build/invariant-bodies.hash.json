@@ -58,6 +58,11 @@
    "id": "MFT-07",
    "hash": "ad4af0cced9d5b04",
    "reason": "the tag ABI-04 defines was renamed from @published-for to @publishedFor, because a hyphen is not legal in a TSDoc tag name and api-extractor answered tsdoc-characters-after-block-tag on the first one ever written; this block only CITES that tag, the definition and the measurement are in 03-abi.md ABI-04 and in WAVE-1-2026-09-20-root-and-skeleton.md section E, and nothing about what this block requires moved"
+  },
+  {
+   "id": "MFT-07",
+   "hash": "0bb5b863c884a0f2",
+   "reason": "a tense, and of the kind this repository confesses at the top of its own CLAUDE.md: the Statement said check-barrel-covers-modules.mjs does not exist yet and no gate in this bundle reads MFT-07 at all, which was true the day it was written and false from 2026-10-31, when that scan landed with six rules, 62 self-test cases and a campaign of 29 mutants. The sentence now dates the absence it explains. Nothing about what this block requires moved, and what holds it is the scan this block had always named"
   }
  ],
  "hashes": {
@@ -190,7 +195,7 @@
   "MFT-04": "c3b9b8d750b801ae",
   "MFT-05": "602bfefeeffdb02b",
   "MFT-06": "ff8c2a571da51014",
-  "MFT-07": "caaf99a871dad19d",
+  "MFT-07": "0bb5b863c884a0f2",
   "MFT-08": "faadde568fe20233",
   "ANC-01": "a518eaf33529bf5a",
   "ANC-02": "4909efd66200159d",

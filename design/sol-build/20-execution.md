@@ -375,8 +375,16 @@ campaign of 40 mutants, and section G of `WAVE-2-2026-10-31-the-carry.md` carrie
 item 1 is closed except for the suite, with one half of its rule 4 running everywhere against the carry
 census and the other half, with rule 5, only where the frozen repository is reachable. **MFT-07's scan, which this document fixes BEFORE the goldens, did not land before them**: the
 goldens were written without it and the round reproduced a module publishing nothing with the gate at
-exit 0, so the ordering this section states was not the ordering executed, and the scan is owed with its
-register row. Item 6's `configure --with=audit` and item 11's satellite fixture are both measured and both
+exit 0, so the ordering this section states was not the ordering executed. **The scan landed on
+2026-10-31, after the goldens rather than before them**, as `scripts/check-barrel-covers-modules.mjs`
+with an `active` register row, 62 self-test cases and a committed campaign of 29 mutants at
+`_evidence/round-2026-10-31/kill-barrel-mutants.mjs`. It judges six rules, which are MFT-07's two plus
+`24-layout.md` section 1's added rule on reach, finding 2's own measurement that a module named by a
+line publishes something, section 2's reading that a module entry has no barrel, and a rule on an owned
+directory the disk does not have, whose one declaration today is `src/contracts/` in
+`packages/sol/entry-directories.debt.json`. The content it judges was clean when it landed, 124 lines
+over 17 barrel entries, so what the late landing cost is nothing in this tree and the ordering for every
+wave after it. Item 6's `configure --with=audit` and item 11's satellite fixture are both measured and both
 hold, as measurements rather than as committed fixtures.
 
 ### Wave 3: lifecycle

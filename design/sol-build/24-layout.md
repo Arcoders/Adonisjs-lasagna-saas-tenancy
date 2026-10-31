@@ -35,7 +35,9 @@ chosen.** The root entry `.` maps to `./build/src/index.js`, so its directory is
 recursive reading `.` publishes every module in the package, `03-abi.md` section 3's nineteen entries
 collapse into one, and the six symbols its `.` row names become several hundred. That is not a
 preference between two readings; it is one reading and one absurdity. Wave 2 writes
-`check-barrel-covers-modules.mjs`, which does not exist yet, to this subject.
+`check-barrel-covers-modules.mjs` to this subject, and it landed on 2026-10-31: the direct reading is
+its rule 1, this section's two rules below are its rules 3 and 5, and section 5's `unpublished/` is
+what its rule 3 keeps meaning something.
 
 Two rules follow and both are load-bearing. **A subdirectory is a directory**, with its own owner and
 its own publication class. And **an entry's barrel names only modules in the directories that entry

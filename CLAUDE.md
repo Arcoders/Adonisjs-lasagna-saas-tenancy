@@ -58,9 +58,22 @@ against the `carried` set in both directions, demands every landing destination,
 against the carry census always and against `git ls-tree e861abd` where the frozen tree is reachable, and
 judges the mechanical reason words by TypeScript token stream rather than accepting them. Two of its rules
 widen only with `--corpus`, so **a bare run prints `NOT RUN` for them and still exits 0**, and what holds
-`frozenBlob` there is a second committed artefact rather than a root of trust. Two reds are decisions rather than defects and they are the user's: 30 lint errors inside
+`frozenBlob` there is a second committed artefact rather than a root of trust. **Finding 2 is closed by
+`scripts/check-barrel-covers-modules.mjs`**, MFT-07's scan, which four committed documents named before
+it existed and two of them in the present tense: six rules over the source, where a module in a
+published entry's directory with no `export *` line, a barrel carrying anything but those lines, a line
+reaching a directory its entry does not own, and a module a line names that publishes nothing through a
+star were all green before it. That last one is the finding: `export *` does not re-export a default
+binding. **Its rule 6 is a declaration rather than a rule of MFT-07**: an owned directory the disk does
+not have is declared in `packages/sol/entry-directories.debt.json`, one row today, `src/contracts/`,
+whose files arrive in wave 6. The content was clean when it landed, 124 lines over 17 barrel entries, so
+what the late landing cost is the ordering and not this tree. Two reds are decisions rather than defects and they are the user's: 30 lint errors inside
 the glob wave 1 widened on purpose, and five wave-1 specs of which three no longer witness the
-single-kernel refusal at all. Read its section G before planning anything.
+single-kernel refusal at all. Read its section G before planning anything, and note that two of its
+owed items changed shape when the scan landed: **ABI-03's scan has no name in any document**, so it owes
+one before a register row can exist, and **ABI-05's subject is already here and already violated**, since
+`src/audit/audit_log_service.ts:35` carries `@deprecated` with no removal date and the audit golden
+prints it.
 
 `design/sol-build/WAVE-2-2026-10-06-the-instrument-before-the-carry.md` is the record below it, and it was
 the one to read first before the carry. It lands the first five steps of
@@ -323,7 +336,8 @@ them, so a module a scanner imports from outside `_evidence/` is tested or the f
 self-test was the whole enforcement of the rule authorising every write in `_evidence/`, and until
 2026-09-27 no register ran it. In `scripts/`, `check.mjs` has 19, every one of which spawns the
 runner, `check-api-entry-coverage.mjs` 44, `check-carried-diff.mjs` 75, over which a committed campaign
-of 40 mutants leaves none alive, and `check-api-report.mjs` 198, whose count the register
+of 40 mutants leaves none alive, `check-barrel-covers-modules.mjs` 62, with a campaign of 29 at
+`_evidence/round-2026-10-31/kill-barrel-mutants.mjs`, and `check-api-report.mjs` 198, whose count the register
 holds against a floor through the stamp the gate's self-test writes.
 
 **An exit code is not a suite, and a floor is what makes the difference visible.** Rules 11 and 13

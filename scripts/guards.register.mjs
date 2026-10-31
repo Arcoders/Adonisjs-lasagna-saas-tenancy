@@ -37,6 +37,16 @@ export const REGISTER = [
   { file: 'check-lockfile-workspaces.mjs', state: ACTIVE, selfTest: false, wave: 2, why: 'carried from the frozen root with no self-test; wave 2 writes one with the lockfile cases it needs' },
   { file: 'check-api-entry-coverage.mjs', state: ACTIVE, selfTest: true },
   {
+    file: 'check-barrel-covers-modules.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    // MFT-07's scan, which `20-execution.md` fixes BEFORE the nineteen goldens and which the carry of
+    // 2026-10-31 wrote them without. Finding 2 of `WAVE-2-2026-10-31-the-carry.md` is the measurement
+    // this row exists for: a default-only module with a barrel line publishes nothing, and the ABI
+    // gate, the goldens, the build and `npm run check` were all green over it.
+    why: "MFT-07's barrel scan, finding 2 of WAVE-2-2026-10-31-the-carry.md closed. 62 self-test cases, and the two halves watched going red on the real package: a default-only module with a line, and a module with no line",
+  },
+  {
     file: 'check-carried-diff.mjs',
     state: ACTIVE,
     selfTest: true,
@@ -86,6 +96,35 @@ export const REGISTER = [
   { file: 'abi-fixtures.mjs', state: TOOL, why: "the hand-written packages check-api-report.mjs's self-test plants its defects in and its canary judges before every run" },
 
   // Awaited: the subject arrives with the wave named.
+  //
+  // THREE OF THE FOUR ABI RULES WITH A NAMED SCANNER HAVE NO FILE, and until 2026-10-31 this register
+  // said nothing about any of them, which is what the carry's section G owed. ABI-01 and ABI-02 are
+  // `check-api-entry-coverage.mjs` and `check-api-report.mjs` above. ABI-04 and ABI-05 are the two rows
+  // below, by the names `03-abi.md` writes.
+  //
+  // ABI-03 HAS NO ROW ON PURPOSE, and the absence is the honest shape rather than a gap in this list.
+  // Its Mechanism names "a scan over every golden for identifiers resolving outside sol's own module
+  // graph" and names no file, in any document of the bundle, so a row here would be this register
+  // inventing a filename the design never wrote and then holding nothing against it. What ABI-03 owes
+  // first is its own name, which is an edit to an invariant body and therefore a record with a
+  // behaviour-only closing round; its missing Guard field is already declared debt in
+  // `invariant-debt.json`. Worth knowing meanwhile: the leakage of a type from a package sol does NOT
+  // declare is refused today, by ABI-01's rule over the import lines of the shipped declarations in
+  // `abi-judgement.mjs`. What has no scan is the other half, a type from one of the five packages sol
+  // DOES declare, `@opentelemetry/api`, `bentocache`, `bullmq`, `opossum` and `luxon`, which is
+  // precisely ABI-03's allowlist and precisely its subject.
+  {
+    file: 'check-abi-demand.mjs',
+    state: AWAITED,
+    wave: 11,
+    why: "ABI-04's scan: it runs abi-demand.mjs across the workspace and fails when a published symbol has no importer and no @publishedFor tag. The workspace is one package, so every one of sol's published symbols has no importer today and the run would report hundreds. Its subject is the consumers, and the first arrives with the AI satellite re-pointed onto sol",
+  },
+  {
+    file: 'check-deprecation-dates.mjs',
+    state: AWAITED,
+    wave: 2,
+    why: "ABI-05's scan, and ITS SUBJECT IS ALREADY HERE, so this row is owed by the wave in progress rather than by a later one: src/audit/audit_log_service.ts:35 carries `@deprecated Renamed to {@link LogOptions}` with no removal date, which ABI-05 requires in the form `removed no earlier than <ISO date>`, and etc/sol.audit.api.md prints the tag on LogActionOptions. Closing it needs the date, which is the user's call, or the scanner that refuses the absence",
+  },
   { file: 'check-stub-render.mjs', state: AWAITED, wave: 2, why: "renders every stub through AdonisJS's Stub class; sol's `configure` and its stubs are carried in wave 2" },
   { file: 'check-migration-order.mjs', state: AWAITED, wave: 3, why: "guards a migration that runs before the table it needs; sol's first migration is wave 3's, under ordering 11" },
   { file: 'check-doc-paths.mjs', state: AWAITED, wave: 2, why: 'reads the docs/{start,guides,reference}/ tree; wave 1 creates one reference page and wave 2 is where the surface worth documenting arrives' },

@@ -527,8 +527,8 @@ asserts that every `.ts` module under the entry's own directory appears in that 
 entry, under the user's decision of 2026-09-22, and the widening resolves a contradiction rather than
 extending a rule: this Statement said `/sdk` from the day it was written and the Mechanism below was
 already written over "a published entry's directory", so the two halves of one invariant decided
-different subjects and nothing reported it, because `check-barrel-covers-modules.mjs` does not exist
-yet and no gate in this bundle reads MFT-07 at all. The widened form is also what makes the carry
+different subjects and nothing reported it, because `check-barrel-covers-modules.mjs` did not exist
+until 2026-10-31 and until then no gate in this repository read MFT-07 at all. The widened form is also what makes the carry
 manifest's entry column derivable for the rows `CROSSWALK.md` does not decide, since the directory a
 file lands in then decides which barrel must carry it. MFT-01's resolver and plan type,
 `finalizeNewMigrations`, `snapshotMigrationDir` and `stubMigrationName` are reachable from `/sdk` and
