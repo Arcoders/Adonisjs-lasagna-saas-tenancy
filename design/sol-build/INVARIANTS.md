@@ -47,14 +47,14 @@ keys on document names noticing.
 | `BND-02` | `02-boundary.md:326` | A T2 contract in sol names its consumers, and the naming is checked. | additive | other | **no: altitude, guard** |
 | `BND-03` | `02-boundary.md:335` | A satellite's absence has a declared posture, and the declaration is in the policy matrix. | additive | both | **no: altitude, guard** |
 | `ABI-01` | `03-abi.md:163` | The gate's subject is the `exports` map, and an entry point without a golden fails. | additive | other | **no: guard** |
-| `ABI-02` | `03-abi.md:183` | A golden may not contain the detector's own diagnostics. | additive | other | **no: guard** |
-| `ABI-03` | `03-abi.md:210` | No third-party type appears in any published signature. | additive | other | **no: guard** |
-| `ABI-04` | `03-abi.md:229` | Every published symbol has a consumer or a written reason. | additive | other | **no: guard** |
-| `ABI-05` | `03-abi.md:249` | Removal is dated, never silent. | additive | other | **no: guard** |
-| `ABI-06` | `03-abi.md:263` | There is no unstable-by-name subpath. | breaking | other | **no: guard** |
-| `ABI-07` | `03-abi.md:273` | The contract version of every published surface is derived, not hand-listed. | breaking | other | **no: guard** |
-| `ABI-08` | `03-abi.md:288` | Every package declaration a published signature reaches is exported by an entry that owns the directory declaring it, and `ae-forgotten-export` is judged by that property rather than read as it. | additive | other | yes |
-| `ABI-09` | `03-abi.md:401` | A module augmentation sol ships names only declarations some entry exports, by a type a golden prints, and every entry that reached it still does. | additive | other | yes |
+| `ABI-02` | `03-abi.md:203` | A golden may not contain the detector's own diagnostics. | additive | other | **no: guard** |
+| `ABI-03` | `03-abi.md:236` | No third-party type appears in any published signature. | additive | other | **no: guard** |
+| `ABI-04` | `03-abi.md:255` | Every published symbol has a consumer or a written reason. | additive | other | **no: guard** |
+| `ABI-05` | `03-abi.md:275` | Removal is dated, never silent. | additive | other | **no: guard** |
+| `ABI-06` | `03-abi.md:289` | There is no unstable-by-name subpath. | breaking | other | **no: guard** |
+| `ABI-07` | `03-abi.md:299` | The contract version of every published surface is derived, not hand-listed. | breaking | other | **no: guard** |
+| `ABI-08` | `03-abi.md:314` | Every package declaration a published signature reaches is exported by an entry that owns the directory declaring it, and `ae-forgotten-export` is judged by that property rather than read as it. | additive | other | yes |
+| `ABI-09` | `03-abi.md:501` | A module augmentation sol ships names only declarations some entry exports, by a type a golden prints, and every entry that reached it still does. | additive | other | yes |
 | `XWK-01` | `04-crosswalk.md:75` | The crosswalk is generated, and a symbol with no placement is visible. | additive | other | **no: guard** |
 | `XWK-02` | `04-crosswalk.md:89` | Every renamed symbol carries a dated deprecation in the old package for one release. | additive | other | **no: guard** |
 | `XWK-03` | `04-crosswalk.md:114` | The two waiting bundles are re-pointed before either is executed, and the re-pointing is checked. | additive | other | **no: guard** |
@@ -184,8 +184,8 @@ keys on document names noticing.
 
 ## Breaking changes, which is the migration
 
-- `ABI-06` (`03-abi.md:263`): There is no unstable-by-name subpath.
-- `ABI-07` (`03-abi.md:273`): The contract version of every published surface is derived, not hand-listed.
+- `ABI-06` (`03-abi.md:289`): There is no unstable-by-name subpath.
+- `ABI-07` (`03-abi.md:299`): The contract version of every published surface is derived, not hand-listed.
 - `IDN-01` (`05-identity.md:82`): The synchronous resolver's inability to answer is its own result.
 - `ISO-01` (`06-isolation.md:225`): A model declares its plane, a backoffice model declares its scope axis beside it, and both declarations are required.
 - `ISO-02` (`06-isolation.md:411`): A per-tenant backoffice model cannot be queried without a scope, by any method.

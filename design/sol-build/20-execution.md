@@ -302,8 +302,11 @@ Seven things the rows decided are this wave's to carry out, and no row can hold 
    `@adonisjs/core/http` itself or fails with TS2664, and the Router augmentation is spelled against
    `@adonisjs/core/http`, the peer sol declares, rather than `@adonisjs/http-server`, which an isolated
    install does not resolve. Each member is typed by a name `.` publishes, `RouteScopeCallback` among them,
-   so a golden prints its signature; those names need their rows in `03-abi.md` section 3 and ABI-04's
-   consumer or reason. And the module that declares `TenantRequestMacroSpec` imports the new file with no
+   so a golden prints its type; those names need their rows in `03-abi.md` section 3 and ABI-04's
+   consumer or reason. **Corrected 2026-10-06** by `WAVE-2-2026-10-06-the-instrument-before-the-carry.md`:
+   a golden prints no member, so the members themselves are rows of `etc/sol.augmentations.md`, which the
+   gate generates and diffs, and the frozen methods are written as properties typed by published
+   call-signature aliases, which the record's closing round compiled in a host as call-equivalent. And the module that declares `TenantRequestMacroSpec` imports the new file with no
    clause, because `/plugin` reached the request augmentation in the frozen tree and under the committed
    rows, and without that import a program importing only `/plugin` loses `request.tenant()`. Two hosts,
    one importing only `.` and one only `/plugin`, typecheck both members with zero errors, and
@@ -343,6 +346,20 @@ each lands before the first golden run.
     doc-comment repairs and the Router move; then ABI-01; then the first golden run through `--update`;
     then rule 9's remedy to zero, whose whole closure the gate names in one run, with item 11's facade
     type; then the goldens and the ledger, committed.
+
+**Landed 2026-10-06** by `WAVE-2-2026-10-06-the-instrument-before-the-carry.md`: the first five steps of
+item 12's order, the pin, `packages/sol/entry-directories.json`, the gate with ABI-08 and ABI-09, ABI-01's
+clause and the release-tag setting, with item 8's two corrected messages. The carry is the next step and
+the rest of the order follows it. Two parts of item 8 do not land with them. `@types/luxon` is declared in
+the commit that carries the first file naming `DateTime`, because declared before it `npm run knip:deps`
+reports it as an unused dependency, measured the same day. And the owner map's `augmentations` table is
+empty until the carry lands its augmentation files, which after item 7's move are two and not one:
+`src/http_augmentations.ts`, holding the Router and request augmentations, and `src/types/contracts.ts`,
+which augments `@adonisjs/core/types` and which no wave item named before this step. The row for each is
+owed in the commit that carries it, since the gate refuses an augmentation with no row, and so is what
+the record's closing round added for each such file: it imports the module it augments, its row names
+every entry that reaches it and no other, and its members land in `etc/sol.augmentations.md` through
+`--update`. The same round closed the shape of an `exports` entry, which sol's map already has.
 
 ### Wave 3: lifecycle
 

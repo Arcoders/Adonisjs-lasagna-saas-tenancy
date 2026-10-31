@@ -170,13 +170,33 @@ it also fails a key whose `types` condition is not the declaration twin of its `
 `.d.ts` tsc emits beside that `.js`. ABI-08 judges from the declarations a config names and a host
 reads the ones the `types` condition names, and a narrowed `types` condition left both gates green in
 the round of 2026-10-01 while a host importing twenty names the ledger admitted got TS2305 on each.
+**Corrected 2026-10-06** by `WAVE-2-2026-10-06-the-instrument-before-the-carry.md`, whose closing round
+reached the same TS2305 through five more spellings, a `types@` range, an object-valued and an
+array-valued `types`, and a `node` or `default` condition ahead of `import`, which Node and TypeScript read
+in key order: the shape of an `exports` entry is closed rather than modelled. A key is `.` or a `./`
+subpath with no `*`, and a value is a string, `{ "import": <js> }`, or `{ "types": <d.ts>, "import": <js> }`
+in that key order with string values, the twin clause applying to the third; anything else is refused,
+because each reading the gate modelled left a spelling where it and a host read different declarations,
+and sol writes the third shape and needs no other. The same round corrected where a golden is: a config's
+report is named as api-extractor 7.59.1 names it, `reportFileName` being a base whose `.api.md` is put
+back and whose `<unscopedPackageName>` is expanded, and a name with another token or any character
+outside a plain file name, and a report variant other than the complete one, are refused, because the
+golden this gate reads must be the file api-extractor compares. A run takes `--package <dir>` and
+`--package=<dir>`, resolved against the working directory, and refuses an argument it does not know.
 *Why the pattern becomes inexpressible.* Adding an entry point without a golden is a CI failure, so
 the surface cannot outgrow its instrument. The opt-in default is what made that possible and it is the
 thing being removed.
 *Fail posture.* CI failure. Never runtime.
 *Mutant.* Add an `exports` key with no config; the gate goes red. Null mutant: add a key and its
 config together; the gate stays green. Point one key's `types` condition at a declaration file other
-than its `import` target's twin; the gate goes red.
+than its `import` target's twin; the gate goes red. **Added 2026-10-06**, each red: a `types@` condition,
+an object-valued and an array-valued `types`, a `node`, `default` or `types` key after or beside `import`,
+a nested condition object even when it names the twin, an array value, conditions at the top of `exports`
+and a subpath pattern; an extension-less `reportFileName` whose golden was written without the suffix, a
+`<packageName>` token, and a second report variant, written in the config or inherited from the base
+config; and an argument the run does not know. Null mutants, each green: `{ "import": <js> }` alone, an
+extension-less `reportFileName` whose `.api.md` golden exists, the `<unscopedPackageName>` token, and
+`reportVariants` naming the complete report alone.
 *Additive or breaking.* Additive as a script, breaking in effect, because it will fail on day one
 against sixteen missing configs. That is the point, and section 6 orders it accordingly.
 
@@ -201,10 +221,16 @@ six message ids, a switch independent of `logLevel`, so one override empties eve
 touching a byte of source (`_evidence/wave-0-baseline/w0-2-abi02-real-corpus.txt`).
 *Why it becomes inexpressible.* A diagnostic cannot be silenced by promoting it to expected output,
 because the expected output is checked for diagnostics, nor by switching it off in the config, because
-the config is read.
+the config is read. **Corrected 2026-10-06** by `WAVE-2-2026-10-06-the-instrument-before-the-carry.md`:
+read as api-extractor loads it, its `extends` chain and the bundled defaults included, wherever
+api-extractor is installed. The read before it took the config and the base config beside it, and the
+record's closing round took `ae-forgotten-export` out of every golden of a package with no owner map, and
+`ae-incompatible-release-tags` out of a judged one, through one `extends` line each, with every gate green.
 *Fail posture.* CI failure.
 *Mutant.* Paste either shape into a golden; the gate goes red even though the diff matches. Null
 mutants: prose containing the word "warns", and a published symbol named `warningFor`, both green.
+**Added 2026-10-06**, each red: a messages block that takes a reported id out of the report, inherited
+through `extends` by a package with an owner map and by one without.
 *Additive or breaking.* Additive rule, breaking on the current goldens.
 
 **ABI-03. No third-party type appears in any published signature.**
@@ -297,7 +323,10 @@ rule narrows what reaches ABI-02's golden scan by exactly one message id, inside
 inside a config, and it puts the property that id approximated in its place.
 *Mechanism.* `check-api-report.mjs` is the one writer of a golden, through `--update`. It judges a package
 here only when the package commits an owner map, `entry-directories.json` beside its `package.json`, held
-against the layout table its design names, which for sol is `24-layout.md` section 3. A package with no
+against the layout table its design names, which for sol is `24-layout.md` section 3. **Made exact by wave 2
+on 2026-10-06** (`WAVE-2-2026-10-06-the-instrument-before-the-carry.md`): the map names that table itself,
+by document and heading, so each package is held against its own design and never against sol's, and a
+field the gate does not read is refused, because a field nothing reads is a control nobody runs. A package with no
 owner map is not judged here: the gate leaves `ae-forgotten-export` in its report and ABI-02 reads it there
 as before, so no package loses the alarm by lacking a map, and a satellite comes under this rule when the
 wave that brings it writes its map and its layout table. For a package it judges, the gate runs every
@@ -305,24 +334,33 @@ config with `ae-forgotten-export` alone taken out of the report, in memory, by s
 messages object and never by deleting it, and ABI-02 still refuses a config that takes it out. In the
 same process it reads api-extractor's doc model, with `docModel.includeForgottenExports` on and
 `docModel.releaseTagsToTrim` empty, for every entry the `exports` map publishes, and it resolves every
-reference token of the first layer to its declaration with the TypeScript checker over the same
-declaration files, so that the judgement and the agreement below compare a declaration by its file and
-its declared name and never by name alone. Then:
+reference a published declaration makes, an initializer's included, to its declaration with the
+TypeScript checker over the same declaration files, loaded from beside the installed api-extractor so the
+program and the checker are one TypeScript, so that the judgement and the agreement below compare a
+declaration by its file and its declared name and never by name alone. What each entry exports, and under
+which names, is read from the checker's export tables, and the doc model's export items are held to them by
+declaration, so a model that attaches a name to another file is refused rather than trusted. Then:
 - it refuses an item an entry exports whose declaring file lies outside the directories that entry
   owns, read from the package's owner map, and such an item does not count as nameable;
 - it refuses a declaration reachable from a published signature, at any depth, that no entry exports,
   and names every entry that reaches it;
-- it refuses a first-layer reference whose declaration the doc model carries no item for, because such a
-  reference can be judged neither nameable nor unexported, and its message says that an initializer
-  api-extractor does not analyse is the usual cause and that an explicit annotation resolves it;
+- it judges a first-layer reference api-extractor does not report by the checker alone, because
+  api-extractor analyses no initializer: such a reference inside an initializer is a ledger row when
+  another entry exports its declaration and is refused when none does, with a message naming the
+  initializer and the explicit annotation that resolves it, and such a reference outside one is the
+  disagreement two bullets below;
+- it refuses a reference, and an export, that the checker resolves to no declaration, because a host
+  reads either as `any`;
 - it writes a reachable declaration that another entry exports as a row of
   `etc/<package>.cross-entry.md`, under the name the home entry publishes, read from the checker's
-  export table of the home entry's declaration file, generated and diffed like a golden;
+  export table of the home entry's declaration file, generated and diffed like a golden; a namespace
+  export makes each member of its module nameable under the qualified name only, so a golden printing
+  the member bare is refused;
 - it refuses such a declaration when the referring golden has to print it renamed (`X_2`) or under a
   name its home does not publish, and when the signature naming it carries a wider release tag than the
   declaration has, a check api-extractor makes inside one entry and never across two;
 - it holds, entry by entry, the first-layer declarations the judgement read to those api-extractor's
-  own `ae-forgotten-export` stream reports in the same run, compared by declaration;
+  own `ae-forgotten-export` stream reports in the same run, compared by declaration, in both directions;
 - it refuses a golden import line that is relative, that is `import ... = require(`, that names the
   package at a subpath that is not an `exports` key or is the golden's own entry, or that is a bare
   specifier whose declarations do not resolve, from the package's own directory as a host resolves them,
@@ -332,18 +370,53 @@ its declared name and never by name alone. Then:
   callback, only when the checker resolves the link's name from the comment's own declaration file to a
   declaration another entry exports, which is a link a host's editor follows; every other such message
   fails verify as before, and since that id never reaches a report, no report and no config changes;
-- before it judges a package it runs four of its own fixtures against the installed api-extractor, an
-  unexported `@internal` type, an alias-only home, a two-layer closure and a null, and judges nothing
-  unless each ends as its case expects;
+- before it judges a package it judges one fixture of its own against the installed api-extractor,
+  carrying four scenarios, an unexported `@internal` type, an alias-only home, a two-layer closure whose
+  second layer is `@internal`, and a null of three correct cross-entry references, and judges nothing
+  unless the judgement says exactly the four sentences those scenarios expect and no other;
 - it reads a doc model only when the model's metadata names the api-extractor version the root
   `package.json` pins exactly, and only when every field the judgement reads is present, and otherwise
   judges nothing and fails;
-- its committed stamp records that version, its self-test's case count and a digest of the gate's
-  module closure read with `carry-readers.mjs`'s `allSpecifiers`, and its row in
-  `scripts/guards.register.mjs` holds the case count against a floor;
+- its committed stamp records that version, its self-test's case count, a digest of the gate's
+  module closure read with `carry-readers.mjs`'s `allSpecifiers`, and the module list the digest is
+  over, which must reproduce it, and its row in `scripts/guards.register.mjs` holds the case count
+  against a floor that `scripts/check.mjs` reads;
 - `--update` writes every report to api-extractor's temporary folder and copies goldens and the ledger
-  into `etc/` only when every clause above, ABI-02's scan included, passes over them, so a refused run
-  leaves `etc/` as it was.
+  into `etc/` only when the whole run passes, every package and every clause above, ABI-02's scan
+  included, so a refused run leaves `etc/` as it was.
+
+**Corrected 2026-10-06** by `WAVE-2-2026-10-06-the-instrument-before-the-carry.md`, whose closing round
+raised 42 findings against the gate as first built; the clauses each one forced:
+- it builds every program from the package's own tsconfig with the `types` that tsconfig lists, or none
+  when it lists none, which is TypeScript 6's default, and as from the package's directory, set on the
+  TypeScript api-extractor runs rather than on the process, because TypeScript memoizes the working
+  directory on its first read; so a verdict depends neither on where the gate is run from nor on what it
+  judged first, and a config that sets `compiler.overrideTsconfig`, or switches on api-extractor's own
+  `includeForgottenExports` in its report or its doc model, is refused;
+- it resolves every module specifier and every types directive of every declaration file in an entry's
+  closure as a NodeNext host resolves it from the shipped file, and refuses one a host resolves to
+  nothing, to another file than the program's, or in another case than the disk's, because a `paths`
+  alias, a module suffix and an extension-less specifier each resolve for the package and for no host; a
+  types directive naming the package itself is followed through its `exports` map, as a host follows it;
+- it holds every bare specifier and every types directive anywhere in that closure, an initializer's
+  import included, which api-extractor prints with no import line, to the package's dependencies and
+  required peers, an optional peer counting as a package a host may not have;
+- a name with no declaration is unresolved unless it is one of the three the checker makes itself,
+  `globalThis`, `undefined` and `arguments`, and it refuses a published reference to a global declared
+  outside TypeScript's lib and `@types/node` unless a host that loads the referring entry loads the file
+  declaring it, through an import of a module whose `declare global` block carries it, a types directive
+  or a path reference, because tsc names such a global bare and otherwise a host has it only when its own
+  configuration loads the package;
+- it refuses a home that exports a class, an enum, a function or a variable as a type only, admits a
+  cross-entry reference through another entry's namespace export in its qualified form, admits a link only
+  when every member segment of its name resolves, and passes an unexported `unique symbol` only where every
+  occurrence of it is a computed key;
+- it takes each golden's path from api-extractor's own prepared config and refuses, before anything is
+  written, a config whose golden is not the file ABI-01 reads or which writes a report variant other than
+  the complete one; a verify run refuses a golden no config names and a ledger no judgement writes, and
+  `--update` removes them; the ledger exists exactly when it has a row; and an `exports` key outside
+  ABI-01's shape leaves its package unjudged, since a judgement over a surface read in part would call
+  nameable only what the other entries export.
 
 *Why it becomes inexpressible.* A type no entry publishes cannot reach a golden as a bare name, because
 the judgement reads the whole reachable closure by declaration and not the first layer by name, and a
@@ -357,7 +430,9 @@ five places.** A doc-model default removed a class the shape check could not see
 masked one, which is why the no-item clause and the checker resolution exist. The stamp can be typed, as
 `invariant-bodies.hash.json` can, and the self-test that proves the gate against a new version runs only
 under `--guard-self-tests`, so the in-run canary is what the cadence sees. A doc model that attaches the
-right name to the wrong file passes. Nothing here says whether a cross-entry reference should exist: a
+right name to the wrong file passed until wave 2 held the model's export items to the checker's export
+tables; what is left of that weakness is a model that drops a declaration below the first layer in a way
+none of the canary's four scenarios plants. Nothing here says whether a cross-entry reference should exist: a
 signature of `/types` may name a `/testing` type and pass. And one golden does not say that a bare name
 belongs to another entry; the ledger does, and the gate's diff holds it.
 A satellite whose inferred export names a sol type must annotate it and import the type from its home
@@ -382,16 +457,41 @@ the import-line clause, after which `etc/` is unchanged; the gate's override wid
 `ae-incompatible-release-tags`; a doc model that has lost `fileUrlPath`, `canonicalReference`,
 `excerptTokens` or `releaseTag`, or that names another api-extractor version; the canary run under a tool
 that trims `@internal` at the pinned version; a module of the gate's closure changed with the stamp left
-as it was; and a second package with no owner map whose report the gate strips of the id. Null mutants,
+as it was; and a second package with no owner map whose report the gate strips of the id. **Added by wave
+2 on 2026-10-06**, each red: a doc model that attaches an exported name to another file; a stream that
+stops reporting a declaration the checker finds, and one that reports a declaration the checker does not;
+a reference to, and an export of, a name a declared package does not have; a declaration published through
+a side door and named from another entry; an owner map that names no layout table, carries a field the
+gate does not read, carries no augmentations table, names a key the exports map does not publish, gives an
+entry no directory or not its own; a layout table row the gate cannot read; a stamp recording another case
+count or version, or whose module list does not reproduce its digest; a root pinning a range; and a
+prepared config that trims a release tag. Null mutants,
 each green: a cross-entry reference in type, class-heritage and `typeof` position, one into a module
 entry, and one to an enum in a const initializer, each with its ledger row; an entry owning two
 directories through the owner map; an unexported `unique symbol` used as a computed key; a link to a name
 another entry exports, which stays a link; and a second package with no owner map and no forgotten
-export, which ABI-02 passes as before.
+export, which ABI-02 passes as before; and since wave 2, a `@beta` declaration naming another entry's
+`@beta` type, a published signature naming a third-party class the package augments, an entry
+re-exporting a third-party type, and a namespace export of an owned module. **Added by the closing round
+of 2026-10-06**, each red: a `paths` alias, a module suffix and an extension-less specifier a host does not
+resolve as the gate does, and a relative specifier in another case than the file; a peer the package
+marks optional; a name nothing answers spelled `ns.Missing`, `import("x").Missing` and as a member of a
+namespace export; an initializer naming an undeclared package; a global of a types package the tsconfig
+lists, and a types directive to an undeclared package or to a subpath the package does not publish; an
+unexported `unique symbol` in `typeof`; a link to a missing member of another entry's type; a class
+exported by its home as a type only; a config that switches on `includeForgottenExports` or sets
+`overrideTsconfig`; a golden no config names, a ledger of a package no longer judged, and a ledger whose
+rows dropped to none; an `exports` key outside ABI-01's shape; a report variant other than the complete
+one and a report name the gate cannot mirror; the same package judged from its own directory and from
+another, which must say the same thing. Null mutants, each green: `typeof globalThis`, a global loaded by
+a types directive the package declares, a global the module of a declared package declares and the
+closure imports, a global `@types/node` declares, anonymous default exports of two module entries, a qualified
+reference to another entry's namespace export, a link to a member that exists, an extension-less and a
+tokenised report name, a relative `--package`, and `--package=<dir>` naming one of two packages.
 *Guard.* `check-api-report.mjs --self-test`, whose ABI-08 cases spawn the gate over hand-written
 declarations with no compiler, run by its row in `scripts/guards.register.mjs` per wave with a floor on
-its case count; every golden and the ledger are written through the gate, so the judgement is reachable
-on every write.
+its case count that `scripts/check.mjs` holds against the stamp; every golden and the ledger are written
+through the gate, so the judgement is reachable on every write.
 *Additive or breaking.* Additive rule. It admits two things ABI-02 or a verify run refused through
 api-extractor's per-entry analysis, a type another entry publishes and a link to one, and it refuses what
 nothing refused before: a declaration published through a directory its entry does not own, a reference
@@ -412,24 +512,56 @@ closure, in a package the gate judges under ABI-08:
 - every declaration file carrying `declare module` is reached, by an import with or without a clause,
   from the declarations of every entry whose declarations reached its counterpart in the frozen package,
   which for the Router and request augmentations is `.` and `/plugin`, so a move cannot take an
-  augmentation away from an entry's consumers;
-- every member an augmentation declares has a type some entry publishes by name, so a golden prints the
-  member's signature and ABI-05 governs a change to it;
+  augmentation away from an entry's consumers. **Made exact by wave 2 on 2026-10-06**
+  (`WAVE-2-2026-10-06-the-instrument-before-the-carry.md`): those entries are named per file in the owner
+  map's `augmentations` table, every file carrying an augmentation needs a row, a row naming a file that
+  carries none or an entry the exports map does not publish is refused, and a file under the build
+  directory carrying an augmentation that no published entry's declarations reach is refused, since no
+  host ever loads it. The frozen tree carries four such files and not two: `src/types/contracts.ts`
+  augments `@adonisjs/core/types` and lands in `/types`, reached in the frozen tree from `.`, `/plugin`
+  and `/types`, so the carry owes its row as well, and `src/types/impersonation.ts`, the fourth, departs
+  with its satellite. **Corrected 2026-10-06** by the record's closing round, which withdrew `/plugin`'s
+  reach under a row naming `.` alone with every gate green: a row names every entry whose closure reaches
+  the file and no other, so reach is withdrawn only by editing the row in the same diff;
+- every member an augmentation declares has a type some entry publishes by name: an augmentation declares
+  interfaces only, and each member is a property typed by a reference to such a name. **Corrected
+  2026-10-06** by `WAVE-2-2026-10-06-the-instrument-before-the-carry.md`: a golden prints that type and
+  never the member, so this bullet's first version, that a golden prints the member's signature, was
+  false, and the record's closing round renamed a member, made one optional and deleted an interface's
+  with every golden byte-identical, two lenses finding it on their own. Every member every shipped
+  augmentation declares is a row of `etc/<package>.augmentations.md`, its file, target, interface, name
+  with its `readonly` and `?`, type and deprecation, generated and diffed like a golden and written only
+  by `--update`, which is the diff ABI-05 dates; the member's type, and every type argument it carries,
+  recursively, is a keyword, a third-party type or a declaration an entry publishes at `@public`, so no
+  function type, object type or literal rides inside a published generic, and a global it names, or a
+  computed key names, is one every entry reaching the file loads, on ABI-08's reading of a global;
 - every type an augmentation names resolves to a declaration some entry exports or to a third-party
-  module, and every module an augmentation targets or names, and every bare import of its file, is a
-  dependency, a peer or a Node builtin the package declares;
+  module, and every module an augmentation targets or names, through an import type included, and every
+  bare import of its file, is a dependency, a peer or a Node builtin the package declares, so a relative
+  target, an augmentation of the package's own module, is refused. **Corrected 2026-10-06** by the
+  record's closing round, whose augmentations of a misspelt interface and of an unpublished subpath merged
+  into nothing with every gate green, and whose heritage clause and import type added members and types
+  no row named: the target is a required peer or a Node builtin, since an optional peer may be absent from
+  a host and a dependency's augmentation lands on the package's private copy; it resolves from the file,
+  and the file imports it, because TypeScript puts a module into a program by its imports and never by an
+  augmentation of it; every interface merges into a declaration the target has; no interface carries a
+  heritage clause; and no import type appears in the block, bare or relative;
 - no shipped declaration carries `declare global`, a triple-slash `path` reference or an
   `import ... =` declaration, and `packages/sol/package.json` carries no `imports` field, because those
   four spellings reach a type by routes that neither this scan nor ABI-08 reads by declaration: on
   2026-10-01 a triple-slash reference to an unowned module carrying `declare global`, and a namespace's
   `export import` alias of an unowned type, each shipped a type no entry exports with api-extractor
-  printing no diagnostic.
+  printing no diagnostic. **Corrected 2026-10-06** by the record's closing round, which shipped the
+  globals of a `declare global` block by deleting its `export {}`: no declaration file in a published
+  closure is a script, since every top-level declaration of a script is global.
 
 *Why this is partial.* The scan proves that a type an augmentation names is exported, that its member
-types reach a golden, and that the file is reached from every entry that reached it before. It does not
-prove that the members arrive in a host, which depends on the host's own resolution, so the host checks
-`20-execution.md`'s wave 2 item 7 runs, one importing only `.` and one importing only `/plugin`, are
-what show that.
+types reach a golden and its members the augmentations file, that the file is reached from every entry
+its row names and from no other, and, since 2026-10-06, that its target is in the gate's program and its
+interfaces merge there, with every edge resolved as a NodeNext host resolves it. It does not prove that
+the members arrive in a host built another way, on another major of the peer or under a host's own
+`paths`, so the host checks `20-execution.md`'s wave 2 item 7 runs, one importing only `.` and one
+importing only `/plugin`, are what show that.
 *Fail posture.* CI failure.
 *Mutant.* A type no entry exports named only inside `declare module`, in an owned file and in an unowned
 one; the Router augmentation left in `src/http/router_macros.ts` with nothing importing its declaration
@@ -438,10 +570,22 @@ declarations importing the moved file, which a host importing only `/plugin` mee
 `request.tenant()`; a member typed inline rather than by a published type; an augmentation targeting
 `@adonisjs/http-server`, which the package does not declare; a triple-slash path reference to an unowned
 module carrying `declare global`; a namespace's `export import` alias of an unowned type; an `imports`
-field and a `#` specifier. Null mutant: both augmentations moved with `RouteScopeCallback` into a module
-`.` owns, spelled against `@adonisjs/core/http`, with their members typed by names `.` publishes and the
-module that declares `TenantRequestMacroSpec` importing it, which hosts importing only `.` or only
-`/plugin` typecheck with zero errors.
+field and a `#` specifier. **Added by wave 2 on 2026-10-06**: a type alias inside an augmentation; a
+member typed by a third-party type; an augmentation file importing a package the package does not
+declare, and an augmentation naming one through an import type; a relative augmentation target; a row
+for a file that carries no augmentation, and a row naming an entry the exports map does not publish; and
+an augmentation with no row at all. **Added by the closing round of 2026-10-06**, each red: a member
+renamed, made optional, and an interface deleted, each with every golden byte-identical, which the
+augmentations file shows; a type argument nothing answers, one written inline and a member typed by a
+`@beta` declaration; a new interface shipped into the target; an import type inside a heritage clause, and
+a heritage clause of a lib type and of a third-party type; a target that does not resolve, an interface
+that merges into nothing, and a file that augments a target it does not import; a target that is a
+dependency or an optional peer; a row that leaves out an entry reaching the file; a reach through a `paths`
+alias; and a script declaration file. Null mutant: both augmentations moved with `RouteScopeCallback`
+into a module `.` owns, spelled against `@adonisjs/core/http` and importing it, with their members typed
+by names `.` publishes and the module that declares `TenantRequestMacroSpec` importing it, which hosts
+importing only `.` or only `/plugin` typecheck with zero errors; and since the same round, an
+augmentation reached only through a types directive naming the package's own entry.
 *Guard.* `check-api-report.mjs --self-test`, its ABI-09 cases, under the same register row and floor as
 ABI-08.
 *Additive or breaking.* Additive rule. It is breaking for the carry only where it forces the Router

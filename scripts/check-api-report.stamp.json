@@ -1,0 +1,27 @@
+{
+  "version": "7.59.1",
+  "cases": 198,
+  "modules": [
+    {
+      "rel": "design/sol-build/carry-readers.mjs",
+      "sha256": "3bea8aba2635a914774b3a6da88716d3ec10679913d86ac1bdabe0b73bd98501"
+    },
+    {
+      "rel": "scripts/abi-fixtures.mjs",
+      "sha256": "220853cc537226cd1ec6ef391afd3deed9e6452b425c052d8571f8a5c921175a"
+    },
+    {
+      "rel": "scripts/abi-judgement.mjs",
+      "sha256": "c829b1e85604028cf235890336c9f1a247a59d1ec15131666ad4710860cad3e0"
+    },
+    {
+      "rel": "scripts/check-api-entry-coverage.mjs",
+      "sha256": "3be20a61ff9cf095bcb6051f4413869945b7aef532c3cd27181ec0011bcfc6a1"
+    },
+    {
+      "rel": "scripts/check-api-report.mjs",
+      "sha256": "9fb70c33d1ebae183e5b70aeeabfaa549885dde3d60a0854adc4b41f73862ce1"
+    }
+  ],
+  "digest": "bdeecac6e2c2a903c1a16ce6802d2704fe8e5e9f781dbd108aeaa1ecef5b3059"
+}

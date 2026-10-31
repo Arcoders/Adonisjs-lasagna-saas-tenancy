@@ -1,0 +1,25 @@
+// The owner map `03-abi.md`'s ABI-08 judges sol by, read by `scripts/check-api-report.mjs`.
+//
+// `entries` says which directories each published entry owns: an entry publishes only what a module in
+// a directory it owns declares, so a module that re-exports another directory's declaration is refused
+// rather than read as a second door. It is held against the layout table `layout` names, in both
+// directions per entry, and its keys are exactly the exports keys `package.json` publishes, so it grows
+// with the carry of wave 2, one row per entry the carry lands. At 0.0.0 sol publishes one entry.
+//
+// `augmentations` is ABI-09's reach table: every shipped declaration file carrying `declare module`
+// names here exactly the entries whose declarations import it, which for the Router and request
+// augmentations will be `.` and `/plugin`, the entries that reached them in the frozen tree. Empty
+// because sol ships no augmentation yet, and written so that its absence is a statement.
+//
+// `optionalPeers` names, per entry, the peers `package.json` marks optional that the entry's declarations
+// may import: `/jobs` with `@adonisjs/queue` once the carry lands it, since its hosts opted into the queue
+// by importing `/jobs`. Never `.`, which every host loads. Held in both directions like the reach table,
+// and empty while sol publishes no such entry.
+{
+  "layout": { "document": "../../design/sol-build/24-layout.md", "heading": "## 3. The directories" },
+  "entries": {
+    "./providers/sol_provider": ["src/providers"]
+  },
+  "augmentations": {},
+  "optionalPeers": {}
+}

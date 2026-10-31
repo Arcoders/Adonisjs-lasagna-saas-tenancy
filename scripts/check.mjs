@@ -37,7 +37,7 @@
  * Test:   node scripts/check.mjs --self-test
  */
 import { execFileSync } from 'node:child_process'
-import { readdirSync, existsSync, mkdtempSync, writeFileSync, copyFileSync, rmSync, mkdirSync } from 'node:fs'
+import { readdirSync, existsSync, mkdtempSync, writeFileSync, copyFileSync, rmSync, mkdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join, relative } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -51,14 +51,46 @@ const PRESENT_STATES = [ACTIVE, CADENCE, AWAITING_SUBJECT, TOOL]
 /** States whose rows this runner spawns. */
 const RUN_STATES = [ACTIVE, CADENCE, AWAITING_SUBJECT]
 
+/**
+ * A stamp a guard's own self-test writes, read as JSON, or an error. A row that names one says that
+ * the guard refuses to run on a stamp its self-test did not write, and the register holds the stamp's
+ * case count against the row's floor, because the guard itself can only compare the stamp with its own
+ * current case list: a self-test that lost cases writes a smaller stamp that the guard then accepts.
+ */
+export function readStampIn(dir, file) {
+  const at = join(dir, file)
+  if (!existsSync(at)) return { error: `${file} does not exist` }
+  try {
+    return { value: JSON.parse(readFileSync(at, 'utf8')) }
+  } catch (e) {
+    return { error: `${file} is not JSON (${e.message})` }
+  }
+}
+
 /** The rules over the register and the directory, pure so the self-test plants each branch. */
-export function lint(register, present) {
+export function lint(register, present, readStamp = () => ({ error: 'no reader' })) {
   const v = []
   const seen = new Set()
 
   for (const row of register) {
     if (seen.has(row.file)) v.push(`${row.file}: appears twice in the register`)
     seen.add(row.file)
+
+    if (row.stamp !== undefined || row.floor !== undefined) {
+      if (typeof row.stamp !== 'string' || !Number.isInteger(row.floor) || row.floor < 1) {
+        v.push(`${row.file}: a stamp and a floor are declared together or not at all, and the floor is a positive whole number of self-test cases`)
+      } else {
+        const s = readStamp(row.stamp)
+        if (s.error) v.push(`${row.file}: names the stamp ${row.stamp}, and ${s.error}. Run its --self-test, which writes it on a full green run`)
+        else if (typeof s.value?.cases !== 'number') v.push(`${row.file}: its stamp ${row.stamp} records no case count`)
+        else if (s.value.cases < row.floor) {
+          v.push(
+            `${row.file}: its stamp records ${s.value.cases} self-test case(s), below the floor of ${row.floor} this register holds. ` +
+              `A self-test that lost cases is a weaker guard, and the floor only rises`
+          )
+        }
+      }
+    }
 
     if (!STATES.includes(row.state)) {
       v.push(`${row.file}: state "${row.state}" is not one of ${STATES.join(', ')}`)
@@ -194,6 +226,9 @@ export function selfTests(register, dir) {
   return { failed, ran }
 }
 
+/** The register's stamp reader over a scripts directory. */
+const stampsIn = (dir) => (file) => readStampIn(dir, file)
+
 /** The register as a module a scratch copy can import, so a self-test case can patch the DATA. */
 function registerModule(rows) {
   return (
@@ -242,7 +277,9 @@ const TOOL_FILE = "export const helper = () => 1\n"
 
 function selfTest() {
   const failures = []
+  let cases = 0
   const say = (label, ok) => {
+    cases++
     if (!ok) failures.push(label)
     console.log(`${ok ? 'ok  ' : 'FALLA'}  ${label}`)
   }
@@ -254,7 +291,7 @@ function selfTest() {
   ]
   const baseGuards = { 'check-green.mjs': GREEN_GUARD }
 
-  say('mutante nulo: el registro real contra scripts/ real pasa', lint(REGISTER, filesIn(HERE)).length === 0)
+  say('mutante nulo: el registro real contra scripts/ real pasa', lint(REGISTER, filesIn(HERE), stampsIn(HERE)).length === 0)
 
   {
     const { root, dir } = scratch(baseRows, baseGuards)
@@ -378,11 +415,43 @@ function selfTest() {
     say('12 mutante nulo: un tool de verdad no se dispara y no rompe nada', r.code === 0)
   }
 
+  // The floor a register row holds against the stamp its guard's self-test writes.
+  const stamped = (floor, stamp) => [...baseRows, { file: 'check-stamped.mjs', state: ACTIVE, selfTest: false, wave: 2, why: 'a planted fixture', ...(floor === undefined ? {} : { floor }), ...(stamp === undefined ? {} : { stamp }) }]
+  const stampFile = (cases) => ({ 'check-stamped.stamp.json': JSON.stringify({ cases }) })
+
+  {
+    const { root, dir } = scratch(stamped(10, 'check-stamped.stamp.json'), { ...baseGuards, 'check-stamped.mjs': GREEN_GUARD, ...stampFile(9) })
+    const r = spawnRunner(dir)
+    rmSync(root, { recursive: true, force: true })
+    say('13 un sello por debajo del suelo que el registro sostiene falla', r.code !== 0 && r.out.includes('below the floor of 10'))
+  }
+
+  {
+    const { root, dir } = scratch(stamped(10, undefined), { ...baseGuards, 'check-stamped.mjs': GREEN_GUARD, ...stampFile(10) })
+    const r = spawnRunner(dir)
+    rmSync(root, { recursive: true, force: true })
+    say('14 un suelo sin sello nombrado falla', r.code !== 0 && r.out.includes('declared together or not at all'))
+  }
+
+  {
+    const { root, dir } = scratch(stamped(10, 'check-stamped.stamp.json'), { ...baseGuards, 'check-stamped.mjs': GREEN_GUARD })
+    const r = spawnRunner(dir)
+    rmSync(root, { recursive: true, force: true })
+    say('15 un sello nombrado que no existe falla', r.code !== 0 && r.out.includes('check-stamped.stamp.json does not exist'))
+  }
+
+  {
+    const { root, dir } = scratch(stamped(10, 'check-stamped.stamp.json'), { ...baseGuards, 'check-stamped.mjs': GREEN_GUARD, ...stampFile(10) })
+    const r = spawnRunner(dir)
+    rmSync(root, { recursive: true, force: true })
+    say('16 mutante nulo: un sello en su suelo pasa', r.code === 0)
+  }
+
   if (failures.length > 0) {
-    console.error(`\ncheck --self-test: FALLA (${failures.length} de 14)`)
+    console.error(`\ncheck --self-test: FALLA (${failures.length} de ${cases})`)
     process.exit(1)
   }
-  console.log('\ncheck --self-test: OK (14 casos)')
+  console.log(`\ncheck --self-test: OK (${cases} casos)`)
 }
 
 if (import.meta.main) {
@@ -397,7 +466,7 @@ if (import.meta.main) {
     }
     console.log(`\ncheck --guard-self-tests: OK (${ran} guarda(s) con suite propia)`)
   } else {
-    const violations = lint(REGISTER, filesIn(HERE))
+    const violations = lint(REGISTER, filesIn(HERE), stampsIn(HERE))
     if (violations.length > 0) {
       console.error('check: el registro de guardas y scripts/ no concuerdan.')
       for (const v of violations) console.error(`  - ${v}`)

@@ -11,6 +11,14 @@
   // warnings could sit committed inside a golden as expected content with nobody reading them.
   // ABI-02 refuses a golden carrying a diagnostic, so on this package a diagnostic has to be
   // visible where it is produced rather than only where it is diffed.
+  //
+  // ONE id is quiet, and it is not one ABI-02 reads. `03-abi.md` section 9's decision 4, taken on
+  // 2026-10-01: sol publishes `@public` only, so `ae-missing-release-tag` says nothing a golden does
+  // not already say, since every untagged item prints as `// @public`, and tagging the 403 sites of
+  // the committed rows would turn 93 carried files into rewritten ones for no change in any golden.
+  // Its `logLevel` is `none` and its `addToApiReportFile` is untouched, which ABI-02 admits. A
+  // narrower tag appearing later is refused by ABI-08 across entries and by api-extractor's own
+  // `ae-incompatible-release-tags` inside one.
   "mainEntryPointFilePath": "<projectFolder>/build/src/providers/sol_provider.d.ts",
 
   "apiReport": {
@@ -21,5 +29,10 @@
   },
   "docModel": { "enabled": false },
   "dtsRollup": { "enabled": false },
-  "tsdocMetadata": { "enabled": false }
+  "tsdocMetadata": { "enabled": false },
+  "messages": {
+    "extractorMessageReporting": {
+      "ae-missing-release-tag": { "logLevel": "none" }
+    }
+  }
 }

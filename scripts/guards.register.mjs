@@ -47,8 +47,13 @@ export const REGISTER = [
     file: 'check-api-report.mjs',
     state: CADENCE,
     selfTest: true,
+    // ABI-08's stamp: the gate refuses to judge on a stamp its own self-test did not write over its
+    // current module closure, and this row holds the stamp's case count against a floor that only rises,
+    // since the gate alone would accept a smaller stamp written by a self-test that lost cases.
+    stamp: 'check-api-report.stamp.json',
+    floor: 198,
     wave: 'per wave',
-    why: 'regenerates every golden through api-extractor, so it needs a build and takes ten seconds. `20-execution.md` section 5 also runs it per wave, and the api-extractor golden per item when the public surface moved',
+    why: 'regenerates every golden through api-extractor and judges ABI-08 and ABI-09 with its canary first, so it needs a build and takes tens of seconds; its self-test takes ten minutes. `20-execution.md` section 5 also runs it per wave, and the api-extractor golden per item when the public surface moved',
   },
 
   // Here, and RED today, for a reason this row names and the run re-checks on every pass. When it
@@ -65,6 +70,8 @@ export const REGISTER = [
   { file: 'guards.register.mjs', state: TOOL, why: 'this register' },
   { file: 'gate.mjs', state: TOOL, why: 'the narrow per-item build and typecheck, run as `npm run gate -- sol`' },
   { file: 'read-jsonc.mjs', state: TOOL, why: 'a JSON-with-comments reader shared by the guards that read tsconfig files' },
+  { file: 'abi-judgement.mjs', state: TOOL, why: "ABI-08's judgement by declaration and ABI-09's scan, which check-api-report.mjs runs and its stamp digests" },
+  { file: 'abi-fixtures.mjs', state: TOOL, why: "the hand-written packages check-api-report.mjs's self-test plants its defects in and its canary judges before every run" },
 
   // Awaited: the subject arrives with the wave named.
   { file: 'check-stub-render.mjs', state: AWAITED, wave: 2, why: "renders every stub through AdonisJS's Stub class; sol's `configure` and its stubs are carried in wave 2" },

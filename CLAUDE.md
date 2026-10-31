@@ -39,8 +39,24 @@ the document owning its surface; five rows declare one, each with a reason the g
 `design/core-readiness/HANDOFF.md` is the measured inventory the design rests on: 68 demands on the
 kernel and 124 defects in the old core, every row anchored to a file and a line.
 
-`design/sol-build/DECISION-2026-10-01-cross-entry-class.md` is the newest record and **it is the one to read
-first if you are about to execute**. It settles the class `24-layout.md` rule 9 left open, a published signature
+`design/sol-build/WAVE-2-2026-10-06-the-instrument-before-the-carry.md` is the newest record and **it is the
+state of the build: read it first if you are about to carry**. It lands the first five steps of
+`20-execution.md`'s wave 2 item 12: `@microsoft/api-extractor` pinned at exactly `7.59.1`,
+`packages/sol/entry-directories.json`, the gate with ABI-08 and ABI-09, ABI-01's rule 7 on the `types`
+condition, and the release-tag setting. The gate is three modules, `scripts/check-api-report.mjs`,
+`abi-judgement.mjs` and `abi-fixtures.mjs`; it judges by declaration with the TypeScript checker that sits beside
+the installed api-extractor, holds the doc model's export items to the checker's export tables, writes nothing
+through `--update` unless the whole run is clean, judges a canary fixture with the installed tool before any
+package, and refuses to judge on a stamp its own full self-test did not write over its current module closure.
+**Its self-test runs 198 cases in about eight minutes, and a change to any module of the closure, `carry-readers.mjs` included, is
+red until it has run again.** A campaign of 95 mutants over the gate killed 91, and each of the four that lived
+changed the suite or the gate; over the nineteen-entry simulation of 2026-10-01 the judgement reproduced the
+prototype's 66 ledger rows exactly. The carry is the next step, and two things it owes are named there: the
+owner map's reach table needs a row for `src/types/contracts.ts`, a third augmentation nothing had named, and
+`@types/luxon` waits for the first carried file naming `DateTime`, because knip refuses it until then.
+
+`design/sol-build/DECISION-2026-10-01-cross-entry-class.md` is the record below it, and it was the one to read
+first before the gate existed. It settles the class `24-layout.md` rule 9 left open, a published signature
 of one entry naming a type another entry publishes, which api-extractor reports as `ae-forgotten-export`, ABI-02
 fails and MFT-07 forbids re-exporting. **The class is 46 (entry, name) pairs over 30 names from 10 entries, not
 the 42 the documents carried.** `03-abi.md` gains ABI-08: the golden gate takes that one id out of the report in
@@ -282,8 +298,9 @@ after the census it produced was found wrong about thirteen files, and `demand-r
 them, so a module a scanner imports from outside `_evidence/` is tested or the fence is red, and
 **rule 13 does the same for `take-census.mjs`**, which is neither a scanner nor imported by one: its
 self-test was the whole enforcement of the rule authorising every write in `_evidence/`, and until
-2026-09-27 no register ran it. In `scripts/`, `check.mjs` has 14, every one of which spawns the
-runner, `check-api-entry-coverage.mjs` 20 and `check-api-report.mjs` 17.
+2026-09-27 no register ran it. In `scripts/`, `check.mjs` has 19, every one of which spawns the
+runner, `check-api-entry-coverage.mjs` 44 and `check-api-report.mjs` 198, whose count the register
+holds against a floor through the stamp the gate's self-test writes.
 
 **An exit code is not a suite, and a floor is what makes the difference visible.** Rules 11 and 13
 took "the source contains the string `--self-test`" plus "the child exited 0" as proof a suite had
