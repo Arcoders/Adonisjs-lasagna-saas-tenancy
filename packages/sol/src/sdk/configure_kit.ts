@@ -79,11 +79,53 @@ export async function listExistingMigrations(dir: string): Promise<string[]> {
 
 /**
  * Resolve a dependency's package root (the dir holding its package.json) from
- * the host app. Tries the conventional `<dep>/package.json` subpath first, then
- * falls back to resolving the package entry and walking up, needed because a
- * package with an `exports` map may not expose `./package.json`.
+ * the host app, by three routes in a fixed order.
+ *
+ * 1. The conventional `<dep>/package.json` subpath, which a package that exports
+ *    it answers exactly, whatever the host's installer laid out on disk.
+ * 2. Resolving the package entry and walking up to the package.json that names
+ *    `dep`, needed because a package with an `exports` map may not expose
+ *    `./package.json`.
+ * 3. The host's own `node_modules` chain, which is the dependency's DIRECTORY
+ *    rather than any module inside it, so no `exports` map and no condition is
+ *    consulted.
+ *
+ * WHY THE THIRD ROUTE EXISTS, MEASURED. Routes 1 and 2 both resolve a module
+ * specifier, so both are judged by the package's `exports` map under the
+ * `require` condition. A package whose map is the conditional form
+ * `{ "types", "import" }`, which `03-abi.md`'s ABI-01 permits and which sol
+ * itself publishes all nineteen of its entries under, exports no `./package.json`
+ * and answers no `require` condition, so route 1 throws
+ * `ERR_PACKAGE_PATH_NOT_EXPORTED` and route 2 throws it too. Before route 3 a
+ * satellite packaged the way sol is packaged was invisible to every caller of
+ * {@link discoverSatellites}: absent from `plugin:doctor`, absent from
+ * `health:check`, and contributing none of its per-tenant migration directories
+ * to `tenant:migrate`, which means its tables were never created on any tenant.
+ * It was invisible silently, because a dependency that does not resolve is not an
+ * error: most of a host's dependencies are not satellites. The closing round of
+ * `WAVE-2-2026-10-31-the-carry.md` found it as finding 15, and
+ * `behavior_satellite_discovery.spec.ts` is what holds it closed, against three
+ * committed fixtures whose only difference is the `exports` map.
+ *
+ * WHY THE ORDER IS THIS ORDER, AND NOT THE CHEAP ROUTE FIRST. Route 3 is the
+ * cheapest and the most general, and putting it first would make a host that
+ * works today worse off. Under pnpm, `node_modules/<dep>` is a link rather than
+ * the package, a junction on Windows, and routes 1 and 2 return the realpath
+ * behind it, which carries the version
+ * (`node_modules/.pnpm/<dep>@1.2.3/node_modules/<dep>`), while route 3 returns the
+ * link's own path. {@link satelliteMigrationDirs} turns whichever one it gets into the
+ * relative path Lucid records as `adonis_schema.name`, so moving an already
+ * discovered satellite from one to the other renames every migration that
+ * satellite has ever run, and Lucid would run them all again. Last place is what
+ * keeps route 3 from touching any package the first two already answer: it fires
+ * only where the alternative was nothing at all.
+ *
+ * What no route covers: a Plug'n'Play host installing a satellite that does not
+ * export `./package.json`, since there is no `node_modules` chain to walk and
+ * both resolving routes are refused by the map. That is a narrower hole than the
+ * one route 3 closes and it is a hole, not a covered case.
  */
-function resolvePackageRoot(require: NodeRequire, dep: string): string | null {
+function resolvePackageRoot(require: NodeRequire, dep: string, hostRoot: string): string | null {
   try {
     return dirname(require.resolve(`${dep}/package.json`))
   } catch {
@@ -106,7 +148,21 @@ function resolvePackageRoot(require: NodeRequire, dep: string): string | null {
       dir = parent
     }
   } catch {
-    /* not resolvable */
+    /* fall through */
+  }
+  // The dependency's directory, found the way node finds a package directory: nearest
+  // `node_modules` first, then each parent's, which is what reaches a dependency the
+  // host hoisted to a workspace root. The name inside is deliberately NOT compared with
+  // `dep`: under an alias install (`"sat": "npm:other-sat@1"`) the directory is the
+  // host's name for the package and the manifest inside carries the real one, and the
+  // directory is the identity node itself uses here.
+  let dir = hostRoot
+  for (let i = 0; i < 16; i++) {
+    const candidate = join(dir, 'node_modules', dep)
+    if (existsSync(join(candidate, 'package.json'))) return candidate
+    const parent = dirname(dir)
+    if (parent === dir) break
+    dir = parent
   }
   return null
 }
@@ -116,7 +172,12 @@ function resolvePackageRoot(require: NodeRequire, dep: string): string | null {
  * Scans the host app's direct `dependencies` + `devDependencies` (predictable
  * scope; satellites are direct installs). Never imports a satellite: it only
  * reads `package.json` files. Best-effort: an unresolvable / unreadable dep is
- * skipped silently.
+ * skipped silently, which is a decision and not an oversight, because most of a
+ * host's dependencies are not satellites and a line per unresolved one would be
+ * noise on every `configure` run. The cost of that silence is that the routes
+ * `resolvePackageRoot` takes above are the whole of what makes a satellite
+ * visible, so they are held by a fixture per packaging shape rather than by a
+ * message a reader would have to notice.
  */
 export async function discoverSatellites(
   hostRoot: string,
@@ -140,7 +201,7 @@ export async function discoverSatellites(
   const found: DiscoveredSatellite[] = []
 
   for (const dep of names) {
-    const root = resolvePackageRoot(require, dep)
+    const root = resolvePackageRoot(require, dep, hostRoot)
     if (!root) continue
     let pkgJson: unknown
     try {

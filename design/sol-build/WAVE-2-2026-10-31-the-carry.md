@@ -589,6 +589,61 @@ hold against `git ls-tree e861abd` with the frozen repository given, 36 of 41 sp
 the same five wave-1 failures, and the committed campaign of 40 mutants over the carried-diff gate
 still leaves none alive over the new row set.
 
+**Finding 15 repaired, and the fixture it is held by.** `resolvePackageRoot` had two routes and both
+resolve a module specifier, so a package whose `exports` map is the conditional form ABI-01 closes
+sol's own map to answered neither: it exports no `./package.json`, so the first route is refused, and
+it offers no `require` condition, so the second is refused too. Reproduced before anything was
+edited, with three fake satellites differing only in that map: the bare string form and
+`{ "types", "default" }` were discovered and `{ "types", "import" }` was not, with no warning.
+`packages/sol/tests/fixtures/satellite_exports/` is those three, committed, and
+`behavior_satellite_discovery.spec.ts` is the seven cases over them. The repair is a third route that
+resolves no module at all: it walks the host's own `node_modules` chain, nearest first and then each
+parent's, which is how node finds a package DIRECTORY, so no map and no condition is consulted.
+
+**The order of the three routes is the part a reviewer should check, because the cheap route first
+would have made a working host worse off.** Under pnpm `node_modules/<dep>` is a link and the two
+resolving routes return the realpath behind it, measured here as
+`node_modules/.pnpm/<dep>@1.0.0/node_modules/<dep>`, while the walk returns the link.
+`satelliteMigrationDirs` turns whichever root it is handed into the relative path Lucid records as
+`adonis_schema.name`, so a satellite moved from one to the other has every migration it has ever run
+renamed underneath it and run again. The walk is therefore last, where it fires only for a package the
+first two routes answered with nothing, and a case builds a linked store and pins that: it is the one
+case of the seven that the walk-put-first mutant fails, and the only reason it exists.
+
+**Four mutants, each killed by a different case.** The two frozen routes alone, which is the defect
+itself, fails three of the seven, the discovery case, the migration case and the aliased install. The
+walk put first fails the linked-store case alone. The walk refusing to look in a parent fails the two
+cases whose fixtures npm hoisted. And the walk comparing the name it finds inside with the name the
+host asked for fails the aliased install, which is the claim that mutant exists to hold: under
+`"sat": "npm:other@1"` the directory is the host's name for the package and the manifest inside
+carries the real one, so comparing them would turn an alias install into an undiscoverable satellite.
+The campaign is a recipe rather than a committed script, because it patches a kernel module in the
+working tree rather than a gate in `scripts/`.
+
+**What it cost in mechanism.** The vocabulary gains a **nineteenth word**, `exports-shape`, on
+`src/sdk/configure_kit.ts` alone, whose row now reads `old-name, abi-rigor, exports-shape`. It is
+declared and not held, which is the honest half: the row was already `rewritten`, so no ledger row
+moved, `186` and `94` do not move, rule 5's mechanical set stays at 39 because none of the three words
+is mechanical, and nothing in this repository compares a `rewritten` body with its frozen one. What
+makes this row answerable is the spec and this paragraph. The goldens did not move, and the one thing
+that did go red on the way is worth keeping: the ABI gate refused a `{@link resolvePackageRoot}` the
+new docblock wrote, because api-extractor will not resolve a link to a declaration no entry exports,
+which is the `doc-comment` class the carry already knows, caught this time before it was committed.
+
+**Three disclosures, none of them repaired here.** A pnpm host's migration ledger name carries the
+satellite's version, since the realpath does, so a version bump renames what Lucid has recorded. A
+satellite npm hoisted above the host root gets a ledger name beginning `../`, which resolves and
+escapes the application root. Both are inherited whole from the frozen package, both are what routes
+1 and 2 already did for every satellite they answered, and repairing either is a decision about the
+migration ledger rather than about discovery. And `{ "import": <js> }` alone, ABI-01's second admitted
+shape, is in the same class as the third and covered by the same route, so it has no fixture of its
+own: it could not fail independently of the one that has.
+
+**What no route covers**, written here rather than left for a reader to discover: a Plug'n'Play host
+installing a satellite that does not export `./package.json`. There is no `node_modules` chain to
+walk and the map refuses both resolving routes. That is a narrower hole than the one this closes, and
+it is a hole and not a covered case.
+
 **Owed by this wave, and the first is the largest.**
 
 - **ABI-03's scan has no name**, which the item this list used to carry did not know. Its Mechanism in
@@ -622,7 +677,7 @@ still leaves none alive over the new row set.
 - **Item 11's satellite fixture and item 6's configure run, as committed fixtures** rather than as
   measurements in a scratch directory.
 - **`discoverSatellites` and the conditional exports map**, finding 15, before the first satellite is
-  packaged.
+  packaged. **Landed 2026-10-31**, above, with three committed fixtures and the nineteenth reason word.
 - **The source-versus-build check**, finding 13, so a local green cannot describe a surface the source no
   longer has.
 - **The round's reproductions**, section F's last paragraph: one campaign is committed and the rest are

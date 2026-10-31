@@ -77,6 +77,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `formatting` | 3 | the formatter the frozen bytes were written by, pinned at 3.8.4: a line whose specifier the move shortened is reflowed |
 | `published-up` | 2 | rule 9 of 24-layout.md: a module whose declarations a published signature names moves up out of the unpublished class whole, so the row's destination and its entry change with it |
 | `abi-rigor` | 9 | the ABI rigor block of eslint.config.js, which 10-platform.md names: an `any` or a non-null assertion on the surface a satellite compiles against is replaced by the type sol requires, under the user's decision of 2026-10-31 |
+| `exports-shape` | 1 | 03-abi.md's ABI-01 and finding 15 of WAVE-2-2026-10-31-the-carry.md: a body that resolves another package by a module specifier reaches only what that package's `exports` map answers under the `require` condition, so it gains a route that reads the package directory instead and therefore sees the conditional `types` and `import` form ABI-01 closes sol's own map to |
 
 ## The manifest
 
@@ -268,7 +269,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/sdk/brands.ts` | `./plugin` | `packages/sol/src/sdk/brands.ts` | `/sdk` | rewritten | forced-export, published-up |
 | `src/sdk/builders.ts` | `./plugin` | `packages/sol/src/plugin/builders.ts` | `/plugin` | rewritten | seam-types |
 | `src/sdk/capabilities.ts` | `./plugin` | `packages/sol/src/plugin/capabilities.ts` | `/plugin` | carried |  |
-| `src/sdk/configure_kit.ts` | `./sdk` | `packages/sol/src/sdk/configure_kit.ts` | `/sdk` | rewritten | old-name, abi-rigor |
+| `src/sdk/configure_kit.ts` | `./sdk` | `packages/sol/src/sdk/configure_kit.ts` | `/sdk` | rewritten | old-name, abi-rigor, exports-shape |
 | `src/sdk/contract.ts` | `./plugin`, `./sdk` | `packages/sol/src/sdk/contract.ts` | `/sdk` | rewritten | doc-comment, published-up |
 | `src/sdk/contract_version.ts` | `./sdk` | `packages/sol/src/sdk/contract_version.ts` | `/sdk` | rewritten | doc-comment, abi-rigor |
 | `src/sdk/define_plugin.ts` | `./plugin` | `packages/sol/src/plugin/define_plugin.ts` | `/plugin` | rewritten | facade-type |

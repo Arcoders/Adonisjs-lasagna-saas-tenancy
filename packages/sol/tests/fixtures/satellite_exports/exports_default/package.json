@@ -1,0 +1,17 @@
+{
+  "name": "@lasagna-fixture/exports-default",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    }
+  },
+  "lasagnaSatellite": {
+    "name": "exports-default",
+    "migrations": "stubs/migrations",
+    "perTenantMigrations": "db/migrations"
+  }
+}

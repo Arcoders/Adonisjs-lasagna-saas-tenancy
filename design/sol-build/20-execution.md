@@ -388,7 +388,13 @@ directory the disk does not have, whose one declaration today is `src/contracts/
 `packages/sol/entry-directories.debt.json`. The content it judges was clean when it landed, 124 lines
 over 17 barrel entries, so what the late landing cost is nothing in this tree and the ordering for every
 wave after it. Item 6's `configure --with=audit` and item 11's satellite fixture are both measured and both
-hold, as measurements rather than as committed fixtures.
+hold, as measurements rather than as committed fixtures. **Finding 15 of that record landed the same
+day**: `discoverSatellites` could not see a satellite whose `exports` map is the conditional shape
+ABI-01 closes sol's own map to, because both of its resolution routes resolve a module specifier and
+that shape answers neither, so `resolvePackageRoot` gains a third route that walks the host's
+`node_modules` chain and reads the package directory. It is held by three committed fixtures under
+`packages/sol/tests/fixtures/satellite_exports/` differing only in that map, seven cases over them,
+and a nineteenth reason word, `exports-shape`, on the one row that pays for it.
 
 ### Wave 3: lifecycle
 

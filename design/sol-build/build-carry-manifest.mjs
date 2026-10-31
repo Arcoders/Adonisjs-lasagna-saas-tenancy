@@ -308,7 +308,7 @@ export const PLACEMENT = {
   'src/sdk/brands.ts': ['packages/sol/src/sdk/brands.ts', '/sdk', 'rewritten', ['forced-export', 'published-up']],
   'src/sdk/builders.ts': ['packages/sol/src/plugin/builders.ts', '/plugin', 'rewritten', ['seam-types']],
   'src/sdk/capabilities.ts': ['packages/sol/src/plugin/capabilities.ts', '/plugin', 'carried'],
-  'src/sdk/configure_kit.ts': ['packages/sol/src/sdk/configure_kit.ts', '/sdk', 'rewritten', ['old-name', 'abi-rigor']],
+  'src/sdk/configure_kit.ts': ['packages/sol/src/sdk/configure_kit.ts', '/sdk', 'rewritten', ['old-name', 'abi-rigor', 'exports-shape']],
   'src/sdk/contract.ts': ['packages/sol/src/sdk/contract.ts', '/sdk', 'rewritten', ['doc-comment', 'published-up']],
   'src/sdk/contract_version.ts': ['packages/sol/src/sdk/contract_version.ts', '/sdk', 'rewritten', ['doc-comment', 'abi-rigor']],
   'src/sdk/define_plugin.ts': ['packages/sol/src/plugin/define_plugin.ts', '/plugin', 'rewritten', ['facade-type']],
@@ -628,8 +628,10 @@ export const CROSSWALK_FLOOR = 166
  * and five of the words are held against committed data in both directions: `split` against the
  * crosswalk, `imports-departing` against the import edges the carry census records, `wave-2-anchor`
  * against the anchor ledger, `wave-1-collision` against the files wave 1 committed, and `abi-rigor`
- * against the surface `eslint.config.js` enables its two strictest rules on. The other eight
- * are declared, and the check that holds them is wave 2's diff against the frozen bodies.
+ * against the surface `eslint.config.js` enables its two strictest rules on. The other fourteen
+ * are declared, and the check that holds them is wave 2's diff against the frozen bodies. That count
+ * read `eight` from the day the vocabulary had thirteen words until 2026-10-31, through five
+ * additions none of which moved it, which is what a hand-written count beside a generated table does.
  */
 export const REASONS = {
   split: 'rule 4 of 24-layout.md: the module keeps one entry and the rest moves, or the split its row states',
@@ -650,6 +652,7 @@ export const REASONS = {
   formatting: 'the formatter the frozen bytes were written by, pinned at 3.8.4: a line whose specifier the move shortened is reflowed',
   'published-up': "rule 9 of 24-layout.md: a module whose declarations a published signature names moves up out of the unpublished class whole, so the row's destination and its entry change with it",
   'abi-rigor': "the ABI rigor block of eslint.config.js, which 10-platform.md names: an `any` or a non-null assertion on the surface a satellite compiles against is replaced by the type sol requires, under the user's decision of 2026-10-31",
+  'exports-shape': "03-abi.md's ABI-01 and finding 15 of WAVE-2-2026-10-31-the-carry.md: a body that resolves another package by a module specifier reaches only what that package's `exports` map answers under the `require` condition, so it gains a route that reads the package directory instead and therefore sees the conditional `types` and `import` form ABI-01 closes sol's own map to",
 }
 
 /**
