@@ -12,7 +12,14 @@ class SolProvider {
     // (undocumented)
     protected app: ApplicationService;
     // (undocumented)
+    boot(): Promise<void>;
+    // (undocumented)
+    ready(): Promise<void>;
+    // (undocumented)
     register(): void;
+    shutdown(): Promise<void>;
+    // (undocumented)
+    start(): Promise<void>;
 }
 export default SolProvider;
 

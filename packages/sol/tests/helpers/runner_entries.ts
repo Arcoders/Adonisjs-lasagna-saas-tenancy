@@ -75,7 +75,8 @@ export function runUnitSuite(options: RunUnitSuiteOptions = {}): void {
   // only when execution reached a clean end, so it doubles as proof the run
   // completed rather than aborting early.
   let capturedRunner:
-    { getSummary(): { hasError: boolean; aggregates: { total: number } } } | undefined
+    | { getSummary(): { hasError: boolean; aggregates: { total: number } } }
+    | undefined
   let runnerEnded = false
   const captureRunner = ({ runner, emitter }: { runner: any; emitter: any }): void => {
     capturedRunner = runner

@@ -8,7 +8,7 @@ The subject is wider than `src/`, under the decision of 2026-09-20: every file u
 
 Core publishes 227 of these files from at least one of its 20 entry points. Of the rest, 74 are imported by a published file without being published themselves, 54 are reached by NAME rather than by an import, 5 are reached only through the module graph of a file that is itself reached by name, and 8 are reached by nothing at all. Those middle classes are the ones a carry gets wrong, because a file nothing imports looks dead: 17 are loaded by writing their names in `configure.ts`, 37 are loaded by writing their names in `src/commands/commands.json`.
 
-Of the files core publishes, 65 land in sol marked `unpublished`, which is a withdrawal of published surface, and 62 do not land in sol at all. Both are decisions rather than consequences of one, and they are counted apart because a file that leaves for a satellite withdraws nothing: it was never sol's to publish.
+Of the files core publishes, 63 land in sol marked `unpublished`, which is a withdrawal of published surface, and 62 do not land in sol at all. Both are decisions rather than consequences of one, and they are counted apart because a file that leaves for a satellite withdraws nothing: it was never sol's to publish.
 
 `CROSSWALK.md` already places 166 symbols, and 114 of these files declare at least one of them: 91 toward a sol entry point and 23 toward a satellite package, which is guidance that the file does not land in sol at all. So 254 rows are decisions with no guidance of any kind. A row that contradicts the crosswalk is a violation here, which is the only thing holding the two artefacts together: they decide the same thing at two granularities and each reads correctly on its own.
 
@@ -47,8 +47,8 @@ Of the files core publishes, 65 land in sol marked `unpublished`, which is a wit
 
 | Verdict | Files | What it means |
 |---|---|---|
-| carried | 231 | The file's own content lands unchanged. The only differences wave 2's diff may show for it are the relative specifiers the move forces, each resolving to the same declaration and rewritten in a declared mechanical step, and the named export MFT-07 forces beside a default binding. Anything else makes the row rewritten. The user decided this reading on 2026-09-25. |
-| rewritten | 49 | The file changes beyond that, for the reasons printed in its row, and the wave-2 record names the authority of each reason, which the table below gives. |
+| carried | 190 | The file's own content lands unchanged. The only differences wave 2's diff may show for it are the relative specifiers the move forces, each resolving to the same declaration and rewritten in a declared mechanical step, and the named export MFT-07 forces beside a default binding. Anything else makes the row rewritten. The user decided this reading on 2026-09-25. |
+| rewritten | 90 | The file changes beyond that, for the reasons printed in its row, and the wave-2 record names the authority of each reason, which the table below gives. |
 | dropped | 26 | Nothing lands anywhere. The file's absence is the decision, and no later wave is waiting for it. |
 | departs | 62 | Nothing lands in sol and the file is wave 10's to carry into the package named beside it. Added 2026-09-22, because the row above said both things at once. |
 | (no row) | 0 | Nobody has decided. This column reaches zero before the carry starts. |
@@ -68,10 +68,13 @@ A closed vocabulary. Four of the reasons are held by `build-carry-manifest.mjs` 
 | `re-exports` | 1 | 22-manifest.md's MFT-07: a published module that re-exports what its entry does not publish, what another entry publishes, or a default, drops the re-export, because the barrel is what publishes |
 | `old-name` | 12 | 20-execution.md section 2: the package or provider name sol replaces, in code |
 | `seam` | 5 | the user's decision 4 of 2026-09-25 under MFT-07: a process-wide test mutator moves to a module the entry does not own |
-| `seam-types` | 4 | rules 4 and 9 of 24-layout.md: the types a published signature names split out of the module |
-| `forced-export` | 9 | 03-abi.md's ABI-02: a declaration a published signature names gains an export |
+| `seam-types` | 9 | rules 4 and 9 of 24-layout.md: the types a published signature names split out of the module |
+| `forced-export` | 10 | 03-abi.md's ABI-02: a declaration a published signature names gains an export |
 | `wave-2-anchor` | 2 | the invariant anchor-debt.json names for wave 2, whose marker wave 2 writes into the file |
 | `wave-1-collision` | 1 | the file wave 1 committed at the same path |
+| `doc-comment` | 31 | 20-execution.md's wave 2 item 9: a doc comment api-extractor refuses, repaired where it is written |
+| `facade-type` | 1 | 20-execution.md's wave 2 item 11: definePlugin's return type becomes a declaration /plugin owns |
+| `formatting` | 3 | the formatter the frozen bytes were written by, pinned at 3.8.4: a line whose specifier the move shortened is reflowed |
 
 ## The manifest
 
@@ -96,7 +99,7 @@ A closed vocabulary. Four of the reasons are held by `build-carry-manifest.mjs` 
 | `src/commands/suspend_tenant.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/suspend_tenant.ts` | unpublished | carried |  |
 | `src/commands/tenant_audit_export.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/tenant_audit_export.ts` | unpublished | carried |  |
 | `src/commands/tenant_compliance_report.ts` | named, by `src/commands/commands.json` | `@adonisjs-lasagna/compliance` | unpublished | departs |  |
-| `src/commands/tenant_doctor.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/tenant_doctor.ts` | unpublished | carried |  |
+| `src/commands/tenant_doctor.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/tenant_doctor.ts` | unpublished | rewritten | formatting |
 | `src/commands/tenant_exec.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/tenant_exec.ts` | unpublished | carried |  |
 | `src/commands/tenant_feature_flag_delete.ts` | named, by `src/commands/commands.json` | `@adonisjs-lasagna/feature-flags` | unpublished | departs |  |
 | `src/commands/tenant_feature_flag_get.ts` | named, by `src/commands/commands.json` | `@adonisjs-lasagna/feature-flags` | unpublished | departs |  |
@@ -127,7 +130,7 @@ A closed vocabulary. Four of the reasons are held by `build-carry-manifest.mjs` 
 | `src/config_store.ts` | internal, 13 entries import it | `packages/sol/src/boot/config_store.ts` | unpublished | rewritten | old-name |
 | `src/events/dependency_degraded.ts` | `.`, `./events` | `packages/sol/src/events/unpublished/dependency_degraded.ts` | unpublished | carried |  |
 | `src/events/index.ts` | `.`, `./events` |  | unpublished | dropped |  |
-| `src/events/isthmus_guard_tripped.ts` | `.`, `./events` | `packages/sol/src/events/isthmus_guard_tripped.ts` | `/events` | carried |  |
+| `src/events/isthmus_guard_tripped.ts` | `.`, `./events` | `packages/sol/src/events/isthmus_guard_tripped.ts` | `/events` | rewritten | doc-comment |
 | `src/events/metric_recorded.ts` | `.`, `./events` | `@adonisjs-lasagna/metrics` | unpublished | departs |  |
 | `src/events/metrics_flushed.ts` | `.`, `./events` | `@adonisjs-lasagna/metrics` | unpublished | departs |  |
 | `src/events/quota_tracked.ts` | `.`, `./events` | `@adonisjs-lasagna/quotas` | unpublished | departs |  |
@@ -135,17 +138,17 @@ A closed vocabulary. Four of the reasons are held by `build-carry-manifest.mjs` 
 | `src/events/tenant_anonymized.ts` | `.`, `./events` | `@adonisjs-lasagna/compliance` | unpublished | departs |  |
 | `src/events/tenant_backed_up.ts` | `.`, `./events` | `packages/sol/src/events/tenant_backed_up.ts` | `/events` | carried |  |
 | `src/events/tenant_cloned.ts` | `.`, `./events` | `packages/sol/src/events/tenant_cloned.ts` | `/events` | carried |  |
-| `src/events/tenant_created.ts` | `.`, `./events` | `packages/sol/src/events/tenant_created.ts` | `/events` | carried |  |
-| `src/events/tenant_data_changed.ts` | `.`, `./events`, `./mixins`, `./plugin` | `packages/sol/src/events/tenant_data_changed.ts` | `/events` | carried |  |
-| `src/events/tenant_deleted.ts` | `.`, `./events` | `packages/sol/src/events/tenant_deleted.ts` | `/events` | carried |  |
-| `src/events/tenant_entered_maintenance.ts` | `.`, `./events` | `packages/sol/src/events/tenant_entered_maintenance.ts` | `/events` | carried |  |
-| `src/events/tenant_exited_maintenance.ts` | `.`, `./events` | `packages/sol/src/events/tenant_exited_maintenance.ts` | `/events` | carried |  |
-| `src/events/tenant_migrated.ts` | `.`, `./events` | `packages/sol/src/events/tenant_migrated.ts` | `/events` | carried |  |
-| `src/events/tenant_provisioned.ts` | `.`, `./events` | `packages/sol/src/events/tenant_provisioned.ts` | `/events` | carried |  |
+| `src/events/tenant_created.ts` | `.`, `./events` | `packages/sol/src/events/tenant_created.ts` | `/events` | rewritten | doc-comment |
+| `src/events/tenant_data_changed.ts` | `.`, `./events`, `./mixins`, `./plugin` | `packages/sol/src/events/tenant_data_changed.ts` | `/events` | rewritten | doc-comment |
+| `src/events/tenant_deleted.ts` | `.`, `./events` | `packages/sol/src/events/tenant_deleted.ts` | `/events` | rewritten | doc-comment |
+| `src/events/tenant_entered_maintenance.ts` | `.`, `./events` | `packages/sol/src/events/tenant_entered_maintenance.ts` | `/events` | rewritten | doc-comment |
+| `src/events/tenant_exited_maintenance.ts` | `.`, `./events` | `packages/sol/src/events/tenant_exited_maintenance.ts` | `/events` | rewritten | doc-comment |
+| `src/events/tenant_migrated.ts` | `.`, `./events` | `packages/sol/src/events/tenant_migrated.ts` | `/events` | rewritten | doc-comment |
+| `src/events/tenant_provisioned.ts` | `.`, `./events` | `packages/sol/src/events/tenant_provisioned.ts` | `/events` | rewritten | doc-comment |
 | `src/events/tenant_quota_exceeded.ts` | `.`, `./events` | `@adonisjs-lasagna/quotas` | unpublished | departs |  |
-| `src/events/tenant_restored.ts` | `.`, `./events` | `packages/sol/src/events/tenant_restored.ts` | `/events` | carried |  |
+| `src/events/tenant_restored.ts` | `.`, `./events` | `packages/sol/src/events/tenant_restored.ts` | `/events` | rewritten | doc-comment |
 | `src/events/tenant_suspended.ts` | `.`, `./events` | `packages/sol/src/events/tenant_suspended.ts` | `/events` | carried |  |
-| `src/events/tenant_updated.ts` | `.`, `./events` | `packages/sol/src/events/tenant_updated.ts` | `/events` | carried |  |
+| `src/events/tenant_updated.ts` | `.`, `./events` | `packages/sol/src/events/tenant_updated.ts` | `/events` | rewritten | doc-comment |
 | `src/exceptions/capability_collision_exception.ts` | internal, 4 entries import it | `packages/sol/src/plugin/capability_collision_exception.ts` | `/plugin` | carried |  |
 | `src/exceptions/capability_trust_exception.ts` | internal, 4 entries import it | `packages/sol/src/plugin/capability_trust_exception.ts` | `/plugin` | carried |  |
 | `src/exceptions/central_route_violation_exception.ts` | `.`, `./exceptions` | `packages/sol/src/exceptions/unpublished/central_route_violation_exception.ts` | unpublished | carried |  |
@@ -162,7 +165,7 @@ A closed vocabulary. Four of the reasons are held by `build-carry-manifest.mjs` 
 | `src/exceptions/plugin_boot_exception.ts` | internal, 5 entries import it | `packages/sol/src/plugin/plugin_boot_exception.ts` | `/plugin` | carried |  |
 | `src/exceptions/plugin_exception.ts` | internal, 10 entries import it | `packages/sol/src/plugin/plugin_exception.ts` | `/plugin` | carried |  |
 | `src/exceptions/plugin_middleware_exception.ts` | internal, 3 entries import it | `packages/sol/src/plugin/plugin_middleware_exception.ts` | `/plugin` | carried |  |
-| `src/exceptions/quota_exceeded_exception.ts` | `.`, `./exceptions` | `packages/sol/src/metering/quota_exceeded_exception.ts` | `/metering` | carried |  |
+| `src/exceptions/quota_exceeded_exception.ts` | `.`, `./exceptions` | `packages/sol/src/metering/quota_exceeded_exception.ts` | `/metering` | rewritten | doc-comment |
 | `src/exceptions/rate_limit_unavailable_exception.ts` | `.`, `./exceptions` | `packages/sol/src/exceptions/unpublished/rate_limit_unavailable_exception.ts` | unpublished | carried |  |
 | `src/exceptions/request_macro_collision_exception.ts` | internal, 5 entries import it | `packages/sol/src/plugin/request_macro_collision_exception.ts` | `/plugin` | carried |  |
 | `src/exceptions/scheduler_tick_exception.ts` | internal, 5 entries import it | `packages/sol/src/plugin/scheduler_tick_exception.ts` | `/plugin` | carried |  |
@@ -177,7 +180,7 @@ A closed vocabulary. Four of the reasons are held by `build-carry-manifest.mjs` 
 | `src/exceptions/unauthorized_core_access_exception.ts` | internal, 9 entries import it | `packages/sol/src/plugin/unauthorized_core_access_exception.ts` | `/plugin` | carried |  |
 | `src/extensions/request.ts` | `.`, `./plugin` | `packages/sol/src/http/request_macros.ts` | unpublished | rewritten | split |
 | `src/extensions/router.ts` | `.` | `packages/sol/src/http/router_macros.ts` | unpublished | rewritten | split |
-| `src/freshness.ts` | `.`, `./services` | `packages/sol/src/sdk/freshness.ts` | `/sdk` | carried |  |
+| `src/freshness.ts` | `.`, `./services` | `packages/sol/src/sdk/freshness.ts` | `/sdk` | rewritten | doc-comment |
 | `src/health/assert_metrics_guarded.ts` | internal, 1 entry import it | `packages/sol/src/health/unpublished/assert_metrics_guarded.ts` | unpublished | carried |  |
 | `src/health/default_checks.ts` | `./health` | `packages/sol/src/health/unpublished/default_checks.ts` | unpublished | carried |  |
 | `src/health/health_controller.ts` | `./health` | `packages/sol/src/health/unpublished/health_controller.ts` | unpublished | carried |  |
@@ -206,7 +209,7 @@ A closed vocabulary. Four of the reasons are held by `build-carry-manifest.mjs` 
 | `src/middleware/enforce_rate_limit_middleware.ts` | `.`, `./middleware` | `@adonisjs-lasagna/quotas` | unpublished | departs |  |
 | `src/middleware/impersonation_middleware.ts` | `.`, `./middleware` | `@adonisjs-lasagna/impersonation` | unpublished | departs |  |
 | `src/middleware/index.ts` | `.`, `./middleware` |  | unpublished | dropped |  |
-| `src/middleware/rate_limit_middleware.ts` | `.`, `./middleware` | `packages/sol/src/middleware/rate_limit_middleware.ts` | `/middleware` | carried |  |
+| `src/middleware/rate_limit_middleware.ts` | `.`, `./middleware` | `packages/sol/src/middleware/rate_limit_middleware.ts` | `/middleware` | rewritten | formatting |
 | `src/middleware/tenant_guard_middleware.ts` | `.`, `./middleware` | `packages/sol/src/middleware/tenant_guard_middleware.ts` | `/middleware` | carried |  |
 | `src/middleware/tenant_lifecycle_disposition.ts` | internal, 5 entries import it | `packages/sol/src/middleware/unpublished/tenant_lifecycle_disposition.ts` | unpublished | carried |  |
 | `src/middleware/track_metrics_middleware.ts` | `.`, `./middleware` | `@adonisjs-lasagna/metrics` | unpublished | departs |  |
@@ -217,7 +220,7 @@ A closed vocabulary. Four of the reasons are held by `build-carry-manifest.mjs` 
 | `src/models/base/backoffice_base_model.ts` | `.`, `./base-models` | `packages/sol/src/models/backoffice_base_model.ts` | `/models` | carried |  |
 | `src/models/base/central_base_model.ts` | `.`, `./base-models` | `packages/sol/src/models/central_base_model.ts` | `/models` | rewritten | forced-export |
 | `src/models/base/index.ts` | `.`, `./base-models` |  | unpublished | dropped |  |
-| `src/models/base/isolation_kind.ts` | internal, 8 entries import it | `packages/sol/src/models/unpublished/isolation_kind.ts` | unpublished | carried |  |
+| `src/models/base/isolation_kind.ts` | internal, 8 entries import it | `packages/sol/src/models/unpublished/isolation_kind.ts` | unpublished | rewritten | seam-types |
 | `src/models/base/tenant_base_model.ts` | `.`, `./base-models` | `packages/sol/src/models/tenant_base_model.ts` | `/models` | carried |  |
 | `src/models/mixins/index.ts` | `./mixins` |  | unpublished | dropped |  |
 | `src/models/mixins/tracks_data_changes.ts` | `./mixins` | `packages/sol/src/models/tracks_data_changes.ts` | `/models` | rewritten | forced-export, seam |
@@ -260,27 +263,27 @@ A closed vocabulary. Four of the reasons are held by `build-carry-manifest.mjs` 
 | `src/rollup.ts` | internal, 4 entries import it | `@adonisjs-lasagna/metrics` | unpublished | departs |  |
 | `src/sdk/api_version.ts` | `./sdk` | `packages/sol/src/sdk/api_version.ts` | `/sdk` | rewritten | old-name |
 | `src/sdk/assert_never.ts` | `./plugin`, `./sdk` | `packages/sol/src/sdk/assert_never.ts` | `/sdk` | carried |  |
-| `src/sdk/brands.ts` | `./plugin` | `packages/sol/src/sdk/unpublished/brands.ts` | unpublished | carried |  |
-| `src/sdk/builders.ts` | `./plugin` | `packages/sol/src/plugin/builders.ts` | `/plugin` | carried |  |
+| `src/sdk/brands.ts` | `./plugin` | `packages/sol/src/sdk/brands.ts` | `/sdk` | rewritten | forced-export |
+| `src/sdk/builders.ts` | `./plugin` | `packages/sol/src/plugin/builders.ts` | `/plugin` | rewritten | seam-types |
 | `src/sdk/capabilities.ts` | `./plugin` | `packages/sol/src/plugin/capabilities.ts` | `/plugin` | carried |  |
 | `src/sdk/configure_kit.ts` | `./sdk` | `packages/sol/src/sdk/configure_kit.ts` | `/sdk` | rewritten | old-name |
-| `src/sdk/contract.ts` | `./plugin`, `./sdk` | `packages/sol/src/sdk/unpublished/contract.ts` | unpublished | carried |  |
-| `src/sdk/contract_version.ts` | `./sdk` | `packages/sol/src/sdk/contract_version.ts` | `/sdk` | carried |  |
-| `src/sdk/define_plugin.ts` | `./plugin` | `packages/sol/src/plugin/define_plugin.ts` | `/plugin` | carried |  |
+| `src/sdk/contract.ts` | `./plugin`, `./sdk` | `packages/sol/src/sdk/contract.ts` | `/sdk` | rewritten | doc-comment |
+| `src/sdk/contract_version.ts` | `./sdk` | `packages/sol/src/sdk/contract_version.ts` | `/sdk` | rewritten | doc-comment |
+| `src/sdk/define_plugin.ts` | `./plugin` | `packages/sol/src/plugin/define_plugin.ts` | `/plugin` | rewritten | facade-type |
 | `src/sdk/dependencies.ts` | `./sdk` | `packages/sol/src/sdk/unpublished/dependencies.ts` | unpublished | carried |  |
 | `src/sdk/guard_audit.ts` | `./sdk` | `packages/sol/src/sdk/guard_audit.ts` | `/sdk` | carried |  |
 | `src/sdk/index.ts` | `./sdk` |  | unpublished | dropped |  |
 | `src/sdk/manifest.ts` | `./sdk` | `packages/sol/src/sdk/manifest.ts` | `/sdk` | carried |  |
 | `src/sdk/plugin.ts` | `./plugin` |  | unpublished | dropped |  |
-| `src/sdk/plugin_api_version.ts` | `./plugin` | `packages/sol/src/plugin/plugin_api_version.ts` | `/plugin` | carried |  |
+| `src/sdk/plugin_api_version.ts` | `./plugin` | `packages/sol/src/plugin/plugin_api_version.ts` | `/plugin` | rewritten | doc-comment |
 | `src/sdk/plugin_env.ts` | internal, 4 entries import it | `packages/sol/src/plugin/unpublished/plugin_env.ts` | unpublished | carried |  |
 | `src/sdk/plugin_keys.ts` | internal, 5 entries import it | `packages/sol/src/jobs/unpublished/plugin_keys.ts` | unpublished | carried |  |
-| `src/sdk/plugin_permissions.ts` | `./plugin` | `packages/sol/src/plugin/plugin_permissions.ts` | `/plugin` | carried |  |
+| `src/sdk/plugin_permissions.ts` | `./plugin` | `packages/sol/src/plugin/plugin_permissions.ts` | `/plugin` | rewritten | doc-comment |
 | `src/sdk/tenant_token.ts` | `./sdk` | `packages/sol/src/sdk/tenant_token.ts` | `/sdk` | carried |  |
 | `src/services/audit_log_destination_registry.ts` | `.`, `./services` | `packages/sol/src/audit/audit_log_destination_registry.ts` | `/audit` | carried |  |
-| `src/services/audit_log_service.ts` | `.`, `./services` | `packages/sol/src/audit/audit_log_service.ts` | `/audit` | carried |  |
+| `src/services/audit_log_service.ts` | `.`, `./services` | `packages/sol/src/audit/audit_log_service.ts` | `/audit` | rewritten | doc-comment |
 | `src/services/authorizer_registry.ts` | `./plugin` | `packages/sol/src/plugin/unpublished/authorizer_registry.ts` | unpublished | rewritten | seam-types |
-| `src/services/bootstrapper_registry.ts` | `.`, `./services` | `packages/sol/src/scope/bootstrapper_registry.ts` | unpublished | carried |  |
+| `src/services/bootstrapper_registry.ts` | `.`, `./services` | `packages/sol/src/scope/bootstrapper_registry.ts` | unpublished | rewritten | seam-types |
 | `src/services/bootstrappers/cache_bootstrapper.ts` | `.`, `./services` | `packages/sol/src/scope/cache_bootstrapper.ts` | unpublished | carried |  |
 | `src/services/bootstrappers/drive_bootstrapper.ts` | `.`, `./services` | `packages/sol/src/scope/drive_bootstrapper.ts` | unpublished | carried |  |
 | `src/services/bootstrappers/index.ts` | `.`, `./services` |  | unpublished | dropped |  |
@@ -325,8 +328,8 @@ A closed vocabulary. Four of the reasons are held by `build-carry-manifest.mjs` 
 | `src/services/doctor/tenant_state_matrix.ts` | orphan, nothing reaches it | `packages/sol/src/health/unpublished/tenant_state_matrix.ts` | unpublished | carried |  |
 | `src/services/doctor/types.ts` | `.`, `./services` | `packages/sol/src/health/types.ts` | `/health` | carried |  |
 | `src/services/evaluation_strategy_registry.ts` | `.`, `./services` | `@adonisjs-lasagna/feature-flags` | unpublished | departs |  |
-| `src/services/extension_registry.ts` | internal, 10 entries import it | `packages/sol/src/sdk/extension_registry.ts` | `/sdk` | carried |  |
-| `src/services/extensions/execute_extension.ts` | `.`, `./services` | `packages/sol/src/sdk/execute_extension.ts` | `/sdk` | carried |  |
+| `src/services/extension_registry.ts` | internal, 10 entries import it | `packages/sol/src/sdk/extension_registry.ts` | `/sdk` | rewritten | doc-comment |
+| `src/services/extensions/execute_extension.ts` | `.`, `./services` | `packages/sol/src/sdk/execute_extension.ts` | `/sdk` | rewritten | doc-comment |
 | `src/services/feature_flag_service.ts` | `.`, `./services` | `@adonisjs-lasagna/feature-flags` | unpublished | departs |  |
 | `src/services/hook_registry.ts` | `.`, `./services` | `packages/sol/src/sdk/hook_registry.ts` | `/sdk` | rewritten | split |
 | `src/services/impersonation_service.ts` | `.`, `./services` | `@adonisjs-lasagna/impersonation` | unpublished | departs |  |
@@ -337,7 +340,7 @@ A closed vocabulary. Four of the reasons are held by `build-carry-manifest.mjs` 
 | `src/services/isolation/connection_identity_seal.ts` | internal, 3 entries import it | `packages/sol/src/isolation/unpublished/connection_identity_seal.ts` | unpublished | carried |  |
 | `src/services/isolation/connection_lru.ts` | internal, 13 entries import it | `packages/sol/src/isolation/unpublished/connection_lru.ts` | unpublished | carried |  |
 | `src/services/isolation/database_pg_driver.ts` | `.`, `./services` | `packages/sol/src/isolation/unpublished/database_pg_driver.ts` | unpublished | carried |  |
-| `src/services/isolation/driver.ts` | `.`, `./internal`, `./services` | `packages/sol/src/isolation/driver.ts` | `/isolation` | carried |  |
+| `src/services/isolation/driver.ts` | `.`, `./internal`, `./services` | `packages/sol/src/isolation/driver.ts` | `/isolation` | rewritten | doc-comment |
 | `src/services/isolation/identifier.ts` | `.`, `./internal`, `./sdk`, `./services` | `packages/sol/src/sdk/identifier.ts` | `/sdk` | carried |  |
 | `src/services/isolation/index.ts` | `.`, `./services` |  | unpublished | dropped |  |
 | `src/services/isolation/operational_budget.ts` | internal, 13 entries import it | `packages/sol/src/isolation/unpublished/operational_budget.ts` | unpublished | carried |  |
@@ -345,17 +348,17 @@ A closed vocabulary. Four of the reasons are held by `build-carry-manifest.mjs` 
 | `src/services/isolation/pgvector.ts` | internal, 4 entries import it | `packages/sol/src/isolation/pgvector.ts` | `/isolation` | carried |  |
 | `src/services/isolation/pool_in_use.ts` | internal, 3 entries import it | `packages/sol/src/isolation/unpublished/pool_in_use.ts` | unpublished | carried |  |
 | `src/services/isolation/pooled_pg_driver.ts` | internal, 3 entries import it | `packages/sol/src/isolation/unpublished/pooled_pg_driver.ts` | unpublished | carried |  |
-| `src/services/isolation/registry.ts` | `.`, `./services` | `packages/sol/src/isolation/registry.ts` | `/isolation` | carried |  |
-| `src/services/isolation/rls.ts` | `.`, `./services` | `packages/sol/src/isolation/rls.ts` | `/isolation` | carried |  |
+| `src/services/isolation/registry.ts` | `.`, `./services` | `packages/sol/src/isolation/registry.ts` | `/isolation` | rewritten | doc-comment |
+| `src/services/isolation/rls.ts` | `.`, `./services` | `packages/sol/src/isolation/rls.ts` | `/isolation` | rewritten | doc-comment |
 | `src/services/isolation/rls_boot_probe.ts` | internal, 1 entry import it | `packages/sol/src/isolation/rls_boot_probe.ts` | `/isolation` | carried |  |
 | `src/services/isolation/rowscope_pg_driver.ts` | `.`, `./services` | `packages/sol/src/isolation/unpublished/rowscope_pg_driver.ts` | unpublished | carried |  |
 | `src/services/isolation/schema_pg_driver.ts` | `.`, `./services` | `packages/sol/src/isolation/unpublished/schema_pg_driver.ts` | unpublished | carried |  |
 | `src/services/isolation/sqlite_memory_driver.ts` | `.`, `./services` | `packages/sol/src/isolation/unpublished/sqlite_memory_driver.ts` | unpublished | carried |  |
 | `src/services/isolation/tenant_migration_runner.ts` | internal, 3 entries import it | `packages/sol/src/isolation/unpublished/tenant_migration_runner.ts` | unpublished | carried |  |
 | `src/services/isolation/validate_driver_choice.ts` | internal, 1 entry import it | `packages/sol/src/isolation/unpublished/validate_driver_choice.ts` | unpublished | carried |  |
-| `src/services/isolation/vector_provisioning.ts` | `.`, `./plugin`, `./services` | `packages/sol/src/isolation/vector_provisioning.ts` | `/isolation` | carried |  |
+| `src/services/isolation/vector_provisioning.ts` | `.`, `./plugin`, `./services` | `packages/sol/src/isolation/vector_provisioning.ts` | `/isolation` | rewritten | doc-comment |
 | `src/services/isolation/warm_pool_service.ts` | internal, 1 entry import it | `packages/sol/src/isolation/unpublished/warm_pool_service.ts` | unpublished | carried |  |
-| `src/services/map_tenants.ts` | `.`, `./services` | `packages/sol/src/sdk/map_tenants.ts` | `/sdk` | carried |  |
+| `src/services/map_tenants.ts` | `.`, `./services` | `packages/sol/src/sdk/map_tenants.ts` | `/sdk` | rewritten | doc-comment |
 | `src/services/membership_gate.ts` | internal, 3 entries import it | `packages/sol/src/boot/assert_membership_gate.ts` | unpublished | rewritten | wave-2-anchor |
 | `src/services/metrics/flusher.ts` | internal, 4 entries import it | `@adonisjs-lasagna/metrics` | unpublished | departs |  |
 | `src/services/metrics_service.ts` | `.`, `./services` | `@adonisjs-lasagna/metrics` | unpublished | departs |  |
@@ -370,14 +373,14 @@ A closed vocabulary. Four of the reasons are held by `build-carry-manifest.mjs` 
 | `src/services/quota/keys.ts` | internal, 5 entries import it | `@adonisjs-lasagna/quotas` | unpublished | departs |  |
 | `src/services/quota/plan_storage.ts` | `.`, `./services` | `@adonisjs-lasagna/quotas` | unpublished | departs |  |
 | `src/services/quota_service.ts` | `.`, `./services` | `@adonisjs-lasagna/quotas` | unpublished | departs |  |
-| `src/services/rate_limiter.ts` | `.`, `./services` | `packages/sol/src/sdk/rate_limiter.ts` | `/sdk` | carried |  |
+| `src/services/rate_limiter.ts` | `.`, `./services` | `packages/sol/src/sdk/rate_limiter.ts` | `/sdk` | rewritten | doc-comment |
 | `src/services/read_replica_service.ts` | `.`, `./services` | `packages/sol/src/isolation/read_replica_service.ts` | `/isolation` | carried |  |
-| `src/services/resilience_service.ts` | `.`, `./services` | `packages/sol/src/observability/resilience.ts` | `/observability` | carried |  |
+| `src/services/resilience_service.ts` | `.`, `./services` | `packages/sol/src/observability/resilience.ts` | `/observability` | rewritten | formatting |
 | `src/services/resolve_database.ts` | `.`, `./services` |  | unpublished | dropped |  |
 | `src/services/resolve_tenant_repository.ts` | `.`, `./services` | `packages/sol/src/sdk/resolve_tenant_repository.ts` | `/sdk` | carried |  |
-| `src/services/resolvers/builtins.ts` | `.`, `./services` | `packages/sol/src/identity/builtins.ts` | unpublished | carried |  |
+| `src/services/resolvers/builtins.ts` | `.`, `./services` | `packages/sol/src/identity/builtins.ts` | unpublished | rewritten | seam-types |
 | `src/services/resolvers/index.ts` | `.`, `./services` |  | unpublished | dropped |  |
-| `src/services/resolvers/registry.ts` | `.`, `./services` | `packages/sol/src/identity/registry.ts` | unpublished | carried |  |
+| `src/services/resolvers/registry.ts` | `.`, `./services` | `packages/sol/src/identity/registry.ts` | unpublished | rewritten | seam-types |
 | `src/services/resolvers/resolver.ts` | `.`, `./services` | `packages/sol/src/identity/resolver_contract.ts` | unpublished | rewritten | wave-2-anchor |
 | `src/services/resolvers/resolver_trust.ts` | internal, 3 entries import it | `packages/sol/src/identity/resolver_trust.ts` | unpublished | carried |  |
 | `src/services/supply_chain_audit.ts` | chained, only through 1 named file, one of them `src/commands/health_check.ts` | `packages/sol/src/health/unpublished/supply_chain_audit.ts` | unpublished | carried |  |
@@ -393,9 +396,9 @@ A closed vocabulary. Four of the reasons are held by `build-carry-manifest.mjs` 
 | `src/services/webhook_service.ts` | `.`, `./services` | `@adonisjs-lasagna/webhooks` | unpublished | departs |  |
 | `src/services/webhook_transformer_registry.ts` | `.`, `./services` | `@adonisjs-lasagna/webhooks` | unpublished | departs |  |
 | `src/services/worker_sandbox.ts` | internal, 1 entry import it | `packages/sol/src/plugin/unpublished/worker_sandbox.ts` | unpublished | carried |  |
-| `src/services/worm_ledger_writer.ts` | `./internal` | `packages/sol/src/audit/worm_ledger_writer.ts` | `/audit` | carried |  |
+| `src/services/worm_ledger_writer.ts` | `./internal` | `packages/sol/src/audit/worm_ledger_writer.ts` | `/audit` | rewritten | doc-comment |
 | `src/tenancy.ts` | `.` | `packages/sol/src/tenancy.ts` | `.` | rewritten | forced-export, seam |
-| `src/testing/authz_context.ts` | `./testing` | `packages/sol/src/testing/authz_context.ts` | `/testing` | carried |  |
+| `src/testing/authz_context.ts` | `./testing` | `packages/sol/src/testing/authz_context.ts` | `/testing` | rewritten | doc-comment |
 | `src/testing/builders.ts` | `./internal`, `./testing` | `packages/sol/src/testing/builders.ts` | `/testing` | carried |  |
 | `src/testing/config_reset.ts` | `./testing` | `packages/sol/src/testing/config_reset.ts` | `/testing` | carried |  |
 | `src/testing/factory.ts` | `./testing` | `packages/sol/src/testing/factory.ts` | `/testing` | carried |  |
@@ -411,7 +414,7 @@ A closed vocabulary. Four of the reasons are held by `build-carry-manifest.mjs` 
 | `src/types/index.ts` | `./types` |  | unpublished | dropped |  |
 | `src/types/isthmus.ts` | `.`, `./events`, `./sdk`, `./types` | `packages/sol/src/types/isthmus.ts` | `/types` | carried |  |
 | `src/utils/audit_export.ts` | chained, only through 1 named file, one of them `src/commands/tenant_audit_export.ts` | `packages/sol/src/audit/unpublished/audit_export.ts` | unpublished | carried |  |
-| `src/utils/backoffice_table.ts` | `./sdk` | `packages/sol/src/isolation/backoffice_table.ts` | `/isolation` | carried |  |
+| `src/utils/backoffice_table.ts` | `./sdk` | `packages/sol/src/isolation/backoffice_table.ts` | `/isolation` | rewritten | doc-comment |
 | `src/utils/cache.ts` | `.`, `./services` | `packages/sol/src/observability/cache.ts` | `/observability` | rewritten | forced-export |
 | `src/utils/concurrency.ts` | `./internal` | `packages/sol/src/sdk/concurrency.ts` | `/sdk` | carried |  |
 | `src/utils/crypto.ts` | `./internal` | `packages/sol/src/secrets/crypto.ts` | `/secrets` | carried |  |
@@ -420,12 +423,12 @@ A closed vocabulary. Four of the reasons are held by `build-carry-manifest.mjs` 
 | `src/utils/lazy_logger.ts` | internal, 7 entries import it | `packages/sol/src/observability/unpublished/lazy_logger.ts` | unpublished | carried |  |
 | `src/utils/lucid_db.ts` | `./sdk` | `packages/sol/src/sdk/lucid_db.ts` | `/sdk` | carried |  |
 | `src/utils/safe_fetch.ts` | `./safe-fetch` | `packages/sol/src/egress/safe_fetch.ts` | `/egress` | carried |  |
-| `src/utils/secret_at_rest.ts` | `.` | `packages/sol/src/secrets/secret_at_rest.ts` | `/secrets` | carried |  |
+| `src/utils/secret_at_rest.ts` | `.` | `packages/sol/src/secrets/secret_at_rest.ts` | `/secrets` | rewritten | doc-comment |
 | `src/utils/secrets_rotation.ts` | chained, only through 1 named file, one of them `src/commands/tenant_secrets_reencrypt.ts` | `packages/sol/src/secrets/unpublished/secrets_rotation.ts` | unpublished | carried |  |
 | `src/utils/signals.ts` | `./signals` | `packages/sol/src/egress/signals.ts` | `/egress` | carried |  |
 | `src/utils/soft_delete.ts` | internal, 3 entries import it | `packages/sol/src/lifecycle/soft_delete.ts` | unpublished | carried |  |
-| `src/utils/sql_splitter.ts` | `./internal` | `packages/sol/src/isolation/sql_splitter.ts` | `/isolation` | carried |  |
-| `src/utils/url.ts` | `./internal`, `./safe-fetch` | `packages/sol/src/egress/url.ts` | `/egress` | carried |  |
+| `src/utils/sql_splitter.ts` | `./internal` | `packages/sol/src/isolation/sql_splitter.ts` | `/isolation` | rewritten | doc-comment |
+| `src/utils/url.ts` | `./internal`, `./safe-fetch` | `packages/sol/src/egress/url.ts` | `/egress` | rewritten | doc-comment |
 | `stubs/config/multitenancy.stub` | named, by `configure.ts` | `packages/sol/stubs/config/multitenancy.stub` | unpublished | rewritten | old-name |
 | `stubs/migrations/add_maintenance_to_tenants_table.stub` | named, by `configure.ts` | `packages/sol/stubs/migrations/add_maintenance_to_tenants_table.stub` | unpublished | carried |  |
 | `stubs/migrations/create_tenant_audit_logs_table.stub` | named, by `configure.ts` | `packages/sol/stubs/migrations/create_tenant_audit_logs_table.stub` | unpublished | carried |  |

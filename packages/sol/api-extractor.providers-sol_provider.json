@@ -1,10 +1,8 @@
 {
   "$schema": "https://developer.microsoft.com/json-schemas/api-extractor/v7/api-extractor.schema.json",
 
-  // The golden for the `./providers/sol_provider` subpath, which is the whole of what sol
-  // publishes at 0.0.0. There is no `api-extractor.json` beside this one on purpose: that name is
-  // the config for a `.` entry point, and ABI-01's second rule fails a config with no exports key,
-  // so a base config to extend cannot exist until wave 2 publishes `.`.
+  // The golden for the `./providers/sol_provider` subpath, a module entry with no barrel. `api-extractor.json`
+  // beside it is the config for the `.` entry, and each of the other seventeen entries has its own.
   //
   // Messages are NOT silenced, and that is a departure from the four configs the frozen tree
   // carries. All four set every category to `logLevel: none`, which is how 49 forgotten-export

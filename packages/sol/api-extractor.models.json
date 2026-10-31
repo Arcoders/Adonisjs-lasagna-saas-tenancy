@@ -1,0 +1,25 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/api-extractor/v7/api-extractor.schema.json",
+
+  // The golden for the ./models entry.
+  // Messages are NOT silenced, so a diagnostic is visible where it is produced and ABI-02 refuses a
+  // golden carrying one. The one quiet id is ae-missing-release-tag, under 03-abi.md section 9's
+  // decision 4: sol publishes @public only, and its addToApiReportFile is untouched.
+
+  "mainEntryPointFilePath": "<projectFolder>/build/src/models/index.d.ts",
+
+  "apiReport": {
+    "enabled": true,
+    "reportFolder": "<projectFolder>/etc/",
+    "reportTempFolder": "<projectFolder>/temp/",
+    "reportFileName": "sol.models.api.md"
+  },
+  "docModel": { "enabled": false },
+  "dtsRollup": { "enabled": false },
+  "tsdocMetadata": { "enabled": false },
+  "messages": {
+    "extractorMessageReporting": {
+      "ae-missing-release-tag": { "logLevel": "none" }
+    }
+  }
+}

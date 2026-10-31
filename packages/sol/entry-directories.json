@@ -16,10 +16,90 @@
 // by importing `/jobs`. Never `.`, which every host loads. Held in both directions like the reach table,
 // and empty while sol publishes no such entry.
 {
-  "layout": { "document": "../../design/sol-build/24-layout.md", "heading": "## 3. The directories" },
-  "entries": {
-    "./providers/sol_provider": ["src/providers"]
+  "layout": {
+    "document": "../../design/sol-build/24-layout.md",
+    "heading": "## 3. The directories"
   },
-  "augmentations": {},
-  "optionalPeers": {}
+  "entries": {
+    ".": [
+      "src"
+    ],
+    "./types": [
+      "src/types"
+    ],
+    "./models": [
+      "src/models"
+    ],
+    "./sdk": [
+      "src/sdk"
+    ],
+    "./plugin": [
+      "src/plugin"
+    ],
+    "./events": [
+      "src/events"
+    ],
+    "./egress": [
+      "src/egress"
+    ],
+    "./health": [
+      "src/health"
+    ],
+    "./observability": [
+      "src/observability",
+      "src/contracts"
+    ],
+    "./exceptions": [
+      "src/exceptions"
+    ],
+    "./isolation": [
+      "src/isolation"
+    ],
+    "./secrets": [
+      "src/secrets"
+    ],
+    "./audit": [
+      "src/audit"
+    ],
+    "./metering": [
+      "src/metering"
+    ],
+    "./jobs": [
+      "src/jobs"
+    ],
+    "./middleware": [
+      "src/middleware"
+    ],
+    "./testing": [
+      "src/testing"
+    ],
+    "./commands": [
+      "src/commands"
+    ],
+    "./providers/sol_provider": [
+      "src/providers"
+    ]
+  },
+  "augmentations": {
+    "src/http_augmentations.ts": [
+      ".",
+      "./plugin"
+    ],
+    "src/types/contracts.ts": [
+      ".",
+      "./events",
+      "./health",
+      "./isolation",
+      "./middleware",
+      "./plugin",
+      "./sdk",
+      "./testing",
+      "./types"
+    ]
+  },
+  "optionalPeers": {
+    "./jobs": [
+      "@adonisjs/queue"
+    ]
+  }
 }

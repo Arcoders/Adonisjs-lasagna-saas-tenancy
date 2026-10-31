@@ -83,7 +83,7 @@ two of its cells were found still counting the state before the user's decision 
 | `src/` | `.` | Activation and configuration, and nothing else | 4 |
 | `src/types/` | `/types` | Modules whose emitted JavaScript is empty or a frozen literal | 5 |
 | `src/models/` | `/models` | What a host model declaration imports | 4 |
-| `src/sdk/` | `/sdk` | Modules a satellite package imports | 19 |
+| `src/sdk/` | `/sdk` | Modules a satellite package imports | 21 |
 | `src/plugin/` | `/plugin` | What a plugin author imports, and what the plugin platform throws at one | 15 |
 | `src/events/` | `/events` | One lifecycle event class per module | 14 |
 | `src/egress/` | `/egress` | Everything about leaving the process | 3 |
@@ -107,7 +107,7 @@ two of its cells were found still counting the state before the user's decision 
 | `src/isthmus/` | none | The guard registry and its taxonomy | 3 |
 | `src/lifecycle/` | none | A tenant's disposition and what changes it | 2 |
 | `src/adapters/` | none | The only modules naming a third-party package | 0 |
-| `src/<entry>/unpublished/` | none | A published subsystem's unpublished half | 83 in 12 |
+| `src/<entry>/unpublished/` | none | A published subsystem's unpublished half | 81 in 12 |
 
 **`src/`'s row is read against `03-abi.md`, not against the English.** Four rows land there, and one of
 them, `src/scoping.ts`, is 252 lines of model scoping, which reads as more than activation. It lands by
@@ -290,7 +290,9 @@ the rows contradicted, and four decisions the user took that day each moved a ru
 9. **The floor is not the total.** A module in `unpublished/` whose type appears in a published
    signature makes api-extractor emit `ae-forgotten-export`, which ABI-02 turns into a hard failure, so
    wave 2's first golden run names every module the type closure forces up, each recorded with the
-   signature that forced it. The floor is 113 published rows. **The closure is measured over type edges
+   signature that forced it. The floor was 113 published rows and the run made it 115, because two of the
+   ten modules moved up: `src/sdk/brands.ts` and `src/sdk/contract.ts` now publish from `/sdk`, which is
+   also what item 11 of `20-execution.md`'s wave 2 requires of the second. **The closure is measured over type edges
    since 2026-09-29**, read from the declarations tsc emits for the frozen package: 17 edges from a
    published module into 10 unpublished ones. The figure this rule carried before, 52 modules over 81
    edges, counted every import, and an import no published signature carries forces nothing. Three of
@@ -326,11 +328,25 @@ the rows contradicted, and four decisions the user took that day each moved a ru
    committed rows is `src/health/built_in_checks.ts` until its `re-exports` reason is carried out. And
    the remedy this rule names grows the class, because a closure module that moves up turns its closure
    pairs into cross-entry ones: 55 to 57 pairs under this rule as written, so the ledger's first
-   committed form is the one after the remedy.
+   committed form is the one after the remedy. **Measured on 2026-10-31**, when the carry ran the remedy:
+   56, which is inside that range, and the first committed `etc/sol.cross-entry.md` carries exactly those
+   rows. The remedy itself took two shapes rather than one. Two modules moved up whole, and for the other
+   eight only the declarations a published signature names left, because each of those modules also holds
+   something no entry may publish: a test seam in `request_macros.ts`, a registry class decision 3
+   withdraws in the four plugin-platform registries and the scheduler, the reader beside `IsolationKind`,
+   and the resolver base class. That is the `seam-types` reason five rows already carried, applied to
+   three more.
 
 Run over the 368 files these rules leave nothing unplaced and nothing colliding: **280 land, 62 depart,
-26 are dropped, and of the 280, 113 publish from a sol entry and 167 do not; 231 are `carried` and 49
-`rewritten`.** Those rows are `CARRY-MANIFEST.md`'s since 2026-09-29, and `build-carry-manifest.mjs`
+26 are dropped, and of the 280, 115 publish from a sol entry and 165 do not; 190 are `carried` and 90
+`rewritten`.** **The verdicts moved on 2026-10-31**, when the carry ran: it read 113, 167, 231 and 49
+until then, and 41 rows left `carried` for a reason the carry measured rather than predicted. Thirty-one
+are a doc comment api-extractor refuses, five the `seam-types` of rule 9's remedy, three a line the
+formatter reflows once the move shortens its specifier, one item 11's facade type, and one the export
+`Branded` gains on the way up. **Every one of the 190 that stayed is held rather than asserted**: wave 2's
+`carry-ledger.json` pins each row's frozen blob with the specifier edits and the named export applied to
+it, and the file on disk is rebuilt from them, which is the half of item 1's carried-diff check the tree
+makes possible. Those rows are `CARRY-MANIFEST.md`'s, and `build-carry-manifest.mjs`
 holds them against this document's section 3 and section 7 tables, against the crosswalk, the entry set
 and the anchor ledger, and against the import edges the carry census records, which is the most a gate
 here can say: it proves the rows agree with every committed artefact that decides them and says nothing
@@ -362,8 +378,9 @@ exports map carries no key for it and no wildcard, so a deep import answers
 over that word, and over `mechanism` because every invariant here carries a `*Mechanism.*` field and
 most of these modules force no invariant, so the word would be a lie for the majority.
 
-The class is real and it is 128 files, not quite half of what lands: 83 in twelve nested directories
-and 45 flat in the seven directories no entry owns. The largest is `src/health/unpublished/` at 24 and
+The class is real and it is 126 files, not quite half of what lands: 81 in twelve nested directories
+and 45 flat in the seven directories no entry owns. It read 128 and 83 until 2026-10-31, when rule 9's
+remedy moved two modules out of `src/sdk/unpublished/` and into the entry's own directory. The largest is `src/health/unpublished/` at 24 and
 the next `src/isolation/unpublished/` at 18, and those are the ones to watch, because 24 files in one
 directory is how `src/services/` started. What stops them is that the name answers the question in two
 parts, the subsystem saying which and the segment saying not published, where `/services` answered

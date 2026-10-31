@@ -30,25 +30,123 @@
     "node": ">=24.0.0"
   },
   "files": [
-    "build"
+    "build",
+    "stubs"
   ],
   "exports": {
+    ".": {
+      "types": "./build/src/index.d.ts",
+      "import": "./build/src/index.js"
+    },
+    "./types": {
+      "types": "./build/src/types/index.d.ts",
+      "import": "./build/src/types/index.js"
+    },
+    "./models": {
+      "types": "./build/src/models/index.d.ts",
+      "import": "./build/src/models/index.js"
+    },
+    "./sdk": {
+      "types": "./build/src/sdk/index.d.ts",
+      "import": "./build/src/sdk/index.js"
+    },
+    "./plugin": {
+      "types": "./build/src/plugin/index.d.ts",
+      "import": "./build/src/plugin/index.js"
+    },
+    "./events": {
+      "types": "./build/src/events/index.d.ts",
+      "import": "./build/src/events/index.js"
+    },
+    "./egress": {
+      "types": "./build/src/egress/index.d.ts",
+      "import": "./build/src/egress/index.js"
+    },
+    "./health": {
+      "types": "./build/src/health/index.d.ts",
+      "import": "./build/src/health/index.js"
+    },
+    "./observability": {
+      "types": "./build/src/observability/index.d.ts",
+      "import": "./build/src/observability/index.js"
+    },
+    "./exceptions": {
+      "types": "./build/src/exceptions/index.d.ts",
+      "import": "./build/src/exceptions/index.js"
+    },
+    "./isolation": {
+      "types": "./build/src/isolation/index.d.ts",
+      "import": "./build/src/isolation/index.js"
+    },
+    "./secrets": {
+      "types": "./build/src/secrets/index.d.ts",
+      "import": "./build/src/secrets/index.js"
+    },
+    "./audit": {
+      "types": "./build/src/audit/index.d.ts",
+      "import": "./build/src/audit/index.js"
+    },
+    "./metering": {
+      "types": "./build/src/metering/index.d.ts",
+      "import": "./build/src/metering/index.js"
+    },
+    "./jobs": {
+      "types": "./build/src/jobs/index.d.ts",
+      "import": "./build/src/jobs/index.js"
+    },
+    "./middleware": {
+      "types": "./build/src/middleware/index.d.ts",
+      "import": "./build/src/middleware/index.js"
+    },
+    "./testing": {
+      "types": "./build/src/testing/index.d.ts",
+      "import": "./build/src/testing/index.js"
+    },
+    "./commands": {
+      "types": "./build/src/commands/main.d.ts",
+      "import": "./build/src/commands/main.js"
+    },
     "./providers/sol_provider": {
       "types": "./build/src/providers/sol_provider.d.ts",
       "import": "./build/src/providers/sol_provider.js"
     }
   },
   "scripts": {
-    "build": "node -e \"require('fs').rmSync('build',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "build": "node -e \"require('fs').rmSync('build',{recursive:true,force:true})\" && tsc -p tsconfig.build.json && node -e \"require('fs').cpSync('src/commands/commands.json','build/src/commands/commands.json')\"",
     "typecheck": "tsc --noEmit",
     "test": "tsx bin/test.ts",
     "test:coverage": "c8 --temp-directory=../../coverage/.v8/unit tsx bin/test.ts"
   },
   "peerDependencies": {
-    "@adonisjs/core": "^7.0.0"
+    "@adonisjs/core": "^7.0.0",
+    "@adonisjs/lucid": "^22.0.0",
+    "@adonisjs/queue": ">=0.6.0 <1",
+    "@adonisjs/redis": "^10.0.0"
   },
-  "dependencies": {},
+  "dependencies": {
+    "@opentelemetry/api": "^1.9.1",
+    "@types/luxon": "^3.0.0",
+    "bentocache": "^1.0.0",
+    "bullmq": "^5.0.0",
+    "luxon": "^3.0.0",
+    "opossum": "^9.0.0"
+  },
   "devDependencies": {
-    "@adonisjs/core": "^7.0.0"
+    "@adonisjs/core": "^7.0.0",
+    "@adonisjs/lucid": "^22.0.0",
+    "@adonisjs/queue": "^0.6.0",
+    "@adonisjs/redis": "^10.0.0",
+    "@types/opossum": "^8.1.9"
+  },
+  "peerDependenciesMeta": {
+    "@adonisjs/queue": {
+      "optional": true
+    }
+  },
+  "adonisjs": {
+    "configure": "./build/src/configure.js",
+    "commands": [
+      "./build/src/commands/main.js"
+    ]
   }
 }

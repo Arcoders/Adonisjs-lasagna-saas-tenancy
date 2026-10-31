@@ -1,0 +1,2342 @@
+{
+  "src/commands/activate_tenant.ts": {
+    "to": "packages/sol/src/commands/activate_tenant.ts",
+    "frozenBlob": "f25eae9b0ca0564cba346e9c586cb4be241d79fc",
+    "specifiers": [
+      [
+        "../services/resolve_tenant_repository.js",
+        "../sdk/resolve_tenant_repository.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/commands/audit_cli_action.ts": {
+    "to": "packages/sol/src/commands/audit_cli_action.ts",
+    "frozenBlob": "b8d584c6532f00d6d698f0d71c4655976d1aa4de",
+    "specifiers": [
+      [
+        "../services/audit_log_service.js",
+        "../audit/audit_log_service.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/commands/create_tenant.ts": {
+    "to": "packages/sol/src/commands/create_tenant.ts",
+    "frozenBlob": "506c852046484f9fb1a0bb9ed8063df3fcde4784",
+    "specifiers": [
+      [
+        "../services/resolve_tenant_repository.js",
+        "../sdk/resolve_tenant_repository.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/commands/destroy_tenant.ts": {
+    "to": "packages/sol/src/commands/destroy_tenant.ts",
+    "frozenBlob": "9d3c55807f6572a0803f4b5cf7e7471c5454ce4c",
+    "specifiers": [
+      [
+        "../services/resolve_tenant_repository.js",
+        "../sdk/resolve_tenant_repository.js"
+      ],
+      [
+        "../services/hook_registry.js",
+        "../sdk/hook_registry.js"
+      ],
+      [
+        "../services/isolation/active_driver.js",
+        "../isolation/active_driver.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/commands/health_check.ts": {
+    "to": "packages/sol/src/commands/health_check.ts",
+    "frozenBlob": "4883167583c78a78b9ea9ad7c4064f15eadc38a3",
+    "specifiers": [
+      [
+        "../services/supply_chain_audit.js",
+        "../health/unpublished/supply_chain_audit.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/commands/list_tenants.ts": {
+    "to": "packages/sol/src/commands/list_tenants.ts",
+    "frozenBlob": "c01f0b92f9bbf561113988768f0b88593996949a",
+    "specifiers": [
+      [
+        "../services/resolve_tenant_repository.js",
+        "../sdk/resolve_tenant_repository.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/commands/main.ts": {
+    "to": "packages/sol/src/commands/main.ts",
+    "frozenBlob": "f9a0a9bc1ee6cc063417f3b03174e747bb471572",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/commands/migration_task_error.ts": {
+    "to": "packages/sol/src/commands/migration_task_error.ts",
+    "frozenBlob": "603d7d6353a63e1cd2724a9cb5a9b20dfac34c97",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/commands/plugin_doctor.ts": {
+    "to": "packages/sol/src/commands/plugin_doctor.ts",
+    "frozenBlob": "248c36550d905f7df3d23b11281e95e10e2b9b18",
+    "specifiers": [
+      [
+        "../sdk/plugin_env.js",
+        "../plugin/unpublished/plugin_env.js"
+      ],
+      [
+        "../services/plugin_doctor_service.js",
+        "../plugin/unpublished/plugin_doctor_service.js"
+      ],
+      [
+        "../services/doctor/types.js",
+        "../health/types.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/commands/rollback_tenant_migrations.ts": {
+    "to": "packages/sol/src/commands/rollback_tenant_migrations.ts",
+    "frozenBlob": "3fb14da8b378ea8f0fa9702d47b5f8761c7f2b50",
+    "specifiers": [
+      [
+        "../services/resolve_tenant_repository.js",
+        "../sdk/resolve_tenant_repository.js"
+      ],
+      [
+        "../services/hook_registry.js",
+        "../sdk/hook_registry.js"
+      ],
+      [
+        "../services/isolation/active_driver.js",
+        "../isolation/active_driver.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/commands/run_tenant_migrations.ts": {
+    "to": "packages/sol/src/commands/run_tenant_migrations.ts",
+    "frozenBlob": "11a6e9f81dd79faf4380339227981fbd7fee3749",
+    "specifiers": [
+      [
+        "../services/resolve_tenant_repository.js",
+        "../sdk/resolve_tenant_repository.js"
+      ],
+      [
+        "../services/hook_registry.js",
+        "../sdk/hook_registry.js"
+      ],
+      [
+        "../services/isolation/active_driver.js",
+        "../isolation/active_driver.js"
+      ],
+      [
+        "../services/isolation/operational_budget.js",
+        "../isolation/unpublished/operational_budget.js"
+      ],
+      [
+        "../utils/concurrency.js",
+        "../sdk/concurrency.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/commands/setup_backoffice.ts": {
+    "to": "packages/sol/src/commands/setup_backoffice.ts",
+    "frozenBlob": "965b986951a2c63fea3550f7dbec69f285e0609e",
+    "specifiers": [
+      [
+        "../isthmus/guarded_identifier.js",
+        "../sdk/guarded_identifier.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/commands/suspend_tenant.ts": {
+    "to": "packages/sol/src/commands/suspend_tenant.ts",
+    "frozenBlob": "813391dff4da32893bf4d84e4264927f9214a064",
+    "specifiers": [
+      [
+        "../services/resolve_tenant_repository.js",
+        "../sdk/resolve_tenant_repository.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/commands/tenant_audit_export.ts": {
+    "to": "packages/sol/src/commands/tenant_audit_export.ts",
+    "frozenBlob": "a4f0f4693fd21426108175dabf359829c8275797",
+    "specifiers": [
+      [
+        "../services/audit_log_service.js",
+        "../audit/audit_log_service.js"
+      ],
+      [
+        "../utils/audit_export.js",
+        "../audit/unpublished/audit_export.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/commands/tenant_exec.ts": {
+    "to": "packages/sol/src/commands/tenant_exec.ts",
+    "frozenBlob": "196681fd1ae53f51a81a3af36a60b8c7eae502d0",
+    "specifiers": [
+      [
+        "../services/resolve_tenant_repository.js",
+        "../sdk/resolve_tenant_repository.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/commands/tenant_heal.ts": {
+    "to": "packages/sol/src/commands/tenant_heal.ts",
+    "frozenBlob": "7a9de62b466b41b43e617e95f2c10916b2cd6a3e",
+    "specifiers": [
+      [
+        "../services/resolve_tenant_repository.js",
+        "../sdk/resolve_tenant_repository.js"
+      ],
+      [
+        "../services/tenant_healer.js",
+        "../lifecycle/tenant_healer.js"
+      ],
+      [
+        "../services/isolation/operational_budget.js",
+        "../isolation/unpublished/operational_budget.js"
+      ],
+      [
+        "../utils/concurrency.js",
+        "../sdk/concurrency.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/commands/tenant_maintenance.ts": {
+    "to": "packages/sol/src/commands/tenant_maintenance.ts",
+    "frozenBlob": "803b3966e47ca34afa262324c8c411cf9ed357b7",
+    "specifiers": [
+      [
+        "../services/resolve_tenant_repository.js",
+        "../sdk/resolve_tenant_repository.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/commands/tenant_migrate.ts": {
+    "to": "packages/sol/src/commands/tenant_migrate.ts",
+    "frozenBlob": "15bb76ab8a1e480a24ec76de68832d8759ff8e6b",
+    "specifiers": [
+      [
+        "../services/resolve_tenant_repository.js",
+        "../sdk/resolve_tenant_repository.js"
+      ],
+      [
+        "../services/hook_registry.js",
+        "../sdk/hook_registry.js"
+      ],
+      [
+        "../services/isolation/active_driver.js",
+        "../isolation/active_driver.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/commands/tenant_migrate_fresh.ts": {
+    "to": "packages/sol/src/commands/tenant_migrate_fresh.ts",
+    "frozenBlob": "4aaa5131c51b79b17c6a6281d69a449fc804be53",
+    "specifiers": [
+      [
+        "../services/resolve_tenant_repository.js",
+        "../sdk/resolve_tenant_repository.js"
+      ],
+      [
+        "../services/hook_registry.js",
+        "../sdk/hook_registry.js"
+      ],
+      [
+        "../services/isolation/active_driver.js",
+        "../isolation/active_driver.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/commands/tenant_migrate_rollback.ts": {
+    "to": "packages/sol/src/commands/tenant_migrate_rollback.ts",
+    "frozenBlob": "b3ddf06d1f718f5cbe5f809df01abe1d6a8277da",
+    "specifiers": [
+      [
+        "../services/resolve_tenant_repository.js",
+        "../sdk/resolve_tenant_repository.js"
+      ],
+      [
+        "../services/hook_registry.js",
+        "../sdk/hook_registry.js"
+      ],
+      [
+        "../services/isolation/active_driver.js",
+        "../isolation/active_driver.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/commands/tenant_purge_expired.ts": {
+    "to": "packages/sol/src/commands/tenant_purge_expired.ts",
+    "frozenBlob": "1ea050ff5bbb9f06c6d5f6ad36b7bb871f0faf80",
+    "specifiers": [
+      [
+        "../services/resolve_tenant_repository.js",
+        "../sdk/resolve_tenant_repository.js"
+      ],
+      [
+        "../services/hook_registry.js",
+        "../sdk/hook_registry.js"
+      ],
+      [
+        "../services/isolation/active_driver.js",
+        "../isolation/active_driver.js"
+      ],
+      [
+        "../utils/soft_delete.js",
+        "../lifecycle/soft_delete.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/commands/tenant_queue_stats.ts": {
+    "to": "packages/sol/src/commands/tenant_queue_stats.ts",
+    "frozenBlob": "4ad67f8a234812c6754f1e89316318fbdab5011c",
+    "specifiers": [
+      [
+        "../services/resolve_tenant_repository.js",
+        "../sdk/resolve_tenant_repository.js"
+      ],
+      [
+        "../services/tenant_queue_service.js",
+        "../observability/unpublished/tenant_queue_service.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/commands/tenant_reprovision.ts": {
+    "to": "packages/sol/src/commands/tenant_reprovision.ts",
+    "frozenBlob": "61bdd64cdb5d7f4ef7a58ed39bdcce18d51f2856",
+    "specifiers": [
+      [
+        "../services/resolve_tenant_repository.js",
+        "../sdk/resolve_tenant_repository.js"
+      ],
+      [
+        "../services/hook_registry.js",
+        "../sdk/hook_registry.js"
+      ],
+      [
+        "../services/isolation/active_driver.js",
+        "../isolation/active_driver.js"
+      ],
+      [
+        "../services/isolation/driver.js",
+        "../isolation/driver.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/commands/tenant_satellite_remove.ts": {
+    "to": "packages/sol/src/commands/tenant_satellite_remove.ts",
+    "frozenBlob": "7c56aef1e64340d26d834aa33cf8c6445eea12f2",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/commands/tenant_secrets_reencrypt.ts": {
+    "to": "packages/sol/src/commands/tenant_secrets_reencrypt.ts",
+    "frozenBlob": "8074040703c16509c821715149190285b5eefde5",
+    "specifiers": [
+      [
+        "../utils/secret_at_rest.js",
+        "../secrets/secret_at_rest.js"
+      ],
+      [
+        "../utils/secrets_rotation.js",
+        "../secrets/unpublished/secrets_rotation.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/commands/tenant_seed.ts": {
+    "to": "packages/sol/src/commands/tenant_seed.ts",
+    "frozenBlob": "a534436deaf0305e699d4b255d52fa3955346480",
+    "specifiers": [
+      [
+        "../services/resolve_tenant_repository.js",
+        "../sdk/resolve_tenant_repository.js"
+      ],
+      [
+        "../services/isolation/active_driver.js",
+        "../isolation/active_driver.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/commands/tenant_vector_provision.ts": {
+    "to": "packages/sol/src/commands/tenant_vector_provision.ts",
+    "frozenBlob": "299d677d8347a3012cefaa0b27ec335af87f83d2",
+    "specifiers": [
+      [
+        "../services/isolation/vector_provisioning.js",
+        "../isolation/vector_provisioning.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/concurrency.ts": {
+    "to": "packages/sol/src/sdk/unpublished/bounded_batch.ts",
+    "frozenBlob": "6c194ff76c021a83436edcd2ea5075fd2432cec4",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/config_defaults.ts": {
+    "to": "packages/sol/src/boot/config_defaults.ts",
+    "frozenBlob": "a143370f5dbd06ca58130ffb59498cf7d2d60951",
+    "specifiers": [
+      [
+        "./types/config.js",
+        "../types/config.js"
+      ],
+      [
+        "./services/isolation/connection_lru.js",
+        "../isolation/unpublished/connection_lru.js"
+      ],
+      [
+        "./services/isolation/operational_budget.js",
+        "../isolation/unpublished/operational_budget.js"
+      ],
+      [
+        "./services/tenant_resolution_cache.js",
+        "../identity/tenant_resolution_cache.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/events/dependency_degraded.ts": {
+    "to": "packages/sol/src/events/unpublished/dependency_degraded.ts",
+    "frozenBlob": "e087b988c6a319a24c698391b98e1f4754422f58",
+    "specifiers": [
+      [
+        "../types/config.js",
+        "../../observability/failure_policy.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/events/tenant_activated.ts": {
+    "to": "packages/sol/src/events/tenant_activated.ts",
+    "frozenBlob": "c8ebf2cb5834cb06ea6c2b7b842c14cc10cfc2b5",
+    "specifiers": [],
+    "namedExport": "\nexport { TenantActivated }\n"
+  },
+  "src/events/tenant_backed_up.ts": {
+    "to": "packages/sol/src/events/tenant_backed_up.ts",
+    "frozenBlob": "cff5de9bc95ca0cafcde6990812b2597ab833f32",
+    "specifiers": [],
+    "namedExport": "\nexport { TenantBackedUp }\n"
+  },
+  "src/events/tenant_cloned.ts": {
+    "to": "packages/sol/src/events/tenant_cloned.ts",
+    "frozenBlob": "56768e0884d7509589b33c5cd3f17f82acad4056",
+    "specifiers": [],
+    "namedExport": "\nexport { TenantCloned }\n"
+  },
+  "src/events/tenant_suspended.ts": {
+    "to": "packages/sol/src/events/tenant_suspended.ts",
+    "frozenBlob": "3b66a436c5e2c3b7025c37760c7c2d2f00797949",
+    "specifiers": [],
+    "namedExport": "\nexport { TenantSuspended }\n"
+  },
+  "src/exceptions/capability_collision_exception.ts": {
+    "to": "packages/sol/src/plugin/capability_collision_exception.ts",
+    "frozenBlob": "6f95497bf4675384e65471bf23b619d9c7b8e4b1",
+    "specifiers": [],
+    "namedExport": "\nexport { CapabilityCollisionException }\n"
+  },
+  "src/exceptions/capability_trust_exception.ts": {
+    "to": "packages/sol/src/plugin/capability_trust_exception.ts",
+    "frozenBlob": "af5679c3eecd96cbb35ee1551445b1a5984ad7b6",
+    "specifiers": [],
+    "namedExport": "\nexport { CapabilityTrustException }\n"
+  },
+  "src/exceptions/central_route_violation_exception.ts": {
+    "to": "packages/sol/src/exceptions/unpublished/central_route_violation_exception.ts",
+    "frozenBlob": "2d2cb3889b83d5f2cc8707f24499f8ac015b5f09",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/exceptions/circuit_open_exception.ts": {
+    "to": "packages/sol/src/observability/circuit_open_exception.ts",
+    "frozenBlob": "5dad9fb73f02f4db28ddb385036c343c580aafef",
+    "specifiers": [],
+    "namedExport": "\nexport { CircuitOpenException }\n"
+  },
+  "src/exceptions/dependency_unavailable_exception.ts": {
+    "to": "packages/sol/src/exceptions/unpublished/dependency_unavailable_exception.ts",
+    "frozenBlob": "2c9cac566355ecd7e6e3aba5e25e647c43d324e9",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/exceptions/extension_collision_exception.ts": {
+    "to": "packages/sol/src/plugin/extension_collision_exception.ts",
+    "frozenBlob": "ce924a34523617187297381023d0519cd0b5038d",
+    "specifiers": [],
+    "namedExport": "\nexport { ExtensionCollisionException }\n"
+  },
+  "src/exceptions/invalid_tenant_identifier_exception.ts": {
+    "to": "packages/sol/src/exceptions/unpublished/invalid_tenant_identifier_exception.ts",
+    "frozenBlob": "0ebe42b8b86976fa90ac317fd8efb5617e4a238d",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/exceptions/isolation_config_exception.ts": {
+    "to": "packages/sol/src/exceptions/unpublished/isolation_config_exception.ts",
+    "frozenBlob": "3c144577be184a5de9a7888ede979e205e4b8433",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/exceptions/isthmus_tenant_mismatch_exception.ts": {
+    "to": "packages/sol/src/exceptions/unpublished/isthmus_tenant_mismatch_exception.ts",
+    "frozenBlob": "0dee004c6918e0cff3e83106200c0b19962bc751",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/exceptions/missing_tenant_header_exception.ts": {
+    "to": "packages/sol/src/exceptions/missing_tenant_header_exception.ts",
+    "frozenBlob": "03bcc0067649263171a09513240eac0aea89e6fc",
+    "specifiers": [],
+    "namedExport": "\nexport { MissingTenantHeaderException }\n"
+  },
+  "src/exceptions/plugin_authorizer_exception.ts": {
+    "to": "packages/sol/src/plugin/plugin_authorizer_exception.ts",
+    "frozenBlob": "9924071941e5b8f07310021a6e2da01309497e5e",
+    "specifiers": [],
+    "namedExport": "\nexport { PluginAuthorizerException }\n"
+  },
+  "src/exceptions/plugin_boot_exception.ts": {
+    "to": "packages/sol/src/plugin/plugin_boot_exception.ts",
+    "frozenBlob": "a9218d918a7eec1e545821127501b3ea698b18f8",
+    "specifiers": [],
+    "namedExport": "\nexport { PluginBootException }\n"
+  },
+  "src/exceptions/plugin_exception.ts": {
+    "to": "packages/sol/src/plugin/plugin_exception.ts",
+    "frozenBlob": "c1a6b014e71d35d43db41d71fe556ce685f4386e",
+    "specifiers": [],
+    "namedExport": "\nexport { PluginException }\n"
+  },
+  "src/exceptions/plugin_middleware_exception.ts": {
+    "to": "packages/sol/src/plugin/plugin_middleware_exception.ts",
+    "frozenBlob": "e37a1e02fdb801eb0b36bc078cb658dcef2b0c18",
+    "specifiers": [],
+    "namedExport": "\nexport { PluginMiddlewareException }\n"
+  },
+  "src/exceptions/rate_limit_unavailable_exception.ts": {
+    "to": "packages/sol/src/exceptions/unpublished/rate_limit_unavailable_exception.ts",
+    "frozenBlob": "0cb12dbc961d5dff5f375fbb3b80867cfcf59b72",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/exceptions/request_macro_collision_exception.ts": {
+    "to": "packages/sol/src/plugin/request_macro_collision_exception.ts",
+    "frozenBlob": "a7556d58329252a60d7559d23a0b77829f96e603",
+    "specifiers": [],
+    "namedExport": "\nexport { RequestMacroCollisionException }\n"
+  },
+  "src/exceptions/scheduler_tick_exception.ts": {
+    "to": "packages/sol/src/plugin/scheduler_tick_exception.ts",
+    "frozenBlob": "61a9f3eb4c10bb206cf7208bb2dd002807ae2c83",
+    "specifiers": [],
+    "namedExport": "\nexport { SchedulerTickException }\n"
+  },
+  "src/exceptions/tenant_access_forbidden_exception.ts": {
+    "to": "packages/sol/src/exceptions/tenant_access_forbidden_exception.ts",
+    "frozenBlob": "9053608eceb7ddeecf9999a8c537a6a7521057c2",
+    "specifiers": [],
+    "namedExport": "\nexport { TenantAccessForbiddenException }\n"
+  },
+  "src/exceptions/tenant_connection_limit_exception.ts": {
+    "to": "packages/sol/src/exceptions/unpublished/tenant_connection_limit_exception.ts",
+    "frozenBlob": "f6d18ddc516ffcc7d7fd981f8a8482c81ac595ca",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/exceptions/tenant_header_domain_mismatch_exception.ts": {
+    "to": "packages/sol/src/exceptions/unpublished/tenant_header_domain_mismatch_exception.ts",
+    "frozenBlob": "b1accffafc73a7ddaf0687a956152e5e20f731ca",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/exceptions/tenant_maintenance_exception.ts": {
+    "to": "packages/sol/src/exceptions/unpublished/tenant_maintenance_exception.ts",
+    "frozenBlob": "bd8ccd77fb4b432d6b5465ce82ef4eb500985c2d",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/exceptions/tenant_not_found_exception.ts": {
+    "to": "packages/sol/src/exceptions/tenant_not_found_exception.ts",
+    "frozenBlob": "afc5b4f036d688979b206e19bb3666c2d37ebf1a",
+    "specifiers": [],
+    "namedExport": "\nexport { TenantNotFoundException }\n"
+  },
+  "src/exceptions/tenant_not_ready_exception.ts": {
+    "to": "packages/sol/src/exceptions/tenant_not_ready_exception.ts",
+    "frozenBlob": "bb0a33c8ef89c420c1acd549b1d45ac05fdf839f",
+    "specifiers": [],
+    "namedExport": "\nexport { TenantNotReadyException }\n"
+  },
+  "src/exceptions/tenant_suspended_exception.ts": {
+    "to": "packages/sol/src/exceptions/tenant_suspended_exception.ts",
+    "frozenBlob": "247d03ec6bc675e88787854cb042a86889cd783d",
+    "specifiers": [],
+    "namedExport": "\nexport { TenantSuspendedException }\n"
+  },
+  "src/exceptions/too_many_requests_exception.ts": {
+    "to": "packages/sol/src/exceptions/unpublished/too_many_requests_exception.ts",
+    "frozenBlob": "15fc7cc679a45ae74230d0e1a7e94a90dae6b4d1",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/exceptions/unauthorized_core_access_exception.ts": {
+    "to": "packages/sol/src/plugin/unauthorized_core_access_exception.ts",
+    "frozenBlob": "58f7a8b688b138abfc4051bc90cd1d2dddc09837",
+    "specifiers": [],
+    "namedExport": "\nexport { UnauthorizedCoreAccessException }\n"
+  },
+  "src/health/assert_metrics_guarded.ts": {
+    "to": "packages/sol/src/health/unpublished/assert_metrics_guarded.ts",
+    "frozenBlob": "70669ce1ff0350d38d171258cec5c5c270d5134c",
+    "specifiers": [
+      [
+        "../isthmus/audit.js",
+        "../../isthmus/audit.js"
+      ],
+      [
+        "./routes.js",
+        "../routes.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/health/default_checks.ts": {
+    "to": "packages/sol/src/health/unpublished/default_checks.ts",
+    "frozenBlob": "3dafe08abf8ca51152baac5ed7b95a0d9611343f",
+    "specifiers": [
+      [
+        "../config.js",
+        "../../config.js"
+      ],
+      [
+        "../services/circuit_breaker_service.js",
+        "../../observability/unpublished/circuit_breaker_service.js"
+      ],
+      [
+        "../services/doctor/checks/connection_pool_check.js",
+        "./connection_pool_check.js"
+      ],
+      [
+        "../services/doctor/checks/replica_lag_check.js",
+        "./replica_lag_check.js"
+      ],
+      [
+        "../services/doctor/types.js",
+        "../types.js"
+      ],
+      [
+        "./health_service.js",
+        "../health_service.js"
+      ],
+      [
+        "./health_service.js",
+        "../health_service.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/health/health_controller.ts": {
+    "to": "packages/sol/src/health/unpublished/health_controller.ts",
+    "frozenBlob": "ee6821fe2f01b828f049852f4c31426776d7b1e3",
+    "specifiers": [
+      [
+        "./health_service.js",
+        "../health_service.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/health/health_service.ts": {
+    "to": "packages/sol/src/health/health_service.ts",
+    "frozenBlob": "526e00ea0b9861bbf242ccfbd776e033cdde70e9",
+    "specifiers": [],
+    "namedExport": "\nexport { HealthService }\n"
+  },
+  "src/health/metrics_exporter.ts": {
+    "to": "packages/sol/src/health/unpublished/metrics_exporter.ts",
+    "frozenBlob": "6f61861aa78d022b08a80d73e9d2ae7b615a58c6",
+    "specifiers": [
+      [
+        "../services/circuit_breaker_service.js",
+        "../../observability/unpublished/circuit_breaker_service.js"
+      ],
+      [
+        "../services/tenant_queue_service.js",
+        "../../observability/unpublished/tenant_queue_service.js"
+      ],
+      [
+        "../services/doctor/checks/connection_pool_check.js",
+        "./connection_pool_check.js"
+      ],
+      [
+        "../isthmus/audit.js",
+        "../../isthmus/audit.js"
+      ],
+      [
+        "../isthmus/registry.js",
+        "../../isthmus/registry.js"
+      ],
+      [
+        "../isthmus/no_silent_guard_allowlist.js",
+        "../../isthmus/no_silent_guard_allowlist.js"
+      ],
+      [
+        "../services/observability/names.js",
+        "../../observability/unpublished/names.js"
+      ],
+      [
+        "./satellite_metrics.js",
+        "../satellite_metrics.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/health/routes.ts": {
+    "to": "packages/sol/src/health/routes.ts",
+    "frozenBlob": "d0fe10db3d984173e629fdc8ac410d2acc1ee77b",
+    "specifiers": [
+      [
+        "./health_controller.js",
+        "./unpublished/health_controller.js"
+      ],
+      [
+        "./assert_metrics_guarded.js",
+        "./unpublished/assert_metrics_guarded.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/isthmus/audit.ts": {
+    "to": "packages/sol/src/isthmus/audit.ts",
+    "frozenBlob": "38010e80870b9c8d26fbd6954aea84bc498a3520",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/isthmus/guarded_identifier.ts": {
+    "to": "packages/sol/src/sdk/guarded_identifier.ts",
+    "frozenBlob": "88db1eeef339432c200ab14c49a6388f5fdf6abf",
+    "specifiers": [
+      [
+        "./audit.js",
+        "../isthmus/audit.js"
+      ],
+      [
+        "../services/isolation/identifier.js",
+        "./identifier.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/jobs/tenant_job.ts": {
+    "to": "packages/sol/src/jobs/unpublished/tenant_job.ts",
+    "frozenBlob": "9e59d11da9b9493c3907eb0737a87a3ff2a4d271",
+    "specifiers": [
+      [
+        "../tenancy.js",
+        "../../tenancy.js"
+      ],
+      [
+        "../services/resolve_tenant_repository.js",
+        "../../sdk/resolve_tenant_repository.js"
+      ],
+      [
+        "../types/contracts.js",
+        "../../types/contracts.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/jobs/tenant_scheduler_tick_job.ts": {
+    "to": "packages/sol/src/jobs/unpublished/tenant_scheduler_tick_job.ts",
+    "frozenBlob": "36e5f29b7f4c27fbe6ded5ecd57320cef9fdc576",
+    "specifiers": [
+      [
+        "../services/tenant_scheduler_service.js",
+        "./tenant_scheduler_service.js"
+      ],
+      [
+        "../sdk/plugin_keys.js",
+        "./plugin_keys.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/middleware/central_only_middleware.ts": {
+    "to": "packages/sol/src/middleware/unpublished/central_only_middleware.ts",
+    "frozenBlob": "1d640be59fd7c4ce8109960ec125024aa9ef82b5",
+    "specifiers": [
+      [
+        "../extensions/request.js",
+        "../../http/request_macros.js"
+      ],
+      [
+        "../exceptions/central_route_violation_exception.js",
+        "../../exceptions/unpublished/central_route_violation_exception.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/middleware/custom_domain_middleware.ts": {
+    "to": "packages/sol/src/middleware/custom_domain_middleware.ts",
+    "frozenBlob": "351cc1004f2bdd3c87224c8af29e19a2ad70ab52",
+    "specifiers": [
+      [
+        "../services/resolve_tenant_repository.js",
+        "../sdk/resolve_tenant_repository.js"
+      ],
+      [
+        "../exceptions/tenant_header_domain_mismatch_exception.js",
+        "../exceptions/unpublished/tenant_header_domain_mismatch_exception.js"
+      ],
+      [
+        "../services/resolvers/builtins.js",
+        "../identity/builtins.js"
+      ],
+      [
+        "../extensions/request.js",
+        "../http/request_macros.js"
+      ]
+    ],
+    "namedExport": "\nexport { CustomDomainMiddleware }\n"
+  },
+  "src/middleware/tenant_guard_middleware.ts": {
+    "to": "packages/sol/src/middleware/tenant_guard_middleware.ts",
+    "frozenBlob": "b4a544e44d69e3eadb424049ede65de82de700fc",
+    "specifiers": [
+      [
+        "../exceptions/circuit_open_exception.js",
+        "../observability/circuit_open_exception.js"
+      ],
+      [
+        "../exceptions/dependency_unavailable_exception.js",
+        "../exceptions/unpublished/dependency_unavailable_exception.js"
+      ],
+      [
+        "../exceptions/tenant_maintenance_exception.js",
+        "../exceptions/unpublished/tenant_maintenance_exception.js"
+      ],
+      [
+        "../services/circuit_breaker_service.js",
+        "../observability/unpublished/circuit_breaker_service.js"
+      ],
+      [
+        "../services/authorizer_registry.js",
+        "../plugin/unpublished/authorizer_registry.js"
+      ],
+      [
+        "./tenant_lifecycle_disposition.js",
+        "./unpublished/tenant_lifecycle_disposition.js"
+      ],
+      [
+        "../extensions/request.js",
+        "../http/request_macros.js"
+      ]
+    ],
+    "namedExport": "\nexport { TenantGuardMiddleware }\n"
+  },
+  "src/middleware/tenant_lifecycle_disposition.ts": {
+    "to": "packages/sol/src/middleware/unpublished/tenant_lifecycle_disposition.ts",
+    "frozenBlob": "9dacf5979d6361a78e69949f01bd05ec8f4d5704",
+    "specifiers": [
+      [
+        "../utils/lazy_logger.js",
+        "../../observability/unpublished/lazy_logger.js"
+      ],
+      [
+        "../types/contracts.js",
+        "../../types/contracts.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/middleware/universal_middleware.ts": {
+    "to": "packages/sol/src/middleware/unpublished/universal_middleware.ts",
+    "frozenBlob": "78ef9abb7f3690ef58166ff83d9473787e6ba9e5",
+    "specifiers": [
+      [
+        "../types/contracts.js",
+        "../../types/contracts.js"
+      ],
+      [
+        "../services/resolve_tenant_repository.js",
+        "../../sdk/resolve_tenant_repository.js"
+      ],
+      [
+        "../extensions/request.js",
+        "../../http/request_macros.js"
+      ],
+      [
+        "../services/isolation/active_driver.js",
+        "../../isolation/active_driver.js"
+      ],
+      [
+        "../services/isolation/identifier.js",
+        "../../sdk/identifier.js"
+      ],
+      [
+        "../services/circuit_breaker_service.js",
+        "../../observability/unpublished/circuit_breaker_service.js"
+      ],
+      [
+        "../exceptions/circuit_open_exception.js",
+        "../../observability/circuit_open_exception.js"
+      ],
+      [
+        "../tenancy.js",
+        "../../tenancy.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/models/adapters/default_lucid_adapter.ts": {
+    "to": "packages/sol/src/isolation/unpublished/default_lucid_adapter.ts",
+    "frozenBlob": "cae24d34ea764f8c89eca0453f06d3a3fed6647e",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/models/adapters/tenant_adapter.ts": {
+    "to": "packages/sol/src/isolation/unpublished/tenant_adapter.ts",
+    "frozenBlob": "efe837fcf5428445c1e13da3791058204a4d1a9a",
+    "specifiers": [
+      [
+        "../../exceptions/isolation_config_exception.js",
+        "../../exceptions/unpublished/isolation_config_exception.js"
+      ],
+      [
+        "../../services/plugin_execution_scope.js",
+        "../../plugin/unpublished/plugin_execution_scope.js"
+      ],
+      [
+        "../../services/tenant_context_resolver.js",
+        "../../identity/tenant_context_resolver.js"
+      ],
+      [
+        "../../services/isolation/registry.js",
+        "../registry.js"
+      ],
+      [
+        "../../services/resolvers/registry.js",
+        "../../identity/registry.js"
+      ],
+      [
+        "../base/isolation_kind.js",
+        "../../models/unpublished/isolation_kind.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/models/base/backoffice_base_model.ts": {
+    "to": "packages/sol/src/models/backoffice_base_model.ts",
+    "frozenBlob": "e0189f4470b878e9327e69705aa072f7e39f57ce",
+    "specifiers": [
+      [
+        "./isolation_kind.js",
+        "../types/isolation_kind.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/models/base/tenant_base_model.ts": {
+    "to": "packages/sol/src/models/tenant_base_model.ts",
+    "frozenBlob": "b03553f65b71bd03d8b08d88beb958933fc2138d",
+    "specifiers": [
+      [
+        "./isolation_kind.js",
+        "../types/isolation_kind.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/models/satellites/tenant_audit_log.ts": {
+    "to": "packages/sol/src/audit/tenant_audit_log.ts",
+    "frozenBlob": "694352724e8115f22ef78e5bb810ca1941ceb1e9",
+    "specifiers": [
+      [
+        "../base/backoffice_base_model.js",
+        "../models/backoffice_base_model.js"
+      ]
+    ],
+    "namedExport": "\nexport { TenantAuditLog }\n"
+  },
+  "src/models/scope_bypass_audit.ts": {
+    "to": "packages/sol/src/audit/unpublished/scope_bypass_audit.ts",
+    "frozenBlob": "7f3ff0fb93aed1629667b1899925640f62bcd229",
+    "specifiers": [
+      [
+        "../tenancy.js",
+        "../../tenancy.js"
+      ],
+      [
+        "../services/audit_log_service.js",
+        "../audit_log_service.js"
+      ],
+      [
+        "../services/audit_log_service.js",
+        "../audit_log_service.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/providers/assert_config_bounds.ts": {
+    "to": "packages/sol/src/boot/assert_config_bounds.ts",
+    "frozenBlob": "ea2379e211b57e9e4d5ba4f79ae527056b26c7fe",
+    "specifiers": [
+      [
+        "../utils/env.js",
+        "../sdk/env.js"
+      ],
+      [
+        "./resolution_safety.js",
+        "../identity/resolution_safety.js"
+      ],
+      [
+        "./resolver_chain.js",
+        "../identity/resolver_chain.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/providers/assert_host_trust.ts": {
+    "to": "packages/sol/src/boot/assert_host_trust.ts",
+    "frozenBlob": "6d8e11f0e1301390beeeea5078871684688ef952",
+    "specifiers": [
+      [
+        "../services/resolvers/resolver_trust.js",
+        "../identity/resolver_trust.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/providers/assert_plugin_limits.ts": {
+    "to": "packages/sol/src/boot/assert_plugin_limits.ts",
+    "frozenBlob": "d684f9b4840e2c28489d5d074356fb00b3eb562a",
+    "specifiers": [
+      [
+        "../exceptions/plugin_boot_exception.js",
+        "../plugin/plugin_boot_exception.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/providers/installers/http_extensions_wiring.ts": {
+    "to": "packages/sol/src/boot/http_extensions_wiring.ts",
+    "frozenBlob": "bae8ea36f7e81dcfaffdb6794e9274c6ab6e6b3e",
+    "specifiers": [
+      [
+        "../../types/config.js",
+        "../types/config.js"
+      ],
+      [
+        "../../extensions/request.js",
+        "../http/request_macros.js"
+      ],
+      [
+        "../../extensions/router.js",
+        "../http/router_macros.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/providers/installers/index.ts": {
+    "to": "packages/sol/src/boot/installers.ts",
+    "frozenBlob": "21477ae898b4fe4b142fc81d74958e3e7f1ec7ed",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/providers/installers/installer.ts": {
+    "to": "packages/sol/src/boot/installer.ts",
+    "frozenBlob": "4fcac16a2c35773765d42e861812e2527222bead",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/providers/installers/scheduler_wiring.ts": {
+    "to": "packages/sol/src/boot/scheduler_wiring.ts",
+    "frozenBlob": "9c77d84d3def5014c9c688b1c9b6a30d7da5a01f",
+    "specifiers": [
+      [
+        "../../services/tenant_scheduler_service.js",
+        "../jobs/unpublished/tenant_scheduler_service.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/providers/installers/tenancy_context_wiring.ts": {
+    "to": "packages/sol/src/boot/tenancy_context_wiring.ts",
+    "frozenBlob": "a75577e73edc6052d8a4a55e6be811b54454f698",
+    "specifiers": [
+      [
+        "../../services/tenant_log_context.js",
+        "../observability/tenant_log_context.js"
+      ],
+      [
+        "../../services/bootstrapper_registry.js",
+        "../scope/bootstrapper_registry.js"
+      ],
+      [
+        "../../tenancy.js",
+        "../tenancy.js"
+      ],
+      [
+        "../../services/bootstrappers/cache_bootstrapper.js",
+        "../scope/cache_bootstrapper.js"
+      ],
+      [
+        "../../services/bootstrappers/drive_bootstrapper.js",
+        "../scope/drive_bootstrapper.js"
+      ],
+      [
+        "../../services/bootstrappers/mail_bootstrapper.js",
+        "../scope/mail_bootstrapper.js"
+      ],
+      [
+        "../../services/bootstrappers/session_bootstrapper.js",
+        "../scope/session_bootstrapper.js"
+      ],
+      [
+        "../../services/bootstrappers/transmit_bootstrapper.js",
+        "../scope/transmit_bootstrapper.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/providers/numeric_config_fields.ts": {
+    "to": "packages/sol/src/boot/numeric_config_fields.ts",
+    "frozenBlob": "40f9ba483d34f0f09fdea452ec4d1dc48ed0e26e",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/providers/resolution_cache_invalidation.ts": {
+    "to": "packages/sol/src/identity/resolution_cache_invalidation.ts",
+    "frozenBlob": "715b6387f3990fedc4610665b532b7aa3d55c487",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/providers/resolution_safety.ts": {
+    "to": "packages/sol/src/identity/resolution_safety.ts",
+    "frozenBlob": "2a72915628930e02e5e2996082f87d74341f804c",
+    "specifiers": [
+      [
+        "../services/membership_gate.js",
+        "../boot/assert_membership_gate.js"
+      ],
+      [
+        "./assert_host_trust.js",
+        "../boot/assert_host_trust.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/providers/secret_config_fields.ts": {
+    "to": "packages/sol/src/boot/secret_config_fields.ts",
+    "frozenBlob": "62a75d54344d786d3374c0af1482dda6ed9517d3",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/providers/shutdown_handles.ts": {
+    "to": "packages/sol/src/boot/shutdown_handles.ts",
+    "frozenBlob": "576b4de069dd0a4f1fac8031ab0b473351374be9",
+    "specifiers": [
+      [
+        "../services/tenant_queue_service.js",
+        "../observability/unpublished/tenant_queue_service.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/sdk/assert_never.ts": {
+    "to": "packages/sol/src/sdk/assert_never.ts",
+    "frozenBlob": "876417b70aec57e8ef9af43a38fa1e3266216c58",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/sdk/capabilities.ts": {
+    "to": "packages/sol/src/plugin/capabilities.ts",
+    "frozenBlob": "997e2b68b68300fff9cd3df8328f4964995629de",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/sdk/dependencies.ts": {
+    "to": "packages/sol/src/sdk/unpublished/dependencies.ts",
+    "frozenBlob": "d5a7275a747db16313dbc1c678280f494cff9966",
+    "specifiers": [
+      [
+        "./manifest.js",
+        "../manifest.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/sdk/guard_audit.ts": {
+    "to": "packages/sol/src/sdk/guard_audit.ts",
+    "frozenBlob": "81c6a9fdd179beb0b41616e46b1cff02ce190f46",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/sdk/manifest.ts": {
+    "to": "packages/sol/src/sdk/manifest.ts",
+    "frozenBlob": "d04e6f523f744a0e97e7d747d13790de050cea37",
+    "specifiers": [
+      [
+        "./plugin_permissions.js",
+        "../plugin/plugin_permissions.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/sdk/plugin_env.ts": {
+    "to": "packages/sol/src/plugin/unpublished/plugin_env.ts",
+    "frozenBlob": "a4c481c54aed335abd4e99b288cd5f963b1c85af",
+    "specifiers": [
+      [
+        "../isthmus/guarded_identifier.js",
+        "../../sdk/guarded_identifier.js"
+      ],
+      [
+        "./brands.js",
+        "../../sdk/brands.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/sdk/plugin_keys.ts": {
+    "to": "packages/sol/src/jobs/unpublished/plugin_keys.ts",
+    "frozenBlob": "17f66e5c284886400236d9be4ec4f4e7e069602d",
+    "specifiers": [
+      [
+        "./brands.js",
+        "../../sdk/brands.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/sdk/tenant_token.ts": {
+    "to": "packages/sol/src/sdk/tenant_token.ts",
+    "frozenBlob": "5ed401b829cc03586570a278fe4e0aec0449ab82",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/services/audit_log_destination_registry.ts": {
+    "to": "packages/sol/src/audit/audit_log_destination_registry.ts",
+    "frozenBlob": "94ae6e2e9f4391f7a49555bd4d978b65bd4d2e89",
+    "specifiers": [
+      [
+        "./extension_registry.js",
+        "../sdk/extension_registry.js"
+      ],
+      [
+        "../models/satellites/tenant_audit_log.js",
+        "./tenant_audit_log.js"
+      ]
+    ],
+    "namedExport": "\nexport { AuditLogDestinationRegistry }\n"
+  },
+  "src/services/bootstrappers/cache_bootstrapper.ts": {
+    "to": "packages/sol/src/scope/cache_bootstrapper.ts",
+    "frozenBlob": "e1dafac7dcb487a26db92b3a2452d76d6a886fb6",
+    "specifiers": [
+      [
+        "../bootstrapper_registry.js",
+        "../types/bootstrapper.js"
+      ],
+      [
+        "../../utils/cache.js",
+        "../observability/cache.js"
+      ],
+      [
+        "../../tenancy.js",
+        "../tenancy.js"
+      ],
+      [
+        "../../isthmus/guarded_identifier.js",
+        "../sdk/guarded_identifier.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/bootstrappers/drive_bootstrapper.ts": {
+    "to": "packages/sol/src/scope/drive_bootstrapper.ts",
+    "frozenBlob": "71a4f5635bd69c38a387e0c534ac9491205662b5",
+    "specifiers": [
+      [
+        "../bootstrapper_registry.js",
+        "../types/bootstrapper.js"
+      ],
+      [
+        "../../tenancy.js",
+        "../tenancy.js"
+      ],
+      [
+        "../../isthmus/guarded_identifier.js",
+        "../sdk/guarded_identifier.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/bootstrappers/mail_bootstrapper.ts": {
+    "to": "packages/sol/src/scope/mail_bootstrapper.ts",
+    "frozenBlob": "944e69dad84bc55448cf3ab4dcdcf5045f6092d4",
+    "specifiers": [
+      [
+        "../bootstrapper_registry.js",
+        "../types/bootstrapper.js"
+      ],
+      [
+        "../../tenancy.js",
+        "../tenancy.js"
+      ],
+      [
+        "../../isthmus/guarded_identifier.js",
+        "../sdk/guarded_identifier.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/bootstrappers/session_bootstrapper.ts": {
+    "to": "packages/sol/src/scope/session_bootstrapper.ts",
+    "frozenBlob": "0c9fa8415c2c881583a41a97dd081bcb6d0a9a58",
+    "specifiers": [
+      [
+        "../bootstrapper_registry.js",
+        "../types/bootstrapper.js"
+      ],
+      [
+        "../../tenancy.js",
+        "../tenancy.js"
+      ],
+      [
+        "../../isthmus/guarded_identifier.js",
+        "../sdk/guarded_identifier.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/bootstrappers/transmit_bootstrapper.ts": {
+    "to": "packages/sol/src/scope/transmit_bootstrapper.ts",
+    "frozenBlob": "842f2d8d68aabc790f76f03f30f993f8afce6086",
+    "specifiers": [
+      [
+        "../bootstrapper_registry.js",
+        "../types/bootstrapper.js"
+      ],
+      [
+        "../../isthmus/audit.js",
+        "../isthmus/audit.js"
+      ],
+      [
+        "../../tenancy.js",
+        "../tenancy.js"
+      ],
+      [
+        "../../isthmus/guarded_identifier.js",
+        "../sdk/guarded_identifier.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/circuit_breaker_service.ts": {
+    "to": "packages/sol/src/observability/unpublished/circuit_breaker_service.ts",
+    "frozenBlob": "16a2fe43f7e3855181a3ad2a0d2e90a6c46c4a12",
+    "specifiers": [
+      [
+        "../config.js",
+        "../../config.js"
+      ],
+      [
+        "./isolation/active_driver.js",
+        "../../isolation/active_driver.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/doctor/apply_fix.ts": {
+    "to": "packages/sol/src/health/unpublished/apply_fix.ts",
+    "frozenBlob": "f8e8fd4c4c0bb09185b1dc03c57f0fb70ac64c03",
+    "specifiers": [
+      [
+        "../../utils/lazy_logger.js",
+        "../../observability/unpublished/lazy_logger.js"
+      ],
+      [
+        "./types.js",
+        "../types.js"
+      ],
+      [
+        "../tenant_healer.js",
+        "../../lifecycle/tenant_healer.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/doctor/checks/circuit_breaker_check.ts": {
+    "to": "packages/sol/src/health/unpublished/circuit_breaker_check.ts",
+    "frozenBlob": "dc8799b5f6c30db7c94f9cab166fecb128a28e8c",
+    "specifiers": [
+      [
+        "../../circuit_breaker_service.js",
+        "../../observability/unpublished/circuit_breaker_service.js"
+      ],
+      [
+        "../../../commands/audit_cli_action.js",
+        "../../commands/audit_cli_action.js"
+      ],
+      [
+        "../../../utils/lazy_logger.js",
+        "../../observability/unpublished/lazy_logger.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/doctor/checks/connection_pool_check.ts": {
+    "to": "packages/sol/src/health/unpublished/connection_pool_check.ts",
+    "frozenBlob": "a308c4f1338df4710a735c2451487ebd095d1801",
+    "specifiers": [
+      [
+        "../../../config.js",
+        "../../config.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/doctor/checks/failed_tenants_check.ts": {
+    "to": "packages/sol/src/health/unpublished/failed_tenants_check.ts",
+    "frozenBlob": "655b7779e75d866fcc265c67d1ff368c7baea415",
+    "specifiers": [
+      [
+        "../apply_fix.js",
+        "./apply_fix.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/doctor/checks/long_running_queries_check.ts": {
+    "to": "packages/sol/src/health/unpublished/long_running_queries_check.ts",
+    "frozenBlob": "fed2971e3ec05c1fe5054cc6cce54c42dd033a5a",
+    "specifiers": [
+      [
+        "../../../config.js",
+        "../../config.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/doctor/checks/membership_gate_check.ts": {
+    "to": "packages/sol/src/health/unpublished/membership_gate_check.ts",
+    "frozenBlob": "d2e9078b5e005c6c74246879505a1cf2f1a567d8",
+    "specifiers": [
+      [
+        "../../../config.js",
+        "../../config.js"
+      ],
+      [
+        "../../../providers/resolution_safety.js",
+        "../../identity/resolution_safety.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/doctor/checks/migration_drift_check.ts": {
+    "to": "packages/sol/src/health/unpublished/migration_drift_check.ts",
+    "frozenBlob": "639901fe719c45f438f3675ab449ac0c596f3597",
+    "specifiers": [
+      [
+        "../../../config.js",
+        "../../config.js"
+      ],
+      [
+        "../../../sdk/configure_kit.js",
+        "../../sdk/configure_kit.js"
+      ],
+      [
+        "../../../sdk/configure_kit.js",
+        "../../sdk/configure_kit.js"
+      ],
+      [
+        "../../../isthmus/guarded_identifier.js",
+        "../../sdk/guarded_identifier.js"
+      ],
+      [
+        "../../../utils/lazy_logger.js",
+        "../../observability/unpublished/lazy_logger.js"
+      ],
+      [
+        "../apply_fix.js",
+        "./apply_fix.js"
+      ],
+      [
+        "../tenant_ledger_reconcile.js",
+        "./tenant_ledger_reconcile.js"
+      ],
+      [
+        "../tenant_ledger_reconcile.js",
+        "./tenant_ledger_reconcile.js"
+      ],
+      [
+        "../../../types/contracts.js",
+        "../../types/contracts.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/doctor/checks/migration_state_check.ts": {
+    "to": "packages/sol/src/health/unpublished/migration_state_check.ts",
+    "frozenBlob": "f810f056491b6b6a9c70c4800b14e12bf43cc614",
+    "specifiers": [
+      [
+        "../../../config.js",
+        "../../config.js"
+      ],
+      [
+        "../apply_fix.js",
+        "./apply_fix.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/doctor/checks/pgbouncer_check.ts": {
+    "to": "packages/sol/src/health/unpublished/pgbouncer_check.ts",
+    "frozenBlob": "051386b34846a5f78df358802525fa4fb6c13104",
+    "specifiers": [
+      [
+        "../../../config.js",
+        "../../config.js"
+      ],
+      [
+        "../../isolation/pgbouncer_probe.js",
+        "../../isolation/unpublished/pgbouncer_probe.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/doctor/checks/pgvector_extension_check.ts": {
+    "to": "packages/sol/src/health/pgvector_extension_check.ts",
+    "frozenBlob": "5c33d707fce043a311cf05879861592f359e7377",
+    "specifiers": [
+      [
+        "../../../config.js",
+        "../config.js"
+      ],
+      [
+        "../types.js",
+        "./types.js"
+      ],
+      [
+        "../../isolation/active_driver.js",
+        "../isolation/active_driver.js"
+      ],
+      [
+        "../../isolation/pgvector.js",
+        "../isolation/pgvector.js"
+      ]
+    ],
+    "namedExport": "\nexport { pgvectorExtensionCheck }\n"
+  },
+  "src/services/doctor/checks/provisioning_stalled_check.ts": {
+    "to": "packages/sol/src/health/unpublished/provisioning_stalled_check.ts",
+    "frozenBlob": "265cd85fb6667b197e17a364ceb7ea6bac3ed353",
+    "specifiers": [
+      [
+        "../apply_fix.js",
+        "./apply_fix.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/doctor/checks/queue_stuck_check.ts": {
+    "to": "packages/sol/src/health/unpublished/queue_stuck_check.ts",
+    "frozenBlob": "5d491c9464f952211c7e85edda3ed773ce590202",
+    "specifiers": [
+      [
+        "../../../config.js",
+        "../../config.js"
+      ],
+      [
+        "../../tenant_queue_service.js",
+        "../../observability/unpublished/tenant_queue_service.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/doctor/checks/replica_lag_check.ts": {
+    "to": "packages/sol/src/health/unpublished/replica_lag_check.ts",
+    "frozenBlob": "cc1567ea5376b35c515bbe542b0641c307fad51b",
+    "specifiers": [
+      [
+        "../../../config.js",
+        "../../config.js"
+      ],
+      [
+        "../../../utils/env.js",
+        "../../sdk/env.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/doctor/checks/schema_drift_check.ts": {
+    "to": "packages/sol/src/health/unpublished/schema_drift_check.ts",
+    "frozenBlob": "afd5346e0354dd1ca268f15ca3fa722dc0abf133",
+    "specifiers": [
+      [
+        "../../../config.js",
+        "../../config.js"
+      ],
+      [
+        "../apply_fix.js",
+        "./apply_fix.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/doctor/checks/tenant_lifecycle_check.ts": {
+    "to": "packages/sol/src/health/unpublished/tenant_lifecycle_check.ts",
+    "frozenBlob": "9f2846e39b1fbbd33ce5ea19dcf30f3c082fed6c",
+    "specifiers": [
+      [
+        "../../../config.js",
+        "../../config.js"
+      ],
+      [
+        "../../../utils/soft_delete.js",
+        "../../lifecycle/soft_delete.js"
+      ],
+      [
+        "../apply_fix.js",
+        "./apply_fix.js"
+      ],
+      [
+        "../../../types/contracts.js",
+        "../../types/contracts.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/doctor/doctor_service.ts": {
+    "to": "packages/sol/src/health/doctor_service.ts",
+    "frozenBlob": "558fb27f9b92a7acd640d9b47133881050c7d216",
+    "specifiers": [
+      [
+        "../../types/contracts.js",
+        "../types/contracts.js"
+      ],
+      [
+        "../resolve_tenant_repository.js",
+        "../sdk/resolve_tenant_repository.js"
+      ]
+    ],
+    "namedExport": "\nexport { DoctorService }\n"
+  },
+  "src/services/doctor/health_lattice.ts": {
+    "to": "packages/sol/src/health/unpublished/health_lattice.ts",
+    "frozenBlob": "3b0286450e43d8a638779015ba04442b417ff3aa",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/services/doctor/safe_fix_registry.ts": {
+    "to": "packages/sol/src/health/unpublished/safe_fix_registry.ts",
+    "frozenBlob": "67feede6a426138408f2b993e56bf0edd9915709",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/services/doctor/tenant_ledger_reconcile.ts": {
+    "to": "packages/sol/src/health/unpublished/tenant_ledger_reconcile.ts",
+    "frozenBlob": "5f9b6ebc88768a3d60c6820038fa697aa98c8c4c",
+    "specifiers": [
+      [
+        "../../isthmus/guarded_identifier.js",
+        "../../sdk/guarded_identifier.js"
+      ],
+      [
+        "../isolation/pgvector.js",
+        "../../isolation/pgvector.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/doctor/tenant_state_matrix.ts": {
+    "to": "packages/sol/src/health/unpublished/tenant_state_matrix.ts",
+    "frozenBlob": "891d99febcc2fec97c2c53ddf03f712a748daebb",
+    "specifiers": [
+      [
+        "../../middleware/tenant_lifecycle_disposition.js",
+        "../../middleware/unpublished/tenant_lifecycle_disposition.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/doctor/types.ts": {
+    "to": "packages/sol/src/health/types.ts",
+    "frozenBlob": "6a23cbe2f528cc82c3fb6ad13b6da4f3ae662a73",
+    "specifiers": [
+      [
+        "../../types/contracts.js",
+        "../types/contracts.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/isolation/built_in_drivers.ts": {
+    "to": "packages/sol/src/isolation/unpublished/built_in_drivers.ts",
+    "frozenBlob": "9b6f64414629946896d1b8fa20eeb6c07d4a18e8",
+    "specifiers": [
+      [
+        "./driver.js",
+        "../driver.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/isolation/connection_established.ts": {
+    "to": "packages/sol/src/isolation/unpublished/connection_established.ts",
+    "frozenBlob": "33bc5ad9a2c4b9d45e2bc5b1ed008050a3d26d92",
+    "specifiers": [
+      [
+        "../../exceptions/isolation_config_exception.js",
+        "../../exceptions/unpublished/isolation_config_exception.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/isolation/connection_identity_seal.ts": {
+    "to": "packages/sol/src/isolation/unpublished/connection_identity_seal.ts",
+    "frozenBlob": "e550377652f4ea94e0dc583e5a362a3e6f754774",
+    "specifiers": [
+      [
+        "../../exceptions/isolation_config_exception.js",
+        "../../exceptions/unpublished/isolation_config_exception.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/isolation/connection_lru.ts": {
+    "to": "packages/sol/src/isolation/unpublished/connection_lru.ts",
+    "frozenBlob": "32b63c6d9d748d64363ed7204623d783429a12b7",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/services/isolation/database_pg_driver.ts": {
+    "to": "packages/sol/src/isolation/unpublished/database_pg_driver.ts",
+    "frozenBlob": "497e2f82b32028a806c4b66dba4d1fce840879a5",
+    "specifiers": [
+      [
+        "./driver.js",
+        "../driver.js"
+      ],
+      [
+        "../../isthmus/guarded_identifier.js",
+        "../../sdk/guarded_identifier.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/isolation/identifier.ts": {
+    "to": "packages/sol/src/sdk/identifier.ts",
+    "frozenBlob": "41b5eb63ca259b4b7149d7bf643ba9d8163b53e8",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/services/isolation/operational_budget.ts": {
+    "to": "packages/sol/src/isolation/unpublished/operational_budget.ts",
+    "frozenBlob": "603c5b0c6ea4ad3d7e51dd609574d450e2c46812",
+    "specifiers": [
+      [
+        "../../config_store.js",
+        "../../boot/config_store.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/isolation/pgbouncer_probe.ts": {
+    "to": "packages/sol/src/isolation/unpublished/pgbouncer_probe.ts",
+    "frozenBlob": "cdbcec7032ebc45d840bd7ccc2def6239ad8b690",
+    "specifiers": [
+      [
+        "../../types/config/isolation.js",
+        "../../types/isolation_config.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/isolation/pgvector.ts": {
+    "to": "packages/sol/src/isolation/pgvector.ts",
+    "frozenBlob": "8b726eedf8220d57e6f23284dc0c29f1c16e7d01",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/services/isolation/pool_in_use.ts": {
+    "to": "packages/sol/src/isolation/unpublished/pool_in_use.ts",
+    "frozenBlob": "42c1357d320c5fa0976975cd466c2db417719897",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/services/isolation/pooled_pg_driver.ts": {
+    "to": "packages/sol/src/isolation/unpublished/pooled_pg_driver.ts",
+    "frozenBlob": "16f5fe839e8dd05c6bb3de4086931cb54b2d086d",
+    "specifiers": [
+      [
+        "./driver.js",
+        "../driver.js"
+      ],
+      [
+        "./driver.js",
+        "../driver.js"
+      ],
+      [
+        "../../isthmus/guarded_identifier.js",
+        "../../sdk/guarded_identifier.js"
+      ],
+      [
+        "../../exceptions/tenant_connection_limit_exception.js",
+        "../../exceptions/unpublished/tenant_connection_limit_exception.js"
+      ],
+      [
+        "../../exceptions/isolation_config_exception.js",
+        "../../exceptions/unpublished/isolation_config_exception.js"
+      ],
+      [
+        "../plugin_read_only_connection.js",
+        "./plugin_read_only_connection.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/isolation/rls_boot_probe.ts": {
+    "to": "packages/sol/src/isolation/rls_boot_probe.ts",
+    "frozenBlob": "1e9525872ef7594831d2d8109028bfb83e127586",
+    "specifiers": [
+      [
+        "../../exceptions/isolation_config_exception.js",
+        "../exceptions/unpublished/isolation_config_exception.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/isolation/rowscope_pg_driver.ts": {
+    "to": "packages/sol/src/isolation/unpublished/rowscope_pg_driver.ts",
+    "frozenBlob": "4e22f877818224e6bd40c1067197dd718f3c78b1",
+    "specifiers": [
+      [
+        "./driver.js",
+        "../driver.js"
+      ],
+      [
+        "./driver.js",
+        "../driver.js"
+      ],
+      [
+        "../../isthmus/guarded_identifier.js",
+        "../../sdk/guarded_identifier.js"
+      ],
+      [
+        "./rls.js",
+        "../rls.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/isolation/schema_pg_driver.ts": {
+    "to": "packages/sol/src/isolation/unpublished/schema_pg_driver.ts",
+    "frozenBlob": "fb30b8e973d47df5d65faa2a1f778bcff451fd01",
+    "specifiers": [
+      [
+        "./driver.js",
+        "../driver.js"
+      ],
+      [
+        "../../isthmus/guarded_identifier.js",
+        "../../sdk/guarded_identifier.js"
+      ],
+      [
+        "./pgvector.js",
+        "../pgvector.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/isolation/sqlite_memory_driver.ts": {
+    "to": "packages/sol/src/isolation/unpublished/sqlite_memory_driver.ts",
+    "frozenBlob": "26b4674f438d397adf8424dea4027c9775fd7422",
+    "specifiers": [
+      [
+        "./driver.js",
+        "../driver.js"
+      ],
+      [
+        "./driver.js",
+        "../driver.js"
+      ],
+      [
+        "../../isthmus/guarded_identifier.js",
+        "../../sdk/guarded_identifier.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/isolation/tenant_migration_runner.ts": {
+    "to": "packages/sol/src/isolation/unpublished/tenant_migration_runner.ts",
+    "frozenBlob": "5aff1aaf2ab781b185b597fc42ec7f57e5f5f3fb",
+    "specifiers": [
+      [
+        "./driver.js",
+        "../driver.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/isolation/validate_driver_choice.ts": {
+    "to": "packages/sol/src/isolation/unpublished/validate_driver_choice.ts",
+    "frozenBlob": "3200af5c25ec79c23134edd098f421c88f7cdf54",
+    "specifiers": [
+      [
+        "../../exceptions/isolation_config_exception.js",
+        "../../exceptions/unpublished/isolation_config_exception.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/isolation/warm_pool_service.ts": {
+    "to": "packages/sol/src/isolation/unpublished/warm_pool_service.ts",
+    "frozenBlob": "6b04c6e0a7c24f9716ee7a3c2a2d655b7c9aee0a",
+    "specifiers": [
+      [
+        "./active_driver.js",
+        "../active_driver.js"
+      ],
+      [
+        "../resolve_tenant_repository.js",
+        "../../sdk/resolve_tenant_repository.js"
+      ],
+      [
+        "../../utils/concurrency.js",
+        "../../sdk/concurrency.js"
+      ],
+      [
+        "./driver.js",
+        "../driver.js"
+      ],
+      [
+        "../../types/config/isolation.js",
+        "../../types/isolation_config.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/observability/names.ts": {
+    "to": "packages/sol/src/observability/unpublished/names.ts",
+    "frozenBlob": "aad0309e4550767796000b1c94dca6b355246133",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/services/observability/plugin_names.ts": {
+    "to": "packages/sol/src/observability/unpublished/plugin_names.ts",
+    "frozenBlob": "274f8f366a4f14a2b966477ee759bdfd9aa7b5f7",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/services/plugin_core_access.ts": {
+    "to": "packages/sol/src/plugin/unpublished/plugin_core_access.ts",
+    "frozenBlob": "3eada9fc8ce6b15409e868e53955f03a1c788c00",
+    "specifiers": [
+      [
+        "../isthmus/audit.js",
+        "../../isthmus/audit.js"
+      ],
+      [
+        "../exceptions/unauthorized_core_access_exception.js",
+        "../unauthorized_core_access_exception.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/plugin_doctor_service.ts": {
+    "to": "packages/sol/src/plugin/unpublished/plugin_doctor_service.ts",
+    "frozenBlob": "4e631f5f45f8ccbb90eaafc6294d7389f3a3790a",
+    "specifiers": [
+      [
+        "../sdk/api_version.js",
+        "../../sdk/api_version.js"
+      ],
+      [
+        "./doctor/types.js",
+        "../../health/types.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/plugin_execution_scope.ts": {
+    "to": "packages/sol/src/plugin/unpublished/plugin_execution_scope.ts",
+    "frozenBlob": "175c8bc5a942c4bd43314eb92d2545b82689818a",
+    "specifiers": [
+      [
+        "../sdk/brands.js",
+        "../../sdk/brands.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/plugin_read_only_connection.ts": {
+    "to": "packages/sol/src/isolation/unpublished/plugin_read_only_connection.ts",
+    "frozenBlob": "4a9b9e141c8b482a5ec6c2bd40a9562cec3ed01a",
+    "specifiers": [
+      [
+        "../types/config.js",
+        "../../types/config.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/read_replica_service.ts": {
+    "to": "packages/sol/src/isolation/read_replica_service.ts",
+    "frozenBlob": "4bf0226dff727d9ad84476048eb2150907577c7c",
+    "specifiers": [
+      [
+        "./isolation/connection_lru.js",
+        "./unpublished/connection_lru.js"
+      ],
+      [
+        "./isolation/pool_in_use.js",
+        "./unpublished/pool_in_use.js"
+      ],
+      [
+        "../config_defaults.js",
+        "../boot/config_defaults.js"
+      ],
+      [
+        "./isolation/active_driver.js",
+        "./active_driver.js"
+      ]
+    ],
+    "namedExport": "\nexport { ReadReplicaService }\n"
+  },
+  "src/services/resolve_tenant_repository.ts": {
+    "to": "packages/sol/src/sdk/resolve_tenant_repository.ts",
+    "frozenBlob": "7c78da4919af7dc74d618f552b21bf6b063d6b75",
+    "specifiers": [
+      [
+        "./plugin_core_access.js",
+        "../plugin/unpublished/plugin_core_access.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/resolvers/resolver_trust.ts": {
+    "to": "packages/sol/src/identity/resolver_trust.ts",
+    "frozenBlob": "59a9b4ededb84420dd37baf4cb0eeb899a99b877",
+    "specifiers": [
+      [
+        "../../types/config.js",
+        "../types/config.js"
+      ],
+      [
+        "./resolver.js",
+        "../types/resolver.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/supply_chain_audit.ts": {
+    "to": "packages/sol/src/health/unpublished/supply_chain_audit.ts",
+    "frozenBlob": "d87c639813b38f884394afff4a37d49f9190298b",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/services/telemetry_service.ts": {
+    "to": "packages/sol/src/observability/unpublished/telemetry_service.ts",
+    "frozenBlob": "33cd901503694485589fb73a26f80b8e7ff0147b",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/services/tenant_context_resolver.ts": {
+    "to": "packages/sol/src/identity/tenant_context_resolver.ts",
+    "frozenBlob": "4879792e7f3a57859ba269d3314e8e6d73b18957",
+    "specifiers": [
+      [
+        "../exceptions/isthmus_tenant_mismatch_exception.js",
+        "../exceptions/unpublished/isthmus_tenant_mismatch_exception.js"
+      ],
+      [
+        "../extensions/request.js",
+        "../http/request_macros.js"
+      ],
+      [
+        "./isolation/identifier.js",
+        "../sdk/identifier.js"
+      ],
+      [
+        "./resolvers/registry.js",
+        "./registry.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/tenant_healer.ts": {
+    "to": "packages/sol/src/lifecycle/tenant_healer.ts",
+    "frozenBlob": "b1f637563c4b95003ae1a29e761b551f3073a90c",
+    "specifiers": [
+      [
+        "../utils/lazy_logger.js",
+        "../observability/unpublished/lazy_logger.js"
+      ],
+      [
+        "./resolve_tenant_repository.js",
+        "../sdk/resolve_tenant_repository.js"
+      ],
+      [
+        "./hook_registry.js",
+        "../sdk/hook_registry.js"
+      ],
+      [
+        "./isolation/active_driver.js",
+        "../isolation/active_driver.js"
+      ],
+      [
+        "./isolation/driver.js",
+        "../isolation/driver.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/tenant_logger.ts": {
+    "to": "packages/sol/src/observability/tenant_logger.ts",
+    "frozenBlob": "25a6e65e69edc3d87fb4cae353eea1827ffe6aa4",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/services/tenant_queue_service.ts": {
+    "to": "packages/sol/src/observability/unpublished/tenant_queue_service.ts",
+    "frozenBlob": "8a0faf76bc132c9899b4df2146d97ad7a08edceb",
+    "specifiers": [
+      [
+        "../config.js",
+        "../../config.js"
+      ],
+      [
+        "./isolation/connection_lru.js",
+        "../../isolation/unpublished/connection_lru.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/services/tenant_resolution_cache.ts": {
+    "to": "packages/sol/src/identity/tenant_resolution_cache.ts",
+    "frozenBlob": "001e7ed7ec18d80358a6aa9835478933802a9c90",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/services/worker_sandbox.ts": {
+    "to": "packages/sol/src/plugin/unpublished/worker_sandbox.ts",
+    "frozenBlob": "0768fc43ba2da83cc4937f897fa8a5a8911df97e",
+    "specifiers": [
+      [
+        "../exceptions/plugin_boot_exception.js",
+        "../plugin_boot_exception.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/testing/builders.ts": {
+    "to": "packages/sol/src/testing/builders.ts",
+    "frozenBlob": "9d0462dc7aaed103217c7a8b8d55fec38f9a5f76",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/testing/config_reset.ts": {
+    "to": "packages/sol/src/testing/config_reset.ts",
+    "frozenBlob": "7576198387278be1a1aeb0016a4d7e1c7e88cc36",
+    "specifiers": [
+      [
+        "../config_store.js",
+        "../boot/config_store.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/testing/factory.ts": {
+    "to": "packages/sol/src/testing/factory.ts",
+    "frozenBlob": "15dc5537765dce77be57f52ddd15b66cf2b1ea7b",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/testing/mock_repository.ts": {
+    "to": "packages/sol/src/testing/mock_repository.ts",
+    "frozenBlob": "c12ce1beace7e8405633546112c700f320cc9035",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/testing/with_tenant.ts": {
+    "to": "packages/sol/src/testing/with_tenant.ts",
+    "frozenBlob": "3577c77b346b6107b854a66d265256b811b2990c",
+    "specifiers": [
+      [
+        "../extensions/request.js",
+        "../http/request_macros.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/types/backup.ts": {
+    "to": "packages/sol/src/types/backup.ts",
+    "frozenBlob": "a4c22362f662f955c0cb6f12bdeb7bfe7d2d6812",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/types/config/isolation.ts": {
+    "to": "packages/sol/src/types/isolation_config.ts",
+    "frozenBlob": "8d0d4ca7da76f1a1d20e677b34379d81f1bf44e1",
+    "specifiers": [
+      [
+        "../../services/isolation/driver.js",
+        "../isolation/driver.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/types/isthmus.ts": {
+    "to": "packages/sol/src/types/isthmus.ts",
+    "frozenBlob": "629f5b99060843e1c4aa064de71973d13bc5cfed",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/utils/audit_export.ts": {
+    "to": "packages/sol/src/audit/unpublished/audit_export.ts",
+    "frozenBlob": "f84ab727fa322107212f4423b8046c8aad6ce4c2",
+    "specifiers": [
+      [
+        "../models/satellites/tenant_audit_log.js",
+        "../tenant_audit_log.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/utils/concurrency.ts": {
+    "to": "packages/sol/src/sdk/concurrency.ts",
+    "frozenBlob": "fc4a983f0d384ff6cdfe5eb3bcf8b6138a71403b",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/utils/crypto.ts": {
+    "to": "packages/sol/src/secrets/crypto.ts",
+    "frozenBlob": "cc1caa86c8d8c08265e3bd3a125e31d6bd6bfb0e",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/utils/dependency_outage.ts": {
+    "to": "packages/sol/src/observability/dependency_outage.ts",
+    "frozenBlob": "c616bf7e275902c8f20422f4b0fe7f06c0324332",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/utils/env.ts": {
+    "to": "packages/sol/src/sdk/env.ts",
+    "frozenBlob": "e7bd968cd7aa3d5c509f6830737dd91cbbed2c51",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/utils/lazy_logger.ts": {
+    "to": "packages/sol/src/observability/unpublished/lazy_logger.ts",
+    "frozenBlob": "34bac3007b287f1c2bc19e7ec80c5b16c5f19eb4",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/utils/lucid_db.ts": {
+    "to": "packages/sol/src/sdk/lucid_db.ts",
+    "frozenBlob": "a7fb81aed36061fcb7970aa2baff11e3ad549a7a",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/utils/safe_fetch.ts": {
+    "to": "packages/sol/src/egress/safe_fetch.ts",
+    "frozenBlob": "b09f1fbb87f226494a2e3d1779997c75db2dabaa",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/utils/secrets_rotation.ts": {
+    "to": "packages/sol/src/secrets/unpublished/secrets_rotation.ts",
+    "frozenBlob": "c3addc8f11b5d559dda1b838795d12a9eeb2dd8c",
+    "specifiers": [
+      [
+        "./crypto.js",
+        "../crypto.js"
+      ]
+    ],
+    "namedExport": null
+  },
+  "src/utils/signals.ts": {
+    "to": "packages/sol/src/egress/signals.ts",
+    "frozenBlob": "4590696654905a09d0ca0c8283f2ebcdd26f5281",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "src/utils/soft_delete.ts": {
+    "to": "packages/sol/src/lifecycle/soft_delete.ts",
+    "frozenBlob": "0df80e0437e495ce2a2ae63c887519d6e568ba79",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "stubs/migrations/add_maintenance_to_tenants_table.stub": {
+    "to": "packages/sol/stubs/migrations/add_maintenance_to_tenants_table.stub",
+    "frozenBlob": "a404711cc5173570942ab7f1b964375ee1a4b9eb",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "stubs/migrations/create_tenant_audit_logs_table.stub": {
+    "to": "packages/sol/stubs/migrations/create_tenant_audit_logs_table.stub",
+    "frozenBlob": "efdda9d505c1aba395123e9b8e6158e73b55905b",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "stubs/migrations/create_tenants_table.stub": {
+    "to": "packages/sol/stubs/migrations/create_tenants_table.stub",
+    "frozenBlob": "84627cfbc7b120ca7215183d3c49acaa422c5c1d",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "stubs/migrations/create_worm_ledger_table.stub": {
+    "to": "packages/sol/stubs/migrations/create_worm_ledger_table.stub",
+    "frozenBlob": "89e2ec876ff41fa222b802edd44da46ba0b3f29f",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "stubs/migrations/enable_rls_backoffice_isolation.stub": {
+    "to": "packages/sol/stubs/migrations/enable_rls_backoffice_isolation.stub",
+    "frozenBlob": "0fbef83987209e89462ee81a299e5061bf300eab",
+    "specifiers": [],
+    "namedExport": null
+  },
+  "stubs/migrations/enable_rls_tenant_isolation.stub": {
+    "to": "packages/sol/stubs/migrations/enable_rls_tenant_isolation.stub",
+    "frozenBlob": "dbe9e516cbaa920a6d529d49b12c2f81158e112b",
+    "specifiers": [],
+    "namedExport": null
+  }
+}

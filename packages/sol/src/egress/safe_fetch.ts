@@ -1,0 +1,650 @@
+import { request as httpsRequest } from 'node:https'
+import { request as httpRequest } from 'node:http'
+import { Readable } from 'node:stream'
+import type { LookupFunction } from 'node:net'
+import { emitIsthmusEvent } from '../isthmus/audit.js'
+import {
+  isLoopbackUrl,
+  resolvePinnedHttpsTarget,
+  resolvePinnedInternalTarget,
+  type PinnedHttpsTarget,
+} from './url.js'
+import { composeSignals } from './signals.js'
+
+// Re-exported from the seam rather than from `url.ts` directly, because the
+// callers who need it are the ones configuring THIS: a satellite validating a
+// declared origin at boot has to reach the same verdict the transport reaches at
+// call time, and importing it from somewhere else is how those two drift.
+export { isInternalAddressLiteral, validateExternalHttpsUrl } from './url.js'
+
+/**
+ * The single hardened seam for outbound HTTP the package makes to destinations it
+ * does not fully control (webhook delivery, OIDC token/discovery) or to a small
+ * set of first-party API hosts (billing). Routing every outbound call through
+ * here means the SSRF posture is enforced in one place, and a static guard
+ * (`@architecture/boundaries/no_raw_outbound_fetch.spec.ts`) keeps new code from
+ * reaching the network any other way.
+ *
+ * Four modes. Two are pinned and two are not, and which is which is the whole
+ * security posture of this file:
+ *
+ *  - PINNED (default). For attacker-influenced destinations. Resolve + validate
+ *    the host ONCE, then connect to that exact validated address while presenting
+ *    the original hostname for the Host header and TLS SNI. A name that rebinds
+ *    to a private/metadata address after the check can never be reached, which
+ *    closes the DNS-rebinding TOCTOU window. Redirects are never followed (a 3xx
+ *    is returned for the caller to treat as terminal). Resolution failure fails
+ *    closed.
+ *  - PINNED-INTERNAL (`allowedOrigins`). For an address the caller's operator
+ *    declared, in their own config, as infrastructure they run. Same single
+ *    resolution, same pin, same refusal to follow a redirect; the ONLY thing that
+ *    changes is which address class is acceptable, and it is inverted: loopback
+ *    and RFC 1918 / ULA are required and everything else, public and link-local
+ *    and metadata alike, is refused. This is what makes a self-hosted model
+ *    server reachable, and it is the only mode that DECIDES a URL may be plain
+ *    HTTP. The loopback hatch below also carries cleartext, on a caller's flag
+ *    rather than on any judgement about the address.
+ *  - TRUSTED-HOST (`trustedHost: true`). For first-party static API hosts that
+ *    sit behind a CDN/edge (billing). Pinning a rotating CDN address would break
+ *    payments, so these are deliberately NOT pinned. We assert the host is HTTPS
+ *    and on the single-sourced allowlist, still refuse to follow redirects, and
+ *    share the timeout handling, so they gain the guard without the pin.
+ *  - LOOPBACK (`allowLoopback: true`). The dev/test escape hatch for in-process
+ *    listeners, scoped to loopback and buffered.
+ */
+
+/** First-party static API hosts that route through safeFetch WITHOUT pinning. */
+export const TRUSTED_FETCH_HOSTS: ReadonlySet<string> = new Set([
+  'api.paddle.com',
+  'sandbox-api.paddle.com',
+  'api.lemonsqueezy.com',
+])
+
+export interface SafeFetchOptions {
+  method?: string
+  headers?: Record<string, string>
+  body?: string | URLSearchParams
+  /** Abort the request after this many ms (maps to the socket timeout / fetch signal). */
+  timeoutMs?: number
+  /** Caller-supplied abort signal (composed with timeoutMs). */
+  signal?: AbortSignal
+  /** Route to a first-party trusted host WITHOUT pinning (billing API hosts). */
+  trustedHost?: boolean
+  /**
+   * Permit a loopback target without pinning (in-process test/dev listeners).
+   * Only loopback is exempted; private (RFC 1918) and cloud-metadata ranges stay
+   * blocked because a non-loopback host still goes through the pinned validation.
+   */
+  allowLoopback?: boolean
+  /**
+   * Stream the response body incrementally instead of buffering it.
+   *
+   * Honored on both PINNED paths, the public one and the declared-internal one,
+   * because both drive `node:http(s)` directly and hand the response out chunk by
+   * chunk when asked. The IP-pin is a connect-time property of the socket, so the
+   * body streams off the same validated address and the pin is preserved.
+   * Cancelling the returned `Response.body` destroys the socket.
+   *
+   * The trusted-host and loopback hatches go through a buffered helper, so asking
+   * them to stream throws `streaming_unsupported_mode` rather than quietly
+   * returning a fully-read body and calling it a stream.
+   */
+  streaming?: boolean
+  /**
+   * Exact origins (scheme + host + port) that the OPERATOR has declared, in their
+   * own config file, to be infrastructure they run themselves. A URL whose origin
+   * matches one of them is fetched without the public-address requirement, so a
+   * model server on `http://vllm.internal:8000` or `http://127.0.0.1:11434` is
+   * reachable at all.
+   *
+   * This is not a hole an attacker can aim, and the distinction is worth stating
+   * because it is the whole justification. The pinned path exists for destinations
+   * somebody else influences: a webhook target out of a tenant's row, a document
+   * URL off a request. These origins come from the same file as the database
+   * password. An attacker who can write that file does not need an SSRF bug.
+   *
+   * Declaring an origin is NOT a way around the pin, and the shape of the rule is
+   * what makes that true rather than a promise. A declared origin still gets
+   * resolved once and pinned to that exact address; what changes is which
+   * addresses are acceptable, and the requirement is inverted rather than
+   * dropped: it must be loopback or RFC 1918 / ULA. A declared origin that
+   * resolves to a public address is REFUSED, which is why this cannot be used to
+   * send an API key in cleartext to a vendor, and why there is nothing to be
+   * gained by declaring a public endpoint that already works over HTTPS. Cloud
+   * metadata is refused by name and by range, even though it is not public.
+   *
+   * The match is on the whole parsed origin with no wildcard and no suffix rule,
+   * so `http://vllm.internal:8000` admits neither `http://vllm.internal.evil.com`
+   * nor a second port on the same host. Redirects are still never followed, and
+   * the timeout and caller signal still apply. An empty or absent list changes
+   * nothing, which is what keeps every existing caller on exactly the path it is
+   * on today.
+   */
+  allowedOrigins?: readonly string[]
+}
+
+/**
+ * Why a `safeFetch` call did not produce a response. This is the taxonomy the
+ * class carries itself, because callers kept re-deriving it and getting it wrong.
+ *
+ * `retryable` alone cannot express it: it answers "is another attempt worth
+ * making", and TWO different failures answer that with no. A pin refusal will
+ * never succeed because we will not dial the address; a TLS rejection will never
+ * succeed because the certificate does not validate. Those need opposite remedies
+ * from an operator (fix the allow-list vs fix the trust store) and they are not
+ * the same incident, so a boolean cannot be the discriminant.
+ */
+export type SafeFetchFailureKind =
+  /** The guard would not dial this address at all. Emits `guard.outbound_fetch`. */
+  | 'refused'
+  /** We dialled and nothing completed: DNS failure, connection refused, reset. */
+  | 'transient'
+  /** The box answered and the TLS handshake was rejected. It IS up. */
+  | 'tls'
+  /** Our own signal or `timeoutMs` cut the request. Nobody failed. */
+  | 'aborted'
+
+/**
+ * Thrown when safeFetch refuses to make a request, or cannot complete one.
+ *
+ * `retryable` says whether another attempt is worth making. `kind` says what
+ * happened, and is the field to branch on when the remedy differs; see
+ * {@link SafeFetchFailureKind}. `kind` defaults to the pre-taxonomy meaning of
+ * `retryable`, so every throw site that predates it keeps its exact behaviour.
+ */
+export class SafeFetchError extends Error {
+  readonly kind: SafeFetchFailureKind
+
+  constructor(
+    public readonly code: string,
+    message: string,
+    public readonly retryable: boolean = false,
+    options?: ErrorOptions & { kind?: SafeFetchFailureKind }
+  ) {
+    super(message, options)
+    this.name = 'SafeFetchError'
+    this.kind = options?.kind ?? (retryable ? 'transient' : 'refused')
+  }
+}
+
+/**
+ * Node's error codes for "the box answered, and TLS said no". Every one of these
+ * means a listener accepted the connection, so reporting them as "nothing is
+ * there" sends an operator to restart a server that is already running. They are
+ * NOT retryable: a certificate does not become trusted by asking again.
+ */
+const TLS_FAILURE_CODES = new Set([
+  'DEPTH_ZERO_SELF_SIGNED_CERT',
+  'SELF_SIGNED_CERT_IN_CHAIN',
+  'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+  'CERT_HAS_EXPIRED',
+  'CERT_NOT_YET_VALID',
+  'ERR_TLS_CERT_ALTNAME_INVALID',
+  'ERR_SSL_WRONG_VERSION_NUMBER',
+  'EPROTO',
+])
+
+/**
+ * Turn a transport-level failure into the taxonomy. Everything used to collapse
+ * into a retryable `network_error`, which made a self-signed certificate and an
+ * aborted request indistinguishable from a dead port.
+ */
+export function classifyTransportFailure(err: Error & { code?: string; name?: string }): {
+  code: string
+  retryable: boolean
+  kind: SafeFetchFailureKind
+} {
+  if (err.name === 'AbortError' || err.code === 'ABORT_ERR') {
+    return { code: 'request_aborted', retryable: false, kind: 'aborted' }
+  }
+  if (err.code !== undefined && TLS_FAILURE_CODES.has(err.code)) {
+    return { code: 'tls_error', retryable: false, kind: 'tls' }
+  }
+  return { code: 'network_error', retryable: true, kind: 'transient' }
+}
+
+/**
+ * Whether a thrown error is this guard REFUSING a request, as opposed to the
+ * network failing to complete one.
+ *
+ * The class alone cannot tell those apart, and reaching for `instanceof` is the
+ * obvious mistake because it looks like it can. `safeFetch` throws
+ * `SafeFetchError` for both: `url_blocks_private` when it will not dial an
+ * address, and `network_error` / `url_dns_failure` when it tried and the box was
+ * not there.
+ *
+ * This asks {@link SafeFetchFailureKind}, NOT `retryable`. It used to ask
+ * `retryable === false`, which was right only while those were the sole two
+ * outcomes. They are not: a TLS rejection and an abort are both un-retryable and
+ * neither is the guard refusing anything, so the boolean answered yes for two
+ * cases it should answer no for. A caller that needs those apart branches on
+ * `.kind`; this predicate stays a yes/no for the one question most callers have.
+ *
+ * Exported because every caller that must not confuse the two is outside this
+ * module, and each of them writes the difference down somewhere a person reads
+ * it: an AI provider choosing between "your endpoint is blocked" (a config fault,
+ * fatal) and "the vendor is unreachable" (an outage, retryable), a doctor check
+ * telling an operator which of those happened, a webhook delivery deciding
+ * whether to schedule another attempt.
+ *
+ * A type predicate rather than a plain boolean, so a caller replacing an
+ * `instanceof` keeps the narrowing it had and can still read `.code` in the
+ * branch. Without that, swapping to the correct question costs you the type, and
+ * a rule that makes correct code harder to write is a rule people route around.
+ */
+export function isPinRefusal(error: unknown): error is SafeFetchError {
+  return error instanceof SafeFetchError && error.kind === 'refused'
+}
+
+/** How many distinct per-address reasons an aggregate failure is worth reporting. */
+const MAX_AGGREGATE_REASONS = 4
+
+/**
+ * A non-empty reason for a failed connection, whatever shape Node rejected with.
+ *
+ * `err.message` alone is not enough and the gap opened the day pinning learned to
+ * hand the socket the whole validated address set. With more than one address
+ * Node takes its connect-multiple path and rejects with an `AggregateError` whose
+ * OWN message is the empty string; the reasons sit one level down in `.errors`,
+ * one per address it tried. Interpolating only `.message` produced
+ * `"safeFetch: https://hooks.example.com/receive "` — trailing space, no
+ * `ECONNREFUSED`, no `ETIMEDOUT` — and that string is the whole durable record:
+ * `WebhookService` persists it as the delivery's response body, crypto's
+ * `HttpKeyProvider` puts it in `keyprovider_unavailable`, and SSO's discovery
+ * does the same. The operator lost exactly the signal that separates "the pin
+ * refused it" from "the network is down", on essentially every real receiver,
+ * because a host with one A record is the exception.
+ *
+ * Exported so it can be tested without a socket. Driving it through a real
+ * connection would only reach the aggregate branch on a machine whose resolver
+ * happens to answer `localhost` twice, which is not the machine CI runs on, and a
+ * test that degenerates to the single-address case on CI proves nothing there.
+ * Being exported, it reaches the `./safe-fetch` subpath like everything else in
+ * this module, so it is public surface and is documented as such rather than
+ * described as internal.
+ */
+export function connectionFailureReason(err: Error & { code?: string; errors?: unknown }): string {
+  if (err.message) return err.message
+  if (Array.isArray(err.errors)) {
+    const reasons = new Set<string>()
+    for (const inner of err.errors) {
+      const reason = inner instanceof Error ? inner.message : String(inner)
+      if (reason.length > 0) reasons.add(reason)
+      if (reasons.size >= MAX_AGGREGATE_REASONS) break
+    }
+    if (reasons.size > 0) return [...reasons].join('; ')
+  }
+  return err.code ?? 'connection failed'
+}
+
+// Statuses that forbid a response body (RFC 9110): constructing a Response with a
+// body for these throws, so we pass null instead.
+const NULL_BODY_STATUS = new Set([101, 103, 204, 205, 304])
+
+/** origin + pathname only, so a query string carrying a token never lands in an error/log. */
+function redactUrl(value: string): string {
+  try {
+    const u = new URL(value)
+    return `${u.origin}${u.pathname}`
+  } catch {
+    return '[unparseable url]'
+  }
+}
+
+function normalizeBody(body: SafeFetchOptions['body']): string | undefined {
+  if (body === undefined) return undefined
+  if (body instanceof URLSearchParams) return body.toString()
+  return body
+}
+
+/**
+ * A custom DNS `lookup` that pins every connection attempt to one
+ * already-validated address, so no second resolution can rebind the hostname to
+ * a private/metadata target (the DNS-rebinding TOCTOU guard). The hostname
+ * argument is ignored. There is no real lookup, only the pin.
+ *
+ * It must honour Node's Happy-Eyeballs contract: since Node 20, `autoSelectFamily`
+ * (default true) invokes a custom lookup with `{ all: true }` and REQUIRES an
+ * array result `[{ address, family }]`. A single-address callback there throws
+ * `ERR_INVALID_IP_ADDRESS` at connect time, which silently broke every pinned
+ * request on Node 24 (webhook delivery, OIDC token/discovery). The failure was
+ * wrapped as a retryable `network_error`, so it read as flaky networking rather
+ * than a hard bug. We return the pinned address in whichever shape the caller
+ * asked for. Either way it is the same single validated address, so the pin holds.
+ */
+export function pinnedLookup(address: string, family: number): LookupFunction {
+  return pinnedLookupAll([{ address, family }])
+}
+
+/**
+ * The same pin over a validated SET of addresses rather than one.
+ *
+ * A name can legitimately answer on several records, and pinning an arbitrary one
+ * of them is a coin flip about whether the connection reaches anything: on a
+ * dual-stack host `localhost` answers `::1` first while a local model server is
+ * bound to `127.0.0.1` only. Handing Node the whole set lets Happy Eyeballs fall
+ * through to a sibling, and gives up nothing, because every member was validated
+ * by the same rule before it got here. The set is the pin.
+ *
+ * The single-address form above is the common case and stays exactly as it was.
+ */
+export function pinnedLookupAll(
+  addresses: ReadonlyArray<{ address: string; family: number }>
+): LookupFunction {
+  const pinned = [...addresses]
+  const first = pinned[0]!
+  return ((_hostname, options, callback) => {
+    if (options && (options as { all?: boolean }).all) {
+      ;(callback as (err: null, addresses: Array<{ address: string; family: number }>) => void)(
+        null,
+        pinned
+      )
+    } else {
+      // The non-`all` contract can only carry one, so it gets the first validated
+      // record. Node has used the `{ all: true }` form since 20 with
+      // autoSelectFamily on, so this is the compatibility branch, not the hot one.
+      ;(callback as (err: null, address: string, family: number) => void)(
+        null,
+        first.address,
+        first.family
+      )
+    }
+  }) as LookupFunction
+}
+
+function combinedSignal(opts: SafeFetchOptions): AbortSignal | undefined {
+  // Reuse the kernel's single composition point (utils/signals.ts) so safeFetch
+  // and executeExtension never drift in how they compose caller + timeout signals.
+  return composeSignals([
+    opts.signal,
+    opts.timeoutMs ? AbortSignal.timeout(opts.timeoutMs) : undefined,
+  ])
+}
+
+/**
+ * Build the `fetch` init shared by the two non-pinned paths (trusted-host,
+ * loopback): `redirect: 'manual'` plus the timeout/caller signal, with the
+ * optional method/headers/body set ONLY when present. Setting a field to
+ * `undefined` is equivalent to omitting it for `fetch`, but under
+ * `exactOptionalPropertyTypes` the compiler refuses `undefined` on `RequestInit`'s
+ * optional members, so we omit them explicitly.
+ */
+function nonPinnedInit(opts: SafeFetchOptions): RequestInit {
+  const init: RequestInit = { redirect: 'manual' }
+  if (opts.method !== undefined) init.method = opts.method
+  if (opts.headers !== undefined) init.headers = opts.headers
+  const body = normalizeBody(opts.body)
+  if (body !== undefined) init.body = body
+  const signal = combinedSignal(opts)
+  if (signal !== undefined) init.signal = signal
+  return init
+}
+
+/**
+ * True when `url`'s origin is one the caller's operator declared as their own.
+ *
+ * Compared as parsed origins rather than as strings, so `HTTP://Vllm:8000/` and
+ * `http://vllm:8000` are the same declaration and a trailing slash is not a
+ * second one. Anything that fails to parse simply does not match and falls
+ * through to the pinned path, which then refuses it properly.
+ *
+ * The `'null'` check is the one that matters. A URL with a scheme the parser does
+ * not treat as special (`foo://bar`) has the literal origin `"null"`, and so does
+ * a malformed declaration, so without this two unrelated unparseable things would
+ * compare equal and a garbage entry in the list would admit a garbage URL.
+ *
+ * Exported because the transport is not the only place that asks this question. A
+ * satellite reporting on an endpoint has to know whether the operator called it
+ * their own infrastructure, and answering it with a second comparison is how the
+ * two end up disagreeing about a trailing slash on the day it matters.
+ */
+export function matchesDeclaredOrigin(
+  url: string,
+  origins: readonly string[] | undefined
+): boolean {
+  if (!origins || origins.length === 0) return false
+  let target: string
+  try {
+    target = new URL(url).origin
+  } catch {
+    return false
+  }
+  if (target === 'null') return false
+  return origins.some((candidate) => {
+    try {
+      return new URL(candidate).origin === target
+    } catch {
+      return false
+    }
+  })
+}
+
+export async function safeFetch(url: string, opts: SafeFetchOptions = {}): Promise<Response> {
+  // Resolved once, up front, because it qualifies the streaming rule below as
+  // well as choosing the path. Computing it inside the dispatch instead is how
+  // adding a strictly MORE permissive flag ends up throwing: a caller that passed
+  // both `allowLoopback` and a declared origin would trip the guard on its way to
+  // a mode that streams perfectly well.
+  const declared = matchesDeclaredOrigin(url, opts.allowedOrigins)
+
+  // Streaming is a pinned-path feature, and both pinned paths support it. The
+  // trusted/loopback modes use a buffered `fetch`, so honoring `streaming` there
+  // would silently no-op; reject the combination instead of degrading it.
+  if (opts.streaming && (opts.trustedHost || (opts.allowLoopback && !declared))) {
+    throw new SafeFetchError(
+      'streaming_unsupported_mode',
+      'safeFetch: streaming is only supported on the pinned paths, not with trustedHost/allowLoopback'
+    )
+  }
+  if (opts.trustedHost) return trustedHostFetch(url, opts)
+  // Ahead of the loopback hatch, because a declared origin MAY be loopback and
+  // the two answer different questions: `allowLoopback` is a dev-time escape
+  // hatch that gives up the pin, a declared origin keeps it and merely inverts
+  // which addresses it will accept.
+  if (declared) return declaredOriginFetch(url, opts)
+  if (opts.allowLoopback && isLoopbackUrl(url)) return loopbackFetch(url, opts)
+  return pinnedFetch(url, opts)
+}
+
+/**
+ * Fetch an origin the operator declared as their own infrastructure.
+ *
+ * Pinned, exactly like the public path, and that is the point. The naive version
+ * of this feature hands the URL to `fetch` and calls the declaration sufficient,
+ * which quietly gives up three things at once: the single-resolution pin that
+ * closes DNS rebinding, the guarantee that the address is the one that was
+ * checked, and any say at all in whether the destination is really internal. All
+ * three come back by reusing the same machinery with one requirement inverted.
+ *
+ * The inversion is the security argument. {@link resolvePinnedInternalTarget}
+ * demands loopback or RFC 1918 / ULA and refuses everything else, so a declared
+ * origin that resolves to a public address never gets dialed. Without that, one
+ * config line would put an `Authorization: Bearer` header on a cleartext request
+ * across the internet, and boot would have approved it.
+ */
+async function declaredOriginFetch(url: string, opts: SafeFetchOptions): Promise<Response> {
+  const target = await resolvePinnedInternalTarget(url)
+  if (typeof target === 'string') {
+    // Same split as the public path: a DNS failure is transient and retryable,
+    // everything else is a structural refusal that will never succeed. Only the
+    // refusals trip the Isthmus; flaky resolution is not an intrusion signal.
+    const retryable = target === 'url_dns_failure'
+    if (!retryable) {
+      emitIsthmusEvent('guard.outbound_fetch', { metadata: { reason: target } })
+    }
+    throw new SafeFetchError(
+      target,
+      `safeFetch: refusing to fetch declared origin ${redactUrl(url)} (${target})`,
+      retryable
+    )
+  }
+  const https = target.url.protocol === 'https:'
+  return pinnedRequest(target, opts, https)
+}
+
+async function trustedHostFetch(url: string, opts: SafeFetchOptions): Promise<Response> {
+  let u: URL
+  try {
+    u = new URL(url)
+  } catch {
+    throw new SafeFetchError('url_invalid', `safeFetch: invalid url ${redactUrl(url)}`)
+  }
+  if (u.protocol !== 'https:') {
+    throw new SafeFetchError(
+      'url_must_be_https',
+      `safeFetch: trusted host must be https (${u.protocol})`
+    )
+  }
+  if (!TRUSTED_FETCH_HOSTS.has(u.hostname.toLowerCase())) {
+    emitIsthmusEvent('guard.outbound_fetch', {
+      metadata: { reason: 'host_not_trusted', host: u.hostname.slice(0, 64) },
+    })
+    throw new SafeFetchError(
+      'host_not_trusted',
+      `safeFetch: ${u.hostname} is not in the trusted-host allowlist`
+    )
+  }
+  // Not pinned (CDN/edge rotation must keep working), but still no auto-redirect
+  // and a shared timeout. body is normalized so URLSearchParams works uniformly.
+  // safe-fetch-ok: the one trusted-host fetch, host allowlisted + https-asserted above.
+  return fetch(url, nonPinnedInit(opts))
+}
+
+async function loopbackFetch(url: string, opts: SafeFetchOptions): Promise<Response> {
+  // Explicit loopback escape hatch (test/dev in-process listeners). The target is
+  // a trusted local listener, not an attacker-influenced host, so it is not
+  // pinned. safe-fetch-ok: loopback opt-in, gated by the caller's policy flag.
+  return fetch(url, nonPinnedInit(opts))
+}
+
+async function pinnedFetch(url: string, opts: SafeFetchOptions): Promise<Response> {
+  const target = await resolvePinnedHttpsTarget(url)
+  if (typeof target === 'string') {
+    // url_dns_failure is transient (retry re-validates); everything else is a
+    // structural/security rejection that must not be retried. Only the
+    // security rejections trip the Isthmus. A flaky DNS is not an intrusion
+    // signal.
+    const retryable = target === 'url_dns_failure'
+    if (!retryable) {
+      emitIsthmusEvent('guard.outbound_fetch', { metadata: { reason: target } })
+    }
+    throw new SafeFetchError(
+      target,
+      `safeFetch: refusing to fetch ${redactUrl(url)} (${target})`,
+      retryable
+    )
+  }
+
+  return pinnedRequest(target, opts, true)
+}
+
+/**
+ * Issue the request against an already-validated, already-chosen address.
+ *
+ * Shared by both pinned paths so the pin, the identity encoding, the manual
+ * redirect posture, the streaming branch and the timeout are written once. They
+ * were briefly written twice, and the second copy is always the one that turns
+ * out to be missing something a year later.
+ *
+ * `https` selects the transport and the default port. It is a parameter rather
+ * than something read off the URL inside because the two callers have already
+ * decided which schemes they permit, and re-deriving it here would put that
+ * decision in a third place.
+ */
+function pinnedRequest(
+  target: PinnedHttpsTarget,
+  opts: SafeFetchOptions,
+  https: boolean
+): Promise<Response> {
+  const { url: u, hostname, address, family } = target
+  const headers: Record<string, string> = {
+    // Disable compression so we never have to decompress to read the body: these
+    // endpoints honor identity and the responses are small JSON/text.
+    'accept-encoding': 'identity',
+    ...(opts.headers ?? {}),
+    // `u.host`, not `u.hostname`: it carries the port when the URL names a
+    // non-default one, and drops it when it does not. The bare hostname was
+    // correct for as long as this path only ever dialed 443, and became wrong the
+    // day it started dialing a model server on 8000, where a vhost-routing proxy
+    // has nothing to route on.
+    //
+    // This is a behavior change, not a no-op, and it is worth being honest about
+    // which callers see it: any pinned URL naming an explicit non-default port,
+    // which in this repo means an OIDC issuer or a Vault endpoint on something
+    // other than 443. They now receive `host:port`, which is what RFC 9110 asks
+    // for and what every other HTTP client sends. A server that was relying on
+    // the port being absent was being told something untrue.
+    'host': u.host,
+  }
+  const body = normalizeBody(opts.body)
+  const signal = combinedSignal(opts)
+  const transport = https ? httpsRequest : httpRequest
+
+  return new Promise<Response>((resolve, reject) => {
+    const req = transport(
+      {
+        host: hostname,
+        // SNI + cert validation against the real hostname. Meaningless over
+        // plain HTTP, and only ever set there, so it is scoped to the TLS case.
+        ...(https ? { servername: hostname } : {}),
+        port: u.port ? Number(u.port) : https ? 443 : 80,
+        path: `${u.pathname}${u.search}`,
+        method: opts.method ?? 'GET',
+        headers,
+        // PIN: every connection resolves to the validated address, or to the
+        // validated SET when the resolver found several. The hostname argument is
+        // ignored, so there is no second DNS lookup to rebind. Honours Node's
+        // Happy-Eyeballs `{ all }` contract (see pinnedLookupAll).
+        lookup: target.addresses
+          ? pinnedLookupAll(target.addresses)
+          : pinnedLookup(address, family),
+        signal,
+      },
+      (res) => {
+        const status = res.statusCode ?? 502
+        const outHeaders = new Headers()
+        for (const [k, v] of Object.entries(res.headers)) {
+          if (typeof v === 'string') outHeaders.set(k, v)
+          else if (Array.isArray(v)) outHeaders.set(k, v.join(', '))
+        }
+
+        // STREAMING (opt-in): hand the body to the Response as an incremental web
+        // stream instead of buffering it. The pin is a connect-time `lookup`
+        // property on the socket, so reading `res` chunk by chunk stays on the
+        // same validated address (no second lookup, no rebind). Cancelling the
+        // Response body destroys `res` (the socket). NULL_BODY statuses fall
+        // through to the buffered path, which yields a null body.
+        if (opts.streaming && !NULL_BODY_STATUS.has(status)) {
+          resolve(
+            new Response(Readable.toWeb(res) as ReadableStream, { status, headers: outHeaders })
+          )
+          return
+        }
+
+        const chunks: Buffer[] = []
+        res.on('data', (c: Buffer) => chunks.push(c))
+        res.on('end', () => {
+          const payload =
+            NULL_BODY_STATUS.has(status) || chunks.length === 0 ? null : Buffer.concat(chunks)
+          // A 3xx is returned as-is; pinned mode never follows a redirect, so the
+          // caller decides (every caller treats a 3xx as a terminal failure).
+          resolve(new Response(payload, { status, headers: outHeaders }))
+        })
+        res.on('error', reject)
+      }
+    )
+    req.on('error', (err) => {
+      const { code, retryable, kind } = classifyTransportFailure(err)
+      reject(
+        new SafeFetchError(
+          code,
+          `safeFetch: ${redactUrl(u.href)} ${connectionFailureReason(err)}`,
+          retryable,
+          { cause: err, kind }
+        )
+      )
+    })
+    if (body !== undefined) req.write(body)
+    req.end()
+  })
+}

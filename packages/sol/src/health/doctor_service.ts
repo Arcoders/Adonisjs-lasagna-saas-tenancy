@@ -1,0 +1,163 @@
+import type { TenantModelContract, TenantRepositoryContract } from '../types/contracts.js'
+import { resolveTenantRepository } from '../sdk/resolve_tenant_repository.js'
+import type {
+  DoctorCheck,
+  DoctorContext,
+  DoctorRunOptions,
+  DoctorRunResult,
+  DiagnosisReport,
+  DiagnosisIssue,
+  DiagnosisScope,
+} from './types.js'
+
+/**
+ * The effective scope of an issue: an explicit `scope` wins; otherwise infer
+ * `tenant` from a present `tenantId` and `platform` when there is none. This
+ * keeps every existing check correct without edits (a tenant issue carries a
+ * `tenantId`, an infra issue does not) while letting a check override when the
+ * heuristic would be wrong.
+ */
+function effectiveScope(issue: DiagnosisIssue): DiagnosisScope {
+  return issue.scope ?? (issue.tenantId ? 'tenant' : 'platform')
+}
+
+/**
+ * Registry and runner for tenant diagnostic checks. Holds a named map of
+ * DoctorCheck instances that callers register or unregister, then `run()`
+ * fetches every tenant through keyset (cursor) pagination, applies any tenant
+ * and check filters, executes each selected check against a shared context, and
+ * aggregates the resulting issues into per-check reports plus severity totals
+ * (info, warn, error, fixable). A check that throws is captured as a per-report
+ * error rather than failing the whole run, and `fix` opts into attempted repairs.
+ *
+ * @see DoctorCheck
+ * @see DoctorRunResult
+ */
+export default class DoctorService {
+  readonly #checks = new Map<string, DoctorCheck>()
+
+  register(check: DoctorCheck): this {
+    this.#checks.set(check.name, check)
+    return this
+  }
+
+  unregister(name: string): this {
+    this.#checks.delete(name)
+    return this
+  }
+
+  has(name: string): boolean {
+    return this.#checks.has(name)
+  }
+
+  list(): DoctorCheck[] {
+    return [...this.#checks.values()]
+  }
+
+  async run(
+    options: DoctorRunOptions = {},
+    repoOverride?: TenantRepositoryContract
+  ): Promise<DoctorRunResult> {
+    const repo = repoOverride ?? (await resolveTenantRepository())
+
+    // Cursor-paginated (keyset) fetch instead of one unbounded `SELECT *`, so a
+    // large tenant base does not spike memory or hold a giant result set open on
+    // every doctor run. The checks still receive the full filtered list.
+    const selectedTenantIds =
+      options.tenants && options.tenants.length > 0 ? new Set(options.tenants) : null
+    const tenants: TenantModelContract[] = []
+    await repo.each(
+      (t) => {
+        if (!selectedTenantIds || selectedTenantIds.has(t.id)) tenants.push(t)
+      },
+      { includeDeleted: true }
+    )
+
+    const selectedNames =
+      options.checks && options.checks.length > 0 ? new Set(options.checks) : null
+
+    // `checks` is an ALLOW-list, and a name that matches nothing used to select
+    // nothing and report `ok`: zero checks run, zero errors counted, exit 0. That is
+    // the false-green shape this codebase spends its guards on, and it is worst
+    // exactly where it is most likely, a CI gate whose check name went stale after a
+    // rename. So an unknown name is loud. `--check=list` never reaches here; the
+    // command answers it before the run.
+    if (selectedNames) {
+      const registered = new Set([...this.#checks.values()].map((c) => c.name))
+      const unknown = [...selectedNames].filter((name) => !registered.has(name))
+      if (unknown.length > 0) {
+        throw new Error(
+          `doctor: no registered check named ${unknown.map((n) => `"${n}"`).join(', ')}. ` +
+            `Registered: ${[...registered].sort().join(', ') || '(none)'}.`
+        )
+      }
+    }
+
+    const checks = [...this.#checks.values()].filter(
+      (c) => !selectedNames || selectedNames.has(c.name)
+    )
+
+    // `--reconcile-ledger` is a SEPARATE, surgical escalation from `--fix`: it gates only
+    // the migration-drift check's zero-DDL ledger rewrite, so passing it alone reconciles
+    // relocations WITHOUT triggering heals or other checks' status fixes. `--fix` still
+    // gates every other repair (and heals behind-head migrations).
+    const ctx: DoctorContext = {
+      tenants,
+      repo,
+      attemptFix: options.fix === true,
+      reconcileLedger: options.reconcileLedger === true,
+      // `=== true` rather than a truthy read, so a caller that omits it (the admin
+      // `/health/report` handler, a check's own unit test) gets the safe answer
+      // rather than the convenient one. See DoctorRunOptions.allowNetworkProbes.
+      allowNetworkProbes: options.allowNetworkProbes === true,
+    }
+
+    const reports: DiagnosisReport[] = []
+    const totals = {
+      info: 0,
+      warn: 0,
+      error: 0,
+      fixable: 0,
+      platformError: 0,
+      tenantError: 0,
+    }
+
+    for (const check of checks) {
+      const start = Date.now()
+      const report: DiagnosisReport = {
+        check: check.name,
+        description: check.description,
+        durationMs: 0,
+        issues: [],
+      }
+
+      try {
+        const issues = await check.run(ctx)
+        report.issues = issues
+        for (const issue of issues) {
+          totals[issue.severity]++
+          if (issue.fixable) totals.fixable++
+          if (issue.severity === 'error') {
+            if (effectiveScope(issue) === 'platform') totals.platformError++
+            else totals.tenantError++
+          }
+        }
+      } catch (error: any) {
+        report.error = error?.message ?? 'check threw'
+      } finally {
+        report.durationMs = Date.now() - start
+        reports.push(report)
+      }
+    }
+
+    // Tri-state verdict, mirroring /readyz: a platform error fails the whole run;
+    // a tenant error alone only degrades it; warnings/infos leave it ok. This is
+    // what lets /admin/health/report answer 200-degraded for one tenant's problem
+    // and reserve 503 for genuine infrastructure failure.
+    const status = totals.platformError > 0 ? 'fail' : totals.tenantError > 0 ? 'degraded' : 'ok'
+
+    return { reports, status, totals }
+  }
+}
+
+export { DoctorService }
