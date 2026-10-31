@@ -30,11 +30,15 @@
  *      IS reachable, the blob ids come straight from `git ls-tree e861abd`, which is the root of trust
  *      proper.
  *   5. The mechanical reason words are JUDGED rather than accepted. `build-carry-manifest.mjs` holds
- *      four of the seventeen words against data and takes the rest as typed. A row whose every reason
+ *      five of the eighteen words against data and takes the rest as typed. A row whose every reason
  *      is mechanical, `doc-comment`, `formatting`, `forced-export` or `published-up`, has a body whose
  *      whole difference from its frozen body is predictable, so it is compared by TypeScript token
  *      stream: comments dropped, specifiers target-mapped, and nothing else admitted but what the
- *      words name. 42 rows qualify today and all 42 are explained.
+ *      words name. 39 rows qualify today and all 39 are explained. It was 42 until 2026-10-31, when
+ *      the thirty lint sites were repaired: three rows that were `doc-comment` alone gained
+ *      `abi-rigor`, which is a hand-made type change and therefore not predictable, so they left this
+ *      set. That is a loss of machine judgement over three bodies and it is named here rather than
+ *      absorbed, because the count moving down is the only visible trace of it.
  *
  * WHAT RULE 4 CANNOT TELL, AND IT IS THE SAME THING THE REST OF THIS BUNDLE SAYS OUT LOUD. With no
  * frozen tree, a body, its `frozenBlob` and the census row can all be rewritten together, and rule 12
@@ -344,7 +348,7 @@ const isJsDocKind = (kind) => String(ts.SyntaxKind[kind]).startsWith('JSDoc')
  * version of this function drove `ts.createScanner` directly, and a bare scanner has no parser to
  * tell it when a template literal resumes: after the `}` of a `${...}` it kept scanning as ordinary
  * code, met the next backtick and swallowed everything to the one after it. On this corpus that put
- * real code and whole doc comments inside single template tokens, so 27 of the 42 rows read as
+ * real code and whole doc comments inside single template tokens, so 27 of the 42 rows then qualifying read as
  * differing and a prose rewording inside a doc comment read as a code change. The parser gets the
  * continuation, the regex literals and the JSDoc nodes right, and those are the three shapes
  * `stripComments` is known to be wrong about (finding 11 of the wave-2 record).
@@ -520,10 +524,10 @@ export function checkReasons({ placement, tree, homes, frozenOf, treeOf }) {
  * Rule 5's second half: every specifier pair the ledger records is RE-DERIVED from the frozen source
  * through the taught mapping, in site order.
  *
- * THIS IS WHAT CLOSES FINDING 6 RATHER THAN THE TABLE ABOVE. The round measured that nine of the 190
+ * THIS IS WHAT CLOSES FINDING 6 RATHER THAN THE TABLE ABOVE. The round measured that nine of the then 190
  * `carried` bodies carry a specifier the writer does not compute, because a hand finished them and
  * nothing wrote down what the hand knew. A table nobody checks would be the same situation with an
- * extra file in it, so the table is held by reproducing all 190 rows from it: delete an entry and the
+ * extra file in it, so the table is held by reproducing every carried row from it: delete an entry and the
  * rows that needed it stop re-deriving, change one and they re-derive to the wrong module.
  *
  * WHAT IT DOES NOT DO, AND THE RECORD SAYS SO TOO. `carry-apply.mjs`'s own `newPathOf` is unchanged,
@@ -1143,7 +1147,7 @@ function selfTest() {
   )
   // A SPECIFIER THAT COMES OUT THE SAME TEXT IS NOT AN EDIT, which is how a file and its target
   // moving together are left alone. Without that test every such site would read as a recorded edit
-  // the ledger is missing, and 190 rows would go red over nothing.
+  // the ledger is missing, and every carried row would go red over nothing.
   const together = {
     ledger: { 'src/a/q.ts': { to: 'packages/sol/src/z/q.ts', frozenBlob: 'x', specifiers: [], namedExport: null } },
     placement: {

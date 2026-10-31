@@ -47,15 +47,15 @@ Of the files core publishes, 63 land in sol marked `unpublished`, which is a wit
 
 | Verdict | Files | What it means |
 |---|---|---|
-| carried | 190 | The file's own content lands unchanged. The only differences wave 2's diff may show for it are the relative specifiers the move forces, each resolving to the same declaration and rewritten in a declared mechanical step, and the named export MFT-07 forces beside a default binding. Anything else makes the row rewritten. The user decided this reading on 2026-09-25. |
-| rewritten | 90 | The file changes beyond that, for the reasons printed in its row, and the wave-2 record names the authority of each reason, which the table below gives. |
+| carried | 186 | The file's own content lands unchanged. The only differences wave 2's diff may show for it are the relative specifiers the move forces, each resolving to the same declaration and rewritten in a declared mechanical step, and the named export MFT-07 forces beside a default binding. Anything else makes the row rewritten. The user decided this reading on 2026-09-25. |
+| rewritten | 94 | The file changes beyond that, for the reasons printed in its row, and the wave-2 record names the authority of each reason, which the table below gives. |
 | dropped | 26 | Nothing lands anywhere. The file's absence is the decision, and no later wave is waiting for it. |
 | departs | 62 | Nothing lands in sol and the file is wave 10's to carry into the package named beside it. Added 2026-09-22, because the row above said both things at once. |
 | (no row) | 0 | Nobody has decided. This column reaches zero before the carry starts. |
 
 ## Why a row is rewritten
 
-A closed vocabulary. Four of the reasons are held by `build-carry-manifest.mjs` against committed data in both directions: `split` against `CROSSWALK.md`, `imports-departing` against the import edges the carry census records, `wave-2-anchor` against `anchor-debt.json`, and `wave-1-collision` against the files wave 1 committed. The others are declared, and what holds them is wave 2's diff against the frozen bodies.
+A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` against committed data in both directions: `split` against `CROSSWALK.md`, `imports-departing` against the import edges the carry census records, `wave-2-anchor` against `anchor-debt.json`, `wave-1-collision` against the files wave 1 committed, and `abi-rigor` against the surface `eslint.config.js` enables `no-explicit-any` and `no-non-null-assertion` on. The others are declared, and what holds them is wave 2's diff against the frozen bodies.
 
 | Reason | Rows | Authority and what changes |
 |---|---|---|
@@ -76,6 +76,7 @@ A closed vocabulary. Four of the reasons are held by `build-carry-manifest.mjs` 
 | `facade-type` | 1 | 20-execution.md's wave 2 item 11: definePlugin's return type becomes a declaration /plugin owns |
 | `formatting` | 3 | the formatter the frozen bytes were written by, pinned at 3.8.4: a line whose specifier the move shortened is reflowed |
 | `published-up` | 2 | rule 9 of 24-layout.md: a module whose declarations a published signature names moves up out of the unpublished class whole, so the row's destination and its entry change with it |
+| `abi-rigor` | 9 | the ABI rigor block of eslint.config.js, which 10-platform.md names: an `any` or a non-null assertion on the surface a satellite compiles against is replaced by the type sol requires, under the user's decision of 2026-10-31 |
 
 ## The manifest
 
@@ -267,14 +268,14 @@ A closed vocabulary. Four of the reasons are held by `build-carry-manifest.mjs` 
 | `src/sdk/brands.ts` | `./plugin` | `packages/sol/src/sdk/brands.ts` | `/sdk` | rewritten | forced-export, published-up |
 | `src/sdk/builders.ts` | `./plugin` | `packages/sol/src/plugin/builders.ts` | `/plugin` | rewritten | seam-types |
 | `src/sdk/capabilities.ts` | `./plugin` | `packages/sol/src/plugin/capabilities.ts` | `/plugin` | carried |  |
-| `src/sdk/configure_kit.ts` | `./sdk` | `packages/sol/src/sdk/configure_kit.ts` | `/sdk` | rewritten | old-name |
+| `src/sdk/configure_kit.ts` | `./sdk` | `packages/sol/src/sdk/configure_kit.ts` | `/sdk` | rewritten | old-name, abi-rigor |
 | `src/sdk/contract.ts` | `./plugin`, `./sdk` | `packages/sol/src/sdk/contract.ts` | `/sdk` | rewritten | doc-comment, published-up |
-| `src/sdk/contract_version.ts` | `./sdk` | `packages/sol/src/sdk/contract_version.ts` | `/sdk` | rewritten | doc-comment |
+| `src/sdk/contract_version.ts` | `./sdk` | `packages/sol/src/sdk/contract_version.ts` | `/sdk` | rewritten | doc-comment, abi-rigor |
 | `src/sdk/define_plugin.ts` | `./plugin` | `packages/sol/src/plugin/define_plugin.ts` | `/plugin` | rewritten | facade-type |
-| `src/sdk/dependencies.ts` | `./sdk` | `packages/sol/src/sdk/unpublished/dependencies.ts` | unpublished | carried |  |
+| `src/sdk/dependencies.ts` | `./sdk` | `packages/sol/src/sdk/unpublished/dependencies.ts` | unpublished | rewritten | abi-rigor |
 | `src/sdk/guard_audit.ts` | `./sdk` | `packages/sol/src/sdk/guard_audit.ts` | `/sdk` | carried |  |
 | `src/sdk/index.ts` | `./sdk` |  | unpublished | dropped |  |
-| `src/sdk/manifest.ts` | `./sdk` | `packages/sol/src/sdk/manifest.ts` | `/sdk` | carried |  |
+| `src/sdk/manifest.ts` | `./sdk` | `packages/sol/src/sdk/manifest.ts` | `/sdk` | rewritten | abi-rigor |
 | `src/sdk/plugin.ts` | `./plugin` |  | unpublished | dropped |  |
 | `src/sdk/plugin_api_version.ts` | `./plugin` | `packages/sol/src/plugin/plugin_api_version.ts` | `/plugin` | rewritten | doc-comment |
 | `src/sdk/plugin_env.ts` | internal, 4 entries import it | `packages/sol/src/plugin/unpublished/plugin_env.ts` | unpublished | carried |  |
@@ -330,9 +331,9 @@ A closed vocabulary. Four of the reasons are held by `build-carry-manifest.mjs` 
 | `src/services/doctor/types.ts` | `.`, `./services` | `packages/sol/src/health/types.ts` | `/health` | carried |  |
 | `src/services/evaluation_strategy_registry.ts` | `.`, `./services` | `@adonisjs-lasagna/feature-flags` | unpublished | departs |  |
 | `src/services/extension_registry.ts` | internal, 10 entries import it | `packages/sol/src/sdk/extension_registry.ts` | `/sdk` | rewritten | doc-comment |
-| `src/services/extensions/execute_extension.ts` | `.`, `./services` | `packages/sol/src/sdk/execute_extension.ts` | `/sdk` | rewritten | doc-comment |
+| `src/services/extensions/execute_extension.ts` | `.`, `./services` | `packages/sol/src/sdk/execute_extension.ts` | `/sdk` | rewritten | doc-comment, abi-rigor |
 | `src/services/feature_flag_service.ts` | `.`, `./services` | `@adonisjs-lasagna/feature-flags` | unpublished | departs |  |
-| `src/services/hook_registry.ts` | `.`, `./services` | `packages/sol/src/sdk/hook_registry.ts` | `/sdk` | rewritten | split |
+| `src/services/hook_registry.ts` | `.`, `./services` | `packages/sol/src/sdk/hook_registry.ts` | `/sdk` | rewritten | split, abi-rigor |
 | `src/services/impersonation_service.ts` | `.`, `./services` | `@adonisjs-lasagna/impersonation` | unpublished | departs |  |
 | `src/services/index.ts` | `.`, `./services` |  | unpublished | dropped |  |
 | `src/services/isolation/active_driver.ts` | `.`, `./internal`, `./services` | `packages/sol/src/isolation/active_driver.ts` | `/isolation` | rewritten | seam |
@@ -374,11 +375,11 @@ A closed vocabulary. Four of the reasons are held by `build-carry-manifest.mjs` 
 | `src/services/quota/keys.ts` | internal, 5 entries import it | `@adonisjs-lasagna/quotas` | unpublished | departs |  |
 | `src/services/quota/plan_storage.ts` | `.`, `./services` | `@adonisjs-lasagna/quotas` | unpublished | departs |  |
 | `src/services/quota_service.ts` | `.`, `./services` | `@adonisjs-lasagna/quotas` | unpublished | departs |  |
-| `src/services/rate_limiter.ts` | `.`, `./services` | `packages/sol/src/sdk/rate_limiter.ts` | `/sdk` | rewritten | doc-comment |
+| `src/services/rate_limiter.ts` | `.`, `./services` | `packages/sol/src/sdk/rate_limiter.ts` | `/sdk` | rewritten | doc-comment, abi-rigor |
 | `src/services/read_replica_service.ts` | `.`, `./services` | `packages/sol/src/isolation/read_replica_service.ts` | `/isolation` | carried |  |
 | `src/services/resilience_service.ts` | `.`, `./services` | `packages/sol/src/observability/resilience.ts` | `/observability` | rewritten | formatting |
 | `src/services/resolve_database.ts` | `.`, `./services` |  | unpublished | dropped |  |
-| `src/services/resolve_tenant_repository.ts` | `.`, `./services` | `packages/sol/src/sdk/resolve_tenant_repository.ts` | `/sdk` | carried |  |
+| `src/services/resolve_tenant_repository.ts` | `.`, `./services` | `packages/sol/src/sdk/resolve_tenant_repository.ts` | `/sdk` | rewritten | abi-rigor |
 | `src/services/resolvers/builtins.ts` | `.`, `./services` | `packages/sol/src/identity/builtins.ts` | unpublished | rewritten | seam-types |
 | `src/services/resolvers/index.ts` | `.`, `./services` |  | unpublished | dropped |  |
 | `src/services/resolvers/registry.ts` | `.`, `./services` | `packages/sol/src/identity/registry.ts` | unpublished | rewritten | seam-types |
@@ -417,7 +418,7 @@ A closed vocabulary. Four of the reasons are held by `build-carry-manifest.mjs` 
 | `src/utils/audit_export.ts` | chained, only through 1 named file, one of them `src/commands/tenant_audit_export.ts` | `packages/sol/src/audit/unpublished/audit_export.ts` | unpublished | carried |  |
 | `src/utils/backoffice_table.ts` | `./sdk` | `packages/sol/src/isolation/backoffice_table.ts` | `/isolation` | rewritten | doc-comment |
 | `src/utils/cache.ts` | `.`, `./services` | `packages/sol/src/observability/cache.ts` | `/observability` | rewritten | forced-export |
-| `src/utils/concurrency.ts` | `./internal` | `packages/sol/src/sdk/concurrency.ts` | `/sdk` | carried |  |
+| `src/utils/concurrency.ts` | `./internal` | `packages/sol/src/sdk/concurrency.ts` | `/sdk` | rewritten | abi-rigor |
 | `src/utils/crypto.ts` | `./internal` | `packages/sol/src/secrets/crypto.ts` | `/secrets` | carried |  |
 | `src/utils/dependency_outage.ts` | `./sdk` | `packages/sol/src/observability/dependency_outage.ts` | `/observability` | carried |  |
 | `src/utils/env.ts` | `./sdk` | `packages/sol/src/sdk/env.ts` | `/sdk` | carried |  |

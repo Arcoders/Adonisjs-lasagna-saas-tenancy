@@ -93,5 +93,5 @@ export function assertContractCompat(
 ): void {
   const result = checkContractCompat(declared, current, label)
   if (result.level === 'fail') throw new Error(result.message)
-  if (result.level === 'warn') onWarn(result.message!)
+  if (result.level === 'warn') onWarn(result.message)
 }

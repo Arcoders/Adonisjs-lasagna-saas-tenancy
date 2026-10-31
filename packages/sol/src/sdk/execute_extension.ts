@@ -1,5 +1,6 @@
 import { Exception } from '@adonisjs/core/exceptions'
 import { consumeRateLimit } from './rate_limiter.js'
+import type { RateLimitRedis } from './rate_limiter.js'
 import { composeSignals } from '../egress/signals.js'
 import TooManyRequestsException from '../exceptions/unpublished/too_many_requests_exception.js'
 import RateLimitUnavailableException from '../exceptions/unpublished/rate_limit_unavailable_exception.js'
@@ -35,8 +36,12 @@ export interface ExecuteExtensionOptions {
    * pass `ext:<surface>:<name>:<tenantId>`. Defaults to `ext:<label>`.
    */
   rateLimitKey?: string
-  /** Redis accessor seam; defaults to the app's redis service. */
-  getRedis?: () => Promise<any>
+  /**
+   * Redis accessor seam; defaults to the app's redis service. Typed by the pipeline the
+   * rate-limit counter actually drives, so a caller passing a stub is told what the stub owes
+   * instead of reading `any`, and the default below is held against the same shape.
+   */
+  getRedis?: () => Promise<RateLimitRedis>
   /**
    * On a rate-limit *backend outage* (Redis down): `true` lets the call
    * through, `false` rejects with 503. Defaults to `false` (fail-closed),

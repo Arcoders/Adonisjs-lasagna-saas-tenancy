@@ -20,7 +20,7 @@
  * the frozen blob id back, so that a `carried` file edited by hand was red, while there was no such file
  * in the repository: the closing round of `WAVE-2-2026-10-31-the-carry.md` changed a carried security
  * guard so that `isSafeIdentifier` accepted any string, and every gate here stayed green, which is its
- * finding 3. The gate landed afterwards with its own self-test and a register row, so the 190 rows are
+ * finding 3. The gate landed afterwards with its own self-test and a register row, so the carried rows are
  * now held and not merely reversible. Two things it taught this file are worth knowing before running it
  * again: a `frozenBlob` is not a root of trust by itself, which is why the gate holds every row against
  * the carry census and against `git ls-tree` where the frozen tree is reachable; and the nine specifiers

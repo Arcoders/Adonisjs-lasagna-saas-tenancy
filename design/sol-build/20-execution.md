@@ -366,7 +366,10 @@ itself with the fifty named exports, the doc-comment repairs of item 9 and the R
 ABI-01 over the nineteen entries, then the first golden run through `--update`, then rule 9's remedy to
 zero with item 11's facade type, with the goldens, the cross-entry ledger and the augmentations file
 committed. 280 landing rows, 279 files, and the rows the carry measured are 190 `carried` and 90
-`rewritten` where this document's predecessor predicted 231 and 49. **Item 1's other half does not land
+`rewritten` where this document's predecessor predicted 231 and 49. **They are 186 and 94 since
+2026-10-31**, when the thirty lint errors inside the ABI rigor glob were repaired as type design: nine
+rows carry the eighteenth reason word, `abi-rigor`, four of them having been `carried`, and the four
+ledger rows left with them. **Item 1's other half does not land
 with it and neither does item 2**: the carried suite is owed, and the carried-diff gate this document's
 item 1 names did not land with the carry either, which is what let the record's closing round rewrite a
 carried security guard with every gate green. **The gate landed in the commit after that record**, as

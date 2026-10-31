@@ -1187,32 +1187,10 @@
     "specifiers": [],
     "namedExport": null
   },
-  "src/sdk/dependencies.ts": {
-    "to": "packages/sol/src/sdk/unpublished/dependencies.ts",
-    "frozenBlob": "d5a7275a747db16313dbc1c678280f494cff9966",
-    "specifiers": [
-      [
-        "./manifest.js",
-        "../manifest.js"
-      ]
-    ],
-    "namedExport": null
-  },
   "src/sdk/guard_audit.ts": {
     "to": "packages/sol/src/sdk/guard_audit.ts",
     "frozenBlob": "81c6a9fdd179beb0b41616e46b1cff02ce190f46",
     "specifiers": [],
-    "namedExport": null
-  },
-  "src/sdk/manifest.ts": {
-    "to": "packages/sol/src/sdk/manifest.ts",
-    "frozenBlob": "d04e6f523f744a0e97e7d747d13790de050cea37",
-    "specifiers": [
-      [
-        "./plugin_permissions.js",
-        "../plugin/plugin_permissions.js"
-      ]
-    ],
     "namedExport": null
   },
   "src/sdk/plugin_env.ts": {
@@ -2038,17 +2016,6 @@
     ],
     "namedExport": "\nexport { ReadReplicaService }\n"
   },
-  "src/services/resolve_tenant_repository.ts": {
-    "to": "packages/sol/src/sdk/resolve_tenant_repository.ts",
-    "frozenBlob": "7c78da4919af7dc74d618f552b21bf6b063d6b75",
-    "specifiers": [
-      [
-        "./plugin_core_access.js",
-        "../plugin/unpublished/plugin_core_access.js"
-      ]
-    ],
-    "namedExport": null
-  },
   "src/services/resolvers/resolver_trust.ts": {
     "to": "packages/sol/src/identity/resolver_trust.ts",
     "frozenBlob": "59a9b4ededb84420dd37baf4cb0eeb899a99b877",
@@ -2236,12 +2203,6 @@
         "../tenant_audit_log.js"
       ]
     ],
-    "namedExport": null
-  },
-  "src/utils/concurrency.ts": {
-    "to": "packages/sol/src/sdk/concurrency.ts",
-    "frozenBlob": "fc4a983f0d384ff6cdfe5eb3bcf8b6138a71403b",
-    "specifiers": [],
     "namedExport": null
   },
   "src/utils/crypto.ts": {

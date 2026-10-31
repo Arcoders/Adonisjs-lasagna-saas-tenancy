@@ -67,7 +67,7 @@ export function consumeRateLimit(args: ConsumeRateLimitArgs): Promise<RateLimitR
 
 // @public
 export interface ConsumeRateLimitArgs {
-    getRedis: () => Promise<any>;
+    getRedis: () => Promise<RateLimitRedis>;
     key: string;
     // (undocumented)
     windowSeconds: number;
@@ -105,7 +105,7 @@ export function executeExtension<T>(fn: (signal: AbortSignal) => Promise<T>, opt
 // @public (undocumented)
 export interface ExecuteExtensionOptions {
     failOpen?: boolean;
-    getRedis?: () => Promise<any>;
+    getRedis?: () => Promise<RateLimitRedis>;
     label: string;
     // (undocumented)
     rateLimit?: {
@@ -375,9 +375,29 @@ export function publishSatellite(codemods: CodemodsLike, satellite: DiscoveredSa
 }>;
 
 // @public
+export interface RateLimitPipeline {
+    // (undocumented)
+    exec(): Promise<[Error | null, unknown][] | null>;
+    // (undocumented)
+    expire(key: string, seconds: number): unknown;
+    // (undocumented)
+    zadd(key: string, score: number, member: string): unknown;
+    // (undocumented)
+    zcard(key: string): unknown;
+    // (undocumented)
+    zremrangebyscore(key: string, min: string | number, max: string | number): unknown;
+}
+
+// @public
 export interface RateLimitReading {
     count: number;
     now: number;
+}
+
+// @public
+export interface RateLimitRedis {
+    // (undocumented)
+    pipeline(): RateLimitPipeline;
 }
 
 // @public
@@ -404,7 +424,7 @@ export function resolveLucidDb(app: ApplicationService): Promise<Database>;
 
 // @public
 export function resolveTenantRepository<TMeta extends object = TenantMetadata>(resolver?: {
-    make(key: any): Promise<any>;
+    make(key: symbol): Promise<unknown>;
 }): Promise<TenantRepositoryContract<TMeta>>;
 
 // @public

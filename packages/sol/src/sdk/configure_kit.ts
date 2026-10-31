@@ -403,22 +403,36 @@ export async function finalizeNewMigrations(
   for (const file of present) {
     if (before.has(file)) continue
     const m = file.match(MIGRATION_FILE)
-    if (!m) continue
-    const written = m[2]!
+    // The second group is not optional in MIGRATION_FILE, so a match has it; what
+    // `noUncheckedIndexedAccess` cannot see, this reads rather than asserts. The frozen body wrote
+    // `m[2]!`, which on a regex whose group ever became optional would have carried `undefined`
+    // into `startsWith` and thrown there instead of here.
+    const written = m?.[2]
+    if (written === undefined) continue
     const name = slug && written.startsWith(`${slug}__`) ? written.slice(slug.length + 2) : written
     emitted.set(name, file)
   }
   if (emitted.size === 0) return
 
-  const requested = order.filter((name) => emitted.has(name))
-  const unrequested = [...emitted.keys()].filter((name) => !order.includes(name)).sort()
+  // The pairs travel together instead of the name travelling and the file being looked up again.
+  // The frozen body iterated names and wrote `emitted.get(name)!`, which was true because both
+  // lists came from this very map, and the way to keep it true is to carry the file rather than
+  // to assert it. The sort is by the same comparison `Array.prototype.sort` applies to the names,
+  // so the order of the unrequested half is unchanged.
+  const requested: Array<[string, string]> = []
+  for (const name of order) {
+    const file = emitted.get(name)
+    if (file !== undefined) requested.push([name, file])
+  }
+  const unrequested = [...emitted]
+    .filter(([name]) => !order.includes(name))
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
 
   const base = Math.max(Date.now(), highestTimestamp(before) + 1)
   const taken = new Set(present)
 
   let offset = 0
-  for (const name of [...requested, ...unrequested]) {
-    const file = emitted.get(name)!
+  for (const [name, file] of [...requested, ...unrequested]) {
     const stamp = String(base + offset++).padStart(TIMESTAMP_WIDTH, '0')
     const target = `${stamp}_${slug ? `${slug}__` : ''}${name}.ts`
     if (target === file || taken.has(target)) continue

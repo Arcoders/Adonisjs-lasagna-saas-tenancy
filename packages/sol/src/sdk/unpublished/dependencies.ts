@@ -24,7 +24,10 @@ type Triple = [number, number, number]
 
 function parseVersion(v: string): Triple | null {
   if (typeof v !== 'string') return null
-  const core = v.trim().replace(/^v/, '').split(/[-+]/)[0]!
+  // `split` always yields at least one element, which `noUncheckedIndexedAccess` cannot see. The
+  // default is that unreachable element and it is also the right value for it: an empty core is
+  // what the next line rejects, so the unparseable input and the impossible one take one path.
+  const [core = ''] = v.trim().replace(/^v/, '').split(/[-+]/)
   const parts = core.split('.')
   if (parts.length === 0 || parts[0] === '') return null
   const nums = parts.map((p) => Number(p))
@@ -33,11 +36,12 @@ function parseVersion(v: string): Triple | null {
 }
 
 function cmp(a: Triple, b: Triple): number {
-  for (let i = 0; i < 3; i++) {
-    const av = a[i]!
-    const bv = b[i]!
-    if (av !== bv) return av < bv ? -1 : 1
-  }
+  // A literal index on a tuple is typed `number`; `a[i]` with a loop variable is
+  // `number | undefined`, which is what the frozen body asserted away twice. A triple has three
+  // comparisons, so they are written out: no loop, no assertion and nothing allocated per call.
+  if (a[0] !== b[0]) return a[0] < b[0] ? -1 : 1
+  if (a[1] !== b[1]) return a[1] < b[1] ? -1 : 1
+  if (a[2] !== b[2]) return a[2] < b[2] ? -1 : 1
   return 0
 }
 
@@ -123,6 +127,33 @@ export interface DependencyResolution {
 }
 
 /**
+ * One node of the closure: the satellite, the package names it depends on, and how many of those
+ * are still unordered.
+ *
+ * THE RECORD IS WHY THERE ARE NO ASSERTIONS LEFT HERE. The frozen body kept three parallel maps,
+ * `nodes`, `deps` and `indegree`, keyed by the same package name and written in the same place,
+ * and read them back with five non-null assertions whose whole truth was that parallelism. Nothing
+ * stated it and nothing could check it, so each `!` was a claim about two other lines. A record
+ * cannot be half present: the queue and the ready list hold nodes rather than names, so every read
+ * below comes off something already in hand.
+ */
+interface SatelliteGraphNode {
+  satellite: DiscoveredSatellite
+  /** The package names this node depends on, resolved. */
+  dependencies: Set<string>
+  /** In-edges still unordered, which is what Kahn's sort consumes. */
+  indegree: number
+}
+
+/** Code-unit order on the package name, which is what `Array.prototype.sort` gave the names. */
+function byPackageName(a: SatelliteGraphNode, b: SatelliteGraphNode): number {
+  const x = a.satellite.packageName
+  const y = b.satellite.packageName
+  if (x === y) return 0
+  return x < y ? -1 : 1
+}
+
+/**
  * Resolve the dependency closure of `selected` against `index` (every installed
  * satellite, keyed by package name and alias, i.e. the output of
  * `indexSatellites`). See the module doc for the contract.
@@ -134,22 +165,22 @@ export function resolveSatelliteDependencies(
   const missing: DependencyResolution['missing'] = []
   const rangeMismatches: DependencyResolution['rangeMismatches'] = []
 
-  // Build the working set (closure) keyed by package name, and the edges
-  // that point from each dependency to its dependent.
-  const nodes = new Map<string, DiscoveredSatellite>()
-  const deps = new Map<string, Set<string>>() // maps each node to the set of its dependency package names
+  // Build the working set (closure) keyed by package name. Each node carries the edges that point
+  // from it to its dependencies.
+  const graph = new Map<string, SatelliteGraphNode>()
 
-  const queue: DiscoveredSatellite[] = []
+  const queue: SatelliteGraphNode[] = []
   const enqueue = (sat: DiscoveredSatellite) => {
-    if (nodes.has(sat.packageName)) return
-    nodes.set(sat.packageName, sat)
-    deps.set(sat.packageName, new Set())
-    queue.push(sat)
+    if (graph.has(sat.packageName)) return
+    const node: SatelliteGraphNode = { satellite: sat, dependencies: new Set(), indegree: 0 }
+    graph.set(sat.packageName, node)
+    queue.push(node)
   }
   for (const sat of selected) enqueue(sat)
 
-  while (queue.length > 0) {
-    const sat = queue.shift()!
+  // The pull is the loop's own condition, so the empty queue ends it instead of being asserted away.
+  for (let node = queue.shift(); node !== undefined; node = queue.shift()) {
+    const sat = node.satellite
     for (const dep of sat.manifest.dependsOn ?? []) {
       const resolved = index.get(dep.pkg)
       if (!resolved) {
@@ -167,39 +198,37 @@ export function resolveSatelliteDependencies(
           })
         }
       }
-      deps.get(sat.packageName)!.add(resolved.packageName)
+      node.dependencies.add(resolved.packageName)
       enqueue(resolved)
     }
   }
 
   // Kahn topological sort: dependencies before dependents. A dependent has one
   // in-edge per dependency.
-  const indegree = new Map<string, number>()
-  for (const [name, depSet] of deps) indegree.set(name, depSet.size)
+  for (const node of graph.values()) node.indegree = node.dependencies.size
 
-  const ready: string[] = []
-  for (const [name, d] of indegree) if (d === 0) ready.push(name)
-  ready.sort() // deterministic order among independent satellites
+  const ready: SatelliteGraphNode[] = []
+  for (const node of graph.values()) if (node.indegree === 0) ready.push(node)
+  ready.sort(byPackageName) // deterministic order among independent satellites
 
   const ordered: DiscoveredSatellite[] = []
-  while (ready.length > 0) {
-    const name = ready.shift()!
-    ordered.push(nodes.get(name)!)
-    // Any node that depends on `name` loses an in-edge.
-    for (const [other, depSet] of deps) {
-      if (depSet.has(name)) {
-        indegree.set(other, indegree.get(other)! - 1)
-        if (indegree.get(other) === 0) {
-          ready.push(other)
-          ready.sort()
-        }
+  for (let next = ready.shift(); next !== undefined; next = ready.shift()) {
+    ordered.push(next.satellite)
+    // Any node that depends on this one loses an in-edge.
+    const name = next.satellite.packageName
+    for (const other of graph.values()) {
+      if (!other.dependencies.has(name)) continue
+      other.indegree -= 1
+      if (other.indegree === 0) {
+        ready.push(other)
+        ready.sort(byPackageName)
       }
     }
   }
 
   let cycle: string[] | null = null
-  if (ordered.length !== nodes.size) {
-    cycle = [...nodes.keys()].filter((n) => !ordered.some((s) => s.packageName === n)).sort()
+  if (ordered.length !== graph.size) {
+    cycle = [...graph.keys()].filter((n) => !ordered.some((s) => s.packageName === n)).sort()
   }
 
   return { ordered, missing, cycle, rangeMismatches }

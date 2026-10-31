@@ -24,6 +24,11 @@ Substantial and mostly good.
   `guard.plugin_capability_trust`, `guard.plugin_extension_identifier`.
 - **`eslint.config.js`** enables `no-explicit-any` and `no-non-null-assertion` on this surface, which
   no other part of the repo gets. `00-foundation.md` section 5 measures where that list falls short.
+  **In sol it is a glob rather than a hand list, and it is green since 2026-10-31**: wave 1 widened it
+  to `packages/*/src/sdk/**` and `packages/*/src/exceptions/**`, the carry landed 30 violations inside
+  it, and `WAVE-2-2026-10-31-the-carry.md` records the pass that repaired them as type design, along
+  with the measurement that reframes this bullet: the glob is two directories and the published surface
+  is a different set, overlapping in three of the 24 `any` sites the nineteen goldens carry.
 - **`executeExtension`** with a deadline and an abort signal, which is how every plugin callback is
   actually invoked. **Corrected by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 28):
   the universality in that sentence is withdrawn. It holds for the authorizer chain at

@@ -42,9 +42,12 @@ kernel and 124 defects in the old core, every row anchored to a file and a line.
 `design/sol-build/WAVE-2-2026-10-31-the-carry.md` is the newest record and **it is the state of the build:
 read it first**. The kernel is carried: 280 landing rows, 279 files from the package frozen at `e861abd`,
 the seventeen barrels, the nineteen entries and **the nineteen goldens, which are now the specification
-every later wave diffs against**. The rows the carry measured are 190 `carried` and 90 `rewritten`, where
-the decision of 2026-09-29 predicted 231 and 49, and 31 of the 41 it re-verdicted were a doc comment
-api-extractor refuses. Its closing round raised **20 findings, eight blocking**, and the first is not
+every later wave diffs against**. The rows the carry measured are **186 `carried` and 94 `rewritten`**,
+where the decision of 2026-09-29 predicted 231 and 49, and 31 of the 41 it re-verdicted were a doc comment
+api-extractor refuses. The carry itself measured 190 and 90, and nine rows moved on 2026-10-31 when the
+thirty lint errors were repaired: four from `carried`, and the vocabulary gained an **eighteenth word,
+`abi-rigor`**. Rule 5's mechanical set fell from 42 rows to 39 in the same pass, which is a real loss of
+machine judgement over three bodies and is why that count is in two docblocks. Its closing round raised **20 findings, eight blocking**, and the first is not
 wave 2's at all: **every guard in this repository was a silent no-op on Node 24.0 and 24.1**, because 33
 of them test `import.meta.main`, which begins to exist in 24.2.0, while `engines.node` admitted `>=24.0.0`.
 That is now `>=24.2.0` with `engine-strict=true`, a `.nvmrc` and a refusal with exit 2 in each script, so
@@ -325,7 +328,8 @@ against a patched input and asserts the run goes red. `check-crossrefs` has 29 c
 `check-invariant-ids` 13, `build-invariants` 12, `check-anchors` 27, `build-demand-coverage` 20,
 `check-readme-counts` 15, `check-isthmus-pillar` 18, `check-record-closing-round` 27,
 `check-inputs-adjudicated` 24, `check-evidence-corpus` 59, `build-abi-partition` 11,
-`build-carry-manifest` 43 and `take-census` 61. `carry-readers.mjs` has 33 and `demand-readers.mjs`
+`build-carry-manifest` 136, a number this line carried as 43 from the day that generator landed while
+the rows, the panel and three rounds grew its suite, and `take-census` 61. `carry-readers.mjs` has 33 and `demand-readers.mjs`
 34, and neither is a gate: they are the readers the two censuses are built on, kept outside
 `_evidence/` because a module that calls `declareCorpus` at the top cannot be imported, so a matcher
 living inside a scanner is one no test can reach. `carry-readers.mjs` was moved out on 2026-09-24

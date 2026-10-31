@@ -188,6 +188,22 @@ export interface DiscoveredSatellite {
 }
 
 /**
+ * A JSON object, narrowed so that reading a field off it is typed rather than cast.
+ *
+ * WHY THIS EXISTS AND WHY IT IS ONE FUNCTION. Everything below parses a third party's
+ * `package.json`, so every field starts as `unknown` and has to be narrowed before it is read.
+ * This module did that three ways: twice with `(entry as any).pkg`, which turns off checking for
+ * the whole expression and was eight of the thirty sites the ABI rigor rules flagged, and three
+ * times with the inline `!value || typeof value !== 'object' || Array.isArray(value)` followed by
+ * a cast to this exact type. The cast was sound and the `any` was not, and keeping both spellings
+ * is how one of them drifts. A predicate narrows `any` as well as `unknown`, so the
+ * `Array.isArray` on the arrays below, which TypeScript narrows to `any[]`, stops leaking an
+ * implicit `any` per entry too.
+ */
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/**
  * Parse `dependsOn`: an array whose entries are either a bare package-name
  * string (`"@me/dep"`) or an object `{ pkg, range? }`. Invalid entries are
  * dropped with a warning; an empty/invalid result yields `undefined`.
@@ -203,18 +219,13 @@ function parseDependsOn(
     return undefined
   }
   const out: SatelliteDependency[] = []
-  for (const entry of value) {
+  for (const entry of value as unknown[]) {
     if (typeof entry === 'string' && entry.length > 0) {
       out.push({ pkg: entry })
-    } else if (
-      entry &&
-      typeof entry === 'object' &&
-      typeof (entry as any).pkg === 'string' &&
-      (entry as any).pkg.length > 0
-    ) {
-      const dep: SatelliteDependency = { pkg: (entry as any).pkg }
-      if (typeof (entry as any).range === 'string' && (entry as any).range.length > 0) {
-        dep.range = (entry as any).range
+    } else if (isRecord(entry) && typeof entry.pkg === 'string' && entry.pkg.length > 0) {
+      const dep: SatelliteDependency = { pkg: entry.pkg }
+      if (typeof entry.range === 'string' && entry.range.length > 0) {
+        dep.range = entry.range
       }
       out.push(dep)
     } else {
@@ -249,9 +260,9 @@ function parseMigrationAliases(
     return undefined
   }
   const out: SatelliteMigrationAlias[] = []
-  for (const entry of value) {
-    const from = (entry as any)?.from
-    const migration = (entry as any)?.migration
+  for (const entry of value as unknown[]) {
+    const from = isRecord(entry) ? entry.from : undefined
+    const migration = isRecord(entry) ? entry.migration : undefined
     const okFrom = typeof from === 'string' && from.length > 0
     const okMigration =
       typeof migration === 'string' &&
@@ -277,8 +288,8 @@ function parseMigrationAliases(
  * non-numeric values are ignored; an object with no usable key yields `undefined`.
  */
 function parseCoverageFloors(value: unknown): SatelliteCoverageFloors | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
-  const obj = value as Record<string, unknown>
+  if (!isRecord(value)) return undefined
+  const obj = value
   const out: SatelliteCoverageFloors = {}
   for (const key of ['lines', 'functions', 'branches', 'statements'] as const) {
     const v = obj[key]
@@ -320,15 +331,12 @@ export function readSatelliteManifest(
   pkgJson: unknown,
   onWarn: (message: string) => void = () => {}
 ): SatelliteManifest | null {
-  if (!pkgJson || typeof pkgJson !== 'object') return null
-  const raw = (pkgJson as Record<string, unknown>).lasagnaSatellite
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  if (!isRecord(pkgJson)) return null
+  const raw = pkgJson.lasagnaSatellite
+  if (!isRecord(raw)) return null
 
-  const obj = raw as Record<string, unknown>
-  const pkgName =
-    typeof (pkgJson as Record<string, unknown>).name === 'string'
-      ? ((pkgJson as Record<string, unknown>).name as string)
-      : '<unknown package>'
+  const obj = raw
+  const pkgName = typeof pkgJson.name === 'string' ? pkgJson.name : '<unknown package>'
 
   if (typeof obj.name !== 'string' || obj.name.length === 0) {
     onWarn(`[lasagna] ${pkgName}: "lasagnaSatellite.name" is required — ignoring the manifest`)

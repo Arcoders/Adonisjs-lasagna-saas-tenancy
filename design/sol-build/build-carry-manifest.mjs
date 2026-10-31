@@ -308,14 +308,14 @@ export const PLACEMENT = {
   'src/sdk/brands.ts': ['packages/sol/src/sdk/brands.ts', '/sdk', 'rewritten', ['forced-export', 'published-up']],
   'src/sdk/builders.ts': ['packages/sol/src/plugin/builders.ts', '/plugin', 'rewritten', ['seam-types']],
   'src/sdk/capabilities.ts': ['packages/sol/src/plugin/capabilities.ts', '/plugin', 'carried'],
-  'src/sdk/configure_kit.ts': ['packages/sol/src/sdk/configure_kit.ts', '/sdk', 'rewritten', ['old-name']],
+  'src/sdk/configure_kit.ts': ['packages/sol/src/sdk/configure_kit.ts', '/sdk', 'rewritten', ['old-name', 'abi-rigor']],
   'src/sdk/contract.ts': ['packages/sol/src/sdk/contract.ts', '/sdk', 'rewritten', ['doc-comment', 'published-up']],
-  'src/sdk/contract_version.ts': ['packages/sol/src/sdk/contract_version.ts', '/sdk', 'rewritten', ['doc-comment']],
+  'src/sdk/contract_version.ts': ['packages/sol/src/sdk/contract_version.ts', '/sdk', 'rewritten', ['doc-comment', 'abi-rigor']],
   'src/sdk/define_plugin.ts': ['packages/sol/src/plugin/define_plugin.ts', '/plugin', 'rewritten', ['facade-type']],
-  'src/sdk/dependencies.ts': ['packages/sol/src/sdk/unpublished/dependencies.ts', 'unpublished', 'carried'],
+  'src/sdk/dependencies.ts': ['packages/sol/src/sdk/unpublished/dependencies.ts', 'unpublished', 'rewritten', ['abi-rigor']],
   'src/sdk/guard_audit.ts': ['packages/sol/src/sdk/guard_audit.ts', '/sdk', 'carried'],
   'src/sdk/index.ts': ['', 'unpublished', 'dropped'],
-  'src/sdk/manifest.ts': ['packages/sol/src/sdk/manifest.ts', '/sdk', 'carried'],
+  'src/sdk/manifest.ts': ['packages/sol/src/sdk/manifest.ts', '/sdk', 'rewritten', ['abi-rigor']],
   'src/sdk/plugin.ts': ['', 'unpublished', 'dropped'],
   'src/sdk/plugin_api_version.ts': ['packages/sol/src/plugin/plugin_api_version.ts', '/plugin', 'rewritten', ['doc-comment']],
   'src/sdk/plugin_env.ts': ['packages/sol/src/plugin/unpublished/plugin_env.ts', 'unpublished', 'carried'],
@@ -371,9 +371,9 @@ export const PLACEMENT = {
   'src/services/doctor/types.ts': ['packages/sol/src/health/types.ts', '/health', 'carried'],
   'src/services/evaluation_strategy_registry.ts': ['@adonisjs-lasagna/feature-flags', 'unpublished', 'departs'],
   'src/services/extension_registry.ts': ['packages/sol/src/sdk/extension_registry.ts', '/sdk', 'rewritten', ['doc-comment']],
-  'src/services/extensions/execute_extension.ts': ['packages/sol/src/sdk/execute_extension.ts', '/sdk', 'rewritten', ['doc-comment']],
+  'src/services/extensions/execute_extension.ts': ['packages/sol/src/sdk/execute_extension.ts', '/sdk', 'rewritten', ['doc-comment', 'abi-rigor']],
   'src/services/feature_flag_service.ts': ['@adonisjs-lasagna/feature-flags', 'unpublished', 'departs'],
-  'src/services/hook_registry.ts': ['packages/sol/src/sdk/hook_registry.ts', '/sdk', 'rewritten', ['split']],
+  'src/services/hook_registry.ts': ['packages/sol/src/sdk/hook_registry.ts', '/sdk', 'rewritten', ['split', 'abi-rigor']],
   'src/services/impersonation_service.ts': ['@adonisjs-lasagna/impersonation', 'unpublished', 'departs'],
   'src/services/index.ts': ['', 'unpublished', 'dropped'],
   'src/services/isolation/active_driver.ts': ['packages/sol/src/isolation/active_driver.ts', '/isolation', 'rewritten', ['seam']],
@@ -415,11 +415,11 @@ export const PLACEMENT = {
   'src/services/quota/keys.ts': ['@adonisjs-lasagna/quotas', 'unpublished', 'departs'],
   'src/services/quota/plan_storage.ts': ['@adonisjs-lasagna/quotas', 'unpublished', 'departs'],
   'src/services/quota_service.ts': ['@adonisjs-lasagna/quotas', 'unpublished', 'departs'],
-  'src/services/rate_limiter.ts': ['packages/sol/src/sdk/rate_limiter.ts', '/sdk', 'rewritten', ['doc-comment']],
+  'src/services/rate_limiter.ts': ['packages/sol/src/sdk/rate_limiter.ts', '/sdk', 'rewritten', ['doc-comment', 'abi-rigor']],
   'src/services/read_replica_service.ts': ['packages/sol/src/isolation/read_replica_service.ts', '/isolation', 'carried'],
   'src/services/resilience_service.ts': ['packages/sol/src/observability/resilience.ts', '/observability', 'rewritten', ['formatting']],
   'src/services/resolve_database.ts': ['', 'unpublished', 'dropped'],
-  'src/services/resolve_tenant_repository.ts': ['packages/sol/src/sdk/resolve_tenant_repository.ts', '/sdk', 'carried'],
+  'src/services/resolve_tenant_repository.ts': ['packages/sol/src/sdk/resolve_tenant_repository.ts', '/sdk', 'rewritten', ['abi-rigor']],
   'src/services/resolvers/builtins.ts': ['packages/sol/src/identity/builtins.ts', 'unpublished', 'rewritten', ['seam-types']],
   'src/services/resolvers/index.ts': ['', 'unpublished', 'dropped'],
   'src/services/resolvers/registry.ts': ['packages/sol/src/identity/registry.ts', 'unpublished', 'rewritten', ['seam-types']],
@@ -458,7 +458,7 @@ export const PLACEMENT = {
   'src/utils/audit_export.ts': ['packages/sol/src/audit/unpublished/audit_export.ts', 'unpublished', 'carried'],
   'src/utils/backoffice_table.ts': ['packages/sol/src/isolation/backoffice_table.ts', '/isolation', 'rewritten', ['doc-comment']],
   'src/utils/cache.ts': ['packages/sol/src/observability/cache.ts', '/observability', 'rewritten', ['forced-export']],
-  'src/utils/concurrency.ts': ['packages/sol/src/sdk/concurrency.ts', '/sdk', 'carried'],
+  'src/utils/concurrency.ts': ['packages/sol/src/sdk/concurrency.ts', '/sdk', 'rewritten', ['abi-rigor']],
   'src/utils/crypto.ts': ['packages/sol/src/secrets/crypto.ts', '/secrets', 'carried'],
   'src/utils/dependency_outage.ts': ['packages/sol/src/observability/dependency_outage.ts', '/observability', 'carried'],
   'src/utils/env.ts': ['packages/sol/src/sdk/env.ts', '/sdk', 'carried'],
@@ -625,9 +625,10 @@ export const CROSSWALK_FLOOR = 166
  * what `carried` means, the file's own content landing unchanged with only the specifiers the move forces
  * and the named export MFT-07 forces, and a verdict that can be swapped for its opposite with nothing
  * reporting it holds no such meaning. So a `rewritten` row names why and a `carried` row names nothing,
- * and four of the words are held against committed data in both directions: `split` against the
+ * and five of the words are held against committed data in both directions: `split` against the
  * crosswalk, `imports-departing` against the import edges the carry census records, `wave-2-anchor`
- * against the anchor ledger, and `wave-1-collision` against the files wave 1 committed. The other seven
+ * against the anchor ledger, `wave-1-collision` against the files wave 1 committed, and `abi-rigor`
+ * against the surface `eslint.config.js` enables its two strictest rules on. The other eight
  * are declared, and the check that holds them is wave 2's diff against the frozen bodies.
  */
 export const REASONS = {
@@ -648,7 +649,24 @@ export const REASONS = {
   'facade-type': "20-execution.md's wave 2 item 11: definePlugin's return type becomes a declaration /plugin owns",
   formatting: 'the formatter the frozen bytes were written by, pinned at 3.8.4: a line whose specifier the move shortened is reflowed',
   'published-up': "rule 9 of 24-layout.md: a module whose declarations a published signature names moves up out of the unpublished class whole, so the row's destination and its entry change with it",
+  'abi-rigor': "the ABI rigor block of eslint.config.js, which 10-platform.md names: an `any` or a non-null assertion on the surface a satellite compiles against is replaced by the type sol requires, under the user's decision of 2026-10-31",
 }
+
+/**
+ * The directories of a package the ABI rigor block of `eslint.config.js` covers, which is the only
+ * surface the `abi-rigor` reason may be claimed on.
+ *
+ * A DECLARED LIST HELD AGAINST THE CONFIG, not a second copy of it. The block's two globs take any
+ * package and then recurse under `src/sdk/` and `src/exceptions/`, and this generator cannot
+ * read a JavaScript config without parsing it, so the list is declared here and the self-test holds
+ * it against `eslint.config.js` where that file is present. The rule it drives is narrow on purpose:
+ * it refuses the word on a row that lands anywhere else, which is what stops `abi-rigor` becoming the
+ * reason a hand reaches for when the real one is harder to write. What it cannot do is the other
+ * direction, since whether a frozen body carried an escape is a fact about the frozen tree; what
+ * holds that is `npm run lint` over the landed tree, which is red while one escape survives inside
+ * the same globs.
+ */
+export const ABI_RIGOR_SURFACE = ['src/sdk/', 'src/exceptions/']
 
 /**
  * Symbols `CROSSWALK.md` places at a sol entry that sol writes anew rather than carries, each with the
@@ -1299,6 +1317,12 @@ export function validate({ files, entries, placement, anchors = new Map(), place
     if (verdict !== 'rewritten' && rs.length > 0) {
       v.push(`${path} is ${verdict} and names reasons, which only a rewritten row carries`)
     }
+    if (rs.includes('abi-rigor') && !ABI_RIGOR_SURFACE.some((dir) => to.includes(`/${dir}`))) {
+      v.push(
+        `${path} says abi-rigor and lands at ${to}, which is outside the surface eslint.config.js enables ` +
+          `no-explicit-any and no-non-null-assertion on (${ABI_RIGOR_SURFACE.join(', ')}), so no lint rule there asked for the change`
+      )
+    }
     if (verdict !== 'carried' && verdict !== 'rewritten') continue
     const file = known.get(path)
     if (file && destinationsFor(file, placed, renamed, redeclared).entries.size > 1 && !rs.includes('split')) {
@@ -1571,9 +1595,10 @@ export function render(census, entries, placement, placed = new Map(), renamed =
   out.push('## Why a row is rewritten')
   out.push('')
   out.push(
-    'A closed vocabulary. Four of the reasons are held by `build-carry-manifest.mjs` against committed data in both ' +
+    'A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` against committed data in both ' +
       'directions: `split` against `CROSSWALK.md`, `imports-departing` against the import edges the carry census ' +
-      'records, `wave-2-anchor` against `anchor-debt.json`, and `wave-1-collision` against the files wave 1 committed. ' +
+      'records, `wave-2-anchor` against `anchor-debt.json`, `wave-1-collision` against the files wave 1 committed, and ' +
+      '`abi-rigor` against the surface `eslint.config.js` enables `no-explicit-any` and `no-non-null-assertion` on. ' +
       'The others are declared, and what holds them is wave 2\'s diff against the frozen bodies.'
   )
   out.push('')
@@ -2068,6 +2093,12 @@ function selfTest() {
     ['un fichero que aterriza fuera de src/ sin ser una plantilla falla', base({ placement: { ...good, 'src/a.ts': ['packages/sol/utils/a.ts', '.', 'carried'] } }), 1],
     ['una plantilla movida de su ruta congelada falla', base({ placement: { ...good, 'stubs/c.stub': ['packages/sol/stubs/other.stub', UNPUBLISHED, 'carried'] } }), 1],
     ['mutante nulo: la plantilla en su ruta congelada no falla', base({ placement: { ...good, 'stubs/c.stub': ['packages/sol/stubs/c.stub', UNPUBLISHED, 'carried'] } }), 0],
+    // abi-rigor, the eighteenth word, landed 2026-10-31 with the thirty lint sites. The rule is
+    // narrow on purpose: it refuses the word anywhere outside the surface eslint.config.js enables
+    // the two rules on, which is what stops it becoming the reason a hand reaches for.
+    ['abi-rigor sobre un destino fuera de la superficie de rigor falla', base({ placement: { ...good, 'src/b.ts': ['packages/sol/src/b.ts', UNPUBLISHED, 'rewritten', ['abi-rigor']] } }), 1],
+    ['mutante nulo: abi-rigor sobre un destino en src/sdk/ no falla', base({ placement: { ...good, 'src/b.ts': ['packages/sol/src/sdk/b.ts', UNPUBLISHED, 'rewritten', ['abi-rigor']] } }), 0],
+    ['mutante nulo: abi-rigor sobre un destino en src/exceptions/ no falla', base({ placement: { ...good, 'src/b.ts': ['packages/sol/src/exceptions/b.ts', UNPUBLISHED, 'rewritten', ['abi-rigor']] } }), 0],
     ['split sin particion en CROSSWALK.md ni en DECLARED_SPLITS falla', base({ placement: { ...good, 'src/b.ts': ['packages/sol/src/b.ts', UNPUBLISHED, 'rewritten', ['split']] } }), 1],
     ['mutante nulo: el mismo split declarado en DECLARED_SPLITS no falla', base({ placement: { ...good, 'src/b.ts': ['packages/sol/src/b.ts', UNPUBLISHED, 'rewritten', ['split']] }, declaredSplits: { 'src/b.ts': 'x' } }), 0],
     ['una linea de DECLARED_SPLITS cuya fila no dice split falla', base({ declaredSplits: { 'src/b.ts': 'x' } }), 1],
@@ -2233,6 +2264,25 @@ function selfTest() {
   say('el lastre da la ola mas temprana de una ruta, en cualquier orden de claves', w1 === 2 && w2 === 2, `${w1} ${w2}`)
   // Wave 1's files are a declared list, held against the tree where the tree is present.
   say('WAVE_ONE_FILES existe en el arbol donde el arbol esta', !existsSync('packages/sol/src') || WAVE_ONE_FILES.every((f) => existsSync(f)))
+
+  // ABI_RIGOR_SURFACE is a declared list and this is what holds it against the file it paraphrases,
+  // where that file is present. Both directions: every directory here appears in a glob of the ABI
+  // rigor block, and every glob of that block names a directory here. Without this the list could
+  // outlive a change to eslint.config.js and the `abi-rigor` reason would be admitted on a surface
+  // no lint rule covers, which is the drift _evidence/lint-scope-drift.mjs measured in the frozen
+  // tree's hand-written version of the same block.
+  const eslintConfig = existsSync('eslint.config.js') ? readFileSync('eslint.config.js', 'utf8') : null
+  const rigorGlobs = eslintConfig
+    ? [...eslintConfig.matchAll(/'packages\/\*\/(src\/[\w-]+\/)\*\*\/\*\.ts'/g)].map((m) => m[1])
+    : null
+  say(
+    `ABI_RIGOR_SURFACE son los globos del bloque de rigor de eslint.config.js, ambas direcciones`,
+    rigorGlobs === null ||
+      (rigorGlobs.length === ABI_RIGOR_SURFACE.length &&
+        ABI_RIGOR_SURFACE.every((d) => rigorGlobs.includes(d)) &&
+        rigorGlobs.every((d) => ABI_RIGOR_SURFACE.includes(d))),
+    JSON.stringify({ declared: ABI_RIGOR_SURFACE, inConfig: rigorGlobs })
+  )
   say('el censo registra las aristas, y la importacion dinamica de plugin_data_change.ts entre ellas', Array.isArray(pdc?.localImports) && pdc.localImports.includes('src/services/metrics_service.ts'))
 
   // The anchor reader, over the committed ledger rather than over a paraphrase of it.

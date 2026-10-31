@@ -442,7 +442,8 @@ named in section G rather than glossed.
   `sdk/unpublished/dependencies.ts` 8, `sdk/hook_registry.ts` 5 and `sdk/resolve_tenant_repository.ts` 3
   among them. Either those 30 sites lose the escape hatch or the glob narrows with named debt, and
   **whether a carry may change the shape of a published ABI to satisfy a lint rule is not a carry's
-  call**. The user has it.
+  call**. The user has it. **Answered on 2026-10-31: the sites lose the escape, as type design rather
+  than as cleanup**, and the pass is below under its own heading.
 - **Five specs of `tests/@guarantees/isolation/unit/isolation_provider_wiring.spec.ts`**, wave 1's, in two
   classes the round separated. Two run in process and fail because the provider now orchestrates the
   installers while their fake application has no container. The other three run a child process that no
@@ -522,6 +523,72 @@ A campaign of 29 mutants over the gate is committed at
 names a file declares, so it returns a default-only class's own name and the word `default`, and
 `export *` re-exports neither.
 
+**The thirty lint sites, repaired as type design.** The user's answer of 2026-10-31 to the first red
+above was that the sites lose the escape and that the work is type and mechanism design rather than
+cleanup, since an `any` on the surface a satellite compiles against is a hole in somebody else's
+package. `npm run lint` is green over `packages/` with no debt file and no narrowed glob.
+
+**What was measured before anything was edited, because three of the thirty were not what they looked
+like.** Removing all thirteen non-null assertions at once and typechecking said that **twelve are
+load-bearing and one is a no-op**: `contract_version.ts:96` asserted `result.message` on a value a
+discriminated union had already narrowed, so `no-non-null-assertion` was flagging an assertion that
+asserted nothing. The two published seams typed `() => Promise<any>` were measured by compiling the
+real `@adonisjs/redis` service against a minimal interface of the four commands and the `exec` the
+counter actually drives, and it satisfies it; the published container resolver was measured the same
+way against three candidate shapes, and `make(key: symbol): Promise<unknown>` is satisfied by both
+`app.container` and an HTTP context's request-scoped resolver. That last one **removes a cast rather
+than moving one**: `resolve_tenant_repository.ts`'s docblock called `TENANT_REPOSITORY as any` the one
+unavoidable cast in the package, and it was only unavoidable because the parameter was typed `any`.
+
+**Twelve assertions and seventeen `any`s, by what replaced them.** A shared iterator in
+`concurrency.ts`, where a bounds check would have been worse than the assertion rather than better,
+because `T` may include `undefined` and a worker that skipped such an item would drop work silently;
+the pull is `next()` and not `for...of`, because a `for...of` body that throws closes the iterator for
+every other worker and the module's Failure isolation paragraph is written over the opposite.
+`Capitalize<E>` and `charAt(0)` for the declarative key in `hook_registry.ts`, whose store becomes
+`TenantLifecycleHook<never>[]`: a hook of any context is assignable to it, so three of that file's
+four `any`s disappear with no cast at all and the fourth, the read in `run`, is one cast where the key
+proves the context. `error: unknown` with the message read once, which also repairs a latent defect:
+`error?.message` off an `any` is `undefined` for everything a hook can throw that is not an `Error`. A
+`isRecord` predicate in `manifest.ts`, which is MFT-08's own parser, replacing eight `(entry as
+any).pkg` reads and the module's three hand-written copies of the same narrowing, so the file now
+carries no cast at all. Pairs that travel together in `configure_kit.ts`, where the name and the file
+were separated and the file looked up again. And one record per node in
+`sdk/unpublished/dependencies.ts`, replacing three parallel maps whose parallelism was the entire
+truth of five assertions: the queue and the ready list hold nodes, so every read comes off something
+already in hand, and the loops pull with their own condition instead of asserting a non-empty queue.
+
+**What it cost in mechanism, which is the half a reviewer should check.** Nine carry rows changed, so
+the manifest reads **186 `carried` and 94 `rewritten`** where the carry measured 190 and 90. Four rows
+left `carried`, and their four ledger rows left with them, which is what rule 2 of
+`check-carried-diff.mjs` demands in both directions; that gate caught all four files three ways
+before the ledger was touched, by rules 1, 2 and 4, on the first real change after it landed. The
+vocabulary gained an **eighteenth word**, `abi-rigor`, and it is the fifth held against committed
+data rather than declared: a row claiming it must land inside the surface `eslint.config.js` enables
+the two rules on, `ABI_RIGOR_SURFACE` is held against that file's globs in both directions by a
+self-test case, and what holds the other direction is `npm run lint` itself, which is red while one
+escape survives inside those globs. **Rule 5's mechanical set fell from 42 rows to 39**: three rows
+that were `doc-comment` alone now carry a hand-made type change, which is not predictable, so they
+left the set the gate can judge by token stream. That is a real loss and the count is the only trace
+of it, which is why it is in two docblocks and here.
+
+**Five planted states, and three of them is the honest count.** The type-level form of watching a
+guard fail is planting what the `any` used to accept and seeing the compiler refuse it. A Redis stub
+with no `pipeline`, one whose pipeline is missing the `zcard` the reading depends on, and the same hole
+passed through `ExecuteExtensionOptions` are all refused now and all compiled before. The other two are
+not refusals and are recorded as such rather than counted: a `make` taking no parameters is assignable
+to `make(key: symbol)`, because a function of fewer parameters is assignable to one of more, so what
+the resolver's change buys is the published key kind and the cast it deleted and not a caller it turns
+away; and a hook registered for `provision` was already refused a restore context by `before<E>`'s own
+signature, so the store's `any` was an internal hole, which is what its docblock claims and no more.
+
+**And the golden moved, which is the review artefact.** Only `etc/sol.sdk.api.md`: three `any` sites
+replaced, and two new published interfaces, `RateLimitPipeline` and `RateLimitRedis`, which are sol's
+own types rather than an import and are therefore what ABI-03 asks of a published signature. 186 rows
+hold against `git ls-tree e861abd` with the frozen repository given, 36 of 41 specs pass as before with
+the same five wave-1 failures, and the committed campaign of 40 mutants over the carried-diff gate
+still leaves none alive over the new row set.
+
 **Owed by this wave, and the first is the largest.**
 
 - **ABI-03's scan has no name**, which the item this list used to carry did not know. Its Mechanism in
@@ -560,6 +627,22 @@ names a file declares, so it returns a default-only class's own name and the wor
   longer has.
 - **The round's reproductions**, section F's last paragraph: one campaign is committed and the rest are
   recipes.
+- **The published surface carries 24 `any` and the ABI rigor glob reaches 3 of them**, which is the
+  measurement the lint pass below made and the reason it is owed rather than done. The 24 are in nine
+  of the nineteen goldens: `/observability` 6, `/isolation` 4, `/middleware` 4, `/commands` 2,
+  `/health` 2, `/sdk` 3 before the pass and 0 after it, and one each in `.`, `/audit` and `/models`.
+  **So the rule's subject is two directories and the thing it is for is the published surface**, and
+  the two overlap in three sites. The mechanism that would have the right subject reads the goldens
+  rather than the source, needs a declared debt list that only shrinks for the 21 that remain, and is
+  a new invariant rather than an extension of ABI-03, whose subject is a third party's type and not
+  the absence of one. Named here rather than built, because a new invariant is a record with a
+  behaviour-only round.
+- **`useUnknownInCatchVariables` is `false` in the root tsconfig**, so every `catch (error)` in the
+  package binds an implicit `any` that no lint rule can see, and the rigor block bans the explicit
+  spelling of exactly that type. Measured while repairing `hook_registry.ts`, whose `#logAfterFailure`
+  took `error: any` and read `error?.message` off it, which is `undefined` for everything a hook can
+  throw that is not an `Error`. Turning the flag on is a repo-wide change with its own blast radius
+  and it is not this pass's.
 
 **Carried forward from the record of 2026-10-06, still open.**
 

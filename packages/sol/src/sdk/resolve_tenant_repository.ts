@@ -6,12 +6,18 @@ import type { TenantRepositoryContract, TenantMetadata } from '../types/contract
 /**
  * Resolve the host's tenant repository from the container.
  *
- * The `as any` on the binding key is the one unavoidable cast in the whole
- * package: the container can't infer a return type from a `Symbol` token, and
- * `types/contracts.ts` keeps that symbol in a types-only module on purpose (no
- * runtime imports). Funnelling every lookup through here means the cast lives in
- * exactly one place and callers get a properly typed result instead of repeating
- * `make(TENANT_REPOSITORY as any) as TenantRepositoryContract` at 50+ sites.
+ * ONE CAST, AND IT IS ON THE RESULT RATHER THAN ON THE KEY. The container cannot infer a return
+ * type from a `Symbol` token, and `types/contracts.ts` keeps that symbol in a types-only module
+ * on purpose (no runtime imports), so the lookup's result has to be named by hand. Funnelling
+ * every lookup through here means that happens in exactly one place instead of 50+ call sites
+ * repeating it.
+ *
+ * The frozen body cast twice, `make(key: any)` in this signature and `TENANT_REPOSITORY as any`
+ * at the call, and the second one existed only because of the first: a parameter typed
+ * `make(key: symbol)` accepts the symbol with no cast at all. Both the app container and an HTTP
+ * context's request-scoped resolver satisfy that shape, which was measured by compiling each
+ * against it rather than assumed, and a satellite reading this signature now learns which key
+ * kind the resolver is asked for instead of reading `any`.
  *
  * That ~40-site funnel is also the core-access choke point: because untrusted
  * plugin code has no legitimate reason to reach the cross-tenant repository,
@@ -29,8 +35,8 @@ import type { TenantRepositoryContract, TenantMetadata } from '../types/contract
  * is correct for the singleton `TENANT_REPOSITORY` binding.
  */
 export async function resolveTenantRepository<TMeta extends object = TenantMetadata>(
-  resolver: { make(key: any): Promise<any> } = app.container
+  resolver: { make(key: symbol): Promise<unknown> } = app.container
 ): Promise<TenantRepositoryContract<TMeta>> {
   assertCoreAccessAllowed('tenant-repository')
-  return (await resolver.make(TENANT_REPOSITORY as any)) as TenantRepositoryContract<TMeta>
+  return (await resolver.make(TENANT_REPOSITORY)) as TenantRepositoryContract<TMeta>
 }

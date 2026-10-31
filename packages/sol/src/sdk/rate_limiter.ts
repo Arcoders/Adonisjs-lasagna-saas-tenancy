@@ -1,6 +1,34 @@
 import { randomUUID } from 'node:crypto'
 
 /**
+ * The pipeline this counter drives, and nothing else it could reach.
+ *
+ * Four commands and an `exec`, declared here because the seam below used to be typed
+ * `Promise<any>`: a satellite reading that signature learned nothing about what it had to pass,
+ * and sol lost every check on what it called. `exec` carries ioredis's real contract, the one
+ * the paragraph on {@link consumeRateLimit} is written about: it RESOLVES with per-command
+ * `[error, value]` tuples rather than rejecting, which is why a value here is `unknown` and the
+ * reading below is the code that judges it. The command methods return `unknown` because this
+ * counter discards what they return and a client that chains is free to return itself.
+ *
+ * It is sol's own interface rather than an import, which is what `03-abi.md`'s ABI-03 asks of a
+ * published signature, and the real `@adonisjs/redis` service satisfies it: that was measured by
+ * compiling the service against this shape, not assumed.
+ */
+export interface RateLimitPipeline {
+  zremrangebyscore(key: string, min: string | number, max: string | number): unknown
+  zadd(key: string, score: number, member: string): unknown
+  zcard(key: string): unknown
+  expire(key: string, seconds: number): unknown
+  exec(): Promise<[Error | null, unknown][] | null>
+}
+
+/** The one method the counter needs from a Redis client. */
+export interface RateLimitRedis {
+  pipeline(): RateLimitPipeline
+}
+
+/**
  * Input shape for {@link consumeRateLimit}, bundling everything the sliding-window
  * counter needs for a single hit. It carries an injectable `getRedis` accessor so
  * the primitive stays importable without a booted app, the bucket `key` whose
@@ -12,7 +40,7 @@ export interface ConsumeRateLimitArgs {
    * Redis accessor, injected so this stays importable without a booted app
    * (the same seam the rate-limit middleware uses for its Redis stub).
    */
-  getRedis: () => Promise<any>
+  getRedis: () => Promise<RateLimitRedis>
   /** The bucket key. The caller owns attribution (tenant/ip/name namespacing). */
   key: string
   windowSeconds: number
