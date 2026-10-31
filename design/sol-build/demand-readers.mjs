@@ -306,6 +306,14 @@ function selfTest() {
 // Guarded by `import.meta.main`, for the reason `carry-readers.mjs` carries at length since 2026-09-27:
 // without it, this suite runs and exits inside ANY process that imports this module while `--self-test`
 // sits in argv, and a gate that imports it then reports success over cases it never ran.
+// Node 24.2.0 is where `import.meta.main` begins to exist. Below it the global is `undefined`,
+// every guard below reads false and this script exits 0 having examined nothing, which is how
+// all 33 of them were silent no-ops while `engines.node` still said `>=24.0.0`. Measured with a
+// 24.1.0 binary on 2026-10-31. A floor that is not read is not a floor, so this refuses.
+if (import.meta.main === undefined) {
+  console.error(`this script needs Node >= 24.2.0, where import.meta.main exists. This is ${process.version}.`)
+  process.exit(2)
+}
 if (import.meta.main && process.argv.includes('--self-test')) {
   process.exit(selfTest() === 0 ? 0 : 1)
 }

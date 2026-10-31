@@ -632,6 +632,17 @@ async function judgeFromInside(ctx, dir, { pkg, configs }, mode) {
   }
   const reclassify = analysis !== null && nameable !== null
 
+  // WHEN THE JUDGEMENT WAS OWED AND DID NOT RUN, THE GOLDENS ARE NOT COMPARABLE, AND SAYING SO ONCE IS
+  // THE WHOLE OF THIS. Every report still carries the `ae-forgotten-export` lines ABI-08 takes out in
+  // memory, so a comparison with the golden reports a change that is the skipped judgement and not a
+  // changed surface. Measured by the closing round of `WAVE-2-2026-10-31-the-carry.md`: one entry whose
+  // extraction threw printed "public API changed ... run --update" for the eleven entries that had not
+  // changed, so the real cause was one line in thirteen and the printed remedy was wrong for all eleven.
+  const judgementSkipped = Boolean(owner.present && !owner.error && ownershipClean && compilerState) && !reclassify
+  if (judgementSkipped) {
+    v.push(`${label}: the goldens were not compared, because the judgement above did not run and every report still carries the lines ABI-08 takes out. Fix the reason above first`)
+  }
+
   // Pass 2: the reports, in verify mode always, so nothing reaches `etc/` from here.
   const heard = new Map()
   for (const c of buildable) {
@@ -714,7 +725,7 @@ async function judgeFromInside(ctx, dir, { pkg, configs }, mode) {
       const temp = join(config.reportTempFolder, reports[0].fileName)
       if (existsSync(temp) && existsSync(c.goldenPath)) changedExactly = readFileSync(temp, 'utf8').replace(/\r\n/g, '\n') !== readFileSync(c.goldenPath, 'utf8').replace(/\r\n/g, '\n')
     }
-    if (mode === 'verify' && (result.apiReportChanged || changedExactly)) {
+    if (mode === 'verify' && !judgementSkipped && (result.apiReportChanged || changedExactly)) {
       v.push(`${c.label}: public API changed but the committed etc/*.api.md was not updated. Fix: node scripts/check-api-report.mjs --package ${dir} --update, read the diff, and commit the golden and the ledger`)
     }
     if (mode === 'canary' || !destination) continue
@@ -1688,6 +1699,14 @@ async function selfTest() {
 // The run.
 // ---------------------------------------------------------------------------------------------
 
+// Node 24.2.0 is where `import.meta.main` begins to exist. Below it the global is `undefined`,
+// every guard below reads false and this script exits 0 having examined nothing, which is how
+// all 33 of them were silent no-ops while `engines.node` still said `>=24.0.0`. Measured with a
+// 24.1.0 binary on 2026-10-31. A floor that is not read is not a floor, so this refuses.
+if (import.meta.main === undefined) {
+  console.error(`this script needs Node >= 24.2.0, where import.meta.main exists. This is ${process.version}.`)
+  process.exit(2)
+}
 if (import.meta.main) {
   if (process.argv.includes('--self-test')) await selfTest()
   const update = process.argv.includes('--update')

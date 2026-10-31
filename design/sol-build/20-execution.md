@@ -361,6 +361,21 @@ the record's closing round added for each such file: it imports the module it au
 every entry that reaches it and no other, and its members land in `etc/sol.augmentations.md` through
 `--update`. The same round closed the shape of an `exports` entry, which sol's map already has.
 
+**Landed 2026-10-31** by `WAVE-2-2026-10-31-the-carry.md`: the rest of item 12's order, which is the carry
+itself with the fifty named exports, the doc-comment repairs of item 9 and the Router move of item 7, then
+ABI-01 over the nineteen entries, then the first golden run through `--update`, then rule 9's remedy to
+zero with item 11's facade type, with the goldens, the cross-entry ledger and the augmentations file
+committed. 280 landing rows, 279 files, and the rows the carry measured are 190 `carried` and 90
+`rewritten` where this document's predecessor predicted 231 and 49. **Item 1's other half does not land
+with it and neither does item 2**: the carried suite is owed, and so is the carried-diff gate this
+document's item 1 names, which the record's closing round measured the full cost of, since nothing in the
+repository reads `carry-ledger.json` and a carried security guard could be rewritten with every gate
+green. **MFT-07's scan, which this document fixes BEFORE the goldens, did not land before them**: the
+goldens were written without it and the round reproduced a module publishing nothing with the gate at
+exit 0, so the ordering this section states was not the ordering executed, and the scan is owed with its
+register row. Item 6's `configure --with=audit` and item 11's satellite fixture are both measured and both
+hold, as measurements rather than as committed fixtures.
+
 ### Wave 3: lifecycle
 
 `07-lifecycle.md`, LIF-01 then LIF-02 and LIF-04 together, then LIF-03. The ordering inside is irreversible and

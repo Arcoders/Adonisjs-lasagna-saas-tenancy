@@ -165,6 +165,12 @@ Named here so no document has to re-argue it.
    emission recipe in the matrix spec, the silent-guard scan green, and **a mutant in the corpus
    naming that guard**. A guard nobody has watched fail is not a guard. `19-verification.md` owns the
    corpus, and the fifth step is the only thing that makes step four's promise checkable.
+   **Extended 2026-10-31** by `WAVE-2-2026-10-31-the-carry.md`: a guard's own test of whether it is the
+   process entry point is part of the guard, and it may not rest on a runtime feature newer than the
+   declared engine floor. The measured reason is that 33 scripts here tested `import.meta.main`, which
+   begins to exist in Node 24.2.0, while `engines.node` admitted `>=24.0.0`, so on an admitted version
+   every one of them exited 0 having examined nothing. An undefined answer to "am I the entry point" is
+   refused with a reason, never read as "no".
 9. **A spec may be rewritten freely. What may not change is that the mutant for the pattern that spec
    closes still goes red.** Sol legitimately changes behaviour everywhere, so "updated to reflect new
    behaviour" is available as an excuse on every single spec in the package. This rule is the only

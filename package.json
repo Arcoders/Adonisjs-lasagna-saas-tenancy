@@ -15,7 +15,7 @@
     "url": "https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/issues"
   },
   "engines": {
-    "node": ">=24.0.0"
+    "node": ">=24.2.0"
   },
   "workspaces": [
     "packages/*"

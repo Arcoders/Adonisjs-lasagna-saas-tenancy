@@ -37,6 +37,14 @@ const EXPECTED_DOMAINS = 13
 // rewrites a generated table, merely because something imported it is one `--record` away from
 // writing a ledger nobody asked it to touch. check-generators-honour-check.mjs rule 2 enforces it
 // by importing every module and asserting the import prints nothing and writes nothing.
+// Node 24.2.0 is where `import.meta.main` begins to exist. Below it the global is `undefined`,
+// every guard below reads false and this script exits 0 having examined nothing, which is how
+// all 33 of them were silent no-ops while `engines.node` still said `>=24.0.0`. Measured with a
+// 24.1.0 binary on 2026-10-31. A floor that is not read is not a floor, so this refuses.
+if (import.meta.main === undefined) {
+  console.error(`this script needs Node >= 24.2.0, where import.meta.main exists. This is ${process.version}.`)
+  process.exit(2)
+}
 if (import.meta.main) {
 const args = process.argv.slice(2)
 const explicitDir = args.find((a) => !a.startsWith('--'))

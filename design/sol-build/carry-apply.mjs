@@ -11,10 +11,24 @@
  * named export MFT-07 forces beside a default binding.
  *
  * WHAT IT RECORDS. For every `carried` row, `carry-ledger.json` holds the git blob id of the frozen body
- * and the exact edits applied. `check-carried-diff.mjs` reverses those edits on the wave-2 body and
- * demands the frozen blob id back, so a `carried` file edited by hand in any other way is red without
- * the frozen tree being present. A `rewritten` row is carried by the same two steps and then edited by
- * hand for the reasons its row names, so it has no ledger entry: its authority is the reason word.
+ * and the edits the committed body carries, which is what makes a reversal possible. A `rewritten` row is
+ * carried by the same two steps and then edited by hand for the reasons its row names, so it has no
+ * ledger entry: its authority is the reason word.
+ *
+ * AND NOTHING READS THE LEDGER YET, WHICH THIS BLOCK CLAIMED IN THE PRESENT TENSE UNTIL 2026-10-31. It
+ * said that `check-carried-diff.mjs` reverses those edits and demands the frozen blob id back, so that a
+ * `carried` file edited by hand was red. There is no such file in the repository. The closing round of
+ * `WAVE-2-2026-10-31-the-carry.md` changed a carried security guard so that `isSafeIdentifier` accepted
+ * any string, and every gate here stayed green. So the ledger makes the check POSSIBLE and performs none
+ * of it: the 190 rows are reversible, not held. The gate is owed, with its own self-test and a register
+ * row, and section G of that record carries it.
+ *
+ * ALSO MEASURED BY THAT ROUND, and it is why a re-run is not a repair: for 9 rows the committed specifier
+ * is one this tool does not compute. `mapTo` sends a specifier to the new path of the target FILE, and
+ * where the target row is `rewritten` with `seam-types` or `split` the declaration has left that file, so
+ * a fresh run writes 9 modules that do not compile. Those 9 carry a specifier a hand computed and the
+ * ledger records the hand's answer, which reverses correctly and keeps the row's verdict true. Do not run
+ * this tool again over a clean tree expecting the committed result.
  *
  * WHAT IT REFUSES. It never overwrites a file that exists, so a rewrite made by hand survives a re-run,
  * and it leaves a specifier alone, naming it in the report, when it resolves to nothing that lands. The
@@ -137,7 +151,15 @@ export function namedExportNeeded(source) {
     /^export\s+default\s+([A-Za-z_$][\w$]*)\s*;?\s*$/m.exec(clean)
   if (!named) return { anonymous: true }
   const name = named[1]
-  if (new RegExp(String.raw`^export\s+(?:declare\s+)?(?:abstract\s+)?(?:const|let|var|function|class|enum)\s+${name}\b`, 'm').test(clean)) return null
+  // `export default class extends Base {}` is an ANONYMOUS class with a heritage clause, and the regex
+  // above reads `extends` as its name, so the appended line was `export { extends }`, which does not
+  // parse. `implements` is the same shape. Found by the closing round of
+  // `WAVE-2-2026-10-31-the-carry.md`; no file of this corpus is of either shape, so no byte moved.
+  if (name === 'extends' || name === 'implements') return { anonymous: true }
+  // `interface` and `type` were missing here, so a file declaring `export interface Foo` with
+  // `export default Foo` was told it needed a named export it already had, and the appended line was a
+  // duplicate. Same round, and again no file of this corpus is of that shape.
+  if (new RegExp(String.raw`^export\s+(?:declare\s+)?(?:abstract\s+)?(?:const|let|var|function|class|enum|interface|type)\s+${name}\b`, 'm').test(clean)) return null
   if (new RegExp(String.raw`^export\s+\{[^}]*\b${name}\b[^}]*\}\s*;?\s*$`, 'm').test(clean)) return null
   if (!declaredNames(source).includes(name)) return { anonymous: true }
   return { name }
@@ -207,6 +229,47 @@ function selfTest() {
   say('rewrite: moved together keeps text, others change', r.edits.length === 1 && r.edits[0][1] === './d.js', JSON.stringify(r.edits))
   say('rewrite: unmapped kept', r.unmapped.length === 1 && r.unmapped[0].spec === '../c/index.js', JSON.stringify(r.unmapped))
   say('rewrite: commented line untouched', r.body.includes("// import y from '../c/d.js'"))
+  // TWO EDITS IN ONE FILE, WHICH NO CASE EXERCISED UNTIL 2026-10-31. Every rewrite case above applies
+  // exactly one edit, so the cursor that stitches the untouched text between edits was never read, and
+  // the closing round of `WAVE-2-2026-10-31-the-carry.md` planted `source.slice(0, site.start)` in place
+  // of `source.slice(cursor, site.start)`, watched all 16 cases pass, and then measured that mutant
+  // corrupting 111 of the carry's 280 outputs. The assertion is on the whole body on purpose: a count of
+  // edits survives that mutant too.
+  const multi = rewriteSpecifiers({
+    source: `import x from '../c/d.js'\nimport y from '../a/b.js'\nexport const q = 1\n`,
+    frozenPath: 'src/a/q.ts',
+    newPath: 'src/z/q.ts',
+    tree: new Set(['src/c/d.ts', 'src/a/b.ts']),
+    mapTo: (t) => (t === 'src/c/d.ts' ? 'src/z/d.ts' : t === 'src/a/b.ts' ? 'src/z/b.ts' : null),
+  })
+  say(
+    'rewrite: two edits stitch the text between them',
+    multi.edits.length === 2 && multi.body === `import x from './d.js'\nimport y from './b.js'\nexport const q = 1\n`,
+    JSON.stringify(multi.body)
+  )
+  // A BARE SPECIFIER IS NOT THIS TOOL'S BUSINESS, and nothing asserted it until 2026-10-31. The round
+  // of `WAVE-2-2026-10-31-the-carry.md` deleted the `startsWith('.')` guard and all twenty cases passed,
+  // including the four it had just added. `resolveFrozen` joins the importer's directory with the
+  // specifier, so a package name that collides with a sibling directory resolves into the tree and the
+  // import of a dependency is rewritten into a relative path. Even where it resolves to nothing, every
+  // bare import in all 280 files joins `unmapped` and the report of specifiers owing a hand edit stops
+  // being readable, which is why this asserts both halves.
+  const bare = rewriteSpecifiers({
+    source: `import p from 'c/d.js'\nimport { DateTime } from 'luxon'\n`,
+    frozenPath: 'src/a/q.ts',
+    newPath: 'src/z/q.ts',
+    tree: new Set(['src/a/c/d.ts']),
+    mapTo: () => 'src/z/d.ts',
+  })
+  say(
+    'rewrite: a bare specifier is neither rewritten nor reported',
+    bare.edits.length === 0 && bare.unmapped.length === 0 && bare.body === `import p from 'c/d.js'\nimport { DateTime } from 'luxon'\n`,
+    JSON.stringify({ edits: bare.edits, unmapped: bare.unmapped })
+  )
+  // An import line at the start of a line INSIDE a block comment, which is the input on which stripping
+  // actually decides anything. The two cases above that mention a comment use `//`, and the line-start
+  // anchor already excludes those before the stripper runs, so both pass with the stripper removed.
+  say('sites: an import line inside a block comment is not a site', specifierSites(`/*\nimport z from '../c/d.js'\n*/\nexport const w = 1\n`).length === 0)
   say('relative: sibling', relativeSpecifier('src/a/x.ts', 'src/a/y.ts') === './y.js')
   say('relative: up', relativeSpecifier('src/a/x.ts', 'src/y.ts') === '../y.js')
   say('named: class', namedExportNeeded('export default class A {}\n')?.name === 'A')
@@ -215,6 +278,9 @@ function selfTest() {
   say('named: identifier default', namedExportNeeded('const a = 1\nexport default a\n')?.name === 'a')
   say('named: anonymous', namedExportNeeded('export default { a: 1 }\n')?.anonymous === true)
   say('named: no default', namedExportNeeded('export const a = 1\n') === null)
+  // The two shapes that made this function emit a line that does not parse, or a duplicate one.
+  say('named: anonymous class with a heritage clause', namedExportNeeded('export default class extends Base {}\n')?.anonymous === true)
+  say('named: already exported interface', namedExportNeeded('export interface Foo { a: 1 }\nexport default Foo\n') === null)
   say('append: ends with newline', appendNamedExport('x\n', 'A').body === 'x\n\nexport { A }\n')
   const fakeListing = (dir) => (dir === 'src/a' ? ['x.ts', 'y.ts'] : ['z.ts'])
   say('barrel: one dir', barrelText(['src/a'], fakeListing) === "export * from './x.js'\nexport * from './y.js'\n")
@@ -309,6 +375,14 @@ function main(argv) {
   for (const k of ['unmapped', 'anonymous', 'skipped']) for (const l of report[k]) console.log(`${k.toUpperCase()} ${typeof l === 'string' ? l : JSON.stringify(l)}`)
 }
 
+// Node 24.2.0 is where `import.meta.main` begins to exist. Below it the global is `undefined`,
+// every guard below reads false and this script exits 0 having examined nothing, which is how
+// all 33 of them were silent no-ops while `engines.node` still said `>=24.0.0`. Measured with a
+// 24.1.0 binary on 2026-10-31. A floor that is not read is not a floor, so this refuses.
+if (import.meta.main === undefined) {
+  console.error(`this script needs Node >= 24.2.0, where import.meta.main exists. This is ${process.version}.`)
+  process.exit(2)
+}
 if (import.meta.main) {
   if (process.argv.includes('--self-test')) selfTest()
   else main(process.argv.slice(2))

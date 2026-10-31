@@ -75,6 +75,7 @@ A closed vocabulary. Four of the reasons are held by `build-carry-manifest.mjs` 
 | `doc-comment` | 31 | 20-execution.md's wave 2 item 9: a doc comment api-extractor refuses, repaired where it is written |
 | `facade-type` | 1 | 20-execution.md's wave 2 item 11: definePlugin's return type becomes a declaration /plugin owns |
 | `formatting` | 3 | the formatter the frozen bytes were written by, pinned at 3.8.4: a line whose specifier the move shortened is reflowed |
+| `published-up` | 2 | rule 9 of 24-layout.md: a module whose declarations a published signature names moves up out of the unpublished class whole, so the row's destination and its entry change with it |
 
 ## The manifest
 
@@ -263,11 +264,11 @@ A closed vocabulary. Four of the reasons are held by `build-carry-manifest.mjs` 
 | `src/rollup.ts` | internal, 4 entries import it | `@adonisjs-lasagna/metrics` | unpublished | departs |  |
 | `src/sdk/api_version.ts` | `./sdk` | `packages/sol/src/sdk/api_version.ts` | `/sdk` | rewritten | old-name |
 | `src/sdk/assert_never.ts` | `./plugin`, `./sdk` | `packages/sol/src/sdk/assert_never.ts` | `/sdk` | carried |  |
-| `src/sdk/brands.ts` | `./plugin` | `packages/sol/src/sdk/brands.ts` | `/sdk` | rewritten | forced-export |
+| `src/sdk/brands.ts` | `./plugin` | `packages/sol/src/sdk/brands.ts` | `/sdk` | rewritten | forced-export, published-up |
 | `src/sdk/builders.ts` | `./plugin` | `packages/sol/src/plugin/builders.ts` | `/plugin` | rewritten | seam-types |
 | `src/sdk/capabilities.ts` | `./plugin` | `packages/sol/src/plugin/capabilities.ts` | `/plugin` | carried |  |
 | `src/sdk/configure_kit.ts` | `./sdk` | `packages/sol/src/sdk/configure_kit.ts` | `/sdk` | rewritten | old-name |
-| `src/sdk/contract.ts` | `./plugin`, `./sdk` | `packages/sol/src/sdk/contract.ts` | `/sdk` | rewritten | doc-comment |
+| `src/sdk/contract.ts` | `./plugin`, `./sdk` | `packages/sol/src/sdk/contract.ts` | `/sdk` | rewritten | doc-comment, published-up |
 | `src/sdk/contract_version.ts` | `./sdk` | `packages/sol/src/sdk/contract_version.ts` | `/sdk` | rewritten | doc-comment |
 | `src/sdk/define_plugin.ts` | `./plugin` | `packages/sol/src/plugin/define_plugin.ts` | `/plugin` | rewritten | facade-type |
 | `src/sdk/dependencies.ts` | `./sdk` | `packages/sol/src/sdk/unpublished/dependencies.ts` | unpublished | carried |  |

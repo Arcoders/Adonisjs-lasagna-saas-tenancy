@@ -4,7 +4,7 @@
   "modules": [
     {
       "rel": "design/sol-build/carry-readers.mjs",
-      "sha256": "3bea8aba2635a914774b3a6da88716d3ec10679913d86ac1bdabe0b73bd98501"
+      "sha256": "7ce08aeab88b7f467bc514bca78345324cde973beb283787141438ba68dc23c2"
     },
     {
       "rel": "scripts/abi-fixtures.mjs",
@@ -16,12 +16,12 @@
     },
     {
       "rel": "scripts/check-api-entry-coverage.mjs",
-      "sha256": "3be20a61ff9cf095bcb6051f4413869945b7aef532c3cd27181ec0011bcfc6a1"
+      "sha256": "49459f9c020e5b5be347f90f2c2ccd10ecac48ee857a7419507f01b93997f3a9"
     },
     {
       "rel": "scripts/check-api-report.mjs",
-      "sha256": "9fb70c33d1ebae183e5b70aeeabfaa549885dde3d60a0854adc4b41f73862ce1"
+      "sha256": "3713666a2ecbd882e2183d4765b1caa6a0cc3905b60e5715297ca6aee3fb9b27"
     }
   ],
-  "digest": "bdeecac6e2c2a903c1a16ce6802d2704fe8e5e9f781dbd108aeaa1ecef5b3059"
+  "digest": "304fec21b0ab4f138fecb2b816d6c37df7e45f7f88a02ae599e0c85d38d4987f"
 }

@@ -118,6 +118,19 @@ never ran, latent in the tree until an import edge exposed it. The guard is now 
 `check-generators-honour-check.mjs`'s rule 2 asserts that importing a module prints nothing and writes
 nothing, and it passed over this file only because its own argv carries no such flag.
 
+**Corrected 2026-10-31** by `WAVE-2-2026-10-31-the-carry.md`, whose closing round measured what this
+repair cost. `import.meta.main` first exists in Node 24.2.0, and `engines.node` said `>=24.0.0` in both
+manifests with no `engine-strict` and no `.nvmrc`, so on a 24.0 or 24.1 machine the global is `undefined`,
+the guard reads false, and **all 33 scripts that carry it skipped their own body and exited 0 over any
+subject**, `scripts/check.mjs` and `check-record-closing-round.mjs` among them. Reproduced with a real
+24.1.0 binary: the ABI gate over a package that does not exist printed zero bytes and exited 0 where
+24.15.0 refuses. So this repair closed a fail-open on an import edge and opened a wider one on a version
+the floor admitted, which is the shape of swapping one representation of "I do not know" for another. The
+floor is now `>=24.2.0` in both manifests with `engine-strict=true` and a `.nvmrc`, and every one of the
+32 scripts whose guard is its own refuses with exit 2 and a reason when the global is `undefined`, rather
+than skipping. Do not reinstate a main test whose truth depends on a feature newer than the declared
+engine floor.
+
 **Rule 12 proved itself on that very fix.** The guard moved `carry-readers.mjs`, the carry census's
 instrument digest moved with it, and the gate went red. That is the guarantee the round said was missing,
 firing on its first real occasion. Adoption then re-recorded the row after proving the census still

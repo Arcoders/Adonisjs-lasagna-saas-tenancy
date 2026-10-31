@@ -305,11 +305,11 @@ export const PLACEMENT = {
   'src/rollup.ts': ['@adonisjs-lasagna/metrics', 'unpublished', 'departs'],
   'src/sdk/api_version.ts': ['packages/sol/src/sdk/api_version.ts', '/sdk', 'rewritten', ['old-name']],
   'src/sdk/assert_never.ts': ['packages/sol/src/sdk/assert_never.ts', '/sdk', 'carried'],
-  'src/sdk/brands.ts': ['packages/sol/src/sdk/brands.ts', '/sdk', 'rewritten', ['forced-export']],
+  'src/sdk/brands.ts': ['packages/sol/src/sdk/brands.ts', '/sdk', 'rewritten', ['forced-export', 'published-up']],
   'src/sdk/builders.ts': ['packages/sol/src/plugin/builders.ts', '/plugin', 'rewritten', ['seam-types']],
   'src/sdk/capabilities.ts': ['packages/sol/src/plugin/capabilities.ts', '/plugin', 'carried'],
   'src/sdk/configure_kit.ts': ['packages/sol/src/sdk/configure_kit.ts', '/sdk', 'rewritten', ['old-name']],
-  'src/sdk/contract.ts': ['packages/sol/src/sdk/contract.ts', '/sdk', 'rewritten', ['doc-comment']],
+  'src/sdk/contract.ts': ['packages/sol/src/sdk/contract.ts', '/sdk', 'rewritten', ['doc-comment', 'published-up']],
   'src/sdk/contract_version.ts': ['packages/sol/src/sdk/contract_version.ts', '/sdk', 'rewritten', ['doc-comment']],
   'src/sdk/define_plugin.ts': ['packages/sol/src/plugin/define_plugin.ts', '/plugin', 'rewritten', ['facade-type']],
   'src/sdk/dependencies.ts': ['packages/sol/src/sdk/unpublished/dependencies.ts', 'unpublished', 'carried'],
@@ -647,6 +647,7 @@ export const REASONS = {
   'doc-comment': "20-execution.md's wave 2 item 9: a doc comment api-extractor refuses, repaired where it is written",
   'facade-type': "20-execution.md's wave 2 item 11: definePlugin's return type becomes a declaration /plugin owns",
   formatting: 'the formatter the frozen bytes were written by, pinned at 3.8.4: a line whose specifier the move shortened is reflowed',
+  'published-up': "rule 9 of 24-layout.md: a module whose declarations a published signature names moves up out of the unpublished class whole, so the row's destination and its entry change with it",
 }
 
 /**
@@ -2290,6 +2291,14 @@ function selfTest() {
 // Guarded so that importing this file does nothing: no read, no write, no output.
 // `check-generators-honour-check.mjs` rule 2 enforces it by importing every module under `design/`
 // and `scripts/` and failing any that prints or writes.
+// Node 24.2.0 is where `import.meta.main` begins to exist. Below it the global is `undefined`,
+// every guard below reads false and this script exits 0 having examined nothing, which is how
+// all 33 of them were silent no-ops while `engines.node` still said `>=24.0.0`. Measured with a
+// 24.1.0 binary on 2026-10-31. A floor that is not read is not a floor, so this refuses.
+if (import.meta.main === undefined) {
+  console.error(`this script needs Node >= 24.2.0, where import.meta.main exists. This is ${process.version}.`)
+  process.exit(2)
+}
 if (import.meta.main) {
   if (process.argv.includes('--self-test')) selfTest()
   else {

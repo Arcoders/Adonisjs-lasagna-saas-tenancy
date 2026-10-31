@@ -39,8 +39,26 @@ the document owning its surface; five rows declare one, each with a reason the g
 `design/core-readiness/HANDOFF.md` is the measured inventory the design rests on: 68 demands on the
 kernel and 124 defects in the old core, every row anchored to a file and a line.
 
-`design/sol-build/WAVE-2-2026-10-06-the-instrument-before-the-carry.md` is the newest record and **it is the
-state of the build: read it first if you are about to carry**. It lands the first five steps of
+`design/sol-build/WAVE-2-2026-10-31-the-carry.md` is the newest record and **it is the state of the build:
+read it first**. The kernel is carried: 280 landing rows, 279 files from the package frozen at `e861abd`,
+the seventeen barrels, the nineteen entries and **the nineteen goldens, which are now the specification
+every later wave diffs against**. The rows the carry measured are 190 `carried` and 90 `rewritten`, where
+the decision of 2026-09-29 predicted 231 and 49, and 31 of the 41 it re-verdicted were a doc comment
+api-extractor refuses. Its closing round raised **20 findings, eight blocking**, and the first is not
+wave 2's at all: **every guard in this repository was a silent no-op on Node 24.0 and 24.1**, because 33
+of them test `import.meta.main`, which begins to exist in 24.2.0, while `engines.node` admitted `>=24.0.0`.
+That is now `>=24.2.0` with `engine-strict=true`, a `.nvmrc` and a refusal with exit 2 in each script, so
+**if a gate here prints nothing and exits 0, check your Node version first**. Three more of the eight say
+the same thing from three sides: nothing in the repository reads `carry-ledger.json`, so a carried
+security guard was rewritten with every gate green, a re-verdict with a false reason shipped a change to a
+MAC comparison with every gate green, and deleting a carried file is green too. `check-carried-diff.mjs`,
+which three committed documents describe in the present tense, does not exist, and it is the largest thing
+this wave owes. Two reds are decisions rather than defects and they are the user's: 30 lint errors inside
+the glob wave 1 widened on purpose, and five wave-1 specs of which three no longer witness the
+single-kernel refusal at all. Read its section G before planning anything.
+
+`design/sol-build/WAVE-2-2026-10-06-the-instrument-before-the-carry.md` is the record below it, and it was
+the one to read first before the carry. It lands the first five steps of
 `20-execution.md`'s wave 2 item 12: `@microsoft/api-extractor` pinned at exactly `7.59.1`,
 `packages/sol/entry-directories.json`, the gate with ABI-08 and ABI-09, ABI-01's rule 7 on the `types`
 condition, and the release-tag setting. The gate is three modules, `scripts/check-api-report.mjs`,
