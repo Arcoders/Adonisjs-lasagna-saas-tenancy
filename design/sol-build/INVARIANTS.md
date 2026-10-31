@@ -97,10 +97,10 @@ keys on document names noticing.
 | `GRD-04` | `09-isthmus.md:311` | The metrics endpoint guard's asymmetry is declared. | additive | other | **no: mutant, guard** |
 | `GRD-05` | `09-isthmus.md:329` | A row names its plane once, in its id, and both `pillar` and `event` are derived from it. | breaking | other | yes |
 | `GRD-06` | `09-isthmus.md:473` | A guard row declares what its silence means, and only the meaning that reassures costs a witness. | breaking | other | yes |
-| `PLT-01` | `10-platform.md:122` | Plugin code receives its capabilities as a value, and there is no ambient trust predicate. | breaking | closed | yes |
-| `PLT-02` | `10-platform.md:204` | Declared permissions are enforced, and the enforcement is the same object. | breaking | other | yes |
-| `PLT-03` | `10-platform.md:232` | The doctor reports reachability, not configuration. | additive | other | yes |
-| `PLT-04` | `10-platform.md:257` | The capability registry gets its first first-party provider. | additive | other | deferred |
+| `PLT-01` | `10-platform.md:127` | Plugin code receives its capabilities as a value, and there is no ambient trust predicate. | breaking | closed | yes |
+| `PLT-02` | `10-platform.md:209` | Declared permissions are enforced, and the enforcement is the same object. | breaking | other | yes |
+| `PLT-03` | `10-platform.md:237` | The doctor reports reachability, not configuration. | additive | other | yes |
+| `PLT-04` | `10-platform.md:262` | The capability registry gets its first first-party provider. | additive | other | deferred |
 | `CFG-01` | `11-config-boot.md:175` | Every numeric config field has a declared bound, and the set is derived. | additive | other | **no: guard** |
 | `CFG-02` | `11-config-boot.md:198` | Configuration that expresses one thing has one field. | breaking | other | **no: guard** |
 | `CFG-03` | `11-config-boot.md:217` | A satellite's config block cannot be a field of sol's type. | breaking | other | **no: guard** |
@@ -214,8 +214,8 @@ keys on document names noticing.
 - `GRD-01` (`09-isthmus.md:246`): A guard row names its package, and the count is checked across all of them.
 - `GRD-05` (`09-isthmus.md:329`): A row names its plane once, in its id, and both `pillar` and `event` are derived from it.
 - `GRD-06` (`09-isthmus.md:473`): A guard row declares what its silence means, and only the meaning that reassures costs a witness.
-- `PLT-01` (`10-platform.md:122`): Plugin code receives its capabilities as a value, and there is no ambient trust predicate.
-- `PLT-02` (`10-platform.md:204`): Declared permissions are enforced, and the enforcement is the same object.
+- `PLT-01` (`10-platform.md:127`): Plugin code receives its capabilities as a value, and there is no ambient trust predicate.
+- `PLT-02` (`10-platform.md:209`): Declared permissions are enforced, and the enforcement is the same object.
 - `CFG-02` (`11-config-boot.md:198`): Configuration that expresses one thing has one field.
 - `CFG-03` (`11-config-boot.md:217`): A satellite's config block cannot be a field of sol's type.
 - `CFG-05` (`11-config-boot.md:259`): A client-trust resolver without a membership hook and without the acknowledgement flag does not boot.
