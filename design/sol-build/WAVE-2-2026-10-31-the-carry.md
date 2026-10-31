@@ -450,20 +450,49 @@ named in section G rather than glossed.
   green with it deleted**. The harness copying the whole of `src` into a `node_modules` path is what
   stopped scaling at 303 files. Finding 10.
 
+**Landed after this record, and it was the first of the owed items below.**
+
+**`scripts/check-carried-diff.mjs`, with 75 self-test cases and an `active` register row**, closes
+findings 3, 4 and 5 and carries finding 6 with it. Rules 1, 2 and 3 are the reversal, the ledger's keys
+against the `carried` set in both directions, and the existence of every landing destination; they need
+nothing but this repository and they report 190 of 190, 190 against 190, and 280 of 280. Rule 4 is the one
+the owed text got wrong in an instructive direction: it asked for `git rev-parse` where the frozen tree is
+reachable, and a second root of trust was available all along without it, since the committed census
+`_evidence/carry-surface.json` carries a sha256 of every frozen body with CRLF folded to LF and rule 12 of
+`check-evidence-corpus.mjs` pins that census to the instrument that measured it. So the census half runs
+everywhere and holds all 190, the `git ls-tree` half runs with `--corpus` and holds all 190, and what a
+bare run cannot do is named in its own output rather than left to this page: a body, its `frozenBlob` and
+its census row can still be rewritten together, with `census-derivations.json` after them, which is four
+coordinated edits in three artefacts and the footing `invariant-bodies.hash.json` already stands on.
+
+Rule 5 judges the 42 rows whose every reason is mechanical, `doc-comment`, `formatting`, `forced-export`
+or `published-up`, and all 42 are explained: 8 by an inserted `export` keyword, one by the trailing comma
+this record left unexplained, which is `src/commands/tenant_doctor.ts` and which `formatting` names
+exactly, and the rest by nothing at all beyond their comments. Two measurements correct the text that
+owed it. **The predicate is a parse and not a scanner loop**, because driving `ts.createScanner` directly loses
+the file after a template substitution: it read the `}` of a `${...}` as a close brace, met the next
+backtick and swallowed everything to the one after it, which put real code and whole doc comments inside
+single tokens and made 27 of the 42 rows read as differing. And **`forced-export` admits keywords rather
+than a keyword**, since `src/utils/cache.ts` needs three. Finding 6's declaration homes are written down
+as eight entries over four frozen targets, held in both directions, and held again by re-deriving all 272
+specifier edits of the 184 TypeScript rows from them, which is the measurement that closes it; the fourth
+target is `rewritten` for `wave-2-anchor` rather than for `seam-types` or `split`, so the sentence that
+owed this named three of the four. **`carry-apply.mjs`'s own `mapTo` is unchanged**, so a re-run of the
+writer over a clean tree still writes those nine modules the way it did: what is closed is that the
+committed bodies follow from something written down and held rather than from a hand, and teaching the
+writer is a separate diff over a tool this repository forbids re-running.
+
+A campaign of 40 mutants over the gate is committed at
+`_evidence/round-2026-10-31/kill-carried-diff-mutants.mjs` and leaves none alive. Its first run, over the 34 mutants it carried then, left five, and all five were cases that could not
+fail rather than rules the gate lacked: a tree id read as a blob where the assertion looked only at the
+blob, an export clause test the two equal streams
+satisfied anyway, a row that is not TypeScript with no fixture of that shape, the `import` guard in
+`boundNames` no case reached, and a corpus check whose refusal the git failure produced as well. The
+named export MFT-07 appends is held as a recorded edit and NOT as an owed one, which is MFT-07's scan and
+the item below.
+
 **Owed by this wave, and the first is the largest.**
 
-- **`check-carried-diff.mjs`, a gate with its own self-test and a register row**, which closes findings
-  3, 4 and 5 together and is the control three committed documents already describe. It reverses each
-  ledger row's edits and demands `frozenBlob` back; holds the ledger's keys against the manifest's
-  `carried` set in both directions; demands that every landing row's destination exists; where the frozen
-  repository is reachable, holds `frozenBlob` against `git rev-parse e861abd:packages/core/<path>`,
-  because a self-reported hash is not a root of trust and a gate satisfied without the frozen tree is
-  satisfied by overwriting the hash, which is the lesson `census-derivations.json` already carries; and
-  judges the mechanical reason words rather than accepting them, so a `doc-comment` or `formatting` row
-  must be token-identical to its frozen body with comments stripped and specifiers target-mapped and a
-  `forced-export` row must differ by an `export` keyword alone. The round left that predicate working and
-  holding for 33 of the 34 such rows, the 34th differing by one trailing comma. Teaching `mapTo` the
-  declaration homes of the `seam-types` and `split` targets, finding 6, belongs with it.
 - **MFT-07's scan**, finding 2, with its register row, plus rows for the ABI-03, ABI-04 and ABI-05
   scanners so that `npm run check` can report what is awaited rather than staying silent about it.
 - **The carried suite**, 335 specs and about 44,000 lines, which is item 1's other half. Nine spec files

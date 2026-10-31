@@ -51,9 +51,14 @@ That is now `>=24.2.0` with `engine-strict=true`, a `.nvmrc` and a refusal with 
 **if a gate here prints nothing and exits 0, check your Node version first**. Three more of the eight say
 the same thing from three sides: nothing in the repository reads `carry-ledger.json`, so a carried
 security guard was rewritten with every gate green, a re-verdict with a false reason shipped a change to a
-MAC comparison with every gate green, and deleting a carried file is green too. `check-carried-diff.mjs`,
-which three committed documents describe in the present tense, does not exist, and it is the largest thing
-this wave owes. Two reds are decisions rather than defects and they are the user's: 30 lint errors inside
+MAC comparison with every gate green, and deleting a carried file is green too. **Those three are closed
+by `scripts/check-carried-diff.mjs`**, which three committed documents described in the present tense
+before it existed: it reverses every ledger row and demands `frozenBlob` back, holds the ledger's keys
+against the `carried` set in both directions, demands every landing destination, holds `frozenBlob`
+against the carry census always and against `git ls-tree e861abd` where the frozen tree is reachable, and
+judges the mechanical reason words by TypeScript token stream rather than accepting them. Two of its rules
+widen only with `--corpus`, so **a bare run prints `NOT RUN` for them and still exits 0**, and what holds
+`frozenBlob` there is a second committed artefact rather than a root of trust. Two reds are decisions rather than defects and they are the user's: 30 lint errors inside
 the glob wave 1 widened on purpose, and five wave-1 specs of which three no longer witness the
 single-kernel refusal at all. Read its section G before planning anything.
 
@@ -317,7 +322,8 @@ them, so a module a scanner imports from outside `_evidence/` is tested or the f
 **rule 13 does the same for `take-census.mjs`**, which is neither a scanner nor imported by one: its
 self-test was the whole enforcement of the rule authorising every write in `_evidence/`, and until
 2026-09-27 no register ran it. In `scripts/`, `check.mjs` has 19, every one of which spawns the
-runner, `check-api-entry-coverage.mjs` 44 and `check-api-report.mjs` 198, whose count the register
+runner, `check-api-entry-coverage.mjs` 44, `check-carried-diff.mjs` 75, over which a committed campaign
+of 40 mutants leaves none alive, and `check-api-report.mjs` 198, whose count the register
 holds against a floor through the stamp the gate's self-test writes.
 
 **An exit code is not a suite, and a floor is what makes the difference visible.** Rules 11 and 13

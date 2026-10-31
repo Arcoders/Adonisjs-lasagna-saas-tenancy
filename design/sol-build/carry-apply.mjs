@@ -15,13 +15,16 @@
  * carried by the same two steps and then edited by hand for the reasons its row names, so it has no
  * ledger entry: its authority is the reason word.
  *
- * AND NOTHING READS THE LEDGER YET, WHICH THIS BLOCK CLAIMED IN THE PRESENT TENSE UNTIL 2026-10-31. It
- * said that `check-carried-diff.mjs` reverses those edits and demands the frozen blob id back, so that a
- * `carried` file edited by hand was red. There is no such file in the repository. The closing round of
- * `WAVE-2-2026-10-31-the-carry.md` changed a carried security guard so that `isSafeIdentifier` accepted
- * any string, and every gate here stayed green. So the ledger makes the check POSSIBLE and performs none
- * of it: the 190 rows are reversible, not held. The gate is owed, with its own self-test and a register
- * row, and section G of that record carries it.
+ * WHAT READS THE LEDGER IS `scripts/check-carried-diff.mjs`, AND IT DID NOT EXIST FOR THE TWO COMMITS
+ * THIS BLOCK CLAIMED IT DID. It said in the present tense that the gate reverses those edits and demands
+ * the frozen blob id back, so that a `carried` file edited by hand was red, while there was no such file
+ * in the repository: the closing round of `WAVE-2-2026-10-31-the-carry.md` changed a carried security
+ * guard so that `isSafeIdentifier` accepted any string, and every gate here stayed green, which is its
+ * finding 3. The gate landed afterwards with its own self-test and a register row, so the 190 rows are
+ * now held and not merely reversible. Two things it taught this file are worth knowing before running it
+ * again: a `frozenBlob` is not a root of trust by itself, which is why the gate holds every row against
+ * the carry census and against `git ls-tree` where the frozen tree is reachable; and the nine specifiers
+ * below are written down there, keyed by the declaration rather than by the file.
  *
  * ALSO MEASURED BY THAT ROUND, and it is why a re-run is not a repair: for 9 rows the committed specifier
  * is one this tool does not compute. `mapTo` sends a specifier to the new path of the target FILE, and

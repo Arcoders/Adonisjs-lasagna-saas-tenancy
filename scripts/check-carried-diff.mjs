@@ -1,0 +1,1328 @@
+#!/usr/bin/env node
+/**
+ * Item 1 of `20-execution.md`'s wave 2: the carried-diff check, which is the gate that makes a
+ * `carried` row of `CARRY-MANIFEST.md` held rather than merely reversible.
+ *
+ * WHY IT EXISTS, MEASURED RATHER THAN ARGUED. Until this file, nothing in the repository read
+ * `carry-ledger.json`. The closing round of `WAVE-2-2026-10-31-the-carry.md` made `isSafeIdentifier`
+ * in `src/sdk/identifier.ts`, a ledgered `carried` row, return true for any string, and every design
+ * gate, `npm run check`, `gate sol` with its build and typecheck, knip and the whole suite stayed
+ * green (finding 3). It re-verdicted `src/utils/crypto.ts` to `rewritten` with the reason
+ * `doc-comment` and flipped `||` to `&&` in a key-id MAC comparison, so the comparison stopped being
+ * constant time, and the manifest regenerated without complaint (finding 4). It deleted
+ * `commands/tenant_seed.ts`, a ledgered `carried` row still named in `commands.json`, and every gate
+ * stayed green while `node ace` could no longer load the command (finding 5). The five rules below
+ * are those three findings closed, in the order the record's section G names them.
+ *
+ * THE FIVE RULES.
+ *   1. Every ledger row REVERSES. Undo the two edits the row records, the specifier rewrites and the
+ *      named export MFT-07 forces, and the git blob id of what is left must be the row's `frozenBlob`.
+ *      A hand edit anywhere else in the file changes that id.
+ *   2. The ledger's keys are the manifest's `carried` set, IN BOTH DIRECTIONS, and each row's `to` is
+ *      the row's destination. A re-verdict to `rewritten` that leaves its ledger row behind is red,
+ *      which is what let finding 4 ship a change to a MAC comparison under a reason word.
+ *   3. Every landing row's destination EXISTS. A deleted carried file was green before this.
+ *   4. `frozenBlob` is held against something that is not the ledger. A self-reported hash is not a
+ *      root of trust: forty zeros in that field passed finding 3's reproduction too. The committed
+ *      census `_evidence/carry-surface.json` carries a sha256 of each frozen body with CRLF folded to
+ *      LF, and rule 12 of `check-evidence-corpus.mjs` pins that census to the instrument that measured
+ *      it, so the census is a second artefact and it needs no frozen tree. Where the frozen repository
+ *      IS reachable, the blob ids come straight from `git ls-tree e861abd`, which is the root of trust
+ *      proper.
+ *   5. The mechanical reason words are JUDGED rather than accepted. `build-carry-manifest.mjs` holds
+ *      four of the seventeen words against data and takes the rest as typed. A row whose every reason
+ *      is mechanical, `doc-comment`, `formatting`, `forced-export` or `published-up`, has a body whose
+ *      whole difference from its frozen body is predictable, so it is compared by TypeScript token
+ *      stream: comments dropped, specifiers target-mapped, and nothing else admitted but what the
+ *      words name. 42 rows qualify today and all 42 are explained.
+ *
+ * WHAT RULE 4 CANNOT TELL, AND IT IS THE SAME THING THE REST OF THIS BUNDLE SAYS OUT LOUD. With no
+ * frozen tree, a body, its `frozenBlob` and the census row can all be rewritten together, and rule 12
+ * would then want `census-derivations.json` rewritten as well. That is four coordinated edits across
+ * three committed artefacts, every one of them a diff a reviewer reads, which is the footing
+ * `invariant-bodies.hash.json`, `census-derivations.json` and `check-isthmus-pillar.mjs` already stand
+ * on. It is weaker than the frozen tree and this file does not pretend otherwise: pass `--corpus` and
+ * the run says so in its own report.
+ *
+ * WHY THE SPECIFIER READER IS THE WRITER'S. `specifierSites` comes from `carry-apply.mjs` rather than
+ * being written again here. A second, weaker reader beside a tested one is the defect the round of
+ * 2026-09-28 found in this bundle, and sharing this one costs nothing a reader should worry about: a
+ * site the reader misses is an edit the reversal cannot apply, and a site it invents is a replacement
+ * in the wrong place, so either way rule 1 is RED and never green. The judgement of correctness stays
+ * with `frozenBlob` and with git.
+ *
+ * Run:   node scripts/check-carried-diff.mjs [--corpus <dir of the repository at e861abd>]
+ * Test:  node scripts/check-carried-diff.mjs --self-test
+ */
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import ts from 'typescript'
+import { PLACEMENT, DESTINATION_ROOT } from '../design/sol-build/build-carry-manifest.mjs'
+import { blobId, relativeSpecifier, resolveFrozen, specifierSites } from '../design/sol-build/carry-apply.mjs'
+import { declaredNames } from '../design/sol-build/carry-readers.mjs'
+
+const HERE = dirname(fileURLToPath(import.meta.url))
+const ROOT = resolve(HERE, '..')
+const FROZEN_COMMIT = 'e861abd'
+const LEDGER = 'design/sol-build/carry-ledger.json'
+const CENSUS = 'design/sol-build/_evidence/carry-surface.json'
+
+/**
+ * The reason words whose whole content is a difference a machine can predict, which is what makes
+ * rule 5 possible. `doc-comment` and `formatting` admit no code token at all, `forced-export` admits
+ * the `export` keyword `03-abi.md`'s ABI-02 forces, and `published-up` moves a module without
+ * touching its body. Every other word of the vocabulary admits an edit only a reader can judge, so a
+ * row carrying one is reported as unjudged rather than passed.
+ */
+export const MECHANICAL_REASONS = ['doc-comment', 'formatting', 'forced-export', 'published-up']
+
+/**
+ * Where a declaration went when its module split, which is finding 6 of
+ * `WAVE-2-2026-10-31-the-carry.md` closed.
+ *
+ * `mapTo` in the writer sends a specifier to the new path of the target FILE, and for nine sites the
+ * declaration has left that file, so a fresh run writes nine modules that do not compile. The nine
+ * committed bodies carry a specifier a hand computed. This is that hand's answer written down, keyed
+ * by the frozen target and the name the import clause binds, and {@link checkHomes} holds every entry
+ * in both directions: the home must declare the name, and the target's own destination must NOT, so
+ * an entry that merely repeats the plain mapping cannot sit here unnoticed.
+ *
+ * SECTION G SAID `seam-types` AND `split`, AND THE FOURTH TARGET IS NEITHER. `src/services/resolvers/
+ * resolver.ts` is `rewritten` for `wave-2-anchor`, so the rule below asks only that a target be a
+ * `rewritten` landing row.
+ */
+export const DECLARATION_HOMES = {
+  'src/types/config.ts': { FailurePolicy: 'src/observability/failure_policy.ts' },
+  'src/models/base/isolation_kind.ts': { IsolationKind: 'src/types/isolation_kind.ts' },
+  'src/services/bootstrapper_registry.ts': {
+    BootstrapperContext: 'src/types/bootstrapper.ts',
+    TenantBootstrapper: 'src/types/bootstrapper.ts',
+  },
+  'src/services/resolvers/resolver.ts': {
+    ResolverTrust: 'src/types/resolver.ts',
+    TenantResolver: 'src/types/resolver.ts',
+    TenantHit: 'src/types/resolver.ts',
+    TenantResolveResult: 'src/types/resolver.ts',
+  },
+}
+
+/** The landing rows of a placement table, as `[frozenPath, row]` pairs. */
+export const landingRows = (placement) =>
+  Object.entries(placement).filter(([, r]) => r[2] === 'carried' || r[2] === 'rewritten')
+
+/** The destination of a landing row, relative to the package root rather than the repository root. */
+const inPackage = (destination) => destination.slice(DESTINATION_ROOT.length)
+
+// ---------------------------------------------------------------------------------------------
+// Rule 1: every ledger row reverses to its frozen blob.
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Undo the two edits a `carried` row records, in the order the writer applied them.
+ *
+ * The named export is a tail, so it comes off first and must be the tail exactly. The specifier pairs
+ * are consumed IN SITE ORDER, which is the order `rewriteSpecifiers` recorded them in, so a pair that
+ * cannot be consumed in that order is reported rather than matched to whichever site happens to carry
+ * the same text. Guessing there would turn a ledger this gate cannot read into a blob mismatch whose
+ * printed cause is wrong.
+ */
+export function reverseCarried(body, row) {
+  const problems = []
+  if (row.namedExport) {
+    if (!body.endsWith(row.namedExport)) {
+      problems.push(
+        `the ledger records an appended named export ${JSON.stringify(row.namedExport)} and the file does not end with it`
+      )
+    } else {
+      body = body.slice(0, body.length - row.namedExport.length)
+    }
+  }
+  const pairs = row.specifiers ?? []
+  if (pairs.length > 0) {
+    let out = ''
+    let cursor = 0
+    let k = 0
+    for (const site of specifierSites(body)) {
+      if (k >= pairs.length) break
+      if (site.spec !== pairs[k][1]) continue
+      out += body.slice(cursor, site.start) + pairs[k][0]
+      cursor = site.end
+      k++
+    }
+    body = out + body.slice(cursor)
+    if (k !== pairs.length) {
+      problems.push(
+        `the ledger records ${pairs.length} specifier edit(s) and only ${k} of them are in the file, in order. ` +
+          `The first one missing is ${JSON.stringify(pairs[k][1])}, which the row says was ${JSON.stringify(pairs[k][0])}`
+      )
+    }
+  }
+  return { body, problems }
+}
+
+/** Rule 1 over a whole ledger. `readBody` returns the text at a destination, or null when absent. */
+export function checkReversal(ledger, readBody) {
+  const violations = []
+  let reversed = 0
+  for (const [frozen, row] of Object.entries(ledger)) {
+    const body = readBody(row.to)
+    if (body === null) {
+      violations.push(`${frozen}: the ledger says it landed at ${row.to} and there is no file there`)
+      continue
+    }
+    const { body: back, problems } = reverseCarried(body, row)
+    if (problems.length > 0) {
+      for (const p of problems) violations.push(`${frozen}: ${p}`)
+      continue
+    }
+    const got = blobId(Buffer.from(back, 'utf8'))
+    if (got !== row.frozenBlob) {
+      violations.push(
+        `${frozen}: reversing the ledger's edits gives blob ${got} and the row pins ${row.frozenBlob}. ` +
+          `A carried file differs from its frozen body by something the row does not record: either the ` +
+          `edit belongs in the body of a \`rewritten\` row with a reason, or it is a change nobody declared`
+      )
+      continue
+    }
+    reversed++
+  }
+  return { violations, reversed }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Rule 2: the ledger's keys are the manifest's carried set, in both directions.
+// ---------------------------------------------------------------------------------------------
+
+export function checkLedgerKeys(ledger, placement) {
+  const violations = []
+  const carried = new Set(
+    Object.entries(placement)
+      .filter(([, r]) => r[2] === 'carried')
+      .map(([p]) => p)
+  )
+  for (const frozen of Object.keys(ledger)) {
+    const row = placement[frozen]
+    if (!row) {
+      violations.push(`${frozen}: has a ledger row and no row in CARRY-MANIFEST.md at all`)
+      continue
+    }
+    if (!carried.has(frozen)) {
+      violations.push(
+        `${frozen}: has a ledger row and its verdict is \`${row[2]}\`${(row[3] ?? []).length ? ` for ${(row[3] ?? []).join(', ')}` : ''}. ` +
+          `Only a \`carried\` row has a ledger entry, so this row was re-verdicted and its entry left behind. ` +
+          `A stale entry is what made a declared reason enough to ship an undeclared change`
+      )
+      continue
+    }
+    if (ledger[frozen].to !== row[0]) {
+      violations.push(
+        `${frozen}: the ledger says it landed at ${ledger[frozen].to} and the manifest sends it to ${row[0]}`
+      )
+    }
+  }
+  for (const frozen of carried) {
+    if (!(frozen in ledger)) {
+      violations.push(
+        `${frozen}: is \`carried\` and has no ledger row, so nothing holds its body against the frozen one. ` +
+          `Either it carries the two admitted edits and the carry records them, or its verdict is \`rewritten\` with a reason`
+      )
+    }
+  }
+  return { violations, carried: carried.size }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Rule 3: every landing row's destination exists.
+// ---------------------------------------------------------------------------------------------
+
+export function checkDestinations(placement, exists) {
+  const violations = []
+  let present = 0
+  for (const [frozen, row] of landingRows(placement)) {
+    if (exists(row[0])) {
+      present++
+      continue
+    }
+    violations.push(
+      `${frozen}: the row lands at ${row[0]} and there is no file there. A landing row whose file is ` +
+        `absent is a file the build no longer holds, and nothing read this before`
+    )
+  }
+  return { violations, present }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Rule 4: frozenBlob held against something that is not the ledger.
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * The census half, which runs everywhere. `reversedOf` returns the body rule 1 reconstructed, so the
+ * two rules read the same bytes and a disagreement between them is impossible by construction.
+ *
+ * The census digests the frozen content with CRLF folded to LF and records the on-disk byte count
+ * separately, because 70 of the frozen files carry CRLF against the `text=auto eol=lf` both trees
+ * declare. So the comparison here folds the same way and reconstructs the on-disk count from `crlf`,
+ * which is what makes the two artefacts commensurable at all.
+ */
+export function checkCensusRoot(ledger, census, reversedOf) {
+  const violations = []
+  let held = 0
+  if (census.frozenAt !== FROZEN_COMMIT) {
+    violations.push(
+      `the census was measured at ${census.frozenAt} and this ledger is against ${FROZEN_COMMIT}, so it is ` +
+        `not a root of trust for these rows`
+    )
+    return { violations, held }
+  }
+  const byPath = new Map((census.files ?? []).map((f) => [f.path, f]))
+  for (const frozen of Object.keys(ledger)) {
+    const row = byPath.get(frozen)
+    if (!row) {
+      violations.push(`${frozen}: has a ledger row and no row in the carry census, which measures all 368 carriable files`)
+      continue
+    }
+    const back = reversedOf(frozen)
+    if (back === null) continue // rule 1 has already said why
+    const normalised = back.replace(/\r\n/g, '\n')
+    const sha = createHash('sha256').update(normalised, 'utf8').digest('hex')
+    if (sha !== row.sha256) {
+      violations.push(
+        `${frozen}: the reversed body digests to ${sha.slice(0, 12)} and the census recorded ${String(row.sha256).slice(0, 12)}. ` +
+          `The ledger's own \`frozenBlob\` cannot settle this, because that field is in the same file as the row`
+      )
+      continue
+    }
+    const newlines = normalised.split('\n').length - 1
+    const onDisk = Buffer.byteLength(normalised, 'utf8') + (row.crlf ? newlines : 0)
+    if (newlines !== row.newlines || onDisk !== row.bytes) {
+      violations.push(
+        `${frozen}: the reversed body is ${onDisk} byte(s) over ${newlines} newline(s) and the census recorded ` +
+          `${row.bytes} over ${row.newlines}`
+      )
+      continue
+    }
+    held++
+  }
+  return { violations, held }
+}
+
+/** The git half, which runs only where the frozen repository is reachable. */
+export function checkGitRoot(ledger, frozenBlobs) {
+  const violations = []
+  let held = 0
+  for (const [frozen, row] of Object.entries(ledger)) {
+    const real = frozenBlobs.get(frozen)
+    if (!real) {
+      violations.push(`${frozen}: has a ledger row and the frozen tree at ${FROZEN_COMMIT} holds no such file`)
+      continue
+    }
+    if (real !== row.frozenBlob) {
+      violations.push(
+        `${frozen}: the row pins ${row.frozenBlob} and \`git ls-tree ${FROZEN_COMMIT}\` says the frozen blob is ${real}`
+      )
+      continue
+    }
+    held++
+  }
+  return { violations, held }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Rule 5: the mechanical reason words, judged.
+// ---------------------------------------------------------------------------------------------
+
+const isJsDocKind = (kind) => String(ts.SyntaxKind[kind]).startsWith('JSDoc')
+
+/**
+ * The TypeScript token stream of a source, comments dropped, each specifier replaced by `mapper`.
+ *
+ * IT IS A PARSE AND NOT A SCANNER LOOP, WHICH WAS MEASURED HERE RATHER THAN ASSUMED. The first
+ * version of this function drove `ts.createScanner` directly, and a bare scanner has no parser to
+ * tell it when a template literal resumes: after the `}` of a `${...}` it kept scanning as ordinary
+ * code, met the next backtick and swallowed everything to the one after it. On this corpus that put
+ * real code and whole doc comments inside single template tokens, so 27 of the 42 rows read as
+ * differing and a prose rewording inside a doc comment read as a code change. The parser gets the
+ * continuation, the regex literals and the JSDoc nodes right, and those are the three shapes
+ * `stripComments` is known to be wrong about (finding 11 of the wave-2 record).
+ */
+export function tokensOf(source, mapper = null) {
+  const sites = new Map()
+  for (const site of specifierSites(source)) sites.set(site.start, site)
+  const sf = ts.createSourceFile('carried.ts', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+  const out = []
+  const walk = (node) => {
+    if (isJsDocKind(node.kind)) return
+    const kids = node.getChildren(sf)
+    if (kids.length > 0) {
+      for (const kid of kids) walk(kid)
+      return
+    }
+    if (node.kind === ts.SyntaxKind.EndOfFileToken) return
+    let text = node.getText(sf)
+    if (node.kind === ts.SyntaxKind.StringLiteral && mapper) {
+      const site = sites.get(node.getStart(sf) + 1)
+      if (site) {
+        const mapped = mapper(site, source)
+        if (mapped) text = text[0] + mapped + text[0]
+      }
+    }
+    out.push(`${ts.SyntaxKind[node.kind]} ${text}`)
+  }
+  walk(sf)
+  return out
+}
+
+/**
+ * The named export MFT-07 appends is one of the two edits EVERY landing row admits, including a
+ * `rewritten` one, so it comes off the tree stream before the reasons are judged. It is recognised by
+ * shape at the tail and only where the frozen stream does not already end the same way.
+ */
+export function stripAppendedExport(frozenTokens, treeTokens) {
+  const tail = treeTokens.slice(-4)
+  const shaped =
+    tail.length === 4 &&
+    tail[0] === 'ExportKeyword export' &&
+    tail[1].endsWith(' {') &&
+    tail[2].startsWith('Identifier ') &&
+    tail[3].endsWith(' }')
+  if (!shaped) return { tokens: treeTokens, appended: null }
+  if (frozenTokens.slice(-4).join('\u0000') === tail.join('\u0000')) return { tokens: treeTokens, appended: null }
+  return { tokens: treeTokens.slice(0, -4), appended: tail[2].slice('Identifier '.length) }
+}
+
+/**
+ * Walk two token streams and account for every difference against what the row's reasons admit.
+ *
+ * `forced-export` admits an inserted `export` keyword, which `03-abi.md`'s ABI-02 forces on a
+ * declaration a published signature names. Section G says "an `export` keyword alone" and the
+ * measurement is one keyword on six of the seven rows and three on `src/utils/cache.ts`, so the rule
+ * is keywords rather than a keyword, and the count is printed.
+ *
+ * `formatting` admits a trailing comma the formatter drops, which Prettier 3.8.4 does when a move
+ * shortens a specifier enough to join a multi-line clause into one line. That is the one row of the
+ * 34 this predicate did not explain when the closing round left it, `src/commands/tenant_doctor.ts`.
+ */
+export function judgeMechanical(frozenTokens, treeTokens, reasons) {
+  const admitsExport = reasons.includes('forced-export')
+  const admitsComma = reasons.includes('formatting')
+  const unexplained = []
+  const exports = []
+  let commas = 0
+  let i = 0
+  let j = 0
+  while (i < frozenTokens.length || j < treeTokens.length) {
+    if (i < frozenTokens.length && j < treeTokens.length && frozenTokens[i] === treeTokens[j]) {
+      i++
+      j++
+      continue
+    }
+    const inserted =
+      j < treeTokens.length && treeTokens[j] === 'ExportKeyword export' && frozenTokens[i] !== 'ExportKeyword export'
+    if (admitsExport && inserted) {
+      exports.push(treeTokens[j + 1] ?? '(end of file)')
+      j++
+      continue
+    }
+    const dropped =
+      i < frozenTokens.length &&
+      frozenTokens[i].startsWith('CommaToken') &&
+      (j >= treeTokens.length || !treeTokens[j].startsWith('CommaToken'))
+    if (admitsComma && dropped) {
+      commas++
+      i++
+      continue
+    }
+    unexplained.push({
+      frozen: frozenTokens.slice(i, i + 5),
+      tree: treeTokens.slice(j, j + 5),
+    })
+    break
+  }
+  return { unexplained, exports, commas }
+}
+
+/**
+ * The specifier mapping rule 5 compares through, taught the declaration homes of finding 6.
+ *
+ * `boundNames` reads the names between the braces of the import statement the site belongs to. A
+ * default or namespace import binds no name there and falls through to the target file's own
+ * destination, which is what the writer does for every site.
+ */
+export function boundNames(source, specStart) {
+  const open = source.lastIndexOf('{', specStart)
+  const close = source.lastIndexOf('}', specStart)
+  if (open === -1 || close < open) return []
+  if (open < source.lastIndexOf('import', specStart)) return []
+  return source
+    .slice(open + 1, close)
+    .split(',')
+    .map((part) => part.trim().split(/\s+as\s+/)[0].trim())
+    .filter(Boolean)
+}
+
+export function makeMapper({ frozenPath, newPath, tree, placement, homes }) {
+  return (site, source) => {
+    const target = resolveFrozen(tree, frozenPath, site.spec)
+    if (!target) return null
+    const home = boundNames(source, site.start)
+      .map((name) => (homes[target] ?? {})[name])
+      .find(Boolean)
+    const row = placement[target]
+    const own = row && (row[2] === 'carried' || row[2] === 'rewritten') ? inPackage(row[0]) : null
+    const mapped = home ?? own
+    return mapped ? relativeSpecifier(newPath, mapped) : null
+  }
+}
+
+/** The rows rule 5 judges: a landing row whose every reason is mechanical. */
+export function judgedRows(placement) {
+  return landingRows(placement).filter(
+    ([, r]) => r[2] === 'rewritten' && (r[3] ?? []).length > 0 && (r[3] ?? []).every((s) => MECHANICAL_REASONS.includes(s))
+  )
+}
+
+export function checkReasons({ placement, tree, homes, frozenOf, treeOf }) {
+  const violations = []
+  const explained = []
+  for (const [frozen, row] of judgedRows(placement)) {
+    if (!frozen.endsWith('.ts')) {
+      violations.push(
+        `${frozen}: its reasons are all mechanical and it is not TypeScript, so this rule cannot judge it. ` +
+          `Give it a reason a reader judges instead`
+      )
+      continue
+    }
+    const frozenSource = frozenOf(frozen)
+    const treeSource = treeOf(row[0])
+    if (frozenSource === null || treeSource === null) continue // rules 3 and 4 have already said why
+    const mapper = makeMapper({ frozenPath: frozen, newPath: inPackage(row[0]), tree, placement, homes })
+    const a = tokensOf(frozenSource, mapper)
+    const { tokens: b, appended } = stripAppendedExport(a, tokensOf(treeSource))
+    const verdict = judgeMechanical(a, b, row[3])
+    if (verdict.unexplained.length > 0) {
+      const first = verdict.unexplained[0]
+      violations.push(
+        `${frozen}: its reasons are ${row[3].join(', ')} and its body differs from the frozen one by a code ` +
+          `token none of them names. Frozen: ${JSON.stringify(first.frozen)}. In the tree: ${JSON.stringify(first.tree)}`
+      )
+      continue
+    }
+    explained.push({ frozen, reasons: row[3], appended, exports: verdict.exports.length, commas: verdict.commas })
+  }
+  return { violations, explained }
+}
+
+/**
+ * Rule 5's second half: every specifier pair the ledger records is RE-DERIVED from the frozen source
+ * through the taught mapping, in site order.
+ *
+ * THIS IS WHAT CLOSES FINDING 6 RATHER THAN THE TABLE ABOVE. The round measured that nine of the 190
+ * `carried` bodies carry a specifier the writer does not compute, because a hand finished them and
+ * nothing wrote down what the hand knew. A table nobody checks would be the same situation with an
+ * extra file in it, so the table is held by reproducing all 190 rows from it: delete an entry and the
+ * rows that needed it stop re-deriving, change one and they re-derive to the wrong module.
+ *
+ * WHAT IT DOES NOT DO, AND THE RECORD SAYS SO TOO. `carry-apply.mjs`'s own `newPathOf` is unchanged,
+ * so a re-run of the writer over a clean tree still writes those nine modules the way it always did.
+ * What is closed is that the committed bodies now follow from something written down and held, rather
+ * than from a hand. Teaching the writer is a separate diff over a tool this repository forbids
+ * re-running, and it owes a carry over a scratch tree to be watched at all.
+ */
+export function checkRederivation({ ledger, placement, tree, homes, frozenOf }) {
+  const violations = []
+  let rows = 0
+  let pairs = 0
+  for (const [frozen, row] of Object.entries(ledger)) {
+    const source = frozenOf(frozen)
+    if (source === null || !frozen.endsWith('.ts')) continue
+    const mapper = makeMapper({ frozenPath: frozen, newPath: inPackage(row.to), tree, placement, homes })
+    const derived = []
+    for (const site of specifierSites(source)) {
+      if (!site.spec.startsWith('.')) continue
+      const next = mapper(site, source)
+      if (!next || next === site.spec) continue
+      derived.push([site.spec, next])
+    }
+    const recorded = (row.specifiers ?? []).map((p) => p.join(' becomes ')).join(', ')
+    const got = derived.map((p) => p.join(' becomes ')).join(', ')
+    if (recorded !== got) {
+      violations.push(
+        `${frozen}: the ledger records [${recorded}] and the mapping re-derives [${got}]. A recorded edit ` +
+          `that does not follow from the declaration homes is one a hand made and nothing wrote down`
+      )
+      continue
+    }
+    rows++
+    pairs += derived.length
+  }
+  return { violations, rows, pairs }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The declaration homes, held in both directions.
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * `declaresAt(destination)` returns the names a landing file declares, or null when it is absent.
+ *
+ * Both directions: the home must declare the name, or the table sends an import at nothing; and the
+ * target's own destination must NOT declare it, or the entry is a redundant override sitting where a
+ * wrong one would look the same. The second half is what makes each of the eight entries necessary,
+ * since a clause binding several names is satisfied by any one of them and a per-name reversal test
+ * cannot tell.
+ */
+export function checkHomes(homes, placement, declaresAt) {
+  const violations = []
+  let entries = 0
+  for (const [target, names] of Object.entries(homes)) {
+    const row = placement[target]
+    if (!row || row[2] !== 'rewritten') {
+      violations.push(
+        `${target}: the declaration homes name it and its verdict is \`${row ? row[2] : 'no row'}\`. ` +
+          `A declaration leaves its module only where the row is \`rewritten\``
+      )
+      continue
+    }
+    const ownNames = declaresAt(row[0])
+    for (const [name, home] of Object.entries(names)) {
+      entries++
+      const homeNames = declaresAt(DESTINATION_ROOT + home)
+      if (homeNames === null) {
+        violations.push(`${target}#${name}: its home ${home} does not exist`)
+        continue
+      }
+      if (!homeNames.includes(name)) {
+        violations.push(`${target}#${name}: its home ${home} declares no ${name}`)
+        continue
+      }
+      if (ownNames !== null && ownNames.includes(name)) {
+        violations.push(
+          `${target}#${name}: ${row[0]} declares ${name} itself, so this entry overrides a mapping that was ` +
+            `already right and would hide a wrong one`
+        )
+      }
+    }
+  }
+  return { violations, entries }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Wiring.
+// ---------------------------------------------------------------------------------------------
+
+/** Every blob id of the frozen package, by path relative to `packages/core/`, in one git call. */
+export function frozenBlobsFrom(lsTreeOutput) {
+  const map = new Map()
+  for (const line of lsTreeOutput.split('\n')) {
+    const m = /^\d+ blob ([0-9a-f]{40})\t(.+)$/.exec(line)
+    if (m) map.set(m[2].replace('packages/core/', ''), m[1])
+  }
+  return map
+}
+
+/**
+ * `resolve` rather than `join`, so an absolute path passed as `--ledger` is read where it is. With
+ * `join` a scratch ledger was looked for under the repository root and the run refused, which is the
+ * refusal the self-test watched before this line was right.
+ */
+function readIn(root) {
+  return (relative) => {
+    const at = resolve(root, relative)
+    return existsSync(at) ? readFileSync(at, 'utf8') : null
+  }
+}
+
+export function run({ root, corpus, placement = PLACEMENT, homes = DECLARATION_HOMES, ledgerPath = LEDGER, log = console.log }) {
+  const read = readIn(root)
+  const ledgerText = read(ledgerPath)
+  if (ledgerText === null) return { code: 2, refusal: `there is no ${ledgerPath} under ${root}` }
+  const censusText = read(CENSUS)
+  if (censusText === null) return { code: 2, refusal: `there is no ${CENSUS} under ${root}` }
+  const ledger = JSON.parse(ledgerText)
+  const census = JSON.parse(censusText)
+
+  const reversedCache = new Map()
+  const reversedOf = (frozen) => {
+    if (reversedCache.has(frozen)) return reversedCache.get(frozen)
+    const body = read(ledger[frozen].to)
+    const value = body === null ? null : reverseCarried(body, ledger[frozen]).body
+    reversedCache.set(frozen, value)
+    return value
+  }
+
+  const failures = []
+  const say = (line) => log(line)
+
+  const r1 = checkReversal(ledger, read)
+  failures.push(...r1.violations.map((v) => `rule 1  ${v}`))
+  say(`rule 1  reversal: ${r1.reversed} of ${Object.keys(ledger).length} ledger row(s) reverse to their frozen blob`)
+
+  const r2 = checkLedgerKeys(ledger, placement)
+  failures.push(...r2.violations.map((v) => `rule 2  ${v}`))
+  say(`rule 2  keys: ${Object.keys(ledger).length} ledger row(s) against ${r2.carried} \`carried\` row(s), both directions`)
+
+  const r3 = checkDestinations(placement, (p) => existsSync(resolve(root, p)))
+  failures.push(...r3.violations.map((v) => `rule 3  ${v}`))
+  say(`rule 3  destinations: ${r3.present} of ${landingRows(placement).length} landing row(s) have their file`)
+
+  const r4a = checkCensusRoot(ledger, census, reversedOf)
+  failures.push(...r4a.violations.map((v) => `rule 4  ${v}`))
+  say(`rule 4  census root: ${r4a.held} row(s) held against ${CENSUS}, measured at ${census.frozenAt}`)
+
+  const homesVerdict = checkHomes(homes, placement, (p) => {
+    const body = read(p)
+    return body === null ? null : declaredNames(body)
+  })
+  failures.push(...homesVerdict.violations.map((v) => `homes   ${v}`))
+  say(`homes   ${homesVerdict.entries} declaration home(s) held in both directions`)
+
+  if (!corpus) {
+    say(
+      `rule 4  git root: NOT RUN, and rule 5 with it. The frozen repository was not given, so the only thing ` +
+        `holding \`frozenBlob\` is the census, which is a second committed artefact and not a root of trust: a ` +
+        `body, its row and that census can be rewritten together, with \`census-derivations.json\` after them. ` +
+        `Run \`node scripts/check-carried-diff.mjs --corpus <dir of the repository at ${FROZEN_COMMIT}>\``
+    )
+  } else {
+    const git = (...args) => execFileSync('git', ['-C', corpus, ...args], { maxBuffer: 256 << 20 }).toString('utf8')
+    let lsTree
+    try {
+      lsTree = git('ls-tree', '-r', FROZEN_COMMIT, 'packages/core')
+    } catch (error) {
+      return { code: 2, refusal: `${corpus} is not a repository holding ${FROZEN_COMMIT}: ${String(error.message).split('\n')[0]}` }
+    }
+    const blobs = frozenBlobsFrom(lsTree)
+    if (blobs.size === 0) return { code: 2, refusal: `${FROZEN_COMMIT}:packages/core is empty in ${corpus}` }
+
+    const r4b = checkGitRoot(ledger, blobs)
+    failures.push(...r4b.violations.map((v) => `rule 4  ${v}`))
+    say(`rule 4  git root: ${r4b.held} row(s) held against \`git ls-tree ${FROZEN_COMMIT}\` in ${corpus}`)
+
+    const frozenCache = new Map()
+    const frozenOf = (frozen) => {
+      if (!frozenCache.has(frozen)) {
+        frozenCache.set(
+          frozen,
+          blobs.has(frozen)
+            ? execFileSync('git', ['-C', corpus, 'cat-file', 'blob', blobs.get(frozen)], { maxBuffer: 64 << 20 }).toString('utf8')
+            : null
+        )
+      }
+      return frozenCache.get(frozen)
+    }
+    const r5 = checkReasons({ placement, tree: new Set(blobs.keys()), homes, frozenOf, treeOf: read })
+    failures.push(...r5.violations.map((v) => `rule 5  ${v}`))
+    const withExport = r5.explained.filter((e) => e.exports > 0).length
+    const withComma = r5.explained.filter((e) => e.commas > 0).length
+    say(
+      `rule 5  reasons: ${r5.explained.length} of ${judgedRows(placement).length} mechanical row(s) explained by ` +
+        `their words (${withExport} by an \`export\` keyword, ${withComma} by a dropped comma)`
+    )
+
+    const r5b = checkRederivation({ ledger, placement, tree: new Set(blobs.keys()), homes, frozenOf })
+    failures.push(...r5b.violations.map((v) => `rule 5  ${v}`))
+    say(`rule 5  re-derivation: ${r5b.pairs} specifier edit(s) over ${r5b.rows} row(s) follow from the declaration homes`)
+  }
+
+  return { code: failures.length > 0 ? 1 : 0, failures }
+}
+
+function main(argv) {
+  // An empty `SOL_FROZEN_CORPUS` is no corpus and not a path of zero characters, which `??` would have
+  // passed straight to `existsSync` and turned into a refusal.
+  const fromEnv = process.env.SOL_FROZEN_CORPUS?.trim()
+  const corpus = (argv.includes('--corpus') ? argv[argv.indexOf('--corpus') + 1] : null) ?? (fromEnv || null)
+  const root = argv.includes('--root') ? argv[argv.indexOf('--root') + 1] : ROOT
+  const ledgerPath = argv.includes('--ledger') ? argv[argv.indexOf('--ledger') + 1] : LEDGER
+  if (corpus && !existsSync(corpus)) {
+    console.error(`check-carried-diff: refusing, --corpus ${corpus} does not exist`)
+    process.exit(2)
+  }
+  const verdict = run({ root, corpus, ledgerPath })
+  if (verdict.refusal) {
+    console.error(`check-carried-diff: refusing, ${verdict.refusal}`)
+    process.exit(verdict.code)
+  }
+  if (verdict.failures.length > 0) {
+    console.error(`check-carried-diff: FAIL (${verdict.failures.length})`)
+    for (const f of verdict.failures) console.error(`  - ${f}`)
+    process.exit(1)
+  }
+  console.log('check-carried-diff: OK')
+}
+
+// ---------------------------------------------------------------------------------------------
+// The self-test: every rule planted, watched red, and restored.
+// ---------------------------------------------------------------------------------------------
+
+/** A tiny placement table with one row of each verdict, so a case can patch the DATA. */
+function fixturePlacement(overrides = {}) {
+  return {
+    'src/a.ts': ['packages/sol/src/a.ts', 'unpublished', 'carried'],
+    'src/b.ts': ['packages/sol/src/b.ts', '/sdk', 'rewritten', ['doc-comment']],
+    'src/gone.ts': ['', 'unpublished', 'dropped'],
+    'src/left.ts': ['@adonisjs-lasagna/metrics', 'unpublished', 'departs'],
+    ...overrides,
+  }
+}
+
+const FIXTURE_A = "import x from '../c/d.js'\nexport const a = 1\n"
+const FIXTURE_LEDGER = {
+  'src/a.ts': {
+    to: 'packages/sol/src/a.ts',
+    frozenBlob: blobId(Buffer.from("import x from './d.js'\nexport const a = 1\n", 'utf8')),
+    specifiers: [["./d.js", '../c/d.js']],
+    namedExport: null,
+  },
+}
+
+function selfTest() {
+  let cases = 0
+  const failures = []
+  const say = (label, ok, detail = '') => {
+    cases++
+    if (!ok) failures.push(`${label}${detail ? ': ' + detail : ''}`)
+  }
+  const red = (label, verdict, needle) =>
+    say(label, verdict.violations.length > 0 && verdict.violations.some((v) => v.includes(needle)), JSON.stringify(verdict.violations))
+
+  // --- rule 1 -------------------------------------------------------------------------------
+  const readA = (p) => (p === 'packages/sol/src/a.ts' ? FIXTURE_A : null)
+  say('rule 1: a clean row reverses', checkReversal(FIXTURE_LEDGER, readA).violations.length === 0)
+  red(
+    'rule 1: a hand edit in the body is red',
+    checkReversal(FIXTURE_LEDGER, () => FIXTURE_A.replace('= 1', '= 2')),
+    'reversing the ledger'
+  )
+  red(
+    'rule 1: a frozenBlob of forty zeros is red',
+    checkReversal({ 'src/a.ts': { ...FIXTURE_LEDGER['src/a.ts'], frozenBlob: '0'.repeat(40) } }, readA),
+    'reversing the ledger'
+  )
+  red('rule 1: a missing landing file is red', checkReversal(FIXTURE_LEDGER, () => null), 'there is no file there')
+  red(
+    'rule 1: a recorded named export that is not the tail is red',
+    checkReversal({ 'src/a.ts': { ...FIXTURE_LEDGER['src/a.ts'], namedExport: '\nexport { A }\n' } }, readA),
+    'does not end with it'
+  )
+  red(
+    'rule 1: a recorded edit the file does not carry is red',
+    checkReversal(
+      { 'src/a.ts': { ...FIXTURE_LEDGER['src/a.ts'], specifiers: [['./z.js', '../c/z.js']] } },
+      readA
+    ),
+    'only 0 of them are in the file'
+  )
+  // THE STITCHED TEXT BETWEEN TWO EDITS, which is the mutant that survived `carry-apply.mjs`'s own
+  // suite until 2026-10-31 and corrupted 111 of 280 outputs. A count of edits survives it; the body
+  // does not, so this asserts the body.
+  const twoEdits = {
+    'src/t.ts': {
+      to: 'packages/sol/src/t.ts',
+      frozenBlob: blobId(Buffer.from("import x from './d.js'\nimport y from './e.js'\nexport const q = 1\n", 'utf8')),
+      specifiers: [
+        ['./d.js', '../c/d.js'],
+        ['./e.js', '../c/e.js'],
+      ],
+      namedExport: null,
+    },
+  }
+  say(
+    'rule 1: two edits reverse and the text between them survives',
+    checkReversal(twoEdits, () => "import x from '../c/d.js'\nimport y from '../c/e.js'\nexport const q = 1\n").violations.length === 0
+  )
+  say(
+    'rule 1: reverseCarried undoes the tail before the specifiers',
+    reverseCarried(FIXTURE_A + '\nexport { a }\n', { ...FIXTURE_LEDGER['src/a.ts'], namedExport: '\nexport { a }\n' }).body ===
+      "import x from './d.js'\nexport const a = 1\n"
+  )
+
+  // --- rule 2 -------------------------------------------------------------------------------
+  const placement = fixturePlacement()
+  say('rule 2: the clean pair holds', checkLedgerKeys(FIXTURE_LEDGER, placement).violations.length === 0)
+  red(
+    'rule 2: a ledger row re-verdicted to rewritten is red',
+    checkLedgerKeys(FIXTURE_LEDGER, fixturePlacement({ 'src/a.ts': ['packages/sol/src/a.ts', 'unpublished', 'rewritten', ['doc-comment']] })),
+    'its entry left behind'
+  )
+  red(
+    'rule 2: a carried row with no ledger entry is red',
+    checkLedgerKeys({}, placement),
+    'has no ledger row'
+  )
+  red(
+    'rule 2: a ledger row with no manifest row at all is red',
+    checkLedgerKeys({ 'src/ghost.ts': FIXTURE_LEDGER['src/a.ts'] }, placement),
+    'no row in CARRY-MANIFEST.md'
+  )
+  red(
+    'rule 2: a ledger `to` disagreeing with the manifest is red',
+    checkLedgerKeys({ 'src/a.ts': { ...FIXTURE_LEDGER['src/a.ts'], to: 'packages/sol/src/elsewhere.ts' } }, placement),
+    'the manifest sends it to'
+  )
+
+  // --- rule 3 -------------------------------------------------------------------------------
+  say('rule 3: the clean set holds', checkDestinations(placement, () => true).violations.length === 0)
+  say(
+    'rule 3: a dropped and a departing row need no file',
+    checkDestinations(placement, (p) => p.startsWith('packages/sol/')).violations.length === 0
+  )
+  red(
+    'rule 3: a deleted landing file is red',
+    checkDestinations(placement, (p) => p !== 'packages/sol/src/a.ts'),
+    'there is no file there'
+  )
+
+  // --- rule 4 -------------------------------------------------------------------------------
+  const frozenBody = "import x from './d.js'\nexport const a = 1\n"
+  const censusRow = {
+    path: 'src/a.ts',
+    bytes: Buffer.byteLength(frozenBody, 'utf8'),
+    newlines: 2,
+    sha256: createHash('sha256').update(frozenBody, 'utf8').digest('hex'),
+    crlf: false,
+  }
+  const cleanCensus = { frozenAt: FROZEN_COMMIT, files: [censusRow] }
+  const reversedOf = () => frozenBody
+  say('rule 4: the census root holds', checkCensusRoot(FIXTURE_LEDGER, cleanCensus, reversedOf).violations.length === 0)
+  red(
+    'rule 4: a body the census does not digest to is red',
+    checkCensusRoot(FIXTURE_LEDGER, cleanCensus, () => frozenBody.replace('= 1', '= 2')),
+    'the census recorded'
+  )
+  red(
+    'rule 4: a census measured at another commit is not a root',
+    checkCensusRoot(FIXTURE_LEDGER, { ...cleanCensus, frozenAt: 'deadbee' }, reversedOf),
+    'not a root of trust'
+  )
+  red(
+    'rule 4: a ledger row the census does not carry is red',
+    checkCensusRoot(FIXTURE_LEDGER, { frozenAt: FROZEN_COMMIT, files: [] }, reversedOf),
+    'no row in the carry census'
+  )
+  red(
+    'rule 4: a byte count the census disagrees with is red',
+    checkCensusRoot(FIXTURE_LEDGER, { ...cleanCensus, files: [{ ...censusRow, bytes: censusRow.bytes + 1 }] }, reversedOf),
+    'the census recorded'
+  )
+  // CRLF is the half that makes the two artefacts commensurable, and the census folds it away.
+  const crlfBody = frozenBody.replace(/\n/g, '\r\n')
+  say(
+    'rule 4: a CRLF frozen body is held through the fold',
+    checkCensusRoot(
+      { 'src/a.ts': { ...FIXTURE_LEDGER['src/a.ts'], frozenBlob: blobId(Buffer.from(crlfBody, 'utf8')) } },
+      { frozenAt: FROZEN_COMMIT, files: [{ ...censusRow, bytes: Buffer.byteLength(crlfBody, 'utf8'), crlf: true }] },
+      () => crlfBody
+    ).violations.length === 0
+  )
+  const blobs = new Map([['src/a.ts', FIXTURE_LEDGER['src/a.ts'].frozenBlob]])
+  say('rule 4: the git root holds', checkGitRoot(FIXTURE_LEDGER, blobs).violations.length === 0)
+  red(
+    'rule 4: a frozenBlob git disagrees with is red',
+    checkGitRoot(FIXTURE_LEDGER, new Map([['src/a.ts', 'a'.repeat(40)]])),
+    'says the frozen blob is'
+  )
+  red('rule 4: a row the frozen tree has no file for is red', checkGitRoot(FIXTURE_LEDGER, new Map()), 'holds no such file')
+  // THE TYPE WORD IS WHY THIS READS `blob` AND NOT `\w+`, and asserting the blob alone could not tell:
+  // a campaign mutant widened the word and this case still passed, because the tree line it then
+  // captured was a key nobody looked at. The size is what holds it.
+  const lsTree = frozenBlobsFrom(
+    `100644 blob ${'b'.repeat(40)}\tpackages/core/src/a.ts\n040000 tree ${'c'.repeat(40)}\tpackages/core/src\n`
+  )
+  say(
+    'rule 4: ls-tree is read by mode, type and tab, and a tree is not a blob',
+    lsTree.get('src/a.ts') === 'b'.repeat(40) && lsTree.size === 1 && !lsTree.has('src'),
+    JSON.stringify([...lsTree])
+  )
+
+  // --- rule 5: the tokeniser ----------------------------------------------------------------
+  say('tokens: a line comment is dropped', tokensOf('const a = 1 // note\n').join(' ') === tokensOf('const a = 1\n').join(' '))
+  say('tokens: a doc comment is dropped', tokensOf('/** doc */\nexport const a = 1\n').join(' ') === tokensOf('export const a = 1\n').join(' '))
+  // A TEMPLATE LITERAL WITH A SUBSTITUTION, which is where a bare scanner loses the file. Driving
+  // `ts.createScanner` directly read the `}` as a close brace and then swallowed from the next
+  // backtick to the one after it, which put real code and whole doc comments inside one token.
+  const template = 'const a = `x ${b} y`\n/** doc */\nconst c = 1\n'
+  say(
+    'tokens: a template substitution does not desync the rest of the file',
+    tokensOf(template).join(' ') === tokensOf('const a = `x ${b} y`\nconst c = 1\n').join(' ') &&
+      tokensOf(template).some((t) => t.startsWith('ConstKeyword')) &&
+      !tokensOf(template).some((t) => t.includes('doc'))
+  )
+  // A REGEX LITERAL HOLDING A QUOTE is finding 11 of the wave-2 record, where `stripComments`
+  // desyncs and leaves comments live for the rest of the file. The parser keeps it one token.
+  say(
+    'tokens: a regex literal holding a quote stays one token',
+    tokensOf('const r = /"/g\n// after\nconst s = 2\n').filter((t) => t.startsWith('RegularExpressionLiteral')).length === 1 &&
+      !tokensOf('const r = /"/g\n// after\nconst s = 2\n').some((t) => t.includes('after'))
+  )
+  say(
+    'tokens: a mapped specifier replaces the literal and nothing else',
+    tokensOf("import x from '../c/d.js'\n", () => './d.js').join(' ') === tokensOf("import x from './d.js'\n").join(' ')
+  )
+  say(
+    'tokens: a string that is not a specifier is left alone',
+    tokensOf("const a = '../c/d.js'\n", () => './d.js').join(' ') === tokensOf("const a = '../c/d.js'\n").join(' ')
+  )
+
+  // --- rule 5: the judgement ----------------------------------------------------------------
+  const toks = (s) => tokensOf(s)
+  say(
+    'rule 5: a comment-only change is explained by doc-comment',
+    judgeMechanical(toks('/** one */\nexport const a = 1\n'), toks('/** two */\nexport const a = 1\n'), ['doc-comment']).unexplained.length === 0
+  )
+  // FINDING 4's OWN REPRODUCTION: `||` flipped to `&&` under the reason `doc-comment`.
+  const flipped = judgeMechanical(toks('const ok = a || b\n'), toks('const ok = a && b\n'), ['doc-comment'])
+  say('rule 5: a flipped operator under doc-comment is red', flipped.unexplained.length === 1, JSON.stringify(flipped))
+  say(
+    'rule 5: an inserted export keyword is explained by forced-export',
+    judgeMechanical(toks('interface Q { n: string }\n'), toks('export interface Q { n: string }\n'), ['forced-export']).exports.length === 1
+  )
+  say(
+    'rule 5: the same insertion under doc-comment alone is red',
+    judgeMechanical(toks('interface Q { n: string }\n'), toks('export interface Q { n: string }\n'), ['doc-comment']).unexplained.length === 1
+  )
+  say(
+    'rule 5: three inserted export keywords are counted',
+    judgeMechanical(
+      toks('type A = 1\ntype B = 2\ntype C = 3\n'),
+      toks('export type A = 1\nexport type B = 2\nexport type C = 3\n'),
+      ['forced-export']
+    ).exports.length === 3
+  )
+  say(
+    'rule 5: a dropped trailing comma is explained by formatting',
+    judgeMechanical(toks('f(\n  a,\n  b,\n)\n'), toks('f(a, b)\n'), ['formatting']).commas === 1
+  )
+  say(
+    'rule 5: a dropped comma plus a changed token is red',
+    judgeMechanical(toks('f(\n  a,\n  b,\n)\n'), toks('f(a, c)\n'), ['formatting']).unexplained.length === 1
+  )
+  say(
+    'rule 5: a dropped comma under doc-comment alone is red',
+    judgeMechanical(toks('f(\n  a,\n  b,\n)\n'), toks('f(a, b)\n'), ['doc-comment']).unexplained.length === 1
+  )
+  const appendedCase = stripAppendedExport(toks('export default class A {}\n'), toks('export default class A {}\nexport { A }\n'))
+  say('rule 5: the appended named export comes off the tail', appendedCase.appended === 'A')
+  say(
+    'rule 5: a named export the frozen body already had is not stripped',
+    stripAppendedExport(toks('class A {}\nexport { A }\n'), toks('class A {}\nexport { A }\n')).appended === null
+  )
+  // A TAIL THAT IS NOT AN EXPORT CLAUSE, AND THE TWO STREAMS DIFFERING, which is the only input on
+  // which the shape test decides anything. With both streams equal a mutant that deleted the shape
+  // test still returned null, because the second test then matched.
+  say(
+    'rule 5: an export the tail does not carry is not invented',
+    stripAppendedExport(toks('const a = 1\n'), toks('const a = 1\n')).appended === null &&
+      stripAppendedExport(toks('const a = 1\n'), toks('const a = 2\n')).appended === null,
+    JSON.stringify(stripAppendedExport(toks('const a = 1\n'), toks('const a = 2\n')))
+  )
+
+  // --- rule 5: checkReasons as a whole ------------------------------------------------------
+  // The parts above are pure and this is the wiring that puts them together: the mapper built per
+  // row, the tail stripped, the words judged. A row that is not TypeScript is the one input on which
+  // the tokeniser has no business running, and nothing in this corpus is of that shape, so the case
+  // is a fixture rather than a measurement.
+  const reasonsPlacement = {
+    'src/m.ts': ['packages/sol/src/m.ts', '/sdk', 'rewritten', ['doc-comment']],
+  }
+  say(
+    'rule 5: a mechanical row whose comments alone moved is explained',
+    checkReasons({
+      placement: reasonsPlacement,
+      tree: new Set(),
+      homes: {},
+      frozenOf: () => '/** one */\nexport default class A {}\n',
+      treeOf: () => '/** two */\nexport default class A {}\nexport { A }\n',
+    }).violations.length === 0
+  )
+  red(
+    'rule 5: a mechanical row whose code moved is red',
+    checkReasons({
+      placement: reasonsPlacement,
+      tree: new Set(),
+      homes: {},
+      frozenOf: () => 'export default class A {}\n',
+      treeOf: () => 'export default class B {}\n',
+    }),
+    'a code token none of them names'
+  )
+  red(
+    'rule 5: a mechanical row that is not TypeScript is red rather than judged',
+    checkReasons({
+      placement: { 'src/commands.json': ['packages/sol/src/commands.json', 'unpublished', 'rewritten', ['doc-comment']] },
+      tree: new Set(),
+      homes: {},
+      frozenOf: () => '{ "a": 1 }\n',
+      treeOf: () => '{ "a": 2 }\n',
+    }),
+    'this rule cannot judge it'
+  )
+  say(
+    'rule 5: a row carrying one non-mechanical reason is not judged at all',
+    judgedRows({ 'src/s.ts': ['packages/sol/src/s.ts', '/sdk', 'rewritten', ['doc-comment', 'seam']] }).length === 0
+  )
+
+  // --- rule 5: the mapper and the bound names -----------------------------------------------
+  say("boundNames: a named clause", JSON.stringify(boundNames("import type { A, B as C } from './x.js'\n", 31)) === '["A","B"]')
+  say('boundNames: a default import binds nothing in braces', boundNames("import A from './x.js'\n", 20).length === 0)
+  // A BRACE THAT BELONGS TO AN EARLIER STATEMENT. Without the `import` guard the search walks back
+  // past the import line into whatever braces precede it, and the names it reads there would send a
+  // specifier to the home of a declaration the clause never mentioned. No case reached the guard
+  // until a campaign mutant removed it and the suite stayed green.
+  const beforeBrace = "const o = { a: 1 }\nimport A from './x.js'\n"
+  say(
+    'boundNames: a brace before the import statement binds nothing',
+    boundNames(beforeBrace, specifierSites(beforeBrace)[0].start).length === 0,
+    JSON.stringify(boundNames(beforeBrace, specifierSites(beforeBrace)[0].start))
+  )
+  const mapperPlacement = {
+    'src/c/d.ts': ['packages/sol/src/z/d.ts', 'unpublished', 'rewritten', ['seam-types']],
+  }
+  const mapper = makeMapper({
+    frozenPath: 'src/a/q.ts',
+    newPath: 'src/z/q.ts',
+    tree: new Set(['src/c/d.ts']),
+    placement: mapperPlacement,
+    homes: { 'src/c/d.ts': { Moved: 'src/types/moved.ts' } },
+  })
+  const site = specifierSites("import type { Moved } from '../c/d.js'\n")[0]
+  say(
+    'mapper: a bound name with a home goes to the home',
+    mapper(site, "import type { Moved } from '../c/d.js'\n") === '../types/moved.js'
+  )
+  const plainSite = specifierSites("import type { Other } from '../c/d.js'\n")[0]
+  say(
+    'mapper: a bound name with no home goes to the target file',
+    mapper(plainSite, "import type { Other } from '../c/d.js'\n") === './d.js'
+  )
+  say(
+    'mapper: a target that lands nowhere maps to nothing',
+    makeMapper({ frozenPath: 'src/a/q.ts', newPath: 'src/z/q.ts', tree: new Set(['src/c/d.ts']), placement: { 'src/c/d.ts': ['', 'unpublished', 'dropped'] }, homes: {} })(
+      site,
+      "import type { Moved } from '../c/d.js'\n"
+    ) === null
+  )
+
+  // --- rule 5: the re-derivation ------------------------------------------------------------
+  const rederivePlacement = {
+    'src/a/q.ts': ['packages/sol/src/z/q.ts', 'unpublished', 'carried'],
+    'src/c/d.ts': ['packages/sol/src/z/d.ts', 'unpublished', 'rewritten', ['seam-types']],
+  }
+  const rederiveSource = "import type { Moved } from '../c/d.js'\nexport const q = 1\n"
+  const rederiveLedger = {
+    'src/a/q.ts': { to: 'packages/sol/src/z/q.ts', frozenBlob: 'x', specifiers: [['../c/d.js', '../types/moved.js']], namedExport: null },
+  }
+  const rederiveArgs = {
+    ledger: rederiveLedger,
+    placement: rederivePlacement,
+    tree: new Set(['src/c/d.ts']),
+    homes: { 'src/c/d.ts': { Moved: 'src/types/moved.ts' } },
+    frozenOf: () => rederiveSource,
+  }
+  say('rule 5: a recorded pair that follows from a home re-derives', checkRederivation(rederiveArgs).violations.length === 0)
+  say('rule 5: and the pair is counted', checkRederivation(rederiveArgs).pairs === 1)
+  // WITHOUT THE HOME the same row re-derives to the target file, which is finding 6's own shape: the
+  // tool computed `./d.js` where the committed body says `../types/bootstrapper.js`.
+  red('rule 5: the same row without its home is red', checkRederivation({ ...rederiveArgs, homes: {} }), 're-derives [../c/d.js becomes ./d.js]')
+  red(
+    'rule 5: a recorded pair the mapping does not produce at all is red',
+    checkRederivation({
+      ...rederiveArgs,
+      ledger: { 'src/a/q.ts': { ...rederiveLedger['src/a/q.ts'], specifiers: [['../c/d.js', '../elsewhere/moved.js']] } },
+    }),
+    'does not follow from the declaration homes'
+  )
+  red(
+    'rule 5: an edit the mapping produces and the ledger does not record is red',
+    checkRederivation({ ...rederiveArgs, ledger: { 'src/a/q.ts': { ...rederiveLedger['src/a/q.ts'], specifiers: [] } } }),
+    'the ledger records []'
+  )
+  // A SPECIFIER THAT COMES OUT THE SAME TEXT IS NOT AN EDIT, which is how a file and its target
+  // moving together are left alone. Without that test every such site would read as a recorded edit
+  // the ledger is missing, and 190 rows would go red over nothing.
+  const together = {
+    ledger: { 'src/a/q.ts': { to: 'packages/sol/src/z/q.ts', frozenBlob: 'x', specifiers: [], namedExport: null } },
+    placement: {
+      'src/a/q.ts': ['packages/sol/src/z/q.ts', 'unpublished', 'carried'],
+      'src/a/b.ts': ['packages/sol/src/z/b.ts', 'unpublished', 'carried'],
+    },
+    tree: new Set(['src/a/b.ts']),
+    homes: {},
+    frozenOf: () => "import x from './b.js'\nexport const q = 1\n",
+  }
+  say(
+    'rule 5: a specifier whose text does not change is not a recorded edit',
+    checkRederivation(together).violations.length === 0 && checkRederivation(together).rows === 1,
+    JSON.stringify(checkRederivation(together))
+  )
+  // A BARE SPECIFIER IS NOT THIS GATE'S BUSINESS EITHER, and it is the shape the writer's own round
+  // was burned by: `resolveFrozen` joins the importer's directory with the specifier, so a package
+  // name colliding with a sibling directory resolves into the frozen tree and reads as an edit the
+  // ledger is missing. The same test lives in `carry-apply.mjs`'s suite as its twenty-first case.
+  const bareImport = {
+    ...together,
+    tree: new Set(['src/a/c/d.ts']),
+    placement: {
+      'src/a/q.ts': ['packages/sol/src/z/q.ts', 'unpublished', 'carried'],
+      'src/a/c/d.ts': ['packages/sol/src/z/d.ts', 'unpublished', 'carried'],
+    },
+    frozenOf: () => "import p from 'c/d.js'\nexport const q = 1\n",
+  }
+  say(
+    'rule 5: a bare specifier is not re-derived',
+    checkRederivation(bareImport).violations.length === 0,
+    JSON.stringify(checkRederivation(bareImport).violations)
+  )
+
+  // --- the declaration homes ----------------------------------------------------------------
+  const homesPlacement = {
+    'src/c/d.ts': ['packages/sol/src/z/d.ts', 'unpublished', 'rewritten', ['seam-types']],
+  }
+  const declares = (p) =>
+    p === 'packages/sol/src/types/moved.ts' ? ['Moved'] : p === 'packages/sol/src/z/d.ts' ? ['default'] : null
+  say(
+    'homes: a clean entry holds',
+    checkHomes({ 'src/c/d.ts': { Moved: 'src/types/moved.ts' } }, homesPlacement, declares).violations.length === 0
+  )
+  red(
+    'homes: a home that does not declare the name is red',
+    checkHomes({ 'src/c/d.ts': { Absent: 'src/types/moved.ts' } }, homesPlacement, declares),
+    'declares no Absent'
+  )
+  red(
+    'homes: a home that does not exist is red',
+    checkHomes({ 'src/c/d.ts': { Moved: 'src/types/nowhere.ts' } }, homesPlacement, declares),
+    'does not exist'
+  )
+  red(
+    'homes: an entry whose target still declares the name is red',
+    checkHomes({ 'src/c/d.ts': { default: 'src/types/moved.ts' } }, homesPlacement, (p) =>
+      p === 'packages/sol/src/types/moved.ts' ? ['default'] : p === 'packages/sol/src/z/d.ts' ? ['default'] : null
+    ),
+    'overrides a mapping that was already right'
+  )
+  red(
+    'homes: a target that is not a rewritten row is red',
+    checkHomes({ 'src/c/d.ts': { Moved: 'src/types/moved.ts' } }, { 'src/c/d.ts': ['packages/sol/src/z/d.ts', 'unpublished', 'carried'] }, declares),
+    'A declaration leaves its module only where the row is'
+  )
+
+  // --- the wiring, spawned ------------------------------------------------------------------
+  // THE RULES ABOVE ARE PURE AND THE EXITS ARE NOT, so the cases that matter most spawn this file
+  // over the real repository: a self-test that asserts functions and never runs the program is the
+  // defect wave 0's closing round removed from two guards and `check.mjs`'s round found again.
+  // THE CHILD'S ENVIRONMENT IS CLEARED OF `SOL_FROZEN_CORPUS` ON PURPOSE. Leaving it inherited made
+  // the case below depend on whether the developer running the suite happens to have the frozen
+  // repository exported, so it passed here and would have failed on the next machine.
+  const spawn = (args, env = {}) => {
+    const child = { ...process.env, ...env }
+    if (!('SOL_FROZEN_CORPUS' in env)) delete child.SOL_FROZEN_CORPUS
+    try {
+      return { code: 0, out: execFileSync(process.execPath, [join(HERE, 'check-carried-diff.mjs'), ...args], { encoding: 'utf8', stdio: 'pipe', env: child }) }
+    } catch (error) {
+      return { code: error.status ?? -1, out: (error.stdout ?? '') + (error.stderr ?? '') }
+    }
+  }
+  const bare = spawn([])
+  say('spawn: the repository is green with no corpus', bare.code === 0 && bare.out.includes('check-carried-diff: OK'), bare.out.slice(-400))
+  say('spawn: the run names the rules it did not run', bare.out.includes('NOT RUN'), bare.out.slice(-200))
+  const scratch = mkdtempSync(join(tmpdir(), 'carried-diff-'))
+  try {
+    // A planted `frozenBlob` of forty zeros, which is finding 3's second half, end to end.
+    const ledger = JSON.parse(readFileSync(join(ROOT, LEDGER), 'utf8'))
+    const victim = Object.keys(ledger)[0]
+    ledger[victim].frozenBlob = '0'.repeat(40)
+    const patched = join(scratch, 'patched-ledger.json')
+    writeFileSync(patched, JSON.stringify(ledger, null, 2))
+    const planted = spawn(['--ledger', patched.split('\\').join('/')])
+    say(
+      'spawn: a frozenBlob of forty zeros is red end to end',
+      planted.code === 1 && planted.out.includes(victim),
+      `${planted.code} ${planted.out.slice(-300)}`
+    )
+    say('spawn: and the census says so too', planted.out.includes('rule 4'), planted.out.slice(-300))
+    // A deleted carried file, which is finding 5, over a scratch root holding only what the gate reads.
+    const root2 = join(scratch, 'root')
+    for (const relative of [LEDGER, CENSUS]) {
+      mkdirSync(dirname(join(root2, relative)), { recursive: true })
+      copyFileSync(join(ROOT, relative), join(root2, relative))
+    }
+    let copied = 0
+    for (const [, row] of landingRows(PLACEMENT)) {
+      const from = join(ROOT, row[0])
+      if (!existsSync(from)) continue
+      if (row[0] === 'packages/sol/src/commands/tenant_seed.ts') continue
+      mkdirSync(dirname(join(root2, row[0])), { recursive: true })
+      copyFileSync(from, join(root2, row[0]))
+      copied++
+    }
+    for (const home of Object.values(DECLARATION_HOMES).flatMap((names) => Object.values(names))) {
+      const relative = DESTINATION_ROOT + home
+      if (!existsSync(join(root2, relative)) && existsSync(join(ROOT, relative))) {
+        mkdirSync(dirname(join(root2, relative)), { recursive: true })
+        copyFileSync(join(ROOT, relative), join(root2, relative))
+      }
+    }
+    const deleted = spawn(['--root', root2.split('\\').join('/')])
+    say(
+      'spawn: a deleted carried file is red over a tree that is otherwise whole',
+      deleted.code === 1 && deleted.out.includes('tenant_seed.ts'),
+      `${copied} copied, ${deleted.code} ${deleted.out.slice(-400)}`
+    )
+    say(
+      'spawn: and rules 1 and 3 both name it rather than one of them',
+      (deleted.out.match(/tenant_seed\.ts/g) ?? []).length >= 2,
+      deleted.out.slice(-400)
+    )
+    // THE WORDING IS THE ASSERTION HERE, because a missing directory would also fail at `git ls-tree`
+    // with exit 2 and the word "refusing" in it. A campaign mutant deleted the check that tells a
+    // typed path from a directory that is not the frozen repository, and the case could not tell.
+    const refused = spawn(['--corpus', join(scratch, 'nothing-here')])
+    say(
+      'spawn: a corpus that does not exist is refused as missing rather than as not a repository',
+      refused.code === 2 && refused.out.includes('does not exist'),
+      `${refused.code} ${refused.out}`
+    )
+    const notARepo = spawn(['--corpus', scratch.split('\\').join('/')])
+    say('spawn: a corpus with no frozen commit is a refusal with exit 2', notARepo.code === 2 && notARepo.out.includes('refusing'), `${notARepo.code} ${notARepo.out}`)
+    // THE ENVIRONMENT VARIABLE IS READ, proved with a path that cannot exist on any machine rather
+    // than with the frozen repository, which this suite must not need.
+    const viaEnv = spawn([], { SOL_FROZEN_CORPUS: join(scratch, 'from-the-environment').split('\\').join('/') })
+    say(
+      'spawn: SOL_FROZEN_CORPUS is read as the corpus',
+      viaEnv.code === 2 && viaEnv.out.includes('from-the-environment'),
+      `${viaEnv.code} ${viaEnv.out}`
+    )
+    const emptyEnv = spawn([], { SOL_FROZEN_CORPUS: '   ' })
+    say(
+      'spawn: an empty SOL_FROZEN_CORPUS is no corpus rather than a path',
+      emptyEnv.code === 0 && emptyEnv.out.includes('NOT RUN'),
+      `${emptyEnv.code} ${emptyEnv.out.slice(-200)}`
+    )
+  } finally {
+    rmSync(scratch, { recursive: true, force: true })
+  }
+
+  console.log(`check-carried-diff self-test: ${cases} cases`)
+  if (failures.length > 0) {
+    for (const f of failures) console.error('FAIL ' + f)
+    process.exit(1)
+  }
+}
+
+// Node 24.2.0 is where `import.meta.main` begins to exist. Below it the global is `undefined`,
+// every guard below reads false and this script exits 0 having examined nothing, which is how
+// all 33 of them were silent no-ops while `engines.node` still said `>=24.0.0`. Measured with a
+// 24.1.0 binary on 2026-10-31. A floor that is not read is not a floor, so this refuses.
+if (import.meta.main === undefined) {
+  console.error(`this script needs Node >= 24.2.0, where import.meta.main exists. This is ${process.version}.`)
+  process.exit(2)
+}
+if (import.meta.main) {
+  if (process.argv.includes('--self-test')) selfTest()
+  else main(process.argv.slice(2))
+}

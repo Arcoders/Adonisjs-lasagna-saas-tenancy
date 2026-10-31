@@ -367,10 +367,13 @@ ABI-01 over the nineteen entries, then the first golden run through `--update`, 
 zero with item 11's facade type, with the goldens, the cross-entry ledger and the augmentations file
 committed. 280 landing rows, 279 files, and the rows the carry measured are 190 `carried` and 90
 `rewritten` where this document's predecessor predicted 231 and 49. **Item 1's other half does not land
-with it and neither does item 2**: the carried suite is owed, and so is the carried-diff gate this
-document's item 1 names, which the record's closing round measured the full cost of, since nothing in the
-repository reads `carry-ledger.json` and a carried security guard could be rewritten with every gate
-green. **MFT-07's scan, which this document fixes BEFORE the goldens, did not land before them**: the
+with it and neither does item 2**: the carried suite is owed, and the carried-diff gate this document's
+item 1 names did not land with the carry either, which is what let the record's closing round rewrite a
+carried security guard with every gate green. **The gate landed in the commit after that record**, as
+`scripts/check-carried-diff.mjs` with 75 self-test cases, an `active` register row and a committed
+campaign of 40 mutants, and section G of `WAVE-2-2026-10-31-the-carry.md` carries what it measured. So
+item 1 is closed except for the suite, with one half of its rule 4 running everywhere against the carry
+census and the other half, with rule 5, only where the frozen repository is reachable. **MFT-07's scan, which this document fixes BEFORE the goldens, did not land before them**: the
 goldens were written without it and the round reproduced a module publishing nothing with the gate at
 exit 0, so the ordering this section states was not the ordering executed, and the scan is owed with its
 register row. Item 6's `configure --with=audit` and item 11's satellite fixture are both measured and both
