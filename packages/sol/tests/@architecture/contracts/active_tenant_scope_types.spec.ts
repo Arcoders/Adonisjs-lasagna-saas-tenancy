@@ -97,3 +97,16 @@ export function noEntry(): void {
   // @ts-expect-error entry is required
   void admitTenantScope({ tenant: anyTenant, accepts: ['serve'] })
 }
+
+/**
+ * Mutant 8: an empty accepts array, LIF-03's own.
+ *
+ * This one used to be a runtime mutant in `behavior_lifecycle_door.spec.ts`: plant `accepts: []`,
+ * assert the door throws. LIF-03 made the empty array UNCONSTRUCTIBLE, so the runtime assertion
+ * can no longer run at all, and the mutant moved here. `07-lifecycle.md`'s own Mutant field
+ * predicts this exact shape: "pass an empty array: type error on the non-empty constraint."
+ */
+export function emptyAccepts(): void {
+  // @ts-expect-error accepts must be non-empty; ScopeAdmissionSet is a tuple with a required head
+  void admitTenantScope({ tenant: anyTenant, entry: 'job', accepts: [] })
+}

@@ -61,10 +61,16 @@ export type ScopeEntryKind = (typeof SCOPE_ENTRY_KINDS)[number]
 export type ScopeAdmission = 'serve' | TenantRefusalReason
 
 /**
- * The admission set a caller declares at the door. A `readonly` array over the closed vocabulary; the
- * non-empty constraint is LIF-03's.
+ * The admission set a caller declares at the door, over the closed vocabulary and NON-EMPTY.
+ *
+ * LIF-03's own Mechanism: `readonly [ScopeAdmission, ...ScopeAdmission[]]` rather than
+ * `readonly ScopeAdmission[]`, so `accepts: []` is a type error and not merely a value this
+ * package chooses to refuse at runtime. `07-lifecycle.md`'s own Mutant field names exactly this:
+ * "pass an empty array: type error on the non-empty constraint." Every existing call site already
+ * passes a non-empty literal or one of the two named sets below, so this landed with no call site
+ * to touch; what it closes is the one a reviewer would otherwise have to catch by eye.
  */
-export type ScopeAdmissionSet = readonly ScopeAdmission[]
+export type ScopeAdmissionSet = readonly [ScopeAdmission, ...ScopeAdmission[]]
 
 /**
  * A classified tenant, and the only argument an isolation driver opens a connection for.

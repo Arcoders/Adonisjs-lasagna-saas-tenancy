@@ -452,7 +452,7 @@ export const SCOPE_ENTRY_KINDS: readonly ["request", "job", "command", "tick"];
 export type ScopeAdmission = 'serve' | TenantRefusalReason;
 
 // @public
-export type ScopeAdmissionSet = readonly ScopeAdmission[];
+export type ScopeAdmissionSet = readonly [ScopeAdmission, ...ScopeAdmission[]];
 
 // @public (undocumented)
 export type ScopeEntryKind = (typeof SCOPE_ENTRY_KINDS)[number];

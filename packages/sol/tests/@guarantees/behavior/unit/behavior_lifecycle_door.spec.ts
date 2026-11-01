@@ -139,14 +139,6 @@ test.group('LIF-02 the lifecycle door', (group) => {
     )
     assert.deepEqual(admitted, ['serve', 'provisioning', 'failed', 'unrecognised-status'])
   })
-
-  test('an empty accepts set refuses a serving tenant, which is the fail-closed direction', ({
-    assert,
-  }) => {
-    // LIF-03 makes an empty array unconstructible. Until then the behaviour is recorded rather than
-    // asserted away: it refuses everything, which is the right direction to be wrong in.
-    assert.throws(() => admitTenantScope({ tenant: tenantAt('active'), entry: 'job', accepts: [] }))
-  })
 })
 
 test.group('LIF-04 the refusal is observable', (group) => {
