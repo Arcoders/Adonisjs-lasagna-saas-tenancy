@@ -24,6 +24,21 @@ export class MissingTenantHeaderException extends Exception {
 }
 
 // @public
+export class PlatformSessionRefusedException extends Exception {
+    constructor(args: {
+        refusal: PlatformRefusal;
+        detail: string;
+        why?: string;
+    });
+    // (undocumented)
+    static readonly code = "E_PLATFORM_SESSION_REFUSED";
+    readonly refusal: PlatformRefusal;
+    // (undocumented)
+    static readonly status = 403;
+    readonly why: string | undefined;
+}
+
+// @public
 export class ScopedTransactionMismatchException extends Exception {
     constructor(args: {
         refusal: ClientScopeRefusal;

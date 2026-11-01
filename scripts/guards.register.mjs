@@ -78,6 +78,26 @@ export const REGISTER = [
     // one half this gate derives is `seam`, which has to sit under src/isolation/.
     why: "SCP-04's scan over two subjects, `.transaction(` and `.connection(`, read from the TypeScript AST because a line-wise grep misses the two calls testing/factory.ts splits across lines. 61 self-test cases. The mint, src/scope/scoped_transaction.ts, is permitted in the gate's own source rather than in raw-transaction.debt.json, because a choke declared in a data file moves by editing data",
   },
+  {
+    file: 'check-platform-sessions.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    // SCP-05's scan, the sixth of its seven constructs. It is three jobs sharing one reader, and the
+    // two worth a reviewer's attention are the ones no type can do. A SYSTEM source's grants and
+    // reason are chosen by the code that opens it rather than granted by a host, so the compiler
+    // checks the spelling of the grants and has no opinion about whether anybody approved them: rule
+    // 3 is what makes the ledger line the review. And the ledger's RELATIONS are written only through
+    // `SECURITY DEFINER` functions the runtime role holds no privilege around, so a module naming one
+    // is either implementing that arrangement or going around it, and rule 2 is a reviewer saying
+    // which.
+    //
+    // ITS RULE 5 WAS WRONG ON ITS FIRST RUN AND THE GATE CAUGHT IT. The rule asked whether an owed
+    // exclusion's FILE existed, and two of the five rows name modules wave 2 carried, `rls.ts` and
+    // `rls_boot_probe.ts`, whose relation-naming code is ISO-13's and ISO-15's in wave 4. So the
+    // question is whether the row does any WORK, which is the same correction `anchor-debt.json`'s
+    // header records being made once already: a debt row says "not built yet" and not "no file yet".
+    why: "SCP-05's scan: the two ledger functions held to the mint by shape, the three relations held to a declared row, a system source required to be an object literal with a ledger line, and HttpContextFactory refused in production code. 62 self-test cases, with the real package judged as the last one. Five of its six relation rows are owed to wave 4, because ISO-13's policy renderer, the doctor's line and ISO-15's owner read all land there",
+  },
   { file: 'check-publish-coverage.mjs', state: ACTIVE, selfTest: true },
   { file: 'check-japa-thunk-contract.mjs', state: ACTIVE, selfTest: false, wave: 2, why: 'it IS a canary against the installed @japa/runner, so its subject is a third-party contract rather than a rule of ours; wave 2 decides whether a canary can have a meaningful self-test at all' },
   { file: 'check-typecheck-covers-tests.mjs', state: ACTIVE, selfTest: false, wave: 2, why: 'carried from the frozen root with no self-test; wave 2 writes one' },

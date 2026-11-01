@@ -47,6 +47,9 @@ export class MissingTenantScopeException extends Error {
 }
 
 // @public
+export function operatorRequestOf(ctx: HttpContext): OperatorRequestLookup;
+
+// @public
 export function primeTenancy(logCtx: TenantLogContext): void;
 
 // @public
@@ -57,6 +60,9 @@ export type RouteScopeCallback = () => void;
 
 // @public (undocumented)
 export function run<T>(tenant: TenantModelContract, options: ScopeEntryOptions, fn: () => T | Promise<T>): Promise<T>;
+
+// @public
+export function runAsPlatform<T>(source: PlatformSource, options: PlatformSessionOptions, fn: (session: PlatformSession) => T | Promise<T>): Promise<T>;
 
 // @public
 export function runForRequest<T>(scope: ActiveTenantScope, request: BootstrapperContext['request'], fn: () => T | Promise<T>): Promise<T>;
@@ -81,6 +87,8 @@ export const tenancy: {
     currentId: typeof currentId;
     currentScope: typeof currentScope;
     current: typeof current;
+    runAsPlatform: typeof runAsPlatform;
+    operatorRequestOf: typeof operatorRequestOf;
 };
 
 // @public

@@ -5,9 +5,18 @@ import TenantLogContext from './observability/tenant_log_context.js'
 import TelemetryService from './observability/unpublished/telemetry_service.js'
 import { getActiveDriver } from './isolation/active_driver.js'
 import { admitTenantScope } from './scope/active_tenant_scope.js'
+import { runAsPlatform as openPlatformSession } from './scope/platform_session.js'
+import { operatorRequestOf as lookUpOperatorRequest } from './http/operator_request.js'
 import { resolveTenantRepository } from './sdk/resolve_tenant_repository.js'
 import type { TenantMetadata, TenantModelContract } from './types/contracts.js'
 import type { ActiveTenantScope, ScopeAdmissionSet, ScopeEntryKind } from './types/scope.js'
+import type { HttpContext } from '@adonisjs/core/http'
+import type {
+  OperatorRequestLookup,
+  PlatformSession,
+  PlatformSessionOptions,
+  PlatformSource,
+} from './types/platform_session.js'
 import { tenancyCache } from './boot/tenancy_seam.js'
 
 /**
@@ -199,10 +208,51 @@ export async function current<
   return repo.findById(id, true)
 }
 
+/**
+ * SCP-05's door: run `fn` inside a platform session the host attributes and authorizes.
+ *
+ * This is the only way to obtain a `PlatformSession`, so a read across tenants either happens inside
+ * this callback or it reaches an engine that refuses a claimed read with no session row.
+ *
+ * IT IS DECLARED HERE AND DELEGATES, rather than being re-exported, and ABI-08 is what forces that:
+ * `.` owns `src` and MFT-07's rule 1 is non-recursive, so `src/scope/` is a directory this entry does
+ * not own and a bare `export { runAsPlatform } from './scope/platform_session.js'` is, in the gate's
+ * own words, a side door past MFT-07. The gate found it on this commit's first run. The alternative
+ * was to give `.` ownership of `src/scope/`, and that would publish `admitTenantScope` and both mints
+ * with it, which is the opposite of what LIF-02 and SCP-04 both rest on: those modules being
+ * importable by nobody is the layout doing the work rather than a comment asking for it.
+ *
+ * So the price is paid here instead, and it is a signature written twice, which discipline rule 3
+ * argues against in general. It is the right side to pay: a second spelling of a signature is caught
+ * by the compiler the moment the two disagree, and a published mint is caught by nothing.
+ */
+export function runAsPlatform<T>(
+  source: PlatformSource,
+  options: PlatformSessionOptions,
+  fn: (session: PlatformSession) => T | Promise<T>
+): Promise<T> {
+  return openPlatformSession(source, options, fn)
+}
+
+/**
+ * Whether this context is one sol's HTTP middleware dispatched, and its operator request token if so.
+ *
+ * A host asks this before opening an operator session, because a context sol did not dispatch answers
+ * `not-dispatched` and the session is refused. A satellite that dispatches its own requests gets that
+ * answer for every one of them, which is SCP-05's fourth honest limit.
+ *
+ * Declared here and delegating, for the reason {@link runAsPlatform} above gives.
+ */
+export function operatorRequestOf(ctx: HttpContext): OperatorRequestLookup {
+  return lookUpOperatorRequest(ctx)
+}
+
 export const tenancy = {
   run,
   runForRequest,
   currentId,
   currentScope,
   current,
+  runAsPlatform,
+  operatorRequestOf,
 }

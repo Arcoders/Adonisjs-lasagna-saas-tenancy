@@ -1,0 +1,294 @@
+{{{
+  exports({ to: app.migrationsPath(`${Date.now()}_create_platform_session_ledger.ts`) })
+}}}
+import { BaseSchema } from '@adonisjs/lucid/schema'
+
+/**
+ * SCP-05's central-plane migration: the session ledger, its closures, its roster, and the three
+ * functions that are the only way to touch any of them.
+ *
+ * RUN THIS ON THE PROVISIONING CONNECTION, not the one your app serves with. The relations are born
+ * owned by whoever runs this migration, and \`06-isolation.md\`'s ISO-15 checks that owner from wave 4.
+ * \`20-execution.md\`'s eleventh ordering is why it cannot be deferred: once sol's migrations have run
+ * as the role the application connects as, that role owns the ledger and every privilege this file
+ * revokes is void, and moving ownership afterwards is a reassignment per object on every host, done by
+ * hand.
+ *
+ * WHAT THE RUNTIME ROLE MAY DO HERE, AND IT IS NOTHING. It holds no privilege on either relation; it
+ * may EXECUTE the three functions below and that is the whole of its access. The revokes are written
+ * out rather than assumed, which the review's third panel measured as necessary: \`ALTER DEFAULT
+ * PRIVILEGES\` on the schema can grant DML on a relation created AFTER it, so a host that set one
+ * would otherwise leave the runtime role holding INSERT on the ledger, and an INSERT on the ledger is
+ * opening a session (panel 3, advocate-2).
+ *
+ * THE OPEN FUNCTION STAMPS FOUR COLUMNS NO ARGUMENT CAN SUPPLY, and it is honest about their reach.
+ * \`session_user\`, \`pg_backend_pid()\`, \`inet_client_addr()\` and \`clock_timestamp()\` distinguish a
+ * session opened from another host, another connection or another moment. They do NOT distinguish
+ * sol's own mint from any other code in the same process, because \`session_user\` is the pooled
+ * runtime role for both and no input to the function differs between them (**Observed**,
+ * \`_evidence/hardening-2026-09-17/engine/e3_open_attenuation.txt\` [E3-R3]). Two columns an earlier
+ * version of this design stamped are deliberately absent: \`current_user\`, which inside a
+ * SECURITY DEFINER function is the function's owner and therefore the same constant on every row
+ * forever, and \`application_name\`, which the runtime role sets to any string with no privilege. The
+ * second is kept only in a column named for what it is, caller-supplied.
+ *
+ * EDIT \`RUNTIME_ROLE\` to the role your application connects as.
+ */
+const RUNTIME_ROLE = 'app_runtime'
+
+export default class extends BaseSchema {
+  async up() {
+    // The ledger is born under a NON-SERVING owner or not at all, which is `20-execution.md`'s
+    // eleventh ordering as the review's third panel extended it (panel 3, advocate-6). The full owner
+    // read is ISO-15's and lands in wave 4 with the flag it names; this is the half that cannot wait,
+    // because by then the ownership is already wrong and only reassignable by hand. A host whose
+    // reference apps connect as one superuser role is refused here and splits the roles first.
+    await this.db.rawQuery(`
+      DO $$
+      BEGIN
+        IF pg_has_role(current_user, '${RUNTIME_ROLE}', 'MEMBER')
+           OR pg_has_role('${RUNTIME_ROLE}', current_user, 'MEMBER') THEN
+          RAISE EXCEPTION
+            'Refusing to create the platform session ledger: the provisioning role (%) and the '
+            'serving role (${RUNTIME_ROLE}) are the same role or members of each other, so the '
+            'ledger would be born owned by the role every request runs as. Split them and re-run.',
+            current_user;
+        END IF;
+      END $$;
+    `)
+
+    await this.db.rawQuery(`
+      CREATE TABLE IF NOT EXISTS sol_platform_sessions (
+        id               uuid PRIMARY KEY,
+        secret           text NOT NULL UNIQUE,
+        principal_kind   text NOT NULL CHECK (principal_kind IN ('operator', 'system')),
+        principal_name   text NOT NULL,
+        grants_requested text[] NOT NULL,
+        grants_granted   text[] NOT NULL,
+        reason           text NOT NULL,
+        expires_at       timestamptz NOT NULL,
+        system_entry     text,
+        system_name      text,
+        -- Engine-stamped, and no argument of the open function can supply any of them.
+        opened_by_role   text NOT NULL,
+        opened_backend   integer NOT NULL,
+        opened_from      inet,
+        opened_at        timestamptz NOT NULL,
+        -- Caller-supplied, and named for what it is: the runtime role sets application_name to any
+        -- string with no privilege, so this column is forensic colour and never an assertion.
+        opened_app_name  text,
+        CONSTRAINT sol_platform_sessions_system_shape CHECK (
+          (principal_kind = 'system') = (system_name IS NOT NULL)
+        )
+      );
+    `)
+
+    await this.db.rawQuery(`
+      CREATE TABLE IF NOT EXISTS sol_platform_session_closures (
+        session_id uuid PRIMARY KEY REFERENCES sol_platform_sessions (id),
+        cause      text NOT NULL CHECK (cause IN ('settled', 'threw', 'closed-early', 'revoked')),
+        reason     text NOT NULL,
+        closed_at  timestamptz NOT NULL,
+        closed_by  text NOT NULL
+      );
+    `)
+
+    // The roster: one row per principal with that principal's provisioned grants, written only
+    // through this connection. It is ADMISSION CONTROL and not a defence against reading tenant data,
+    // which the hardening pass measured at exactly zero [E3-D4]: any legitimately provisioned
+    // principal can read the fleet, and that is what the session is for. What it buys is that the
+    // ledger's principal and grant columns stop being attacker-chosen free text and become a set the
+    // host declared, and that a grant no principal holds becomes unreachable.
+    await this.db.rawQuery(`
+      CREATE TABLE IF NOT EXISTS sol_platform_roster (
+        principal_kind text NOT NULL CHECK (principal_kind IN ('operator', 'system')),
+        principal_name text NOT NULL,
+        grants         text[] NOT NULL,
+        note           text,
+        PRIMARY KEY (principal_kind, principal_name)
+      );
+    `)
+
+    // SEEDED FROM THE SCAN'S LEDGER, which is what keeps the first boot after this migration from
+    // refusing sol's own cross-tenant verify, `reporting`'s report runs and `tenant_exec`. Without the
+    // seeding this invariant would place an admission control in front of every cross-tenant read the
+    // platform performs, with no initial population and no write path from a serving process, which is
+    // what the hardening pass's closing round found. Keep these rows in step with
+    // `platform-sessions.ledger.json`; an OPERATOR principal is added afterwards by
+    // `node ace sol:platform:roster:add` on this same connection, which is the only writer.
+    await this.db.rawQuery(`
+      INSERT INTO sol_platform_roster (principal_kind, principal_name, grants, note)
+      VALUES
+        ('system', 'audit-chain-verify', ARRAY['shared-plane:read', 'audit:read'],
+         'WRM-02 verify across tenants'),
+        ('system', 'tenant-exec', ARRAY['tenant:enter'],
+         'the operator command node ace tenant:exec')
+      ON CONFLICT (principal_kind, principal_name) DO NOTHING;
+    `)
+
+    await this.db.rawQuery(`
+      CREATE OR REPLACE FUNCTION sol_platform_session_open(
+        p_id uuid,
+        p_secret text,
+        p_principal_kind text,
+        p_principal_name text,
+        p_grants text[],
+        p_reason text,
+        p_horizon_ms bigint,
+        p_system_entry text,
+        p_system_name text
+      )
+      RETURNS TABLE (granted text[], expires_at timestamptz)
+      LANGUAGE plpgsql
+      SECURITY DEFINER
+      SET search_path = pg_catalog, public
+      AS $$
+      DECLARE
+        v_roster text[];
+        v_granted text[];
+        v_expires timestamptz;
+      BEGIN
+        -- The roster is read, not trusted from the argument. A principal it does not carry is
+        -- refused outright; one it does carry gets the INTERSECTION of what it holds and what was
+        -- asked, and both sets are recorded. Dropping silently was refused on measurement: it
+        -- records the reduced set with no trace that more was asked for, and then surfaces either as
+        -- a privilege refusal inside the sweep or, over an empty relation, as the number zero with no
+        -- error at all [E3-A5b, E3-A5c, E3-A5d], which is the R6 shape.
+        SELECT r.grants INTO v_roster
+          FROM sol_platform_roster r
+         WHERE r.principal_kind = p_principal_kind
+           AND r.principal_name = p_principal_name;
+
+        IF v_roster IS NULL THEN
+          RAISE EXCEPTION
+            'Refusing to open a platform session: the roster carries no % principal named %.',
+            p_principal_kind, p_principal_name
+            USING ERRCODE = '42501';
+        END IF;
+
+        SELECT COALESCE(array_agg(g), ARRAY[]::text[]) INTO v_granted
+          FROM unnest(p_grants) AS g
+         WHERE g = ANY (v_roster);
+
+        -- The cap, applied HERE and not only in sol, which is the whole reason this function has an
+        -- opinion about the horizon: it runs for any caller holding the runtime role with the
+        -- arguments that caller passes, so a cap living only in TypeScript would bound sol's own mint
+        -- and nothing else. **Observed** [N20].
+        v_expires := clock_timestamp()
+                   + LEAST(make_interval(secs => p_horizon_ms / 1000.0), interval '1 hour');
+
+        INSERT INTO sol_platform_sessions (
+          id, secret, principal_kind, principal_name, grants_requested, grants_granted,
+          reason, expires_at, system_entry, system_name,
+          opened_by_role, opened_backend, opened_from, opened_at, opened_app_name
+        ) VALUES (
+          p_id, p_secret, p_principal_kind, p_principal_name, p_grants, v_granted,
+          p_reason, v_expires, p_system_entry, p_system_name,
+          session_user, pg_backend_pid(), inet_client_addr(), clock_timestamp(),
+          current_setting('application_name', true)
+        );
+
+        RETURN QUERY SELECT v_granted, v_expires;
+      END $$;
+    `)
+
+    await this.db.rawQuery(`
+      CREATE OR REPLACE FUNCTION sol_platform_session_close(
+        p_secret text,
+        p_cause text,
+        p_reason text
+      )
+      RETURNS void
+      LANGUAGE plpgsql
+      SECURITY DEFINER
+      SET search_path = pg_catalog, public
+      AS $$
+      DECLARE
+        v_id uuid;
+      BEGIN
+        -- IT TAKES THE SECRET AND NEVER THE ID, which is what makes a read of the ledger useless to
+        -- an attacker and is the correction the review's panel forced on a first version that let any
+        -- code holding the runtime role read a live session's id and use it as a claim. **Observed**
+        -- [N21b]: closing takes the secret and an id closes nothing.
+        SELECT s.id INTO v_id FROM sol_platform_sessions s WHERE s.secret = p_secret;
+        IF v_id IS NULL THEN
+          RETURN;
+        END IF;
+
+        INSERT INTO sol_platform_session_closures (session_id, cause, reason, closed_at, closed_by)
+        VALUES (v_id, p_cause, p_reason, clock_timestamp(), session_user)
+        ON CONFLICT (session_id) DO NOTHING;
+      END $$;
+    `)
+
+    await this.db.rawQuery(`
+      CREATE OR REPLACE FUNCTION sol_platform_session_is_open(p_id uuid)
+      RETURNS boolean
+      LANGUAGE sql
+      SECURITY DEFINER
+      SET search_path = pg_catalog, public
+      AS $$
+        SELECT EXISTS (
+          SELECT 1
+            FROM sol_platform_sessions s
+           WHERE s.id = p_id
+             AND s.expires_at > clock_timestamp()
+             AND NOT EXISTS (
+               SELECT 1 FROM sol_platform_session_closures c WHERE c.session_id = s.id
+             )
+        );
+      $$;
+    `)
+
+    // The no-privilege end state, written out. A fresh function carries PUBLIC EXECUTE that no GRANT
+    // anybody writes, which the decision-10 panel measured [F1-B1], so each one is revoked from
+    // PUBLIC first and then granted to exactly the role that needs it.
+    for (const relation of [
+      'sol_platform_sessions',
+      'sol_platform_session_closures',
+      'sol_platform_roster',
+    ]) {
+      await this.db.rawQuery(`REVOKE ALL ON ${relation} FROM PUBLIC;`)
+      await this.db.rawQuery(`REVOKE ALL ON ${relation} FROM "${RUNTIME_ROLE}";`)
+    }
+
+    await this.db.rawQuery(`
+      REVOKE ALL ON FUNCTION sol_platform_session_open(
+        uuid, text, text, text, text[], text, bigint, text, text
+      ) FROM PUBLIC;
+    `)
+    await this.db.rawQuery(
+      `REVOKE ALL ON FUNCTION sol_platform_session_close(text, text, text) FROM PUBLIC;`
+    )
+    await this.db.rawQuery(
+      `REVOKE ALL ON FUNCTION sol_platform_session_is_open(uuid) FROM PUBLIC;`
+    )
+
+    await this.db.rawQuery(`
+      GRANT EXECUTE ON FUNCTION sol_platform_session_open(
+        uuid, text, text, text, text[], text, bigint, text, text
+      ) TO "${RUNTIME_ROLE}";
+    `)
+    await this.db.rawQuery(
+      `GRANT EXECUTE ON FUNCTION sol_platform_session_close(text, text, text) TO "${RUNTIME_ROLE}";`
+    )
+    await this.db.rawQuery(
+      `GRANT EXECUTE ON FUNCTION sol_platform_session_is_open(uuid) TO "${RUNTIME_ROLE}";`
+    )
+  }
+
+  async down() {
+    await this.db.rawQuery(`DROP FUNCTION IF EXISTS sol_platform_session_is_open(uuid);`)
+    await this.db.rawQuery(
+      `DROP FUNCTION IF EXISTS sol_platform_session_close(text, text, text);`
+    )
+    await this.db.rawQuery(`
+      DROP FUNCTION IF EXISTS sol_platform_session_open(
+        uuid, text, text, text, text[], text, bigint, text, text
+      );
+    `)
+    await this.db.rawQuery(`DROP TABLE IF EXISTS sol_platform_session_closures;`)
+    await this.db.rawQuery(`DROP TABLE IF EXISTS sol_platform_roster;`)
+    await this.db.rawQuery(`DROP TABLE IF EXISTS sol_platform_sessions;`)
+  }
+}

@@ -89,7 +89,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `index.ts` | orphan, nothing reaches it |  | unpublished | dropped |  |  |
 | `src/commands/activate_tenant.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/activate_tenant.ts` | unpublished | carried |  |  |
 | `src/commands/audit_cli_action.ts` | internal, 4 entries import it | `packages/sol/src/commands/audit_cli_action.ts` | unpublished | carried |  |  |
-| `src/commands/commands.json` | orphan, nothing reaches it | `packages/sol/src/commands/commands.json` | unpublished | rewritten | names-departing |  |
+| `src/commands/commands.json` | orphan, nothing reaches it | `packages/sol/src/commands/commands.json` | unpublished | rewritten | names-departing | wave 3 |
 | `src/commands/create_tenant.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/create_tenant.ts` | unpublished | carried |  |  |
 | `src/commands/destroy_tenant.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/destroy_tenant.ts` | unpublished | carried |  |  |
 | `src/commands/health_check.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/health_check.ts` | unpublished | carried |  |  |
@@ -241,7 +241,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/models/satellites/tenant_webhook_delivery.ts` | `./models/satellites` | `@adonisjs-lasagna/webhooks` | unpublished | departs |  |  |
 | `src/models/scope_bypass_audit.ts` | internal, 1 entry import it | `packages/sol/src/audit/unpublished/scope_bypass_audit.ts` | unpublished | carried |  |  |
 | `src/models/scoping.ts` | `.` | `packages/sol/src/scoping.ts` | `.` | rewritten | forced-export |  |
-| `src/providers/assert_config_bounds.ts` | internal, 1 entry import it | `packages/sol/src/boot/assert_config_bounds.ts` | unpublished | carried |  |  |
+| `src/providers/assert_config_bounds.ts` | internal, 1 entry import it | `packages/sol/src/boot/assert_config_bounds.ts` | unpublished | carried |  | wave 3 |
 | `src/providers/assert_host_trust.ts` | internal, 3 entries import it | `packages/sol/src/boot/assert_host_trust.ts` | unpublished | carried |  |  |
 | `src/providers/assert_plugin_limits.ts` | internal, 1 entry import it | `packages/sol/src/boot/assert_plugin_limits.ts` | unpublished | carried |  |  |
 | `src/providers/installers/audit_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/audit_wiring.ts` | unpublished | rewritten | imports-departing |  |

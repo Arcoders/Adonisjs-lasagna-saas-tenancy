@@ -19,6 +19,12 @@
     "SCP-04|choke|packages/sol/src/isolation/unpublished/tenant_adapter.ts": "5858da1755b59d66",
     "SCP-04|choke|packages/sol/src/scope/active_tenant_scope.ts": "c941c6f5836a4df3",
     "SCP-04|brand|packages/sol/src/scope/scoped_transaction.ts": "caa163d205239e3e",
-    "SCP-04|spec|packages/sol/tests/@guarantees/isolation/unit/scoped_transaction.spec.ts": "bca1b851f3abce80"
+    "SCP-04|spec|packages/sol/tests/@guarantees/isolation/unit/scoped_transaction.spec.ts": "bca1b851f3abce80",
+    "SCP-05|scan|scripts/check-platform-sessions.mjs": "cffb59f71b45c515",
+    "SCP-05|brand|packages/sol/src/http/operator_request.ts": "3313ae3dd1e0a787",
+    "SCP-05|brand|packages/sol/src/scope/platform_session.ts": "4e279fe39338c5b2",
+    "SCP-05|choke|packages/sol/src/scope/platform_session.ts": "8f5d21c561ada8c4",
+    "SCP-05|constraint|packages/sol/src/types/platform_grants.ts": "60f41b5144e28285",
+    "SCP-05|spec|packages/sol/tests/@guarantees/security/unit/platform_session.spec.ts": "f30f60f58a8cb6c0"
   }
 }

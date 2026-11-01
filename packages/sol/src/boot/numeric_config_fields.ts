@@ -15,7 +15,7 @@
  * guard: several fields share a leaf (`port`, `db`), so one entry per leaf covers
  * every path carrying it.
  */
-import { MAX_SCOPE_HORIZON_MS } from '../scope/horizon.js'
+import { MAX_PLATFORM_SESSION_HORIZON_MS, MAX_SCOPE_HORIZON_MS } from '../scope/horizon.js'
 import { MAX_OPERATIONAL_CONNECTION_BUDGET } from '../isolation/unpublished/operational_budget.js'
 
 export interface NumericConfigField {
@@ -37,6 +37,17 @@ export const NUMERIC_CONFIG_FIELDS: readonly NumericConfigField[] = [
   // config validation. The row below it, `operationalConnectionBudget`, mirrored its own cap by
   // hand until this pass and now imports it too.
   { path: 'scope.horizonMs', enforce: true, min: 1, max: MAX_SCOPE_HORIZON_MS },
+  // SCP-05's horizon, the same construct over the second object. This bound is the WEAKER of the two
+  // this value passes, and that is worth knowing where the row is: the ledger's open function caps
+  // the horizon again in SQL, which is the enforcement that counts, because the open function runs
+  // for any caller holding the runtime role and a cap living only here would bound sol's own mint and
+  // nothing else. **Observed**, `_evidence/review-2026-09-16/engine/RESULT.txt` [N20].
+  {
+    path: 'platform.sessionHorizonMs',
+    enforce: true,
+    min: 1,
+    max: MAX_PLATFORM_SESSION_HORIZON_MS,
+  },
   // --- Enforced: identical bounds to the pre-registry assertConfigBounds. ---
   { path: 'isolation.maxTenantConnections', enforce: true, min: 1 },
   { path: 'isolation.maxTenantConnectionsHardCeiling', enforce: true, min: 1 },

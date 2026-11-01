@@ -40,7 +40,50 @@ the document owning its surface; five rows declare one, each with a reason the g
 `design/core-readiness/HANDOFF.md` is the measured inventory the design rests on: 68 demands on the
 kernel and 124 defects in the old core, every row anchored to a file and a line.
 
-**SCP-04's code is the newest commit and it is the fifth of wave 3**, executing the decision below it.
+**SCP-05's first half is the newest commit and it is the seventh of wave 3**, and it is the commit
+that gives "who read across tenants, under what authority, and until when" one answer instead of four.
+`tenancy.runAsPlatform(source, { grants, reason, horizonMs }, fn)` is the only way to obtain a
+platform session: sol asks the host who is acting through `platform.resolveOperator`, asks
+`platform.authorize` whether they may, carries the INTERSECTION of what was asked and what was
+returned, writes a ledger row before `fn`'s first statement, and closes it however `fn` settles. The
+central-plane migration, the revoke command, the roster command, `PLATFORM_AUDIT_OUTCOMES` and
+`check-platform-sessions.mjs` land with it. **SCP-05 lands in TWO commits and this is the first**: the
+session EXISTS here, and `enterTenant`, `ActiveTenantScope`'s `actor` member, the adapter's
+per-statement session check, the `seal.tenant_context` widening and `tenant_exec`'s system session are
+the second, which is where `actor` lands with the code that reads it rather than a wave early.
+
+**The two platform MINTS are not here and four documents say so**, which is the thing to check before
+planning against this commit. `session.readTransaction` and `session.unattributedTransaction`, their
+brands, and SCP-04's adapter branch admitting them are `06-isolation.md`'s ISO-13 and land in wave 4;
+section 4 of `08-scope.md`, SCP-04's extension of 2026-09-16, `20-execution.md`'s wave 3 paragraph and
+`tenant_adapter.ts`'s own docblock all carry that, three of them with a correction note saying the
+review's second panel moved them out of wave 3. So the two RECORDED LIMIT tests in
+`scoped_transaction.spec.ts` stay GREEN here and go red in wave 4, and a session in this tree is
+written and attributes its entries while nothing in the engine reads it yet, which section 4 calls the
+honest intermediate state.
+
+Five things about it diverge from what a document predicted, and each is named where a reader meets it
+rather than in a record. **`/types` publishes `PlatformSession` as an INTERFACE** while the class with
+the private constructor sits in `src/scope/`, which is the same arrangement `ActiveTenantScope`
+already has and is stronger rather than weaker, since outside the package the name resolves to nothing
+constructible. **`runAsPlatform` and `operatorRequestOf` are DECLARED in `tenancy.ts` and delegate**,
+because ABI-08 found the bare re-export on this commit's first run: `.` owns `src` and MFT-07's rule 1
+is non-recursive, so a re-export from `src/scope/` is a side door, and the alternative was publishing
+the mint. **The session horizon is `platform.sessionHorizonMs`** and not the `scope` block field
+SCP-01's docblock predicted. **`/audit` publishes two vocabularies past `03-abi.md`'s table**, the
+refusals and the close causes, because the payload record cannot be written without them; the one name
+with no outside reader, `platformAuditAction`, went to `unpublished/` instead. And **the scan's rule 5
+asks whether a row does WORK and not whether its file exists**, which the gate's own first run over the
+real package refuted: two of its five relation rows name modules wave 2 carried, whose
+relation-naming code is wave 4's.
+
+**The largest thing SCP-05 does not close is written in the mint's own docblock**: the ledger's open
+function runs for any caller holding the runtime role, and nothing inside it can tell sol's mint from
+any other code in the same process. The roster buys two things and measurably nothing against reading
+tenant data, and the premise that once ranked this first is itself wrong, which
+`DECISION-2026-09-18-mint-and-read.md` measured.
+
+**SCP-04's code is the sixth commit of wave 3**, executing the decision below it.
 `scope.transaction(fn)` is now the only way to open a transaction against the tenant plane or the
 backoffice plane, the adapter's `options.client` branch compares the client's brand and connection
 against the active scope instead of returning before any seal runs, and `check-no-raw-transaction.mjs`
@@ -391,7 +434,8 @@ self-test was the whole enforcement of the rule authorising every write in `_evi
 runner, `check-api-entry-coverage.mjs` 44, `check-carried-diff.mjs` 105, over which a committed campaign
 of 44 mutants leaves none alive, `check-barrel-covers-modules.mjs` 62, with a campaign of 29 at
 `_evidence/round-2026-10-31/kill-barrel-mutants.mjs`, `check-no-raw-transaction.mjs` 61, over which a campaign
-of 16 leaves none alive, and `check-api-report.mjs` 198, whose count the register
+of 16 leaves none alive, `check-platform-sessions.mjs` 62, whose LAST case is the real package and is
+the one that found three things on its first run, and `check-api-report.mjs` 198, whose count the register
 holds against a floor through the stamp the gate's self-test writes.
 
 **An exit code is not a suite, and a floor is what makes the difference visible.** Rules 11 and 13

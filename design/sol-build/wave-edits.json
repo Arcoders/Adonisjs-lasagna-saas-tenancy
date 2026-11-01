@@ -31,6 +31,10 @@
     "reporting a rule it did not run."
   ],
   "edits": {
+    "src/commands/commands.json": {
+      "wave": 3,
+      "why": "SCP-05. Two rows, `sol:platform:revoke` and `sol:platform:roster:add`, both on the provisioning connection as the owner of the relations this block's migration creates. The revoke command is section 7's decision 9: ending ANOTHER principal's session is not a runtime operation, because the runtime role is what every request and job runs as and a close by id would let any of them end any operator's session from an id read out of an audit row. The roster command is what the hardening pass's closing round owed: the migration seeds sol's own system principals from `platform-sessions.ledger.json`, and an operator principal is a fact about the host's own people, so without a writer the roster would be an admission control with no write path from anywhere. THE INSERT IS SURGICAL AND THE REASON IS IN THIS REPOSITORY'S OWN HISTORY: a `JSON.stringify(indent: 2)` rewrite of this file turned a two-entry addition into 755 insertions and 111 deletions, which is the 396-line reformat that `DECISION-2026-09-24-carry-verdicts.md`'s ninth finding caught hiding an invariant's edit."
+    },
     "src/commands/rollback_tenant_migrations.ts": {
       "wave": 3,
       "why": "LIF-02 with LIF-04. Operational scope for `connect` and `migrate`, same measurement as the migrate commands."
@@ -106,6 +110,10 @@
     "src/models/adapters/tenant_adapter.ts": {
       "wave": 3,
       "why": "SCP-04. THE CHOKE, and the one carried body this invariant edits. The `options.client` branch returned the caller's client before any seal ran, which the old core's own ledger row F94 calls \"the one unsealed route to the wrong schema\": a transaction opened inside tenant A's scope and handed to a model inside tenant B's reached A's schema, returned rows and emitted nothing. It now runs `assertClientBelongsToScope`, which refuses a tenant-plane or backoffice-plane query whose client was not minted by the active scope, on four grounds over a closed vocabulary, and emits `seal.tenant_context` before throwing. THE CENTRAL PLANE RETURNS AS TODAY, which is SCP-04's own statement rather than an exemption: a central-plane model reaches the tenants registry, which belongs to no tenant, so there is no scope for a client to belong to. The driver is passed as a thunk so a central-plane query does not newly resolve the registry on every routing. One class is refused here that wave 4 will admit, and the function's docblock says so: a backoffice-plane query with no tenant scope, which SCP-05's two platform mints are what make reachable."
+    },
+    "src/providers/assert_config_bounds.ts": {
+      "wave": 3,
+      "why": "SCP-05, discipline rule 4: `platform.resolveOperator` and `platform.authorize` are checked for callability at boot when PRESENT. Both hooks are optional and a host that wires neither still boots, so what this buys is narrow and worth naming: a wrong TYPE is refused at deploy instead of at the first operator session, and the first operator session is during an incident, because that is when somebody reads across tenants. The hooks are never CALLED here, for the same reason `16-health-doctor.md`'s HLT-04 reports whether an authorizer is configured without calling it: `resolveOperator` reads a request and `authorize` answers about a principal, so boot has no argument to invent for either. The numeric half of the block, `platform.sessionHorizonMs`, lands as a row in `numeric_config_fields.ts` rather than here, which is where SCP-01 put its own."
     },
     "src/providers/numeric_config_fields.ts": {
       "wave": 3,

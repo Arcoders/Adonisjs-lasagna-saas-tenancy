@@ -99,6 +99,21 @@ export function assertConfigBounds(
     }
   }
 
+  // SCP-05's host seams, discipline rule 4: a hook that is PRESENT has to be callable. Both are
+  // optional, and a host that wires neither still boots and still runs sol's own ledgered system
+  // sessions; what a wrong TYPE here buys is a refusal at the first operator session instead of at
+  // deploy, and the first operator session is during an incident, because that is when an operator
+  // reads across tenants. The hooks are never CALLED here: `resolveOperator` reads a request and
+  // `authorize` answers about a principal, so there is no argument boot could invent for either, and
+  // `16-health-doctor.md`'s HLT-04 reports whether an authorizer is configured without calling it for
+  // the same reason.
+  for (const hook of ['resolveOperator', 'authorize'] as const) {
+    const value = config.platform?.[hook]
+    if (value != null && typeof value !== 'function') {
+      fail(`platform.${hook}`, 'a function', typeof value)
+    }
+  }
+
   // Resolution-safety gate. Two high-severity cross-tenant exposures are enforced
   // through one audit: a client-controlled strategy with no membership gate
   // (IDOR) and a host strategy with no expectedHostSuffix allowlist (spoofable

@@ -257,6 +257,7 @@ export interface MultitenancyConfig extends SatelliteConfigRegistry {
     };
     // (undocumented)
     plans?: PlansConfig;
+    platform?: PlatformConfig;
     plugins?: PluginPlatformConfig;
     // (undocumented)
     queue: {
@@ -299,6 +300,27 @@ export interface MultitenancyConfig extends SatelliteConfigRegistry {
 }
 
 // @public
+export interface OperatorRequest {
+    readonly [OPERATOR_REQUEST]: true;
+}
+
+// @public
+export type OperatorRequestLookup = {
+    readonly kind: 'dispatched';
+    readonly request: OperatorRequest;
+} | {
+    readonly kind: 'not-dispatched';
+};
+
+// @public
+export type OperatorResolution = {
+    readonly kind: 'operator';
+    readonly id: string;
+} | {
+    readonly kind: 'anonymous';
+};
+
+// @public
 export interface PgBouncerConfig {
     autoTuneCaps?: boolean;
     mode?: 'auto' | 'transaction' | 'session' | 'off';
@@ -326,6 +348,90 @@ export interface PlansConfig {
     reservationTtlMs?: number;
     storage?: 'config-only' | 'tenant_plans' | 'auto';
 }
+
+// @public
+export type PlatformAuthorization = {
+    readonly kind: 'granted';
+    readonly grants: readonly PlatformGrant[];
+} | {
+    readonly kind: 'refused';
+    readonly why: string;
+};
+
+// @public
+export interface PlatformAuthorizationRequest {
+    // (undocumented)
+    readonly grants: PlatformGrantSet;
+    // (undocumented)
+    readonly principal: PlatformPrincipal;
+    // (undocumented)
+    readonly reason: string;
+}
+
+// @public
+export interface PlatformConfig {
+    authorize?: (request: PlatformAuthorizationRequest) => PlatformAuthorization | Promise<PlatformAuthorization>;
+    resolveOperator?: (ctx: HttpContext) => OperatorResolution | Promise<OperatorResolution>;
+    sessionHorizonMs?: number;
+}
+
+// @public
+export type PlatformGrant = keyof PlatformGrantRegistry;
+
+// @public
+export interface PlatformGrantRegistry {
+    'audit:read': true;
+    'shared-plane:read': true;
+    'shared-plane:write-unattributed': true;
+    'tenant:enter': true;
+}
+
+// @public
+export type PlatformGrantSet = readonly [PlatformGrant, ...PlatformGrant[]];
+
+// @public
+export type PlatformPrincipal = {
+    readonly kind: 'operator';
+    readonly id: string;
+} | {
+    readonly kind: 'system';
+    readonly name: string;
+};
+
+// @public
+export interface PlatformSession {
+    readonly [PLATFORM_SESSION]: true;
+    close(reason: string): Promise<void>;
+    readonly expiresAt: number;
+    readonly grants: readonly PlatformGrant[];
+    readonly id: PlatformSessionId;
+    readonly principal: PlatformPrincipal;
+    readonly reason: string;
+}
+
+// @public
+export type PlatformSessionId = string;
+
+// @public
+export interface PlatformSessionOptions {
+    readonly grants: PlatformGrantSet;
+    readonly horizonMs?: number;
+    readonly reason: string;
+}
+
+// @public
+export type PlatformSource = {
+    readonly operator: {
+        readonly request: OperatorRequest;
+    };
+    readonly system?: never;
+} | {
+    readonly system: {
+        readonly entry: ScopeEntryKind;
+        readonly name: string;
+    };
+    readonly operator?: never;
+};
 
 // @public
 export interface PluginLimitsConfig {

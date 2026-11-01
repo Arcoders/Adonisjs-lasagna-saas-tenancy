@@ -96,6 +96,68 @@ export interface LogOptions {
 }
 
 // @public
+export const PLATFORM_AUDIT_OUTCOMES: readonly ["opened", "refused", "swept", "tenant-entered", "closed"];
+
+// @public
+export const PLATFORM_CLOSE_CAUSES: readonly ["settled", "threw", "closed-early", "revoked"];
+
+// @public
+export const PLATFORM_REFUSALS: readonly ["missing-hook", "not-dispatched", "anonymous", "authorizer-refused", "roster-missing", "ledger-unavailable"];
+
+// @public
+export type PlatformAuditOutcome = (typeof PLATFORM_AUDIT_OUTCOMES)[number];
+
+// @public
+export interface PlatformAuditPayloads {
+    'tenant-entered': {
+        readonly sessionId: string;
+        readonly principal: PlatformPrincipal;
+        readonly tenantId: string;
+        readonly accepts: readonly string[];
+        readonly reason: string;
+    };
+    'closed': {
+        readonly sessionId: string;
+        readonly cause: PlatformCloseCause;
+        readonly reason: string;
+    };
+    'opened': {
+        readonly sessionId: string;
+        readonly principal: PlatformPrincipal;
+        readonly granted: readonly PlatformGrant[];
+        readonly requested: readonly PlatformGrant[];
+        readonly reason: string;
+        readonly expiresAt: number;
+        readonly system?: {
+            readonly entry: ScopeEntryKind;
+            readonly name: string;
+        };
+    };
+    'refused': {
+        readonly principal: PlatformPrincipal | {
+            readonly kind: 'anonymous';
+        };
+        readonly requested: readonly PlatformGrant[];
+        readonly reason: string;
+        readonly refusal: PlatformRefusal;
+        readonly why?: string;
+        readonly withheld?: readonly PlatformGrant[];
+    };
+    'swept': {
+        readonly sessionId: string;
+        readonly relation: string;
+        readonly grant: PlatformGrant;
+        readonly reason: string;
+    };
+}
+
+// @public
+export type PlatformCloseCause = (typeof PLATFORM_CLOSE_CAUSES)[number];
+
+// @public
+export type PlatformRefusal = (typeof PLATFORM_REFUSALS)[number];
+
+// @public
 export function stableStringify(value: unknown): string;
 
 // @public (undocumented)

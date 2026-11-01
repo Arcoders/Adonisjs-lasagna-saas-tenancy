@@ -4,6 +4,11 @@ import type { FailurePolicy } from '../observability/failure_policy.js'
 import type { TenantModelContract } from './contracts.js'
 import type { IsolationConfig } from './isolation_config.js'
 import type { TenantResolver } from './resolver.js'
+import type {
+  OperatorResolution,
+  PlatformAuthorization,
+  PlatformAuthorizationRequest,
+} from './platform_session.js'
 
 // The large isolation config shape lives in ./config/isolation.ts; re-export it
 // here so the public `./types` surface and every `from '../types/config.js'`
@@ -494,6 +499,15 @@ export interface MultitenancyConfig extends SatelliteConfigRegistry {
    */
   scope?: ScopeConfig
   /**
+   * Optional platform block: the two host seams SCP-05's operator sessions need, and the host's own
+   * session horizon. See {@link PlatformConfig}.
+   *
+   * Omitted, every OPERATOR session is refused naming the hook it wants, and system sessions keep
+   * working, which is section 7's decision 5 and is the fail-closed direction: a host that has not
+   * wired an authorizer has not decided who may read across tenants, and sol does not decide for it.
+   */
+  platform?: PlatformConfig
+  /**
    * Routing convention. When omitted (or `routing.autoLoad !== false`), the
    * provider will try to import `start/tenant.ts` and `start/universal.ts`
    * after installing the `Route.tenant() / Route.central() / Route.universal()`
@@ -748,8 +762,15 @@ export type ResolvedResolverConfig = Omit<ResolverConfig, 'cache'> & {
 /**
  * SCP-01: how long a tenant scope stays valid before work has to re-enter.
  *
- * One field today, and a block rather than a bare top-level key because SCP-05 adds a platform
- * session horizon beside it in this same wave.
+ * One field today, and a block rather than a bare top-level key for a reason this docblock predicted
+ * wrongly and which is corrected here rather than quietly dropped. SCP-01 wrote that "SCP-05 adds a
+ * platform session horizon beside it in this same wave". SCP-05 landed it as
+ * `platform.sessionHorizonMs` instead, beside the two hooks that govern the thing it bounds, because
+ * a block per SUBJECT is what makes a host's configuration readable: `scope` is how long a tenant
+ * scope lives and `platform` is everything about platform sessions, where a `scope` holding both
+ * would make the reader ask which object each number bounds. The original argument for a block over a
+ * bare key survives the correction untouched, since SCP-01's own `horizonMs` would still have been a
+ * lone top-level key otherwise.
  */
 export interface ScopeConfig {
   /**
@@ -763,6 +784,75 @@ export interface ScopeConfig {
 
 /** {@link ScopeConfig} with its tunable promoted to required. */
 export type ResolvedScopeConfig = ScopeConfig & Required<Pick<ScopeConfig, 'horizonMs'>>
+
+/**
+ * SCP-05: the two seams a host wires to let its operators read across tenants, and how long such a
+ * session lasts.
+ *
+ * BOTH HOOKS ARE OPTIONAL IN THE TYPE AND NEITHER IS OPTIONAL IN EFFECT, which is a distinction worth
+ * making precisely because it looks like a contradiction. A host that configures neither still boots,
+ * and sol's own system sessions, its cross-tenant verify and `tenant_exec`, still run: those are
+ * ledgered call sites whose grants are reviewed in `platform-sessions.ledger.json`, and there is no
+ * host decision to ask for. What is refused is every OPERATOR session, naming the hook it wanted. So
+ * the optionality is honest: it marks the hooks as needed by a feature the host may not use, and not
+ * as a posture the host can decline while using it.
+ *
+ * THERE IS NO ACKNOWLEDGEMENT FLAG AND NO `connectionName`, and both absences are decided rather than
+ * pending. Section 7's decision 5 refused the flag because there is no weaker posture to choose in
+ * writing: a host that wants every signed-in operator to hold every grant writes that in one line of
+ * its own authorizer, and `16-health-doctor.md`'s HLT-04 lists whether an authorizer is configured
+ * without calling it. And a `platform.connectionName` was written by the hardening pass of 2026-09-17
+ * and withdrawn by its own closing round the same day, for two measured reasons: SCP-04 admits a
+ * platform brand only when the client's connection is the backoffice one, so a host that set the field
+ * had every model query its sweep built refused by sol's own adapter before the engine was reached;
+ * and a serving process holding a designated connection is a serving process that reaches the fleet,
+ * so the field was also the escape hatch that voided the control. A host narrows by running its
+ * cross-tenant work as a designated role, which is a deployment act and not a configuration field.
+ *
+ * @example
+ * ```ts
+ *   platform: {
+ *     resolveOperator: (ctx) =>
+ *       ctx.auth?.user ? { kind: 'operator', id: String(ctx.auth.user.id) } : { kind: 'anonymous' },
+ *     authorize: ({ principal, grants }) =>
+ *       isOnCall(principal) ? { kind: 'granted', grants } : { kind: 'refused', why: 'not on call' },
+ *   }
+ * ```
+ */
+export interface PlatformConfig {
+  /**
+   * Who is acting on this request, asked by SOL with the context the operator's request token was
+   * minted for, never with one a caller handed in.
+   *
+   * It answers `{ kind: 'anonymous' }` rather than `null` or a throw when nobody is signed in, so
+   * "not authenticated" is a member the mint reads and refuses with a typed error. The hook is read
+   * for a presence-and-callability check at boot, and never CALLED at boot, because it reads a
+   * request.
+   */
+  resolveOperator?: (ctx: HttpContext) => OperatorResolution | Promise<OperatorResolution>
+
+  /**
+   * Whether this principal may hold these grants, for this reason.
+   *
+   * The session carries the INTERSECTION of what was asked and what this returns, so a grant returned
+   * unasked is dropped and an authorizer that answers with a principal's whole entitlement does not
+   * widen the session. Answering `{ kind: 'refused', why }` refuses the session and the `why` reaches
+   * both the exception and the audit row.
+   */
+  authorize?: (
+    request: PlatformAuthorizationRequest
+  ) => PlatformAuthorization | Promise<PlatformAuthorization>
+
+  /**
+   * How long a platform session this host opens stays valid, in milliseconds.
+   *
+   * Bounded at boot by `MAX_PLATFORM_SESSION_HORIZON_MS`, which a host may not tune, and bounded
+   * again inside the ledger's open function in SQL, which is the enforcement that matters because the
+   * open function runs for any caller holding the runtime role. A call that needs longer passes its
+   * own `horizonMs`, clamped by the same pair.
+   */
+  sessionHorizonMs?: number
+}
 
 /**
  * The config shape `getConfig()` returns: {@link MultitenancyConfig} with the

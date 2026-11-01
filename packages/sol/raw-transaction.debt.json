@@ -41,6 +41,18 @@
     "seam": "Not a plane. The module IS the choke's implementation: it derives a tenant's connection name and opens it for a caller whose plane is decided elsewhere. Only legal under src/isolation/."
   },
   "sites": {
+    "src/scope/platform_session.ts": {
+      "transaction": {
+        "count": 1,
+        "planes": ["central"],
+        "why": "SCP-05's mint opens the session ledger row in its own committed transaction, which the invariant requires in those words: the row has to be durable before `fn`'s first statement, because the row is the precondition ISO-13's policy reads in wave 4 and a read inside an uncommitted transaction on another connection would see nothing. It is NOT a scope-minted transaction and cannot be: a platform session is scoped to no tenant, so there is no `ActiveTenantScope` to mint from, which is the whole subject of this invariant."
+      },
+      "connection": {
+        "count": 1,
+        "planes": ["central"],
+        "why": "The one place this module resolves `centralConnectionName`, shared by the open and the close so the count stays at one. The ledger is central-plane because that is where this block's migration creates it: it belongs to no tenant, and ISO-15's provisioning connection is what owns it. Both statements reach `SECURITY DEFINER` functions rather than the relations, which the runtime role holds no privilege on."
+      }
+    },
     "src/audit/worm_ledger_writer.ts": {
       "transaction": {
         "count": 1,
@@ -51,6 +63,20 @@
         "count": 2,
         "planes": ["backoffice"],
         "why": "The append and the chain verify each resolve the ledger's own connection from deps.connectionName. Same plane and same reason as the transaction above; the verify walks every tenant's chain by design, which is what makes tampering that disabled the triggers detectable."
+      }
+    },
+    "src/commands/platform_revoke.ts": {
+      "connection": {
+        "count": 1,
+        "planes": ["central"],
+        "why": "Section 7's decision 9's command, writing the closure row as the OWNER of the central-plane relations this block's migration creates. It reaches a raw connection because the connection is the point: the provisioning connection ISO-15 names is registered only in the console environment, never in a web or worker process, so this path is unreachable from a request and the runtime role cannot take it. A tenant scope here would be meaningless, since a platform session belongs to no tenant."
+      }
+    },
+    "src/commands/platform_roster_add.ts": {
+      "connection": {
+        "count": 1,
+        "planes": ["central"],
+        "why": "The roster's only writer, on the same connection and for the same reason as the revoke command beside it. The runtime role holds no privilege on sol_platform_roster, so if this ran anywhere a request could reach it, a request could grant itself any grant the vocabulary has."
       }
     },
     "src/commands/tenant_secrets_reencrypt.ts": {

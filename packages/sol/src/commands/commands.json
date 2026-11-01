@@ -397,6 +397,40 @@
       "args": [],
       "options": { "startApp": true },
       "filePath": "plugin_doctor.js"
+    },
+    {
+      "commandName": "sol:platform:revoke",
+      "description": "Revoke a platform session by id, as the session ledger's owner",
+      "help": "Runs on the PROVISIONING connection, as the relations' owner. Example: node ace sol:platform:revoke 0f9c1b2e-... --reason=\"incident 4821 closed\"",
+      "namespace": "sol",
+      "aliases": [],
+      "flags": [
+        { "name": "reason", "flagName": "reason", "required": false, "type": "string", "description": "Why it is being revoked, recorded on the closure row" },
+        { "name": "connection", "flagName": "connection", "required": false, "type": "string", "description": "The provisioning connection to run as" }
+      ],
+      "args": [
+        { "name": "id", "argumentName": "id", "required": true, "description": "The platform session id, as an audit row carries it", "type": "string" }
+      ],
+      "options": { "startApp": true },
+      "filePath": "platform_revoke.js"
+    },
+    {
+      "commandName": "sol:platform:roster:add",
+      "description": "Provision a platform principal and the grants it may hold, as the roster's owner",
+      "help": "Runs on the PROVISIONING connection. Example: node ace sol:platform:roster:add ops-7 --grant=shared-plane:read --grant=audit:read",
+      "namespace": "sol",
+      "aliases": [],
+      "flags": [
+        { "name": "grant", "flagName": "grant", "required": false, "type": "array", "description": "The grants this principal MAY hold. Repeatable" },
+        { "name": "kind", "flagName": "kind", "required": false, "type": "string", "description": "operator or system. Defaults to operator" },
+        { "name": "note", "flagName": "note", "required": false, "type": "string", "description": "A note recorded beside the row" },
+        { "name": "connection", "flagName": "connection", "required": false, "type": "string", "description": "The provisioning connection to run as" }
+      ],
+      "args": [
+        { "name": "principal", "argumentName": "principal", "required": true, "description": "The principal: an operator id, or a system call site name", "type": "string" }
+      ],
+      "options": { "startApp": true },
+      "filePath": "platform_roster_add.js"
     }
   ],
   "version": 1

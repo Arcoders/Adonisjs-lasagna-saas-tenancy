@@ -32,11 +32,42 @@ import type { ActiveTenantScope } from '../types/scope.js'
 export const DEFAULT_SCOPE_HORIZON_MS = 300_000
 
 /**
+ * SCP-05's pair, beside SCP-01's rather than in a module of its own.
+ *
+ * ONE CONSTANTS MODULE AND NOT TWO, which is discipline rule 3's shape and also what keeps
+ * `boot/numeric_config_fields.ts` importing its bounds from one place. The two pairs are genuinely
+ * different numbers for genuinely different objects, a tenant scope and a platform session, and they
+ * happen to agree today: section 7's decision 6 chose five minutes for the session because it is the
+ * same number SCP-01 recommends, a request or a report run being the unit of work in both cases. They
+ * are written as two constants and not one alias BECAUSE they agree by argument rather than by
+ * identity: the day a survey of real report durations moves one, it must be able to move without
+ * moving the other.
+ */
+export const DEFAULT_PLATFORM_SESSION_HORIZON_MS = 300_000
+
+/**
  * The longest horizon any door or host may ask for. A cap the host may NOT tune: it is the bound
  * `assertConfigBounds` enforces on `scope.horizonMs` at boot and the clamp the mint applies to a
  * per-door request, so neither route can widen the window past it.
  */
 export const MAX_SCOPE_HORIZON_MS = 3_600_000
+
+/**
+ * The longest platform session any call or host may ask for, and the one bound in this module that is
+ * enforced TWICE.
+ *
+ * `08-scope.md`'s SCP-05 caps the per-call `horizonMs` here, in sol, and again inside the ledger's
+ * open function in SQL, and the second enforcement is not belt-and-braces: the open function runs for
+ * any caller holding the runtime role, with the arguments that caller passes, which is the largest
+ * thing SCP-05 does not close (**Observed**, `_evidence/review-2026-09-16/engine/RESULT.txt` [N17]).
+ * So a cap that lived only in TypeScript would bound sol's own mint and nothing else. **Observed**
+ * [N20]: a ten-hour horizon is capped at one hour by the open function.
+ *
+ * An hour for the same reason SCP-01's ceiling is an hour, read through decision 6: a report longer
+ * than that re-opens and is recorded twice, which is the honest outcome, because a session nobody can
+ * reach is bounded by this number alone once the revoke command is the only other way to end it.
+ */
+export const MAX_PLATFORM_SESSION_HORIZON_MS = 3_600_000
 
 /**
  * The instant a scope entered at `now` expires, given what its door asked for and what the host
@@ -53,8 +84,47 @@ export const MAX_SCOPE_HORIZON_MS = 3_600_000
  * horizon nobody chose, which reads as an outage rather than as a bound.
  */
 export function horizonExpiry(now: number, requested?: number, configured?: number): number {
-  const asked = usable(requested) ?? usable(configured) ?? DEFAULT_SCOPE_HORIZON_MS
-  return now + Math.min(asked, MAX_SCOPE_HORIZON_MS)
+  return expiry(now, requested, configured, DEFAULT_SCOPE_HORIZON_MS, MAX_SCOPE_HORIZON_MS)
+}
+
+/**
+ * The instant a platform session opened at `now` expires, given what the call asked for and what the
+ * host configured.
+ *
+ * Identical arithmetic to {@link horizonExpiry} over SCP-05's pair, and it shares the body rather
+ * than repeating it: the precedence, the clamp direction and the non-finite fallback are one decision
+ * about what a horizon IS, and two copies of it would be two places for the fail-closed direction to
+ * drift. What differs between the two is only which pair bounds them, which is why the pair is the
+ * parameter.
+ *
+ * The value this returns is also NOT the last word, and that is the half worth knowing here: the
+ * ledger's open function caps the horizon again in SQL, for the reason
+ * {@link MAX_PLATFORM_SESSION_HORIZON_MS} states, so a session's real expiry is whatever the ledger
+ * row says and the mint reads it back rather than trusting this number.
+ */
+export function platformSessionExpiry(
+  now: number,
+  requested?: number,
+  configured?: number
+): number {
+  return expiry(
+    now,
+    requested,
+    configured,
+    DEFAULT_PLATFORM_SESSION_HORIZON_MS,
+    MAX_PLATFORM_SESSION_HORIZON_MS
+  )
+}
+
+function expiry(
+  now: number,
+  requested: number | undefined,
+  configured: number | undefined,
+  fallback: number,
+  cap: number
+): number {
+  const asked = usable(requested) ?? usable(configured) ?? fallback
+  return now + Math.min(asked, cap)
 }
 
 function usable(ms: number | undefined): number | undefined {
