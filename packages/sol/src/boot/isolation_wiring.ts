@@ -16,6 +16,7 @@ import { BUILT_IN_ISOLATION_DRIVERS } from '../isolation/unpublished/built_in_dr
 import TenantResolverRegistry from '../identity/registry.js'
 import WarmPoolService from '../isolation/unpublished/warm_pool_service.js'
 import { probePgBouncerAtBoot } from '../isolation/unpublished/pgbouncer_probe.js'
+import { applyDerivedConnectionCeiling } from '../isolation/unpublished/derive_connection_ceiling.js'
 import type { InstallerContext, ProviderInstaller } from './installer.js'
 
 /**
@@ -114,6 +115,20 @@ export const isolationWiring: ProviderInstaller = {
     // above. The ceiling is the PROCESS's, so this warning no longer reads as being about the
     // tenant pool alone.
     if (choice === 'schema-pg' || choice === 'database-pg') {
+      // THE CEILING IS DERIVED HERE, which is `AUDIT-2026-09-14.md` section K's one structural ask
+      // and the half of the wave-3 pool item that F88 and F89 left. It runs in `boot` and is
+      // awaited, so no connection is ever admitted against an underived ceiling, and only for the
+      // two drivers that own a per-tenant pool: `rowscope-pg` shares one connection and
+      // `sqlite-memory` has no server, so neither has anything to divide. A configuration that
+      // cannot fit throws out of here and the boot stops; a server that cannot be asked only warns,
+      // through the same `app.booted` sink as the hints below, because the logger binding does not
+      // exist yet at this point.
+      await applyDerivedConnectionCeiling({
+        db,
+        config: getConfig(),
+        warn: (message) => ctx.warnWhenBooted((logger) => logger.warn(message)),
+      })
+
       const iso = getConfig().isolation
       const ceiling = iso.maxTenantConnectionsHardCeiling
       if (ceiling !== undefined && ceiling < iso.maxTenantConnections) {

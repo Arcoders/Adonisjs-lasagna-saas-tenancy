@@ -17,6 +17,7 @@
  */
 import { MAX_PLATFORM_SESSION_HORIZON_MS, MAX_SCOPE_HORIZON_MS } from '../scope/horizon.js'
 import { MAX_OPERATIONAL_CONNECTION_BUDGET } from '../isolation/unpublished/operational_budget.js'
+import { MAX_DEPLOYMENT_NODES } from '../isolation/unpublished/derive_connection_ceiling.js'
 
 export interface NumericConfigField {
   /** Dotted path under the multitenancy config (navigated only for enforced fields). */
@@ -52,6 +53,14 @@ export const NUMERIC_CONFIG_FIELDS: readonly NumericConfigField[] = [
   { path: 'isolation.maxTenantConnections', enforce: true, min: 1 },
   { path: 'isolation.maxTenantConnectionsHardCeiling', enforce: true, min: 1 },
   { path: 'isolation.evictionGracePeriodMs', enforce: true, min: 0 },
+  // The derived ceiling's two terms. The max is the imported constant per discipline rule 3, and it
+  // is a real bound rather than a round number: above it, the share of any server a host can buy
+  // cannot hold even the three connections sol opens outside any pool, so the fit refusal would
+  // fire for every configuration anyway and this only makes the diagnostic arrive here instead.
+  { path: 'isolation.deploymentNodes', enforce: true, min: 1, max: MAX_DEPLOYMENT_NODES },
+  // Lower-bounded only: a headroom larger than the server has is caught by the fit refusal at boot,
+  // which can say what the server actually reported, and a bound written here could not.
+  { path: 'isolation.reservedConnectionHeadroom', enforce: true, min: 0 },
   // The runtime clamp to the ceiling bounds it further. The cap was the literal 64 with a comment
   // saying it mirrored MAX_OPERATIONAL_CONNECTION_BUDGET, which is two spellings of one fact and
   // exactly what discipline rule 3 forbids; it is the constant now, caught while adding the row

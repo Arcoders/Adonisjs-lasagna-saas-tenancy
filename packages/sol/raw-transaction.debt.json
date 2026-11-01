@@ -189,6 +189,15 @@
         "why": "The boot probe reading pg_class and pg_policies to confirm row security is armed on the relations the RLS bundle protects. `boot/isolation_wiring.ts` calls it with config.centralConnectionName, and a catalogue read answers for the whole cluster, so no tenant scope exists or is wanted at boot."
       }
     },
+    "src/isolation/unpublished/derive_connection_ceiling.ts": {
+      "connection": {
+        "count": 1,
+        "planes": [
+          "central"
+        ],
+        "why": "The one boot read of the server's own `max_connections` and `superuser_reserved_connections`, from which this node's connection ceiling is derived. It is central-plane for the same reason `rls_boot_probe.ts` is: `boot/isolation_wiring.ts` calls it with `config.centralConnectionName`, and `current_setting` answers for the whole server rather than for anything a tenant owns, so no scope exists or is wanted at boot. It cannot be a scope-minted transaction: it runs before the first tenant is classified, and the number it reads is what bounds every connection the process will later open."
+      }
+    },
     "src/isolation/unpublished/default_lucid_adapter.ts": {
       "connection": {
         "count": 1,

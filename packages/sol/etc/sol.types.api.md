@@ -109,6 +109,7 @@ export function isKnownTenantStatus(s: string): s is TenantStatus;
 
 // @public (undocumented)
 export interface IsolationConfig {
+    deploymentNodes?: number;
     driver: IsolationDriverChoice;
     enforceConnectionCap?: boolean;
     evictionGracePeriodMs?: number;
@@ -118,6 +119,7 @@ export interface IsolationConfig {
     operationalConnectionBudget?: number;
     pgBouncer?: PgBouncerConfig;
     provisionConnectionName?: string;
+    reservedConnectionHeadroom?: number;
     rowScopeColumn?: string;
     rowScopeMode?: 'strict' | 'allowGlobal';
     rowScopeRls?: boolean;

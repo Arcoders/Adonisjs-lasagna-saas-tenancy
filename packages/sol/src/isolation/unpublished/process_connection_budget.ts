@@ -75,14 +75,42 @@ export function openConnectionCount(): number {
 }
 
 /**
- * The absolute ceiling, or `undefined` when the host set none.
+ * This node's share of the server, derived at boot by `derive_connection_ceiling.ts`, or `undefined`
+ * where no derivation happened (no node count declared, the server could not be asked, or a driver
+ * that owns no per-tenant pool).
+ *
+ * Process-global for the same reason the pool registry is: there is one database server behind one
+ * process, and the number is read on every admission check.
+ */
+let derived: number | undefined
+
+/**
+ * Install the derived share. Called once, from the isolation installer's `boot`, before anything is
+ * served; a second call replaces it, which is what a test re-seeding the budget needs.
+ */
+export function setDerivedConnectionCeiling(share: number | undefined): void {
+  derived = share
+}
+
+/**
+ * The absolute ceiling, or `undefined` when nothing bounds the process.
+ *
+ * THE DERIVED NUMBER IS THE AUTHORITY AND THE CONFIGURED FIELD CAN ONLY TIGHTEN IT, which is the
+ * user's decision of 2026-11-01 and the half of "the ceiling stops being a configured number" that
+ * keeps an escape. The field was where the ceiling came from, and the operator had to compute it
+ * against `max_connections` by hand; the server answers that question itself now. A host that wants
+ * a TIGHTER bound than its share still has one, which is the case that is not hypothetical: behind a
+ * transaction pooler, `max_connections` answers for the pooler and not for the server.
  *
  * Read through the config STORE rather than `getConfig()` so an unbooted process (a bare unit runner
  * exercising a pool) answers `undefined` instead of throwing, which is the same tolerance
  * `resolveOperationalConnectionBudget` takes for the same reason.
  */
 export function connectionCeiling(): number | undefined {
-  return getStore().current?.isolation?.maxTenantConnectionsHardCeiling
+  const configured = getStore().current?.isolation?.maxTenantConnectionsHardCeiling
+  if (derived === undefined) return configured
+  if (configured === undefined) return derived
+  return Math.min(derived, configured)
 }
 
 /**
@@ -217,4 +245,5 @@ export function leasedConnectionCount(now: number): number {
 export function __resetProcessConnectionBudget(): void {
   pools.clear()
   leases.clear()
+  derived = undefined
 }

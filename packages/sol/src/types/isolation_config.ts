@@ -149,6 +149,33 @@ export interface IsolationConfig {
    */
   maxTenantConnectionsHardCeiling?: number
   /**
+   * How many processes share this PostgreSQL server, so sol can divide its capacity and derive the
+   * connection ceiling at boot instead of asking you to compute one. Every node of the deployment
+   * that runs this application counts, including the ones that only run jobs or commands.
+   *
+   * Unset, no ceiling is derived and the one in `maxTenantConnectionsHardCeiling` stands (unset
+   * there means no ceiling at all), with a diagnostic at boot. One is NOT the default: a fleet that
+   * forgot this field would get a share computed as if it were alone on the server, which is exactly
+   * the incident the derivation exists to prevent, so an undeclared count means no derivation rather
+   * than an optimistic one.
+   *
+   * With it set, boot reads the server's `max_connections` and
+   * `superuser_reserved_connections`, subtracts {@link IsolationConfig.reservedConnectionHeadroom}, divides by this
+   * number, and REFUSES to start when the share cannot hold what this host is configured to want
+   * (the tenant pool's cap, the replica pool's cap where replicas are configured, and the three
+   * connections sol opens outside any pool). The refusal names every number in that sum.
+   */
+  deploymentNodes?: number
+  /**
+   * How many of the server's connections to leave for everyone who is not this fleet: a `psql`
+   * session, migrations run from somebody's laptop, monitoring, a pooler's own bookkeeping. Default
+   * 10. Only read when {@link IsolationConfig.deploymentNodes} is set, since it is a term of that derivation.
+   *
+   * The server's own `superuser_reserved_connections` is read and subtracted separately, so this
+   * number is only about the slots a non-superuser could otherwise take.
+   */
+  reservedConnectionHeadroom?: number
+  /**
    * For `schema-pg`/`database-pg`: how many connections the bulk/parallel
    * OPERATIONAL paths (the migration worker pool, the warm pool, satellite
    * migration temp clones) may hold open at once. Default 4.
