@@ -6,6 +6,8 @@ import MissingTenantHeaderException from '../exceptions/missing_tenant_header_ex
 import { memoizedTenantId, resolveTenantId } from '../http/request_macros.js'
 import { emitIsthmusEvent } from '../isthmus/audit.js'
 import { isUuidV4 } from '../sdk/identifier.js'
+import TenantScopeExpiredException from '../exceptions/tenant_scope_expired_exception.js'
+import { isPastHorizon } from '../scope/horizon.js'
 import type TenantResolverRegistry from './registry.js'
 import { tokenizeTenantId } from '../sdk/tenant_token.js'
 import { tenancy } from '../tenancy.js'
@@ -47,6 +49,10 @@ export default class TenantContextResolver {
   currentId(opts?: { seal?: boolean }): string {
     const fromTenancy = tenancy.currentId()
     if (fromTenancy) {
+      // SCP-01, and it runs BEFORE the context seal on purpose. An expired scope is refused
+      // whatever the request says about it, and a scope that is both expired and confused should
+      // report the expiry: the seal compares two live answers, and one of them is no longer live.
+      this.#assertWithinHorizon()
       if (opts?.seal) {
         const context = HttpContext.get()
         if (context) {
@@ -74,6 +80,53 @@ export default class TenantContextResolver {
     const tenantId = this.#syncChainId(context.request)
     assert(tenantId && isUuidV4(tenantId), new MissingTenantHeaderException())
     return tenantId
+  }
+
+  /**
+   * SCP-01's refusal, at the one site the invariant names: the per-query routing, the same function
+   * the context seal fires in.
+   *
+   * IT IS PER QUERY AND NOT PER ENTRY, which is the whole size of what this bounds.
+   * `AUDIT-2026-09-14.md` finding 5 settled it: a check at entry leaves a four-minute job writing
+   * for four minutes after its tenant is suspended, because LIF-02 reads the disposition once. So
+   * the boundary is the NEXT QUERY, and the horizon has to be short for that to mean anything.
+   *
+   * WHAT IT DOES NOT SEE is a raw `db.connection(name)`, which presents no scope to anyone.
+   * `08-scope.md` section 6 carries that as the honest size of SCP-01, and
+   * `06-isolation.md` section 7's decision 9 owns closing it. The spec records that route going
+   * unrefused rather than asserting it away.
+   */
+  #assertWithinHorizon(): void {
+    const scope = tenancy.currentScope()
+    if (!scope) return
+    const now = this.now()
+    if (!isPastHorizon(scope, now)) return
+    // Best-effort emission off the refusal path, per discipline rule 6, and on the seal plane
+    // because `08-scope.md`'s Guard field puts it there: this is a boundary this package holds,
+    // not a bad value a caller supplied.
+    emitIsthmusEvent('seal.scope_horizon', {
+      tenantId: scope.tenantId,
+      metadata: { entry: scope.entry, overdueMs: now - scope.expiresAt },
+    })
+    throw new TenantScopeExpiredException({
+      tenantId: scope.tenantId,
+      entry: scope.entry,
+      expiresAt: scope.expiresAt,
+      now,
+    })
+  }
+
+  /**
+   * The clock, as one overridable method rather than a constructor option.
+   *
+   * The adapter constructs this resolver itself, so a constructor parameter would have to be
+   * threaded through the adapter and the provider to be reachable from a spec. A protected method
+   * is the seam the existing house pattern uses where the owner is not the caller
+   * (`ConnectionLru`'s injectable `now` is the other half of the same pattern, where the owner IS
+   * the caller).
+   */
+  protected now(): number {
+    return Date.now()
   }
 
   /**

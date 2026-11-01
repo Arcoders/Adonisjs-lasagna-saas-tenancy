@@ -15,6 +15,9 @@
  * guard: several fields share a leaf (`port`, `db`), so one entry per leaf covers
  * every path carrying it.
  */
+import { MAX_SCOPE_HORIZON_MS } from '../scope/horizon.js'
+import { MAX_OPERATIONAL_CONNECTION_BUDGET } from '../isolation/unpublished/operational_budget.js'
+
 export interface NumericConfigField {
   /** Dotted path under the multitenancy config (navigated only for enforced fields). */
   path: string
@@ -29,13 +32,25 @@ export interface NumericConfigField {
 }
 
 export const NUMERIC_CONFIG_FIELDS: readonly NumericConfigField[] = [
+  // SCP-01's horizon. The max is the IMPORTED constant and not a number re-typed here, which is
+  // what `00-foundation.md`'s discipline rule 3 asks for in those words: the `MAX_*` imported into
+  // config validation. The row below it, `operationalConnectionBudget`, mirrored its own cap by
+  // hand until this pass and now imports it too.
+  { path: 'scope.horizonMs', enforce: true, min: 1, max: MAX_SCOPE_HORIZON_MS },
   // --- Enforced: identical bounds to the pre-registry assertConfigBounds. ---
   { path: 'isolation.maxTenantConnections', enforce: true, min: 1 },
   { path: 'isolation.maxTenantConnectionsHardCeiling', enforce: true, min: 1 },
   { path: 'isolation.evictionGracePeriodMs', enforce: true, min: 0 },
-  // Upper bound mirrors MAX_OPERATIONAL_CONNECTION_BUDGET; the runtime clamp to
-  // the ceiling bounds it further.
-  { path: 'isolation.operationalConnectionBudget', enforce: true, min: 1, max: 64 },
+  // The runtime clamp to the ceiling bounds it further. The cap was the literal 64 with a comment
+  // saying it mirrored MAX_OPERATIONAL_CONNECTION_BUDGET, which is two spellings of one fact and
+  // exactly what discipline rule 3 forbids; it is the constant now, caught while adding the row
+  // above.
+  {
+    path: 'isolation.operationalConnectionBudget',
+    enforce: true,
+    min: 1,
+    max: MAX_OPERATIONAL_CONNECTION_BUDGET,
+  },
   // F2 warm pool: connections pre-opened per declared tenant. The absolute
   // ceiling still caps the total open connections.
   { path: 'isolation.warmPool.count', enforce: true, min: 1, max: 32 },

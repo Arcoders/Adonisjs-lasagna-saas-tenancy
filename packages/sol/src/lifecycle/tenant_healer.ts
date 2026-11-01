@@ -6,6 +6,7 @@ import { resolveTenantRepository } from '../sdk/resolve_tenant_repository.js'
 import HookRegistry from '../sdk/hook_registry.js'
 import { getActiveDriver } from '../isolation/active_driver.js'
 import { admitTenantScope, OPERATIONAL_ADMITS } from '../scope/active_tenant_scope.js'
+import { MAX_SCOPE_HORIZON_MS } from '../scope/horizon.js'
 import type { ActiveTenantScope } from '../types/scope.js'
 
 /**
@@ -296,7 +297,14 @@ export async function healTenant(
       // misroute, so heal supplies the scope explicitly.
       await tenancy.run(
         fresh,
-        { entry: 'command', accepts: OPERATIONAL_ADMITS, bypassSoftCap: true },
+        {
+          entry: 'command',
+          accepts: OPERATIONAL_ADMITS,
+          bypassSoftCap: true,
+          // SCP-01: after:migrate hooks are where a host's seeders run, and a seeder over a fresh
+          // tenant is the longest model-query work this package ever opens a scope for.
+          horizonMs: MAX_SCOPE_HORIZON_MS,
+        },
         async () => {
           await hooks.run('after', 'migrate', { tenant: fresh, direction: 'up' })
         }

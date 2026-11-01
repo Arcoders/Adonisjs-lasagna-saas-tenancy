@@ -356,6 +356,27 @@ export const ISTHMUS_REGISTRY = [
     nextReview: '2027-01-02',
   },
   {
+    // SCP-01. The horizon refusal, on the SEAL plane and not the guard plane, which is what
+    // `08-scope.md`'s Guard field asks for in those words: "the registry row sits on the same plane
+    // as the four seals". The distinction is posture. A guard refuses a value somebody supplied; a
+    // seal holds a boundary this package drew, and an expired scope is the second: nobody passed a
+    // bad argument, the clock moved.
+    id: 'seal.scope_horizon',
+    pillar: 'seal',
+    bugClass: 'stale-scope-write',
+    failMode: 'closed',
+    phase: 'runtime',
+    event: 'isthmus:seal:scope:expired',
+    severity: 'high',
+    evidence: {
+      kind: 'invariant',
+      ref: "08-scope.md's SCP-01: LIF-02 reads a tenant's disposition once at entry, so without a horizon a job that started before a tenant was suspended keeps writing to it; the horizon is the entire bound on that window",
+    },
+    guardFile: 'src/identity/tenant_context_resolver.ts',
+    reviewed: '2026-11-01',
+    nextReview: '2027-05-01',
+  },
+  {
     id: 'seal.tenant_context',
     pillar: 'seal',
     bugClass: 'context-confusion',

@@ -62,6 +62,11 @@ export interface ScopeEntryOptions {
    * The absolute `maxTenantConnectionsHardCeiling` is unbypassable either way.
    */
   readonly bypassSoftCap?: boolean
+  /**
+   * SCP-01: this door's validity horizon in milliseconds, clamped by `MAX_SCOPE_HORIZON_MS`.
+   * Omitted, the host config and then the default decide. A long operational path declares it.
+   */
+  readonly horizonMs?: number
 }
 
 /**
@@ -101,7 +106,14 @@ export async function run<T>(
   return TelemetryService.withSpan('tenancy.run', { 'tenant.id': tenant.id }, async () => {
     // LIF-02. Classify before anything opens: a refused tenant must not get a pool, a bootstrapper or
     // a log scope, so this is the first statement and not a check layered over a connection.
-    const scope = admitTenantScope({ tenant, entry: options.entry, accepts: options.accepts })
+    const scope = admitTenantScope({
+      tenant,
+      entry: options.entry,
+      accepts: options.accepts,
+      // `exactOptionalPropertyTypes` refuses a present key holding `undefined`, so the field is
+      // omitted rather than passed as one.
+      ...(options.horizonMs === undefined ? {} : { horizonMs: options.horizonMs }),
+    })
     await ensureConnected(
       scope,
       options.bypassSoftCap === undefined ? {} : { bypassSoftCap: options.bypassSoftCap }
@@ -148,6 +160,19 @@ export function currentId(): string | undefined {
 }
 
 /**
+ * The active scope within a `tenancy.run()` scope, or `undefined` outside one.
+ *
+ * IT DID NOT EXIST UNTIL SCP-01, and that was the ordering rather than an omission: LIF-02 made the
+ * `AsyncLocalStorage` store the branded scope but added no accessor, because an accessor nobody
+ * reads is the R4 shape this design refuses. SCP-01's per-query horizon comparison is its first
+ * reader, so it lands here with it. SCP-04's transaction mint and SCP-05's actor read are the next
+ * two.
+ */
+export function currentScope(): ActiveTenantScope | undefined {
+  return tenancyCache.logCtx?.current()
+}
+
+/**
  * Seed the cached `TenantLogContext` singleton so `currentId()` reflects the live AsyncLocalStorage
  * the HTTP guard writes to, without waiting for the first `tenancy.run()`. The provider calls this
  * unconditionally at boot, which fixes the case where the adapter's id source depended on whether a
@@ -178,5 +203,6 @@ export const tenancy = {
   run,
   runForRequest,
   currentId,
+  currentScope,
   current,
 }

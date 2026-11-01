@@ -131,7 +131,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/commands/tenant_webhooks_retry.ts` | named, by `src/commands/commands.json` | `@adonisjs-lasagna/webhooks` | unpublished | departs |  |  |
 | `src/concurrency.ts` | internal, 2 entries import it | `packages/sol/src/sdk/unpublished/bounded_batch.ts` | unpublished | carried |  |  |
 | `src/config.ts` | `.`, `./config` | `packages/sol/src/config.ts` | `.` | rewritten | old-name |  |
-| `src/config_defaults.ts` | internal, 13 entries import it | `packages/sol/src/boot/config_defaults.ts` | unpublished | carried |  |  |
+| `src/config_defaults.ts` | internal, 13 entries import it | `packages/sol/src/boot/config_defaults.ts` | unpublished | carried |  | wave 3 |
 | `src/config_store.ts` | internal, 13 entries import it | `packages/sol/src/boot/config_store.ts` | unpublished | rewritten | old-name |  |
 | `src/events/dependency_degraded.ts` | `.`, `./events` | `packages/sol/src/events/unpublished/dependency_degraded.ts` | unpublished | carried |  |  |
 | `src/events/index.ts` | `.`, `./events` |  | unpublished | dropped |  |  |
@@ -258,7 +258,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/providers/installers/scheduler_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/scheduler_wiring.ts` | unpublished | carried |  |  |
 | `src/providers/installers/tenancy_context_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/tenancy_context_wiring.ts` | unpublished | carried |  |  |
 | `src/providers/multitenancy_provider.ts` | `./providers/multitenancy_provider` | `packages/sol/src/providers/sol_provider.ts` | `/providers/sol_provider` | rewritten | old-name, wave-1-collision |  |
-| `src/providers/numeric_config_fields.ts` | internal, 1 entry import it | `packages/sol/src/boot/numeric_config_fields.ts` | unpublished | carried |  |  |
+| `src/providers/numeric_config_fields.ts` | internal, 1 entry import it | `packages/sol/src/boot/numeric_config_fields.ts` | unpublished | carried |  | wave 3 |
 | `src/providers/resolution_cache_invalidation.ts` | internal, 1 entry import it | `packages/sol/src/identity/resolution_cache_invalidation.ts` | unpublished | carried |  |  |
 | `src/providers/resolution_safety.ts` | internal, 3 entries import it | `packages/sol/src/identity/resolution_safety.ts` | unpublished | carried |  |  |
 | `src/providers/resolver_chain.ts` | internal, 5 entries import it | `packages/sol/src/identity/resolver_chain.ts` | unpublished | rewritten | barrel-no-successor |  |
@@ -390,7 +390,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/services/resolvers/resolver_trust.ts` | internal, 3 entries import it | `packages/sol/src/identity/resolver_trust.ts` | unpublished | carried |  |  |
 | `src/services/supply_chain_audit.ts` | chained, only through 1 named file, one of them `src/commands/health_check.ts` | `packages/sol/src/health/unpublished/supply_chain_audit.ts` | unpublished | carried |  |  |
 | `src/services/telemetry_service.ts` | `.`, `./services` | `packages/sol/src/observability/unpublished/telemetry_service.ts` | unpublished | carried |  |  |
-| `src/services/tenant_context_resolver.ts` | internal, 2 entries import it | `packages/sol/src/identity/tenant_context_resolver.ts` | unpublished | carried |  |  |
+| `src/services/tenant_context_resolver.ts` | internal, 2 entries import it | `packages/sol/src/identity/tenant_context_resolver.ts` | unpublished | carried |  | wave 3 |
 | `src/services/tenant_healer.ts` | `.`, `./services` | `packages/sol/src/lifecycle/tenant_healer.ts` | unpublished | carried |  | wave 3 |
 | `src/services/tenant_log_context.ts` | `.`, `./services` | `packages/sol/src/observability/tenant_log_context.ts` | `/observability` | rewritten | forced-export | wave 3 |
 | `src/services/tenant_logger.ts` | `.`, `./services` | `packages/sol/src/observability/tenant_logger.ts` | `/observability` | carried |  |  |
@@ -412,7 +412,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/testing/resolver_baseline.ts` | `./internal` | `packages/sol/src/testing/resolver_baseline.ts` | `/testing` | rewritten | forced-export |  |
 | `src/testing/with_tenant.ts` | `./testing` | `packages/sol/src/testing/with_tenant.ts` | `/testing` | carried |  | wave 3 |
 | `src/types/backup.ts` | `./types` | `packages/sol/src/types/backup.ts` | `/types` | carried |  |  |
-| `src/types/config.ts` | `.`, `./services`, `./types` | `packages/sol/src/types/config.ts` | `/types` | rewritten | split |  |
+| `src/types/config.ts` | `.`, `./services`, `./types` | `packages/sol/src/types/config.ts` | `/types` | rewritten | split | wave 3 |
 | `src/types/config/isolation.ts` | `.`, `./services`, `./types` | `packages/sol/src/types/isolation_config.ts` | `/types` | carried |  |  |
 | `src/types/contracts.ts` | `.`, `./plugin`, `./types` | `packages/sol/src/types/contracts.ts` | `/types` | rewritten | old-name |  |
 | `src/types/impersonation.ts` | `.` | `@adonisjs-lasagna/impersonation` | unpublished | departs |  |  |

@@ -489,6 +489,11 @@ export interface MultitenancyConfig extends SatelliteConfigRegistry {
    */
   isolation?: IsolationConfig
   /**
+   * Optional scope block: how long an `ActiveTenantScope` stays valid. See {@link ScopeConfig}.
+   * Omitted, a scope gets `DEFAULT_SCOPE_HORIZON_MS`.
+   */
+  scope?: ScopeConfig
+  /**
    * Routing convention. When omitted (or `routing.autoLoad !== false`), the
    * provider will try to import `start/tenant.ts` and `start/universal.ts`
    * after installing the `Route.tenant() / Route.central() / Route.universal()`
@@ -741,15 +746,35 @@ export type ResolvedResolverConfig = Omit<ResolverConfig, 'cache'> & {
 }
 
 /**
+ * SCP-01: how long a tenant scope stays valid before work has to re-enter.
+ *
+ * One field today, and a block rather than a bare top-level key because SCP-05 adds a platform
+ * session horizon beside it in this same wave.
+ */
+export interface ScopeConfig {
+  /**
+   * How long, in milliseconds, a scope this host opens stays valid. Bounded at boot by
+   * `MAX_SCOPE_HORIZON_MS`, which a host may not tune. A door that needs longer than the host
+   * default declares its own `horizonMs` at entry, which is still clamped by the same cap, so this
+   * value is the floor every ordinary path gets rather than a ceiling on what any path may ask.
+   */
+  horizonMs?: number
+}
+
+/** {@link ScopeConfig} with its tunable promoted to required. */
+export type ResolvedScopeConfig = ScopeConfig & Required<Pick<ScopeConfig, 'horizonMs'>>
+
+/**
  * The config shape `getConfig()` returns: {@link MultitenancyConfig} with the
  * always-present tunables promoted to required (see the section comment above).
  */
 export type ResolvedMultitenancyConfig = Omit<
   MultitenancyConfig,
-  'circuitBreaker' | 'queue' | 'isolation' | 'resolver'
+  'circuitBreaker' | 'queue' | 'isolation' | 'resolver' | 'scope'
 > & {
   circuitBreaker: ResolvedCircuitBreakerConfig
   queue: ResolvedQueueConfig
   isolation: ResolvedIsolationConfig
   resolver?: ResolvedResolverConfig
+  scope: ResolvedScopeConfig
 }

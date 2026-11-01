@@ -1,4 +1,6 @@
 import { emitIsthmusEvent } from '../isthmus/audit.js'
+import { getConfig } from '../config.js'
+import { horizonExpiry } from './horizon.js'
 import TenantLifecycleRefusedException from '../exceptions/tenant_lifecycle_refused_exception.js'
 import { tenantLifecycleDisposition } from '../middleware/unpublished/tenant_lifecycle_disposition.js'
 import type { TenantModelContract } from '../types/contracts.js'
@@ -40,6 +42,17 @@ export interface ScopeAdmissionRequest {
    * the shipped migration commands selecting with `includeDeleted: true` and no status filter.
    */
   readonly accepts: ScopeAdmissionSet
+  /**
+   * SCP-01: how long this scope stays valid, in milliseconds. Optional, and the precedence is
+   * door, then host config, then `DEFAULT_SCOPE_HORIZON_MS`, with every route clamped to
+   * `MAX_SCOPE_HORIZON_MS`.
+   *
+   * It is per-door rather than global because the cost is per-door: `08-scope.md` section 6 prices
+   * SCP-01 as "the invariant most likely to be rejected on contact with real workloads", so a path
+   * that genuinely runs long says so HERE and appears in review, instead of every host raising one
+   * number to suit its slowest job.
+   */
+  readonly horizonMs?: number
 }
 
 /**
@@ -86,12 +99,35 @@ export function admitTenantScope(request: ScopeAdmissionRequest): ActiveTenantSc
 
   // THE ONE SANCTIONED ASSERTION. Everything above it has decided; the cast adds the brand to a value
   // whose provenance is this function and nothing else.
+  //
+  // THE CAST IS ALSO WHY A NEW FIELD ON THE BRAND DOES NOT BREAK THE BUILD HERE, which is worth
+  // knowing: when SCP-01 added `expiresAt` the package typechecked clean with this object still
+  // missing it, because an assertion does not check the shape it asserts. That is the honest cost of
+  // the one cast, and it is why the scan in `active_tenant_scope_mint.spec.ts` holds it to a single
+  // site rather than trusting the compiler to notice a second one.
   return {
     tenant,
     tenantId: tenant.id,
     entry,
     admitted: disposition,
+    expiresAt: horizonExpiry(Date.now(), request.horizonMs, configuredHorizonMs()),
   } as ActiveTenantScope
+}
+
+/**
+ * The host's configured horizon, or `undefined` when there is no booted config to read.
+ *
+ * `getConfig()` throws in an unbooted process, and the mint runs in exactly such a process in every
+ * unit spec and in a bare script. Swallowing that is right here and would be wrong almost anywhere
+ * else: the fallback is `DEFAULT_SCOPE_HORIZON_MS`, a SHORTER horizon than a host would configure,
+ * so a missing config fails closed rather than open.
+ */
+function configuredHorizonMs(): number | undefined {
+  try {
+    return getConfig().scope?.horizonMs
+  } catch {
+    return undefined
+  }
 }
 
 /**

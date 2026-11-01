@@ -8,6 +8,7 @@ import {
   DEFAULT_RESOLUTION_CACHE_TTL_MS,
   DEFAULT_RESOLUTION_CACHE_MAX,
 } from '../identity/tenant_resolution_cache.js'
+import { DEFAULT_SCOPE_HORIZON_MS } from '../scope/horizon.js'
 
 /**
  * CFG-1 — the ONE place default values for the multitenancy tunables live.
@@ -62,6 +63,12 @@ export const CONFIG_DEFAULTS = {
       maxEntries: DEFAULT_RESOLUTION_CACHE_MAX,
     },
   },
+  // SCP-01's horizon, sourced from the constants module that owns the pair so there is still one
+  // literal per value. An always-resolved block, so the mint reads a number rather than deciding
+  // for itself what an absent config means.
+  scope: {
+    horizonMs: DEFAULT_SCOPE_HORIZON_MS,
+  },
   // Read-replica connection cap: its own default (documented as 50), decoupled
   // from the primary connection cap. Sourced here for the unconfigured read in
   // ReadReplicaService, which keeps its presence gate on `tenantReadReplicas`.
@@ -94,6 +101,7 @@ export function resolveConfig(config: MultitenancyConfig): ResolvedMultitenancyC
   const cb = config.circuitBreaker
   const q = config.queue
   const iso = config.isolation
+  const scope = config.scope
 
   const resolved: MultitenancyConfig = {
     ...config,
@@ -122,6 +130,10 @@ export function resolveConfig(config: MultitenancyConfig): ResolvedMultitenancyC
       operationalConnectionBudget:
         iso?.operationalConnectionBudget ?? CONFIG_DEFAULTS.isolation.operationalConnectionBudget,
       migrateOnProvision: iso?.migrateOnProvision ?? CONFIG_DEFAULTS.isolation.migrateOnProvision,
+    },
+    scope: {
+      ...scope,
+      horizonMs: scope?.horizonMs ?? CONFIG_DEFAULTS.scope.horizonMs,
     },
   }
 

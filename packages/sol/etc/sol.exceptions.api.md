@@ -66,6 +66,23 @@ export class TenantNotReadyException extends Exception {
 }
 
 // @public
+export class TenantScopeExpiredException extends Exception {
+    constructor(args: {
+        tenantId: string;
+        entry: ScopeEntryKind;
+        expiresAt: number;
+        now: number;
+    });
+    // (undocumented)
+    static readonly code = "E_TENANT_SCOPE_EXPIRED";
+    readonly entry: ScopeEntryKind;
+    readonly expiresAt: number;
+    // (undocumented)
+    static readonly status = 503;
+    readonly tenantId: string;
+}
+
+// @public
 export class TenantSuspendedException extends Exception {
     // (undocumented)
     static readonly code = "E_TENANT_SUSPENDED";

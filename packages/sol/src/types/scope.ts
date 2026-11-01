@@ -27,10 +27,11 @@ import type { TenantLifecycleDisposition, TenantRefusalReason } from './lifecycl
  * also the `AsyncLocalStorage` store itself rather than something beside it, which is what lets
  * SCP-01's horizon check read the scope back per query instead of trusting an entry-time check.
  *
- * TWO MEMBERS ARRIVE LATER AND THE ORDER IS THE REASON. SCP-01 adds the horizon with the adapter's
- * per-query comparison in the same commit, and SCP-05 adds the `actor` with the platform session that
- * authorizes it. Neither is written here now, because a field with no reader is the R4 shape this
- * design exists to refuse: they land with the code that reads them.
+ * ONE MEMBER STILL ARRIVES LATER AND THE ORDER IS THE REASON. SCP-05 adds the `actor` with the
+ * platform session that authorizes it. It is not written here now, because a field with no reader is
+ * the R4 shape this design exists to refuse: it lands with the code that reads it. `expiresAt`
+ * arrived on exactly that rule, with SCP-01, in the commit that also built the per-query comparison
+ * that reads it.
  */
 declare const ACTIVE_TENANT_SCOPE: unique symbol
 
@@ -106,4 +107,16 @@ export interface ActiveTenantScope {
    * reads it, which is the ordering of `07-lifecycle.md` section 4 rather than an oversight.
    */
   readonly admitted: TenantLifecycleDisposition
+
+  /**
+   * SCP-01's horizon: the epoch-millisecond instant after which this scope obtains no connection.
+   *
+   * Stamped once by the mint and never extended, so "this job has been running since before the
+   * tenant was suspended" stops being invisible. It is read on EVERY query routing rather than at
+   * entry, which is the whole size of the exposure this field bounds: `AUDIT-2026-09-14.md` finding
+   * 5 is what settled that, because a four-minute job checked only at entry keeps writing after its
+   * tenant is suspended. A number rather than a `Date` because the adapter compares it on the hot
+   * path and `Date.now()` is what it has in hand.
+   */
+  readonly expiresAt: number
 }

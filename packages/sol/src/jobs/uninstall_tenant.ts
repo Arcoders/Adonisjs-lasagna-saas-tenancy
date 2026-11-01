@@ -3,6 +3,7 @@ import app from '@adonisjs/core/services/app'
 import logger from '@adonisjs/core/services/logger'
 import { resolveTenantRepository } from '../sdk/resolve_tenant_repository.js'
 import { admitTenantScope, OPERATIONAL_ADMITS } from '../scope/active_tenant_scope.js'
+import { MAX_SCOPE_HORIZON_MS } from '../scope/horizon.js'
 import { DateTime } from 'luxon'
 import TenantQueueService from '../observability/unpublished/tenant_queue_service.js'
 import CircuitBreakerService from '../observability/unpublished/circuit_breaker_service.js'
@@ -37,6 +38,12 @@ export default class UninstallTenant extends Job<UninstallTenantPayload> {
       tenant,
       entry: 'job',
       accepts: OPERATIONAL_ADMITS,
+      // SCP-01: the operational horizon rather than the five-minute default. This path binds a
+      // scope to the AsyncLocalStorage store and then runs host hooks and possibly a migration
+      // inside it, any of which can query models for longer than an ordinary request. The cap still
+      // applies, so even this expires; what it buys is that the expiry is an hour and not five
+      // minutes, and that the declaration is visible here rather than inferred from a timeout.
+      horizonMs: MAX_SCOPE_HORIZON_MS,
     })
     return logCtx.run(scope, async () => {
       const hooks = await app.container.make(HookRegistry)

@@ -4,6 +4,7 @@ import { resolveTenantRepository } from '../sdk/resolve_tenant_repository.js'
 import type { TenantModelContract, TenantStatus } from '../types/contracts.js'
 import { tenancy } from '../tenancy.js'
 import { OPERATIONAL_ADMITS } from '../scope/active_tenant_scope.js'
+import { MAX_SCOPE_HORIZON_MS } from '../scope/horizon.js'
 
 /**
  * Run an arbitrary ace command in the context of one or more tenants. The
@@ -112,7 +113,14 @@ export default class TenantExec extends BaseCommand {
           // LIF-02. Wide on purpose and narrowed by the operator instead: this command already
           // selects with `--status` and `--include-deleted`, so refusing here would make
           // `--status=suspended` unspellable, which is a flag it ships today.
-          { entry: 'command', accepts: OPERATIONAL_ADMITS, bypassSoftCap: true },
+          {
+            entry: 'command',
+            accepts: OPERATIONAL_ADMITS,
+            bypassSoftCap: true,
+            // SCP-01: the command this runs is arbitrary and the operator chose it, so five
+            // minutes is the wrong default here. The cap still expires it.
+            horizonMs: MAX_SCOPE_HORIZON_MS,
+          },
           async () => {
             const result = await this.kernel.exec(this.command, this.commandArgs ?? [])
             if (result.exitCode != null && result.exitCode !== 0) {

@@ -41,7 +41,7 @@
     },
     "src/commands/tenant_exec.ts": {
       "wave": 3,
-      "why": "LIF-02 with LIF-04. This one DOES run tenant code, an ace command inside the scope, so it enters through `tenancy.run`. Its set is wide and narrowed by the operator instead, because the command already selects with `--status` and `--include-deleted` and refusing here would make `--status=suspended` unspellable while the flag still ships."
+      "why": "LIF-02 with LIF-04. This one DOES run tenant code, an ace command inside the scope, so it enters through `tenancy.run`. Its set is wide and narrowed by the operator instead, because the command already selects with `--status` and `--include-deleted` and refusing here would make `--status=suspended` unspellable while the flag still ships. SCP-01 then gave it the operational horizon: the command it runs is arbitrary and the operator chose it, so the five-minute default is the wrong bound here."
     },
     "src/commands/tenant_migrate.ts": {
       "wave": 3,
@@ -67,17 +67,21 @@
       "wave": 3,
       "why": "LIF-02 with LIF-04. Narrow on purpose, `['serve']`: this command already selects `statuses: ['active']`, so the only tenant it can be handed is a serving one and a wider declaration would be one nobody needs. LIF-03's scan counts the sites that admit a refused tenant, so a set that claimed more than it needs would cost a real signal."
     },
+    "src/config_defaults.ts": {
+      "wave": 3,
+      "why": "SCP-01. Materialises the horizon default, sourced from `scope/horizon.ts` rather than re-spelled, which is what this file's own docblock promises: one literal per value. The merge gains the resolved `scope` block beside `isolation`."
+    },
     "src/extensions/request.ts": {
       "wave": 3,
       "why": "LIF-01. `assertTenantActive` refuses what HTTP decides before the authorizer, which is now the permanent half of the map, so a provisioning tenant is still served here and still gated later exactly as the frozen floor did it. LIF-02 then made it the HTTP mint: `request.tenant()` classifies through the same floor and now also mints the scope `driver.connect` requires, memoized for the request in a `WeakMap` so `tenancy.runForRequest` is handed what was minted here rather than minting a second one. The WeakMap rather than a symbol property is LIF-02's own scan doing the work: a symbol read off a request typed `any` needs a cast to the brand, and that cast is a second way to manufacture one, which the scan counts and refuses."
     },
     "src/isthmus/registry.ts": {
       "wave": 3,
-      "why": "LIF-04. The row that makes the refusal operable, `guard.background_refused` on the guard plane. TWO FIELDS DIVERGE FROM THE INVARIANT BODY AND BOTH ARE MEASURED: the id is not `lifecycle.background_refused`, which is not spellable because `id` carries the `IsthmusPillar` prefix and GRD-05 makes that prefix the one place a plane is written, and the three planes are postures rather than subsystems; and `severity` is `warn` rather than the `medium` the body asks for, because `IsthmusSeverity` has no such member. The user took both on 2026-11-01 as named debt for the post-deadline round, on the same footing as LIF-01's own measured-false sentence."
+      "why": "LIF-04. The row that makes the refusal operable, `guard.background_refused` on the guard plane. TWO FIELDS DIVERGE FROM THE INVARIANT BODY AND BOTH ARE MEASURED: the id is not `lifecycle.background_refused`, which is not spellable because `id` carries the `IsthmusPillar` prefix and GRD-05 makes that prefix the one place a plane is written, and the three planes are postures rather than subsystems; and `severity` is `warn` rather than the `medium` the body asks for, because `IsthmusSeverity` has no such member. The user took both on 2026-11-01 as named debt for the post-deadline round, on the same footing as LIF-01's own measured-false sentence. SCP-01 then added `seal.scope_horizon`, on the SEAL plane rather than the guard plane because `08-scope.md`'s Guard field puts it there: a guard refuses a value somebody supplied, a seal holds a boundary this package drew, and an expired scope is the second. Nobody passed a bad argument; the clock moved."
     },
     "src/jobs/install_tenant.ts": {
       "wave": 3,
-      "why": "LIF-02 with LIF-04. The inversion the brand forces, and it is the clearest evidence in the wave: this job used to bind a log context from a bare tenant id and then provision, so it reached tenant storage with no lifecycle check at all. It now resolves the tenant, is admitted, and binds the scope. Accepts `provisioning` and `failed` because that is what an install runs on, and `serve` because a re-queued install over an already-active tenant is idempotent by design."
+      "why": "LIF-02 with LIF-04. The inversion the brand forces, and it is the clearest evidence in the wave: this job used to bind a log context from a bare tenant id and then provision, so it reached tenant storage with no lifecycle check at all. It now resolves the tenant, is admitted, and binds the scope. Accepts `provisioning` and `failed` because that is what an install runs on, and `serve` because a re-queued install over an already-active tenant is idempotent by design. SCP-01 then gave it the operational horizon rather than the five-minute default, because it binds a scope and then runs host hooks and possibly a migration inside it."
     },
     "src/jobs/tenant_job.ts": {
       "wave": 3,
@@ -85,7 +89,7 @@
     },
     "src/jobs/uninstall_tenant.ts": {
       "wave": 3,
-      "why": "LIF-02 with LIF-04. The same inversion. The wide set, because a teardown is exactly the operation that must work on a tenant nothing else will serve, which is the case LIF-03 is written for."
+      "why": "LIF-02 with LIF-04. The same inversion. The wide set, because a teardown is exactly the operation that must work on a tenant nothing else will serve, which is the case LIF-03 is written for. SCP-01 then gave it the operational horizon, for the same reason as the install job."
     },
     "src/middleware/tenant_guard_middleware.ts": {
       "wave": 3,
@@ -98,6 +102,10 @@
     "src/middleware/universal_middleware.ts": {
       "wave": 3,
       "why": "LIF-01. One comparison, from a string equality to `.kind !== 'serve'`. LIF-02 then turned `#tryResolve` into a function that returns the SCOPE rather than the tenant, minted with `['serve']`, which is the honest set: the degrade above it returns null for every other disposition, so no other state reaches the mint."
+    },
+    "src/providers/numeric_config_fields.ts": {
+      "wave": 3,
+      "why": "SCP-01. Registers `scope.horizonMs` with its max as the IMPORTED `MAX_SCOPE_HORIZON_MS`, which is what `00-foundation.md`'s discipline rule 3 asks for in those words. IT ALSO REPAIRS THE ROW BELOW IT: `isolation.operationalConnectionBudget` carried the literal `64` with a comment saying it mirrored `MAX_OPERATIONAL_CONNECTION_BUDGET`, which is two spellings of one fact and exactly what rule 3 forbids. It imports the constant now. Caught while adding the sibling row, not by a gate, and `scope_horizon_bounds.spec.ts` is what holds the new row the right way round."
     },
     "src/services/doctor/tenant_state_matrix.ts": {
       "wave": 3,
@@ -147,9 +155,13 @@
       "wave": 3,
       "why": "LIF-02 with LIF-04. `resolve` takes the scope, because it opens the tenant primary in order to clone its config and leaving it on the model would have left `connect`'s door reachable through a published helper."
     },
+    "src/services/tenant_context_resolver.ts": {
+      "wave": 3,
+      "why": "SCP-01. THE ENFORCEMENT POINT. The horizon is compared on EVERY query routing, in the same function the context seal already fires in, which is what `AUDIT-2026-09-14.md` finding 5 settled: a check at entry leaves a four-minute job writing for four minutes after its tenant is suspended, because LIF-02 reads the disposition once. It runs BEFORE the seal compare, because an expired scope is no longer a live answer to compare against. The clock is a protected method so a spec can drive it, the adapter being the constructor of this class rather than its caller."
+    },
     "src/services/tenant_healer.ts": {
       "wave": 3,
-      "why": "LIF-02 with LIF-04. Three driver calls and one `tenancy.run`, all through one `healScope` helper named once rather than spelled four times. Every state is admitted, because a healer that refused a broken tenant would refuse exactly the tenants it exists for."
+      "why": "LIF-02 with LIF-04. Three driver calls and one `tenancy.run`, all through one `healScope` helper named once rather than spelled four times. Every state is admitted, because a healer that refused a broken tenant would refuse exactly the tenants it exists for. SCP-01 then gave its post-migrate hook scope the operational horizon, because after:migrate is where a host's seeders run and a seeder over a fresh tenant is the longest model-query work this package opens a scope for."
     },
     "src/services/tenant_log_context.ts": {
       "wave": 3,
@@ -157,11 +169,15 @@
     },
     "src/tenancy.ts": {
       "wave": 3,
-      "why": "LIF-02 with LIF-04. The door itself. `run` and `runForRequest` take an entry kind and a required `accepts` set, classify through `admitTenantScope` before anything opens, and bind the branded scope rather than a tenant id. `runForRequest` takes the scope the request path already minted instead of minting a second one, which is `08-scope.md` section 4 and not an optimisation."
+      "why": "LIF-02 with LIF-04. The door itself. `run` and `runForRequest` take an entry kind and a required `accepts` set, classify through `admitTenantScope` before anything opens, and bind the branded scope rather than a tenant id. `runForRequest` takes the scope the request path already minted instead of minting a second one, which is `08-scope.md` section 4 and not an optimisation. SCP-01 then added `currentScope()`, whose first reader is the horizon comparison, and the `horizonMs` option the door forwards to the mint. The accessor did not exist until now on purpose: LIF-02 made the store the branded scope and deliberately added no way to read it back, because an accessor nobody reads is R4."
     },
     "src/testing/with_tenant.ts": {
       "wave": 3,
       "why": "LIF-02 with LIF-04. The wide set as a default, which is right HERE and nowhere else: a test fixture is routinely a tenant in a deliberately refused state, and a helper that refused it would make the suspended-tenant tests this package needs unwritable. A spec that wants to SEE LIF-02's refusal calls the door directly with its own set, which is what the new specs do."
+    },
+    "src/types/config.ts": {
+      "wave": 3,
+      "why": "SCP-01. Gains the `scope` block and its one tunable, `horizonMs`, plus the `ResolvedScopeConfig` that promotes it to required. An always-resolved block rather than a feature toggle, so the mint reads a number instead of deciding for itself what an absent config means."
     }
   }
 }

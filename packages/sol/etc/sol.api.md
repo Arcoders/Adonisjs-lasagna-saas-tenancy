@@ -21,6 +21,9 @@ export function current<TMeta extends object = TenantMetadata>(): Promise<Tenant
 export function currentId(): string | undefined;
 
 // @public
+export function currentScope(): ActiveTenantScope | undefined;
+
+// @public
 export function defineConfig(config: MultitenancyConfig): ResolvedMultitenancyConfig;
 
 // @public
@@ -62,6 +65,7 @@ export interface ScopeEntryOptions {
     readonly accepts: ScopeAdmissionSet;
     readonly bypassSoftCap?: boolean;
     readonly entry: ScopeEntryKind;
+    readonly horizonMs?: number;
 }
 
 // @public (undocumented)
@@ -74,6 +78,7 @@ export const tenancy: {
     run: typeof run;
     runForRequest: typeof runForRequest;
     currentId: typeof currentId;
+    currentScope: typeof currentScope;
     current: typeof current;
 };
 

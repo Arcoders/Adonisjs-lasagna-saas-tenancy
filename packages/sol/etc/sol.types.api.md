@@ -14,6 +14,7 @@ export interface ActiveTenantScope {
     readonly [ACTIVE_TENANT_SCOPE]: true;
     readonly admitted: TenantLifecycleDisposition;
     readonly entry: ScopeEntryKind;
+    readonly expiresAt: number;
     readonly tenant: TenantModelContract;
     readonly tenantId: string;
 }
@@ -280,6 +281,7 @@ export interface MultitenancyConfig extends SatelliteConfigRegistry {
     routing?: RoutingConfig;
     // (undocumented)
     schemaCacheTtl: number;
+    scope?: ScopeConfig;
     // (undocumented)
     softDelete?: {
         retentionDays: number;
@@ -400,11 +402,12 @@ export type ResolvedCircuitBreakerConfig = MultitenancyConfig['circuitBreaker'] 
 export type ResolvedIsolationConfig = IsolationConfig & Required<Pick<IsolationConfig, 'maxTenantConnections' | 'evictionGracePeriodMs' | 'operationalConnectionBudget' | 'migrateOnProvision'>>;
 
 // @public
-export type ResolvedMultitenancyConfig = Omit<MultitenancyConfig, 'circuitBreaker' | 'queue' | 'isolation' | 'resolver'> & {
+export type ResolvedMultitenancyConfig = Omit<MultitenancyConfig, 'circuitBreaker' | 'queue' | 'isolation' | 'resolver' | 'scope'> & {
     circuitBreaker: ResolvedCircuitBreakerConfig;
     queue: ResolvedQueueConfig;
     isolation: ResolvedIsolationConfig;
     resolver?: ResolvedResolverConfig;
+    scope: ResolvedScopeConfig;
 };
 
 // @public
@@ -417,6 +420,9 @@ export type ResolvedResolverCacheConfig = ResolverCacheConfig & Required<Pick<Re
 export type ResolvedResolverConfig = Omit<ResolverConfig, 'cache'> & {
     cache?: ResolvedResolverCacheConfig;
 };
+
+// @public
+export type ResolvedScopeConfig = ScopeConfig & Required<Pick<ScopeConfig, 'horizonMs'>>;
 
 // @public
 export type ResolverCacheConfig = NonNullable<ResolverConfig['cache']>;
@@ -453,6 +459,11 @@ export type ScopeAdmission = 'serve' | TenantRefusalReason;
 
 // @public
 export type ScopeAdmissionSet = readonly [ScopeAdmission, ...ScopeAdmission[]];
+
+// @public
+export interface ScopeConfig {
+    horizonMs?: number;
+}
 
 // @public (undocumented)
 export type ScopeEntryKind = (typeof SCOPE_ENTRY_KINDS)[number];
