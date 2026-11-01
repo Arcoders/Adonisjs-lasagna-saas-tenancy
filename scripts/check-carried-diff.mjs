@@ -14,10 +14,12 @@
  * stayed green while `node ace` could no longer load the command (finding 5). The five rules below
  * are those three findings closed, in the order the record's section G names them.
  *
- * THE FIVE RULES.
+ * THE SIX RULES.
  *   1. Every ledger row REVERSES. Undo the two edits the row records, the specifier rewrites and the
  *      named export MFT-07 forces, and the git blob id of what is left must be the row's `frozenBlob`.
- *      A hand edit anywhere else in the file changes that id.
+ *      A hand edit anywhere else in the file changes that id. It reverses the body wave 2 LANDED,
+ *      which is the tree's body for a row no later wave has declared and `git show` of the landed
+ *      commit for one that has, so all 186 rows stay held after wave 3 starts editing them.
  *   2. The ledger's keys are the manifest's `carried` set, IN BOTH DIRECTIONS, and each row's `to` is
  *      the row's destination. A re-verdict to `rewritten` that leaves its ledger row behind is red,
  *      which is what let finding 4 ship a change to a MAC comparison under a reason word.
@@ -39,6 +41,29 @@
  *      `abi-rigor`, which is a hand-made type change and therefore not predictable, so they left this
  *      set. That is a loss of machine judgement over three bodies and it is named here rather than
  *      absorbed, because the count moving down is the only visible trace of it.
+ *   6. A landing row's body in the TREE is the body wave 2 landed, unless a later wave declares in
+ *      `wave-edits.json` that it changed it, and BOTH DIRECTIONS hold: an undeclared edit is red, and
+ *      a declaration over a body identical to the landed one is red too, so the list cannot carry a
+ *      row that stopped being true. It covers all 280 landing rows rather than the ledger's 186,
+ *      because a `rewritten` row has no ledger row and a wave-3 edit to one would otherwise be held
+ *      by nothing at all.
+ *
+ * WHAT WAVE 3 DOES TO THIS GATE, WHICH NO DOCUMENT HAD ANSWERED. Until wave 3 the working tree and the
+ * landed state were the same thing, so rule 1 read the tree and nobody had to say which it meant. Wave 3
+ * edits carried bodies on purpose: measured on 2026-11-01, 23 of the 186 ledgered rows are in the subject
+ * set of waves 3 and 4, so the first lifecycle commit turns rule 1 red. The user took the answer the same
+ * day and `wave-edits.json` carries it with the two answers that were refused and why. The one to
+ * understand is the cheap one: re-verdicting each edited row to `rewritten` would have been an hour's
+ * work, and rule 2 demands that a re-verdicted row's ledger row LEAVES, so those 23 files would have lost
+ * their frozen anchor permanently. That is this gate's own hole, licensed rather than closed.
+ *
+ * THE LANDED BODIES COME FROM GIT AND ARE NOT STORED. One `git ls-tree -r <landedCommit> packages/sol`
+ * call answers all 280 rows, and the body of a declared row is a `cat-file` on the id it gives. The
+ * argument this file already makes against trusting `frozenBlob` applies to a stored `landedBlob` with
+ * more force, since unlike the frozen monorepo the landed commit is part of THIS repository: there is no
+ * machine where the strong root is missing and a self-reported hash beside the body it describes would
+ * have to do. So where the history is unreachable this gate REFUSES with exit 2 rather than printing a
+ * rule it did not run, which is the one place its posture differs from rule 4's.
  *
  * WHAT RULE 4 CANNOT TELL, AND IT IS THE SAME THING THE REST OF THIS BUNDLE SAYS OUT LOUD. With no
  * frozen tree, a body, its `frozenBlob` and the census row can all be rewritten together, and rule 12
@@ -56,6 +81,10 @@
  * with `frozenBlob` and with git.
  *
  * Run:   node scripts/check-carried-diff.mjs [--corpus <dir of the repository at e861abd>]
+ *        `--corpus` also reads from SOL_FROZEN_CORPUS, and it widens rules 4 and 5.
+ *        `--landed-repo`, or SOL_LANDED_REPO, is the repository holding the commit
+ *        `wave-edits.json` pins. It defaults to this one and exists for the mutant campaign,
+ *        which runs a copy of this gate inside a scratch tree that is not a repository.
  * Test:  node scripts/check-carried-diff.mjs --self-test
  */
 import { execFileSync } from 'node:child_process'
@@ -65,7 +94,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
-import { PLACEMENT, DESTINATION_ROOT } from '../design/sol-build/build-carry-manifest.mjs'
+import { PLACEMENT, DESTINATION_ROOT, CARRY_WAVE } from '../design/sol-build/build-carry-manifest.mjs'
 import { blobId, relativeSpecifier, resolveFrozen, specifierSites } from '../design/sol-build/carry-apply.mjs'
 import { declaredNames } from '../design/sol-build/carry-readers.mjs'
 
@@ -74,6 +103,7 @@ const ROOT = resolve(HERE, '..')
 const FROZEN_COMMIT = 'e861abd'
 const LEDGER = 'design/sol-build/carry-ledger.json'
 const CENSUS = 'design/sol-build/_evidence/carry-surface.json'
+const WAVE_EDITS = 'design/sol-build/wave-edits.json'
 
 /**
  * The reason words whose whole content is a difference a machine can predict, which is what makes
@@ -615,15 +645,127 @@ export function checkHomes(homes, placement, declaresAt) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Rule 6: the tree is the landed state, unless a later wave declares that it is not.
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * The declaration's own shape, JUDGED rather than accepted, because every field of it is a licence to
+ * stop holding a body and a typo in any of them is a licence granted by accident.
+ *
+ * A key that is not a landing row is the shape that matters most: `wave-edits.json` is keyed by frozen
+ * path like the ledger and the manifest, and a key spelled as a DESTINATION would silently declare
+ * nothing while reading as a declaration, which is how `/internal` got back into the entry set through
+ * a table of deleted entries in the hardening of 2026-09-29.
+ */
+export function checkWaveEditShape(declaration, placement) {
+  const violations = []
+  if (!/^[0-9a-f]{40}$/.test(String(declaration.landedCommit ?? ''))) {
+    violations.push(`landedCommit is ${JSON.stringify(declaration.landedCommit)} and it must be a full 40-character commit id`)
+  }
+  // Held against the generator's own constant rather than merely typed, so the artefact and the table
+  // cannot disagree about which wave landed these bodies.
+  if (declaration.landedWave !== CARRY_WAVE) {
+    violations.push(
+      `landedWave is ${JSON.stringify(declaration.landedWave)} and build-carry-manifest.mjs's CARRY_WAVE is ` +
+        `${CARRY_WAVE}. These bodies were landed by one wave and the two artefacts name it the same or neither is readable`
+    )
+  }
+  const edits = declaration.edits
+  if (edits === null || typeof edits !== 'object' || Array.isArray(edits)) {
+    violations.push('edits must be an object keyed by frozen path, and an absent one is written `{}` rather than left out')
+    return { violations, declared: 0 }
+  }
+  const landing = new Set(landingRows(placement).map(([frozen]) => frozen))
+  for (const [frozen, edit] of Object.entries(edits)) {
+    if (!landing.has(frozen)) {
+      violations.push(
+        `${frozen}: is declared as edited and it is not a landing row of the manifest. The keys here are ` +
+          `FROZEN paths, as in the ledger and the manifest, and never destinations`
+      )
+      continue
+    }
+    if (edit === null || typeof edit !== 'object') {
+      violations.push(`${frozen}: its declaration is ${JSON.stringify(edit)} and it must be an object carrying a wave and a why`)
+      continue
+    }
+    if (!Number.isInteger(edit.wave) || edit.wave <= declaration.landedWave) {
+      violations.push(
+        `${frozen}: declares wave ${JSON.stringify(edit.wave)}, and only a wave after ${declaration.landedWave} can ` +
+          `edit a landed body. The carry's own edits are the ledger's job and not this list's`
+      )
+    }
+    if (typeof edit.why !== 'string' || edit.why.trim().length === 0) {
+      violations.push(`${frozen}: declares no reason. A body that stops being the one wave ${declaration.landedWave} landed says why in the same commit`)
+    }
+  }
+  return { violations, declared: Object.keys(edits).length }
+}
+
+/**
+ * Rule 6 over every landing row, in both directions.
+ *
+ * `landed` is the blob id map of the landed commit, keyed by destination. `treeBlobOf` returns the blob
+ * id of what is on disk, or null when the file is absent, which rule 3 is what reports: this rule stays
+ * silent there rather than saying the same thing twice in words that read like a second defect.
+ */
+export function checkLandedState({ placement, edits, landed, treeBlobOf }) {
+  const violations = []
+  let unchanged = 0
+  let changed = 0
+  for (const [frozen, row] of landingRows(placement)) {
+    const destination = row[0]
+    const atLanding = landed.get(destination)
+    const onDisk = treeBlobOf(destination)
+    const declared = Object.hasOwn(edits, frozen) ? edits[frozen] : null
+    if (atLanding === undefined) {
+      violations.push(
+        `${frozen}: lands at ${destination} and the landed commit holds no such file. Either the row's ` +
+          `destination moved after the carry, which is a manifest change and not a wave edit, or the ` +
+          `pinned commit is not the one that landed these rows`
+      )
+      continue
+    }
+    if (onDisk === null) continue
+    if (declared === null && onDisk !== atLanding) {
+      violations.push(
+        `${frozen}: the body at ${destination} is not the one wave ${CARRY_WAVE} landed and no wave declares ` +
+          `the change. Add it to design/sol-build/wave-edits.json with its wave and its reason, in the ` +
+          `commit that makes the edit`
+      )
+      continue
+    }
+    if (declared !== null && onDisk === atLanding) {
+      violations.push(
+        `${frozen}: wave-edits.json says wave ${declared.wave} changed it and the body at ${destination} is ` +
+          `byte for byte the one wave ${CARRY_WAVE} landed. A declaration that stopped being true is a ` +
+          `licence nobody is using, and it has to leave with the change that reverted it`
+      )
+      continue
+    }
+    if (declared === null) unchanged++
+    else changed++
+  }
+  return { violations, unchanged, changed }
+}
+
+// ---------------------------------------------------------------------------------------------
 // Wiring.
 // ---------------------------------------------------------------------------------------------
 
-/** Every blob id of the frozen package, by path relative to `packages/core/`, in one git call. */
-export function frozenBlobsFrom(lsTreeOutput) {
+/**
+ * Every blob id in one `git ls-tree -r` output, by path, in one git call.
+ *
+ * `strip` is what comes off the front of each path, so the frozen caller keys by the path a manifest
+ * row uses, relative to `packages/core/`, and the landed caller keys by the destination a row already
+ * carries, relative to the repository root. ONE reader with a parameter rather than a sibling beside
+ * it: a second, weaker reader written next to a tested one is the defect the round of 2026-09-28
+ * found in this bundle, and the landed half would have been exactly that.
+ */
+export function blobsFrom(lsTreeOutput, strip = '') {
   const map = new Map()
   for (const line of lsTreeOutput.split('\n')) {
     const m = /^\d+ blob ([0-9a-f]{40})\t(.+)$/.exec(line)
-    if (m) map.set(m[2].replace('packages/core/', ''), m[1])
+    if (m) map.set(strip ? m[2].replace(strip, '') : m[2], m[1])
   }
   return map
 }
@@ -640,28 +782,98 @@ function readIn(root) {
   }
 }
 
-export function run({ root, corpus, placement = PLACEMENT, homes = DECLARATION_HOMES, ledgerPath = LEDGER, log = console.log }) {
+export function run({
+  root,
+  corpus,
+  placement = PLACEMENT,
+  homes = DECLARATION_HOMES,
+  ledgerPath = LEDGER,
+  waveEditsPath = WAVE_EDITS,
+  /**
+   * The repository holding the landed commit and the declaration that pins it. It defaults to this
+   * one and is injectable for the same reason `--root` is: the mutant campaign runs a COPY of this
+   * gate inside a scratch tree that is not a repository, so without this knob every one of its
+   * mutants would be killed by a refusal rather than by a case, and its null mutant would be red.
+   */
+  landedRepo = ROOT,
+  log = console.log,
+}) {
   const read = readIn(root)
   const ledgerText = read(ledgerPath)
   if (ledgerText === null) return { code: 2, refusal: `there is no ${ledgerPath} under ${root}` }
   const censusText = read(CENSUS)
   if (censusText === null) return { code: 2, refusal: `there is no ${CENSUS} under ${root}` }
+  // From the LANDED REPOSITORY and not from `root`, for the same reason the landed blobs are: the
+  // landed state is a property of the repository that carried these bodies, and `--root` exists to
+  // plant files.
+  const waveEditsText = readIn(landedRepo)(waveEditsPath)
+  if (waveEditsText === null) return { code: 2, refusal: `there is no ${waveEditsPath} under ${landedRepo}` }
   const ledger = JSON.parse(ledgerText)
   const census = JSON.parse(censusText)
+  const declaration = JSON.parse(waveEditsText)
+
+  const failures = []
+  const say = (line) => log(line)
+
+  const r6a = checkWaveEditShape(declaration, placement)
+  failures.push(...r6a.violations.map((v) => `rule 6  ${v}`))
+  // A declaration this gate cannot read is not a declaration, and reading past it would let rules 1
+  // and 5 pick their body from a field whose shape nobody checked.
+  if (r6a.violations.length > 0) return { code: 1, failures }
+  const edits = declaration.edits
+
+  /**
+   * THE LANDED STATE COMES FROM GIT IN THE LANDED REPOSITORY and never from `root`, which exists so
+   * the self-test can plant a scratch tree of FILES. The landed commit is a property of the
+   * repository that carried these bodies, which is this one unless `SOL_LANDED_REPO` says otherwise.
+   */
+  const selfGit = (...args) => execFileSync('git', ['-C', landedRepo, ...args], { maxBuffer: 256 << 20 }).toString('utf8')
+  let landed
+  try {
+    landed = blobsFrom(selfGit('ls-tree', '-r', declaration.landedCommit, DESTINATION_ROOT))
+  } catch (error) {
+    return {
+      code: 2,
+      refusal:
+        `${landedRepo} does not hold the landed commit ${declaration.landedCommit} that ${waveEditsPath} pins, so the ` +
+        `body wave ${CARRY_WAVE} landed cannot be read and rules 1, 5 and 6 have nothing to compare against. ` +
+        `This gate refuses rather than reporting a rule it did not run, because unlike the frozen monorepo ` +
+        `that commit is part of THIS repository: ${String(error.message).split('\n')[0]}`,
+    }
+  }
+  if (landed.size === 0) {
+    return { code: 2, refusal: `${declaration.landedCommit}:${DESTINATION_ROOT} is empty in ${landedRepo}` }
+  }
+
+  /**
+   * The body wave 2 landed: what is on disk for a row no wave has declared, and the landed commit's
+   * own blob for one that has. Rules 1, 5 and the declaration homes all read THIS and not the tree,
+   * which is what keeps the carry's claim checkable after wave 3 starts editing carried bodies.
+   */
+  const landedFor = new Map(landingRows(placement).map(([frozen, row]) => [row[0], frozen]))
+  const landedCache = new Map()
+  const readLanded = (destination) => {
+    if (landedCache.has(destination)) return landedCache.get(destination)
+    const frozenOfDestination = landedFor.get(destination)
+    const declared = frozenOfDestination !== undefined && Object.hasOwn(edits, frozenOfDestination)
+    let value
+    if (!declared) value = read(destination)
+    else if (!landed.has(destination)) value = null
+    else value = selfGit('cat-file', 'blob', landed.get(destination))
+    landedCache.set(destination, value)
+    return value
+  }
 
   const reversedCache = new Map()
   const reversedOf = (frozen) => {
     if (reversedCache.has(frozen)) return reversedCache.get(frozen)
-    const body = read(ledger[frozen].to)
+    const body = readLanded(ledger[frozen].to)
     const value = body === null ? null : reverseCarried(body, ledger[frozen]).body
     reversedCache.set(frozen, value)
     return value
   }
 
-  const failures = []
-  const say = (line) => log(line)
-
-  const r1 = checkReversal(ledger, read)
+  const r1 = checkReversal(ledger, readLanded)
   failures.push(...r1.violations.map((v) => `rule 1  ${v}`))
   say(`rule 1  reversal: ${r1.reversed} of ${Object.keys(ledger).length} ledger row(s) reverse to their frozen blob`)
 
@@ -677,12 +889,29 @@ export function run({ root, corpus, placement = PLACEMENT, homes = DECLARATION_H
   failures.push(...r4a.violations.map((v) => `rule 4  ${v}`))
   say(`rule 4  census root: ${r4a.held} row(s) held against ${CENSUS}, measured at ${census.frozenAt}`)
 
+  // The LANDED body, like rules 1 and 5: a declaration home is a fact about where the carry put a
+  // symbol, so a wave-3 edit to a declared home must not be able to answer for it.
   const homesVerdict = checkHomes(homes, placement, (p) => {
-    const body = read(p)
+    const body = readLanded(p)
     return body === null ? null : declaredNames(body)
   })
   failures.push(...homesVerdict.violations.map((v) => `homes   ${v}`))
   say(`homes   ${homesVerdict.entries} declaration home(s) held in both directions`)
+
+  const r6 = checkLandedState({
+    placement,
+    edits,
+    landed,
+    treeBlobOf: (destination) => {
+      const body = read(destination)
+      return body === null ? null : blobId(Buffer.from(body, 'utf8'))
+    },
+  })
+  failures.push(...r6.violations.map((v) => `rule 6  ${v}`))
+  say(
+    `rule 6  landed state: ${r6.unchanged} landing row(s) are the body wave ${CARRY_WAVE} landed at ` +
+      `${declaration.landedCommit.slice(0, 7)}, and ${r6.changed} declare a later wave's edit, held both ways`
+  )
 
   if (!corpus) {
     say(
@@ -699,7 +928,7 @@ export function run({ root, corpus, placement = PLACEMENT, homes = DECLARATION_H
     } catch (error) {
       return { code: 2, refusal: `${corpus} is not a repository holding ${FROZEN_COMMIT}: ${String(error.message).split('\n')[0]}` }
     }
-    const blobs = frozenBlobsFrom(lsTree)
+    const blobs = blobsFrom(lsTree, 'packages/core/')
     if (blobs.size === 0) return { code: 2, refusal: `${FROZEN_COMMIT}:packages/core is empty in ${corpus}` }
 
     const r4b = checkGitRoot(ledger, blobs)
@@ -718,7 +947,7 @@ export function run({ root, corpus, placement = PLACEMENT, homes = DECLARATION_H
       }
       return frozenCache.get(frozen)
     }
-    const r5 = checkReasons({ placement, tree: new Set(blobs.keys()), homes, frozenOf, treeOf: read })
+    const r5 = checkReasons({ placement, tree: new Set(blobs.keys()), homes, frozenOf, treeOf: readLanded })
     failures.push(...r5.violations.map((v) => `rule 5  ${v}`))
     const withExport = r5.explained.filter((e) => e.exports > 0).length
     const withComma = r5.explained.filter((e) => e.commas > 0).length
@@ -742,11 +971,22 @@ function main(argv) {
   const corpus = (argv.includes('--corpus') ? argv[argv.indexOf('--corpus') + 1] : null) ?? (fromEnv || null)
   const root = argv.includes('--root') ? argv[argv.indexOf('--root') + 1] : ROOT
   const ledgerPath = argv.includes('--ledger') ? argv[argv.indexOf('--ledger') + 1] : LEDGER
+  const waveEditsPath = argv.includes('--wave-edits') ? argv[argv.indexOf('--wave-edits') + 1] : WAVE_EDITS
+  // The same trim-and-empty reading as the corpus above, because an all-whitespace variable taken for
+  // a path is mutant M40 of this gate's committed campaign and it would arrive here as a refusal
+  // naming a directory of zero characters.
+  const landedFromEnv = process.env.SOL_LANDED_REPO?.trim()
+  const landedRepo =
+    (argv.includes('--landed-repo') ? argv[argv.indexOf('--landed-repo') + 1] : null) ?? (landedFromEnv || ROOT)
+  if (landedRepo !== ROOT && !existsSync(landedRepo)) {
+    console.error(`check-carried-diff: refusing, the landed repository ${landedRepo} does not exist`)
+    process.exit(2)
+  }
   if (corpus && !existsSync(corpus)) {
     console.error(`check-carried-diff: refusing, --corpus ${corpus} does not exist`)
     process.exit(2)
   }
-  const verdict = run({ root, corpus, ledgerPath })
+  const verdict = run({ root, corpus, ledgerPath, waveEditsPath, landedRepo })
   if (verdict.refusal) {
     console.error(`check-carried-diff: refusing, ${verdict.refusal}`)
     process.exit(verdict.code)
@@ -934,13 +1174,22 @@ function selfTest() {
   // THE TYPE WORD IS WHY THIS READS `blob` AND NOT `\w+`, and asserting the blob alone could not tell:
   // a campaign mutant widened the word and this case still passed, because the tree line it then
   // captured was a key nobody looked at. The size is what holds it.
-  const lsTree = frozenBlobsFrom(
-    `100644 blob ${'b'.repeat(40)}\tpackages/core/src/a.ts\n040000 tree ${'c'.repeat(40)}\tpackages/core/src\n`
+  const lsTree = blobsFrom(
+    `100644 blob ${'b'.repeat(40)}\tpackages/core/src/a.ts\n040000 tree ${'c'.repeat(40)}\tpackages/core/src\n`,
+    'packages/core/'
   )
   say(
     'rule 4: ls-tree is read by mode, type and tab, and a tree is not a blob',
     lsTree.get('src/a.ts') === 'b'.repeat(40) && lsTree.size === 1 && !lsTree.has('src'),
     JSON.stringify([...lsTree])
+  )
+  // THE SAME READER, UNSTRIPPED, is what answers the landed state, so this case is what says the
+  // parameter is a parameter rather than a frozen path dressed up.
+  const landedTree = blobsFrom(`100644 blob ${'d'.repeat(40)}\tpackages/sol/src/a.ts\n`)
+  say(
+    'rule 6: the same reader keys by the whole path when nothing is stripped',
+    landedTree.get('packages/sol/src/a.ts') === 'd'.repeat(40) && landedTree.size === 1,
+    JSON.stringify([...landedTree])
   )
 
   // --- rule 5: the tokeniser ----------------------------------------------------------------
@@ -1215,6 +1464,77 @@ function selfTest() {
     'A declaration leaves its module only where the row is'
   )
 
+  // --- rule 6 ------------------------------------------------------------------------------
+  const LANDED = '4'.repeat(40)
+  const declarationOf = (edits, over = {}) => ({ landedCommit: LANDED, landedWave: CARRY_WAVE, edits, ...over })
+  const shape = (label, declaration, needle) => red(label, checkWaveEditShape(declaration, fixturePlacement()), needle)
+
+  say('rule 6: an empty declaration is the clean first state', checkWaveEditShape(declarationOf({}), fixturePlacement()).violations.length === 0)
+  say(
+    'rule 6: a declaration over a landing row of either verdict holds',
+    checkWaveEditShape(
+      declarationOf({ 'src/a.ts': { wave: 3, why: 'LIF-01' }, 'src/b.ts': { wave: 4, why: 'ISO-12' } }),
+      fixturePlacement()
+    ).violations.length === 0
+  )
+  shape('rule 6: a short landedCommit is red', declarationOf({}, { landedCommit: '42441a6' }), 'full 40-character commit id')
+  shape('rule 6: a landedWave that is not the carry wave is red', declarationOf({}, { landedWave: CARRY_WAVE + 1 }), "CARRY_WAVE is")
+  shape('rule 6: edits left out rather than written `{}` is red', declarationOf(undefined), 'must be an object keyed by frozen path')
+  shape('rule 6: an edits array is red', declarationOf([]), 'must be an object keyed by frozen path')
+  // THE KEY SPELLED AS A DESTINATION, which is the shape that reads as a declaration and declares
+  // nothing. It is the `/internal` defect of 2026-09-29 in this artefact's own vocabulary.
+  shape(
+    'rule 6: a key spelled as a destination rather than a frozen path is red',
+    declarationOf({ 'packages/sol/src/a.ts': { wave: 3, why: 'LIF-01' } }),
+    'never destinations'
+  )
+  shape('rule 6: a declaration over a dropped row is red', declarationOf({ 'src/gone.ts': { wave: 3, why: 'x' } }), 'not a landing row')
+  shape('rule 6: a declaration over a departing row is red', declarationOf({ 'src/left.ts': { wave: 3, why: 'x' } }), 'not a landing row')
+  shape('rule 6: the carry wave cannot declare its own edit', declarationOf({ 'src/a.ts': { wave: CARRY_WAVE, why: 'x' } }), "the ledger's job")
+  shape('rule 6: a wave that is not an integer is red', declarationOf({ 'src/a.ts': { wave: '3', why: 'x' } }), 'only a wave after')
+  shape('rule 6: a declaration with no reason is red', declarationOf({ 'src/a.ts': { wave: 3 } }), 'declares no reason')
+  shape('rule 6: a reason of whitespace is red', declarationOf({ 'src/a.ts': { wave: 3, why: '   ' } }), 'declares no reason')
+  shape('rule 6: a declaration that is not an object is red', declarationOf({ 'src/a.ts': 'wave 3' }), 'carrying a wave and a why')
+
+  const landedMap = new Map([
+    ['packages/sol/src/a.ts', 'a'.repeat(40)],
+    ['packages/sol/src/b.ts', 'b'.repeat(40)],
+  ])
+  const state = (edits, treeBlobOf, landed = landedMap) =>
+    checkLandedState({ placement: fixturePlacement(), edits, landed, treeBlobOf })
+  const asLanded = (p) => landedMap.get(p) ?? null
+
+  const clean = state({}, asLanded)
+  say('rule 6: an untouched tree is the landed state', clean.violations.length === 0 && clean.unchanged === 2 && clean.changed === 0, JSON.stringify(clean))
+  red('rule 6: an undeclared edit is red', state({}, (p) => (p === 'packages/sol/src/a.ts' ? 'f'.repeat(40) : asLanded(p))), 'no wave declares the change')
+  const declaredEdit = state({ 'src/a.ts': { wave: 3, why: 'LIF-01' } }, (p) => (p === 'packages/sol/src/a.ts' ? 'f'.repeat(40) : asLanded(p)))
+  say(
+    'rule 6: a declared edit is green and counted apart',
+    declaredEdit.violations.length === 0 && declaredEdit.changed === 1 && declaredEdit.unchanged === 1,
+    JSON.stringify(declaredEdit)
+  )
+  red(
+    'rule 6: a declaration over a body identical to the landed one is red',
+    state({ 'src/a.ts': { wave: 3, why: 'LIF-01' } }, asLanded),
+    'byte for byte'
+  )
+  // A `rewritten` row has no ledger row, so rule 1 never sees it: this is the case that says rule 6
+  // covers the 280 and not the ledger's 186.
+  red(
+    'rule 6: an undeclared edit to a `rewritten` row is red too',
+    state({}, (p) => (p === 'packages/sol/src/b.ts' ? 'f'.repeat(40) : asLanded(p))),
+    'src/b.ts'
+  )
+  red(
+    'rule 6: a destination the landed commit does not hold is red',
+    state({}, asLanded, new Map([['packages/sol/src/a.ts', 'a'.repeat(40)]])),
+    'the landed commit holds no such file'
+  )
+  // SILENT WHERE RULE 3 SPEAKS. Two rules naming one absent file reads as two defects, and the
+  // campaign over this gate already measured that a doubled message hides which rule found it.
+  const absent = state({}, (p) => (p === 'packages/sol/src/a.ts' ? null : asLanded(p)))
+  say("rule 6: an absent landing file is rule 3's to report and not this one's", absent.violations.length === 0, JSON.stringify(absent))
+
   // --- the wiring, spawned ------------------------------------------------------------------
   // THE RULES ABOVE ARE PURE AND THE EXITS ARE NOT, so the cases that matter most spawn this file
   // over the real repository: a self-test that asserts functions and never runs the program is the
@@ -1249,7 +1569,10 @@ function selfTest() {
       `${planted.code} ${planted.out.slice(-300)}`
     )
     say('spawn: and the census says so too', planted.out.includes('rule 4'), planted.out.slice(-300))
-    // A deleted carried file, which is finding 5, over a scratch root holding only what the gate reads.
+    // ONE SCRATCH TREE FOR FIVE STATES, and the reason is cost rather than tidiness. Each state used
+    // to get its own copy of the 280 landing rows, and the mutant campaign runs this whole suite once
+    // per mutant: a second tree put 12,600 file copies on a 44-mutant run and the campaign stopped
+    // finishing. The states are chained over the one tree instead, each restoring what it changed.
     const root2 = join(scratch, 'root')
     for (const relative of [LEDGER, CENSUS]) {
       mkdirSync(dirname(join(root2, relative)), { recursive: true })
@@ -1259,7 +1582,6 @@ function selfTest() {
     for (const [, row] of landingRows(PLACEMENT)) {
       const from = join(ROOT, row[0])
       if (!existsSync(from)) continue
-      if (row[0] === 'packages/sol/src/commands/tenant_seed.ts') continue
       mkdirSync(dirname(join(root2, row[0])), { recursive: true })
       copyFileSync(from, join(root2, row[0]))
       copied++
@@ -1271,7 +1593,70 @@ function selfTest() {
         copyFileSync(join(ROOT, relative), join(root2, relative))
       }
     }
-    const deleted = spawn(['--root', root2.split('\\').join('/')])
+    const rootArg = root2.split('\\').join('/')
+    say(
+      'spawn: a verbatim copy of every landing row is the landed state and is green',
+      spawn(['--root', rootArg]).code === 0,
+      `${copied} copied`
+    )
+
+    // RULE 6 END TO END. This is the exact hazard wave 3 walks into, so it is spawned rather than
+    // asserted on a function: an edit to a carried body with nothing declaring it.
+    const victimRow = landingRows(PLACEMENT).find(([frozen]) => frozen === 'src/middleware/tenant_lifecycle_disposition.ts')
+    const victimAt = join(root2, victimRow[1][0])
+    writeFileSync(victimAt, readFileSync(join(ROOT, victimRow[1][0]), 'utf8') + '\n// planted by the self-test\n')
+    const edited = spawn(['--root', rootArg])
+    // THE NEEDLE IS RULE 6'S VIOLATION AND NOT THE WORDS "rule 6", which its own summary line prints
+    // on every run. Written the lazy way this case passed with rule 6's undeclared branch disabled,
+    // because rule 1 failed the run on its own and the summary carried the words: measured here by
+    // planting that mutant, which is M41 of the committed campaign.
+    say(
+      'spawn: an undeclared wave edit to a carried body is red end to end',
+      edited.code === 1 && edited.out.includes('rule 6  ' + victimRow[0]) && edited.out.includes('no wave declares the change'),
+      `${edited.code} ${edited.out.slice(-500)}`
+    )
+    say(
+      'spawn: and rule 1 names it too, since the tree is the landed body while nothing declares otherwise',
+      edited.out.includes('rule 1  ' + victimRow[0]) && edited.out.includes("reversing the ledger's edits"),
+      edited.out.slice(-500)
+    )
+    const declared = join(scratch, 'declared.json')
+    writeFileSync(
+      declared,
+      JSON.stringify({
+        // Through the SAME env-aware path the run uses, so a copy of this gate inside the mutant
+        // campaign's scratch root reads the declaration where its landed state actually is.
+        landedCommit: JSON.parse(readFileSync(join(process.env.SOL_LANDED_REPO?.trim() || ROOT, WAVE_EDITS), 'utf8')).landedCommit,
+        landedWave: CARRY_WAVE,
+        why: ['the self-test'],
+        edits: { [victimRow[0]]: { wave: 3, why: 'planted by the self-test' } },
+      })
+    )
+    const declaredArg = declared.split('\\').join('/')
+    const withDeclaration = spawn(['--root', rootArg, '--wave-edits', declaredArg])
+    say(
+      'spawn: declaring it is green AND rule 1 still reverses all 186 from the landed body',
+      withDeclaration.code === 0 && /rule 1 {2}reversal: 186 of 186/.test(withDeclaration.out),
+      `${withDeclaration.code} ${withDeclaration.out.slice(-500)}`
+    )
+    say(
+      'spawn: and rule 6 counts the declared row apart from the landed ones',
+      /rule 6 {2}landed state: 279 landing row\(s\).*1 declare/.test(withDeclaration.out),
+      withDeclaration.out.slice(-400)
+    )
+    // THE OTHER DIRECTION: put the landed body back and leave the declaration standing, which is the
+    // state a reverted wave-3 commit leaves if it forgets the list.
+    copyFileSync(join(ROOT, victimRow[1][0]), victimAt)
+    const stale = spawn(['--root', rootArg, '--wave-edits', declaredArg])
+    say(
+      'spawn: a declaration left behind by a reverted edit is red end to end',
+      stale.code === 1 && stale.out.includes('byte for byte'),
+      `${stale.code} ${stale.out.slice(-400)}`
+    )
+
+    // A deleted carried file, which is finding 5, over the same tree now that it is whole again.
+    rmSync(join(root2, 'packages/sol/src/commands/tenant_seed.ts'))
+    const deleted = spawn(['--root', rootArg])
     say(
       'spawn: a deleted carried file is red over a tree that is otherwise whole',
       deleted.code === 1 && deleted.out.includes('tenant_seed.ts'),
@@ -1282,6 +1667,28 @@ function selfTest() {
       (deleted.out.match(/tenant_seed\.ts/g) ?? []).length >= 2,
       deleted.out.slice(-400)
     )
+    // A landed commit this repository does not hold: a refusal with exit 2 rather than a rule that
+    // prints NOT RUN, which is the one place this gate's posture differs from rule 4's.
+    const noHistory = join(scratch, 'no-history.json')
+    writeFileSync(
+      noHistory,
+      JSON.stringify({ landedCommit: '0'.repeat(40), landedWave: CARRY_WAVE, why: ['the self-test'], edits: {} })
+    )
+    const refusedCommit = spawn(['--wave-edits', noHistory.split('\\').join('/')])
+    say(
+      'spawn: a landed commit the repository does not hold is a refusal with exit 2',
+      refusedCommit.code === 2 && refusedCommit.out.includes('does not hold the landed commit'),
+      `${refusedCommit.code} ${refusedCommit.out.slice(-400)}`
+    )
+    const badShape = join(scratch, 'bad-shape.json')
+    writeFileSync(badShape, JSON.stringify({ landedCommit: '42441a6', landedWave: CARRY_WAVE, edits: {} }))
+    const refusedShape = spawn(['--wave-edits', badShape.split('\\').join('/')])
+    say(
+      'spawn: a declaration whose shape is unreadable fails before any body is chosen',
+      refusedShape.code === 1 && refusedShape.out.includes('full 40-character commit id') && !refusedShape.out.includes('rule 1  reversal'),
+      `${refusedShape.code} ${refusedShape.out.slice(-400)}`
+    )
+
     // THE WORDING IS THE ASSERTION HERE, because a missing directory would also fail at `git ls-tree`
     // with exit 2 and the word "refusing" in it. A campaign mutant deleted the check that tells a
     // typed path from a directory that is not the frozen repository, and the case could not tell.

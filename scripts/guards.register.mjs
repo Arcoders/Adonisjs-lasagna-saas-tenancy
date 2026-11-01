@@ -50,13 +50,20 @@ export const REGISTER = [
     file: 'check-carried-diff.mjs',
     state: ACTIVE,
     selfTest: true,
-    // Three of its five rules need nothing but this repository, and two of them, the `git ls-tree`
+    // Four of its six rules need nothing but this repository, and two of them, the `git ls-tree`
     // half of rule 4 and the whole of rule 5, read the frozen package and run only where it is
     // reachable. The row says so because a run without it prints NOT RUN and still exits 0: what
     // holds `frozenBlob` there is the committed census, which is a second artefact rather than a root
     // of trust. `20-execution.md`'s wave 2 item 1 is the rule and section G of
     // `WAVE-2-2026-10-31-the-carry.md` is what it owed.
-    why: "item 1 of 20-execution.md's wave 2, which closes findings 3, 4 and 5 of the wave-2 record: a carried security guard altered, a re-verdict shipping an undeclared change, and a deleted carried file were all green before it. Rules 4 and 5 widen when it is given `--corpus <dir of the repository at e861abd>`, or SOL_FROZEN_CORPUS",
+    //
+    // RULE 6 IS WAVE 3'S, added 2026-11-01. The gate read the working tree as the landed state because
+    // until wave 3 they were the same thing, so the first lifecycle commit would have turned rule 1 red
+    // over 23 of the 186 ledgered rows. It now reads the landed body from the commit `wave-edits.json`
+    // pins, and that file carries the two answers the user refused and why. Unlike the frozen corpus
+    // this commit is part of THIS repository, so an unreachable history is a refusal with exit 2 here
+    // rather than a NOT RUN.
+    why: "item 1 of 20-execution.md's wave 2, which closes findings 3, 4 and 5 of the wave-2 record: a carried security guard altered, a re-verdict shipping an undeclared change, and a deleted carried file were all green before it. Rule 6 is wave 3's: a landing row's body is the one the carry landed unless wave-edits.json declares otherwise, held both ways. Rules 4 and 5 widen when it is given `--corpus <dir of the repository at e861abd>`, or SOL_FROZEN_CORPUS",
   },
   { file: 'check-publish-coverage.mjs', state: ACTIVE, selfTest: true },
   { file: 'check-japa-thunk-contract.mjs', state: ACTIVE, selfTest: false, wave: 2, why: 'it IS a canary against the installed @japa/runner, so its subject is a third-party contract rather than a rule of ours; wave 2 decides whether a canary can have a meaningful self-test at all' },

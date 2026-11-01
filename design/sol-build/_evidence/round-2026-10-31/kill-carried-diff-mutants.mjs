@@ -103,6 +103,16 @@ const MUTANTS = [
   { id: 'M39', rule: 'exit', what: 'the environment variable is never read as a corpus', find: "?? (fromEnv || null)", replace: '?? null', caught: 'SOL_FROZEN_CORPUS is read as the corpus' },
   { id: 'M40', rule: 'exit', what: 'an all-whitespace environment variable is taken for a path', find: 'process.env.SOL_FROZEN_CORPUS?.trim()', replace: 'process.env.SOL_FROZEN_CORPUS', caught: 'an empty SOL_FROZEN_CORPUS is no corpus rather than a path' },
   { id: 'M34', rule: 'exit', what: 'a corpus that does not exist is accepted', find: '  if (corpus && !existsSync(corpus)) {', replace: '  if (false) {', caught: 'a corpus that does not exist is refused as missing' },
+
+  // --- rule 6, added 2026-11-01 with the rule ------------------------------------------------
+  // The rule exists because wave 3 edits carried bodies on purpose and 23 of the 186 ledgered rows
+  // are in its subject set. M43 is the one to read: it makes rule 1 read the TREE for a declared row
+  // instead of the landed body, which is the whole of the guarantee the user chose on 2026-11-01,
+  // and exactly one case in the suite notices.
+  { id: 'M41', rule: 6, what: 'an undeclared edit to a landed body passes', find: '    if (declared === null && onDisk !== atLanding) {', replace: '    if (false && declared === null && onDisk !== atLanding) {', caught: 'an undeclared edit, over both a carried and a rewritten row, and the spawned end-to-end case' },
+  { id: 'M42', rule: 6, what: 'a declaration left behind by a reverted edit passes', find: '    if (declared !== null && onDisk === atLanding) {', replace: '    if (false && declared !== null && onDisk === atLanding) {', caught: 'a declaration over a body identical to the landed one, and its spawned case' },
+  { id: 'M43', rule: 6, what: 'rule 1 reads the tree for a declared row, so a declaration stops holding anything', find: '    if (!declared) value = read(destination)', replace: '    if (true) value = read(destination)', caught: 'declaring it is green AND rule 1 still reverses all 186 from the landed body' },
+  { id: 'M44', rule: 6, what: 'a declaration keyed by anything at all is accepted', find: '    if (!landing.has(frozen)) {', replace: '    if (false) {', caught: 'a key spelled as a destination, and a declaration over a dropped or a departing row' },
 ]
 
 /** The scratch root: everything the gate reads, and a junction to node_modules so typescript resolves. */
@@ -137,9 +147,23 @@ function assemble(placement, homes, destinationRoot) {
   return { root, files }
 }
 
+/**
+ * `SOL_LANDED_REPO` points the copied gate at the REAL repository for the landed state, which is the
+ * one thing the scratch root cannot hold: rule 6 reads `git ls-tree` of the landed commit, and a
+ * scratch directory is not a repository. Without it every mutant below would be killed by a refusal
+ * with exit 2 rather than by a case, and the null mutant would be red, which this campaign's own
+ * docblock says proves nothing.
+ */
 function run(root, args) {
   try {
-    return { code: 0, out: execFileSync(process.execPath, [join(root, GATE), ...args], { encoding: 'utf8', stdio: 'pipe' }) }
+    return {
+      code: 0,
+      out: execFileSync(process.execPath, [join(root, GATE), ...args], {
+        encoding: 'utf8',
+        stdio: 'pipe',
+        env: { ...process.env, SOL_LANDED_REPO: ROOT },
+      }),
+    }
   } catch (error) {
     return { code: error.status ?? -1, out: (error.stdout ?? '') + (error.stderr ?? '') }
   }

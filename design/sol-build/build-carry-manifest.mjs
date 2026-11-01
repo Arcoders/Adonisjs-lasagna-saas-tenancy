@@ -63,6 +63,7 @@ const ABI = 'design/sol-build/03-abi.md'
 const ANCHORS = 'design/sol-build/anchor-debt.json'
 const CROSSWALK = 'design/sol-build/CROSSWALK.md'
 const LAYOUT = 'design/sol-build/24-layout.md'
+const WAVE_EDITS = 'design/sol-build/wave-edits.json'
 const INVARIANTS = 'design/sol-build/INVARIANTS.md'
 const OUT = 'design/sol-build/CARRY-MANIFEST.md'
 
@@ -1461,7 +1462,7 @@ export function groupOf(path) {
   return '(root)'
 }
 
-export function render(census, entries, placement, placed = new Map(), renamed = new Map()) {
+export function render(census, entries, placement, placed = new Map(), renamed = new Map(), waveEdits = {}) {
   // Guidance is read as `validate` reads it: a renamed symbol still guides its file toward its entry,
   // into that entry's unpublished/, and a re-declared one guides nothing, since its frozen declaration
   // is not what publishes.
@@ -1573,13 +1574,23 @@ export function render(census, entries, placement, placed = new Map(), renamed =
   out.push('')
   out.push('## Verdicts')
   out.push('')
+  out.push(
+    'Every verdict here is what the CARRY did, and none of them moves again. A wave after the carry that ' +
+      'changes a landed body declares it in `wave-edits.json` and the manifest prints it in the `Changed by` ' +
+      "column, rather than re-verdicting the row: the words below describe wave 2's reading of a frozen file, " +
+      'and a later wave editing the body does not change what wave 2 did. Taken on 2026-11-01, when waves 3 ' +
+      'and 4 were measured to need 23 of the 186 `carried` bodies and re-verdicting them would have deleted ' +
+      'their ledger rows, which is the one thing holding them against the frozen tree.'
+  )
+  out.push('')
   out.push('| Verdict | Files | What it means |')
   out.push('|---|---|---|')
   out.push(
-    `| carried | ${s.byVerdict.carried} | The file's own content lands unchanged. The only differences wave 2's diff may ` +
+    `| carried | ${s.byVerdict.carried} | The file's own content lands unchanged BY THE CARRY. The only differences wave 2's diff may ` +
       'show for it are the relative specifiers the move forces, each resolving to the same declaration and rewritten ' +
       'in a declared mechanical step, and the named export MFT-07 forces beside a default binding. Anything else makes ' +
-      'the row rewritten. The user decided this reading on 2026-09-25. |'
+      'the row rewritten. The user decided this reading on 2026-09-25. Whether a LATER wave has changed the body ' +
+      'since is the `Changed by` column and not this word. |'
   )
   out.push(
     `| rewritten | ${s.byVerdict.rewritten} | The file changes beyond that, for the reasons printed in its row, and the ` +
@@ -1614,16 +1625,22 @@ export function render(census, entries, placement, placed = new Map(), renamed =
   out.push('')
   out.push('## The manifest')
   out.push('')
-  out.push('| File | Core reach | To | Entry | Verdict | Why |')
-  out.push('|---|---|---|---|---|---|')
+  // `Changed by` is the column added on 2026-11-01 with rule 6 of `check-carried-diff.mjs`. The
+  // verdict beside it is what the CARRY did and it never moves again, so a row that still reads
+  // `carried` after wave 3 rewrote its body would read right and be false: this column is what makes
+  // that visible in the artefact a reviewer opens. The REASON lives in `wave-edits.json` and not here,
+  // because a reason in two places is two artefacts that can disagree.
+  out.push('| File | Core reach | To | Entry | Verdict | Why | Changed by |')
+  out.push('|---|---|---|---|---|---|---|')
   for (const f of files) {
     const reach = reachOf(f)
     const row = placement[f.path]
     const [to, entry, verdict, reasons] = row ?? ['', '', '']
+    const edit = Object.hasOwn(waveEdits, f.path) ? `wave ${waveEdits[f.path].wave}` : ''
     out.push(
       `| \`${f.path}\` | ${reach.kind === 'published' ? reach.detail : `${reach.kind}, ${reach.detail}`} | ` +
         `${to ? `\`${to}\`` : ''} | ${entry ? (entry === UNPUBLISHED ? UNPUBLISHED : `\`${entry}\``) : ''} | ${verdict} | ` +
-        `${(reasons ?? []).join(', ')} |`
+        `${(reasons ?? []).join(', ')} | ${edit} |`
     )
   }
   out.push('')
@@ -2318,10 +2335,32 @@ function selfTest() {
   )
   const shapeOk =
     shaped.startsWith('# CARRY-MANIFEST') &&
-    shaped.includes('| File | Core reach | To | Entry | Verdict |') &&
+    shaped.includes('| File | Core reach | To | Entry | Verdict | Why | Changed by |') &&
     shaped.includes('| `stubs/c.stub` | named, by `configure.ts` |') &&
     shaped.endsWith('\n')
   say('el render lleva cabecera, la tabla y una fila por fichero del censo', shapeOk)
+
+  // THE HEADER IS ASSERTED WHOLE, not by a prefix. Written as `... | Verdict |` the case above passed
+  // over both the six-column table and the seven-column one, so the column added on 2026-11-01 would
+  // have been unwitnessed by the one case that watches this table's shape.
+  const withEdit = render(
+    { frozenAt: 'e861abd', entries: { '.': 'src/index.ts' }, files },
+    entries,
+    good,
+    new Map([['Widget', '/types']]),
+    new Map(),
+    { 'src/a.ts': { wave: 3, why: 'LIF-01' } }
+  )
+  say(
+    'una fila que una ola posterior declara haber cambiado lo dice en su columna',
+    /\| `src\/a\.ts` \|.*\| wave 3 \|/.test(withEdit),
+    (withEdit.split('\n').find((l) => l.startsWith('| `src/a.ts` |')) ?? '(sin fila)')
+  )
+  say(
+    'y sin declaracion la celda queda vacia en lugar de inventar una ola',
+    /\| `src\/a\.ts` \|.*\|  \|$/m.test(shaped),
+    (shaped.split('\n').find((l) => l.startsWith('| `src/a.ts` |')) ?? '(sin fila)')
+  )
 
   // COUNTED RATHER THAN ADDED UP. This was `cases.length + 13`, one number for the case table and a
   // hand-written one for the assertions outside it, and on 2026-09-29 four new assertions over the
@@ -2329,7 +2368,7 @@ function selfTest() {
   // shape as a floor that cannot fall, so the count comes from `say`, the one place every assertion
   // passes through, and the floor stays a literal.
   const total = ran
-  const FLOOR = 132
+  const FLOOR = 138
   if (total < FLOOR) {
     console.error(`\nbuild-carry-manifest --self-test: ${total} casos, por debajo del suelo declarado de ${FLOOR}`)
     process.exit(1)
@@ -2369,7 +2408,10 @@ if (import.meta.main) {
     const layout = required(LAYOUT, 'It is the authority every destination in this table cites, and the rows are checked against its section 3 and section 7 tables.')
     const violations = validate({ files: census.files, entries, placement: PLACEMENT, anchors, placed, layout, renamed, invariantIds })
 
-    const rendered = render(census, entries, PLACEMENT, placed, renamed)
+    const waveEdits = JSON.parse(
+      required(WAVE_EDITS, "It is where a wave after the carry declares that it changed a landed body, and rule 6 of scripts/check-carried-diff.mjs holds it against the tree in both directions. An empty list is written `{}` and not left out.")
+    ).edits
+    const rendered = render(census, entries, PLACEMENT, placed, renamed, waveEdits)
     if (process.argv.includes('--check')) {
       const current = existsSync(OUT) ? readFileSync(OUT, 'utf8') : ''
       if (current !== rendered) violations.push(`${OUT} does not match its sources. Regenerate it without --check.`)

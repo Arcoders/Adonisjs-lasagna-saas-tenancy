@@ -61,7 +61,18 @@ against the `carried` set in both directions, demands every landing destination,
 against the carry census always and against `git ls-tree e861abd` where the frozen tree is reachable, and
 judges the mechanical reason words by TypeScript token stream rather than accepting them. Two of its rules
 widen only with `--corpus`, so **a bare run prints `NOT RUN` for them and still exits 0**, and what holds
-`frozenBlob` there is a second committed artefact rather than a root of trust. **Finding 2 is closed by
+`frozenBlob` there is a second committed artefact rather than a root of trust. **It gained a sixth rule on
+2026-11-01, and read it before the first wave-3 commit**: the gate read the working tree as the landed
+state, because until wave 3 those were the same thing, so an edit to any of the 186 `carried` bodies
+turned rule 1 red, and 23 of them are in the subject set of waves 3 and 4. A later wave now declares its
+edit in `design/sol-build/wave-edits.json`, rule 1 reverses the body the carry LANDED rather than the
+tree's, and rule 6 holds the tree against the landed state in both directions over all 280 landing rows,
+so an undeclared edit is red and a declaration left behind by a reverted one is red too. **The carry's
+verdicts therefore never move again**: `CARRY-MANIFEST.md` reads 186 and 94 for good, and the new
+`Changed by` column is what says a later wave touched a row. That file carries the two answers the user
+refused on the same day and why, and the cheap one is the one to understand, because rule 2 deletes a
+re-verdicted row's ledger entry and those 23 files would have lost their frozen anchor for good.
+**Finding 2 is closed by
 `scripts/check-barrel-covers-modules.mjs`**, MFT-07's scan, which four committed documents named before
 it existed and two of them in the present tense: six rules over the source, where a module in a
 published entry's directory with no `export *` line, a barrel carrying anything but those lines, a line
@@ -328,7 +339,7 @@ against a patched input and asserts the run goes red. `check-crossrefs` has 29 c
 `check-invariant-ids` 13, `build-invariants` 12, `check-anchors` 27, `build-demand-coverage` 20,
 `check-readme-counts` 15, `check-isthmus-pillar` 18, `check-record-closing-round` 27,
 `check-inputs-adjudicated` 24, `check-evidence-corpus` 59, `build-abi-partition` 11,
-`build-carry-manifest` 136, a number this line carried as 43 from the day that generator landed while
+`build-carry-manifest` 138, a number this line carried as 43 from the day that generator landed while
 the rows, the panel and three rounds grew its suite, and `take-census` 61. `carry-readers.mjs` has 33 and `demand-readers.mjs`
 34, and neither is a gate: they are the readers the two censuses are built on, kept outside
 `_evidence/` because a module that calls `declareCorpus` at the top cannot be imported, so a matcher
@@ -339,8 +350,8 @@ them, so a module a scanner imports from outside `_evidence/` is tested or the f
 **rule 13 does the same for `take-census.mjs`**, which is neither a scanner nor imported by one: its
 self-test was the whole enforcement of the rule authorising every write in `_evidence/`, and until
 2026-09-27 no register ran it. In `scripts/`, `check.mjs` has 19, every one of which spawns the
-runner, `check-api-entry-coverage.mjs` 44, `check-carried-diff.mjs` 75, over which a committed campaign
-of 40 mutants leaves none alive, `check-barrel-covers-modules.mjs` 62, with a campaign of 29 at
+runner, `check-api-entry-coverage.mjs` 44, `check-carried-diff.mjs` 105, over which a committed campaign
+of 44 mutants leaves none alive, `check-barrel-covers-modules.mjs` 62, with a campaign of 29 at
 `_evidence/round-2026-10-31/kill-barrel-mutants.mjs`, and `check-api-report.mjs` 198, whose count the register
 holds against a floor through the stamp the gate's self-test writes.
 
