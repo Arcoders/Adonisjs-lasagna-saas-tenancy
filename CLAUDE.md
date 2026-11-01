@@ -40,7 +40,28 @@ the document owning its surface; five rows declare one, each with a reason the g
 `design/core-readiness/HANDOFF.md` is the measured inventory the design rests on: 68 demands on the
 kernel and 124 defects in the old core, every row anchored to a file and a line.
 
-**SCP-05's first half is the newest commit and it is the seventh of wave 3**, and it is the commit
+**THE POOL ITEM IS THE NEWEST THING HERE AND IT IS TWO COMMITS, the ninth and tenth of wave 3**, and
+they are the last of that wave: F85 to F89, the five ledger rows `00-foundation.md` section 3 carries
+as the debt `ConnectionLru` and the pool around it rode into sol on the baseline row, and the derived
+connection ceiling that `AUDIT-2026-09-14.md`'s section K calls the one item in it that becomes an
+incident. **The in-flight check is a five-member vocabulary now and `unreadable` DECLINES a release**,
+so "I could not read the pool" stops meaning "nobody is using it", and what pins the accessor is the
+TYPECHECK rather than a spec, because the reader walks Lucid's own `node.connection.pool` instead of
+three levels into knex through an `any`. **The ceiling is the PROCESS's**, in
+`process_connection_budget.ts`, which every pool joins in its constructor rather than by being passed
+one, because the replica pool was written without a ceiling at all; eviction reclaims against whichever
+threshold binds, so a ceiling below the cap is now coherent rather than unenforced. **F87's lease is
+taken by `bindTenantScope` and not by `connect()` as its row's wording says**, and that divergence is a
+lens on this very change rather than a prediction: `request.tenant()` mints a scope that no door
+unwinds, so a lease taken at the connection would have outlived its request by the whole SCP-01 horizon
+on a host whose route group carries no guard middleware. **The ceiling's three postures are the user's
+decisions of 2026-11-01** and each is written where a reader meets it: a read that fails warns and
+leaves the configured ceiling alone, a configuration that cannot fit refuses the boot naming every
+number in the sum, and the configured field stays and can only tighten the derived share.
+`isolation.deploymentNodes` has no default on purpose, because one is a good value and a terrible
+default. Two published names in all, both in `/types`.
+
+**SCP-05 is the seventh and eighth commits of wave 3**, and its first half is the commit
 that gives "who read across tenants, under what authority, and until when" one answer instead of four.
 `tenancy.runAsPlatform(source, { grants, reason, horizonMs }, fn)` is the only way to obtain a
 platform session: sol asks the host who is acting through `platform.resolveOperator`, asks
