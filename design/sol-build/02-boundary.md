@@ -311,7 +311,7 @@ this pass" fails CI, so the exception list cannot grow silently the way
 *Mutant.* Add a module with no row. Add a row claiming T3 for a module nothing calls, which is the
 quota case as it stands today and must go red.
 *Anchors.*
-- `scan` `packages/sol/scripts/check-sol-membership.mjs` must contain `sol.membership.json`
+- `scan` `scripts/check-sol-membership.mjs` must contain `sol.membership.json`
 - `exhaustive` `packages/sol/sol.membership.json` must contain `"test"`
 
 *Additive or breaking.* Additive, new file.

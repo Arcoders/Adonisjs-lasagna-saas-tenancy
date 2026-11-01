@@ -402,6 +402,69 @@ commit.
 
 *Additive or breaking.* Additive.
 
+**ANC-08. An anchor names a place this repository admits, so the mechanism it points at will be run
+once it is built.**
+
+*Statement.* An anchor's path sits where the arrangement this repository enforces puts a file of that
+kind. A guard lives in the directory `scripts/guards.register.mjs` governs, because that is the
+directory `scripts/check.mjs` walks and the only one whose contents `npm run check` runs. A spec or a
+mutant corpus lives under a directory `packages/sol/tests/helpers/guarantees.ts` admits, because
+`guarantee_tree.ts` refuses every other directory under `tests/`. `check-anchors.mjs` reads both
+files rather than restating them and fails on an anchor naming anywhere else. Where neither file is
+in the scanned tree, which is every tree before wave 1, the rule says nothing, because an authority
+that is absent contradicts nothing. Added 2026-11-01 by the anchor re-point
+(`DECISION-2026-11-01-anchor-places-and-scp-04-subjects.md`), under the user's decision to take the
+whole class rather than the one anchor SCP-04 needed.
+
+*Altitude.* Replaces, per anchor, the reviewer who is expected to notice that a path names a
+directory no runner reads. It also replaces the question each later wave would otherwise re-ask when
+its scan anchor turns out to be unbuildable where it points, which is the state twenty of the
+eighty-three anchors were in the day this rule was written.
+
+*Mechanism.* Two derivations and a refusal, in rule 6 of `check-anchors.mjs`. The guard directory is
+derived as the directory holding the register, so the rule follows the register if it ever moves, and
+the subject is the anchor's KIND rather than its spelling: a `scan` is a guard by this document's own
+kind vocabulary, so every scan outside that directory is refused except this bundle's own gates, and
+`packages/sol/bin/check-x.mjs` is caught by the rule rather than by the next reader. The
+test taxonomy is parsed out of `guarantees.ts`, the five `as const` arrays the layout guard itself
+reads, so there is one spelling of the taxonomy in the repository and the gate holds anchors against
+that one. **Observed** on 2026-11-01, before the rule existed: eleven `scan` anchors named
+`packages/sol/scripts/`, a directory the register has no row for and `check.mjs` never walks, and nine
+`spec` anchors named a top-level directory, a guarantee or a tier `guarantees.ts` does not carry;
+rules 2 and 3 reported all twenty as ordinary declared debt, because to a gate that asks only whether
+the file is there, a path no runner reads and a path whose wave has not come are the same absence.
+
+*Why the pattern becomes inexpressible.* "A guard that runs in no gate" stops being a thing an anchor
+can point at, so the twelve forms of inert guard `00-foundation.md`'s discipline collects lose the one
+that is invisible at the declaration rather than in the guard's own body.
+
+*Why this is honestly weak, and where.* The rule judges the PLACE and never the file. A spec in the
+right tier that asserts nothing passes, a guard in the register's directory with a row that never
+fails passes, and both are what `check.mjs`'s own floors and `19-verification.md`'s corpus are for.
+It also has an opinion about two subjects only, guards and tests: an anchor into a `src/` directory
+`24-layout.md` does not give is this rule's blind spot, and `check-barrel-covers-modules.mjs`'s rule 6
+is what sees that one.
+
+*Fail posture.* CI failure, and never on a tree whose authorities are absent.
+
+*Mutant.* Move a declared guard anchor out of the register's directory: red. Park it in a directory
+with no `scripts` in its name: red, which the first version of the rule passed. Name a guarantee
+`guarantees.ts` does not carry: red. Name one only in a comment inside the array: red, which the first
+version admitted. Drop the tier from an `@architecture` path: red. Empty one of the five arrays so the
+taxonomy admits nothing: green, and the rule stays silent rather than failing every tests path. Null
+mutant: a spec under `@guarantees/isolation/unit/`, green.
+
+*Guard.* `check-anchors.mjs --self-test`, fifteen cases for this rule of the thirty-three in the
+array, each anchoring into a path the fixtures do not carry and declaring it as debt, so the count a
+case asserts is this rule's alone; the fixture taxonomy is a strict subset of the shipped one, so a
+case cannot pass by agreeing with the real values by accident. The real run was watched red on the
+twenty anchors above and green after the re-point.
+
+*Anchors.*
+- `scan` `design/sol-build/check-anchors.mjs` must contain `export function placeOf`
+
+*Additive or breaking.* Additive.
+
 ## 4. Fix order
 
 **ANC-01 before everything, in one commit, and it has landed.** The rename touches 706 sites and

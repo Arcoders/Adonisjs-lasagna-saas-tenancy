@@ -40,7 +40,7 @@ function capturingAssert() {
 test.group('structural taxonomy constants', () => {
   test('the tier and leaf sets are the canonical, non-empty values', ({ assert }) => {
     assert.deepEqual([...HARNESS_LEAVES], ['unit', 'integration'])
-    assert.deepEqual([...ARCHITECTURE_TIERS], ['boundaries', 'contracts', 'docs'])
+    assert.deepEqual([...ARCHITECTURE_TIERS], ['boundaries', 'contracts', 'docs', 'mutants'])
     assert.deepEqual([...INTEGRATION_TIERS], ['drivers', 'fault_injection', 'e2e', 'evals'])
     assert.deepEqual(
       [...TOP_LEVEL_DIRS],

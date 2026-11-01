@@ -78,8 +78,114 @@ export const SOURCE_ROOTS = ['src', 'packages', 'apps']
  * inside `validate()` can see it; found by the panel of 2026-09-15 with a staged tree.
  */
 export const presentRoots = (exists = existsSync) => SOURCE_ROOTS.filter((r) => exists(r))
-/** Where this bundle's own gates live, which are the first files to carry anchors. */
-export const TOOL_ROOTS = ['design']
+/**
+ * Where this bundle's own gates live, which are the first files to carry anchors, plus the
+ * repository's guard directory.
+ *
+ * `scripts` joined on 2026-11-01, and the reason is rule 6's. Eleven `scan` anchors named
+ * `packages/sol/scripts/<guard>.mjs`, a directory `scripts/check.mjs` does not discover and
+ * `scripts/guards.register.mjs` has no row for, so each one would have landed a guard that runs in no
+ * gate and that nobody has watched fail. Re-pointing them to the register's own directory only means
+ * something if the scan reaches it: an anchor under a root the walk never enters is reported as a
+ * file the scan did not reach, which is the shape the awaiting branch exists to tell apart from a
+ * real absence. A tool root is always present, so an unbuilt guard here stays declared debt and a
+ * deleted one is a violation, which is what the eleven want.
+ */
+export const TOOL_ROOTS = ['design', 'scripts']
+
+/**
+ * Rule 6's two authorities, READ rather than copied, which is the whole of why the rule is worth
+ * having. A second spelling of the test taxonomy inside this file would be the defect SCP-01's pass
+ * found in `numeric_config_fields.ts`, a literal beside a comment claiming it mirrored a constant.
+ *
+ * `guarantees.ts` is the file `guarantee_tree.ts` refuses every other directory under `tests/` with,
+ * so a spec anchored outside it names a path the layout guard would reject the day it arrived.
+ * `guards.register.mjs` marks the directory `check.mjs` walks, and a guard outside it is in no gate.
+ * Both are absent in this gate's own fixtures and in any tree before wave 1, and rule 6 then says
+ * nothing: an authority that is not there contradicts nothing, and reporting it would turn the
+ * design-only state into a red run, which is the mistake ANC-04's awaiting branch already paid for.
+ */
+export const TAXONOMY_FILE = 'packages/sol/tests/helpers/guarantees.ts'
+const TAXONOMY_SETS = ['GUARANTEES', 'HARNESS_LEAVES', 'ARCHITECTURE_TIERS', 'INTEGRATION_TIERS', 'TOP_LEVEL_DIRS']
+const REGISTER_FILE = 'guards.register.mjs'
+
+/**
+ * The taxonomy as five arrays, or null where the file the scan reached does not declare them.
+ *
+ * Line comments are stripped before the arrays are read, because the quoted words inside one would
+ * otherwise be members. That direction is fail-OPEN, which is why the closing round of 2026-11-01
+ * fixed it rather than disclosing it: a comment naming `'egress'` inside `GUARANTEES` would have
+ * admitted the one anchor this rule was written to refuse.
+ */
+export function testTaxonomy(files) {
+  const raw = files.get(TAXONOMY_FILE)
+  if (!raw) return null
+  const text = raw.replace(/^\s*\/\/.*$/gm, '')
+  const out = {}
+  for (const name of TAXONOMY_SETS) {
+    const m = new RegExp('export const ' + name + ' = \\[([^\\]]*)\\]').exec(text)
+    if (!m) return null
+    out[name] = [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1])
+    if (out[name].length === 0) return null
+  }
+  return out
+}
+
+/** The directory the guard register governs, or null where no register was reached. */
+export function registerDir(files) {
+  for (const p of files.keys()) {
+    if (p === REGISTER_FILE || p.endsWith('/' + REGISTER_FILE)) return p.slice(0, p.length - REGISTER_FILE.length - 1)
+  }
+  return null
+}
+
+/**
+ * Why a path is not a place this repository admits, or null when it is.
+ *
+ * Total over the two subjects it knows and silent on everything else, which is deliberate: the rule
+ * refuses a path the arrangement CONTRADICTS and never ranks one it has no opinion about, so a
+ * future `src/` directory the layout document admits is not this rule's business.
+ */
+export function placeOf(path, { taxonomy, guardDir, kind }) {
+  // THE KIND AND NOT THE SPELLING, which is finding 1 of this rule's own closing round. The first
+  // version tested the path for `scripts/`, so it caught the eleven anchors it was written against
+  // and nothing else: `packages/sol/bin/check-x.mjs` is the same defect under a name the regex does
+  // not know. A `scan` is a guard by `23-invariant-anchors.md`'s own kind vocabulary, so the subject
+  // is every scan outside this bundle's own gates, and the second test below is what is left of the
+  // spelling, for a kind that is not a scan sitting in some other scripts directory.
+  if (guardDir && !path.startsWith('design/')) {
+    const outside = !path.startsWith(guardDir + '/')
+    if (kind === 'scan' && outside) {
+      return `is a scan outside ${guardDir}/, which is the directory the register governs, so nothing would run it`
+    }
+    if (outside && /(^|\/)scripts\//.test(path)) {
+      return `names a guard directory other than ${guardDir}/, which is the one the register governs, so nothing would run it`
+    }
+  }
+  const t = /^packages\/[^/]+\/tests\/(.+)$/.exec(path)
+  if (!t || !taxonomy) return null
+  const p = t[1].split('/')
+  const top = p[0]
+  if (!taxonomy.TOP_LEVEL_DIRS.includes(top)) {
+    return `names "${top}/" under tests/, which is not one of ${taxonomy.TOP_LEVEL_DIRS.join(', ')}`
+  }
+  if (top === 'helpers' || top === 'fixtures') return null
+  if (p.length < 3) return `names ${top}/ with no tier directory under it, and the tier is what selects the runner`
+  if (top === '@guarantees') {
+    if (!taxonomy.GUARANTEES.includes(p[1])) return `names "${p[1]}" as a guarantee, and the guarantees are ${taxonomy.GUARANTEES.join(', ')}`
+    if (p.length < 4 || !taxonomy.HARNESS_LEAVES.includes(p[2])) {
+      return `names "${p[2] ?? ''}" as a harness leaf under @guarantees/${p[1]}/, and the leaves are ${taxonomy.HARNESS_LEAVES.join(', ')}`
+    }
+    return null
+  }
+  if (top === '@architecture' && !taxonomy.ARCHITECTURE_TIERS.includes(p[1])) {
+    return `names "${p[1]}" as an architecture tier, and the tiers are ${taxonomy.ARCHITECTURE_TIERS.join(', ')}`
+  }
+  if (top === '@integration' && !taxonomy.INTEGRATION_TIERS.includes(p[1])) {
+    return `names "${p[1]}" as an integration tier, and the tiers are ${taxonomy.INTEGRATION_TIERS.join(', ')}`
+  }
+  return null
+}
 
 const OPENER = /^\*\*([A-Z]{3}-\d{2})\.\s+([^*]+?)\*\*/gm
 const ANCHOR_FIELD = /^\*Anchors\.\*\s*$/m
@@ -274,6 +380,28 @@ export function validate({ declared, malformed = [], files, ledger = {}, sourceR
 
   // @sol-invariant-end ANC-05
 
+  // @sol-invariant ANC-08 scan
+  // Rule 6: the anchor names a place this repository admits. Measured on 2026-11-01, before the
+  // rule existed: 20 of the 83 declared anchors named one it does not, and every one of them was
+  // reported by rules 2 and 3 as ordinary debt, because a path that no runner reads and a path whose
+  // wave has not come are the same absence to a gate that only asks whether the file is there. The
+  // eleven guards would each have landed outside the register, and nine specs under a directory
+  // `guarantee_tree.ts` refuses, which is a mechanism built and then run by nobody: R4 with the
+  // anchor pointing at it.
+  const taxonomy = testTaxonomy(files)
+  const guardDir = registerDir(files)
+  const placeSeen = new Set()
+  for (const d of declared) {
+    const key = `${d.id}|${d.kind}|${d.path}`
+    if (placeSeen.has(key)) continue
+    const why = placeOf(d.path, { taxonomy, guardDir, kind: d.kind })
+    if (why) {
+      placeSeen.add(key)
+      v.push(`${d.id}: anchor ${why}`)
+    }
+  }
+  // @sol-invariant-end ANC-08
+
   // @sol-invariant ANC-06 scan
   // The review ledger. Never a violation, by design.
   const review = []
@@ -335,6 +463,28 @@ function selfTest() {
     return validate({ declared, malformed, files, ledger, sourceRootsPresent: present, anchorDebt })
   }
   const future = '- `choke` `packages/sol/x.ts` must contain `withRowScope`'
+
+  /**
+   * Rule 6's fixture: the two authorities present in the scanned set, and the anchor under test
+   * declared as debt so the only rule left that can speak is rule 6.
+   */
+  const taxonomy = (empty = false, comment = '') =>
+    [
+      `export const GUARANTEES = [${comment ? '\n' + comment + '\n' : ''}${empty ? '' : "'isolation', 'security'"}] as const`,
+      `export const HARNESS_LEAVES = [${empty ? '' : "'unit', 'integration'"}] as const`,
+      `export const ARCHITECTURE_TIERS = [${empty ? '' : "'boundaries', 'contracts'"}] as const`,
+      `export const INTEGRATION_TIERS = [${empty ? '' : "'drivers', 'fault_injection'"}] as const`,
+      `export const TOP_LEVEL_DIRS = [${empty ? '' : "'@guarantees', '@architecture', '@integration', 'helpers', 'fixtures'"}] as const`,
+    ].join('\n')
+  const place = (anchor, { empty = false, comment = '' } = {}) => {
+    const m = ANCHOR_LINE.exec(anchor)
+    const files = new Map([
+      [TAXONOMY_FILE, taxonomy(empty, comment)],
+      ['scripts/' + REGISTER_FILE, 'export const REGISTER = []\n'],
+    ])
+    return run(doc(anchor), files, {}, ['packages'], { unbuilt: { [`AAA-01|${m[1]}|${m[2]}`]: 'wave 9, with a document' } })
+  }
+
   const cases = [
     ['an anchor under a source root that does not exist yet is awaiting, not a violation', () => run(doc(future), src(''), {}, []), 0],
     ['the same anchor once the root exists and the file is missing fails', () => run(doc(future), src(''), {}, ['packages']), 1],
@@ -356,6 +506,40 @@ function selfTest() {
     ['an anchor line that does not parse fails', () => run(doc('- choke x.ts contains withRowScope'), src(marked)), 2],
     ['a malformed line is reported once, not twice', () => run(doc('- choke x.ts contains withRowScope'), src('')), 1],
     ['a changed fragment is a report and not a violation', () => run(doc(good), src(marked), { 'AAA-01|choke|x.ts': 'deadbeefdeadbeef' }), 0],
+
+    // RULE 6. Each case anchors into a path the fixtures do not carry and declares it as debt, so
+    // rules 2 and 3 are silent and the count is rule 6's alone. The fixture taxonomy is a strict
+    // SUBSET of the real `guarantees.ts`, which is what makes a case that passes by accidentally
+    // agreeing with the shipped values impossible: `security` is a guarantee here and `behavior` is
+    // not, `docs` is a real tier and is absent here.
+    ['a spec in a tier the taxonomy admits passes', () => place('- `spec` `packages/sol/tests/@guarantees/isolation/unit/a.spec.ts` must contain `x`'), 0],
+    ['a spec under a top-level directory the taxonomy refuses fails', () => place('- `spec` `packages/sol/tests/unit/scope/a.spec.ts` must contain `x`'), 1],
+    ['a spec under a guarantee nobody declares fails', () => place('- `spec` `packages/sol/tests/@guarantees/egress/unit/a.spec.ts` must contain `x`'), 1],
+    ['a spec under a guarantee with no harness leaf fails', () => place('- `spec` `packages/sol/tests/@guarantees/isolation/a.spec.ts` must contain `x`'), 1],
+    ['a spec under @architecture with no tier fails', () => place('- `spec` `packages/sol/tests/@architecture/a.spec.ts` must contain `x`'), 1],
+    ['a spec under an architecture tier nobody declares fails', () => place('- `spec` `packages/sol/tests/@architecture/mutants/a.mjs` must contain `x`'), 1],
+    ['a spec under an integration tier nobody declares fails', () => place('- `spec` `packages/sol/tests/@integration/smoke/a.spec.ts` must contain `x`'), 1],
+    ['a helper path needs no tier', () => place('- `spec` `packages/sol/tests/helpers/a.ts` must contain `x`'), 0],
+    ['a guard outside the register directory fails', () => place('- `scan` `packages/sol/scripts/check-a.mjs` must contain `x`'), 1],
+    ['the same guard inside the register directory passes', () => place('- `scan` `scripts/check-a.mjs` must contain `x`'), 0],
+    // Finding 1 of the closing round: the subject is the KIND, so a guard parked in a directory with
+    // no `scripts/` in its name is the same defect and was green under the first version of the rule.
+    ['a scan in a directory that is not the register\'s fails whatever it is called', () => place('- `scan` `packages/sol/bin/check-a.mjs` must contain `x`'), 1],
+    ['this bundle\'s own gates are scans and are not in the register', () => place('- `scan` `design/sol-build/check-a.mjs` must contain `x`'), 0],
+    // And fail-open the other way: a quoted word inside a comment in the taxonomy file is not a
+    // member, or a comment naming `egress` would admit the anchor the rule exists to refuse.
+    [
+      'a guarantee named only in a comment is not a member',
+      () => place('- `spec` `packages/sol/tests/@guarantees/egress/unit/a.spec.ts` must contain `x`', { comment: "  // 'egress' was considered" }),
+      1,
+    ],
+    // The authorities are read, never assumed. On a tree with no code both are absent, which is
+    // every tree before wave 1 and every fixture above this block, and the rule then says nothing
+    // rather than failing the design-only state.
+    ['with no authority in the tree the rule says nothing', () => run(doc('- `spec` `packages/sol/tests/unit/a.spec.ts` must contain `x`'), src(''), {}, ['packages'], { unbuilt: { 'AAA-01|spec|packages/sol/tests/unit/a.spec.ts': 'wave 9' } }), 0],
+    // An authority whose arrays are empty is not an authority: reading one would make every tests
+    // path a violation, which is the R6 collapse of "nothing declared" into "nothing admitted".
+    ['an empty taxonomy is not an authority', () => place('- `spec` `packages/sol/tests/unit/a.spec.ts` must contain `x`', { empty: true }), 0],
   ]
   let bad = 0
   for (const [name, fn, want] of cases) {

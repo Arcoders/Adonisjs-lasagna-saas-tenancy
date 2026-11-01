@@ -348,8 +348,8 @@ fixture models asserts `typeof Model.plane === 'string'` after compilation, and 
 *Anchors.*
 - `constraint` `packages/sol/src/models/registry.ts` must contain `PlaneDeclaredModel`
 - `exhaustive` `packages/sol/src/models/plane.ts` must contain `PlaneUndeclaredError`
-- `scan` `packages/sol/scripts/check-model-declarations.mjs` must contain `static (plane|scope)`
-- `spec` `packages/sol/tests/@architecture/model_declarations.spec.ts` must contain `planeOf`
+- `scan` `scripts/check-model-declarations.mjs` must contain `static (plane|scope)`
+- `spec` `packages/sol/tests/@architecture/contracts/model_declarations.spec.ts` must contain `planeOf`
 
 *Additive or breaking.* Breaking for all eighteen models, mechanically. **Extended 2026-09-15**: also
 breaking for any host model that set `static isolation` by hand instead of extending a base class,
@@ -557,7 +557,7 @@ seal's Isthmus row, not here.
 *Anchors.*
 - `constraint` `packages/sol/src/models/tenant_backoffice_model.ts` must contain `declare static query: never`
 - `brand` `packages/sol/src/models/tenant_backoffice_model.ts` must contain `ActiveTenantScope`
-- `scan` `packages/sol/scripts/check-emitted-statics.mjs` must contain `declare static`
+- `scan` `scripts/check-emitted-statics.mjs` must contain `declare static`
 - `spec` `packages/sol/tests/@guarantees/isolation/unit/lucid_static_surface.spec.ts` must contain `Object.getOwnPropertyNames(BaseModel)`
 
 *Additive or breaking.* Breaking at 117 sites across seven packages and two demo applications. This
@@ -1599,7 +1599,7 @@ fault-injection specs `18-testing.md` section 6 names, the hook-removal mutant i
 
 *Anchors.*
 - `choke` `packages/sol/src/isolation/backoffice_table.ts` must contain `export const backoffice`
-- `scan` `packages/sol/scripts/check-no-hardcoded-backoffice.mjs` must contain `qualifyBackofficeTable(`
+- `scan` `scripts/check-no-hardcoded-backoffice.mjs` must contain `qualifyBackofficeTable(`
 - `derivation` `packages/sol/src/isolation/relation_scope_hooks.ts` must contain `before('fetch'`
 - `spec` `packages/sol/tests/@integration/fault_injection/shared_plane_raw_and_relation.spec.ts` must contain `preload`
 
@@ -2036,7 +2036,7 @@ single-layer control and the three variants.
 - `derivation` `packages/sol/src/isolation/plane_migration.ts` must contain `sol_platform_read_allowed`
 - `brand` `packages/sol/src/isolation/platform_transaction.ts` must contain `PlatformReadTransaction`
 - `choke` `packages/sol/src/isolation/platform_transaction.ts` must contain `READ COMMITTED READ ONLY`
-- `scan` `packages/sol/scripts/check-rls-scope-choke.mjs` must contain `app.platform_session`
+- `scan` `scripts/check-rls-scope-choke.mjs` must contain `app.platform_session`
 - `spec` `packages/sol/tests/@integration/fault_injection/platform_read_engine.spec.ts` must contain `not set in this transaction`
 
 *Additive or breaking.* Breaking. Every per-tenant shared-plane relation's migration carries platform
@@ -2895,7 +2895,7 @@ the same fixture with the composite key boots. The doctor's lines are HLT-04's a
 *Anchors.*
 - `derivation` `packages/sol/src/isolation/tenant_keys.ts` must contain `deriveReferenceFindings`
 - `exhaustive` `packages/sol/src/isolation/tenant_keys.ts` must contain `REFERENCE_FINDING_KINDS`
-- `scan` `packages/sol/scripts/check-tenant-keys.mjs` must contain `reference-without-tenant`
+- `scan` `scripts/check-tenant-keys.mjs` must contain `reference-without-tenant`
 - `spec` `packages/sol/tests/@integration/fault_injection/tenant_keys.spec.ts` must contain `reference-action-writes-tenant`
 
 *Additive or breaking.* Breaking for a host holding a reference between two `not-null` per-tenant
@@ -3365,6 +3365,20 @@ means it lands with nothing to refuse on a host whose per-tenant relations are a
    is the user's call because it is a choice between an unanchored demand, which row 57's own lens
    says neither document asks for, and a growth two documents may or may not have promised never to
    allow. Until it is answered, demand 57 stays routed partial.
+   **Decided 2026-11-01 by the user**, taking the recommendation
+   (`DECISION-2026-11-01-anchor-places-and-scp-04-subjects.md`), and the measurement made the question
+   smaller than this item feared, exactly where it suspected: the nineteen committed goldens already
+   carry twenty distinct (module, type) pairs from outside sol's module graph, Lucid's
+   `QueryClientContract` naming a type in ten of them, so the published surface has re-exposed
+   framework types since the carry with no array and no scan to hold them against. ABI-03 now
+   partitions the allowlist, third-party runtime libraries in the class that only shrinks and
+   framework types sol's own mechanism hands a consumer in a class that may grow, and a class-two
+   entry must name the invariant whose mechanism does the handing, so convenience buys nothing. The
+   entry is `TransactionClientContract`, named by this document's ISO-11 and by `08-scope.md`'s
+   SCP-04. What the answer does NOT buy is a run that reads any of it: ABI-03 has no scan, the name
+   `check-abi-foreign-types.mjs` is written in that block because section G of
+   `WAVE-2-2026-10-31-the-carry.md` measured that it had none, and the array lands with the scan
+   rather than now, because an array with no reader is the R4 shape this bundle exists to refuse.
 7. **What does the backoffice plane's default migration do on a host with no per-tenant relation?**
    Added 2026-09-15, on the audit of 2026-09-14's finding 1. Under ISO-09's default install the migration runs on
    every PostgreSQL host before any satellite has created a table, and the design needs only its
@@ -3408,6 +3422,19 @@ means it lands with nothing to refuse on a host whose per-tenant relations are a
    not a choke. The alternative is a `scope.connection()` choke of the same shape as
    `scope.transaction(fn)`, which is stronger and is a second brand the adapter would have to compare,
    so it waits for the first measured need rather than being designed against none.
+   **Decided 2026-11-01 by the user**, taking the recommendation
+   (`DECISION-2026-11-01-anchor-places-and-scp-04-subjects.md`), with the price measured first and
+   accepted: `.connection(` has thirty-five call sites in sol's 312 production modules, judged by the
+   TypeScript token stream, of which ten are the driver seam and the two adapters that implement the
+   choke and ten more are the doctor's checks on the central connection, so the ledger admitting them
+   is nearly all declaration and a red run means less than SCP-04's first subject does. What the
+   decision buys is the one thing nobody could answer before, that a NEW raw site is red rather than
+   invisible, and the user chose that over leaving the route unwatched until wave 4. Two
+   consequences are recorded rather than implied. A declared site still outlives SCP-01's horizon,
+   because a ledger row is not a choke and this decision does not pretend to be one. And the scan's
+   file set is every production module rather than ISO-10's derived one until ISO-10 lands, so the
+   plane in a ledger row is a word somebody wrote, which is the weakness wave 4 repairs by deriving
+   it.
 
 Items 10 to 13 were added 2026-09-16 by the cross-tenant review (`REVIEW-2026-09-16-cross-tenant.md`),
 each decided that day by the orchestrator under the user's instruction to confirm and apply the

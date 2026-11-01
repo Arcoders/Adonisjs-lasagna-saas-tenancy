@@ -323,7 +323,7 @@ reintroduced environment branch.
 *Anchors.*
 - `choke` `packages/sol/src/boot/assert_membership_gate.ts` must contain `trustOf(`
 - `optionality` `packages/sol/src/identity/resolver_contract.ts` must contain `readonly trust: ResolverTrust`
-- `spec` `packages/sol/tests/unit/boot/membership_gate_refusal.spec.ts` must contain `acknowledgeNoMembershipGate`
+- `spec` `packages/sol/tests/@guarantees/behavior/unit/membership_gate_refusal.spec.ts` must contain `acknowledgeNoMembershipGate`
 - `mutant` `packages/sol/tests/@architecture/mutants/CFG-05.mjs` must contain `inDevOrTest`
 
 *Additive or breaking.* Breaking for a host that boots today in a dev or test environment with a

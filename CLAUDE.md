@@ -24,11 +24,12 @@ the OLD repository. `packages/sol/src` holds two files.
 `design/sol-build/README.md` is the front door to the kernel's design. If the task is to execute
 rather than to review, read `design/sol-build/DEMAND-COVERAGE.md` first. It used to say that 29 of
 the 68 demands were covered by nothing; those were routed in `5a8d6f4`, and it then read 39 closed,
-25 partial, 0 open, 4 declined. The audit of 2026-09-14 lowered rows 11 and 43 to partial, and it now
-reads **37 closed, 27 partial, 0 open, 4 declined**.
+25 partial, 0 open, 4 declined. The audit of 2026-09-14 lowered rows 11 and 43 to partial, and the
+decision of 2026-11-01 promoted row 57 once the ABI-03 allowlist question it waited on was answered,
+so it now reads **38 closed, 26 partial, 0 open, 4 declined**.
 
-**Read the 27 partial rows before you trust the zero.** A partial row is the one that reads as
-covered, and eight of them are one commit old: 10, 21, 23, 32, 45, 48, 57 and 68. Two more, 11 and
+**Read the 26 partial rows before you trust the zero.** A partial row is the one that reads as
+covered, and seven of them are one commit old: 10, 21, 23, 32, 45, 48 and 68. Two more, 11 and
 43, were `closed` since the first commit on a reading the audit of 2026-09-14 refuted (finding 9), and
 row 20 changed its closer in the same pass. The zero means every demand names an invariant that exists
 in the bundle. It does not mean the invariant answers the demand, and no gate here can tell the
@@ -39,7 +40,27 @@ the document owning its surface; five rows declare one, each with a reason the g
 `design/core-readiness/HANDOFF.md` is the measured inventory the design rests on: 68 demands on the
 kernel and 124 defects in the old core, every row anchored to a file and a line.
 
-`design/sol-build/WAVE-2-2026-10-31-the-carry.md` is the newest record and **it is the state of the build:
+`design/sol-build/DECISION-2026-11-01-anchor-places-and-scp-04-subjects.md` is the newest record, and it
+is a design record rather than the state of the build: wave 3's four code commits before it wrote none,
+so the paragraph below is still where the tree's state is written. It lands before SCP-04's code and
+answers the three questions that blocked it, all three by the user. **An anchor now has to name a place
+this repository admits**, which is `23-invariant-anchors.md`'s new ANC-08 and rule 6 of
+`check-anchors.mjs`: twenty of the eighty-three anchors did not, eleven naming a `packages/sol/scripts/`
+that no register row and no gate reaches and nine naming a tests directory the layout guard refuses, and
+all twenty read as ordinary declared debt before the rule existed. Nineteen were re-pointed and the
+twentieth, CFG-05's mutant corpus, did not move, because `19-verification.md` owns that directory and
+the taxonomy was what had to admit it. **SCP-04's scan gains `db.connection(` as a second subject**,
+answering `06-isolation.md` section 7's decision 9, with the price measured first and taken: 35 call
+sites against 3 for `.transaction(`, so the ledger is nearly all declaration and what it buys is that a
+NEW raw site is red. **ABI-03's allowlist is partitioned and takes `TransactionClientContract`**,
+answering decision 6, measured on the fact that ten of the nineteen goldens already name a Lucid type
+with no array holding them; demand 57 is promoted and the split is now 38 closed, 26 partial. Its
+closing round raised 8 findings, four blocking, and the fourth is in a gate rather than in this change:
+**a moved invariant body that cited any record, however old, needed nothing but a hash rewrite**, which
+is the class `invariant-bodies.hash.json` exists to close surviving inside it, so a ledger row now
+carries the provenance date it accounted for and VRF-06 records the correction.
+
+`design/sol-build/WAVE-2-2026-10-31-the-carry.md` is the record below it and **it is the state of the build:
 read it first**. The kernel is carried: 280 landing rows, 279 files from the package frozen at `e861abd`,
 the seventeen barrels, the nineteen entries and **the nineteen goldens, which are now the specification
 every later wave diffs against**. The rows the carry measured are **186 `carried` and 94 `rewritten`**,
@@ -84,8 +105,9 @@ whose files arrive in wave 6. The content was clean when it landed, 124 lines ov
 what the late landing cost is the ordering and not this tree. Two reds are decisions rather than defects and they are the user's: 30 lint errors inside
 the glob wave 1 widened on purpose, and five wave-1 specs of which three no longer witness the
 single-kernel refusal at all. Read its section G before planning anything, and note that two of its
-owed items changed shape when the scan landed: **ABI-03's scan has no name in any document**, so it owes
-one before a register row can exist, and **ABI-05's subject is already here and already violated**, since
+owed items changed shape when the scan landed: ABI-03's scan had no name in any document, which the
+decision of 2026-11-01 answered by naming it `check-abi-foreign-types.mjs` in the block while leaving
+it unwritten and unscheduled, so **it still owes a wave before a register row can exist**, and **ABI-05's subject is already here and already violated**, since
 `src/audit/audit_log_service.ts:35` carries `@deprecated` with no removal date and the audit golden
 prints it.
 
@@ -336,8 +358,8 @@ register), `npm run gate -- sol`, `npm test`, `npm run build:all && npm run type
 
 Every sol gate also takes `--self-test`, and that is the half worth running: it plants each violation
 against a patched input and asserts the run goes red. `check-crossrefs` has 29 cases,
-`check-invariant-ids` 13, `build-invariants` 12, `check-anchors` 27, `build-demand-coverage` 20,
-`check-readme-counts` 15, `check-isthmus-pillar` 18, `check-record-closing-round` 27,
+`check-invariant-ids` 13, `build-invariants` 12, `check-anchors` 46, `build-demand-coverage` 20,
+`check-readme-counts` 15, `check-isthmus-pillar` 18, `check-record-closing-round` 32,
 `check-inputs-adjudicated` 24, `check-evidence-corpus` 59, `build-abi-partition` 11,
 `build-carry-manifest` 138, a number this line carried as 43 from the day that generator landed while
 the rows, the panel and three rounds grew its suite, and `take-census` 61. `carry-readers.mjs` has 33 and `demand-readers.mjs`

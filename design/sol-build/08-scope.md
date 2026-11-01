@@ -116,7 +116,12 @@ the panel over the audit's step 0b: ISO-12's choke and scan reach a shared-plane
 tenant connection obtained by name, so nothing in this bundle closes that route today, and
 `06-isolation.md` section 7's decision 9 carries who does, with SCP-04's scan widened to
 `db.connection(` as the recommendation. The other unsealed route, an explicit transaction client, is
-SCP-04's.
+SCP-04's. **Answered 2026-11-01** (`DECISION-2026-11-01-anchor-places-and-scp-04-subjects.md`): the
+recommendation is taken and SCP-04's scan carries `db.connection(` as a second subject, so the route is
+a declared row or a red run. It is not a choke and this sentence does not become one: a declared site
+still holds a connection past this horizon, and what changed is that a NEW one cannot be added in
+silence. A `scope.connection()` choke, built as `scope.transaction(fn)` is built, stays refused for
+want of a measured need, and is the alternative decision 9 keeps visible.
 
 *Why the pattern becomes inexpressible.* A scope that has outlived its horizon cannot obtain a
 connection, so "this job has been running since before the tenant was suspended" stops being
@@ -250,6 +255,24 @@ first-run population, and nothing in `packages/core/src` passes `{ client: trx }
 the adapter's own branch. ISO-11's `RlsBoundTransaction` is minted inside a `ScopedTransaction`, so the
 row-scope precondition is a property of the same object rather than a fourth handle.
 
+**Extended 2026-11-01 with a second subject, `db.connection(`**
+(`DECISION-2026-11-01-anchor-places-and-scp-04-subjects.md`), which answers `06-isolation.md` section
+7's decision 9 by taking its recommendation: the route a raw connection by name opens becomes a scan
+hit where it is not a choke, so SCP-01's horizon has something enforcing it on that path at last. Two
+things about it are written here rather than left to be discovered. The population is large and the
+ledger is therefore mostly declaration: in this tree, judged by the TypeScript token stream over 312
+production modules, `.transaction(` has **three** call sites, the same three the sentence above
+measured in the frozen tree, and `.connection(` has **thirty-five**, sixteen in `src/isolation/` of
+which ten are the driver seam and the two adapters that IMPLEMENT the choke, and nineteen outside it,
+ten of those the doctor's checks reading the central connection. A ledger whose rows are nearly all
+legitimate weakens what a red run means, and the user took it on 2026-11-01 against the alternative of
+leaving the route unwatched until wave 4, because what it buys is that a NEW raw site is red, which is
+the one question a reviewer could not answer before. The scan's file set is also not ISO-10's derived
+one, since ISO-10 lands in wave 4: until then the subject is every production module under
+`packages/sol/src`, and the plane a ledger row claims is A WORD IN THE ROW rather than a fact the scan
+derived. That is the mechanism's honest weakness in this wave, in the words `00-foundation.md` asks
+for, and wave 4 repairs it by deriving the plane instead of reading it.
+
 *Why the pattern becomes inexpressible.* A tenant-plane or backoffice-plane query that runs under a
 transaction has, at the type level, one way to name that transaction, and the value has provenance: it
 was minted by the scope whose tenant and horizon it carries. "This client came from scope A and is
@@ -282,17 +305,29 @@ received; it compiles with no cast and routes.
 
 *Guard.* The compiler for the brand and the `forTenant` signature; the adapter's compare, exercised by
 the context-confusion spec above and by the existing seal specs, which stay untouched per discipline
-rule 9; `check-no-raw-transaction.mjs` with its own `--self-test`; the cast scan widened by one
+rule 9; `check-no-raw-transaction.mjs` with its own `--self-test`, over both subjects and with its
+ledger; the cast scan widened by one
 subject; and an entry in `03-abi.md`'s ABI-03 allowlist for `TransactionClientContract`, which is the
 entry ISO-11 already needs and which `06-isolation.md`'s section 7 puts to the user, so this invariant
-adds a second reason to that one decision rather than a second decision.
+adds a second reason to that one decision rather than a second decision. **Answered 2026-11-01**
+(`DECISION-2026-11-01-anchor-places-and-scp-04-subjects.md`): the entry is taken, ABI-03's allowlist is
+partitioned so that its shrink rule keeps the subject it was written for, and what settled the reading
+is that ten of the nineteen goldens already name a Lucid type with no array to hold it against.
+
+**One half of this guard has no witness in wave 3, and the ordering is the reason.** `forTenant` is
+`06-isolation.md`'s ISO-02 and lands in wave 4, so the compile failure this block promises at
+`forTenant` cannot be observed in the tree that lands the brand: wave 3 observes the brand, the
+adapter's refusal and the scan. Section 4 requires that ordering, because a `forTenant` shipping for
+one wave with any `TransactionClientContract` as its client type is the explicit-client route reopened
+under a new name, and this one unwitnessed clause is what taking the ordering costs. Wave 4 witnesses
+it with a type mutant.
 
 *Anchors.*
 - `brand` `packages/sol/src/scope/scoped_transaction.ts` must contain `ScopedTransaction`
 - `choke` `packages/sol/src/scope/active_tenant_scope.ts` must contain `transaction(`
-- `choke` `packages/sol/src/isolation/tenant_adapter.ts` must contain `assertClientBelongsToScope`
-- `scan` `packages/sol/scripts/check-no-raw-transaction.mjs` must contain `.transaction(`
-- `spec` `packages/sol/tests/scope/scoped_transaction.spec.ts` must contain `crosses scopes`
+- `choke` `packages/sol/src/isolation/unpublished/tenant_adapter.ts` must contain `assertClientBelongsToScope`
+- `scan` `scripts/check-no-raw-transaction.mjs` must contain `.transaction(`
+- `spec` `packages/sol/tests/@guarantees/isolation/unit/scoped_transaction.spec.ts` must contain `crosses scopes`
 
 *Additive or breaking.* Breaking for any caller that passes a transaction it opened itself to a
 tenant-plane or backoffice-plane model, and for the two old-core sites that open a transaction on those
@@ -662,8 +697,8 @@ unasked grant, the widened seal and the session outlived by its tenant scope.
 - `choke` `packages/sol/src/scope/platform_session.ts` must contain `sol_platform_session_open`
 - `brand` `packages/sol/src/http/operator_request.ts` must contain `OperatorRequest`
 - `constraint` `packages/sol/src/types/platform_grants.ts` must contain `interface PlatformGrantRegistry`
-- `scan` `packages/sol/scripts/check-platform-sessions.mjs` must contain `platform-sessions.ledger.json`
-- `spec` `packages/sol/tests/unit/scope/platform_session.spec.ts` must contain `platform.authorize`
+- `scan` `scripts/check-platform-sessions.mjs` must contain `platform-sessions.ledger.json`
+- `spec` `packages/sol/tests/@guarantees/security/unit/platform_session.spec.ts` must contain `platform.authorize`
 
 *Additive or breaking.* Breaking. Additive to the published surface, which gains
 `tenancy.runAsPlatform` and `tenancy.operatorRequestOf` on `.`; `PlatformSession`, `PlatformSessionId`,

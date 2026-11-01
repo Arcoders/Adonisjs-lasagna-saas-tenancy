@@ -205,7 +205,14 @@ from the other side. The obligation to record an edit at all is derived from
 `invariant-bodies.hash.json`, which pins every block's body: a block whose hash has moved either names a
 record, which then owes a round dated on or after the edit, or carries an entry in that file's
 `editorial` list with a reason, and either way the ledger is rewritten in the same commit and the
-rewrite is a diff. That ledger is the answer to the first version's blocking defect, which was that the
+rewrite is a diff. **Corrected 2026-11-01**
+(`DECISION-2026-11-01-anchor-places-and-scp-04-subjects.md`): that sentence was true of the rule and
+false of the gate, which asked only whether the block named SOME record, so a block carrying a
+provenance sentence from a month earlier satisfied the obligation by rewriting its hash and wrote its
+reason nowhere. That is the class this ledger exists to close, surviving inside the ledger, and the
+anchor re-point of 2026-11-01 measured it by moving thirteen bodies and watching ten of them ask for
+nothing. A ledger row now carries the provenance date the gate accounted for beside the hash, so a
+body that moves while its newest record-naming date stands still is editorial with a reason or is red. That ledger is the answer to the first version's blocking defect, which was that the
 obligation came from the provenance sentence, text the author of the change writes, so an invariant
 rewritten in place with no record owed nothing at all. The verdict rule is a scan over the round's own
 findings, numbered or bulleted, since keying it to a numbered list meant a round could declare zero
@@ -244,7 +251,10 @@ reported. The honest discharge is to name what the sentence compares to, which i
 rewrite it without the phrase; the dishonest one is to insert a decorative evidence marker, which the
 gate also cannot tell apart and which is the habit discipline rule 15 exists to remove. And **the hash
 ledger is stateless**, so once a hash is rewritten the run is green: what it buys is not a refusal at
-the moment of an edit but a diff a reviewer sees in a file that is nothing but hashes. Pairing the diff
+the moment of an edit but a diff a reviewer sees in a file that is nothing but hashes. That limit
+stands and narrowed on 2026-11-01: the row now also carries the provenance date it accounted for, so
+the one state the ledger does keep is which dated record a body was last credited to, and rewriting
+the hash alone no longer discharges an edit that credits nothing new. Pairing the diff
 with a reason needs the previous commit, which is not this gate's subject, so the reviewer is the control
 and the ledger is what makes the change impossible to make quietly.
 

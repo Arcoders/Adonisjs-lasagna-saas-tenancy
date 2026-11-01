@@ -26,8 +26,19 @@ export type Guarantee = (typeof GUARANTEES)[number]
  */
 export const HARNESS_LEAVES = ['unit', 'integration'] as const
 
-/** The sub-tiers under `tests/@architecture/` (static, unit-harness guards). */
-export const ARCHITECTURE_TIERS = ['boundaries', 'contracts', 'docs'] as const
+/**
+ * The sub-tiers under `tests/@architecture/` (static, unit-harness guards).
+ *
+ * `mutants` holds no spec and is not run by any suite: it is the corpus
+ * `19-verification.md`'s VRF-02 declares, one `.mjs` entry per planted defect,
+ * and the globs select `*.spec.ts` so nothing here is executed by `npm test`.
+ * It joined the list on 2026-11-01, when the anchor re-point measured that two
+ * authorities disagreed: VRF-02 names this directory as the corpus's home and
+ * this allow-list, which `guarantee_tree.ts` uses to refuse any other directory
+ * under `tests/@architecture/`, did not admit it, so CFG-05's mutant anchor
+ * named a place the layout guard would have rejected on arrival.
+ */
+export const ARCHITECTURE_TIERS = ['boundaries', 'contracts', 'docs', 'mutants'] as const
 
 /**
  * The sub-tiers under `tests/@integration/`. `drivers` is gated on every

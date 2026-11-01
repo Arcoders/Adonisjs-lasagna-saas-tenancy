@@ -499,11 +499,11 @@
       "surface": "rls"
     },
     "57": {
-      "verdict": "partial",
+      "verdict": "closed",
       "invariants": [
         "ISO-11"
       ],
-      "note": "Still partial, and now for a better-stated reason. Whether an ABI-03 allowlist entry for TransactionClientContract is the array's first growth or an instance of what ABI-03 says the array holds depends on which of ABI-03's two sentences governs, and this pass did not resolve it. The brand is also fabricable by a cast, caught by a scan and not by the compiler. Promote to closed in the change that records the ABI-03 answer.",
+      "note": "Promoted from partial on 2026-11-01, which is what its own note said to do in the change recording the ABI-03 answer (DECISION-2026-11-01-anchor-places-and-scp-04-subjects.md). The answer: ABI-03's allowlist is partitioned, a framework type sol's own mechanism hands a consumer may be admitted when it names the invariant doing the handing, and TransactionClientContract is that entry under ISO-11 and SCP-04. It is not growth by measurement, since ten of the nineteen goldens already name a Lucid type with no array holding them. Two residues stay and neither reopens the demand: the brand is fabricable by a cast, caught by a scan and never by the compiler, which is ISO-11's own stated weakness, and ABI-03 has no scan at all, so the partition is prose until check-abi-foreign-types.mjs exists.",
       "surface": "rls"
     },
     "58": {

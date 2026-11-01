@@ -246,6 +246,46 @@ both ask for one entry to be added, `TransactionClientContract`, which is the re
 section 7's decision 6 must settle (**Corrected 2026-09-15**, by the panel over the audit's step 0b: this clause first said "section 9",
 meaning this document's, which carries no such item) before this sentence can be written as a
 count.
+
+**Answered 2026-11-01** (`DECISION-2026-11-01-anchor-places-and-scp-04-subjects.md`), by the user, on
+the reading and on the entry together, because SCP-04 publishes a branded Lucid transaction the day it
+lands and the question cannot be deferred past that. The two sentences above describe two different
+things and conflating them is what made the question unanswerable, so the array is PARTITIONED and the
+shrink rule keeps the subject it was written for.
+
+Class one is a third-party runtime library reached through a signature: `bullmq`, `opossum`,
+`bentocache`, OpenTelemetry and `luxon`. It only shrinks, `12-contracts.md` empties four of the five,
+and `luxon`'s `DateTime` is the permanent exception CTR-03 names. Class two is a framework type sol's
+own mechanism HANDS a consumer, which is what "AdonisJS and Lucid types sol deliberately re-exposes"
+always meant, and it can grow. What keeps it from being the back door that makes the shrink rule
+decorative is a rule and not a reason field: a class-two entry names the invariant whose mechanism
+puts that type in a consumer's hands, the invariant has to exist, and its mechanism has to be the one
+doing the handing. Convenience has no invariant to name, so convenience cannot buy an entry.
+
+Class two carries one entry today, Lucid's `TransactionClientContract`, named by `08-scope.md`'s
+SCP-04 and `06-isolation.md`'s ISO-11. SCP-04's `ScopedTransaction` is that type plus a brand and
+ISO-11's `RlsBoundTransaction` refines it, so a structural stand-in would leave the brand unforgeable
+and unusable: a host would hold a value no Lucid builder accepts, which is the state Conto is in
+today and pays for with a cast. The count is therefore writable at last: class one shrinks from five
+to one, class two holds one, and the honest total is two.
+
+**The entry is not growth, and that is measured rather than argued.** Decision 6 asked whether
+ISO-11's entry would be the array's first growth or an instance of what it was declared to hold, and
+suspected the question was smaller than it looks if a Lucid entry were already there. It is: the
+nineteen committed goldens carry **twenty distinct (module, type) pairs from outside sol's module
+graph**, over fourteen modules, and Lucid's `QueryClientContract` names a type in ten of the nineteen
+while `DateTime` names one in eleven. So the published surface has re-exposed framework types since the carry, with
+no array and no scan to hold them against, and what this answer adds is one more pair to a set of
+twenty that a run cannot yet see, under the first rule that says which pairs are admissible at all.
+
+**And this block has no gate, which is what the entry above costs.** The scan is
+`check-abi-foreign-types.mjs`; the name is written here because section G of
+`WAVE-2-2026-10-31-the-carry.md` measured that it had none in any document, and a scan nobody can
+name cannot have a register row, an anchor or a wave. It is not written, it is not scheduled, and
+until it is the allowlist is a partition declared in prose rather than an array a run reads. The
+array lands with the scan and not before, because an array with no reader is the R4 shape
+`01-diagnosis.md` counted 39 times, and the goldens hold 24 foreign identifiers today that nothing
+compares against it.
 *Why it becomes inexpressible.* A signature returning `BentoCache<...>` fails the scan, so
 `dependencies: {}` cannot regress silently to a hard dependency through a return type.
 *Fail posture.* CI failure.

@@ -353,7 +353,7 @@ tree, and the field is declared here rather than stated as prose.
 *Anchors.*
 - `result` `packages/sol/src/metering/types.ts` must contain `export type UsageOutcome =`
 - `record` `packages/sol/src/metering/types.ts` must contain `USAGE_OUTCOME_KINDS`
-- `spec` `packages/sol/tests/metering/usage_outcome.spec.ts` must contain `unavailable`
+- `spec` `packages/sol/tests/@integration/fault_injection/usage_outcome.spec.ts` must contain `unavailable`
 
 *Additive or breaking.* Breaking. `getUsage` has one reader in `packages/ai`, `cost_gate.ts:797`, behind the
 `CostBudgetQuota` interface at `:263-266` that MTR-04 retires, and one designed reader in Conto's usage rail.

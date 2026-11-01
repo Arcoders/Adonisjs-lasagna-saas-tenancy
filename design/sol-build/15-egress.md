@@ -186,8 +186,8 @@ anchors below name the loop, the option and the scan.
 *Anchors.*
 - `optionality` `packages/sol/src/egress/safe_fetch.ts` must contain `maxBytes: number`
 - `choke` `packages/sol/src/egress/safe_fetch.ts` must contain `res.destroy(`
-- `scan` `packages/sol/scripts/check-bounded-reads.mjs` must contain `readBounded`
-- `spec` `packages/sol/tests/@guarantees/egress/safe_fetch_ceiling.spec.ts` must contain `too-large`
+- `scan` `scripts/check-bounded-reads.mjs` must contain `readBounded`
+- `spec` `packages/sol/tests/@integration/fault_injection/safe_fetch_ceiling.spec.ts` must contain `too-large`
 
 *Additive or breaking.* Breaking. An earlier reading of this block said additive to the options type
 and breaking for the five current buffered sites, which must name a ceiling. **Corrected by the audit

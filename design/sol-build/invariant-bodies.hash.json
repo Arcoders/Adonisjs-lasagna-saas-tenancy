@@ -66,143 +66,561 @@
   }
  ],
  "hashes": {
-  "BND-01": "9e5cfa80cbfa30c2",
-  "BND-02": "a8d8a28d6d88bd3e",
-  "BND-03": "3d8651c1526238d9",
-  "ABI-01": "4556cf54a1aa9080",
-  "ABI-02": "237af7fe67f0423e",
-  "ABI-03": "eb56f2f96a967acb",
-  "ABI-04": "99571b27e6028298",
-  "ABI-05": "05996ba630b48c88",
-  "ABI-06": "a66dbd75f71902f3",
-  "ABI-07": "86da48daa6a38cb3",
-  "ABI-08": "457dc217d601acc7",
-  "ABI-09": "54a49e08610bfb5a",
-  "XWK-01": "e1d9258d3b0daba8",
-  "XWK-02": "425847298ac2dcd0",
-  "XWK-03": "b2993d541f18b36f",
-  "IDN-01": "b46355dab48df7a8",
-  "IDN-02": "9a1bb59bc4163da1",
-  "IDN-03": "616354a6124eb9f2",
-  "ISO-01": "8a710cb43b74c461",
-  "ISO-02": "b3e4334f2db3fa01",
-  "ISO-03": "4fc5168787b6682a",
-  "ISO-04": "25d3f192f02dfeae",
-  "ISO-05": "b9e67722a2561898",
-  "ISO-06": "34ec051e4c083a13",
-  "ISO-07": "7e52b4cb66e86942",
-  "ISO-08": "fb380d9717a2aabe",
-  "ISO-09": "36a4e1245deb931a",
-  "ISO-10": "52d632a574f603bc",
-  "ISO-11": "c3e487312eaf936a",
-  "ISO-12": "d3ba0367093d5372",
-  "ISO-13": "11ca0c66a259c85e",
-  "ISO-14": "d935769bcfae5818",
-  "ISO-15": "680a164494035960",
-  "ISO-16": "93bc6ad682c4abc8",
-  "ISO-17": "1d9485e1aa13c7ea",
-  "LIF-01": "120b6bd69375bb0a",
-  "LIF-02": "c8095c2c63acf147",
-  "LIF-03": "30a3094cde1d80c9",
-  "LIF-04": "bb4489099e9c8f1b",
-  "LIF-05": "3a6fcdcd644a47d4",
-  "LIF-06": "32e0511513d22e99",
-  "LIF-07": "130b8827d772925d",
-  "LIF-08": "0f32cd904cb72609",
-  "SCP-01": "34003c9b0c0a17c7",
-  "SCP-02": "7185410e46c16eaf",
-  "SCP-03": "368ad2b7e94e43bd",
-  "SCP-04": "03ba03f648eeb7eb",
-  "SCP-05": "6248a669f1dc55b6",
-  "GRD-01": "06183c6bc30771ab",
-  "GRD-02": "1a233046d2dea5e7",
-  "GRD-03": "e9f5fafcd7b802ee",
-  "GRD-04": "d4adbe9d6622233a",
-  "GRD-05": "5506c5d3c6f752bb",
-  "GRD-06": "163a9cb4d51cdddb",
-  "PLT-01": "437cc10c935ed40e",
-  "PLT-02": "253f310df0aa5f10",
-  "PLT-03": "e00d37b910d43a32",
-  "PLT-04": "af76e2b5ff8d2c19",
-  "CFG-01": "e49c1c34c01f6735",
-  "CFG-02": "206d8c3232178e64",
-  "CFG-03": "0ba7990018055221",
-  "CFG-04": "a93f90c30a084953",
-  "CFG-05": "56d05696ada9f212",
-  "CTR-01": "4b813fad82289437",
-  "CTR-02": "8eada29ea2736f9b",
-  "CTR-03": "0534ccbd541b2188",
-  "CTR-04": "9beb28f844748140",
-  "CTR-05": "c1b62a6f48808ed6",
-  "CTR-06": "90d090b91d45ca4b",
-  "CTR-07": "33ee40de8e520543",
-  "CTR-08": "5e3e0de9e8d258c9",
-  "CTR-09": "1c656f03a9233192",
-  "WRM-01": "9fd38d3971e5aed7",
-  "WRM-02": "dfc355e07bbe1622",
-  "WRM-03": "77633b70f526288b",
-  "WRM-04": "9b943fbe1ef4f77d",
-  "WRM-05": "491e12d5ec4a3ef3",
-  "WRM-06": "30157a84c65c0941",
-  "WRM-07": "a9c5c440f3e993a1",
-  "WRM-08": "4cae7e782030f4f6",
-  "WRM-09": "64ae675553cd0561",
-  "WRM-10": "86b2d4b507b18cc2",
-  "WRM-11": "b4cf601902a76e0b",
-  "MTR-01": "6b016651672e04fc",
-  "MTR-02": "f785fdac136be7c8",
-  "MTR-03": "b01c1f7f71f807e0",
-  "MTR-04": "b9671c8c12e74999",
-  "MTR-05": "b03246a4de797f46",
-  "MTR-06": "bb4df50fce0eb797",
-  "MTR-07": "2580c1e8f2c95d8c",
-  "EGR-01": "e666e47723546560",
-  "EGR-02": "cfbcf79f2c86ba16",
-  "EGR-03": "07057768a9c5c087",
-  "EGR-04": "974f53d781061afc",
-  "EGR-05": "47babe57c3656b7a",
-  "EGR-06": "9200eecabed3ae5e",
-  "EGR-07": "424ce1934449268a",
-  "EGR-08": "f857baa05cece183",
-  "HLT-01": "85cf9bd9f10866c9",
-  "HLT-02": "00e53783cbf715dc",
-  "HLT-03": "19f978fa76b77569",
-  "HLT-04": "bf889fbb44e94dcd",
-  "BGD-01": "8a178a3b38652f05",
-  "BGD-02": "e790cc986e9e9dc1",
-  "BGD-03": "ff05e6c1197c6165",
-  "BGD-04": "331f7b583ec3c514",
-  "TST-01": "935588703c5ef697",
-  "TST-02": "b02c1f1bde0bb853",
-  "TST-03": "04be2cc2f2a7ab0b",
-  "TST-04": "a1e2a1104d422471",
-  "TST-05": "6dd71ff54033c4ef",
-  "TST-06": "44f261aca9dbda79",
-  "TST-07": "6db4e7c101dfb5e3",
-  "VRF-01": "11b7226c6ef2cb06",
-  "VRF-02": "3782d53dd2353199",
-  "VRF-03": "2ef21721e46d4161",
-  "VRF-04": "9bdc32230e9cc6e9",
-  "VRF-05": "0c9df903301a5cb9",
-  "VRF-06": "b3fa9ec35520c167",
-  "DMD-01": "b983e838e88837bb",
-  "DMD-02": "b9ea15843c091868",
-  "DMD-03": "89b6ce4ff0eab086",
-  "DMD-04": "8bd32ac582eb30ae",
-  "MFT-01": "ba0c0a83760d3b46",
-  "MFT-02": "84b2c4dbcf7a016a",
-  "MFT-03": "1eda4288d20b05e9",
-  "MFT-04": "c3b9b8d750b801ae",
-  "MFT-05": "602bfefeeffdb02b",
-  "MFT-06": "ff8c2a571da51014",
-  "MFT-07": "0bb5b863c884a0f2",
-  "MFT-08": "faadde568fe20233",
-  "ANC-01": "a518eaf33529bf5a",
-  "ANC-02": "4909efd66200159d",
-  "ANC-03": "59de2660e7d9d0c4",
-  "ANC-04": "91e90e7e8ddee8d9",
-  "ANC-05": "1dde07267e775ac5",
-  "ANC-06": "f286a0c6b8299ee2",
-  "ANC-07": "88261ba0aaddbd43"
+  "BND-01": {
+   "hash": "72b3756d250575c2",
+   "provenance": "2026-09-24"
+  },
+  "BND-02": {
+   "hash": "a8d8a28d6d88bd3e",
+   "provenance": null
+  },
+  "BND-03": {
+   "hash": "3d8651c1526238d9",
+   "provenance": null
+  },
+  "ABI-01": {
+   "hash": "4556cf54a1aa9080",
+   "provenance": "2026-10-06"
+  },
+  "ABI-02": {
+   "hash": "237af7fe67f0423e",
+   "provenance": "2026-10-06"
+  },
+  "ABI-03": {
+   "hash": "5930375a48d85012",
+   "provenance": "2026-11-01"
+  },
+  "ABI-04": {
+   "hash": "99571b27e6028298",
+   "provenance": "2026-09-20"
+  },
+  "ABI-05": {
+   "hash": "05996ba630b48c88",
+   "provenance": null
+  },
+  "ABI-06": {
+   "hash": "a66dbd75f71902f3",
+   "provenance": null
+  },
+  "ABI-07": {
+   "hash": "86da48daa6a38cb3",
+   "provenance": null
+  },
+  "ABI-08": {
+   "hash": "457dc217d601acc7",
+   "provenance": "2026-10-06"
+  },
+  "ABI-09": {
+   "hash": "54a49e08610bfb5a",
+   "provenance": "2026-10-06"
+  },
+  "XWK-01": {
+   "hash": "e1d9258d3b0daba8",
+   "provenance": null
+  },
+  "XWK-02": {
+   "hash": "425847298ac2dcd0",
+   "provenance": null
+  },
+  "XWK-03": {
+   "hash": "b2993d541f18b36f",
+   "provenance": null
+  },
+  "IDN-01": {
+   "hash": "b46355dab48df7a8",
+   "provenance": null
+  },
+  "IDN-02": {
+   "hash": "9a1bb59bc4163da1",
+   "provenance": null
+  },
+  "IDN-03": {
+   "hash": "616354a6124eb9f2",
+   "provenance": null
+  },
+  "ISO-01": {
+   "hash": "e4786578a6b9b84f",
+   "provenance": "2026-09-16"
+  },
+  "ISO-02": {
+   "hash": "0fc0cd2b8b037dd9",
+   "provenance": null
+  },
+  "ISO-03": {
+   "hash": "4fc5168787b6682a",
+   "provenance": "2026-09-16"
+  },
+  "ISO-04": {
+   "hash": "25d3f192f02dfeae",
+   "provenance": null
+  },
+  "ISO-05": {
+   "hash": "b9e67722a2561898",
+   "provenance": "2026-09-17"
+  },
+  "ISO-06": {
+   "hash": "34ec051e4c083a13",
+   "provenance": null
+  },
+  "ISO-07": {
+   "hash": "7e52b4cb66e86942",
+   "provenance": null
+  },
+  "ISO-08": {
+   "hash": "fb380d9717a2aabe",
+   "provenance": null
+  },
+  "ISO-09": {
+   "hash": "36a4e1245deb931a",
+   "provenance": "2026-09-16"
+  },
+  "ISO-10": {
+   "hash": "52d632a574f603bc",
+   "provenance": null
+  },
+  "ISO-11": {
+   "hash": "c3e487312eaf936a",
+   "provenance": null
+  },
+  "ISO-12": {
+   "hash": "7dfc3fa4ef7fa88b",
+   "provenance": "2026-09-16"
+  },
+  "ISO-13": {
+   "hash": "34d3e8ced32c60ec",
+   "provenance": "2026-09-18"
+  },
+  "ISO-14": {
+   "hash": "d935769bcfae5818",
+   "provenance": "2026-09-18"
+  },
+  "ISO-15": {
+   "hash": "680a164494035960",
+   "provenance": "2026-09-18"
+  },
+  "ISO-16": {
+   "hash": "93bc6ad682c4abc8",
+   "provenance": "2026-09-17"
+  },
+  "ISO-17": {
+   "hash": "3fc547158b0c9fe4",
+   "provenance": "2026-09-18"
+  },
+  "LIF-01": {
+   "hash": "120b6bd69375bb0a",
+   "provenance": null
+  },
+  "LIF-02": {
+   "hash": "c8095c2c63acf147",
+   "provenance": "2026-09-16"
+  },
+  "LIF-03": {
+   "hash": "30a3094cde1d80c9",
+   "provenance": null
+  },
+  "LIF-04": {
+   "hash": "bb4489099e9c8f1b",
+   "provenance": null
+  },
+  "LIF-05": {
+   "hash": "3a6fcdcd644a47d4",
+   "provenance": null
+  },
+  "LIF-06": {
+   "hash": "32e0511513d22e99",
+   "provenance": null
+  },
+  "LIF-07": {
+   "hash": "130b8827d772925d",
+   "provenance": "2026-09-29"
+  },
+  "LIF-08": {
+   "hash": "0f32cd904cb72609",
+   "provenance": null
+  },
+  "SCP-01": {
+   "hash": "ff9fb0657d27a4c5",
+   "provenance": "2026-11-01"
+  },
+  "SCP-02": {
+   "hash": "7185410e46c16eaf",
+   "provenance": "2026-09-16"
+  },
+  "SCP-03": {
+   "hash": "368ad2b7e94e43bd",
+   "provenance": null
+  },
+  "SCP-04": {
+   "hash": "fa5fba37a3224638",
+   "provenance": "2026-11-01"
+  },
+  "SCP-05": {
+   "hash": "64b8acc16b929c10",
+   "provenance": "2026-09-18"
+  },
+  "GRD-01": {
+   "hash": "06183c6bc30771ab",
+   "provenance": null
+  },
+  "GRD-02": {
+   "hash": "1a233046d2dea5e7",
+   "provenance": null
+  },
+  "GRD-03": {
+   "hash": "e9f5fafcd7b802ee",
+   "provenance": null
+  },
+  "GRD-04": {
+   "hash": "d4adbe9d6622233a",
+   "provenance": null
+  },
+  "GRD-05": {
+   "hash": "5506c5d3c6f752bb",
+   "provenance": "2026-09-17"
+  },
+  "GRD-06": {
+   "hash": "163a9cb4d51cdddb",
+   "provenance": null
+  },
+  "PLT-01": {
+   "hash": "437cc10c935ed40e",
+   "provenance": null
+  },
+  "PLT-02": {
+   "hash": "253f310df0aa5f10",
+   "provenance": null
+  },
+  "PLT-03": {
+   "hash": "e00d37b910d43a32",
+   "provenance": null
+  },
+  "PLT-04": {
+   "hash": "af76e2b5ff8d2c19",
+   "provenance": null
+  },
+  "CFG-01": {
+   "hash": "e49c1c34c01f6735",
+   "provenance": null
+  },
+  "CFG-02": {
+   "hash": "206d8c3232178e64",
+   "provenance": null
+  },
+  "CFG-03": {
+   "hash": "0ba7990018055221",
+   "provenance": null
+  },
+  "CFG-04": {
+   "hash": "a93f90c30a084953",
+   "provenance": null
+  },
+  "CFG-05": {
+   "hash": "4f7096b9967334e0",
+   "provenance": null
+  },
+  "CTR-01": {
+   "hash": "eeb84f7ac3269d82",
+   "provenance": null
+  },
+  "CTR-02": {
+   "hash": "59fc0cfef1093188",
+   "provenance": null
+  },
+  "CTR-03": {
+   "hash": "0534ccbd541b2188",
+   "provenance": null
+  },
+  "CTR-04": {
+   "hash": "9beb28f844748140",
+   "provenance": null
+  },
+  "CTR-05": {
+   "hash": "c1b62a6f48808ed6",
+   "provenance": null
+  },
+  "CTR-06": {
+   "hash": "90d090b91d45ca4b",
+   "provenance": null
+  },
+  "CTR-07": {
+   "hash": "33ee40de8e520543",
+   "provenance": null
+  },
+  "CTR-08": {
+   "hash": "7b564a03e24b0711",
+   "provenance": null
+  },
+  "CTR-09": {
+   "hash": "1c656f03a9233192",
+   "provenance": null
+  },
+  "WRM-01": {
+   "hash": "9fd38d3971e5aed7",
+   "provenance": null
+  },
+  "WRM-02": {
+   "hash": "dfc355e07bbe1622",
+   "provenance": null
+  },
+  "WRM-03": {
+   "hash": "77633b70f526288b",
+   "provenance": "2026-09-16"
+  },
+  "WRM-04": {
+   "hash": "9b943fbe1ef4f77d",
+   "provenance": "2026-09-16"
+  },
+  "WRM-05": {
+   "hash": "491e12d5ec4a3ef3",
+   "provenance": "2026-09-17"
+  },
+  "WRM-06": {
+   "hash": "30157a84c65c0941",
+   "provenance": null
+  },
+  "WRM-07": {
+   "hash": "a9c5c440f3e993a1",
+   "provenance": "2026-09-16"
+  },
+  "WRM-08": {
+   "hash": "4cae7e782030f4f6",
+   "provenance": "2026-09-16"
+  },
+  "WRM-09": {
+   "hash": "64ae675553cd0561",
+   "provenance": "2026-09-16"
+  },
+  "WRM-10": {
+   "hash": "86b2d4b507b18cc2",
+   "provenance": "2026-09-18"
+  },
+  "WRM-11": {
+   "hash": "b4cf601902a76e0b",
+   "provenance": "2026-09-17"
+  },
+  "MTR-01": {
+   "hash": "6b016651672e04fc",
+   "provenance": null
+  },
+  "MTR-02": {
+   "hash": "f785fdac136be7c8",
+   "provenance": null
+  },
+  "MTR-03": {
+   "hash": "b01c1f7f71f807e0",
+   "provenance": null
+  },
+  "MTR-04": {
+   "hash": "b9671c8c12e74999",
+   "provenance": null
+  },
+  "MTR-05": {
+   "hash": "b03246a4de797f46",
+   "provenance": null
+  },
+  "MTR-06": {
+   "hash": "bb4df50fce0eb797",
+   "provenance": null
+  },
+  "MTR-07": {
+   "hash": "69dd8011db48b822",
+   "provenance": null
+  },
+  "EGR-01": {
+   "hash": "058fe7df52f3b018",
+   "provenance": null
+  },
+  "EGR-02": {
+   "hash": "cfbcf79f2c86ba16",
+   "provenance": null
+  },
+  "EGR-03": {
+   "hash": "07057768a9c5c087",
+   "provenance": null
+  },
+  "EGR-04": {
+   "hash": "974f53d781061afc",
+   "provenance": null
+  },
+  "EGR-05": {
+   "hash": "47babe57c3656b7a",
+   "provenance": null
+  },
+  "EGR-06": {
+   "hash": "9200eecabed3ae5e",
+   "provenance": null
+  },
+  "EGR-07": {
+   "hash": "424ce1934449268a",
+   "provenance": null
+  },
+  "EGR-08": {
+   "hash": "f857baa05cece183",
+   "provenance": null
+  },
+  "HLT-01": {
+   "hash": "85cf9bd9f10866c9",
+   "provenance": null
+  },
+  "HLT-02": {
+   "hash": "00e53783cbf715dc",
+   "provenance": null
+  },
+  "HLT-03": {
+   "hash": "19f978fa76b77569",
+   "provenance": null
+  },
+  "HLT-04": {
+   "hash": "bf889fbb44e94dcd",
+   "provenance": "2026-09-18"
+  },
+  "BGD-01": {
+   "hash": "8a178a3b38652f05",
+   "provenance": null
+  },
+  "BGD-02": {
+   "hash": "e790cc986e9e9dc1",
+   "provenance": null
+  },
+  "BGD-03": {
+   "hash": "ff05e6c1197c6165",
+   "provenance": null
+  },
+  "BGD-04": {
+   "hash": "331f7b583ec3c514",
+   "provenance": null
+  },
+  "TST-01": {
+   "hash": "935588703c5ef697",
+   "provenance": null
+  },
+  "TST-02": {
+   "hash": "b02c1f1bde0bb853",
+   "provenance": null
+  },
+  "TST-03": {
+   "hash": "04be2cc2f2a7ab0b",
+   "provenance": null
+  },
+  "TST-04": {
+   "hash": "a1e2a1104d422471",
+   "provenance": null
+  },
+  "TST-05": {
+   "hash": "6dd71ff54033c4ef",
+   "provenance": null
+  },
+  "TST-06": {
+   "hash": "44f261aca9dbda79",
+   "provenance": null
+  },
+  "TST-07": {
+   "hash": "6db4e7c101dfb5e3",
+   "provenance": null
+  },
+  "VRF-01": {
+   "hash": "11b7226c6ef2cb06",
+   "provenance": null
+  },
+  "VRF-02": {
+   "hash": "3782d53dd2353199",
+   "provenance": null
+  },
+  "VRF-03": {
+   "hash": "2ef21721e46d4161",
+   "provenance": null
+  },
+  "VRF-04": {
+   "hash": "9bdc32230e9cc6e9",
+   "provenance": null
+  },
+  "VRF-05": {
+   "hash": "0c9df903301a5cb9",
+   "provenance": null
+  },
+  "VRF-06": {
+   "hash": "8abbd7de02e7cca0",
+   "provenance": "2026-11-01"
+  },
+  "DMD-01": {
+   "hash": "b983e838e88837bb",
+   "provenance": null
+  },
+  "DMD-02": {
+   "hash": "b9ea15843c091868",
+   "provenance": null
+  },
+  "DMD-03": {
+   "hash": "89b6ce4ff0eab086",
+   "provenance": null
+  },
+  "DMD-04": {
+   "hash": "8bd32ac582eb30ae",
+   "provenance": null
+  },
+  "MFT-01": {
+   "hash": "ba0c0a83760d3b46",
+   "provenance": null
+  },
+  "MFT-02": {
+   "hash": "84b2c4dbcf7a016a",
+   "provenance": null
+  },
+  "MFT-03": {
+   "hash": "1eda4288d20b05e9",
+   "provenance": null
+  },
+  "MFT-04": {
+   "hash": "c3b9b8d750b801ae",
+   "provenance": null
+  },
+  "MFT-05": {
+   "hash": "602bfefeeffdb02b",
+   "provenance": null
+  },
+  "MFT-06": {
+   "hash": "ff8c2a571da51014",
+   "provenance": null
+  },
+  "MFT-07": {
+   "hash": "0bb5b863c884a0f2",
+   "provenance": "2026-10-01"
+  },
+  "MFT-08": {
+   "hash": "faadde568fe20233",
+   "provenance": null
+  },
+  "ANC-01": {
+   "hash": "a518eaf33529bf5a",
+   "provenance": null
+  },
+  "ANC-02": {
+   "hash": "4909efd66200159d",
+   "provenance": null
+  },
+  "ANC-03": {
+   "hash": "59de2660e7d9d0c4",
+   "provenance": null
+  },
+  "ANC-04": {
+   "hash": "91e90e7e8ddee8d9",
+   "provenance": null
+  },
+  "ANC-05": {
+   "hash": "1dde07267e775ac5",
+   "provenance": null
+  },
+  "ANC-06": {
+   "hash": "f286a0c6b8299ee2",
+   "provenance": null
+  },
+  "ANC-07": {
+   "hash": "88261ba0aaddbd43",
+   "provenance": null
+  },
+  "ANC-08": {
+   "hash": "022bacc9c184d96e",
+   "provenance": "2026-11-01"
+  }
  }
 }

@@ -118,8 +118,8 @@ both `--self-test`ed by planting the mutant above. Neither exists in this reposi
 writes them.
 
 *Anchors.*
-- `scan` `packages/sol/scripts/check-peer-ranges.mjs` must contain `undeclared specifier`
-- `spec` `packages/sol/tests/architecture/no_runtime_dependencies.spec.ts` must contain `dependencies`
+- `scan` `scripts/check-peer-ranges.mjs` must contain `undeclared specifier`
+- `spec` `packages/sol/tests/@architecture/boundaries/no_runtime_dependencies.spec.ts` must contain `dependencies`
 
 *Additive or breaking.* Breaking for a host that relied on transitive resolution. Nothing is
 published, so the blast radius is this repo.
@@ -190,7 +190,7 @@ bridges `SOL_TRACE_CHANNELS` to an exporter. Neither exists in this repository t
 *Anchors.*
 - `choke` `packages/sol/src/adapters/tracer_diagnostics_channel.ts` must contain `tracingChannel(`
 - `exhaustive` `packages/sol/src/contracts/tracer.ts` must contain `SOL_TRACE_CHANNELS`
-- `spec` `packages/sol/tests/fault_injection/span_reaches_exporter.spec.ts` must contain `@opentelemetry/sdk-trace-base`
+- `spec` `packages/sol/tests/@integration/fault_injection/span_reaches_exporter.spec.ts` must contain `@opentelemetry/sdk-trace-base`
 
 *Additive or breaking.* Breaking. `getCircuit` returns a different type, and
 `04-crosswalk.md` marks `TelemetryService`, `CircuitBreakerService` and `TenantQueueService` as the
@@ -701,7 +701,7 @@ this document's `Record` mutant is rewritten, it describes a state the compiler 
 *Anchors.*
 - `record` `packages/sol/src/contracts/failure_policy.ts` must contain `FAILURE_POLICIES = [`
 - `exhaustive` `packages/sol/src/observability/resilience.ts` must contain `assertNever(`
-- `scan` `packages/sol/scripts/check-closed-record-keys.mjs` must contain `| string`
+- `scan` `scripts/check-closed-record-keys.mjs` must contain `| string`
 
 *Additive or breaking.* Breaking on landing rather than later. The array ships with three members
 while the published union has two, so every exhaustive consumer of the two member union changes:

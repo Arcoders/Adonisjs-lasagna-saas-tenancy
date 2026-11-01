@@ -216,6 +216,19 @@ export function renderLedger(ledger) {
   return `${JSON.stringify(ledger, null, 1)}\n`
 }
 
+/**
+ * A ledger row, in either shape. A row used to be the hash alone; since 2026-11-01 it also carries
+ * the newest record-naming provenance date the ledger accounted for, which is what lets rule 3 tell
+ * an in-place edit from one that names the record that made it. A bare string still reads, with an
+ * unknown provenance that makes the new branch silent rather than wrong, because a gate that threw
+ * on the old shape would be a gate nobody could bisect past.
+ */
+export function rowOf(entry) {
+  if (typeof entry === 'string') return { hash: entry, provenance: null }
+  if (!entry || typeof entry !== 'object') return { hash: null, provenance: null }
+  return { hash: entry.hash ?? null, provenance: entry.provenance ?? null }
+}
+
 export function provenanceOf(body) {
   const out = []
   for (const m of [...body.matchAll(PROVENANCE_DATE)]) {
@@ -300,14 +313,27 @@ export function validate({ records, docs, hashes = {}, editorial = [], exempt = 
       const prov = provenanceOf(b.body)
       const named = prov.filter((p) => p.record)
       const newest = named.length ? named.reduce((a, p) => (p.date > a.date ? p : a)) : null
+      const row = rowOf(hashes[b.id])
 
-      if (hashes[b.id] !== hash) {
+      if (row.hash !== hash) {
         if (editorialByHash.has(`${b.id}:${hash}`)) {
           // Declared editorial, and the declaration is the diff a reviewer sees.
         } else if (!newest) {
           v.push(
             `${doc}'s ${b.id} body does not match the hash ledger and names no record: an invariant change is ` +
               'recorded or declared editorial, and the ledger is rewritten in the same commit',
+          )
+        } else if (row.provenance && newest.date <= row.provenance) {
+          // THE BRANCH BELOW USED TO SWALLOW THIS, measured on 2026-11-01 by the anchor re-point,
+          // which moved thirteen bodies and watched ten of them ask for nothing but a hash rewrite.
+          // A block that cites ANY record, however old, named one, so the gate's remedy was to
+          // rewrite the hash and no reason was written anywhere: verbatim the class the docblock
+          // above says the ledger exists to close, surviving inside the ledger. The ledger now
+          // records the provenance date it accounted for beside the hash, so a body that moved while
+          // its newest record-naming date stood still is a change that declares itself or is red.
+          v.push(
+            `${doc}'s ${b.id} body moved and the newest record it names is still dated ${newest.date}, which the ` +
+              'ledger already accounted for: declare the edit editorial with a reason, or name the record that made it',
           )
         } else {
           v.push(`${doc}'s ${b.id} body does not match the hash ledger; rewrite it with --record in the same commit`)
@@ -444,6 +470,28 @@ function selfTest() {
       }), 0],
     ['an edit that names a record fails until the ledger is rewritten, and says so',
       patch((r, d, s) => reHash(s, 'a.md', `It holds differently. Added 2026-09-20 by the review (\`REVIEW-2026-09-20-x.md\`).\n\n*Mechanism.* A choke.\n\n*Altitude.* Replaces nothing.`)), 1],
+    // THE BRANCH OF 2026-11-01, and the case is the measurement that produced it: a body edited in
+    // place whose only record-naming sentence is the one the ledger already accounted for. Before the
+    // provenance column this was the generic "rewrite the hash" line, so citing any record, however
+    // old, bought silence for an edit with no reason written anywhere.
+    ['an edit whose newest record is the one the ledger already accounted for fails',
+      patch((r, d, s) => {
+        reHash(s, 'a.md', 'It holds, and now it permits something. Added 2026-09-20 by the review (`REVIEW-2026-09-20-x.md`).\n\n*Mechanism.* A choke.\n\n*Altitude.* Replaces nothing.')
+        s.hashes['AAA-01'] = { hash: base.hashes['AAA-01'], provenance: '2026-09-20' }
+      }), 1],
+    ['the same edit falls through to the hash rewrite once it names a record dated after the one recorded',
+      patch((r, d, s) => {
+        reHash(s, 'a.md', 'It holds, and now it permits something. Added 2026-09-20 by the review (`REVIEW-2026-09-20-x.md`). Extended 2026-09-21 by the late one (`REVIEW-2026-09-21-late.md`).\n\n*Mechanism.* A choke.\n\n*Altitude.* Replaces nothing.')
+        s.hashes['AAA-01'] = { hash: base.hashes['AAA-01'], provenance: '2026-09-20' }
+        r.set('REVIEW-2026-09-21-late.md', round('2026-09-21'))
+      }), 1],
+    ['the same edit declared editorial passes whatever its provenance says',
+      patch((r, d, s) => {
+        const body = 'It holds, and now it permits something. Added 2026-09-20 by the review (`REVIEW-2026-09-20-x.md`).\n\n*Mechanism.* A choke.\n\n*Altitude.* Replaces nothing.'
+        reHash(s, 'a.md', body)
+        s.hashes['AAA-01'] = { hash: base.hashes['AAA-01'], provenance: '2026-09-20' }
+        s.editorial.push({ id: 'AAA-01', hash: hashFor(body), reason: 'an anchor path re-pointed to the file the carry landed' })
+      }), 0],
     ['a provenance line with a sentence break before the record name is still read',
       patch((r, d, s) => {
         const body = 'It holds. Restated 2026-09-21 for hosts. See `REVIEW-2026-09-21-late.md`.\n\n*Mechanism.* A choke.\n\n*Altitude.* Replaces nothing.'
@@ -507,6 +555,27 @@ function selfTest() {
     if (!ok) for (const x of violations) console.log(`        ${x}`)
   }
 
+  // THE TWO BRANCHES SAY DIFFERENT THINGS, and the count cannot tell them apart: both are one
+  // violation, so a mutant that deleted the provenance branch would leave every case above green.
+  // These two read the message.
+  const staleRow = { hash: base.hashes['AAA-01'], provenance: '2026-09-20' }
+  const edited = 'It holds, and now it permits something. Added 2026-09-20 by the review (`REVIEW-2026-09-20-x.md`).\n\n*Mechanism.* A choke.\n\n*Altitude.* Replaces nothing.'
+  const stale = validate(patch((r, d, s) => { reHash(s, 'a.md', edited); s.hashes['AAA-01'] = staleRow }))
+  const okStale = stale.violations.some((x) => x.includes('already accounted for'))
+  if (!okStale) bad++
+  console.log(`${okStale ? 'ok  ' : 'FALLA'}  la rama de proveniencia dice que el ledger ya contaba esa fecha  (${stale.violations[0] ?? 'sin violaciones'})`)
+
+  const fresh = validate(
+    patch((r, d, s) => {
+      reHash(s, 'a.md', edited.replace('*Mechanism.*', 'Extended 2026-09-21 by the late one (`REVIEW-2026-09-21-late.md`).\n\n*Mechanism.*'))
+      s.hashes['AAA-01'] = staleRow
+      r.set('REVIEW-2026-09-21-late.md', round('2026-09-21'))
+    })
+  )
+  const okFresh = fresh.violations.some((x) => x.includes('rewrite it with --record'))
+  if (!okFresh) bad++
+  console.log(`${okFresh ? 'ok  ' : 'FALLA'}  con una fecha posterior la queja vuelve a ser reescribir el ledger  (${fresh.violations[0] ?? 'sin violaciones'})`)
+
   // THE LEDGER'S SHAPE, ROUND-TRIPPED AGAINST THE COMMITTED FILE. `--record` wrote at two spaces
   // over a file committed at one, so the one hash that moved sat inside a 396-line reformat and the
   // ledger stopped being the diff it exists to be. This case fails on the next drift instead.
@@ -544,7 +613,17 @@ if (process.argv.includes('--self-test')) {
   const { docs } = readTree()
   const prev = existsSync(HASHES) ? JSON.parse(readFileSync(HASHES, 'utf8')) : {}
   const hashes = {}
-  for (const [, text] of docs) for (const b of blocksOf(text)) hashes[b.id] = bodyHash(b.body)
+  for (const [, text] of docs) {
+    for (const b of blocksOf(text)) {
+      // The provenance recorded beside the hash is the newest date the body attaches to a record, or
+      // null for the hundred-odd original blocks that attach to none. Writing it is what makes the
+      // next in-place edit visible: the hash alone cannot distinguish an edit that named its record
+      // from one that reused a sentence written a month earlier.
+      const named = provenanceOf(b.body).filter((p) => p.record)
+      const newest = named.length ? named.reduce((a, p) => (p.date > a.date ? p : a)) : null
+      hashes[b.id] = { hash: bodyHash(b.body), provenance: newest ? newest.date : null }
+    }
+  }
   const next = { _: prev._ ?? [], editorial: prev.editorial ?? [], hashes }
   writeFileSync(HASHES, renderLedger(next))
   console.log(`escritas ${Object.keys(hashes).length} huellas en ${HASHES}`)
