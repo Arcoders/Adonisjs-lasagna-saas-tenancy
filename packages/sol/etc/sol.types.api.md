@@ -13,6 +13,7 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
 // @public
 export interface ActiveTenantScope {
     readonly [ACTIVE_TENANT_SCOPE]: true;
+    readonly actor: ScopeActor;
     readonly admitted: TenantLifecycleDisposition;
     readonly entry: ScopeEntryKind;
     readonly expiresAt: number;
@@ -402,6 +403,10 @@ export type PlatformPrincipal = {
 export interface PlatformSession {
     readonly [PLATFORM_SESSION]: true;
     close(reason: string): Promise<void>;
+    enterTenant<T>(tenant: TenantModelContract, options: {
+        readonly accepts: ScopeAdmissionSet;
+        readonly bypassSoftCap?: boolean;
+    }, fn: () => T | Promise<T>): Promise<T>;
     readonly expiresAt: number;
     readonly grants: readonly PlatformGrant[];
     readonly id: PlatformSessionId;
@@ -561,6 +566,14 @@ export interface SatelliteConfigRegistry {
 
 // @public
 export const SCOPE_ENTRY_KINDS: readonly ["request", "job", "command", "tick"];
+
+// @public
+export type ScopeActor = {
+    readonly kind: 'tenant';
+} | {
+    readonly kind: 'platform';
+    readonly session: PlatformSession;
+};
 
 // @public
 export type ScopeAdmission = 'serve' | TenantRefusalReason;

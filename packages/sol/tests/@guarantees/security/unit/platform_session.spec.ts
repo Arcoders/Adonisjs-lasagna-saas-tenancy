@@ -1,13 +1,21 @@
 import { test } from '@japa/runner'
 import type { HttpContext } from '@adonisjs/core/http'
+import PlatformEntryRefusedException from '../../../../src/exceptions/platform_entry_refused_exception.js'
 import PlatformSessionRefusedException from '../../../../src/exceptions/platform_session_refused_exception.js'
+import TenantLifecycleRefusedException from '../../../../src/exceptions/tenant_lifecycle_refused_exception.js'
 import { setConfig } from '../../../../src/config.js'
 import { __resetConfigForTests } from '../../../../src/testing/config_reset.js'
 import {
   __resetPlatformSessionLedger,
   __setPlatformSessionLedgerForTests,
+  assertPlatformSessionOpen,
   runAsPlatform,
 } from '../../../../src/scope/platform_session.js'
+import { admitTenantScope } from '../../../../src/scope/active_tenant_scope.js'
+import { tenancy } from '../../../../src/tenancy.js'
+import { __configureTenancyForTests } from '../../../../src/boot/tenancy_seam.js'
+import BootstrapperRegistry from '../../../../src/scope/bootstrapper_registry.js'
+import TenantLogContext from '../../../../src/observability/tenant_log_context.js'
 import {
   __mintOperatorRequestForTests,
   __resetOperatorRequestRegistry,
@@ -20,8 +28,9 @@ import {
 import { MAX_PLATFORM_SESSION_HORIZON_MS } from '../../../../src/scope/horizon.js'
 import type { PlatformSessionLedger } from '../../../../src/scope/platform_session.js'
 import type { MultitenancyConfig } from '../../../../src/types/config.js'
+import type { TenantModelContract } from '../../../../src/types/contracts.js'
 import type { PlatformGrant } from '../../../../src/types/platform_grants.js'
-import type { OperatorRequest } from '../../../../src/types/platform_session.js'
+import type { OperatorRequest, PlatformSession } from '../../../../src/types/platform_session.js'
 
 /**
  * SCP-05's runtime half in wave 3: a platform session sol mints, the host attributes and authorizes,
@@ -59,12 +68,13 @@ import type { OperatorRequest } from '../../../../src/types/platform_session.js'
  *     here opens a transaction, and `scoped_transaction.spec.ts`'s two RECORDED LIMIT tests stay
  *     green on purpose: a backoffice client with no tenant scope is still refused in this tree,
  *     because nothing in this package can yet produce the value the widening would admit.
- *   - `enterTenant`. It mints an `ActiveTenantScope` with the actor member LIF-02's brand gains, and
- *     it lands with that member in the second commit of this wave, for the reason `types/scope.ts`
- *     already states about it: a field with no reader is the R4 shape this design exists to refuse.
- *   - THE REQUEST-PATH RULE. The widening of `seal.tenant_context` that lets a request which resolved
- *     no tenant open a tenant scope only with a platform actor is about `enterTenant` and travels
- *     with it.
+ *   - THE REQUEST PATH AND THE ADAPTER. `enterTenant` landed in this wave's second commit with the
+ *     `ActiveTenantScope` member it sets, and its cases are at the end of this file; what is NOT
+ *     here is either of its two readers in situ. The widened `seal.tenant_context` and the adapter's
+ *     per-statement check are driven through the adapter and the resolver themselves, in
+ *     `isolation/unit/platform_tenant_entry.spec.ts`, because what they are about is a request and a
+ *     statement rather than a session. The cases below hold the question the adapter asks; that file
+ *     holds the adapter asking it.
  *
  * THE COMPILE-FAILURE HALF IS A SEPARATE FILE, as it is for LIF-02 and SCP-04:
  * `platform_session_types.spec.ts` in the contracts tier carries the brands, the exclusive source
@@ -93,6 +103,52 @@ function found<T>(value: T | undefined, what: string): T {
   return value
 }
 
+/**
+ * The error a promise rejected with, so a case can read the refusal's CLOSED VOCABULARY instead of
+ * matching its message.
+ *
+ * The cases above use `assert.rejects(fn, /regex/)` and the ones below do not, which is a difference
+ * worth one paragraph. A message is prose and the `refusal` member is a member of a closed set, and
+ * this repository has now paid three times for a text match standing in for a reader: most recently
+ * in SCP-04's own spec, where `SCOPED_TRANSACTION` matched inside the string
+ * `'E_SCOPED_TRANSACTION_MISMATCH'` because `_` is a word character. A case that asserts
+ * `refusal === 'session-closed'` cannot pass because the sentence happened to contain the word.
+ */
+async function rejection(promise: Promise<unknown>): Promise<unknown> {
+  try {
+    await promise
+  } catch (error) {
+    return error
+  }
+  throw new Error('expected a rejection and the promise resolved')
+}
+
+/** The refusal member, read off a value the case has already asserted the type of. */
+function asEntryRefusal(error: unknown): PlatformEntryRefusedException {
+  if (!(error instanceof PlatformEntryRefusedException)) {
+    throw new Error(`expected a PlatformEntryRefusedException and got ${String(error)}`)
+  }
+  return error
+}
+
+const TENANT_ID = '11111111-1111-4111-8111-111111111111'
+
+/**
+ * A tenant row, as LIF-02's classifier reads one: the id, the status and the soft-delete axis.
+ *
+ * It is a cast and not a Lucid model for the reason every other spec in this tree casts one: the
+ * classifier reads three fields, and building a real model would need a connection this tier does
+ * not have.
+ */
+function tenantModel(overrides: { status?: string; isDeleted?: boolean } = {}) {
+  return {
+    id: TENANT_ID,
+    name: 'Tenant One',
+    status: overrides.status ?? 'active',
+    isDeleted: overrides.isDeleted ?? false,
+  } as unknown as TenantModelContract
+}
+
 const OPERATOR_GRANTS = ['shared-plane:read', 'audit:read'] as const
 
 /**
@@ -118,10 +174,17 @@ function ledgerStub(
     expiresAt?: number
     openThrows?: Error
     closeThrows?: Error
+    isOpenThrows?: Error
   } = {}
 ) {
   const opens: Array<Parameters<PlatformSessionLedger['open']>[0]> = []
   const closes: Array<Parameters<PlatformSessionLedger['close']>[0]> = []
+  const asked: string[] = []
+  // What `sol:platform:revoke` does from another process, which is the case the per-statement check
+  // exists for and the one no in-process flag can see. A test calls `revoke()` and the session
+  // object knows nothing about it, exactly as a serving process knows nothing about the owner's
+  // command.
+  const revoked = new Set<string>()
 
   const ledger: PlatformSessionLedger = {
     async open(args) {
@@ -136,9 +199,14 @@ function ledgerStub(
       if (overrides.closeThrows) throw overrides.closeThrows
       closes.push(args)
     },
+    async isOpen(args) {
+      if (overrides.isOpenThrows) throw overrides.isOpenThrows
+      asked.push(args.id)
+      return !revoked.has(args.id)
+    },
   }
 
-  return { ledger, opens, closes }
+  return { ledger, opens, closes, asked, revoke: (id: string) => revoked.add(id) }
 }
 
 /** Every audit row the run wrote, in order, as `{ action, actorType, actorId, metadata }`. */
@@ -186,11 +254,20 @@ test.group('SCP-05 the platform session', (group) => {
   group.each.setup(() => {
     __resetConfigForTests()
     __resetOperatorRequestRegistry()
+    // `enterTenant` binds a real `AsyncLocalStorage` store and runs the bootstrapper lifecycle, so
+    // the two singletons behind that are injected rather than resolved from a container this tier
+    // does not boot. It is the same seam `scoped_transaction.spec.ts` uses for the log context, with
+    // the registry beside it because the bind path runs both.
+    __configureTenancyForTests({
+      logCtx: new TenantLogContext(),
+      registry: new BootstrapperRegistry(),
+    })
     return () => {
       __resetPlatformSessionLedger()
       __resetPlatformAuditWriter()
       __resetConfigForTests()
       __resetOperatorRequestRegistry()
+      __configureTenancyForTests({})
     }
   })
 
@@ -851,9 +928,9 @@ test.group('SCP-05 the platform session', (group) => {
   test('no platform row names a tenant, because a platform session belongs to none', async ({
     assert,
   }) => {
-    // `tenant-entered` is the one outcome whose row names a tenant, and its writer is `enterTenant`,
-    // which lands in the second commit of this wave. Until then every row here is tenant-less, and
-    // this case is what will go red the day that stops being true by accident rather than on purpose.
+    // `tenant-entered` is the one outcome whose row names a tenant, and its writer is `enterTenant`.
+    // This run enters none, so every row it writes is tenant-less, and the case below that reads the
+    // entry row is the other half of the same claim.
     host(undefined)
     __setPlatformSessionLedgerForTests(ledgerStub().ledger)
     const rows = auditSink()
@@ -865,5 +942,353 @@ test.group('SCP-05 the platform session', (group) => {
     )
 
     for (const row of rows) assert.isNull(row.tenantId)
+  })
+
+  // ---------------------------------------------------------------------------------------------
+  // `enterTenant`: the one door a platform principal reaches a tenant's data through.
+  // ---------------------------------------------------------------------------------------------
+
+  test('enterTenant without tenant:enter is refused, and nothing is entered', async ({
+    assert,
+  }) => {
+    // SCP-05's Mutant field: "Call `session.enterTenant` without `tenant:enter`: typed refusal". The
+    // grant check is HERE and not at the LIF-02 door, which is why `tenancy.run` takes no actor: the
+    // mint sets whatever actor it is handed, so this method is the only route to a platform one.
+    host(undefined)
+    __setPlatformSessionLedgerForTests(ledgerStub().ledger)
+    const rows = auditSink()
+    let ran = false
+
+    const error = await rejection(
+      runAsPlatform(
+        { system: { entry: 'tick', name: 'audit-chain-verify' } },
+        { grants: ['shared-plane:read'], reason: 'verify' },
+        (session) =>
+          session.enterTenant(tenantModel(), { accepts: ['serve'] }, async () => {
+            ran = true
+          })
+      )
+    )
+
+    assert.instanceOf(error, PlatformEntryRefusedException)
+    assert.equal(asEntryRefusal(error).refusal, 'missing-grant')
+    assert.isFalse(ran, 'fn must not run when the session may not enter')
+    assert.isUndefined(
+      rows.find((r) => r.action.endsWith(':tenant-entered')),
+      'a refused entry writes no entry row'
+    )
+  })
+
+  test('the scope enterTenant mints carries THIS session as its actor', async ({ assert }) => {
+    // The member and its reader land together, which is the rule `types/scope.ts` states for this
+    // exact field: a field with no reader is the R4 shape. What reads it is the adapter's
+    // per-statement check and the widened seal, and what sets it is this and nothing else.
+    host(undefined)
+    __setPlatformSessionLedgerForTests(ledgerStub().ledger)
+    auditSink()
+
+    const { actor, session } = await runAsPlatform(
+      { system: { entry: 'command', name: 'tenant-exec' } },
+      { grants: ['tenant:enter'], reason: 'node ace tenant:exec db:seed' },
+      (platform) =>
+        platform.enterTenant(tenantModel(), { accepts: ['serve'] }, async () => ({
+          actor: tenancy.currentScope()?.actor,
+          session: platform,
+        }))
+    )
+
+    assert.equal(actor?.kind, 'platform')
+    assert.equal(
+      actor?.kind === 'platform' ? actor.session : undefined,
+      session,
+      'the actor must carry the very session object, not a copy of its id'
+    )
+  })
+
+  test('an ordinary door mints the TENANT actor, so the two are distinguishable', ({ assert }) => {
+    // The null mutant of the case above, and the reason `ScopeActor` is a union rather than an
+    // optional session: "this is the tenant's own work" is a thing the scope SAYS.
+    const scope = admitTenantScope({
+      tenant: tenantModel(),
+      entry: 'job',
+      accepts: ['serve'],
+    })
+    assert.deepEqual(scope.actor, { kind: 'tenant' })
+  })
+
+  test("the entered scope's horizon is no later than the session's expiry", async ({ assert }) => {
+    // SCP-05's own words. The session here expires in one minute and the scope's default horizon is
+    // five, so a scope that took the default would outlive the authority that opened it.
+    host(undefined)
+    const expiresAt = Date.now() + 60_000
+    __setPlatformSessionLedgerForTests(ledgerStub({ expiresAt }).ledger)
+    auditSink()
+
+    const scopeExpiry = await runAsPlatform(
+      { system: { entry: 'command', name: 'tenant-exec' } },
+      { grants: ['tenant:enter'], reason: 'exec' },
+      (session) =>
+        session.enterTenant(
+          tenantModel(),
+          { accepts: ['serve'] },
+          async () => tenancy.currentScope()?.expiresAt
+        )
+    )
+
+    assert.isNumber(scopeExpiry)
+    assert.isAtMost(
+      scopeExpiry ?? Number.POSITIVE_INFINITY,
+      expiresAt,
+      'the scope must not outlive the session'
+    )
+  })
+
+  test('the entry row names the tenant, the principal and the accepts set', async ({ assert }) => {
+    // `tenant-entered` is the one outcome whose row names a tenant, which is what puts the entry in
+    // THAT tenant's own chain once WRM-03 chains the audit table in wave 8. Unchained until then.
+    host(undefined)
+    __setPlatformSessionLedgerForTests(ledgerStub().ledger)
+    const rows = auditSink()
+
+    await runAsPlatform(
+      { system: { entry: 'command', name: 'tenant-exec' } },
+      { grants: ['tenant:enter'], reason: 'node ace tenant:exec db:seed' },
+      (session) =>
+        session.enterTenant(tenantModel(), { accepts: ['serve', 'suspended'] }, async () => 'ok')
+    )
+
+    const entered = found(
+      rows.find((r) => r.action.endsWith(':tenant-entered')),
+      'a tenant-entered row'
+    )
+    assert.equal(entered.tenantId, TENANT_ID)
+    assert.equal(entered.actorType, 'system')
+    assert.equal(entered.actorId, 'tenant-exec')
+    assert.deepEqual(entered.metadata['accepts'], ['serve', 'suspended'])
+    assert.equal(entered.metadata['reason'], 'node ace tenant:exec db:seed')
+  })
+
+  test('the entry row is written BEFORE fn runs, so a refusal inside fn is attributable', async ({
+    assert,
+  }) => {
+    // SCP-05: "the scope, the rows written inside it and every refusal name who entered". A row
+    // written on the way out would miss exactly the runs worth reading.
+    host(undefined)
+    __setPlatformSessionLedgerForTests(ledgerStub().ledger)
+    const rows = auditSink()
+
+    let enteredWhenFnRan = 0
+    await runAsPlatform(
+      { system: { entry: 'command', name: 'tenant-exec' } },
+      { grants: ['tenant:enter'], reason: 'exec' },
+      (session) =>
+        session.enterTenant(tenantModel(), { accepts: ['serve'] }, async () => {
+          enteredWhenFnRan = rows.filter((r) => r.action.endsWith(':tenant-entered')).length
+        })
+    )
+
+    assert.equal(enteredWhenFnRan, 1)
+  })
+
+  test('LIF-02 still classifies, so a platform actor does not widen WHICH states may be entered', async ({
+    assert,
+  }) => {
+    // The half of SCP-05 that is easy to get wrong in the generous direction. A session widens WHO
+    // may enter a tenant; the accepts set still decides which tenants may be entered at all, and a
+    // suspended tenant behind `['serve']` is refused by the same door that refuses a host's job.
+    host(undefined)
+    __setPlatformSessionLedgerForTests(ledgerStub().ledger)
+    auditSink()
+
+    const error = await rejection(
+      runAsPlatform(
+        { system: { entry: 'command', name: 'tenant-exec' } },
+        { grants: ['tenant:enter'], reason: 'exec' },
+        (session) =>
+          session.enterTenant(
+            tenantModel({ status: 'suspended' }),
+            { accepts: ['serve'] },
+            async () => 'ok'
+          )
+      )
+    )
+
+    assert.instanceOf(error, TenantLifecycleRefusedException)
+  })
+
+  test('the entered scope names the door the SESSION was opened at', async ({ assert }) => {
+    // SCP-03's vocabulary has four doors and the scope has to name one. The session already knows
+    // which: a system source carries its `entry` in the ledger line the scan holds, and an operator
+    // source is a request by construction. Guessing here would put the wrong door in LIF-04's
+    // refusal event and in every log line of the run.
+    host(undefined)
+    __setPlatformSessionLedgerForTests(ledgerStub().ledger)
+    auditSink()
+
+    const entry = await runAsPlatform(
+      { system: { entry: 'tick', name: 'audit-chain-verify' } },
+      { grants: ['tenant:enter'], reason: 'nightly' },
+      (session) =>
+        session.enterTenant(
+          tenantModel(),
+          { accepts: ['serve'] },
+          async () => tenancy.currentScope()?.entry
+        )
+    )
+
+    assert.equal(entry, 'tick')
+  })
+
+  test('an operator session enters at the request door and attributes to the operator', async ({
+    assert,
+  }) => {
+    host({ resolveOperator: resolvesTo('ops-7'), authorize: grantsAll })
+    __setPlatformSessionLedgerForTests(ledgerStub().ledger)
+    const rows = auditSink()
+    const ctx = context()
+    __mintOperatorRequestForTests(ctx)
+    const lookup = operatorRequestOf(ctx)
+    assert.equal(lookup.kind, 'dispatched')
+    if (lookup.kind !== 'dispatched') return
+
+    const entry = await runAsPlatform(
+      { operator: { request: lookup.request } },
+      { grants: ['tenant:enter'], reason: 'incident 4821' },
+      (session) =>
+        session.enterTenant(
+          tenantModel(),
+          { accepts: ['serve'] },
+          async () => tenancy.currentScope()?.entry
+        )
+    )
+
+    assert.equal(entry, 'request')
+    const entered = found(
+      rows.find((r) => r.action.endsWith(':tenant-entered')),
+      'a tenant-entered row'
+    )
+    assert.equal(entered.actorType, 'admin')
+    assert.equal(entered.actorId, 'ops-7')
+  })
+
+  test('a session closed by its own holder cannot then enter a tenant', async ({ assert }) => {
+    host(undefined)
+    __setPlatformSessionLedgerForTests(ledgerStub().ledger)
+    auditSink()
+
+    const error = await rejection(
+      runAsPlatform(
+        { system: { entry: 'command', name: 'tenant-exec' } },
+        { grants: ['tenant:enter'], reason: 'exec' },
+        async (session) => {
+          await session.close('done early')
+          return session.enterTenant(tenantModel(), { accepts: ['serve'] }, async () => 'ok')
+        }
+      )
+    )
+
+    assert.instanceOf(error, PlatformEntryRefusedException)
+    assert.equal(asEntryRefusal(error).refusal, 'session-closed')
+  })
+
+  // ---------------------------------------------------------------------------------------------
+  // The per-statement check, at the function the adapter calls. The adapter's own wiring is in
+  // `tenant_adapter_platform_statements.spec.ts`; what these cases hold is the question it asks.
+  // ---------------------------------------------------------------------------------------------
+
+  test('the per-statement check asks the LEDGER and not the session object', async ({ assert }) => {
+    // The whole reason this costs a round trip. The in-process flag catches a `fn` that closed its
+    // own session; what no flag can see is `sol:platform:revoke`, which writes the closure row from
+    // the provisioning connection in another process, and that is section 7's decision 9.
+    host(undefined)
+    const stub = ledgerStub()
+    __setPlatformSessionLedgerForTests(stub.ledger)
+    auditSink()
+
+    await runAsPlatform(
+      { system: { entry: 'command', name: 'tenant-exec' } },
+      { grants: ['tenant:enter'], reason: 'exec' },
+      async (session) => {
+        await assertPlatformSessionOpen(session, TENANT_ID)
+        await assertPlatformSessionOpen(session, TENANT_ID)
+      }
+    )
+
+    assert.equal(stub.asked.length, 2, 'the ledger is asked once per statement, not once per scope')
+  })
+
+  test('a session revoked from another process stops the next statement', async ({ assert }) => {
+    host(undefined)
+    const stub = ledgerStub()
+    __setPlatformSessionLedgerForTests(stub.ledger)
+    auditSink()
+
+    const error = await rejection(
+      runAsPlatform(
+        { system: { entry: 'command', name: 'tenant-exec' } },
+        { grants: ['tenant:enter'], reason: 'exec' },
+        async (session) => {
+          // One statement passes.
+          await assertPlatformSessionOpen(session, TENANT_ID)
+          // The owner revokes. Nothing in this process is told.
+          stub.revoke(session.id)
+          await assertPlatformSessionOpen(session, TENANT_ID)
+        }
+      )
+    )
+
+    assert.instanceOf(error, PlatformEntryRefusedException)
+    assert.equal(asEntryRefusal(error).refusal, 'session-closed')
+  })
+
+  test('a ledger that will not answer REFUSES the statement rather than admitting it', async ({
+    assert,
+  }) => {
+    // The posture is the open's and not the closure's: the row is the authority, so a statement that
+    // cannot confirm the authority has none. Admitting it because the database was busy would turn
+    // an outage into a cross-tenant read.
+    host(undefined)
+    __setPlatformSessionLedgerForTests(
+      ledgerStub({ isOpenThrows: new Error('central connection refused') }).ledger
+    )
+    auditSink()
+
+    const error = await rejection(
+      runAsPlatform(
+        { system: { entry: 'command', name: 'tenant-exec' } },
+        { grants: ['tenant:enter'], reason: 'exec' },
+        (session) => assertPlatformSessionOpen(session, TENANT_ID)
+      )
+    )
+
+    assert.instanceOf(error, PlatformEntryRefusedException)
+    assert.equal(asEntryRefusal(error).refusal, 'session-unreadable')
+  })
+
+  test('a FABRICATED platform actor is refused, which is what a double cast reaches', async ({
+    assert,
+  }) => {
+    // The brand cannot refuse a double cast, as no brand in this package can. What refuses it is
+    // that the class is module-private to the mint, so a value that is not an instance of it was
+    // minted by nothing. The structural alternative, reading the id off the actor and asking the
+    // ledger about THAT, would have admitted this the moment the id named a real open session,
+    // which is the hole the review's first panel found.
+    host(undefined)
+    __setPlatformSessionLedgerForTests(ledgerStub().ledger)
+    auditSink()
+
+    const forged = {
+      id: 'a-real-looking-session-id',
+      principal: { kind: 'system', name: 'tenant-exec' },
+      grants: ['tenant:enter'],
+      reason: 'forged',
+      expiresAt: Date.now() + 60_000,
+      close: async () => {},
+      enterTenant: async () => undefined,
+    } as unknown as PlatformSession
+
+    const error = await rejection(assertPlatformSessionOpen(forged, TENANT_ID))
+    assert.instanceOf(error, PlatformEntryRefusedException)
+    assert.equal(asEntryRefusal(error).refusal, 'session-closed')
   })
 })

@@ -3,6 +3,7 @@ import type { HttpRequest } from '@adonisjs/core/http'
 import assert from 'node:assert'
 import IsthmusTenantMismatchException from '../exceptions/unpublished/isthmus_tenant_mismatch_exception.js'
 import MissingTenantHeaderException from '../exceptions/missing_tenant_header_exception.js'
+import PlatformEntryRefusedException from '../exceptions/platform_entry_refused_exception.js'
 import { memoizedTenantId, resolveTenantId } from '../http/request_macros.js'
 import { emitIsthmusEvent } from '../isthmus/audit.js'
 import { isUuidV4 } from '../sdk/identifier.js'
@@ -57,7 +58,14 @@ export default class TenantContextResolver {
         const context = HttpContext.get()
         if (context) {
           const fromRequest = this.#comparandId(context.request)
-          if (fromRequest && fromRequest !== fromTenancy) {
+          // `!fromRequest` and not `=== undefined`, which is the exact inverse of the truthiness
+          // test this branch was split out of: an empty string is not a tenant anybody resolved, and
+          // reading it as "resolved none" is the fail-closed direction.
+          if (!fromRequest) {
+            // SCP-05 widened the seal HERE, and this branch did not exist before it: a request that
+            // resolved no tenant used to route under the scope's tenant with nothing compared.
+            this.#assertPlatformActor(fromTenancy)
+          } else if (fromRequest !== fromTenancy) {
             // The broadcast event fans out to every subscribed plugin, so the
             // FOREIGN request id goes out only as a non-reversible correlation
             // token. The precise ids stay server-side, in the exception the host
@@ -80,6 +88,58 @@ export default class TenantContextResolver {
     const tenantId = this.#syncChainId(context.request)
     assert(tenantId && isUuidV4(tenantId), new MissingTenantHeaderException())
     return tenantId
+  }
+
+  /**
+   * SCP-05's half of the context seal: a request that resolved NO tenant may open a tenant scope
+   * only when its actor is a platform session.
+   *
+   * IT IS SECTION 7'S DECISION 8 AND IT HAS TWO HALVES, only one of which is new. A request that
+   * resolved tenant X keeps today's seal, which is the compare beside this call and which refuses a
+   * scope for any other tenant whatever its actor, so a platform session does not widen what a
+   * tenant's own domain can reach. A request that resolved NO tenant, which is the admin's and every
+   * central-domain request, is this branch, and before SCP-05 it was not a branch at all: the
+   * compare only ran when the request had an id of its own, so an operator's console code entering a
+   * tenant from the central domain produced a scope indistinguishable from the tenant's own work.
+   * That is the one rule that stops an operator's reads and writes being recorded as the tenant's,
+   * and it is why the refusal is here rather than in a middleware a host can leave out.
+   *
+   * ITS COST IS IN SCP-05'S ADDITIVE FIELD AND IT IS A REAL BEHAVIOUR CHANGE. A host that enters a
+   * tenant from its central domain, a signup flow or a provider webhook, now does so through
+   * `session.enterTenant` inside a ledgered system session. The alternative kept visible is to leave
+   * such entries attributed to the tenant and rely on each satellite's own review, which is the
+   * state the old admin is in and which the review measured: twelve handlers returning a tenant's
+   * data or state with no record at all.
+   *
+   * THE ONE EDGE WORTH KNOWING, because a host can meet it and the message will not explain itself.
+   * "Resolved no tenant" is read from the request AT THIS MOMENT, through the same authority routing
+   * uses: the id `request.tenant()` memoized, or the synchronous resolver chain. A `domain` strategy
+   * yields no synchronous id, so a host that opens `tenancy.run` inside a tenant-domain request
+   * BEFORE calling `request.tenant()` is refused here. That is literally correct under the rule and
+   * it is also the context-confusion class this whole seal exists for, so it is refused rather than
+   * special-cased; the fix at such a site is to resolve the request's tenant first, which both
+   * shipped middlewares already do.
+   *
+   * It is not a `tenancy.currentScope()` that can be absent. `currentId()` reads the scope's own
+   * tenant id, so reaching this method at all means a scope is bound; the `undefined` branch is
+   * fail-closed rather than reachable, and it refuses for the one state that would make it
+   * reachable, which is a log context bound to something that is not a scope.
+   */
+  #assertPlatformActor(tenantId: string): void {
+    const scope = tenancy.currentScope()
+    if (scope && scope.actor.kind === 'platform') return
+
+    emitIsthmusEvent('seal.tenant_context', {
+      tenantId,
+      metadata: { refusal: 'no-platform-actor', entry: scope?.entry ?? 'unknown' },
+    })
+    throw new PlatformEntryRefusedException({
+      refusal: 'no-platform-actor',
+      tenantId,
+      detail:
+        `This request resolved no tenant of its own, so the only authority under which it may ` +
+        `reach one is a platform session, and this scope was opened with the tenant actor.`,
+    })
   }
 
   /**

@@ -4,16 +4,20 @@ import { resolveTenantRepository } from '../sdk/resolve_tenant_repository.js'
 import type { TenantModelContract, TenantStatus } from '../types/contracts.js'
 import { tenancy } from '../tenancy.js'
 import { OPERATIONAL_ADMITS } from '../scope/active_tenant_scope.js'
-import { MAX_SCOPE_HORIZON_MS } from '../scope/horizon.js'
+import { MAX_PLATFORM_SESSION_HORIZON_MS } from '../scope/horizon.js'
+import type { PlatformSession } from '../types/platform_session.js'
 
 /**
  * Run an arbitrary ace command in the context of one or more tenants. The
  * generic counterpart to `tenants:run` in `stancl/tenancy` for Laravel.
  *
  * For each tenant matching the filter, the inner command runs inside
- * `tenancy.run(tenant, fn)` so the active isolation driver routes
+ * `session.enterTenant(tenant, ..., fn)` so the active isolation driver routes
  * connections, AsyncLocalStorage logging is set, and any registered
- * bootstrappers fire.
+ * bootstrappers fire. It used to be `tenancy.run`, and SCP-05 is why it is not:
+ * this is a platform principal entering a tenant's data, so the authority is
+ * recorded once per invocation and the entry once per tenant. It therefore needs
+ * sol's central-plane session ledger to exist, which is one migration.
  *
  * Selection:
  *   --tenant=<id>     repeat or pass a comma list to target specific tenants
@@ -90,7 +94,48 @@ export default class TenantExec extends BaseCommand {
   })
   declare dryRun: boolean
 
+  /**
+   * One platform session per invocation, and the whole sweep inside it.
+   *
+   * THIS COMMAND IS THE ONE OPERATOR PATH SOL ROUTES ITSELF, which is SCP-05's fifth honest limit in
+   * its own words: a host's jobs are the host's, and a job that calls `tenancy.run` records an
+   * operator's work as the tenant's own unless it enters through `enterTenant`. So the command that
+   * ships with sol and runs arbitrary code inside arbitrary tenants cannot be left to that rule.
+   *
+   * THE SOURCE IS A LITERAL AT THE CALL SITE AND THE SCAN REQUIRES IT. `check-platform-sessions.mjs`
+   * rule 3 refuses a source held in a variable or built at runtime, because a system source's
+   * grants and reason are chosen by the code that opens it and its line in
+   * `platform-sessions.ledger.json` is the only review it gets. That line is `tenant-exec`, and it
+   * carries exactly the one grant below.
+   *
+   * ONE SESSION FOR THE WHOLE SWEEP AND NOT ONE PER TENANT, which is section 7's decision 6: one
+   * session per unit of work, and the unit of work here is the operator's command, not each tenant
+   * it reaches. Each tenant still gets its own `tenant-entered` row naming it, so the trail is per
+   * tenant while the authority is per invocation. The horizon is the platform maximum rather than
+   * the five-minute default for the same reason this command used to ask for the scope maximum: the
+   * command it runs is arbitrary and the operator chose it. A sweep that outlives an hour is
+   * refused at its next entry and re-run, which is the outcome decision 6 names.
+   *
+   * IT OPENS EVEN FOR `--dry-run`, deliberately. A dry run enters no tenant and writes no
+   * `tenant-entered` row, so the session row it leaves is accurate and nearly free; what it buys is
+   * that an operator whose roster row does not carry `tenant:enter` finds out from a dry run instead
+   * of from the first real one. The cost is the one SCP-05's additive field prices: this command
+   * needs the central-plane migration to have run, on every path including the one that changes
+   * nothing.
+   */
   async run() {
+    return tenancy.runAsPlatform(
+      { system: { entry: 'command', name: 'tenant-exec' } },
+      {
+        grants: ['tenant:enter'],
+        reason: `node ace tenant:exec ${this.command} ${(this.commandArgs ?? []).join(' ')}`.trim(),
+        horizonMs: MAX_PLATFORM_SESSION_HORIZON_MS,
+      },
+      (session) => this.#sweep(session)
+    )
+  }
+
+  async #sweep(session: PlatformSession) {
     const repo = await resolveTenantRepository()
 
     const allowedStatuses = this.#parseStatuses()
@@ -108,18 +153,24 @@ export default class TenantExec extends BaseCommand {
         return true
       }
       try {
-        await tenancy.run(
+        // SCP-05. It enters through the SESSION and no longer through `tenancy.run`, so the scope
+        // carries the session as its actor, this tenant's own trail gets a `tenant-entered` row
+        // naming the operator, and every statement inside is held against the ledger: an owner who
+        // revokes the session mid-sweep stops the next statement rather than the next tenant.
+        //
+        // THE HORIZON IS NO LONGER NAMED HERE and that is not a loss. It used to ask for
+        // `MAX_SCOPE_HORIZON_MS` per tenant; the scope now gets whatever is left of the session's
+        // own hour, which is the bound SCP-05 states and is strictly tighter across a long sweep,
+        // because the old spelling gave every tenant a fresh hour.
+        await session.enterTenant(
           tenant,
           // LIF-02. Wide on purpose and narrowed by the operator instead: this command already
           // selects with `--status` and `--include-deleted`, so refusing here would make
-          // `--status=suspended` unspellable, which is a flag it ships today.
+          // `--status=suspended` unspellable, which is a flag it ships today. A platform session
+          // widens who may enter and never which states may be entered, so this set still decides.
           {
-            entry: 'command',
             accepts: OPERATIONAL_ADMITS,
             bypassSoftCap: true,
-            // SCP-01: the command this runs is arbitrary and the operator chose it, so five
-            // minutes is the wrong default here. The cap still expires it.
-            horizonMs: MAX_SCOPE_HORIZON_MS,
           },
           async () => {
             const result = await this.kernel.exec(this.command, this.commandArgs ?? [])

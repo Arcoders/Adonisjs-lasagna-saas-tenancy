@@ -1,6 +1,7 @@
 import type { HttpContext } from '@adonisjs/core/http'
+import type { TenantModelContract } from './contracts.js'
 import type { PlatformGrant, PlatformGrantSet } from './platform_grants.js'
-import type { ScopeEntryKind } from './scope.js'
+import type { ScopeAdmissionSet, ScopeEntryKind } from './scope.js'
 
 /**
  * SCP-05's published types: the session a platform principal holds, the request brand that proves an
@@ -30,7 +31,8 @@ import type { ScopeEntryKind } from './scope.js'
  * into. So this module declares no `PlatformReadTransaction`: a type whose only producer arrives a
  * wave later is a published name a host could hold and never obtain, and the adapter branch that
  * would admit it would be a branch whose condition no code can reach. `session.enterTenant` is wave
- * 3's and lands with the member of `ActiveTenantScope` it sets.
+ * 3's and landed with the member of `ActiveTenantScope` it sets, in this wave's second commit, so
+ * the one mint this module does declare is the one whose reader exists.
  */
 declare const PLATFORM_SESSION: unique symbol
 
@@ -264,6 +266,51 @@ export interface PlatformSession {
 
   /** The epoch-millisecond instant after which the engine stops admitting this session's reads. */
   readonly expiresAt: number
+
+  /**
+   * Enter one tenant's data as this platform principal, and run `fn` inside the tenant scope.
+   *
+   * It requires `tenant:enter` and refuses without it. The tenant is classified through
+   * `07-lifecycle.md`'s LIF-02 like every other entry, so an operator reaching a suspended tenant
+   * says so in `accepts` and is refused when it does not; a platform session widens who may enter,
+   * never which states may be entered. The scope it mints carries this session as its actor, which
+   * is what puts an operator's name on every row written inside it and what lets sol's adapter ask
+   * the ledger, before each statement, whether this session is still open.
+   *
+   * THE HORIZON IS NOT A PARAMETER AND THAT IS THE INVARIANT'S OWN WORDING: the scope gets a horizon
+   * "no later than the session's expiry", so the bound is the unit of work the session was opened
+   * for and not a second number chosen here. A caller that needs longer asks `runAsPlatform` for a
+   * longer session, which is one place, appears in one audit row, and is capped by
+   * `MAX_PLATFORM_SESSION_HORIZON_MS` in sol and again in SQL. Section 7's decision 6 is that
+   * argument: one session per unit of work, and a report longer than the maximum re-opens and is
+   * recorded twice.
+   *
+   * IT IS THE ONLY WAY INTO A TENANT FROM A REQUEST THAT RESOLVED NONE, which is section 7's
+   * decision 8 and the behaviour change SCP-05's additive field prices. A host entering a tenant
+   * from its central domain, a signup flow or a provider webhook, does so here inside a ledgered
+   * system session; `tenancy.run` on that path is refused under `seal.tenant_context`, because an
+   * operator's work recorded as the tenant's own is the thing this invariant exists to end. A
+   * request that resolved tenant X keeps today's seal and cannot enter any other tenant whatever its
+   * actor.
+   */
+  enterTenant<T>(
+    tenant: TenantModelContract,
+    options: {
+      /**
+       * What this entry accepts, in LIF-03's vocabulary and non-empty. Required, for the reason
+       * every other door requires it: an operator entering a tenant is most often entering one that
+       * is suspended or half provisioned, and a door that decided that for them would either refuse
+       * the case the session exists for or admit every case silently.
+       */
+      readonly accepts: ScopeAdmissionSet
+      /**
+       * Skip the opt-in soft connection cap, as every other door's option does. Defaults to false.
+       * An operational sweep across many tenants sets it; a single operator read does not need to.
+       */
+      readonly bypassSoftCap?: boolean
+    },
+    fn: () => T | Promise<T>
+  ): Promise<T>
 
   /**
    * Close this session early, before `fn` settles.

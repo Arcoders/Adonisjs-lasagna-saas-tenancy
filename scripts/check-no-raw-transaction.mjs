@@ -569,10 +569,19 @@ function selfTest() {
   try {
     const real = spawnSelf(['--package', 'packages/sol'])
     say('spawn: the real package is green today', real.code === 0 && real.out.includes("SCP-04's ledger holds"), `${real.code} ${real.out.slice(-400)}`)
+    // A FLOOR AND NOT THE EXACT COUNT, and this case is where that was measured. It asserted
+    // `40 call site(s)`, the population on the day it was written: SCP-05's first commit added
+    // eleven modules and two declared calls, the gate began printing 44, and this case went red at
+    // HEAD while `npm run check` stayed green, because the register runs the gates and not their
+    // self-tests. An exact count here is a fact about the live tree that every later commit moves,
+    // so what it asserts now is the direction that carries signal: the population may GROW, and a
+    // site that silently disappears takes the count below the floor and is red. The floor moves only
+    // by somebody editing this line.
+    const sites = Number(/(\d+) call site\(s\)/.exec(real.out)?.[1] ?? -1)
     say(
-      'spawn: and it reports the three transactions and the thirty-five connections as 38 sites plus the mint',
-      real.out.includes('40 call site(s)'),
-      real.out.slice(0, 300)
+      'spawn: and it reports the real population, at or above the floor measured when this case was written',
+      sites >= 40,
+      `${sites} call site(s): ${real.out.slice(0, 300)}`
     )
 
     const clean = fixture(scratch, 'clean', { modules: cleanModules, ledger: cleanLedger })

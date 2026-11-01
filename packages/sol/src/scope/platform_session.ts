@@ -2,11 +2,18 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { getConfig } from '../config.js'
 import { getActiveDriver } from '../isolation/active_driver.js'
 import { platformSessionExpiry } from './horizon.js'
+import { admitTenantScope } from './active_tenant_scope.js'
+import { bindTenantScope, ensureTenantConnected } from './tenant_entry.js'
 import { contextOfOperatorRequest } from '../http/operator_request.js'
+import { emitIsthmusEvent } from '../isthmus/audit.js'
 import { recordPlatformAudit } from '../audit/unpublished/platform_audit_writer.js'
+import PlatformEntryRefusedException from '../exceptions/platform_entry_refused_exception.js'
 import PlatformSessionRefusedException from '../exceptions/platform_session_refused_exception.js'
+import type { PlatformEntryRefusal } from '../exceptions/platform_entry_refused_exception.js'
 import type { PlatformCloseCause, PlatformRefusal } from '../audit/platform_audit.js'
 import type { PlatformGrant, PlatformGrantSet } from '../types/platform_grants.js'
+import type { TenantModelContract } from '../types/contracts.js'
+import type { ScopeAdmissionSet, ScopeEntryKind } from '../types/scope.js'
 import type {
   PlatformAuthorization,
   PlatformPrincipal,
@@ -100,6 +107,23 @@ export interface PlatformSessionLedger {
 
   /** Close it, by the secret and never by the id, which is what makes a read of the ledger useless. */
   close(args: { secret: string; cause: PlatformCloseCause; reason: string }): Promise<void>
+
+  /**
+   * Whether this session is still open, which is what the adapter asks before every statement in an
+   * operator's tenant scope.
+   *
+   * IT TAKES THE ID AND NOT THE SECRET, and that is the one place in this interface where the id is
+   * the right argument. The secret is what AUTHORIZES an act, so `close` takes it and an id closes
+   * nothing (**Observed** [N21b]); this method authorizes nothing at all. It asks a question about a
+   * row, from code that already holds the session object, and the definer function behind it answers
+   * a boolean and returns no column of the row. So handing it the secret would spread the secret
+   * across one more call path in exchange for nothing.
+   *
+   * ITS POSTURE IS THE CALLER'S, NOT THIS INTERFACE'S. An implementation raises when it cannot
+   * answer, and `PlatformSession.assertOpen` turns that into a refusal rather than an admission,
+   * because the row is the authority and a statement that cannot confirm the authority has none.
+   */
+  isOpen(args: { id: string }): Promise<boolean>
 }
 
 /**
@@ -140,6 +164,28 @@ type UnbrandedPlatformSession = {
 }
 
 /**
+ * What the mint hands the constructor, written once rather than at the three places that used to
+ * spell it.
+ *
+ * `entry` IS THE ONE MEMBER THE SESSION KEEPS THAT IT DOES NOT PUBLISH, and `enterTenant` is why it
+ * is kept at all. A scope needs a `ScopeEntryKind` and SCP-03's vocabulary has four; the session
+ * already knows which one, because a system source carries its `entry` in the ledger line the scan
+ * holds and an operator source is a request by construction. Deriving it again inside `enterTenant`
+ * would mean guessing for the operator case, and defaulting to `command` there would put the wrong
+ * door in LIF-04's refusal event and in every log line of the request.
+ */
+type MintArgs = {
+  id: string
+  principal: PlatformPrincipal
+  grants: readonly PlatformGrant[]
+  reason: string
+  expiresAt: number
+  secret: string
+  ledger: PlatformSessionLedger
+  entry: ScopeEntryKind
+}
+
+/**
  * The session object a caller holds, with the secret it never sees.
  *
  * THE CONSTRUCTOR IS PRIVATE, which is the construct `08-scope.md` names and which the review
@@ -170,17 +216,10 @@ class PlatformSession {
 
   readonly #secret: string
   readonly #ledger: PlatformSessionLedger
+  readonly #entry: ScopeEntryKind
   #closed = false
 
-  private constructor(args: {
-    id: string
-    principal: PlatformPrincipal
-    grants: readonly PlatformGrant[]
-    reason: string
-    expiresAt: number
-    secret: string
-    ledger: PlatformSessionLedger
-  }) {
+  private constructor(args: MintArgs) {
     this.id = args.id
     this.principal = args.principal
     this.grants = Object.freeze([...args.grants])
@@ -188,6 +227,7 @@ class PlatformSession {
     this.expiresAt = args.expiresAt
     this.#secret = args.secret
     this.#ledger = args.ledger
+    this.#entry = args.entry
   }
 
   /**
@@ -199,16 +239,143 @@ class PlatformSession {
    * a loophole: this method is not exported, `src/scope/` is published by no entry, and
    * `platform_session.spec.ts` counts the call sites.
    */
-  static mint(args: {
-    id: string
-    principal: PlatformPrincipal
-    grants: readonly PlatformGrant[]
-    reason: string
-    expiresAt: number
-    secret: string
-    ledger: PlatformSessionLedger
-  }): PlatformSession {
+  static mint(args: MintArgs): PlatformSession {
     return new PlatformSession(args)
+  }
+
+  /**
+   * THIS SAME OBJECT, TYPED WITH THE BRAND, and the one sanctioned assertion on it.
+   *
+   * It is a getter on the class rather than a cast in `runAsPlatform` because there are now two
+   * readers: the mint, which hands the branded value to `fn`, and {@link enterTenant}, which puts it
+   * in the scope's actor. Two casts would be two ways to manufacture the brand, and
+   * `active_tenant_scope_mint.spec.ts` holds every brand in this package to one site; keeping the
+   * assertion here is what lets this brand join that table instead of being the one with no scan.
+   *
+   * The `UnbrandedPlatformSession` annotation is what makes the assertion safe rather than merely
+   * legal, which is the hole SCP-04 measured: an assertion does not check the shape it asserts, so a
+   * member added to the interface would otherwise leave this file typechecking clean. Typed first,
+   * the compiler checks every member and the cast adds the brand and nothing else.
+   */
+  get branded(): PlatformSessionContract {
+    const unbranded: UnbrandedPlatformSession = this
+    return unbranded as PlatformSessionContract
+  }
+
+  /**
+   * See {@link PlatformSessionContract.enterTenant}.
+   *
+   * THE ORDER OF THE FIVE STEPS IS LOAD BEARING and it is not the order the invariant's sentence
+   * lists them in, which is worth saying out loud. Check the grant, check that this session is still
+   * open, classify and mint, record the entry, then connect and run. The row is written BEFORE `fn`
+   * so that a refusal inside `fn` is attributable too, which is what SCP-05 means by "the scope, the
+   * rows written inside it and every refusal name who entered"; it is recorded before the connection
+   * is opened for the same reason the ledger row precedes `fn` in the mint above.
+   *
+   * THE GRANT CHECK IS HERE AND NOT AT THE DOOR, which is why `tenancy.run` does not take an actor.
+   * `scope/active_tenant_scope.ts` can set any actor it is handed and asks no questions about
+   * grants: it is the LIF-02 classifier and that is all it is. So the only route to a `platform`
+   * actor is this method, and this method cannot return without having read `tenant:enter` off a
+   * session the host authorized. A published door that accepted an actor would be the same mint with
+   * these four lines skipped.
+   *
+   * WHAT IT DOES NOT DO IS RE-ASK THE HOST. The authorizer answered once, when the session opened,
+   * and `grants` is already the intersection of what was asked and what was returned. Asking again
+   * per tenant would turn one recorded authorization into N unrecorded ones and would make a host
+   * hook part of a loop over the fleet.
+   */
+  async enterTenant<T>(
+    tenant: TenantModelContract,
+    options: { accepts: ScopeAdmissionSet; bypassSoftCap?: boolean },
+    fn: () => T | Promise<T>
+  ): Promise<T> {
+    if (!this.grants.includes('tenant:enter')) {
+      throw entryRefusal('missing-grant', this, tenant.id, {
+        detail:
+          `This session holds ${this.grants.length === 0 ? 'no grants' : this.grants.join(', ')}. ` +
+          `Ask runAsPlatform for tenant:enter, and have the host's authorizer grant it.`,
+      })
+    }
+
+    if (this.#closed) {
+      throw entryRefusal('session-closed', this, tenant.id, {
+        detail:
+          'The session was closed before this entry, so there is no authority to enter under.',
+      })
+    }
+
+    // LIF-02, through the one mint, with SCP-05's actor and a horizon that cannot outlast the
+    // session. `expiresAt - now` is the whole of "no later than the session's expiry": the mint
+    // clamps it again to `MAX_SCOPE_HORIZON_MS`, so the scope gets the SHORTER of the two bounds,
+    // which is the fail-closed direction.
+    const scope = admitTenantScope({
+      tenant,
+      entry: this.#entry,
+      accepts: options.accepts,
+      actor: { kind: 'platform', session: this.branded },
+      horizonMs: this.expiresAt - Date.now(),
+    })
+
+    await recordPlatformAudit('tenant-entered', {
+      sessionId: this.id,
+      principal: this.principal,
+      tenantId: tenant.id,
+      accepts: [...options.accepts],
+      reason: this.reason,
+    })
+
+    await ensureTenantConnected(
+      scope,
+      options.bypassSoftCap === undefined ? {} : { bypassSoftCap: options.bypassSoftCap }
+    )
+    return bindTenantScope(scope, { tenant }, fn)
+  }
+
+  /**
+   * Refuse if this session is no longer open, asking the LEDGER and not only this object.
+   *
+   * THE IN-PROCESS FLAG IS NOT THE ANSWER AND IT IS CHECKED FIRST ANYWAY. `#closed` catches a `fn`
+   * that closed its own session and kept using a scope it entered, which costs nothing. What it
+   * cannot see is `sol:platform:revoke`, which writes the closure row from the provisioning
+   * connection in another process entirely, and that is the case section 7's decision 9 exists for.
+   * So the ledger is asked, through the definer function
+   * `sol_platform_session_is_open`, which also re-reads the expiry the row carries rather than the
+   * one this object cached.
+   *
+   * ITS PRICE IS ONE ROUND TRIP PER STATEMENT IN AN OPERATOR'S TENANT SCOPE, which SCP-05's sixth
+   * honest limit states in those words, and it is paid nowhere else: ordinary tenant work has a
+   * `tenant` actor and never reaches this.
+   *
+   * A LEDGER THAT WILL NOT ANSWER IS A REFUSAL, which is the opposite of the closure posture above
+   * and the same direction as the open's. The row is the authority; a statement that cannot confirm
+   * the authority is a statement with no authority, and admitting it because the database was busy
+   * would make an outage into a cross-tenant read.
+   */
+  async assertOpen(tenantId: string): Promise<void> {
+    if (this.#closed) {
+      throw entryRefusal('session-closed', this, tenantId, {
+        detail: 'The session was closed by its own holder while this tenant scope was still bound.',
+      })
+    }
+
+    let open: boolean
+    try {
+      open = await this.#ledger.isOpen({ id: this.id })
+    } catch (error) {
+      throw entryRefusal('session-unreadable', this, tenantId, {
+        detail:
+          `The session ledger would not say whether this session is open, so there is nothing ` +
+          `standing behind this statement: ${String(error)}`,
+      })
+    }
+
+    if (!open) {
+      throw entryRefusal('session-closed', this, tenantId, {
+        detail:
+          'The ledger carries no open row for this session: it was revoked by the owner or has ' +
+          'passed its horizon.',
+      })
+    }
   }
 
   /** See {@link PlatformSessionContract.close}. Idempotent, because a close is a state and not an event. */
@@ -311,6 +478,11 @@ export async function runAsPlatform<T>(
     expiresAt: opened.expiresAt,
     secret,
     ledger,
+    // SCP-03's door, carried so `enterTenant` can mint a scope that names it. A system source
+    // declares its own, held against its ledger line by the scan; an operator source is a request by
+    // construction, because the only way to obtain one is a token sol's HTTP middleware minted for a
+    // context it dispatched.
+    entry: source.system ? source.system.entry : 'request',
   })
 
   await recordPlatformAudit('opened', {
@@ -323,12 +495,11 @@ export async function runAsPlatform<T>(
     ...(system === undefined ? {} : { system }),
   })
 
-  // THE ONE SANCTIONED ASSERTION on this brand. Everything above it has resolved, authorized and
-  // recorded; the cast adds the brand to a value whose provenance is this function and nothing else.
-  // The literal is typed `UnbrandedPlatformSession` first, so the compiler checks every member the
-  // mint writes and the assertion adds the brand alone, which is the hole SCP-04 measured and closed.
-  const unbranded: UnbrandedPlatformSession = session
-  const handle = unbranded as PlatformSessionContract
+  // The brand, from the one assertion site, which moved onto the class with `enterTenant`: the
+  // actor of an entered tenant scope carries this same branded value, and two casts would be two
+  // ways to manufacture the brand. `PlatformSession.branded` carries the argument and the
+  // `UnbrandedPlatformSession` annotation that makes the assertion checked rather than merely legal.
+  const handle = session.branded
 
   try {
     const result = await fn(handle)
@@ -537,6 +708,92 @@ async function refusal(
 }
 
 /**
+ * SCP-05's per-statement check, as the adapter reaches it: refuse unless this actor's session is
+ * still open.
+ *
+ * IT TAKES THE PUBLISHED INTERFACE AND NARROWS BY `instanceof`, which is the half worth reading.
+ * `ScopeActor`'s `platform` member carries a `PlatformSession`, the interface `/types` publishes,
+ * and a brand cannot refuse a double cast: `{} as unknown as PlatformSession` compiles, as it does
+ * for every brand in this package. So a fabricated actor would reach the adapter carrying an `id`
+ * and an `expiresAt` it chose. What refuses it is that the class is module-private here, so a value
+ * that is not an instance of it was not minted by `runAsPlatform`, whatever its type says, and the
+ * refusal below is what the adapter gets. The structural alternative, reading `.id` off the actor
+ * and asking the ledger about it, would have ADMITTED the fabrication the moment the attacker named
+ * a real open session's id, which is exactly the hole the review's first panel found and the secret
+ * was introduced to close.
+ *
+ * IT IS A FUNCTION HERE RATHER THAN A MEMBER OF THE PUBLISHED INTERFACE for the same reason:
+ * `assertOpen` on the interface would be a method a host could implement, and then the check would
+ * be asking the value under test whether it is valid. The class has it; the interface does not; the
+ * adapter imports this.
+ */
+export async function assertPlatformSessionOpen(
+  session: PlatformSessionContract,
+  tenantId: string
+): Promise<void> {
+  if (!(session instanceof PlatformSession)) {
+    throw entryRefusal('session-closed', undefined, tenantId, {
+      detail:
+        'The scope names a platform actor that this package did not mint, so no ledger row can ' +
+        'stand behind it. A session is obtained only as the argument tenancy.runAsPlatform hands ' +
+        'its callback.',
+    })
+  }
+
+  await session.assertOpen(tenantId)
+}
+
+/**
+ * Emit under `seal.tenant_context` and build the refusal, which the caller throws.
+ *
+ * IT EMITS AND DOES NOT THROW, so the four call sites above read as guards and the compiler narrows
+ * past them. The shape is `throw entryRefusal(...)` and not `await` anything, which is deliberate
+ * after this wave paid for the other shape once: a helper typed `Promise<never>` narrows NOTHING at
+ * an `await`, because TypeScript treats a direct call to a `never` function as unreachable and a
+ * promise of `never` as an ordinary value. `emitIsthmusEvent` is synchronous and never throws out of
+ * the limiter or the dispatcher, so there is nothing here to await in the first place.
+ *
+ * IT GOES ON THE SEAL PLANE AND IS SCP-05'S OWN WORDING: "a tenant scope with no platform actor,
+ * opened for a tenant by a request that resolved none, is refused and emits under
+ * `seal.tenant_context`; so is a statement in an operator's tenant scope whose session is no longer
+ * open". That makes this the THIRD site of one seal, after the resolver's own compare and SCP-04's
+ * client check, and the registry row's `guardFile` still names the resolver. The divergence is the
+ * one SCP-04 already recorded: whether a second and third site are a widened field or rows of their
+ * own is a wave 10 question that `09-isthmus.md`'s GRD-01 owns, and answering it here would be this
+ * file deciding it.
+ *
+ * THE SESSION ID IS IN THE EXCEPTION AND NOT IN THE EVENT. An Isthmus event fans out to every
+ * subscribed plugin, which is why the resolver's own site tokenises the foreign tenant id it did not
+ * expect; the id is a correlation value and not a claim, so publishing it would leak nothing, and
+ * keeping it server-side costs nothing either. The host that catches the exception has it.
+ */
+function entryRefusal(
+  // `kind` and not `refusal`, which shadowed the sibling `refusal` function above and which lint
+  // caught: the two are the same shape for two different vocabularies, a session that did not open
+  // and a tenant that may not be reached, and reading one name as the other is exactly the confusion
+  // the two closed sets exist to prevent.
+  kind: PlatformEntryRefusal,
+  session: { id: string; principal: PlatformPrincipal } | undefined,
+  tenantId: string,
+  args: { detail: string }
+): PlatformEntryRefusedException {
+  emitIsthmusEvent('seal.tenant_context', {
+    tenantId,
+    metadata: {
+      refusal: kind,
+      ...(session === undefined ? {} : { principal: session.principal.kind }),
+    },
+  })
+
+  return new PlatformEntryRefusedException({
+    refusal: kind,
+    tenantId,
+    ...(session === undefined ? {} : { sessionId: session.id }),
+    detail: args.detail,
+  })
+}
+
+/**
  * Whether this array is the non-empty tuple the grant set requires, as a type GUARD rather than a
  * cast.
  *
@@ -717,6 +974,29 @@ const postgresLedger: PlatformSessionLedger = {
       args.reason,
     ])
   },
+
+  /**
+   * The third definer function, and the one that is NOT held to this module by the scan.
+   *
+   * `check-platform-sessions.mjs`'s rule 1 holds `sol_platform_session_open` and
+   * `sol_platform_session_close` to this file and deliberately leaves
+   * `sol_platform_session_is_open` out, which its own source says in those words: it answers a
+   * question and changes nothing, and the two callers it was written for are ISO-13's policies in
+   * wave 4 and the adapter's per-statement check. So this implementation being here is a choice
+   * about where the central connection is resolved, not a permission the scan grants.
+   *
+   * IT NAMES NEITHER RELATION, which is why the function exists rather than the obvious `SELECT`
+   * over the two tables. The runtime role holds no privilege on `sol_platform_sessions` or
+   * `sol_platform_session_closures`, so a direct read would raise `42501` on every statement in
+   * every operator's tenant scope; the definer function is the one thing the runtime role may call,
+   * and that is the arrangement this invariant's migration writes out as an explicit REVOKE rather
+   * than assuming.
+   */
+  async isOpen(args) {
+    const conn = await centralConnection()
+    const result = await conn.rawQuery(`SELECT sol_platform_session_is_open(?) AS open`, [args.id])
+    return firstRow<{ open: boolean }>(result)?.open === true
+  },
 }
 // @sol-invariant-end SCP-05
 
@@ -769,5 +1049,35 @@ const memoryLedger: PlatformSessionLedger = {
        VALUES (?, ?, ?, ?)`,
       [args.secret, args.cause, args.reason, new Date().toISOString()]
     )
+  },
+
+  /**
+   * The same question, over the two plain tables, and the one capability this driver does NOT lose.
+   *
+   * The paragraph above says the session is an attribution record here and not an admission control,
+   * because nothing in the ENGINE reads these rows. The adapter's per-statement check is not the
+   * engine: it is sol's own code asking this method, so an operator's tenant scope stops at its next
+   * statement on `sqlite-memory` exactly as it does on PostgreSQL. What stays lost on this driver is
+   * everything that depends on the engine reading a claim, which is ISO-13's whole half.
+   *
+   * IT JOINS BY SECRET BECAUSE THAT IS HOW THIS LEDGER CLOSES. The PostgreSQL closure row carries
+   * `session_id`, resolved from the secret inside the definer function; here there is no function to
+   * resolve it, so `close` writes the secret and this read follows it. The expiry comparison is
+   * lexicographic over the ISO-8601 strings `open` wrote, which sorts correctly because they are
+   * UTC and fixed width.
+   */
+  async isOpen(args) {
+    const conn = await centralConnection()
+    const result = await conn.rawQuery(
+      `SELECT 1 AS open
+         FROM sol_platform_sessions s
+        WHERE s.id = ?
+          AND s.expires_at > ?
+          AND NOT EXISTS (
+            SELECT 1 FROM sol_platform_session_closures c WHERE c.secret = s.secret
+          )`,
+      [args.id, new Date().toISOString()]
+    )
+    return firstRow<{ open: number }>(result) !== undefined
   },
 }

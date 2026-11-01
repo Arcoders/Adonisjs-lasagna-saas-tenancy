@@ -1,6 +1,7 @@
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import type { TenantModelContract } from './contracts.js'
 import type { TenantLifecycleDisposition, TenantRefusalReason } from './lifecycle.js'
+import type { PlatformSession } from './platform_session.js'
 
 /**
  * LIF-02's branded handle: the proof that a tenant was classified, and the only thing an isolation
@@ -28,11 +29,14 @@ import type { TenantLifecycleDisposition, TenantRefusalReason } from './lifecycl
  * also the `AsyncLocalStorage` store itself rather than something beside it, which is what lets
  * SCP-01's horizon check read the scope back per query instead of trusting an entry-time check.
  *
- * ONE MEMBER STILL ARRIVES LATER AND THE ORDER IS THE REASON. SCP-05 adds the `actor` with the
- * platform session that authorizes it. It is not written here now, because a field with no reader is
- * the R4 shape this design exists to refuse: it lands with the code that reads it. `expiresAt`
- * arrived on exactly that rule, with SCP-01, in the commit that also built the per-query comparison
- * that reads it.
+ * EVERY MEMBER IS HERE NOW, AND THE LAST ONE ARRIVED ON THE RULE THIS PARAGRAPH USED TO STATE. It
+ * said that SCP-05 adds the `actor` and that the field was not written yet, because a field with no
+ * reader is the R4 shape this design exists to refuse. {@link ScopeActor} is that field, and it
+ * landed in the same commit as its three readers: `session.enterTenant`, which is the only thing
+ * that sets it to a session, the adapter's per-statement check, which asks the ledger whether that
+ * session is still open, and the widened `seal.tenant_context`, which refuses a tenant scope opened
+ * by a request that resolved no tenant unless the actor is one. `expiresAt` arrived on exactly the
+ * same rule, with SCP-01, beside the per-query comparison that reads it.
  */
 declare const ACTIVE_TENANT_SCOPE: unique symbol
 
@@ -87,6 +91,48 @@ export type ScopeAdmission = 'serve' | TenantRefusalReason
 export type ScopeAdmissionSet = readonly [ScopeAdmission, ...ScopeAdmission[]]
 
 /**
+ * On whose authority this scope was opened: the tenant's own work, or a platform principal reaching
+ * into it through SCP-05's session.
+ *
+ * IT IS A TWO-MEMBER UNION AND NOT `PlatformSession | undefined`, which is the whole reason the
+ * member is worth having. `08-scope.md` writes both halves in its own words: the HTTP path opens the
+ * request's scope "with the tenant actor", and `session.enterTenant` mints one "with the actor member
+ * LIF-02 now carries set to this session". An optional session would fold those two into one
+ * representation and leave every reader deciding what an absence meant, which is
+ * `01-diagnosis.md`'s R6 shape and the condition this design counted 39 times in the old core. With
+ * two members, "this is the tenant's own work" is a thing the scope SAYS rather than a thing a
+ * reader infers from a missing field.
+ *
+ * THE NAME IS PUBLISHED AND SCP-05'S ADDITIVE FIELD DID NOT PREDICT IT, which is named here because
+ * this is where a reader meets it. That field lists the session, its id, the principal, the source,
+ * the request brand and the grant vocabulary; it describes this one only as "the actor member",
+ * because the invariant's prose never had to give the member's TYPE a name. `ActiveTenantScope` is
+ * published from `/types`, so its member's type has to be too, or the signature reaches a
+ * declaration no entry exports, which is the `ae-forgotten-export` class
+ * `DECISION-2026-10-01-cross-entry-class.md` settled. The alternative was to inline the union in the
+ * interface, which publishes no new name and costs a host the ability to write `ScopeActor` in its
+ * own code while still obliging it to handle both members. That is a worse trade in the same
+ * direction `00-foundation.md`'s discipline rule 12 argues: a closed vocabulary a consumer cannot
+ * name is one it exhausts by copying.
+ *
+ * WHAT A `platform` ACTOR IS NOT IS A CLAIM. It carries the session OBJECT, and the object's secret
+ * is a private field no reader here can reach, so holding a scope whose actor names a session buys
+ * nothing the session itself does not already buy its holder. What it buys sol is the per-statement
+ * question: the adapter asks the ledger whether THAT session is still open, so a revoke lands on an
+ * operator's tenant scope at its next statement.
+ */
+export type ScopeActor =
+  | {
+      /** Ordinary tenant work: a request on the tenant's own domain, a job, a tick, a command. */
+      readonly kind: 'tenant'
+    }
+  | {
+      /** A platform principal inside one tenant's data, through `session.enterTenant`. */
+      readonly kind: 'platform'
+      readonly session: PlatformSession
+    }
+
+/**
  * A classified tenant, and the only argument an isolation driver opens a connection for.
  *
  * Every field is `readonly` and the handle is a value rather than a class, so it crosses an
@@ -123,6 +169,24 @@ export interface ActiveTenantScope {
 
   /** Which door opened this scope, for LIF-04's refusal event and for SCP-03's bootstrappers. */
   readonly entry: ScopeEntryKind
+
+  /**
+   * SCP-05's actor: on whose authority this scope was opened.
+   *
+   * `{ kind: 'tenant' }` for every door in this package but one, and
+   * `{ kind: 'platform', session }` for the one, which is `session.enterTenant`. The mint in
+   * `scope/active_tenant_scope.ts` writes it, and it is REQUIRED on the scope even though the mint
+   * takes it optionally: what the mint defaults is which actor, and what this member refuses is a
+   * scope that does not say. See {@link ScopeActor} for why that is a union and not an optional
+   * session.
+   *
+   * ITS THREE READERS LANDED WITH IT, which is the rule this interface's own docblock states and the
+   * reason the member is here and not in the commit that invented the session. The adapter checks a
+   * platform actor's session against the ledger before every statement, `tenant_context_resolver.ts`
+   * reads it to decide whether a request that resolved no tenant may open a tenant scope at all, and
+   * the audit row `enterTenant` writes names the principal this points at.
+   */
+  readonly actor: ScopeActor
 
   /**
    * The disposition that admitted this tenant, which is `{ kind: 'serve' }` for ordinary work and a

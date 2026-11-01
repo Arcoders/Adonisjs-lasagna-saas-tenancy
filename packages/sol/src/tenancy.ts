@@ -1,10 +1,8 @@
-import app from '@adonisjs/core/services/app'
-import BootstrapperRegistry from './scope/bootstrapper_registry.js'
-import type { BootstrapperContext } from './types/bootstrapper.js'
-import TenantLogContext from './observability/tenant_log_context.js'
 import TelemetryService from './observability/unpublished/telemetry_service.js'
-import { getActiveDriver } from './isolation/active_driver.js'
 import { admitTenantScope } from './scope/active_tenant_scope.js'
+import { bindTenantScope, ensureTenantConnected } from './scope/tenant_entry.js'
+import type TenantLogContext from './observability/tenant_log_context.js'
+import type { BootstrapperContext } from './types/bootstrapper.js'
 import { runAsPlatform as openPlatformSession } from './scope/platform_session.js'
 import { operatorRequestOf as lookUpOperatorRequest } from './http/operator_request.js'
 import { resolveTenantRepository } from './sdk/resolve_tenant_repository.js'
@@ -47,15 +45,9 @@ import { tenancyCache } from './boot/tenancy_seam.js'
  *     // ...
  *   })
  */
-async function getLogCtx(): Promise<TenantLogContext> {
-  if (!tenancyCache.logCtx) tenancyCache.logCtx = await app.container.make(TenantLogContext)
-  return tenancyCache.logCtx
-}
-
-async function getRegistry(): Promise<BootstrapperRegistry> {
-  if (!tenancyCache.registry) tenancyCache.registry = await app.container.make(BootstrapperRegistry)
-  return tenancyCache.registry
-}
+// The connect-then-bind half of a door moved to `scope/tenant_entry.ts` with SCP-05, because
+// `session.enterTenant` is a second door that has to do the same two things in the same order, and
+// the two memoized singletons moved with it. See that module for why it is not published.
 
 /** What every door is told: which door it is, and which tenant states it accepts. */
 export interface ScopeEntryOptions {
@@ -78,36 +70,11 @@ export interface ScopeEntryOptions {
   readonly horizonMs?: number
 }
 
-/**
- * Ensure the active isolation driver has registered this tenant's connection before any model query
- * routes to it. `TenantAdapter` asserts the connection exists and fails closed otherwise, so this is
- * the convenience that makes the background path work without the caller remembering to connect.
- *
- * If no isolation driver is registered yet (an unbooted unit-test context), skip silently: the
- * adapter remains the hard guarantee. A driver that IS registered but whose `connect()` fails (a real
- * backend outage) propagates.
- */
-async function ensureConnected(
-  scope: ActiveTenantScope,
-  opts: { bypassSoftCap?: boolean }
-): Promise<void> {
-  let driver
-  try {
-    driver = await getActiveDriver()
-  } catch {
-    return
-  }
-  await driver.connect(scope, opts)
-}
-
 export async function run<T>(
   tenant: TenantModelContract,
   options: ScopeEntryOptions,
   fn: () => T | Promise<T>
 ): Promise<T> {
-  const logCtx = await getLogCtx()
-  const registry = await getRegistry()
-
   // One span per activation carries the tenant id, and both the admission and the tenant connect run
   // inside it so a refusal is traced rather than invisible and the connect's latency is attributed.
   // When no OTel provider is wired (the default), `withSpan` opens a no-op span, so this is free in
@@ -123,12 +90,11 @@ export async function run<T>(
       // omitted rather than passed as one.
       ...(options.horizonMs === undefined ? {} : { horizonMs: options.horizonMs }),
     })
-    await ensureConnected(
+    await ensureTenantConnected(
       scope,
       options.bypassSoftCap === undefined ? {} : { bypassSoftCap: options.bypassSoftCap }
     )
-    const ctx: BootstrapperContext = { tenant }
-    return logCtx.run(scope, () => registry.runScoped(ctx, fn))
+    return bindTenantScope(scope, { tenant }, fn)
   })
 }
 
@@ -152,11 +118,7 @@ export async function runForRequest<T>(
   request: BootstrapperContext['request'],
   fn: () => T | Promise<T>
 ): Promise<T> {
-  const logCtx = await getLogCtx()
-  const registry = await getRegistry()
-  const ctx: BootstrapperContext = { tenant: scope.tenant, request }
-
-  return logCtx.run(scope, () => registry.runScoped(ctx, fn))
+  return bindTenantScope(scope, { tenant: scope.tenant, request }, fn)
 }
 
 /**

@@ -6,6 +6,7 @@ import IsolationConfigException from '../../exceptions/unpublished/isolation_con
 import ScopedTransactionMismatchException from '../../exceptions/scoped_transaction_mismatch_exception.js'
 import type { ClientScopeRefusal } from '../../exceptions/scoped_transaction_mismatch_exception.js'
 import { pluginScope } from '../../plugin/unpublished/plugin_execution_scope.js'
+import { assertPlatformSessionOpen } from '../../scope/platform_session.js'
 import { scopeOfClient } from '../../scope/scoped_transaction.js'
 import { tokenizeTenantId } from '../../sdk/tenant_token.js'
 import { tenancy } from '../../tenancy.js'
@@ -46,11 +47,43 @@ export default class TenantAdapter extends DefaultLucidAdapter {
    */
   override query(modelConstructor: LucidModel, options?: ModelAdapterOptions): any {
     const client = this.modelConstructorClient(modelConstructor, options)
-    const builder = client.modelQuery(modelConstructor)
+    // SCP-05's per-statement check on the read path. The gate is attached to the BUILDER and not
+    // run here, because this method is synchronous and the check is a database round trip; see
+    // `gatePlatformStatements` for why that is the one place it can go.
+    const builder = gatePlatformStatements(client.modelQuery(modelConstructor))
     if (resolveIsolationKind(modelConstructor) === 'backoffice') {
       return builder.withSchema(getConfig().backofficeSchemaName)
     }
     return builder
+  }
+
+  /**
+   * SCP-05's per-statement check on the four write paths, which are this adapter's own async
+   * methods and need no builder surgery at all.
+   *
+   * `insert`, `update`, `delete` and `refresh` bypass `query()` entirely: each builds its query
+   * through `queryForInstance` and awaits it HERE, in a method of this class. So the gate is an
+   * ordinary `await` before `super`, and the four overrides exist for no other reason. The read
+   * path cannot do this, because `query()` hands a builder back and the statement runs later.
+   */
+  override async insert(instance: LucidRow, attributes: any): Promise<void> {
+    await assertPlatformActorStillOpen()
+    await super.insert(instance, attributes)
+  }
+
+  override async update(instance: LucidRow, dirty: any): Promise<void> {
+    await assertPlatformActorStillOpen()
+    await super.update(instance, dirty)
+  }
+
+  override async delete(instance: LucidRow): Promise<void> {
+    await assertPlatformActorStillOpen()
+    await super.delete(instance)
+  }
+
+  override async refresh(instance: LucidRow): Promise<void> {
+    await assertPlatformActorStillOpen()
+    await super.refresh(instance)
   }
 
   /**
@@ -134,6 +167,85 @@ export default class TenantAdapter extends DefaultLucidAdapter {
     driver.enforce?.(client, tenantId)
     return client
   }
+}
+
+/**
+ * SCP-05's per-statement check: a scope whose actor is a platform session is held against the
+ * ledger before every statement, so a revoke reaches an operator's tenant scope.
+ *
+ * WHY IT IS HERE RATHER THAN IN ISO-13'S POLICIES, which is SCP-05's own sentence: "because ISO-13's
+ * engine half does not reach the tenant plane, the adapter checks a scope whose actor is a platform
+ * session against the ledger before each statement". The engine clause governs reads that carry no
+ * tenant claim; an operator inside one tenant's data is routed to that tenant's connection like any
+ * other work, so there is no claim for a policy to read and the check has to be sol's.
+ *
+ * IT COSTS NOTHING FOR ORDINARY TENANT WORK. The actor is a two-member union and the `tenant` member
+ * returns on the first line, so the round trip SCP-05's sixth honest limit prices is paid only in an
+ * operator's tenant scope, which is what that limit says in those words.
+ *
+ * A SCOPE WITH NO ACTOR IS NOT POSSIBLE AND A SCOPE WITH NO SCOPE IS NOT THIS FUNCTION'S PROBLEM.
+ * `actor` is required on the brand and written by the one mint, so the only way past this check is
+ * to hold no scope at all, and a tenant-plane query with no scope is refused by
+ * `TenantContextResolver` before any client is resolved.
+ */
+async function assertPlatformActorStillOpen(): Promise<void> {
+  const scope = tenancy.currentScope()
+  if (scope?.actor.kind !== 'platform') return
+  await assertPlatformSessionOpen(scope.actor.session, scope.tenantId)
+}
+
+/**
+ * Attach the per-statement check to a model query builder, which is the one place on the read path
+ * it can go.
+ *
+ * WHY A BUILDER AND NOT THE CLIENT, AND IT IS A REAL CONSTRAINT RATHER THAN A PREFERENCE. The check
+ * is a database round trip, so it has to be awaited. Every synchronous seam on the read path hands
+ * something back and returns: `modelConstructorClient` returns a client, `query` returns a builder,
+ * and Lucid's `QueryClientContract` exposes no asynchronous hook between the two and the statement.
+ * What IS asynchronous, and is the single funnel every read reaches, is `ModelQueryBuilder.execQuery`:
+ * `exec`, `then`, `catch`, `finally`, `first`, `firstOrFail` and `paginate` all arrive there, which
+ * was read off the installed Lucid 22.4.2 rather than assumed. So the gate wraps that one method.
+ *
+ * `clone` IS WRAPPED FOR ONE MEASURED REASON AND NOT FOR SYMMETRY. `paginate` builds its COUNT query
+ * with `this.clone()`, and `clone` constructs a fresh `ModelQueryBuilder` directly rather than going
+ * back through the client, so an unwrapped clone would run one statement per paginate with no check
+ * at all. That is exactly the shape `00-foundation.md` calls a guard that is reachable in the spec
+ * and not in production, found here by reading the funnel rather than by a test.
+ *
+ * IT FAILS CLOSED ON A SHAPE IT DOES NOT RECOGNISE, which is the price of reaching into a third
+ * party's object at all. A Lucid upgrade that renames either method would otherwise disable this
+ * check silently and leave every gate green, so a builder without both is refused rather than
+ * passed through. `tenant_adapter_platform_statements.spec.ts` asserts the installed Lucid still has
+ * them, so the upgrade is caught at CI time and not at an operator's first entry.
+ *
+ * WHAT IT DOES NOT SEE is what nothing in this package sees yet: a raw `db.connection(name)` or a
+ * `db.rawQuery`, which present no scope and no builder to anybody. `08-scope.md` section 6 carries
+ * that as the honest size of SCP-01's own per-query check, `06-isolation.md` section 7's decision 9
+ * owns closing it, and `check-no-raw-transaction.mjs` is what keeps the population from growing.
+ */
+function gatePlatformStatements<B>(builder: B): B {
+  const target = builder as {
+    execQuery?: (...args: unknown[]) => Promise<unknown>
+    clone?: () => B
+  }
+  const execQuery = target.execQuery
+  const clone = target.clone
+
+  if (typeof execQuery !== 'function' || typeof clone !== 'function') {
+    throw new IsolationConfigException(
+      `Refusing to route a model query: this Lucid query builder has no execQuery/clone pair, so ` +
+        `08-scope.md's SCP-05 per-statement check cannot be attached to it and a revoked platform ` +
+        `session would keep reading. This is a Lucid version skew, not a host misconfiguration.`
+    )
+  }
+
+  target.execQuery = async (...args: unknown[]) => {
+    await assertPlatformActorStillOpen()
+    return execQuery.apply(builder, args)
+  }
+  target.clone = () => gatePlatformStatements(clone.call(builder))
+
+  return builder
 }
 
 /**

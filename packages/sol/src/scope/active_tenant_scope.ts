@@ -7,6 +7,7 @@ import { tenantLifecycleDisposition } from '../middleware/unpublished/tenant_lif
 import type { TenantModelContract } from '../types/contracts.js'
 import type {
   ActiveTenantScope,
+  ScopeActor,
   ScopeAdmissionSet,
   ScopeEntryKind,
   ScopedTransactionScope,
@@ -69,6 +70,26 @@ export interface ScopeAdmissionRequest {
    * the shipped migration commands selecting with `includeDeleted: true` and no status filter.
    */
   readonly accepts: ScopeAdmissionSet
+  /**
+   * SCP-05: on whose authority this door is being opened. Optional HERE and required on the scope,
+   * and the asymmetry is the point rather than an oversight.
+   *
+   * WHY THE DEFAULT IS NOT AN ABSENCE STANDING IN FOR AN ANSWER, which is the R6 objection this
+   * design would otherwise owe. There are two actors and the scope always names one of them: what
+   * omitting this says is `{ kind: 'tenant' }`, written by the mint below, so no scope leaves here
+   * with the question open. The alternative was to require it at every door, which is fifteen call
+   * sites writing the same literal and a reviewer reading past all fifteen, and the thing worth
+   * reviewing is the ONE site that passes anything else.
+   *
+   * THAT ONE SITE IS `session.enterTenant` AND IT CANNOT BE REACHED ANOTHER WAY. A `platform` actor
+   * carries a `PlatformSession`, whose only producer is `tenancy.runAsPlatform`, so a caller
+   * cannot name an actor it does not hold. And this request type is not published: `src/scope/` is
+   * owned by no entry, so `admitTenantScope` is importable by no host and no satellite, which is why
+   * the field can live here at all. `tenancy.run`'s own published options deliberately do NOT carry
+   * it: a door that took an actor would be a door that skipped `enterTenant`'s grant check and its
+   * entry row while still minting a scope the adapter trusts.
+   */
+  readonly actor?: ScopeActor
   /**
    * SCP-01: how long this scope stays valid, in milliseconds. Optional, and the precedence is
    * door, then host config, then `DEFAULT_SCOPE_HORIZON_MS`, with every route clamped to
@@ -150,6 +171,10 @@ export function admitTenantScope(request: ScopeAdmissionRequest): ActiveTenantSc
     tenant,
     tenantId: facts.tenantId,
     entry,
+    // SCP-05. The default is a MEMBER and not an absence, which `ScopeAdmissionRequest.actor`
+    // argues: every scope says whose authority opened it, and only `session.enterTenant` says
+    // anything but the tenant's own.
+    actor: request.actor ?? { kind: 'tenant' },
     admitted: disposition,
     expiresAt: facts.expiresAt,
     // SCP-04's mint, spelled as a method because `08-scope.md` spells it `scope.transaction(fn)`.

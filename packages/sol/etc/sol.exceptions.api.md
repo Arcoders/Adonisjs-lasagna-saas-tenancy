@@ -24,6 +24,29 @@ export class MissingTenantHeaderException extends Exception {
 }
 
 // @public
+export const PLATFORM_ENTRY_REFUSALS: readonly ["missing-grant", "no-platform-actor", "session-closed", "session-unreadable"];
+
+// @public (undocumented)
+export type PlatformEntryRefusal = (typeof PLATFORM_ENTRY_REFUSALS)[number];
+
+// @public
+export class PlatformEntryRefusedException extends Exception {
+    constructor(args: {
+        refusal: PlatformEntryRefusal;
+        tenantId: string;
+        sessionId?: string;
+        detail: string;
+    });
+    // (undocumented)
+    static readonly code = "E_PLATFORM_ENTRY_REFUSED";
+    readonly refusal: PlatformEntryRefusal;
+    readonly sessionId: string | undefined;
+    // (undocumented)
+    static readonly status = 500;
+    readonly tenantId: string;
+}
+
+// @public
 export class PlatformSessionRefusedException extends Exception {
     constructor(args: {
         refusal: PlatformRefusal;

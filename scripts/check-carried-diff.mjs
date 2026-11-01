@@ -1602,7 +1602,27 @@ function selfTest() {
 
     // RULE 6 END TO END. This is the exact hazard wave 3 walks into, so it is spawned rather than
     // asserted on a function: an edit to a carried body with nothing declaring it.
-    const victimRow = landingRows(PLACEMENT).find(([frozen]) => frozen === 'src/middleware/tenant_lifecycle_disposition.ts')
+    //
+    // THE VICTIM IS DERIVED AND NOT NAMED, and this file is where that was measured. It used to name
+    // `src/middleware/tenant_lifecycle_disposition.ts`, which wave 3 then DECLARED in
+    // `wave-edits.json`, so the premise of the next five cases quietly evaporated: planting an edit
+    // on a declared row is green by design, and these cases went red at HEAD while
+    // `npm run check` stayed green, because the register runs the gates and not their self-tests. A
+    // self-test that names a live fact a later wave is going to move is the same defect class as a
+    // hard-coded count, so the victim is now the first `carried` row that NOTHING declares, and it
+    // keeps being one as long as any such row exists.
+    const realEdits = JSON.parse(
+      readFileSync(join(process.env.SOL_LANDED_REPO?.trim() || ROOT, WAVE_EDITS), 'utf8')
+    ).edits
+    const victimRow = landingRows(PLACEMENT).find(
+      ([frozen, row]) => row[2] === 'carried' && realEdits[frozen] === undefined
+    )
+    if (!victimRow) {
+      throw new Error(
+        'the self-test needs one carried landing row that wave-edits.json does not declare, and ' +
+          'every one is now declared. Rule 6 can no longer be exercised end to end from this tree.'
+      )
+    }
     const victimAt = join(root2, victimRow[1][0])
     writeFileSync(victimAt, readFileSync(join(ROOT, victimRow[1][0]), 'utf8') + '\n// planted by the self-test\n')
     const edited = spawn(['--root', rootArg])
@@ -1629,7 +1649,12 @@ function selfTest() {
         landedCommit: JSON.parse(readFileSync(join(process.env.SOL_LANDED_REPO?.trim() || ROOT, WAVE_EDITS), 'utf8')).landedCommit,
         landedWave: CARRY_WAVE,
         why: ['the self-test'],
-        edits: { [victimRow[0]]: { wave: 3, why: 'planted by the self-test' } },
+        // THE REAL DECLARATIONS PLUS THE VICTIM, and not the victim alone. The scratch tree is a copy
+        // of the WORKING tree, so every row a later wave has edited is already different from the
+        // landed body; a one-entry map would leave all of those undeclared and the run would be red
+        // for reasons that have nothing to do with the case. This is the same lesson as the victim
+        // above from the other side: what the fixture may replace is the one row it is about.
+        edits: { ...realEdits, [victimRow[0]]: { wave: 3, why: 'planted by the self-test' } },
       })
     )
     const declaredArg = declared.split('\\').join('/')
@@ -1639,10 +1664,17 @@ function selfTest() {
       withDeclaration.code === 0 && /rule 1 {2}reversal: 186 of 186/.test(withDeclaration.out),
       `${withDeclaration.code} ${withDeclaration.out.slice(-500)}`
     )
+    // The two counts are DERIVED from the fixture rather than written down, for the same reason the
+    // victim is: `280 - declared` moves every time a wave declares another row, and a literal here
+    // would be a third fact about the live tree waiting to go stale.
+    const declaredCount = Object.keys(realEdits).length + 1
+    const landedCount = landingRows(PLACEMENT).length - declaredCount
     say(
       'spawn: and rule 6 counts the declared row apart from the landed ones',
-      /rule 6 {2}landed state: 279 landing row\(s\).*1 declare/.test(withDeclaration.out),
-      withDeclaration.out.slice(-400)
+      new RegExp(
+        `rule 6 {2}landed state: ${landedCount} landing row\\(s\\).*${declaredCount} declare`
+      ).test(withDeclaration.out),
+      `expected ${landedCount} landed and ${declaredCount} declared: ${withDeclaration.out.slice(-400)}`
     )
     // THE OTHER DIRECTION: put the landed body back and leave the declaration standing, which is the
     // state a reverted wave-3 commit leaves if it forgets the list.

@@ -124,12 +124,30 @@ interface Site {
   wideness: Wideness
 }
 
+/**
+ * The doors themselves, which forward whatever their caller declared and so declare nothing.
+ *
+ * They are excluded by FILE and not by shape, because what distinguishes them is not how the call is
+ * written: `tenancy.ts`'s `run` and `scope/platform_session.ts`'s `enterTenant` both pass
+ * `options.accepts` straight to the mint. The classifier reads that as wide, correctly and
+ * uselessly, since the declaration it is about belongs to whoever called them. A list of two is also
+ * the honest ceiling: a third door would have to be added here by hand, and this scan going red is
+ * how a reviewer would find out one had been built.
+ */
+const DOORS: readonly string[] = ['tenancy.ts', 'scope/platform_session.ts']
+
 async function findSites(): Promise<Site[]> {
   const files = await sourceFiles()
   const sites: Site[] = []
   for (const file of files) {
     const text = read(file)
-    if (!text.includes('admitTenantScope(') && !/\btenancy\.run\(/.test(text)) continue
+    if (
+      !text.includes('admitTenantScope(') &&
+      !/\btenancy\.run\(/.test(text) &&
+      !/\.enterTenant\(/.test(text)
+    ) {
+      continue
+    }
     const source = ts.createSourceFile(file, text, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TS)
     const visit = (node: ts.Node): void => {
       if (ts.isCallExpression(node)) {
@@ -140,10 +158,14 @@ async function findSites(): Promise<Site[]> {
           callee.name.text === 'run' &&
           ts.isIdentifier(callee.expression) &&
           callee.expression.text === 'tenancy'
-        if (isAdmit || isTenancyRun) {
-          // `tenancy.ts`'s own `run()` forwards whatever its caller declared; it is the door, not a
-          // declaration, so it is excluded by file rather than by shape.
-          if (file !== 'tenancy.ts') {
+        // SCP-05's door. `session.enterTenant(tenant, { accepts }, fn)` is a third place a caller
+        // declares what it admits, and it had to be added here the day `tenant_exec.ts` moved onto
+        // it: without it this scan lost a wide site and reported a declared row as gone, which is
+        // the failure it is built to produce rather than one to repair by deleting the row.
+        const isEnterTenant =
+          ts.isPropertyAccessExpression(callee) && callee.name.text === 'enterTenant'
+        if (isAdmit || isTenancyRun || isEnterTenant) {
+          if (!DOORS.includes(file)) {
             const objectArg = node.arguments.find(ts.isObjectLiteralExpression)
             const acceptsProp = objectArg?.properties.find(
               (p): p is ts.PropertyAssignment =>
@@ -210,7 +232,7 @@ const DECLARED_WIDE: ReadonlyArray<{ file: string; fn: string; why: string }> = 
   {
     file: 'commands/tenant_exec.ts',
     fn: 'handle',
-    why: 'runs arbitrary ace commands against operator-selected tenants; the operator already narrowed with --status',
+    why: 'runs arbitrary ace commands against operator-selected tenants; the operator already narrowed with --status. Since SCP-05 it declares this through session.enterTenant rather than tenancy.run, which changes the door and not the declaration: a platform session widens who may enter and never which states may be entered, so this set is still the only thing deciding',
   },
   {
     file: 'http/request_macros.ts',

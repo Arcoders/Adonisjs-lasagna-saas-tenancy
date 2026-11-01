@@ -62,9 +62,33 @@ const BRANDS = [
   {
     type: 'ActiveTenantScope',
     symbol: 'ACTIVE_TENANT_SCOPE',
+    declares: 'types/scope.ts',
     mint: 'scope/active_tenant_scope.ts',
   },
-  { type: 'ScopedTransaction', symbol: 'SCOPED_TRANSACTION', mint: 'scope/scoped_transaction.ts' },
+  {
+    type: 'ScopedTransaction',
+    symbol: 'SCOPED_TRANSACTION',
+    declares: 'types/scope.ts',
+    mint: 'scope/scoped_transaction.ts',
+  },
+  {
+    type: 'PlatformSession',
+    symbol: 'PLATFORM_SESSION',
+    declares: 'types/platform_session.ts',
+    mint: 'scope/platform_session.ts',
+    // The mint imports the published interface as `PlatformSessionContract`, because the name
+    // `PlatformSession` is taken in that module by the CLASS. So the cast reads
+    // `unbranded as PlatformSessionContract`, and a reader looking only for the published spelling
+    // counted zero casts in the file that has the only one, which is how this entry arrived.
+    // Both spellings are counted, so a second cast under either name anywhere is still a finding.
+    spelledAlso: ['PlatformSessionContract'],
+  },
+  {
+    type: 'OperatorRequest',
+    symbol: 'OPERATOR_REQUEST',
+    declares: 'types/platform_session.ts',
+    mint: 'http/operator_request.ts',
+  },
 ] as const
 
 const MINT = BRANDS[0].mint
@@ -87,8 +111,20 @@ function read(relative: string): string {
  * same class the harder way when driving `ts.createScanner` directly lost the file after a template
  * substitution. A comment is not a cast and only a parser knows the difference.
  */
-function brandAssertions(relative: string, brand: string = BRANDS[0].type): number {
+function brandAssertions(relative: string, brand: string | readonly string[]): number {
   return assertionsNaming(read(relative), brand, relative)
+}
+
+/**
+ * Every spelling a brand can be cast to under, which is one for three of the four.
+ *
+ * A brand with two spellings is counted under both, so the "exactly one file" claim does not become
+ * "exactly one file under the name I happened to look for". `PlatformSession` is the case: its mint
+ * imports the published interface under an alias because the class takes the name, so a reader of
+ * the published spelling alone found zero casts in the one file that has one.
+ */
+function spellings(brand: (typeof BRANDS)[number]): readonly string[] {
+  return 'spelledAlso' in brand ? [brand.type, ...brand.spelledAlso] : [brand.type]
 }
 
 /**
@@ -105,9 +141,19 @@ function namesIdentifier(source: string, identifier: string): boolean {
   return new RegExp(`\\b${identifier}\\b`).test(source)
 }
 
-function assertionsNaming(source: string, brand: string, fileName = 'module.ts'): number {
+function assertionsNaming(
+  source: string,
+  brand: string | readonly string[],
+  fileName = 'module.ts'
+): number {
   const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TS)
-  const pattern = new RegExp(`\\b${brand}\\b`)
+  // Longest first, so `\b` cannot be defeated by a shorter alternative matching a prefix: on the
+  // text `PlatformSessionContract` the alternation has to try the longer spelling before the one
+  // whose boundary would fail.
+  const names = (typeof brand === 'string' ? [brand] : [...brand]).sort(
+    (a, b) => b.length - a.length
+  )
+  const pattern = new RegExp(`\\b(${names.join('|')})\\b`)
   let found = 0
   const visit = (node: ts.Node): void => {
     if (
@@ -126,7 +172,7 @@ test.group('every brand has one mint', () => {
   for (const brand of BRANDS) {
     test(`the cast to ${brand.type} appears in exactly one source file`, async ({ assert }) => {
       const files = await sourceFiles()
-      const casting = files.filter((f) => brandAssertions(f, brand.type) > 0)
+      const casting = files.filter((f) => brandAssertions(f, spellings(brand)) > 0)
       assert.deepEqual(
         casting,
         [brand.mint],
@@ -138,7 +184,7 @@ test.group('every brand has one mint', () => {
     test(`the ${brand.type} mint casts exactly once`, ({ assert }) => {
       // One file is not the same claim as one cast. A second assertion inside the mint would be a
       // second way to produce the brand, and it would pass the test above.
-      assert.equal(brandAssertions(brand.mint, brand.type), 1)
+      assert.equal(brandAssertions(brand.mint, spellings(brand)), 1)
     })
 
     test(`no source file writes ${brand.symbol} into an object literal`, async ({ assert }) => {
@@ -154,7 +200,7 @@ test.group('every brand has one mint', () => {
       // bundle has paid for a text scan standing in for a reader. `_` is a word character, so `\b`
       // refuses the longer identifier, and the case below is what keeps that true.
       const naming = files.filter(
-        (f) => f !== 'types/scope.ts' && namesIdentifier(read(f), brand.symbol)
+        (f) => f !== brand.declares && namesIdentifier(read(f), brand.symbol)
       )
       assert.deepEqual(
         naming,
@@ -163,8 +209,8 @@ test.group('every brand has one mint', () => {
       )
     })
 
-    test(`types/scope.ts does not export ${brand.symbol}`, ({ assert }) => {
-      const src = read('types/scope.ts')
+    test(`${brand.declares} does not export ${brand.symbol}`, ({ assert }) => {
+      const src = read(brand.declares)
       assert.isTrue(
         new RegExp(`^declare const ${brand.symbol}: unique symbol$`, 'm').test(src),
         'the brand must stay an unexported `declare const unique symbol`: exporting it lets any module write the key'
@@ -196,6 +242,28 @@ test.group('every brand has one mint', () => {
       assertionsNaming('/** x as ScopedTransaction */\nconst a = 1\n', 'ScopedTransaction'),
       0,
       'a comment naming the spelling in order to explain it is not a cast'
+    )
+  })
+
+  test('a brand with two spellings is counted under both, and the boundary still holds', ({
+    assert,
+  }) => {
+    // The property the `PlatformSession` row rests on, tested rather than trusted. The alternation
+    // is sorted longest first because `\b` would otherwise be defeated by the shorter alternative
+    // matching a prefix of the longer name, which is the same class as `ScopedTransactionScope`
+    // above arriving from the other direction.
+    const both = ['PlatformSession', 'PlatformSessionContract'] as const
+    assert.equal(assertionsNaming('const a = x as PlatformSessionContract\n', both), 1)
+    assert.equal(assertionsNaming('const a = x as PlatformSession\n', both), 1)
+    assert.equal(
+      assertionsNaming('const a = x as PlatformSessionContract\n', 'PlatformSession'),
+      0,
+      'the alias is why the row exists: the published spelling alone counts the real cast as zero'
+    )
+    assert.equal(
+      assertionsNaming('const a = x as PlatformSessionLedger\n', both),
+      0,
+      'a third type whose name merely starts with the brand is not a cast to it'
     )
   })
 
