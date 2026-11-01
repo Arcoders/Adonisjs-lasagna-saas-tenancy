@@ -8,6 +8,7 @@ import type { Database } from '@adonisjs/lucid/database';
 import type { DateTime } from 'luxon';
 import type { MigratorOptions } from '@adonisjs/lucid/types/migrator';
 import { QueryClientContract } from '@adonisjs/lucid/types/database';
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
 
 // @public
 export function assertRowScopeRlsPresent(catalogRows: RlsCatalogRow[], tables: string[], scopeColumn: string): void;

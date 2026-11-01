@@ -1,4 +1,5 @@
 export * from './missing_tenant_header_exception.js'
+export * from './scoped_transaction_mismatch_exception.js'
 export * from './tenant_access_forbidden_exception.js'
 export * from './tenant_lifecycle_refused_exception.js'
 export * from './tenant_not_found_exception.js'

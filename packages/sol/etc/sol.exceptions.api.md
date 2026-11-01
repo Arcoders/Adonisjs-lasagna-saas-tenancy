@@ -7,6 +7,12 @@
 import { Exception } from '@adonisjs/core/exceptions';
 
 // @public
+export const CLIENT_SCOPE_REFUSALS: readonly ["no-scope", "unbranded-client", "tenant-mismatch", "connection-mismatch"];
+
+// @public (undocumented)
+export type ClientScopeRefusal = (typeof CLIENT_SCOPE_REFUSALS)[number];
+
+// @public
 export class MissingTenantHeaderException extends Exception {
     constructor();
     // (undocumented)
@@ -15,6 +21,23 @@ export class MissingTenantHeaderException extends Exception {
     static readonly message = "Missing tenant header";
     // (undocumented)
     static readonly status = 400;
+}
+
+// @public
+export class ScopedTransactionMismatchException extends Exception {
+    constructor(args: {
+        refusal: ClientScopeRefusal;
+        plane: IsolationKind;
+        tenantId?: string;
+        detail: string;
+    });
+    // (undocumented)
+    static readonly code = "E_SCOPED_TRANSACTION_MISMATCH";
+    readonly plane: IsolationKind;
+    readonly refusal: ClientScopeRefusal;
+    // (undocumented)
+    static readonly status = 500;
+    readonly tenantId: string | undefined;
 }
 
 // @public

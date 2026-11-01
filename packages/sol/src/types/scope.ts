@@ -1,3 +1,4 @@
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import type { TenantModelContract } from './contracts.js'
 import type { TenantLifecycleDisposition, TenantRefusalReason } from './lifecycle.js'
 
@@ -34,6 +35,18 @@ import type { TenantLifecycleDisposition, TenantRefusalReason } from './lifecycl
  * that reads it.
  */
 declare const ACTIVE_TENANT_SCOPE: unique symbol
+
+/**
+ * SCP-04's brand, on exactly the same footing and declared here for exactly the same reason.
+ *
+ * `scope/scoped_transaction.ts` is the one place a value of this type is produced, and the key below
+ * is a `unique symbol` this module declares and does NOT export, so no other module can write it and
+ * a literal of the right shape is a type error. What it does not stop is a cast, which nothing in
+ * TypeScript can, so `08-scope.md`'s SCP-04 says in its own words that the fabrication is a CI
+ * failure and not a compile error, and the scan in `active_tenant_scope_mint.spec.ts` is what holds
+ * it to one site for this brand the way it already does for the one above.
+ */
+declare const SCOPED_TRANSACTION: unique symbol
 
 /**
  * How a scope was entered. SCP-03's closed array, landing here because LIF-04's refusal event has to
@@ -77,7 +90,19 @@ export type ScopeAdmissionSet = readonly [ScopeAdmission, ...ScopeAdmission[]]
  * A classified tenant, and the only argument an isolation driver opens a connection for.
  *
  * Every field is `readonly` and the handle is a value rather than a class, so it crosses an
- * `AsyncLocalStorage` boundary and a structured-clone boundary unchanged.
+ * `AsyncLocalStorage` boundary unchanged.
+ *
+ * THE STRUCTURED-CLONE HALF OF THAT SENTENCE IS GONE AND SCP-04 IS WHY, measured before it was
+ * taken rather than after. `transaction` is a function, and a function is not cloneable, so this
+ * value no longer survives `structuredClone` or a `postMessage`. What made it the right trade is
+ * that nothing clones it: `structuredClone`, `postMessage`, `new Worker` and `worker_threads` appear
+ * nowhere in `packages/sol/src` or `packages/sol/tests`, and the one place the scope used to be
+ * serialised, `tenant_log_context.ts`'s `bind`, already projects two fields instead of spreading the
+ * store. `08-scope.md`'s SCP-04 spells the mint `scope.transaction(fn)`, so a free function taking
+ * the scope would have been this package diverging from the invariant in order to keep a property no
+ * caller uses. The divergence is named here instead, on the footing LIF-02's three already have: the
+ * day something in this package needs to clone a scope, the mint moves off the object and this
+ * sentence is what says so.
  */
 export interface ActiveTenantScope {
   /**
@@ -119,4 +144,73 @@ export interface ActiveTenantScope {
    * path and `Date.now()` is what it has in hand.
    */
   readonly expiresAt: number
+
+  /**
+   * SCP-04's mint: the only way to open a transaction against the tenant plane or the backoffice
+   * plane, and the reason `{ client: trx }` stops being something any caller can assemble.
+   *
+   * It hands `fn` a {@link ScopedTransaction}, which is Lucid's own transaction client plus a brand
+   * naming this scope's tenant and horizon. The adapter then reads those two facts off the client
+   * alone, which is what turns "this client came from scope A and is being used inside scope B" from
+   * a thing nothing can see into a refusal.
+   *
+   * IT IS A METHOD AND NOT A FREE FUNCTION, which is the spelling `08-scope.md` uses and whose one
+   * cost this interface's own docblock now carries. A free `openScopedTransaction(scope, fn)` would
+   * have kept the value cloneable and left the invariant's statement describing something this
+   * package does not have.
+   */
+  transaction<T>(fn: (trx: ScopedTransaction) => T | Promise<T>): Promise<T>
+}
+
+/**
+ * What a {@link ScopedTransaction} carries back about the scope that minted it: the tenant, the
+ * horizon, and the door.
+ *
+ * IT IS A PROJECTION AND NOT THE SCOPE ITSELF, and the reason is one this package has already paid
+ * for once. `ActiveTenantScope` carries the tenant MODEL, and `tenant_log_context.ts` had to stop
+ * spreading the store into `logger.child` because that serialised a whole Lucid row, host metadata
+ * column included, into every log line. A transaction that carried the model would put the same row
+ * behind every client a satellite holds. These three fields are what `06-isolation.md`'s ISO-12
+ * choke and SCP-01's horizon comparison actually read, and nothing else is anybody's business.
+ *
+ * THE CONNECTION NAME IS NOT HERE because Lucid already carries it: `QueryClientContract` declares a
+ * readonly `connectionName`, and a scope-minted transaction is opened on
+ * `db.connection(driver.connectionName(tenantId))`, so `trx.connectionName` IS the name the driver
+ * derived. SCP-04's compare reads Lucid's own field rather than a second copy of it, which is the
+ * one place this invariant costs less than its block expected.
+ */
+export interface ScopedTransactionScope {
+  /** The tenant the minting scope admits. */
+  readonly tenantId: string
+
+  /** SCP-01's horizon, so a transaction held past it is refused on its next query. */
+  readonly expiresAt: number
+
+  /** Which door opened the minting scope, so a refusal says where to look. */
+  readonly entry: ScopeEntryKind
+}
+
+/**
+ * SCP-04's value: a Lucid transaction client that knows which scope opened it.
+ *
+ * `forTenant(scope)` accepts this type and no other, which is `06-isolation.md`'s ISO-02 and lands in
+ * wave 4. Until then the compile-failure half of SCP-04 has no witness in this tree, which the
+ * invariant's own block says in those words, and what wave 3 observes is the brand, the adapter's
+ * refusal and the scan.
+ *
+ * IT EXTENDS A THIRD-PARTY TYPE ON PURPOSE AND THAT IS A DECIDED QUESTION. `03-abi.md`'s ABI-03
+ * allowlist takes Lucid's `TransactionClientContract` as its one class-two entry, answered by the
+ * user on 2026-11-01: a structural stand-in would leave the brand unforgeable AND unusable, since a
+ * host would hold a value no Lucid builder accepts. The allowlist is a partition declared in prose
+ * until `check-abi-foreign-types.mjs` exists, so no array here holds this entry yet.
+ */
+export interface ScopedTransaction extends TransactionClientContract {
+  /**
+   * The brand. Unwritable outside the one mint, for the same reason and by the same construct as
+   * `ActiveTenantScope`'s.
+   */
+  readonly [SCOPED_TRANSACTION]: true
+
+  /** The scope this transaction was minted from. */
+  readonly scope: ScopedTransactionScope
 }

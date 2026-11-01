@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { admitTenantScope } from '../../../src/scope/active_tenant_scope.js'
-import type { ActiveTenantScope } from '../../../src/types/scope.js'
+import type { ActiveTenantScope, ScopedTransaction } from '../../../src/types/scope.js'
 import type { IsolationDriver, ProvisionableDriver } from '../../../src/isolation/driver.js'
 import type { TenantModelContract } from '../../../src/types/contracts.js'
 
@@ -29,6 +30,8 @@ import type { TenantModelContract } from '../../../src/types/contracts.js'
 declare const anyTenant: TenantModelContract
 declare const anyDriver: IsolationDriver
 declare const anyProvisionable: ProvisionableDriver
+declare const anyScope: ActiveTenantScope
+declare const anyTrx: TransactionClientContract
 
 test.group('ActiveTenantScope cannot be forged', () => {
   test('the type-level mutants hold, which is proven by this file compiling', ({ assert }) => {
@@ -109,4 +112,68 @@ export function noEntry(): void {
 export function emptyAccepts(): void {
   // @ts-expect-error accepts must be non-empty; ScopeAdmissionSet is a tuple with a required head
   void admitTenantScope({ tenant: anyTenant, entry: 'job', accepts: [] })
+}
+
+/**
+ * Mutant 9: a literal `ScopedTransaction`, which is SCP-04's brand in the same shape as mutant 1.
+ *
+ * The spelling a caller writes when it wants `{ client: trx }` to typecheck without going through
+ * the scope. The brand key is a `unique symbol` `types/scope.ts` declares and does not export, so
+ * there is no way to write the property even with every other member in place.
+ */
+export function forgedScopedTransaction(): void {
+  // @ts-expect-error the brand property is missing and unwritable outside types/scope.ts
+  const forged: ScopedTransaction = Object.assign(anyTrx, {
+    scope: { tenantId: 't', expiresAt: 0, entry: 'job' as const },
+  })
+  void forged
+}
+
+/**
+ * Mutant 10: a plain Lucid transaction where a `ScopedTransaction` is wanted.
+ *
+ * This is the F94 route at the type level, and it is the mutant that will matter most in wave 4:
+ * `06-isolation.md`'s ISO-02 gives `forTenant(scope)` a client parameter of exactly this type, and
+ * the compile failure SCP-04 promises there is this assignment failing. `forTenant` does not exist
+ * in wave 3, which SCP-04's own block says, so what is witnessed here is the assignability it will
+ * rest on rather than the call site.
+ */
+export function rawTransactionIsNotScoped(): void {
+  // @ts-expect-error a transaction nobody minted is not a ScopedTransaction
+  const asScoped: ScopedTransaction = anyTrx
+  void asScoped
+}
+
+/**
+ * Mutant 11: a `ScopedTransaction` whose `scope` is the whole `ActiveTenantScope`.
+ *
+ * Refused because `ScopedTransactionScope` is a projection of three fields and not the scope itself,
+ * which `types/scope.ts` argues from a defect this package already paid for: the scope carries the
+ * tenant MODEL, and `tenant_log_context.ts` had to stop spreading the store because that serialised
+ * a whole Lucid row into every log line. The brand being absent is what refuses it, and that is the
+ * point: there is no assignment at all that produces this type outside the mint.
+ */
+export function scopeIsAProjection(): void {
+  // @ts-expect-error the brand is missing, so no object literal reaches this type
+  const wide: ScopedTransaction = Object.assign(anyTrx, { scope: anyScope })
+  void wide
+}
+
+/**
+ * Mutant 12: reading the horizon off a transaction, which must KEEP compiling.
+ *
+ * A null mutant for the type half. `06-isolation.md`'s ISO-12 choke reads every fact it checks from
+ * the client alone, so if this stopped compiling the brand would be unusable for the thing it exists
+ * for, and the repair would be a cast at every choke.
+ */
+export function factsAreReadable(trx: ScopedTransaction): number {
+  return trx.scope.expiresAt
+}
+
+/**
+ * Mutant 13: the scope's own mint, used the way a caller is meant to use it, which must KEEP
+ * compiling and is SCP-04's Null mutant field in the only half wave 3 can witness.
+ */
+export async function mintCompiles(): Promise<string> {
+  return anyScope.transaction(async (trx) => trx.scope.tenantId)
 }

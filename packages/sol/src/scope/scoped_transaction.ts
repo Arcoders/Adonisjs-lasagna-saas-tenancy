@@ -1,0 +1,161 @@
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+import { getActiveDriver } from '../isolation/active_driver.js'
+import type { ScopedTransaction, ScopedTransactionScope } from '../types/scope.js'
+
+/**
+ * SCP-04's mint, and the ONE place a `ScopedTransaction` is made.
+ *
+ * `08-scope.md`'s SCP-04 is one sentence with three constructs behind it, and this file is the first:
+ * a transaction against the tenant plane or the backoffice plane is opened here or it is opened
+ * nowhere. The brand in `types/scope.ts` makes a literal a type error at every call site; it cannot
+ * make a cast one, so the arrangement is the one LIF-02 already carries for `ActiveTenantScope` and
+ * `sdk/brands.ts` has carried since the frozen tree for the identifier brands: one sanctioned
+ * assertion behind a function that cannot return without having opened a real transaction on a
+ * connection the driver named, and a scan rather than the compiler holding it to one site.
+ *
+ * WHAT THE BRAND BUYS, IN THE WORDS OF THE DEFECT IT CLOSES. The old core's own ledger row F94 calls
+ * the adapter's explicit-client route "the one unsealed route to the wrong schema": open `trx` inside
+ * tenant A's scope, hand it to a model as `{ client: trx }` inside tenant B's scope, and the query
+ * reaches A's schema with no event. After this file there is a value the adapter can interrogate,
+ * because the transaction knows which scope opened it, and `tenant_adapter.ts`'s
+ * `assertClientBelongsToScope` is what interrogates it.
+ *
+ * IT LIVES IN `src/scope/`, WHICH IS PUBLISHED BY NO ENTRY, which is the layout doing the work rather
+ * than a comment asking for it. `24-layout.md` section 3 gives this directory no entry, so nothing
+ * here is importable by a host or a satellite: they name the TYPE, which `/types` publishes, and
+ * reach the mint only through `scope.transaction`. That is also why the test seam below costs nothing
+ * publicly.
+ *
+ * THE TWO CALLS IN THIS FILE ARE THE SCAN'S ONLY PERMITTED SHAPE, and they are permitted by name in
+ * `scripts/check-no-raw-transaction.mjs` rather than by a row in its ledger. A choke declared in a
+ * data file can be moved by editing data; this one moves only by editing the gate. The count is part
+ * of the shape: exactly one `.transaction(` and exactly one `.connection(` here, so a second
+ * transaction inside the mint is as red as one outside it.
+ */
+
+/**
+ * The one capability the mint needs from a Lucid client, which is narrower than `QueryClientContract`
+ * on purpose: a stand-in in a spec implements one method instead of forty.
+ *
+ * Note that `transaction` below is a method SIGNATURE and not a call, which is why
+ * `check-no-raw-transaction.mjs` reads call expressions off the AST instead of matching text. A scan
+ * that matched `.transaction(` as a string would count this line, and the repository has already paid
+ * twice for the lesson that a comment is not a cast and only a parser knows the difference.
+ */
+export interface TransactionOpener {
+  transaction<T>(callback: (trx: TransactionClientContract) => Promise<T>): Promise<T>
+}
+
+/**
+ * How the mint reaches Lucid, as a replaceable module-level function rather than an option on
+ * `scope.transaction`.
+ *
+ * An option would be a published back door into the very thing this invariant closes: a caller who
+ * can supply the opener can supply one that hands back a transaction on another tenant's connection,
+ * and then the brand says what the caller chose rather than what the driver derived. A module-level
+ * seam in a directory no entry publishes is reachable from a spec and from nothing else, which is the
+ * same arrangement and the same reasoning as `isolation/unpublished/active_driver_seam.ts`.
+ */
+export const scopedTransactionSeam: {
+  openOn: ((connectionName: string) => Promise<TransactionOpener>) | undefined
+} = { openOn: undefined }
+
+/** Test-only: route the mint's transactions through `openOn` instead of the Lucid db service. */
+export function __setScopedTransactionOpenerForTests(
+  openOn: (connectionName: string) => Promise<TransactionOpener>
+): void {
+  scopedTransactionSeam.openOn = openOn
+}
+
+/** Test-only: forget an injected opener, so the next mint resolves the real db service again. */
+export function __resetScopedTransactionOpener(): void {
+  scopedTransactionSeam.openOn = undefined
+}
+
+/**
+ * Open a transaction on the connection the active driver derives for this scope's tenant, brand it,
+ * and hand it to `fn`.
+ *
+ * THE CONNECTION NAME IS ASKED OF THE DRIVER AND NEVER OF THE CALLER, which is the half of SCP-04
+ * the adapter's compare depends on. The adapter checks `trx.connectionName` against
+ * `driver.connectionName(scope.tenantId)`, and both sides of that comparison come from the same
+ * function: here, at mint time, and there, at query time. Under `schema-pg` and `database-pg` that
+ * makes the compare discriminate between tenants; under `rowscope-pg` every tenant's rows live on the
+ * central connection, which `06-isolation.md`'s ISO-05 says in those words, so there the compare says
+ * nothing and the brand's tenant id is the only fact the adapter can check. That limit is SCP-04's
+ * own, stated in its block, and not something this file can repair.
+ *
+ * THE HORIZON IS NOT RE-CHECKED HERE and the omission is deliberate. SCP-01 compares it on every
+ * query routing, in `TenantContextResolver.currentId`, because `AUDIT-2026-09-14.md` finding 5
+ * refused a check that happens only at a door: a transaction opened one millisecond before the
+ * horizon and held for an hour is refused on its next query, which is the boundary that bounds the
+ * exposure. Checking it here as well would be a second, weaker answer to a question already answered
+ * at the one place that makes it per query.
+ *
+ * IT TAKES THE THREE FACTS AND NOT THE BRANDED SCOPE, which is not a convenience: the scope's own
+ * brand is applied by an assertion in `active_tenant_scope.ts`, so at the moment the mint wires this
+ * function in, the value being built does not yet have that type. Taking the projection keeps the
+ * number of assertions in that file at one, which is what its own scan counts.
+ */
+// @sol-invariant SCP-04 brand
+export async function openScopedTransaction<T>(
+  scope: ScopedTransactionScope,
+  fn: (trx: ScopedTransaction) => T | Promise<T>
+): Promise<T> {
+  const driver = await getActiveDriver()
+  const connectionName = driver.connectionName(scope.tenantId)
+  const opener = await (scopedTransactionSeam.openOn
+    ? scopedTransactionSeam.openOn(connectionName)
+    : defaultOpener(connectionName))
+
+  return opener.transaction(async (trx) => fn(brand(trx, scope)))
+}
+
+/** The Lucid db service, resolved lazily so this module imports no connection at load time. */
+async function defaultOpener(connectionName: string): Promise<TransactionOpener> {
+  const { default: db } = await import('@adonisjs/lucid/services/db')
+  return db.connection(connectionName)
+}
+
+/**
+ * THE ONE SANCTIONED ASSERTION. Everything above it has opened a real transaction on a real
+ * connection the driver named; the assertion adds the brand and the scope projection to a value whose
+ * provenance is this function and nothing else.
+ *
+ * The scope facts are frozen, because the transaction outlives the statement that built them and a
+ * mutable `expiresAt` on a value the adapter trusts is a horizon a caller can extend.
+ *
+ * `Object.assign` mutates Lucid's own client rather than wrapping it, which is the right direction
+ * here: a proxy or a spread would hand `fn` something that is not the object Lucid will commit, and
+ * every Lucid builder taking a client takes it by identity.
+ */
+function brand(trx: TransactionClientContract, scope: ScopedTransactionScope): ScopedTransaction {
+  return Object.assign(trx, { scope: Object.freeze({ ...scope }) }) as ScopedTransaction
+}
+// @sol-invariant-end SCP-04
+
+/**
+ * The scope facts a client carries, or `undefined` when it carries none.
+ *
+ * THIS IS THE ONE PLACE THE BRAND IS READ, and it reads structurally rather than by the symbol key,
+ * which is a weakness worth stating rather than hiding. The key is a type-level `unique symbol`: it
+ * has no runtime existence at all, so there is nothing for a runtime check to look at. So this
+ * function answers "does this client carry the three facts a scope-minted transaction carries", and a
+ * hand-built object with those three fields answers yes.
+ *
+ * That is exactly the limit SCP-04 states for itself: a cast fabricates the brand, the fabrication is
+ * a CI failure through the scan and not a compile error, and on that path the mechanism only makes
+ * the bug less likely. What this reader buys is the case the invariant is actually about, which is a
+ * REAL transaction opened in the wrong scope, and that one it refuses.
+ *
+ * It lives here and not in the adapter so the adapter needs no assertion naming `ScopedTransaction`,
+ * which would be a second site in the count its own scan holds at one.
+ */
+export function scopeOfClient(client: unknown): ScopedTransactionScope | undefined {
+  const scope = (client as { scope?: unknown } | null | undefined)?.scope
+  if (scope === null || typeof scope !== 'object') return undefined
+  const { tenantId, expiresAt, entry } = scope as Record<string, unknown>
+  if (typeof tenantId !== 'string' || typeof expiresAt !== 'number') return undefined
+  if (typeof entry !== 'string') return undefined
+  return scope as ScopedTransactionScope
+}

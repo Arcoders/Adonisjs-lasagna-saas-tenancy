@@ -14,6 +14,11 @@
     "ANC-06|scan|design/sol-build/check-anchors.mjs": "9e24d0d95f16f462",
     "ANC-01|scan|design/sol-build/check-invariant-ids.mjs": "87516c02be1ec971",
     "ANC-02|scan|design/sol-build/check-invariant-ids.mjs": "ff9d49adf7965f47",
-    "GRD-05|scan|design/sol-build/check-isthmus-pillar.mjs": "ed0787f17da44c02"
+    "GRD-05|scan|design/sol-build/check-isthmus-pillar.mjs": "ed0787f17da44c02",
+    "SCP-04|scan|scripts/check-no-raw-transaction.mjs": "d502c5b773352121",
+    "SCP-04|choke|packages/sol/src/isolation/unpublished/tenant_adapter.ts": "5858da1755b59d66",
+    "SCP-04|choke|packages/sol/src/scope/active_tenant_scope.ts": "c941c6f5836a4df3",
+    "SCP-04|brand|packages/sol/src/scope/scoped_transaction.ts": "caa163d205239e3e",
+    "SCP-04|spec|packages/sol/tests/@guarantees/isolation/unit/scoped_transaction.spec.ts": "bca1b851f3abce80"
   }
 }

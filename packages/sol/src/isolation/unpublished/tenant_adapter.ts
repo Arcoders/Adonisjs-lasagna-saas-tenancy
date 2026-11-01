@@ -1,11 +1,18 @@
 import type { Database } from '@adonisjs/lucid/database'
 import type { LucidModel, LucidRow, ModelAdapterOptions } from '@adonisjs/lucid/types/model'
+import { emitIsthmusEvent } from '../../isthmus/audit.js'
 import { getConfig } from '../../config.js'
 import IsolationConfigException from '../../exceptions/unpublished/isolation_config_exception.js'
+import ScopedTransactionMismatchException from '../../exceptions/scoped_transaction_mismatch_exception.js'
+import type { ClientScopeRefusal } from '../../exceptions/scoped_transaction_mismatch_exception.js'
 import { pluginScope } from '../../plugin/unpublished/plugin_execution_scope.js'
+import { scopeOfClient } from '../../scope/scoped_transaction.js'
+import { tokenizeTenantId } from '../../sdk/tenant_token.js'
+import { tenancy } from '../../tenancy.js'
 import TenantContextResolver from '../../identity/tenant_context_resolver.js'
 import type IsolationDriverRegistry from '../registry.js'
 import type TenantResolverRegistry from '../../identity/registry.js'
+import type { IsolationKind } from '../../types/isolation_kind.js'
 import { resolveIsolationKind } from '../../models/unpublished/isolation_kind.js'
 import DefaultLucidAdapter from './default_lucid_adapter.js'
 
@@ -72,6 +79,14 @@ export default class TenantAdapter extends DefaultLucidAdapter {
 
   override modelConstructorClient(modelConstructor: LucidModel, options?: ModelAdapterOptions) {
     if (options?.client) {
+      // SCP-04'S CHOKE. This branch is the single place an explicit client enters per-query routing,
+      // and until this line it returned before any seal ran, which is the route the old core's own
+      // ledger row F94 calls "the one unsealed route to the wrong schema". The compare below is the
+      // same string compare `seal.connection_identity` already performs at connect time, moved to
+      // the one place it was skipped.
+      assertClientBelongsToScope(options.client, resolveIsolationKind(modelConstructor), () =>
+        this.drivers.active()
+      )
       return options.client
     }
 
@@ -119,4 +134,132 @@ export default class TenantAdapter extends DefaultLucidAdapter {
     driver.enforce?.(client, tenantId)
     return client
   }
+}
+
+/**
+ * SCP-04's compare: refuse a tenant-plane or backoffice-plane query whose explicit client was not
+ * minted by the scope the query is running in.
+ *
+ * THE CENTRAL PLANE RETURNS AS TODAY and that is the invariant's own words rather than an exemption
+ * carved for convenience. A central-plane model reaches the tenants registry, which belongs to no
+ * tenant, so there is no scope for a client to belong to and `db.transaction()` keeps its spelling
+ * there. It is also why the driver is passed as a THUNK: a central-plane query must not newly resolve
+ * the driver registry on every routing, which would change the hot path of a model this invariant has
+ * nothing to say about.
+ *
+ * WHAT IT READS, AND FROM WHERE. Every fact comes off the client alone, which is what
+ * `06-isolation.md`'s ISO-12 needs from this value when it lands: `trx.scope` is the projection the
+ * mint attached, and `trx.connectionName` is Lucid's own readonly field, which for a scope-minted
+ * transaction IS the name the driver derived, because the mint opened it on
+ * `db.connection(driver.connectionName(tenantId))`. So both sides of the connection compare come
+ * from one function called twice.
+ *
+ * TWO LIMITS, IN THE WORDS `00-foundation.md` ASKS FOR, and neither is repairable here. First, the
+ * read is structural: the brand key is a type-level `unique symbol` with no runtime existence, so a
+ * hand-built object carrying the three fields passes, and what refuses a fabricated brand is the cast
+ * scan in `active_tenant_scope_mint.spec.ts` rather than this function. Second, the connection
+ * compare discriminates between tenants only where the driver gives each tenant its own connection,
+ * which is `schema-pg` and `database-pg`; under `rowscope-pg` every tenant's rows live on the central
+ * connection, so the compare passes for any tenant and the brand's tenant id is the only
+ * discriminating fact, with ISO-11's GUC as the engine's backstop.
+ *
+ * ONE CLASS IS REFUSED HERE THAT WAVE 4 WILL ADMIT, and it is written down because a reader meeting
+ * the refusal should not have to guess. A backoffice-plane query with NO tenant scope is refused
+ * today. SCP-05's `PlatformSession` mints two transactions that are scoped to no tenant, and
+ * `08-scope.md`'s extension of 2026-09-16 widens this branch to admit either of them, identified by
+ * its brand, for a backoffice-plane model when no tenant scope is active and the client's connection
+ * is the backoffice one. Those mints land in wave 4 with ISO-13, so until then nothing in this
+ * package can produce the value the widening would admit, and admitting it early would mean writing
+ * a branch whose condition no code can reach.
+ */
+// @sol-invariant SCP-04 choke
+export function assertClientBelongsToScope(
+  client: { connectionName?: string },
+  plane: IsolationKind,
+  driver: () => { connectionName: (tenantId: string) => string }
+): void {
+  if (plane === 'central') return
+
+  const scope = tenancy.currentScope()
+  if (!scope) {
+    refuse(
+      plane,
+      'no-scope',
+      undefined,
+      'No tenant scope is active, so no client can belong to one.'
+    )
+  }
+
+  const carried = scopeOfClient(client)
+  if (!carried) {
+    refuse(
+      plane,
+      'unbranded-client',
+      scope.tenantId,
+      'The client carries no minting scope, so it was opened outside scope.transaction.'
+    )
+  }
+
+  if (carried.tenantId !== scope.tenantId) {
+    refuse(
+      plane,
+      'tenant-mismatch',
+      scope.tenantId,
+      `The client was minted for another tenant from a ${carried.entry}.`,
+      carried.tenantId
+    )
+  }
+
+  const expected = driver().connectionName(scope.tenantId)
+  if (client.connectionName !== expected) {
+    refuse(
+      plane,
+      'connection-mismatch',
+      scope.tenantId,
+      `The client is on connection "${client.connectionName}" and this tenant routes to "${expected}".`
+    )
+  }
+}
+// @sol-invariant-end SCP-04
+
+/**
+ * Emit and throw, in that order, so the observability lands whether or not the caller catches.
+ *
+ * IT EMITS UNDER `seal.tenant_context` AND NOT UNDER A ROW OF ITS OWN, which is SCP-04's Fail posture
+ * in those words: the bug class is context confusion and this is a second site of the same seal. The
+ * registry row's `guardFile` therefore names `identity/tenant_context_resolver.ts` and not this file,
+ * and that divergence is deliberate rather than overlooked: `09-isthmus.md`'s GRD-01 owns the field's
+ * shape, SCP-04 makes whether a second site is a widened field or a second row a wave 10 question,
+ * and inventing a two-path spelling here would be this file answering it.
+ *
+ * The foreign tenant id is TOKENISED, the way the other site of this seal already tokenises the id it
+ * did not expect: an Isthmus event fans out to every subscribed plugin, so the precise id stays in
+ * the exception the host catches.
+ *
+ * It returns `never` so the four call sites above read as guards and the compiler narrows past them;
+ * that is also why `scope` is still non-null after the first one.
+ */
+function refuse(
+  plane: IsolationKind,
+  refusal: ClientScopeRefusal,
+  tenantId: string | undefined,
+  detail: string,
+  foreignTenantId?: string
+): never {
+  emitIsthmusEvent('seal.tenant_context', {
+    ...(tenantId === undefined ? {} : { tenantId }),
+    metadata: {
+      plane,
+      refusal,
+      ...(foreignTenantId === undefined
+        ? {}
+        : { clientResolvedId: tokenizeTenantId(foreignTenantId) }),
+    },
+  })
+  throw new ScopedTransactionMismatchException({
+    refusal,
+    plane,
+    ...(tenantId === undefined ? {} : { tenantId }),
+    detail,
+  })
 }

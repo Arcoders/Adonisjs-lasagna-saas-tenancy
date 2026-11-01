@@ -24,6 +24,7 @@
 | `./events` | `CloneResult` | `src/types/backup.ts` | `./types` | signature |
 | `./events` | `TenantModelContract` | `src/types/contracts.ts` | `./types` | signature |
 | `./events` | `IsthmusGuardTrippedPayload` | `src/types/isthmus.ts` | `./types` | signature |
+| `./exceptions` | `IsolationKind` | `src/types/isolation_kind.ts` | `./types` | signature |
 | `./exceptions` | `RefusalPermanence` | `src/types/lifecycle.ts` | `./types` | signature |
 | `./exceptions` | `TenantRefusalReason` | `src/types/lifecycle.ts` | `./types` | signature |
 | `./exceptions` | `ScopeEntryKind` | `src/types/scope.ts` | `./types` | signature |

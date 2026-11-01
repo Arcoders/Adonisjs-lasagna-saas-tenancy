@@ -65,6 +65,19 @@ export const REGISTER = [
     // rather than a NOT RUN.
     why: "item 1 of 20-execution.md's wave 2, which closes findings 3, 4 and 5 of the wave-2 record: a carried security guard altered, a re-verdict shipping an undeclared change, and a deleted carried file were all green before it. Rule 6 is wave 3's: a landing row's body is the one the carry landed unless wave-edits.json declares otherwise, held both ways. Rules 4 and 5 widen when it is given `--corpus <dir of the repository at e861abd>`, or SOL_FROZEN_CORPUS",
   },
+  {
+    file: 'check-no-raw-transaction.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    // SCP-04's scan, the third of its three constructs after the brand and the adapter's compare,
+    // and the first guard in this register whose ledger is almost entirely legitimate. That is the
+    // user's decision of 2026-11-01 and not an accident: 3 `.transaction(` sites against 35
+    // `.connection(` ones means a red run is nearly always a NEW site, which is the one question a
+    // reviewer could not answer before, and the price is that the ledger reads as declaration.
+    // The plane a row claims is a WORD and not a derivation until ISO-10 lands in wave 4, and the
+    // one half this gate derives is `seam`, which has to sit under src/isolation/.
+    why: "SCP-04's scan over two subjects, `.transaction(` and `.connection(`, read from the TypeScript AST because a line-wise grep misses the two calls testing/factory.ts splits across lines. 61 self-test cases. The mint, src/scope/scoped_transaction.ts, is permitted in the gate's own source rather than in raw-transaction.debt.json, because a choke declared in a data file moves by editing data",
+  },
   { file: 'check-publish-coverage.mjs', state: ACTIVE, selfTest: true },
   { file: 'check-japa-thunk-contract.mjs', state: ACTIVE, selfTest: false, wave: 2, why: 'it IS a canary against the installed @japa/runner, so its subject is a third-party contract rather than a rule of ours; wave 2 decides whether a canary can have a meaningful self-test at all' },
   { file: 'check-typecheck-covers-tests.mjs', state: ACTIVE, selfTest: false, wave: 2, why: 'carried from the frozen root with no self-test; wave 2 writes one' },

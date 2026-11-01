@@ -1,10 +1,16 @@
 import { emitIsthmusEvent } from '../isthmus/audit.js'
 import { getConfig } from '../config.js'
 import { horizonExpiry } from './horizon.js'
+import { openScopedTransaction } from './scoped_transaction.js'
 import TenantLifecycleRefusedException from '../exceptions/tenant_lifecycle_refused_exception.js'
 import { tenantLifecycleDisposition } from '../middleware/unpublished/tenant_lifecycle_disposition.js'
 import type { TenantModelContract } from '../types/contracts.js'
-import type { ActiveTenantScope, ScopeAdmissionSet, ScopeEntryKind } from '../types/scope.js'
+import type {
+  ActiveTenantScope,
+  ScopeAdmissionSet,
+  ScopeEntryKind,
+  ScopedTransactionScope,
+} from '../types/scope.js'
 
 /**
  * LIF-02's door, and the ONE place an `ActiveTenantScope` is made.
@@ -29,6 +35,27 @@ import type { ActiveTenantScope, ScopeAdmissionSet, ScopeEntryKind } from '../ty
  * `design/core-readiness` counted 39 times in the old core. The throw is typed and carries the
  * permanence, so each transport answers it with its own LIF-01 map.
  */
+
+/**
+ * `ActiveTenantScope` without its brand: every key the mint actually writes.
+ *
+ * IT STRIPS SYMBOL KEYS BY SHAPE AND NEVER NAMES THE BRAND, which is what lets it live outside
+ * `types/scope.ts`: the brand symbol is a module-private `declare const` there, and
+ * `active_tenant_scope_mint.spec.ts` refuses any other module that names it. A mapped type keyed on
+ * `K extends symbol` needs no name at all, so this type is derived from the interface rather than a
+ * second spelling of it, which is what `00-foundation.md`'s discipline rule 3 asks for.
+ *
+ * WHY IT EXISTS AT ALL, AND IT CLOSES A MEASURED HOLE. The mint used to build its object literal with
+ * no annotation and hand it straight to the assertion, and an assertion does not check the shape it
+ * asserts: when SCP-01 added a required `expiresAt` to the interface, this package typechecked clean
+ * with the literal still missing it, which SCP-01's own record carries as the honest cost of the one
+ * cast. Annotating the literal first fixes that without adding a second assertion. The cast now adds
+ * the brand and nothing else, and a field added to `ActiveTenantScope` is a compile error HERE, where
+ * it should always have been.
+ */
+type UnbrandedTenantScope = {
+  [K in keyof ActiveTenantScope as K extends symbol ? never : K]: ActiveTenantScope[K]
+}
 
 /** What the door is told at entry. */
 export interface ScopeAdmissionRequest {
@@ -100,18 +127,42 @@ export function admitTenantScope(request: ScopeAdmissionRequest): ActiveTenantSc
   // THE ONE SANCTIONED ASSERTION. Everything above it has decided; the cast adds the brand to a value
   // whose provenance is this function and nothing else.
   //
-  // THE CAST IS ALSO WHY A NEW FIELD ON THE BRAND DOES NOT BREAK THE BUILD HERE, which is worth
-  // knowing: when SCP-01 added `expiresAt` the package typechecked clean with this object still
-  // missing it, because an assertion does not check the shape it asserts. That is the honest cost of
-  // the one cast, and it is why the scan in `active_tenant_scope_mint.spec.ts` holds it to a single
-  // site rather than trusting the compiler to notice a second one.
-  return {
-    tenant,
+  // THE CAST USED TO BE WHY A NEW FIELD ON THE BRAND DID NOT BREAK THE BUILD HERE, and SCP-04 closed
+  // that: when SCP-01 added `expiresAt` the package typechecked clean with this object still missing
+  // it, because an assertion does not check the shape it asserts. The literal is now annotated
+  // `UnbrandedTenantScope` first, so the compiler checks every key the mint writes and the assertion
+  // adds the brand alone. What the assertion still cannot do is stop a SECOND one somewhere else,
+  // which is why the scan in `active_tenant_scope_mint.spec.ts` holds it to a single site.
+  //
+  // SCP-04 ADDED A MEMBER THAT IS A FUNCTION, and the three facts it closes over are built first
+  // rather than read back off the object. The cast is what gives this value its type, so inside the
+  // literal there is no `ActiveTenantScope` to hand the mint: a `this` reference or a second
+  // assertion would both be ways around that, and the second would be a second site in the count
+  // the scan above holds at one.
+  const facts: ScopedTransactionScope = {
     tenantId: tenant.id,
     entry,
-    admitted: disposition,
     expiresAt: horizonExpiry(Date.now(), request.horizonMs, configuredHorizonMs()),
-  } as ActiveTenantScope
+  }
+
+  // @sol-invariant SCP-04 choke
+  const scope: UnbrandedTenantScope = {
+    tenant,
+    tenantId: facts.tenantId,
+    entry,
+    admitted: disposition,
+    expiresAt: facts.expiresAt,
+    // SCP-04's mint, spelled as a method because `08-scope.md` spells it `scope.transaction(fn)`.
+    // The annotation above is what types `fn` here: inside an unannotated literal handed to an
+    // assertion there is no contextual type, so this would have needed its own generic signature
+    // written out, which is a second spelling of the one in `types/scope.ts`.
+    transaction(fn) {
+      return openScopedTransaction(facts, fn)
+    },
+  }
+  // @sol-invariant-end SCP-04
+
+  return scope as ActiveTenantScope
 }
 
 /**

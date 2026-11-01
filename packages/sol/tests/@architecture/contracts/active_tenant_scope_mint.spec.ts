@@ -30,10 +30,44 @@ import ts from 'typescript'
  * do, because there is no other way to get one. Counting CASTS measures how many places can
  * manufacture one without classifying, which is the actual hole. The divergence is named debt for the
  * post-deadline round, with LIF-04's row id and severity, rather than a scan written to pass.
+ *
+ * IT COVERS TWO BRANDS SINCE SCP-04, and the file keeps its name. `08-scope.md`'s SCP-04 asks that
+ * "the scan that catches `as RlsBoundTransaction` for ISO-11 grows `as ScopedTransaction` as a
+ * subject". That scan is `check-no-rls-brand-cast.mjs`, which is ISO-11's and lands in wave 4 with
+ * the brand it is named for, so there is nothing here to widen yet. What exists in this tree is this
+ * file, which already holds exactly this property for exactly this construct, so the subject is
+ * added here and the divergence is that the guard's NAME is this spec rather than that script. When
+ * ISO-11 lands, the two either merge or this file hands its rows over; what must not happen in the
+ * meantime is a second brand shipping with no scan at all, which is the state SCP-04's own Mechanism
+ * calls the fabrication being a CI failure rather than a compile error.
+ *
+ * THE TWO BRANDS ARE NOT SYMMETRICAL IN ONE PLACE WORTH KNOWING. `ActiveTenantScope`'s cast is the
+ * last statement of a function that has already decided; `ScopedTransaction`'s is the last statement
+ * of a function that has already OPENED a transaction on a connection the driver named. So for the
+ * second brand the thing a cast would bypass is a database round trip, which is why the mint's own
+ * two call sites are also held, by `scripts/check-no-raw-transaction.mjs`, at one each.
  */
 
 const SRC = join(import.meta.dirname, '..', '..', '..', 'src')
-const MINT = 'scope/active_tenant_scope.ts'
+
+/**
+ * Every brand this package mints, with the module that mints it and the module-private symbol that
+ * makes a literal a type error.
+ *
+ * A table and not two copies of five tests, because the property is one property. ISO-09's and
+ * ISO-11's brands join it when they land, which is `06-isolation.md`'s own wording that ISO-09
+ * "widened it to its own brand".
+ */
+const BRANDS = [
+  {
+    type: 'ActiveTenantScope',
+    symbol: 'ACTIVE_TENANT_SCOPE',
+    mint: 'scope/active_tenant_scope.ts',
+  },
+  { type: 'ScopedTransaction', symbol: 'SCOPED_TRANSACTION', mint: 'scope/scoped_transaction.ts' },
+] as const
+
+const MINT = BRANDS[0].mint
 
 async function sourceFiles(): Promise<string[]> {
   const files = await fastGlob(['**/*.ts'], { cwd: SRC, onlyFiles: true })
@@ -53,71 +87,131 @@ function read(relative: string): string {
  * same class the harder way when driving `ts.createScanner` directly lost the file after a template
  * substitution. A comment is not a cast and only a parser knows the difference.
  */
-function brandAssertions(relative: string): number {
-  const source = ts.createSourceFile(
-    relative,
-    read(relative),
-    ts.ScriptTarget.ESNext,
-    true,
-    ts.ScriptKind.TS
-  )
+function brandAssertions(relative: string, brand: string = BRANDS[0].type): number {
+  return assertionsNaming(read(relative), brand, relative)
+}
+
+/**
+ * The same count over a source string, so the word-boundary property below can be tested without a
+ * file on disk.
+ *
+ * THE BOUNDARY IS LOAD BEARING AND IS TESTED FOR IT. `ScopedTransaction` and
+ * `ScopedTransactionScope` are two real types in `types/scope.ts`, and the second is cast to inside
+ * the mint by `scopeOfClient`. A substring match would count that cast, make the "exactly once" test
+ * fail, and the natural repair would be to delete a legitimate structural read. `\b` refuses the
+ * longer name because `S` is a word character, and the test named below is what keeps that true.
+ */
+function namesIdentifier(source: string, identifier: string): boolean {
+  return new RegExp(`\\b${identifier}\\b`).test(source)
+}
+
+function assertionsNaming(source: string, brand: string, fileName = 'module.ts'): number {
+  const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TS)
+  const pattern = new RegExp(`\\b${brand}\\b`)
   let found = 0
   const visit = (node: ts.Node): void => {
     if (
       (ts.isAsExpression(node) || ts.isSatisfiesExpression(node)) &&
-      /\bActiveTenantScope\b/.test(node.type.getText(source))
+      pattern.test(node.type.getText(sf))
     ) {
       found++
     }
     ts.forEachChild(node, visit)
   }
-  ts.forEachChild(source, visit)
+  ts.forEachChild(sf, visit)
   return found
 }
 
-test.group('ActiveTenantScope has one mint', () => {
-  test('the cast to ActiveTenantScope appears in exactly one source file', async ({ assert }) => {
-    const files = await sourceFiles()
-    const casting = files.filter((f) => brandAssertions(f) > 0)
-    assert.deepEqual(
-      casting,
-      [MINT],
-      `a cast to ActiveTenantScope outside the one mint manufactures a classified tenant that was ` +
-        `never classified. Found in: ${casting.join(', ')}`
+test.group('every brand has one mint', () => {
+  for (const brand of BRANDS) {
+    test(`the cast to ${brand.type} appears in exactly one source file`, async ({ assert }) => {
+      const files = await sourceFiles()
+      const casting = files.filter((f) => brandAssertions(f, brand.type) > 0)
+      assert.deepEqual(
+        casting,
+        [brand.mint],
+        `a cast to ${brand.type} outside the one mint manufactures a value that was never ` +
+          `produced by the function whose provenance it claims. Found in: ${casting.join(', ')}`
+      )
+    })
+
+    test(`the ${brand.type} mint casts exactly once`, ({ assert }) => {
+      // One file is not the same claim as one cast. A second assertion inside the mint would be a
+      // second way to produce the brand, and it would pass the test above.
+      assert.equal(brandAssertions(brand.mint, brand.type), 1)
+    })
+
+    test(`no source file writes ${brand.symbol} into an object literal`, async ({ assert }) => {
+      const files = await sourceFiles()
+      // The symbol is a module-private `declare const` in `types/scope.ts`, so the only way to name
+      // it is to import it, and it is not exported. A file that mentions it at all outside its own
+      // declaration is either exporting it or working around it, and both end the invariant.
+      //
+      // IT IS AN IDENTIFIER MATCH AND NOT A SUBSTRING ONE, and this file is where that was measured:
+      // the first version used `includes`, and `SCOPED_TRANSACTION` matched inside
+      // `'E_SCOPED_TRANSACTION_MISMATCH'`, the error code of the exception SCP-04's refusal throws.
+      // So the test went red over a string that names no symbol at all, which is the third time this
+      // bundle has paid for a text scan standing in for a reader. `_` is a word character, so `\b`
+      // refuses the longer identifier, and the case below is what keeps that true.
+      const naming = files.filter(
+        (f) => f !== 'types/scope.ts' && namesIdentifier(read(f), brand.symbol)
+      )
+      assert.deepEqual(
+        naming,
+        [],
+        `the brand symbol is named outside its declaring module by: ${naming.join(', ')}`
+      )
+    })
+
+    test(`types/scope.ts does not export ${brand.symbol}`, ({ assert }) => {
+      const src = read('types/scope.ts')
+      assert.isTrue(
+        new RegExp(`^declare const ${brand.symbol}: unique symbol$`, 'm').test(src),
+        'the brand must stay an unexported `declare const unique symbol`: exporting it lets any module write the key'
+      )
+      assert.isFalse(
+        new RegExp(`export\\s+(declare\\s+)?const ${brand.symbol}`).test(src),
+        'the brand symbol is exported, so a literal of it can now be written anywhere'
+      )
+    })
+  }
+
+  test('the reader counts a brand and not a type whose name merely starts with it', ({
+    assert,
+  }) => {
+    // The property the whole "exactly once" claim rests on, tested rather than trusted:
+    // `ScopedTransactionScope` is a real type the mint casts to, and counting it would make the
+    // count above wrong in the direction that invites deleting a legitimate read.
+    assert.equal(assertionsNaming('const a = x as ScopedTransaction\n', 'ScopedTransaction'), 1)
+    assert.equal(
+      assertionsNaming('const a = x as ScopedTransactionScope\n', 'ScopedTransaction'),
+      0
+    )
+    assert.equal(
+      assertionsNaming('const a = x as unknown as ScopedTransaction\n', 'ScopedTransaction'),
+      1,
+      'a double cast still fabricates the brand and must be counted'
+    )
+    assert.equal(
+      assertionsNaming('/** x as ScopedTransaction */\nconst a = 1\n', 'ScopedTransaction'),
+      0,
+      'a comment naming the spelling in order to explain it is not a cast'
     )
   })
 
-  test('the one mint casts exactly once', async ({ assert }) => {
-    // One file is not the same claim as one cast. A second assertion inside the mint would be a
-    // second way to produce the brand, and it would pass the test above.
-    assert.equal(brandAssertions(MINT), 1)
-  })
-
-  test('no source file writes the brand key into an object literal', async ({ assert }) => {
-    const files = await sourceFiles()
-    // The symbol is a module-private `declare const` in `types/scope.ts`, so the only way to name it
-    // is to import it, and it is not exported. A file that mentions it at all outside its own
-    // declaration is either exporting it or working around it, and both end the invariant.
-    const naming = files.filter(
-      (f) => f !== 'types/scope.ts' && read(f).includes('ACTIVE_TENANT_SCOPE')
-    )
-    assert.deepEqual(
-      naming,
-      [],
-      `the brand symbol is named outside its declaring module by: ${naming.join(', ')}`
-    )
-  })
-
-  test('types/scope.ts does not export the brand symbol', ({ assert }) => {
-    const src = read('types/scope.ts')
-    assert.isTrue(
-      /^declare const ACTIVE_TENANT_SCOPE: unique symbol$/m.test(src),
-      'the brand must stay an unexported `declare const unique symbol`: exporting it lets any module write the key'
-    )
+  test('the symbol reader counts an identifier and not a longer one containing it', ({
+    assert,
+  }) => {
+    // The false positive this file actually hit, pinned: the exception's error code carries the
+    // symbol's spelling inside a longer identifier, and an underscore is a word character.
+    assert.isTrue(namesIdentifier('const k = SCOPED_TRANSACTION\n', 'SCOPED_TRANSACTION'))
     assert.isFalse(
-      /export\s+(declare\s+)?const ACTIVE_TENANT_SCOPE/.test(src),
-      'the brand symbol is exported, so a literal scope can now be written anywhere'
+      namesIdentifier(
+        "static readonly code = 'E_SCOPED_TRANSACTION_MISMATCH'\n",
+        'SCOPED_TRANSACTION'
+      )
     )
+    assert.isFalse(namesIdentifier('const k = ACTIVE_TENANT_SCOPE_V2\n', 'ACTIVE_TENANT_SCOPE'))
   })
 
   test('the mint is in a directory no published entry owns', async ({ assert }) => {

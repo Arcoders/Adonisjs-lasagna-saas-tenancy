@@ -10,6 +10,7 @@ import type { HttpContext } from '@adonisjs/core/http';
 import type { HttpRequest } from '@adonisjs/core/http';
 import type { QueryClientContract } from '@adonisjs/lucid/types/database';
 import type { RouteGroup } from '@adonisjs/core/http';
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
 
 // @public (undocumented)
 export function configure(command: Configure): Promise<void>;

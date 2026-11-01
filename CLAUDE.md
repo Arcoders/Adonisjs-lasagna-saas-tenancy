@@ -40,9 +40,25 @@ the document owning its surface; five rows declare one, each with a reason the g
 `design/core-readiness/HANDOFF.md` is the measured inventory the design rests on: 68 demands on the
 kernel and 124 defects in the old core, every row anchored to a file and a line.
 
-`design/sol-build/DECISION-2026-11-01-anchor-places-and-scp-04-subjects.md` is the newest record, and it
-is a design record rather than the state of the build: wave 3's four code commits before it wrote none,
-so the paragraph below is still where the tree's state is written. It lands before SCP-04's code and
+**SCP-04's code is the newest commit and it is the fifth of wave 3**, executing the decision below it.
+`scope.transaction(fn)` is now the only way to open a transaction against the tenant plane or the
+backoffice plane, the adapter's `options.client` branch compares the client's brand and connection
+against the active scope instead of returning before any seal runs, and `check-no-raw-transaction.mjs`
+holds both subjects against `packages/sol/raw-transaction.debt.json`. Three things about it are worth
+knowing before touching that code. **The mint is a METHOD on the scope and that cost the clone
+property**: `ActiveTenantScope` no longer survives `structuredClone`, taken on the measurement that
+nothing in `packages/sol` clones it, and named in the interface's own docblock on the footing LIF-02's
+three divergences have. **The plane a ledger row claims is a WORD and not a derivation**, except
+`seam`, whose file the gate requires to sit under `src/isolation/`; ISO-10 replaces the trust in wave
+4. And **the mint's literal is annotated before the one cast now**, which closes the hole SCP-01's
+record named: a required field added to the interface used to leave this package typechecking clean,
+because an assertion does not check the shape it asserts, and mutant N of the campaign is that going
+red. One half of the guard still has no witness and the invariant says so: the compile failure at
+`forTenant` is ISO-02's, in wave 4.
+
+`design/sol-build/DECISION-2026-11-01-anchor-places-and-scp-04-subjects.md` is the record below it, and
+it is a design record rather than the state of the build: wave 3's four code commits before it wrote
+none. It lands before SCP-04's code and
 answers the three questions that blocked it, all three by the user. **An anchor now has to name a place
 this repository admits**, which is `23-invariant-anchors.md`'s new ANC-08 and rule 6 of
 `check-anchors.mjs`: twenty of the eighty-three anchors did not, eleven naming a `packages/sol/scripts/`
@@ -374,7 +390,8 @@ self-test was the whole enforcement of the rule authorising every write in `_evi
 2026-09-27 no register ran it. In `scripts/`, `check.mjs` has 19, every one of which spawns the
 runner, `check-api-entry-coverage.mjs` 44, `check-carried-diff.mjs` 105, over which a committed campaign
 of 44 mutants leaves none alive, `check-barrel-covers-modules.mjs` 62, with a campaign of 29 at
-`_evidence/round-2026-10-31/kill-barrel-mutants.mjs`, and `check-api-report.mjs` 198, whose count the register
+`_evidence/round-2026-10-31/kill-barrel-mutants.mjs`, `check-no-raw-transaction.mjs` 61, over which a campaign
+of 16 leaves none alive, and `check-api-report.mjs` 198, whose count the register
 holds against a floor through the stamp the gate's self-test writes.
 
 **An exit code is not a suite, and a floor is what makes the difference visible.** Rules 11 and 13

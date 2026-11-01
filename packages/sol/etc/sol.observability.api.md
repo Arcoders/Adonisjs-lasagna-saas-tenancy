@@ -10,6 +10,7 @@ import type { DateTime } from 'luxon';
 import { Exception } from '@adonisjs/core/exceptions';
 import { LoggerService } from '@adonisjs/core/types';
 import type { QueryClientContract } from '@adonisjs/lucid/types/database';
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
 
 // @public (undocumented)
 export function buildCache(): BentoCache<{

@@ -8,6 +8,7 @@ import type { DateTime } from 'luxon';
 import type { HttpContext } from '@adonisjs/core/http';
 import type { HttpRequest } from '@adonisjs/core/http';
 import type { QueryClientContract } from '@adonisjs/lucid/types/database';
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
 
 // @public
 export interface ActiveTenantScope {
@@ -17,6 +18,7 @@ export interface ActiveTenantScope {
     readonly expiresAt: number;
     readonly tenant: TenantModelContract;
     readonly tenantId: string;
+    transaction<T>(fn: (trx: ScopedTransaction) => T | Promise<T>): Promise<T>;
 }
 
 // @public
@@ -463,6 +465,19 @@ export type ScopeAdmissionSet = readonly [ScopeAdmission, ...ScopeAdmission[]];
 // @public
 export interface ScopeConfig {
     horizonMs?: number;
+}
+
+// @public
+export interface ScopedTransaction extends TransactionClientContract {
+    readonly [SCOPED_TRANSACTION]: true;
+    readonly scope: ScopedTransactionScope;
+}
+
+// @public
+export interface ScopedTransactionScope {
+    readonly entry: ScopeEntryKind;
+    readonly expiresAt: number;
+    readonly tenantId: string;
 }
 
 // @public (undocumented)

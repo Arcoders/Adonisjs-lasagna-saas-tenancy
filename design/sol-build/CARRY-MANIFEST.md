@@ -221,7 +221,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/middleware/universal_middleware.ts` | `.`, `./middleware` | `packages/sol/src/middleware/unpublished/universal_middleware.ts` | unpublished | carried |  | wave 3 |
 | `src/models/adapters/default_lucid_adapter.ts` | `.` | `packages/sol/src/isolation/unpublished/default_lucid_adapter.ts` | unpublished | carried |  |  |
 | `src/models/adapters/index.ts` | `.` |  | unpublished | dropped |  |  |
-| `src/models/adapters/tenant_adapter.ts` | `.` | `packages/sol/src/isolation/unpublished/tenant_adapter.ts` | unpublished | carried |  |  |
+| `src/models/adapters/tenant_adapter.ts` | `.` | `packages/sol/src/isolation/unpublished/tenant_adapter.ts` | unpublished | carried |  | wave 3 |
 | `src/models/base/backoffice_base_model.ts` | `.`, `./base-models` | `packages/sol/src/models/backoffice_base_model.ts` | `/models` | carried |  |  |
 | `src/models/base/central_base_model.ts` | `.`, `./base-models` | `packages/sol/src/models/central_base_model.ts` | `/models` | rewritten | forced-export |  |
 | `src/models/base/index.ts` | `.`, `./base-models` |  | unpublished | dropped |  |  |
