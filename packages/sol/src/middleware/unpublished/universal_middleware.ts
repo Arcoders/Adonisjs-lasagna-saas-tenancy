@@ -105,7 +105,7 @@ export default class UniversalMiddleware {
     // Any non-serve disposition (suspended / soft-deleted / deleted-status /
     // provisioning / failed) degrades to central mode, as if the tenant did not exist.
     // Exhaustive: a new TenantStatus is a compile error until it is classified.
-    if (tenantLifecycleDisposition(tenant) !== 'serve') return null
+    if (tenantLifecycleDisposition(tenant).kind !== 'serve') return null
 
     // Connect BEFORE probing the breaker, mirroring the guarded path (where
     // `request.tenant()` connects first). The breaker probe runs `SELECT 1` on

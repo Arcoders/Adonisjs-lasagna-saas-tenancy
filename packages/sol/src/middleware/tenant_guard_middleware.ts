@@ -9,6 +9,7 @@ import TenantMaintenanceException from '../exceptions/unpublished/tenant_mainten
 import CircuitBreakerService from '../observability/unpublished/circuit_breaker_service.js'
 import AuthorizerRegistry from '../plugin/unpublished/authorizer_registry.js'
 import { tenantLifecycleDisposition } from './unpublished/tenant_lifecycle_disposition.js'
+import { HTTP_REFUSAL, REFUSED_BEFORE_AUTHORIZER } from './unpublished/http_refusal.js'
 import { mapTenantQueryError } from '../http/request_macros.js'
 import { tenancy } from '../tenancy.js'
 import app from '@adonisjs/core/services/app'
@@ -36,13 +37,17 @@ export default class TenantGuardMiddleware {
 
     const tenant = await request.tenant()
 
-    // The exhaustive lifecycle floor. `reject-suspended` (suspended / soft-deleted /
-    // deleted-status) is a 403 decided BEFORE the authorizer; `reject-not-ready`
-    // (provisioning / failed) is a 503 decided AFTER it. Both branches route through
-    // the one classifier so a new TenantStatus is a compile error until it is handled.
+    // The exhaustive lifecycle floor, LIF-01. The classifier says WHAT the tenant's state is and
+    // `HTTP_REFUSAL` says what HTTP does about it: a permanent refusal is a 403 decided BEFORE the
+    // authorizer and a retryable one is a 503 decided AFTER it, which the map carries as its `gate`
+    // so neither this file nor the classifier has to know the ordering by heart. Both branches route
+    // through the one classifier, so a new TenantStatus is a compile error until it is handled.
     const disposition = tenantLifecycleDisposition(tenant)
-    if (disposition === 'reject-suspended') {
-      throw new TenantSuspendedException()
+    if (
+      disposition.kind === 'refuse' &&
+      REFUSED_BEFORE_AUTHORIZER.includes(disposition.permanence)
+    ) {
+      throw HTTP_REFUSAL[disposition.permanence].exception()
     }
 
     // Membership + authorization chain (opt-in). The package routes by tenant id
@@ -85,8 +90,11 @@ export default class TenantGuardMiddleware {
       throw new TenantAccessForbiddenException()
     }
 
-    if (disposition === 'reject-not-ready') {
-      throw new TenantNotReadyException()
+    // The other half of the map: whatever HTTP decides after the authorizer. Written as the negation
+    // of the gate above rather than as a second comparison against a permanence, so a permanence
+    // moved from one gate to the other in `http_refusal.ts` cannot leave a tenant served here.
+    if (disposition.kind === 'refuse') {
+      throw HTTP_REFUSAL[disposition.permanence].exception()
     }
 
     if (tenant.isMaintenance && !this.#hasMaintenanceBypass(request)) {

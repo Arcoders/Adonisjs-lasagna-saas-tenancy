@@ -30,5 +30,26 @@
     "unavailable and the weak one has to do. Where the history is absent the gate refuses rather than",
     "reporting a rule it did not run."
   ],
-  "edits": {}
+  "edits": {
+    "src/middleware/tenant_lifecycle_disposition.ts": {
+      "wave": 3,
+      "why": "LIF-01. The classifier's three-member string union was HTTP's two outcomes wearing a neutral name, so it returns an object carrying a permanence and a reason and names no transport. Its own docblock records that LIF-01's stated mechanism, that an object makes a truthiness test a type error, was compiled and found false."
+    },
+    "src/middleware/tenant_guard_middleware.ts": {
+      "wave": 3,
+      "why": "LIF-01. Reads the disposition's kind and takes its answer from HTTP_REFUSAL, so the 403-before-the-authorizer and 503-after-it ordering is carried as data in the map rather than by the two refusal names the vocabulary no longer has."
+    },
+    "src/middleware/universal_middleware.ts": {
+      "wave": 3,
+      "why": "LIF-01. One comparison, from a string equality to `.kind !== 'serve'`."
+    },
+    "src/extensions/request.ts": {
+      "wave": 3,
+      "why": "LIF-01. `assertTenantActive` refuses what HTTP decides before the authorizer, which is now the permanent half of the map, so a provisioning tenant is still served here and still gated later exactly as the frozen floor did it."
+    },
+    "src/services/doctor/tenant_state_matrix.ts": {
+      "wave": 3,
+      "why": "LIF-01. Its fourteen curated rows carry the disposition in the new object form. The two `deleted` rows with a timestamp read `soft-deleted` and not `deleted-status`, because the classifier reads the soft-delete axis first, and the completeness spec is what holds that."
+    }
+  }
 }

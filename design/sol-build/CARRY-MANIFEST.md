@@ -183,7 +183,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/exceptions/tenant_suspended_exception.ts` | `.`, `./exceptions` | `packages/sol/src/exceptions/tenant_suspended_exception.ts` | `/exceptions` | carried |  |  |
 | `src/exceptions/too_many_requests_exception.ts` | `.`, `./exceptions` | `packages/sol/src/exceptions/unpublished/too_many_requests_exception.ts` | unpublished | carried |  |  |
 | `src/exceptions/unauthorized_core_access_exception.ts` | internal, 9 entries import it | `packages/sol/src/plugin/unauthorized_core_access_exception.ts` | `/plugin` | carried |  |  |
-| `src/extensions/request.ts` | `.`, `./plugin` | `packages/sol/src/http/request_macros.ts` | unpublished | rewritten | split |  |
+| `src/extensions/request.ts` | `.`, `./plugin` | `packages/sol/src/http/request_macros.ts` | unpublished | rewritten | split | wave 3 |
 | `src/extensions/router.ts` | `.` | `packages/sol/src/http/router_macros.ts` | unpublished | rewritten | split |  |
 | `src/freshness.ts` | `.`, `./services` | `packages/sol/src/sdk/freshness.ts` | `/sdk` | rewritten | doc-comment |  |
 | `src/health/assert_metrics_guarded.ts` | internal, 1 entry import it | `packages/sol/src/health/unpublished/assert_metrics_guarded.ts` | unpublished | carried |  |  |
@@ -215,10 +215,10 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/middleware/impersonation_middleware.ts` | `.`, `./middleware` | `@adonisjs-lasagna/impersonation` | unpublished | departs |  |  |
 | `src/middleware/index.ts` | `.`, `./middleware` |  | unpublished | dropped |  |  |
 | `src/middleware/rate_limit_middleware.ts` | `.`, `./middleware` | `packages/sol/src/middleware/rate_limit_middleware.ts` | `/middleware` | rewritten | formatting |  |
-| `src/middleware/tenant_guard_middleware.ts` | `.`, `./middleware` | `packages/sol/src/middleware/tenant_guard_middleware.ts` | `/middleware` | carried |  |  |
-| `src/middleware/tenant_lifecycle_disposition.ts` | internal, 5 entries import it | `packages/sol/src/middleware/unpublished/tenant_lifecycle_disposition.ts` | unpublished | carried |  |  |
+| `src/middleware/tenant_guard_middleware.ts` | `.`, `./middleware` | `packages/sol/src/middleware/tenant_guard_middleware.ts` | `/middleware` | carried |  | wave 3 |
+| `src/middleware/tenant_lifecycle_disposition.ts` | internal, 5 entries import it | `packages/sol/src/middleware/unpublished/tenant_lifecycle_disposition.ts` | unpublished | carried |  | wave 3 |
 | `src/middleware/track_metrics_middleware.ts` | `.`, `./middleware` | `@adonisjs-lasagna/metrics` | unpublished | departs |  |  |
-| `src/middleware/universal_middleware.ts` | `.`, `./middleware` | `packages/sol/src/middleware/unpublished/universal_middleware.ts` | unpublished | carried |  |  |
+| `src/middleware/universal_middleware.ts` | `.`, `./middleware` | `packages/sol/src/middleware/unpublished/universal_middleware.ts` | unpublished | carried |  | wave 3 |
 | `src/models/adapters/default_lucid_adapter.ts` | `.` | `packages/sol/src/isolation/unpublished/default_lucid_adapter.ts` | unpublished | carried |  |  |
 | `src/models/adapters/index.ts` | `.` |  | unpublished | dropped |  |  |
 | `src/models/adapters/tenant_adapter.ts` | `.` | `packages/sol/src/isolation/unpublished/tenant_adapter.ts` | unpublished | carried |  |  |
@@ -330,7 +330,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/services/doctor/index.ts` | `.`, `./services` |  | unpublished | dropped |  |  |
 | `src/services/doctor/safe_fix_registry.ts` | orphan, nothing reaches it | `packages/sol/src/health/unpublished/safe_fix_registry.ts` | unpublished | carried |  |  |
 | `src/services/doctor/tenant_ledger_reconcile.ts` | internal, 3 entries import it | `packages/sol/src/health/unpublished/tenant_ledger_reconcile.ts` | unpublished | carried |  |  |
-| `src/services/doctor/tenant_state_matrix.ts` | orphan, nothing reaches it | `packages/sol/src/health/unpublished/tenant_state_matrix.ts` | unpublished | carried |  |  |
+| `src/services/doctor/tenant_state_matrix.ts` | orphan, nothing reaches it | `packages/sol/src/health/unpublished/tenant_state_matrix.ts` | unpublished | carried |  | wave 3 |
 | `src/services/doctor/types.ts` | `.`, `./services` | `packages/sol/src/health/types.ts` | `/health` | carried |  |  |
 | `src/services/evaluation_strategy_registry.ts` | `.`, `./services` | `@adonisjs-lasagna/feature-flags` | unpublished | departs |  |  |
 | `src/services/extension_registry.ts` | internal, 10 entries import it | `packages/sol/src/sdk/extension_registry.ts` | `/sdk` | rewritten | doc-comment |  |

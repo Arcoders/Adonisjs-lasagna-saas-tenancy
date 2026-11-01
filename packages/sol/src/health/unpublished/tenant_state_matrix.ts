@@ -47,7 +47,7 @@ export const TENANT_STATE_MATRIX: readonly TenantStateRow[] = [
     ledgerPresent: true,
     ledgerAtHead: true,
     expected: 'healthy',
-    disposition: 'serve',
+    disposition: { kind: 'serve' },
     note: 'Fully provisioned, migrated, at head — served normally.',
   },
   {
@@ -58,7 +58,7 @@ export const TENANT_STATE_MATRIX: readonly TenantStateRow[] = [
     ledgerPresent: true,
     ledgerAtHead: false,
     expected: { code: 'migration_behind', owningCheck: 'migration_drift' },
-    disposition: 'serve',
+    disposition: { kind: 'serve' },
     note: 'Behind head after a deploy or restore; fixable → heal applies the pending migrations.',
   },
   {
@@ -69,7 +69,7 @@ export const TENANT_STATE_MATRIX: readonly TenantStateRow[] = [
     ledgerPresent: true,
     ledgerAtHead: false,
     expected: { code: 'migration_relocated', owningCheck: 'migration_drift' },
-    disposition: 'serve',
+    disposition: { kind: 'serve' },
     note: 'Ledger holds an inlined legacy name superseded by a satellite migration; the object exists → --reconcile-ledger (zero DDL). Heal would collide (B0 net).',
   },
   {
@@ -80,7 +80,7 @@ export const TENANT_STATE_MATRIX: readonly TenantStateRow[] = [
     ledgerPresent: true,
     ledgerAtHead: false,
     expected: { code: 'migration_corrupt', owningCheck: 'migration_drift' },
-    disposition: 'serve',
+    disposition: { kind: 'serve' },
     note: 'A ledger name with no source file (removed/rolled-back/squashed) — surface only, ambiguous.',
   },
   {
@@ -91,7 +91,7 @@ export const TENANT_STATE_MATRIX: readonly TenantStateRow[] = [
     ledgerPresent: false,
     ledgerAtHead: false,
     expected: { code: 'migrations_never_ran', owningCheck: 'migration_state' },
-    disposition: 'serve',
+    disposition: { kind: 'serve' },
     note: 'Active but no ledger (the carivo class); fixable → heal migrates from scratch.',
   },
   {
@@ -102,7 +102,7 @@ export const TENANT_STATE_MATRIX: readonly TenantStateRow[] = [
     ledgerPresent: false,
     ledgerAtHead: false,
     expected: { code: 'schema_missing', owningCheck: 'schema_drift' },
-    disposition: 'serve',
+    disposition: { kind: 'serve' },
     note: 'Active but the schema is absent; fixable → heal provisions + migrates.',
   },
   {
@@ -113,7 +113,7 @@ export const TENANT_STATE_MATRIX: readonly TenantStateRow[] = [
     ledgerPresent: false,
     ledgerAtHead: false,
     expected: { code: 'lifecycle_status_divergence', owningCheck: 'tenant_lifecycle' },
-    disposition: 'reject-suspended',
+    disposition: { kind: 'refuse', permanence: 'permanent', reason: 'soft-deleted' },
     note: 'deletedAt set but status left active (the Atlas Rent class); fixable → reconcile status to deleted. Soft-delete axis rejects it at the floor.',
   },
   {
@@ -124,7 +124,7 @@ export const TENANT_STATE_MATRIX: readonly TenantStateRow[] = [
     ledgerPresent: true,
     ledgerAtHead: true,
     expected: 'healthy',
-    disposition: 'reject-suspended',
+    disposition: { kind: 'refuse', permanence: 'permanent', reason: 'suspended' },
     note: 'Deliberately suspended; storage intact. Suspension is intentional, not a fault.',
   },
   {
@@ -135,7 +135,7 @@ export const TENANT_STATE_MATRIX: readonly TenantStateRow[] = [
     ledgerPresent: false,
     ledgerAtHead: false,
     expected: 'healthy',
-    disposition: 'reject-not-ready',
+    disposition: { kind: 'refuse', permanence: 'retryable', reason: 'provisioning' },
     note: 'Mid-provision, recently created; no issue (schema_drift skips provisioning to avoid a false 503).',
   },
   {
@@ -146,7 +146,7 @@ export const TENANT_STATE_MATRIX: readonly TenantStateRow[] = [
     ledgerPresent: false,
     ledgerAtHead: false,
     expected: { code: 'provisioning_stalled', owningCheck: 'provisioning_stalled' },
-    disposition: 'reject-not-ready',
+    disposition: { kind: 'refuse', permanence: 'retryable', reason: 'provisioning' },
     note: 'Stuck in provisioning past the threshold; fixable → mark failed (a rise: failed is heal-recoverable).',
   },
   {
@@ -157,7 +157,7 @@ export const TENANT_STATE_MATRIX: readonly TenantStateRow[] = [
     ledgerPresent: true,
     ledgerAtHead: false,
     expected: { code: 'tenant_failed', owningCheck: 'failed_tenants' },
-    disposition: 'reject-not-ready',
+    disposition: { kind: 'refuse', permanence: 'retryable', reason: 'failed' },
     note: 'Quarantined; fixable → heal re-provisions/migrates and returns it to active (the healer failed→active recovery references this row).',
   },
   {
@@ -168,7 +168,7 @@ export const TENANT_STATE_MATRIX: readonly TenantStateRow[] = [
     ledgerPresent: false,
     ledgerAtHead: false,
     expected: 'healthy',
-    disposition: 'reject-suspended',
+    disposition: { kind: 'refuse', permanence: 'permanent', reason: 'soft-deleted' },
     note: 'Soft-deleted within retention; schema correctly dropped. Consistent terminal state.',
   },
   {
@@ -179,7 +179,7 @@ export const TENANT_STATE_MATRIX: readonly TenantStateRow[] = [
     ledgerPresent: true,
     ledgerAtHead: true,
     expected: { code: 'schema_retention_expired', owningCheck: 'tenant_lifecycle' },
-    disposition: 'reject-suspended',
+    disposition: { kind: 'refuse', permanence: 'permanent', reason: 'soft-deleted' },
     note: 'Soft-deleted past retention with the schema still retained; surface only (a retention decision).',
   },
   {
@@ -190,7 +190,7 @@ export const TENANT_STATE_MATRIX: readonly TenantStateRow[] = [
     ledgerPresent: true,
     ledgerAtHead: true,
     expected: { code: 'lifecycle_deleted_without_timestamp', owningCheck: 'tenant_lifecycle' },
-    disposition: 'reject-suspended',
+    disposition: { kind: 'refuse', permanence: 'permanent', reason: 'deleted-status' },
     note: 'status=deleted but deletedAt null (an Invariant-A violation); surface only. The deleted status still rejects it at the floor (the deliberate hardening).',
   },
 ]

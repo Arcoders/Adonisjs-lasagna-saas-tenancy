@@ -15,6 +15,7 @@ import { macroName } from '../sdk/brands.js'
 import type { TenantRequestMacroSpec } from '../plugin/request_macro.js'
 import TenantSuspendedException from '../exceptions/tenant_suspended_exception.js'
 import { tenantLifecycleDisposition } from '../middleware/unpublished/tenant_lifecycle_disposition.js'
+import { HTTP_REFUSAL, REFUSED_BEFORE_AUTHORIZER } from '../middleware/unpublished/http_refusal.js'
 import DependencyUnavailableException from '../exceptions/unpublished/dependency_unavailable_exception.js'
 import { getConfig } from '../config.js'
 import type { ResolvedResolverCacheConfig } from '../types/config.js'
@@ -373,12 +374,14 @@ function assertTenantActive(
   options?: { allowInactive?: boolean }
 ): void {
   if (options?.allowInactive) return
-  // Reject only the `reject-suspended` dispositions (suspended / soft-deleted /
-  // deleted-status), preserving the historical behaviour that `request.tenant()` serves
-  // provisioning/failed tenants (the guard middleware gates those later). Exhaustive: a
-  // new TenantStatus is a compile error in tenantLifecycleDisposition until handled.
-  if (tenantLifecycleDisposition(tenant) === 'reject-suspended') {
-    throw new TenantSuspendedException()
+  // Refuse only what HTTP decides BEFORE the authorizer, which under LIF-01 is the permanent half of
+  // the map. That preserves the historical behaviour exactly: `request.tenant()` still serves a
+  // provisioning or failed tenant and the guard middleware still gates those later, because those are
+  // the retryable half and this gate is not theirs. Exhaustive: a new TenantStatus is a compile error
+  // in tenantLifecycleDisposition until it is handled.
+  const disposition = tenantLifecycleDisposition(tenant)
+  if (disposition.kind === 'refuse' && REFUSED_BEFORE_AUTHORIZER.includes(disposition.permanence)) {
+    throw HTTP_REFUSAL[disposition.permanence].exception()
   }
 }
 
