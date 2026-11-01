@@ -250,7 +250,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/providers/installers/http_extensions_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/http_extensions_wiring.ts` | unpublished | carried |  |  |
 | `src/providers/installers/index.ts` | internal, 1 entry import it | `packages/sol/src/boot/installers.ts` | unpublished | carried |  |  |
 | `src/providers/installers/installer.ts` | internal, 1 entry import it | `packages/sol/src/boot/installer.ts` | unpublished | carried |  |  |
-| `src/providers/installers/isolation_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/isolation_wiring.ts` | unpublished | rewritten | barrel-no-successor |  |
+| `src/providers/installers/isolation_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/isolation_wiring.ts` | unpublished | rewritten | barrel-no-successor | wave 3 |
 | `src/providers/installers/plugin_platform_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/plugin_platform_wiring.ts` | unpublished | rewritten | imports-departing |  |
 | `src/providers/installers/queue_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/queue_wiring.ts` | unpublished | rewritten | barrel-namespace |  |
 | `src/providers/installers/resilience_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/resilience_wiring.ts` | unpublished | rewritten | imports-departing |  |
@@ -341,17 +341,17 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/services/index.ts` | `.`, `./services` |  | unpublished | dropped |  |  |
 | `src/services/isolation/active_driver.ts` | `.`, `./internal`, `./services` | `packages/sol/src/isolation/active_driver.ts` | `/isolation` | rewritten | seam |  |
 | `src/services/isolation/built_in_drivers.ts` | internal, 1 entry import it | `packages/sol/src/isolation/unpublished/built_in_drivers.ts` | unpublished | carried |  |  |
-| `src/services/isolation/connection_established.ts` | internal, 3 entries import it | `packages/sol/src/isolation/unpublished/connection_established.ts` | unpublished | carried |  |  |
+| `src/services/isolation/connection_established.ts` | internal, 3 entries import it | `packages/sol/src/isolation/unpublished/connection_established.ts` | unpublished | carried |  | wave 3 |
 | `src/services/isolation/connection_identity_seal.ts` | internal, 3 entries import it | `packages/sol/src/isolation/unpublished/connection_identity_seal.ts` | unpublished | carried |  |  |
-| `src/services/isolation/connection_lru.ts` | internal, 13 entries import it | `packages/sol/src/isolation/unpublished/connection_lru.ts` | unpublished | carried |  |  |
+| `src/services/isolation/connection_lru.ts` | internal, 13 entries import it | `packages/sol/src/isolation/unpublished/connection_lru.ts` | unpublished | carried |  | wave 3 |
 | `src/services/isolation/database_pg_driver.ts` | `.`, `./services` | `packages/sol/src/isolation/unpublished/database_pg_driver.ts` | unpublished | carried |  | wave 3 |
 | `src/services/isolation/driver.ts` | `.`, `./internal`, `./services` | `packages/sol/src/isolation/driver.ts` | `/isolation` | rewritten | doc-comment | wave 3 |
 | `src/services/isolation/identifier.ts` | `.`, `./internal`, `./sdk`, `./services` | `packages/sol/src/sdk/identifier.ts` | `/sdk` | carried |  |  |
 | `src/services/isolation/index.ts` | `.`, `./services` |  | unpublished | dropped |  |  |
-| `src/services/isolation/operational_budget.ts` | internal, 13 entries import it | `packages/sol/src/isolation/unpublished/operational_budget.ts` | unpublished | carried |  |  |
+| `src/services/isolation/operational_budget.ts` | internal, 13 entries import it | `packages/sol/src/isolation/unpublished/operational_budget.ts` | unpublished | carried |  | wave 3 |
 | `src/services/isolation/pgbouncer_probe.ts` | internal, 3 entries import it | `packages/sol/src/isolation/unpublished/pgbouncer_probe.ts` | unpublished | carried |  |  |
 | `src/services/isolation/pgvector.ts` | internal, 4 entries import it | `packages/sol/src/isolation/pgvector.ts` | `/isolation` | carried |  |  |
-| `src/services/isolation/pool_in_use.ts` | internal, 3 entries import it | `packages/sol/src/isolation/unpublished/pool_in_use.ts` | unpublished | carried |  |  |
+| `src/services/isolation/pool_in_use.ts` | internal, 3 entries import it | `packages/sol/src/isolation/unpublished/pool_in_use.ts` | unpublished | carried |  | wave 3 |
 | `src/services/isolation/pooled_pg_driver.ts` | internal, 3 entries import it | `packages/sol/src/isolation/unpublished/pooled_pg_driver.ts` | unpublished | carried |  | wave 3 |
 | `src/services/isolation/registry.ts` | `.`, `./services` | `packages/sol/src/isolation/registry.ts` | `/isolation` | rewritten | doc-comment | wave 3 |
 | `src/services/isolation/rls.ts` | `.`, `./services` | `packages/sol/src/isolation/rls.ts` | `/isolation` | rewritten | doc-comment |  |
@@ -413,7 +413,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/testing/with_tenant.ts` | `./testing` | `packages/sol/src/testing/with_tenant.ts` | `/testing` | carried |  | wave 3 |
 | `src/types/backup.ts` | `./types` | `packages/sol/src/types/backup.ts` | `/types` | carried |  |  |
 | `src/types/config.ts` | `.`, `./services`, `./types` | `packages/sol/src/types/config.ts` | `/types` | rewritten | split | wave 3 |
-| `src/types/config/isolation.ts` | `.`, `./services`, `./types` | `packages/sol/src/types/isolation_config.ts` | `/types` | carried |  |  |
+| `src/types/config/isolation.ts` | `.`, `./services`, `./types` | `packages/sol/src/types/isolation_config.ts` | `/types` | carried |  | wave 3 |
 | `src/types/contracts.ts` | `.`, `./plugin`, `./types` | `packages/sol/src/types/contracts.ts` | `/types` | rewritten | old-name |  |
 | `src/types/impersonation.ts` | `.` | `@adonisjs-lasagna/impersonation` | unpublished | departs |  |  |
 | `src/types/index.ts` | `./types` |  | unpublished | dropped |  |  |

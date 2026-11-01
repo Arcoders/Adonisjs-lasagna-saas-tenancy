@@ -19,7 +19,7 @@ import TenantConnectionLimitException from '../../exceptions/unpublished/tenant_
 import IsolationConfigException from '../../exceptions/unpublished/isolation_config_exception.js'
 import ConnectionLru from './connection_lru.js'
 import { assertTenantConnectionEstablished } from './connection_established.js'
-import { connectionHasActiveQuery } from './pool_in_use.js'
+import { releaseWhenIdle } from './pool_in_use.js'
 import {
   buildReadOnlyConnectionConfig,
   READ_ONLY_CONNECTION_SUFFIX,
@@ -59,15 +59,14 @@ export default abstract class PooledPgDriver implements ProvisionableDriver {
       cap: () => getConfig().isolation.maxTenantConnections,
       graceMs: () => getConfig().isolation.evictionGracePeriodMs,
       hardCap: () => getConfig().isolation.enforceConnectionCap ?? false,
-      hardCeiling: () => getConfig().isolation.maxTenantConnectionsHardCeiling,
+      // The ceiling is the process's and lives in `process_connection_budget.ts` (F88); the
+      // registry joins that budget itself, so there is nothing to pass here. The release policy is
+      // `releaseWhenIdle`'s and lives in one module for both pools (F85, F86): it declines a
+      // connection with a query in flight AND one whose pool it could not read, which is the
+      // difference between "idle" and "I cannot tell" this driver used to collapse.
       release: async (name) => {
         const { db } = await this.lucid()
-        if (!db.manager.has(name)) return true
-        // Keep a connection that still has a query running; the LRU will retry it
-        // once it goes idle.
-        if (connectionHasActiveQuery(db.manager, name)) return false
-        await db.manager.release(name)
-        return true
+        return releaseWhenIdle(db.manager, name)
       },
     })
   }
@@ -95,13 +94,25 @@ export default abstract class PooledPgDriver implements ProvisionableDriver {
   }
 
   /**
-   * Fail closed with a typed, actionable error if the tenant's primary connection
-   * was never established, instead of letting Lucid throw an opaque "connection is
-   * not registered" when the adapter asks for it. The per-tenant-pool drivers own
-   * this; the guard itself is single-sourced in `assertTenantConnectionEstablished`.
+   * Fail closed with a typed, actionable error if the tenant's primary connection was never
+   * established, OR is registered but draining, instead of letting Lucid throw an opaque
+   * "connection is not registered" or handing back a pool that is being torn down. The
+   * per-tenant-pool drivers own this; the guard itself is single-sourced in
+   * `assertTenantConnectionEstablished`.
+   *
+   * THE SECOND HALF IS LEDGER ROW F86. The assert asked `manager.has(name)` and nothing else. A
+   * connection that has been evicted but whose `release()` is still draining is still registered
+   * (state `closing`), so the assert passed and the adapter routed the next statement to the
+   * draining pool. This class already guarded exactly that on the read-only clone path, where
+   * `ensureReadOnlyClient` consults `hasPendingRelease` and refuses, and the primary path, which is
+   * every query a tenant makes, carried no equivalent. Passing the fact in rather than giving the
+   * shared guard an LRU keeps it usable by `sqlite-memory`, which owns a connection and no pool.
    */
   assertConnected(tenantId: string, db: Database): void {
-    assertTenantConnectionEstablished(tenantId, this.connectionName(tenantId), db)
+    const name = this.connectionName(tenantId)
+    assertTenantConnectionEstablished(tenantId, name, db, {
+      draining: this.#lru.hasPendingRelease(name),
+    })
   }
 
   /** The Lucid connection name of a tenant's SELECT-only firewall clone. */
@@ -217,6 +228,18 @@ export default abstract class PooledPgDriver implements ProvisionableDriver {
     // Bulk/parallel operational paths (F1 migration pool, F2 warm pool) draw from
     // a ceiling-derived operational budget, so their bypass of the soft cap can
     // never push the pool past the unbypassable ceiling.
+    //
+    // LEDGER ROW F87'S LEASE IS NOT TAKEN HERE, and the row's own wording says it should be
+    // ("`connect()` registers a lease the LRU honours"). It is taken by `bindTenantScope`, the one
+    // function every door unwinds through, because the completion of the row's sentence is a
+    // release somebody has to remember and the measurement is that one caller would not have: the
+    // `request.tenant()` macro mints a scope, calls this method and memoizes the scope for a guard
+    // middleware that a route group is allowed not to have, so a lease taken here would outlive its
+    // request by the whole SCP-01 horizon on that host and refuse new tenants at the ceiling for
+    // connections nobody is using. Acquiring and releasing in one function cannot do that. The price
+    // is that a path which connects WITHOUT binding a scope (the migration commands mint one
+    // deliberately without entering, and the warm pool is a cache that must stay evictable) is
+    // protected by the grace window and the in-flight check alone, exactly as it was before.
     if (this.#lru.atHardCeiling()) {
       throw new TenantConnectionLimitException()
     }

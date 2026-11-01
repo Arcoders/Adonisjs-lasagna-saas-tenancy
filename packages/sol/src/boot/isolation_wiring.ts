@@ -102,12 +102,17 @@ export const isolationWiring: ProviderInstaller = {
       assertRowScopeRlsPresent(rows, tables, scopeColumn)
     }
 
-    // F1 observable boot warning: the absolute connection ceiling is the tier
-    // ABOVE the soft cap. Set BELOW maxTenantConnections it breaks the pool: new
-    // tenants are refused (503) before the size ever exceeds the cap, so the
-    // in-use-aware LRU never runs to shed idle connections, and requests are
-    // refused while evictable connections sit open. Deferred to app.booted for the
-    // logger, like the rowscope hint above.
+    // F1 observable boot warning, REWRITTEN IN WAVE 3 BECAUSE IT DESCRIBED A FAILURE THAT NO LONGER
+    // HAPPENS AND NEVER DESCRIBED THE ONE THAT DID. Ledger row F89 traced the real path: with the
+    // ceiling below the cap, eviction compared the pool's size to `cap` alone, so it never ran, and
+    // the pool grew one connection per admit instead of refusing anything. This text said the
+    // opposite, that requests would be refused while evictable connections stayed open. Eviction
+    // now reclaims against whichever threshold binds, so a ceiling below the cap is a COHERENT
+    // configuration in which the ceiling wins and `maxTenantConnections` is simply unreachable.
+    // That is worth saying out loud, because a host that set a cap of 50 and a ceiling of 10 did
+    // not mean its cap to be 10. Deferred to app.booted for the logger, like the rowscope hint
+    // above. The ceiling is the PROCESS's, so this warning no longer reads as being about the
+    // tenant pool alone.
     if (choice === 'schema-pg' || choice === 'database-pg') {
       const iso = getConfig().isolation
       const ceiling = iso.maxTenantConnectionsHardCeiling
@@ -115,10 +120,12 @@ export const isolationWiring: ProviderInstaller = {
         ctx.warnWhenBooted((logger) =>
           logger.warn(
             `multitenancy: isolation.maxTenantConnectionsHardCeiling (${ceiling}) is below ` +
-              `maxTenantConnections (${iso.maxTenantConnections}). The absolute ceiling is the tier ABOVE ` +
-              `the soft cap; set below it, the pool is refused (503) before the LRU ever evicts an idle ` +
-              `connection, so new tenants can be refused while evictable connections stay open. Set the ` +
-              `ceiling as generous headroom ABOVE maxTenantConnections.`
+              `maxTenantConnections (${iso.maxTenantConnections}), so the ceiling is what binds and the ` +
+              `cap is unreachable. The ceiling counts EVERY connection this process holds (the tenant ` +
+              `pool, the read-replica pool, and the template, central and backoffice connections), and ` +
+              `every pool sheds its idle connections once it is reached, so nothing grows past it. If ` +
+              `you meant the cap to be the working target, set the ceiling as generous headroom ABOVE ` +
+              `maxTenantConnections.`
           )
         )
       }

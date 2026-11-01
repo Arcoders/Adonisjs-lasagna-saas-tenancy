@@ -4,7 +4,7 @@ import type { TenantModelContract } from '../types/contracts.js'
 import type { ActiveTenantScope } from '../types/scope.js'
 import type { ReadReplicaHost } from '../types/config.js'
 import ConnectionLru from './unpublished/connection_lru.js'
-import { connectionHasActiveQuery } from './unpublished/pool_in_use.js'
+import { releaseWhenIdle } from './unpublished/pool_in_use.js'
 import { CONFIG_DEFAULTS } from '../boot/config_defaults.js'
 
 const lazyDb = () => import('@adonisjs/lucid/services/db').then((m) => m.default).catch(() => null)
@@ -25,6 +25,16 @@ const lazyDb = () => import('@adonisjs/lucid/services/db').then((m) => m.default
  * Replica connections are created on demand and capped by an in-use-aware LRU
  * (`tenantReadReplicas.maxReplicaConnections`, default 50) so that
  * `tenants * hosts` connections can't grow without bound.
+ *
+ * SINCE WAVE 3 THEY ALSO COUNT AGAINST THE PROCESS CEILING, which is ledger row F88. This pool had
+ * its own cap and no ceiling at all, so `maxTenantConnectionsHardCeiling`, documented as an
+ * ABSOLUTE bound on open connections, never saw a replica connection; the pool joins
+ * `process_connection_budget.ts` through its registry's constructor now, so the sum is what the
+ * ceiling is held against and this pool sheds its own idle entries when the process reaches it. What
+ * it does NOT do is refuse: `resolve` has no admission tier and gains none here, because a replica
+ * read refused at the ceiling would fall through to the primary and open a connection anyway, so the
+ * refusal would cost a read and save nothing. Counting and shedding is the whole of what this pool
+ * owes the budget.
  */
 /** Bound on the sticky-hash memo so a huge tenant base can't grow it unbounded. */
 const STICKY_HASH_CACHE_MAX = 10_000
@@ -54,13 +64,13 @@ export default class ReadReplicaService {
     graceMs: () => getConfig().isolation.evictionGracePeriodMs,
     release: async (name) => {
       const db = await lazyDb()
-      if (!db?.manager.has(name)) return true
-      // Keep a replica connection that still has a query running (an in-flight
-      // analytics read); the LRU retries it once it goes idle. Mirrors the
-      // per-tenant driver closures so eviction never severs live work.
-      if (connectionHasActiveQuery(db.manager, name)) return false
-      await db.manager.release(name)
-      return true
+      // No manager to ask means no pool to sever, so the entry is stale and the registry may drop
+      // it. Everything after that is `releaseWhenIdle`'s decision rather than a second copy of it:
+      // this closure and the per-tenant drivers' used to carry the same policy in two files, which
+      // is the asymmetric-guard shape ledger row F86 is an instance of, and a replica read in
+      // flight is live work exactly as a tenant's own query is.
+      if (!db) return true
+      return releaseWhenIdle(db.manager, name)
     },
   })
 

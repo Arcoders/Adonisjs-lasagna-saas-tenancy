@@ -1,4 +1,5 @@
 import { getStore } from '../../boot/config_store.js'
+import { connectionCeiling } from './process_connection_budget.js'
 
 /**
  * The OPERATIONAL connection budget: how many connections the bulk/parallel
@@ -31,7 +32,11 @@ export const MAX_OPERATIONAL_CONNECTION_BUDGET = 64
 export function resolveOperationalConnectionBudget(): number {
   const iso = getStore().current?.isolation
   const budget = iso?.operationalConnectionBudget ?? DEFAULT_OPERATIONAL_CONNECTION_BUDGET
-  const ceiling = iso?.maxTenantConnectionsHardCeiling
+  // Through `connectionCeiling()` rather than off the config field, so this clamp follows the one
+  // answer the process has about its ceiling. It reads the same field today; when the ceiling is
+  // derived at boot rather than configured, this clamp moves with it instead of being a second
+  // reader of a field that stopped being the authority.
+  const ceiling = connectionCeiling()
   const effective = ceiling === undefined ? budget : Math.min(budget, ceiling)
   return Math.max(1, effective)
 }

@@ -58,9 +58,14 @@ export default class SqliteMemoryDriver implements ProvisionableDriver {
 
   /** Fail closed with a typed error if this tenant's connection was never
    *  established, matching the PG drivers (sqlite-memory also owns a per-tenant
-   *  connection). Single-sourced in `assertTenantConnectionEstablished`. */
+   *  connection). Single-sourced in `assertTenantConnectionEstablished`.
+   *
+   *  `draining: false` is a fact and not a default: this driver owns no `ConnectionLru`, so no
+   *  eviction ever releases one of its connections and none of them can be mid-drain. */
   assertConnected(tenantId: string, db: Database): void {
-    assertTenantConnectionEstablished(tenantId, this.connectionName(tenantId), db)
+    assertTenantConnectionEstablished(tenantId, this.connectionName(tenantId), db, {
+      draining: false,
+    })
   }
 
   tableLocation(tenant: TenantModelContract): TableLocation {

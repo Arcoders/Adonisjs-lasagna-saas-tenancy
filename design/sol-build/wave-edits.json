@@ -115,6 +115,10 @@
       "wave": 3,
       "why": "SCP-05, discipline rule 4: `platform.resolveOperator` and `platform.authorize` are checked for callability at boot when PRESENT. Both hooks are optional and a host that wires neither still boots, so what this buys is narrow and worth naming: a wrong TYPE is refused at deploy instead of at the first operator session, and the first operator session is during an incident, because that is when somebody reads across tenants. The hooks are never CALLED here, for the same reason `16-health-doctor.md`'s HLT-04 reports whether an authorizer is configured without calling it: `resolveOperator` reads a request and `authorize` answers about a principal, so boot has no argument to invent for either. The numeric half of the block, `platform.sessionHorizonMs`, lands as a row in `numeric_config_fields.ts` rather than here, which is where SCP-01 put its own."
     },
+    "src/providers/installers/isolation_wiring.ts": {
+      "wave": 3,
+      "why": "F89. The boot warning for a ceiling set below the cap described a failure the code did not have and never described the one it did: it said new tenants would be refused while evictable connections stayed open, and the path the row traced was the opposite, a pool that refused nothing and grew one connection per admit because eviction compared its size to `cap` alone. Eviction reclaims against whichever threshold binds now, so a ceiling below the cap is a coherent configuration in which the ceiling wins, and the warning says THAT instead, naming the five places the ceiling counts."
+    },
     "src/providers/numeric_config_fields.ts": {
       "wave": 3,
       "why": "SCP-01. Registers `scope.horizonMs` with its max as the IMPORTED `MAX_SCOPE_HORIZON_MS`, which is what `00-foundation.md`'s discipline rule 3 asks for in those words. IT ALSO REPAIRS THE ROW BELOW IT: `isolation.operationalConnectionBudget` carried the literal `64` with a comment saying it mirrored `MAX_OPERATIONAL_CONNECTION_BUDGET`, which is two spellings of one fact and exactly what rule 3 forbids. It imports the constant now. Caught while adding the sibling row, not by a gate, and `scope_horizon_bounds.spec.ts` is what holds the new row the right way round."
@@ -122,6 +126,14 @@
     "src/services/doctor/tenant_state_matrix.ts": {
       "wave": 3,
       "why": "LIF-01. Its fourteen curated rows carry the disposition in the new object form. The two `deleted` rows with a timestamp read `soft-deleted` and not `deleted-status`, because the classifier reads the soft-delete axis first, and the completeness spec is what holds that. LIF-02 then re-pointed its disposition import at `src/types/lifecycle.ts`, the vocabulary's new home. One line, and the matrix rows do not move."
+    },
+    "src/services/isolation/connection_established.ts": {
+      "wave": 3,
+      "why": "F86. The shared assert takes the draining fact as a required argument and refuses on it. It asked `manager.has(name)` and nothing else, and a connection whose eviction is still draining IS registered, so the assert passed and the adapter routed the next statement into a pool being torn down. The fact is passed in rather than the guard being given a registry, because `sqlite-memory` calls the same function and owns no pool; it is REQUIRED rather than optional because an absent flag standing for \"not draining\" is the same fold that put this row in the old core."
+    },
+    "src/services/isolation/connection_lru.ts": {
+      "wave": 3,
+      "why": "F85, F87, F88 and F89. Four of the five pool rows land in this registry. The ceiling stops being an option a caller passes and becomes the process budget every pool joins in the constructor, which is F88: it was an option, and the replica registry was written without passing it, so two pools each sat under their own cap while their sum went past a bound documented as absolute. Eviction fires on the process ceiling beside its own cap, which is F89. A lease is a second reason not to pick a victim, which is F87, and the two loops that used to decide \"is anything evictable\" and \"what shall I close\" collapse into one `#victim()`, because two copies of that decision is the asymmetric-guard shape F86 is an instance of. The in-flight half moves out to `releaseWhenIdle`, so this file no longer names a reader at all."
     },
     "src/services/isolation/database_pg_driver.ts": {
       "wave": 3,
@@ -131,9 +143,17 @@
       "wave": 3,
       "why": "LIF-02 with LIF-04. `connect`, `provision`, `reset` and `migrate` take an `ActiveTenantScope` where they took a tenant model, which is the one seam the invariant exists to close: those four are exactly the methods that open a tenant connection. `ISOLATION_CONTRACT_VERSION` goes to 3."
     },
+    "src/services/isolation/operational_budget.ts": {
+      "wave": 3,
+      "why": "F88. One line: the clamp reads the ceiling through `connectionCeiling()` rather than off the config field. It reads the same number today, and the point is that when the ceiling is derived at boot instead of configured, this clamp moves with it rather than staying a second reader of a field that stopped being the authority."
+    },
+    "src/services/isolation/pool_in_use.ts": {
+      "wave": 3,
+      "why": "F85. The reader answered `boolean` and answered `false` for four different facts: no query in flight, registered but never opened, not registered at all, and the pool could not be read because the internals moved or the read threw. Eviction reads `false` as evictable, so a version bump in Lucid or knex silently turned the authoritative in-flight check into a no-op. It is a five-member vocabulary now, `unreadable` DECLINES a release, and both pools of a connection are consulted because a query in flight on the read pool is live work too. The accessor is Lucid's own typed `node.connection.pool` instead of three levels into knex through an `any`, so a rename is a compile failure in this file rather than a silent `unreadable`. The release policy for both pools lives here, as one function, for the same reason F86 exists."
+    },
     "src/services/isolation/pooled_pg_driver.ts": {
       "wave": 3,
-      "why": "LIF-02 with LIF-04. `connect` and `migrate` take the scope and read the tenant off it, so the bodies below them are unchanged, and the two abstract members the subclasses implement move with the contract."
+      "why": "LIF-02 with LIF-04. `connect` and `migrate` take the scope and read the tenant off it, so the bodies below them are unchanged, and the two abstract members the subclasses implement move with the contract. F85, F86 and F87 then edited it again in the pool item: the release closure defers to `releaseWhenIdle` instead of carrying its own copy of the in-flight policy, and `assertConnected` passes `hasPendingRelease` so the primary path refuses a draining pool as the read-only clone path already did. F87's lease is NOT taken here although the ledger row says `connect()` should register it, and `connect`'s own comment carries the measurement: the `request.tenant()` macro mints a scope, connects, and memoizes it for a guard middleware a route group is allowed not to have, so a lease taken here would outlive its request by the whole SCP-01 horizon on that host."
     },
     "src/services/isolation/registry.ts": {
       "wave": 3,
@@ -149,11 +169,11 @@
     },
     "src/services/isolation/sqlite_memory_driver.ts": {
       "wave": 3,
-      "why": "LIF-02 with LIF-04. `connect`, `provision`, `reset` and `migrate` take the scope."
+      "why": "LIF-02 with LIF-04. `connect`, `provision`, `reset` and `migrate` take the scope. F86 then added one argument: its `assertConnected` passes `draining: false`, which is a fact and not a default, because this driver owns no registry and no eviction ever releases one of its connections."
     },
     "src/services/isolation/warm_pool_service.ts": {
       "wave": 3,
-      "why": "LIF-02 with LIF-04. The one path that reaches a tenant connection with no caller above it, so it classifies for itself at `entry: 'tick'` with `['serve']`. That is a real improvement rather than a formality: warming a pool for a suspended tenant spent connections on work nothing would be allowed to do."
+      "why": "LIF-02 with LIF-04. The one path that reaches a tenant connection with no caller above it, so it classifies for itself at `entry: 'tick'` with `['serve']`. That is a real improvement rather than a formality: warming a pool for a suspended tenant spent connections on work nothing would be allowed to do. F87 then added a comment and no code, which is the one shape a declaration should be able to carry: the warm pool connects without binding a scope, so it takes no lease, and a warm connection is a CACHE that has to stay evictable since nobody is holding it. The comment is there because the absence is a decision and a reader of this method would otherwise look for the lease every other connect path has."
     },
     "src/services/map_tenants.ts": {
       "wave": 3,
@@ -165,7 +185,7 @@
     },
     "src/services/read_replica_service.ts": {
       "wave": 3,
-      "why": "LIF-02 with LIF-04. `resolve` takes the scope, because it opens the tenant primary in order to clone its config and leaving it on the model would have left `connect`'s door reachable through a published helper."
+      "why": "LIF-02 with LIF-04. `resolve` takes the scope, because it opens the tenant primary in order to clone its config and leaving it on the model would have left `connect`'s door reachable through a published helper. F85, F86 and F88 then edited it again: its release closure defers to `releaseWhenIdle`, so the in-flight policy is not a second copy, and its registry joins the process connection budget by being constructed, which is the half of F88 this file IS: it carried its own cap and passed no ceiling at all, so no replica connection was ever counted against the bound."
     },
     "src/services/tenant_context_resolver.ts": {
       "wave": 3,
@@ -190,6 +210,10 @@
     "src/types/config.ts": {
       "wave": 3,
       "why": "SCP-01. Gains the `scope` block and its one tunable, `horizonMs`, plus the `ResolvedScopeConfig` that promotes it to required. An always-resolved block rather than a feature toggle, so the mint reads a number instead of deciding for itself what an absent config means."
+    },
+    "src/types/config/isolation.ts": {
+      "wave": 3,
+      "why": "F88. The published docblock for `maxTenantConnectionsHardCeiling` called it an absolute upper bound on open tenant connections and said it was unbypassable, and it was enforced per pool with the replica pool outside it entirely. The prose now says what the field counts, which is every pool in the process plus the template, central and backoffice connections, that a ceiling below the cap makes the cap unreachable, and that the unit is a registered connection rather than a socket, which is the operator's half of the arithmetic against `max_connections`."
     }
   }
 }

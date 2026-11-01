@@ -118,9 +118,16 @@ export interface IsolationConfig {
    */
   enforceConnectionCap?: boolean
   /**
-   * For `schema-pg`/`database-pg`: an ABSOLUTE upper bound on open tenant
-   * connections, the second tier above `maxTenantConnections`. Unset by default
-   * (no ceiling).
+   * An ABSOLUTE upper bound on the connections THIS PROCESS holds open, the second tier above
+   * `maxTenantConnections`. Unset by default (no ceiling).
+   *
+   * IT COUNTS EVERY POOL AND NOT THE TENANT POOL ALONE, which changed in wave 3 and is the half of
+   * this field that was documented and not true. The count is the per-tenant pool, the read-replica
+   * pool, and the template, central and backoffice connections; the replica pool used to carry its
+   * own cap and no ceiling at all, so two pools each sat under their own bound while their sum went
+   * past this one. Set BELOW `maxTenantConnections` the ceiling simply wins and the cap becomes
+   * unreachable, which boot warns about; every pool sheds its idle connections once the ceiling is
+   * reached, so nothing grows past it.
    *
    * `maxTenantConnections` is a SOFT target: with `enforceConnectionCap: false`
    * (the default) a burst of concurrently-active tenants lets the pool grow past
@@ -135,8 +142,10 @@ export interface IsolationConfig {
    * the pool past it. Leaving it unset trades that guarantee for availability.
    *
    * Set it generously ABOVE `maxTenantConnections` (headroom for burst) but safely
-   * under `max_connections * poolMax`. Leave it unset only if another layer
-   * (PgBouncer, `enforceConnectionCap`) already bounds server connections.
+   * under `max_connections * poolMax`: the unit here is a registered CONNECTION, which is a knex
+   * pool of up to its own `pool.max` sockets, so the server-side arithmetic is the operator's half
+   * of the sum. Leave it unset only if another layer (PgBouncer, `enforceConnectionCap`) already
+   * bounds server connections.
    */
   maxTenantConnectionsHardCeiling?: number
   /**

@@ -1,3 +1,12 @@
+import {
+  atOrOverCeiling,
+  connectionBudgetCensus,
+  connectionIsLeased,
+  INFRASTRUCTURE_CONNECTIONS,
+  leasedConnectionCount,
+  registerConnectionPool,
+} from './process_connection_budget.js'
+
 const lazyLogger = () =>
   import('@adonisjs/core/services/logger').then((m) => m.default).catch(() => null)
 
@@ -25,13 +34,12 @@ export interface ConnectionLruOptions {
    */
   hardCap?: () => boolean
   /**
-   * Absolute upper bound on open connections, read lazily. When it returns a
-   * number, admitting a connection at/above it is ALWAYS refused (see
-   * {@link ConnectionLru.atHardCeiling}), independent of `hardCap` and the grace
-   * window. This is the last-resort backstop against unbounded pool growth.
-   * `undefined` (the default) means no ceiling.
+   * THE CEILING IS NO LONGER AN OPTION OF A POOL, which is ledger row F88. It was one, and
+   * `ReadReplicaService` built its own registry without passing it, so replica connections were
+   * never counted against the bound the field documents as absolute. It lives in
+   * `process_connection_budget.ts` now, every pool joins that budget in the constructor below, and
+   * {@link ConnectionLru.atHardCeiling} compares the PROCESS's open connections to it.
    */
-  hardCeiling?: () => number | undefined
   /**
    * Close + unregister a connection by name. Return `false` to decline the close
    * (the connection has a query in flight and must stay open); the registry then
@@ -52,15 +60,17 @@ export interface ConnectionLruOptions {
  * was still in flight, severing the pool mid-query (the cross-tenant data-loss
  * symptom seen under load).
  *
- * Two guards now keep an active connection alive. First, the grace window:
- * `touch()` stamps a connection on every query, and a connection touched within
- * `graceMs` is never a victim. Second, the authoritative one: before it actually
- * closes a stale victim, the driver checks the knex pool's checked-out count
- * ({@link connectionHasActiveQuery}). If a query is still running on it (even a
- * single long query that outlived the grace window), the release is declined and
- * the connection goes back into the registry. So eviction only ever closes a
- * genuinely idle pool. When every candidate is busy the registry lets the pool
- * exceed `cap` briefly and warns, which beats killing live work.
+ * THREE guards now keep an active connection alive, and the third is wave 3's. First, the grace
+ * window: `touch()` stamps a connection on every model query, and a connection touched within
+ * `graceMs` is never a victim. Second, the lease: a live tenant scope that obtained this connection
+ * holds it until it unwinds or until its SCP-01 horizon, which is the only one of the three that
+ * covers a holder doing raw SQL, since none of that work touches the grace window (ledger row F87).
+ * Third, the authoritative one: before it actually closes a victim, the driver asks
+ * `releaseWhenIdle` what the pool is doing, and a release is declined when a query is still running
+ * on it (even a single long query that outlived the grace window) or when the pool could not be read
+ * at all (ledger row F85). So eviction only ever closes a pool that is PROVABLY not serving work.
+ * When every candidate is protected the registry lets the pool exceed `cap` briefly and warns, which
+ * beats killing live work, and at the process ceiling it refuses the admission instead.
  */
 export default class ConnectionLru {
   readonly #map = new Map<string, number>()
@@ -72,8 +82,28 @@ export default class ConnectionLru {
   readonly #pendingReleases = new Map<string, Promise<void>>()
   #lastOverCapWarnAt = 0
   #lastCeilingWarnAt = 0
+  /** Removes this pool from the process budget. Held so a spec can build a pool and drop it. */
+  readonly #leaveBudget: () => void
 
-  constructor(private readonly opts: ConnectionLruOptions) {}
+  constructor(private readonly opts: ConnectionLruOptions) {
+    // F88: joining the budget is the constructor's business and not the caller's. A pool whose
+    // owner had to remember to pass a ceiling is the pool the replica service was written as, and
+    // the count includes the draining ones because a pool that is being torn down still holds its
+    // server connections until it has finished.
+    this.#leaveBudget = registerConnectionPool({
+      label: opts.label,
+      open: () => this.#map.size + this.#pendingReleases.size,
+    })
+  }
+
+  /**
+   * Leave the process budget. Nothing in production calls it: a pool is registered for the life of
+   * the driver that built it, and a driver lives as long as the process. A spec that builds pools
+   * calls it, or the next spec's budget counts a pool nobody is using.
+   */
+  dispose(): void {
+    this.#leaveBudget()
+  }
 
   /**
    * Resolve once any in-flight release for `name` has settled. No-op when none
@@ -118,101 +148,120 @@ export default class ConnectionLru {
   }
 
   /**
-   * True only when admitting a NEW connection should be refused: the hard cap is
-   * enabled, the registry is at/over `cap`, and every open connection is still
-   * inside the grace window (so `evictIfNeeded` could not free a slot without
-   * severing an in-flight request). When a stale, evictable victim exists, or we
-   * are still under cap, this returns false and the caller admits as usual.
-   * Callers (the per-tenant drivers) translate `true` into a 503.
+   * The connection eviction may close right now, or `undefined` when there is none. It is the
+   * oldest one: `Map` preserves insertion order and `touch()` re-inserts, so the least recently
+   * used entries come first.
+   *
+   * TWO THINGS PROTECT A CONNECTION FROM BEING PICKED, and this is the one place that says so. The
+   * grace window, which `touch()` stamps on every model query, and since ledger row F87 a LEASE: a
+   * live tenant scope has told the process it is holding this connection, which is the only thing
+   * that covers a holder doing raw SQL between two statements, since nothing in that work touches
+   * the grace window. A lease is bounded by the scope's SCP-01 horizon, so a holder that never gives
+   * one back protects its connection until the horizon it was admitted with and not for ever.
+   *
+   * It is the one definition of a victim, read by the two admission tiers and by eviction itself.
+   * Before this there were two loops with the same body, one deciding whether to refuse and one
+   * deciding what to close, which is the asymmetric-guard shape ledger row F86 is an instance of.
    */
-  /**
-   * True when the pool is at/over `threshold` AND no connection is evictable
-   * (every one is still inside the grace window, i.e. genuinely in use). When an
-   * idle victim exists this returns false so the caller admits and `evictIfNeeded`
-   * reclaims the idle slot: the pool bounds itself by SHEDDING idle connections,
-   * refusing only when it is full of active ones. Refusing without this
-   * victim check would lock the pool at the threshold: idle connections would
-   * never be shed (eviction runs only on a successful admit) and new tenants would
-   * be refused forever.
-   */
-  #atCapacityWithNoVictim(threshold: number): boolean {
-    if (this.#map.size < threshold) return false
+  #victim(): string | undefined {
     const graceMs = this.opts.graceMs()
     const now = this.#now()
-    for (const [, touchedAt] of this.#map) {
-      if (now - touchedAt > graceMs) return false // an evictable victim exists
+    for (const [name, touchedAt] of this.#map) {
+      if (now - touchedAt <= graceMs) continue
+      if (connectionIsLeased(name, now)) continue
+      return name
     }
-    return true
-  }
-
-  atHardLimit(): boolean {
-    if (!this.opts.hardCap?.()) return false
-    return this.#atCapacityWithNoVictim(this.opts.cap())
+    return undefined
   }
 
   /**
-   * The SECOND tier: true when admitting a NEW connection must be refused because
-   * the absolute `hardCeiling` is reached and nothing is evictable. Unlike
-   * {@link atHardLimit} (the soft cap, gated on `hardCap`), this is ALWAYS on: it
-   * holds independent of `enforceConnectionCap`, so even an availability-favouring
-   * pool can never grow without bound. Like the soft cap it yields to an idle,
-   * evictable victim (a reclaimable slot), so it refuses only when the pool is full
-   * of ACTIVE connections at the ceiling; that keeps idle connections from locking
-   * the pool. With no ceiling configured it always returns false. Emits a throttled
-   * warning when it bites so the backstop is observable. Callers translate `true`
-   * into a 503.
+   * True only when admitting a NEW connection should be refused: the hard cap is enabled, the
+   * registry is at/over `cap`, and nothing is evictable (so `evictIfNeeded` could not free a slot
+   * without severing in-flight or leased work). When a victim exists, or we are still under cap,
+   * this returns false and the caller admits as usual: the pool bounds itself by SHEDDING, and
+   * refuses only when it is full of connections that are genuinely in use. Refusing without the
+   * victim check would lock the pool at the threshold, because eviction runs only on a successful
+   * admit. Callers (the per-tenant drivers) translate `true` into a 503.
+   */
+  atHardLimit(): boolean {
+    if (!this.opts.hardCap?.()) return false
+    if (this.#map.size < this.opts.cap()) return false
+    return this.#victim() === undefined
+  }
+
+  /**
+   * The SECOND tier: true when admitting a NEW connection must be refused because the absolute
+   * ceiling is reached and nothing here is evictable. Unlike {@link atHardLimit} (the soft cap,
+   * gated on `hardCap`), this is ALWAYS on: it holds independent of `enforceConnectionCap`, so even
+   * an availability-favouring pool can never grow without bound. Like the soft cap it yields to a
+   * victim, so it refuses only when the connections at the ceiling are genuinely in use; that keeps
+   * idle connections from locking the pool. With no ceiling configured it always returns false.
+   *
+   * THE NUMBER IT COMPARES IS THE PROCESS'S AND NOT THIS POOL'S, which is ledger row F88. A pool
+   * asking whether ITS OWN size reached the ceiling is what let two pools each sit under a bound
+   * that was documented as absolute while their sum went past it.
+   *
+   * WHAT IT STILL DOES NOT DO, named rather than implied: when this pool has no victim and another
+   * pool does, it refuses rather than asking that pool to shed. A release is asynchronous and this
+   * answer is synchronous, so there is no shedding to be had before the caller needs its answer.
+   * What makes that honest rather than lazy is {@link evictIfNeeded}, which now fires on the
+   * process ceiling in EVERY pool, so the pool that has a victim sheds it on its own next admit.
    */
   atHardCeiling(): boolean {
-    const ceiling = this.opts.hardCeiling?.()
-    if (ceiling === undefined) return false
-    const atCeiling = this.#atCapacityWithNoVictim(ceiling)
-    if (atCeiling) this.#warnAtCeiling(ceiling)
+    if (!atOrOverCeiling()) return false
+    const atCeiling = this.#victim() === undefined
+    if (atCeiling) this.#warnAtCeiling()
     return atCeiling
   }
 
-  #warnAtCeiling(ceiling: number): void {
+  #warnAtCeiling(): void {
     const now = this.#now()
     // Throttle: one warning per minute is enough to alert ops without flooding.
     if (now - this.#lastCeilingWarnAt < 60_000) return
     this.#lastCeilingWarnAt = now
-    const open = this.#map.size
+    const census = connectionBudgetCensus()
     const label = this.opts.label
+    const leased = leasedConnectionCount(now)
     void lazyLogger().then((logger) =>
       logger?.warn(
-        { ceiling, open, owner: label },
-        `${label}: the absolute connection ceiling (${ceiling}) is reached; refusing new ` +
-          `tenant connections with 503 to protect the database. Raise ` +
+        { ...census, leased, owner: label },
+        `${label}: the absolute connection ceiling (${census.ceiling}) is reached across this ` +
+          `process (${census.open} open: ${census.pools
+            .map((pool) => `${pool.label}=${pool.open}`)
+            .join(', ')}, plus ${INFRASTRUCTURE_CONNECTIONS} infrastructure), with ${leased} ` +
+          `connection(s) leased by a live tenant scope and none evictable. Refusing new tenant ` +
+          `connections with 503 to protect the database. Raise ` +
           `isolation.maxTenantConnectionsHardCeiling, add PgBouncer, or scale out.`
       )
     )
   }
 
   /**
-   * Fire-and-forget: when over cap, evict the oldest connection that is NOT
-   * within the in-use grace window. No-op (with a throttled warning) when
-   * every connection is recently touched.
+   * Fire-and-forget: when a threshold binds, evict the oldest connection that nothing protects.
+   * No-op (with a throttled warning) when every connection is recently touched or leased.
+   *
+   * IT RECLAIMS AGAINST WHICHEVER THRESHOLD BINDS, which is ledger row F89. It compared the pool's
+   * size to `cap` and to nothing else, so a ceiling set BELOW the cap was never enforced: at
+   * `size >= ceiling` with one stale entry, admission yielded to the stale entry (a victim exists,
+   * so refuse nothing), eviction did not run because the size was under the cap, and the pool grew
+   * by one connection per admit until it reached the very cap the ceiling was set to keep it under.
+   * Boot only warned, and the warning described the opposite failure. Now the process being at the
+   * ceiling is a reason to shed in every pool, so a ceiling below the cap is a coherent
+   * configuration where the ceiling simply wins.
    */
   evictIfNeeded(): void {
     const cap = this.opts.cap()
-    if (this.#map.size <= cap) return
+    const overCap = this.#map.size > cap
+    const overCeiling = atOrOverCeiling()
+    if (!overCap && !overCeiling) return
 
-    const graceMs = this.opts.graceMs()
-    const now = this.#now()
-
-    // Map preserves insertion order and `touch()` re-inserts, so the oldest
-    // entries come first. Pick the first one outside the grace window.
-    let victim: string | undefined
-    for (const [name, touchedAt] of this.#map) {
-      if (now - touchedAt > graceMs) {
-        victim = name
-        break
-      }
-    }
+    const victim = this.#victim()
 
     if (victim === undefined) {
-      // Everything is in the grace window, so likely all in use. Letting the
-      // pool exceed the cap for a moment beats severing an active request.
-      this.#warnOverCap(cap)
+      // Everything is inside the grace window or leased, so it is all in use. Letting the pool
+      // exceed the cap for a moment beats severing an active request; at the ceiling, admission is
+      // refused instead, which `atHardCeiling` has already warned about.
+      if (overCap) this.#warnOverCap(cap)
       return
     }
 
@@ -260,8 +309,8 @@ export default class ConnectionLru {
     void lazyLogger().then((logger) =>
       logger?.warn(
         { cap, open, owner: label },
-        `${label}: all ${open} connections are within the in-use grace window; ` +
-          `exceeding the cap (${cap}) to avoid severing an active request. ` +
+        `${label}: all ${open} connections are within the in-use grace window or leased by a ` +
+          `live tenant scope; exceeding the cap (${cap}) to avoid severing an active request. ` +
           `Raise the connection cap or scale out if this persists.`
       )
     )

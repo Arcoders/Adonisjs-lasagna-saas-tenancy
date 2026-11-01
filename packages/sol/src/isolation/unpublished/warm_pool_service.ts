@@ -121,6 +121,10 @@ export default class WarmPoolService {
       const client = await driver.connect(scope, { bypassSoftCap: true })
       // Force physical opens with `count` trivial queries. `SELECT 1` touches no
       // table, so it is safe even for an unprovisioned or empty tenant schema.
+      //
+      // F87's lease is NOT taken on this path and that is the right answer rather than an omission:
+      // a warm connection is a CACHE that has to stay evictable, since nobody is holding it. The
+      // lease belongs to `bindTenantScope`, and this scope is never bound.
       await Promise.all(Array.from({ length: count }, () => client.rawQuery('SELECT 1')))
       return true
     } catch (error) {

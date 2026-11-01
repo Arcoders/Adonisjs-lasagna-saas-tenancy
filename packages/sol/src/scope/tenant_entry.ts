@@ -3,6 +3,10 @@ import BootstrapperRegistry from './bootstrapper_registry.js'
 import TenantLogContext from '../observability/tenant_log_context.js'
 import { getActiveDriver } from '../isolation/active_driver.js'
 import { tenancyCache } from '../boot/tenancy_seam.js'
+import {
+  leaseTenantConnection,
+  releaseTenantConnectionLease,
+} from '../isolation/unpublished/process_connection_budget.js'
 import type { BootstrapperContext } from '../types/bootstrapper.js'
 import type { ActiveTenantScope } from '../types/scope.js'
 
@@ -81,5 +85,37 @@ export async function bindTenantScope<T>(
 ): Promise<T> {
   const logCtx = await logContext()
   const registry = await bootstrappers()
-  return logCtx.run(scope, () => registry.runScoped(ctx, fn))
+  // F87'S LEASE IS TAKEN AND GIVEN BACK BY THIS FUNCTION, which is the whole of why it is a lease
+  // and not a leak. The ledger row says `connect()` should register it, and the completion of that
+  // sentence is a release somebody else has to remember: the `request.tenant()` macro mints a scope,
+  // connects, and memoizes it for a guard middleware a route group is allowed not to have, so a
+  // lease taken at the connection would have outlived its request by the whole SCP-01 horizon on
+  // that host. Here the two halves cannot be separated by any caller, the `finally` runs however
+  // `fn` settled, and the scope's horizon bounds even a lease this process somehow fails to return.
+  // The name is leased rather than the connection, so it holds whether the body opens the connection
+  // before or after this line.
+  const leased = await leasedConnectionName(scope)
+  if (leased !== undefined) leaseTenantConnection(leased, scope)
+  try {
+    return await logCtx.run(scope, () => registry.runScoped(ctx, fn))
+  } finally {
+    if (leased !== undefined) releaseTenantConnectionLease(leased, scope)
+  }
+}
+
+/**
+ * The connection name this scope would be holding, or `undefined` when there is no driver to ask.
+ *
+ * Asking the driver rather than rebuilding `${prefix}${id}` is the same reason `ReadReplicaService`
+ * asks it: `rowscope-pg`'s primary is the shared central connection and the hand-rolled name would
+ * name nothing. An unbooted process has no registry, and a scope bound there holds no connection, so
+ * there is nothing to lease.
+ */
+async function leasedConnectionName(scope: ActiveTenantScope): Promise<string | undefined> {
+  try {
+    const driver = await getActiveDriver()
+    return driver.connectionName(scope.tenant.id)
+  } catch {
+    return undefined
+  }
 }
