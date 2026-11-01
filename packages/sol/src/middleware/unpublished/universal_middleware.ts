@@ -8,6 +8,8 @@ import {
   findTenantByIdCached,
 } from '../../http/request_macros.js'
 import { getActiveDriver } from '../../isolation/active_driver.js'
+import { admitTenantScope } from '../../scope/active_tenant_scope.js'
+import type { ActiveTenantScope } from '../../types/scope.js'
 import { isUuidV4 } from '../../sdk/identifier.js'
 import { tenantLifecycleDisposition } from './tenant_lifecycle_disposition.js'
 import CircuitBreakerService from '../../observability/unpublished/circuit_breaker_service.js'
@@ -39,8 +41,8 @@ import type { NextFn } from '@adonisjs/core/types/http'
  */
 export default class UniversalMiddleware {
   async handle({ request }: HttpContext, next: NextFn) {
-    const tenant = await this.#tryResolve(request)
-    if (!tenant) return next()
+    const scope = await this.#tryResolve(request)
+    if (!scope) return next()
 
     // Bind the tenant log context AND run the bootstrapper enter/leave
     // lifecycle for the request, matching the guarded path and the background
@@ -48,13 +50,13 @@ export default class UniversalMiddleware {
     // 503 (Postgres has already rolled the aborted transaction back), matching
     // the guarded path; ordinary handler errors pass through.
     try {
-      return await tenancy.runForRequest(tenant, request, () => next())
+      return await tenancy.runForRequest(scope, request, () => next())
     } catch (err) {
-      throw mapTenantQueryError(err, tenant.id)
+      throw mapTenantQueryError(err, scope.tenantId)
     }
   }
 
-  async #tryResolve(request: HttpContext['request']): Promise<TenantModelContract | null> {
+  async #tryResolve(request: HttpContext['request']): Promise<ActiveTenantScope | null> {
     let result
     try {
       result = await resolveTenant(request)
@@ -114,9 +116,17 @@ export default class UniversalMiddleware {
     // request with an unregistered-connection error. A connect failure (Postgres
     // down, an unregistered-connection 500, the hard-cap limit) fails closed as
     // the appropriate status instead of degrading to central.
+    // LIF-02. Only a serving tenant reaches this line: the degrade above returned `null` for every
+    // other disposition, so the set states that rather than widening to hide it.
+    const scope = admitTenantScope({
+      tenant,
+      entry: 'request',
+      accepts: ['serve'],
+    })
+
     try {
       const driver = await getActiveDriver()
-      await driver.connect(tenant)
+      await driver.connect(scope)
     } catch (err) {
       // The tenant resolved fine; only its backend connection failed. Fail
       // closed rather than degrade to central. An outage (Postgres down, an
@@ -140,7 +150,7 @@ export default class UniversalMiddleware {
     }
 
     __setMemoizedTenant(request, tenant)
-    return tenant
+    return scope
   }
 }
 

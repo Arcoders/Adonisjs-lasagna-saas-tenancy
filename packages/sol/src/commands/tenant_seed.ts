@@ -4,6 +4,7 @@ import { getConfig } from '../config.js'
 import { resolveTenantRepository } from '../sdk/resolve_tenant_repository.js'
 import type { TenantModelContract } from '../types/contracts.js'
 import { getActiveDriver } from '../isolation/active_driver.js'
+import { admitTenantScope } from '../scope/active_tenant_scope.js'
 
 export default class TenantSeed extends BaseCommand {
   static readonly commandName = 'tenant:seed'
@@ -64,8 +65,11 @@ export default class TenantSeed extends BaseCommand {
 
     try {
       const driver = await getActiveDriver()
-      // Operational path: don't let request-path connection backpressure refuse a seed.
-      await driver.connect(tenant, { bypassSoftCap: true })
+      // LIF-02. Narrow on purpose: this command already selects `statuses: [`active`]`, so the
+      // only tenant it can be handed is a serving one and a wider set would be a declaration
+      // nobody needs. `bypassSoftCap` stays: don't let request-path backpressure refuse a seed.
+      const scope = admitTenantScope({ tenant, entry: 'command', accepts: ['serve'] })
+      await driver.connect(scope, { bypassSoftCap: true })
     } catch (error: any) {
       this.logger.error(`Could not open connection for ${tenant.id}: ${error.message}`)
       return false

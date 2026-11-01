@@ -1,5 +1,10 @@
 import { lazyLogger } from '../../observability/unpublished/lazy_logger.js'
 import type { TenantModelContract } from '../../types/contracts.js'
+import type {
+  RefusalPermanence,
+  TenantLifecycleDisposition,
+  TenantRefusalReason,
+} from '../../types/lifecycle.js'
 
 /**
  * LIF-01: what a resolved tenant's state means, said once and without naming a transport.
@@ -31,47 +36,15 @@ import type { TenantModelContract } from '../../types/contracts.js'
  */
 
 /**
- * Whether a refusal can change on its own. Closed, and the whole point of the array: each transport's
- * map is a `Record` over it, so adding a member is a compile error at every transport rather than a
- * silently missing branch at the one nobody was looking at.
- */
-export const REFUSAL_PERMANENCE = ['permanent', 'retryable'] as const
-
-export type RefusalPermanence = (typeof REFUSAL_PERMANENCE)[number]
-
-/**
- * Why a tenant is refused. These are states of the tenant and not answers about it, which is what
- * lets one vocabulary serve a request, a job and a command.
+ * THE VOCABULARY MOVED TO `types/lifecycle.ts` WITH LIF-02, and this paragraph is the pointer.
  *
- * `soft-deleted` and `deleted-status` are two reasons rather than one because they are two different
- * facts and a host can hold either without the other: a tenant with `deletedAt` set and any status is
- * the first, and a tenant whose status column reads `deleted` with `deletedAt` null is the second,
- * which is an Invariant-A violation the frozen floor served and the doctor reports as
- * `lifecycle_deleted_without_timestamp`.
+ * `REFUSAL_PERMANENCE`, `TENANT_REFUSAL_REASONS` and the three types they carry are published from
+ * `/types` now. The reason is ABI-08: LIF-02's `ActiveTenantScope` carries the disposition that
+ * admitted it and is published, and a published signature reaching a declaration in another
+ * entry's `unpublished/` half is the cross-entry class `DECISION-2026-10-01-cross-entry-class.md`
+ * settled. What stayed here is the CLASSIFIER, because what a status means is a vocabulary every
+ * entry may read while the function that decides is logic with one caller per transport.
  */
-export const TENANT_REFUSAL_REASONS = [
-  'suspended',
-  'soft-deleted',
-  'deleted-status',
-  'provisioning',
-  'failed',
-  'unrecognised-status',
-] as const
-
-export type TenantRefusalReason = (typeof TENANT_REFUSAL_REASONS)[number]
-
-/**
- * The disposition itself. `serve` carries nothing because there is nothing to carry, and a refusal
- * carries both halves a transport needs, so no transport has to re-derive either from a reason it
- * half recognises.
- */
-export type TenantLifecycleDisposition =
-  | { readonly kind: 'serve' }
-  | {
-      readonly kind: 'refuse'
-      readonly permanence: RefusalPermanence
-      readonly reason: TenantRefusalReason
-    }
 
 const SERVE: TenantLifecycleDisposition = { kind: 'serve' }
 

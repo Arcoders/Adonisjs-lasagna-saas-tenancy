@@ -31,25 +31,137 @@
     "reporting a rule it did not run."
   ],
   "edits": {
-    "src/middleware/tenant_lifecycle_disposition.ts": {
+    "src/commands/rollback_tenant_migrations.ts": {
       "wave": 3,
-      "why": "LIF-01. The classifier's three-member string union was HTTP's two outcomes wearing a neutral name, so it returns an object carrying a permanence and a reason and names no transport. Its own docblock records that LIF-01's stated mechanism, that an object makes a truthiness test a type error, was compiled and found false."
+      "why": "LIF-02 with LIF-04. Operational scope for `connect` and `migrate`, same measurement as the migrate commands."
     },
-    "src/middleware/tenant_guard_middleware.ts": {
+    "src/commands/run_tenant_migrations.ts": {
       "wave": 3,
-      "why": "LIF-01. Reads the disposition's kind and takes its answer from HTTP_REFUSAL, so the 403-before-the-authorizer and 503-after-it ordering is carried as data in the map rather than by the two refusal names the vocabulary no longer has."
+      "why": "LIF-02 with LIF-04. Mints an operational scope and hands it to `connect` and `migrate`. It mints through `admitTenantScope` rather than entering `tenancy.run`, deliberately: entering would newly fire a host's bootstrappers during a migration, which LIF-02 never asked for and which would break a host whose bootstrapper queries tables the migration has not created yet."
     },
-    "src/middleware/universal_middleware.ts": {
+    "src/commands/tenant_exec.ts": {
       "wave": 3,
-      "why": "LIF-01. One comparison, from a string equality to `.kind !== 'serve'`."
+      "why": "LIF-02 with LIF-04. This one DOES run tenant code, an ace command inside the scope, so it enters through `tenancy.run`. Its set is wide and narrowed by the operator instead, because the command already selects with `--status` and `--include-deleted` and refusing here would make `--status=suspended` unspellable while the flag still ships."
+    },
+    "src/commands/tenant_migrate.ts": {
+      "wave": 3,
+      "why": "LIF-02 with LIF-04. Same shape as `run_tenant_migrations.ts`, and the accepts set is the wide one for the measured reason: this command selects with `includeDeleted: true` and no status filter, so a serve-only door would refuse the provisioning tenants migration exists to make active."
+    },
+    "src/commands/tenant_migrate_fresh.ts": {
+      "wave": 3,
+      "why": "LIF-02 with LIF-04. Operational scope for `reset` and `migrate`. `reset` takes it for the same reason `connect` does, since every implementation that owns storage re-opens the connection on the way through."
+    },
+    "src/commands/tenant_migrate_rollback.ts": {
+      "wave": 3,
+      "why": "LIF-02 with LIF-04. Operational scope for `connect` and `migrate`, same measurement as the migrate commands."
+    },
+    "src/commands/tenant_repl.ts": {
+      "wave": 3,
+      "why": "LIF-02 with LIF-04. The wide set, because an operator loading a tenant into a REPL is most often looking at one that is suspended, failed or half provisioned, which is when a REPL earns its keep."
+    },
+    "src/commands/tenant_reprovision.ts": {
+      "wave": 3,
+      "why": "LIF-02 with LIF-04. The scope is minted AFTER this command writes `status = provisioning`, so the tenant it classifies reads `provisioning` and the set has to admit it. That is what a reprovision is."
+    },
+    "src/commands/tenant_seed.ts": {
+      "wave": 3,
+      "why": "LIF-02 with LIF-04. Narrow on purpose, `['serve']`: this command already selects `statuses: ['active']`, so the only tenant it can be handed is a serving one and a wider declaration would be one nobody needs. LIF-03's scan counts the sites that admit a refused tenant, so a set that claimed more than it needs would cost a real signal."
     },
     "src/extensions/request.ts": {
       "wave": 3,
-      "why": "LIF-01. `assertTenantActive` refuses what HTTP decides before the authorizer, which is now the permanent half of the map, so a provisioning tenant is still served here and still gated later exactly as the frozen floor did it."
+      "why": "LIF-01. `assertTenantActive` refuses what HTTP decides before the authorizer, which is now the permanent half of the map, so a provisioning tenant is still served here and still gated later exactly as the frozen floor did it. LIF-02 then made it the HTTP mint: `request.tenant()` classifies through the same floor and now also mints the scope `driver.connect` requires, memoized for the request in a `WeakMap` so `tenancy.runForRequest` is handed what was minted here rather than minting a second one. The WeakMap rather than a symbol property is LIF-02's own scan doing the work: a symbol read off a request typed `any` needs a cast to the brand, and that cast is a second way to manufacture one, which the scan counts and refuses."
+    },
+    "src/isthmus/registry.ts": {
+      "wave": 3,
+      "why": "LIF-04. The row that makes the refusal operable, `guard.background_refused` on the guard plane. TWO FIELDS DIVERGE FROM THE INVARIANT BODY AND BOTH ARE MEASURED: the id is not `lifecycle.background_refused`, which is not spellable because `id` carries the `IsthmusPillar` prefix and GRD-05 makes that prefix the one place a plane is written, and the three planes are postures rather than subsystems; and `severity` is `warn` rather than the `medium` the body asks for, because `IsthmusSeverity` has no such member. The user took both on 2026-11-01 as named debt for the post-deadline round, on the same footing as LIF-01's own measured-false sentence."
+    },
+    "src/jobs/install_tenant.ts": {
+      "wave": 3,
+      "why": "LIF-02 with LIF-04. The inversion the brand forces, and it is the clearest evidence in the wave: this job used to bind a log context from a bare tenant id and then provision, so it reached tenant storage with no lifecycle check at all. It now resolves the tenant, is admitted, and binds the scope. Accepts `provisioning` and `failed` because that is what an install runs on, and `serve` because a re-queued install over an already-active tenant is idempotent by design."
+    },
+    "src/jobs/tenant_job.ts": {
+      "wave": 3,
+      "why": "LIF-02 with LIF-04. THE SITE THE WAVE IS ABOUT. A host job over a suspended tenant used to run and write, and is now refused at `['serve']`, the refusal is a registered event, and `JOB_REFUSAL` gets the caller its own docblock had been promising since LIF-01: `dead-letter` swallows so the job does not run again without an operator, `retry` rethrows into the queue's own backoff."
+    },
+    "src/jobs/uninstall_tenant.ts": {
+      "wave": 3,
+      "why": "LIF-02 with LIF-04. The same inversion. The wide set, because a teardown is exactly the operation that must work on a tenant nothing else will serve, which is the case LIF-03 is written for."
+    },
+    "src/middleware/tenant_guard_middleware.ts": {
+      "wave": 3,
+      "why": "LIF-01. Reads the disposition's kind and takes its answer from HTTP_REFUSAL, so the 403-before-the-authorizer and 503-after-it ordering is carried as data in the map rather than by the two refusal names the vocabulary no longer has. LIF-02 then had it read the memoized scope and hand that to `tenancy.runForRequest`, failing closed when it is absent, because a miss there is a kernel defect in this file rather than a tenant in the wrong state and minting around the gap would hide it."
+    },
+    "src/middleware/tenant_lifecycle_disposition.ts": {
+      "wave": 3,
+      "why": "LIF-01. The classifier's three-member string union was HTTP's two outcomes wearing a neutral name, so it returns an object carrying a permanence and a reason and names no transport. Its own docblock records that LIF-01's stated mechanism, that an object makes a truthiness test a type error, was compiled and found false. LIF-02 then moved the three closed arrays and three types OUT of it to `src/types/lifecycle.ts`, leaving the classifier. ABI-08 forces it: the scope carries the disposition that admitted it and is published from `/types`, and a published signature reaching another entry's `unpublished/` half is the cross-entry class that decision settled."
+    },
+    "src/middleware/universal_middleware.ts": {
+      "wave": 3,
+      "why": "LIF-01. One comparison, from a string equality to `.kind !== 'serve'`. LIF-02 then turned `#tryResolve` into a function that returns the SCOPE rather than the tenant, minted with `['serve']`, which is the honest set: the degrade above it returns null for every other disposition, so no other state reaches the mint."
     },
     "src/services/doctor/tenant_state_matrix.ts": {
       "wave": 3,
-      "why": "LIF-01. Its fourteen curated rows carry the disposition in the new object form. The two `deleted` rows with a timestamp read `soft-deleted` and not `deleted-status`, because the classifier reads the soft-delete axis first, and the completeness spec is what holds that."
+      "why": "LIF-01. Its fourteen curated rows carry the disposition in the new object form. The two `deleted` rows with a timestamp read `soft-deleted` and not `deleted-status`, because the classifier reads the soft-delete axis first, and the completeness spec is what holds that. LIF-02 then re-pointed its disposition import at `src/types/lifecycle.ts`, the vocabulary's new home. One line, and the matrix rows do not move."
+    },
+    "src/services/isolation/database_pg_driver.ts": {
+      "wave": 3,
+      "why": "LIF-02 with LIF-04. `provision` and `reset` take the scope. `reset` hands `destroy` the tenant and `provision` the scope, because only one of the two opens a tenant connection."
+    },
+    "src/services/isolation/driver.ts": {
+      "wave": 3,
+      "why": "LIF-02 with LIF-04. `connect`, `provision`, `reset` and `migrate` take an `ActiveTenantScope` where they took a tenant model, which is the one seam the invariant exists to close: those four are exactly the methods that open a tenant connection. `ISOLATION_CONTRACT_VERSION` goes to 3."
+    },
+    "src/services/isolation/pooled_pg_driver.ts": {
+      "wave": 3,
+      "why": "LIF-02 with LIF-04. `connect` and `migrate` take the scope and read the tenant off it, so the bodies below them are unchanged, and the two abstract members the subclasses implement move with the contract."
+    },
+    "src/services/isolation/registry.ts": {
+      "wave": 3,
+      "why": "LIF-02 with LIF-04. The v3 bump is REFUSED rather than warned about, unlike every other surface, because v3 changed four parameters and added no member: a v2 driver passes every presence test and then reads `scope.id` as `undefined` and builds a connection name from it, which is a cross-tenant routing fault rather than a crash. Measured here before the claim was written: the base `assertContractCompat` only warns."
+    },
+    "src/services/isolation/rowscope_pg_driver.ts": {
+      "wave": 3,
+      "why": "LIF-02 with LIF-04. The three members whose signatures the contract moved, even though this driver owns no per-tenant connection and ignores the scope, because a shared-storage driver still has to satisfy the shape a satellite compiles against."
+    },
+    "src/services/isolation/schema_pg_driver.ts": {
+      "wave": 3,
+      "why": "LIF-02 with LIF-04. `provision` and `reset` take the scope and thread it into their own `connect` call."
+    },
+    "src/services/isolation/sqlite_memory_driver.ts": {
+      "wave": 3,
+      "why": "LIF-02 with LIF-04. `connect`, `provision`, `reset` and `migrate` take the scope."
+    },
+    "src/services/isolation/warm_pool_service.ts": {
+      "wave": 3,
+      "why": "LIF-02 with LIF-04. The one path that reaches a tenant connection with no caller above it, so it classifies for itself at `entry: 'tick'` with `['serve']`. That is a real improvement rather than a formality: warming a pool for a suspended tenant spent connections on work nothing would be allowed to do."
+    },
+    "src/services/map_tenants.ts": {
+      "wave": 3,
+      "why": "LIF-02 with LIF-04. A published fan-out, so the set is the caller's to state: `accepts` and `entry` join `MapTenantsOptions`, defaulting to `['serve']` and `command`. The narrow default is the honest one, since a caller sweeping the fleet for a report wants serving tenants and one that means to touch refused tenants says so and shows up in the count."
+    },
+    "src/services/plugin_data_change.ts": {
+      "wave": 3,
+      "why": "LIF-02 with LIF-04. A data-change subscriber runs host code against a live tenant, so `['serve']`: a subscriber firing for a suspended tenant is precisely the background write this wave stops."
+    },
+    "src/services/read_replica_service.ts": {
+      "wave": 3,
+      "why": "LIF-02 with LIF-04. `resolve` takes the scope, because it opens the tenant primary in order to clone its config and leaving it on the model would have left `connect`'s door reachable through a published helper."
+    },
+    "src/services/tenant_healer.ts": {
+      "wave": 3,
+      "why": "LIF-02 with LIF-04. Three driver calls and one `tenancy.run`, all through one `healScope` helper named once rather than spelled four times. Every state is admitted, because a healer that refused a broken tenant would refuse exactly the tenants it exists for."
+    },
+    "src/services/tenant_log_context.ts": {
+      "wave": 3,
+      "why": "LIF-02 with LIF-04. The `AsyncLocalStorage` store becomes the branded `ActiveTenantScope`, which is what lets SCP-01's horizon be read back per query instead of trusted at entry. `bind` now PROJECTS two fields instead of spreading the store, because the store carries the tenant model and handing that to `logger.child` would serialise a whole Lucid row, host metadata column included, into every log line inside every tenant scope."
+    },
+    "src/tenancy.ts": {
+      "wave": 3,
+      "why": "LIF-02 with LIF-04. The door itself. `run` and `runForRequest` take an entry kind and a required `accepts` set, classify through `admitTenantScope` before anything opens, and bind the branded scope rather than a tenant id. `runForRequest` takes the scope the request path already minted instead of minting a second one, which is `08-scope.md` section 4 and not an optimisation."
+    },
+    "src/testing/with_tenant.ts": {
+      "wave": 3,
+      "why": "LIF-02 with LIF-04. The wide set as a default, which is right HERE and nowhere else: a test fixture is routinely a tenant in a deliberately refused state, and a helper that refused it would make the suspended-tenant tests this package needs unwritable. A spec that wants to SEE LIF-02's refusal calls the door directly with its own set, which is what the new specs do."
     }
   }
 }

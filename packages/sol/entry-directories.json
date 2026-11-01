@@ -7,9 +7,13 @@
 // with the carry of wave 2, one row per entry the carry lands. At 0.0.0 sol publishes one entry.
 //
 // `augmentations` is ABI-09's reach table: every shipped declaration file carrying `declare module`
-// names here exactly the entries whose declarations import it, which for the Router and request
-// augmentations will be `.` and `/plugin`, the entries that reached them in the frozen tree. Empty
-// because sol ships no augmentation yet, and written so that its absence is a statement.
+// names here exactly the entries whose declarations import it. It carries two files since the carry of
+// wave 2, and this comment claimed it was empty for one commit after it stopped being: the Router and
+// request augmentations under `.` and `/plugin`, which is what the frozen tree reached, and
+// `src/types/contracts.ts`, the third augmentation no document had named. Wave 3 added `./exceptions`
+// and `./observability` to that second row, because LIF-02's `ActiveTenantScope` lives in
+// `src/types/scope.ts` and imports the tenant model, so the exception that carries a refusal and the
+// log context that stores the scope both reach the augmentation now.
 //
 // `optionalPeers` names, per entry, the peers `package.json` marks optional that the entry's declarations
 // may import: `/jobs` with `@adonisjs/queue` once the carry lands it, since its hosts opted into the queue
@@ -88,9 +92,11 @@
     "src/types/contracts.ts": [
       ".",
       "./events",
+      "./exceptions",
       "./health",
       "./isolation",
       "./middleware",
+      "./observability",
       "./plugin",
       "./sdk",
       "./testing",

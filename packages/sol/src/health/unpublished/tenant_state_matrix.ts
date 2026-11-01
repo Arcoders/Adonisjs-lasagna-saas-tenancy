@@ -1,5 +1,5 @@
 import type { TenantStatus } from '../../types/contracts.js'
-import type { TenantLifecycleDisposition } from '../../middleware/unpublished/tenant_lifecycle_disposition.js'
+import type { TenantLifecycleDisposition } from '../../types/lifecycle.js'
 
 /**
  * The composite tenant-state space, as DATA — retiring the phantom "row N of the state

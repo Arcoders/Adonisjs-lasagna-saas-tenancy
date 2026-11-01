@@ -10,6 +10,15 @@ import type { HttpRequest } from '@adonisjs/core/http';
 import type { QueryClientContract } from '@adonisjs/lucid/types/database';
 
 // @public
+export interface ActiveTenantScope {
+    readonly [ACTIVE_TENANT_SCOPE]: true;
+    readonly admitted: TenantLifecycleDisposition;
+    readonly entry: ScopeEntryKind;
+    readonly tenant: TenantModelContract;
+    readonly tenantId: string;
+}
+
+// @public
 export interface BackupMetadata {
     // (undocumented)
     file: string;
@@ -360,6 +369,12 @@ export interface ReadReplicasConfig {
 export type ReadReplicaStrategy = 'round-robin' | 'random' | 'sticky';
 
 // @public
+export const REFUSAL_PERMANENCE: readonly ["permanent", "retryable"];
+
+// @public (undocumented)
+export type RefusalPermanence = (typeof REFUSAL_PERMANENCE)[number];
+
+// @public
 export interface RequestDataResolverConfig {
     bodyKey?: string;
     queryKey?: string;
@@ -431,6 +446,21 @@ export interface SatelliteConfigRegistry {
 }
 
 // @public
+export const SCOPE_ENTRY_KINDS: readonly ["request", "job", "command", "tick"];
+
+// @public
+export type ScopeAdmission = 'serve' | TenantRefusalReason;
+
+// @public
+export type ScopeAdmissionSet = readonly ScopeAdmission[];
+
+// @public (undocumented)
+export type ScopeEntryKind = (typeof SCOPE_ENTRY_KINDS)[number];
+
+// @public
+export const TENANT_REFUSAL_REASONS: readonly ["suspended", "soft-deleted", "deleted-status", "provisioning", "failed", "unrecognised-status"];
+
+// @public
 export const TENANT_REPOSITORY: unique symbol;
 
 // @public
@@ -465,6 +495,15 @@ export type TenantHit = {
 } | {
     type: 'domain';
     domain: string;
+};
+
+// @public
+export type TenantLifecycleDisposition = {
+    readonly kind: 'serve';
+} | {
+    readonly kind: 'refuse';
+    readonly permanence: RefusalPermanence;
+    readonly reason: TenantRefusalReason;
 };
 
 // @public
@@ -514,6 +553,9 @@ export interface TenantModelContract<TMeta extends object = TenantMetadata> {
     // (undocumented)
     suspend(): Promise<void>;
 }
+
+// @public (undocumented)
+export type TenantRefusalReason = (typeof TENANT_REFUSAL_REASONS)[number];
 
 // @public (undocumented)
 export interface TenantRepositoryContract<TMeta extends object = TenantMetadata> {

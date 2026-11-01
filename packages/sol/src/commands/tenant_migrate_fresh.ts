@@ -6,6 +6,7 @@ import { resolveTenantRepository } from '../sdk/resolve_tenant_repository.js'
 import type { TenantModelContract } from '../types/contracts.js'
 import HookRegistry from '../sdk/hook_registry.js'
 import { getActiveDriver } from '../isolation/active_driver.js'
+import { admitTenantScope, OPERATIONAL_ADMITS } from '../scope/active_tenant_scope.js'
 import TenantMigrated from '../events/tenant_migrated.js'
 import { migrationTaskError } from './migration_task_error.js'
 
@@ -106,12 +107,19 @@ export default class TenantMigrateFresh extends BaseCommand {
     await tasks
       .add(`Refreshing "${tenant.name}" (${tenant.schemaName})`, async (task) => {
         try {
+          // LIF-02. Operational, and `reset` takes the scope for the same reason `connect` does:
+          // it re-opens the tenant connection on the way through.
+          const scope = admitTenantScope({
+            tenant,
+            entry: 'command',
+            accepts: OPERATIONAL_ADMITS,
+          })
           task.update('Resetting storage...')
-          await driver.reset(tenant)
+          await driver.reset(scope)
 
           await hooks.run('before', 'migrate', { tenant, direction: 'up' })
           task.update('Running migrations...')
-          await driver.migrate(tenant, {
+          await driver.migrate(scope, {
             direction: 'up',
             disableLocks: this.disableLocks,
           })

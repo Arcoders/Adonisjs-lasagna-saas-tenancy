@@ -28,6 +28,24 @@ export class TenantAccessForbiddenException extends Exception {
 }
 
 // @public
+export class TenantLifecycleRefusedException extends Exception {
+    constructor(args: {
+        tenantId: string;
+        entry: ScopeEntryKind;
+        permanence: RefusalPermanence;
+        reason: TenantRefusalReason;
+    });
+    // (undocumented)
+    static readonly code = "E_TENANT_LIFECYCLE_REFUSED";
+    readonly entry: ScopeEntryKind;
+    readonly permanence: RefusalPermanence;
+    readonly reason: TenantRefusalReason;
+    // (undocumented)
+    static readonly status = 503;
+    readonly tenantId: string;
+}
+
+// @public
 export class TenantNotFoundException extends Exception {
     // (undocumented)
     static readonly code = "E_TENANT_NOT_FOUND";

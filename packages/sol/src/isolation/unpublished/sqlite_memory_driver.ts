@@ -1,6 +1,7 @@
 import type { Database } from '@adonisjs/lucid/database'
 import { getConfig } from '../../config.js'
 import type { TenantModelContract } from '../../types/contracts.js'
+import type { ActiveTenantScope } from '../../types/scope.js'
 import { ISOLATION_CONTRACT_VERSION } from '../driver.js'
 import type {
   DestroyOptions,
@@ -71,9 +72,9 @@ export default class SqliteMemoryDriver implements ProvisionableDriver {
     }
   }
 
-  async provision(tenant: TenantModelContract): Promise<void> {
+  async provision(scope: ActiveTenantScope): Promise<void> {
     // Touch the connection so the in-memory DB is created and registered.
-    await this.connect(tenant)
+    await this.connect(scope)
   }
 
   async destroy(tenant: TenantModelContract, opts: DestroyOptions = {}): Promise<void> {
@@ -84,12 +85,13 @@ export default class SqliteMemoryDriver implements ProvisionableDriver {
     void opts
   }
 
-  async reset(tenant: TenantModelContract): Promise<void> {
-    await this.disconnect(tenant)
-    await this.connect(tenant)
+  async reset(scope: ActiveTenantScope): Promise<void> {
+    await this.disconnect(scope.tenant)
+    await this.connect(scope)
   }
 
-  async connect(tenant: TenantModelContract, _opts: { bypassSoftCap?: boolean } = {}) {
+  async connect(scope: ActiveTenantScope, _opts: { bypassSoftCap?: boolean } = {}) {
+    const tenant = scope.tenant
     const { db } = await lucid()
     const name = this.connectionName(tenant.id)
 
@@ -121,9 +123,9 @@ export default class SqliteMemoryDriver implements ProvisionableDriver {
     }
   }
 
-  async migrate(tenant: TenantModelContract, opts: MigrateOptions): Promise<MigrateResult> {
+  async migrate(scope: ActiveTenantScope, opts: MigrateOptions): Promise<MigrateResult> {
     // Ensure the connection exists before the runner asks for it.
-    await this.connect(tenant)
-    return runTenantMigrations(this.connectionName(tenant.id), opts)
+    await this.connect(scope)
+    return runTenantMigrations(this.connectionName(scope.tenant.id), opts)
   }
 }

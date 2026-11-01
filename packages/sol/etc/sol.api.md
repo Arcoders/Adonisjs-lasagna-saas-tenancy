@@ -52,10 +52,17 @@ export type RouterScopeMacro = (callback: RouteScopeCallback) => RouteGroup;
 export type RouteScopeCallback = () => void;
 
 // @public (undocumented)
-export function run<T>(tenant: TenantModelContract, fn: () => T | Promise<T>): Promise<T>;
+export function run<T>(tenant: TenantModelContract, options: ScopeEntryOptions, fn: () => T | Promise<T>): Promise<T>;
 
 // @public
-export function runForRequest<T>(tenant: TenantModelContract, request: BootstrapperContext['request'], fn: () => T | Promise<T>): Promise<T>;
+export function runForRequest<T>(scope: ActiveTenantScope, request: BootstrapperContext['request'], fn: () => T | Promise<T>): Promise<T>;
+
+// @public
+export interface ScopeEntryOptions {
+    readonly accepts: ScopeAdmissionSet;
+    readonly bypassSoftCap?: boolean;
+    readonly entry: ScopeEntryKind;
+}
 
 // @public (undocumented)
 export function setConfig(config: MultitenancyConfig, options?: {

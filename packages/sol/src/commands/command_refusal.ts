@@ -1,4 +1,4 @@
-import type { RefusalPermanence } from '../middleware/unpublished/tenant_lifecycle_disposition.js'
+import type { RefusalPermanence } from '../types/lifecycle.js'
 
 /**
  * LIF-01's command transport map: a permanent refusal and a retryable one leave by DIFFERENT non-zero

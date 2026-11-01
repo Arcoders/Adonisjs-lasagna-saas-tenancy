@@ -2,6 +2,7 @@ import { Job } from '@adonisjs/queue'
 import app from '@adonisjs/core/services/app'
 import logger from '@adonisjs/core/services/logger'
 import { resolveTenantRepository } from '../sdk/resolve_tenant_repository.js'
+import { admitTenantScope, OPERATIONAL_ADMITS } from '../scope/active_tenant_scope.js'
 import { DateTime } from 'luxon'
 import TenantQueueService from '../observability/unpublished/tenant_queue_service.js'
 import CircuitBreakerService from '../observability/unpublished/circuit_breaker_service.js'
@@ -26,10 +27,18 @@ export default class UninstallTenant extends Job<UninstallTenantPayload> {
 
   async execute(): Promise<void> {
     const { tenantId } = this.payload
+    // LIF-02, the same inversion as `install_tenant.ts`: resolve, be admitted, then bind.
+    const repo = await resolveTenantRepository()
+    const tenant = await repo.findByIdOrFail(tenantId, true)
     const logCtx = await app.container.make(TenantLogContext)
-    return logCtx.run({ tenantId }, async () => {
-      const repo = await resolveTenantRepository()
-      const tenant = await repo.findByIdOrFail(tenantId, true)
+    // An uninstall is the operation that must work on a tenant nothing else will serve, which is
+    // the case LIF-03 is written for and the reason this set is the wide one.
+    const scope = admitTenantScope({
+      tenant,
+      entry: 'job',
+      accepts: OPERATIONAL_ADMITS,
+    })
+    return logCtx.run(scope, async () => {
       const hooks = await app.container.make(HookRegistry)
 
       logger.info({ tenantId: tenant.id }, 'Uninstalling tenant schema')

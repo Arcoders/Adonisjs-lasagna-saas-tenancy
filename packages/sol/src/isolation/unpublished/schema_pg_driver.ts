@@ -1,5 +1,6 @@
 import { getConfig } from '../../config.js'
 import type { TenantModelContract } from '../../types/contracts.js'
+import type { ActiveTenantScope } from '../../types/scope.js'
 import type { DestroyOptions, IsolationDriverName, TableLocation } from '../driver.js'
 import { assertCachedConnectionIdentity } from './connection_identity_seal.js'
 import { assertSafeIdentifier } from '../../sdk/guarded_identifier.js'
@@ -72,11 +73,11 @@ export default class SchemaPgDriver extends PooledPgDriver {
     })
   }
 
-  async provision(tenant: TenantModelContract): Promise<void> {
-    const schema = this.schemaName(tenant)
+  async provision(scope: ActiveTenantScope): Promise<void> {
+    const schema = this.schemaName(scope.tenant)
     const { db } = await this.lucid()
     await db.rawQuery(`CREATE SCHEMA IF NOT EXISTS "${schema}"`)
-    await this.connect(tenant, { bypassSoftCap: true })
+    await this.connect(scope, { bypassSoftCap: true })
   }
 
   async destroy(tenant: TenantModelContract, opts: DestroyOptions = {}): Promise<void> {
@@ -87,12 +88,13 @@ export default class SchemaPgDriver extends PooledPgDriver {
     await db.rawQuery(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`)
   }
 
-  async reset(tenant: TenantModelContract): Promise<void> {
+  async reset(scope: ActiveTenantScope): Promise<void> {
+    const tenant = scope.tenant
     const schema = this.schemaName(tenant)
     await this.disconnect(tenant)
     const { db } = await this.lucid()
     await db.rawQuery(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`)
     await db.rawQuery(`CREATE SCHEMA "${schema}"`)
-    await this.connect(tenant, { bypassSoftCap: true })
+    await this.connect(scope, { bypassSoftCap: true })
   }
 }

@@ -3,6 +3,7 @@ import app from '@adonisjs/core/services/app'
 import logger from '@adonisjs/core/services/logger'
 import { getConfig } from '../config.js'
 import { resolveTenantRepository } from '../sdk/resolve_tenant_repository.js'
+import { admitTenantScope } from '../scope/active_tenant_scope.js'
 import TenantQueueService from '../observability/unpublished/tenant_queue_service.js'
 import HookRegistry from '../sdk/hook_registry.js'
 import { getActiveDriver } from '../isolation/active_driver.js'
@@ -29,10 +30,22 @@ export default class InstallTenant extends Job<InstallTenantPayload> {
 
   async execute(): Promise<void> {
     const { tenantId } = this.payload
+    // LIF-02. The store is the branded scope now, so this job cannot bind a context from a bare
+    // tenant id any more: it has to resolve the tenant and be admitted first. That inversion is
+    // the invariant working, and this is one of the ten sites `07-lifecycle.md` section 2
+    // measured opening tenant storage with no lifecycle check at all.
+    const repo = await resolveTenantRepository()
+    const tenant = await repo.findByIdOrFail(tenantId)
     const logCtx = await app.container.make(TenantLogContext)
-    return logCtx.run({ tenantId }, async () => {
-      const repo = await resolveTenantRepository()
-      const tenant = await repo.findByIdOrFail(tenantId)
+    const scope = admitTenantScope({
+      tenant,
+      entry: 'job',
+      // An install runs ON a tenant that is being provisioned, and the status write below is
+      // this job's own. `serve` is admitted too because a re-queued install over an
+      // already-active tenant is idempotent by design and must not start refusing.
+      accepts: ['serve', 'provisioning', 'failed'],
+    })
+    return logCtx.run(scope, async () => {
       const hooks = await app.container.make(HookRegistry)
 
       logger.info({ tenantId: tenant.id }, 'Provisioning tenant schema')
@@ -46,7 +59,7 @@ export default class InstallTenant extends Job<InstallTenantPayload> {
         tenant.status = 'provisioning'
         await tenant.save()
         if (isProvisionableDriver(driver)) {
-          await driver.provision(tenant)
+          await driver.provision(scope)
         } else {
           // Shared-storage drivers (rowscope-pg) own no per-tenant storage to
           // create (the central tables already exist), so there is nothing to

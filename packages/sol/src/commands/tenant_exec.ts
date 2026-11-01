@@ -3,6 +3,7 @@ import type { CommandOptions } from '@adonisjs/core/types/ace'
 import { resolveTenantRepository } from '../sdk/resolve_tenant_repository.js'
 import type { TenantModelContract, TenantStatus } from '../types/contracts.js'
 import { tenancy } from '../tenancy.js'
+import { OPERATIONAL_ADMITS } from '../scope/active_tenant_scope.js'
 
 /**
  * Run an arbitrary ace command in the context of one or more tenants. The
@@ -106,12 +107,19 @@ export default class TenantExec extends BaseCommand {
         return true
       }
       try {
-        await tenancy.run(tenant, async () => {
-          const result = await this.kernel.exec(this.command, this.commandArgs ?? [])
-          if (result.exitCode != null && result.exitCode !== 0) {
-            throw new Error(`exit code ${result.exitCode}`)
+        await tenancy.run(
+          tenant,
+          // LIF-02. Wide on purpose and narrowed by the operator instead: this command already
+          // selects with `--status` and `--include-deleted`, so refusing here would make
+          // `--status=suspended` unspellable, which is a flag it ships today.
+          { entry: 'command', accepts: OPERATIONAL_ADMITS, bypassSoftCap: true },
+          async () => {
+            const result = await this.kernel.exec(this.command, this.commandArgs ?? [])
+            if (result.exitCode != null && result.exitCode !== 0) {
+              throw new Error(`exit code ${result.exitCode}`)
+            }
           }
-        })
+        )
         this.logger.success(`${tenant.id} (${tenant.name}) ✓`)
         return true
       } catch (error: any) {

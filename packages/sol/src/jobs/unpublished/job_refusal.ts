@@ -1,4 +1,4 @@
-import type { RefusalPermanence } from '../../middleware/unpublished/tenant_lifecycle_disposition.js'
+import type { RefusalPermanence } from '../../types/lifecycle.js'
 
 /**
  * LIF-01's job transport map: permanent means dead-letter, retryable means the queue's own backoff.

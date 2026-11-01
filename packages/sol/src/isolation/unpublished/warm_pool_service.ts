@@ -1,6 +1,7 @@
 import { getConfig } from '../../config.js'
 import { getActiveDriver } from '../active_driver.js'
 import { resolveTenantRepository } from '../../sdk/resolve_tenant_repository.js'
+import { admitTenantScope } from '../../scope/active_tenant_scope.js'
 import { resolveOperationalConnectionBudget } from './operational_budget.js'
 import { mapWithConcurrency } from '../../sdk/concurrency.js'
 import type { IsolationDriver } from '../driver.js'
@@ -107,7 +108,17 @@ export default class WarmPoolService {
     try {
       // Operational path: bypass the SOFT cap, but the absolute ceiling still
       // refuses (throws TenantConnectionLimitException), which the catch degrades.
-      const client = await driver.connect(tenant, { bypassSoftCap: true })
+      // LIF-02. The warm pool is the one path that reaches a tenant connection with no caller
+      // above it at all, so it classifies here. The set is narrow and that is a real improvement
+      // rather than a formality: warming a pool for a suspended tenant spent connections on work
+      // nothing would be allowed to do, and a refused tenant now degrades through the catch
+      // below exactly as an unreachable one does.
+      const scope = admitTenantScope({
+        tenant,
+        entry: 'tick',
+        accepts: ['serve'],
+      })
+      const client = await driver.connect(scope, { bypassSoftCap: true })
       // Force physical opens with `count` trivial queries. `SELECT 1` touches no
       // table, so it is safe even for an unprovisioned or empty tenant schema.
       await Promise.all(Array.from({ length: count }, () => client.rawQuery('SELECT 1')))

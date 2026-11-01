@@ -5,6 +5,7 @@ import { resolveTenantRepository } from '../sdk/resolve_tenant_repository.js'
 import type { TenantModelContract } from '../types/contracts.js'
 import HookRegistry from '../sdk/hook_registry.js'
 import { getActiveDriver } from '../isolation/active_driver.js'
+import { admitTenantScope, OPERATIONAL_ADMITS } from '../scope/active_tenant_scope.js'
 import { resolveMigrationConcurrency } from '../isolation/unpublished/operational_budget.js'
 import { mapWithConcurrency } from '../sdk/concurrency.js'
 import TenantMigrated from '../events/tenant_migrated.js'
@@ -79,15 +80,19 @@ export default class RunTenantMigrations extends BaseCommand {
     const hooks = await app.container.make(HookRegistry)
     const driver = await getActiveDriver()
 
+    // LIF-02. An operational command admits a tenant in any state, because four of the shipped
+    // migration commands select with `includeDeleted: true` and no status filter and migrating a
+    // provisioning tenant is how it becomes active.
+    const scope = admitTenantScope({ tenant, entry: 'command', accepts: OPERATIONAL_ADMITS })
     update('Connecting to the tenant database')
-    await driver.connect(tenant, { bypassSoftCap: true })
+    await driver.connect(scope, { bypassSoftCap: true })
 
     if (!this.dryRun) {
       await hooks.run('before', 'migrate', { tenant, direction: 'up' })
     }
 
     update('Running migrations')
-    await driver.migrate(tenant, {
+    await driver.migrate(scope, {
       direction: 'up',
       disableLocks: this.disableLocks,
       dryRun: this.dryRun,

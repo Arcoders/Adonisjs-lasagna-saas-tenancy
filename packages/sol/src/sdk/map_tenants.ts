@@ -1,4 +1,5 @@
 import { tenancy } from '../tenancy.js'
+import type { ScopeAdmissionSet, ScopeEntryKind } from '../types/scope.js'
 import { boundedBatch } from './unpublished/bounded_batch.js'
 import type { TenantModelContract } from '../types/contracts.js'
 
@@ -24,6 +25,15 @@ export interface MapTenantsOptions {
    * fan-out continues. `false`: the first failure rejects the whole call.
    */
   continueOnError?: boolean
+  /**
+   * LIF-02's admission set for every scope this fan-out opens. Defaults to `['serve']`, which is
+   * the narrow answer: a caller sweeping the fleet for a report wants serving tenants, and one
+   * that genuinely means to touch suspended or soft-deleted tenants says so here and shows up in
+   * LIF-03's count of the sites that do.
+   */
+  accepts?: ScopeAdmissionSet
+  /** Which door this fan-out counts as. Defaults to `command`, which is where it is driven from. */
+  entry?: ScopeEntryKind
 }
 
 /**
@@ -66,7 +76,12 @@ export async function mapTenants<T>(
 ): Promise<MapTenantsResult<T>> {
   const { results, errors } = await boundedBatch(
     tenants,
-    (tenant) => tenancy.run(tenant, () => fn(tenant)),
+    (tenant) =>
+      tenancy.run(
+        tenant,
+        { entry: options.entry ?? 'command', accepts: options.accepts ?? ['serve'] },
+        () => fn(tenant)
+      ),
     {
       concurrency: options.concurrency ?? 10,
       continueOnError: options.continueOnError ?? true,

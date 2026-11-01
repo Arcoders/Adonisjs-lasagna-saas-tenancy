@@ -33,6 +33,23 @@ export default class IsolationDriverRegistry extends ExtensionRegistry<string, I
    * backstops.
    */
   protected override assertShape(driver: IsolationDriver): void {
+    // LIF-02's half of this gate, and it is a REFUSAL rather than the base's warning because the v3
+    // bump cannot be proxied by a method presence check the way v2's could. v3 changed four
+    // PARAMETERS, from `TenantModelContract` to the branded `ActiveTenantScope`, and added no member,
+    // so a v2 driver satisfies every presence test and then reads `scope.id` as `undefined` and builds
+    // a connection name out of it. That is a cross-tenant routing fault rather than a crash, which is
+    // the one class a warning must not be the answer to. An unversioned driver is refused by the same
+    // comparison, which is the honest reading of a driver that never said what it was built against.
+    const declared = driver.contractVersion ?? 0
+    if (declared < ISOLATION_CONTRACT_VERSION) {
+      throw new Error(
+        `IsolationDriverRegistry: driver "${driver.name}" declares isolation contract ` +
+          `v${declared || 'none'} and this core requires v${ISOLATION_CONTRACT_VERSION}. ` +
+          `v3 takes an ActiveTenantScope where v2 took a tenant model on connect(), provision(), ` +
+          `reset() and migrate(): accept the scope, read the tenant from scope.tenant, and set ` +
+          `contractVersion: ${ISOLATION_CONTRACT_VERSION}.`
+      )
+    }
     if (typeof driver.tableLocation !== 'function') {
       throw new Error(
         `IsolationDriverRegistry: driver "${driver.name}" does not implement tableLocation() ` +

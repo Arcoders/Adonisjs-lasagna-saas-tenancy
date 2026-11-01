@@ -6,8 +6,10 @@
 
 import { BentoCache } from 'bentocache';
 import { BentoStore } from 'bentocache';
+import type { DateTime } from 'luxon';
 import { Exception } from '@adonisjs/core/exceptions';
 import { LoggerService } from '@adonisjs/core/types';
+import type { QueryClientContract } from '@adonisjs/lucid/types/database';
 
 // @public (undocumented)
 export function buildCache(): BentoCache<{
@@ -100,15 +102,14 @@ export class ResilienceService {
 // @public
 export class TenantLogContext {
     bind<L extends LoggerLike>(logger: L): L;
-    current(): TenantLogContextData | undefined;
+    current(): ActiveTenantScope | undefined;
     currentTenantId(): string | undefined;
-    run<T>(context: TenantLogContextData, fn: () => T): T;
+    run<T>(scope: ActiveTenantScope, fn: () => T): T;
 }
 
 // @public
 export interface TenantLogContextData {
-    // (undocumented)
-    [key: string]: unknown;
+    tenantEntry: string;
     // (undocumented)
     tenantId: string;
 }

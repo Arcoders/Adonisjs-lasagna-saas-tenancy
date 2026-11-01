@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { getConfig } from '../config.js'
 import type { TenantModelContract } from '../types/contracts.js'
+import type { ActiveTenantScope } from '../types/scope.js'
 import type { ReadReplicaHost } from '../types/config.js'
 import ConnectionLru from './unpublished/connection_lru.js'
 import { connectionHasActiveQuery } from './unpublished/pool_in_use.js'
@@ -124,7 +125,10 @@ export default class ReadReplicaService {
    * connection's pg config, then overriding host/port/credentials with the
    * replica's. The schema search_path is preserved.
    */
-  async resolve(tenant: TenantModelContract) {
+  async resolve(scope: ActiveTenantScope) {
+    // LIF-02. It takes the scope because it opens the tenant primary below in order to clone
+    // its config, so leaving it on the model would have left `connect`'s door reachable here.
+    const tenant = scope.tenant
     const idx = this.pickIndex(tenant.id)
     if (idx === null) return null
 
@@ -145,7 +149,7 @@ export default class ReadReplicaService {
       // Ensure the primary tenant connection exists so we can clone its config.
       const { getActiveDriver } = await import('./active_driver.js')
       const driver = await getActiveDriver()
-      await driver.connect(tenant)
+      await driver.connect(scope)
       // Use the driver's own name builder rather than re-deriving it from the
       // prefix: for rowscope-pg the primary connection is the shared central
       // one (not `${prefix}${id}`), so the hand-rolled name would miss the

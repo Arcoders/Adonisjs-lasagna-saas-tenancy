@@ -2,6 +2,7 @@ import type { Database } from '@adonisjs/lucid/database'
 import type { ConnectionManagerContract, QueryClientContract } from '@adonisjs/lucid/types/database'
 import { getConfig } from '../../config.js'
 import type { TenantModelContract } from '../../types/contracts.js'
+import type { ActiveTenantScope } from '../../types/scope.js'
 import type { PluginReadOnlyConfig } from '../../types/config.js'
 import { ISOLATION_CONTRACT_VERSION } from '../driver.js'
 import type {
@@ -182,7 +183,10 @@ export default abstract class PooledPgDriver implements ProvisionableDriver {
     return db.connection(roName)
   }
 
-  async connect(tenant: TenantModelContract, opts: { bypassSoftCap?: boolean } = {}) {
+  async connect(scope: ActiveTenantScope, opts: { bypassSoftCap?: boolean } = {}) {
+    // LIF-02: the tenant arrives inside the scope, so the body below is unchanged and the
+    // classification is something this method can now assume rather than hope for.
+    const tenant = scope.tenant
     const { db } = await this.lucid()
     const name = this.connectionName(tenant.id)
 
@@ -257,12 +261,13 @@ export default abstract class PooledPgDriver implements ProvisionableDriver {
     }
   }
 
-  async migrate(tenant: TenantModelContract, opts: MigrateOptions): Promise<MigrateResult> {
+  async migrate(scope: ActiveTenantScope, opts: MigrateOptions): Promise<MigrateResult> {
+    const tenant = scope.tenant
     // Self-connect (bypassing the SOFT cap) so migrate() works regardless of
     // whether the caller pre-connected. An operational migration must never be
     // refused by request-path backpressure. The absolute ceiling still applies:
     // migrate cannot exhaust the database either.
-    await this.connect(tenant, { bypassSoftCap: true })
+    await this.connect(scope, { bypassSoftCap: true })
     return runTenantMigrations(this.connectionName(tenant.id), opts)
   }
 
@@ -284,8 +289,8 @@ export default abstract class PooledPgDriver implements ProvisionableDriver {
     name: string
   ): void
 
-  abstract provision(tenant: TenantModelContract): Promise<void>
+  abstract provision(scope: ActiveTenantScope): Promise<void>
   abstract destroy(tenant: TenantModelContract, opts?: DestroyOptions): Promise<void>
-  abstract reset(tenant: TenantModelContract): Promise<void>
+  abstract reset(scope: ActiveTenantScope): Promise<void>
   abstract tableLocation(tenant: TenantModelContract): TableLocation
 }

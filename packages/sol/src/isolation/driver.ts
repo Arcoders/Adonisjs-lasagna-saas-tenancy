@@ -2,6 +2,7 @@ import type { QueryClientContract } from '@adonisjs/lucid/types/database'
 import type { Database } from '@adonisjs/lucid/database'
 import type { MigratorOptions } from '@adonisjs/lucid/types/migrator'
 import type { TenantModelContract } from '../types/contracts.js'
+import type { ActiveTenantScope } from '../types/scope.js'
 import type { PluginReadOnlyConfig } from '../types/config.js'
 
 /**
@@ -62,14 +63,22 @@ export interface MigrateResult {
  * Bump as a MAJOR for a backward-incompatible change. INDEPENDENT of the
  * satellite ABI and the published version.
  *
- * v2 (current): added the required {@link IsolationDriver.tableLocation} method
+ * v2: added the required {@link IsolationDriver.tableLocation} method
  * and the optional {@link MigrateOptions.extraMigrationPaths} field. Because a
  * required member was added, {@link IsolationDriverRegistry.register} pairs this
  * bump with an unconditional presence check that throws for any driver missing
  * `tableLocation()` (a bare version bump would only warn for a v1/unversioned
  * driver and let it register, then crash at first call).
+ *
+ * v3 (current): LIF-02. `connect`, `provision`, `reset` and `migrate` take an
+ * {@link ActiveTenantScope} where they took a `TenantModelContract`. The four are exactly the methods
+ * that open a tenant connection, so a custom driver compiled against v2 would accept a tenant nobody
+ * classified at the one seam the lifecycle check exists to cover. This is a MAJOR bump and the
+ * registry refuses a v2 driver rather than warning, because the shape change is in the parameter and
+ * a v2 driver that registered would read `scope.id` as `undefined` and build a connection name from
+ * it, which is a cross-tenant routing bug rather than a crash.
  */
-export const ISOLATION_CONTRACT_VERSION = 2
+export const ISOLATION_CONTRACT_VERSION = 3
 
 /**
  * Where a tenant's per-tenant tables physically live, as a closed discriminated
@@ -205,8 +214,12 @@ export interface IsolationDriver {
    * Drop and re-provision. Used by `tenant:migrate:fresh`. Drivers without
    * dedicated storage (rowscope-pg) implement this as a cascading
    * `DELETE WHERE tenant_id = ?` across registered tables.
+   *
+   * Takes the scope because every implementation that owns storage re-opens the tenant's connection
+   * on the way through, so leaving it on the model would have left `connect`'s own door reachable
+   * from here.
    */
-  reset(tenant: TenantModelContract): Promise<void>
+  reset(scope: ActiveTenantScope): Promise<void>
 
   /**
    * Return (and lazily register) the Lucid client routed to this tenant's
@@ -218,9 +231,16 @@ export interface IsolationDriver {
    * seeding) must not be refused by request-path backpressure. It does NOT skip
    * the absolute `maxTenantConnectionsHardCeiling`, which is unbypassable so no
    * path can exhaust the database. Drivers without a per-tenant pool ignore it.
+   *
+   * SINCE LIF-02 IT TAKES THE SCOPE AND NOT THE TENANT, which is the whole of that invariant at the
+   * one place it can be enforced. The tenant travels inside the scope, so nothing is lost; what is
+   * gained is that the argument cannot be written down. A caller holding a `TenantModelContract` and
+   * wanting a connection has to go through `tenancy.run`, which classifies, because
+   * `ActiveTenantScope` has no constructor anywhere else. `07-lifecycle.md`'s LIF-02 carries the
+   * measurement: ten background sites reached this method with no lifecycle check on the path.
    */
   connect(
-    tenant: TenantModelContract,
+    scope: ActiveTenantScope,
     opts?: { bypassSoftCap?: boolean }
   ): Promise<QueryClientContract>
 
@@ -302,7 +322,7 @@ export interface IsolationDriver {
    * per-tenant storage (rowscope-pg) this returns
    * `{ executed: 0, noop: true }`, since central migrations are the canonical source.
    */
-  migrate(tenant: TenantModelContract, opts: MigrateOptions): Promise<MigrateResult>
+  migrate(scope: ActiveTenantScope, opts: MigrateOptions): Promise<MigrateResult>
 }
 
 /**
@@ -316,8 +336,11 @@ export interface ProvisionableDriver extends IsolationDriver {
   /**
    * Provision the underlying storage for a brand-new tenant. Idempotent:
    * a second call on an already-provisioned tenant must not throw.
+   *
+   * Takes the scope for the same reason `reset` does, and the scope a caller brings here is one whose
+   * accepts set includes `provisioning`, because that is the state a tenant being provisioned is in.
    */
-  provision(tenant: TenantModelContract): Promise<void>
+  provision(scope: ActiveTenantScope): Promise<void>
 }
 
 /**

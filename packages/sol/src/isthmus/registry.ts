@@ -270,6 +270,44 @@ export const ISTHMUS_REGISTRY = [
     nextReview: '2027-01-02',
   },
   {
+    // LIF-04. The row that makes LIF-02's refusal operable: a job or a command that stops because a
+    // tenant is suspended, soft-deleted or still provisioning says so, rather than succeeding at
+    // nothing. Emitted from the one door, `scope/active_tenant_scope.ts`, so a refusal branch cannot
+    // be added without the emission.
+    //
+    // ITS ID IS NOT THE ONE THE INVARIANT WROTE, AND THAT IS MEASURED RATHER THAN A SLIP.
+    // `07-lifecycle.md`'s LIF-04 asks for `lifecycle.background_refused`, which is not spellable
+    // here: `id` is typed with the `IsthmusPillar` prefix and that union is the closed
+    // `'guard' | 'seal' | 'audit'`, three POSTURES rather than three subsystems, and
+    // `09-isthmus.md`'s GRD-05 makes the id prefix the one place a plane is ever written. A fourth
+    // plane named after a subsystem would widen a published union, move a golden, and put a category
+    // beside three postures. So the posture is the plane and the subsystem is GRD-05's class segment,
+    // which is where `lifecycle` appears in the event name. The user took this on 2026-11-01 and the
+    // body correction is named debt for the post-deadline round, on the same footing as LIF-01's own
+    // measured-false sentence.
+    id: 'guard.background_refused',
+    pillar: 'guard',
+    bugClass: 'lifecycle-unchecked-entry',
+    failMode: 'closed',
+    phase: 'runtime',
+    event: 'isthmus:guard:lifecycle:refused',
+    // LIF-04 asks for `severity: 'medium'` and `IsthmusSeverity` is the closed
+    // `'critical' | 'high' | 'warn' | 'info'`, which has no such member. Same cause as the id above,
+    // an invariant body written before the code's own vocabulary was read, and the same remedy: the
+    // nearest honest member of the published scale now, the body correction in the post-deadline
+    // round. `warn` and not `high`, because a refused tenant is operable news rather than a breach,
+    // and not `info`, because a suspended tenant whose jobs keep arriving is a host misconfiguration
+    // somebody has to see.
+    severity: 'warn',
+    evidence: {
+      kind: 'invariant',
+      ref: "07-lifecycle.md's LIF-04, over the ten background sites section 2 measured opening a tenant connection with no lifecycle check at all",
+    },
+    guardFile: 'src/scope/active_tenant_scope.ts',
+    reviewed: '2026-11-01',
+    nextReview: '2027-05-01',
+  },
+  {
     id: 'seal.connection_identity',
     pillar: 'seal',
     bugClass: 'cross-tenant-connection',

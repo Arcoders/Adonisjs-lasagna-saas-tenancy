@@ -5,6 +5,7 @@ import { resolveTenantRepository } from '../sdk/resolve_tenant_repository.js'
 import { auditCliAction } from './audit_cli_action.js'
 import HookRegistry from '../sdk/hook_registry.js'
 import { getActiveDriver } from '../isolation/active_driver.js'
+import { admitTenantScope, OPERATIONAL_ADMITS } from '../scope/active_tenant_scope.js'
 import { isProvisionableDriver } from '../isolation/driver.js'
 import TenantProvisioned from '../events/tenant_provisioned.js'
 
@@ -77,7 +78,11 @@ export default class ReprovisionTenant extends BaseCommand {
         tenant.status = 'provisioning'
         await tenant.save()
         if (isProvisionableDriver(driver)) {
-          await driver.provision(tenant)
+          // LIF-02. Minted AFTER the status write above, so the tenant it classifies reads
+          // `provisioning` and the set has to admit it. That is what a reprovision IS.
+          await driver.provision(
+            admitTenantScope({ tenant, entry: 'command', accepts: OPERATIONAL_ADMITS })
+          )
         }
         // Non-provisionable drivers (rowscope-pg) have no per-tenant storage to
         // recreate; recovering the stuck status alone is the whole job here.

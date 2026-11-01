@@ -317,8 +317,10 @@ export function mapTenants<T>(tenants: TenantModelContract[], fn: (tenant: Tenan
 
 // @public
 export interface MapTenantsOptions {
+    accepts?: ScopeAdmissionSet;
     concurrency?: number;
     continueOnError?: boolean;
+    entry?: ScopeEntryKind;
 }
 
 // @public

@@ -5,6 +5,7 @@ import AuditLogService from '../audit/audit_log_service.js'
 import TenantQueueService from '../observability/unpublished/tenant_queue_service.js'
 import CircuitBreakerService from '../observability/unpublished/circuit_breaker_service.js'
 import { getActiveDriver } from '../isolation/active_driver.js'
+import { admitTenantScope, OPERATIONAL_ADMITS } from '../scope/active_tenant_scope.js'
 import TenantLogContext from '../observability/tenant_log_context.js'
 
 export default class TenantRepl extends BaseCommand {
@@ -28,7 +29,10 @@ export default class TenantRepl extends BaseCommand {
     }
 
     const driver = await getActiveDriver()
-    const db = await driver.connect(tenant)
+    // LIF-02. An operator loading a tenant into a REPL is most often looking at one that is
+    // suspended, failed or half provisioned, which is exactly when a REPL earns its keep.
+    const scope = admitTenantScope({ tenant, entry: 'command', accepts: OPERATIONAL_ADMITS })
+    const db = await driver.connect(scope)
     const cb = await this.app.container.make(CircuitBreakerService)
     const queue = await this.app.container.make(TenantQueueService)
     const logCtx = await this.app.container.make(TenantLogContext)

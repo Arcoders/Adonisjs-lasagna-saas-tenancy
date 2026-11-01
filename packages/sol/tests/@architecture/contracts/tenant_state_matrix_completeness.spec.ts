@@ -1,11 +1,8 @@
 import { test } from '@japa/runner'
 import { TENANT_STATUSES } from '../../../src/types/contracts.js'
 import { TENANT_STATE_MATRIX } from '../../../src/health/unpublished/tenant_state_matrix.js'
-import {
-  REFUSAL_PERMANENCE,
-  TENANT_REFUSAL_REASONS,
-  tenantLifecycleDisposition,
-} from '../../../src/middleware/unpublished/tenant_lifecycle_disposition.js'
+import { tenantLifecycleDisposition } from '../../../src/middleware/unpublished/tenant_lifecycle_disposition.js'
+import { REFUSAL_PERMANENCE, TENANT_REFUSAL_REASONS } from '../../../src/types/lifecycle.js'
 import { HTTP_REFUSAL } from '../../../src/middleware/unpublished/http_refusal.js'
 import { JOB_REFUSAL } from '../../../src/jobs/unpublished/job_refusal.js'
 import { COMMAND_REFUSAL } from '../../../src/commands/command_refusal.js'

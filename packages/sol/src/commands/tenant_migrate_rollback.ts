@@ -4,6 +4,7 @@ import app from '@adonisjs/core/services/app'
 import { resolveTenantRepository } from '../sdk/resolve_tenant_repository.js'
 import HookRegistry from '../sdk/hook_registry.js'
 import { getActiveDriver } from '../isolation/active_driver.js'
+import { admitTenantScope, OPERATIONAL_ADMITS } from '../scope/active_tenant_scope.js'
 import { discoverSatellites, satelliteMigrationDirs } from '../sdk/configure_kit.js'
 import TenantMigrated from '../events/tenant_migrated.js'
 import { migrationTaskError } from './migration_task_error.js'
@@ -62,15 +63,21 @@ export default class TenantMigrateRollback extends BaseCommand {
       await tasks
         .add(`Rolling back "${tenant.name}" (${tenant.schemaName})`, async (task) => {
           try {
+            // LIF-02. Operational: see `run_tenant_migrations.ts` for the measurement.
+            const scope = admitTenantScope({
+              tenant,
+              entry: 'command',
+              accepts: OPERATIONAL_ADMITS,
+            })
             task.update('Connecting...')
-            await driver.connect(tenant, { bypassSoftCap: true })
+            await driver.connect(scope, { bypassSoftCap: true })
 
             if (!this.dryRun) {
               await hooks.run('before', 'migrate', { tenant, direction: 'down' })
             }
 
             task.update('Rolling back last migration...')
-            await driver.migrate(tenant, {
+            await driver.migrate(scope, {
               direction: 'down',
               disableLocks: this.disableLocks,
               dryRun: this.dryRun,

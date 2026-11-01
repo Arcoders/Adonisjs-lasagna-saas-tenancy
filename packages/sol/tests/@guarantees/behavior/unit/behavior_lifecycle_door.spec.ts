@@ -1,0 +1,228 @@
+import { test } from '@japa/runner'
+import {
+  admitTenantScope,
+  HTTP_FLOOR_ADMITS,
+  OPERATIONAL_ADMITS,
+} from '../../../../src/scope/active_tenant_scope.js'
+import TenantLifecycleRefusedException from '../../../../src/exceptions/tenant_lifecycle_refused_exception.js'
+import { TENANT_REFUSAL_REASONS } from '../../../../src/types/lifecycle.js'
+import { JOB_REFUSAL } from '../../../../src/jobs/unpublished/job_refusal.js'
+import {
+  __resetIsthmusCounters,
+  __setIsthmusDispatcherForTests,
+  snapshotIsthmusCounters,
+} from '../../../../src/isthmus/audit.js'
+import type { TenantModelContract } from '../../../../src/types/contracts.js'
+import IsolationDriverRegistry from '../../../../src/isolation/registry.js'
+
+/**
+ * LIF-02 and LIF-04 at the door, which is the only place either can be watched without a database.
+ *
+ * The brand is a compile-time claim and the specs that hold it are the scan beside this one plus the
+ * type-level mutants in `_evidence/round-2026-11-01/`. What is left to observe at runtime is the
+ * behaviour the wave is FOR: a tenant outside the declared set is refused, the refusal carries the
+ * permanence a transport needs, the registered event fires before the throw, and the job runner turns
+ * a permanent refusal into a dead letter rather than a retry loop.
+ *
+ * THE FAKE TENANT IS TWO FIELDS, which is all the classifier reads: it takes
+ * `Pick<TenantModelContract, 'status' | 'isDeleted'>` by design, because soft deletion is an
+ * independent axis that outranks status. Booting a real model here would test Lucid.
+ */
+/**
+ * The refusal counter for LIF-04's row.
+ *
+ * The snapshot is three arrays and not a map, so a spec that indexed it by id read `undefined`
+ * every time and would have passed with the emission deleted. That is how this spec first failed,
+ * and it is the reason the number is read through one named reader here.
+ */
+function refusals(): number {
+  const row = snapshotIsthmusCounters().rejected.find((r) => r.id === REFUSAL_ID)
+  return row?.value ?? 0
+}
+
+const REFUSAL_ID = 'guard.background_refused'
+
+const ISOLATION_DRIVER_NAME = 'mutant-pg'
+
+/**
+ * A driver that satisfies every PRESENCE check and declares the version it was built against.
+ *
+ * It implements `tableLocation`, which is what the v2 gate looks for, so the only thing that can
+ * refuse it is the version comparison. That is the point: the v2 bump could be proxied by a method
+ * presence check and the v3 bump cannot be.
+ */
+function driverAt(version: number | undefined): never {
+  const driver = {
+    name: ISOLATION_DRIVER_NAME,
+    contractVersion: version,
+    tableLocation: () => ({ kind: 'connection', connectionName: 'c' }),
+  }
+  return driver as never
+}
+function tenantAt(status: string, isDeleted = false): TenantModelContract {
+  return { id: 'ten-1', name: 'Tenant One', status, isDeleted } as unknown as TenantModelContract
+}
+
+test.group('LIF-02 the lifecycle door', (group) => {
+  group.each.setup(() => {
+    __resetIsthmusCounters()
+    // No booted app in a unit run, so the dispatcher is replaced rather than left to find one. The
+    // emission is best effort by contract, which is exactly why the counter and not the broadcast is
+    // what this spec asserts on.
+    __setIsthmusDispatcherForTests(async () => {})
+    return () => __setIsthmusDispatcherForTests(undefined)
+  })
+
+  test('an active tenant is admitted and the scope carries what admitted it', ({ assert }) => {
+    const scope = admitTenantScope({
+      tenant: tenantAt('active'),
+      entry: 'job',
+      accepts: ['serve'],
+    })
+    assert.equal(scope.tenantId, 'ten-1')
+    assert.equal(scope.entry, 'job')
+    assert.deepEqual(scope.admitted, { kind: 'serve' })
+  })
+
+  test('a suspended tenant is refused for a job that accepts only serve', ({ assert }) => {
+    assert.throws(
+      () => admitTenantScope({ tenant: tenantAt('suspended'), entry: 'job', accepts: ['serve'] }),
+      /the tenant is suspended and the refusal is permanent/
+    )
+  })
+
+  test('the refusal carries the permanence and the reason as fields', ({ assert }) => {
+    try {
+      admitTenantScope({ tenant: tenantAt('provisioning'), entry: 'job', accepts: ['serve'] })
+      assert.fail('a provisioning tenant must be refused when only serve is accepted')
+    } catch (error) {
+      assert.instanceOf(error, TenantLifecycleRefusedException)
+      const refusal = error as TenantLifecycleRefusedException
+      // A transport must not have to parse a message or re-classify a tenant it no longer holds.
+      assert.equal(refusal.permanence, 'retryable')
+      assert.equal(refusal.reason, 'provisioning')
+      assert.equal(refusal.entry, 'job')
+      assert.equal(refusal.tenantId, 'ten-1')
+    }
+  })
+
+  test('a declared set admits the state it names', ({ assert }) => {
+    const scope = admitTenantScope({
+      tenant: tenantAt('suspended'),
+      entry: 'command',
+      accepts: OPERATIONAL_ADMITS,
+    })
+    assert.deepEqual(scope.admitted, {
+      kind: 'refuse',
+      permanence: 'permanent',
+      reason: 'suspended',
+    })
+  })
+
+  test('soft deletion outranks the status column', ({ assert }) => {
+    // The frozen floor refused a soft-deleted tenant whatever its status said, and a status-only
+    // classifier would stop refusing a soft-deleted-but-active one. This is that ordering, observed.
+    try {
+      admitTenantScope({ tenant: tenantAt('active', true), entry: 'job', accepts: ['serve'] })
+      assert.fail('a soft-deleted tenant must be refused even while its status reads active')
+    } catch (error) {
+      assert.equal((error as TenantLifecycleRefusedException).reason, 'soft-deleted')
+    }
+  })
+
+  test('the HTTP floor set admits exactly the retryable half plus serve', ({ assert }) => {
+    // What `request.tenant()` served before LIF-02: it refused the permanent half before the
+    // authorizer and served the retryable half so the guard middleware could gate it later. A
+    // regression here is a tenant that starts or stops being served on the HTTP path.
+    const admitted = ['serve', ...TENANT_REFUSAL_REASONS].filter((reason) =>
+      HTTP_FLOOR_ADMITS.includes(reason as (typeof HTTP_FLOOR_ADMITS)[number])
+    )
+    assert.deepEqual(admitted, ['serve', 'provisioning', 'failed', 'unrecognised-status'])
+  })
+
+  test('an empty accepts set refuses a serving tenant, which is the fail-closed direction', ({
+    assert,
+  }) => {
+    // LIF-03 makes an empty array unconstructible. Until then the behaviour is recorded rather than
+    // asserted away: it refuses everything, which is the right direction to be wrong in.
+    assert.throws(() => admitTenantScope({ tenant: tenantAt('active'), entry: 'job', accepts: [] }))
+  })
+})
+
+test.group('LIF-04 the refusal is observable', (group) => {
+  group.each.setup(() => {
+    __resetIsthmusCounters()
+    __setIsthmusDispatcherForTests(async () => {})
+    return () => __setIsthmusDispatcherForTests(undefined)
+  })
+
+  test('a refusal records on the registered guard counter', ({ assert }) => {
+    const before = refusals()
+    try {
+      admitTenantScope({ tenant: tenantAt('suspended'), entry: 'job', accepts: ['serve'] })
+    } catch {
+      // The throw is LIF-02's; what this spec is about is that it was not silent.
+    }
+    const after = refusals()
+    assert.equal(
+      after - before,
+      1,
+      'a refusal that records nothing turns a data-corruption bug into a job that quietly does nothing'
+    )
+  })
+
+  test('an admission records nothing', ({ assert }) => {
+    const before = refusals()
+    admitTenantScope({ tenant: tenantAt('active'), entry: 'job', accepts: ['serve'] })
+    const after = refusals()
+    assert.equal(after - before, 0, 'the event is a refusal signal and must not fire on admission')
+  })
+
+  test('the emission happens before the throw, so a catching caller cannot suppress it', ({
+    assert,
+  }) => {
+    const before = refusals()
+    try {
+      admitTenantScope({ tenant: tenantAt('suspended'), entry: 'command', accepts: ['serve'] })
+    } catch {
+      // Exactly what a transport does. The counter is read INSIDE the catch on purpose: if the
+      // emission sat after the throw it would never run, and the guard would be decoration.
+      assert.equal(refusals(), before + 1)
+      return
+    }
+    assert.fail('the tenant must have been refused')
+  })
+
+  test('the job transport map answers both permanences', ({ assert }) => {
+    // The map is `job_refusal.ts`'s and the runner in `tenant_job.ts` is now its caller, which is
+    // what LIF-01's own docblock said it was waiting for. A permanent refusal must not go back to
+    // the queue: a suspended tenant will still be suspended on the next attempt.
+    assert.deepEqual(JOB_REFUSAL.permanent, { disposal: 'dead-letter', alert: true })
+    assert.deepEqual(JOB_REFUSAL.retryable, { disposal: 'retry', alert: false })
+  })
+})
+
+test.group('LIF-02 the v3 contract is refused rather than warned about', () => {
+  test('a driver declaring v2 is refused at registration', ({ assert }) => {
+    // The claim this spec exists for was written into `registry.ts` and MEASURED FALSE first: the
+    // base `assertContractCompat` only WARNS for an older declared version, so the refusal had to
+    // be added. v3 changed four parameters and added no member, so a presence check cannot see it
+    // and a v2 driver would read `scope.id` as `undefined` and build a connection name from it.
+    const registry = new IsolationDriverRegistry()
+    assert.throws(
+      () => registry.register(driverAt(2)),
+      /declares isolation contract v2 and this core requires v3/
+    )
+  })
+
+  test('an unversioned driver is refused by the same comparison', ({ assert }) => {
+    const registry = new IsolationDriverRegistry()
+    assert.throws(() => registry.register(driverAt(undefined)), /requires v3/)
+  })
+
+  test('a v3 driver registers', ({ assert }) => {
+    const registry = new IsolationDriverRegistry()
+    assert.doesNotThrow(() => registry.register(driverAt(3)))
+    assert.isTrue(registry.has(ISOLATION_DRIVER_NAME))
+  })
+})

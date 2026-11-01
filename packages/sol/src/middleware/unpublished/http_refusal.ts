@@ -1,7 +1,7 @@
 import TenantNotReadyException from '../../exceptions/tenant_not_ready_exception.js'
 import TenantSuspendedException from '../../exceptions/tenant_suspended_exception.js'
-import { REFUSAL_PERMANENCE } from './tenant_lifecycle_disposition.js'
-import type { RefusalPermanence } from './tenant_lifecycle_disposition.js'
+import { REFUSAL_PERMANENCE } from '../../types/lifecycle.js'
+import type { RefusalPermanence } from '../../types/lifecycle.js'
 
 /**
  * LIF-01's HTTP transport map: the first of three, and the only one with a caller today.

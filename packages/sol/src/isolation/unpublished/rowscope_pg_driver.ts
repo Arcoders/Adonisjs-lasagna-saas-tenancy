@@ -1,5 +1,6 @@
 import { getConfig } from '../../config.js'
 import type { TenantModelContract } from '../../types/contracts.js'
+import type { ActiveTenantScope } from '../../types/scope.js'
 import { ISOLATION_CONTRACT_VERSION } from '../driver.js'
 import type {
   DestroyOptions,
@@ -105,13 +106,13 @@ export default class RowScopePgDriver implements IsolationDriver {
     }
   }
 
-  async reset(tenant: TenantModelContract): Promise<void> {
+  async reset(scope: ActiveTenantScope): Promise<void> {
     // Reset == destroy under row-scoping. There's nothing to "recreate"
     // because tables live in the shared schema.
-    await this.destroy(tenant)
+    await this.destroy(scope.tenant)
   }
 
-  async connect(_tenant: TenantModelContract, _opts: { bypassSoftCap?: boolean } = {}) {
+  async connect(_scope: ActiveTenantScope, _opts: { bypassSoftCap?: boolean } = {}) {
     const { db } = await lucid()
     return db.connection(this.#centralConnectionName)
   }
@@ -121,7 +122,7 @@ export default class RowScopePgDriver implements IsolationDriver {
     // it on a per-tenant disconnect.
   }
 
-  async migrate(_tenant: TenantModelContract, _opts: MigrateOptions): Promise<MigrateResult> {
+  async migrate(_scope: ActiveTenantScope, _opts: MigrateOptions): Promise<MigrateResult> {
     // Migrations are central under row-scoping. Apps run them once via
     // their normal `node ace migration:run`.
     return { executed: 0, noop: true }

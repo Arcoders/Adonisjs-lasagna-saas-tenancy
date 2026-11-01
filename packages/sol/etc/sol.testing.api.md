@@ -158,7 +158,10 @@ export interface TestTenantRow {
 export function updateTestTenantStatus(tenantId: string, status: TenantStatus): Promise<void>;
 
 // @public
-export function withTenant<T>(tenant: TenantModelContract, fn: () => T | Promise<T>): Promise<T>;
+export function withTenant<T>(tenant: TenantModelContract, fn: () => T | Promise<T>, options?: {
+    accepts?: ScopeAdmissionSet;
+    entry?: ScopeEntryKind;
+}): Promise<T>;
 
 // (No @packageDocumentation comment for this package)
 

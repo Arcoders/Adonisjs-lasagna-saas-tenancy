@@ -4,26 +4,36 @@ import type { BootstrapperContext } from './types/bootstrapper.js'
 import TenantLogContext from './observability/tenant_log_context.js'
 import TelemetryService from './observability/unpublished/telemetry_service.js'
 import { getActiveDriver } from './isolation/active_driver.js'
+import { admitTenantScope } from './scope/active_tenant_scope.js'
 import { resolveTenantRepository } from './sdk/resolve_tenant_repository.js'
 import type { TenantMetadata, TenantModelContract } from './types/contracts.js'
+import type { ActiveTenantScope, ScopeAdmissionSet, ScopeEntryKind } from './types/scope.js'
 import { tenancyCache } from './boot/tenancy_seam.js'
 
 /**
- * Canonical entry point for activating a tenant context outside HTTP: queue
- * jobs, scripts, scheduled tasks, custom commands, tests. Inside `fn`:
+ * Canonical entry point for activating a tenant context outside HTTP: queue jobs, scripts, scheduled
+ * tasks, custom commands, tests. Since LIF-02 it is also the only door: the classification happens
+ * HERE and not in the caller, and what it mints is the one thing an isolation driver will open a
+ * connection for.
  *
- *   - `AsyncLocalStorage` is bound to the tenant via `TenantLogContext`, so
- *     `tenantLogger` and any code reading `TenantLogContext.current()` will
- *     see the bindings.
- *   - All registered `TenantBootstrapper`s have their `enter()` invoked in
- *     registration order; on exit, `leave()` is invoked in reverse order
- *     (errors logged, never rethrown).
+ * Inside `fn`:
  *
- * If any `enter()` throws, the partial `enter` chain is unwound by
- * `BootstrapperRegistry.runScoped` and the original error propagates.
+ *   - `AsyncLocalStorage` is bound to the branded `ActiveTenantScope` via `TenantLogContext`, so
+ *     `tenantLogger` and any code reading the scope back sees the whole scope and not a tenant id.
+ *   - All registered `TenantBootstrapper`s have their `enter()` invoked in registration order; on
+ *     exit, `leave()` is invoked in reverse order (errors logged, never rethrown).
+ *
+ * If any `enter()` throws, the partial `enter` chain is unwound by `BootstrapperRegistry.runScoped`
+ * and the original error propagates.
+ *
+ * WHAT CHANGED FOR A CALLER, and it is breaking on purpose. Entry takes a second argument naming
+ * which door this is and what tenant states it accepts, and a tenant outside that set is REFUSED with
+ * `TenantLifecycleRefusedException` after LIF-04's event is emitted. Background work that today runs
+ * happily against a suspended tenant starts refusing, which `07-lifecycle.md` section 2 measured as
+ * ten sites and calls the point of the wave rather than its cost.
  *
  * @example
- *   await tenancy.run(tenant, async () => {
+ *   await tenancy.run(tenant, { entry: 'job', accepts: ['serve'] }, async () => {
  *     const posts = await Post.all()
  *     // ...
  *   })
@@ -38,86 +48,122 @@ async function getRegistry(): Promise<BootstrapperRegistry> {
   return tenancyCache.registry
 }
 
+/** What every door is told: which door it is, and which tenant states it accepts. */
+export interface ScopeEntryOptions {
+  /** Which door this is. Required, because LIF-04's refusal event reports it and a default would lie. */
+  readonly entry: ScopeEntryKind
+  /** The states this caller accepts, per LIF-03's vocabulary. Required: there is no default set. */
+  readonly accepts: ScopeAdmissionSet
+  /**
+   * Skip the opt-in SOFT connection cap when this door connects, as `driver.connect`'s own option
+   * does. Optional, defaulting to false, and the default is the honest one here rather than an
+   * absence standing in for an answer: a request path must be subject to backpressure and an
+   * operational path must not be refused by it, so the two differ and the common case is the request.
+   * The absolute `maxTenantConnectionsHardCeiling` is unbypassable either way.
+   */
+  readonly bypassSoftCap?: boolean
+}
+
 /**
- * Ensure the active isolation driver has registered this tenant's connection
- * before any model query routes to it. `TenantAdapter` asserts the connection
- * exists and fails closed otherwise, so this is the convenience that makes the
- * background path work without the caller remembering to connect.
+ * Ensure the active isolation driver has registered this tenant's connection before any model query
+ * routes to it. `TenantAdapter` asserts the connection exists and fails closed otherwise, so this is
+ * the convenience that makes the background path work without the caller remembering to connect.
  *
- * If no isolation driver is registered yet (an unbooted unit-test context),
- * skip silently: the adapter remains the hard guarantee. A driver that IS
- * registered but whose `connect()` fails (a real backend outage) propagates.
+ * If no isolation driver is registered yet (an unbooted unit-test context), skip silently: the
+ * adapter remains the hard guarantee. A driver that IS registered but whose `connect()` fails (a real
+ * backend outage) propagates.
  */
-async function ensureConnected(tenant: TenantModelContract): Promise<void> {
+async function ensureConnected(
+  scope: ActiveTenantScope,
+  opts: { bypassSoftCap?: boolean }
+): Promise<void> {
   let driver
   try {
     driver = await getActiveDriver()
   } catch {
     return
   }
-  await driver.connect(tenant)
+  await driver.connect(scope, opts)
 }
 
-export async function run<T>(tenant: TenantModelContract, fn: () => T | Promise<T>): Promise<T> {
+export async function run<T>(
+  tenant: TenantModelContract,
+  options: ScopeEntryOptions,
+  fn: () => T | Promise<T>
+): Promise<T> {
   const logCtx = await getLogCtx()
   const registry = await getRegistry()
 
-  // One span per activation carries the tenant id, and tenant connect runs
-  // inside it so its latency is attributed. When no OTel provider is wired
-  // (the default), `withSpan` opens a no-op span, so this is free in production.
+  // One span per activation carries the tenant id, and both the admission and the tenant connect run
+  // inside it so a refusal is traced rather than invisible and the connect's latency is attributed.
+  // When no OTel provider is wired (the default), `withSpan` opens a no-op span, so this is free in
+  // production.
   return TelemetryService.withSpan('tenancy.run', { 'tenant.id': tenant.id }, async () => {
-    await ensureConnected(tenant)
+    // LIF-02. Classify before anything opens: a refused tenant must not get a pool, a bootstrapper or
+    // a log scope, so this is the first statement and not a check layered over a connection.
+    const scope = admitTenantScope({ tenant, entry: options.entry, accepts: options.accepts })
+    await ensureConnected(
+      scope,
+      options.bypassSoftCap === undefined ? {} : { bypassSoftCap: options.bypassSoftCap }
+    )
     const ctx: BootstrapperContext = { tenant }
-    return logCtx.run({ tenantId: tenant.id }, () => registry.runScoped(ctx, fn))
+    return logCtx.run(scope, () => registry.runScoped(ctx, fn))
   })
 }
 
 /**
- * HTTP-path analogue of {@link run}. The request already connected the tenant
- * (request.tenant() / the universal middleware call driver.connect()), so this
- * only binds the log context AND runs the bootstrapper enter/leave lifecycle,
- * which the bare `logCtx.run()` the middlewares used before did NOT do. Used by
- * `TenantGuardMiddleware` and `UniversalMiddleware` so a host's custom
- * bootstrapper fires on HTTP requests, not only inside queue jobs. The atomic
- * enter/leave guarantee of `runScoped` ensures `leave()` always pairs a
- * successful `enter()` even when the downstream handler throws.
+ * HTTP-path analogue of {@link run}. The request already connected the tenant (`request.tenant()` or
+ * the universal middleware minted a scope and called `driver.connect()` with it), so this only binds
+ * the scope AND runs the bootstrapper enter/leave lifecycle, which the bare `logCtx.run()` the
+ * middlewares used before did NOT do. Used by `TenantGuardMiddleware` and `UniversalMiddleware` so a
+ * host's custom bootstrapper fires on HTTP requests, not only inside queue jobs. The atomic
+ * enter/leave guarantee of `runScoped` ensures `leave()` always pairs a successful `enter()` even when
+ * the downstream handler throws.
+ *
+ * IT TAKES THE SCOPE THE REQUEST PATH ALREADY MINTED rather than minting a second one, and that is
+ * `08-scope.md` section 4's rule rather than an optimisation: two mints for one request are two
+ * horizons, two admissions and two audit attributions for the same work, which is the three-handles
+ * defect `AUDIT-2026-09-14.md` section N argued the design out of. The request path mints once, in
+ * `request.tenant()` or in the universal middleware, and hands it here.
  */
 export async function runForRequest<T>(
-  tenant: TenantModelContract,
+  scope: ActiveTenantScope,
   request: BootstrapperContext['request'],
   fn: () => T | Promise<T>
 ): Promise<T> {
   const logCtx = await getLogCtx()
   const registry = await getRegistry()
-  const ctx: BootstrapperContext = { tenant, request }
+  const ctx: BootstrapperContext = { tenant: scope.tenant, request }
 
-  return logCtx.run({ tenantId: tenant.id }, () => registry.runScoped(ctx, fn))
+  return logCtx.run(scope, () => registry.runScoped(ctx, fn))
 }
 
 /**
- * The currently active tenant id within a `tenancy.run()` scope, or
- * `undefined` outside of one. Synchronous; only returns a value once
- * `tenancy.run()` has been called at least once (so the singleton is cached).
+ * The currently active tenant id within a `tenancy.run()` scope, or `undefined` outside of one.
+ * Synchronous; only returns a value once `tenancy.run()` has been called at least once (so the
+ * singleton is cached).
  */
 export function currentId(): string | undefined {
   return tenancyCache.logCtx?.currentTenantId()
 }
 
 /**
- * Seed the cached `TenantLogContext` singleton so `currentId()` reflects the
- * live AsyncLocalStorage the HTTP guard writes to, without waiting for the first
- * `tenancy.run()`. The provider calls this unconditionally at boot, which fixes
- * the case where the adapter's id source depended on whether a queue job had run
- * earlier in the process.
+ * Seed the cached `TenantLogContext` singleton so `currentId()` reflects the live AsyncLocalStorage
+ * the HTTP guard writes to, without waiting for the first `tenancy.run()`. The provider calls this
+ * unconditionally at boot, which fixes the case where the adapter's id source depended on whether a
+ * queue job had run earlier in the process.
  */
 export function primeTenancy(logCtx: TenantLogContext): void {
   tenancyCache.logCtx = logCtx
 }
 
 /**
- * Resolve the active tenant model from the repository if a `tenancy.run()`
- * scope is active. Returns `null` outside a scope or if the tenant cannot
- * be found.
+ * Resolve the active tenant model from the repository if a `tenancy.run()` scope is active. Returns
+ * `null` outside a scope or if the tenant cannot be found.
+ *
+ * It re-reads through the repository rather than returning `scope.tenant`, which the scope now
+ * carries, because the scope's model is as old as the entry and a caller asking for the tenant in the
+ * middle of long work wants the row as it is now. The two are deliberately different answers.
  */
 export async function current<
   TMeta extends object = TenantMetadata,

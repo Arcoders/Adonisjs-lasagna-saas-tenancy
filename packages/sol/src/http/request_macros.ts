@@ -20,6 +20,12 @@ import DependencyUnavailableException from '../exceptions/unpublished/dependency
 import { getConfig } from '../config.js'
 import type { ResolvedResolverCacheConfig } from '../types/config.js'
 import { getActiveDriver } from '../isolation/active_driver.js'
+import {
+  admitTenantScope,
+  HTTP_FLOOR_ADMITS,
+  OPERATIONAL_ADMITS,
+} from '../scope/active_tenant_scope.js'
+import type { ActiveTenantScope } from '../types/scope.js'
 import TelemetryService from '../observability/unpublished/telemetry_service.js'
 import { isDependencyOutageError } from '../observability/dependency_outage.js'
 import { isUuidV4 } from '../sdk/identifier.js'
@@ -210,6 +216,31 @@ export function resolveTenantId(request: HttpRequest): string | undefined {
 const TENANT_MEMO_KEY = Symbol('resolved_tenant')
 
 /**
+ * LIF-02's scope for this request, memoized beside the tenant.
+ *
+ * The request path mints ONCE and `tenancy.runForRequest` is handed what was minted here, because
+ * two mints for one request are two admissions and two attributions for the same work, which is
+ * `08-scope.md` section 4's rule rather than an optimisation.
+ *
+ * IT IS A `WeakMap` AND NOT A SYMBOL PROPERTY, unlike the tenant memo above it, and the reason is
+ * LIF-02's own scan. A symbol property has to be read back off a request typed `any`, so the read
+ * needs `as ActiveTenantScope` to be useful, and that is a second cast to the brand in a second file:
+ * the scan that holds the mint counts exactly those, and a cast reading from an `any` really can
+ * launder a forged object into the brand. A `WeakMap` is typed at both ends, needs no cast at all,
+ * and releases with the request.
+ */
+const SCOPE_MEMO = new WeakMap<HttpRequest, ActiveTenantScope>()
+
+/**
+ * The scope minted for this request, or `undefined` when no tenant resolved. Read by
+ * `TenantGuardMiddleware`, which hands it to `tenancy.runForRequest`. Not published: `src/http/`
+ * belongs to no entry.
+ */
+export function memoizedScope(request: HttpRequest): ActiveTenantScope | undefined {
+  return SCOPE_MEMO.get(request)
+}
+
+/**
  * Internal helper to seed the tenant memo on a request without going through
  * the resolver. Consumed by `@adonisjs-lasagna/saas-tenancy/testing`.
  */
@@ -347,9 +378,20 @@ export function mapTenantQueryError(err: unknown, tenantId?: string): unknown {
       assertTenantActive(tenant, options)
       TelemetryService.setTenant(tenant.id)
 
+      // LIF-02. `assertTenantActive` above is HTTP's own transport map over the SAME classifier,
+      // and it has already refused what HTTP refuses before the authorizer, so the door's set is
+      // derived to match what it just allowed and the two cannot disagree. The floor keeps the
+      // first word because it answers with a 403 or a 503 and the door, being transport-neutral,
+      // cannot. What the door adds is the handle, which is the only way to reach `connect`.
+      const scope = admitTenantScope({
+        tenant,
+        entry: 'request',
+        accepts: options?.allowInactive ? OPERATIONAL_ADMITS : HTTP_FLOOR_ADMITS,
+      })
+
       const driver = await getActiveDriver()
       try {
-        await driver.connect(tenant)
+        await driver.connect(scope)
       } catch (err) {
         // A connection-infrastructure outage (an unregistered-connection error
         // Lucid tags with a 500, Postgres down, ECONNREFUSED, timeout) maps to a
@@ -359,6 +401,7 @@ export function mapTenantQueryError(err: unknown, tenantId?: string): unknown {
         throw mapTenantConnectError('tenant.connect', err, tenant.id)
       }
       ;(this as any)[TENANT_MEMO_KEY] = tenant
+      SCOPE_MEMO.set(this, scope)
       return tenant
     })
   }

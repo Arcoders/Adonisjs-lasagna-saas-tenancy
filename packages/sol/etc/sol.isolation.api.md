@@ -40,12 +40,12 @@ export function installExtension(conn: {
 }, name: string, schema?: string): Promise<void>;
 
 // @public
-export const ISOLATION_CONTRACT_VERSION = 2;
+export const ISOLATION_CONTRACT_VERSION = 3;
 
 // @public
 export interface IsolationDriver {
     assertConnected?(tenantId: string, db: Database): void;
-    connect(tenant: TenantModelContract, opts?: {
+    connect(scope: ActiveTenantScope, opts?: {
         bypassSoftCap?: boolean;
     }): Promise<QueryClientContract>;
     connectionName(tenantId: string): string;
@@ -55,10 +55,10 @@ export interface IsolationDriver {
     enforce?(client: QueryClientContract, tenantId: string): void;
     ensureReadOnlyClient?(tenantId: string, db: Database, role: PluginReadOnlyConfig): QueryClientContract;
     markUsed?(tenantId: string): void;
-    migrate(tenant: TenantModelContract, opts: MigrateOptions): Promise<MigrateResult>;
+    migrate(scope: ActiveTenantScope, opts: MigrateOptions): Promise<MigrateResult>;
     // (undocumented)
     readonly name: IsolationDriverName;
-    reset(tenant: TenantModelContract): Promise<void>;
+    reset(scope: ActiveTenantScope): Promise<void>;
     tableLocation(tenant: TenantModelContract): TableLocation;
 }
 
@@ -122,7 +122,7 @@ export function probeRlsCatalog(db: {
 
 // @public
 export interface ProvisionableDriver extends IsolationDriver {
-    provision(tenant: TenantModelContract): Promise<void>;
+    provision(scope: ActiveTenantScope): Promise<void>;
 }
 
 // @public
@@ -157,7 +157,7 @@ export class ReadReplicaService {
     pickHost(tenantId: string): ReadReplicaHost | null;
     pickIndex(tenantId: string): number | null;
     resetCursor(): void;
-    resolve(tenant: TenantModelContract): Promise<QueryClientContract | null>;
+    resolve(scope: ActiveTenantScope): Promise<QueryClientContract | null>;
 }
 
 // @public (undocumented)

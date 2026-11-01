@@ -101,7 +101,10 @@ async function runSubscriberInScope(
       `onDataChange: tenant "${tenantId}" could not be resolved to re-establish its scope`
     )
   }
-  await tenancy.run(tenant, fn)
+  // LIF-02. A data-change subscriber runs host code against a live tenant, so it is ordinary
+  // serving work and `['serve']` is the honest set: a subscriber firing for a suspended tenant is
+  // precisely the background write this wave exists to stop.
+  await tenancy.run(tenant, { entry: 'job', accepts: ['serve'] }, fn)
 }
 
 /** Log a subscriber failure. The write already committed and the emit is decoupled,

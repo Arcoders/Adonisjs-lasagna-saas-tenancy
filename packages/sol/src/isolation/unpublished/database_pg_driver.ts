@@ -1,5 +1,6 @@
 import { getConfig } from '../../config.js'
 import type { TenantModelContract } from '../../types/contracts.js'
+import type { ActiveTenantScope } from '../../types/scope.js'
 import type { DestroyOptions, IsolationDriverName, TableLocation } from '../driver.js'
 import { assertCachedConnectionIdentity } from './connection_identity_seal.js'
 import { assertSafeIdentifier } from '../../sdk/guarded_identifier.js'
@@ -79,8 +80,8 @@ export default class DatabasePgDriver extends PooledPgDriver {
     })
   }
 
-  async provision(tenant: TenantModelContract): Promise<void> {
-    const dbName = this.databaseName(tenant)
+  async provision(scope: ActiveTenantScope): Promise<void> {
+    const dbName = this.databaseName(scope.tenant)
     const { db } = await this.lucid()
     const exists = await db.rawQuery('SELECT 1 FROM pg_database WHERE datname = ?', [dbName])
     const found = Array.isArray(exists.rows) ? exists.rows.length > 0 : (exists as any).length > 0
@@ -89,7 +90,7 @@ export default class DatabasePgDriver extends PooledPgDriver {
       // dbName has already been validated by databaseName().
       await db.rawQuery(`CREATE DATABASE "${dbName}"`)
     }
-    await this.connect(tenant, { bypassSoftCap: true })
+    await this.connect(scope, { bypassSoftCap: true })
   }
 
   async destroy(tenant: TenantModelContract, opts: DestroyOptions = {}): Promise<void> {
@@ -108,8 +109,8 @@ export default class DatabasePgDriver extends PooledPgDriver {
     await db.rawQuery(`DROP DATABASE IF EXISTS "${dbName}"`)
   }
 
-  async reset(tenant: TenantModelContract): Promise<void> {
-    await this.destroy(tenant)
-    await this.provision(tenant)
+  async reset(scope: ActiveTenantScope): Promise<void> {
+    await this.destroy(scope.tenant)
+    await this.provision(scope)
   }
 }

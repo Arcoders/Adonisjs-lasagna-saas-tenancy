@@ -5,6 +5,18 @@ import { tenancy } from '../tenancy.js'
 import { resolveTenantRepository } from '../sdk/resolve_tenant_repository.js'
 import HookRegistry from '../sdk/hook_registry.js'
 import { getActiveDriver } from '../isolation/active_driver.js'
+import { admitTenantScope, OPERATIONAL_ADMITS } from '../scope/active_tenant_scope.js'
+import type { ActiveTenantScope } from '../types/scope.js'
+
+/**
+ * The healer's own door, named once rather than spelled at each of its three driver calls.
+ *
+ * Every state is admitted because a healer that refused a broken tenant would refuse exactly the
+ * tenants it exists for, and that declaration is the one LIF-03's scan is meant to count.
+ */
+function healScope(tenant: TenantModelContract): ActiveTenantScope {
+  return admitTenantScope({ tenant, entry: 'command', accepts: OPERATIONAL_ADMITS })
+}
 import { isProvisionableDriver } from '../isolation/driver.js'
 import { discoverSatellites, satelliteMigrationDirs } from '../sdk/configure_kit.js'
 import { auditCliAction } from '../commands/audit_cli_action.js'
@@ -246,7 +258,9 @@ export async function healTenant(
       // Idempotent even when storage exists (CREATE SCHEMA IF NOT EXISTS), so the
       // onboarding path can provision first and then heal without a second create
       // throwing. Only a genuinely fresh provision fires the provision lifecycle.
-      await driver.provision(fresh)
+      // LIF-02. The healer exists for tenants in a broken state, so its set is the wide one and
+      // the scope is minted once for the whole repair of one tenant.
+      await driver.provision(healScope(fresh))
       if (!existed) {
         provisioned = true
         if (fireHooks) {
@@ -270,16 +284,23 @@ export async function healTenant(
     // ledger. It is non-blocking, so a loser fails fast with E_UNABLE_ACQUIRE_LOCK
     // rather than queueing — treated as benign contention in the catch below, never
     // as a tenant failure.
-    const result = await driver.migrate(fresh, { direction: 'up', extraMigrationPaths })
+    const result = await driver.migrate(healScope(fresh), {
+      direction: 'up',
+      extraMigrationPaths,
+    })
     migrated = result.executed
 
     if (fireHooks) {
       // Seeders in after:migrate run tenant-scoped queries; the package sets no ALS
       // scope around hooks, and outside HTTP the adapter fails closed rather than
       // misroute, so heal supplies the scope explicitly.
-      await tenancy.run(fresh, async () => {
-        await hooks.run('after', 'migrate', { tenant: fresh, direction: 'up' })
-      })
+      await tenancy.run(
+        fresh,
+        { entry: 'command', accepts: OPERATIONAL_ADMITS, bypassSoftCap: true },
+        async () => {
+          await hooks.run('after', 'migrate', { tenant: fresh, direction: 'up' })
+        }
+      )
       await TenantMigrated.dispatch(fresh, 'up')
     }
   } catch (error) {

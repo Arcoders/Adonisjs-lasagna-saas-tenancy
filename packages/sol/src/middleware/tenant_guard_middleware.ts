@@ -12,6 +12,7 @@ import { tenantLifecycleDisposition } from './unpublished/tenant_lifecycle_dispo
 import { HTTP_REFUSAL, REFUSED_BEFORE_AUTHORIZER } from './unpublished/http_refusal.js'
 import { mapTenantQueryError } from '../http/request_macros.js'
 import { tenancy } from '../tenancy.js'
+import { memoizedScope } from '../http/request_macros.js'
 import app from '@adonisjs/core/services/app'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
@@ -133,7 +134,17 @@ export default class TenantGuardMiddleware {
     // Postgres has already rolled the aborted transaction back, so no partial
     // write survives. Ordinary handler errors pass straight through.
     try {
-      return await tenancy.runForRequest(tenant, request, () => next())
+      // LIF-02. The scope the macro minted, not a second one. `request.tenant()` ran at the top of
+      // this handler and memoized it, so a miss here is not a tenant in the wrong state but a
+      // broken invariant in this file, and it fails closed rather than minting around the gap.
+      const scope = memoizedScope(request)
+      if (!scope) {
+        throw new Error(
+          'TenantGuardMiddleware: no active tenant scope for this request. ' +
+            'request.tenant() mints it; this is a kernel defect rather than a host error.'
+        )
+      }
+      return await tenancy.runForRequest(scope, request, () => next())
     } catch (err) {
       throw mapTenantQueryError(err, tenant.id)
     }
