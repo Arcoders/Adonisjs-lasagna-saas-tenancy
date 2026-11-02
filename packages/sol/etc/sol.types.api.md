@@ -11,6 +11,9 @@ import type { QueryClientContract } from '@adonisjs/lucid/types/database';
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
 
 // @public
+export type AcknowledgementFlag = Extract<keyof MultitenancyConfig, `acknowledge${string}`>;
+
+// @public
 export interface ActiveTenantScope {
     readonly [ACTIVE_TENANT_SCOPE]: true;
     readonly actor: ScopeActor;
@@ -125,8 +128,6 @@ export interface IsolationConfig {
     reservedConnectionHeadroom?: number;
     rowScopeColumn?: string;
     rowScopeMode?: 'strict' | 'allowGlobal';
-    rowScopeRls?: boolean;
-    rowScopeTables?: string[];
     templateConnectionName?: string;
     tenantDatabasePrefix?: string;
     warmPool?: WarmPoolConfig;
@@ -179,8 +180,12 @@ export type IsthmusPillar = 'guard' | 'seal' | 'audit';
 // @public
 export type IsthmusSeverity = 'critical' | 'high' | 'warn' | 'info';
 
+// @public
+export type MigrationId = (typeof SOL_MIGRATIONS)[number];
+
 // @public (undocumented)
 export interface MultitenancyConfig extends SatelliteConfigRegistry {
+    acknowledgeNoBackofficeBackstop?: boolean;
     acknowledgeNoMembershipGate?: boolean;
     authorizeTenantAccess?: TenantAccessAuthorizer;
     // (undocumented)
@@ -633,6 +638,9 @@ export interface ScopedTransactionScope {
 
 // @public (undocumented)
 export type ScopeEntryKind = (typeof SCOPE_ENTRY_KINDS)[number];
+
+// @public
+export const SOL_MIGRATIONS: readonly ["add_maintenance_to_tenants_table", "create_platform_session_ledger", "create_tenant_audit_logs_table", "create_tenants_table", "create_worm_ledger_table", "enable_rls_backoffice_isolation", "enable_rls_tenant_isolation"];
 
 // @public
 export const TENANT_NULL_MEANINGS: readonly ["not-null", "unattributed", "shared-default"];

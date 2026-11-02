@@ -135,9 +135,22 @@ export class FixtureUndeclared extends BaseModel {}
  * tenant, so `tenantColumnOf` refuses at the first `forTenant` call and this class is the model that
  * proves the refusal is reachable.
  *
- * It carries no scan marker on purpose: `check-model-declarations.mjs`'s emit rule is about `plane`
- * and `scope`, so this class violates none of its rules, and the name it shadows is
- * `check-emitted-statics.mjs`'s subject.
+ * IT NOW CARRIES A SCAN MARKER AND IT DID NOT BEFORE ISO-05, which is worth the two sentences
+ * because the paragraph this replaces argued the opposite. It said the class "carries no scan marker
+ * on purpose", on the ground that `check-model-declarations.mjs`'s rules were about `plane` and
+ * `scope` and this class violated none of them. ISO-05 gave that scan rule 6a, which reads the
+ * `tenantColumn` static and holds it against the axis in both directions, and this class is squarely
+ * inside it: it declares `per-tenant` and has no column a derivation can read. So the reasoning did
+ * not change, the scan's subject did, and the marker is the stronger arrangement anyway, because a
+ * marker is required to BE a violation: the day somebody "repairs" this static the scan goes red
+ * saying the witness has rotted, which an exception list cannot check.
+ *
+ * It is also ISO-05's witness that the derivation REFUSES rather than skips. `deriveScopedRelations`
+ * reads this model out of `registeredModels()` and throws naming it, which is the posture that keeps
+ * a relation from being quietly left out of the protected set and never asked about by the probe.
+ * The name it shadows stays `check-emitted-statics.mjs`'s subject as well.
+ *
+ * @sol-model-scan expected ISO-05's rule 6a is what this class is a witness for since that invariant
  */
 export class FixtureShadowedColumn extends TenantBackofficeModel {
   static tenantColumn: string

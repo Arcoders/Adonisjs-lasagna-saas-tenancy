@@ -8,6 +8,7 @@ import { collectSatelliteMetrics } from '../satellite_metrics.js'
 import { TENANT_STATUSES } from '../../types/contracts.js'
 import type { TenantModelContract } from '../../types/contracts.js'
 import type { MetricsSnapshot, QuotaCeilingStat } from './metrics_exporter.js'
+import { protectedSetReport } from '../../isolation/unpublished/protected_set_report.js'
 
 // Single-sourced from the status tuple so a new status is counted automatically.
 const STATUSES = TENANT_STATUSES
@@ -107,6 +108,10 @@ export async function collectSnapshot(options: CollectOptions = {}): Promise<Met
     await warn('satellite_metrics_unavailable', err)
   }
 
+  // Bound once rather than called twice inside the spread: under `exactOptionalPropertyTypes` a
+  // second call is a second expression and the narrowing from the first does not reach it.
+  const rlsProtectedSet = protectedSetReport()
+
   return {
     tenantsTotal,
     tenantsByStatus,
@@ -117,6 +122,10 @@ export async function collectSnapshot(options: CollectOptions = {}): Promise<Met
     ...(satellites ? { satellites } : {}),
     // In-memory monotonic counters; synchronous and infallible by contract.
     isthmus: snapshotIsthmusCounters(),
+    // ISO-05's derived set, as the isolation installer's boot recorded it. Spread conditionally so
+    // the key is ABSENT rather than an empty array in a process that never booted sol: the renderer
+    // reads that difference to tell "nothing is protected" from "nobody asked".
+    ...(rlsProtectedSet !== undefined ? { rlsProtectedSet } : {}),
     uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000),
   }
 }

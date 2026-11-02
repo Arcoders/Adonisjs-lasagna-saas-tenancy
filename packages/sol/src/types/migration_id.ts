@@ -1,0 +1,46 @@
+/**
+ * The migrations sol itself ships, as a closed array, and the type `installedBy` is written in.
+ *
+ * ISO-09's record names a migration per row-scope plane, and the first draft of that field was typed
+ * `string`. A `string` there is a named type that checks nothing: the one defect it has to catch is a
+ * typo in a migration name, because the consequence of one is that the applied-migration ledger is
+ * asked about a row that can never exist, every host reads as not having applied the backstop, and a
+ * boot refusal fires on a fact that is an artefact of the spelling. So the set is closed and the
+ * compiler is what refuses an unknown name, which is the same arrangement `ISOLATION_PLANES` gives
+ * `Plane` one directory over.
+ *
+ * WHAT A MIGRATION ID IS NOT IS AN `adonis_schema` NAME, and that measurement is the reason
+ * `appliedMigrations` matches by suffix rather than by equality. A name here is the base name of a
+ * stub under `stubs/migrations/`, which is the only half of the name sol chooses. When `configure`
+ * publishes one, the host's file becomes `database/migrations/<timestamp>_<base>.ts` and Lucid's
+ * migration source reports it, and `adonis_schema.name` stores it, as
+ * `database/migrations/<timestamp>_<base>`. The timestamp is minted on the host at publish time, so
+ * no constant in this package can carry it and an equality test against one of these ids would never
+ * match a row. `health/unpublished/migration_drift_check.ts` says a name there "matches the
+ * `adonis_schema.name` column byte-for-byte", and it can say that because it reads its names off the
+ * host's own disk through Lucid rather than declaring them.
+ *
+ * THE LIST IS HELD AGAINST THE DISK IN BOTH DIRECTIONS by `migration_id.spec.ts`, which is the shape
+ * `SOL_BASE_MODELS` and `base_models.spec.ts` landed in the commit before this one and for the same
+ * reason: a list written in one file and consumed in another is a list the next entry does not join.
+ * A stub this array does not name fails, and a name here with no stub fails too. The bundles in
+ * `boot/configure_support.ts` are held against it in the one direction that is true, every migration
+ * a bundle publishes is a migration sol ships, because two of the stubs below are published by no
+ * bundle yet: `create_worm_ledger_table` is `13-audit-worm.md`'s WRM-11 and
+ * `create_platform_session_ledger` is SCP-05's, and both arrive in a plan when their invariant lands.
+ */
+export const SOL_MIGRATIONS = [
+  'add_maintenance_to_tenants_table',
+  'create_platform_session_ledger',
+  'create_tenant_audit_logs_table',
+  'create_tenants_table',
+  'create_worm_ledger_table',
+  'enable_rls_backoffice_isolation',
+  'enable_rls_tenant_isolation',
+] as const
+
+/**
+ * One of {@link SOL_MIGRATIONS}: the base name of a migration sol publishes, which is the half of
+ * the name sol owns and the host does not.
+ */
+export type MigrationId = (typeof SOL_MIGRATIONS)[number]

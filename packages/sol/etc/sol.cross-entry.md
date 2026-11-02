@@ -39,10 +39,13 @@
 | `./health` | `TenantModelContract` | `src/types/contracts.ts` | `./types` | signature |
 | `./health` | `TenantRepositoryContract` | `src/types/contracts.ts` | `./types` | signature |
 | `./isolation` | `ExtensionRegistry` | `src/sdk/extension_registry.ts` | `./sdk` | signature |
+| `./isolation` | `AcknowledgementFlag` | `src/types/config.ts` | `./types` | signature |
 | `./isolation` | `PluginReadOnlyConfig` | `src/types/config.ts` | `./types` | signature |
 | `./isolation` | `ReadReplicaHost` | `src/types/config.ts` | `./types` | signature |
 | `./isolation` | `TenantModelContract` | `src/types/contracts.ts` | `./types` | signature |
 | `./isolation` | `TenantRepositoryContract` | `src/types/contracts.ts` | `./types` | signature |
+| `./isolation` | `Plane` | `src/types/isolation_kind.ts` | `./types` | signature |
+| `./isolation` | `MigrationId` | `src/types/migration_id.ts` | `./types` | signature |
 | `./isolation` | `RowScopeBound` | `src/types/row_scope.ts` | `./types` | signature |
 | `./isolation` | `ActiveTenantScope` | `src/types/scope.ts` | `./types` | signature |
 | `./middleware` | `TenantRepositoryContract` | `src/types/contracts.ts` | `./types` | signature |

@@ -48,9 +48,9 @@ export const BUILT_IN_ISOLATION_DRIVERS: Record<
       // templateConnectionName is a clone-template concept only schema-pg /
       // database-pg use, so rowscope reads centralConnectionName instead.
       centralConnectionName: config.centralConnectionName,
-      ...(config.isolation?.rowScopeTables !== undefined
-        ? { scopedTables: config.isolation.rowScopeTables }
-        : {}),
+      // `scopedTables` used to be threaded here from `isolation.rowScopeTables`. ISO-05 derives the
+      // relations from the registered models instead, so the driver reads them per call rather than
+      // being handed a list at construction, and this factory has one less fact to keep true.
       ...(config.isolation?.rowScopeColumn !== undefined
         ? { scopeColumn: config.isolation.rowScopeColumn }
         : {}),

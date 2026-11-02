@@ -434,6 +434,47 @@ export interface PluginReadOnlyConfig {
   password?: string
 }
 
+/**
+ * The keys of sol's configuration that begin `acknowledge`, which is the set a relaxed fail-closed
+ * posture may name.
+ *
+ * ISO-09 writes it as "the config type's own keys that begin `acknowledge`", and it is derived rather
+ * than written as a union so that a flag an invariant names and the configuration does not carry is a
+ * compile error. There are two today, {@link MultitenancyConfig.acknowledgeNoMembershipGate} from
+ * `05-identity.md`'s IDN-01 and {@link MultitenancyConfig.acknowledgeNoBackofficeBackstop} from
+ * ISO-09, and a third joins this type by being added to the interface below and nowhere else.
+ *
+ * IT IS DECLARED HERE AND NOT BESIDE ITS READER, which is where ISO-05 first put it and where
+ * ABI-08's ledger showed the cost. `isolation/plane_row_scope.ts` is published from `/isolation`, so
+ * declaring this there made `MultitenancyConfig` itself reachable from that entry's signatures and
+ * put it in the cross-entry ledger. Declared beside the interface it reads, the entry that needs it
+ * names ONE type across the boundary instead, which is the row the ledger now carries.
+ *
+ * WHAT THE MOVE DID NOT BUY, measured rather than assumed, because the first version of this
+ * paragraph claimed it did. `/isolation`'s golden gained `import type { HttpContext }` and
+ * `import type { HttpRequest }` from `@adonisjs/core/http` when this type arrived, and it still
+ * carries them: api-extractor rolls up the type closure an entry reaches, and a cross-entry reference
+ * to a type whose definition reads `keyof MultitenancyConfig` reaches that interface's own imports
+ * whichever side of the boundary the alias is declared on. What the move changed is the ledger row
+ * and not the rollup. It is NOT an ABI-03 violation and that was checked rather than argued: ABI-03's
+ * subject is a third-party type in a published SIGNATURE, no signature in that golden names either of
+ * them, and `/types`' own golden has carried both since before this change. Two unused import lines
+ * in a golden a reviewer reads is the price of the mechanism above, and the mechanism is worth more
+ * than the lines: without `keyof` here, a flag an invariant names and the configuration does not
+ * carry compiles.
+ *
+ * It reads the TOP-LEVEL keys and not a nested block's, which is why
+ * `acknowledgeNoBackofficeBackstop` lives at the top level beside its only sibling.
+ * `16-health-doctor.md` adjudicated that placement against the field budget already:
+ * `11-config-boot.md`'s acceptance item of 32 top-level fields or fewer "was cited on 2026-09-16 as a
+ * reason to decline a security posture, and a budget that decides where a flag lives should not also
+ * decide whether a guarantee exists". That budget is worth one sentence because ISO-05 measured it:
+ * this interface carried 37 top-level fields BEFORE the new flag against an acceptance item of 32, so
+ * the item is already red in this tree and no gate under `scripts/` measures it. That is
+ * `11-config-boot.md`'s to answer and is reported rather than quietly worsened.
+ */
+export type AcknowledgementFlag = Extract<keyof MultitenancyConfig, `acknowledge${string}`>
+
 export interface MultitenancyConfig extends SatelliteConfigRegistry {
   backofficeSchemaName: string
   backofficeConnectionName: string
@@ -484,6 +525,25 @@ export interface MultitenancyConfig extends SatelliteConfigRegistry {
    * as a security risk.
    */
   acknowledgeNoMembershipGate?: boolean
+  /**
+   * Explicitly acknowledge running the SHARED backoffice plane with no engine-level backstop, which
+   * is the one posture ISO-09's default install lets a host choose and the only way to boot without
+   * the `enable_rls_backoffice_isolation` migration applied.
+   *
+   * Declining it is a real choice and not a mistake to trap: the plane still carries ISO-02's closed
+   * statics, ISO-12's choke and the scan, so what the backstop adds is the engine refusing a query
+   * those three did not shape. What it costs is that a raw spelling nobody reviewed reaches another
+   * tenant's rows, so the flag is attached to a refusal in every environment rather than to a
+   * warning, which is discipline rule 7 as the audit of 2026-09-14 rewrote it.
+   *
+   * NOTHING READS THIS FIELD YET AND THAT IS DELIBERATE, decided by the user on 2026-11-02. It is
+   * named by `PLANE_ROW_SCOPE.backoffice.declinable` from the commit that lands the record, so the
+   * spelling the refusal will read is proven by the compiler before the refusal exists; the boot
+   * refusal and the doctor's line arrive with ISO-09's default install, later in this wave. Until
+   * then the backoffice migration is opt-in (`--with=rls-backoffice`) and a host that has not
+   * applied it boots, so there is no posture to acknowledge.
+   */
+  acknowledgeNoBackofficeBackstop?: boolean
   tenantHeaderKey: string
   baseDomain: string
   /** Settings for the `request-data` resolver. */

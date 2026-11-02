@@ -1,10 +1,9 @@
 import { Database } from '@adonisjs/lucid/database'
 import { getConfig } from '../config.js'
-import {
-  assertRowScopeRlsPresent,
-  assertRowScopeTablesDeclared,
-  probeRlsCatalog,
-} from '../isolation/rls_boot_probe.js'
+import { deriveScopedRelations } from '../isolation/unpublished/derive_protected_relations.js'
+import { verifyRowScopeBackstop } from '../isolation/unpublished/verify_row_scope_backstop.js'
+import { recordProtectedSet } from '../isolation/unpublished/protected_set_report.js'
+import { registeredModels } from '../models/registry.js'
 import type { MultitenancyConfig } from '../types/config.js'
 import TenantAdapter from '../isolation/unpublished/tenant_adapter.js'
 import { SOL_BASE_MODELS } from '../models/unpublished/base_models.js'
@@ -72,48 +71,40 @@ export const isolationWiring: ProviderInstaller = {
     if (buildDriver && !drivers.has(choice)) {
       drivers.register(buildDriver(config), { activate: true })
     }
-    // rowscope-pg's default isolation is the `withTenantScope` mixin:
-    // convention, not enforcement. A hand-written top-level `orWhere` can escape
-    // it. The enforced backstop is PostgreSQL RLS (the
-    // `enable_rls_tenant_isolation` migration + `withTenantRls`). Warn whenever
-    // rowscope-pg is the ACTIVE driver without the acknowledgment, regardless of
-    // whether this provider registered it or a host pre-registered its own. The
-    // pre-registered case arguably needs the hint most. Deferred to app.booted:
-    // the `@adonisjs/core/services/logger` binding only materializes once the app
-    // reaches `booted`, and provider boot() runs before that, so warning inline
-    // could silently drop this security hint.
-    if (choice === 'rowscope-pg' && !config.isolation?.rowScopeRls) {
-      ctx.warnWhenBooted((logger) =>
-        logger.warn(
-          'multitenancy: isolation.driver is "rowscope-pg" without the RLS backstop. ' +
-            'Tenant isolation is enforced only by the withTenantScope mixin (WHERE tenant_id = ?), ' +
-            'which a top-level orWhere can escape. Ship the `enable_rls_tenant_isolation` migration ' +
-            'and route queries through withTenantRls() for SQL-level enforcement, then set ' +
-            'isolation.rowScopeRls=true to acknowledge it and silence this warning. ' +
-            'See docs/data-isolation/rowscope-pg.'
-        )
-      )
-    }
-    // When the operator ASSERTS the RLS backstop is in place (rowScopeRls=true),
-    // verify the claim at boot instead of trusting it: probe pg_class/pg_policies
-    // for every scoped table and fail closed (IsolationConfigException) if RLS is
-    // not ENABLED + FORCED + policied. A half-applied migration must not boot
-    // looking protected while the mixin is the only real boundary.
-    if (choice === 'rowscope-pg' && config.isolation?.rowScopeRls === true) {
-      const tables = config.isolation?.rowScopeTables ?? []
-      // Fail closed on the empty-list false-green: rowScopeRls=true with no tables
-      // used to skip the probe and report protected while nothing was verified.
-      assertRowScopeTablesDeclared(tables)
-      const scopeColumn = config.isolation?.rowScopeColumn ?? 'tenant_id'
-      const rows = await probeRlsCatalog(
-        db as any,
-        config.centralConnectionName,
-        config.centralSchemaName,
-        tables,
-        scopeColumn
-      )
-      assertRowScopeRlsPresent(rows, tables, scopeColumn)
-    }
+    // ISO-05 IS HERE, AND WHAT IT REPLACED WAS TWO CONDITIONS ON FACTS THAT DID NOT BEAR ON THE
+    // QUESTION. Until this commit the probe ran behind `choice === 'rowscope-pg' &&
+    // config.isolation.rowScopeRls === true`: a driver NAME compared at a call site, and an
+    // operator's claim that the migration had run. For a `schema-pg` host, which is this package's
+    // headline topology, that means the probe NEVER ran, so a host that applied the backoffice
+    // backstop and declared per-tenant models on the shared plane had neither half checked. And the
+    // subject was `isolation.rowScopeTables`, a hand-written list that nothing compared against the
+    // models, so the decision that got skipped was adding a name for the relation added in a hurry.
+    //
+    // The trigger is now the derivation itself and the active driver's own `protection`, which is
+    // what ISO-05's statement asks for, and the call is UNCONDITIONAL so that ISO-06 publishes a
+    // name and adds `check-rls-probe-choke.mjs` rather than having to unwind a condition written
+    // here. `verifyRowScopeBackstop` no-ops when the derived set is empty, which under
+    // `sqlite-memory` it always is, because that driver answers `none` for all three planes.
+    //
+    // It is awaited in `boot` and before the adapter is wired, so no request reaches an unprotected
+    // relation through a booted application: ISO-06's fail posture requires the refusal to land
+    // before `start()` installs the request macro.
+    const protectedRelations = deriveScopedRelations(
+      registeredModels(),
+      drivers.active().protection,
+      config.isolation?.rowScopeColumn ?? 'tenant_id'
+    )
+    const backstop = await verifyRowScopeBackstop({
+      db: db as never,
+      config,
+      protection: drivers.active().protection,
+      scoped: protectedRelations,
+      warn: (message) => ctx.warnWhenBooted((logger) => logger.warn(message)),
+    })
+    // ISO-05's observability half, recorded rather than emitted: the scrape and the doctor run much
+    // later on a different stack, and re-deriving there would let a model registered after boot
+    // change a number this boot already refused on.
+    recordProtectedSet(backstop)
 
     // F1 observable boot warning, REWRITTEN IN WAVE 3 BECAUSE IT DESCRIBED A FAILURE THAT NO LONGER
     // HAPPENS AND NEVER DESCRIBED THE ONE THAT DID. Ledger row F89 traced the real path: with the

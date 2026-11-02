@@ -1,4 +1,7 @@
 import IsolationConfigException from '../exceptions/unpublished/isolation_config_exception.js'
+import type { Plane } from '../types/isolation_kind.js'
+import { PLANE_ROW_SCOPE } from './plane_row_scope.js'
+import type { ProtectedRelation } from './protected_relation.js'
 
 /**
  * One row of the RLS catalog probe for a scoped table: whether Row-Level
@@ -22,31 +25,38 @@ export interface RlsCatalogRow {
 }
 
 /**
- * `isolation.rowScopeRls: true` is the operator ASSERTING they ran the
- * `enable_rls_tenant_isolation` migration so RLS is the real isolation backstop.
- * Before this, nothing checked the claim. The flag only silenced a boot warning,
- * so a half-applied migration left the escapable `withTenantScope` mixin as the
- * ONLY boundary while the config implied a hard one.
+ * Every derived relation carries its policy, or the boot fails naming the first one that does not.
  *
- * This pure helper turns the claim into a checked invariant: every scoped table
- * must have RLS ENABLED, FORCED, at least one policy, AND a NOT NULL scoped
- * column (a nullable one would let an unowned, policy-invisible row exist). It
- * throws `IsolationConfigException` (500, not a retry-able 503, since a deploy fix
- * is required) naming the first unprotected table. Pure (no db/app) so it is
- * unit-testable; the boot probe supplies the catalog rows.
+ * WHAT IT USED TO READ WAS A CLAIM AND IT NOW READS A DERIVATION, which is ISO-05 in one sentence.
+ * `isolation.rowScopeRls: true` was the operator ASSERTING they had run the
+ * `enable_rls_tenant_isolation` migration, and the tables it was checked over were
+ * `isolation.rowScopeTables`, a list the same operator hand-wrote. Both are gone. The subject is now
+ * the set ISO-05 derives from the models' own declarations and the active driver's `protection`, so
+ * there is no claim to trust and no list to forget a table from, and the relations each carry the
+ * tenant column their own model declared rather than sharing one the configuration named.
+ *
+ * It asserts the four facts a row predicate needs to be a wall: row security ENABLED, FORCED so the
+ * relation's owner does not bypass it, at least one policy, and a NOT NULL tenant column, because a
+ * nullable one admits a row no policy can see and no tenant owns. It throws
+ * `IsolationConfigException`, a 500 rather than a retryable 503, since the fix is a deploy. Pure (no
+ * db, no app) so the provider's boot path stays unit-testable; `probeRlsCatalog` supplies the rows.
  */
 export function assertRowScopeRlsPresent(
-  catalogRows: RlsCatalogRow[],
-  tables: string[],
-  scopeColumn: string
+  catalogRows: readonly RlsCatalogRow[],
+  relations: readonly ProtectedRelation[]
 ): void {
   const byTable = new Map(catalogRows.map((r) => [r.table, r]))
-  for (const table of tables) {
-    const row = byTable.get(table)
+  for (const relation of relations) {
+    const entry = PLANE_ROW_SCOPE[relation.plane]
+    const migration = entry.rowScope ? entry.installedBy : '<none>'
+    const row = byTable.get(relation.relation)
     if (!row) {
       throw new IsolationConfigException(
-        `isolation.rowScopeRls is true but scoped table "${table}" was not found in the RLS ` +
-          `catalog probe. Did the enable_rls_tenant_isolation migration run for it?`
+        `Relation "${relation.relation}" is derived as per-tenant on the "${relation.plane}" plane ` +
+          `by model ${relation.model}, and the RLS catalog probe did not find it. Either the ` +
+          `relation does not exist in this schema or the "${migration}" migration did not create ` +
+          `its policy. sol derived this relation from the model's own declarations, so the fix is ` +
+          `in the migration rather than in a list.`
       )
     }
     const missing: string[] = []
@@ -54,35 +64,67 @@ export function assertRowScopeRlsPresent(
     if (!row.forceRowSecurity) missing.push('it is not FORCED (the table owner bypasses RLS)')
     if (row.policyCount < 1) missing.push('it has no RLS policy')
     if (!row.scopeColumnNotNull) {
-      missing.push(`the scoped column "${scopeColumn}" is nullable or missing (must be NOT NULL)`)
+      missing.push(
+        `its tenant column "${relation.tenantColumn}" is nullable or missing (must be NOT NULL)`
+      )
     }
     if (missing.length > 0) {
       throw new IsolationConfigException(
-        `isolation.rowScopeRls is true but scoped table "${table}": ${missing.join('; ')}. ` +
-          `Run the enable_rls_tenant_isolation migration (configure --with=rls) for every ` +
-          `rowScopeTables entry, or set rowScopeRls=false to drop the claim.`
+        `Relation "${relation.relation}" on the "${relation.plane}" plane, derived from model ` +
+          `${relation.model}: ${missing.join('; ')}. Run the "${migration}" migration so every ` +
+          `derived relation on this plane carries its policy, or move the model off the plane.`
       )
     }
   }
 }
 
 /**
- * Config-consistency half of the RLS claim. Setting `isolation.rowScopeRls: true`
- * asserts RLS is the isolation backstop, so there MUST be at least one scoped table
- * to verify. An empty `rowScopeTables` used to skip {@link probeRlsCatalog} /
- * {@link assertRowScopeRlsPresent} entirely (`if (tables.length > 0)`), so the claim
- * reported protected while NOTHING was checked, a false-green that leaves the
- * escapable `withTenantScope` mixin as the only real boundary. Fail closed instead,
- * naming the fix. Pure (no db/app) so the provider boot path stays unit-testable.
+ * ISO-05's third fail state: a plane whose wall is armed and whose derived set is empty.
+ *
+ * THE FUNCTION SURVIVES ISO-05 AND ITS SUBJECT DOES NOT, which is the invariant's own wording, "it is
+ * the reason the function survives the change rather than being published as a name with no subject".
+ * What it used to assert was that `isolation.rowScopeTables` was non-empty whenever
+ * `isolation.rowScopeRls` was true, and it existed because an empty list used to SKIP the probe
+ * (`if (tables.length > 0)`), so the claim reported protected while nothing was checked. Both the
+ * list and the flag are gone. The predicate underneath them is the one worth keeping, and ISO-05
+ * states it over the derived set instead: a plane the active driver declares `row-scope` for, whose
+ * `installedBy` migration the ledger says is applied, that derives ZERO relations is a boot failure
+ * naming the plane, because a wall with nothing behind it is a host that armed a backstop and
+ * declared no relation for it to protect.
+ *
+ * WHAT THE SUBJECT COSTS AND WHY IT IS STILL HERE, because this is the branch ISO-05's history turns
+ * on and a reader deserves it in one place. The audit of 2026-09-14 re-scoped this check off the
+ * backoffice plane, on the ground that under ISO-09's default install every fresh host applies the
+ * backoffice migration before declaring a single per-tenant model, so failing on an empty set would
+ * fail every install. The cross-tenant review of 2026-09-16 then measured that false: WRM-11 keeps
+ * sol's own `tenant_audit_logs` and `worm_ledger` on the shared plane as per-tenant relations, so a
+ * fresh host derives at least two. The hardening of 2026-09-17 withdrew the re-scoping, and its own
+ * closing round made it say what the withdrawal did not buy: the restored branch fires on the same
+ * predicate nothing enters, so an unreachable report was replaced by an unreachable refusal. It is
+ * kept as a TOTAL read over the derivation with an empty subject today, written here as defence in
+ * depth rather than as a control anybody relies on, and it becomes reachable again the day a decision
+ * moves those two relations off the shared plane.
+ *
+ * Pure, so the provider's boot path stays unit-testable: the caller derives the set and the armed
+ * planes and this decides.
  */
-export function assertRowScopeTablesDeclared(tables: readonly string[]): void {
-  if (tables.length === 0) {
+export function assertRowScopeTablesDeclared(
+  relations: readonly ProtectedRelation[],
+  armedPlanes: readonly Plane[]
+): void {
+  for (const plane of armedPlanes) {
+    if (relations.some((relation) => relation.plane === plane)) continue
+    const entry = PLANE_ROW_SCOPE[plane]
+    const migration = entry.rowScope ? entry.installedBy : '<none>'
     throw new IsolationConfigException(
-      'isolation.rowScopeRls is true but isolation.rowScopeTables is empty. The RLS ' +
-        'backstop cannot be verified with no tables to probe, so the claim would pass ' +
-        'unchecked while the escapable withTenantScope mixin is the only real boundary. ' +
-        'List every tenant-scoped table in isolation.rowScopeTables, or set ' +
-        'rowScopeRls=false to drop the claim.'
+      `The "${plane}" isolation plane is walled by row-level security and derives no relation to ` +
+        `protect. The active driver declares backstop "row-scope" for it and the migration ` +
+        `"${migration}" is in the applied-migration ledger, so the policies exist and no model ` +
+        `declares a relation behind them. That is a wall with nothing behind it, and the two states ` +
+        `it used to be indistinguishable from are "protected" and "nothing was checked". Declare ` +
+        `the per-tenant models on this plane (ISO-01's \`static plane\` and \`static scope\`, and ` +
+        `\`registerModel\`), or roll back the "${migration}" migration so the plane is honestly ` +
+        `unarmed.`
     )
   }
 }

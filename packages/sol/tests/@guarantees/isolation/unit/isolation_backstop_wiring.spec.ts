@@ -1,0 +1,443 @@
+import { test } from '@japa/runner'
+import RowScopePgDriver, {
+  __setRowScopeLucidForTests,
+} from '../../../../src/isolation/unpublished/rowscope_pg_driver.js'
+import SchemaPgDriver from '../../../../src/isolation/unpublished/schema_pg_driver.js'
+import {
+  verifyRowScopeBackstop,
+  schemaOfPlane,
+  connectionOfPlane,
+} from '../../../../src/isolation/unpublished/verify_row_scope_backstop.js'
+import {
+  recordProtectedSet,
+  protectedSetReport,
+  __resetProtectedSetForTests,
+} from '../../../../src/isolation/unpublished/protected_set_report.js'
+import { deriveScopedRelations } from '../../../../src/isolation/unpublished/derive_protected_relations.js'
+import { renderPrometheus } from '../../../../src/health/unpublished/metrics_exporter.js'
+import { RLS_PROTECTED_SET_GAUGE } from '../../../../src/observability/unpublished/names.js'
+import { PLANE_ROW_SCOPE } from '../../../../src/isolation/plane_row_scope.js'
+import { setConfig } from '../../../../src/config.js'
+import { __resetConfigForTests } from '../../../../src/testing/config_reset.js'
+import {
+  modelRegistry,
+  __resetModelRegistryForTests,
+} from '../../../../src/models/unpublished/model_registry_seam.js'
+import { registerModel } from '../../../../src/models/registry.js'
+import type { MultitenancyConfig } from '../../../../src/types/config.js'
+import type { TenantModelContract } from '../../../../src/types/contracts.js'
+import {
+  FixtureInvoice,
+  FixtureLedgerEntry,
+  FixtureOrder,
+} from '../../../fixtures/models/declared_models.js'
+
+/**
+ * What boot does with ISO-05's derived set, and what teardown does with it.
+ *
+ * THESE THREE SUBJECTS ARE HERE BECAUSE A MUTANT CAMPAIGN FOUND THEM UNWITNESSED, which is the
+ * ordinary way a file like this gets written in this repository. Writing the ISO-05 campaign turned up
+ * three mutants with no oracle: the `rowscope-pg` teardown going back to its silent early return, the
+ * probe being called once for a set spanning two schemas and two tenant columns, and the metric
+ * rendering zeros for a process that never derived a set. Each of them is a control that existed and
+ * that nothing had watched fail, which `00-foundation.md` calls not a guard at all.
+ *
+ * NOTHING HERE TOUCHES A DATABASE. `verifyRowScopeBackstop` takes its reader as an argument for that
+ * reason, so the ledger read and the catalog probe are both recorded by a stand-in that answers and
+ * counts. What a real PostgreSQL is needed for is the half ISO-09's guard field names, that a setter
+ * written `async () => {}` mints the brand and leaves the policy reading an unset setting, and that
+ * spec lands with ISO-13's fault injection in this wave.
+ */
+
+const CONFIG = {
+  centralConnectionName: 'central_conn',
+  centralSchemaName: 'central_schema',
+  backofficeConnectionName: 'backoffice_conn',
+  backofficeSchemaName: 'backoffice_schema',
+  isolation: { driver: 'rowscope-pg', rowScopeColumn: 'tenant_id' },
+} as unknown as MultitenancyConfig
+
+const APPLIED = [
+  `database/migrations/1700000000001_${PLANE_ROW_SCOPE.tenant.installedBy}`,
+  `database/migrations/1700000000002_${PLANE_ROW_SCOPE.backoffice.installedBy}`,
+]
+
+/**
+ * A stand-in Lucid that answers the ledger read and the catalog probe, and RECORDS every call.
+ *
+ * The recording is the point for the grouping case: what that mutant changes is how many times the
+ * probe is called and with which schema and column, and a reader that only answered could not tell
+ * one call from three.
+ */
+function fakeDb(options: { applied?: string[]; relations?: string[] } = {}) {
+  const calls: { connection: string; sql: string; bindings: unknown[] }[] = []
+  const applied = options.applied ?? APPLIED
+  return {
+    calls,
+    connection(name: string) {
+      return {
+        async rawQuery(sql: string, bindings: unknown[] = []) {
+          calls.push({ connection: name, sql, bindings })
+          if (sql.includes('information_schema.tables')) {
+            return { rows: applied.length > 0 ? [{ name: 'adonis_schema' }] : [] }
+          }
+          if (sql.includes('adonis_schema')) return { rows: applied.map((n) => ({ name: n })) }
+          // The catalog probe. Every relation it was asked about comes back fully protected, so the
+          // only thing a failure here can be about is which relations were asked and with what.
+          const asked = (bindings[2] as string[]) ?? []
+          return {
+            rows: asked.map((table) => ({
+              table,
+              row_security: true,
+              force_row_security: true,
+              policy_count: 1,
+              scope_col_notnull: true,
+            })),
+          }
+        },
+      }
+    },
+  }
+}
+
+test.group('ISO-05 boot reads the derived set', (group) => {
+  group.each.setup(() => {
+    __resetConfigForTests()
+    setConfig(CONFIG)
+    return () => {
+      __resetConfigForTests()
+      __resetProtectedSetForTests()
+    }
+  })
+
+  test('the probe is called once per plane and tenant column, not once for the set', async ({
+    assert,
+  }) => {
+    // THE MUTANT THIS EXISTS FOR calls `probeRlsCatalog` once with every relation. It cannot be
+    // right: `probeRlsCatalog` takes ONE schema and ONE scope column, the shared plane lives in
+    // `backofficeSchemaName` while the tenant plane under this driver lives in `centralSchemaName`,
+    // and each shared-plane model declares its own `tenantColumn`. A single call would probe one
+    // schema for relations in two, and ask one column of relations carrying another, which comes back
+    // as `scopeColumnNotNull: false` for every relation whose column was not the one asked about.
+    const driver = new RowScopePgDriver({ centralConnectionName: 'central_conn' })
+    // A TENANT-PLANE MODEL IS IN THE LIST and its absence is what the first draft of this test got
+    // wrong: with both migrations in the ledger both planes are ARMED, and an armed plane with no
+    // relation is ISO-05's third fail state, so the fixture has to match its own ledger or the
+    // refusal fires before the probe is ever called. It also makes the grouping assertion stronger,
+    // because the three relations now fall into three groups across two schemas.
+    const scoped = deriveScopedRelations(
+      [FixtureOrder, FixtureInvoice, FixtureLedgerEntry],
+      driver.protection,
+      'tenant_id'
+    )
+    const db = fakeDb()
+    const result = await verifyRowScopeBackstop({
+      db,
+      config: CONFIG,
+      protection: driver.protection,
+      scoped,
+      warn: () => {},
+    })
+
+    assert.deepEqual([...result.armedPlanes].sort(), ['backoffice', 'tenant'])
+    const probes = db.calls.filter((call) => call.sql.includes('pg_class'))
+    // THREE GROUPS OVER TWO SCHEMAS. The two shared-plane fixtures declare `owner_tenant_id` and
+    // `tenant_id`, so that plane alone yields two groups, and the tenant-plane relation is a third in
+    // a different schema on a different connection. One call could have carried none of this.
+    assert.lengthOf(probes, 3)
+    const shaped = probes
+      .map((call) => ({
+        connection: call.connection,
+        schema: call.bindings[1],
+        column: call.bindings[0],
+        tables: call.bindings[2],
+      }))
+      // Sorted by connection AND column, because two of the three groups share the column
+      // `tenant_id` and a sort on the column alone is unstable between them.
+      .sort((a, b) => `${a.connection}:${a.column}`.localeCompare(`${b.connection}:${b.column}`))
+    assert.deepEqual(shaped, [
+      {
+        connection: 'backoffice_conn',
+        schema: 'backoffice_schema',
+        column: 'owner_tenant_id',
+        tables: ['fixture_invoices'],
+      },
+      {
+        connection: 'backoffice_conn',
+        schema: 'backoffice_schema',
+        column: 'tenant_id',
+        tables: ['fixture_ledger_entries'],
+      },
+      {
+        connection: 'central_conn',
+        schema: 'central_schema',
+        column: 'tenant_id',
+        tables: ['fixture_orders'],
+      },
+    ])
+  })
+
+  test('a plane whose migration the ledger lacks is reported unarmed and warned about', async ({
+    assert,
+  }) => {
+    // What survives of the warning ISO-05 deleted. The old one fired on `choice === 'rowscope-pg' &&
+    // !config.isolation.rowScopeRls`, so it read a flag an operator set rather than a fact, and it
+    // could not fire at all for the shared plane under the default driver. This one reads the ledger.
+    const driver = new RowScopePgDriver({ centralConnectionName: 'central_conn' })
+    const warnings: string[] = []
+    // Only the SHARED plane's migration is in the ledger, and the shared plane therefore has to have
+    // a relation behind it, or the refusal above fires instead of the warning this test is about. The
+    // tenant plane is the unarmed one.
+    const scoped = deriveScopedRelations([FixtureInvoice], driver.protection, 'tenant_id')
+    const result = await verifyRowScopeBackstop({
+      db: fakeDb({ applied: [APPLIED[1]!] }),
+      config: CONFIG,
+      protection: driver.protection,
+      scoped,
+      warn: (message) => void warnings.push(message),
+    })
+    assert.deepEqual([...result.armedPlanes], ['backoffice'])
+    assert.deepEqual([...result.unarmedPlanes], ['tenant'])
+    assert.lengthOf(warnings, 1)
+    assert.include(warnings[0]!, PLANE_ROW_SCOPE.tenant.installedBy)
+    assert.include(warnings[0]!, 'Nothing in the engine separates')
+  })
+
+  test('an armed plane with an empty derived set stops the boot', async ({ assert }) => {
+    // ISO-05's third fail state reached through the boot path rather than through the assertion
+    // alone, which is the difference between a control with a unit test and a control on the path.
+    const driver = new SchemaPgDriver({ templateConnectionName: 'tenant' })
+    await assert.rejects(
+      () =>
+        verifyRowScopeBackstop({
+          db: fakeDb(),
+          config: CONFIG,
+          protection: driver.protection,
+          scoped: [],
+          warn: () => {},
+        }),
+      /derives no relation to protect/
+    )
+  })
+
+  test('a driver that walls no plane reads no ledger at all', async ({ assert }) => {
+    // The `sqlite-memory` shape, asserted positively: with no row-scope plane there is nothing to ask
+    // the ledger about, and asking anyway would make every test run open a connection.
+    const noWall = {
+      tenant: { backstop: 'none', reason: 'no engine' },
+      backoffice: { backstop: 'none', reason: 'no engine' },
+      central: { backstop: 'none', reason: 'no engine' },
+    } as const
+    const db = fakeDb()
+    const result = await verifyRowScopeBackstop({
+      db,
+      config: CONFIG,
+      protection: noWall,
+      scoped: [],
+      warn: () => {},
+    })
+    assert.lengthOf(db.calls, 0)
+    assert.deepEqual([...result.armedPlanes], [])
+  })
+
+  test('the schema and the connection are a property of the plane', ({ assert }) => {
+    // Two lines rather than one, because the shared plane has its own configurable connection and a
+    // host that points it elsewhere would otherwise have its shared relations probed on a connection
+    // they are not in. The tenant plane only reaches here under a row-scoping driver, where every
+    // tenant's rows are in the central connection and schema.
+    assert.equal(schemaOfPlane('backoffice', CONFIG), 'backoffice_schema')
+    assert.equal(schemaOfPlane('tenant', CONFIG), 'central_schema')
+    assert.equal(connectionOfPlane('backoffice', CONFIG), 'backoffice_conn')
+    assert.equal(connectionOfPlane('tenant', CONFIG), 'central_conn')
+  })
+})
+
+test.group('ISO-05 the per-plane count is observable', (group) => {
+  group.each.setup(() => () => __resetProtectedSetForTests())
+
+  test('before boot the family is ABSENT and not a row of zeros', async ({ assert }) => {
+    // THE DISTINCTION THIS KEEPS. A scrape in a process that never booted sol has no answer, and
+    // three gauges reading zero would publish "no relation is protected" as a measurement nobody
+    // made. That conflation is the R6 shape this bundle counts 39 times in the old core.
+    //
+    // IT OBSERVES A FRESH MODULE AND NOT A RESET ONE, and mutant M24 is the reason. That mutant
+    // changes the module-level `report` binding's INITIAL value to a row of zeros, which is exactly
+    // the defect, and it SURVIVED: this test used to call `__resetProtectedSetForTests()` first,
+    // which assigns `undefined` over whatever the initial value was, so the witness destroyed the
+    // state it meant to observe. A cache-busting specifier gives a second instance of the module
+    // with its own initialisation, which is the only way to watch an initial value from inside a
+    // process that has already imported it.
+    // The specifier is a variable because tsc cannot resolve one carrying a query string, which is
+    // the same reason `isolation_protected_set.spec.ts` imports the model scan through one.
+    const freshSpecifier =
+      '../../../../src/isolation/unpublished/protected_set_report.js?iso05-initial'
+    const fresh = (await import(freshSpecifier)) as { protectedSetReport: () => unknown }
+    assert.isUndefined(
+      fresh.protectedSetReport(),
+      'a module that has recorded nothing answers `undefined`, not a row of zeros'
+    )
+
+    // The reset path is asserted too, because it is what every other test in this file relies on.
+    __resetProtectedSetForTests()
+    assert.isUndefined(protectedSetReport())
+    const rendered = renderPrometheus({
+      tenantsTotal: 0,
+      tenantsByStatus: {},
+      circuits: {},
+      queues: [],
+      uptimeSeconds: 1,
+    })
+    assert.notInclude(rendered, RLS_PROTECTED_SET_GAUGE.relations)
+  })
+
+  test('after boot every plane is emitted, zeros included', ({ assert }) => {
+    // The other half: a count of zero on an ARMED plane and a count of zero on a plane nobody walls
+    // are different states, and the whole reason the family exists is that they used to be one
+    // silence. So the rows are emitted for all three planes rather than only the interesting ones.
+    recordProtectedSet({
+      armedPlanes: ['backoffice'],
+      unarmedPlanes: ['tenant'],
+      relations: [],
+      countByPlane: new Map([
+        ['tenant', 0],
+        ['backoffice', 2],
+        ['central', 0],
+      ]),
+    })
+    const report = protectedSetReport()
+    assert.isDefined(report)
+    // Narrowed before it is spread into the snapshot: `exactOptionalPropertyTypes` refuses an
+    // `undefined` where the field is optional-but-defined, which is the same distinction the
+    // collector binds to a const for.
+    if (report === undefined) return
+    const rendered = renderPrometheus({
+      tenantsTotal: 0,
+      tenantsByStatus: {},
+      circuits: {},
+      queues: [],
+      uptimeSeconds: 1,
+      rlsProtectedSet: report,
+    })
+    assert.include(rendered, `${RLS_PROTECTED_SET_GAUGE.relations}{plane="backoffice"} 2`)
+    assert.include(rendered, `${RLS_PROTECTED_SET_GAUGE.relations}{plane="tenant"} 0`)
+    assert.include(rendered, `${RLS_PROTECTED_SET_GAUGE.relations}{plane="central"} 0`)
+    // The pair an operator alerts on: a plane walled by a row predicate whose policies were never
+    // created reads `row_scope 1, armed 0`.
+    assert.include(rendered, `${RLS_PROTECTED_SET_GAUGE.rowScope}{plane="tenant"} 1`)
+    assert.include(rendered, `${RLS_PROTECTED_SET_GAUGE.armed}{plane="tenant"} 0`)
+    assert.include(rendered, `${RLS_PROTECTED_SET_GAUGE.armed}{plane="backoffice"} 1`)
+    assert.include(rendered, `${RLS_PROTECTED_SET_GAUGE.rowScope}{plane="central"} 0`)
+  })
+})
+
+test.group('ISO-05 teardown reads the derivation too', (group) => {
+  group.each.setup(() => {
+    __resetConfigForTests()
+    setConfig(CONFIG)
+    const registered = [...modelRegistry]
+    __resetModelRegistryForTests()
+    return () => {
+      __resetConfigForTests()
+      __resetModelRegistryForTests()
+      for (const model of registered) modelRegistry.add(model)
+    }
+  })
+
+  test('an empty derived set REFUSES rather than reporting a silent success', async ({
+    assert,
+  }) => {
+    // THE POSTURE CHANGE THE USER TOOK ON 2026-11-02, and the line it replaces is
+    // `if (this.#scopedTables.length === 0) return`. An unconfigured host destroyed a tenant,
+    // reported success and kept every row: the absence of a list MEANT "this tenant has no rows",
+    // which is an absence folded into a successful return. The registry is emptied by this group's
+    // setup, so this is exactly that host.
+    const driver = new RowScopePgDriver({ centralConnectionName: 'central_conn' })
+    const tenant = { id: 'ten-1' } as unknown as TenantModelContract
+    await assert.rejects(() => driver.destroy(tenant), /Refusing to destroy tenant "ten-1"/)
+    await assert.rejects(() => driver.destroy(tenant), /derived NONE from the registered models/)
+  })
+
+  test('keepData still returns before the derivation is consulted', async ({ assert }) => {
+    // The recycle-bin path, which must stay reachable on a host with no registered model: it deletes
+    // nothing by definition, so refusing it would refuse an operation that was always a no-op.
+    const driver = new RowScopePgDriver({ centralConnectionName: 'central_conn' })
+    const tenant = { id: 'ten-1' } as unknown as TenantModelContract
+    await assert.doesNotReject(() => driver.destroy(tenant, { keepData: true }))
+  })
+
+  test('with models registered it deletes per relation, each by its own column', async ({
+    assert,
+  }) => {
+    // THE POSITIVE HALF, AND IT DRIVES `destroy` RATHER THAN ITS SUBJECT. The first version of this
+    // test asserted what `deriveScopedRelations` returns and stopped there, and mutant M26, a filter
+    // that empties teardown's subject, was killed only by `tsc` and for an unrelated reason: nothing
+    // in the suite reached `destroy`'s body, because the body resolves the real Lucid service. So the
+    // one path that DELETES a tenant's rows had its subject witnessed and its use of that subject
+    // not, which is the shape `00-foundation.md` calls a guard nobody has watched fail.
+    //
+    // Two relations with two different tenant columns, because `FixtureInvoice` declares
+    // `owner_tenant_id`: a teardown that hardwired `tenant_id` would report success and leave every
+    // destroyed tenant's invoices in the shared table.
+    registerModel(FixtureInvoice)
+    registerModel(FixtureLedgerEntry)
+
+    const deletes: { relation: string; column: string; value: unknown }[] = []
+    __setRowScopeLucidForTests(async () => ({
+      db: {
+        connection: () => ({
+          from: (relation: string) => ({
+            where: (column: string, value: unknown) => ({
+              delete: async () => void deletes.push({ relation, column, value }),
+            }),
+          }),
+        }),
+      },
+    }))
+    try {
+      const driver = new RowScopePgDriver({ centralConnectionName: 'central_conn' })
+      await driver.destroy({ id: 'ten-7' } as unknown as TenantModelContract)
+      assert.deepEqual(
+        deletes.sort((a, b) => a.relation.localeCompare(b.relation)),
+        [
+          { relation: 'fixture_invoices', column: 'owner_tenant_id', value: 'ten-7' },
+          { relation: 'fixture_ledger_entries', column: 'tenant_id', value: 'ten-7' },
+        ],
+        'one DELETE per derived relation, each on the column that relation declared'
+      )
+    } finally {
+      __setRowScopeLucidForTests()
+    }
+  })
+
+  test('a teardown subject that was filtered to nothing refuses instead of deleting nothing', async ({
+    assert,
+  }) => {
+    // M26 STATED AS A BEHAVIOUR. Teardown reads the UNFILTERED derivation on purpose: whether the
+    // host armed row-level security has nothing to do with whether a destroyed tenant's rows exist,
+    // so narrowing this subject by the applied-migration ledger would mean a host that never ran the
+    // migration silently retains every destroyed tenant's data. Any filter that empties the subject
+    // comes out here as the refusal rather than as a successful no-op, which is what makes the
+    // emptiness answerable at all.
+    const deletes: string[] = []
+    __setRowScopeLucidForTests(async () => ({
+      db: {
+        connection: () => ({
+          from: (relation: string) => ({
+            where: () => ({ delete: async () => void deletes.push(relation) }),
+          }),
+        }),
+      },
+    }))
+    try {
+      const driver = new RowScopePgDriver({ centralConnectionName: 'central_conn' })
+      // The registry is empty for the duration of this group, which is that host exactly.
+      await assert.rejects(
+        () => driver.destroy({ id: 'ten-7' } as unknown as TenantModelContract),
+        /derived NONE from the registered models/
+      )
+      assert.lengthOf(deletes, 0, 'and it issues no DELETE on the way to refusing')
+    } finally {
+      __setRowScopeLucidForTests()
+    }
+  })
+})

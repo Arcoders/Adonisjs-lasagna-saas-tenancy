@@ -118,15 +118,23 @@ function memberName(member) {
   return member.name && ts.isIdentifier(member.name) ? member.name.text : undefined
 }
 
-/** Every `static plane`/`static scope` a class body or a mixin's returned class declares. */
+/**
+ * Every `static plane`/`static scope`/`static tenantColumn` a class body or a mixin's returned class
+ * declares.
+ *
+ * `tenantColumn` JOINED THIS READER WITH ISO-05 and it is read for rule 6 rather than for rules 1 to
+ * 3. The shadow list stays the two routing statics: a valueless `tenantColumn` is
+ * `check-emitted-statics.mjs`'s subject, not this scan's, and `FixtureUndeclaredColumn` carries no
+ * marker here for exactly that reason.
+ */
 function declarationsIn(classLike) {
-  const found = { plane: undefined, scope: undefined, shadowed: [] }
+  const found = { plane: undefined, scope: undefined, tenantColumn: undefined, shadowed: [] }
   for (const member of classLike.members ?? []) {
     const name = memberName(member)
-    if (name !== 'plane' && name !== 'scope') continue
+    if (name !== 'plane' && name !== 'scope' && name !== 'tenantColumn') continue
     const literal = staticLiteral(member)
     if (literal !== undefined) found[name] = literal
-    else if (staticWithoutValue(member)) found.shadowed.push(name)
+    else if (staticWithoutValue(member) && name !== 'tenantColumn') found.shadowed.push(name)
   }
   return found
 }
@@ -219,6 +227,7 @@ export function discoverModels(packageDir, shims) {
           line,
           plane: own.plane ?? fromShim.find((s) => s.plane)?.plane,
           scope: own.scope ?? fromShim.find((s) => s.scope)?.scope,
+          tenantColumn: own.tenantColumn ?? fromShim.find((s) => s.tenantColumn)?.tenantColumn,
           shadowed: own.shadowed,
           registered:
             new RegExp(`registerModel\\(\\s*${name}\\b`).test(text) ||
@@ -259,6 +268,32 @@ export function judgeModels(models) {
         'never reaches `registerModel` or a `satisfies readonly PlaneDeclaredModel[]` list, so the ' +
           'compiler never checked its declarations'
       )
+    }
+    // RULE 6, HALF ARMED BY ISO-05. Until the derivation landed, this scan printed rule 6 as NOT RUN
+    // because "no model in this repository declares a column". That was true of a DATABASE column,
+    // which is what the second half still waits for, and ISO-05 made it false of the `tenantColumn`
+    // STATIC: the per-tenant arm of `ScopeDeclared` requires one, the derivation renders SQL from it,
+    // and both are readable from source here. The two directions are the rule, because each catches a
+    // different mistake. A shared-plane model carrying the column and declaring `platform` says its
+    // rows belong to the deployment while naming the column that says whose tenant they are, and it
+    // would be left OUT of the derived protected set, so its relation carries tenant data with no
+    // policy. One declaring `per-tenant` and no column cannot be derived at all and `tenantColumnOf`
+    // refuses it at its first `forTenant`, which is later than here.
+    if (model.plane === 'backoffice') {
+      if (model.scope === 'platform' && model.tenantColumn !== undefined) {
+        faults.push(
+          `declares \`scope = 'platform'\` and \`tenantColumn = '${model.tenantColumn}'\`, which ` +
+            `disagree: a platform-scoped relation's rows belong to the deployment, so ISO-05 leaves ` +
+            `it out of the protected set and no policy is required of the relation whose tenant ` +
+            `column it just named`
+        )
+      }
+      if (model.scope === 'per-tenant' && model.tenantColumn === undefined) {
+        faults.push(
+          'declares `per-tenant` on the shared plane and no `tenantColumn`, so ISO-05 cannot derive ' +
+            'it and `tenantColumnOf` refuses it at its first `forTenant` call rather than here'
+        )
+      }
     }
     if (model.expected && faults.length === 0) {
       violations.push(
@@ -302,12 +337,53 @@ export function judgeEmit(packageDir) {
   return { ran: true, reason: '', violations, files: files.length }
 }
 
+/**
+ * ISO-05's SOURCE-derived set: the per-tenant models on each plane, walked from source.
+ *
+ * WHY A SECOND DERIVATION EXISTS AT ALL, which is ISO-05's completeness half. The boot derivation
+ * sees only the models the application IMPORTED, so a per-tenant model in a file nothing imports is
+ * absent from it, and the probe never asks about its relation while the boot reports protected. This
+ * one walks the directory, so the two are computed from different inputs and can be COMPARED rather
+ * than confirming each other. ISO-05's guard field is explicit that the comparison is the point:
+ * "asserting that the derived set contains the declarations it was derived from is the same statement
+ * twice and is not a guard".
+ *
+ * IT ANSWERS IN MODELS AND NOT IN RELATION NAMES, which is a measurement rather than a shortcut. A
+ * relation name is `Model.table`, and in the common case no author writes it: Lucid defines it during
+ * `BaseModel.boot()` from the naming strategy, which is a function a host can replace. Source cannot
+ * evaluate it. What a disagreement between the two sets means is also stated in models rather than
+ * relations by the invariant itself, "a CI failure naming the model that did not register", so the
+ * comparable unit is the model and nothing is lost.
+ *
+ * IT IS DRIVER-AGNOSTIC, so it answers per plane and the caller intersects with the active driver's
+ * `protection`. A scan cannot know which driver a host will run, and baking one in would make this
+ * half agree with the boot half only on the driver somebody happened to choose here.
+ */
+export function deriveSourceRelations(models) {
+  const byPlane = { tenant: [], backoffice: [] }
+  for (const model of models) {
+    // A planted witness is not a declaration. `FixtureShadowed` reads `undefined` for its plane at
+    // runtime and `FixtureUndeclared` declares nothing, so including either would make this set
+    // disagree with boot's by construction and the comparison would report a defect that is the
+    // fixture doing its job.
+    if (model.expected) continue
+    if (model.shadowed.length > 0) continue
+    if (model.plane === 'tenant') byPlane.tenant.push(model.name)
+    else if (model.plane === 'backoffice' && model.scope === 'per-tenant') {
+      byPlane.backoffice.push(model.name)
+    }
+  }
+  byPlane.tenant.sort()
+  byPlane.backoffice.sort()
+  return byPlane
+}
+
 export function run(packageDir) {
   const shims = shimTable(packageDir)
   const models = discoverModels(packageDir, shims)
   const source = judgeModels(models)
   const emit = judgeEmit(packageDir)
-  return { shims, models, source, emit }
+  return { shims, models, source, emit, relations: deriveSourceRelations(models) }
 }
 
 function main(argv) {
@@ -317,7 +393,7 @@ function main(argv) {
     console.error(`check-model-declarations: ${packageDir} is not a package directory`)
     return 2
   }
-  const { shims, models, source, emit } = run(packageDir)
+  const { shims, models, source, emit, relations } = run(packageDir)
   const expected = models.filter((m) => m.expected).length
   console.log(
     `${packageDir}: ${models.length} model(s) over ${MODEL_ROOTS.length} root(s), ` +
@@ -329,9 +405,18 @@ function main(argv) {
       'repository; its subject arrives with the AI satellite in wave 11'
   )
   console.log(
-    "rule 6  the tenant column agrees with the axis, and a parent-owned relation reads undecided: " +
-      'NOT RUN, no model in this repository declares a column; the `declare tenantId` to ' +
-      "`columnName` mapping arrives with ISO-05's derivation later in this wave"
+    `rule 6a the tenant column agrees with the axis: ran over ` +
+      `${models.filter((m) => m.plane === 'backoffice').length} shared-plane model(s)`
+  )
+  console.log(
+    'rule 6b a parent-owned relation reads undecided: NOT RUN, no model in this repository names a ' +
+      "relationship to another model; ISO-12's relation naming is what gives it a subject"
+  )
+  console.log(
+    `ISO-05  source-derived per-tenant models: tenant [${relations.tenant.join(', ')}], ` +
+      `backoffice [${relations.backoffice.join(', ')}]. The boot-derived set is compared against ` +
+      `this one by isolation_protected_set.spec.ts; a plane's list here with no twin there is a ` +
+      `model the application never imported`
   )
   if (!emit.ran) console.log(`rule 4  emit: NOT RUN, ${emit.reason}`)
   const failures = [...source, ...emit.violations]
@@ -484,13 +569,123 @@ registerModel(Catalogue)
 `)
   say('a platform axis written as a value satisfies rule 2', platformAxis.source.length === 0, JSON.stringify(platformAxis.source))
 
+  // THE COLUMN JOINED THIS FIXTURE WITH ISO-05's RULE 6a, and watching it arrive is the point: the
+  // shim writes the plane and the axis, so this model satisfied rules 1 to 3 with no column, and rule
+  // 6a then reported the pair it is about, `per-tenant` with nothing to derive from. The column is
+  // the model's own line by construction, which is what the mixin's docblock says, so the fixture
+  // writes it and the two cases below hold rule 6a in both directions.
   const perTenantShim = judge(`
+import { compose } from '@adonisjs/core/helpers'
+import { BaseModel } from '@adonisjs/lucid/orm'
+export class Invoice extends compose(BaseModel, PerTenantBackofficePlane) {
+  static tenantColumn = 'tenant_id'
+}
+registerModel(Invoice)
+`)
+  say('the per-tenant shim satisfies rule 2 for the model that composes it', perTenantShim.source.length === 0, JSON.stringify(perTenantShim.source))
+
+  const perTenantNoColumn = judge(`
 import { compose } from '@adonisjs/core/helpers'
 import { BaseModel } from '@adonisjs/lucid/orm'
 export class Invoice extends compose(BaseModel, PerTenantBackofficePlane) {}
 registerModel(Invoice)
 `)
-  say('the per-tenant shim satisfies rule 2 for the model that composes it', perTenantShim.source.length === 0)
+  say(
+    'rule 6a: a per-tenant shared-plane model with no tenantColumn is red',
+    perTenantNoColumn.source.some((v) => v.includes('no `tenantColumn`'))
+  )
+
+  const platformWithColumn = judge(`
+import { compose } from '@adonisjs/core/helpers'
+import { BaseModel } from '@adonisjs/lucid/orm'
+export class Catalogue extends compose(BaseModel, BackofficePlane) {
+  static scope = 'platform' as const
+  static reason = 'every tenant reads one row set'
+  static tenantColumn = 'tenant_id'
+}
+registerModel(Catalogue)
+`)
+  say(
+    'rule 6a: a platform-scoped model that names a tenant column is red, which is the direction that leaves a relation unprotected',
+    platformWithColumn.source.some((v) => v.includes('disagree'))
+  )
+
+  const platformNoColumn = judge(`
+import { compose } from '@adonisjs/core/helpers'
+import { BaseModel } from '@adonisjs/lucid/orm'
+export class Catalogue extends compose(BaseModel, BackofficePlane) {
+  static scope = 'platform' as const
+  static reason = 'every tenant reads one row set'
+}
+registerModel(Catalogue)
+`)
+  say('rule 6a null mutant: a platform model with no column is green', platformNoColumn.source.length === 0, JSON.stringify(platformNoColumn.source))
+
+  // ISO-05's source-derived set, which the boot-derived set is compared against. The two assertions
+  // are the two shapes that must not enter it: a planted witness, because including one would make
+  // the comparison report a defect that is the fixture doing its job, and a platform-scoped relation,
+  // because its rows belong to the deployment and a policy keyed on the tenant setting would return
+  // zero rows for every read of it. The second is ISO-05's own null mutant.
+  const derivable = judge(`
+import { compose } from '@adonisjs/core/helpers'
+import { BaseModel } from '@adonisjs/lucid/orm'
+export class Order extends compose(BaseModel, TenantPlane) {}
+registerModel(Order)
+export class Invoice extends compose(BaseModel, PerTenantBackofficePlane) {
+  static tenantColumn = 'owner_tenant_id'
+}
+registerModel(Invoice)
+export class Catalogue extends compose(BaseModel, BackofficePlane) {
+  static scope = 'platform' as const
+  static reason = 'every tenant reads one row set'
+}
+registerModel(Catalogue)
+`)
+  // Read off `run()`'s own result rather than recomputed here, so the self-test judges the value the
+  // gate actually produces and not a second derivation written beside it.
+  const derivedSet = derivable.relations
+  say('ISO-05: the source derivation carries the tenant-plane model', derivedSet.tenant.includes('Order'))
+  say('ISO-05: and the per-tenant shared-plane model', derivedSet.backoffice.includes('Invoice'))
+  say(
+    'ISO-05 null mutant: a platform-scoped shared-plane model is NOT in the derived set',
+    !derivedSet.backoffice.includes('Catalogue'),
+    JSON.stringify(derivedSet)
+  )
+
+  // THE PLANTED WITNESS IS EXCLUDED, and this case exists because a mutant survived without it.
+  // `deriveSourceRelations` drops a model carrying `@sol-model-scan expected` and one with a
+  // shadowed static, because the BOOT derivation refuses both and a source set that carried them
+  // would make the two-set comparison red on a clean tree forever, which is how a real disagreement
+  // becomes invisible. The campaign's M31 removes both guards; it was caught by the suite and NOT by
+  // this gate, so the gate was reporting a derivation whose exclusions it never checked.
+  const markedWitness = judge(`
+import { compose } from '@adonisjs/core/helpers'
+import { BaseModel } from '@adonisjs/lucid/orm'
+export class Order extends compose(BaseModel, TenantPlane) {}
+registerModel(Order)
+/**
+ * @sol-model-scan expected a witness for the shadow the compiler cannot refuse
+ */
+export class Shadowed extends compose(BaseModel, TenantPlane) {
+  static plane: 'tenant'
+}
+registerModel(Shadowed)
+`)
+  say(
+    'ISO-05: a model carrying the scan marker is NOT in the source-derived set',
+    !markedWitness.relations.tenant.includes('Shadowed'),
+    JSON.stringify(markedWitness.relations)
+  )
+  say(
+    'ISO-05: and the well-formed model beside it still is, so the exclusion is not a dead population',
+    markedWitness.relations.tenant.includes('Order'),
+    JSON.stringify(markedWitness.relations)
+  )
+  say(
+    'ISO-05: the marked model is still DISCOVERED, so the exclusion is a judgement and not a blind spot',
+    markedWitness.models.some((m) => m.name === 'Shadowed'),
+    JSON.stringify(markedWitness.models.map((m) => m.name))
+  )
 
   const tenantPlaneNeedsNoAxis = judge(`
 import { compose } from '@adonisjs/core/helpers'

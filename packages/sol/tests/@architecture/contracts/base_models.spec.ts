@@ -9,6 +9,14 @@ import { SOL_BASE_MODELS } from '../../../src/models/unpublished/base_models.js'
 import { planeOf } from '../../../src/models/plane.js'
 import { ISOLATION_PLANES } from '../../../src/types/isolation_kind.js'
 import type { MultitenancyConfig } from '../../../src/types/config.js'
+import {
+  protectedSetReport,
+  __resetProtectedSetForTests,
+} from '../../../src/isolation/unpublished/protected_set_report.js'
+import {
+  modelRegistry,
+  __resetModelRegistryForTests,
+} from '../../../src/models/unpublished/model_registry_seam.js'
 
 /**
  * The base classes sol ships, held against `src/models/` in both directions, and the boot assignment
@@ -108,6 +116,17 @@ test.group('sol base classes', () => {
 
     __resetConfigForTests()
     setConfig(config as unknown as MultitenancyConfig)
+    // THE MODEL REGISTRY IS EMPTIED FOR THE DURATION, and ISO-05 is why. Boot now derives the
+    // relations that must carry a row policy from `registeredModels()`, reading each model's plane
+    // through `planeOf`, which REFUSES a model whose `static plane` reads `undefined`. The fixture
+    // directory registers two such models on purpose, for ISO-01's and ISO-02's runtime refusals, and
+    // the registry is process-wide, so this test passed alone and failed in the suite the moment any
+    // other spec imported those fixtures: `isolation_protected_set.spec.ts` does. The refusal is
+    // correct and is not worked around here, it is watched in that spec's own cases; what this test
+    // is about is the two assignments boot makes per plane, so it runs over an empty registry rather
+    // than over whichever fixtures japa happened to load first.
+    const registered = [...modelRegistry]
+    __resetModelRegistryForTests()
     // `boot` is optional on `ProviderInstaller`, so it is asserted before it is called: `boot?.()`
     // would have made this test pass over an installer that no longer has one, which is the vacuous
     // green this repository has paid for more than once.
@@ -128,8 +147,26 @@ test.group('sol base classes', () => {
       // is the first of the three postures the user took on 2026-11-01, and seeing it here is the
       // posture being exercised rather than a surprise.
       assert.isArray(warnings)
+      // ISO-05's observability half ran. The report is ABSENT before boot and present after, which is
+      // the distinction `protected_set_report.ts` keeps on purpose: a scrape in a process that never
+      // booted sol has no answer, and three gauges reading zero would publish "nothing is protected"
+      // as a measurement nobody made. Asserting it here is what makes the recording reachable rather
+      // than merely written: delete the `recordProtectedSet` call in boot and this goes red.
+      const report = protectedSetReport()
+      assert.isDefined(report)
+      assert.deepEqual(
+        report!.map((row) => row.plane),
+        [...ISOLATION_PLANES]
+      )
+      // All three planes answer `none` under this stub, so none is row-scope and none is armed.
+      assert.deepEqual(
+        report!.map((row) => [row.rowScope, row.armed, row.relations]),
+        ISOLATION_PLANES.map(() => [false, false, 0])
+      )
     } finally {
       __resetConfigForTests()
+      __resetProtectedSetForTests()
+      for (const model of registered) modelRegistry.add(model)
       // These are process-wide statics on classes other specs import, so the restore is not
       // politeness: `scoped_transaction.spec.ts` paid six failures in another file for a seam this
       // repository set and did not reset, and the runner's own tally is what made that visible.
@@ -152,7 +189,20 @@ test.group('sol base classes', () => {
  */
 function stubFor(what: { name?: string }): unknown {
   if (what.name === 'IsolationDriverRegistry') {
-    return { has: () => true, register: () => {}, active: () => ({}) }
+    // `active()` ANSWERS `protection` SINCE ISO-05, and it answers `none` for all three planes on
+    // purpose. Boot now reads the active driver's protection to derive the relations that must carry
+    // a row policy, so a stub without the member took the boot down with a TypeError, which is the
+    // required contract member doing its job one layer further out than the registry's own refusal.
+    // All `none` is `sqlite-memory`'s real answer and it is the honest minimum here: it keeps this
+    // test about the two assignments it was written for, because a driver that walls no plane with a
+    // row predicate makes boot read no migration ledger and probe no catalog. ISO-05's derivation,
+    // its filter and its refusals have their own spec with their own fixtures.
+    const protection = {
+      tenant: { backstop: 'none', reason: 'a stand-in driver with no engine behind it' },
+      backoffice: { backstop: 'none', reason: 'a stand-in driver with no engine behind it' },
+      central: { backstop: 'none', reason: 'a stand-in driver with no engine behind it' },
+    }
+    return { has: () => true, register: () => {}, active: () => ({ protection }) }
   }
   if (what.name === 'WarmPoolService') return {}
   if (what.name === 'TenantResolverRegistry') return {}

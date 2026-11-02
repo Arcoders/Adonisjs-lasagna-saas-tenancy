@@ -37,32 +37,30 @@ export interface IsolationConfig {
    */
   tenantDatabasePrefix?: string
   /**
-   * For `rowscope-pg`: the names of tenant-scoped tables in the shared
-   * schema. Used by `destroy(tenant)` and `reset(tenant)` to issue
-   * `DELETE FROM <table> WHERE tenant_id = ?` per table. Tables not
-   * listed here are left untouched.
-   */
-  rowScopeTables?: string[]
-  /**
    * For `rowscope-pg`: name of the column carrying the tenant id. Defaults
    * to `tenant_id`.
    */
   rowScopeColumn?: string
-  /**
-   * For `rowscope-pg`: assert that the SQL-level Row-Level Security backstop is
-   * in place. With `rowscope-pg`, the `withTenantScope` mixin adds
-   * `WHERE tenant_id = ?`, but a hand-written top-level `orWhere` can compose a
-   * query the mixin cannot retroactively group and leak another tenant's rows.
-   * The fix is the `enable_rls_tenant_isolation` migration plus routing writes
-   * through `withTenantRls()`. See docs/data-isolation/rowscope-pg.
-   *
-   * Leave this `false`/unset and the provider logs a one-time WARNING at boot
-   * that `rowscope-pg` is running on mixin-only (convention) isolation. Set it
-   * to `true` once you have shipped the RLS migration to assert the enforced
-   * backstop is present and silence the warning. This is an acknowledgment flag,
-   * not a runtime check: it records that you made the call deliberately.
-   */
-  rowScopeRls?: boolean
+  // THE TWO FIELDS THAT USED TO SIT HERE ARE GONE, AND ISO-05 IS WHY. `rowScopeTables` listed the
+  // tenant-scoped relations in the shared schema and `rowScopeRls` asserted that their policies were
+  // installed. The invariant's words for this pair: "the two places core lets the two statements
+  // disagree, a configuration array and a driver flag, both stop existing". The list was a second
+  // statement of what every model already declares through ISO-01, and nothing compared the two, so
+  // the decision that got skipped was adding a name for the relation somebody added in a hurry. The
+  // flag was a claim: `true` meant an operator said the migration had run, and until the boot probe
+  // landed nothing checked it, while a half-applied migration left the escapable `withTenantScope`
+  // mixin as the only real boundary under a configuration that implied a hard one.
+  //
+  // What replaces them reads facts rather than intentions. The relations come from
+  // `deriveProtectedRelations`, over the models that registered at ISO-01's choke and the active
+  // driver's own `protection` record. Whether the policies exist comes from the applied-migration
+  // ledger, `adonis_schema`, rather than from a boolean. A host that wants the weaker posture says so
+  // with `acknowledgeNoBackofficeBackstop`, which is attached to a refusal in every environment
+  // rather than to a warning, and which ISO-09's default install reads later in this wave.
+  //
+  // Removing them is BREAKING for a host that configured either, and deliberately so: the derived set
+  // is a superset of any correctly maintained list, so what the host meets is a boot failure naming
+  // the relations it had forgotten, which is the point.
   /**
    * For `rowscope-pg` (or any code using `withTenantScope`): how to behave
    * when a scoped model query runs outside both `tenancy.run()` and

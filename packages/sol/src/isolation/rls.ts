@@ -1,4 +1,10 @@
-import { setRowScopeGuc } from './unpublished/row_scope_guc.js'
+import { PLANE_ROW_SCOPE } from './plane_row_scope.js'
+// Declared in a module of its own since ISO-05, because ISO-09's published `GucSetter` names it too
+// and the shape used to exist twice under two names. See `row_scope_runner.ts`. It is IMPORTED and not
+// re-exported from here: `/isolation`'s barrel already publishes it from its own module, and a second
+// `export *` line offering the same name is the ambiguity node resolves by dropping the binding,
+// which neither tsc nor api-extractor reports.
+import type { RlsQueryRunner } from './row_scope_runner.js'
 
 /**
  * PostgreSQL Row-Level Security (RLS) helpers for the `rowscope-pg` driver.
@@ -24,8 +30,13 @@ import { setRowScopeGuc } from './unpublished/row_scope_guc.js'
  * is the safe failure mode and the whole point of RLS here.
  */
 
-/** Default per-transaction setting the RLS policy reads. */
-export const DEFAULT_RLS_GUC = 'app.tenant_id'
+/**
+ * Default per-transaction setting the RLS policy reads, read from ISO-09's record.
+ *
+ * It keeps its literal type because {@link PLANE_ROW_SCOPE} is `as const`, so the published golden
+ * still prints `"app.tenant_id"` and this is a change of provenance rather than of surface.
+ */
+export const DEFAULT_RLS_GUC = PLANE_ROW_SCOPE.tenant.guc
 
 /**
  * The shared plane's own setting, which is the one ISO-09 was written about.
@@ -38,22 +49,15 @@ export const DEFAULT_RLS_GUC = 'app.tenant_id'
  * state from an empty table. ISO-09's altitude field names it as "the question nobody asked about the
  * second one, which is whether anything sets what the policy reads".
  *
- * THESE TWO CONSTS BECOME READS OF ISO-09'S RECORD AND ARE NOT IT. The invariant's statement is that
- * a plane's GUC name, its setter and its migration are ONE declaration, `PLANE_ROW_SCOPE`, and that
- * `DEFAULT_RLS_GUC` and `DEFAULT_BACKOFFICE_RLS_GUC` are "published names reading from that record".
- * The record lands with ISO-05, which `06-isolation.md` section 4 requires in those words because
- * ISO-05's derivation filters on its `installedBy` and the type tying a driver's `protection` to it
- * cannot be written half. So what is here today is the setter and the brand, which ISO-02 needs in
- * this change and section 4 places here for that reason, and the day the record lands these two lines
- * read from it rather than declaring it. A `Record` over the two row-scope planes written here
- * meanwhile would be that record under a second name, which is what discipline rule 3 forbids.
+ * THESE TWO CONSTS ARE NOW READS OF ISO-09'S RECORD AND THAT PARAGRAPH IS DISCHARGED. Until ISO-05
+ * landed, this block said that the day the record arrived "these two lines read from it rather than
+ * declaring it", and `isolation/plane_row_scope.ts` is that record. The statement the invariant makes
+ * is that a plane's setting, its setter and its migration are ONE declaration, so what is left here
+ * is two published names pointing at it, which is what ISO-09 calls them: "published names reading
+ * from that record". Neither one is the declaration any more, and a third spelling of either setting
+ * anywhere in this package is what `guard.rls_guc_name` and ISO-10's stub scan exist to refuse.
  */
-export const DEFAULT_BACKOFFICE_RLS_GUC = 'app.backoffice_tenant_id'
-
-/** Anything exposing Lucid's `rawQuery`: a `QueryClient` or a `TransactionClient`. */
-export interface RlsQueryRunner {
-  rawQuery(sql: string, bindings?: any[]): Promise<unknown>
-}
+export const DEFAULT_BACKOFFICE_RLS_GUC = PLANE_ROW_SCOPE.backoffice.guc
 
 /** Anything that can open a transaction: a Lucid `Database` or `QueryClient`. */
 export interface RlsTransactor {
@@ -85,7 +89,7 @@ export async function setTenantRlsGuc(
   tenantId: string,
   options: SetTenantRlsGucOptions = {}
 ): Promise<void> {
-  await setRowScopeGuc(runner, 'tenant', tenantId, options.gucName ?? DEFAULT_RLS_GUC)
+  await PLANE_ROW_SCOPE.tenant.set(runner, tenantId, options.gucName ?? DEFAULT_RLS_GUC)
 }
 
 export interface WithTenantRlsOptions {

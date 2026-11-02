@@ -71,6 +71,27 @@ export const EXTENSION_OUTCOME = {
  * labelled by `quota`, NEVER by `tenant_id` (a cardinality bomb). Per-tenant
  * budget detail lives in traces/logs, not in the scrape.
  */
+/**
+ * Prometheus gauge names for ISO-05's derived protected set, labelled by `plane`.
+ *
+ * This is what `06-isolation.md`'s ISO-05 calls `guard.rls_protected_set`, landed on discipline rule
+ * 6's metric arm rather than its registered-guard arm; `isolation/unpublished/
+ * protected_set_report.ts` carries the measurement behind that choice. Three gauges rather than one
+ * because the three facts are independent and an operator alerts on different pairs of them: a plane
+ * whose wall is a row predicate and whose policies were never created is `row_scope 1, armed 0`, and
+ * a plane that is armed with nothing behind it is `armed 1, relations 0`. Collapsing them into one
+ * number would put the state ISO-05's third fail posture refuses and the ordinary healthy state on
+ * the same axis.
+ *
+ * Labelled by `plane` and never by `tenant_id`: there are exactly three planes, so the cardinality is
+ * fixed, which is the rule the quota gauges below are written to.
+ */
+export const RLS_PROTECTED_SET_GAUGE = {
+  relations: 'multitenancy_rls_protected_relations',
+  rowScope: 'multitenancy_rls_plane_row_scope',
+  armed: 'multitenancy_rls_plane_armed',
+} as const
+
 export const QUOTA_CEILING_GAUGE = {
   committed: 'multitenancy_quota_ceiling_committed',
   outstanding: 'multitenancy_quota_ceiling_outstanding',

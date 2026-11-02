@@ -31,6 +31,26 @@
     "reporting a rule it did not run."
   ],
   "edits": {
+    "src/services/isolation/rls_boot_probe.ts": {
+      "wave": 4,
+      "why": "ISO-05. Both published assertions change SUBJECT rather than behaviour. `assertRowScopeTablesDeclared` took `isolation.rowScopeTables` and refused an empty list whenever `isolation.rowScopeRls` was true; it now takes ISO-05's derived set and the armed planes, and refuses a plane whose wall is armed and whose derived set is empty, which is the invariant's third fail state and the reason it says the function 'survives the change rather than being published as a name with no subject'. `assertRowScopeRlsPresent` took a table list and ONE scope column; it now takes the derived relations, because each shared-plane model declares its own `tenantColumn` and a single column asked of relations carrying another returns the NOT NULL half false for every one of them. Both config fields are gone, so the docblocks that named them are rewritten rather than left describing a claim nothing can make."
+    },
+    "src/services/isolation/built_in_drivers.ts": {
+      "wave": 4,
+      "why": "ISO-05. The `rowscope-pg` factory stops threading `scopedTables` from `isolation.rowScopeTables`, which is the configuration array the invariant deletes. The driver reads the relations from `deriveScopedRelations` per call instead of being handed a list at construction, so this factory has one less fact to keep true and the array has no reader left to keep it alive."
+    },
+    "src/services/observability/names.ts": {
+      "wave": 4,
+      "why": "ISO-05. Adds `RLS_PROTECTED_SET_GAUGE`, the three per-plane gauge names behind what the invariant calls `guard.rls_protected_set`. Three rather than one because the three facts are independent and an operator alerts on different pairs of them: a plane whose wall is a row predicate and whose policies were never created is `row_scope 1, armed 0`, and a plane armed with nothing behind it is `armed 1, relations 0`. It lands on discipline rule 6's METRIC arm rather than its registered-guard arm, and `isolation/unpublished/protected_set_report.ts` carries the measurement: `emitIsthmusEvent` is a trip recorder that dispatches `IsthmusGuardTripped` and bumps `multitenancy_isthmus_rejected_total`, so a count emitted on every healthy boot would make the rejection counter stop meaning rejections and would consume the severity's shared dispatch window."
+    },
+    "src/health/metrics_exporter.ts": {
+      "wave": 4,
+      "why": "ISO-05. `MetricsSnapshot` gains `rlsProtectedSet` and the renderer gains its family. It is OPTIONAL and rendered only when present, which is the distinction the invariant's observability half turns on: a scrape in a process that never booted sol has no answer, and three gauges reading zero would publish 'no relation is protected' as a measurement nobody made. Inside the family every plane is emitted including the ones with nothing on them, because a count of zero on an armed plane and a count of zero on a plane nobody walls are different states and the whole reason the family exists is that they used to be one silence."
+    },
+    "src/health/metrics_collector.ts": {
+      "wave": 4,
+      "why": "ISO-05. Reads the boot-recorded protected set into the snapshot, spread conditionally so the key is ABSENT rather than an empty array in a process that never booted sol. It reads what boot derived rather than re-deriving: the scrape runs much later on a different stack, and a second derivation there would let a model registered after boot change a number this boot already refused on. The reader is bound to a const before the spread because under `exactOptionalPropertyTypes` a second call is a second expression and the narrowing from the first does not reach it."
+    },
     "src/commands/commands.json": {
       "wave": 3,
       "why": "SCP-05. Two rows, `sol:platform:revoke` and `sol:platform:roster:add`, both on the provisioning connection as the owner of the relations this block's migration creates. The revoke command is section 7's decision 9: ending ANOTHER principal's session is not a runtime operation, because the runtime role is what every request and job runs as and a close by id would let any of them end any operator's session from an id read out of an audit row. The roster command is what the hardening pass's closing round owed: the migration seeds sol's own system principals from `platform-sessions.ledger.json`, and an operator principal is a fact about the host's own people, so without a writer the roster would be an admission control with no write path from anywhere. THE INSERT IS SURGICAL AND THE REASON IS IN THIS REPOSITORY'S OWN HISTORY: a `JSON.stringify(indent: 2)` rewrite of this file turned a two-entry addition into 755 insertions and 111 deletions, which is the 396-line reformat that `DECISION-2026-09-24-carry-verdicts.md`'s ninth finding caught hiding an invariant's edit."

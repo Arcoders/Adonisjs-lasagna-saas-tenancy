@@ -1,7 +1,12 @@
 import { getConfig } from '../../config.js'
 import type { TenantModelContract } from '../../types/contracts.js'
 import type { ActiveTenantScope } from '../../types/scope.js'
-import type { DestroyOptions, IsolationDriverName, TableLocation } from '../driver.js'
+import type {
+  DestroyOptions,
+  DriverProtection,
+  IsolationDriverName,
+  TableLocation,
+} from '../driver.js'
 import { assertCachedConnectionIdentity } from './connection_identity_seal.js'
 import { assertSafeIdentifier } from '../../sdk/guarded_identifier.js'
 import PooledPgDriver from './pooled_pg_driver.js'
@@ -24,6 +29,25 @@ import PooledPgDriver from './pooled_pg_driver.js'
  */
 export default class DatabasePgDriver extends PooledPgDriver {
   readonly name: IsolationDriverName = 'database-pg'
+
+  /**
+   * ISO-05's answer for this driver: a database per tenant, which is the strongest wall any of the
+   * four puts under the tenant plane.
+   */
+  readonly protection: DriverProtection = {
+    tenant: { backstop: 'database' },
+    // Every PostgreSQL driver answers the same for the shared plane, and ISO-05 says why: it is one
+    // schema for every tenant under all three, so its wall is the row policy alone. The report the
+    // cross-tenant review validated wrote this cell as "Schema + RLS" and "Database + RLS", which
+    // describes two layers where there is one.
+    backoffice: { backstop: 'row-scope' },
+    central: {
+      backstop: 'none',
+      reason:
+        "the central plane holds the deployment's own relations, the tenants registry among them, " +
+        'and no per-tenant rows, so there is nothing here for a per-tenant backstop to separate.',
+    },
+  }
   readonly #databasePrefix: string | undefined
 
   constructor(opts: { templateConnectionName?: string; databasePrefix?: string } = {}) {

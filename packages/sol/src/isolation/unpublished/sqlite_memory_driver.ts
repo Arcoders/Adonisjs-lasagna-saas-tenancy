@@ -3,6 +3,7 @@ import { getConfig } from '../../config.js'
 import type { TenantModelContract } from '../../types/contracts.js'
 import type { ActiveTenantScope } from '../../types/scope.js'
 import { ISOLATION_CONTRACT_VERSION } from '../driver.js'
+import type { DriverProtection } from '../driver.js'
 import type {
   DestroyOptions,
   IsolationDriverName,
@@ -49,6 +50,31 @@ async function lucid() {
  */
 export default class SqliteMemoryDriver implements ProvisionableDriver {
   readonly name: IsolationDriverName = 'sqlite-memory'
+
+  /**
+   * ISO-05's answer for the test driver, which is `none` three times WITH a reason each, and the
+   * reason is the point. A driver with no engine behind it used to be skipped by a condition somebody
+   * wrote at a call site; here it says what it is, so `16-health-doctor.md`'s HLT-04 can list every
+   * plane whose protection is `none` and a host running tests against it is told rather than left to
+   * infer. `11-config-boot.md`'s CFG-05 removed the environment branch that gave the deliberate
+   * posture and the forgotten one the same running system: naming this driver IS the choice.
+   */
+  readonly protection: DriverProtection = {
+    tenant: {
+      backstop: 'none',
+      reason: 'sqlite-memory is a test driver with no engine-level row security to apply.',
+    },
+    backoffice: {
+      backstop: 'none',
+      reason: 'sqlite-memory is a test driver with no engine-level row security to apply.',
+    },
+    central: {
+      backstop: 'none',
+      reason:
+        "the central plane holds the deployment's own relations and no per-tenant rows, and this " +
+        'driver has no engine-level row security either way.',
+    },
+  }
   readonly contractVersion = ISOLATION_CONTRACT_VERSION
 
   connectionName(tenantId: string): string {

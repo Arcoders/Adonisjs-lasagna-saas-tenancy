@@ -1,11 +1,10 @@
 import { emitIsthmusEvent } from '../../isthmus/audit.js'
 import { assertSafeIdentifier } from '../../sdk/guarded_identifier.js'
 import type { ScopedPlane } from '../../types/isolation_kind.js'
-
-/** Anything exposing Lucid's `rawQuery`: a `QueryClient` or a `TransactionClient`. */
-export interface RowScopeRunner {
-  rawQuery(sql: string, bindings?: any[]): Promise<unknown>
-}
+// ONE DECLARATION AND IT USED TO BE TWO. This module declared a `RowScopeRunner` with a body
+// identical to `rls.ts`'s published `RlsQueryRunner`, and ABI-08 reported it the moment ISO-09's
+// `GucSetter` made the shape part of a published signature. See `../row_scope_runner.ts`.
+import type { RlsQueryRunner } from '../row_scope_runner.js'
 
 /**
  * A PostgreSQL custom setting must be `class.name` (a dotted pair) so the server accepts it without a
@@ -44,7 +43,7 @@ const GUC_NAME = /^[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*$/i
  * mints no brand, which is exactly what ISO-09's choke exists to have none of.
  */
 export async function setRowScopeGuc(
-  runner: RowScopeRunner,
+  runner: RlsQueryRunner,
   plane: ScopedPlane,
   tenantId: string,
   guc: string

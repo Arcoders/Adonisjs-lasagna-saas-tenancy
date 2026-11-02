@@ -4,7 +4,11 @@ import type { TenantPoolStat } from './connection_pool_check.js'
 import type { IsthmusCountersSnapshot } from '../../isthmus/audit.js'
 import { ISTHMUS_REGISTRY } from '../../isthmus/registry.js'
 import { NO_SILENT_GUARD_ALLOWLIST } from '../../isthmus/no_silent_guard_allowlist.js'
-import { QUOTA_CEILING_GAUGE } from '../../observability/unpublished/names.js'
+import {
+  QUOTA_CEILING_GAUGE,
+  RLS_PROTECTED_SET_GAUGE,
+} from '../../observability/unpublished/names.js'
+import type { ProtectedPlaneStat } from '../../isolation/unpublished/protected_set_report.js'
 import type { SatelliteMetricsSnapshot } from '../satellite_metrics.js'
 
 /**
@@ -35,6 +39,17 @@ export interface MetricsSnapshot {
   isthmus?: IsthmusCountersSnapshot
   /** Families contributed by installed satellites. Optional for the same reason. */
   satellites?: SatelliteMetricsSnapshot
+  /**
+   * ISO-05's per-plane derived protected set, as boot derived it.
+   *
+   * Optional because a snapshot literal predating it stays valid, and ABSENT rather than an array of
+   * zeros when boot has not derived one: a scrape in a process that never booted sol has no answer,
+   * and three gauges reading zero would publish "no relation is protected" as a measurement nobody
+   * made. The renderer therefore emits this family only when the answer exists, which is the same
+   * distinction `16-health-doctor.md`'s HLT-03 draws between a check that passed and one that never
+   * ran.
+   */
+  rlsProtectedSet?: readonly ProtectedPlaneStat[]
 }
 
 const CIRCUIT_STATE_VALUE: Record<string, number> = { CLOSED: 0, HALF_OPEN: 1, OPEN: 2 }
@@ -121,6 +136,31 @@ export function renderPrometheus(snapshot: MetricsSnapshot): string {
       const labels = { connection: p.connection, tenant_id: p.tenantId ?? '' }
       lines.push(metricLine('multitenancy_pool_saturation_ratio', labels, p.ratio))
       lines.push(metricLine('multitenancy_pool_pending_acquires', labels, p.numPending))
+    }
+  }
+
+  // ISO-05's observability half. Emitted for every plane including the ones with nothing on them,
+  // because a count of zero on an armed plane and a count of zero on a plane nobody walls are
+  // different states and the whole reason this family exists is that they used to be one silence.
+  const planes = snapshot.rlsProtectedSet
+  if (planes !== undefined) {
+    lines.push(
+      `# HELP ${RLS_PROTECTED_SET_GAUGE.relations} Per-tenant relations ISO-05 derived as needing a row policy on this plane.`
+    )
+    lines.push(`# TYPE ${RLS_PROTECTED_SET_GAUGE.relations} gauge`)
+    lines.push(
+      `# HELP ${RLS_PROTECTED_SET_GAUGE.rowScope} 1 when the active isolation driver walls this plane with a row predicate.`
+    )
+    lines.push(`# TYPE ${RLS_PROTECTED_SET_GAUGE.rowScope} gauge`)
+    lines.push(
+      `# HELP ${RLS_PROTECTED_SET_GAUGE.armed} 1 when this plane's installedBy migration is in the applied-migration ledger.`
+    )
+    lines.push(`# TYPE ${RLS_PROTECTED_SET_GAUGE.armed} gauge`)
+    for (const plane of planes) {
+      const labels = { plane: plane.plane }
+      lines.push(metricLine(RLS_PROTECTED_SET_GAUGE.relations, labels, plane.relations))
+      lines.push(metricLine(RLS_PROTECTED_SET_GAUGE.rowScope, labels, plane.rowScope ? 1 : 0))
+      lines.push(metricLine(RLS_PROTECTED_SET_GAUGE.armed, labels, plane.armed ? 1 : 0))
     }
   }
 

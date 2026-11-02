@@ -5,6 +5,7 @@ import type { TenantModelContract } from '../../types/contracts.js'
 import type { ActiveTenantScope } from '../../types/scope.js'
 import type { PluginReadOnlyConfig } from '../../types/config.js'
 import { ISOLATION_CONTRACT_VERSION } from '../driver.js'
+import type { DriverProtection } from '../driver.js'
 import type {
   DestroyOptions,
   IsolationDriverName,
@@ -46,6 +47,13 @@ import {
  */
 export default abstract class PooledPgDriver implements ProvisionableDriver {
   abstract readonly name: IsolationDriverName
+  /**
+   * ABSTRACT rather than declared here, because the two subclasses differ on exactly the plane this
+   * base owns the pool for: `schema-pg` walls the tenant plane with a schema and `database-pg` with a
+   * database. Writing a shared answer here would be the mistake an earlier version of ISO-05's own
+   * block made, calling the tenant plane's backstop `schema` under every driver.
+   */
+  abstract readonly protection: DriverProtection
   readonly contractVersion = ISOLATION_CONTRACT_VERSION
   protected readonly templateConnectionName: string
   readonly #label: string

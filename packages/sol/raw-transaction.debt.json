@@ -205,7 +205,16 @@
         "why": "The one boot read of the server's own `max_connections` and `superuser_reserved_connections`, from which this node's connection ceiling is derived. It is central-plane for the same reason `rls_boot_probe.ts` is: `boot/isolation_wiring.ts` calls it with `config.centralConnectionName`, and `current_setting` answers for the whole server rather than for anything a tenant owns, so no scope exists or is wanted at boot. It cannot be a scope-minted transaction: it runs before the first tenant is classified, and the number it reads is what bounds every connection the process will later open."
       }
     },
-    "src/isolation/unpublished/default_lucid_adapter.ts": {
+    "src/isolation/unpublished/derive_protected_relations.ts": {
+    "connection": {
+      "count": 2,
+      "planes": [
+        "central"
+      ],
+      "why": "ISO-05's one read of the applied-migration ledger, twice on the same connection: an information_schema probe asking whether `adonis_schema` exists at all, and the SELECT of its `name` column. It is central-plane for the same reason `rls_boot_probe.ts` and `derive_connection_ceiling.ts` are, and the two rows beside it say it in the same words: `boot/isolation_wiring.ts` resolves it from `config.centralConnectionName`, and both migrations this derivation asks about are central ones, since the backoffice backstop creates policies in the shared schema and the rowscope tenant backstop creates them on the shared tables. Neither is a per-tenant migration and neither can be a scope-minted transaction: this runs in `boot`, before the first tenant is classified, and what it decides is which relations the probe is then asked about. The split into two calls is deliberate rather than incidental: a missing `adonis_schema` is an empty ledger and not a failure, so the existence question is asked separately from the read, and a read that THROWS stays distinguishable from a host that has applied nothing."
+    }
+  },
+  "src/isolation/unpublished/default_lucid_adapter.ts": {
       "connection": {
         "count": 1,
         "planes": ["seam"],

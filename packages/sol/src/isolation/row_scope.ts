@@ -1,6 +1,6 @@
 import { DEFAULT_BACKOFFICE_RLS_GUC } from './rls.js'
+import { PLANE_ROW_SCOPE } from './plane_row_scope.js'
 import { mintRowScopeBound } from './unpublished/row_scope_bound.js'
-import { setRowScopeGuc } from './unpublished/row_scope_guc.js'
 import type { RowScopeBound } from '../types/row_scope.js'
 import type { ActiveTenantScope } from '../types/scope.js'
 
@@ -69,7 +69,7 @@ export async function withBackofficeRls<T>(
 ): Promise<T> {
   const guc = options.gucName ?? DEFAULT_BACKOFFICE_RLS_GUC
   return scope.transaction('backoffice', async (trx) => {
-    await setRowScopeGuc(trx, 'backoffice', scope.tenantId, guc)
+    await PLANE_ROW_SCOPE.backoffice.set(trx, scope.tenantId, guc)
     return fn(mintRowScopeBound('backoffice', scope.tenantId, trx))
   })
 }

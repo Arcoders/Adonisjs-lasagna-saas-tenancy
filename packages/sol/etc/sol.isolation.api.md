@@ -6,29 +6,36 @@
 
 import type { Database } from '@adonisjs/lucid/database';
 import type { DateTime } from 'luxon';
+import type { HttpContext } from '@adonisjs/core/http';
+import type { HttpRequest } from '@adonisjs/core/http';
 import type { MigratorOptions } from '@adonisjs/lucid/types/migrator';
 import { QueryClientContract } from '@adonisjs/lucid/types/database';
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
 
 // @public
-export function assertRowScopeRlsPresent(catalogRows: RlsCatalogRow[], tables: string[], scopeColumn: string): void;
+export function assertRowScopeRlsPresent(catalogRows: readonly RlsCatalogRow[], relations: readonly ProtectedRelation[]): void;
 
 // @public
-export function assertRowScopeTablesDeclared(tables: readonly string[]): void;
+export function assertRowScopeTablesDeclared(relations: readonly ProtectedRelation[], armedPlanes: readonly Plane[]): void;
 
 // @public
 export function backofficeTable(table: string): string;
 
 // @public
-export const DEFAULT_BACKOFFICE_RLS_GUC = "app.backoffice_tenant_id";
+export const DEFAULT_BACKOFFICE_RLS_GUC: "app.backoffice_tenant_id";
 
 // @public
-export const DEFAULT_RLS_GUC = "app.tenant_id";
+export const DEFAULT_RLS_GUC: "app.tenant_id";
 
 // @public (undocumented)
 export interface DestroyOptions {
     keepData?: boolean;
 }
+
+// @public
+export type DriverProtection = {
+    readonly [P in Plane]: PlaneProtectionPolicy<P>;
+};
 
 // @public
 export interface ExtensionProvisionSummary extends VectorProvisionSummary {
@@ -39,12 +46,15 @@ export interface ExtensionProvisionSummary extends VectorProvisionSummary {
 export function getActiveDriver(): Promise<IsolationDriver>;
 
 // @public
+export type GucSetter = (runner: RlsQueryRunner, tenantId: string, guc: string) => Promise<void>;
+
+// @public
 export function installExtension(conn: {
     rawQuery: (sql: string) => Promise<unknown>;
 }, name: string, schema?: string): Promise<void>;
 
 // @public
-export const ISOLATION_CONTRACT_VERSION = 3;
+export const ISOLATION_CONTRACT_VERSION = 4;
 
 // @public
 export interface IsolationDriver {
@@ -62,6 +72,7 @@ export interface IsolationDriver {
     migrate(scope: ActiveTenantScope, opts: MigrateOptions): Promise<MigrateResult>;
     // (undocumented)
     readonly name: IsolationDriverName;
+    readonly protection: DriverProtection;
     reset(scope: ActiveTenantScope): Promise<void>;
     tableLocation(tenant: TenantModelContract): TableLocation;
 }
@@ -118,11 +129,78 @@ export const PGVECTOR_EXTENSION = "vector";
 export const PGVECTOR_EXTENSION_SCHEMA = "extensions";
 
 // @public
+export const PLANE_ROW_SCOPE: {
+    readonly tenant: {
+        readonly rowScope: true;
+        readonly guc: "app.tenant_id";
+        readonly set: (runner: RlsQueryRunner, tenantId: string, guc: string) => Promise<void>;
+        readonly installedBy: "enable_rls_tenant_isolation";
+        readonly declinable: {
+            readonly declinable: false;
+            readonly reason: string;
+        };
+    };
+    readonly backoffice: {
+        readonly rowScope: true;
+        readonly guc: "app.backoffice_tenant_id";
+        readonly set: (runner: RlsQueryRunner, tenantId: string, guc: string) => Promise<void>;
+        readonly installedBy: "enable_rls_backoffice_isolation";
+        readonly declinable: {
+            readonly flag: "acknowledgeNoBackofficeBackstop";
+        };
+    };
+    readonly central: {
+        readonly rowScope: false;
+        readonly reason: string;
+    };
+};
+
+// @public
+export type PlaneDecline = {
+    readonly flag: AcknowledgementFlag;
+} | {
+    readonly declinable: false;
+    readonly reason: string;
+};
+
+// @public
+export type PlaneProtectionPolicy<P extends Plane> = {
+    readonly backstop: 'schema';
+} | {
+    readonly backstop: 'database';
+} | {
+    readonly backstop: 'none';
+    readonly reason: string;
+} | (P extends RowScopePlane ? {
+    readonly backstop: 'row-scope';
+} : never);
+
+// @public
+export type PlaneRowScope = {
+    readonly rowScope: true;
+    readonly guc: string;
+    readonly set: GucSetter;
+    readonly installedBy: MigrationId;
+    readonly declinable: PlaneDecline;
+} | {
+    readonly rowScope: false;
+    readonly reason: string;
+};
+
+// @public
 export function probeRlsCatalog(db: {
     connection(name: string): {
         rawQuery(sql: string, bindings?: unknown[]): Promise<any>;
     };
 }, connectionName: string, schema: string, tables: string[], scopeColumn: string): Promise<RlsCatalogRow[]>;
+
+// @public
+export interface ProtectedRelation {
+    readonly model: string;
+    readonly plane: RowScopePlane;
+    readonly relation: string;
+    readonly tenantColumn: string;
+}
 
 // @public
 export interface ProvisionableDriver extends IsolationDriver {
@@ -193,6 +271,16 @@ export interface RlsTransactor {
     // (undocumented)
     transaction<R>(callback: (trx: RlsQueryRunner) => Promise<R>): Promise<R>;
 }
+
+// @public
+export function rowScopeOf(plane: Plane): Extract<PlaneRowScope, {
+    rowScope: true;
+}> | undefined;
+
+// @public
+export type RowScopePlane = {
+    [P in Plane]: (typeof PLANE_ROW_SCOPE)[P]['rowScope'] extends true ? P : never;
+}[Plane];
 
 // @public
 export function setTenantRlsGuc(runner: RlsQueryRunner, tenantId: string, options?: SetTenantRlsGucOptions): Promise<void>;

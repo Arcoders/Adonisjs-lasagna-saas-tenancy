@@ -191,8 +191,8 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/health/health_controller.ts` | `./health` | `packages/sol/src/health/unpublished/health_controller.ts` | unpublished | carried |  |  |
 | `src/health/health_service.ts` | `./health` | `packages/sol/src/health/health_service.ts` | `/health` | carried |  |  |
 | `src/health/index.ts` | `./health` |  | unpublished | dropped |  |  |
-| `src/health/metrics_collector.ts` | `./health` | `packages/sol/src/health/unpublished/metrics_collector.ts` | unpublished | rewritten | imports-departing |  |
-| `src/health/metrics_exporter.ts` | `./health` | `packages/sol/src/health/unpublished/metrics_exporter.ts` | unpublished | carried |  |  |
+| `src/health/metrics_collector.ts` | `./health` | `packages/sol/src/health/unpublished/metrics_collector.ts` | unpublished | rewritten | imports-departing | wave 4 |
+| `src/health/metrics_exporter.ts` | `./health` | `packages/sol/src/health/unpublished/metrics_exporter.ts` | unpublished | carried |  | wave 4 |
 | `src/health/routes.ts` | `./health` | `packages/sol/src/health/routes.ts` | `/health` | carried |  |  |
 | `src/health/satellite_metrics.ts` | `./health` | `packages/sol/src/health/satellite_metrics.ts` | `/health` | rewritten | seam |  |
 | `src/helpers/index.ts` | `.` |  | unpublished | dropped |  |  |
@@ -340,7 +340,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/services/impersonation_service.ts` | `.`, `./services` | `@adonisjs-lasagna/impersonation` | unpublished | departs |  |  |
 | `src/services/index.ts` | `.`, `./services` |  | unpublished | dropped |  |  |
 | `src/services/isolation/active_driver.ts` | `.`, `./internal`, `./services` | `packages/sol/src/isolation/active_driver.ts` | `/isolation` | rewritten | seam |  |
-| `src/services/isolation/built_in_drivers.ts` | internal, 1 entry import it | `packages/sol/src/isolation/unpublished/built_in_drivers.ts` | unpublished | carried |  |  |
+| `src/services/isolation/built_in_drivers.ts` | internal, 1 entry import it | `packages/sol/src/isolation/unpublished/built_in_drivers.ts` | unpublished | carried |  | wave 4 |
 | `src/services/isolation/connection_established.ts` | internal, 3 entries import it | `packages/sol/src/isolation/unpublished/connection_established.ts` | unpublished | carried |  | wave 3 |
 | `src/services/isolation/connection_identity_seal.ts` | internal, 3 entries import it | `packages/sol/src/isolation/unpublished/connection_identity_seal.ts` | unpublished | carried |  |  |
 | `src/services/isolation/connection_lru.ts` | internal, 13 entries import it | `packages/sol/src/isolation/unpublished/connection_lru.ts` | unpublished | carried |  | wave 3 |
@@ -355,7 +355,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/services/isolation/pooled_pg_driver.ts` | internal, 3 entries import it | `packages/sol/src/isolation/unpublished/pooled_pg_driver.ts` | unpublished | carried |  | wave 3 |
 | `src/services/isolation/registry.ts` | `.`, `./services` | `packages/sol/src/isolation/registry.ts` | `/isolation` | rewritten | doc-comment | wave 3 |
 | `src/services/isolation/rls.ts` | `.`, `./services` | `packages/sol/src/isolation/rls.ts` | `/isolation` | rewritten | doc-comment | wave 4 |
-| `src/services/isolation/rls_boot_probe.ts` | internal, 1 entry import it | `packages/sol/src/isolation/rls_boot_probe.ts` | `/isolation` | carried |  |  |
+| `src/services/isolation/rls_boot_probe.ts` | internal, 1 entry import it | `packages/sol/src/isolation/rls_boot_probe.ts` | `/isolation` | carried |  | wave 4 |
 | `src/services/isolation/rowscope_pg_driver.ts` | `.`, `./services` | `packages/sol/src/isolation/unpublished/rowscope_pg_driver.ts` | unpublished | carried |  | wave 3 |
 | `src/services/isolation/schema_pg_driver.ts` | `.`, `./services` | `packages/sol/src/isolation/unpublished/schema_pg_driver.ts` | unpublished | carried |  | wave 3 |
 | `src/services/isolation/sqlite_memory_driver.ts` | `.`, `./services` | `packages/sol/src/isolation/unpublished/sqlite_memory_driver.ts` | unpublished | carried |  | wave 3 |
@@ -368,7 +368,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/services/metrics/flusher.ts` | internal, 4 entries import it | `@adonisjs-lasagna/metrics` | unpublished | departs |  |  |
 | `src/services/metrics_service.ts` | `.`, `./services` | `@adonisjs-lasagna/metrics` | unpublished | departs |  |  |
 | `src/services/metrics_validation.ts` | internal, 4 entries import it | `@adonisjs-lasagna/metrics` | unpublished | departs |  |  |
-| `src/services/observability/names.ts` | internal, 7 entries import it | `packages/sol/src/observability/unpublished/names.ts` | unpublished | carried |  |  |
+| `src/services/observability/names.ts` | internal, 7 entries import it | `packages/sol/src/observability/unpublished/names.ts` | unpublished | carried |  | wave 4 |
 | `src/services/observability/plugin_names.ts` | internal, 1 entry import it | `packages/sol/src/observability/unpublished/plugin_names.ts` | unpublished | carried |  |  |
 | `src/services/plugin_core_access.ts` | `.`, `./services` | `packages/sol/src/plugin/unpublished/plugin_core_access.ts` | unpublished | carried |  |  |
 | `src/services/plugin_data_change.ts` | internal, 1 entry import it | `packages/sol/src/plugin/unpublished/plugin_data_change.ts` | unpublished | rewritten | imports-departing | wave 3 |

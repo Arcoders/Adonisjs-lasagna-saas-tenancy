@@ -4,6 +4,8 @@ import type { MigratorOptions } from '@adonisjs/lucid/types/migrator'
 import type { TenantModelContract } from '../types/contracts.js'
 import type { ActiveTenantScope } from '../types/scope.js'
 import type { PluginReadOnlyConfig } from '../types/config.js'
+import type { Plane } from '../types/isolation_kind.js'
+import type { RowScopePlane } from './plane_row_scope.js'
 
 /**
  * The four shipped driver names, plus any custom name a host registers via
@@ -70,7 +72,16 @@ export interface MigrateResult {
  * `tableLocation()` (a bare version bump would only warn for a v1/unversioned
  * driver and let it register, then crash at first call).
  *
- * v3 (current): LIF-02. `connect`, `provision`, `reset` and `migrate` take an
+ * v4 (current): ISO-05. The required {@link IsolationDriver.protection} member, which is the
+ * driver's answer to what each plane's engine-level backstop is. A MAJOR bump for the same reason v2
+ * was: a required member was added, so the registry pairs it with an unconditional shape check that
+ * refuses a driver answering for fewer than the three planes rather than letting it register and
+ * derive an empty protected set at boot. Requiredness is also the only half of this that reaches a
+ * driver a host registers at runtime as plain JavaScript, which a `Record` over sol's own built-in
+ * names structurally cannot, and `FINDINGS.md` F66 records what the opposite choice cost: a driver
+ * that omitted the OPTIONAL `assertConnected` silently lost a fail-closed check.
+ *
+ * v3: LIF-02. `connect`, `provision`, `reset` and `migrate` take an
  * {@link ActiveTenantScope} where they took a `TenantModelContract`. The four are exactly the methods
  * that open a tenant connection, so a custom driver compiled against v2 would accept a tenant nobody
  * classified at the one seam the lifecycle check exists to cover. This is a MAJOR bump and the
@@ -78,7 +89,44 @@ export interface MigrateResult {
  * a v2 driver that registered would read `scope.id` as `undefined` and build a connection name from
  * it, which is a cross-tenant routing bug rather than a crash.
  */
-export const ISOLATION_CONTRACT_VERSION = 3
+export const ISOLATION_CONTRACT_VERSION = 4
+
+/**
+ * What one plane's engine-level backstop is under THIS driver, as a closed discriminated object.
+ *
+ * ISO-05's first sentence is the whole reason this is a member of the driver and not of the plane: "a
+ * plane is a logical axis, not a physical place", so which schema, which database or which shared
+ * table a plane's rows land in is the driver's answer, and the backstop under a plane cannot be a
+ * property of the plane alone. The tenant plane is walled by a schema under `schema-pg` and by a row
+ * predicate under `rowscope-pg`, and an earlier version of ISO-05's own block got this wrong by
+ * writing the tenant plane's backstop as `schema` for every driver.
+ *
+ * THE `row-scope` ARM IS CONDITIONAL ON THE PLANE and that is the tie `06-isolation.md` section 4
+ * calls a type that "cannot be written half". {@link RowScopePlane} is derived from
+ * `PLANE_ROW_SCOPE`, so a driver that declares `row-scope` for the central plane, whose entry owns no
+ * setting, does not compile: there would be no setting for its policy to read and no setter to run,
+ * which is a wall with nothing behind it. That is ISO-09's third mutant.
+ *
+ * `none` carries a written reason and the other three do not, because the other three ARE the reason:
+ * a plane answering `schema` has said what its wall is. `none` is the answer that needs a sentence,
+ * and `11-config-boot.md`'s CFG-05 removed the environment branch that used to let it be implied, so
+ * a test driver says it is a test driver with no engine rather than being skipped by a condition
+ * somebody wrote at a call site.
+ */
+export type PlaneProtectionPolicy<P extends Plane> =
+  | { readonly backstop: 'schema' }
+  | { readonly backstop: 'database' }
+  | { readonly backstop: 'none'; readonly reason: string }
+  | (P extends RowScopePlane ? { readonly backstop: 'row-scope' } : never)
+
+/**
+ * A driver's answer for every plane, total over the closed plane array.
+ *
+ * Keyed on `Plane` rather than written as three members, so a fourth plane added to
+ * `ISOLATION_PLANES` is a compile error in every driver in the same build, which is ISO-09's first
+ * mutant and the half of it that reaches this file.
+ */
+export type DriverProtection = { readonly [P in Plane]: PlaneProtectionPolicy<P> }
 
 /**
  * Where a tenant's per-tenant tables physically live, as a closed discriminated
@@ -130,11 +178,19 @@ export interface TableLocationRowscope {
    */
   readonly scopeColumn: string
   /**
-   * Whether row-level security backstops the scope column. Reflects
-   * `isolation.rowScopeRls`, which the provider BOOT-VERIFIES against the RLS
-   * catalog when `true` (it refuses to start unless every scoped table has RLS
-   * enabled, forced, policied, and a NOT NULL scope column). This accessor does
-   * no IO; it reports that boot-verified configured intent.
+   * Whether row-level security backstops the scope column, read from the driver's own
+   * {@link IsolationDriver.protection} for the tenant plane.
+   *
+   * It used to reflect `isolation.rowScopeRls`, a configuration flag ISO-05 deleted along with
+   * `isolation.rowScopeTables`. The difference is which question gets answered: the flag was an
+   * operator's claim that the policies were installed, and an unset flag read the same as a
+   * deliberate "no", while `protection` is the driver's declaration of what this plane's wall IS.
+   *
+   * It therefore reports the DECLARED posture and not an observed one, which is what a synchronous
+   * accessor that does no IO can honestly report. Whether the `installedBy` migration has actually
+   * been applied is a read of the host's migration ledger, and boot does it: a plane walled by a row
+   * predicate whose relations have no policy fails the boot through ISO-06 before the request macro
+   * is installed, so a caller holding a placement value is already past that check.
    */
   readonly rls: boolean
   /**
@@ -183,6 +239,21 @@ export interface IsolationDriver {
    * registry warns rather than fails when it is absent.
    */
   readonly contractVersion?: number
+
+  /**
+   * REQUIRED: what each plane's engine-level backstop is under this driver.
+   *
+   * It is required and its type carries no `undefined` member, so "I did not decide" has no spelling,
+   * and that is deliberate on a security member: `deriveProtectedRelations` reads it to decide which
+   * relations have to carry a policy, so a driver that could omit it would derive an empty protected
+   * set and every assertion downstream would be vacuous. That is the failure this whole cluster is an
+   * instance of.
+   *
+   * It is a declaration and never a comparison against {@link IsolationDriver.name}. The driver name
+   * enters sol's decisions only as the key that selects the driver, which is what lets a host's own
+   * driver answer the same question as a built-in one.
+   */
+  readonly protection: DriverProtection
 
   /**
    * OPTIONAL hook: stamp something on a client the adapter just resolved for

@@ -4,6 +4,7 @@ import {
   type IsolationDriver,
   type IsolationDriverName,
 } from './driver.js'
+import { assertDriverProtection } from './unpublished/validate_driver_protection.js'
 
 /**
  * Holds the active `IsolationDriver` plus any alternates registered by user
@@ -45,11 +46,20 @@ export default class IsolationDriverRegistry extends ExtensionRegistry<string, I
       throw new Error(
         `IsolationDriverRegistry: driver "${driver.name}" declares isolation contract ` +
           `v${declared || 'none'} and this core requires v${ISOLATION_CONTRACT_VERSION}. ` +
-          `v3 takes an ActiveTenantScope where v2 took a tenant model on connect(), provision(), ` +
-          `reset() and migrate(): accept the scope, read the tenant from scope.tenant, and set ` +
+          `v4 adds the required \`protection\` record (ISO-05), the driver's answer to what each ` +
+          `isolation plane's engine-level backstop is; v3 took an ActiveTenantScope where v2 took a ` +
+          `tenant model on connect(), provision(), reset() and migrate(). Answer for all three ` +
+          `planes, accept the scope, read the tenant from scope.tenant, and set ` +
           `contractVersion: ${ISOLATION_CONTRACT_VERSION}.`
       )
     }
+    // ISO-05's registration-time half, and it is a SEPARATE check from the version comparison above
+    // rather than implied by it, which is the lesson the v2 bump recorded in this file's docblock: a
+    // version is a claim a driver makes about itself, so a driver declaring v4 with two planes
+    // answered out of three satisfies the comparison and still derives a short protected set. The
+    // same reasoning that put `tableLocation`'s presence check here unconditionally puts this one
+    // here.
+    assertDriverProtection(driver)
     if (typeof driver.tableLocation !== 'function') {
       throw new Error(
         `IsolationDriverRegistry: driver "${driver.name}" does not implement tableLocation() ` +
