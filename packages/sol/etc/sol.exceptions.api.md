@@ -7,7 +7,7 @@
 import { Exception } from '@adonisjs/core/exceptions';
 
 // @public
-export const CLIENT_SCOPE_REFUSALS: readonly ["no-scope", "unbranded-client", "tenant-mismatch", "connection-mismatch"];
+export const CLIENT_SCOPE_REFUSALS: readonly ["no-scope", "unbranded-client", "tenant-mismatch", "plane-mismatch", "connection-mismatch"];
 
 // @public (undocumented)
 export type ClientScopeRefusal = (typeof CLIENT_SCOPE_REFUSALS)[number];

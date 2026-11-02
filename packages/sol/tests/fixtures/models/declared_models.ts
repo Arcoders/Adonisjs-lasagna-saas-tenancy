@@ -36,7 +36,12 @@ registerModel(FixtureOrder)
 
 /** The composed per-tenant backoffice form: the mixin writes two statics and the model writes three. */
 export class FixtureInvoice extends compose(BaseModel, PerTenantBackofficePlane) {
-  static tenantColumn = 'tenant_id'
+  // THE COLUMN IS DELIBERATELY NOT `tenant_id`, and the campaign is why. A mutant that hard-coded
+  // `'tenant_id'` inside ISO-02's choke instead of reading `tenantColumnOf` passed every test while
+  // putting back the shape ISO-01 is named after: a default that is right for most models and
+  // silently wrong for the one that renamed its column. With two fixtures declaring two columns, the
+  // body has to read the model.
+  static tenantColumn = 'owner_tenant_id'
   static tenantNull = 'not-null' as const
   // A grant sol's own code enforces. `'reporting:read'` is the DOC EXAMPLE of a satellite's
   // augmentation in `types/platform_grants.ts` and not a member here, which is the first thing this
@@ -121,3 +126,22 @@ registerModel(FixtureRedeclared)
  * @sol-model-scan expected the scan's own rule 1 and rule 3 are what this class is a witness for
  */
 export class FixtureUndeclared extends BaseModel {}
+
+/**
+ * ISO-02'S SHADOW WITNESS, which is the same trap as `FixtureShadowed` one declaration over.
+ * `static tenantColumn: string` with no initializer satisfies `registerModel`'s constraint, because
+ * the constraint reads the TYPE, and emits `static tenantColumn;` so the value is `undefined`. What
+ * would be built from it is a filter with no column, which is the whole shared relation handed to one
+ * tenant, so `tenantColumnOf` refuses at the first `forTenant` call and this class is the model that
+ * proves the refusal is reachable.
+ *
+ * It carries no scan marker on purpose: `check-model-declarations.mjs`'s emit rule is about `plane`
+ * and `scope`, so this class violates none of its rules, and the name it shadows is
+ * `check-emitted-statics.mjs`'s subject.
+ */
+export class FixtureShadowedColumn extends TenantBackofficeModel {
+  static tenantColumn: string
+  static tenantNull = 'not-null' as const
+  static platformRead = { denied: 'A witness relation is nobody to read across tenants.' }
+}
+registerModel(FixtureShadowedColumn)

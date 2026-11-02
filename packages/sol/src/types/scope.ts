@@ -1,4 +1,5 @@
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
+import type { ScopedPlane } from './isolation_kind.js'
 import type { TenantModelContract } from './contracts.js'
 import type { TenantLifecycleDisposition, TenantRefusalReason } from './lifecycle.js'
 import type { PlatformSession } from './platform_session.js'
@@ -214,7 +215,7 @@ export interface ActiveTenantScope {
    * plane, and the reason `{ client: trx }` stops being something any caller can assemble.
    *
    * It hands `fn` a {@link ScopedTransaction}, which is Lucid's own transaction client plus a brand
-   * naming this scope's tenant and horizon. The adapter then reads those two facts off the client
+   * naming this scope's tenant, horizon and plane. The adapter then reads those facts off the client
    * alone, which is what turns "this client came from scope A and is being used inside scope B" from
    * a thing nothing can see into a refusal.
    *
@@ -222,8 +223,20 @@ export interface ActiveTenantScope {
    * cost this interface's own docblock now carries. A free `openScopedTransaction(scope, fn)` would
    * have kept the value cloneable and left the invariant's statement describing something this
    * package does not have.
+   *
+   * THE PLANE IS AN ARGUMENT AND SCP-04 SPELLS THIS `scope.transaction(fn)`, which is a divergence
+   * measured by ISO-02 rather than a preference, and it is the one that makes the invariant's own
+   * sentence true. A transaction lives on ONE Lucid connection, and the two planes this method
+   * governs do not share one: under `schema-pg` and `database-pg` the tenant plane is
+   * `driver.connectionName(tenantId)` and the shared plane is `backofficeConnectionName`, which is a
+   * host's configured name and the connection `BackofficeBaseModel.connection` is set to at boot. So
+   * a one-argument mint can reach exactly one of the two planes its block claims, and before ISO-02
+   * it reached the tenant plane only, which is why nothing had asked: `forTenant` is the shared
+   * plane's only entry and it lands here. There is no default argument, because a default plane is
+   * the absence folded into an answer that `06-isolation.md`'s ISO-01 exists to delete, and a client
+   * on the wrong connection is refused by the adapter rather than silently routed.
    */
-  transaction<T>(fn: (trx: ScopedTransaction) => T | Promise<T>): Promise<T>
+  transaction<T>(plane: ScopedPlane, fn: (trx: ScopedTransaction) => T | Promise<T>): Promise<T>
 }
 
 /**
@@ -252,15 +265,31 @@ export interface ScopedTransactionScope {
 
   /** Which door opened the minting scope, so a refusal says where to look. */
   readonly entry: ScopeEntryKind
+
+  /**
+   * Which plane this transaction was opened against, which is what the adapter's connection compare
+   * needs in order to know what the right connection IS.
+   *
+   * IT IS HERE BECAUSE THE COMPARE WAS WRONG FOR ONE OF THE TWO PLANES SCP-04 GOVERNS, measured by
+   * ISO-02 on the first call site that needed a shared-plane client. The compare derived its expected
+   * connection from `driver.connectionName(scope.tenantId)` for both planes, and a shared-plane
+   * relation lives on `backofficeConnectionName`, so a correctly minted backoffice transaction was
+   * refused with `connection-mismatch` and the only client that could pass was one on the tenant's
+   * own connection, where the relation is not. The plane is on the brand rather than inferred from
+   * the connection name, because inferring it would mean comparing a name against a name to decide
+   * which name to compare.
+   */
+  readonly plane: ScopedPlane
 }
 
 /**
  * SCP-04's value: a Lucid transaction client that knows which scope opened it.
  *
- * `forTenant(scope)` accepts this type and no other, which is `06-isolation.md`'s ISO-02 and lands in
- * wave 4. Until then the compile-failure half of SCP-04 has no witness in this tree, which the
- * invariant's own block says in those words, and what wave 3 observes is the brand, the adapter's
- * refusal and the scan.
+ * `forTenant` accepts this type and no other, which is `06-isolation.md`'s ISO-02 and landed with it:
+ * the paragraph this one replaces said the compile-failure half of SCP-04 had no witness in this tree
+ * and named the wave that would bring one. It is reached through `RowScopeBound`, which carries
+ * the transaction the row-scope setting was set on, so the shared plane's entry cannot name a client
+ * that is not one of these and cannot name one whose precondition was never established.
  *
  * IT EXTENDS A THIRD-PARTY TYPE ON PURPOSE AND THAT IS A DECIDED QUESTION. `03-abi.md`'s ABI-03
  * allowlist takes Lucid's `TransactionClientContract` as its one class-two entry, answered by the

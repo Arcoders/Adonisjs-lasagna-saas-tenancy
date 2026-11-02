@@ -20,6 +20,9 @@ export function assertRowScopeTablesDeclared(tables: readonly string[]): void;
 export function backofficeTable(table: string): string;
 
 // @public
+export const DEFAULT_BACKOFFICE_RLS_GUC = "app.backoffice_tenant_id";
+
+// @public
 export const DEFAULT_RLS_GUC = "app.tenant_id";
 
 // @public (undocumented)
@@ -278,6 +281,14 @@ export interface VectorProvisionSummary {
     failed: number;
     provisioned: number;
     scope: 'central' | 'per-database' | 'skipped';
+}
+
+// @public
+export function withBackofficeRls<T>(scope: ActiveTenantScope, fn: (bound: RowScopeBound<'backoffice'>) => T | Promise<T>, options?: WithBackofficeRlsOptions): Promise<T>;
+
+// @public
+export interface WithBackofficeRlsOptions {
+    gucName?: string | undefined;
 }
 
 // @public

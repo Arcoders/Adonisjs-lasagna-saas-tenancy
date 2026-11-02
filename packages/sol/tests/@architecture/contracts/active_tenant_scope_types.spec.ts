@@ -122,9 +122,12 @@ export function emptyAccepts(): void {
  * there is no way to write the property even with every other member in place.
  */
 export function forgedScopedTransaction(): void {
+  // The projection is COMPLETE here, `plane` included, so the one thing missing is the brand. ISO-02
+  // added that member and leaving it out would have left this directive satisfied by an absent field
+  // rather than by an unwritable one, which is a mutant that stops measuring what it names.
   // @ts-expect-error the brand property is missing and unwritable outside types/scope.ts
   const forged: ScopedTransaction = Object.assign(anyTrx, {
-    scope: { tenantId: 't', expiresAt: 0, entry: 'job' as const },
+    scope: { tenantId: 't', expiresAt: 0, entry: 'job' as const, plane: 'tenant' as const },
   })
   void forged
 }
@@ -175,5 +178,22 @@ export function factsAreReadable(trx: ScopedTransaction): number {
  * compiling and is SCP-04's Null mutant field in the only half wave 3 can witness.
  */
 export async function mintCompiles(): Promise<string> {
-  return anyScope.transaction(async (trx) => trx.scope.tenantId)
+  return anyScope.transaction('tenant', async (trx) => trx.scope.tenantId)
+}
+
+/**
+ * Mutant 13b: the mint with no plane, which ISO-02 made a type error. SCP-04's block spells the mint
+ * `scope.transaction(fn)` and a transaction lives on one connection, so a one-argument mint reaches
+ * exactly one of the two planes the invariant claims; `types/scope.ts` carries the measurement. This
+ * directive is what stops a default plane being added back as a convenience.
+ */
+export async function mintWithoutPlane(): Promise<unknown> {
+  // @ts-expect-error the plane has no default, because a default plane is an absence folded into an answer
+  return anyScope.transaction(async (trx: ScopedTransaction) => trx.scope.tenantId)
+}
+
+/** Mutant 13c: the central plane, which `scope.transaction` does not mint for. */
+export async function mintForCentralPlane(): Promise<unknown> {
+  // @ts-expect-error ScopedPlane excludes 'central', where a raw db.transaction() keeps its spelling
+  return anyScope.transaction('central', async (trx) => trx.scope.tenantId)
 }

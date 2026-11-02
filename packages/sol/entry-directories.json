@@ -13,7 +13,9 @@
 // `src/types/contracts.ts`, the third augmentation no document had named. Wave 3 added `./exceptions`
 // and `./observability` to that second row, because LIF-02's `ActiveTenantScope` lives in
 // `src/types/scope.ts` and imports the tenant model, so the exception that carries a refusal and the
-// log context that stores the scope both reach the augmentation now.
+// log context that stores the scope both reach the augmentation now. Wave 4 added `./models` for the
+// same reason one invariant later: ISO-02's `forTenant` takes that same `ActiveTenantScope`, so the
+// declarations of every model this kernel publishes now reach the tenant model's augmentation.
 //
 // `optionalPeers` names, per entry, the peers `package.json` marks optional that the entry's declarations
 // may import: `/jobs` with `@adonisjs/queue` once the carry lands it, since its hosts opted into the queue
@@ -97,6 +99,7 @@
       "./health",
       "./isolation",
       "./middleware",
+      "./models",
       "./observability",
       "./plugin",
       "./sdk",

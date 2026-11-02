@@ -7,9 +7,9 @@ import {
 } from '../isolation/rls_boot_probe.js'
 import type { MultitenancyConfig } from '../types/config.js'
 import TenantAdapter from '../isolation/unpublished/tenant_adapter.js'
-import { BackofficeBaseModel } from '../models/backoffice_base_model.js'
-import { TenantBaseModel } from '../models/tenant_base_model.js'
-import { CentralBaseModel } from '../models/central_base_model.js'
+import { SOL_BASE_MODELS } from '../models/unpublished/base_models.js'
+import { planeOf } from '../models/plane.js'
+import type { LucidModel } from '@adonisjs/lucid/types/model'
 import IsolationDriverRegistry from '../isolation/registry.js'
 import { assertConfiguredDriverRegistered } from '../isolation/unpublished/validate_driver_choice.js'
 import { BUILT_IN_ISOLATION_DRIVERS } from '../isolation/unpublished/built_in_drivers.js'
@@ -41,8 +41,20 @@ export const isolationWiring: ProviderInstaller = {
     const { app } = ctx
     const config = app.config.get<MultitenancyConfig>('multitenancy')
 
-    BackofficeBaseModel.connection = config.backofficeConnectionName
-    CentralBaseModel.connection = config.centralConnectionName
+    // THIS USED TO NAME THREE CLASSES AND THERE WERE FOUR, which is the defect ISO-02 found here and
+    // the reason the assignment is a loop. ISO-01 added `TenantBackofficeModel` and this block kept
+    // reassigning the two older base classes, so a host that configured any `backofficeConnectionName`
+    // other than the shipped default had every model extending the new class resolve a connection
+    // Lucid does not have. `unpublished/base_models.ts` carries the list and the spec that closes it
+    // against `src/models/`; what is derived HERE is which connection each one gets, out of
+    // `planeOf`, total over the three planes, so a class on a plane nobody mapped is a refusal rather
+    // than a class that silently keeps whatever Lucid gave it. The tenant plane is assigned nothing on
+    // purpose: the driver names a connection per tenant and the adapter asks it per query.
+    for (const model of SOL_BASE_MODELS) {
+      const plane = planeOf(model as unknown as LucidModel)
+      if (plane === 'backoffice') model.connection = config.backofficeConnectionName
+      else if (plane === 'central') model.connection = config.centralConnectionName
+    }
 
     const db = await app.container.make(Database)
     const drivers = await app.container.make(IsolationDriverRegistry)
@@ -146,18 +158,22 @@ export const isolationWiring: ProviderInstaller = {
       }
     }
 
-    // One unified adapter for all three base models. It routes by each model's
-    // declarative `static isolation` marker (tenant / backoffice / central)
-    // rather than by which adapter subclass was attached, so the base classes
-    // are thin shims that just set the marker (see models/base/isolation_kind).
-    // Its resolver-registry dependency is the singleton OBJECT (present since
-    // register()), consumed lazily per query, so constructing it here, before
-    // ResolutionWiring seeds the chain, is safe (documented convenience).
+    // One unified adapter for every base model sol ships. It routes by each model's declarative
+    // `static plane`, read through ISO-01's total `planeOf`, rather than by which adapter subclass
+    // was attached, so the base classes are thin shims that write the declaration. Its
+    // resolver-registry dependency is the singleton OBJECT (present since register()), consumed
+    // lazily per query, so constructing it here, before ResolutionWiring seeds the chain, is safe.
+    //
+    // THE SAME OMISSION AS THE CONNECTIONS ABOVE AND A WORSE ONE, which is why this is a loop too.
+    // Three classes were named and there were four: `TenantBackofficeModel` arrived with ISO-01 and
+    // got neither assignment, so a model extending it kept Lucid's default adapter. Its queries were
+    // never schema-qualified to `backofficeSchemaName`, SCP-04's explicit-client compare never ran on
+    // them, and SCP-05's per-statement session check never ran either. ISO-02's `forTenant` hands its
+    // client through `options.client`, which is exactly the branch that compare lives in, so the
+    // invariant's only entry would have shipped with none of its runtime half.
     const resolvers = await app.container.make(TenantResolverRegistry)
     const unifiedAdapter = new TenantAdapter(db, drivers, resolvers)
-    TenantBaseModel.$adapter = unifiedAdapter
-    BackofficeBaseModel.$adapter = unifiedAdapter
-    CentralBaseModel.$adapter = unifiedAdapter
+    for (const model of SOL_BASE_MODELS) model.$adapter = unifiedAdapter
   },
 
   async start(ctx: InstallerContext): Promise<void> {

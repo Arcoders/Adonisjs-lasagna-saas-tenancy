@@ -22,7 +22,7 @@ import { configure, processCLIArgs, run } from '@japa/runner'
 import { assert } from '@japa/assert'
 import { guaranteeGlobs, type GuaranteeGlobsOptions } from './guarantees.js'
 import { resolveOrderedSpecFiles } from './spec_order.js'
-import { decideUnitExit } from './runner_logic.js'
+import { decideUnitExit, summariseUnitRun, type SummaryLike } from './runner_logic.js'
 
 export interface RunUnitSuiteOptions extends GuaranteeGlobsOptions {
   /**
@@ -74,9 +74,7 @@ export function runUnitSuite(options: RunUnitSuiteOptions = {}): void {
   // Captured so `.finally` can read the authoritative result. `runner:end` fires
   // only when execution reached a clean end, so it doubles as proof the run
   // completed rather than aborting early.
-  let capturedRunner:
-    | { getSummary(): { hasError: boolean; aggregates: { total: number } } }
-    | undefined
+  let capturedRunner: { getSummary(): SummaryLike } | undefined
   let runnerEnded = false
   const captureRunner = ({ runner, emitter }: { runner: any; emitter: any }): void => {
     capturedRunner = runner
@@ -91,12 +89,20 @@ export function runUnitSuite(options: RunUnitSuiteOptions = {}): void {
   })
 
   void Promise.resolve(run()).finally(() => {
-    let summary: { hasError: boolean; aggregates: { total: number } } | undefined
+    let summary: SummaryLike | undefined
     try {
       summary = capturedRunner?.getSummary()
     } catch {
       summary = undefined
     }
+
+    // THE TALLY IS PRINTED HERE AND NOT BY THE REPORTER, which is the repair for a measurement defect
+    // rather than a nicety: japa's error printer crashes on this tree and takes its own "Tests N
+    // failed" line with it, so for one commit the suite's failure count was read by counting the
+    // error blocks that survived, which answered five over a run with seventeen failures. `.finally`
+    // runs after the reporter, so nothing the reporter throws can reach this line.
+    // `summariseUnitRun` carries the whole measurement and its spec.
+    console.error(summariseUnitRun(summary))
 
     const { code, reason } = decideUnitExit({
       sawProcessError,

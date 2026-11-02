@@ -6,8 +6,12 @@
 
 import { BaseModel } from '@adonisjs/lucid/orm';
 import { CamelCaseNamingStrategy } from '@adonisjs/lucid/orm';
+import type { DateTime } from 'luxon';
 import { Exception } from '@adonisjs/core/exceptions';
 import type { LucidModel } from '@adonisjs/lucid/types/model';
+import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model';
+import type { QueryClientContract } from '@adonisjs/lucid/types/database';
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
 
 // @public
 export class BackofficeBaseModel extends BaseModel {
@@ -48,6 +52,11 @@ export function CentralPlane<T extends LucidBaseModelClass>(Base: T): {
 } & T;
 
 // @public
+export interface ForTenantCallable {
+    readonly tenantColumn: string;
+}
+
+// @public
 export type LucidBaseModelClass = new (...args: any[]) => any;
 
 // @public
@@ -57,6 +66,29 @@ export function PerTenantBackofficePlane<T extends LucidBaseModelClass>(Base: T)
     };
     plane: "backoffice";
     scope: "per-tenant";
+    all: never;
+    create: never;
+    createMany: never;
+    createManyQuietly: never;
+    createQuietly: never;
+    fetchOrCreateMany: never;
+    fetchOrNewUpMany: never;
+    find: never;
+    findBy: never;
+    findByOrFail: never;
+    findMany: never;
+    findManyBy: never;
+    findOrFail: never;
+    first: never;
+    firstOrCreate: never;
+    firstOrFail: never;
+    firstOrNew: never;
+    query: never;
+    transaction: never;
+    truncate: never;
+    updateOrCreate: never;
+    updateOrCreateMany: never;
+    forTenant<TModel extends LucidBaseModelClass & ForTenantCallable>(this: TModel, scope: ActiveTenantScope, bound: RowScopeBound<"backoffice">): ScopedModelQuery<LucidModel, InstanceType<TModel>>;
 } & T;
 
 // @public
@@ -87,6 +119,15 @@ export function registeredModels(): readonly (LucidBaseModelClass & PlaneDeclare
 export function registerModel<T extends LucidBaseModelClass & PlaneDeclaredModel>(model: T): T;
 
 // @public
+export class RowScopeBoundMismatchError extends Exception {
+    constructor(modelName: string, scopeTenantId: string, boundTenantId: string);
+    // (undocumented)
+    static readonly code = "E_ROW_SCOPE_BOUND_MISMATCH";
+    // (undocumented)
+    static readonly status = 500;
+}
+
+// @public
 export type ScopeDeclared = {
     readonly scope: 'per-tenant';
     readonly tenantColumn: string;
@@ -98,16 +139,78 @@ export type ScopeDeclared = {
 };
 
 // @public
+export type ScopedModelQuery<Model extends LucidModel, Result> = ModelQueryBuilderContract<Model, Result> & {
+    find(value: unknown): Promise<Result | null>;
+    findOrFail(value: unknown): Promise<Result>;
+};
+
+// @public
 export class TenantBackofficeModel extends BaseModel {
     // (undocumented)
+    static all: never;
     static connection: string;
+    // (undocumented)
+    static create: never;
+    // (undocumented)
+    static createMany: never;
+    // (undocumented)
+    static createManyQuietly: never;
+    // (undocumented)
+    static createQuietly: never;
+    // (undocumented)
+    static fetchOrCreateMany: never;
+    // (undocumented)
+    static fetchOrNewUpMany: never;
+    // (undocumented)
+    static find: never;
+    // (undocumented)
+    static findBy: never;
+    // (undocumented)
+    static findByOrFail: never;
+    // (undocumented)
+    static findMany: never;
+    // (undocumented)
+    static findManyBy: never;
+    // (undocumented)
+    static findOrFail: never;
+    // (undocumented)
+    static first: never;
+    // (undocumented)
+    static firstOrCreate: never;
+    // (undocumented)
+    static firstOrFail: never;
+    // (undocumented)
+    static firstOrNew: never;
+    static forTenant<T extends LucidBaseModelClass & ForTenantCallable>(this: T, scope: ActiveTenantScope, bound: RowScopeBound<'backoffice'>): ScopedModelQuery<LucidModel, InstanceType<T>>;
     static plane: "backoffice";
+    // (undocumented)
+    static query: never;
     static scope: "per-tenant";
+    // (undocumented)
+    static transaction: never;
+    // (undocumented)
+    static truncate: never;
+    // (undocumented)
+    static updateOrCreate: never;
+    // (undocumented)
+    static updateOrCreateMany: never;
 }
 
 // @public
 export class TenantBaseModel extends BaseModel {
     static plane: "tenant";
+}
+
+// @public
+export function tenantColumnOf(modelConstructor: LucidModel): string;
+
+// @public
+export class TenantColumnUndeclaredError extends Exception {
+    constructor(modelName: string, read: unknown);
+    // (undocumented)
+    static readonly code = "E_TENANT_COLUMN_UNDECLARED";
+    // (undocumented)
+    static readonly status = 500;
 }
 
 // @public

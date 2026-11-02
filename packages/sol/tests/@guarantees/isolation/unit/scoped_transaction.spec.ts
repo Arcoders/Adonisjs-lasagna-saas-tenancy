@@ -14,7 +14,13 @@ import {
   scopeOfClient,
 } from '../../../../src/scope/scoped_transaction.js'
 import { __configureTenancyForTests } from '../../../../src/boot/tenancy_seam.js'
-import { __setActiveDriverRegistryForTests } from '../../../../src/isolation/unpublished/active_driver_seam.js'
+import { setConfig } from '../../../../src/config.js'
+import { __resetConfigForTests } from '../../../../src/testing/config_reset.js'
+import type { MultitenancyConfig } from '../../../../src/types/config.js'
+import {
+  __resetActiveDriverCache,
+  __setActiveDriverRegistryForTests,
+} from '../../../../src/isolation/unpublished/active_driver_seam.js'
 import {
   __resetIsthmusCounters,
   __setIsthmusDispatcherForTests,
@@ -43,13 +49,14 @@ import type { ActiveTenantScope, ScopedTransaction } from '../../../../src/types
  * `adapter.modelConstructorClient(model, { client })`, which is the one function Lucid's static
  * `query(options)` hands an explicit client to.
  *
- * WHAT IT DOES NOT WITNESS, AND THE ORDERING IS THE REASON. SCP-04 promises a COMPILE failure at
- * `forTenant(scope)`, whose client type admits a `ScopedTransaction` and nothing else. `forTenant` is
- * `06-isolation.md`'s ISO-02 and lands in wave 4, so that half has no witness in the tree that lands
- * the brand, which the invariant's own block says in those words: wave 3 observes the brand, the
- * adapter's refusal and the scan. Section 4 requires that ordering, because a `forTenant` shipping for
- * one wave with any `TransactionClientContract` as its client type is the explicit-client route
- * reopened under a new name.
+ * THE HALF THIS FILE DID NOT WITNESS IS WITNESSED NOW, ELSEWHERE, and the paragraph it replaces is
+ * worth keeping in mind: it said SCP-04's promised COMPILE failure at `forTenant` had no witness in
+ * the tree that landed the brand, because `forTenant` is `06-isolation.md`'s ISO-02 and arrived a
+ * wave later. It has arrived. `for_tenant.spec.ts` drives the entry and
+ * `@architecture/contracts/for_tenant_types.spec.ts` carries the directives, and what changed HERE
+ * is smaller and sharper: the compare learned the PLANE, because a shared-plane client is on the
+ * host's configured backoffice connection and the expectation was the tenant's own for both planes.
+ * Two tests below are the branch that was unreachable until an entry needed it.
  *
  * THE OTHER TWO LIMITS ARE PINNED AT THE END RATHER THAN ASSERTED AWAY, each in its own test, so the
  * day either closes this file goes red and the test is deleted on purpose: a fabricated brand passes
@@ -71,6 +78,16 @@ function tenant(id: string): TenantModelContract {
 
 /** The one fact the driver seam contributes, in the shape `schema-pg` and `database-pg` give it. */
 const connectionFor = (tenantId: string) => `tenant_${tenantId}`
+
+/**
+ * The shared plane's connection, and it is deliberately NOT the string `'backoffice'`.
+ *
+ * ISO-02 found that `TenantBackofficeModel` carried the shipped default as a literal nothing at boot
+ * reassigned, so a host that renamed the connection had every model extending it resolve a name Lucid
+ * does not have. A fixture using the default name here would pass either way and witness neither the
+ * repair nor its absence.
+ */
+const BACKOFFICE_CONNECTION = 'shared_backoffice'
 
 /** The thunk the adapter passes the compare, stood in for directly. */
 const driver = () => ({ connectionName: connectionFor })
@@ -132,10 +149,26 @@ test.group('SCP-04 the scope mints its transactions', (group) => {
   group.each.setup(() => {
     __resetIsthmusCounters()
     __setIsthmusDispatcherForTests(async () => {})
+    // The config is read since ISO-02, by the compare's expected connection for the shared plane.
+    // Before it the explicit-client branch read none, which is why this setup is new rather than
+    // tidied: the branch now has a plane whose right answer is the host's configured name.
+    __resetConfigForTests()
+    setConfig({
+      backofficeConnectionName: BACKOFFICE_CONNECTION,
+      backofficeSchemaName: 'backoffice',
+    } as unknown as MultitenancyConfig)
     return () => {
       __setIsthmusDispatcherForTests(undefined)
       __configureTenancyForTests({})
       __resetScopedTransactionOpener()
+      __resetConfigForTests()
+      // THE ACTIVE DRIVER SEAM WAS SET AND NEVER RESET, and that leak cost six failures in
+      // `platform_session.spec.ts` for one commit. Two tests here inject a registry whose driver
+      // carries `connectionName` and nothing else, which is honest for the compare under test and is
+      // not a driver: `enterTenant` connects the tenant on the way in, so the next file to run got
+      // `driver.connect is not a function`. The six passed when that file ran alone, which is why
+      // nothing read as broken, and what made them visible is the tally the runner now prints.
+      __resetActiveDriverCache()
     }
   })
 
@@ -150,7 +183,7 @@ test.group('SCP-04 the scope mints its transactions', (group) => {
       return { transaction: async (cb) => cb(rawClient(connectionName)) }
     })
 
-    const seen = await scope.transaction(async (trx) => trx)
+    const seen = await scope.transaction('tenant', async (trx) => trx)
 
     // The connection is the DRIVER's answer for this tenant and never the caller's, which is the
     // half of SCP-04 the adapter's compare depends on: both sides of that comparison come from
@@ -172,13 +205,13 @@ test.group('SCP-04 the scope mints its transactions', (group) => {
       transaction: async (cb) => cb(rawClient(connectionName)),
     }))
 
-    const seen = await scope.transaction(async (trx) => trx)
+    const seen = await scope.transaction('tenant', async (trx) => trx)
     assert.isTrue(Object.isFrozen(seen.scope))
   })
 
   test('a scope-minted transaction routes, which is the null mutant', ({ assert }) => {
     const scope = scopeFor(TENANT_A)
-    const client = minted(TENANT_A, scope)
+    const client = minted(TENANT_A, scope, 'tenant')
 
     // The null mutant matters as much as the refusals: a compare that refused everything would pass
     // every test below and break every legitimate caller.
@@ -195,7 +228,7 @@ test.group('SCP-04 the scope mints its transactions', (group) => {
     const scopeB = scopeFor(TENANT_B)
     // Opened inside A, used inside B: before this invariant the adapter returned it and the query
     // reached A's schema with no event.
-    const fromA = minted(TENANT_A, scopeA)
+    const fromA = minted(TENANT_A, scopeA, 'tenant')
 
     inScope(scopeB, () => {
       try {
@@ -237,7 +270,7 @@ test.group('SCP-04 the scope mints its transactions', (group) => {
     // The backstop for a client attached through Lucid's own instance-level `useTransaction` rather
     // than through `forTenant`: the brand can be right and the connection wrong.
     const client = {
-      ...minted(TENANT_A, scope),
+      ...minted(TENANT_A, scope, 'tenant'),
       connectionName: 'somewhere_else',
     } as ScopedTransaction
 
@@ -253,8 +286,59 @@ test.group('SCP-04 the scope mints its transactions', (group) => {
     })
   })
 
+  test('a shared-plane client routes on the CONFIGURED backoffice connection', ({ assert }) => {
+    // THE COMPARE WAS WRONG FOR THIS PLANE UNTIL ISO-02 AND NOTHING COULD REACH IT. `expected` was
+    // `driver().connectionName(scope.tenantId)` for both planes, so a correctly minted backoffice
+    // client was refused with `connection-mismatch` and the only client that could pass was one on
+    // the tenant's own connection, where a shared relation is not. The branch was unreachable
+    // because the shared plane's entry is `forTenant`, which lands in this change, which is exactly
+    // the shape `00-foundation.md` calls a guard nobody has watched fail: a control with a spec and
+    // nothing in production entering the state it reads.
+    const scope = scopeFor(TENANT_A)
+    const client = minted(TENANT_A, scope, 'backoffice')
+    inScope(scope, () => {
+      assert.equal(adapter().modelConstructorClient(model('backoffice'), { client }), client)
+    })
+  })
+
+  test('a shared-plane client is refused on a tenant-plane model, which no other compare sees', ({
+    assert,
+  }) => {
+    // `plane-mismatch`, and it is a third confusion rather than a shade of the two above. Both of a
+    // tenant's planes carry the same tenant id and the same horizon, so the brand compare passes;
+    // the connection compare then asks the question for the MODEL's plane, so the tenant-plane
+    // expectation and the backoffice client disagree and it would refuse with `connection-mismatch`,
+    // naming the connection when the fact worth naming is that the caller crossed planes inside one
+    // tenant. The order below is what makes the event say which.
+    const scope = scopeFor(TENANT_A)
+    const shared = minted(TENANT_A, scope, 'backoffice')
+    inScope(scope, () => {
+      try {
+        adapter().modelConstructorClient(model('tenant'), { client: shared })
+        assert.fail('a backoffice client must not route a tenant-plane query')
+      } catch (error) {
+        const refused = error as ScopedTransactionMismatchException
+        assert.equal(refused.refusal, 'plane-mismatch')
+        assert.equal(refused.plane, 'tenant')
+        assert.match(refused.message, /minted against the backoffice plane/)
+      }
+    })
+
+    // And the other direction, which is the one that reaches the wrong SCHEMA rather than the wrong
+    // predicate: a tenant-plane client handed to a shared-plane model.
+    const own = minted(TENANT_A, scope, 'tenant')
+    inScope(scope, () => {
+      try {
+        adapter().modelConstructorClient(model('backoffice'), { client: own })
+        assert.fail('a tenant-plane client must not route a backoffice query')
+      } catch (error) {
+        assert.equal((error as ScopedTransactionMismatchException).refusal, 'plane-mismatch')
+      }
+    })
+  })
+
   test('an explicit client with no scope at all is refused on the tenant plane', ({ assert }) => {
-    const client = minted(TENANT_A, scopeFor(TENANT_A))
+    const client = minted(TENANT_A, scopeFor(TENANT_A), 'tenant')
     // Outside any scope there is nothing for a client to belong to, so the only honest answer is to
     // refuse. On a job path this is usually a caller that forgot `tenancy.run`.
     try {
@@ -301,7 +385,9 @@ test.group('SCP-04 the scope mints its transactions', (group) => {
 
     inScope(scopeB, () => {
       try {
-        adapter().modelConstructorClient(model('backoffice'), { client: minted(TENANT_A, scopeA) })
+        adapter().modelConstructorClient(model('backoffice'), {
+          client: minted(TENANT_A, scopeA, 'backoffice'),
+        })
       } catch {
         // The throw is the refusal; this test is about it not being silent. SCP-04's fail posture
         // puts the emission on `seal.tenant_context`, whose bug class is context confusion, rather
@@ -317,14 +403,16 @@ test.group('SCP-04 the scope mints its transactions', (group) => {
     const scope = scopeFor(TENANT_A)
     const before = contextSeals()
     inScope(scope, () => {
-      adapter().modelConstructorClient(model('tenant'), { client: minted(TENANT_A, scope) })
+      adapter().modelConstructorClient(model('tenant'), {
+        client: minted(TENANT_A, scope, 'tenant'),
+      })
     })
     assert.equal(contextSeals() - before, 0, 'the seal must not fire on a client that belongs here')
   })
 
-  test('scopeOfClient reads the three facts and refuses anything short of them', ({ assert }) => {
+  test('scopeOfClient reads the four facts and refuses anything short of them', ({ assert }) => {
     const scope = scopeFor(TENANT_A)
-    assert.equal(scopeOfClient(minted(TENANT_A, scope))?.tenantId, TENANT_A)
+    assert.equal(scopeOfClient(minted(TENANT_A, scope, 'tenant'))?.tenantId, TENANT_A)
     assert.isUndefined(scopeOfClient(undefined))
     assert.isUndefined(scopeOfClient({}))
     assert.isUndefined(scopeOfClient({ scope: null }))
@@ -336,6 +424,21 @@ test.group('SCP-04 the scope mints its transactions', (group) => {
     assert.isUndefined(
       scopeOfClient({ scope: { tenantId: TENANT_A, expiresAt: 1, entry: 7 as never } })
     )
+    // The plane joined the projection with ISO-02 and is read rather than defaulted, so a brand
+    // that carries none is not a brand. Answering `'tenant'` for it would have been this reader
+    // deciding which connection the adapter should have expected.
+    assert.isUndefined(scopeOfClient({ scope: { tenantId: TENANT_A, expiresAt: 1, entry: 'job' } }))
+    assert.isUndefined(
+      scopeOfClient({
+        scope: { tenantId: TENANT_A, expiresAt: 1, entry: 'job', plane: 'central' },
+      })
+    )
+    assert.equal(
+      scopeOfClient({
+        scope: { tenantId: TENANT_A, expiresAt: 1, entry: 'job', plane: 'backoffice' },
+      })?.plane,
+      'backoffice'
+    )
   })
 
   test('the compare is reachable on its own and says the same thing', ({ assert }) => {
@@ -345,7 +448,7 @@ test.group('SCP-04 the scope mints its transactions', (group) => {
     const scope = scopeFor(TENANT_A)
     inScope(scope, () => {
       assert.doesNotThrow(() =>
-        assertClientBelongsToScope(minted(TENANT_A, scope), 'tenant', driver)
+        assertClientBelongsToScope(minted(TENANT_A, scope, 'tenant'), 'tenant', driver)
       )
       assert.throws(
         () => assertClientBelongsToScope(rawClient(connectionFor(TENANT_A)), 'backoffice', driver),
@@ -366,7 +469,7 @@ test.group('SCP-04 the scope mints its transactions', (group) => {
     // makes the bug less likely. This test is the hole's shape, pinned.
     const forged = {
       connectionName: connectionFor(TENANT_A),
-      scope: { tenantId: TENANT_A, expiresAt: scope.expiresAt, entry: 'job' },
+      scope: { tenantId: TENANT_A, expiresAt: scope.expiresAt, entry: 'job', plane: 'tenant' },
     } as unknown as ScopedTransaction
 
     inScope(scope, () => {
@@ -400,10 +503,19 @@ test.group('SCP-04 the scope mints its transactions', (group) => {
  * assertion depend on two mechanisms instead of one. The first two tests in the group are what hold
  * this stand-in honest: they drive the real mint and assert the shape this function imitates.
  */
-function minted(tenantId: string, scope: ActiveTenantScope): ScopedTransaction {
+function minted(
+  tenantId: string,
+  scope: ActiveTenantScope,
+  plane: 'tenant' | 'backoffice'
+): ScopedTransaction {
   return {
-    connectionName: connectionFor(tenantId),
+    // The connection is a function of the PLANE since ISO-02, because that is what the real mint
+    // does: the shared plane is one connection for every tenant and the tenant plane is the
+    // driver's answer per tenant. A stand-in that put every client on the tenant's connection would
+    // have made the backoffice half of the compare untestable, which is how the wrong expectation
+    // survived in the adapter until a call site needed it.
+    connectionName: plane === 'backoffice' ? BACKOFFICE_CONNECTION : connectionFor(tenantId),
     isTransaction: true,
-    scope: Object.freeze({ tenantId, expiresAt: scope.expiresAt, entry: scope.entry }),
+    scope: Object.freeze({ tenantId, expiresAt: scope.expiresAt, entry: scope.entry, plane }),
   } as unknown as ScopedTransaction
 }

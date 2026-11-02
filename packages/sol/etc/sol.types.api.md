@@ -19,7 +19,7 @@ export interface ActiveTenantScope {
     readonly expiresAt: number;
     readonly tenant: TenantModelContract;
     readonly tenantId: string;
-    transaction<T>(fn: (trx: ScopedTransaction) => T | Promise<T>): Promise<T>;
+    transaction<T>(plane: ScopedPlane, fn: (trx: ScopedTransaction) => T | Promise<T>): Promise<T>;
 }
 
 // @public
@@ -575,6 +575,14 @@ export interface RoutingConfig {
 }
 
 // @public
+export interface RowScopeBound<P extends Plane> {
+    readonly [ROW_SCOPE_BOUND]: true;
+    readonly plane: P;
+    readonly tenantId: string;
+    readonly transaction: ScopedTransaction;
+}
+
+// @public
 export interface SatelliteConfigRegistry {
 }
 
@@ -607,6 +615,9 @@ export interface ScopeConfig {
 }
 
 // @public
+export type ScopedPlane = Exclude<Plane, 'central'>;
+
+// @public
 export interface ScopedTransaction extends TransactionClientContract {
     readonly [SCOPED_TRANSACTION]: true;
     readonly scope: ScopedTransactionScope;
@@ -616,6 +627,7 @@ export interface ScopedTransaction extends TransactionClientContract {
 export interface ScopedTransactionScope {
     readonly entry: ScopeEntryKind;
     readonly expiresAt: number;
+    readonly plane: ScopedPlane;
     readonly tenantId: string;
 }
 

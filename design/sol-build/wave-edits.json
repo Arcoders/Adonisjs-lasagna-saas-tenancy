@@ -175,6 +175,10 @@
       "wave": 3,
       "why": "LIF-02 with LIF-04. The v3 bump is REFUSED rather than warned about, unlike every other surface, because v3 changed four parameters and added no member: a v2 driver passes every presence test and then reads `scope.id` as `undefined` and builds a connection name from it, which is a cross-tenant routing fault rather than a crash. Measured here before the claim was written: the base `assertContractCompat` only warns."
     },
+    "src/services/isolation/rls.ts": {
+      "wave": 4,
+      "why": "ISO-09's setter, with ISO-02. Two edits and no more. The file gains `DEFAULT_BACKOFFICE_RLS_GUC` beside `DEFAULT_RLS_GUC`, which is the name ISO-09 publishes for the shared plane and which existed in the whole corpus only as a literal inside a migration stub that nothing ever set, so a host applying the backoffice bundle had a policy reading an unset setting and every backoffice read returned zero rows, fail-closed and silent. And `setTenantRlsGuc` now delegates its body to `unpublished/row_scope_guc.ts`, so both planes' setters share one `set_config` and one `guard.rls_guc_name` emission that names WHICH plane refused, which is ISO-09's extension of that guard to the second GUC. Its public signature and its behaviour do not move. What deliberately did NOT land here is the shared plane's setter: `withBackofficeRls` is `src/isolation/row_scope.ts`, a file of its own, because this file's one `.transaction(` call is DEBT in `raw-transaction.debt.json` owed to ISO-11 and the new one is the sanctioned route, and `check-no-raw-transaction.mjs` keys its ledger by file and subject, so sharing a file would have put one judgement on two calls that deserve opposite ones."
+    },
     "src/services/isolation/rowscope_pg_driver.ts": {
       "wave": 3,
       "why": "LIF-02 with LIF-04. The three members whose signatures the contract moved, even though this driver owns no per-tenant connection and ignores the scope, because a shared-storage driver still has to satisfy the shape a satellite compiles against."

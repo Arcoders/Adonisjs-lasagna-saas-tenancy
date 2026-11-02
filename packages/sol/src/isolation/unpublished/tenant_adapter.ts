@@ -328,15 +328,54 @@ export function assertClientBelongsToScope(
     )
   }
 
-  const expected = driver().connectionName(scope.tenantId)
+  if (carried.plane !== plane) {
+    // ISO-02's refusal, and it is a DIFFERENT confusion from the two above. Both planes belong to the
+    // same tenant and both transactions are on that tenant's own horizon, so neither the tenant
+    // compare nor the connection compare separates them: what a backoffice client handed to a
+    // tenant-plane model reaches is the shared schema, under the predicate of a setting the tenant
+    // plane's policy does not read. The pair is minted by two calls and only this compare ties them.
+    refuse(
+      plane,
+      'plane-mismatch',
+      scope.tenantId,
+      `The client was minted against the ${carried.plane} plane and this model is on the ${plane} plane.`
+    )
+  }
+
+  const expected = expectedConnection(plane, scope.tenantId, driver)
   if (client.connectionName !== expected) {
     refuse(
       plane,
       'connection-mismatch',
       scope.tenantId,
-      `The client is on connection "${client.connectionName}" and this tenant routes to "${expected}".`
+      `The client is on connection "${client.connectionName}" and the ${plane} plane routes to "${expected}".`
     )
   }
+}
+
+/**
+ * Which connection a client for this plane has to be on, which ISO-02 is why this function exists.
+ *
+ * SCP-04'S COMPARE WAS RIGHT FOR ONE PLANE AND WRONG FOR THE OTHER, and the error ran in the safe
+ * direction, which is why nothing had reported it: `driver().connectionName(scope.tenantId)` is the
+ * tenant's own connection, and a shared-plane relation is never on it, so every correctly minted
+ * backoffice client was refused with `connection-mismatch` and only a client on the tenant's
+ * connection could pass, where the relation does not exist. Nothing in the tree could reach the
+ * branch, because the shared plane's entry is ISO-02's and lands in this change, and a refusal
+ * nothing can reach is the shape `00-foundation.md` calls a guard nobody has watched fail.
+ *
+ * The backoffice answer is the host's configured name and not a literal, which is the same read
+ * `query()`'s schema qualification and `isolation_wiring.ts`'s boot assignment already perform; the
+ * tenant answer stays the driver's, because that is the one the driver derives per tenant and the one
+ * `seal.connection_identity` compares at connect time.
+ */
+function expectedConnection(
+  plane: Plane,
+  tenantId: string,
+  driver: () => { connectionName: (tenantId: string) => string }
+): string {
+  if (plane === 'backoffice') return getConfig().backofficeConnectionName
+  return driver().connectionName(tenantId)
 }
 // @sol-invariant-end SCP-04
 

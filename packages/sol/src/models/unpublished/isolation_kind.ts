@@ -40,3 +40,17 @@ export function declaredPlane(modelConstructor: LucidModel): Plane | undefined {
 export function declaredScopeAxis(modelConstructor: LucidModel): ScopeAxis | undefined {
   return (modelConstructor as unknown as { scope?: ScopeAxis } | undefined)?.scope
 }
+
+/**
+ * The tenant column this model declared, as a value, or `undefined`. ISO-02's read, here for the
+ * reason the two above are: the declaration's type says `string` wherever it was written at all, and
+ * the shadow spelling leaves that type intact over `undefined`.
+ *
+ * It is typed `unknown` rather than `string | undefined` so that the refusal can print what it read.
+ * A model whose `tenantColumn` is a number or an empty string is as unusable as one with none, and a
+ * reader that narrowed to `string | undefined` would turn those two into the same answer, which is
+ * the conflation this whole cluster exists to refuse.
+ */
+export function declaredTenantColumn(modelConstructor: LucidModel): unknown {
+  return (modelConstructor as unknown as { tenantColumn?: unknown } | undefined)?.tenantColumn
+}

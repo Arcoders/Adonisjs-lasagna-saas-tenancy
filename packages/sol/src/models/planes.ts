@@ -1,5 +1,12 @@
+import type { LucidModel } from '@adonisjs/lucid/types/model'
 import type { LucidBaseModelClass } from './tracks_data_changes.js'
 import type { ScopeDeclared } from './registry.js'
+import type { RowScopeBound } from '../types/row_scope.js'
+import type { ActiveTenantScope } from '../types/scope.js'
+import { buildForTenantQuery } from './unpublished/for_tenant.js'
+import type { ScopedModelQuery } from './scoped_model_query.js'
+import type { ForTenantCallable } from './tenant_column.js'
+import type { TenantBackofficeModel } from './tenant_backoffice_model.js'
 
 /**
  * ISO-01's four plane mixins, which write the statics so an author does not.
@@ -77,6 +84,55 @@ export function PerTenantBackofficePlane<T extends LucidBaseModelClass>(Base: T)
   class WithPerTenantBackofficePlane extends Base {
     static plane = 'backoffice' as const
     static scope = 'per-tenant' as const
+
+    // ISO-02, the same twenty-two lines `TenantBackofficeModel` carries, with the same `declare`
+    // doing the same load-bearing work: without it each line emits `static <name>;` into the
+    // composed class and assigns `undefined` over the inherited function, which `tsc` cannot see and
+    // `check-emitted-statics.mjs` is red on. The list is NOT repeated as data here, which is the
+    // point of `unpublished/narrowed_statics.ts`: the scan holds these lines against that array for
+    // both forms, so a name added there with no line here is red and a line here with no name there
+    // is red too. Read that file before editing one of them.
+    declare static all: never
+    declare static create: never
+    declare static createMany: never
+    declare static createManyQuietly: never
+    declare static createQuietly: never
+    declare static fetchOrCreateMany: never
+    declare static fetchOrNewUpMany: never
+    declare static find: never
+    declare static findBy: never
+    declare static findByOrFail: never
+    declare static findMany: never
+    declare static findManyBy: never
+    declare static findOrFail: never
+    declare static first: never
+    declare static firstOrCreate: never
+    declare static firstOrFail: never
+    declare static firstOrNew: never
+    declare static query: never
+    declare static transaction: never
+    declare static truncate: never
+    declare static updateOrCreate: never
+    declare static updateOrCreateMany: never
+
+    /**
+     * ISO-02's entry, identical to the one on {@link TenantBackofficeModel} and delegating to the
+     * same body, which is why `unpublished/for_tenant.ts` exists. Read that class's `forTenant` for
+     * the two brands and the `this` parameter; the only thing worth saying here is that the mixin
+     * form carries it so that `compose(InvoiceSchema, PerTenantBackofficePlane)`, which
+     * `03-abi.md`'s `/models` row calls the default authoring shape, is not the shape where the
+     * entry is missing and the statics are closed.
+     */
+    static forTenant<TModel extends LucidBaseModelClass & ForTenantCallable>(
+      this: TModel,
+      scope: ActiveTenantScope,
+      bound: RowScopeBound<'backoffice'>
+    ): ScopedModelQuery<LucidModel, InstanceType<TModel>> {
+      return buildForTenantQuery(this, scope, bound) as ScopedModelQuery<
+        LucidModel,
+        InstanceType<TModel>
+      >
+    }
   }
   return WithPerTenantBackofficePlane
 }

@@ -160,7 +160,11 @@ export function admitTenantScope(request: ScopeAdmissionRequest): ActiveTenantSc
   // literal there is no `ActiveTenantScope` to hand the mint: a `this` reference or a second
   // assertion would both be ways around that, and the second would be a second site in the count
   // the scan above holds at one.
-  const facts: ScopedTransactionScope = {
+  // The plane is NOT one of these, and that is ISO-02's change to this file: it is a property of one
+  // transaction rather than of the scope, since a scope mints against either plane and each call says
+  // which. So the three facts that are the scope's own are built once, and the fourth joins them per
+  // call below, which keeps the projection a single object the mint freezes.
+  const facts: Omit<ScopedTransactionScope, 'plane'> = {
     tenantId: tenant.id,
     entry,
     expiresAt: horizonExpiry(Date.now(), request.horizonMs, configuredHorizonMs()),
@@ -178,11 +182,11 @@ export function admitTenantScope(request: ScopeAdmissionRequest): ActiveTenantSc
     admitted: disposition,
     expiresAt: facts.expiresAt,
     // SCP-04's mint, spelled as a method because `08-scope.md` spells it `scope.transaction(fn)`.
-    // The annotation above is what types `fn` here: inside an unannotated literal handed to an
-    // assertion there is no contextual type, so this would have needed its own generic signature
-    // written out, which is a second spelling of the one in `types/scope.ts`.
-    transaction(fn) {
-      return openScopedTransaction(facts, fn)
+    // The annotation above is what types `plane` and `fn` here: inside an unannotated literal handed
+    // to an assertion there is no contextual type, so this would have needed its own generic
+    // signature written out, which is a second spelling of the one in `types/scope.ts`.
+    transaction(plane, fn) {
+      return openScopedTransaction({ ...facts, plane }, fn)
     },
   }
   // @sol-invariant-end SCP-04

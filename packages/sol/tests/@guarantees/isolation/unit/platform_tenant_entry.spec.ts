@@ -133,7 +133,22 @@ function harness() {
   return { adapter: new TenantAdapter(db, drivers), statements }
 }
 
-const model = () => ({}) as unknown as LucidModel
+/**
+ * A tenant-plane model constructor, as the adapter reads one.
+ *
+ * IT USED TO BE `({}) as unknown as LucidModel` AND THAT STOPPED WORKING WITH ISO-01, which is worth
+ * one paragraph because of HOW it stopped. `query()` routes through ISO-01's total `planeOf`, which
+ * refuses a model declaring no plane rather than answering `'tenant'`, so every test in this file
+ * that reaches the adapter began throwing `PlaneUndeclaredError` the day that invariant landed. All
+ * six went unnoticed for a commit, because japa's error printer crashes on this tree after four or
+ * five error blocks and the suite's failure count was being read by counting the blocks that
+ * survived. The runner now prints its own tally, which `summariseUnitRun` carries; this is one of the
+ * twelve failures that tally made visible.
+ *
+ * The plane is a VALUE, as ISO-01 requires of every model, so this stand-in is also the shape a host
+ * writes rather than the shape the compiler tolerates.
+ */
+const model = () => ({ plane: 'tenant' }) as unknown as LucidModel
 
 /** The ledger, with the out-of-process revoke `sol:platform:revoke` performs. */
 function ledgerStub() {

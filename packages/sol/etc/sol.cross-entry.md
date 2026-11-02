@@ -43,9 +43,12 @@
 | `./isolation` | `ReadReplicaHost` | `src/types/config.ts` | `./types` | signature |
 | `./isolation` | `TenantModelContract` | `src/types/contracts.ts` | `./types` | signature |
 | `./isolation` | `TenantRepositoryContract` | `src/types/contracts.ts` | `./types` | signature |
+| `./isolation` | `RowScopeBound` | `src/types/row_scope.ts` | `./types` | signature |
 | `./isolation` | `ActiveTenantScope` | `src/types/scope.ts` | `./types` | signature |
 | `./middleware` | `TenantRepositoryContract` | `src/types/contracts.ts` | `./types` | signature |
 | `./models` | `Plane` | `src/types/isolation_kind.ts` | `./types` | signature |
+| `./models` | `RowScopeBound` | `src/types/row_scope.ts` | `./types` | signature |
+| `./models` | `ActiveTenantScope` | `src/types/scope.ts` | `./types` | signature |
 | `./models` | `PlatformRead` | `src/types/tenant_null.ts` | `./types` | signature |
 | `./models` | `TenantNullMeaning` | `src/types/tenant_null.ts` | `./types` | signature |
 | `./observability` | `ActiveTenantScope` | `src/types/scope.ts` | `./types` | signature |

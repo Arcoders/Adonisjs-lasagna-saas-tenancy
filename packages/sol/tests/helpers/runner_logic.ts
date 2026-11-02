@@ -18,7 +18,47 @@
  */
 export interface SummaryLike {
   hasError: boolean
-  aggregates: { total: number; skipped?: number }
+  aggregates: {
+    total: number
+    skipped?: number
+    passed?: number
+    failed?: number
+    todo?: number
+    regression?: number
+  }
+}
+
+/**
+ * One line naming what the run actually did, printed where no reporter can lose it.
+ *
+ * THE DEFECT THIS EXISTS FOR WAS MEASURED ON 2026-11-02 AND IT HAD ALREADY COST A COMMIT. Japa's
+ * error report crashes on this tree: `youch-core`'s stack parser calls `exec` on a frame it cannot
+ * match and dereferences `null`, which throws inside the reporter after it has printed four or five
+ * error blocks. Everything after that is lost, the "Tests N failed" summary included. The habit that
+ * grew around the crash was to count the surviving blocks, `npm test | grep -cE "^> "`, which answers
+ * five; five is also the number of deliberately red wave-1 specs, so the answer looked right. It was
+ * not. The run at `334be65` had SEVENTEEN failures, five declared and twelve not, and the record and
+ * the memory for that commit both say five.
+ *
+ * So the tally is read from japa's own `getSummary()` and printed from the runner's `.finally`, which
+ * is after the reporter and cannot be reached by anything the reporter throws. It is a pure function
+ * over the summary for the reason every other fold in this file is one: `behavior_runner_logic.spec.ts`
+ * is where it is watched, and a line written inline in `runUnitSuite` would be a line no test reads.
+ *
+ * It prints on a PASSING run too, which is not symmetry for its own sake. A number that appears only
+ * on failure is a number nobody has a baseline for, and the whole reason twelve red tests survived a
+ * cadence is that no run had ever stated its own count out loud.
+ */
+export function summariseUnitRun(summary: SummaryLike | undefined): string {
+  if (summary === undefined) {
+    return 'sol test harness: no summary, so the run did not reach a clean end. Read the output above.'
+  }
+  const a = summary.aggregates
+  const parts = [`${a.passed ?? 0} passed`, `${a.failed ?? 0} failed`]
+  if ((a.skipped ?? 0) > 0) parts.push(`${a.skipped} skipped`)
+  if ((a.todo ?? 0) > 0) parts.push(`${a.todo} todo`)
+  if ((a.regression ?? 0) > 0) parts.push(`${a.regression} regression`)
+  return `sol test harness: ${a.total} tests, ${parts.join(', ')}.`
 }
 
 /**

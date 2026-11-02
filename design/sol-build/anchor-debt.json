@@ -34,10 +34,6 @@
   "unbuilt": {
     "BND-01|scan|scripts/check-sol-membership.mjs": "wave 2, with 02-boundary.md",
     "BND-01|exhaustive|packages/sol/sol.membership.json": "wave 2, with 02-boundary.md",
-    "ISO-02|constraint|packages/sol/src/models/tenant_backoffice_model.ts": "wave 4, with 06-isolation.md",
-    "ISO-02|brand|packages/sol/src/models/tenant_backoffice_model.ts": "wave 4, with 06-isolation.md",
-    "ISO-02|scan|scripts/check-emitted-statics.mjs": "wave 4, with 06-isolation.md",
-    "ISO-02|spec|packages/sol/tests/@guarantees/isolation/unit/lucid_static_surface.spec.ts": "wave 4, with 06-isolation.md",
     "ISO-03|constraint|packages/sol/src/models/across_tenants.ts": "wave 4, with 06-isolation.md",
     "ISO-03|spec|packages/sol/tests/@guarantees/isolation/integration/across_tenants_sweep.spec.ts": "wave 4, with 06-isolation.md",
     "ISO-12|choke|packages/sol/src/isolation/backoffice_table.ts": "wave 4, with 06-isolation.md",

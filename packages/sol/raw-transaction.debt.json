@@ -182,6 +182,13 @@
         "why": "The default transactor for the row above, resolving the caller-named tenant connection. It moves with the transaction when ISO-11 lands, for the same reason and in the same change."
       }
     },
+    "src/isolation/row_scope.ts": {
+      "transaction": {
+        "count": 1,
+        "planes": ["backoffice"],
+        "why": "THE SANCTIONED ROUTE, and this row is the ledger carrying a judgement rather than a debt. `withBackofficeRls` is ISO-09's setter for the shared plane and the call is `scope.transaction('backoffice', fn)`, which is the mint SCP-04's statement names as the only way to open a transaction against this plane. The scan counts it because its own docblock says it knows nothing about whether the receiver of a call is actually a scope, so the subject is 'a call of this name happened here' and the judgement lives here. That is also why this file is separate from `src/isolation/rls.ts` beside it: that file's call is real debt owed to ISO-11, the ledger keys by file and subject, and one row cannot carry two opposite judgements. It takes no `wave`, because nothing about it is owed: a later invariant moves the row above and leaves this one where it is."
+      }
+    },
     "src/isolation/rls_boot_probe.ts": {
       "connection": {
         "count": 1,

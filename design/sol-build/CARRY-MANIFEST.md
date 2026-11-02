@@ -354,7 +354,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/services/isolation/pool_in_use.ts` | internal, 3 entries import it | `packages/sol/src/isolation/unpublished/pool_in_use.ts` | unpublished | carried |  | wave 3 |
 | `src/services/isolation/pooled_pg_driver.ts` | internal, 3 entries import it | `packages/sol/src/isolation/unpublished/pooled_pg_driver.ts` | unpublished | carried |  | wave 3 |
 | `src/services/isolation/registry.ts` | `.`, `./services` | `packages/sol/src/isolation/registry.ts` | `/isolation` | rewritten | doc-comment | wave 3 |
-| `src/services/isolation/rls.ts` | `.`, `./services` | `packages/sol/src/isolation/rls.ts` | `/isolation` | rewritten | doc-comment |  |
+| `src/services/isolation/rls.ts` | `.`, `./services` | `packages/sol/src/isolation/rls.ts` | `/isolation` | rewritten | doc-comment | wave 4 |
 | `src/services/isolation/rls_boot_probe.ts` | internal, 1 entry import it | `packages/sol/src/isolation/rls_boot_probe.ts` | `/isolation` | carried |  |  |
 | `src/services/isolation/rowscope_pg_driver.ts` | `.`, `./services` | `packages/sol/src/isolation/unpublished/rowscope_pg_driver.ts` | unpublished | carried |  | wave 3 |
 | `src/services/isolation/schema_pg_driver.ts` | `.`, `./services` | `packages/sol/src/isolation/unpublished/schema_pg_driver.ts` | unpublished | carried |  | wave 3 |

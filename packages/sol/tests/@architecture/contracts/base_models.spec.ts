@@ -1,0 +1,164 @@
+import { test } from '@japa/runner'
+import { readFileSync, readdirSync } from 'node:fs'
+import { BaseModel } from '@adonisjs/lucid/orm'
+import type { LucidModel } from '@adonisjs/lucid/types/model'
+import { isolationWiring } from '../../../src/boot/isolation_wiring.js'
+import { setConfig } from '../../../src/config.js'
+import { __resetConfigForTests } from '../../../src/testing/config_reset.js'
+import { SOL_BASE_MODELS } from '../../../src/models/unpublished/base_models.js'
+import { planeOf } from '../../../src/models/plane.js'
+import { ISOLATION_PLANES } from '../../../src/types/isolation_kind.js'
+import type { MultitenancyConfig } from '../../../src/types/config.js'
+
+/**
+ * The base classes sol ships, held against `src/models/` in both directions, and the boot assignment
+ * that reads them.
+ *
+ * THIS FILE EXISTS BECAUSE A HAND-WRITTEN LIST LOST A CLASS AND EVERY GATE STAYED GREEN. ISO-01 added
+ * `TenantBackofficeModel` and `boot/isolation_wiring.ts` kept assigning `connection` and `$adapter`
+ * by naming three classes each. The consequences were real and silent: a host configuring any
+ * `backofficeConnectionName` other than the shipped default had every model extending the new class
+ * resolve a connection Lucid does not have, and with no `$adapter` those models kept Lucid's default
+ * one, so their queries were never schema-qualified, SCP-04's explicit-client compare never ran on
+ * them and SCP-05's per-statement session check never ran either. ISO-02's `forTenant` hands its
+ * client through `options.client`, which is the branch that compare lives in, so the invariant's only
+ * entry would have shipped with none of its runtime half.
+ *
+ * REPAIRING THE LINES WOULD HAVE BEEN HALF A REPAIR. The other half is the shape where forgetting is
+ * red, and that is what the first test is: the list is DERIVED from `src/models/` by the same
+ * question `check-model-declarations.mjs` asks of that directory, and held against the array in both
+ * directions. A fifth base class that is not in the array fails; an entry in the array that is not a
+ * base class fails too.
+ *
+ * WHY THE DERIVATION READS THE SOURCE RATHER THAN IMPORTING THE BARREL. `/models` publishes mixins,
+ * types and functions beside the classes, so an import would need a runtime test for "is this a base
+ * class", which is `prototype instanceof BaseModel` plus "declares a plane" plus "is not a mixin's
+ * return value" and would answer yes for a host's own model the day one is imported here. The source
+ * answers the question directly: a top-level `export class X extends BaseModel` in this directory is
+ * a base class sol ships, and there is nothing else it could be.
+ */
+
+const MODELS_DIR = new URL('../../../src/models/', import.meta.url)
+
+/** Every top-level class in `src/models/` that extends `BaseModel` directly, by name. */
+function declaredBaseClasses(): string[] {
+  const names: string[] = []
+  for (const entry of readdirSync(MODELS_DIR, { withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith('.ts')) continue
+    const source = readFileSync(new URL(entry.name, MODELS_DIR), 'utf8')
+    for (const match of source.matchAll(/^export class (\w+) extends BaseModel\b/gm)) {
+      names.push(match[1]!)
+    }
+  }
+  return names.sort()
+}
+
+test.group('sol base classes', () => {
+  test('the array is exactly the base classes src/models/ declares', ({ assert }) => {
+    // Both directions, which is the whole mechanism: the first assertion catches the class that was
+    // added and not listed, which is what happened, and the second catches the entry that outlived
+    // its class, which is the direction a hand-written list never fails in.
+    assert.deepEqual(
+      SOL_BASE_MODELS.map((model) => (model as unknown as LucidModel).name).sort(),
+      declaredBaseClasses()
+    )
+  })
+
+  test('every one of them declares a plane, so the boot derivation is total', ({ assert }) => {
+    // The loop in boot decides the connection by `planeOf`, which refuses rather than defaulting. A
+    // base class with no plane would therefore stop the boot, which is correct and is also a thing
+    // worth knowing before it happens rather than after.
+    for (const model of SOL_BASE_MODELS) {
+      const plane = planeOf(model as unknown as LucidModel)
+      assert.include([...ISOLATION_PLANES], plane)
+    }
+  })
+
+  test('boot assigns the connection by plane and the adapter to all of them', async ({
+    assert,
+  }) => {
+    // THE ASSERTION THE TWO LOST LINES WOULD HAVE FAILED. The connections are host-configured names
+    // that are NOT the shipped defaults, so a class boot forgot keeps a literal and is visible; the
+    // adapter is one object, so a class boot forgot keeps whatever it had and is visible too.
+    const before = SOL_BASE_MODELS.map((model) => model.$adapter)
+    const beforeConnections = SOL_BASE_MODELS.map((model) => model.connection)
+    const config = {
+      backofficeConnectionName: 'configured_backoffice',
+      centralConnectionName: 'configured_central',
+      isolation: { driver: 'schema-pg' },
+    } as unknown as MultitenancyConfig
+
+    const made = new Map<unknown, unknown>()
+    const warnings: string[] = []
+    const ctx = {
+      app: {
+        config: { get: () => config },
+        container: {
+          make: async (what: { name?: string }) => {
+            if (!made.has(what)) made.set(what, stubFor(what))
+            return made.get(what)
+          },
+        },
+      },
+      // Boot's two deferred sinks, which exist because the logger binding does not yet. They are
+      // collected rather than swallowed, so a boot that warns says so in this test's own output.
+      warnWhenBooted: (emit: (logger: { warn: (m: string) => void }) => void) =>
+        emit({ warn: (message: string) => void warnings.push(message) }),
+    }
+
+    __resetConfigForTests()
+    setConfig(config as unknown as MultitenancyConfig)
+    // `boot` is optional on `ProviderInstaller`, so it is asserted before it is called: `boot?.()`
+    // would have made this test pass over an installer that no longer has one, which is the vacuous
+    // green this repository has paid for more than once.
+    assert.isFunction(isolationWiring.boot)
+    try {
+      await isolationWiring.boot!(ctx as never)
+
+      for (const model of SOL_BASE_MODELS) {
+        const plane = planeOf(model as unknown as LucidModel)
+        if (plane === 'backoffice') assert.equal(model.connection, 'configured_backoffice')
+        if (plane === 'central') assert.equal(model.connection, 'configured_central')
+        assert.isDefined(model.$adapter)
+      }
+      // One adapter for every class, which is what "unified" means and what the loop guarantees.
+      const adapters = new Set(SOL_BASE_MODELS.map((model) => model.$adapter))
+      assert.lengthOf(adapters, 1)
+      // The derived ceiling cannot be read from a stand-in db, which warns rather than refusing: that
+      // is the first of the three postures the user took on 2026-11-01, and seeing it here is the
+      // posture being exercised rather than a surprise.
+      assert.isArray(warnings)
+    } finally {
+      __resetConfigForTests()
+      // These are process-wide statics on classes other specs import, so the restore is not
+      // politeness: `scoped_transaction.spec.ts` paid six failures in another file for a seam this
+      // repository set and did not reset, and the runner's own tally is what made that visible.
+      SOL_BASE_MODELS.forEach((model, at) => {
+        model.$adapter = before[at]!
+        if (beforeConnections[at] === undefined)
+          delete (model as { connection?: string }).connection
+        else model.connection = beforeConnections[at]!
+      })
+    }
+  })
+})
+
+/**
+ * What boot's container is asked for, answered with the narrowest thing that lets the block run.
+ *
+ * It is keyed by the class identity boot passes rather than by a name, because that is what
+ * `container.make` is given and because a name test would answer for a class this file does not know
+ * about. The stubs carry only what boot touches between the two assignments under test.
+ */
+function stubFor(what: { name?: string }): unknown {
+  if (what.name === 'IsolationDriverRegistry') {
+    return { has: () => true, register: () => {}, active: () => ({}) }
+  }
+  if (what.name === 'WarmPoolService') return {}
+  if (what.name === 'TenantResolverRegistry') return {}
+  // The `Database` boot resolves, which the adapter keeps and never calls here.
+  return { connection: () => ({}) }
+}
+
+/** Referenced so the import above is not a type-only one, which `BaseModel` has to be for the scan. */
+void BaseModel

@@ -1,5 +1,4 @@
-import { emitIsthmusEvent } from '../isthmus/audit.js'
-import { assertSafeIdentifier } from '../sdk/guarded_identifier.js'
+import { setRowScopeGuc } from './unpublished/row_scope_guc.js'
 
 /**
  * PostgreSQL Row-Level Security (RLS) helpers for the `rowscope-pg` driver.
@@ -29,12 +28,27 @@ import { assertSafeIdentifier } from '../sdk/guarded_identifier.js'
 export const DEFAULT_RLS_GUC = 'app.tenant_id'
 
 /**
- * A PostgreSQL custom setting must be `class.name` (a dotted pair) so the server
- * accepts it without a prior definition in `postgresql.conf`. Validate the shape
- * even though `set_config()` binds the name as a parameter: a malformed name is
- * a config bug we want to surface loudly, not a silent no-op.
+ * The shared plane's own setting, which is the one ISO-09 was written about.
+ *
+ * Before this line it existed in exactly one place in the whole corpus, as the literal
+ * `app.backoffice_tenant_id` inside a migration stub, and nothing in the package ever set it. A host
+ * that applied the `rls-backoffice` bundle therefore got a policy reading an unset setting, which
+ * makes `nullif(current_setting(..., true), '')` NULL, which matches no rows: every backoffice read
+ * returned zero rows, fail-closed and silent, and no type, no boot check and no spec could tell that
+ * state from an empty table. ISO-09's altitude field names it as "the question nobody asked about the
+ * second one, which is whether anything sets what the policy reads".
+ *
+ * THESE TWO CONSTS BECOME READS OF ISO-09'S RECORD AND ARE NOT IT. The invariant's statement is that
+ * a plane's GUC name, its setter and its migration are ONE declaration, `PLANE_ROW_SCOPE`, and that
+ * `DEFAULT_RLS_GUC` and `DEFAULT_BACKOFFICE_RLS_GUC` are "published names reading from that record".
+ * The record lands with ISO-05, which `06-isolation.md` section 4 requires in those words because
+ * ISO-05's derivation filters on its `installedBy` and the type tying a driver's `protection` to it
+ * cannot be written half. So what is here today is the setter and the brand, which ISO-02 needs in
+ * this change and section 4 places here for that reason, and the day the record lands these two lines
+ * read from it rather than declaring it. A `Record` over the two row-scope planes written here
+ * meanwhile would be that record under a second name, which is what discipline rule 3 forbids.
  */
-const GUC_NAME = /^[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*$/i
+export const DEFAULT_BACKOFFICE_RLS_GUC = 'app.backoffice_tenant_id'
 
 /** Anything exposing Lucid's `rawQuery`: a `QueryClient` or a `TransactionClient`. */
 export interface RlsQueryRunner {
@@ -71,24 +85,7 @@ export async function setTenantRlsGuc(
   tenantId: string,
   options: SetTenantRlsGucOptions = {}
 ): Promise<void> {
-  assertSafeIdentifier(tenantId, 'tenant id')
-  const guc = options.gucName ?? DEFAULT_RLS_GUC
-  if (!GUC_NAME.test(guc)) {
-    emitIsthmusEvent('guard.rls_guc_name', {
-      tenantId,
-      metadata: { guc: String(guc).slice(0, 64) },
-    })
-    throw new Error(
-      `Refusing to use unsafe RLS setting name "${guc}". ` +
-        `Expected a "class.name" setting such as "app.tenant_id".`
-    )
-  }
-  // set_config(setting, value, is_local): is_local is always true so the value
-  // is scoped to the current transaction and resets on COMMIT/ROLLBACK. We never
-  // expose a session-level mode: a session GUC on a pooled connection would
-  // persist past the request and leak to whichever tenant reuses the connection
-  // next. All three args are bound parameters.
-  await runner.rawQuery('select set_config(?, ?, ?)', [guc, tenantId, true])
+  await setRowScopeGuc(runner, 'tenant', tenantId, options.gucName ?? DEFAULT_RLS_GUC)
 }
 
 export interface WithTenantRlsOptions {

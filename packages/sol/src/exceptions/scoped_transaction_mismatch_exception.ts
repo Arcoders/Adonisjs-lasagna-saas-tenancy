@@ -14,6 +14,13 @@ export const CLIENT_SCOPE_REFUSALS = [
   'no-scope',
   'unbranded-client',
   'tenant-mismatch',
+  // ISO-02's member, and the one the other four do not cover: both of a tenant's own planes carry the
+  // same tenant id and the same horizon, so a shared-plane client handed to a tenant-plane model
+  // passes every compare above and reaches the shared schema under a predicate the tenant plane's
+  // policy does not read. It is a member rather than a `connection-mismatch` with a different
+  // message, because an operator reading the event has to be able to tell a caller who crossed
+  // tenants from one who crossed planes inside one tenant.
+  'plane-mismatch',
   'connection-mismatch',
 ] as const
 
@@ -58,8 +65,8 @@ export default class ScopedTransactionMismatchException extends Exception {
     super(
       `Refusing a ${args.plane}-plane query: the explicit transaction client was not minted by the ` +
         `active tenant scope (${args.refusal}). ${args.detail} ` +
-        `Open transactions with scope.transaction(fn), which brands the client with the tenant and ` +
-        `horizon it belongs to.`
+        `Open transactions with scope.transaction(plane, fn), which brands the client with the ` +
+        `tenant, the horizon and the plane it belongs to.`
     )
     this.refusal = args.refusal
     this.plane = args.plane

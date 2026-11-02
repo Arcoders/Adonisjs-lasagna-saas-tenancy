@@ -117,6 +117,26 @@ export const REGISTER = [
     // thing an exception list cannot see.
     why: "ISO-01's four rules over two roots, src/models/ and tests/fixtures/models/, read from the TypeScript AST: the plane declared as a value directly or through a derived shim, the scope axis on the shared plane, the model reaching registerModel or a satisfies list, and an emit scan over build/src/models/ for the valueless static that is the shadow mutant's only CI control. 32 self-test cases. Two of its six rules print NOT RUN with the wave that brings their subject: no satellite package exists here, and no model in this repository declares a column until ISO-05's derivation lands",
   },
+  {
+    file: 'check-emitted-statics.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    // ISO-02's scan, and it is the control for the one mutant in this bundle that the COMPILER
+    // cannot tell from the original. Drop `declare` from a `static query: never` line and `tsc`
+    // exits 0 with the same diagnostics at the same places; what changes is the emit, because a
+    // class field is a defined property under sol's flags, so the own static reads `undefined` and
+    // shadows the inherited method. Every query through the model then throws, the sanctioned
+    // `forTenant` route included, which is why this is not merely a stricter version of the type.
+    //
+    // ITS RULE 4 TAKES ONE NAME AND NOT THREE, which is the boundary against the row above. ISO-02's
+    // Mechanism asks it to cover `static (plane|scope);` as well, and `check-model-declarations.mjs`
+    // already does, so repeating it would be the second spelling of one fact discipline rule 3
+    // forbids. This scan takes the declaration static neither covered, `tenantColumn`, whose shadow
+    // builds a filter with no column, which is the whole shared relation handed to one tenant. A
+    // self-test case asserts `static plane;` is NOT its subject, so the boundary is testable rather
+    // than asserted.
+    why: "ISO-02's four rules over two trees: the `declare` on every narrowed line in the source, the twenty-two names held against `src/models/unpublished/narrowed_statics.ts` in BOTH directions and on BOTH authoring forms, the emitted own static over build/src/models/, and `tenantColumn`'s shadow. 24 self-test cases, the last of them the real package. The two emit rules print NOT RUN without a build, since `npm run check` runs before `build:all` in the cadence",
+  },
   { file: 'check-publish-coverage.mjs', state: ACTIVE, selfTest: true },
   { file: 'check-japa-thunk-contract.mjs', state: ACTIVE, selfTest: false, wave: 2, why: 'it IS a canary against the installed @japa/runner, so its subject is a third-party contract rather than a rule of ours; wave 2 decides whether a canary can have a meaningful self-test at all' },
   { file: 'check-typecheck-covers-tests.mjs', state: ACTIVE, selfTest: false, wave: 2, why: 'carried from the frozen root with no self-test; wave 2 writes one' },

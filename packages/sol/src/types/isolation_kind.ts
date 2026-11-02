@@ -40,6 +40,22 @@ export const ISOLATION_PLANES = ['tenant', 'backoffice', 'central'] as const
 export type Plane = (typeof ISOLATION_PLANES)[number]
 
 /**
+ * The two planes a scope mints a transaction for, which is `08-scope.md`'s SCP-04 in a type.
+ *
+ * Its statement is "the only way to open a transaction against the tenant plane or the backoffice
+ * plane", and it says of the third plane that "a raw `db.transaction()` stays legal there", because a
+ * central-plane relation is the deployment's own and there is no scope for a client to belong to. So
+ * the set is derived with `Exclude` rather than written as a second array: a fourth plane joins
+ * {@link ISOLATION_PLANES} and arrives here without an edit, and the day the central plane stops
+ * being the exception the exclusion is the one line that says so.
+ *
+ * It is a type and not an array because nothing iterates it. ISO-09's record keys on the whole plane
+ * array and answers for the central plane with its second member, which is the place the three planes
+ * are enumerated.
+ */
+export type ScopedPlane = Exclude<Plane, 'central'>
+
+/**
  * Whose a shared-plane relation's rows are. The shared plane is the only plane that owes an axis: a
  * tenant-plane relation lives inside one tenant's storage and needs no column to say so, and a
  * central-plane relation is the deployment's own.

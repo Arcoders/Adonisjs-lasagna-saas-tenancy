@@ -1,5 +1,6 @@
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import { getActiveDriver } from '../isolation/active_driver.js'
+import { getConfig } from '../config.js'
 import type { ScopedTransaction, ScopedTransactionScope } from '../types/scope.js'
 
 /**
@@ -102,13 +103,40 @@ export async function openScopedTransaction<T>(
   scope: ScopedTransactionScope,
   fn: (trx: ScopedTransaction) => T | Promise<T>
 ): Promise<T> {
-  const driver = await getActiveDriver()
-  const connectionName = driver.connectionName(scope.tenantId)
+  const connectionName = await connectionFor(scope)
   const opener = await (scopedTransactionSeam.openOn
     ? scopedTransactionSeam.openOn(connectionName)
     : defaultOpener(connectionName))
 
   return opener.transaction(async (trx) => fn(brand(trx, scope)))
+}
+
+/**
+ * Which Lucid connection a scope-minted transaction opens on, which is a function of the PLANE and
+ * answers differently for each of the two.
+ *
+ * THIS BRANCH IS WHAT ISO-02 ADDED AND WHY SCP-04'S MINT TAKES A PLANE AT ALL. The function above
+ * derived its connection from `driver.connectionName(scope.tenantId)` for every call, which is right
+ * for the tenant plane and wrong for the other plane the invariant's own statement governs: a shared
+ * backoffice relation lives in one schema on the connection a host configures as
+ * `backofficeConnectionName`, which is the connection `isolation_wiring.ts` assigns to the backoffice
+ * base classes at boot and the connection the adapter already routes those models to. So before this
+ * branch the mint could reach exactly one of the two planes it claimed, and the only reason nothing
+ * had noticed is that the shared plane's entry, `forTenant`, is ISO-02's and lands here.
+ *
+ * It is total over `ScopedPlane` and there is no default arm, so a fourth plane that becomes mintable
+ * is a compile error in this function rather than a tenant-plane connection answered for a plane
+ * nobody mapped.
+ *
+ * THE DRIVER IS RESOLVED ONLY FOR THE PLANE THAT NEEDS IT. A backoffice transaction asks the driver
+ * nothing, because the shared plane's connection is the same one for every tenant under every driver,
+ * which is `06-isolation.md`'s ISO-05 in those words, and resolving the registry anyway would put a
+ * container lookup on a path that has no use for the answer.
+ */
+async function connectionFor(scope: ScopedTransactionScope): Promise<string> {
+  if (scope.plane === 'backoffice') return getConfig().backofficeConnectionName
+  const driver = await getActiveDriver()
+  return driver.connectionName(scope.tenantId)
 }
 
 /** The Lucid db service, resolved lazily so this module imports no connection at load time. */
@@ -154,8 +182,13 @@ function brand(trx: TransactionClientContract, scope: ScopedTransactionScope): S
 export function scopeOfClient(client: unknown): ScopedTransactionScope | undefined {
   const scope = (client as { scope?: unknown } | null | undefined)?.scope
   if (scope === null || typeof scope !== 'object') return undefined
-  const { tenantId, expiresAt, entry } = scope as Record<string, unknown>
+  const { tenantId, expiresAt, entry, plane } = scope as Record<string, unknown>
   if (typeof tenantId !== 'string' || typeof expiresAt !== 'number') return undefined
   if (typeof entry !== 'string') return undefined
+  // The plane joined the projection with ISO-02, and it is read here rather than defaulted for the
+  // same reason every other field is: a client whose brand carries no plane was not minted by the
+  // function above, and answering `'tenant'` for it would be this reader deciding which connection
+  // the adapter should have expected.
+  if (plane !== 'tenant' && plane !== 'backoffice') return undefined
   return scope as ScopedTransactionScope
 }

@@ -1,5 +1,9 @@
 import { test } from '@japa/runner'
-import { decideUnitExit, type SummaryLike } from '../../../helpers/runner_logic.js'
+import {
+  decideUnitExit,
+  summariseUnitRun,
+  type SummaryLike,
+} from '../../../helpers/runner_logic.js'
 
 /**
  * The unit runner's exit fold, extracted so it is testable without an Ignitor. This is the bit
@@ -97,5 +101,65 @@ test.group('decideUnitExit', () => {
       currentExitCode: 1,
     })
     assert.deepEqual(out, { code: 1 })
+  })
+})
+
+/**
+ * The tally the runner prints after the reporter, which exists because the way this repository
+ * counted failures was wrong for a commit.
+ *
+ * `summariseUnitRun`'s own docblock carries the measurement: japa's error printer crashes on this
+ * tree and takes the "Tests N failed" line with it, so the count was being read by counting the error
+ * blocks that survived, which answered five over a run with seventeen failures. These cases are what
+ * make the replacement a tested fold rather than a line written inline in the runner.
+ */
+test.group('summariseUnitRun', () => {
+  test('it names the failures, which is the number that was being lost', ({ assert }) => {
+    const line = summariseUnitRun({
+      hasError: true,
+      aggregates: { total: 213, passed: 196, failed: 17 },
+    })
+    assert.include(line, '213 tests')
+    assert.include(line, '17 failed')
+    assert.include(line, '196 passed')
+  })
+
+  test('it prints on a clean run too, so the count has a baseline', ({ assert }) => {
+    // A number that appears only on failure is a number nobody has a baseline for, which is half the
+    // reason twelve red tests survived a cadence: no run had ever stated its own count out loud.
+    const line = summariseUnitRun({
+      hasError: false,
+      aggregates: { total: 42, passed: 42, failed: 0 },
+    })
+    assert.include(line, '42 tests')
+    assert.include(line, '0 failed')
+  })
+
+  test('the optional tallies appear only when they are not zero', ({ assert }) => {
+    const quiet = summariseUnitRun({
+      hasError: false,
+      aggregates: { total: 2, passed: 2, failed: 0, skipped: 0, todo: 0, regression: 0 },
+    })
+    assert.notInclude(quiet, 'skipped')
+    assert.notInclude(quiet, 'todo')
+    assert.notInclude(quiet, 'regression')
+    const loud = summariseUnitRun({
+      hasError: false,
+      aggregates: { total: 5, passed: 2, failed: 0, skipped: 1, todo: 1, regression: 1 },
+    })
+    assert.include(loud, '1 skipped')
+    assert.include(loud, '1 todo')
+    assert.include(loud, '1 regression')
+  })
+
+  test('a missing summary says the run did not finish rather than printing zeroes', ({
+    assert,
+  }) => {
+    // The distinction `decideUnitExit` already makes, kept in the line a reader sees: a run that
+    // aborted is not a run that passed, and "0 failed" over an aborted run is exactly the sentence
+    // this whole repair exists to stop being printed.
+    const line = summariseUnitRun(undefined)
+    assert.include(line, 'did not reach a clean end')
+    assert.notInclude(line, '0 failed')
   })
 })
