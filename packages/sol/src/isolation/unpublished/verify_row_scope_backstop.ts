@@ -136,14 +136,17 @@ export async function verifyRowScopeBackstop(
     else groups.set(key, { plane: relation.plane, column: relation.tenantColumn, rows: [relation] })
   }
   for (const group of groups.values()) {
-    const rows = await probeRlsCatalog(
+    // ISO-08 made this one value rather than two, and the pairing is the point: the probe carries the
+    // catalog rows AND the roles this connection holds, read on the same connection in the same call,
+    // so there is no spelling in which the role comparison is handed a role set read somewhere else.
+    const probe = await probeRlsCatalog(
       db as never,
       connectionOfPlane(group.plane, config),
       schemaOfPlane(group.plane, config),
       group.rows.map((relation) => relation.relation),
       group.column
     )
-    assertRowScopeRlsPresent(rows, group.rows)
+    assertRowScopeRlsPresent(probe, group.rows)
   }
 
   // A PLANE DECLARED AND NOT APPLIED IS TOLD, which is what survives of the warning this rewrite

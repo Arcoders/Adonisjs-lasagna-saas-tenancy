@@ -82,16 +82,40 @@ function fakeDb(options: { applied?: string[]; relations?: string[] } = {}) {
             return { rows: applied.length > 0 ? [{ name: 'adonis_schema' }] : [] }
           }
           if (sql.includes('adonis_schema')) return { rows: applied.map((n) => ({ name: n })) }
+          // ISO-08's second declared read, which travels with the catalog read rather than beside
+          // it. The shipped stubs create their policy with no `TO` clause, so the grant is public and
+          // the role set is not what decides anything here; it is answered so the probe's own call
+          // shape is exercised and not stubbed out of existence.
+          if (sql.includes('pg_roles')) return { rows: [{ rolname: 'app_user' }] }
           // The catalog probe. Every relation it was asked about comes back fully protected, so the
           // only thing a failure here can be about is which relations were asked and with what.
+          //
+          // THE KEYS ARE THE DECLARATION'S KEYS because ISO-08 aliases every projected column to the
+          // name it was declared under, quoted, which removed the snake-case mapping this fixture
+          // used to mirror. And the qualifier is built from the SCHEMA the probe asked about, because
+          // ISO-09's catalog guard now compares the setting a policy names against the plane's
+          // declaration: a fixture that named one plane's setting for both would fail the boot on
+          // whichever plane it was not.
           const asked = (bindings[2] as string[]) ?? []
+          const guc =
+            bindings[1] === CONFIG.backofficeSchemaName
+              ? PLANE_ROW_SCOPE.backoffice.guc
+              : PLANE_ROW_SCOPE.tenant.guc
           return {
-            rows: asked.map((table) => ({
-              table,
-              row_security: true,
-              force_row_security: true,
-              policy_count: 1,
-              scope_col_notnull: true,
+            rows: asked.map((relation) => ({
+              relation,
+              rowSecurity: true,
+              forceRowSecurity: true,
+              policyCount: 1,
+              scopeColumnNotNull: true,
+              policyRoles: [{ policy: 'fixture_tenant_isolation', roles: ['public'] }],
+              policyQuals: [
+                {
+                  policy: 'fixture_tenant_isolation',
+                  qualifier: `(tenant_id = nullif(current_setting('${guc}'::text, true), ''::text))`,
+                  check: null,
+                },
+              ],
             })),
           }
         },

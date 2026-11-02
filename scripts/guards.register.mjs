@@ -137,6 +137,20 @@ export const REGISTER = [
     // than asserted.
     why: "ISO-02's four rules over two trees: the `declare` on every narrowed line in the source, the twenty-two names held against `src/models/unpublished/narrowed_statics.ts` in BOTH directions and on BOTH authoring forms, the emitted own static over build/src/models/, and `tenantColumn`'s shadow. 24 self-test cases, the last of them the real package. The two emit rules print NOT RUN without a build, since `npm run check` runs before `build:all` in the cadence",
   },
+  {
+    file: 'check-rls-catalog-projection.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    // ISO-08's scan, and it exists beside a compiler for the reason that invariant's own mechanism
+    // gives: a mapped type over `keyof typeof RLS_CATALOG_COLUMNS` DERIVES where a `Record` over a
+    // closed array FORCES, so the forcing is one-directional. The row type cannot gain a member the
+    // declaration lacks, and nothing in the type system stops the three directions that put the
+    // split back: an intersection written elsewhere, a second module writing its own catalog read,
+    // and the probe module hand-writing the projection next to the declaration. That third one is
+    // not hypothetical. It is the state the carried module was in, with five hand-written members on
+    // an interface, a hand-written SELECT list beside them, and `polroles` in neither.
+    why: "ISO-08's four rules over src/, read from the TypeScript AST: no intersection with or interface extending `RlsCatalogRow`, the catalog vocabulary named in a literal only inside src/isolation/rls_boot_probe.ts, the catalog query interpolating `buildCatalogProjection()` with no hand-written `AS \"<field>\"` alias for a declared field, and `RlsCatalogRow` declared as a mapped type over keyof typeof the declaration. The field names come from the declaration's own object literal rather than from a list in the scan. 33 self-test cases, the last two the real package. What it cannot see is SQL: a declared expression that is syntactically fine and semantically wrong needs a real PostgreSQL, and this repository has no integration tier yet",
+  },
   { file: 'check-publish-coverage.mjs', state: ACTIVE, selfTest: true },
   { file: 'check-japa-thunk-contract.mjs', state: ACTIVE, selfTest: false, wave: 2, why: 'it IS a canary against the installed @japa/runner, so its subject is a third-party contract rather than a rule of ours; wave 2 decides whether a canary can have a meaningful self-test at all' },
   { file: 'check-typecheck-covers-tests.mjs', state: ACTIVE, selfTest: false, wave: 2, why: 'carried from the frozen root with no self-test; wave 2 writes one' },

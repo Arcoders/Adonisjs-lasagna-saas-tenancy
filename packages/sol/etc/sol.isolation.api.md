@@ -13,13 +13,27 @@ import { QueryClientContract } from '@adonisjs/lucid/types/database';
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
 
 // @public
-export function assertRowScopeRlsPresent(catalogRows: readonly RlsCatalogRow[], relations: readonly ProtectedRelation[]): void;
+export function assertRowScopeRlsPresent(probe: RlsCatalogProbe, relations: readonly ProtectedRelation[]): void;
 
 // @public
 export function assertRowScopeTablesDeclared(relations: readonly ProtectedRelation[], armedPlanes: readonly Plane[]): void;
 
 // @public
 export function backofficeTable(table: string): string;
+
+// @public
+export function buildCatalogProjection(): string;
+
+// @public
+export interface CatalogColumn<T> {
+    // (undocumented)
+    readonly decode: (raw: unknown) => T;
+    // (undocumented)
+    readonly sql: string;
+}
+
+// @public
+export type CatalogValue<E> = E extends CatalogColumn<infer T> ? T : never;
 
 // @public
 export const DEFAULT_BACKOFFICE_RLS_GUC: "app.backoffice_tenant_id";
@@ -188,11 +202,31 @@ export type PlaneRowScope = {
 };
 
 // @public
+export type PolicyGrant = {
+    readonly policy: string;
+    readonly grant: 'public';
+} | {
+    readonly policy: string;
+    readonly grant: 'roles';
+    readonly roles: readonly string[];
+};
+
+// @public
+export interface PolicyQualifier {
+    // (undocumented)
+    readonly check: string | null;
+    // (undocumented)
+    readonly policy: string;
+    // (undocumented)
+    readonly qualifier: string | null;
+}
+
+// @public
 export function probeRlsCatalog(db: {
     connection(name: string): {
         rawQuery(sql: string, bindings?: unknown[]): Promise<any>;
     };
-}, connectionName: string, schema: string, tables: string[], scopeColumn: string): Promise<RlsCatalogRow[]>;
+}, connectionName: string, schema: string, tables: string[], scopeColumn: string): Promise<RlsCatalogProbe>;
 
 // @public
 export interface ProtectedRelation {
@@ -248,17 +282,26 @@ export interface ResetOptions {
 }
 
 // @public
-export interface RlsCatalogRow {
-    // (undocumented)
-    forceRowSecurity: boolean;
-    // (undocumented)
-    policyCount: number;
-    // (undocumented)
-    rowSecurity: boolean;
-    scopeColumnNotNull: boolean;
-    // (undocumented)
-    table: string;
+export const RLS_CATALOG_COLUMNS: {
+    readonly relation: CatalogColumn<string>;
+    readonly rowSecurity: CatalogColumn<boolean>;
+    readonly forceRowSecurity: CatalogColumn<boolean>;
+    readonly scopeColumnNotNull: CatalogColumn<boolean>;
+    readonly policyCount: CatalogColumn<number>;
+    readonly policyRoles: CatalogColumn<readonly PolicyGrant[]>;
+    readonly policyQuals: CatalogColumn<readonly PolicyQualifier[]>;
+};
+
+// @public
+export interface RlsCatalogProbe {
+    readonly heldRoles: readonly string[];
+    readonly rows: readonly RlsCatalogRow[];
 }
+
+// @public
+export type RlsCatalogRow = {
+    readonly [K in keyof typeof RLS_CATALOG_COLUMNS]: CatalogValue<(typeof RLS_CATALOG_COLUMNS)[K]>;
+};
 
 // @public
 export interface RlsQueryRunner {
