@@ -2,13 +2,12 @@ import { readFileSync } from 'node:fs'
 import { test } from '@japa/runner'
 import {
   RLS_CATALOG_COLUMNS,
+  PROBED_RELKINDS,
   buildCatalogProjection,
   probeRlsCatalog,
   assertRowScopeRlsPresent,
-  type PolicyGrant,
-  type PolicyQualifier,
-  type RlsCatalogProbe,
-  type RlsCatalogRow,
+  type RlsCatalogReport,
+  type RlsVerdict,
 } from '../../../../src/isolation/rls_boot_probe.js'
 import { PLANE_ROW_SCOPE } from '../../../../src/isolation/plane_row_scope.js'
 import type { ProtectedRelation } from '../../../../src/isolation/protected_relation.js'
@@ -20,17 +19,25 @@ import {
 } from '../../../../src/isthmus/audit.js'
 
 /**
- * ISO-08's declaration and the two readers it exists to make possible.
+ * ISO-08's declaration, ISO-07's report, and the readers they exist to make possible.
  *
- * WHAT IS WITNESSED HERE AND WHAT CANNOT BE. The declaration, the projection built from it, the
- * decoding of every field, the role comparison and ISO-09's armed catalog guard are all pure reads
- * over values, so they belong in the unit tier and they are complete here. What is NOT here is the
- * half ISO-07's guard field says plainly cannot be: the engine-level facts, that `pg_policies`
- * renders a qualifier the way these fixtures spell it and that the runtime role may read the view at
- * all, need a real PostgreSQL, and this repository has no integration tier yet. So the SQL text is
- * held by the projection's derivation from the declaration and by
- * `check-rls-catalog-projection.mjs`, and the engine's agreement with it is owed to the tier that
- * arrives with ISO-13's fault injection. That is a named gap and not a covered one.
+ * EVERY CASE GOES THROUGH `probeRlsCatalog` AND NOT THROUGH A HAND-BUILT REPORT, which is a change
+ * ISO-07 forced and an improvement. While the probe returned rows, a spec could hand the assertion a
+ * literal; now the only accessor is a total function, so the honest way to drive the assertion is to
+ * drive the probe, and the price is a stand-in Lucid per case. What it buys is that each case
+ * exercises the whole path: the projection built from the declaration, the decoding of every field
+ * from the wire spellings PostgreSQL actually uses, the verdict, and the refusal.
+ *
+ * WHAT IS WITNESSED HERE AND WHAT CANNOT BE. The declaration, the projection, the decoders, the
+ * verdict, the role comparison and ISO-09's armed catalog guard are pure reads over values and are
+ * complete here. What is NOT here is the half ISO-07's guard field says plainly cannot be: the
+ * engine-level facts, that `ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY` really do apply
+ * to a partitioned parent and that `pg_policies` renders a qualifier the way these fixtures spell it,
+ * need a real PostgreSQL, and this repository has no integration tier yet. ISO-07 says the tier is
+ * part of the guard and not an implementation detail of it. So the SQL text is held by the
+ * projection's derivation from the declaration, by the assertion below that the relation kinds reach
+ * the query as a bound parameter, and by `check-rls-catalog-projection.mjs`. The engine's agreement
+ * with it is owed to the tier that arrives with ISO-13's fault injection, and that is a named gap.
  */
 
 const BACKOFFICE_GUC = PLANE_ROW_SCOPE.backoffice.guc
@@ -42,50 +49,86 @@ const RELATION: ProtectedRelation = {
   model: 'FixtureInvoice',
 }
 
-/** A policy whose qualifier reads one setting, spelled the way the catalog renders the stubs. */
-function policyReading(name: string, guc: string): PolicyQualifier {
-  return {
-    policy: name,
-    qualifier: `(tenant_id = nullif(current_setting('${guc}'::text, true), ''::text))`,
-    check: null,
-  }
-}
+/** A relation the probe was never asked about, for ISO-07's totality. */
+const UNASKED: ProtectedRelation = { ...RELATION, relation: 'tenant_ledger_entries' }
 
-/** A fully protected row, which each test then spoils in exactly one way. */
-function row(overrides: Partial<RlsCatalogRow> = {}): RlsCatalogRow {
+/** A policy's qualifier as the catalog renders the call both shipped stubs write. */
+const reading = (guc: string) =>
+  `(tenant_id = nullif(current_setting('${guc}'::text, true), ''::text))`
+
+/**
+ * One RAW catalog row, in the wire shape, so the decoders are on the path.
+ *
+ * The keys are the declaration's keys because ISO-08 aliases every projected column to the name it
+ * was declared under, quoted, which is what deleted the snake-case mapping.
+ */
+function rawRow(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     relation: RELATION.relation,
     rowSecurity: true,
     forceRowSecurity: true,
     policyCount: 1,
     scopeColumnNotNull: true,
-    policyRoles: [{ policy: 'tenant_isolation', grant: 'public' }],
-    policyQuals: [policyReading('tenant_isolation', BACKOFFICE_GUC)],
+    policyRoles: [{ policy: 'tenant_isolation', roles: ['public'] }],
+    policyQuals: [{ policy: 'tenant_isolation', qualifier: reading(BACKOFFICE_GUC), check: null }],
     ...overrides,
   }
 }
 
-function probeOf(one: RlsCatalogRow, heldRoles: readonly string[] = ['app_user']): RlsCatalogProbe {
-  return { rows: [one], heldRoles }
+/** A stand-in Lucid that answers both declared reads and records every call. */
+function fakeDb(rows: Record<string, unknown>[], heldRoles: readonly string[] = ['app_user']) {
+  const calls: { connection: string; sql: string; bindings: unknown[] }[] = []
+  let connections = 0
+  return {
+    calls,
+    connections: () => connections,
+    probe: () => calls.find((call) => call.sql.includes('pg_class')),
+    connection(name: string) {
+      connections += 1
+      return {
+        async rawQuery(sql: string, bindings: unknown[] = []) {
+          calls.push({ connection: name, sql, bindings })
+          if (sql.includes('pg_has_role'))
+            return { rows: heldRoles.map((rolname) => ({ rolname })) }
+          return { rows }
+        },
+      }
+    },
+  }
+}
+
+/** Drive the real probe over a stand-in and hand back the report it built. */
+async function reportFor(
+  rows: Record<string, unknown>[],
+  heldRoles: readonly string[] = ['app_user']
+): Promise<RlsCatalogReport> {
+  return probeRlsCatalog(
+    fakeDb(rows, heldRoles),
+    'backoffice_conn',
+    'backoffice',
+    [RELATION.relation],
+    'tenant_id'
+  )
 }
 
 /** How many times `guard.rls_guc_name` has been counted as a rejection. */
 function gucTrips(): number {
-  const entry = snapshotIsthmusCounters().rejected.find((r) => r.id === 'guard.rls_guc_name')
-  return entry?.value ?? 0
+  return snapshotIsthmusCounters().rejected.find((r) => r.id === 'guard.rls_guc_name')?.value ?? 0
+}
+
+const isthmusSetup = () => {
+  __setIsthmusDispatcherForTests(async () => {})
+  __resetIsthmusCounters()
+  __resetIsthmusRateLimit()
+  return () => {
+    __setIsthmusDispatcherForTests(undefined)
+    __resetIsthmusCounters()
+    __resetIsthmusRateLimit()
+  }
 }
 
 test.group('ISO-08 the catalog read is one declaration', (group) => {
-  group.each.setup(() => {
-    __setIsthmusDispatcherForTests(async () => {})
-    __resetIsthmusCounters()
-    __resetIsthmusRateLimit()
-    return () => {
-      __setIsthmusDispatcherForTests(undefined)
-      __resetIsthmusCounters()
-      __resetIsthmusRateLimit()
-    }
-  })
+  group.each.setup(isthmusSetup)
 
   test('the projection names every declared field as its own key and names nothing else', ({
     assert,
@@ -112,231 +155,292 @@ test.group('ISO-08 the catalog read is one declaration', (group) => {
   test('the probe issues both declared reads on one connection and decodes by the declared keys', async ({
     assert,
   }) => {
-    const calls: { connection: string; sql: string; bindings: unknown[] }[] = []
-    let connections = 0
-    const db = {
-      connection(name: string) {
-        connections += 1
-        return {
-          async rawQuery(sql: string, bindings: unknown[] = []) {
-            calls.push({ connection: name, sql, bindings })
-            if (sql.includes('pg_has_role')) return { rows: [{ rolname: 'app_user' }] }
-            return {
-              rows: [
-                {
-                  relation: 'tenant_invoices',
-                  // The wire spellings PostgreSQL actually uses, which is why the decoders exist:
-                  // 't' for a boolean, NULL for an absent column, and a json aggregate as text.
-                  rowSecurity: 't',
-                  forceRowSecurity: true,
-                  scopeColumnNotNull: null,
-                  policyCount: '2',
-                  policyRoles: JSON.stringify([
-                    { policy: 'tenant_isolation', roles: ['public'] },
-                    { policy: 'sweep_read', roles: ['conto_sweep'] },
-                  ]),
-                  policyQuals: null,
-                  // An EIGHTH key the declaration does not carry. The decoded row must not have it,
-                  // which is the direction the mapped type does hold.
-                  relrowsecurity: true,
-                },
-              ],
-            }
-          },
-        }
+    const db = fakeDb([
+      {
+        relation: RELATION.relation,
+        // The wire spellings PostgreSQL actually uses, which is why the decoders exist: 't' for a
+        // boolean, NULL for an absent column, and a json aggregate as text.
+        rowSecurity: 't',
+        forceRowSecurity: true,
+        scopeColumnNotNull: null,
+        policyCount: '2',
+        policyRoles: JSON.stringify([
+          { policy: 'tenant_isolation', roles: ['public'] },
+          { policy: 'sweep_read', roles: ['conto_sweep'] },
+        ]),
+        policyQuals: null,
+        // An EIGHTH key the declaration does not carry. It must not reach the row, which is the
+        // direction the mapped type does hold.
+        relrowsecurity: true,
       },
-    }
-
-    const probe = await probeRlsCatalog(
+    ])
+    const report = await probeRlsCatalog(
       db,
       'backoffice_conn',
       'backoffice',
-      ['tenant_invoices'],
+      [RELATION.relation],
       'tenant_id'
     )
 
     // ONE connection, TWO reads. ISO-08 asks for the role read to be issued "on the same connection
-    // the probe runs on, at the same boot phase", and a caller cannot obtain the rows without it.
-    assert.equal(connections, 1)
-    assert.lengthOf(calls, 2)
-    assert.isTrue(calls.every((call) => call.connection === 'backoffice_conn'))
-    assert.isTrue(calls.some((call) => call.sql.includes('pg_class')))
-    assert.isTrue(calls.some((call) => call.sql.includes('pg_has_role')))
-    assert.deepEqual(calls[0]?.bindings, ['tenant_id', 'backoffice', ['tenant_invoices']])
+    // the probe runs on, at the same boot phase", and a caller cannot obtain the report without it.
+    assert.equal(db.connections(), 1)
+    assert.lengthOf(db.calls, 2)
+    assert.isTrue(db.calls.every((call) => call.connection === 'backoffice_conn'))
+    assert.isTrue(db.calls.some((call) => call.sql.includes('pg_has_role')))
 
-    assert.deepEqual(probe.heldRoles, ['app_user'])
-    const decoded = probe.rows[0]
-    assert.sameMembers(Object.keys(decoded ?? {}), Object.keys(RLS_CATALOG_COLUMNS))
-    assert.equal(decoded?.rowSecurity, true)
-    assert.equal(decoded?.forceRowSecurity, true)
-    // NULL is an absent column and not a false one, and both read false here, which is the
-    // fail-closed reading the field's own docblock gives.
-    assert.equal(decoded?.scopeColumnNotNull, false)
-    assert.equal(decoded?.policyCount, 2)
-    // `json_agg` handed back as text is parsed, and the public pseudo-role becomes its own arm
-    // rather than a role named `public`.
-    assert.deepEqual(decoded?.policyRoles as PolicyGrant[], [
+    const verdict = report.verdictFor(RELATION)
+    // NULL is an absent column and not a false one, so the NOT NULL half is missing; and the json
+    // handed back as text parsed, because the sweep policy's role is on the row.
+    assert.equal(verdict.kind, 'unprotected')
+    if (verdict.kind !== 'unprotected') return
+    assert.isTrue(verdict.row.rowSecurity)
+    assert.isTrue(verdict.row.forceRowSecurity)
+    assert.isFalse(verdict.row.scopeColumnNotNull)
+    assert.equal(verdict.row.policyCount, 2)
+    // The public pseudo-role became its own arm rather than a role named `public`, and `json_agg`
+    // over no rows was NULL and not an empty array.
+    assert.deepEqual(verdict.row.policyRoles, [
       { policy: 'tenant_isolation', grant: 'public' },
       { policy: 'sweep_read', grant: 'roles', roles: ['conto_sweep'] },
     ])
-    // `json_agg` over no rows is NULL and not an empty array.
-    assert.deepEqual(decoded?.policyQuals, [])
+    assert.deepEqual(verdict.row.policyQuals, [])
+    // The eighth key the declaration does not carry is not on the row.
+    assert.sameMembers(Object.keys(verdict.row), Object.keys(RLS_CATALOG_COLUMNS))
+  })
+})
+
+test.group('ISO-07 the report answers for every relation it was asked about', (group) => {
+  group.each.setup(isthmusSetup)
+
+  test('a relation the report holds no row for answers not-found, by construction', async ({
+    assert,
+  }) => {
+    // THE WHOLE INVARIANT IN ONE CASE. The carried probe returned an array, so a relation the query
+    // never covered was absent from the result in exactly the way a relation with no policy is
+    // absent, and reading an empty collection as a pass is the habit this replaces. There is no
+    // collection here to misread: `verdictFor` is total and cannot return undefined.
+    const report = await reportFor([rawRow()])
+    assert.equal(report.verdictFor(RELATION).kind, 'protected')
+    assert.deepEqual(report.verdictFor(UNASKED), { kind: 'not-found' })
+  })
+
+  test('not-found is a FAILURE and not a pass', async ({ assert }) => {
+    // ISO-07's fail posture: a relation that was declared and cannot be found is either a typo or a
+    // relation kind the probe does not cover, and both are reasons to stop. The refusal names the
+    // relkind set, because "outside PROBED_RELKINDS" is the one of those two causes an operator
+    // cannot guess from the relation's own name.
+    const report = await reportFor([rawRow()])
+    assert.throws(
+      () => assertRowScopeRlsPresent(report, [UNASKED]),
+      /did not find it[\s\S]*PROBED_RELKINDS/
+    )
+    assert.throws(
+      () => assertRowScopeRlsPresent(report, [UNASKED]),
+      /is a FAILURE and never a pass/
+    )
+  })
+
+  test('the verdict is a discriminated OBJECT, so a string comparison does not compile', async ({
+    assert,
+  }) => {
+    // What the object forces, in ISO-07's own words. It does NOT make a truthiness test a compile
+    // error: that diagnostic fires on a function reference or a regexp literal, not on a call whose
+    // type is an object union, and there is no `strict-boolean-expressions` rule in this
+    // configuration. What it DOES force is that the shape cannot be guessed from a habit.
+    const verdict: RlsVerdict = (await reportFor([rawRow()])).verdictFor(RELATION)
+    // @ts-expect-error an object type and a string literal have no overlap, so this is an error
+    assert.isFalse(verdict === 'protected')
+    assert.equal(verdict.kind, 'protected')
+  })
+
+  test('unprotected carries the row that says why, and every reason it found', async ({
+    assert,
+  }) => {
+    const report = await reportFor([
+      rawRow({ rowSecurity: false, forceRowSecurity: false, scopeColumnNotNull: false }),
+    ])
+    const verdict = report.verdictFor(RELATION)
+    assert.equal(verdict.kind, 'unprotected')
+    if (verdict.kind !== 'unprotected') return
+    assert.lengthOf(verdict.missing, 3)
+    assert.equal(verdict.row.relation, RELATION.relation)
+    // The refusal carries all of them at once rather than the first, so one deploy fixes one boot.
+    assert.throws(
+      () => assertRowScopeRlsPresent(report, [RELATION]),
+      /ROW LEVEL SECURITY is not ENABLED; it is not FORCED/
+    )
+  })
+
+  test('the relation kinds reach the query as a BOUND PARAMETER and include the partitioned parent', async ({
+    assert,
+  }) => {
+    // THE DEFECT'S SUBJECT, held one tier below where it can be proven. The carried query pinned
+    // `c.relkind = 'r'`, and a partitioned parent is `'p'`, which is where ENABLE and FORCE ROW LEVEL
+    // SECURITY apply, so a partitioned money table under a correct policy was absent exactly as a
+    // table with no policy is absent. What a unit run CAN see is that the set is a parameter and
+    // carries 'p'; that the engine then behaves as described needs the integration tier ISO-07's
+    // guard field names, and this file's header says so rather than implying the gap is covered.
+    assert.deepEqual([...PROBED_RELKINDS], ['r', 'p'])
+    const db = fakeDb([rawRow()])
+    await probeRlsCatalog(db, 'c', 'backoffice', [RELATION.relation], 'tenant_id')
+    const probe = db.probe()
+    assert.isDefined(probe)
+    assert.notInclude(probe!.sql, "relkind = 'r'")
+    assert.include(probe!.sql, 'c.relkind = ANY(?)')
+    // Bindings, in the order the fixed text spells them: the scope column out of the CTE, then the
+    // schema, then the relation kinds, then the relation names.
+    assert.deepEqual(probe!.bindings, ['tenant_id', 'backoffice', ['r', 'p'], [RELATION.relation]])
+  })
+
+  test('the host override reaches the query, and narrowing it brings the blind spot back', async ({
+    assert,
+  }) => {
+    // The override `06-isolation.md` section 7's decision 4 says "exists for the case where somebody
+    // has a reason", and what it costs when used is the blind spot the default removes. It is a
+    // parameter and not a configuration field, which the constant's docblock measures.
+    const db = fakeDb([rawRow()])
+    await probeRlsCatalog(db, 'c', 'backoffice', [RELATION.relation], 'tenant_id', ['r'])
+    assert.deepEqual(db.probe()!.bindings[2], ['r'])
   })
 })
 
 test.group('ISO-08 a policy nothing can satisfy is not protection', (group) => {
-  group.each.setup(() => {
-    __setIsthmusDispatcherForTests(async () => {})
-    __resetIsthmusCounters()
-    __resetIsthmusRateLimit()
-    return () => {
-      __setIsthmusDispatcherForTests(undefined)
-      __resetIsthmusCounters()
-      __resetIsthmusRateLimit()
-    }
-  })
+  group.each.setup(isthmusSetup)
 
-  test('a policy restricted to a role this connection does not hold refuses the boot', ({
+  test('a policy restricted to a role this connection does not hold refuses the boot', async ({
     assert,
   }) => {
-    // THE BRANCH ISO-08 EXISTS FOR, and it is the one `policyCount` cannot see: one policy, so the
-    // count is satisfied, restricted to a role nothing in this process can be, so it filters nothing
-    // for this connection and the relation is read unfiltered.
-    const spoiled = row({
-      policyRoles: [{ policy: 'conto_sweep_read', grant: 'roles', roles: ['conto_sweep'] }],
-    })
+    // THE BRANCH ISO-08 EXISTS FOR, and the one `policyCount` cannot see: one policy, so the count
+    // is satisfied, restricted to a role nothing in this process can be, so it filters nothing for
+    // this connection and the relation is read unfiltered.
+    const report = await reportFor([
+      rawRow({ policyRoles: [{ policy: 'conto_sweep_read', roles: ['conto_sweep'] }] }),
+    ])
     assert.throws(
-      () => assertRowScopeRlsPresent(probeOf(spoiled, ['app_user']), [RELATION]),
+      () => assertRowScopeRlsPresent(report, [RELATION]),
       /grants a role this connection holds/
     )
-    assert.throws(
-      () => assertRowScopeRlsPresent(probeOf(spoiled, ['app_user']), [RELATION]),
-      /held: app_user/
+    assert.throws(() => assertRowScopeRlsPresent(report, [RELATION]), /held: app_user/)
+  })
+
+  test('the same policy passes once the connection holds the role', async ({ assert }) => {
+    const report = await reportFor(
+      [rawRow({ policyRoles: [{ policy: 'conto_sweep_read', roles: ['conto_sweep'] }] })],
+      ['app_user', 'conto_sweep']
     )
+    assert.doesNotThrow(() => assertRowScopeRlsPresent(report, [RELATION]))
   })
 
-  test('the same policy passes once the connection holds the role', ({ assert }) => {
-    const spoiled = row({
-      policyRoles: [{ policy: 'conto_sweep_read', grant: 'roles', roles: ['conto_sweep'] }],
-    })
-    assert.doesNotThrow(() =>
-      assertRowScopeRlsPresent(probeOf(spoiled, ['app_user', 'conto_sweep']), [RELATION])
-    )
-  })
-
-  test('a role read that came back empty is no role held and not every role held', ({ assert }) => {
-    const restricted = row({
-      policyRoles: [{ policy: 'conto_sweep_read', grant: 'roles', roles: ['conto_sweep'] }],
-    })
-    assert.throws(() => assertRowScopeRlsPresent(probeOf(restricted, []), [RELATION]), /held: none/)
-    // And the fail-closed reading is not a blanket refusal: a public policy is satisfied whatever
-    // the role read returned, which is why both shipped stubs keep booting.
-    assert.doesNotThrow(() => assertRowScopeRlsPresent(probeOf(row(), []), [RELATION]))
-  })
-
-  test('the four carried facts still refuse first, so the role sentence never masks a missing policy', ({
+  test('a role read that came back empty is no role held and not every role held', async ({
     assert,
   }) => {
-    const noPolicy = row({ policyCount: 0, policyRoles: [], policyQuals: [] })
-    assert.throws(
-      () => assertRowScopeRlsPresent(probeOf(noPolicy), [RELATION]),
-      /it has no RLS policy/
+    const restricted = await reportFor(
+      [rawRow({ policyRoles: [{ policy: 'conto_sweep_read', roles: ['conto_sweep'] }] })],
+      []
     )
+    assert.throws(() => assertRowScopeRlsPresent(restricted, [RELATION]), /held: none/)
+    // And the fail-closed reading is not a blanket refusal: a public policy is satisfied whatever
+    // the role read returned, which is why both shipped stubs keep booting.
+    const publicPolicy = await reportFor([rawRow()], [])
+    assert.doesNotThrow(() => assertRowScopeRlsPresent(publicPolicy, [RELATION]))
+  })
+
+  test('the four carried facts still refuse, so the role sentence never masks a missing policy', async ({
+    assert,
+  }) => {
+    const report = await reportFor([rawRow({ policyCount: 0, policyRoles: [], policyQuals: [] })])
+    assert.throws(() => assertRowScopeRlsPresent(report, [RELATION]), /it has no RLS policy/)
   })
 })
 
 test.group("ISO-09's catalog GUC guard, armed", (group) => {
-  group.each.setup(() => {
-    __setIsthmusDispatcherForTests(async () => {})
-    __resetIsthmusCounters()
-    __resetIsthmusRateLimit()
-    return () => {
-      __setIsthmusDispatcherForTests(undefined)
-      __resetIsthmusCounters()
-      __resetIsthmusRateLimit()
-    }
-  })
+  group.each.setup(isthmusSetup)
 
-  test('a policy reading another setting refuses the boot naming both names and trips the guard', ({
+  test('a policy reading another setting refuses the boot naming both names and trips the guard', async ({
     assert,
   }) => {
     // THE EXPENSIVE CASE. An upgrade renamed the setting in `PLANE_ROW_SCOPE`, the applied policy
     // still reads the old one, and the setter now sets the new one, so every read of this relation
     // returns zero rows with no error. Both halves are individually correct and nothing else in this
     // package can see the state.
-    const stale = row({ policyQuals: [policyReading('tenant_isolation', 'app.old_tenant_id')] })
+    const report = await reportFor([
+      rawRow({
+        policyQuals: [
+          { policy: 'tenant_isolation', qualifier: reading('app.old_tenant_id'), check: null },
+        ],
+      }),
+    ])
     assert.throws(
-      () => assertRowScopeRlsPresent(probeOf(stale), [RELATION]),
+      () => assertRowScopeRlsPresent(report, [RELATION]),
       /"tenant_isolation" reads "app\.old_tenant_id"/
     )
     assert.throws(
-      () => assertRowScopeRlsPresent(probeOf(stale), [RELATION]),
+      () => assertRowScopeRlsPresent(report, [RELATION]),
       new RegExp(`this plane declares "${BACKOFFICE_GUC.replace('.', '\\.')}"`)
     )
     assert.isAbove(gucTrips(), 0)
   })
 
-  test('a relation no policy of which reads the declared setting refuses the boot', ({
+  test('a relation no policy of which reads the declared setting refuses the boot', async ({
     assert,
   }) => {
     // The other shape in ISO-09's guard field: a host override "names a GUC no policy reads". It
     // cannot be folded into the case above, because an override to a name nothing mentions leaves no
     // mismatching name to find.
-    const functionOnly = row({
-      policyQuals: [
-        {
-          policy: 'platform_read',
-          qualifier: `(SELECT central.sol_platform_read_allowed('audit'::text, 'tenant_invoices'::text))`,
-          check: null,
-        },
-      ],
-    })
-    assert.throws(
-      () => assertRowScopeRlsPresent(probeOf(functionOnly), [RELATION]),
-      /not one of them reads/
-    )
+    const report = await reportFor([
+      rawRow({
+        policyQuals: [
+          {
+            policy: 'platform_read',
+            qualifier: `(SELECT central.sol_platform_read_allowed('audit'::text, 'tenant_invoices'::text))`,
+            check: null,
+          },
+        ],
+      }),
+    ])
+    assert.throws(() => assertRowScopeRlsPresent(report, [RELATION]), /not one of them reads/)
     assert.isAbove(gucTrips(), 0)
   })
 
-  test('a platform policy beside a tenant policy is admitted, because its qualifier names a function', ({
+  test('a platform policy beside a tenant policy is admitted, because its qualifier names a function', async ({
     assert,
   }) => {
     // NOT REFUSING THIS IS THE DELIBERATE HALF. A rendered platform policy's qualifier names only
     // its check function, which the cross-tenant review printed as `pg_policies` returns it, so
     // refusing a policy that reads no setting would refuse every host that installed ISO-13.
-    const both = row({
-      policyCount: 2,
-      policyRoles: [
-        { policy: 'tenant_isolation', grant: 'public' },
-        { policy: 'platform_read', grant: 'public' },
-      ],
-      policyQuals: [
-        policyReading('tenant_isolation', BACKOFFICE_GUC),
-        {
-          policy: 'platform_read',
-          qualifier: `(SELECT central.sol_platform_read_allowed('audit'::text, 'tenant_invoices'::text))`,
-          check: null,
-        },
-      ],
-    })
-    assert.doesNotThrow(() => assertRowScopeRlsPresent(probeOf(both), [RELATION]))
+    const report = await reportFor([
+      rawRow({
+        policyCount: 2,
+        policyRoles: [
+          { policy: 'tenant_isolation', roles: ['public'] },
+          { policy: 'platform_read', roles: ['public'] },
+        ],
+        policyQuals: [
+          { policy: 'tenant_isolation', qualifier: reading(BACKOFFICE_GUC), check: null },
+          {
+            policy: 'platform_read',
+            qualifier: `(SELECT central.sol_platform_read_allowed('audit'::text, 'tenant_invoices'::text))`,
+            check: null,
+          },
+        ],
+      }),
+    ])
+    assert.doesNotThrow(() => assertRowScopeRlsPresent(report, [RELATION]))
     assert.equal(gucTrips(), 0)
   })
 
-  test('the setting is read out of WITH CHECK as well as out of USING', ({ assert }) => {
+  test('the setting is read out of WITH CHECK as well as out of USING', async ({ assert }) => {
     // A policy written `FOR INSERT` has no `USING` clause at all, so `polqual` is null and the whole
-    // tenant predicate lives in `polwithcheck`. Reading the qualifier alone would make the write-side
-    // policy of a correctly installed host name no setting, and the refusal above would fire on it.
-    const writeOnly = row({
-      policyQuals: [
-        {
-          policy: 'tenant_insert',
-          qualifier: null,
-          check: `(tenant_id = nullif(current_setting('${BACKOFFICE_GUC}'::text, true), ''::text))`,
-        },
-      ],
-    })
-    assert.doesNotThrow(() => assertRowScopeRlsPresent(probeOf(writeOnly), [RELATION]))
+    // tenant predicate lives in `polwithcheck`. Reading the qualifier alone would make the
+    // write-side policy of a correctly installed host name no setting, and the refusal above would
+    // fire on it.
+    const report = await reportFor([
+      rawRow({
+        policyQuals: [{ policy: 'tenant_insert', qualifier: null, check: reading(BACKOFFICE_GUC) }],
+      }),
+    ])
+    assert.doesNotThrow(() => assertRowScopeRlsPresent(report, [RELATION]))
     assert.equal(gucTrips(), 0)
   })
 
@@ -356,8 +460,8 @@ test.group("ISO-09's catalog GUC guard, armed", (group) => {
       assert.include(source, 'current_setting')
       // No `TO` clause, so the policy is public and ISO-08's role comparison is satisfied for free,
       // which is the claim that docblock makes about a sol-only host. The region between the verb
-      // and the first clause is where a `TO` would have to sit, and reading the whole file for ` TO `
-      // would match the prose above the code.
+      // and the first clause is where a `TO` would have to sit, and reading the whole file for
+      // ` TO ` would match the prose above the code.
       const created = source.slice(source.indexOf('CREATE POLICY'), source.indexOf('USING'))
       assert.isAbove(created.length, 0)
       assert.notInclude(created, ' TO ')

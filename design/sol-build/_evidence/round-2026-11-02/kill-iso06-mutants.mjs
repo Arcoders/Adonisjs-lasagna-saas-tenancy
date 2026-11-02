@@ -233,8 +233,8 @@ const MUTANTS = [
     mustKill: 'spec',
     what: "sol's own probe called instead of the driver's declared reader",
     file: F.verify,
-    from: '      const probe = await catalog.probe(',
-    to: '      const probe = await probeRlsCatalog(',
+    from: '      const report = await catalog.probe(',
+    to: '      const report = await probeRlsCatalog(',
     extra: [
       {
         file: F.verify,
@@ -242,7 +242,7 @@ const MUTANTS = [
         to: "import {\n  assertRowScopeRlsPresent,\n  assertRowScopeTablesDeclared,\n  probeRlsCatalog,\n} from '../rls_boot_probe.js'",
       },
     ],
-    why: 'behaviour is identical on every shipped driver, because all three pg drivers declare sol\'s own published probe as their reader, so no fixture built out of them can tell the two apart. What it breaks is the only case the member exists for: a host driver that brought its own reader has it ignored, silently',
+    why: 'behaviour is identical on every shipped driver, because all three pg drivers declare sol\'s own published probe as their reader, so no fixture built out of them can tell the two apart. What it breaks is the only case the member exists for: a host driver that brought its own reader has it ignored, silently. RE-POINTED BY ISO-07, which renamed the binding when the probe began returning a report: a mutant whose `from` is absent is a campaign that has stopped measuring what it names, so the anchor moves in the commit that moves the code and the mutation does not',
   },
   {
     n: 19,

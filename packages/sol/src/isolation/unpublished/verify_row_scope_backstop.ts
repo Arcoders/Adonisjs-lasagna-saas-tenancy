@@ -159,20 +159,21 @@ export async function verifyRowScopeBackstop(
       )
     }
     for (const group of groups.values()) {
-      // ISO-08 made this one value rather than two, and the pairing is the point: the probe carries
-      // the catalog rows AND the roles this connection holds, read on the same connection in the
-      // same call, so there is no spelling in which the role comparison is handed a role set read
-      // somewhere else. ISO-06 made it the DRIVER's reader rather than an import, so the question
-      // "can this engine be questioned" is answered by a declaration and never by a name compared
-      // here.
-      const probe = await catalog.probe(
+      // THREE INVARIANTS MEET ON THIS ONE CALL. ISO-08 made the probe read the roles this
+      // connection holds in the same call on the same connection, so the role comparison can never
+      // be handed a set read against a different `current_user`. ISO-06 made the reader the DRIVER's
+      // declaration rather than an import, so "can this engine be questioned" is answered by a
+      // declaration and never by a name compared here. And ISO-07 made what comes back a REPORT
+      // whose only accessor is a total `verdictFor`, so there is no collection at this call site
+      // whose emptiness could be read as a pass.
+      const report = await catalog.probe(
         db as never,
         connectionOfPlane(group.plane, config),
         schemaOfPlane(group.plane, config),
         group.rows.map((relation) => relation.relation),
         group.column
       )
-      assertRowScopeRlsPresent(probe, group.rows)
+      assertRowScopeRlsPresent(report, group.rows)
     }
   }
 

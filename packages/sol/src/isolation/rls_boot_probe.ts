@@ -1,5 +1,6 @@
 import IsolationConfigException from '../exceptions/unpublished/isolation_config_exception.js'
 import { emitIsthmusEvent } from '../isthmus/audit.js'
+import { assertNever } from '../sdk/assert_never.js'
 import type { Plane } from '../types/isolation_kind.js'
 import { PLANE_ROW_SCOPE } from './plane_row_scope.js'
 import type { ProtectedRelation } from './protected_relation.js'
@@ -204,22 +205,117 @@ function decodeCatalogRow(raw: Record<string, unknown>): RlsCatalogRow {
 }
 
 /**
- * The catalog read. Its three bindings are the scope column, the schema and the relation names, in
- * that order, and all three sit in the fixed text rather than inside a declared expression.
+ * The relation kinds the catalog read covers, as a closed array bound into the query.
  *
- * `relkind = 'r'` IS A LITERAL HERE AND ISO-07 IS WHAT REPLACES IT. A partitioned parent is
- * `relkind = 'p'`, which is where `ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY` apply,
- * so under this literal a partitioned relation under a correct policy is absent from the result in
- * exactly the way a relation with no policy is absent. ISO-07's `PROBED_RELKINDS` binds the closed
- * array in its place; leaving the literal here is the honest state of this commit and not a view
- * about the defect.
+ * IT IS `['r', 'p']` AND THE SECOND MEMBER IS THE WHOLE POINT. A partitioned parent is
+ * `relkind = 'p'`, and `ENABLE ROW LEVEL SECURITY` and `FORCE ROW LEVEL SECURITY` apply to it, so
+ * under the `relkind = 'r'` literal the carried query pinned, a partitioned money table under a
+ * correct policy was absent from the result in exactly the way a table with no policy is absent. A
+ * partitioned relation correctly protected and one with no policy at all were indistinguishable to
+ * every caller, and nobody had noticed the query was ordinary tables only because the set it covered
+ * was written down nowhere.
+ *
+ * THE DEFAULT IS BREAKING AND THAT IS THE USER'S DECISION OF RECORD, `06-isolation.md` section 7's
+ * decision 4: defaulting to `['r']` keeps the demand's additive framing and keeps the blind spot,
+ * "which means the first partitioned money table anybody creates is unprotected and passing", while
+ * `['r', 'p']` "fails a boot that is green today, and it fails it because the system is wrong rather
+ * than because the check changed its mind".
+ *
+ * THE OVERRIDE IS THE PROBE'S LAST PARAMETER AND NOT A CONFIGURATION FIELD, which is a divergence
+ * from the natural reading of "a host override" and is taken on a measurement. `MultitenancyConfig`
+ * already carries 38 top-level fields against `11-config-boot.md`'s acceptance item of 32, which is
+ * open debt this invariant has no business adding to, and no host has asked for the override yet:
+ * section 7's decision 4 says it "exists for the case where somebody has a reason". A defaulted
+ * parameter on the published probe is a real override, reachable by a host driver through its own
+ * `catalog.probe` declaration, and it costs the configuration nothing. If a host does come with a
+ * reason that has to travel through configuration, the field arrives then, additively.
+ *
+ * What a named constant does NOT do is stop anybody writing `relkind = 'r'` into the query a second
+ * time, and ISO-07's guard field says so: the compiler holds the vocabulary and the integration spec
+ * holds the binding. That spec needs a real PostgreSQL and this repository has no integration tier,
+ * so the binding is held here by the unit assertion that the query carries these values as a
+ * parameter and by nothing stronger.
+ */
+export const PROBED_RELKINDS = ['r', 'p'] as const
+
+/** One relation kind the probe covers. */
+export type ProbedRelkind = (typeof PROBED_RELKINDS)[number]
+
+/**
+ * What the probe found about one relation: protected, unprotected with the row that says why, or
+ * never looked at.
+ *
+ * IT IS A DISCRIMINATED OBJECT AND NEVER A STRING UNION, and ISO-07's mechanism is careful about
+ * exactly what that buys, because an earlier version of its block claimed something false twice. The
+ * object does **not** make `if (report.verdictFor(r))` a compile error: TypeScript's always-truthy
+ * diagnostic fires on a function reference or a regular expression literal, not on a call expression
+ * whose type is an object union, and `00-foundation.md` section 5 records that there is no
+ * `strict-boolean-expressions` rule anywhere in this configuration to catch it. That claim is
+ * deleted, and a truthiness test on a verdict still compiles and is still silently always true.
+ *
+ * What the object DOES force is two things a string union does not. A caller cannot write
+ * `verdict === 'protected'`, because an object type and a string literal have no overlap and the
+ * comparison is an error, so the shape of the value cannot be guessed from a habit. And a caller
+ * cannot learn anything without reaching `verdict.kind`, which is consumed through a closed `switch`
+ * plus `assertNever`, so a fourth verdict breaks every consumer that has not decided what it means.
+ * The closed switch is what makes a truthiness test useless rather than what makes it impossible.
+ *
+ * BOTH PRESENT ARMS CARRY THE ROW, and `protected` carries it for a reason that is not symmetry:
+ * ISO-09's catalog GUC guard asks a SECOND question off the same row, whether each policy reads the
+ * setting this plane declares, and that question is live precisely when the relation is otherwise
+ * protected. A `protected` arm with no row would have forced the caller back to a collection, which
+ * is the thing this report exists to remove.
+ */
+export type RlsVerdict =
+  | { readonly kind: 'protected'; readonly row: RlsCatalogRow }
+  | {
+      readonly kind: 'unprotected'
+      readonly row: RlsCatalogRow
+      readonly missing: readonly string[]
+    }
+  | { readonly kind: 'not-found' }
+
+/**
+ * What one probe run found, as a total function and not as an array.
+ *
+ * THERE IS NO EMPTY RESULT TO MISREAD, which is ISO-07 in one sentence. The carried probe returned
+ * `RlsCatalogRow[]`, so a relation the query never covered was absent from the result in exactly the
+ * way a relation with no policy is absent, and reading an empty collection as a pass is the habit
+ * this replaces at every caller present and future. The array this report is built from is not
+ * reachable through it: `verdictFor` cannot return undefined, and a caller that wants to ignore an
+ * unexamined relation has to write the `not-found` branch and sign it.
+ *
+ * THE ROLES THE CONNECTION HOLDS ARE INSIDE IT AND NOT ON IT. ISO-08's role comparison needs them,
+ * and exposing them beside `verdictFor` would have given this interface a second accessor and a
+ * caller a second thing to get wrong. They are read in the same call on the same connection and they
+ * are closed over, so the comparison that reads them cannot be handed a set read elsewhere.
+ *
+ * WHAT IS A RUNTIME PROPERTY RATHER THAN A COMPILE-TIME ONE, said here because ISO-07 says it: the
+ * report was built over the relations that were actually REQUESTED. `verdictFor` cannot return
+ * undefined, and a probe handed the wrong schema answers `not-found` for everything, which is why
+ * ISO-06's null mutant asserts a positive verdict and not only a failure.
+ */
+export interface RlsCatalogReport {
+  verdictFor(relation: ProtectedRelation): RlsVerdict
+}
+
+/**
+ * The catalog read. Its four bindings are the scope column, the schema, the relation kinds and the
+ * relation names, in that order, and all four sit in the fixed text rather than inside a declared
+ * expression.
+ *
+ * THE RELATION KIND IS A BOUND PARAMETER NOW AND IT USED TO BE THE LITERAL `'r'`, which is ISO-07
+ * at this line. {@link PROBED_RELKINDS} carries the set and its own docblock carries what the literal
+ * cost: a partitioned parent is `relkind = 'p'`, and that is where `ENABLE ROW LEVEL SECURITY` and
+ * `FORCE ROW LEVEL SECURITY` apply, so a partitioned relation under a correct policy was absent from
+ * the result in exactly the way a relation with no policy is absent.
  */
 const CATALOG_SQL = `WITH want AS (SELECT ?::name AS scope_column)
     SELECT ${buildCatalogProjection()}
       FROM pg_class c
       JOIN pg_namespace n ON n.oid = c.relnamespace
       CROSS JOIN want w
-     WHERE n.nspname = ? AND c.relkind = 'r' AND c.relname = ANY(?)`
+     WHERE n.nspname = ? AND c.relkind = ANY(?) AND c.relname = ANY(?)`
 
 /**
  * The roles this connection actually holds, which is ISO-08's second declared read.
@@ -236,14 +332,6 @@ const CATALOG_SQL = `WITH want AS (SELECT ?::name AS scope_column)
  * role, so this read needs no privilege the runtime role does not have.
  */
 const HELD_ROLES_SQL = `SELECT rolname FROM pg_roles WHERE pg_has_role(current_user, oid, 'USAGE')`
-
-/** What one probe run read, both halves together because they are read together. */
-export interface RlsCatalogProbe {
-  /** One row per relation the catalog answered for. A relation it held no row for is absent. */
-  readonly rows: readonly RlsCatalogRow[]
-  /** The roles `current_user` holds, including inherited ones. Empty means no role held. */
-  readonly heldRoles: readonly string[]
-}
 
 /** Every setting name a policy's two expressions read, in the order they appear. */
 function settingsReadBy(policy: PolicyQualifier): readonly string[] {
@@ -266,6 +354,66 @@ function grantsAHeldRole(grants: readonly PolicyGrant[], heldRoles: readonly str
   return grants.some(
     (grant) => grant.grant === 'public' || grant.roles.some((role) => heldRoles.includes(role))
   )
+}
+
+/**
+ * The six facts a row predicate needs to be a wall, in one place, as a verdict.
+ *
+ * FOUR OF THEM ARE THE CARRIED CHECK AND TWO ARE ISO-08's. Row security ENABLED, FORCED so the
+ * relation's owner does not bypass it, at least one policy, and a NOT NULL tenant column, because a
+ * nullable one admits a row no policy can see and no tenant owns. ISO-08 adds the role comparison,
+ * because `policyCount >= 1` is satisfied by a policy restricted to a role nothing in this process
+ * can be, which separates nothing and reads identically to a correct one.
+ *
+ * IT LIVES HERE RATHER THAN IN THE ASSERTION BECAUSE ISO-07 MOVED IT. The decision was the
+ * assertion's while the probe returned rows; now the probe returns a total function and the verdict
+ * is what that function answers, so a second caller of the report gets the same six facts rather
+ * than re-deriving five of them and forgetting the sixth, which is the shape ISO-08's altitude is
+ * about one module over.
+ */
+function verdictOf(
+  relation: ProtectedRelation,
+  row: RlsCatalogRow,
+  heldRoles: readonly string[]
+): RlsVerdict {
+  const missing: string[] = []
+  if (!row.rowSecurity) missing.push('ROW LEVEL SECURITY is not ENABLED')
+  if (!row.forceRowSecurity) missing.push('it is not FORCED (the table owner bypasses RLS)')
+  if (row.policyCount < 1) missing.push('it has no RLS policy')
+  if (!row.scopeColumnNotNull) {
+    missing.push(
+      `its tenant column "${relation.tenantColumn}" is nullable or missing (must be NOT NULL)`
+    )
+  }
+  if (row.policyCount > 0 && !grantsAHeldRole(row.policyRoles, heldRoles)) {
+    missing.push(
+      `none of its ${row.policyCount} policy/policies grants a role this connection holds ` +
+        `(held: ${heldRoles.length > 0 ? heldRoles.join(', ') : 'none'}), so every policy on it is ` +
+        `inert and the relation is read unfiltered`
+    )
+  }
+  return missing.length > 0 ? { kind: 'unprotected', row, missing } : { kind: 'protected', row }
+}
+
+/**
+ * The report, closing over the rows and the roles so neither is reachable through it.
+ *
+ * `not-found` IS ANSWERED BY CONSTRUCTION and not by a branch somebody remembered to write: a
+ * relation the map holds no row for has no other answer available, which is what makes
+ * {@link RlsCatalogReport.verdictFor} total.
+ */
+function buildReport(
+  rows: readonly RlsCatalogRow[],
+  heldRoles: readonly string[]
+): RlsCatalogReport {
+  const byRelation = new Map(rows.map((row) => [row.relation, row]))
+  return {
+    verdictFor(relation: ProtectedRelation): RlsVerdict {
+      const row = byRelation.get(relation.relation)
+      if (row === undefined) return { kind: 'not-found' }
+      return verdictOf(relation, row, heldRoles)
+    },
+  }
 }
 
 /** The migration an operator is sent to, for a plane whose entry is known to carry one. */
@@ -353,74 +501,61 @@ function assertPolicyGucAgrees(relation: ProtectedRelation, row: RlsCatalogRow, 
  * there is no claim to trust and no list to forget a table from, and the relations each carry the
  * tenant column their own model declared rather than sharing one the configuration named.
  *
- * It asserts the four facts a row predicate needs to be a wall: row security ENABLED, FORCED so the
- * relation's owner does not bypass it, at least one policy, and a NOT NULL tenant column, because a
- * nullable one admits a row no policy can see and no tenant owns. It throws
- * `IsolationConfigException`, a 500 rather than a retryable 503, since the fix is a deploy. Pure (no
- * db, no app) so the provider's boot path stays unit-testable; `probeRlsCatalog` supplies the probe.
+ * ISO-07 MOVED THE DECISION AND LEFT THIS FUNCTION THE REFUSALS. The six facts a row predicate needs
+ * are `verdictOf`'s now, because the probe returns a total function rather than an array; what is
+ * here is the consumption, a closed `switch` over `verdict.kind` with `assertNever` in the default,
+ * so a fourth verdict breaks this consumer rather than falling through it. `not-found` is a FAILURE
+ * and ISO-07's fail posture says why: a relation that was declared and cannot be found is either a
+ * typo or a relation kind the probe does not cover, and both are reasons to stop.
  *
- * ISO-08 ADDS TWO FACTS TO THOSE FOUR AND BOTH ARE READERS OF A FIELD THE QUERY DID NOT USED TO
- * RETURN. The first is the role comparison: a relation counts as protected only when at least one of
- * its policies grants a role this connection actually holds, because `policyCount >= 1` is satisfied
- * by a policy restricted to a role nothing in this process can be, which separates nothing and reads
- * identically to a correct one. The second is `assertPolicyGucAgrees`, ISO-09's catalog guard, which
- * compares the setting a policy names against the plane's declaration. Both are ordered AFTER the
- * four, because a relation with no policy at all has nothing for either of them to read and a
- * refusal naming the setting would be the wrong sentence to hand an operator who has not run the
- * migration.
+ * ISO-08's SECOND READER IS THE LINE AFTER THE `protected` ARM, and the ordering is deliberate.
+ * `assertPolicyGucAgrees` is ISO-09's catalog guard and it asks a different question from the
+ * verdict: not "does this relation carry a policy" but "does the policy read the setting sol sets".
+ * A relation with no policy at all has nothing for it to read, and a refusal naming the setting
+ * would be the wrong sentence to hand an operator who has not run the migration, so the verdict goes
+ * first and this reads the row the `protected` arm carries.
  *
- * WHERE THE ROLE READER DISCRIMINATES, which has to be said here rather than left implied: the
+ * WHERE THE ROLE READER DISCRIMINATES, which has to be said somewhere rather than left implied: the
  * comparison runs on every boot and its outcome CHANGES only for a relation whose policies are all
  * restricted to roles this connection does not hold. Both shipped stubs create their policy with no
  * `TO` clause, so `polroles` is `{0}`, the grant is public and the branch is satisfied for free. Sol
- * ships no role-restricted policy, so on a sol-only host this reader is total and never
+ * ships no role-restricted policy, so on a sol-only host that reader is total and never
  * discriminates. The production path that enters the branch is a satellite's migration and it is a
  * named one, Conto's two deliberately role-restricted policies. Stating it the other way, as though
  * sol alone exercised it, is the eleventh form of the inert guard and is the claim core made about
  * `pluginScope.run`.
  */
 export function assertRowScopeRlsPresent(
-  probe: RlsCatalogProbe,
+  report: RlsCatalogReport,
   relations: readonly ProtectedRelation[]
 ): void {
-  const byRelation = new Map(probe.rows.map((r) => [r.relation, r]))
   for (const relation of relations) {
     const entry = PLANE_ROW_SCOPE[relation.plane]
     const migration = entry.rowScope ? entry.installedBy : '<none>'
-    const row = byRelation.get(relation.relation)
-    if (!row) {
-      throw new IsolationConfigException(
-        `Relation "${relation.relation}" is derived as per-tenant on the "${relation.plane}" plane ` +
-          `by model ${relation.model}, and the RLS catalog probe did not find it. Either the ` +
-          `relation does not exist in this schema or the "${migration}" migration did not create ` +
-          `its policy. sol derived this relation from the model's own declarations, so the fix is ` +
-          `in the migration rather than in a list.`
-      )
+    const verdict = report.verdictFor(relation)
+    switch (verdict.kind) {
+      case 'not-found':
+        throw new IsolationConfigException(
+          `Relation "${relation.relation}" is derived as per-tenant on the "${relation.plane}" ` +
+            `plane by model ${relation.model}, and the RLS catalog probe did not find it. Either ` +
+            `the relation does not exist in this schema, or its relation kind is outside ` +
+            `PROBED_RELKINDS (${PROBED_RELKINDS.join(', ')}), or the "${migration}" migration did ` +
+            `not create its policy. sol derived this relation from the model's own declarations, so ` +
+            `the fix is in the migration rather than in a list. Not finding a relation is a FAILURE ` +
+            `and never a pass: an absent row and a row with no policy used to be the same answer.`
+        )
+      case 'unprotected':
+        throw new IsolationConfigException(
+          `Relation "${relation.relation}" on the "${relation.plane}" plane, derived from model ` +
+            `${relation.model}: ${verdict.missing.join('; ')}. Run the "${migration}" migration so ` +
+            `every derived relation on this plane carries its policy, or move the model off the plane.`
+        )
+      case 'protected':
+        if (entry.rowScope) assertPolicyGucAgrees(relation, verdict.row, entry.guc)
+        break
+      default:
+        return assertNever(verdict, 'RLS catalog verdict')
     }
-    const missing: string[] = []
-    if (!row.rowSecurity) missing.push('ROW LEVEL SECURITY is not ENABLED')
-    if (!row.forceRowSecurity) missing.push('it is not FORCED (the table owner bypasses RLS)')
-    if (row.policyCount < 1) missing.push('it has no RLS policy')
-    if (!row.scopeColumnNotNull) {
-      missing.push(
-        `its tenant column "${relation.tenantColumn}" is nullable or missing (must be NOT NULL)`
-      )
-    }
-    if (row.policyCount > 0 && !grantsAHeldRole(row.policyRoles, probe.heldRoles)) {
-      missing.push(
-        `none of its ${row.policyCount} policy/policies grants a role this connection holds ` +
-          `(held: ${probe.heldRoles.length > 0 ? probe.heldRoles.join(', ') : 'none'}), so every ` +
-          `policy on it is inert and the relation is read unfiltered`
-      )
-    }
-    if (missing.length > 0) {
-      throw new IsolationConfigException(
-        `Relation "${relation.relation}" on the "${relation.plane}" plane, derived from model ` +
-          `${relation.model}: ${missing.join('; ')}. Run the "${migration}" migration so every ` +
-          `derived relation on this plane carries its policy, or move the model off the plane.`
-      )
-    }
-    if (entry.rowScope) assertPolicyGucAgrees(relation, row, entry.guc)
   }
 }
 
@@ -485,24 +620,34 @@ export function assertRowScopeTablesDeclared(
  * role set read somewhere else, against a different `current_user`, or defaulted to empty by a
  * caller who did not know it had to ask.
  *
+ * ISO-07 TURNED THE RETURN INTO A REPORT, so there is no collection at the call site whose emptiness
+ * could be read as a pass and no rows array reachable through what this hands back. The two reads and
+ * the one call survive that change unaltered, and the roles are closed over by the report rather than
+ * carried on it, which is what leaves `verdictFor` as its only accessor.
+ *
  * Kept separate from {@link assertRowScopeRlsPresent} so the decision stays unit-testable; the
- * provider boot probe pairs them. ISO-07 is what turns the pair into one report whose only accessor
- * is a total `verdictFor`.
+ * provider boot probe pairs them.
  */
 export async function probeRlsCatalog(
   db: { connection(name: string): { rawQuery(sql: string, bindings?: unknown[]): Promise<any> } },
   connectionName: string,
   schema: string,
   tables: string[],
-  scopeColumn: string
-): Promise<RlsCatalogProbe> {
+  scopeColumn: string,
+  relkinds: readonly ProbedRelkind[] = PROBED_RELKINDS
+): Promise<RlsCatalogReport> {
   const connection = db.connection(connectionName)
-  const catalog = await connection.rawQuery(CATALOG_SQL, [scopeColumn, schema, tables])
+  const catalog = await connection.rawQuery(CATALOG_SQL, [
+    scopeColumn,
+    schema,
+    [...relkinds],
+    tables,
+  ])
   const roles = await connection.rawQuery(HELD_ROLES_SQL)
   const rawRows = (catalog.rows ?? catalog) as Array<Record<string, unknown>>
   const rawRoles = (roles.rows ?? roles) as Array<Record<string, unknown>>
-  return {
-    rows: rawRows.map(decodeCatalogRow),
-    heldRoles: rawRoles.map((entry) => String(entry.rolname)),
-  }
+  return buildReport(
+    rawRows.map(decodeCatalogRow),
+    rawRoles.map((entry) => String(entry.rolname))
+  )
 }

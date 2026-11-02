@@ -16,7 +16,7 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
 export function assertIsolationPreconditions(relations: readonly ProtectedRelation[]): Promise<IsolationPreconditions>;
 
 // @public
-export function assertRowScopeRlsPresent(probe: RlsCatalogProbe, relations: readonly ProtectedRelation[]): void;
+export function assertRowScopeRlsPresent(report: RlsCatalogReport, relations: readonly ProtectedRelation[]): void;
 
 // @public
 export function assertRowScopeTablesDeclared(relations: readonly ProtectedRelation[], armedPlanes: readonly Plane[]): void;
@@ -254,11 +254,17 @@ export interface PolicyQualifier {
 }
 
 // @public
+export const PROBED_RELKINDS: readonly ["r", "p"];
+
+// @public
+export type ProbedRelkind = (typeof PROBED_RELKINDS)[number];
+
+// @public
 export function probeRlsCatalog(db: {
     connection(name: string): {
         rawQuery(sql: string, bindings?: unknown[]): Promise<any>;
     };
-}, connectionName: string, schema: string, tables: string[], scopeColumn: string): Promise<RlsCatalogProbe>;
+}, connectionName: string, schema: string, tables: string[], scopeColumn: string, relkinds?: readonly ProbedRelkind[]): Promise<RlsCatalogReport>;
 
 // @public
 export interface ProtectedRelation {
@@ -325,9 +331,9 @@ export const RLS_CATALOG_COLUMNS: {
 };
 
 // @public
-export interface RlsCatalogProbe {
-    readonly heldRoles: readonly string[];
-    readonly rows: readonly RlsCatalogRow[];
+export interface RlsCatalogReport {
+    // (undocumented)
+    verdictFor(relation: ProtectedRelation): RlsVerdict;
 }
 
 // @public
@@ -346,6 +352,18 @@ export interface RlsTransactor {
     // (undocumented)
     transaction<R>(callback: (trx: RlsQueryRunner) => Promise<R>): Promise<R>;
 }
+
+// @public
+export type RlsVerdict = {
+    readonly kind: 'protected';
+    readonly row: RlsCatalogRow;
+} | {
+    readonly kind: 'unprotected';
+    readonly row: RlsCatalogRow;
+    readonly missing: readonly string[];
+} | {
+    readonly kind: 'not-found';
+};
 
 // @public
 export function rowScopeOf(plane: Plane): Extract<PlaneRowScope, {

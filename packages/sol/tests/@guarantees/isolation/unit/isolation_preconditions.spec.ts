@@ -72,7 +72,9 @@ function fakeDb(options: { applied?: string[]; protect?: boolean } = {}) {
           }
           if (sql.includes('adonis_schema')) return { rows: applied.map((n) => ({ name: n })) }
           if (sql.includes('pg_has_role')) return { rows: [{ rolname: 'app_user' }] }
-          const asked = (bindings[2] as string[]) ?? []
+          // ISO-07 put the relation KINDS in front of the relation names, because the kinds
+          // stopped being the literal `'r'` and became a bound parameter.
+          const asked = (bindings[3] as string[]) ?? []
           const guc =
             bindings[1] === CONFIG.backofficeSchemaName
               ? PLANE_ROW_SCOPE.backoffice.guc
@@ -344,27 +346,36 @@ test.group('ISO-06 the choke runs the probe for a schema-pg host', (group) => {
     // catalog in the way sol would rather than in the way that driver said its engine must be asked.
     const driver = new SchemaPgDriver({ templateConnectionName: 'tenant' })
     const asked: { schema: string; relations: string[] }[] = []
+    // ISO-07 MADE THIS RETURN A REPORT and the fixture follows: a host reader answers with a total
+    // `verdictFor` and not with an array, so there is no collection here whose emptiness a caller
+    // could read as a pass either.
     const hostCatalog: EngineCatalog = {
       catalog: 'engine',
-      probe: async (_db, _connection, schema, relations, _column) => {
+      probe: async (_db, _connection, schema, relations, _column, _relkinds) => {
         asked.push({ schema, relations: [...relations] })
+        const held = new Set(relations)
         return {
-          rows: relations.map((relation) => ({
-            relation,
-            rowSecurity: true,
-            forceRowSecurity: true,
-            policyCount: 1,
-            scopeColumnNotNull: true,
-            policyRoles: [{ policy: 'host_policy', grant: 'public' as const }],
-            policyQuals: [
-              {
-                policy: 'host_policy',
-                qualifier: `(tenant_id = current_setting('${PLANE_ROW_SCOPE.backoffice.guc}'))`,
-                check: null,
-              },
-            ],
-          })),
-          heldRoles: ['app_user'],
+          verdictFor: (relation) =>
+            held.has(relation.relation)
+              ? {
+                  kind: 'protected',
+                  row: {
+                    relation: relation.relation,
+                    rowSecurity: true,
+                    forceRowSecurity: true,
+                    policyCount: 1,
+                    scopeColumnNotNull: true,
+                    policyRoles: [{ policy: 'host_policy', grant: 'public' as const }],
+                    policyQuals: [
+                      {
+                        policy: 'host_policy',
+                        qualifier: `(tenant_id = current_setting('${PLANE_ROW_SCOPE.backoffice.guc}'))`,
+                        check: null,
+                      },
+                    ],
+                  },
+                }
+              : { kind: 'not-found' },
         }
       },
     }

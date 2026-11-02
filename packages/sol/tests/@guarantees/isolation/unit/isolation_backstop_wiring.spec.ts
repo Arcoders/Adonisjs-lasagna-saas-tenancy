@@ -97,7 +97,10 @@ function fakeDb(options: { applied?: string[]; relations?: string[] } = {}) {
           // ISO-09's catalog guard now compares the setting a policy names against the plane's
           // declaration: a fixture that named one plane's setting for both would fail the boot on
           // whichever plane it was not.
-          const asked = (bindings[2] as string[]) ?? []
+          // ISO-07 PUT THE RELATION KINDS IN FRONT OF THE RELATION NAMES. The bindings are the
+          // scope column, the schema, the relation kinds and then the names, because the kinds
+          // stopped being the literal `'r'` in the WHERE clause and became a bound parameter.
+          const asked = (bindings[3] as string[]) ?? []
           const guc =
             bindings[1] === CONFIG.backofficeSchemaName
               ? PLANE_ROW_SCOPE.backoffice.guc
@@ -176,7 +179,8 @@ test.group('ISO-05 boot reads the derived set', (group) => {
         connection: call.connection,
         schema: call.bindings[1],
         column: call.bindings[0],
-        tables: call.bindings[2],
+        // ISO-07 inserted the relation kinds at index 2, so the names are index 3.
+        tables: call.bindings[3],
       }))
       // Sorted by connection AND column, because two of the three groups share the column
       // `tenant_id` and a sort on the column alone is unstable between them.

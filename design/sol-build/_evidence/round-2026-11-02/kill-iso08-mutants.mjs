@@ -23,6 +23,12 @@
  *   self-test  `scripts/check-rls-catalog-projection.mjs`, both its own suite and its run over the
  *              real package, for the three directions the mapped type does NOT force.
  *
+ * FOUR OF ITS ANCHORS WERE RE-POINTED BY ISO-07 and the rule those four rows now carry is this
+ * file's own: a mutant whose `from` is absent is a campaign that has stopped measuring the code it
+ * names, which is reported as `NO LONGER APPLICABLE` and treated as a failure rather than a skip. So
+ * when a later invariant moves the code, the anchors move in the same commit and the mutations do
+ * not. The dry run is what makes that answerable in one second rather than one campaign.
+ *
  * THE BASELINE IS FIVE FAILURES AND THEY ARE DECLARED. `isolation_provider_wiring.spec.ts` carries
  * five wave-1 specs the user decided stay red; a mutant is killed by `spec` when the failure count
  * RISES above that floor, never when it is merely non-zero.
@@ -168,9 +174,9 @@ const MUTANTS = [
     mustKill: 'spec',
     what: 'the two fixed bindings swapped, so the scope column is asked of the schema',
     file: F.probe,
-    from: '  const catalog = await connection.rawQuery(CATALOG_SQL, [scopeColumn, schema, tables])',
-    to: '  const catalog = await connection.rawQuery(CATALOG_SQL, [schema, scopeColumn, tables])',
-    why: "the defect the CTE was introduced to make impossible to reach by accident. The carried query bound the column positionally out of the SELECT list, so the binding order was a consequence of the declaration's key order and re-ordering two entries, which no reviewer reads as behavioural, asked for the schema under the column's parameter",
+    from: '    scopeColumn,\n    schema,\n    [...relkinds],\n    tables,',
+    to: '    schema,\n    scopeColumn,\n    [...relkinds],\n    tables,',
+    why: "the defect the CTE was introduced to make impossible to reach by accident. The carried query bound the column positionally out of the SELECT list, so the binding order was a consequence of the declaration's key order and re-ordering two entries, which no reviewer reads as behavioural, asked for the schema under the column's parameter RE-POINTED BY ISO-07, which moved this code: the probe returns a report, the six facts became the verdict's, and the bindings gained the relation kinds. The mutation is the same one; only its anchor moved.",
   },
 
   // ---- The decoders, which are the type witness and the mapping at once -------------------------
@@ -217,18 +223,18 @@ const MUTANTS = [
     mustKill: 'spec',
     what: 'an empty role read treated as every role held',
     file: F.probe,
-    from: '    if (row.policyCount > 0 && !grantsAHeldRole(row.policyRoles, probe.heldRoles)) {',
-    to: '    if (row.policyCount > 0 && probe.heldRoles.length > 0 && !grantsAHeldRole(row.policyRoles, probe.heldRoles)) {',
-    why: "ISO-08's fail posture is explicit: a roles read that returns nothing is 'no role held and therefore no policy grants, rather than every role held'. This mutant takes the other reading, so the one state where sol cannot see what it holds becomes the state where everything passes",
+    from: '  if (row.policyCount > 0 && !grantsAHeldRole(row.policyRoles, heldRoles)) {',
+    to: '  if (row.policyCount > 0 && heldRoles.length > 0 && !grantsAHeldRole(row.policyRoles, heldRoles)) {',
+    why: "ISO-08's fail posture is explicit: a roles read that returns nothing is 'no role held and therefore no policy grants, rather than every role held'. This mutant takes the other reading, so the one state where sol cannot see what it holds becomes the state where everything passes RE-POINTED BY ISO-07, which moved this code: the probe returns a report, the six facts became the verdict's, and the bindings gained the relation kinds. The mutation is the same one; only its anchor moved.",
   },
   {
     n: 15,
     mustKill: 'spec',
     what: 'the role comparison removed, leaving policyCount alone',
     file: F.probe,
-    from: '    if (row.policyCount > 0 && !grantsAHeldRole(row.policyRoles, probe.heldRoles)) {',
-    to: '    if (false && !grantsAHeldRole(row.policyRoles, probe.heldRoles)) {',
-    why: "the carried behaviour restored: `policyCount >= 1` is satisfied by a policy that grants nothing to this connection, so 'at least one policy' stops meaning 'at least one policy that filters'",
+    from: '  if (row.policyCount > 0 && !grantsAHeldRole(row.policyRoles, heldRoles)) {',
+    to: '  if (false && !grantsAHeldRole(row.policyRoles, heldRoles)) {',
+    why: "the carried behaviour restored: `policyCount >= 1` is satisfied by a policy that grants nothing to this connection, so 'at least one policy' stops meaning 'at least one policy that filters' RE-POINTED BY ISO-07, which moved this code: the probe returns a report, the six facts became the verdict's, and the bindings gained the relation kinds. The mutation is the same one; only its anchor moved.",
   },
 
   // ---- ISO-09's catalog GUC guard, which this commit armed ---------------------------------------
@@ -264,9 +270,9 @@ const MUTANTS = [
     mustKill: 'spec',
     what: "the guard comparing against a hardwired tenant-plane setting",
     file: F.probe,
-    from: '    if (entry.rowScope) assertPolicyGucAgrees(relation, row, entry.guc)',
-    to: "    if (entry.rowScope) assertPolicyGucAgrees(relation, row, 'app.tenant_id')",
-    why: "the two planes declare two settings, and a guard that compares both against one refuses every shared-plane relation whose policy is correct. It is the same shape ISO-02 found in SCP-04's comparison, where one plane's expected value was used for both and the correct client was the one rejected",
+    from: '        if (entry.rowScope) assertPolicyGucAgrees(relation, verdict.row, entry.guc)',
+    to: "        if (entry.rowScope) assertPolicyGucAgrees(relation, verdict.row, 'app.tenant_id')",
+    why: "the two planes declare two settings, and a guard that compares both against one refuses every shared-plane relation whose policy is correct. It is the same shape ISO-02 found in SCP-04's comparison, where one plane's expected value was used for both and the correct client was the one rejected RE-POINTED BY ISO-07, which moved this code: the probe returns a report, the six facts became the verdict's, and the bindings gained the relation kinds. The mutation is the same one; only its anchor moved.",
   },
   {
     n: 20,
