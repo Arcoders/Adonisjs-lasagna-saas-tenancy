@@ -40,8 +40,28 @@ the document owning its surface; five rows declare one, each with a reason the g
 `design/core-readiness/HANDOFF.md` is the measured inventory the design rests on: 68 demands on the
 kernel and 124 defects in the old core, every row anchored to a file and a line.
 
-**THE POOL ITEM IS THE NEWEST THING HERE AND IT IS TWO COMMITS, the ninth and tenth of wave 3**, and
-they are the last of that wave: F85 to F89, the five ledger rows `00-foundation.md` section 3 carries
+**WAVE 4 HAS STARTED AND ISO-01 IS ITS FIRST COMMIT**, which `06-isolation.md` section 4 puts before
+everything else in the wave without exception, because ISO-02's `forTenant` needs to know the tenant
+column and which models are exempt. Every model declares `static plane` as a VALUE and a shared-plane
+model declares `static scope` beside it, with **no default anywhere**: `planeOf` is total over the
+three planes and `undefined`, and its fourth arm throws naming the model, which is where the old
+core's `declared ?? 'tenant'` went. **The compiler guards only at `registerModel`**, because
+`abstract static` is not a spelling TypeScript has, so the invariant has three controls and none of
+them closes it alone: the constraint at the choke, `check-model-declarations.mjs` for the model nobody
+registered, and the refusal at the first query for the two spellings that compile while reading
+`undefined`. **Three things diverge from what the design predicted and each is in a docblock**: the
+constraint cannot name `LucidModel`, because no `BaseModel` subclass is assignable to it under
+`exactOptionalPropertyTypes` (the invariant's own probe compiled the constraint without that half); a
+mixin cannot take an abstract construct signature, TS2797; and the compile failure is always at the
+registration line rather than at the class. `SCOPE_AXES` and `PlatformRead` publish from `/types`
+without an ABI row having predicted them, and `IsolationKind` is gone rather than deprecated while
+`src/types/isolation_kind.ts` keeps its name, since rule 3 of `check-carried-diff.mjs` refuses a
+deleted landing destination. **ISO-01 also closed a hole in that gate**: a declaration home that is
+not a landing row was judged against the working tree, so renaming a vocabulary the carry moved
+reported the tree's state as a fact about the carry.
+
+**THE POOL ITEM IS THE LAST TWO COMMITS OF WAVE 3, the ninth and tenth**, and
+they close that wave: F85 to F89, the five ledger rows `00-foundation.md` section 3 carries
 as the debt `ConnectionLru` and the pool around it rode into sol on the baseline row, and the derived
 connection ceiling that `AUDIT-2026-09-14.md`'s section K calls the one item in it that becomes an
 incident. **The in-flight check is a five-member vocabulary now and `unreadable` DECLINES a release**,
