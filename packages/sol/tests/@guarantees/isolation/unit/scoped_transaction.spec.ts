@@ -91,11 +91,17 @@ function inScope<T>(scope: ActiveTenantScope, fn: () => T): T {
 }
 
 /**
- * A model constructor, as the adapter reads one: `resolveIsolationKind` reads `static isolation` and
- * defaults to `tenant`, and nothing else on the constructor is touched by the branch under test.
+ * A model constructor, as the adapter reads one: ISO-01's `planeOf` reads `static plane` and refuses
+ * a model that declares none, and nothing else on the constructor is touched by the branch under
+ * test.
+ *
+ * IT USED TO SPELL THE STATIC `isolation` AND TAKE NO ARGUMENT AT ALL, and the change is ISO-01's:
+ * the read was `resolveIsolationKind`, which answered `declared ?? 'tenant'`, so the omitted
+ * argument below meant "the tenant plane" rather than "no declaration". The last test in this group
+ * is where that shows.
  */
-const model = (isolation?: 'tenant' | 'backoffice' | 'central') =>
-  ({ ...(isolation ? { isolation } : {}) }) as unknown as LucidModel
+const model = (plane?: 'tenant' | 'backoffice' | 'central') =>
+  ({ name: 'StandIn', ...(plane ? { plane } : {}) }) as unknown as LucidModel
 
 /**
  * The adapter, built with a stand-in `Database` and a stand-in registry.
@@ -272,15 +278,18 @@ test.group('SCP-04 the scope mints its transactions', (group) => {
     })
   })
 
-  test('an unmarked model is treated as the tenant plane and is therefore checked', ({
+  test('an unmarked model is refused before this choke rather than read as the tenant plane', ({
     assert,
   }) => {
-    // `resolveIsolationKind` defaults to `tenant`, so a host model with no marker is NOT a hole in
-    // this choke. If that default ever changed, this test is what goes red.
+    // THIS TEST IS THE ONE ISO-01 TURNED OVER, and its old comment said so: "`resolveIsolationKind`
+    // defaults to `tenant`, so a host model with no marker is NOT a hole in this choke. If that
+    // default ever changed, this test is what goes red." It changed. An undeclared model no longer
+    // reaches SCP-04's compare at all, because `planeOf` refuses first and names the model, so what
+    // this group asserts about it is which refusal arrives: the plane's, not the scope's.
     inScope(scopeFor(TENANT_A), () => {
       assert.throws(
         () => adapter().modelConstructorClient(model(), { client: rawClient('x') }),
-        /tenant-plane query/
+        /declares no isolation plane/
       )
     })
   })

@@ -222,11 +222,11 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/models/adapters/default_lucid_adapter.ts` | `.` | `packages/sol/src/isolation/unpublished/default_lucid_adapter.ts` | unpublished | carried |  |  |
 | `src/models/adapters/index.ts` | `.` |  | unpublished | dropped |  |  |
 | `src/models/adapters/tenant_adapter.ts` | `.` | `packages/sol/src/isolation/unpublished/tenant_adapter.ts` | unpublished | carried |  | wave 3 |
-| `src/models/base/backoffice_base_model.ts` | `.`, `./base-models` | `packages/sol/src/models/backoffice_base_model.ts` | `/models` | carried |  |  |
-| `src/models/base/central_base_model.ts` | `.`, `./base-models` | `packages/sol/src/models/central_base_model.ts` | `/models` | rewritten | forced-export |  |
+| `src/models/base/backoffice_base_model.ts` | `.`, `./base-models` | `packages/sol/src/models/backoffice_base_model.ts` | `/models` | carried |  | wave 4 |
+| `src/models/base/central_base_model.ts` | `.`, `./base-models` | `packages/sol/src/models/central_base_model.ts` | `/models` | rewritten | forced-export | wave 4 |
 | `src/models/base/index.ts` | `.`, `./base-models` |  | unpublished | dropped |  |  |
-| `src/models/base/isolation_kind.ts` | internal, 8 entries import it | `packages/sol/src/models/unpublished/isolation_kind.ts` | unpublished | rewritten | seam-types |  |
-| `src/models/base/tenant_base_model.ts` | `.`, `./base-models` | `packages/sol/src/models/tenant_base_model.ts` | `/models` | carried |  |  |
+| `src/models/base/isolation_kind.ts` | internal, 8 entries import it | `packages/sol/src/models/unpublished/isolation_kind.ts` | unpublished | rewritten | seam-types | wave 4 |
+| `src/models/base/tenant_base_model.ts` | `.`, `./base-models` | `packages/sol/src/models/tenant_base_model.ts` | `/models` | carried |  | wave 4 |
 | `src/models/mixins/index.ts` | `./mixins` |  | unpublished | dropped |  |  |
 | `src/models/mixins/tracks_data_changes.ts` | `./mixins` | `packages/sol/src/models/tracks_data_changes.ts` | `/models` | rewritten | forced-export, seam |  |
 | `src/models/satellites/index.ts` | `./models/satellites` |  | unpublished | dropped |  |  |

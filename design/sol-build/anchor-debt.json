@@ -34,10 +34,6 @@
   "unbuilt": {
     "BND-01|scan|scripts/check-sol-membership.mjs": "wave 2, with 02-boundary.md",
     "BND-01|exhaustive|packages/sol/sol.membership.json": "wave 2, with 02-boundary.md",
-    "ISO-01|constraint|packages/sol/src/models/registry.ts": "wave 4, with 06-isolation.md",
-    "ISO-01|exhaustive|packages/sol/src/models/plane.ts": "wave 4, with 06-isolation.md",
-    "ISO-01|scan|scripts/check-model-declarations.mjs": "wave 4, with 06-isolation.md",
-    "ISO-01|spec|packages/sol/tests/@architecture/contracts/model_declarations.spec.ts": "wave 4, with 06-isolation.md",
     "ISO-02|constraint|packages/sol/src/models/tenant_backoffice_model.ts": "wave 4, with 06-isolation.md",
     "ISO-02|brand|packages/sol/src/models/tenant_backoffice_model.ts": "wave 4, with 06-isolation.md",
     "ISO-02|scan|scripts/check-emitted-statics.mjs": "wave 4, with 06-isolation.md",
@@ -54,7 +50,6 @@
     "ISO-13|scan|scripts/check-rls-scope-choke.mjs": "wave 4, with 06-isolation.md",
     "ISO-13|spec|packages/sol/tests/@integration/fault_injection/platform_read_engine.spec.ts": "wave 4, with 06-isolation.md",
     "ISO-14|record|packages/sol/src/isolation/plane_migration.ts": "wave 4, with 06-isolation.md",
-    "ISO-14|constraint|packages/sol/src/models/registry.ts": "wave 4, with 06-isolation.md",
     "ISO-14|spec|packages/sol/tests/@integration/fault_injection/nullable_tenant_column.spec.ts": "wave 4, with 06-isolation.md",
     "ISO-15|derivation|packages/sol/src/isolation/rls_boot_probe.ts": "wave 4, with 06-isolation.md",
     "ISO-15|record|packages/sol/src/isolation/runtime_role_shape.ts": "wave 4, with 06-isolation.md",

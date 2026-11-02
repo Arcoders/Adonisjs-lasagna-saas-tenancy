@@ -1,0 +1,123 @@
+import { compose } from '@adonisjs/core/helpers'
+import { BaseModel } from '@adonisjs/lucid/orm'
+import { registerModel } from '../../../src/models/registry.js'
+import {
+  BackofficePlane,
+  CentralPlane,
+  PerTenantBackofficePlane,
+  TenantPlane,
+} from '../../../src/models/planes.js'
+import { TenantBackofficeModel } from '../../../src/models/tenant_backoffice_model.js'
+import { TenantBaseModel } from '../../../src/models/tenant_base_model.js'
+import { BackofficeBaseModel } from '../../../src/models/backoffice_base_model.js'
+import { CentralBaseModel } from '../../../src/models/central_base_model.js'
+
+/**
+ * ISO-01's fixture models: one per plane, one per authoring shape, and the two shapes the compiler
+ * accepts and the invariant refuses.
+ *
+ * THEY ARE A FIXTURE AND NOT A SPEC, so that two readers share one subject: the architectural spec
+ * drives `planeOf` and the registration constraint over them, and `check-model-declarations.mjs`
+ * reads this directory as the population its discovery rules judge. A scan whose population is empty
+ * is green for the wrong reason, which is what `06-isolation.md`'s fix order says about ISO-06's
+ * probe, and sol ships base classes rather than models, so without these files the scan would have
+ * nothing to walk in this repository.
+ *
+ * `BaseModel` stands in for the generated schema class a host composes. Lucid 22 generates one per
+ * table and `compose(CustomerSchema, TenantPlane)` is the authoring shape `03-abi.md`'s `/models` row
+ * calls the default; what matters to ISO-01 is that `compose` carries a mixin's STATIC into the
+ * composed class's static side, which is what `registerModel` reads. That is measured here rather
+ * than assumed: every registration below is a compile of the constraint.
+ */
+
+/** The composed shape, which is the one a host writes. */
+export class FixtureOrder extends compose(BaseModel, TenantPlane) {}
+registerModel(FixtureOrder)
+
+/** The composed per-tenant backoffice form: the mixin writes two statics and the model writes three. */
+export class FixtureInvoice extends compose(BaseModel, PerTenantBackofficePlane) {
+  static tenantColumn = 'tenant_id'
+  static tenantNull = 'not-null' as const
+  // A grant sol's own code enforces. `'reporting:read'` is the DOC EXAMPLE of a satellite's
+  // augmentation in `types/platform_grants.ts` and not a member here, which is the first thing this
+  // fixture measured: the constraint refuses a `platformRead` naming a grant the registry does not
+  // carry, and it reports it as the exclusive union's other arm missing `denied`.
+  static platformRead = { grant: 'shared-plane:read' } as const
+}
+registerModel(FixtureInvoice)
+
+/**
+ * A platform-scoped backoffice relation: the axis is the model's own line and it carries a reason
+ * instead of a tenant column, which api-extractor puts in a host's own golden.
+ */
+export class FixturePlanCatalogue extends compose(BaseModel, BackofficePlane) {
+  static scope = 'platform' as const
+  static reason =
+    'The plan catalogue is the deployment, not a tenant: every tenant reads one row set.'
+}
+registerModel(FixturePlanCatalogue)
+
+/** The base-class shape for the per-tenant backoffice form, for a model with no schema class. */
+export class FixtureLedgerEntry extends TenantBackofficeModel {
+  static tenantColumn = 'tenant_id'
+  static tenantNull = 'unattributed' as const
+  static platformRead = { denied: 'Ingest rows are the platform plane only while unattributed.' }
+}
+registerModel(FixtureLedgerEntry)
+
+/** Central: the deployment's own relations, which owe no axis. */
+export class FixtureDeploymentFlag extends compose(BaseModel, CentralPlane) {}
+registerModel(FixtureDeploymentFlag)
+
+/**
+ * THE THREE BASE-CLASS SHAPES, one per plane, and the campaign is why they exist. A mutant that
+ * widened `TenantBaseModel`'s static to the whole vocabulary, which is the exact trap that class's
+ * own docblock warns about, LIVED: every fixture above composes a mixin or extends the per-tenant
+ * backoffice class, so three of the four base classes had no model behind them and the constraint
+ * was never asked about them. `03-abi.md`'s `/models` row publishes the base classes beside the
+ * mixins, so half the published authoring surface was unwitnessed.
+ */
+export class FixtureJob extends TenantBaseModel {}
+registerModel(FixtureJob)
+
+export class FixtureAuditTrail extends BackofficeBaseModel {
+  static scope = 'platform' as const
+  static reason = 'The audit trail belongs to the deployment and to no tenant.'
+}
+registerModel(FixtureAuditTrail)
+
+export class FixtureMigrationLock extends CentralBaseModel {}
+registerModel(FixtureMigrationLock)
+
+/**
+ * THE SHADOW MUTANT, which compiles and must. `static plane: 'tenant'` with no initializer is emitted
+ * as a declaration with no value, so this class's `plane` is typed `'tenant'` and reads `undefined`
+ * at runtime. It passes `registerModel` for exactly that reason, which is ISO-01's sentence "the
+ * compiler alone does not close this invariant" with a file behind it; `planeOf` and the emit scan
+ * are what see it.
+ *
+ * @sol-model-scan expected the runtime refusal has no witness without a model the compiler accepts
+ */
+export class FixtureShadowed extends compose(BaseModel, TenantPlane) {
+  static plane: 'tenant'
+}
+registerModel(FixtureShadowed)
+
+/**
+ * The null mutant of the one above: written `declare static`, the shim's value survives, so this
+ * class reads `'tenant'` at runtime. A reader who concludes from `FixtureShadowed` that re-declaring
+ * a static is always wrong would be wrong, and this is the file that says so.
+ */
+export class FixtureRedeclared extends compose(BaseModel, TenantPlane) {
+  declare static plane: 'tenant'
+}
+registerModel(FixtureRedeclared)
+
+/**
+ * A model that declares nothing, which `registerModel` refuses at compile time. It is never
+ * registered here, because the registration is the compile failure; the spec asserts that failure
+ * with `@ts-expect-error` and drives `planeOf` over this class for the runtime half.
+ *
+ * @sol-model-scan expected the scan's own rule 1 and rule 3 are what this class is a witness for
+ */
+export class FixtureUndeclared extends BaseModel {}

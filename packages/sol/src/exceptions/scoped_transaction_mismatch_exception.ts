@@ -1,5 +1,5 @@
 import { Exception } from '@adonisjs/core/exceptions'
-import type { IsolationKind } from '../types/isolation_kind.js'
+import type { Plane } from '../types/isolation_kind.js'
 
 /**
  * Why the adapter refused an explicit client, over the closed set of things that can be wrong with
@@ -44,14 +44,14 @@ export default class ScopedTransactionMismatchException extends Exception {
   readonly refusal: ClientScopeRefusal
 
   /** The plane the model declares, which is why the client was checked at all. */
-  readonly plane: IsolationKind
+  readonly plane: Plane
 
   /** The tenant whose scope is active, or `undefined` when the refusal is that none is. */
   readonly tenantId: string | undefined
 
   constructor(args: {
     refusal: ClientScopeRefusal
-    plane: IsolationKind
+    plane: Plane
     tenantId?: string
     detail: string
   }) {

@@ -13,8 +13,8 @@ import { tenancy } from '../../tenancy.js'
 import TenantContextResolver from '../../identity/tenant_context_resolver.js'
 import type IsolationDriverRegistry from '../registry.js'
 import type TenantResolverRegistry from '../../identity/registry.js'
-import type { IsolationKind } from '../../types/isolation_kind.js'
-import { resolveIsolationKind } from '../../models/unpublished/isolation_kind.js'
+import type { Plane } from '../../types/isolation_kind.js'
+import { planeOf } from '../../models/plane.js'
 import DefaultLucidAdapter from './default_lucid_adapter.js'
 
 /**
@@ -39,11 +39,17 @@ export default class TenantAdapter extends DefaultLucidAdapter {
   }
 
   /**
-   * The unified adapter routes by the model's declarative `static isolation`
-   * marker (default `tenant`). Backoffice models are schema-qualified at query
-   * time; central and tenant models are not. Other ORM operations (insert,
-   * update, delete, refresh) inherit the base adapter and route purely by
-   * connection, exactly as before.
+   * The unified adapter routes by the model's declarative `static plane`, read through ISO-01's
+   * total `planeOf`. Backoffice models are schema-qualified at query time; central and tenant models
+   * are not. Other ORM operations (insert, update, delete, refresh) inherit the base adapter and
+   * route purely by connection, exactly as before.
+   *
+   * THERE IS NO DEFAULT HERE ANY MORE, and that is ISO-01's whole behaviour change at this file. The
+   * read was `resolveIsolationKind`, whose body ended `?? 'tenant'`, so a model that declared
+   * nothing was routed into per-tenant storage on its first query with nothing said. `planeOf`
+   * throws instead, naming the model, which is the fail posture ISO-01 states: compile failure at the
+   * registration site, and one runtime refusal for the two spellings the compiler accepts that leave
+   * the value undefined.
    */
   override query(modelConstructor: LucidModel, options?: ModelAdapterOptions): any {
     const client = this.modelConstructorClient(modelConstructor, options)
@@ -51,7 +57,7 @@ export default class TenantAdapter extends DefaultLucidAdapter {
     // run here, because this method is synchronous and the check is a database round trip; see
     // `gatePlatformStatements` for why that is the one place it can go.
     const builder = gatePlatformStatements(client.modelQuery(modelConstructor))
-    if (resolveIsolationKind(modelConstructor) === 'backoffice') {
+    if (planeOf(modelConstructor) === 'backoffice') {
       return builder.withSchema(getConfig().backofficeSchemaName)
     }
     return builder
@@ -104,7 +110,7 @@ export default class TenantAdapter extends DefaultLucidAdapter {
   ): any {
     const query = super.queryForInstance(instance, action)
     const modelConstructor = instance.constructor as unknown as LucidModel
-    if (resolveIsolationKind(modelConstructor) === 'backoffice') {
+    if (planeOf(modelConstructor) === 'backoffice') {
       return query.withSchema(getConfig().backofficeSchemaName)
     }
     return query
@@ -117,7 +123,7 @@ export default class TenantAdapter extends DefaultLucidAdapter {
       // ledger row F94 calls "the one unsealed route to the wrong schema". The compare below is the
       // same string compare `seal.connection_identity` already performs at connect time, moved to
       // the one place it was skipped.
-      assertClientBelongsToScope(options.client, resolveIsolationKind(modelConstructor), () =>
+      assertClientBelongsToScope(options.client, planeOf(modelConstructor), () =>
         this.drivers.active()
       )
       return options.client
@@ -287,7 +293,7 @@ function gatePlatformStatements<B>(builder: B): B {
 // @sol-invariant SCP-04 choke
 export function assertClientBelongsToScope(
   client: { connectionName?: string },
-  plane: IsolationKind,
+  plane: Plane,
   driver: () => { connectionName: (tenantId: string) => string }
 ): void {
   if (plane === 'central') return
@@ -352,7 +358,7 @@ export function assertClientBelongsToScope(
  * that is also why `scope` is still non-null after the first one.
  */
 function refuse(
-  plane: IsolationKind,
+  plane: Plane,
   refusal: ClientScopeRefusal,
   tenantId: string | undefined,
   detail: string,

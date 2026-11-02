@@ -111,7 +111,15 @@ const MUTANTS = [
   // and exactly one case in the suite notices.
   { id: 'M41', rule: 6, what: 'an undeclared edit to a landed body passes', find: '    if (declared === null && onDisk !== atLanding) {', replace: '    if (false && declared === null && onDisk !== atLanding) {', caught: 'an undeclared edit, over both a carried and a rewritten row, and the spawned end-to-end case' },
   { id: 'M42', rule: 6, what: 'a declaration left behind by a reverted edit passes', find: '    if (declared !== null && onDisk === atLanding) {', replace: '    if (false && declared !== null && onDisk === atLanding) {', caught: 'a declaration over a body identical to the landed one, and its spawned case' },
-  { id: 'M43', rule: 6, what: 'rule 1 reads the tree for a declared row, so a declaration stops holding anything', find: '    if (!declared) value = read(destination)', replace: '    if (true) value = read(destination)', caught: 'declaring it is green AND rule 1 still reverses all 186 from the landed body' },
+  { id: 'M43', rule: 6, what: 'rule 1 reads the tree for a declared row, so a declaration stops holding anything', find: '    else if (!declared) value = read(destination)', replace: '    else if (true) value = read(destination)', caught: 'declaring it is green AND rule 1 still reverses all 186 from the landed body' },
+
+  // --- the homes reader, added 2026-11-02 with wave 4's ISO-01 ---------------------------------
+  // M43's subject MOVED when `readLanded` gained its first branch, and this campaign reported it as
+  // "no longer applicable", which it calls a campaign that has stopped measuring the gate. The arm
+  // M45 attacks is the one ISO-01 needed: a declaration home that is not a landing row has no frozen
+  // path and therefore no wave-edits key, so without it the homes rule read the WORKING TREE for a
+  // file the carry created and reported the tree's state as a fact about the carry.
+  { id: 'M45', rule: 'homes', what: 'a declaration home that is not a landing row is judged against the tree again', find: '    if (!isRow) value = landed.has(destination) ?', replace: '    if (false) value = landed.has(destination) ?', caught: 'the two spawned cases that empty a non-row home and require the rule to hold' },
   { id: 'M44', rule: 6, what: 'a declaration keyed by anything at all is accepted', find: '    if (!landing.has(frozen)) {', replace: '    if (false) {', caught: 'a key spelled as a destination, and a declaration over a dropped or a departing row' },
 ]
 

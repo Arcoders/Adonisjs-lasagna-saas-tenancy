@@ -98,6 +98,25 @@ export const REGISTER = [
     // header records being made once already: a debt row says "not built yet" and not "no file yet".
     why: "SCP-05's scan: the two ledger functions held to the mint by shape, the three relations held to a declared row, a system source required to be an object literal with a ledger line, and HttpContextFactory refused in production code. 62 self-test cases, with the real package judged as the last one. Five of its six relation rows are owed to wave 4, because ISO-13's policy renderer, the doctor's line and ISO-15's owner read all land there",
   },
+  {
+    file: 'check-model-declarations.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    // ISO-01's scan, and the reason it exists beside a compiler is the shape of the whole invariant:
+    // a static cannot be forced on a subclass, because `abstract static` is not a spelling
+    // TypeScript has. So the compiler only checks a model where the class is passed as a VALUE, and
+    // two classes of model get past it: one that is never registered and never listed, and one that
+    // re-declares a static the shim set, written `static plane: 'tenant'`, which compiles at exit 0
+    // and reads `undefined` while its type says otherwise. This scan owns the first and its emit
+    // rule owns the second.
+    //
+    // ITS SHIM TABLE IS DERIVED FROM `src/models/` RATHER THAN LISTED, so the day a fifth mixin
+    // lands the scan covers the models that compose it without an edit. And a planted violation is
+    // declared ON THE CLASS with `@sol-model-scan expected`, not in a ledger, because a marker can
+    // be held in both directions: a witness that stopped being a violation is red, which is the one
+    // thing an exception list cannot see.
+    why: "ISO-01's four rules over two roots, src/models/ and tests/fixtures/models/, read from the TypeScript AST: the plane declared as a value directly or through a derived shim, the scope axis on the shared plane, the model reaching registerModel or a satisfies list, and an emit scan over build/src/models/ for the valueless static that is the shadow mutant's only CI control. 32 self-test cases. Two of its six rules print NOT RUN with the wave that brings their subject: no satellite package exists here, and no model in this repository declares a column until ISO-05's derivation lands",
+  },
   { file: 'check-publish-coverage.mjs', state: ACTIVE, selfTest: true },
   { file: 'check-japa-thunk-contract.mjs', state: ACTIVE, selfTest: false, wave: 2, why: 'it IS a canary against the installed @japa/runner, so its subject is a third-party contract rather than a rule of ours; wave 2 decides whether a canary can have a meaningful self-test at all' },
   { file: 'check-typecheck-covers-tests.mjs', state: ACTIVE, selfTest: false, wave: 2, why: 'carried from the frozen root with no self-test; wave 2 writes one' },

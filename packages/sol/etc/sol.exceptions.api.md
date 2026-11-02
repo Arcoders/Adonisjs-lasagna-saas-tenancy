@@ -65,13 +65,13 @@ export class PlatformSessionRefusedException extends Exception {
 export class ScopedTransactionMismatchException extends Exception {
     constructor(args: {
         refusal: ClientScopeRefusal;
-        plane: IsolationKind;
+        plane: Plane;
         tenantId?: string;
         detail: string;
     });
     // (undocumented)
     static readonly code = "E_SCOPED_TRANSACTION_MISMATCH";
-    readonly plane: IsolationKind;
+    readonly plane: Plane;
     readonly refusal: ClientScopeRefusal;
     // (undocumented)
     static readonly status = 500;

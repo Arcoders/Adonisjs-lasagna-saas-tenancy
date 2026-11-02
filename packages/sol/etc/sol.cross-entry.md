@@ -32,7 +32,7 @@
 | `./events` | `TenantModelContract` | `src/types/contracts.ts` | `./types` | signature |
 | `./events` | `IsthmusGuardTrippedPayload` | `src/types/isthmus.ts` | `./types` | signature |
 | `./exceptions` | `PlatformRefusal` | `src/audit/platform_audit.ts` | `./audit` | signature |
-| `./exceptions` | `IsolationKind` | `src/types/isolation_kind.ts` | `./types` | signature |
+| `./exceptions` | `Plane` | `src/types/isolation_kind.ts` | `./types` | signature |
 | `./exceptions` | `RefusalPermanence` | `src/types/lifecycle.ts` | `./types` | signature |
 | `./exceptions` | `TenantRefusalReason` | `src/types/lifecycle.ts` | `./types` | signature |
 | `./exceptions` | `ScopeEntryKind` | `src/types/scope.ts` | `./types` | signature |
@@ -45,7 +45,9 @@
 | `./isolation` | `TenantRepositoryContract` | `src/types/contracts.ts` | `./types` | signature |
 | `./isolation` | `ActiveTenantScope` | `src/types/scope.ts` | `./types` | signature |
 | `./middleware` | `TenantRepositoryContract` | `src/types/contracts.ts` | `./types` | signature |
-| `./models` | `IsolationKind` | `src/types/isolation_kind.ts` | `./types` | signature |
+| `./models` | `Plane` | `src/types/isolation_kind.ts` | `./types` | signature |
+| `./models` | `PlatformRead` | `src/types/tenant_null.ts` | `./types` | signature |
+| `./models` | `TenantNullMeaning` | `src/types/tenant_null.ts` | `./types` | signature |
 | `./observability` | `ActiveTenantScope` | `src/types/scope.ts` | `./types` | signature |
 | `./plugin` | `TenantDataChangeSubscription` | `src/events/tenant_data_changed.ts` | `./events` | signature |
 | `./plugin` | `ProvisionExtensionSpec` | `src/isolation/vector_provisioning.ts` | `./isolation` | signature |

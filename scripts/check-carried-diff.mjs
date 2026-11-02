@@ -849,15 +849,30 @@ export function run({
    * The body wave 2 landed: what is on disk for a row no wave has declared, and the landed commit's
    * own blob for one that has. Rules 1, 5 and the declaration homes all read THIS and not the tree,
    * which is what keeps the carry's claim checkable after wave 3 starts editing carried bodies.
+   *
+   * A DESTINATION THAT IS NOT A LANDING ROW READS THE LANDED COMMIT TOO, WHENEVER IT HAS ONE, and
+   * that arm was missing until wave 4's ISO-01 walked into it. The declaration homes point at files
+   * the CARRY created, which have no frozen path and therefore no `wave-edits.json` key: the one
+   * sitting under `src/types/isolation_kind.ts` is where the carry sent `IsolationKind` out of
+   * `src/models/base/isolation_kind.ts` under its `seam-types` reason. ISO-01 renames that
+   * vocabulary to `Plane`, and with this arm absent the homes check read the WORKING TREE for it and
+   * reported that the home declares no `IsolationKind`, which is true of the tree and says nothing
+   * about the carry. The comment above `checkHomes` already stated the intent in those words, "a
+   * declaration home is a fact about where the carry put a symbol, so a wave-3 edit to a declared
+   * home must not be able to answer for it"; it was honoured only for destinations that happen to be
+   * rows. A destination the landed commit does not have, which is every file a later wave creates,
+   * still falls through to the tree, so nothing that used to be judged stops being judged.
    */
   const landedFor = new Map(landingRows(placement).map(([frozen, row]) => [row[0], frozen]))
   const landedCache = new Map()
   const readLanded = (destination) => {
     if (landedCache.has(destination)) return landedCache.get(destination)
     const frozenOfDestination = landedFor.get(destination)
-    const declared = frozenOfDestination !== undefined && Object.hasOwn(edits, frozenOfDestination)
+    const isRow = frozenOfDestination !== undefined
+    const declared = isRow && Object.hasOwn(edits, frozenOfDestination)
     let value
-    if (!declared) value = read(destination)
+    if (!isRow) value = landed.has(destination) ? selfGit('cat-file', 'blob', landed.get(destination)) : read(destination)
+    else if (!declared) value = read(destination)
     else if (!landed.has(destination)) value = null
     else value = selfGit('cat-file', 'blob', landed.get(destination))
     landedCache.set(destination, value)
@@ -1599,6 +1614,37 @@ function selfTest() {
       spawn(['--root', rootArg]).code === 0,
       `${copied} copied`
     )
+
+    // A DECLARATION HOME IS A FACT ABOUT THE CARRY, so a later wave editing one must not be able to
+    // answer for it. Wave 4's ISO-01 renames the vocabulary that one of the eight homes holds, and
+    // until then this arm did not exist: a home that is not itself a landing row has no frozen path
+    // and therefore no `wave-edits.json` key, so `readLanded` fell through to the WORKING TREE for
+    // it and the homes rule reported that the home declares no `IsolationKind`, which is true of the
+    // tree and says nothing about the carry.
+    //
+    // THE VICTIM IS DERIVED, for the reason the next block records about rule 6's: a case that names
+    // a file is a case a later wave silently invalidates.
+    const nonRowHome = Object.values(DECLARATION_HOMES)
+      .flatMap((names) => Object.entries(names))
+      .map(([name, home]) => ({ name, path: DESTINATION_ROOT + home }))
+      .find(({ path }) => !landingRows(PLACEMENT).some(([, row]) => row[0] === path))
+    if (nonRowHome === undefined) {
+      say('spawn: a declaration home that is not a landing row exists to test', false, 'none found')
+    } else {
+      writeFileSync(join(root2, nonRowHome.path), 'export const nothingDeclaredHere = 1\n')
+      const edited = spawn(['--root', rootArg])
+      say(
+        'spawn: a non-row declaration home emptied in the tree is still judged at the landed commit',
+        edited.code === 0,
+        `${nonRowHome.path}#${nonRowHome.name}: ${edited.out.slice(-400)}`
+      )
+      say(
+        'spawn: and the homes rule says it held all eight rather than skipping them',
+        /homes {3}\d+ declaration home\(s\) held/.test(edited.out),
+        edited.out.slice(-300)
+      )
+      copyFileSync(join(ROOT, nonRowHome.path), join(root2, nonRowHome.path))
+    }
 
     // RULE 6 END TO END. This is the exact hazard wave 3 walks into, so it is spawned rather than
     // asserted on a function: an edit to a carried body with nothing declaring it.

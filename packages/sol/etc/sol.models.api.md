@@ -6,22 +6,31 @@
 
 import { BaseModel } from '@adonisjs/lucid/orm';
 import { CamelCaseNamingStrategy } from '@adonisjs/lucid/orm';
+import { Exception } from '@adonisjs/core/exceptions';
 import type { LucidModel } from '@adonisjs/lucid/types/model';
 
-// @public (undocumented)
+// @public
 export class BackofficeBaseModel extends BaseModel {
     // (undocumented)
     static connection: string;
-    static isolation: IsolationKind;
+    static plane: "backoffice";
 }
+
+// @public
+export function BackofficePlane<T extends LucidBaseModelClass>(Base: T): {
+    new (...args: any[]): {
+        [x: string]: any;
+    };
+    plane: "backoffice";
+} & T;
 
 // @public (undocumented)
 export class CentralBaseModel extends BaseModel {
     // (undocumented)
     static connection: string;
-    static isolation: IsolationKind;
     // (undocumented)
     static namingStrategy: CentralNamingStrategy;
+    static plane: "central";
 }
 
 // @public (undocumented)
@@ -31,12 +40,83 @@ export class CentralNamingStrategy extends CamelCaseNamingStrategy {
 }
 
 // @public
+export function CentralPlane<T extends LucidBaseModelClass>(Base: T): {
+    new (...args: any[]): {
+        [x: string]: any;
+    };
+    plane: "central";
+} & T;
+
+// @public
 export type LucidBaseModelClass = new (...args: any[]) => any;
 
-// @public (undocumented)
-export class TenantBaseModel extends BaseModel {
-    static isolation: IsolationKind;
+// @public
+export function PerTenantBackofficePlane<T extends LucidBaseModelClass>(Base: T): {
+    new (...args: any[]): {
+        [x: string]: any;
+    };
+    plane: "backoffice";
+    scope: "per-tenant";
+} & T;
+
+// @public
+export type PlaneDeclaredModel = {
+    readonly plane: 'tenant';
+} | {
+    readonly plane: 'central';
+} | ({
+    readonly plane: 'backoffice';
+} & ScopeDeclared);
+
+// @public
+export function planeOf(modelConstructor: LucidModel): Plane;
+
+// @public
+export class PlaneUndeclaredError extends Exception {
+    constructor(modelName: string, read: unknown);
+    // (undocumented)
+    static readonly code = "E_PLANE_UNDECLARED";
+    // (undocumented)
+    static readonly status = 500;
 }
+
+// @public
+export function registeredModels(): readonly (LucidBaseModelClass & PlaneDeclaredModel)[];
+
+// @public
+export function registerModel<T extends LucidBaseModelClass & PlaneDeclaredModel>(model: T): T;
+
+// @public
+export type ScopeDeclared = {
+    readonly scope: 'per-tenant';
+    readonly tenantColumn: string;
+    readonly tenantNull: TenantNullMeaning;
+    readonly platformRead: PlatformRead;
+} | {
+    readonly scope: 'platform';
+    readonly reason: string;
+};
+
+// @public
+export class TenantBackofficeModel extends BaseModel {
+    // (undocumented)
+    static connection: string;
+    static plane: "backoffice";
+    static scope: "per-tenant";
+}
+
+// @public
+export class TenantBaseModel extends BaseModel {
+    static plane: "tenant";
+}
+
+// @public
+export function TenantPlane<T extends LucidBaseModelClass>(Base: T): {
+    new (...args: any[]): {
+        [x: string]: any;
+    };
+    plane: "tenant";
+} & T;
 
 // @public (undocumented)
 export function TracksDataChanges<TBase extends LucidBaseModelClass>(Base: TBase): TBase;

@@ -107,6 +107,9 @@ export interface EachOptions {
 // @public
 export function isKnownTenantStatus(s: string): s is TenantStatus;
 
+// @public
+export const ISOLATION_PLANES: readonly ["tenant", "backoffice", "central"];
+
 // @public (undocumented)
 export interface IsolationConfig {
     deploymentNodes?: number;
@@ -131,9 +134,6 @@ export interface IsolationConfig {
 
 // @public
 export type IsolationDriverChoice = IsolationDriverName;
-
-// @public
-export type IsolationKind = 'tenant' | 'backoffice' | 'central';
 
 // @public
 export type IsthmusDropReason = 'rate_limited' | 'no_emitter' | 'metadata_bounded';
@@ -339,6 +339,9 @@ export interface PlanDefinition {
     };
 }
 
+// @public
+export type Plane = (typeof ISOLATION_PLANES)[number];
+
 // @public (undocumented)
 export interface PlansConfig {
     // (undocumented)
@@ -399,6 +402,15 @@ export type PlatformPrincipal = {
 } | {
     readonly kind: 'system';
     readonly name: string;
+};
+
+// @public
+export type PlatformRead = {
+    readonly grant: PlatformGrant;
+    readonly denied?: never;
+} | {
+    readonly denied: string;
+    readonly grant?: never;
 };
 
 // @public
@@ -567,6 +579,9 @@ export interface SatelliteConfigRegistry {
 }
 
 // @public
+export const SCOPE_AXES: readonly ["per-tenant", "platform"];
+
+// @public
 export const SCOPE_ENTRY_KINDS: readonly ["request", "job", "command", "tick"];
 
 // @public
@@ -582,6 +597,9 @@ export type ScopeAdmission = 'serve' | TenantRefusalReason;
 
 // @public
 export type ScopeAdmissionSet = readonly [ScopeAdmission, ...ScopeAdmission[]];
+
+// @public
+export type ScopeAxis = (typeof SCOPE_AXES)[number];
 
 // @public
 export interface ScopeConfig {
@@ -603,6 +621,9 @@ export interface ScopedTransactionScope {
 
 // @public (undocumented)
 export type ScopeEntryKind = (typeof SCOPE_ENTRY_KINDS)[number];
+
+// @public
+export const TENANT_NULL_MEANINGS: readonly ["not-null", "unattributed", "shared-default"];
 
 // @public
 export const TENANT_REFUSAL_REASONS: readonly ["suspended", "soft-deleted", "deleted-status", "provisioning", "failed", "unrecognised-status"];
@@ -700,6 +721,9 @@ export interface TenantModelContract<TMeta extends object = TenantMetadata> {
     // (undocumented)
     suspend(): Promise<void>;
 }
+
+// @public
+export type TenantNullMeaning = (typeof TENANT_NULL_MEANINGS)[number];
 
 // @public (undocumented)
 export type TenantRefusalReason = (typeof TENANT_REFUSAL_REASONS)[number];
