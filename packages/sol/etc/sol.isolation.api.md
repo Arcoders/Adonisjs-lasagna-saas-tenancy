@@ -13,6 +13,9 @@ import { QueryClientContract } from '@adonisjs/lucid/types/database';
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
 
 // @public
+export function assertIsolationPreconditions(relations: readonly ProtectedRelation[]): Promise<IsolationPreconditions>;
+
+// @public
 export function assertRowScopeRlsPresent(probe: RlsCatalogProbe, relations: readonly ProtectedRelation[]): void;
 
 // @public
@@ -52,6 +55,17 @@ export type DriverProtection = {
 };
 
 // @public
+export type EngineCatalog = EngineCatalogReader | NoCatalog;
+
+// @public
+export interface EngineCatalogReader {
+    // (undocumented)
+    readonly catalog: 'engine';
+    // (undocumented)
+    readonly probe: typeof probeRlsCatalog;
+}
+
+// @public
 export interface ExtensionProvisionSummary extends VectorProvisionSummary {
     extension: string;
 }
@@ -68,11 +82,12 @@ export function installExtension(conn: {
 }, name: string, schema?: string): Promise<void>;
 
 // @public
-export const ISOLATION_CONTRACT_VERSION = 4;
+export const ISOLATION_CONTRACT_VERSION = 5;
 
 // @public
 export interface IsolationDriver {
     assertConnected?(tenantId: string, db: Database): void;
+    readonly catalog: EngineCatalog;
     connect(scope: ActiveTenantScope, opts?: {
         bypassSoftCap?: boolean;
     }): Promise<QueryClientContract>;
@@ -92,7 +107,7 @@ export interface IsolationDriver {
 }
 
 // @public
-export type IsolationDriverName = 'schema-pg' | 'database-pg' | 'rowscope-pg' | 'sqlite-memory' | (string & {});
+export type IsolationDriverName = (typeof ISOLATION_DRIVERS)[number] | (string & {});
 
 // @public
 export class IsolationDriverRegistry extends ExtensionRegistry<string, IsolationDriver> {
@@ -120,6 +135,12 @@ export class IsolationDriverRegistry extends ExtensionRegistry<string, Isolation
 }
 
 // @public
+export interface IsolationPreconditions {
+    // (undocumented)
+    readonly warnings: readonly string[];
+}
+
+// @public
 export function isProvisionableDriver(driver: IsolationDriver | null | undefined): driver is ProvisionableDriver;
 
 // @public (undocumented)
@@ -135,6 +156,17 @@ export interface MigrateResult {
     executed: number;
     noop?: boolean;
 }
+
+// @public
+export interface NoCatalog {
+    // (undocumented)
+    readonly catalog: 'none';
+    // (undocumented)
+    readonly reason: string;
+}
+
+// @public
+export const PG_CATALOG: EngineCatalogReader;
 
 // @public
 export const PGVECTOR_EXTENSION = "vector";
@@ -338,6 +370,9 @@ export function splitSqlStatements(sql: string): string[];
 
 // @public
 export function splitSqlStatementsTagged(sql: string): SqlToken[];
+
+// @public
+export const SQLITE_NO_CATALOG: NoCatalog;
 
 // @public (undocumented)
 export type SqlToken = {

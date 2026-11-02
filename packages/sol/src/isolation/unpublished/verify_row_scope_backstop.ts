@@ -1,13 +1,11 @@
 import { ISOLATION_PLANES, type Plane } from '../../types/isolation_kind.js'
+import IsolationConfigException from '../../exceptions/unpublished/isolation_config_exception.js'
 import type { MultitenancyConfig } from '../../types/config.js'
 import { PLANE_ROW_SCOPE } from '../plane_row_scope.js'
 import type { DriverProtection } from '../driver.js'
 import type { ProtectedRelation } from '../protected_relation.js'
-import {
-  assertRowScopeRlsPresent,
-  probeRlsCatalog,
-  assertRowScopeTablesDeclared,
-} from '../rls_boot_probe.js'
+import { assertRowScopeRlsPresent, assertRowScopeTablesDeclared } from '../rls_boot_probe.js'
+import type { EngineCatalog } from '../engine_catalog.js'
 import {
   isMigrationApplied,
   readAppliedMigrations,
@@ -54,6 +52,14 @@ export interface RowScopeBackstopInput {
   readonly db: LedgerReader
   readonly config: MultitenancyConfig
   readonly protection: DriverProtection
+  /**
+   * ISO-06's catalog answer, taken from the ACTIVE DRIVER's own declaration.
+   *
+   * It arrives as an argument rather than being read here, for the same reason `db` does: this module
+   * reads no ambient state and a spec needs no app. And it is the driver's answer rather than a
+   * comparison against the driver's NAME, which is the defect ISO-06 replaces at this very call.
+   */
+  readonly catalog: EngineCatalog
   /** ISO-05's derived set, unfiltered: this function applies the applied-migration filter itself. */
   readonly scoped: readonly ProtectedRelation[]
   readonly warn: (message: string) => void
@@ -97,7 +103,7 @@ export function connectionOfPlane(plane: Plane, config: MultitenancyConfig): str
 export async function verifyRowScopeBackstop(
   input: RowScopeBackstopInput
 ): Promise<RowScopeBackstopResult> {
-  const { db, config, protection, scoped, warn } = input
+  const { db, config, protection, catalog, scoped, warn } = input
   const rowScopePlanes = rowScopePlanesOf(protection)
 
   // ONE LEDGER READ FOR EVERY PLANE, and it throws rather than defaulting to empty. "I could not ask
@@ -135,18 +141,39 @@ export async function verifyRowScopeBackstop(
     if (group) group.rows.push(relation)
     else groups.set(key, { plane: relation.plane, column: relation.tenantColumn, rows: [relation] })
   }
-  for (const group of groups.values()) {
-    // ISO-08 made this one value rather than two, and the pairing is the point: the probe carries the
-    // catalog rows AND the roles this connection holds, read on the same connection in the same call,
-    // so there is no spelling in which the role comparison is handed a role set read somewhere else.
-    const probe = await probeRlsCatalog(
-      db as never,
-      connectionOfPlane(group.plane, config),
-      schemaOfPlane(group.plane, config),
-      group.rows.map((relation) => relation.relation),
-      group.column
-    )
-    assertRowScopeRlsPresent(probe, group.rows)
+  // ISO-06's trigger, and the one thing that is NOT a condition anybody wrote at a call site: the
+  // driver's own declaration. A driver with no catalog reader cannot reach here with a group to probe,
+  // because a plane it walls with a row predicate would have been refused at registration by the pair
+  // `assertDriverCatalog` holds. This is defence in depth and the refusal says so, rather than being
+  // a skip that reads at boot exactly like a plane with nothing to protect. The narrowing is also
+  // what gives the loop below a reader at all: `EngineCatalog` has no `probe` until the `none` arm is
+  // out, so there is no spelling in which a group is probed by a driver that said it cannot answer.
+  if (groups.size > 0) {
+    if (catalog.catalog === 'none') {
+      throw new IsolationConfigException(
+        `The active driver declares no engine catalog (${catalog.reason}) and ${groups.size} ` +
+          `group(s) of derived relations on an armed row-scope plane need their policy checked. sol ` +
+          `has no way to find out whether those policies exist, so the wall reads identically ` +
+          `whether it was installed or not. ISO-06 refuses this pair at registration, so reaching ` +
+          `it here means the driver was not registered through IsolationDriverRegistry.`
+      )
+    }
+    for (const group of groups.values()) {
+      // ISO-08 made this one value rather than two, and the pairing is the point: the probe carries
+      // the catalog rows AND the roles this connection holds, read on the same connection in the
+      // same call, so there is no spelling in which the role comparison is handed a role set read
+      // somewhere else. ISO-06 made it the DRIVER's reader rather than an import, so the question
+      // "can this engine be questioned" is answered by a declaration and never by a name compared
+      // here.
+      const probe = await catalog.probe(
+        db as never,
+        connectionOfPlane(group.plane, config),
+        schemaOfPlane(group.plane, config),
+        group.rows.map((relation) => relation.relation),
+        group.column
+      )
+      assertRowScopeRlsPresent(probe, group.rows)
+    }
   }
 
   // A PLANE DECLARED AND NOT APPLIED IS TOLD, which is what survives of the warning this rewrite

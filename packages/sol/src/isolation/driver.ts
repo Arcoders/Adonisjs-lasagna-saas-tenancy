@@ -6,6 +6,8 @@ import type { ActiveTenantScope } from '../types/scope.js'
 import type { PluginReadOnlyConfig } from '../types/config.js'
 import type { Plane } from '../types/isolation_kind.js'
 import type { RowScopePlane } from './plane_row_scope.js'
+import type { EngineCatalog } from './engine_catalog.js'
+import { type ISOLATION_DRIVERS } from '../types/contracts.js'
 
 /**
  * The four shipped driver names, plus any custom name a host registers via
@@ -13,13 +15,14 @@ import type { RowScopePlane } from './plane_row_scope.js'
  * `driver.name` at runtime, so the type must not close the set; see the
  * custom-isolation-driver cookbook). `(string & {})` keeps editor
  * autocomplete for the built-ins while admitting custom names.
+ *
+ * THE FOUR USED TO BE WRITTEN OUT HERE and they are now read from `ISOLATION_DRIVERS`, which ISO-06
+ * puts in `types/contracts.ts` as the values `isolation.driver` accepts. They were two spellings of
+ * one fact: this union, and the keys of `BUILT_IN_ISOLATION_DRIVERS`. A name in one and not the other
+ * compiled, and under the old shape a fifth built-in could be registered with no entry in the closed
+ * record ISO-06 needs.
  */
-export type IsolationDriverName =
-  | 'schema-pg'
-  | 'database-pg'
-  | 'rowscope-pg'
-  | 'sqlite-memory'
-  | (string & {})
+export type IsolationDriverName = (typeof ISOLATION_DRIVERS)[number] | (string & {})
 
 export interface DestroyOptions {
   /**
@@ -72,7 +75,17 @@ export interface MigrateResult {
  * `tableLocation()` (a bare version bump would only warn for a v1/unversioned
  * driver and let it register, then crash at first call).
  *
- * v4 (current): ISO-05. The required {@link IsolationDriver.protection} member, which is the
+ * v5 (current): ISO-06. The required {@link IsolationDriver.catalog} member, which is the driver's
+ * answer to whether its engine can be questioned about a relation's row policy at all. A MAJOR bump
+ * for the third time and for the third time for the same reason: a required member was added, so the
+ * registry pairs it with an unconditional shape check that refuses a driver which does not answer,
+ * rather than letting it register and have the probe skipped at boot by a condition nobody wrote
+ * down. It is paired with one more refusal that v4 had no equivalent of, because the pair is what
+ * ISO-06 calls unconfigurable: a driver declaring `row-scope` for any plane AND `catalog: 'none'` is
+ * refused naming both halves, since a row-scope plane whose engine cannot be questioned is the state
+ * this cluster exists to make impossible.
+ *
+ * v4: ISO-05. The required {@link IsolationDriver.protection} member, which is the
  * driver's answer to what each plane's engine-level backstop is. A MAJOR bump for the same reason v2
  * was: a required member was added, so the registry pairs it with an unconditional shape check that
  * refuses a driver answering for fewer than the three planes rather than letting it register and
@@ -89,7 +102,7 @@ export interface MigrateResult {
  * a v2 driver that registered would read `scope.id` as `undefined` and build a connection name from
  * it, which is a cross-tenant routing bug rather than a crash.
  */
-export const ISOLATION_CONTRACT_VERSION = 4
+export const ISOLATION_CONTRACT_VERSION = 5
 
 /**
  * What one plane's engine-level backstop is under THIS driver, as a closed discriminated object.
@@ -254,6 +267,28 @@ export interface IsolationDriver {
    * driver answer the same question as a built-in one.
    */
   readonly protection: DriverProtection
+
+  /**
+   * REQUIRED: whether this engine's catalog can be questioned about a relation's row policy, and the
+   * reader if it can.
+   *
+   * IT IS A DECLARATION BECAUSE THE ALTERNATIVE WAS A DRIVER NAME AT A CALL SITE, which is the defect
+   * ISO-06 replaces and it is measured rather than imagined. The carried provider ran the probe behind
+   * `choice === 'rowscope-pg' && config.isolation.rowScopeRls === true`, so for a `schema-pg` host,
+   * this package's headline topology, the probe never ran and a host that applied the backoffice
+   * backstop and declared per-tenant models on the shared plane had neither half checked. "Can this
+   * engine answer a catalog query" is a fact about the engine, so the driver says it, and a
+   * host-registered driver has to answer the same question rather than being skipped by a condition
+   * written in sol.
+   *
+   * IT IS REQUIRED AND CARRIES NO `undefined` MEMBER, on the same footing as
+   * {@link IsolationDriver.protection}: "I did not decide" has no spelling. `FINDINGS.md` F66 records
+   * what the opposite choice cost, where a driver that omitted the OPTIONAL `assertConnected` silently
+   * lost a fail-closed check. Requiredness is also the only half of this that reaches a driver a host
+   * registers at runtime as plain JavaScript, which a `Record` over sol's own built-in names
+   * structurally cannot, and `DRIVER_CATALOG` is that record for the built-ins.
+   */
+  readonly catalog: EngineCatalog
 
   /**
    * OPTIONAL hook: stamp something on a client the adapter just resolved for

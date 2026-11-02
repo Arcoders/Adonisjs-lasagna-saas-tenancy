@@ -1,0 +1,892 @@
+#!/usr/bin/env node
+/**
+ * ISO-06's scan. The invariant names `check-rls-probe-choke.mjs` as the second half of its third
+ * construct, "a single choke plus a source scan", and until this file that name appeared in a
+ * committed document and nowhere on disk.
+ *
+ * WHAT IT IS FOR, and the defect is measured rather than imagined. In the package sol replaces, the
+ * catalog probe ran behind `if (isolation.driver === 'rowscope-pg' && isolation.rowScopeRls === true)`
+ * at `isolation_wiring.ts:87-100`: two gates on facts that have nothing to do with whether a relation
+ * needs a policy, one a driver NAME compared at a call site and one an operator's claim. For a
+ * `schema-pg` host, which is this package's headline topology, the probe never ran at all, so a host
+ * that applied the backoffice backstop and declared per-tenant models on the shared plane had neither
+ * half checked. ISO-05 replaced the subject with a derivation and left the call unconditional on
+ * purpose, so that this scan could land without unwinding a condition.
+ *
+ * THE ARGUMENT IS IN THE SUBJECT, and that is the half a reader should not skip. ISO-06's
+ * inexpressibility field names two bypasses an earlier version of the block left open and declared
+ * closed, because both leave the call unconditional, singular and top-level:
+ *
+ *     assertIsolationPreconditions(config.isolation.driver === 'rowscope-pg' ? derived : [])
+ *     assertIsolationPreconditions(derived.filter(() => config.isolation.rowScopeRls))
+ *
+ * Each restores `isolation_wiring.ts:87-100` exactly, and a scan that read only the call's position
+ * would pass both. So the argument must be the IDENTIFIER bound by `deriveScopedRelations`'s result,
+ * with no call, conditional, member access or spread between the binding and the argument.
+ *
+ * THE FOUR RULES.
+ *
+ * Rule 1: exactly one production module calls `assertIsolationPreconditions`, and the entry-point
+ * barrels are not counted as callers. The barrel set is derived from the package's own `exports` map
+ * and never from a path substring, because a substring test on a path is the defect ISO-10 spends its
+ * whole altitude on. A barrel re-exports and does not call, so in practice the derivation changes no
+ * verdict today; it is here because the day a barrel does carry a call, the reason it was excluded
+ * should be a fact about the package and not a guess about its directory names.
+ *
+ * Rule 2: the call sits at the TOP LEVEL of a function or method named `boot`. Nested inside an `if`,
+ * a ternary, a `&&`, a `||`, a loop, a `try` or an inner function, it is red, and the refusal names
+ * what it was nested in.
+ *
+ * Rule 3: the call's sole argument is a plain identifier, and that identifier is bound in the same
+ * function to a direct call of `deriveScopedRelations`. A second argument, a conditional, a filter, a
+ * member access, a spread or a literal is red.
+ *
+ * Rule 4: the call is PRESENT. A run that found no call is red, because deleting the call while
+ * leaving the import in place is the mutant ISO-06 names and the importer count does not move for it.
+ *
+ * Rule 5: no production module but the seam's own home calls
+ * `__setIsolationPreconditionDepsForTests`. The choke takes one argument so that the collaborators
+ * cannot carry a gate, and a module-level seam that production could set would put that door straight
+ * back: a `protection` that walls no plane arms no plane, probes no group and reports the boot clean.
+ * This is the same construct `check-platform-sessions.mjs` uses to keep `HttpContextFactory` out of
+ * production code.
+ *
+ * Rule 6: every value in `DRIVER_CATALOG`'s object literal is a member access ending in `.catalog`,
+ * so the record READS each built-in driver's own declaration. ISO-06 requires that the record "never
+ * becomes a second statement of what a driver already declares", and this rule exists because the
+ * campaign of 2026-11-02 proved that nothing else could see it: mutant M10 replaced
+ * `SchemaPgDriver.catalog` with `PG_CATALOG` and survived every oracle, because the driver's
+ * declaration IS that shared const, so the two are the same object and a reference-identity assertion
+ * cannot tell them apart. The property is about the SOURCE, so the source is what holds it. What it
+ * buys is the day a driver's own answer changes: the record follows, instead of saying the old one.
+ *
+ * WHAT IT CANNOT SEE, which ISO-06's own inexpressibility field states: a source edit inside
+ * `deriveScopedRelations` itself, or a driver's `protection` declaration changed to `none`. Neither is
+ * silent. ISO-05's fixture asserts a positive non-empty subject under two drivers and its third fail
+ * state turns an empty set on an armed plane into a boot failure, so both edits surface as a red spec
+ * or a red boot rather than as a green run over nothing.
+ *
+ * Run:   node scripts/check-rls-probe-choke.mjs [--package <dir>]
+ * Test:  node scripts/check-rls-probe-choke.mjs --self-test
+ */
+
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { tmpdir } from 'node:os'
+import { dirname, join, posix, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import ts from 'typescript'
+import { subjects } from './check-api-entry-coverage.mjs'
+
+const SELF = fileURLToPath(import.meta.url)
+const ROOT = resolve(dirname(SELF), '..')
+
+/** The choke, the derivation that must feed it, and the method the call has to sit in. */
+export const CHOKE = 'assertIsolationPreconditions'
+export const DERIVATION = 'deriveScopedRelations'
+export const HOST_METHOD = 'boot'
+
+/** The test-only setter rule 5 is about, and the one module allowed to declare and call it. */
+export const SEAM_SETTER = '__setIsolationPreconditionDepsForTests'
+export const SEAM_HOME = 'src/isolation/unpublished/isolation_precondition_seam.ts'
+
+/** The catalogue rule 6 is about, and the module that owns it. */
+export const RECORD = 'DRIVER_CATALOG'
+export const RECORD_HOME = 'src/isolation/unpublished/driver_catalog.ts'
+export const DECLARED_MEMBER = 'catalog'
+
+/** One path spelling, so a path from the disk and a path from the exports map compare. */
+const norm = (p) => posix.normalize(String(p).replace(/\\/g, '/')).replace(/^\.\//, '')
+
+const parse = (source, fileName) =>
+  ts.createSourceFile(fileName, source, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TS)
+
+const lineOf = (sf, node) => sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1
+
+function modulesUnder(dir, prefix = 'src') {
+  const out = []
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const rel = prefix ? `${prefix}/${entry.name}` : entry.name
+    if (entry.isDirectory()) out.push(...modulesUnder(join(dir, entry.name), rel))
+    else if (entry.name.endsWith('.ts') && !entry.name.endsWith('.d.ts')) out.push(rel)
+  }
+  return out.sort()
+}
+
+/**
+ * The entry-point barrels, DERIVED from the package's `exports` map.
+ *
+ * Each condition's target is a build path such as `./build/src/isolation/index.js`, and the module it
+ * came from is the same path under `src/` with a `.ts` extension. A target that does not resolve to a
+ * module on disk is dropped rather than guessed at, because this set only ever REMOVES callers from
+ * rule 1's count and a wrong entry in it would hide a real one.
+ */
+export function barrelsOf(manifest) {
+  const exports = manifest?.exports
+  if (exports === null || typeof exports !== 'object') return []
+  const out = new Set()
+  const walk = (value) => {
+    if (typeof value === 'string') {
+      // `norm` has already stripped the leading `./`, which is where the first version of this
+      // reader was wrong: it matched against a spelling nothing hands it and derived no barrel at
+      // all, so rule 1 would have counted a barrel as a caller the day one carried a call.
+      const match = /^build\/(src\/.*)\.js$/.exec(norm(value))
+      if (match) out.add(`${match[1]}.ts`)
+      return
+    }
+    if (value !== null && typeof value === 'object') for (const v of Object.values(value)) walk(v)
+  }
+  walk(exports)
+  return [...out].sort()
+}
+
+/**
+ * Every call of the choke in one module, with what it was nested in and what it was handed.
+ *
+ * `nesting` is the first enclosing construct that makes the call conditional or moves it off the top
+ * level of `boot`, read from the innermost outwards and reported as the one a refusal names. `arg` is
+ * the sole argument's shape: `identifier` with its name, or the syntax kind that was written instead.
+ */
+export function chokeCallsOf(source, fileName = 'module.ts') {
+  const sf = parse(source, fileName)
+  const found = []
+
+  const describeArguments = (node) => {
+    if (node.arguments.length !== 1) {
+      return { kind: 'arity', detail: `${node.arguments.length} argument(s)` }
+    }
+    const only = node.arguments[0]
+    if (ts.isIdentifier(only)) return { kind: 'identifier', detail: only.text }
+    if (ts.isConditionalExpression(only)) return { kind: 'conditional', detail: 'a ternary' }
+    if (ts.isCallExpression(only)) return { kind: 'call', detail: `a call of ${only.expression.getText(sf)}` }
+    if (ts.isPropertyAccessExpression(only)) return { kind: 'member', detail: only.getText(sf) }
+    if (ts.isSpreadElement(only)) return { kind: 'spread', detail: 'a spread' }
+    if (ts.isBinaryExpression(only)) return { kind: 'binary', detail: only.getText(sf) }
+    return { kind: 'other', detail: ts.SyntaxKind[only.kind] }
+  }
+
+  /** The chain from the call up to the source file, innermost first. */
+  const ancestry = (node) => {
+    const chain = []
+    for (let p = node.parent; p !== undefined; p = p.parent) chain.push(p)
+    return chain
+  }
+
+  const visit = (node) => {
+    if (
+      ts.isCallExpression(node) &&
+      ((ts.isIdentifier(node.expression) && node.expression.text === CHOKE) ||
+        (ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === CHOKE))
+    ) {
+      const chain = ancestry(node)
+      let nesting = null
+      let host = null
+      for (const p of chain) {
+        if (nesting === null) {
+          if (ts.isIfStatement(p)) nesting = 'an if'
+          else if (ts.isConditionalExpression(p)) nesting = 'a ternary'
+          else if (ts.isBinaryExpression(p) && (p.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken || p.operatorToken.kind === ts.SyntaxKind.BarBarToken || p.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken)) {
+            nesting = `a ${p.operatorToken.getText(sf)}`
+          } else if (ts.isForStatement(p) || ts.isForOfStatement(p) || ts.isForInStatement(p) || ts.isWhileStatement(p) || ts.isDoStatement(p)) {
+            nesting = 'a loop'
+          } else if (ts.isTryStatement(p) || ts.isCatchClause(p)) nesting = 'a try'
+          else if (ts.isSwitchStatement(p)) nesting = 'a switch'
+        }
+        if (
+          host === null &&
+          (ts.isMethodDeclaration(p) ||
+            ts.isFunctionDeclaration(p) ||
+            ts.isFunctionExpression(p) ||
+            ts.isArrowFunction(p) ||
+            ts.isPropertyAssignment(p))
+        ) {
+          if (ts.isPropertyAssignment(p)) {
+            host = p.name && (ts.isIdentifier(p.name) || ts.isStringLiteralLike(p.name)) ? p.name.text : '<anonymous>'
+          } else if (ts.isMethodDeclaration(p) || ts.isFunctionDeclaration(p)) {
+            host = p.name && ts.isIdentifier(p.name) ? p.name.text : '<anonymous>'
+          } else {
+            // An arrow or a function expression. Its name, if any, is the binding it was assigned to.
+            const parent = p.parent
+            if (parent && ts.isPropertyAssignment(parent) && parent.name && (ts.isIdentifier(parent.name) || ts.isStringLiteralLike(parent.name))) {
+              host = parent.name.text
+            } else if (parent && ts.isVariableDeclaration(parent) && ts.isIdentifier(parent.name)) {
+              host = parent.name.text
+            } else host = '<anonymous>'
+          }
+        }
+      }
+      found.push({
+        line: lineOf(sf, node),
+        nesting,
+        host,
+        arg: describeArguments(node),
+      })
+    }
+    ts.forEachChild(node, visit)
+  }
+  ts.forEachChild(sf, visit)
+  return found
+}
+
+/** Every call of one named function in a module, with its line. */
+export function callsNamed(source, name, fileName = 'module.ts') {
+  const sf = parse(source, fileName)
+  const found = []
+  const visit = (node) => {
+    if (
+      ts.isCallExpression(node) &&
+      ((ts.isIdentifier(node.expression) && node.expression.text === name) ||
+        (ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === name))
+    ) {
+      found.push({ line: lineOf(sf, node) })
+    }
+    ts.forEachChild(node, visit)
+  }
+  ts.forEachChild(sf, visit)
+  return found
+}
+
+/**
+ * Rule 6's reader: how each entry of a named object literal gets its value.
+ *
+ * Returns one row per property, with the key and either `{ reads: '<Driver>' }` for a member access
+ * ending in the declared member, or the syntax that was written instead. A spread is reported as its
+ * own kind rather than walked, because a spread of another record is the same second statement one
+ * indirection out.
+ */
+export function recordEntriesOf(source, name, member, fileName = 'module.ts') {
+  const sf = parse(source, fileName)
+  let found = null
+  const visit = (node) => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === name) {
+      let init = node.initializer
+      while (init && (ts.isAsExpression(init) || ts.isParenthesizedExpression(init))) {
+        init = init.expression
+      }
+      if (init && ts.isObjectLiteralExpression(init)) {
+        found = init.properties.map((property) => {
+          const line = lineOf(sf, property)
+          if (ts.isSpreadAssignment(property)) return { key: '<spread>', kind: 'spread', line }
+          if (!ts.isPropertyAssignment(property) || property.name === undefined) {
+            return { key: '<unknown>', kind: ts.SyntaxKind[property.kind], line }
+          }
+          const key =
+            ts.isIdentifier(property.name) || ts.isStringLiteralLike(property.name)
+              ? property.name.text
+              : property.name.getText(sf)
+          const value = property.initializer
+          if (ts.isPropertyAccessExpression(value) && value.name.text === member) {
+            return { key, kind: 'reads', reads: value.expression.getText(sf), line }
+          }
+          if (ts.isIdentifier(value)) return { key, kind: 'identifier', detail: value.text, line }
+          if (ts.isObjectLiteralExpression(value)) return { key, kind: 'literal', line }
+          if (ts.isCallExpression(value)) return { key, kind: 'call', line }
+          return { key, kind: 'other', detail: ts.SyntaxKind[value.kind], line }
+        })
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  ts.forEachChild(sf, visit)
+  return found
+}
+
+/** Every identifier the module binds directly to a call of `deriveScopedRelations`. */
+export function derivedBindingsOf(source, fileName = 'module.ts') {
+  const sf = parse(source, fileName)
+  const names = new Set()
+  const visit = (node) => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      let init = node.initializer
+      while (ts.isAwaitExpression(init) || ts.isParenthesizedExpression(init)) init = init.expression
+      if (
+        ts.isCallExpression(init) &&
+        ((ts.isIdentifier(init.expression) && init.expression.text === DERIVATION) ||
+          (ts.isPropertyAccessExpression(init.expression) && init.expression.name.text === DERIVATION))
+      ) {
+        names.add(node.name.text)
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  ts.forEachChild(sf, visit)
+  return [...names].sort()
+}
+
+// ---------------------------------------------------------------------------------------------
+// The package.
+// ---------------------------------------------------------------------------------------------
+
+export function readPackage(dir) {
+  if (!existsSync(dir)) {
+    return { error: `${dir} does not exist, and a run that read nothing would say nothing about ISO-06` }
+  }
+  const src = join(dir, 'src')
+  if (!existsSync(src)) return { skip: `${norm(dir)} has no src/` }
+  const manifestPath = join(dir, 'package.json')
+  if (!existsSync(manifestPath)) {
+    return {
+      error:
+        `${norm(dir)} has no package.json, so rule 1's barrel set cannot be derived from the ` +
+        `exports map. Guessing it from path names is the defect ISO-10 exists to remove`,
+    }
+  }
+  let manifest
+  try {
+    manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+  } catch (error) {
+    return { error: `${norm(dir)}/package.json does not parse: ${error.message}` }
+  }
+  const modules = new Map()
+  for (const rel of modulesUnder(src)) modules.set(rel, readFileSync(join(dir, rel), 'utf8'))
+  return { label: norm(dir), dir, modules, barrels: barrelsOf(manifest) }
+}
+
+export function judge(state) {
+  const violations = []
+  const { modules, barrels } = state
+  const barrelSet = new Set(barrels)
+  const callers = []
+
+  const seamCallers = []
+  for (const [path, source] of modules) {
+    if (barrelSet.has(path)) continue
+    const calls = chokeCallsOf(source, path)
+    if (calls.length > 0) callers.push({ path, calls })
+    if (path !== SEAM_HOME) {
+      for (const call of callsNamed(source, SEAM_SETTER, path)) {
+        seamCallers.push({ path, line: call.line })
+      }
+    }
+  }
+
+  // Rule 5, which is about the seam and not about the call, so it is judged whether or not a call
+  // was found: a tree that lost the call AND gained a production seam call should say both.
+  for (const hit of seamCallers) {
+    violations.push(
+      `rule 5: ${hit.path}:${hit.line} calls ${SEAM_SETTER}, which only ${SEAM_HOME} may. The ` +
+        `choke takes one argument so its collaborators cannot carry a gate, and a production ` +
+        `module that sets them puts that door back: a protection that walls no plane arms no ` +
+        `plane, probes no group and reports the boot clean`
+    )
+  }
+
+  const total = callers.reduce((n, c) => n + c.calls.length, 0)
+
+  // Rule 6, which reads the record and no call, so it is judged whether or not a call was found.
+  let recordEntries = 0
+  const recordSource = modules.get(RECORD_HOME)
+  if (recordSource === undefined) {
+    violations.push(
+      `rule 6: ${RECORD_HOME} is not in this package, so ${RECORD} has no home and nothing here ` +
+        `reports on whether the catalogue reads the drivers`
+    )
+  } else {
+    const entries = recordEntriesOf(recordSource, RECORD, DECLARED_MEMBER, RECORD_HOME)
+    if (entries === null) {
+      violations.push(
+        `rule 6: ${RECORD_HOME} declares no ${RECORD} object literal, so there is no catalogue to ` +
+          `hold against the drivers' own declarations`
+      )
+    } else if (entries.length === 0) {
+      violations.push(`rule 6: ${RECORD}'s literal is empty, so it answers for no driver`)
+    } else {
+      recordEntries = entries.length
+      for (const entry of entries) {
+        if (entry.kind === 'reads') continue
+        violations.push(
+          `rule 6: ${RECORD_HOME}:${entry.line} gives ${RECORD}["${entry.key}"] a ` +
+            `${entry.kind}${entry.detail ? ` (${entry.detail})` : ''} instead of reading a ` +
+            `driver's own .${DECLARED_MEMBER}. ISO-06 requires the record never to become a second ` +
+            `statement of what a driver already declares, and a value that happens to agree today ` +
+            `is invisible to every other control: the campaign's M10 wrote the shared const here ` +
+            `and survived all three oracles, because the driver's declaration IS that const`
+        )
+      }
+    }
+  }
+
+  // Rule 4, after rules 5 and 6 because neither reads a call, and before the rest because they all do.
+  if (total === 0) {
+    violations.push(
+      `rule 4: no production module calls ${CHOKE}. Deleting the call while leaving the import in ` +
+        `place is the mutant ISO-06 names, and the importer count does not move for it, which is ` +
+        `why this scan reads the call and not the import`
+    )
+    return {
+      violations,
+      counts: {
+        modules: modules.size,
+        barrels: barrels.length,
+        calls: 0,
+        seamCalls: seamCallers.length,
+        recordEntries: recordEntries,
+      },
+    }
+  }
+
+  // Rule 1.
+  if (callers.length > 1 || total > 1) {
+    const where = callers
+      .map((c) => `${c.path}:${c.calls.map((x) => x.line).join(',')}`)
+      .join(' and ')
+    violations.push(
+      `rule 1: ${CHOKE} is called ${total} time(s) across ${callers.length} module(s) (${where}). ` +
+        `It is a choke, so a second caller is a second answer to whether the probe runs`
+    )
+  }
+
+  for (const caller of callers) {
+    for (const call of caller.calls) {
+      // Rule 2.
+      if (call.nesting !== null) {
+        violations.push(
+          `rule 2: ${caller.path}:${call.line} calls ${CHOKE} inside ${call.nesting}. The whole ` +
+            `defect ISO-06 replaces was two conditions at this call site, so a condition here is ` +
+            `the defect restored rather than a style question`
+        )
+      }
+      if (call.host !== HOST_METHOD) {
+        violations.push(
+          `rule 2: ${caller.path}:${call.line} calls ${CHOKE} inside ${call.host ?? '<top level>'} ` +
+            `and not inside ${HOST_METHOD}. ISO-06's fail posture requires the refusal to land ` +
+            `before start() installs the request macro, which is what boot gives it`
+        )
+      }
+      // Rule 3.
+      if (call.arg.kind !== 'identifier') {
+        violations.push(
+          `rule 3: ${caller.path}:${call.line} hands ${CHOKE} ${call.arg.detail}. The argument is ` +
+            `in the subject because moving the gate INTO it leaves the call unconditional, ` +
+            `singular and top-level: ${CHOKE}(derived.filter(...)) restores the old behaviour ` +
+            `exactly and would otherwise pass`
+        )
+      } else {
+        const bound = derivedBindingsOf(modules.get(caller.path), caller.path)
+        if (!bound.includes(call.arg.detail)) {
+          violations.push(
+            `rule 3: ${caller.path}:${call.line} hands ${CHOKE} the identifier "${call.arg.detail}", ` +
+              `which this module does not bind to a direct call of ${DERIVATION}` +
+              `${bound.length > 0 ? ` (it binds ${bound.join(', ')})` : ' (it binds nothing to it)'}. ` +
+              `The subject has to be the derivation itself, or the choke asserts over a set ` +
+              `somebody else chose`
+          )
+        }
+      }
+    }
+  }
+
+  return {
+    violations,
+    counts: {
+      modules: modules.size,
+      barrels: barrels.length,
+      calls: total,
+      seamCalls: seamCallers.length,
+      recordEntries: recordEntries,
+    },
+  }
+}
+
+export function main(argv) {
+  const chosen = subjects(argv, ROOT)
+  if (chosen.error) {
+    console.error(`check-rls-probe-choke: ${chosen.error}`)
+    process.exit(2)
+  }
+  const dirs = chosen.dirs.length > 0 ? chosen.dirs : [join(ROOT, 'packages', 'sol')]
+  const violations = []
+  const skipped = []
+  let judged = 0
+  for (const dir of dirs) {
+    const state = readPackage(dir)
+    if (state.error) {
+      console.error(`check-rls-probe-choke: ${state.error}`)
+      process.exit(2)
+    }
+    if (state.skip) {
+      skipped.push(state.skip)
+      continue
+    }
+    judged++
+    const { violations: found, counts } = judge(state)
+    violations.push(...found)
+    console.log(
+      `${state.label}: ${counts.calls} call(s) of ${CHOKE} over ${counts.modules} module(s), ` +
+        `${counts.barrels} entry barrel(s) derived from the exports map and not counted as callers, ` +
+        `${counts.recordEntries} catalogue entr${counts.recordEntries === 1 ? 'y' : 'ies'} reading a driver's own declaration`
+    )
+  }
+  for (const s of skipped) console.log(`not judged: ${s}`)
+  if (judged === 0) {
+    console.error(
+      `check-rls-probe-choke: judged no package, so this run reports nothing about ISO-06. ` +
+        `${dirs.length} director${dirs.length === 1 ? 'y was' : 'ies were'} read and none has a src/`
+    )
+    process.exit(1)
+  }
+  if (violations.length > 0) {
+    for (const line of violations) console.error(`ISO-06 ${line}`)
+    console.error(`check-rls-probe-choke: ${violations.length} violation(s) over ${judged} package(s)`)
+    process.exit(1)
+  }
+  console.log(`check-rls-probe-choke: ISO-06's choke holds over ${judged} package(s)`)
+}
+
+// ---------------------------------------------------------------------------------------------
+// The self-test. ISO-06's guard field asks for five fixtures by name: the conditional call, the
+// filtered argument, the second caller, the absent call, and a clean tree. Each is here, each is
+// watched going red, and the LAST case is the real package.
+// ---------------------------------------------------------------------------------------------
+
+const MANIFEST = JSON.stringify({
+  name: 'fixture',
+  exports: { './providers/sol_provider': { types: './build/src/providers/sol_provider.d.ts', default: './build/src/providers/sol_provider.js' }, './isolation': './build/src/isolation/index.js' },
+})
+
+const bootWith = (body) => `import { deriveScopedRelations } from '../isolation/x.js'
+import { assertIsolationPreconditions } from '../isolation/y.js'
+
+export const isolationWiring = {
+  async boot(ctx: unknown): Promise<void> {
+${body}
+  },
+}
+`
+
+const RECORD_CLEAN = `export const DRIVER_CATALOG = {
+  'schema-pg': SchemaPgDriver.catalog,
+  'sqlite-memory': SqliteMemoryDriver.catalog,
+}
+`
+
+const CLEAN_BOOT = bootWith(`    const protectedRelations = deriveScopedRelations(models(), protection(), 'tenant_id')
+    await assertIsolationPreconditions(protectedRelations)`)
+
+function fixture(scratch, name, modules) {
+  const dir = join(scratch, name)
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'package.json'), MANIFEST, 'utf8')
+  const base = {
+    'src/boot/isolation_wiring.ts': CLEAN_BOOT,
+    'src/isolation/unpublished/driver_catalog.ts': RECORD_CLEAN,
+  }
+  for (const [rel, source] of Object.entries({ ...base, ...modules })) {
+    const target = join(dir, rel)
+    mkdirSync(dirname(target), { recursive: true })
+    writeFileSync(target, source, 'utf8')
+  }
+  return dir
+}
+
+function spawnSelf(args) {
+  try {
+    return { code: 0, out: execFileSync(process.execPath, [SELF, ...args], { encoding: 'utf8', stdio: 'pipe' }) }
+  } catch (error) {
+    return { code: error.status ?? 1, out: `${error.stdout ?? ''}${error.stderr ?? ''}` }
+  }
+}
+
+function selfTest() {
+  let cases = 0
+  const failures = []
+  const say = (what, ok, detail = '') => {
+    cases++
+    if (!ok) failures.push(`${what}${detail ? ` :: ${detail}` : ''}`)
+  }
+
+  // ---- The readers. ----------------------------------------------------------------------------
+  const clean = chokeCallsOf(CLEAN_BOOT, 'src/boot/isolation_wiring.ts')
+  say('reader: the clean call is found once', clean.length === 1)
+  say('reader: it is unconditional', clean[0]?.nesting === null, JSON.stringify(clean[0]))
+  say('reader: its host is boot', clean[0]?.host === 'boot', JSON.stringify(clean[0]))
+  say('reader: its argument is an identifier', clean[0]?.arg.kind === 'identifier')
+  say('reader: and the identifier is named', clean[0]?.arg.detail === 'protectedRelations')
+  say(
+    'reader: the derivation binding is found',
+    JSON.stringify(derivedBindingsOf(CLEAN_BOOT)) === JSON.stringify(['protectedRelations'])
+  )
+  say(
+    'reader: an if is reported as the nesting',
+    chokeCallsOf(bootWith(`    if (x) await assertIsolationPreconditions(r)`))[0]?.nesting === 'an if'
+  )
+  say(
+    'reader: a && is reported as the nesting',
+    chokeCallsOf(bootWith(`    x && (await assertIsolationPreconditions(r))`))[0]?.nesting === 'a &&'
+  )
+  say(
+    'reader: a loop is reported as the nesting',
+    chokeCallsOf(bootWith(`    for (const p of ps) await assertIsolationPreconditions(r)`))[0]?.nesting === 'a loop'
+  )
+  say(
+    'reader: a try is reported as the nesting, because a swallowed refusal is no refusal',
+    chokeCallsOf(bootWith(`    try { await assertIsolationPreconditions(r) } catch {}`))[0]?.nesting === 'a try'
+  )
+  say(
+    'reader: a ternary argument is not an identifier',
+    chokeCallsOf(bootWith(`    await assertIsolationPreconditions(c ? r : [])`))[0]?.arg.kind === 'conditional'
+  )
+  say(
+    'reader: a filtered argument is read as a call',
+    chokeCallsOf(bootWith(`    await assertIsolationPreconditions(r.filter(() => f))`))[0]?.arg.kind === 'call'
+  )
+  say(
+    'reader: a member access argument is read as a member',
+    chokeCallsOf(bootWith(`    await assertIsolationPreconditions(state.relations)`))[0]?.arg.kind === 'member'
+  )
+  say(
+    'reader: a spread argument is read as a spread',
+    chokeCallsOf(bootWith(`    await assertIsolationPreconditions(...rs)`))[0]?.arg.kind === 'spread'
+  )
+  say(
+    'reader: a second argument is read as arity',
+    chokeCallsOf(bootWith(`    await assertIsolationPreconditions(r, db)`))[0]?.arg.kind === 'arity'
+  )
+  say(
+    'reader: a call inside an inner function reports that function as the host',
+    chokeCallsOf(bootWith(`    const later = async () => { await assertIsolationPreconditions(r) }\n    await later()`))[0]?.host === 'later'
+  )
+  say(
+    'reader: a derivation bound through await is still a binding',
+    derivedBindingsOf(`const r = await deriveScopedRelations(a, b, c)`).includes('r')
+  )
+  say(
+    'reader: a binding to something else is not a derivation binding',
+    derivedBindingsOf(`const r = somethingElse(a)`).length === 0
+  )
+  say(
+    'reader: the barrel set is derived from the exports map',
+    JSON.stringify(barrelsOf(JSON.parse(MANIFEST))) ===
+      JSON.stringify(['src/isolation/index.ts', 'src/providers/sol_provider.ts'])
+  )
+  say('reader: a package with no exports map yields no barrels', barrelsOf({}).length === 0)
+
+  const scratch = mkdtempSync(join(tmpdir(), 'iso06-choke-'))
+  try {
+    // ---- The five fixtures ISO-06's guard field names, by name. ------------------------------
+    const cleanPkg = readPackage(fixture(scratch, 'clean', { 'src/other.ts': 'export const x = 1\n' }))
+    say('fixture 5 (a clean tree): no violation', judge(cleanPkg).violations.length === 0, JSON.stringify(judge(cleanPkg).violations))
+    say('fixture 5: and the barrels were derived, not guessed', judge(cleanPkg).counts.barrels === 2)
+
+    const conditional = readPackage(
+      fixture(scratch, 'conditional', {
+        'src/boot/isolation_wiring.ts': bootWith(`    const protectedRelations = deriveScopedRelations(models(), protection(), 'tenant_id')
+    if (config.isolation.driver === 'rowscope-pg') await assertIsolationPreconditions(protectedRelations)`),
+      })
+    )
+    const conditionalOut = judge(conditional).violations
+    say('fixture 1 (the conditional call): rule 2 goes red', conditionalOut.some((v) => v.startsWith('rule 2')), JSON.stringify(conditionalOut))
+    say('fixture 1: and the refusal names the position', conditionalOut.some((v) => v.includes('inside an if')))
+
+    const filtered = readPackage(
+      fixture(scratch, 'filtered', {
+        'src/boot/isolation_wiring.ts': bootWith(`    const protectedRelations = deriveScopedRelations(models(), protection(), 'tenant_id')
+    await assertIsolationPreconditions(protectedRelations.filter(() => config.isolation.rowScopeRls))`),
+      })
+    )
+    const filteredOut = judge(filtered).violations
+    say('fixture 2 (the filtered argument): rule 3 goes red', filteredOut.some((v) => v.startsWith('rule 3')), JSON.stringify(filteredOut))
+    say('fixture 2: and the refusal names the argument', filteredOut.some((v) => v.includes('a call of')))
+
+    const ternary = readPackage(
+      fixture(scratch, 'ternary', {
+        'src/boot/isolation_wiring.ts': bootWith(`    const protectedRelations = deriveScopedRelations(models(), protection(), 'tenant_id')
+    await assertIsolationPreconditions(config.isolation.driver === 'rowscope-pg' ? protectedRelations : [])`),
+      })
+    )
+    say('fixture 2b (the ternary argument, the other bypass the block names): rule 3 goes red', judge(ternary).violations.some((v) => v.startsWith('rule 3')))
+
+    const second = readPackage(
+      fixture(scratch, 'second-caller', {
+        'src/health/doctor.ts': `import { assertIsolationPreconditions } from '../isolation/y.js'\nexport async function report(r: unknown[]): Promise<void> { await assertIsolationPreconditions(r) }\n`,
+      })
+    )
+    const secondOut = judge(second).violations
+    say('fixture 3 (the second caller): rule 1 goes red', secondOut.some((v) => v.startsWith('rule 1')), JSON.stringify(secondOut))
+    say('fixture 3: and it names both modules', secondOut.some((v) => v.includes('isolation_wiring.ts') && v.includes('doctor.ts')))
+
+    const absent = readPackage(
+      fixture(scratch, 'absent', {
+        'src/boot/isolation_wiring.ts': `import { assertIsolationPreconditions } from '../isolation/y.js'\nexport const unused = assertIsolationPreconditions\n`,
+      })
+    )
+    const absentOut = judge(absent).violations
+    say('fixture 4 (the absent call, import left in place): rule 4 goes red', absentOut.some((v) => v.startsWith('rule 4')), JSON.stringify(absentOut))
+    say('fixture 4: and it says why the import is not the subject', absentOut.some((v) => v.includes('importer count does not move')))
+
+    const wrongIdentifier = readPackage(
+      fixture(scratch, 'wrong-identifier', {
+        'src/boot/isolation_wiring.ts': bootWith(`    const protectedRelations = deriveScopedRelations(models(), protection(), 'tenant_id')
+    const chosen = protectedRelations
+    await assertIsolationPreconditions(chosen)`),
+      })
+    )
+    say('an identifier the module did not bind to the derivation is red, which is the filter written on two lines', judge(wrongIdentifier).violations.some((v) => v.startsWith('rule 3')))
+
+    const wrongHost = readPackage(
+      fixture(scratch, 'wrong-host', {
+        'src/boot/isolation_wiring.ts': `import { deriveScopedRelations } from '../isolation/x.js'
+import { assertIsolationPreconditions } from '../isolation/y.js'
+
+export const isolationWiring = {
+  async start(ctx: unknown): Promise<void> {
+    const protectedRelations = deriveScopedRelations(models(), protection(), 'tenant_id')
+    await assertIsolationPreconditions(protectedRelations)
+  },
+}
+`,
+      })
+    )
+    say('a call moved out of boot into start is red, because start installs the request macro', judge(wrongHost).violations.some((v) => v.startsWith('rule 2')))
+
+    const seamCaller = readPackage(
+      fixture(scratch, 'seam-caller', {
+        'src/isolation/unpublished/isolation_precondition_seam.ts': `export function ${SEAM_SETTER}(d: unknown): void { void d }
+`,
+        'src/health/doctor.ts': `import { ${SEAM_SETTER} } from '../isolation/unpublished/isolation_precondition_seam.js'
+export function f(): void { ${SEAM_SETTER}({}) }
+`,
+      })
+    )
+    const seamOut = judge(seamCaller).violations
+    say('rule 5: a production module calling the seam setter is red', seamOut.some((v) => v.startsWith('rule 5')), JSON.stringify(seamOut))
+    say('rule 5: and the seam home itself is not', !seamOut.some((v) => v.includes('isolation_precondition_seam.ts:')))
+    say('rule 5: it is judged even when the call is missing too', judge(readPackage(fixture(scratch, 'seam-and-absent', {
+      'src/boot/isolation_wiring.ts': `export const nothing = 1
+`,
+      'src/health/doctor.ts': `import { ${SEAM_SETTER} } from '../x.js'
+export function f(): void { ${SEAM_SETTER}({}) }
+`,
+    }))).violations.filter((v) => v.startsWith('rule 4') || v.startsWith('rule 5')).length === 2)
+
+    say(
+      'reader: an entry that reads a driver is reported as reads, with the driver named',
+      recordEntriesOf(RECORD_CLEAN, RECORD, DECLARED_MEMBER)?.[0]?.reads === 'SchemaPgDriver'
+    )
+    say(
+      'reader: an entry given a bare identifier is not a read',
+      recordEntriesOf(
+        RECORD_CLEAN.replace('SchemaPgDriver.catalog', 'PG_CATALOG'),
+        RECORD,
+        DECLARED_MEMBER
+      )?.[0]?.kind === 'identifier'
+    )
+    say(
+      'reader: an entry given an object literal is not a read either',
+      recordEntriesOf(
+        RECORD_CLEAN.replace('SchemaPgDriver.catalog', "{ catalog: 'engine' }"),
+        RECORD,
+        DECLARED_MEMBER
+      )?.[0]?.kind === 'literal'
+    )
+    say(
+      'reader: a spread is reported rather than walked, since a spread of another record is the same second statement',
+      recordEntriesOf(
+        RECORD_CLEAN.replace("  'schema-pg': SchemaPgDriver.catalog,", '  ...OTHER,'),
+        RECORD,
+        DECLARED_MEMBER
+      )?.[0]?.kind === 'spread'
+    )
+    say(
+      'reader: a module with no such record answers null rather than an empty list',
+      recordEntriesOf('export const nothing = 1', RECORD, DECLARED_MEMBER) === null
+    )
+
+    const handWritten = readPackage(
+      fixture(scratch, 'hand-written-record', {
+        'src/isolation/unpublished/driver_catalog.ts': RECORD_CLEAN.replace(
+          'SchemaPgDriver.catalog',
+          'PG_CATALOG'
+        ),
+      })
+    )
+    const handOut = judge(handWritten).violations
+    say(
+      'rule 6: THE MUTANT THAT SURVIVED EVERY ORACLE, the record written out by hand, is red here',
+      handOut.some((v) => v.startsWith('rule 6')),
+      JSON.stringify(handOut)
+    )
+    say('rule 6: and it says why no other control can see it', handOut.some((v) => v.includes('M10')))
+    say(
+      'rule 6: an empty record is red rather than vacuously clean',
+      judge(
+        readPackage(
+          fixture(scratch, 'empty-record', {
+            'src/isolation/unpublished/driver_catalog.ts': 'export const DRIVER_CATALOG = {}\n',
+          })
+        )
+      ).violations.some((v) => v.startsWith('rule 6'))
+    )
+    say(
+      'rule 6: a missing record home is red rather than skipped',
+      judge({ modules: new Map([['src/a.ts', 'export const x = 1\n']]), barrels: [] }).violations.some(
+        (v) => v.startsWith('rule 6')
+      )
+    )
+
+    // ---- The exit codes, which live in the run block. -----------------------------------------
+    const cleanRun = spawnSelf(['--package', cleanPkg.dir])
+    say('spawn: a clean package exits 0', cleanRun.code === 0, `${cleanRun.code} ${cleanRun.out}`)
+    say('spawn: and says what it judged', cleanRun.out.includes('entry barrel(s) derived from the exports map'), cleanRun.out)
+
+    const dirtyRun = spawnSelf(['--package', conditional.dir])
+    say('spawn: a violation exits 1', dirtyRun.code === 1, `${dirtyRun.code} ${dirtyRun.out}`)
+    say('spawn: and prints the invariant id', dirtyRun.out.includes('ISO-06 rule 2'), dirtyRun.out)
+
+    const missing = spawnSelf(['--package', join(scratch, 'does-not-exist')])
+    say('spawn: a --package that does not exist refuses with exit 2', missing.code === 2, `${missing.code} ${missing.out}`)
+    say('spawn: and says the run would otherwise say nothing about ISO-06', missing.out.includes('say nothing about ISO-06'), missing.out)
+
+    const noManifest = join(scratch, 'no-manifest')
+    mkdirSync(join(noManifest, 'src'), { recursive: true })
+    writeFileSync(join(noManifest, 'src', 'a.ts'), 'export const x = 1\n', 'utf8')
+    const noManifestRun = spawnSelf(['--package', noManifest])
+    say('spawn: a package with no package.json refuses with exit 2 rather than guessing the barrels', noManifestRun.code === 2, `${noManifestRun.code} ${noManifestRun.out}`)
+
+    const emptyDir = join(scratch, 'empty')
+    mkdirSync(emptyDir, { recursive: true })
+    const emptyRun = spawnSelf(['--package', emptyDir])
+    say('spawn: a directory with no src/ is not judged, and a run that judged nothing exits 1', emptyRun.code === 1, `${emptyRun.code} ${emptyRun.out}`)
+    say('spawn: and that refusal says it reports nothing about ISO-06', emptyRun.out.includes('reports nothing about ISO-06'), emptyRun.out)
+
+    const badArg = spawnSelf(['--nonsense'])
+    say('spawn: an argument it does not take refuses with exit 2', badArg.code === 2, `${badArg.code} ${badArg.out}`)
+
+    // ---- The LAST case is the real package. ---------------------------------------------------
+    const real = readPackage(join(ROOT, 'packages', 'sol'))
+    if (real.skip || real.error) {
+      say('real: packages/sol is readable', false, real.skip ?? real.error)
+    } else {
+      const realOut = judge(real)
+      say('real: packages/sol holds all four rules', realOut.violations.length === 0, JSON.stringify(realOut.violations))
+      say('real: and it found exactly one call', realOut.counts.calls === 1, String(realOut.counts.calls))
+      say('real: and derived its entry barrels from the exports map', realOut.counts.barrels > 0, String(realOut.counts.barrels))
+      say('real: and no production module sets the seam', realOut.counts.seamCalls === 0, String(realOut.counts.seamCalls))
+      say(
+        "real: and all four catalogue entries read a driver's own declaration",
+        realOut.counts.recordEntries === 4,
+        String(realOut.counts.recordEntries)
+      )
+    }
+  } finally {
+    rmSync(scratch, { recursive: true, force: true })
+  }
+
+  console.log(`check-rls-probe-choke --self-test: ${cases} case(s), ${failures.length} failure(s)`)
+  if (failures.length > 0) {
+    for (const f of failures) console.error(`FAIL ${f}`)
+    process.exit(1)
+  }
+}
+
+// Node 24.2.0 is where `import.meta.main` begins to exist. Below it the global is `undefined`, every
+// guard in this repository guarded this way is a silent no-op, and finding 1 of
+// `WAVE-2-2026-10-31-the-carry.md` is the measurement: 33 of them printed nothing and exited 0.
+if (import.meta.main === undefined) {
+  console.error(`this script needs Node >= 24.2.0, where import.meta.main exists. This is ${process.version}.`)
+  process.exit(2)
+}
+if (import.meta.main) {
+  if (process.argv.includes('--self-test')) selfTest()
+  else main(process.argv.slice(2))
+}

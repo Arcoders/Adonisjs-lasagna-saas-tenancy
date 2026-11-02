@@ -53,11 +53,11 @@ const ISOLATION_DRIVER_NAME = 'mutant-pg'
  * a bump that it cannot are both refused by the comparison, and each of the two gates has to be
  * watched failing on its own subject rather than on this one.
  *
- * ISO-05 ADDED THE `protection` MEMBER HERE AND THE SPEC BELOW MOVED WITH IT. Before ISO-05 this
- * object had no `protection` and the version group pinned v3; the required member took the contract
- * to v4, so the two refusal messages this group matches on moved too. That is the ordinary cost of a
- * version this spec exists to hold, and the group now also watches a v3 driver being refused, which
- * is the case that did not exist before.
+ * ISO-05 ADDED THE `protection` MEMBER HERE AND ISO-06 ADDED `catalog`, AND THE SPEC BELOW MOVED
+ * WITH EACH. Before ISO-05 this object had neither and the version group pinned v3; `protection`
+ * took the contract to v4 and `catalog` takes it to v5, so the refusal messages this group matches on
+ * moved twice. That is the ordinary cost of a version this spec exists to hold, and the group grows
+ * one case per bump: the version below the current floor is refused, and the current one registers.
  */
 function driverAt(version: number | undefined): never {
   const driver = {
@@ -69,6 +69,9 @@ function driverAt(version: number | undefined): never {
       backoffice: { backstop: 'none', reason: 'a stub with no engine behind it' },
       central: { backstop: 'none', reason: 'a stub with no engine behind it' },
     },
+    // ISO-06's member, and the `none` arm is the honest one for a stub: there is no engine behind it
+    // to question, and its `protection` walls nothing, so the pair ISO-06 refuses cannot arise here.
+    catalog: { catalog: 'none', reason: 'a stub with no engine behind it' },
   }
   return driver as never
 }
@@ -216,13 +219,13 @@ test.group('LIF-02 an old contract is refused rather than warned about', () => {
     const registry = new IsolationDriverRegistry()
     assert.throws(
       () => registry.register(driverAt(2)),
-      /declares isolation contract v2 and this core requires v4/
+      /declares isolation contract v2 and this core requires v5/
     )
   })
 
   test('an unversioned driver is refused by the same comparison', ({ assert }) => {
     const registry = new IsolationDriverRegistry()
-    assert.throws(() => registry.register(driverAt(undefined)), /requires v4/)
+    assert.throws(() => registry.register(driverAt(undefined)), /requires v5/)
   })
 
   test('a driver declaring v3 is refused, which is ISO-05 moving the floor', ({ assert }) => {
@@ -233,12 +236,23 @@ test.group('LIF-02 an old contract is refused rather than warned about', () => {
     // policy would never have entered the subject. That is the vacuous-assertion shape this whole
     // cluster is an instance of, which is why the required member is a refusal and not a warning.
     const registry = new IsolationDriverRegistry()
-    assert.throws(() => registry.register(driverAt(3)), /requires v4/)
+    assert.throws(() => registry.register(driverAt(3)), /requires v5/)
   })
 
-  test('a v4 driver registers', ({ assert }) => {
+  test('a driver declaring v4 is refused, which is ISO-06 moving the floor again', ({ assert }) => {
+    // The same shape as the v3 case one bump later, and the reason is the same one stated about a
+    // different member. A v4 driver answers every method the running core calls and declares
+    // `protection`, and it still has no `catalog`, so sol would have no way to know whether its
+    // engine can be questioned about a row policy at all. Under the condition ISO-06 replaced, that
+    // question was answered by comparing the driver's NAME at a call site, and for a `schema-pg`
+    // host the probe never ran.
     const registry = new IsolationDriverRegistry()
-    assert.doesNotThrow(() => registry.register(driverAt(4)))
+    assert.throws(() => registry.register(driverAt(4)), /requires v5/)
+  })
+
+  test('a v5 driver registers', ({ assert }) => {
+    const registry = new IsolationDriverRegistry()
+    assert.doesNotThrow(() => registry.register(driverAt(5)))
     assert.isTrue(registry.has(ISOLATION_DRIVER_NAME))
   })
 })

@@ -26,10 +26,18 @@
  * Rule 1, over every production module: no intersection with `RlsCatalogRow` and no interface
  * extending it. The row type is the whole shape or it is not the shape.
  *
- * Rule 2, over every production module: the catalog's own vocabulary appears in a string or a
- * template literal only in the probe module. `relrowsecurity`, `polroles` and the rest name columns
- * whose only legitimate reader is the declaration, so a literal carrying one anywhere else is a
- * second catalog read being written.
+ * Rule 2, over every production module: the catalog's own vocabulary appears in a READ only in the
+ * probe module. `relrowsecurity`, `polroles` and the rest name columns whose only legitimate reader
+ * is the declaration, so a literal carrying one anywhere else is a second catalog read being written.
+ *
+ * IT IS A READ AND NOT A MENTION, which the rule's first run over the real package corrected. ISO-08's
+ * guard field asks for "the scan for a `SELECT` built anywhere but from the declaration", and the
+ * first version fired on any literal naming any of the tokens, which made `SQLITE_NO_CATALOG`'s own
+ * reason red for the sentence "there is no pg_class and no pg_policies to question". A reason that
+ * names what it cannot read is not a second read, and a rule that pushed prose around to stay green
+ * would be a naming taboo rather than a control. So a literal is a read when it also spells `SELECT`,
+ * or when the module issues a `rawQuery` at all, which is the pair that catches a projection
+ * assembled from several literals.
  *
  * Rule 3, inside the probe module: the query that reads `pg_class` interpolates
  * `buildCatalogProjection()`, and no literal in the module spells `AS "<field>"` for a field the
@@ -157,6 +165,24 @@ export function literalsOf(source, fileName = 'module.ts') {
   return found
 }
 
+/** Every call of one named function or method in a module, with its line. */
+export function callsNamed(source, name, fileName = 'module.ts') {
+  const sf = parse(source, fileName)
+  const found = []
+  const visit = (node) => {
+    if (
+      ts.isCallExpression(node) &&
+      ((ts.isIdentifier(node.expression) && node.expression.text === name) ||
+        (ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === name))
+    ) {
+      found.push({ line: lineOf(sf, node) })
+    }
+    ts.forEachChild(node, visit)
+  }
+  ts.forEachChild(sf, visit)
+  return found
+}
+
 /**
  * The probe module's own shape: the declared field names, whether the catalog query interpolates the
  * builder, and whether the row type is the mapped type ISO-08 describes.
@@ -243,9 +269,11 @@ export function judge(state) {
     }
     // Rule 2.
     if (path !== PROBE) {
+      const queries = callsNamed(source, 'rawQuery', path).length > 0
       for (const literal of literalsOf(source, path)) {
         const named = CATALOG_TOKENS.filter((token) => literal.text.includes(token))
-        if (named.length > 0) {
+        const reads = /\bselect\b/i.test(literal.text) || queries
+        if (named.length > 0 && reads) {
           violations.push(
             `rule 2: ${path}:${literal.line} names ${named.join(', ')} in a literal, which is a ` +
               `second catalog read. ${PROBE} owns that vocabulary, and ISO-06 publishes the probe so ` +
@@ -471,6 +499,30 @@ function selfTest() {
       fixture(scratch, 'unrelated', { 'src/other.ts': 'export const q = `SELECT 1 FROM users`\n' })
     )
     say('judge: rule 2 leaves an unrelated query alone', judge(unrelated).violations.length === 0)
+
+    const prose = readPackage(
+      fixture(scratch, 'prose', {
+        'src/other.ts': 'export const why = `there is no pg_class and no pg_policies to question`\n',
+      })
+    )
+    say(
+      'judge: rule 2 leaves a REASON that names what it cannot read alone, which its first real run got wrong',
+      judge(prose).violations.length === 0,
+      JSON.stringify(judge(prose).violations)
+    )
+
+    const assembled = readPackage(
+      fixture(scratch, 'assembled', {
+        'src/other.ts':
+          'export async function f(db: { rawQuery(s: string): Promise<void> }): Promise<void> {\n' +
+          '  await db.rawQuery(`x` + `c.relrowsecurity`)\n}\n',
+      })
+    )
+    say(
+      'judge: rule 2 still catches a projection assembled from several literals, because the module issues a rawQuery',
+      judge(assembled).violations.some((v) => v.startsWith('rule 2')),
+      JSON.stringify(judge(assembled).violations)
+    )
 
     const handBuilt = readPackage(
       fixture(scratch, 'hand-built', {

@@ -1,5 +1,6 @@
 import { ISOLATION_PLANES, type Plane } from '../../types/isolation_kind.js'
 import { PLANE_ROW_SCOPE } from '../plane_row_scope.js'
+import { ISOLATION_CONTRACT_VERSION } from '../driver.js'
 import type { IsolationDriver } from '../driver.js'
 
 /**
@@ -94,5 +95,93 @@ export function assertDriverProtection(driver: IsolationDriver): void {
         `row-scope plane on a driver whose engine cannot be questioned, and a fifth word would be a ` +
         `posture no part of sol reads.`
     )
+  }
+}
+
+/**
+ * The runtime half of ISO-06's `catalog` member, run at registration beside `protection`.
+ *
+ * WHY HERE AND NOT AT BOOT, which is a strengthening of what ISO-06's fail posture asks for. The
+ * invariant says a driver declaring `row-scope` for a plane and `catalog: 'none'` "is refused at
+ * boot, naming both halves". Registration happens inside boot, and it is the one choke EVERY driver
+ * passes, built-in and host-registered alike, where a boot-time read would only ever see the ACTIVE
+ * one. A host that registers a second driver and activates it later would otherwise have had its
+ * second driver unchecked.
+ *
+ * THE PAIR IS UNCONFIGURABLE AND HAS NO ACKNOWLEDGEMENT FLAG, which ISO-06 is explicit about and
+ * explicit about why. An earlier version of that block gave this case a paired flag,
+ * `acceptNoEngineBackstop`, under `00-foundation.md`'s discipline rule 7. It is deleted, because rule
+ * 7 is for a posture a host can actually be in, and no host can be in this one: a driver with no
+ * catalog reader declares no row-scope plane, so its derived set is empty by construction and the
+ * branch is unreachable outside a fixture that forges the applied-migration ledger. A relaxed posture
+ * for a state nothing reaches is a flag whose doctor check reports on nothing. If a future driver
+ * genuinely does row filtering without a queryable catalog, the flag arrives with that driver,
+ * additively, and with a production path to point at.
+ *
+ * WHAT IT DOES NOT CHECK, said plainly because discipline rule 2 asks for it: whether the reader
+ * WORKS. A driver can declare `{ catalog: 'engine', probe }` whose probe returns an empty array for
+ * every relation, and nothing here can tell. What holds that is ISO-06's null mutant, a `schema-pg`
+ * fixture whose returned verdict for a relation with its policy in place is asserted present rather
+ * than merely not-failing, because a probe that answers not-found for everything fails the green case
+ * instead of passing as a boot failure that looks like the red one.
+ */
+export function assertDriverCatalog(driver: IsolationDriver): void {
+  const name = driver.name ?? '<unnamed>'
+  const catalog = (driver as { catalog?: unknown }).catalog
+  if (catalog === null || typeof catalog !== 'object') {
+    throw new Error(
+      `IsolationDriverRegistry: driver "${name}" declares no catalog answer ` +
+        `(required by isolation contract v${ISOLATION_CONTRACT_VERSION}, ISO-06). Answer either ` +
+        `{ catalog: 'engine', probe } with a reader of the engine's catalog, or ` +
+        `{ catalog: 'none', reason } saying why there is none. sol reads this to decide whether the ` +
+        `row-policy probe can run at all, and a driver that does not answer would have the probe ` +
+        `skipped by a condition nobody wrote down, which is the defect ISO-06 replaces.`
+    )
+  }
+  const kind = (catalog as { catalog?: unknown }).catalog
+  if (kind === 'engine') {
+    if (typeof (catalog as { probe?: unknown }).probe !== 'function') {
+      throw new Error(
+        `IsolationDriverRegistry: driver "${name}" declares { catalog: 'engine' } with no probe ` +
+          `function. An engine that can be questioned needs the reader that questions it; sol ` +
+          `publishes \`probeRlsCatalog\` from /isolation for exactly this, so a driver has no reason ` +
+          `to write a second one.`
+      )
+    }
+  } else if (kind === 'none') {
+    const reason = (catalog as { reason?: unknown }).reason
+    if (typeof reason !== 'string' || reason.trim().length === 0) {
+      throw new Error(
+        `IsolationDriverRegistry: driver "${name}" declares { catalog: 'none' } with no reason. ` +
+          `'engine' says what the reader IS; 'none' is the answer that needs a sentence, for the ` +
+          `same reason ISO-05 requires one on a plane whose backstop is 'none'.`
+      )
+    }
+  } else {
+    throw new Error(
+      `IsolationDriverRegistry: driver "${name}" declares catalog ${JSON.stringify(kind)}, which is ` +
+        `neither 'engine' nor 'none'. The vocabulary is closed because sol branches on it at boot, ` +
+        `and a third word would be a posture no part of sol reads.`
+    )
+  }
+
+  // THE PAIR, and it is the half neither member can state alone.
+  if (kind === 'none') {
+    const protection = (driver as { protection?: Record<string, { backstop?: unknown }> })
+      .protection
+    const walled = ISOLATION_PLANES.filter((plane) => protection?.[plane]?.backstop === 'row-scope')
+    if (walled.length > 0) {
+      throw new Error(
+        `IsolationDriverRegistry: driver "${name}" declares { backstop: 'row-scope' } for the ` +
+          `${walled.map((p) => `"${p}"`).join(', ')} plane(s) and { catalog: 'none', reason: ` +
+          `${JSON.stringify((catalog as { reason?: unknown }).reason)} }. A plane walled by a row ` +
+          `predicate whose engine cannot be questioned is the state this cluster exists to make ` +
+          `impossible: sol would have no way to find out whether the policy is there, so the wall ` +
+          `reads identically whether it was installed or not. There is no acknowledgement flag for ` +
+          `this and ISO-06 says why: no host can be in it, because a driver with no catalog reader ` +
+          `declares no row-scope plane. Either give the driver a reader or declare the plane's ` +
+          `backstop honestly.`
+      )
+    }
   }
 }

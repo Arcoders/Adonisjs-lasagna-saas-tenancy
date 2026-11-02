@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import IsolationDriverRegistry from '../../../../src/isolation/registry.js'
 import { ISOLATION_CONTRACT_VERSION } from '../../../../src/isolation/driver.js'
+import { PG_CATALOG } from '../../../../src/isolation/engine_catalog.js'
 import { assertDriverProtection } from '../../../../src/isolation/unpublished/validate_driver_protection.js'
 import SchemaPgDriver from '../../../../src/isolation/unpublished/schema_pg_driver.js'
 import DatabasePgDriver from '../../../../src/isolation/unpublished/database_pg_driver.js'
@@ -33,6 +34,11 @@ function driverWith(protection: unknown): never {
     contractVersion: ISOLATION_CONTRACT_VERSION,
     tableLocation: () => ({ kind: 'connection', connectionName: 'c' }),
     protection,
+    // ISO-06's member, and it has to be the `engine` arm here rather than `none`: every `protection`
+    // this file hands in walls at least one plane with a row predicate, and ISO-06 refuses that pair
+    // beside a driver whose engine cannot be questioned. A `none` here would have made every case
+    // below red for a reason that is not the one it is testing.
+    catalog: PG_CATALOG,
   } as never
 }
 

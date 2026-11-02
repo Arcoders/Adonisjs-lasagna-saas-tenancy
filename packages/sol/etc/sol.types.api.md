@@ -111,6 +111,9 @@ export interface EachOptions {
 export function isKnownTenantStatus(s: string): s is TenantStatus;
 
 // @public
+export const ISOLATION_DRIVERS: readonly ["schema-pg", "database-pg", "rowscope-pg", "sqlite-memory"];
+
+// @public
 export const ISOLATION_PLANES: readonly ["tenant", "backoffice", "central"];
 
 // @public (undocumented)

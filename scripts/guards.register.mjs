@@ -151,6 +151,25 @@ export const REGISTER = [
     // an interface, a hand-written SELECT list beside them, and `polroles` in neither.
     why: "ISO-08's four rules over src/, read from the TypeScript AST: no intersection with or interface extending `RlsCatalogRow`, the catalog vocabulary named in a literal only inside src/isolation/rls_boot_probe.ts, the catalog query interpolating `buildCatalogProjection()` with no hand-written `AS \"<field>\"` alias for a declared field, and `RlsCatalogRow` declared as a mapped type over keyof typeof the declaration. The field names come from the declaration's own object literal rather than from a list in the scan. 33 self-test cases, the last two the real package. What it cannot see is SQL: a declared expression that is syntactically fine and semantically wrong needs a real PostgreSQL, and this repository has no integration tier yet",
   },
+  {
+    file: 'check-rls-probe-choke.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    // ISO-06's scan, and the defect it watches for is one this repository can name a line for. In the
+    // package sol replaces, the catalog probe ran behind `choice === 'rowscope-pg' &&
+    // config.isolation.rowScopeRls === true` at `isolation_wiring.ts:87-100`: a driver NAME compared
+    // at a call site and an operator's claim. For a `schema-pg` host, this package's headline
+    // topology, the probe never ran at all. ISO-05 replaced the subject with a derivation and left
+    // the call unconditional on purpose so this scan could land without unwinding a condition.
+    //
+    // THE ARGUMENT IS IN THE SUBJECT AND THAT IS THE HALF TO READ. Two bypasses leave the call
+    // unconditional, singular and top-level while restoring the old behaviour exactly:
+    // `assertIsolationPreconditions(driver === 'rowscope-pg' ? derived : [])` and
+    // `assertIsolationPreconditions(derived.filter(() => rowScopeRls))`. A scan reading only the
+    // position passes both. Rule 5 closes the same door one level out, on the test seam the choke's
+    // single argument made necessary.
+    why: "ISO-06's choke scan, five rules over src/ read from the TypeScript AST: exactly one caller of `assertIsolationPreconditions` with the entry barrels derived from the package's own exports map rather than from a path substring, the call at the top level of `boot` and inside no if, ternary, &&, loop, try or inner function, its sole argument the identifier the module bound to `deriveScopedRelations`, the call present at all, and no production module but the seam's own home calling `__setIsolationPreconditionDepsForTests`. 50 self-test cases, including the five fixtures ISO-06's guard field names and the real package judged last",
+  },
   { file: 'check-publish-coverage.mjs', state: ACTIVE, selfTest: true },
   { file: 'check-japa-thunk-contract.mjs', state: ACTIVE, selfTest: false, wave: 2, why: 'it IS a canary against the installed @japa/runner, so its subject is a third-party contract rather than a rule of ours; wave 2 decides whether a canary can have a meaningful self-test at all' },
   { file: 'check-typecheck-covers-tests.mjs', state: ACTIVE, selfTest: false, wave: 2, why: 'carried from the frozen root with no self-test; wave 2 writes one' },

@@ -16,6 +16,7 @@ import type {
 } from '../driver.js'
 import { assertSafeIdentifier } from '../../sdk/guarded_identifier.js'
 import { DEFAULT_RLS_GUC } from '../rls.js'
+import { type EngineCatalog, PG_CATALOG } from '../engine_catalog.js'
 
 /** What this driver needs of Lucid: a named connection it can build a query on. */
 interface RowScopeLucid {
@@ -80,6 +81,19 @@ export default class RowScopePgDriver implements IsolationDriver {
    * cannot decline the only wall it has. ISO-05's fourth mutant is this cell: with the tenant plane
    * written `schema` for every driver, a per-tenant model with no policy boots green here.
    */
+  /**
+   * ISO-06's catalog answer, declared as a STATIC and read by the instance member.
+   *
+   * The static exists so `DRIVER_CATALOG` can be a `Record` over `ISOLATION_DRIVERS` assembled from
+   * the drivers' OWN declarations without constructing one: every built-in factory takes a config,
+   * and a record built at module load has none. Writing the four answers into the record instead
+   * would make it "a second statement of what a driver already declares", which ISO-06 says in
+   * those words it must never become. One declaration, two readers.
+   */
+  static readonly catalog: EngineCatalog = PG_CATALOG
+
+  readonly catalog: EngineCatalog = RowScopePgDriver.catalog
+
   readonly protection: DriverProtection = {
     tenant: { backstop: 'row-scope' },
     // Every PostgreSQL driver answers the same for the shared plane, and ISO-05 says why: it is one

@@ -4,7 +4,10 @@ import {
   type IsolationDriver,
   type IsolationDriverName,
 } from './driver.js'
-import { assertDriverProtection } from './unpublished/validate_driver_protection.js'
+import {
+  assertDriverProtection,
+  assertDriverCatalog,
+} from './unpublished/validate_driver_protection.js'
 
 /**
  * Holds the active `IsolationDriver` plus any alternates registered by user
@@ -60,6 +63,10 @@ export default class IsolationDriverRegistry extends ExtensionRegistry<string, I
     // same reasoning that put `tableLocation`'s presence check here unconditionally puts this one
     // here.
     assertDriverProtection(driver)
+    // ISO-06's second required member, asked at the same choke and for the same reason v4's was:
+    // a driver a host wrote in plain JavaScript never met the type, and its answer decides whether
+    // the row-policy probe runs at all.
+    assertDriverCatalog(driver)
     if (typeof driver.tableLocation !== 'function') {
       throw new Error(
         `IsolationDriverRegistry: driver "${driver.name}" does not implement tableLocation() ` +

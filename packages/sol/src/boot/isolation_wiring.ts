@@ -1,8 +1,7 @@
 import { Database } from '@adonisjs/lucid/database'
 import { getConfig } from '../config.js'
 import { deriveScopedRelations } from '../isolation/unpublished/derive_protected_relations.js'
-import { verifyRowScopeBackstop } from '../isolation/unpublished/verify_row_scope_backstop.js'
-import { recordProtectedSet } from '../isolation/unpublished/protected_set_report.js'
+import { assertIsolationPreconditions } from '../isolation/isolation_preconditions.js'
 import { registeredModels } from '../models/registry.js'
 import type { MultitenancyConfig } from '../types/config.js'
 import TenantAdapter from '../isolation/unpublished/tenant_adapter.js'
@@ -94,17 +93,22 @@ export const isolationWiring: ProviderInstaller = {
       drivers.active().protection,
       config.isolation?.rowScopeColumn ?? 'tenant_id'
     )
-    const backstop = await verifyRowScopeBackstop({
-      db: db as never,
-      config,
-      protection: drivers.active().protection,
-      scoped: protectedRelations,
-      warn: (message) => ctx.warnWhenBooted((logger) => logger.warn(message)),
-    })
-    // ISO-05's observability half, recorded rather than emitted: the scrape and the doctor run much
-    // later on a different stack, and re-deriving there would let a model registered after boot
-    // change a number this boot already refused on.
-    recordProtectedSet(backstop)
+    // ISO-06'S CHOKE, AND IT IS ONE STATEMENT WITH ONE ARGUMENT BY DESIGN. Everything the boot
+    // asserts about isolation goes through here, so a later precondition is a line inside the choke
+    // rather than a second unconditional statement somebody has to remember to add here. The
+    // argument is part of the subject `check-rls-probe-choke.mjs` reads: moving a gate INTO it,
+    // `assertIsolationPreconditions(choice === 'rowscope-pg' ? protectedRelations : [])`, leaves the
+    // call unconditional, singular and top-level while restoring the exact behaviour this invariant
+    // replaced, so the scan requires the argument to be the identifier bound above.
+    const preconditions = await assertIsolationPreconditions(protectedRelations)
+    // The warnings come back as DATA because the choke takes one argument, so the sink the provider
+    // owns cannot travel into it. ISO-05 wrote the text and it has not moved. ISO-05's recording of
+    // the protected set moved INTO the choke on this change, because the result type it reads is
+    // declared in `unpublished/` and ABI-08 refuses an unpublished type reachable from a published
+    // signature; the choke's own docblock carries that.
+    for (const message of preconditions.warnings) {
+      ctx.warnWhenBooted((logger) => logger.warn(message))
+    }
 
     // F1 observable boot warning, REWRITTEN IN WAVE 3 BECAUSE IT DESCRIBED A FAILURE THAT NO LONGER
     // HAPPENS AND NEVER DESCRIBED THE ONE THAT DID. Ledger row F89 traced the real path: with the

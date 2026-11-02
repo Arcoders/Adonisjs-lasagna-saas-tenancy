@@ -15,6 +15,7 @@ import type {
 import { assertSafeIdentifier } from '../../sdk/guarded_identifier.js'
 import { assertTenantConnectionEstablished } from './connection_established.js'
 import { runTenantMigrations } from './tenant_migration_runner.js'
+import { type EngineCatalog, SQLITE_NO_CATALOG } from '../engine_catalog.js'
 
 /**
  * Lazily resolve `db` to keep the Lucid runtime out of unit tests that only
@@ -59,6 +60,19 @@ export default class SqliteMemoryDriver implements ProvisionableDriver {
    * infer. `11-config-boot.md`'s CFG-05 removed the environment branch that gave the deliberate
    * posture and the forgotten one the same running system: naming this driver IS the choice.
    */
+  /**
+   * ISO-06's catalog answer, declared as a STATIC and read by the instance member.
+   *
+   * The static exists so `DRIVER_CATALOG` can be a `Record` over `ISOLATION_DRIVERS` assembled from
+   * the drivers' OWN declarations without constructing one: every built-in factory takes a config,
+   * and a record built at module load has none. Writing the four answers into the record instead
+   * would make it "a second statement of what a driver already declares", which ISO-06 says in
+   * those words it must never become. One declaration, two readers.
+   */
+  static readonly catalog: EngineCatalog = SQLITE_NO_CATALOG
+
+  readonly catalog: EngineCatalog = SqliteMemoryDriver.catalog
+
   readonly protection: DriverProtection = {
     tenant: {
       backstop: 'none',

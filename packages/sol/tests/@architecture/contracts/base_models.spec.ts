@@ -9,6 +9,9 @@ import { SOL_BASE_MODELS } from '../../../src/models/unpublished/base_models.js'
 import { planeOf } from '../../../src/models/plane.js'
 import { ISOLATION_PLANES } from '../../../src/types/isolation_kind.js'
 import type { MultitenancyConfig } from '../../../src/types/config.js'
+import { __setIsolationPreconditionDepsForTests } from '../../../src/isolation/unpublished/isolation_precondition_seam.js'
+import { SQLITE_NO_CATALOG } from '../../../src/isolation/engine_catalog.js'
+import SqliteMemoryDriver from '../../../src/isolation/unpublished/sqlite_memory_driver.js'
 import {
   protectedSetReport,
   __resetProtectedSetForTests,
@@ -131,6 +134,28 @@ test.group('sol base classes', () => {
     // would have made this test pass over an installer that no longer has one, which is the vacuous
     // green this repository has paid for more than once.
     assert.isFunction(isolationWiring.boot)
+    // ISO-06'S CHOKE TAKES ONE ARGUMENT, SO ITS COLLABORATORS COME THROUGH THE SEAM. The call in
+    // `boot` is `assertIsolationPreconditions(protectedRelations)` and nothing else, because the
+    // argument is part of what `check-rls-probe-choke.mjs` reads: a second argument is where a gate
+    // hides, and a `protection` that walls no plane arms no plane, probes no group and reports the
+    // boot clean. That leaves the choke resolving the container itself by default, which a unit run
+    // has none of, so this test hands it what the stub ctx would have given it. The seam's own
+    // docblock carries why it is a seam and not a parameter, and rule 5 of that scan is what keeps
+    // production out of it.
+    __setIsolationPreconditionDepsForTests({
+      // The db STAND-IN THROWS, and that is an assertion rather than laziness: the protection below
+      // walls no plane, so `rowScopePlanesOf` is empty, so the choke must not read the applied
+      // migration ledger at all. A stub that answered would have hidden a choke that opened a
+      // connection on every boot of a host with nothing to protect.
+      db: {
+        connection: () => {
+          throw new Error('the choke read the database with no plane walled by a row predicate')
+        },
+      } as never,
+      config: config as unknown as MultitenancyConfig,
+      protection: new SqliteMemoryDriver().protection,
+      catalog: SQLITE_NO_CATALOG,
+    })
     try {
       await isolationWiring.boot!(ctx as never)
 
@@ -164,6 +189,7 @@ test.group('sol base classes', () => {
         ISOLATION_PLANES.map(() => [false, false, 0])
       )
     } finally {
+      __setIsolationPreconditionDepsForTests(undefined)
       __resetConfigForTests()
       __resetProtectedSetForTests()
       for (const model of registered) modelRegistry.add(model)

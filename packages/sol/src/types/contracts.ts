@@ -38,6 +38,33 @@ export function isKnownTenantStatus(s: string): s is TenantStatus {
 }
 
 /**
+ * The values `isolation.driver` accepts, with `schema-pg` the default, as a closed tuple on the same
+ * footing as {@link TENANT_STATUSES}.
+ *
+ * IT IS CLOSED HERE AND OPEN AT THE CONTRACT, and the two are not in tension. `IsolationDriverName`
+ * admits `(string & {})` because the registry keys drivers by `driver.name` at runtime and a host may
+ * register its own, which ISO-06 relies on when it says the driver name "enters that decision only as
+ * the key that selects the driver, never as a literal compared at a call site". What this tuple closes
+ * is the BUILT-IN set, so `DRIVER_CATALOG` can be a `Record` over it and a fifth name added here with
+ * no driver behind it is a compile error rather than a key nothing answers for.
+ *
+ * THE FOURTH MEMBER'S SPELLING WAS THE UNCERTAIN ONE and it is settled against this tree rather than
+ * against a document. `06-isolation.md` section 8 records that the vocabulary came from four documents,
+ * that one of them says "all five isolation drivers" while only four values were ever established, and
+ * that the sqlite member's spelling was uncertain because the module is `sqlite_memory_driver.ts`
+ * while the only config-shaped citation read `sqlite-memory`. The four names here are the four keys
+ * `BUILT_IN_ISOLATION_DRIVERS` is keyed by and the four `name` members the drivers declare, which is
+ * what a host's configuration is actually matched against. The fifth value is still not established
+ * and this tuple has four.
+ */
+export const ISOLATION_DRIVERS = [
+  'schema-pg',
+  'database-pg',
+  'rowscope-pg',
+  'sqlite-memory',
+] as const
+
+/**
  * Default shape of the optional `metadata` field on a tenant model. Apps
  * can pass a stricter type via the `TMeta` generic to get end-to-end
  * type safety, e.g. `TenantModelContract<{ plan: 'free' | 'pro' }>`.

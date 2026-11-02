@@ -17,6 +17,7 @@ import { deriveScopedRelations } from '../../../../src/isolation/unpublished/der
 import { renderPrometheus } from '../../../../src/health/unpublished/metrics_exporter.js'
 import { RLS_PROTECTED_SET_GAUGE } from '../../../../src/observability/unpublished/names.js'
 import { PLANE_ROW_SCOPE } from '../../../../src/isolation/plane_row_scope.js'
+import { SQLITE_NO_CATALOG } from '../../../../src/isolation/engine_catalog.js'
 import { setConfig } from '../../../../src/config.js'
 import { __resetConfigForTests } from '../../../../src/testing/config_reset.js'
 import {
@@ -159,6 +160,7 @@ test.group('ISO-05 boot reads the derived set', (group) => {
       db,
       config: CONFIG,
       protection: driver.protection,
+      catalog: driver.catalog,
       scoped,
       warn: () => {},
     })
@@ -217,6 +219,7 @@ test.group('ISO-05 boot reads the derived set', (group) => {
       db: fakeDb({ applied: [APPLIED[1]!] }),
       config: CONFIG,
       protection: driver.protection,
+      catalog: driver.catalog,
       scoped,
       warn: (message) => void warnings.push(message),
     })
@@ -237,6 +240,7 @@ test.group('ISO-05 boot reads the derived set', (group) => {
           db: fakeDb(),
           config: CONFIG,
           protection: driver.protection,
+          catalog: driver.catalog,
           scoped: [],
           warn: () => {},
         }),
@@ -257,6 +261,9 @@ test.group('ISO-05 boot reads the derived set', (group) => {
       db,
       config: CONFIG,
       protection: noWall,
+      // The `sqlite-memory` answer goes with the `sqlite-memory` shape: ISO-06 refuses the pair at
+      // registration, so a protection that walls nothing is the only one that may arrive beside it.
+      catalog: SQLITE_NO_CATALOG,
       scoped: [],
       warn: () => {},
     })

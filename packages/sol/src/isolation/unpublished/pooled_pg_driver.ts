@@ -1,3 +1,4 @@
+import { type EngineCatalog, PG_CATALOG } from '../engine_catalog.js'
 import type { Database } from '@adonisjs/lucid/database'
 import type { ConnectionManagerContract, QueryClientContract } from '@adonisjs/lucid/types/database'
 import { getConfig } from '../../config.js'
@@ -46,6 +47,19 @@ import {
  * plus `provision` / `destroy` / `reset` / `tableLocation` / `name`.
  */
 export default abstract class PooledPgDriver implements ProvisionableDriver {
+  /**
+   * ISO-06's catalog answer for the pooled PostgreSQL family, declared ONCE here.
+   *
+   * `schema-pg` and `database-pg` differ in what walls the tenant plane, which is why `protection` is
+   * declared per subclass, and they do not differ in whether PostgreSQL has a catalog. One fact, one
+   * declaration. The static is what `DRIVER_CATALOG` reads, because a `Record` over `ISOLATION_DRIVERS`
+   * is assembled at module load and every built-in factory takes a config, so there is no instance to
+   * read; the instance member reads the same static, so the record cannot disagree with the driver.
+   */
+  static readonly catalog: EngineCatalog = PG_CATALOG
+
+  readonly catalog: EngineCatalog = PooledPgDriver.catalog
+
   abstract readonly name: IsolationDriverName
   /**
    * ABSTRACT rather than declared here, because the two subclasses differ on exactly the plane this
