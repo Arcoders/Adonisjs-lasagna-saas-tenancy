@@ -2,13 +2,16 @@ import IsolationConfigException from '../../exceptions/unpublished/isolation_con
 import type { MultitenancyConfig } from '../../types/config.js'
 import {
   ADJUDICATED_ROLE_SETTINGS,
-  AUTH_MEMBER_VERDICTS,
-  PINNED_ROLES_17,
-  ROLE_ATTRIBUTE_VERDICTS,
   RUNTIME_ROLE_SHAPE,
-  type AttributeVerdict,
   type RuntimeRoleFacts,
 } from '../runtime_role_shape.js'
+import {
+  PER_MAJOR_AXES,
+  TABLE_PRIVILEGE_CANDIDATES,
+  adjudicationOf,
+  unadjudicatedEngineMessage,
+  type EngineAdjudication,
+} from '../engine_baselines.js'
 
 /**
  * ISO-15's comparison and its refusal: what boot does with the sets `rls_boot_probe.ts` read.
@@ -217,11 +220,6 @@ function compare(
   }
 }
 
-/** Which names a verdict record adjudicates, which is its keys and nothing else. */
-function adjudicated(record: Record<string, AttributeVerdict>): readonly string[] {
-  return Object.keys(record)
-}
-
 /**
  * Layer two's findings, one axis at a time, each comparing in both directions.
  *
@@ -229,12 +227,30 @@ function adjudicated(record: Record<string, AttributeVerdict>): readonly string[
  * and `isolation-axis.debt.json` carries the row that says the sixth is owed. A loop over the
  * declaration therefore cannot silently skip it, because there is nothing here to skip: the gap is in
  * a file somebody has to delete a row from.
+ *
+ * ISO-16 DECIDES WHETHER THREE OF THESE AXES RUN AT ALL, and the third answer is the one to read
+ * before changing this function. Axes 1 and 3 compare against a set recorded per engine major, so on
+ * a major sol records no baseline for there is no set to compare with. Comparing against another
+ * major's set reports every element that major added or dropped and refuses under layer two's own
+ * posture, which names no flag, so the version flag would have admitted the read and handed the host
+ * straight to an unflaggable refusal: a host on PostgreSQL 16 would be told that `pg_maintain` has
+ * vanished, a role 17 introduced. Skipping them in silence would be three of six comparisons
+ * answering nothing while the boot reads clean. So the per-major axes DO NOT RUN, not running is a
+ * value, and `assertRuntimeRoleShape` is where the host is told which axes are silent and why.
  */
-function layerTwo(facts: RuntimeRoleFacts, config: MultitenancyConfig): RuntimeRoleFinding[] {
+function layerTwo(
+  facts: RuntimeRoleFacts,
+  config: MultitenancyConfig,
+  adjudication: EngineAdjudication
+): RuntimeRoleFinding[] {
   const declared = declaredEntries(config)
   const out: RuntimeRoleFinding[] = []
+  const skipped: readonly string[] = adjudication.adjudicated ? [] : PER_MAJOR_AXES
 
   const say = (axis: keyof typeof RUNTIME_ROLE_SHAPE, result: ReturnType<typeof compare>): void => {
+    // An axis ISO-16 took out does not produce findings, because an empty difference and a comparison
+    // that never ran are the same value here and must not be. The caller reports the silence.
+    if (skipped.includes(axis)) return
     for (const item of result.unadjudicated) {
       out.push({
         layer: 'two',
@@ -254,8 +270,49 @@ function layerTwo(facts: RuntimeRoleFacts, config: MultitenancyConfig): RuntimeR
     }
   }
 
-  say('axis1', compare(facts.roleColumns, adjudicated(ROLE_ATTRIBUTE_VERDICTS), declared))
-  say('axis1', compare(facts.authMemberColumns, adjudicated(AUTH_MEMBER_VERDICTS), declared))
+  // THE PER-MAJOR AXES RUN INSIDE THIS BRANCH AND NOWHERE ELSE, which is ISO-16's whole subject:
+  // `PINNED_ROLES_17` was compared against on every major, so a cluster that is not 17 was measured
+  // against 17's answer, and the one place that could notice was the name of the constant. On an
+  // adjudicated major the baseline's sets ARE those constants, so nothing about the comparison changes
+  // on 17. On any other major there is no baseline to read and no comparison happens.
+  //
+  // THE BRANCH IS THE LIVE CONTROL AND `skipped` IS UNREACHABLE TODAY, which is a correction the
+  // mutant campaign of 2026-11-03 forced on this comment rather than a nuance of it. This block first
+  // claimed two controls of which "neither alone is enough"; M3 removed the `skipped` guard and
+  // NOTHING fired, because the only axes that guard names are the only axes whose comparisons live in
+  // here, so the branch already prevents every call it would have stopped. The claim was false and the
+  // campaign is what said so.
+  //
+  // The guard stays, and what it is for is stated honestly: it is reachable only by a future edit that
+  // writes a per-major axis's comparison OUTSIDE this branch, which is the one way ISO-16's defect
+  // comes back, and on that edit the guard is the whole of what catches it. So it is a belt against a
+  // shape this file does not have yet and not a second live control, and M3 is withdrawn as an
+  // equivalent mutant with that reason recorded beside it.
+  if (adjudication.adjudicated) {
+    const baseline = adjudication.baseline
+    say('axis1', compare(facts.roleColumns, baseline.roleColumns, declared))
+    say('axis1', compare(facts.authMemberColumns, baseline.authMemberColumns, declared))
+    say('axis3', compare(facts.pinnedRoles, baseline.pinnedRoles, declared))
+
+    // ISO-16's second half: the privilege vocabulary is a TRIAL and the count is what is recorded. A
+    // recorded vocabulary errors rather than reporting, because `has_table_privilege` raises `22023`
+    // on a name the engine does not know, so a set recorded for 17 and evaluated on 16 aborts the read
+    // on `MAINTAIN`. The trial is self-adjudicating on every major; the count is what makes its answer
+    // falsifiable, so a major that adds or drops a privilege is a difference and not a silence.
+    if (facts.tablePrivilegesAccepted.length !== baseline.tablePrivileges) {
+      out.push({
+        layer: 'two',
+        fact:
+          `the engine accepted ${facts.tablePrivilegesAccepted.length} of the ` +
+          `${TABLE_PRIVILEGE_CANDIDATES.length} table privilege names sol tries ` +
+          `(${facts.tablePrivilegesAccepted.join(', ')}), and major ${adjudication.major} records ` +
+          `${baseline.tablePrivileges}. A privilege this cluster knows and sol does not try is one ` +
+          `layer one cannot see the serving role holding, because a privilege PostgreSQL adds has no ` +
+          `catalog row and no catalog column to be found in, which is why ISO-16 records the count`,
+        flag: undefined,
+      })
+    }
+  }
   // Axis 2's permitted set is normally EMPTY, so every legitimate membership a host grants is a
   // refusal until it is declared. That is the expensive case ISO-15 is honest about: a DBA running
   // `GRANT pg_read_all_stats TO app` to solve a monitoring problem arrives with no deploy and drains a
@@ -269,7 +326,6 @@ function layerTwo(facts: RuntimeRoleFacts, config: MultitenancyConfig): RuntimeR
       declared
     )
   )
-  say('axis3', compare(facts.pinnedRoles, PINNED_ROLES_17, declared))
   say(
     'axis4',
     compare(
@@ -301,7 +357,33 @@ export function runtimeRoleFindings(
   config: MultitenancyConfig,
   ledger: readonly string[]
 ): readonly RuntimeRoleFinding[] {
-  return [...layerOne(facts, ledger), ...layerTwo(facts, config)]
+  const adjudication = adjudicationOf(facts.serverVersionNum)
+  return [...layerOne(facts, ledger), ...layerTwo(facts, config, adjudication)]
+}
+
+/**
+ * ISO-16's lines: which axes did not compare, and why, as the doctor prints them.
+ *
+ * ONE LINE PER AXIS AND ONE FOR THE FLAG, which is ISO-16's own sentence. The per-axis lines are the
+ * half that matters, because "this axis did not compare" is the value the projection has to carry
+ * instead of an empty difference: a host reading a clean report on an unadjudicated major would
+ * otherwise have been told that three of layer two's six comparisons agreed, when they did not run.
+ * The flag's line exists so the report names the decision rather than only its consequence.
+ */
+export function engineAdjudicationLines(adjudication: EngineAdjudication): readonly string[] {
+  if (adjudication.adjudicated) return []
+  return [
+    ...PER_MAJOR_AXES.map(
+      (axis) =>
+        `  - [ISO-16] ${axis} (${RUNTIME_ROLE_SHAPE[axis].reads}) did not compare, because sol ` +
+        `records no baseline for PostgreSQL major ${adjudication.major}. Not comparing is this ` +
+        `axis's answer here and not an agreement.`
+    ),
+    `  - [ISO-16] isolation.acknowledgeUnadjudicatedEngineVersion is set, which is why those ` +
+      `${PER_MAJOR_AXES.length} axes are silent on this host. sol read server_version_num ` +
+      `${adjudication.serverVersionNum}. The other axes of ISO-15's layer two compare against sets ` +
+      `that are not per-major and ran normally.`,
+  ]
 }
 
 /**
@@ -324,6 +406,23 @@ export function assertRuntimeRoleShape(
   config: MultitenancyConfig,
   ledger: readonly string[]
 ): readonly string[] {
+  // ISO-16'S REFUSAL IS ITS OWN AND COMES FIRST, which is deliberate on both counts. Its own, because
+  // routing it through the loop below would give it that refusal's opening sentence, and a host on
+  // PostgreSQL 16 has not got a serving role that bypasses anything: it has an engine sol has not
+  // adjudicated, which is a different thing and is why the invariant gives it a separate flag rather
+  // than the shared plane's decline flag. First, because the comparisons underneath it are the ones
+  // that cannot run, so judging them and then explaining why three of them said nothing is the wrong
+  // order to meet this in.
+  const adjudication = adjudicationOf(facts.serverVersionNum)
+  if (
+    !adjudication.adjudicated &&
+    config.isolation?.acknowledgeUnadjudicatedEngineVersion !== true
+  ) {
+    throw new IsolationConfigException(
+      `Refusing to boot: ${unadjudicatedEngineMessage(adjudication)}.`
+    )
+  }
+
   const findings = runtimeRoleFindings(facts, config, ledger)
   const refused = findings.filter(
     (finding) => finding.flag === undefined || config[finding.flag] !== true
@@ -351,10 +450,13 @@ export function assertRuntimeRoleShape(
     )
   }
 
-  return acknowledged.map(
-    (finding) =>
-      `multitenancy: ${finding.fact}. The configuration sets ${String(finding.flag)}, so sol is ` +
-      `booting with this acknowledged. node ace doctor reports it, and the re-read on the doctor ` +
-      `schedule is what notices if the posture changes before the next boot.`
-  )
+  return [
+    ...engineAdjudicationLines(adjudication),
+    ...acknowledged.map(
+      (finding) =>
+        `multitenancy: ${finding.fact}. The configuration sets ${String(finding.flag)}, so sol is ` +
+        `booting with this acknowledged. node ace doctor reports it, and the re-read on the doctor ` +
+        `schedule is what notices if the posture changes before the next boot.`
+    ),
+  ]
 }

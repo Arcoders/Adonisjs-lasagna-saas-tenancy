@@ -225,6 +225,18 @@ its own docblock says out loud.
    is private": no path in sol SETS the claim outside the mints, which is the property the mode and the
    assert depend on.
 
+## What landed after this commit, so that this record is not read as the end of the wave
+
+Three commits follow it on 2026-11-03 and the wave is not closed by any of them. `9df08b0` closes
+item 2 below and ISO-14's `record` anchor. The commit after it lands **ISO-16**, whose subject this
+record's own axis work created: `PINNED_ROLES_17` was compared against on every major, so a cluster
+that was not 17 was being measured against 17's answer, and the one thing that could have noticed was
+the name of the constant. What remains of the wave by `06-isolation.md` section 4 is **ISO-17**, and
+then the single review round the deadline of 2026-10-31 allows, taken over waves 3 and 4 together
+rather than per step. The round is deliberately NOT taken per commit here: ISO-17 is breaking and
+touches the same subject as ISO-13 and ISO-15, so a panel before it would be panelling a tree that is
+about to change in the same place.
+
 ## What this commit still owes
 
 Six items, each the user's to schedule rather than mine to close quietly.

@@ -8,6 +8,7 @@ import {
   PINNED_ROLES_17,
   ROLE_ATTRIBUTE_VERDICTS,
 } from '../../../../src/isolation/runtime_role_shape.js'
+import { TABLE_PRIVILEGE_CANDIDATES } from '../../../../src/isolation/engine_baselines.js'
 import { ISO15_CLEAN_LAYER_ONE } from '../../../helpers/iso15_facts.js'
 import type { RuntimeRoleFacts } from '../../../../src/isolation/runtime_role_shape.js'
 import type { MultitenancyConfig } from '../../../../src/types/config.js'
@@ -49,6 +50,11 @@ const CLEAN: RuntimeRoleFacts = {
   pinnedRoles: [...PINNED_ROLES_17],
   definerFunctions: [],
   roleSettingNames: [],
+  // ISO-16: 170003 is the major every baseline in this tree was derived from, so the clean host is an
+  // ADJUDICATED one and the per-major axes above are compared rather than skipped. A case that wants
+  // the other posture overrides this, which is what makes the skip visible as a difference.
+  serverVersionNum: 170003,
+  tablePrivilegesAccepted: [...TABLE_PRIVILEGE_CANDIDATES],
 }
 
 const CONFIG = { isolation: { driver: 'schema-pg' } } as unknown as MultitenancyConfig

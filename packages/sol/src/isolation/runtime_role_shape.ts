@@ -133,6 +133,21 @@ export const AUTH_MEMBER_VERDICTS = {
 } as const satisfies Record<string, AttributeVerdict>
 
 /**
+ * Which names a verdict record adjudicates, which is its keys and nothing else.
+ *
+ * An `irrelevant` verdict IS a verdict, so an irrelevant column is adjudicated: somebody looked at it
+ * and wrote down why it carries no capability. What this function exists to keep out is the other
+ * reading, where "adjudicated" means "carries a verdict other than irrelevant", under which every
+ * catalog identifier column would be reported as unadjudicated on every host.
+ *
+ * It sits beside the records rather than beside the decider because ISO-16's baseline reads it too,
+ * and a second copy of `Object.keys` is a second place for those two readings to diverge.
+ */
+export function adjudicatedNames(record: Record<string, AttributeVerdict>): readonly string[] {
+  return Object.keys(record)
+}
+
+/**
  * The roles PostgreSQL 17 pins, which is the set a boot compares `oid < 16384` against.
  *
  * Fifteen names and not sixteen, which is the one place this record cannot be a plain comparison: the
@@ -344,13 +359,39 @@ ORDER BY 1`,
  * either. That is the half of the mechanism a comparison cannot provide for itself.
  */
 export type RuntimeRoleShape = {
-  readonly [Axis in keyof typeof RUNTIME_ROLE_SHAPE]: {
-    /** Observed and not recorded or declared: the boot refuses naming each. */
-    readonly unadjudicated: readonly string[]
-    /** Recorded and not observed: the boot refuses too, because the record describes another cluster. */
-    readonly vanished: readonly string[]
-  }
+  readonly [Axis in keyof typeof RUNTIME_ROLE_SHAPE]: RuntimeRoleAxisVerdict
 }
+
+/**
+ * What one axis answered, as a union whose arms cannot be confused for one another.
+ *
+ * ISO-16 ADDED THE SECOND ARM AND THE REASON IS THE WHOLE POINT OF IT. Axes 1, 3 and 5 compare against
+ * a set recorded per engine major, so on a major sol records no baseline for they do not run. Written
+ * as two empty arrays, "did not compare" and "compared and agreed" are the same value, which is
+ * `01-diagnosis.md`'s R6 shape sitting in the answer a host reads to decide whether its backstop was
+ * checked. Here the `notCompared` arm carries no difference at all, so no reader can take silence for
+ * agreement, and it carries the major it has no set for because that is the number an operator acts on.
+ *
+ * WHAT READS THIS TYPE TODAY, stated rather than implied: the type system, and nothing else. The
+ * findings and the lines `assertRuntimeRoleShape` returns are what the boot emits and the doctor
+ * prints, and this projection was already declared and unread before ISO-16 touched it. That is an R4
+ * shape in this very file and ISO-16 narrows it rather than closing it: the arm makes the bad state
+ * unrepresentable for the reader this projection eventually gets, and the mechanism a host depends on
+ * today is `engineAdjudicationLines`, which is read.
+ */
+export type RuntimeRoleAxisVerdict =
+  | {
+      readonly notCompared: false
+      /** Observed and not recorded or declared: the boot refuses naming each. */
+      readonly unadjudicated: readonly string[]
+      /** Recorded and not observed: the boot refuses too, because the record describes another cluster. */
+      readonly vanished: readonly string[]
+    }
+  | {
+      readonly notCompared: true
+      /** The major sol records no baseline for, which is why this axis has no answer. */
+      readonly major: number
+    }
 
 /** The axis ids, so a refusal and a doctor line iterate the declaration rather than a second list. */
 export const RUNTIME_ROLE_AXES = Object.keys(
@@ -393,5 +434,25 @@ export interface RuntimeRoleFacts {
   readonly definerFunctions: readonly { readonly signature: string; readonly proconfig: string }[]
   /** Layer two, axis 6: every role-level setting name, from both reads. */
   readonly roleSettingNames: readonly string[]
+
+  /**
+   * ISO-16: `server_version_num` as the engine reports it, read on this same connection.
+   *
+   * The engine's own integer and not a parsed `version()` string, because the string carries the
+   * build triplet and the distribution's patch suffix and is not a number anybody should be deriving
+   * a major from. It is required rather than optional: every caller of this interface reads it from a
+   * live PostgreSQL connection inside `verify_row_scope_backstop.ts`'s `catalog === 'engine'` branch,
+   * and under `sqlite-memory` neither layer runs at all, so an optional field would be an absence
+   * nobody can reach standing in for a number every reader has.
+   */
+  readonly serverVersionNum: number
+  /**
+   * ISO-16: which of `TABLE_PRIVILEGE_CANDIDATES` this engine accepted, derived by trial.
+   *
+   * A derived set and not a recorded one, because `has_table_privilege` raises `22023` on a name the
+   * engine does not know, so a vocabulary recorded for one major aborts the read on another instead of
+   * reporting a difference. What is recorded is the COUNT this major should accept.
+   */
+  readonly tablePrivilegesAccepted: readonly string[]
 }
 // @sol-invariant-end ISO-15

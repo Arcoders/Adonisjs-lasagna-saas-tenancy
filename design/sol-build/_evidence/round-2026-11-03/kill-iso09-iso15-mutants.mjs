@@ -224,8 +224,14 @@ const MUTANTS = [
     mustKill: 'spec',
     what: 'the recorded set read from the observed facts, so the comparison agrees with itself',
     file: F.verdict,
-    from: '  say(\'axis1\', compare(facts.roleColumns, adjudicated(ROLE_ATTRIBUTE_VERDICTS), declared))',
-    to: "  say('axis1', compare(facts.roleColumns, facts.roleColumns, declared))",
+    // RE-POINTED 2026-11-03 WITH ISO-16, and the move is what this mutant is worth keeping for. The
+    // recorded set used to be `adjudicated(ROLE_ATTRIBUTE_VERDICTS)` read unconditionally; ISO-16 made
+    // it the major's own baseline and moved the call inside the adjudicated branch, so the old string
+    // named code that no longer exists. `scripts/check-mutant-campaigns.mjs` turned that red in the
+    // same commit, which is the whole reason that gate was written an hour earlier: ISO-07 did this to
+    // five anchors on 2026-11-02 and nothing noticed for a day.
+    from: "    say('axis1', compare(facts.roleColumns, baseline.roleColumns, declared))",
+    to: "    say('axis1', compare(facts.roleColumns, facts.roleColumns, declared))",
     why: "a comparison whose expectation is its own input is not a comparison, and this is the shape `iso15_facts.ts` warns about in its own docblock: the recorded sets are sol's, so a fixture that answered its own list would pass layer two by agreeing with itself rather than with the record. Here the mutant does it in the production code, where every axis then reports clean on every host forever",
   },
   {

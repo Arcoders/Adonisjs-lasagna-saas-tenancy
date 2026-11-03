@@ -3,6 +3,7 @@ import { emitIsthmusEvent } from '../isthmus/audit.js'
 import { assertNever } from '../sdk/assert_never.js'
 import type { Plane } from '../types/isolation_kind.js'
 import type { TenantNullMeaning } from '../types/tenant_null.js'
+import { TABLE_PRIVILEGE_CANDIDATES } from './engine_baselines.js'
 import { RUNTIME_ROLE_SHAPE } from './runtime_role_shape.js'
 import type { RuntimeRoleFacts } from './runtime_role_shape.js'
 import { PLANE_ROW_SCOPE } from './plane_row_scope.js'
@@ -796,7 +797,7 @@ const RUNTIME_ROLE_SQL = `SELECT
           AND pg_has_role(current_user, b.oid, 'MEMBER')
         ORDER BY 1) AS "bypassingRolesTheConnectionCanBecome",
   ARRAY(SELECT l.rel || ':' || p.priv FROM unnest($3::text[]) AS l(rel)
-        CROSS JOIN unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) AS p(priv)
+        CROSS JOIN unnest($4::text[]) AS p(priv)
         WHERE has_table_privilege(current_user, l.rel, p.priv)
         ORDER BY 1) AS "ledgerPrivilegesTheConnectionHolds",
   ARRAY(SELECT p.rolname::text FROM pg_roles p
@@ -807,6 +808,37 @@ FROM pg_roles r WHERE r.rolname = current_user`
 
 /** Axis 6's first half, which `pg_roles` projects for `setdatabase = 0` only [E1-5f]. */
 const ROLCONFIG_SQL = `SELECT r.rolconfig FROM pg_catalog.pg_roles r WHERE r.rolname = current_user`
+
+// ISO-16's boot read: the engine's own version integer and the privilege vocabulary it accepts, asked
+// on the same connection and in the same phase as ISO-15's axes. `engine_baselines.ts` is the record
+// this is compared against and `unpublished/runtime_role_verdict.ts` is where the refusal lives.
+//
+// NO MARKER HERE, AND THE ABSENCE IS A NAMED GAP RATHER THAN AN OVERSIGHT. ISO-16's `Anchors` field
+// declares a `record` and a `spec` and nothing for the boot read, so a marker on this read would be
+// one `check-anchors.mjs` refuses in its other direction, a marker no declaration asks for. Giving the
+// invariant a `derivation` anchor is the right fix and it edits an invariant body, which owes a
+// behaviour-only closing round under `00-foundation.md`'s rules 14 and 15; it is owed rather than done
+// quietly here.
+/**
+ * `server_version_num` as the engine reports it.
+ *
+ * `current_setting` and not `version()`, because the string that function returns carries the build
+ * triplet and whatever suffix the distribution added, and a major parsed out of it is a parse of
+ * somebody's packaging. This setting is an integer the engine computes itself.
+ */
+const SERVER_VERSION_SQL = `SELECT current_setting('server_version_num') AS server_version_num`
+
+/**
+ * One candidate privilege name, tried against a relation every cluster has.
+ *
+ * THE RESULT IS NOT THE ANSWER, which is the thing to understand about this statement: whether the
+ * serving role holds `SELECT` on `pg_class` is of no interest here. What is being read is whether the
+ * engine KNOWS the name, because `has_table_privilege` raises `22023` on one it does not, and that
+ * raise is the trial's signal. `pg_catalog.pg_class` is the subject rather than one of the ledger
+ * relations so that the vocabulary is derived before the subject is known and so a host with an empty
+ * ledger still derives one.
+ */
+const TABLE_PRIVILEGE_TRIAL_SQL = `SELECT has_table_privilege(current_user, 'pg_catalog.pg_class'::regclass, $1) AS held`
 
 // @sol-invariant ISO-15 derivation
 // ISO-15's boot read: the facts about the serving role, asked of the engine on every connection the
@@ -846,12 +878,47 @@ export async function probeRuntimeRoleShape(
     return (result.rows ?? result) as Array<Record<string, unknown>>
   }
 
-  // Layer one. `$1` is the relation subject, `$2` the two plane schemas and `$3` the ledger, so the
-  // subject travels as data and this statement carries no name of its own.
+  // ISO-16, FIRST, because layer one's ledger read needs its answer. The version is read here rather
+  // than in a phase of its own for the reason ISO-15's own reads are: a fact read on another
+  // connection is a fact about another cluster, and this function takes a connection NAME and issues
+  // every statement on it, so a caller cannot combine two engines' answers.
+  const [version] = await rows(SERVER_VERSION_SQL)
+  const serverVersionNum = Number(version?.server_version_num)
+  if (!Number.isInteger(serverVersionNum) || serverVersionNum <= 0) {
+    // The same refusal shape as the missing `pg_roles` row below: a read that will not answer is not
+    // a cluster with no version. `server_version_num` is a GUC every PostgreSQL has, so no row or an
+    // unparseable one means the read did not happen.
+    throw new IsolationConfigException(
+      `ISO-16's boot read did not return an integer server_version_num on connection ` +
+        `"${connectionName}" (got ${JSON.stringify(version?.server_version_num)}). That setting ` +
+        `exists on every PostgreSQL, so this is a read that did not happen rather than an engine ` +
+        `with no version, and sol refuses rather than adjudicating against a number it invented.`
+    )
+  }
+
+  // ISO-16's trial. One statement per candidate and the failure caught, because the engine ABORTS on
+  // an unknown privilege name rather than returning false: a single statement over the whole array
+  // would raise `22023` on the first name this major does not know and take the five it does with it.
+  // The cost is one round trip per candidate, once, at boot.
+  const tablePrivilegesAccepted: string[] = []
+  for (const candidate of TABLE_PRIVILEGE_CANDIDATES) {
+    try {
+      await rows(TABLE_PRIVILEGE_TRIAL_SQL, [candidate])
+      tablePrivilegesAccepted.push(candidate)
+    } catch {
+      // The name is one this engine does not know. That is the trial's answer and not an error: the
+      // count comparison in the verdict is what decides whether the answer is the expected one.
+    }
+  }
+
+  // Layer one. `$1` is the relation subject, `$2` the two plane schemas, `$3` the ledger and `$4` the
+  // privilege vocabulary the trial just derived, so the subject travels as data and this statement
+  // carries no name of its own.
   const [one] = await rows(RUNTIME_ROLE_SQL, [
     [...subject.relations],
     [...subject.schemas],
     [...subject.ledger],
+    tablePrivilegesAccepted,
   ])
   if (!one) {
     // A READ THAT WILL NOT ANSWER IS A REFUSAL, on the same footing as the ledger read in
@@ -929,6 +996,8 @@ export async function probeRuntimeRoleShape(
     pinnedRoles,
     definerFunctions,
     roleSettingNames: [...settingNames].sort(),
+    serverVersionNum,
+    tablePrivilegesAccepted,
   }
 }
 

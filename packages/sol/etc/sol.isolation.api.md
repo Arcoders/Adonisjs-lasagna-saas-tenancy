@@ -14,6 +14,17 @@ import { QueryClientContract } from '@adonisjs/lucid/types/database';
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
 
 // @public
+export const ADJUDICATED_MAJORS: {
+    readonly 17: {
+        readonly roleColumns: readonly string[];
+        readonly authMemberColumns: readonly string[];
+        readonly pinnedRoles: readonly ["pg_checkpoint", "pg_create_subscription", "pg_database_owner", "pg_execute_server_program", "pg_maintain", "pg_monitor", "pg_read_all_data", "pg_read_all_settings", "pg_read_all_stats", "pg_read_server_files", "pg_signal_backend", "pg_stat_scan_tables", "pg_use_reserved_connections", "pg_write_all_data", "pg_write_server_files"];
+        readonly tablePrivileges: 8;
+        readonly derivedFrom: "_evidence/hardening-2026-09-17/engine, read on PostgreSQL 17.3";
+    };
+};
+
+// @public
 export const ADJUDICATED_ROLE_SETTINGS: {
     readonly row_security: "turning it off makes every policy in this document inert for this role";
     readonly search_path: string;
@@ -22,6 +33,12 @@ export const ADJUDICATED_ROLE_SETTINGS: {
     readonly default_transaction_read_only: string;
     readonly session_preload_libraries: string;
 };
+
+// @public
+export function adjudicatedNames(record: Record<string, AttributeVerdict>): readonly string[];
+
+// @public
+export function adjudicationOf(serverVersionNum: number): EngineAdjudication;
 
 // @public
 export function assertIsolationPreconditions(relations: readonly ProtectedRelation[]): Promise<IsolationPreconditions>;
@@ -108,6 +125,28 @@ export type DriverProtection = {
 export function dropRelationPolicies(model: object, options?: {
     readonly partitions?: readonly string[];
 }): readonly string[];
+
+// @public
+export type EngineAdjudication = {
+    readonly adjudicated: true;
+    readonly major: number;
+    readonly serverVersionNum: number;
+    readonly baseline: EngineBaseline;
+} | {
+    readonly adjudicated: false;
+    readonly major: number;
+    readonly serverVersionNum: number;
+    readonly recorded: readonly number[];
+};
+
+// @public
+export interface EngineBaseline {
+    readonly authMemberColumns: readonly string[];
+    readonly derivedFrom: string;
+    readonly pinnedRoles: readonly string[];
+    readonly roleColumns: readonly string[];
+    readonly tablePrivileges: number;
+}
 
 // @public
 export type EngineCatalog = EngineCatalogReader | NoCatalog;
@@ -198,6 +237,9 @@ export interface IsolationPreconditions {
 // @public
 export function isProvisionableDriver(driver: IsolationDriver | null | undefined): driver is ProvisionableDriver;
 
+// @public
+export function majorOf(serverVersionNum: number): number;
+
 // @public (undocumented)
 export type MigrateDirection = 'up' | 'down';
 
@@ -219,6 +261,9 @@ export interface NoCatalog {
     // (undocumented)
     readonly reason: string;
 }
+
+// @public
+export const PER_MAJOR_AXES: readonly (keyof typeof RUNTIME_ROLE_SHAPE)[];
 
 // @public
 export const PG_CATALOG: EngineCatalogReader;
@@ -463,6 +508,9 @@ export class ReadReplicaService {
 }
 
 // @public
+export const RECORDED_MAJORS: number[];
+
+// @public
 export function registerRelationScopeHooks(models: readonly unknown[]): number;
 
 // @public
@@ -615,6 +663,16 @@ export interface RuntimeRoleAxis {
 }
 
 // @public
+export type RuntimeRoleAxisVerdict = {
+    readonly notCompared: false;
+    readonly unadjudicated: readonly string[];
+    readonly vanished: readonly string[];
+} | {
+    readonly notCompared: true;
+    readonly major: number;
+};
+
+// @public
 export interface RuntimeRoleFacts {
     // (undocumented)
     readonly authMemberColumns: readonly string[];
@@ -648,16 +706,15 @@ export interface RuntimeRoleFacts {
     readonly roleSettingNames: readonly string[];
     // (undocumented)
     readonly schemasTheConnectionCanCreateIn: readonly string[];
+    readonly serverVersionNum: number;
+    readonly tablePrivilegesAccepted: readonly string[];
     // (undocumented)
     readonly viewsWithBypassingOwner: readonly string[];
 }
 
 // @public
 export type RuntimeRoleShape = {
-    readonly [Axis in keyof typeof RUNTIME_ROLE_SHAPE]: {
-        readonly unadjudicated: readonly string[];
-        readonly vanished: readonly string[];
-    };
+    readonly [Axis in keyof typeof RUNTIME_ROLE_SHAPE]: RuntimeRoleAxisVerdict;
 };
 
 // @public
@@ -721,6 +778,9 @@ export type SqlToken = {
 };
 
 // @public
+export const TABLE_PRIVILEGE_CANDIDATES: readonly ["SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER", "MAINTAIN"];
+
+// @public
 export type TableLocation = TableLocationSchema | TableLocationDatabase | TableLocationRowscope | TableLocationConnection;
 
 // @public
@@ -755,6 +815,9 @@ export interface TableLocationSchema {
     readonly kind: 'schema';
     readonly schema: string;
 }
+
+// @public
+export function unadjudicatedEngineMessage(adjudication: EngineAdjudication): string;
 
 // @public
 export interface VectorProvisionDeps {

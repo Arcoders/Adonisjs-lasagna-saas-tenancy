@@ -70,6 +70,29 @@ export interface IsolationConfig {
    */
   runtimeRolePermitted?: readonly RuntimeRolePermittedEntry[]
   /**
+   * ISO-16: boot on a PostgreSQL major sol records no baseline for, with three axes silent.
+   *
+   * WHY IT IS NOT THE SHARED PLANE'S DECLINE FLAG, which is ISO-16's own sentence and the reason this
+   * is a field rather than a reuse. A host upgrading PostgreSQL has not declined its backstop and must
+   * not be made to say that it did: `acknowledgeNoBackofficeBackstop` means "run the shared plane on
+   * the type, the choke and the scan alone", and a cluster on major 16 is running every one of ISO-15's
+   * engine reads and all three of the axes that are not per-major.
+   *
+   * WHAT IT ADMITS, which the first version of this invariant did not say and which made the flag
+   * worthless. Axes 1, 3 and 5 of ISO-15's layer two compare against a set recorded per major, and on
+   * an unadjudicated major there is no such set. Comparing against another major's set reports every
+   * element that major added or dropped and refuses under layer two's own posture, which names no flag
+   * at all, so a version flag that admitted the READ would hand the host straight to an unflaggable
+   * refusal: a cluster on 16 would be told `pg_maintain` has vanished, a role 17 introduced. So this
+   * flag admits the BOOT and the three axes do not run, which is a value the report carries per axis
+   * rather than an empty difference. `node ace doctor` lists the version and which axes are silent.
+   *
+   * The way off this flag is not to set it for longer: it is to derive a baseline for the major on a
+   * throwaway cluster and record it in `engine_baselines.ts`, which is what turns this host into a
+   * compared one.
+   */
+  acknowledgeUnadjudicatedEngineVersion?: boolean
+  /**
    * For `database-pg`: prefix used to name the per-tenant PostgreSQL
    * database (`<prefix><tenantId>`). Defaults to `tenant_`.
    */

@@ -1,6 +1,7 @@
 export * from './active_driver.js'
 export * from './backoffice_table.js'
 export * from './driver.js'
+export * from './engine_baselines.js'
 export * from './engine_catalog.js'
 export * from './isolation_preconditions.js'
 export * from './pgvector.js'

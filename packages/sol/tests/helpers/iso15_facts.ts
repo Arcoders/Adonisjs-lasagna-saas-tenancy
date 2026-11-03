@@ -70,6 +70,23 @@ export function answerIso15(
     return { rows: [{ ...ISO15_CLEAN_LAYER_ONE }] }
   }
 
+  // ISO-16's version read. 170003 and not a round 170000, because the fixture should look like a
+  // cluster somebody actually runs and because the refusal quotes the number it read: a spec asserting
+  // on that sentence then pins the digits the engine would have given rather than a placeholder.
+  if (sql.includes('server_version_num')) {
+    return { rows: [{ server_version_num: '170003' }] }
+  }
+
+  // ISO-16's privilege trial, one candidate per call. The fixture ACCEPTS every candidate, which makes
+  // it a stock 17 cluster: the real trial learns the vocabulary by having the engine RAISE on a name it
+  // does not know, and a stand-in cannot raise `22023` on behalf of a cluster it is not. So what this
+  // branch stands in for is the accepting half only, and the rejecting half has no witness here. The
+  // count comparison in the decider is what a unit spec drives directly, by handing it a shorter
+  // accepted list, and that is the honest division between what a double can show and what cannot.
+  if (sql.includes('has_table_privilege(current_user')) {
+    return { rows: [{ held: true }] }
+  }
+
   // Axis 1: the column list of whichever role catalog was asked about. The answer is the record's own
   // keys, so the comparison is against sol's record and not against a second list written here.
   if (sql.includes('pg_catalog.pg_attribute')) {

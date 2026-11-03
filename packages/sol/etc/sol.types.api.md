@@ -118,6 +118,7 @@ export const ISOLATION_PLANES: readonly ["tenant", "backoffice", "central"];
 
 // @public (undocumented)
 export interface IsolationConfig {
+    acknowledgeUnadjudicatedEngineVersion?: boolean;
     deploymentNodes?: number;
     driver: IsolationDriverChoice;
     enforceConnectionCap?: boolean;
