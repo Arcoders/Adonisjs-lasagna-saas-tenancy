@@ -94,6 +94,11 @@ export const LEDGER_RELATIONS = [
   'sol_platform_sessions',
   'sol_platform_session_closures',
   'sol_platform_roster',
+  // ISO-13's designated set, added 2026-11-03 with the clause that reads it. It is held by this rule
+  // and not by a rule of its own because the arrangement is identical: the provisioning connection
+  // alone writes it, neither the runtime role nor a designated role holds any privilege on it, and a
+  // module naming it is either implementing that or going around it.
+  'sol_platform_designated_roles',
 ]
 
 /**

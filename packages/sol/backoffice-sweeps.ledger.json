@@ -1,0 +1,26 @@
+{
+  "_": [
+    "ISO-03's ratchet, read by scripts/check-backoffice-sweeps.mjs and by nothing else.",
+    "",
+    "One row per source file that performs a cross-tenant sweep, keyed on the file and carrying why",
+    "the sweep exists and the pull request that reviewed it. `06-isolation.md`'s ISO-03 replaces a",
+    "comment: the frozen monorepo marked a deliberate cross-tenant read with",
+    "`// backoffice-scope-exempt: <reason>`, which nothing could count and no compiler could see.",
+    "",
+    "THE PULL-REQUEST REFERENCE IS SECTION 7's DECISION 3 AS THE USER ANSWERED IT on 2026-11-03, and",
+    "the asymmetry is the argument: a reason is written once, by the author, at the moment they are",
+    "most convinced, while a reference is checkable later by somebody else. What the gate cannot do is",
+    "verify that the reference names a real pull request, which its own docblock says out loud: it",
+    "checks the shape and the presence, and a plausible reference somebody typed clears it. That is",
+    "the same footing check-isthmus-pillar.mjs stands on about copied rows.",
+    "",
+    "IT IS EMPTY TODAY AND THAT IS THE MEASUREMENT RATHER THAN AN OMISSION. Nothing in sol sweeps:",
+    "`acrossTenants` is published for satellites and for a host's own reporting, and the one sweep the",
+    "frozen tree had, the webhook delivery drain in `webhook_service.ts:363`, leaves with the webhooks",
+    "satellite and arrives there already taking a platform session. So the first row this file gets",
+    "will be written by whoever adds the first sweep, which is exactly when the question is live.",
+    "An empty ledger is not a gate that does nothing: rule 1 turns the first undeclared sweep red."
+  ],
+
+  "sweeps": {}
+}

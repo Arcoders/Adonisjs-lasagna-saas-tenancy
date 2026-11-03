@@ -1,3 +1,4 @@
+export * from './across_tenants.js'
 export * from './backoffice_base_model.js'
 export * from './central_base_model.js'
 export * from './plane.js'

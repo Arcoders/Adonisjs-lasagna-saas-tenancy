@@ -254,6 +254,40 @@ export function readPackage(dir) {
   return { label: norm(dir), dir, modules }
 }
 
+/**
+ * The modules permitted the catalog vocabulary, each because it is a DECLARATION of a read rather
+ * than a second answer to one.
+ *
+ * Rule 2 exempted exactly one file until 2026-11-03, the probe, on ISO-08's argument that one module
+ * owns the vocabulary so a projection cannot be typed in one place and selected in another. ISO-15's
+ * layer two is the case that argument did not anticipate: its own mechanism requires "one entry per
+ * axis carrying the SQL that produces its observed set and the type of its recorded set, so an axis
+ * cannot be typed without an expression feeding it". The SQL has to sit BESIDE the axis for that to
+ * hold, and the axis is a declaration rather than a query: `runtime_role_shape.ts` issues nothing at
+ * all, and the probe is what runs these statements, which is the same division ISO-08 itself draws
+ * between `RLS_CATALOG_COLUMNS` and the query built from it.
+ *
+ * The map's value is the reason, so this set can only grow by somebody writing one.
+ */
+export const CATALOG_OWNER_REASONS = new Map([
+  [
+    PROBE,
+    'ISO-08 own owner: the row type is a mapped type over the declaration and the projection is ' +
+      'built by a function whose only input is that object, so the two cannot drift.',
+  ],
+  [
+    'src/isolation/runtime_role_shape.ts',
+    "ISO-15's layer two, which is a DECLARATION and issues nothing. Its own mechanism requires the " +
+      'expression to sit beside the axis it feeds, so that an axis cannot be typed without one, ' +
+      'which is the construct that makes the two-way set comparison impossible to write against a ' +
+      'set nothing produced. The statements are run by the probe, which is the same split ISO-08 ' +
+      'already has between its column declaration and the query built from it.',
+  ],
+])
+
+/** The paths rule 2 does not judge, derived from the reasons so the two cannot disagree. */
+export const CATALOG_OWNERS = new Set(CATALOG_OWNER_REASONS.keys())
+
 export function judge(state) {
   const violations = []
   const { modules } = state
@@ -268,7 +302,7 @@ export function judge(state) {
       )
     }
     // Rule 2.
-    if (path !== PROBE) {
+    if (!CATALOG_OWNERS.has(path)) {
       const queries = callsNamed(source, 'rawQuery', path).length > 0
       for (const literal of literalsOf(source, path)) {
         const named = CATALOG_TOKENS.filter((token) => literal.text.includes(token))

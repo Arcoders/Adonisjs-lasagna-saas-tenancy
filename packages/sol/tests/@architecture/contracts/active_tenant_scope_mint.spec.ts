@@ -89,6 +89,35 @@ const BRANDS = [
     declares: 'types/platform_session.ts',
     mint: 'http/operator_request.ts',
   },
+  // ISO-13's two, landed with the engine that admits them. They are DECLARED beside the session's
+  // brand and MINTED in a module NO ENTRY PUBLISHES, which is the same arrangement every row above
+  // has and the reason is the same: the type a host names has to be reachable from an entry, and the
+  // function that manufactures it must not be.
+  //
+  // THE MINT MOVED INTO `unpublished/` ON THIS COMMIT AND THE GOLDEN IS WHAT FOUND IT. Written first
+  // at `isolation/platform_transaction.ts`, the module sat in a directory `/isolation` owns, so the
+  // two open functions, the `PlatformMintArgs` they take and, worst of the three, the test seam that
+  // replaces where they get their transactions from were all published API. SCP-04's own mint says
+  // in its docblock why that is wrong: an injectable opener is a published back door into the thing
+  // the invariant closes, and it costs nothing publicly only because `src/scope/` is published by no
+  // entry. ISO-13's anchors still name the old path, which is a divergence the record carries.
+  //
+  // THE MINT IS ONE FILE FOR BOTH AND THAT IS WHAT THIS TABLE CHECKS. `openPlatformRead` and
+  // `openUnattributedWrite` share a body and differ in the mode they ask for and the brand they cast
+  // to, so each brand has exactly one assertion and both live in one module. A third mint, or a cast
+  // in a satellite-facing module, is a finding here before it is anything else.
+  {
+    type: 'PlatformReadTransaction',
+    symbol: 'PLATFORM_READ_TRANSACTION',
+    declares: 'types/platform_session.ts',
+    mint: 'isolation/unpublished/platform_transaction.ts',
+  },
+  {
+    type: 'UnattributedWriteTransaction',
+    symbol: 'UNATTRIBUTED_WRITE_TRANSACTION',
+    declares: 'types/platform_session.ts',
+    mint: 'isolation/unpublished/platform_transaction.ts',
+  },
 ] as const
 
 const MINT = BRANDS[0].mint

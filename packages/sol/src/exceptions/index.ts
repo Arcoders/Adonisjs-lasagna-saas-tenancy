@@ -1,3 +1,4 @@
+export * from './shared_plane_relation_exception.js'
 export * from './missing_tenant_header_exception.js'
 export * from './platform_entry_refused_exception.js'
 export * from './platform_session_refused_exception.js'

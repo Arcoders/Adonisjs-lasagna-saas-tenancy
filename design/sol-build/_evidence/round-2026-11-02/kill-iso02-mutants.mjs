@@ -205,8 +205,13 @@ const MUTANTS = [
     mustKill: 'spec',
     what: 'the setter replaced by a no-op',
     file: F.rowScope,
-    from: '    await setRowScopeGuc(trx, \'backoffice\', scope.tenantId, guc)',
-    to: '    await Promise.resolve()',
+    // RE-POINTED 2026-11-03. The call moved to the record's own setter when ISO-05 and ISO-09's
+    // `PLANE_ROW_SCOPE` landed in `4523f21`, and this target kept naming the direct
+    // `setRowScopeGuc` call for three commits. Nothing in the guard register runs these campaigns
+    // and this campaign had no `--dry-run` either, so it was the one of the seven where even the
+    // cheap check was impossible: the break was invisible from both sides.
+    from: "    await PLANE_ROW_SCOPE.backoffice.set(trx, scope.tenantId, guc)",
+    to: "    await Promise.resolve()",
     why: "ISO-09's own Mutant field: the compiler stays green, the brand is minted, and the policy reads an unset setting. This is the mutant the spec exists for",
   },
   {
@@ -214,8 +219,13 @@ const MUTANTS = [
     mustKill: 'spec',
     what: 'the brand minted BEFORE the setting is set',
     file: F.rowScope,
-    from: "    await setRowScopeGuc(trx, 'backoffice', scope.tenantId, guc)\n    return fn(mintRowScopeBound('backoffice', scope.tenantId, trx))",
-    to: "    const bound = mintRowScopeBound('backoffice', scope.tenantId, trx)\n    const result = fn(bound)\n    await setRowScopeGuc(trx, 'backoffice', scope.tenantId, guc)\n    return result",
+    // RE-POINTED 2026-11-03. The call moved to the record's own setter when ISO-05 and ISO-09's
+    // `PLANE_ROW_SCOPE` landed in `4523f21`, and this target kept naming the direct
+    // `setRowScopeGuc` call for three commits. Nothing in the guard register runs these campaigns
+    // and this campaign had no `--dry-run` either, so it was the one of the seven where even the
+    // cheap check was impossible: the break was invisible from both sides.
+    from: "    await PLANE_ROW_SCOPE.backoffice.set(trx, scope.tenantId, guc)\n    return fn(mintRowScopeBound('backoffice', scope.tenantId, trx))",
+    to: "    const bound = mintRowScopeBound('backoffice', scope.tenantId, trx)\n    const result = fn(bound)\n    await PLANE_ROW_SCOPE.backoffice.set(trx, scope.tenantId, guc)\n    return result",
     why: 'a brand that says the precondition holds before it does, which the engine answers with zero rows rather than an error',
   },
   {
@@ -239,8 +249,15 @@ const MUTANTS = [
     mustKill: 'spec',
     what: 'is_local turned off, making the setting session-level',
     file: F.guc,
-    from: "  await runner.rawQuery('select set_config(?, ?, ?)', [guc, tenantId, true])",
-    to: "  await runner.rawQuery('select set_config(?, ?, ?)', [guc, tenantId, false])",
+    // RE-POINTED 2026-11-03, when ISO-13's scan landed. The flag used to be the third BINDING and
+    // this mutant flipped it there; `check-rls-scope-choke.mjs`'s rule 3 reported that spelling as
+    // the frozen tree's own, so the setter now writes the literal into the SQL and the two bindings
+    // are the name and the tenant id. The mutant is the same act against the new spelling, and it is
+    // worth noting that it is now caught twice over: the spec still asserts the statement, and rule 3
+    // refuses a third argument that is not the literal `true`, which this campaign's oracles do not
+    // include and which is therefore a strengthening this line does not measure.
+    from: "  await runner.rawQuery('select set_config(?, ?, true)', [guc, tenantId])",
+    to: "  await runner.rawQuery('select set_config(?, ?, false)', [guc, tenantId])",
     why: 'a session GUC on a pooled connection outlives the request and is read by whichever tenant reuses the connection next, which is a cross-tenant read with no code change anywhere else',
   },
   {
@@ -426,9 +443,64 @@ const restore = () => {
   for (const [rel, text] of originals) write(rel, text)
 }
 
-process.on('SIGINT', () => {
+/**
+ * `--dry-run` checks only that every mutation target is still present, and runs no oracle.
+ *
+ * ADDED 2026-11-03, AND THIS CAMPAIGN WAS THE ONE THAT DID NOT HAVE IT. The flag was invented for the
+ * siblings written after this file, and `kill-iso05-mutants.mjs` records why: importing that module to
+ * read its mutant list "started a 31-mutant run that had to be killed". The same reasoning applies
+ * here and the flag was simply never backported, so `--dry-run` on this campaign was an argument
+ * nothing read. What that cost was measured the hard way, by a run of
+ * `timeout 240 node kill-iso02-mutants.mjs --dry-run` during ISO-13's commit: the flag was ignored,
+ * the real campaign started, the timeout killed it mid-plant, and five mutants were left in the
+ * working tree across four files. Every gate stayed green over them, because the files were not in
+ * any gate's subject for the properties the mutants changed, and the suite's own count moved from five
+ * failures to ten, which reads like the commit's own work on a tree that already has a declared floor.
+ *
+ * The expensive question stays the default, so nobody gets a dry run when they wanted a campaign.
+ */
+if (process.argv.includes('--dry-run')) {
+  let missing = 0
+  for (const mutant of selected) {
+    for (const edit of [{ file: mutant.file, from: mutant.from }, ...(mutant.extra ?? [])]) {
+      if (!read(edit.file).includes(edit.from)) {
+        console.log(`MISSING  M${mutant.n}  ${edit.file}  ${JSON.stringify(edit.from.slice(0, 70))}`)
+        missing += 1
+      }
+    }
+  }
+  console.log(
+    missing === 0
+      ? `dry run: all ${selected.length} mutant(s) still name code that is there`
+      : `dry run: ${missing} target(s) absent, so the campaign has stopped measuring what it names`
+  )
+  process.exit(missing === 0 ? 0 : 1)
+}
+
+/**
+ * Restore on every signal a run of this file actually receives, and not on `SIGINT` alone.
+ *
+ * `SIGINT` is what a person typing ctrl-c sends. What killed the run of 2026-11-03 was a `timeout`,
+ * which sends `SIGTERM`, and nothing here was listening: the handler that exists to keep the tree
+ * clean was the one signal short of the signal that arrived. `SIGHUP` joins them because a run started
+ * from a shell that goes away gets that one, and `uncaughtException` because an oracle that throws
+ * mid-campaign leaves the same mess as a kill.
+ *
+ * It cannot cover `SIGKILL`, which no process can, and that is the honest residual: a campaign killed
+ * with `-9` leaves the tree mutated and the only repair is `git diff`. So the rule a reader should
+ * take from this block is the one the tree cannot enforce: never put a campaign behind a timeout, and
+ * if one is interrupted, read the diff before trusting any gate.
+ */
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  process.on(signal, () => {
+    restore()
+    process.exit(130)
+  })
+}
+process.on('uncaughtException', (error) => {
   restore()
-  process.exit(130)
+  console.error(`restored the tree after an uncaught error: ${error?.message ?? error}`)
+  process.exit(1)
 })
 
 const results = []

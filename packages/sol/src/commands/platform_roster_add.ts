@@ -2,6 +2,7 @@ import { BaseCommand, args, flags } from '@adonisjs/core/ace'
 import type { CommandOptions } from '@adonisjs/core/types/ace'
 import db from '@adonisjs/lucid/services/db'
 import { getConfig } from '../config.js'
+import { centralTable } from '../isolation/unpublished/central_table.js'
 
 /**
  * SCP-05's roster writer, and the reason the roster needs one at all.
@@ -83,7 +84,9 @@ export default class PlatformRosterAdd extends BaseCommand {
     // than a check here. The engine cannot carry the vocabulary either, which the hardening pass
     // measured [E3-R1c].
     await db.connection(connectionName).rawQuery(
-      `INSERT INTO sol_platform_roster (principal_kind, principal_name, grants, note)
+      // QUALIFIED since 2026-11-03, for the reason `central_table.ts` carries: unqualified, this
+      // write landed in whichever schema headed the provisioning connection's `search_path`.
+      `INSERT INTO ${centralTable('sol_platform_roster')} (principal_kind, principal_name, grants, note)
          VALUES (?, ?, ?, NULLIF(?, ''))
          ON CONFLICT (principal_kind, principal_name)
          DO UPDATE SET grants = EXCLUDED.grants, note = EXCLUDED.note`,

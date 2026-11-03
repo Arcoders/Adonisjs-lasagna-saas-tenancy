@@ -2,6 +2,7 @@ import { BaseCommand, args, flags } from '@adonisjs/core/ace'
 import type { CommandOptions } from '@adonisjs/core/types/ace'
 import db from '@adonisjs/lucid/services/db'
 import { getConfig } from '../config.js'
+import { centralTable } from '../isolation/unpublished/central_table.js'
 
 /**
  * SCP-05's revocation, and the reason it is a command rather than a method.
@@ -67,9 +68,15 @@ export default class PlatformRevoke extends BaseCommand {
     // already the role those functions run as, and a function would only re-enter the same privilege
     // from a connection no serving process holds.
     const result = await db.connection(connectionName).rawQuery(
-      `INSERT INTO sol_platform_session_closures (session_id, cause, reason, closed_at, closed_by)
+      // BOTH RELATIONS ARE QUALIFIED, which `check-rls-scope-choke.mjs`'s landing is what surfaced.
+      // They were unqualified until 2026-11-03, so this write landed in whichever schema headed the
+      // provisioning connection's `search_path`: the same absence-class defect ISO-10 closed in two
+      // stubs and wave 4 found as a fourth in SCP-05's ledger stub. No gate can see it, because
+      // ISO-10's scan looks for a hardcoded NAME and this shape is the absence of one.
+      `INSERT INTO ${centralTable('sol_platform_session_closures')}
+         (session_id, cause, reason, closed_at, closed_by)
          SELECT s.id, 'revoked', ?, clock_timestamp(), session_user
-           FROM sol_platform_sessions s
+           FROM ${centralTable('sol_platform_sessions')} s
           WHERE s.id = ?
        ON CONFLICT (session_id) DO NOTHING
        RETURNING session_id`,

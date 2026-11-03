@@ -2,6 +2,7 @@ import { Database } from '@adonisjs/lucid/database'
 import { getConfig } from '../config.js'
 import { deriveScopedRelations } from '../isolation/unpublished/derive_protected_relations.js'
 import { assertIsolationPreconditions } from '../isolation/isolation_preconditions.js'
+import { registerRelationScopeHooks } from '../isolation/relation_scope_hooks.js'
 import { registeredModels } from '../models/registry.js'
 import type { MultitenancyConfig } from '../types/config.js'
 import TenantAdapter from '../isolation/unpublished/tenant_adapter.js'
@@ -100,6 +101,15 @@ export const isolationWiring: ProviderInstaller = {
     // `assertIsolationPreconditions(choice === 'rowscope-pg' ? protectedRelations : [])`, leaves the
     // call unconditional, singular and top-level while restoring the exact behaviour this invariant
     // replaced, so the scan requires the argument to be the identifier bound above.
+    // ISO-12'S RELATION HOOKS, REGISTERED FROM THE REGISTRY AND BEFORE THE PRECONDITIONS. Before,
+    // because a precondition can refuse the boot and a model that reached its first query with no
+    // hook is the state the hooks exist to prevent: on a host that sets the backoffice flag the boot
+    // continues past a plane with no engine wall, and there the hook is the only filter a `preload`
+    // onto a per-tenant child ever meets. Registered from the REGISTRY rather than from a base class
+    // because there are four authoring shapes on this plane and a fifth is one mixin away, so one
+    // derivation covers every model that registered and a model that registered with no hook has no
+    // spelling.
+    registerRelationScopeHooks(registeredModels())
     const preconditions = await assertIsolationPreconditions(protectedRelations)
     // The warnings come back as DATA because the choke takes one argument, so the sink the provider
     // owns cannot travel into it. ISO-05 wrote the text and it has not moved. ISO-05's recording of

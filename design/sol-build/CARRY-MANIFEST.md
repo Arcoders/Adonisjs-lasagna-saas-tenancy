@@ -85,7 +85,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 
 | File | Core reach | To | Entry | Verdict | Why | Changed by |
 |---|---|---|---|---|---|---|
-| `configure.ts` | `.` | `packages/sol/src/configure.ts` | `.` | rewritten | names-departing, old-name, split, string-paths |  |
+| `configure.ts` | `.` | `packages/sol/src/configure.ts` | `.` | rewritten | names-departing, old-name, split, string-paths | wave 4 |
 | `index.ts` | orphan, nothing reaches it |  | unpublished | dropped |  |  |
 | `src/commands/activate_tenant.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/activate_tenant.ts` | unpublished | carried |  |  |
 | `src/commands/audit_cli_action.ts` | internal, 4 entries import it | `packages/sol/src/commands/audit_cli_action.ts` | unpublished | carried |  |  |
@@ -312,7 +312,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/services/doctor/checks/circuit_breaker_check.ts` | `.`, `./services` | `packages/sol/src/health/unpublished/circuit_breaker_check.ts` | unpublished | carried |  |  |
 | `src/services/doctor/checks/connection_pool_check.ts` | `.`, `./services` | `packages/sol/src/health/unpublished/connection_pool_check.ts` | unpublished | carried |  |  |
 | `src/services/doctor/checks/failed_tenants_check.ts` | `.`, `./services` | `packages/sol/src/health/unpublished/failed_tenants_check.ts` | unpublished | carried |  |  |
-| `src/services/doctor/checks/index.ts` | `.`, `./services` | `packages/sol/src/health/built_in_checks.ts` | `/health` | rewritten | imports-departing, re-exports |  |
+| `src/services/doctor/checks/index.ts` | `.`, `./services` | `packages/sol/src/health/built_in_checks.ts` | `/health` | rewritten | imports-departing, re-exports | wave 4 |
 | `src/services/doctor/checks/long_running_queries_check.ts` | `.`, `./services` | `packages/sol/src/health/unpublished/long_running_queries_check.ts` | unpublished | carried |  |  |
 | `src/services/doctor/checks/membership_gate_check.ts` | `.`, `./services` | `packages/sol/src/health/unpublished/membership_gate_check.ts` | unpublished | carried |  |  |
 | `src/services/doctor/checks/metrics_freshness_check.ts` | `.`, `./services` | `@adonisjs-lasagna/metrics` | unpublished | departs |  |  |
@@ -419,7 +419,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/types/index.ts` | `./types` |  | unpublished | dropped |  |  |
 | `src/types/isthmus.ts` | `.`, `./events`, `./sdk`, `./types` | `packages/sol/src/types/isthmus.ts` | `/types` | carried |  |  |
 | `src/utils/audit_export.ts` | chained, only through 1 named file, one of them `src/commands/tenant_audit_export.ts` | `packages/sol/src/audit/unpublished/audit_export.ts` | unpublished | carried |  |  |
-| `src/utils/backoffice_table.ts` | `./sdk` | `packages/sol/src/isolation/backoffice_table.ts` | `/isolation` | rewritten | doc-comment |  |
+| `src/utils/backoffice_table.ts` | `./sdk` | `packages/sol/src/isolation/backoffice_table.ts` | `/isolation` | rewritten | doc-comment | wave 4 |
 | `src/utils/cache.ts` | `.`, `./services` | `packages/sol/src/observability/cache.ts` | `/observability` | rewritten | forced-export |  |
 | `src/utils/concurrency.ts` | `./internal` | `packages/sol/src/sdk/concurrency.ts` | `/sdk` | rewritten | abi-rigor |  |
 | `src/utils/crypto.ts` | `./internal` | `packages/sol/src/secrets/crypto.ts` | `/secrets` | carried |  |  |

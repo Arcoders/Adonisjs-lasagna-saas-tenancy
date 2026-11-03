@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { answerIso15 } from '../../../helpers/iso15_facts.js'
 import IsolationDriverRegistry from '../../../../src/isolation/registry.js'
 import { ISOLATION_CONTRACT_VERSION } from '../../../../src/isolation/driver.js'
 import {
@@ -62,11 +63,22 @@ function fakeDb(options: { applied?: string[]; protect?: boolean } = {}) {
   const protect = options.protect ?? true
   return {
     calls,
-    probes: () => calls.filter((call) => call.sql.includes('pg_class')),
+    // THE FILTER IS `relrowsecurity` AND NOT `pg_class`, which ISO-15 forced and is worth the line.
+    // ISO-15's layer-one statement names `pg_class` too, in the subqueries that read each relation's
+    // owner, so once that read landed behind the same choke this counter answered three where the
+    // catalog probe had run once. `relrowsecurity` is projected by ISO-08's declaration and by
+    // nothing else, so it counts the probe and only the probe.
+    probes: () => calls.filter((call) => call.sql.includes('relrowsecurity')),
     connection(name: string) {
       return {
         async rawQuery(sql: string, bindings: unknown[] = []) {
           calls.push({ connection: name, sql, bindings })
+          // ISO-15's reads, answered as the host its own invariant requires: layer one clean and each
+          // axis its recorded set. It is chained FIRST and returns `undefined` for everything else,
+          // so a statement neither side recognises still falls through to the branches below rather
+          // than becoming an empty result that reads like a clean answer.
+          const iso15 = answerIso15(sql, bindings)
+          if (iso15) return iso15
           if (sql.includes('information_schema.tables')) {
             return { rows: applied.length > 0 ? [{ name: 'adonis_schema' }] : [] }
           }
@@ -252,13 +264,18 @@ test.group('ISO-06 the choke runs the probe for a schema-pg host', (group) => {
   /** The per-plane row the choke recorded, which is the only place its findings are readable. */
   const recorded = (plane: string) => protectedSetReport()?.find((row) => row.plane === plane)
 
-  const schemaPgSetup = (options: Parameters<typeof fakeDb>[0] = {}) => {
+  const schemaPgSetup = (
+    options: Parameters<typeof fakeDb>[0] = {},
+    // ISO-09's flag arrives through the configuration this choke reads, so the one case that needs
+    // it overrides here rather than reaching for a second setup function.
+    configOverrides: Partial<MultitenancyConfig> = {}
+  ) => {
     const driver = new SchemaPgDriver({ templateConnectionName: 'tenant' })
     const db = fakeDb(options)
     const relations = deriveScopedRelations([FixtureInvoice], driver.protection, 'tenant_id')
     __setIsolationPreconditionDepsForTests({
       db: db as never,
-      config: CONFIG,
+      config: { ...CONFIG, ...configOverrides },
       protection: driver.protection,
       catalog: driver.catalog,
     })
@@ -325,18 +342,42 @@ test.group('ISO-06 the choke runs the probe for a schema-pg host', (group) => {
     assert.lengthOf(db.probes(), 1)
   })
 
-  test('a plane whose migration the ledger lacks is warned about as DATA, not emitted', async ({
+  test('a plane whose migration the ledger lacks refuses THROUGH the choke', async ({ assert }) => {
+    // ISO-09'S DEFAULT INSTALL REACHED THROUGH ISO-06'S CHOKE, and this test asserted a WARNING
+    // until ISO-09 landed. What it holds now is that the refusal travels through the one call the
+    // provider makes: the choke is where every boot-time isolation precondition is asserted, so a
+    // precondition added by a later invariant is a line in that function rather than a second
+    // unconditional statement somebody has to remember to add to the provider.
+    const { db, relations } = schemaPgSetup({ applied: [] })
+    try {
+      await assertIsolationPreconditions(relations)
+      assert.fail('the choke should have refused')
+    } catch (error) {
+      assert.include(String((error as Error).message), PLANE_ROW_SCOPE.backoffice.installedBy)
+    }
+    // NOTHING WAS PROBED, which is the same honest skip as before and is worth keeping asserted: the
+    // policies are not there, so there is nothing to find, and the refusal is about the migration
+    // rather than about a probe that came back empty.
+    assert.lengthOf(db.probes(), 0)
+  })
+
+  test('with the flag set the choke returns the warning as DATA, not an emission', async ({
     assert,
   }) => {
-    // The choke takes one argument, so the provider's deferred logger sink cannot travel into it and
-    // the warnings come back as values. The text has not moved from where ISO-05 wrote it.
-    const { db, relations } = schemaPgSetup({ applied: [] })
+    // The half that survives of the test this replaced, and the reason it is still worth a case:
+    // `assertIsolationPreconditions` takes ONE argument, so the provider's deferred logger sink
+    // cannot travel into it and the warnings have to come back as values. ISO-06 requires the single
+    // argument and this is what notices if the warning ever becomes an emission from inside the
+    // choke. The text has not moved from where ISO-05 wrote it.
+    const { db, relations } = schemaPgSetup(
+      { applied: [] },
+      { acknowledgeNoBackofficeBackstop: true }
+    )
     const result = await assertIsolationPreconditions(relations)
     assert.isFalse(recorded('backoffice')?.armed)
     assert.isNotEmpty(result.warnings)
     assert.isTrue(result.warnings.some((w) => w.includes(PLANE_ROW_SCOPE.backoffice.installedBy)))
-    // Nothing was probed, because nothing is armed. That is the honest skip and not the defect: the
-    // policies are not there, so there is nothing to find.
+    assert.isTrue(result.warnings.some((w) => w.includes('acknowledgeNoBackofficeBackstop')))
     assert.lengthOf(db.probes(), 0)
   })
 

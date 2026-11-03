@@ -114,9 +114,18 @@ const MUTANTS = [
     mustKill: 'self-test',
     what: 'the lookbehind dropped from the raw-SQL pattern, so a property access reads as a relation',
     file: F.gate,
-    from: '    re: /(?<![.\\w$])backoffice\\.(?!(?:js|ts|mjs|cjs|json|d\\.ts)\\b)[a-z_]{2,}/,',
-    to: '    re: /\\bbackoffice\\.(?!(?:js|ts|mjs|cjs|json|d\\.ts)\\b)[a-z_]{2,}/,',
+    from: "    re: /(?<![.\\w$])backoffice\\.(?!(?:js|ts|mjs|cjs|json|d\\.ts)\\b)(?!table\\s*\\()[a-z_]{2,}/,",
+    to: "    re: /\bbackoffice\\.(?!(?:js|ts|mjs|cjs|json|d\\.ts)\\b)(?!table\\s*\\()[a-z_]{2,}/,",
     why: "the carried pattern restored, and it is the one change this scan could not inherit. `backoffice` is a KEY of ISO-09's `PLANE_ROW_SCOPE` as well as a schema, so `PLANE_ROW_SCOPE.backoffice.guc` matches `\\b` exactly as a qualified relation does; on the first real run that was four false positives, in `rls.ts`, `row_scope.ts` and two specs. This mutant is the measurement, because without it the paragraph claiming the lookbehind is load-bearing is a claim",
+  },
+  {
+    n: 15,
+    mustKill: 'self-test',
+    what: "ISO-12's member lookahead dropped, so the published choke's own call reads as a relation",
+    file: F.gate,
+    from: "    re: /(?<![.\\w$])backoffice\\.(?!(?:js|ts|mjs|cjs|json|d\\.ts)\\b)(?!table\\s*\\()[a-z_]{2,}/,",
+    to: "    re: /(?<![.\\w$])backoffice\\.(?!(?:js|ts|mjs|cjs|json|d\\.ts)\\b)[a-z_]{2,}/,",
+    why: "ISO-12 publishes its choke as a namespace object named `backoffice`, so every correct caller writes `backoffice.table(trx, name)` and that is textually what the raw-SQL pattern forbids. The lookbehind cannot reach it, because a namespace object at the start of an expression is preceded by no dot. Without this mutant the paragraph claiming the member lookahead is what admits the choke is a claim; with it, the discrimination case that admits such a call goes red. Its NARROWNESS is held by the sibling case in the same table, a qualified FUNCTION call, which must stay flagged: excluding every member followed by `(` was tried and refused, because it blinds the pattern to the 14 references per file ISO-10 had just repaired in the two WORM stubs",
   },
   {
     n: 8,
@@ -266,9 +275,37 @@ const restore = () => {
   for (const [rel, text] of originals) write(rel, text)
 }
 
-process.on('SIGINT', () => {
+/**
+ * Restore on every signal a run of this file actually receives, and not on `SIGINT` alone.
+ *
+ * `SIGINT` is what a person typing ctrl-c sends. What killed the run of 2026-11-03 was a `timeout`,
+ * which sends `SIGTERM`, and nothing was listening: the handler that exists to keep the tree clean was
+ * the one signal short of the signal that arrived, and it left five live mutations in four files with
+ * every gate in the repository green. `SIGHUP` joins them because a run started from a shell that goes
+ * away gets that one, and `uncaughtException` because an oracle that throws mid-campaign leaves the
+ * same mess as a kill.
+ *
+ * WIDENED HERE ON 2026-11-03, AND THE REASON IS WHY THIS BLOCK IS LONG. The incident was repaired in
+ * `kill-iso02-mutants.mjs` alone, which is where it happened, and the other six campaigns kept the
+ * narrow handler: the same defect, unfixed, in six files, exactly as `--dry-run` was invented for the
+ * later siblings and never retroported to the first. A repair applied only where the incident landed
+ * is not a repair of the class.
+ *
+ * It cannot cover `SIGKILL`, which no process can, and that is the honest residual: a campaign killed
+ * with `-9` leaves the tree mutated and the only repair is `git diff`. So the rule a reader should take
+ * from this block is the one the tree cannot enforce: never put a campaign behind a timeout, and if one
+ * is interrupted, read the diff before trusting any gate.
+ */
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  process.on(signal, () => {
+    restore()
+    process.exit(130)
+  })
+}
+process.on('uncaughtException', (error) => {
   restore()
-  process.exit(130)
+  console.error(`restored the tree after an uncaught error: ${error?.message ?? error}`)
+  process.exit(1)
 })
 
 if (process.argv.includes('--dry-run')) {

@@ -102,12 +102,16 @@ test.group('ISO-09 the row-scope setter and its brand', (group) => {
 
     assert.lengthOf(statements, 1)
     const [sql, bindings] = statements[0]!
-    assert.equal(sql, 'select set_config(?, ?, ?)')
-    assert.deepEqual(bindings, [DEFAULT_BACKOFFICE_RLS_GUC, TENANT, true])
-    // `is_local` is the third binding and it is `true` always. A session-level setting on a pooled
-    // connection would outlive the request and be read by whichever tenant reuses the connection
-    // next, which is why `rls.ts` has refused to make it an option since the frozen tree.
-    assert.isTrue(bindings[2])
+    // THE FLAG IS IN THE SQL AND NOT IN THE BINDINGS, which is ISO-13's second scan subject. This
+    // assertion read `set_config(?, ?, ?)` with `true` as a third binding until
+    // `check-rls-scope-choke.mjs` landed and reported the setter: that is the frozen monorepo's own
+    // spelling at `services/isolation/rls.ts:91`, which ISO-13 says "is not carried across". Bound,
+    // the flag is a runtime value that was correct at every caller and that nothing could hold.
+    assert.equal(sql, 'select set_config(?, ?, true)')
+    assert.deepEqual(bindings, [DEFAULT_BACKOFFICE_RLS_GUC, TENANT])
+    // A session-level setting on a pooled connection would outlive the request and be read by
+    // whichever tenant reuses the connection next, which is why there is no option here.
+    assert.notInclude(sql, 'false')
   })
 
   test('the two planes name two settings, and neither is the other', ({ assert }) => {

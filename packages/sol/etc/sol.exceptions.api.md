@@ -79,6 +79,27 @@ export class ScopedTransactionMismatchException extends Exception {
 }
 
 // @public
+export const SHARED_PLANE_REFUSALS: readonly ["undeclared-relation", "plane-mismatch", "no-scope"];
+
+// @public (undocumented)
+export type SharedPlaneRefusal = (typeof SHARED_PLANE_REFUSALS)[number];
+
+// @public
+export class SharedPlaneRelationException extends Exception {
+    constructor(args: {
+        refusal: SharedPlaneRefusal;
+        relation: string;
+        detail: string;
+    });
+    // (undocumented)
+    static readonly code = "E_SHARED_PLANE_RELATION";
+    readonly refusal: SharedPlaneRefusal;
+    readonly relation: string;
+    // (undocumented)
+    static readonly status = 500;
+}
+
+// @public
 export class TenantAccessForbiddenException extends Exception {
     // (undocumented)
     static readonly code = "E_TENANT_ACCESS_FORBIDDEN";

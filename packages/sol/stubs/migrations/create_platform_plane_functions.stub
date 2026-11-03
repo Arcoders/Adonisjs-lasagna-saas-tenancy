@@ -1,0 +1,121 @@
+{{{
+  exports({ to: app.migrationsPath(`${Date.now()}_create_platform_plane_functions.ts`) })
+}}}
+import { BaseSchema } from '@adonisjs/lucid/schema'
+import db from '@adonisjs/lucid/services/db'
+import {
+  getConfig,
+  renderPlatformPlaneObjects,
+  renderPlatformFunctionGrants,
+  seedDesignatedRoleSql,
+  servingConnectionNames,
+  sessionUserOf,
+  SEEDED_DESIGNATION_REASON,
+} from '@adonisjs-lasagna/sol'
+
+/**
+ * ISO-13's central-plane migration: the functions every platform policy calls, and the set of
+ * connections allowed to present a claim to them.
+ *
+ * `06-isolation.md`'s ISO-13 admits a read across tenants only inside a recorded, unexpired, unclosed
+ * and granted platform session, on a connection the host designated, at read committed. The session
+ * itself is `08-scope.md`'s SCP-05 and its ledger arrived with the migration beside this one. What
+ * arrives here is the half that lives in the engine: six \`SECURITY DEFINER\` functions, the
+ * append-only relation the third of them reads, and the grants that let the application execute them.
+ *
+ * IT RUNS ON EVERY POSTGRESQL HOST, whatever it decided about the shared plane's backstop. That is
+ * ISO-13's statement and the reason these objects are the CENTRAL plane's rather than the shared
+ * plane's: a satellite's policy can then name them on a host that declined the row policies as on a
+ * default one, and a host that stops declining does not have to create them retroactively.
+ *
+ * RUN IT ON THE PROVISIONING CONNECTION, which is what \`isolation.provisionConnectionName\`
+ * configures and what every other sol migration already runs on. The objects it creates are owned by
+ * the role that runs it, and ISO-15 reads at boot that the role the application SERVES with is not
+ * that role and is not a member of it: the whole arrangement rests on the owner's credentials being
+ * absent from the serving process.
+ *
+ * NOTHING HERE IS HAND-WRITTEN SQL, and that is deliberate rather than tidy. Every statement comes
+ * from sol's renderer, so ISO-09's boot guard compares the catalog against the same output this
+ * migration installed, and the fault-injection spec installs what the renderer emits rather than a
+ * copy of it: a mutant of the renderer can only turn red a spec that reads the renderer. Editing the
+ * SQL here would break that tie and the next boot would refuse, naming the policy that disagreed.
+ */
+
+/**
+ * The role your application connects as, which the functions below are granted EXECUTE on.
+ *
+ * It is the same constant the session ledger's migration carries and it is a host fact rather than a
+ * configuration field: sol never connects as this role and has no way to ask who you are. Set it to
+ * the role in your \`config/database.ts\` for the connections that serve requests and jobs.
+ */
+const RUNTIME_ROLE = 'app_runtime'
+
+export default class extends BaseSchema {
+  async up() {
+    // Read when the migration RUNS and never when \`configure\` wrote it, which is ISO-10's rule: the
+    // config file is published in the same \`configure\` run, so interpolating there would bake in the
+    // default and a host that renamed its central schema would get its functions somewhere nothing
+    // reads. Read inside the method and not at module level, because a module-level read runs when
+    // the migrator IMPORTS this file to collect what it is going to execute.
+    const schema = getConfig().centralSchemaName
+
+    for (const statement of renderPlatformPlaneObjects(schema)) {
+      await this.db.rawQuery(statement)
+    }
+
+    // THE SEEDING ASKS EACH SERVING BACKEND WHAT IT IS, and does not read the name the configuration
+    // carries. An application that authenticates through a connection string, a \`PGUSER\`, or a
+    // pooler that rewrites the server-side user is otherwise seeded with a name matching no backend:
+    // it boots clean, serves tenants normally, and refuses every cross-tenant read at its first sweep
+    // [F6-N1, F6-N2, F6-N3]. One row per distinct answer.
+    //
+    // What this seeds is the WEAKER of the two postures ISO-13 describes, on purpose. The set then
+    // contains the role the request path already holds, so the clause admits every connection this
+    // host has; the alternative was an empty set, which refuses every cross-tenant read on every host
+    // with nothing to set [F2-U1]. \`node ace doctor\` reports which posture you are in, and you
+    // narrow it by running cross-tenant work as a role your request path does not hold.
+    const observed = new Set()
+    for (const name of servingConnectionNames()) {
+      const role = await sessionUserOf(db.connection(name))
+      if (role) observed.add(role)
+    }
+    for (const role of observed) {
+      await this.db.rawQuery(seedDesignatedRoleSql(schema), [role, SEEDED_DESIGNATION_REASON])
+    }
+
+    // EXECUTE on a new function is granted to PUBLIC with no GRANT anybody writes, which is the
+    // hazard ISO-15's fourth axis exists for, so the renderer revokes first and grants explicitly. A
+    // designated role that holds no privilege on the shared plane fails a sweep with the same
+    // \`42501\` the clause itself raises [F6-P2, F6-P3, F6-P4], so a role you designate later needs
+    // the plane's own grants too, which each relation's migration carries.
+    for (const statement of renderPlatformFunctionGrants(schema, [RUNTIME_ROLE, ...observed])) {
+      await this.db.rawQuery(statement)
+    }
+  }
+
+  async down() {
+    const schema = getConfig().centralSchemaName
+    const quoted = `"${schema.replace(/"/g, '""')}"`
+
+    // CASCADE on the claim function alone would take the five that call it, and naming all six is
+    // what makes a reader of this \`down\` able to see what the \`up\` created. The designated set is
+    // dropped last, because the resolver reads it.
+    for (const signature of [
+      'sol_platform_session_assert()',
+      'sol_platform_unattributed_write_allowed(text, text)',
+      'sol_platform_read_denied(text)',
+      'sol_platform_read_allowed(text, text)',
+      'sol_platform_session_resolve()',
+      'sol_platform_claim()',
+    ]) {
+      await this.db.rawQuery(`DROP FUNCTION IF EXISTS ${quoted}.${signature};`)
+    }
+
+    // The trigger function goes with CASCADE because its trigger is what depends on it, and the
+    // relation it guards is dropped in the same breath.
+    await this.db.rawQuery(
+      `DROP FUNCTION IF EXISTS ${quoted}.sol_platform_designated_no_delete() CASCADE;`
+    )
+    await this.db.rawQuery(`DROP TABLE IF EXISTS ${quoted}.sol_platform_designated_roles;`)
+  }
+}

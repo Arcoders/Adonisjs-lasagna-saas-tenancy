@@ -1,4 +1,5 @@
 import type { HttpContext } from '@adonisjs/core/http'
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import type { TenantModelContract } from './contracts.js'
 import type { PlatformGrant, PlatformGrantSet } from './platform_grants.js'
 import type { ScopeAdmissionSet, ScopeEntryKind } from './scope.js'
@@ -23,18 +24,33 @@ import type { ScopeAdmissionSet, ScopeEntryKind } from './scope.js'
  * holding it to one site. SCP-05 says that in its own words and
  * `platform_session.spec.ts` counts the sites.
  *
- * WHAT WAVE 3 PUBLISHES AND WHAT IT DOES NOT. SCP-05's statement carries two more mints,
- * `session.readTransaction(fn)` and `session.unattributedTransaction(fn)`, which open transactions
- * against the backoffice plane scoped to no tenant. They are `06-isolation.md`'s ISO-13 and land in
- * wave 4 with it, together with their two brands and SCP-04's adapter branch admitting them, which
- * section 4 requires and which the review's second panel corrected a first version of this ordering
- * into. So this module declares no `PlatformReadTransaction`: a type whose only producer arrives a
- * wave later is a published name a host could hold and never obtain, and the adapter branch that
- * would admit it would be a branch whose condition no code can reach. `session.enterTenant` is wave
- * 3's and landed with the member of `ActiveTenantScope` it sets, in this wave's second commit, so
- * the one mint this module does declare is the one whose reader exists.
+ * THE TWO PLATFORM MINTS ARE HERE NOW, which is the paragraph this one replaces becoming false on
+ * purpose. Until wave 4 this module declared no `PlatformReadTransaction`, on the reasoning that a
+ * type whose only producer arrives a wave later is a published name a host could hold and never
+ * obtain, and that the adapter branch admitting it would be a branch whose condition no code can
+ * reach. Both producers land in the same change as the engine that admits them, which is what
+ * `06-isolation.md` section 4 requires of ISO-13 and what the review's second panel corrected a
+ * first version of the ordering into, so the brands below are declared beside the session's and the
+ * two methods are members of the interface rather than a promise about one.
  */
 declare const PLATFORM_SESSION: unique symbol
+
+/**
+ * The two platform transactions' brand keys, declared here and minted in
+ * `isolation/platform_transaction.ts`, which is the arrangement every other brand in this package
+ * already has.
+ *
+ * THEY ARE TWO SYMBOLS AND NOT ONE WITH A DISCRIMINANT, because the two transactions are admitted by
+ * different code for different reasons: ISO-03's sweep and ISO-12's unfiltered overload take the read
+ * and must refuse the write, and ISO-13's engine admits a null-tenant insert under the write and
+ * refuses it under the read. One symbol with a `mode` member would make each of those refusals a
+ * runtime comparison on a field, where today it is the absence of a property no other module can
+ * write. The review's type probe measured the difference it buys: `acrossTenants` refuses the
+ * unattributed write transaction with "No overload matches this call" rather than admitting it and
+ * failing at the engine.
+ */
+declare const PLATFORM_READ_TRANSACTION: unique symbol
+declare const UNATTRIBUTED_WRITE_TRANSACTION: unique symbol
 
 /**
  * The request brand's key, on the same footing and for the same reason as the session's.
@@ -326,4 +342,90 @@ export interface PlatformSession {
    * settle path.
    */
   close(reason: string): Promise<void>
+
+  /**
+   * Open a read across tenants on the shared plane, and run `fn` inside it.
+   *
+   * It is ISO-13's first mint and one of the two places in this package that set the platform claim.
+   * The transaction is read only and at read committed, both of which the engine checks rather than
+   * trusts: a write inside it fails `25006`, an attempt to change either mode after the first
+   * statement fails `25001`, and a claim presented in a repeatable-read transaction is refused,
+   * because a closure performed from another connection is invisible to a repeatable-read snapshot
+   * and the session would keep reading after it was closed.
+   *
+   * WHAT IT DOES NOT TAKE IS A TENANT, and that is the whole difference from `enterTenant`.
+   * This transaction carries no tenant claim at all, so the tenant policy admits none of its rows
+   * and the platform policy is what admits them, per relation and per grant. A sweep therefore reads
+   * exactly the relations whose model declared a grant this session holds, and a relation whose
+   * model declared `denied` stays unreadable to every session there can ever be.
+   *
+   * THE SECRET NEVER REACHES THE CALLER. `fn` is handed a Lucid transaction client carrying this
+   * session, so a sweep can attribute what it writes elsewhere, and the claim it presented is
+   * transaction-local and gone at commit.
+   */
+  readTransaction<T>(fn: (trx: PlatformReadTransaction) => T | Promise<T>): Promise<T>
+
+  /**
+   * Open a read-write transaction that may write the rows no tenant owns, and run `fn` inside it.
+   *
+   * It is ISO-13's second mint. The engine admits exactly one write from it, an insert or a delete of
+   * a null-tenant row of a relation whose `tenantNull` is `unattributed`, under
+   * `shared-plane:write-unattributed` and that relation's own grant; every other write meets the
+   * tenant policy and is refused. A member of `13-audit-worm.md`'s `IMMUTABLE_TABLES` has no platform
+   * write policy at all, because WRM-11 owns its appends and a second route to them is a second
+   * answer to who may write the evidence.
+   *
+   * IT IS A SEPARATE GRANT AND A SEPARATE MINT FROM THE READ, which is the shape the grant registry
+   * already carries: a sweep that reports is overwhelmingly more common than one that writes, and a
+   * single mint covering both would make every reporting principal a writer. The two never share a
+   * transaction, because permissive policies combine with `OR` and a transaction carrying both claims
+   * would read every tenant; `check-rls-scope-choke.mjs` is what keeps them apart.
+   */
+  unattributedTransaction<T>(fn: (trx: UnattributedWriteTransaction) => T | Promise<T>): Promise<T>
+}
+
+/**
+ * ISO-13's first value: a Lucid transaction client whose engine admits a read across tenants.
+ *
+ * IT EXTENDS A THIRD-PARTY TYPE FOR THE REASON `ScopedTransaction` ALREADY RECORDS, and that is a
+ * decided question rather than a convenience: ABI-03's allowlist takes Lucid's
+ * `TransactionClientContract` as its one class-two entry, answered by the user on 2026-11-01,
+ * because a structural stand-in would leave the brand unforgeable and also unusable, since a host
+ * would hold a value no Lucid builder accepts.
+ *
+ * ISO-13's mechanism field calls the two "type aliases carrying a unique-symbol brand, not classes",
+ * and these are interfaces extending one, which is the same property by the spelling this package
+ * already uses twice. What the invariant's sentence is about is that neither is a class with a
+ * constructor a caller could reach, and an interface has none to reach. Writing these two as type
+ * aliases intersecting the Lucid contract, while `ScopedTransaction` beside them is an interface
+ * extending it, would be two spellings of one construct, which is the thing discipline rule 3
+ * refuses.
+ *
+ * The session is a member rather than a separate argument because every reader of this transaction
+ * needs it: the adapter asks whether the session is still open before each statement, the audit path
+ * attributes what the sweep writes, and the relation hooks read the brand to tell a declared sweep
+ * from a query that forgot its scope.
+ */
+export interface PlatformReadTransaction extends TransactionClientContract {
+  /** The brand. Unwritable outside the mint, and the reason a literal does not typecheck. */
+  readonly [PLATFORM_READ_TRANSACTION]: true
+
+  /** The session that opened it, whose grants are what the engine admitted the read under. */
+  readonly session: PlatformSession
+}
+
+/**
+ * ISO-13's second value: a Lucid transaction client whose engine admits a write to the rows no tenant
+ * owns.
+ *
+ * It is a distinct type from {@link PlatformReadTransaction} and not a mode of it, for the reason the
+ * two brand symbols carry: the places that admit one and refuse the other are signatures rather than
+ * runtime comparisons, and a single type would turn each of them into a field read.
+ */
+export interface UnattributedWriteTransaction extends TransactionClientContract {
+  /** The brand. Unwritable outside the mint, and the reason a literal does not typecheck. */
+  readonly [UNATTRIBUTED_WRITE_TRANSACTION]: true
+
+  /** The session that opened it, whose grants are what the engine admitted the write under. */
+  readonly session: PlatformSession
 }

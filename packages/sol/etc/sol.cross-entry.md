@@ -47,11 +47,15 @@
 | `./isolation` | `TenantRepositoryContract` | `src/types/contracts.ts` | `./types` | signature |
 | `./isolation` | `Plane` | `src/types/isolation_kind.ts` | `./types` | signature |
 | `./isolation` | `MigrationId` | `src/types/migration_id.ts` | `./types` | signature |
+| `./isolation` | `PlatformReadTransaction` | `src/types/platform_session.ts` | `./types` | signature |
 | `./isolation` | `RowScopeBound` | `src/types/row_scope.ts` | `./types` | signature |
 | `./isolation` | `ActiveTenantScope` | `src/types/scope.ts` | `./types` | signature |
+| `./isolation` | `ScopedTransaction` | `src/types/scope.ts` | `./types` | signature |
+| `./isolation` | `PlatformRead` | `src/types/tenant_null.ts` | `./types` | signature |
 | `./isolation` | `TenantNullMeaning` | `src/types/tenant_null.ts` | `./types` | signature |
 | `./middleware` | `TenantRepositoryContract` | `src/types/contracts.ts` | `./types` | signature |
 | `./models` | `Plane` | `src/types/isolation_kind.ts` | `./types` | signature |
+| `./models` | `PlatformReadTransaction` | `src/types/platform_session.ts` | `./types` | signature |
 | `./models` | `RowScopeBound` | `src/types/row_scope.ts` | `./types` | signature |
 | `./models` | `ActiveTenantScope` | `src/types/scope.ts` | `./types` | signature |
 | `./models` | `PlatformRead` | `src/types/tenant_null.ts` | `./types` | signature |

@@ -59,9 +59,19 @@ export async function setRowScopeGuc(
         `Expected a "class.name" setting such as "app.tenant_id".`
     )
   }
-  // set_config(setting, value, is_local): is_local is always true so the value is scoped to the
-  // current transaction and resets on COMMIT/ROLLBACK. There is no session-level mode and there will
-  // not be one: a session GUC on a pooled connection would persist past the request and be read by
-  // whichever tenant reuses the connection next. All three arguments are bound parameters.
-  await runner.rawQuery('select set_config(?, ?, ?)', [guc, tenantId, true])
+  // set_config(setting, value, is_local): is_local is scoped to the current transaction and resets
+  // on COMMIT/ROLLBACK. There is no session-level mode and there will not be one: a session GUC on a
+  // pooled connection would persist past the request and be read by whichever tenant reuses the
+  // connection next.
+  //
+  // THE FLAG IS A LITERAL AND THE OTHER TWO ARE BOUND, and that asymmetry is ISO-13's second scan
+  // subject rather than a style. This line read `set_config(?, ?, ?)` with `true` passed in the
+  // bindings until `check-rls-scope-choke.mjs` landed and reported it, which is the frozen monorepo's
+  // own spelling at `services/isolation/rls.ts:91` and the one ISO-13 names when it says that
+  // spelling "is not carried across". Bound, the flag is a runtime value: it was `true` at every
+  // caller, and the thing no mechanism could see is that a fourth caller, or a refactor threading a
+  // parameter through, makes it `false` and leaves the setting on the connection for whatever borrows
+  // it next. The name and the tenant id stay bound because `GUC_NAME` and `assertSafeIdentifier` are
+  // what hold those, and a literal there would be an injection site.
+  await runner.rawQuery('select set_config(?, ?, true)', [guc, tenantId])
 }

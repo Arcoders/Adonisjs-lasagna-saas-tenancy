@@ -14,13 +14,19 @@ import type { PlatformCloseCause, PlatformRefusal } from '../audit/platform_audi
 import type { PlatformGrant, PlatformGrantSet } from '../types/platform_grants.js'
 import type { TenantModelContract } from '../types/contracts.js'
 import type { ScopeAdmissionSet, ScopeEntryKind } from '../types/scope.js'
+import {
+  openPlatformRead,
+  openUnattributedWrite,
+} from '../isolation/unpublished/platform_transaction.js'
 import type {
   PlatformAuthorization,
   PlatformPrincipal,
+  PlatformReadTransaction,
   PlatformSession as PlatformSessionContract,
   PlatformSessionOptions,
   PlatformSource,
   OperatorResolution,
+  UnattributedWriteTransaction,
 } from '../types/platform_session.js'
 
 /**
@@ -329,6 +335,65 @@ class PlatformSession {
       options.bypassSoftCap === undefined ? {} : { bypassSoftCap: options.bypassSoftCap }
     )
     return bindTenantScope(scope, { tenant }, fn)
+  }
+
+  /**
+   * See `PlatformSessionContract.readTransaction`.
+   *
+   * IT IS A METHOD ON THIS CLASS BECAUSE OF WHERE THE SECRET LIVES, which is the whole reason the two
+   * mints are not free functions in `isolation/platform_transaction.ts` taking a session. The secret
+   * is a `#` field: no spread, no `Object.keys`, no `JSON.stringify` and no structured clone reaches
+   * it, and neither does another module. So the only code that can hand the claim's value to a
+   * statement is code inside this class, and these two methods are that code. A mint that took the
+   * secret as a parameter would need a caller holding it, and SCP-05's statement that the secret
+   * lives in one object and is never exposed would stop being true at the first such caller.
+   *
+   * WHAT IT CHECKS BEFORE THE ENGINE DOES, and what it deliberately does not. It refuses a session
+   * this process already closed, because a mint on a closed session is a bug in the caller and the
+   * engine's `42501` would name the ledger rather than the mistake. It does NOT re-check the grant,
+   * the expiry or the ledger, and that is the division ISO-13 draws: those three are the engine's
+   * answer, read inside the transaction by the plane's own definer functions, where a closure
+   * performed from another connection and an expiry crossed mid-transaction are both visible. A
+   * check here would be a second, weaker copy of the one that matters, and the first version of the
+   * cross-tenant review was refused for exactly that shape.
+   */
+  async readTransaction<T>(fn: (trx: PlatformReadTransaction) => T | Promise<T>): Promise<T> {
+    this.#assertMintable('readTransaction')
+    return openPlatformRead({ session: this.branded, secret: this.#secret }, fn)
+  }
+
+  /**
+   * See `PlatformSessionContract.unattributedTransaction`.
+   *
+   * The grant is not checked here either, for the reason {@link readTransaction} gives, and here the
+   * reason is stronger rather than merely the same: `shared-plane:write-unattributed` is read by the
+   * write policy of each relation together with that relation's own grant, so the question is not
+   * whether this session may write but which relations it may write, which no check in this process
+   * can answer.
+   */
+  async unattributedTransaction<T>(
+    fn: (trx: UnattributedWriteTransaction) => T | Promise<T>
+  ): Promise<T> {
+    this.#assertMintable('unattributedTransaction')
+    return openUnattributedWrite({ session: this.branded, secret: this.#secret }, fn)
+  }
+
+  /**
+   * The one precondition both mints share, written once because it is one fact about this object.
+   *
+   * It names the method so an operator reading the refusal learns which mint was reached, and it
+   * reuses SCP-05's own refusal vocabulary rather than throwing a bare error, so a closed session met
+   * at a mint and a closed session met at a tenant entry are the same recorded kind.
+   */
+  #assertMintable(method: string): void {
+    if (this.#closed) {
+      throw entryRefusal('session-closed', this, '(no tenant)', {
+        detail:
+          `session.${method} was called on a session this process already closed. A platform ` +
+          `transaction presents the session's claim to the engine, and a closed session has no ` +
+          `claim to present: open a new session through runAsPlatform.`,
+      })
+    }
   }
 
   /**
@@ -875,6 +940,25 @@ async function centralConnection(): Promise<LedgerConnection> {
  * column. So the narrowing is what lets the nulls stay nulls without an assertion at each call, and
  * `rls_boot_probe.ts` already declares its connection the same way for the same kind of reason.
  */
+/**
+ * A central-plane object's name, qualified with the schema the configuration owns.
+ *
+ * It exists because the three calls below named these functions BARE until 2026-11-03, matching a
+ * migration that created them bare, so the pair agreed through the connection's `search_path` rather
+ * than by construction. That worked until something needed to pin a path: ISO-13's plane functions
+ * carry `SET search_path = pg_catalog, pg_temp` and qualify every name they read, which is what makes
+ * a temporary table shadowing the ledger forge nothing, and a function that pins its path cannot
+ * reach a relation whose schema is a property of whoever ran the migration.
+ *
+ * The identifier is quoted rather than interpolated bare, so a host whose central schema needs
+ * quoting is served and a name that would need escaping cannot change the statement's shape. The
+ * schema is operator configuration, validated at wiring, and never per request.
+ */
+function centralRef(name: string): string {
+  const schema = getConfig().centralSchemaName.replace(/"/g, '""')
+  return `"${schema}"."${name}"`
+}
+
 interface LedgerConnection {
   rawQuery(sql: string, bindings?: LedgerBinding[]): Promise<unknown>
   transaction<T>(callback: (trx: LedgerConnection) => Promise<T>): Promise<T>
@@ -936,8 +1020,13 @@ const postgresLedger: PlatformSessionLedger = {
     // uncommitted transaction on another connection would see nothing.
     return conn.transaction(async (trx) => {
       const result = await trx.rawQuery(
+        // QUALIFIED WITH THE CENTRAL SCHEMA, which it was not until 2026-11-03. The migration
+        // created these functions unqualified, so both sides resolved through whatever this
+        // connection's `search_path` headed with and agreed by coincidence rather than by
+        // construction. ISO-13's plane functions pin their own path and cannot rely on that
+        // coincidence, so the migration now qualifies and so does this.
         `SELECT granted, expires_at
-           FROM sol_platform_session_open(?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''))`,
+           FROM ${centralRef('sol_platform_session_open')}(?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''))`,
         [
           args.id,
           args.secret,
@@ -968,7 +1057,7 @@ const postgresLedger: PlatformSessionLedger = {
 
   async close(args) {
     const conn = await centralConnection()
-    await conn.rawQuery(`SELECT sol_platform_session_close(?, ?, ?)`, [
+    await conn.rawQuery(`SELECT ${centralRef('sol_platform_session_close')}(?, ?, ?)`, [
       args.secret,
       args.cause,
       args.reason,
@@ -994,7 +1083,10 @@ const postgresLedger: PlatformSessionLedger = {
    */
   async isOpen(args) {
     const conn = await centralConnection()
-    const result = await conn.rawQuery(`SELECT sol_platform_session_is_open(?) AS open`, [args.id])
+    const result = await conn.rawQuery(
+      `SELECT ${centralRef('sol_platform_session_is_open')}(?) AS open`,
+      [args.id]
+    )
     return firstRow<{ open: boolean }>(result)?.open === true
   },
 }

@@ -171,6 +171,72 @@ export const REGISTER = [
     why: "ISO-06's choke scan, five rules over src/ read from the TypeScript AST: exactly one caller of `assertIsolationPreconditions` with the entry barrels derived from the package's own exports map rather than from a path substring, the call at the top level of `boot` and inside no if, ternary, &&, loop, try or inner function, its sole argument the identifier the module bound to `deriveScopedRelations`, the call present at all, and no production module but the seam's own home calling `__setIsolationPreconditionDepsForTests`. 50 self-test cases, including the five fixtures ISO-06's guard field names and the real package judged last",
   },
   {
+    file: 'check-backoffice-sweeps.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    // ISO-03's ONLY mechanism, which is why this row exists at all: the compiler holds that a sweep
+    // cannot be written without a platform session to mint its transaction, and nothing but this gate
+    // holds that the COUNT cannot rise without a reviewed row. The two are different questions, and
+    // the second is the one a reviewer six months later needs answered, because a principal holding
+    // `shared-plane:read` can sweep any relation whose model opened itself to that grant and that is
+    // the session's whole purpose.
+    //
+    // THE ROW CARRIES A PULL-REQUEST REFERENCE BESIDE ITS REASON, which is section 7's decision 3 as
+    // the user answered it on 2026-11-03: a reason is written once by the author at the moment they
+    // are most convinced, and a reference is checkable later by somebody else. What the gate cannot
+    // do is verify the reference names a real pull request, which its own docblock says out loud, on
+    // the same footing `check-isthmus-pillar.mjs` stands on about copied rows.
+    //
+    // THE LEDGER IS EMPTY TODAY AND THE GATE IS NOT INERT. Nothing in sol sweeps: `acrossTenants` is
+    // published for satellites and for a host's own reporting, and the frozen tree's one sweep, the
+    // webhook delivery drain, leaves with the webhooks satellite. Rule 1 turns the first undeclared
+    // sweep red, so the first row is written by whoever adds the first sweep.
+    why: "ISO-03's ratchet, five rules over src/ with the call sites read from the TypeScript AST rather than matched as text: every `acrossTenants(` call site has a row in `backoffice-sweeps.ledger.json`, every row has its call site so the list only shrinks, every row carries a non-empty reason and a reference shaped like `owner/repo#123`, a bare `#123` or a URL, a commented-out call and the spelling inside a docblock are not hits, and the declaring module is excluded by path while a second module declaring the same name is a call site. 29 self-test cases, including the real package judged last",
+  },
+  {
+    file: 'check-rls-scope-choke.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    // ISO-13's scan, carrying ISO-09's charge as its first rule. Both invariants named this file
+    // before it existed: ISO-09's mechanism gives it "one mint site for each plane's brand" and
+    // ISO-13's scan field gives it four subjects, and `row_scope_bound.ts`'s docblock says out loud
+    // that it holds the mint count by a spec "until then".
+    //
+    // THE CLAIM IS A SETTING AND A SETTING HAS NO OWNER, which is the whole argument for rule 2.
+    // `app.platform_session` is what the engine's policies read, and the engine cannot tell one
+    // caller from another: any code that can issue SQL can issue `set_config`. So what makes the two
+    // mints the one door is not a privilege, it is the measured fact that nothing else in this
+    // package spells the name in a position that sets it, and the day something does, the mode and
+    // the assert that mint performs are both skipped. A row policy is not evaluated over a relation
+    // that yields no row [N18], so the sweep that skipped the assert reads zero rows and raises
+    // nothing, which is R6 with a security consequence.
+    //
+    // IT FOUND THREE THINGS ON ITS FIRST RUN OVER THE REAL PACKAGE, and two of them were already in
+    // the tree. ISO-09's own setter in `unpublished/row_scope_guc.ts` carried
+    // `set_config(?, ?, ?)` with the flag bound as a parameter, which is the frozen monorepo's
+    // spelling at `services/isolation/rls.ts:91` and the one ISO-13's second subject names when it
+    // says that spelling "is not carried across": correct at every caller, and nothing could hold it
+    // so. The renderer's resolver spelled the secret's digest `encode(digest(...))`, and `digest` is
+    // pgcrypto, while SCP-05's ledger stub writes and compares that digest with `sha256` precisely so
+    // that no extension is needed, so on a host without pgcrypto every platform read failed at the
+    // mint's own assert. And `split_part` was unqualified in a definer body.
+    //
+    // ITS OWN SELF-TEST FOUND THE FOURTH, in this gate's reader rather than in the package: the
+    // unqualified-call pattern captured its prefix, which CONSUMES the delimiter, so in
+    // `encode(digest(` the inner call had no character left to match against and every nested pair
+    // reported only its outer name. That is how `digest` passed the first run of rule 5, and it is
+    // now a lookbehind with two cases naming the defect it hid.
+    //
+    // RULES 4 AND 5 PRINT NOT RUN WITHOUT A BUILD. They judge what the renderer EMITS, which is the
+    // only subject that can hold a property about SQL: a scan over the template literals that
+    // assemble these statements reads the same text one indirection earlier and passes a renderer
+    // whose branches build a policy no single literal spells. `npm run check` runs before
+    // `build:all` in the cadence, so a bare run reports them as NOT RUN and still exits 0, which is
+    // what `check-carried-diff.mjs` does for its corpus rules and `check-model-declarations.mjs` for
+    // its emit rules.
+    why: "ISO-13's four scan subjects plus ISO-09's mint count, five rules over ISO-10's derived subject read from the TypeScript AST with one level of string-constant folding so the real set site, which names a module constant rather than the literal, is found at all: exactly one `mintRowScopeBound` call site outside its declaring module, no spelling that SETS `app.platform_session` outside `src/isolation/unpublished/platform_transaction.ts` across `set_config(`, `SET`, `SET LOCAL`, `RESET`, a connection options string and `ALTER ROLE`/`ALTER DATABASE` with a `current_setting` read admitted everywhere, one set site and exactly two exported functions reaching it inside that module, no exported binding whose value is the claim, and `set_config(` with anything but the literal `true` as its third argument anywhere. Rules 4 and 5 import the built renderer and judge its OUTPUT: every platform policy FOR SELECT, INSERT or DELETE with each plane function called inside a scalar subquery with literal arguments only, and every plane function carrying SECURITY DEFINER, the pinned `search_path` and qualified names in its body. 67 self-test cases, the real package judged last. Rules 2 and 3 also judge the twelve shipped `.stub` templates in that subject AS TEXT, which the closing round of 2026-11-03 added: a migration template runs as the OWNER on the provisioning connection and a first version of the loop skipped everything that was not `.ts`, so the most privileged files in the package were outside every rule. What it cannot do is tell a published RECORD reaching the claim through a property from a private one, and `PLANE_ROW_SCOPE.backoffice.platformReadClause.claim` is one by ISO-09's design; the docblock measures what that costs, which is nothing against a forged claim, since the value the engine admits carries a secret no caller can read",
+  },
+  {
     file: 'check-no-hardcoded-backoffice.mjs',
     state: ACTIVE,
     selfTest: true,

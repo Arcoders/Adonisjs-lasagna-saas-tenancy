@@ -10,6 +10,7 @@ import { assertPlatformSessionOpen } from '../../scope/platform_session.js'
 import { scopeOfClient } from '../../scope/scoped_transaction.js'
 import { tokenizeTenantId } from '../../sdk/tenant_token.js'
 import { tenancy } from '../../tenancy.js'
+import { platformSessionOfClient } from './platform_transaction.js'
 import TenantContextResolver from '../../identity/tenant_context_resolver.js'
 import type IsolationDriverRegistry from '../registry.js'
 import type TenantResolverRegistry from '../../identity/registry.js'
@@ -297,6 +298,24 @@ export function assertClientBelongsToScope(
   driver: () => { connectionName: (tenantId: string) => string }
 ): void {
   if (plane === 'central') return
+
+  // ISO-13'S TWO BRANDS, ADMITTED HERE, which is SCP-04's extension of 2026-09-16 and the one branch
+  // without which every declared sweep would be refused. A platform transaction carries no tenant
+  // scope by construction: `session.readTransaction` opens it against the shared plane scoped to no
+  // tenant, which is the whole point, so every compare below would refuse it and the invariant that
+  // exists to make a cross-tenant read possible would have made it unreachable.
+  //
+  // IT IS THE FIRST TEST AND NOT THE LAST. A sweep legitimately runs with no tenant scope active, so
+  // the `no-scope` refusal three lines down would fire before any brand was read. The order is the
+  // mechanism, the same way it is in ISO-12's relation hooks, which test the same brand first for the
+  // same reason.
+  //
+  // WHAT IT ADMITS IS A CLIENT A MINT OPENED AND NOT A CLAIM A CALLER MADE. The reader is structural,
+  // which is the limit SCP-04 already states about its own brand: the keys are type-level symbols
+  // with no runtime existence, so a cast reaches here. What the engine then does with such a client
+  // is the answer that matters, and it is ISO-13's: a forged brand carries no platform claim, so the
+  // platform policy answers false and the read returns nothing.
+  if (platformSessionOfClient(client)) return
 
   const scope = tenancy.currentScope()
   if (!scope) {

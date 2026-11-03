@@ -1,3 +1,4 @@
+export * from './immutable_tables.js'
 export * from './audit_log_destination_registry.js'
 export * from './audit_log_service.js'
 export * from './platform_audit.js'

@@ -35,49 +35,68 @@
     "relations would not be red. It is the only place in this arrangement where the relations are",
     "reachable without a row, and it is reachable only by a host that runs the stub."
   ],
-
   "systemSources": {
     "audit-chain-verify": {
-      "grants": ["shared-plane:read", "audit:read"],
+      "grants": [
+        "shared-plane:read",
+        "audit:read"
+      ],
       "reason": "13-audit-worm.md's WRM-02 verifies the audit chain across every tenant, which is a read that carries no single tenant's claim by construction, plus the chain tables' own grant under WRM-11.",
       "review": "REVIEW-2026-09-16-cross-tenant.md, section 7's decision 4, which is where audit:read was added the day WRM-11 put sol's chain tables behind the platform read clause",
       "wave": 8
     },
     "tenant-exec": {
-      "grants": ["tenant:enter"],
+      "grants": [
+        "tenant:enter"
+      ],
       "reason": "The operator command `node ace tenant:exec` runs an arbitrary ace command inside one or more tenant contexts, which is a platform principal entering a tenant's data and is exactly what tenant:enter names. It holds no shared-plane grant: the command reads the registry to select tenants and then enters them one at a time.",
       "review": "08-scope.md's SCP-05, whose fifth honest limit names this command as the one operator path sol routes through a ledgered system session rather than leaving to the host",
       "excuses": "The wave came off on 2026-11-01, when src/commands/tenant_exec.ts opened this source, and what the row holds open from here is narrower and sharper than what it reserved. Rule 3 binds the NAME at the call site and the gate's own docblock says it judges the spelling and never the grants, so this row is the whole of the review that `grants: ['tenant:enter']` gets: nothing in the scan would notice this command asking for shared-plane:read tomorrow, and what would refuse it at runtime is the roster, by intersection, with a `refused` audit row recording the difference. So what a reviewer is signing here is three things. That an operator running `node ace tenant:exec` may enter ANY tenant the registry carries, in any lifecycle state, because the command selects with --status and --include-deleted and OPERATIONAL_ADMITS is what lets --status=suspended keep meaning something. That it reaches tenant data and never the shared plane: it reads the tenants registry to choose, which is central-plane and needs no grant, and then enters one tenant at a time. And that the reason on every row it writes is the operator's own command line, verbatim, which is the most useful thing that field can carry and is also attacker-chosen text on a host where somebody can already run ace."
     }
   },
-
   "relationExclusions": {
     "src/scope/platform_session.ts": {
-      "relations": ["sol_platform_sessions", "sol_platform_session_closures"],
+      "relations": [
+        "sol_platform_sessions",
+        "sol_platform_session_closures"
+      ],
       "why": "THE MINT NAMES THEM FOR ONE DRIVER ONLY, and it is the one place in this arrangement where a relation is written without a definer function in front of it. `08-scope.md` says it in those words: on `sqlite-memory` the ledger is two plain tables sol writes directly, with no functions, and nothing in the engine reads them. There are no definer functions to route through on that driver, because there is no second role for one to be defined as, so the memory ledger INSERTs. The PostgreSQL ledger in the same module names neither relation: it calls `sol_platform_session_open` and `sol_platform_session_close` and nothing else, which rule 1 holds to this module anyway. So what this row admits is the memory driver's write path, and what it costs is that the gate cannot tell the two implementations apart inside one file: a PostgreSQL path that started writing a relation directly would be covered by this row. Splitting the memory ledger into its own module would close that, at the price of a second module naming the relations and a seam between them, and the honest reading is that it is not worth it while the memory driver's own session is an attribution record rather than an admission control."
     },
     "src/commands/platform_revoke.ts": {
-      "relations": ["sol_platform_sessions", "sol_platform_session_closures"],
+      "relations": [
+        "sol_platform_sessions",
+        "sol_platform_session_closures"
+      ],
       "why": "Section 7's decision 9's command. It writes the closure row as the relations' OWNER on the provisioning connection, which is the one write path in this design that does not go through a definer function and does not need one: the owner is already the role those functions run as. It reads sol_platform_sessions to turn an id into the row it closes."
     },
     "src/commands/platform_roster_add.ts": {
-      "relations": ["sol_platform_roster"],
+      "relations": [
+        "sol_platform_roster"
+      ],
       "why": "The roster's only writer, as the owner on the provisioning connection. It is the half the hardening pass's closing round owed: the migration seeds sol's own system principals from this file's systemSources, and an operator principal is a fact about the host's own people, so without this command the roster would be an admission control with no write path from anywhere. SCP-05's block names a console command here without naming the file, so this row is where the name is pinned."
     },
-    "src/isolation/rls.ts": {
-      "relations": ["sol_platform_sessions", "sol_platform_session_closures"],
-      "why": "06-isolation.md's ISO-13 renders the policies that read both relations inside the engine, which is what makes a session that was not written unable to read. Its check functions are created by ISO-13's own central-plane migration, not by SCP-05's.",
-      "wave": 4
-    },
     "src/health/unpublished/platform_session_check.ts": {
-      "relations": ["sol_platform_sessions"],
+      "relations": [
+        "sol_platform_sessions"
+      ],
       "why": "16-health-doctor.md's HLT-04 line for the open sessions, which reports how many are open and whether the two host hooks are configured. It reads and never writes, and it does not call the authorizer, for the reason section 7's decision 5 gives.",
       "wave": 4
     },
     "src/isolation/rls_boot_probe.ts": {
-      "relations": ["sol_platform_sessions", "sol_platform_session_closures"],
+      "relations": [
+        "sol_platform_sessions",
+        "sol_platform_session_closures"
+      ],
       "why": "06-isolation.md's ISO-15 owner read names both relations in order to read the privileges the runtime role holds on them, which is the check that would otherwise be a claim about an arrangement nobody verified. It lands in wave 4 with the flag it names, which 20-execution.md's eleventh ordering settles.",
       "wave": 4
+    },
+    "src/isolation/platform_read_functions.ts": {
+      "relations": [
+        "sol_platform_sessions",
+        "sol_platform_session_closures",
+        "sol_platform_designated_roles"
+      ],
+      "why": "ISO-13's plane objects, named where the renderer, ISO-09's record and the boot guard all read them from one declaration. THIS ROW REPLACES ONE THAT NAMED src/isolation/rls.ts AND WAS OWED TO WAVE 4, and the re-point is worth a sentence rather than a silent edit: that row was written before ISO-13 had an anchor, and the anchor 23-invariant-anchors.md carries puts the renderer at src/isolation/plane_migration.ts. The renderer reaches both ledger relations through the constants declared here rather than by naming them, so the module this rule actually catches is this one. It declares names and issues no statement: what reads the relations is the SQL the renderer emits, inside SECURITY DEFINER functions the runtime role holds EXECUTE on and no table privilege around, which is the arrangement rather than a way round it. The designated set is named here for the same reason and is written only by node ace sol:platform:designate on the provisioning connection."
     }
   }
 }

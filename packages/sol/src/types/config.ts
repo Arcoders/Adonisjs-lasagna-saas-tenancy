@@ -544,6 +544,34 @@ export interface MultitenancyConfig extends SatelliteConfigRegistry {
    * applied it boots, so there is no posture to acknowledge.
    */
   acknowledgeNoBackofficeBackstop?: boolean
+
+  /**
+   * ISO-15's second flag: this deployment knows its serving role owns, or is a member of the owner
+   * of, its own audit chain and platform session ledger.
+   *
+   * IT IS A SEPARATE FLAG FROM ITS SIBLING AND THE SPLIT IS THE WHOLE POINT, which is section 7's
+   * decision 13 re-answered by the pass of 2026-09-17. A host that declined its row policies has not
+   * thereby declined the integrity of its own audit trail, and a host that cannot split its roles has
+   * not thereby declined its row policies. One flag covering both would have let either decision buy
+   * the other silently, and with this flag set the doctor line reads that the audit trail has
+   * `no guard`, in those words.
+   *
+   * WHY IT EXISTS AT ALL, after the same pass first wrote the refusal with no flag. On a host built
+   * the way the frozen monorepo builds one there is ONE role and it is the serving role, so it is the
+   * only credential that can create the provisioning role. On PostgreSQL 16 and later the creator of
+   * a role is recorded as a member of it with admin option, and the grantor of that automatic grant
+   * is the cluster's bootstrap superuser, so the serving role becomes a member of the provisioning
+   * role, which is a member of the owner, and ISO-15's transitive read answers true on a host that
+   * has just performed exactly the split `20-execution.md`'s ordering 12 asks for. The serving role
+   * cannot undo it either: revoking its own grant leaves the automatic one, and revoking that one
+   * requires `GRANTED BY` the bootstrap superuser, which it is refused with `42501` (**observed**,
+   * `_evidence/hardening-2026-09-17/engine/e2_chain_owner.txt` E2-P2 and E2-P3). So the split's first
+   * step is not one a host can perform with the credential it has, and a refusal with no flag there
+   * is a refusal on a state a real host cannot leave, which is the mistake that pass made four times
+   * before its closing round found it.
+   */
+  acknowledgeServingRoleOwnsAuditChain?: boolean
+
   tenantHeaderKey: string
   baseDomain: string
   /** Settings for the `request-data` resolver. */

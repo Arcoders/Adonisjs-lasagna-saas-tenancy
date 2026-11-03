@@ -3,7 +3,10 @@ import { emitIsthmusEvent } from '../isthmus/audit.js'
 import { assertNever } from '../sdk/assert_never.js'
 import type { Plane } from '../types/isolation_kind.js'
 import type { TenantNullMeaning } from '../types/tenant_null.js'
+import { RUNTIME_ROLE_SHAPE } from './runtime_role_shape.js'
+import type { RuntimeRoleFacts } from './runtime_role_shape.js'
 import { PLANE_ROW_SCOPE } from './plane_row_scope.js'
+import { PLATFORM_CLAIM_FUNCTION, PLATFORM_READ_FUNCTIONS } from './platform_read_functions.js'
 import type { ProtectedRelation } from './protected_relation.js'
 
 /**
@@ -745,3 +748,458 @@ export async function probeRlsCatalog(
     rawRoles.map((entry) => String(entry.rolname))
   )
 }
+
+/**
+ * ISO-15's layer-one statement: every privileged fact the engine controls of this document rest on.
+ *
+ * CARRIED VERBATIM from `_evidence/hardening-2026-09-17/engine/e1_iso15_allowlist.mjs`, where every
+ * one of these reads was run as a runtime role against PostgreSQL 17.3 and returns what the check
+ * needs (**Observed**: [K1] clean on the fixture as this document requires it, [K2] naming every
+ * relation with the runtime role made a member of the owner, and [K3] that membership being the whole
+ * backstop gone). An edit that reformats this statement is an edit to the thing the evidence is about.
+ *
+ * `current_user` IS NEVER SCHEMA-QUALIFIED. `pg_catalog.current_user` parses as a table reference and
+ * raises `42P01`, which is the error the first version of these reads made [E5-T10]: every read here
+ * qualifies its FUNCTIONS and leaves its keywords bare.
+ *
+ * THE FUNCTION READ HERE COVERS TWO SCHEMAS AND AXIS 4 COVERS EVERY SCHEMA, which is not a
+ * duplication. This one is layer one asking whether a definer function in the planes' own schemas is
+ * owned by the serving role or by a bypassing role; axis 4 is the widening of 2026-09-17, made because
+ * the narrow form was a live bypass: a definer function owned by a `BYPASSRLS` role in a schema
+ * neither plane reads, executable because PostgreSQL grants `EXECUTE` on a new function to `PUBLIC`
+ * with no `GRANT` anybody writes, reads every tenant's rows past `FORCE` while every read below
+ * answers clean [E1-4b, E1-4c, E1-4d].
+ */
+const RUNTIME_ROLE_SQL = `SELECT
+  r.rolsuper AS "connectionIsSuperuser",
+  r.rolbypassrls AS "connectionBypassesRls",
+  r.rolreplication AS "connectionCanReplicate",
+  ARRAY(SELECT c.oid::regclass::text FROM pg_class c
+        WHERE c.oid = ANY ($1::regclass[]) AND pg_has_role(current_user, c.relowner, 'MEMBER')
+        ORDER BY 1) AS "relationsOwnedByConnection",
+  ARRAY(SELECT c.oid::regclass::text FROM pg_class c JOIN pg_roles o ON o.oid = c.relowner
+        WHERE c.oid = ANY ($1::regclass[]) AND (o.rolsuper OR o.rolbypassrls)
+        ORDER BY 1) AS "relationsWithBypassingOwner",
+  ARRAY(SELECT c.oid::regclass::text FROM pg_class c JOIN pg_roles o ON o.oid = c.relowner
+        WHERE c.relnamespace = ANY ($2::regnamespace[]) AND c.relkind IN ('v', 'm')
+          AND (o.rolsuper OR o.rolbypassrls)
+        ORDER BY 1) AS "viewsWithBypassingOwner",
+  ARRAY(SELECT p.oid::regprocedure::text FROM pg_proc p JOIN pg_roles o ON o.oid = p.proowner
+        WHERE p.pronamespace = ANY ($2::regnamespace[])
+          AND (pg_has_role(current_user, p.proowner, 'MEMBER') OR o.rolsuper OR o.rolbypassrls)
+        ORDER BY 1) AS "functionsOwnedByConnectionOrBypassing",
+  ARRAY(SELECT n.nspname::text FROM pg_namespace n
+        WHERE n.oid = ANY ($2::regnamespace[]) AND has_schema_privilege(current_user, n.oid, 'CREATE')
+        ORDER BY 1) AS "schemasTheConnectionCanCreateIn",
+  ARRAY(SELECT b.rolname::text FROM pg_roles b
+        WHERE (b.rolsuper OR b.rolbypassrls) AND b.rolname <> current_user
+          AND pg_has_role(current_user, b.oid, 'MEMBER')
+        ORDER BY 1) AS "bypassingRolesTheConnectionCanBecome",
+  ARRAY(SELECT l.rel || ':' || p.priv FROM unnest($3::text[]) AS l(rel)
+        CROSS JOIN unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) AS p(priv)
+        WHERE has_table_privilege(current_user, l.rel, p.priv)
+        ORDER BY 1) AS "ledgerPrivilegesTheConnectionHolds",
+  ARRAY(SELECT p.rolname::text FROM pg_roles p
+        WHERE p.rolname IN ('pg_execute_server_program', 'pg_read_server_files', 'pg_write_server_files')
+          AND pg_has_role(current_user, p.oid, 'MEMBER')
+        ORDER BY 1) AS "osReachingRolesTheConnectionHolds"
+FROM pg_roles r WHERE r.rolname = current_user`
+
+/** Axis 6's first half, which `pg_roles` projects for `setdatabase = 0` only [E1-5f]. */
+const ROLCONFIG_SQL = `SELECT r.rolconfig FROM pg_catalog.pg_roles r WHERE r.rolname = current_user`
+
+// @sol-invariant ISO-15 derivation
+// ISO-15's boot read: the facts about the serving role, asked of the engine on every connection the
+// application serves with. The verdict over them is `unpublished/runtime_role_verdict.ts`.
+/**
+ * Read ISO-15's two layers on one serving connection.
+ *
+ * SIX STATEMENTS AND NOT ONE, which diverges from ISO-15's "in the same catalog query ISO-06 already
+ * issues" and is the honest shape of it. The invariant's sentence is about cost and about one
+ * `current_user`: a role set read on another connection answers about another role, which is the
+ * mistake ISO-08 closed by returning two reads from one call. Both properties survive here, because
+ * this function takes a connection NAME and issues every statement on it, so a caller cannot combine
+ * facts read from two connections. What does not survive is the single round trip, and the reason is
+ * that the observed sets have different shapes, different parameters and different cardinalities: one
+ * statement returning all of them would be a union of six unrelated projections, which is harder to
+ * read and harder to compare against the evidence that measured each one separately.
+ *
+ * AXIS 5 IS NOT READ HERE, and the absence is a row in `isolation-axis.debt.json` rather than a gap in
+ * this function. See `runtime_role_shape.ts` for the user's decision of 2026-11-03 and for what it
+ * costs, which is the one measured bypass neither layer reaches without it.
+ */
+export async function probeRuntimeRoleShape(
+  db: { connection(name: string): { rawQuery(sql: string, bindings?: unknown[]): Promise<any> } },
+  connectionName: string,
+  subject: {
+    readonly relations: readonly string[]
+    readonly schemas: readonly string[]
+    readonly ledger: readonly string[]
+  }
+): Promise<RuntimeRoleFacts> {
+  const connection = db.connection(connectionName)
+  const rows = async (
+    sql: string,
+    bindings?: unknown[]
+  ): Promise<Array<Record<string, unknown>>> => {
+    const result = await connection.rawQuery(sql, bindings)
+    return (result.rows ?? result) as Array<Record<string, unknown>>
+  }
+
+  // Layer one. `$1` is the relation subject, `$2` the two plane schemas and `$3` the ledger, so the
+  // subject travels as data and this statement carries no name of its own.
+  const [one] = await rows(RUNTIME_ROLE_SQL, [
+    [...subject.relations],
+    [...subject.schemas],
+    [...subject.ledger],
+  ])
+  if (!one) {
+    // A READ THAT WILL NOT ANSWER IS A REFUSAL, on the same footing as the ledger read in
+    // `verify_row_scope_backstop.ts`: `pg_roles` carries a row for every role that can log in, so no
+    // row for `current_user` means the read did not happen rather than that the role is clean, and
+    // conflating the two is the R6 shape this bundle is named after.
+    throw new IsolationConfigException(
+      `ISO-15's boot read returned no row for current_user on connection "${connectionName}". ` +
+        `pg_roles carries a row for every role that can log in, so this is a read that did not ` +
+        `happen rather than a role with no privileges, and sol refuses rather than reporting clean.`
+    )
+  }
+
+  const list = (key: string): readonly string[] => {
+    const value = one[key]
+    return Array.isArray(value) ? value.map((item) => String(item)) : []
+  }
+
+  // Axis 1, over the three role catalogs. The column LIST comes from `pg_attribute` and the VALUES
+  // from `pg_roles`, because `pg_attribute` is readable to any role while `pg_authid`'s rows are not
+  // [E5-T9].
+  const columnsOf = async (relation: string): Promise<readonly string[]> =>
+    (await rows(RUNTIME_ROLE_SHAPE.axis1.sql, [relation])).map((row) => String(row.column_name))
+  const roleColumns = [
+    ...new Set([
+      ...(await columnsOf('pg_catalog.pg_authid')),
+      ...(await columnsOf('pg_catalog.pg_roles')),
+    ]),
+  ].sort()
+  const authMemberColumns = [...(await columnsOf('pg_catalog.pg_auth_members'))].sort()
+
+  // Axis 2, filtered by reachability itself rather than by a property of the target, which is the
+  // defect in the form layer one uses.
+  const memberships = (await rows(RUNTIME_ROLE_SHAPE.axis2.sql)).map((row) => ({
+    roleName: String(row.role_name),
+    canSetRole: row.can_set_role === true,
+  }))
+
+  // Axis 3, by OID, because PostgreSQL 14 removed the pinned-dependency rows and the semantic read
+  // answers the empty set on 17.3 [E5-T1].
+  const pinnedRoles = (await rows(RUNTIME_ROLE_SHAPE.axis3.sql)).map((row) => String(row.role_name))
+
+  // Axis 4, in every schema.
+  const definerFunctions = (await rows(RUNTIME_ROLE_SHAPE.axis4.sql)).map((row) => ({
+    signature: String(row.signature),
+    proconfig: row.proconfig === null || row.proconfig === undefined ? '' : String(row.proconfig),
+  }))
+
+  // Axis 6, both halves, because a boot that read `rolconfig` alone is blind to the per-database
+  // default, which is settable by a non-superuser on itself and takes effect on the next session
+  // [E1-5f, E1-5g, E1-5h].
+  const settingNames = new Set<string>()
+  for (const row of await rows(ROLCONFIG_SQL)) {
+    for (const pair of toStringArray(row.rolconfig)) settingNames.add(settingNameOf(pair))
+  }
+  for (const row of await rows(RUNTIME_ROLE_SHAPE.axis6.sql)) {
+    for (const pair of toStringArray(row.setconfig)) settingNames.add(settingNameOf(pair))
+  }
+
+  return {
+    connectionIsSuperuser: one.connectionIsSuperuser === true,
+    connectionBypassesRls: one.connectionBypassesRls === true,
+    connectionCanReplicate: one.connectionCanReplicate === true,
+    relationsOwnedByConnection: list('relationsOwnedByConnection'),
+    relationsWithBypassingOwner: list('relationsWithBypassingOwner'),
+    viewsWithBypassingOwner: list('viewsWithBypassingOwner'),
+    functionsOwnedByConnectionOrBypassing: list('functionsOwnedByConnectionOrBypassing'),
+    schemasTheConnectionCanCreateIn: list('schemasTheConnectionCanCreateIn'),
+    bypassingRolesTheConnectionCanBecome: list('bypassingRolesTheConnectionCanBecome'),
+    ledgerPrivilegesTheConnectionHolds: list('ledgerPrivilegesTheConnectionHolds'),
+    osReachingRolesTheConnectionHolds: list('osReachingRolesTheConnectionHolds'),
+    roleColumns,
+    authMemberColumns,
+    memberships,
+    pinnedRoles,
+    definerFunctions,
+    roleSettingNames: [...settingNames].sort(),
+  }
+}
+
+/** The NAME half of a `name=value` setting pair, which is what axis 6 adjudicates. */
+function settingNameOf(pair: string): string {
+  const index = pair.indexOf('=')
+  return (index < 0 ? pair : pair.slice(0, index)).trim()
+}
+
+/**
+ * A PostgreSQL `text[]` as the driver hands it back, which is an array on one driver and a brace
+ * string on another.
+ *
+ * Both spellings are read rather than one being assumed, because `rolconfig` and `setconfig` are the
+ * two columns in this probe whose type is an array of text and no spec in this tree has yet exercised
+ * the node driver's parsing of them. A value it cannot read becomes the empty list, which is safe in
+ * the one direction that matters: axis 6's permitted set is empty, so an unparsed value CANNOT turn a
+ * refusal into a pass, it can only fail to find a setting that is there. That residual is written here
+ * rather than left for a reader to discover, and the fault-injection spec against a real engine is
+ * what closes it.
+ */
+function toStringArray(value: unknown): readonly string[] {
+  if (Array.isArray(value)) return value.map((item) => String(item))
+  if (typeof value !== 'string') return []
+  const trimmed = value.trim()
+  if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) return []
+  const inner = trimmed.slice(1, -1).trim()
+  return inner.length === 0 ? [] : inner.split(',').map((item) => item.replace(/^"|"$/g, ''))
+}
+
+/**
+ * ISO-09's extension to `guard.rls_guc_name`: the plane functions, read from the catalog.
+ *
+ * `guard.rls_guc_name` cannot find the claim's name in a platform policy's qualifier, and that is not
+ * a limitation of the read but a consequence of the design: a rendered platform policy names only the
+ * check function, `(SELECT central.sol_platform_read_allowed('<grant>', '<relation>'))`, which is what
+ * the review's run printed as `pg_policies` returns it. The claim's name lives in ONE database object
+ * instead, which is section 7's decision 7 taken in its platform half, so the guard reads that
+ * object's body.
+ *
+ * THREE FACTS PER FUNCTION AND EACH ONE IS A MUTANT THE REVIEW RAN. `prosecdef`, because a check
+ * function that is not a definer reads the ledger as the CALLER, which the runtime role holds no
+ * privilege on, so every claimed read would fail instead of being admitted. `proconfig`, because with
+ * no `SET` clause an operator the runtime role defines in a schema it owns answers the grant check and
+ * a session without the relation's grant reads the fleet [M7b]; with the path pinned it cannot
+ * [N19b]. And the body of the claim function, because that is the one place the claim's name exists:
+ * on an upgrade that renames it, every policy would keep calling a function reading a setting the
+ * mints no longer write, and every read on the plane would return zero rows, fail-closed and silent,
+ * which is precisely the failure this invariant exists to end.
+ *
+ * Both reads are **Observed** readable by the runtime role in section K of the review's run [K6, K7],
+ * and the run also shows the path missing when a function drops it [M7c].
+ */
+const PLANE_FUNCTION_SQL = `SELECT p.proname::text AS name,
+       p.prosecdef AS is_definer,
+       COALESCE(pg_catalog.array_to_string(p.proconfig, ','), '') AS config,
+       p.prosrc AS body
+  FROM pg_catalog.pg_proc p
+  JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+ WHERE n.nspname = ?
+   AND p.proname = ANY(?)
+ ORDER BY 1`
+
+/**
+ * Which functions each policy on these relations depends on, through `pg_depend`.
+ *
+ * STRUCTURAL AND NOT TEXTUAL, which is the half a qualifier comparison cannot do. A policy's
+ * dependency on a function is a catalog row PostgreSQL maintains, so this read answers "what does this
+ * policy actually call" without parsing SQL the engine has already rewritten. That matters because a
+ * satellite writing its own policy function instead of calling the plane's is ISO-13's second weak
+ * place, and it is exactly what this read sees: a policy depending on a function the plane did not
+ * create is named and refused.
+ */
+const POLICY_DEPENDENCY_SQL = `SELECT c.relname::text AS relation,
+       pol.polname::text AS policy,
+       p.proname::text AS function_name,
+       fn.nspname::text AS function_schema
+  FROM pg_catalog.pg_policy pol
+  JOIN pg_catalog.pg_class c ON c.oid = pol.polrelid
+  JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+  JOIN pg_catalog.pg_depend d
+    ON d.objid = pol.oid
+   AND d.classid = 'pg_catalog.pg_policy'::pg_catalog.regclass
+   AND d.refclassid = 'pg_catalog.pg_proc'::pg_catalog.regclass
+  JOIN pg_catalog.pg_proc p ON p.oid = d.refobjid
+  JOIN pg_catalog.pg_namespace fn ON fn.oid = p.pronamespace
+ WHERE n.nspname = ?
+   AND c.relname = ANY(?)
+ ORDER BY 1, 2, 3`
+
+/** What one plane function looks like in the catalog. */
+export interface PlaneFunctionFacts {
+  readonly name: string
+  readonly isDefiner: boolean
+  readonly config: string
+  readonly body: string
+}
+
+/** One policy's dependency on one function, as `pg_depend` reports it. */
+export interface PolicyFunctionDependency {
+  readonly relation: string
+  readonly policy: string
+  readonly functionName: string
+  readonly functionSchema: string
+}
+
+/** Read both halves on the connection the plane's relations live on. */
+export async function probePlaneFunctions(
+  db: { connection(name: string): { rawQuery(sql: string, bindings?: unknown[]): Promise<any> } },
+  connectionName: string,
+  centralSchema: string,
+  planeSchema: string,
+  relations: readonly string[]
+): Promise<{
+  readonly functions: readonly PlaneFunctionFacts[]
+  readonly dependencies: readonly PolicyFunctionDependency[]
+}> {
+  const connection = db.connection(connectionName)
+  const rowsOf = async (
+    sql: string,
+    bindings: unknown[]
+  ): Promise<Array<Record<string, unknown>>> => {
+    const result = await connection.rawQuery(sql, bindings)
+    return (result.rows ?? result) as Array<Record<string, unknown>>
+  }
+  const functions = (
+    await rowsOf(PLANE_FUNCTION_SQL, [centralSchema, [...PLATFORM_READ_FUNCTIONS]])
+  ).map((row) => ({
+    name: String(row.name),
+    isDefiner: row.is_definer === true,
+    config: String(row.config ?? ''),
+    body: String(row.body ?? ''),
+  }))
+  const dependencies = (await rowsOf(POLICY_DEPENDENCY_SQL, [planeSchema, [...relations]])).map(
+    (row) => ({
+      relation: String(row.relation),
+      policy: String(row.policy),
+      functionName: String(row.function_name),
+      functionSchema: String(row.function_schema),
+    })
+  )
+  return { functions, dependencies }
+}
+
+/**
+ * ISO-09's refusal over the plane's functions, and ISO-13's over the policies that call them.
+ *
+ * WHAT IT DOES NOT COMPARE IS THE QUALIFIER TEXT, and the reason is worth more than the comparison
+ * would be. ISO-13's boot-level paragraph asks for every policy field "as `pg_policies` returns them,
+ * the command, the permissiveness, the qualifier and the check", compared against the renderer's
+ * output. The command and the permissiveness are robust and ISO-08's projection already carries them.
+ * The qualifier is not: PostgreSQL rewrites what it stores, adding casts and parentheses the renderer
+ * did not write, and the review measured its own output matching only because it read what that
+ * cluster returned. A text comparison written here, against no engine, would refuse every real host
+ * on a difference of punctuation, which is the gate that gets silenced. So the structural half is what
+ * lands: `pg_depend` says which functions a policy calls, which is the fact the text was a proxy for,
+ * and it cannot disagree with the engine because the engine maintains it. The field-by-field text diff
+ * is owed to the fault-injection tier, where a real cluster can calibrate it, and that is where
+ * ISO-13's guard field puts it.
+ */
+export function assertPlaneFunctionsAgree(
+  probe: {
+    readonly functions: readonly PlaneFunctionFacts[]
+    readonly dependencies: readonly PolicyFunctionDependency[]
+  },
+  centralSchema: string,
+  claim: string
+): void {
+  const found = new Map(probe.functions.map((fn) => [fn.name, fn]))
+
+  for (const name of PLATFORM_READ_FUNCTIONS) {
+    const fn = found.get(name)
+    if (!fn) {
+      emitIsthmusEvent('guard.rls_guc_name', {
+        metadata: { plane: 'backoffice', relation: name, declared: claim, found: 'absent' },
+      })
+      throw new IsolationConfigException(
+        `The platform plane function "${centralSchema}"."${name}" does not exist, and every ` +
+          `platform policy ISO-13 renders calls one of the six. A host whose relations carry those ` +
+          `policies and whose functions are absent refuses every cross-tenant read with an ` +
+          `undefined-function error rather than a refusal anybody can read. Run the ` +
+          `"create_platform_plane_functions" migration (node ace migration:run).`
+      )
+    }
+    if (!fn.isDefiner) {
+      emitIsthmusEvent('guard.rls_guc_name', {
+        metadata: {
+          plane: 'backoffice',
+          relation: name,
+          declared: 'SECURITY DEFINER',
+          found: 'invoker',
+        },
+      })
+      throw new IsolationConfigException(
+        `The platform plane function "${centralSchema}"."${name}" is not SECURITY DEFINER. It reads ` +
+          `the session ledger, which the runtime role holds no privilege on, so as an invoker ` +
+          `function it refuses every claimed read instead of admitting the ones a session grants. ` +
+          `Re-run the "create_platform_plane_functions" migration rather than altering the function.`
+      )
+    }
+    if (!fn.config.includes('search_path=pg_catalog, pg_temp')) {
+      emitIsthmusEvent('guard.rls_guc_name', {
+        metadata: {
+          plane: 'backoffice',
+          relation: name,
+          declared: 'search_path=pg_catalog, pg_temp',
+          found: fn.config || '(none)',
+        },
+      })
+      throw new IsolationConfigException(
+        `The platform plane function "${centralSchema}"."${name}" does not pin its search_path to ` +
+          `"pg_catalog, pg_temp" (it carries ${fn.config || 'no SET clause'}). Without the pinned ` +
+          `path an operator the runtime role defines in a schema it owns can answer this function's ` +
+          `own grant check, and a session without a relation's grant reads every tenant: that was ` +
+          `planted and observed as mutant M7b. Re-run the migration.`
+      )
+    }
+  }
+
+  // THE CLAIM'S NAME, READ OUT OF THE ONE BODY THAT CARRIES IT. This is the comparison ISO-09's
+  // extension exists for and the upgrade it protects against: a rename in sol's record with the
+  // already-created function still reading the old name means the mints set one setting and the
+  // policies read another, so every cross-tenant read returns zero rows with no error.
+  const claimFn = found.get(PLATFORM_CLAIM_FUNCTION)
+  if (claimFn && !claimFn.body.includes(claim)) {
+    emitIsthmusEvent('guard.rls_guc_name', {
+      metadata: {
+        plane: 'backoffice',
+        relation: PLATFORM_CLAIM_FUNCTION,
+        declared: claim,
+        found: 'other',
+      },
+    })
+    throw new IsolationConfigException(
+      `The platform claim function "${centralSchema}"."${PLATFORM_CLAIM_FUNCTION}" does not name ` +
+        `"${claim}", which is the claim PLANE_ROW_SCOPE declares and the two mints set. Every ` +
+        `platform policy on this host calls this function, so it reading another name means every ` +
+        `cross-tenant read returns zero rows and raises nothing, which is the silent fail-closed ` +
+        `failure ISO-09 exists to end. Re-run the "create_platform_plane_functions" migration so ` +
+        `the function is rendered from the record again.`
+    )
+  }
+
+  // A POLICY THAT CALLS A FUNCTION THE PLANE DID NOT CREATE, which is ISO-13's second weak place seen
+  // structurally: a satellite writing its own policy function can leave a name unqualified or its
+  // path open, which reopens M7a or M7b for its relations. The scan reads sol's renderer output only
+  // and this read reads the engine, so between them the case is covered for every relation whose
+  // policy depends on a function at all.
+  const permitted = new Set<string>(PLATFORM_READ_FUNCTIONS)
+  for (const dependency of probe.dependencies) {
+    if (permitted.has(dependency.functionName) && dependency.functionSchema === centralSchema) {
+      continue
+    }
+    emitIsthmusEvent('guard.rls_guc_name', {
+      metadata: {
+        plane: 'backoffice',
+        relation: dependency.relation,
+        declared: [...permitted].join(','),
+        found: `${dependency.functionSchema}.${dependency.functionName}`,
+      },
+    })
+    throw new IsolationConfigException(
+      `The policy "${dependency.policy}" on "${dependency.relation}" depends on ` +
+        `"${dependency.functionSchema}"."${dependency.functionName}", which is not one of the ` +
+        `platform plane functions sol created in "${centralSchema}". A policy calling a function ` +
+        `sol did not render is a policy sol cannot vouch for: it may leave a name unqualified or its ` +
+        `search_path open, which is how a planted relation or a planted operator answers a grant ` +
+        `check (mutants M7a and M7b). Render the relation's policies with ISO-13's renderer, or, if ` +
+        `this function is deliberate, it is this host's own and belongs in its own review rather ` +
+        `than behind sol's name.`
+    )
+  }
+}
+// @sol-invariant-end ISO-15

@@ -76,6 +76,15 @@ export class AuditLogService {
 // @public
 export function canonicalWormFields(row: WormLedgerRow, seq: number): string;
 
+// @public
+export const IMMUTABLE_TABLES: readonly ["tenant_audit_logs", "worm_ledger"];
+
+// @public
+export type ImmutableTable = (typeof IMMUTABLE_TABLES)[number];
+
+// @public
+export function isImmutableTable(relation: string): relation is ImmutableTable;
+
 // @public @deprecated
 export type LogActionOptions = LogOptions;
 

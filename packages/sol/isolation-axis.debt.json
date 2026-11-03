@@ -1,0 +1,54 @@
+{
+  "_": [
+    "ISO-15's layer two, and which of its six axes this tree actually compares.",
+    "",
+    "`06-isolation.md`'s ISO-15 has two layers. Layer one asks whether any of a list of privileged",
+    "facts is true, which is a denylist: a capability whose name is not on the list is admitted in",
+    "silence, and PostgreSQL's list of privileged names is its own to extend. Layer two therefore",
+    "compares whole SETS, in both directions, against a set sol records per engine major, and it has",
+    "six axes. Five of them land in wave 4's big commit and this file is the sixth saying so.",
+    "",
+    "WHY AXIS 5 IS OWED RATHER THAN BUILT, which is the user's decision of 2026-11-03 against the two",
+    "alternatives section 7's decision 15 lays out. Axis 5 compares the catalog grants the serving role",
+    "holds that PUBLIC does not against the ACL state of a freshly initialised cluster. Every managed",
+    "provider differs from one, so on RDS, Cloud SQL, Azure, Neon and Supabase that axis refuses every",
+    "boot until a baseline for that provider exists, and `CREATE EXTENSION` has the same effect on any",
+    "host, since it adds `pg_proc` rows and grants. The two ways to answer that were: sol carries the",
+    "baselines, and then sol ships a table describing other people's clusters and owes a derivation for",
+    "each one it claims; or a host records its own on first boot, which is self-signed and worth",
+    "exactly the host's honesty. The user took neither in this commit and asked for the axis in its own",
+    "commit instead, so that no host is refused for a baseline that does not exist yet and so the",
+    "choice between those two is made with the axis in front of it rather than beside five others.",
+    "",
+    "WHAT THE GAP COSTS, measured rather than estimated. Axis 5 is the third bypass the hardening pass",
+    "of 2026-09-17 found, and neither the honesty bound of the version before it nor any panel had",
+    "named it: `EXECUTE` on `pg_read_file` granted DIRECTLY to the runtime role, with no role",
+    "membership anywhere, reads a server file [E1-3d] while every read of layer one answers clean, the",
+    "membership read on the three operating-system roles included [E1-3e], and only this axis names it",
+    "[E1-3f]. So the posture this tree ships is: a host whose DBA granted a catalog EXECUTE directly to",
+    "the serving role is not told. Its cost was also measured and is small: one sequential scan of",
+    "`pg_proc`, 3330 rows on a stock 17.3 cluster, 5.1 milliseconds in EXPLAIN ANALYZE and 6.6 on",
+    "average over five runs [E1-3g].",
+    "",
+    "HOW THIS ROW LEAVES. `RUNTIME_ROLE_SHAPE` gains an `axis5` entry carrying the statement and",
+    "`RuntimeRoleShape` gains its answer, which the mapped type forces; the decider gains its",
+    "comparison; and whichever answer the user takes to decision 15 gains its baseline or its command.",
+    "The row is then deleted, and `isolation_axis_debt.spec.ts` is what refuses a tree where the axis",
+    "exists and the row still does, which is the same both-directions shape `anchor-debt.json` has.",
+    "",
+    "A ROW HERE IS NOT A FLAG AND DOES NOT SILENCE A BOOT. Nothing in sol reads this file at runtime:",
+    "it is a declaration a reviewer reads and a spec holds against the code. The boot does not mention",
+    "axis 5 at all, which is deliberate, because a boot line about a check sol is not performing would",
+    "be the R4 shape this bundle counts 36 times in the old core."
+  ],
+
+  "owed": {
+    "axis5": {
+      "wave": 4,
+      "reads": "the catalog grants the serving role holds that PUBLIC does not",
+      "blockedBy": "06-isolation.md section 7 decision 15, whose baseline this axis compares against",
+      "evidence": "design/sol-build/_evidence/hardening-2026-09-17/engine/e1_iso15_allowlist.txt",
+      "why": "The statement itself is measured and carried in that evidence file as SQL_NONDEFAULT_EXECUTE: every function the runtime role may execute that PUBLIC may not, each row resolved against the role by pg_has_role, with the PUBLIC grantee of OID zero special-cased before that call. What is missing is not the read but the set it is compared with, and that set is the open decision."
+    }
+  }
+}

@@ -38,7 +38,8 @@
  *   3. NO ORPHAN ROW. A row naming a file the package does not have, or a subject that file never
  *      calls, is red. Without it a renamed module leaves its exemption behind, pointing at nothing
  *      and excusing nothing, and the next module to take that path inherits it.
- *   4. THE MINT, BY SHAPE AND NOT BY A ROW. `src/scope/scoped_transaction.ts` is permitted one call
+ *   4. THE MINTS, BY SHAPE AND NOT BY A ROW. `src/scope/scoped_transaction.ts` and ISO-13's
+ *      `src/isolation/unpublished/platform_transaction.ts` are each permitted one call
  *      of each subject, and the permission is in THIS source rather than in the ledger, because a
  *      choke declared in a data file can be moved by editing data. The count is part of the shape: a
  *      second transaction inside the mint is as red as one outside it, which is the same footing
@@ -95,7 +96,35 @@ export const SUBJECTS = ['transaction', 'connection']
  * `.connection(` to resolve the client on the name the driver derived, one `.transaction(` to open on
  * it; a second of either would be a second route into the brand.
  */
-export const MINT = { file: 'src/scope/scoped_transaction.ts', transaction: 1, connection: 1 }
+/**
+ * The chokes this gate permits BY SHAPE rather than by a row, each with the exact number of calls its
+ * own body is allowed.
+ *
+ * IT IS A LIST BECAUSE ISO-13 LANDED A SECOND ONE, and the reason both belong here rather than in the
+ * ledger is the one this gate's docblock already gives: a choke declared in a data file can be moved
+ * by editing data, and these move only by editing the gate. The count is part of the shape, so a
+ * second transaction inside either mint is as red as one outside it.
+ *
+ * SCP-04's mint opens the transaction a TENANT scope may use, branded with the tenant, the horizon
+ * and the plane. ISO-13's opens the transaction a PLATFORM SESSION may use, which carries no tenant
+ * scope at all by construction, sets the session's claim and hands out one of two brands. Neither is
+ * a raw transaction in the sense rule 1 is about, which is a transaction that presents nothing to the
+ * adapter: each presents a brand the adapter reads and refuses on.
+ */
+export const MINTS = [
+  { file: 'src/scope/scoped_transaction.ts', transaction: 1, connection: 1 },
+  // ISO-13's mint lives under `unpublished/` and that is not an accident of layout: the module has no
+  // host reader at all, and the golden run on this commit is what proved it mattered. At
+  // `src/isolation/platform_transaction.ts` the directory belongs to the `./isolation` entry, so the
+  // two open functions, the args they take and, worst of the three, the test seam that replaces where
+  // they get their transactions from were published API. SCP-04's own mint says why that is wrong: an
+  // injectable opener is a published back door into the thing the invariant closes, and it costs
+  // nothing publicly only because `src/scope/` is published by no entry.
+  { file: 'src/isolation/unpublished/platform_transaction.ts', transaction: 1, connection: 1 },
+]
+
+/** The first mint, kept as a name because the self-test's fixtures are written against it. */
+export const MINT = MINTS[0]
 
 /** The closed vocabulary a row's `planes` is drawn from. `seam` is the member rule 5 can check. */
 export const PLANES = ['tenant', 'backoffice', 'central', 'seam']
@@ -223,6 +252,10 @@ export function readLedger(text, where = LEDGER) {
  */
 // @sol-invariant SCP-04 scan
 export function judge({ label, modules, read, rows }) {
+  // The module paths as a set, so rule 4 can ask whether a declared mint's file is in this package at
+  // all. `modules` is an array of relative paths, which is what `modulesUnder` returns and what rule
+  // 3 already reads with `modules.includes(file)`.
+  const present = new Set(modules)
   const v = []
   const counts = { modules: modules.length, sites: 0, rows: rows.length, debt: 0, mint: 0 }
 
@@ -238,25 +271,35 @@ export function judge({ label, modules, read, rows }) {
 
   const declared = new Map(rows.map((r) => [`${r.file}\u0000${r.subject}`, r]))
 
-  // Rule 4 first, so the mint's own calls are out of rules 1 and 2 by shape.
-  for (const subject of SUBJECTS) {
-    const key = `${MINT.file}\u0000${subject}`
-    const lines = actual.get(key) ?? []
-    actual.delete(key)
-    counts.mint += lines.length
-    if (lines.length !== MINT[subject]) {
-      v.push(
-        `rule 4: ${MINT.file} calls .${subject}( ${lines.length} time(s) and the mint's shape permits ` +
-          `exactly ${MINT[subject]}${lines.length ? ` (line ${lines.join(', ')})` : ''}. The mint is permitted in this ` +
-          `gate's own source rather than in ${LEDGER}, so a second route into the brand is an edit to the gate`
-      )
-    }
-    if (declared.has(key)) {
-      v.push(
-        `rule 4: ${LEDGER} carries a row for ${MINT.file}.${subject}, which this gate permits by shape. ` +
-          `A choke declared in a data file can be moved by editing data, so the row has to go`
-      )
-      declared.delete(key)
+  // Rule 4 first, so every mint's own calls are out of rules 1 and 2 by shape.
+  for (const mint of MINTS) {
+    // A MINT WHOSE FILE THIS PACKAGE DOES NOT HAVE IS NOT JUDGED, and the reason is that rule 4 is
+    // about the SHAPE of a file rather than about its existence. The property "the brand has a mint"
+    // is held where it can be held properly: `active_tenant_scope_mint.spec.ts` asserts that the cast
+    // to each brand appears in exactly its one mint file, so a deleted mint is a red spec naming the
+    // brand that lost its only producer. Judging absence here instead would make this gate red over
+    // every synthetic fixture that exercises one mint, which is what it did on its first run after
+    // ISO-13 added the second.
+    if (!present.has(mint.file)) continue
+    for (const subject of SUBJECTS) {
+      const key = `${mint.file}\u0000${subject}`
+      const lines = actual.get(key) ?? []
+      actual.delete(key)
+      counts.mint += lines.length
+      if (lines.length !== mint[subject]) {
+        v.push(
+          `rule 4: ${mint.file} calls .${subject}( ${lines.length} time(s) and the mint's shape permits ` +
+            `exactly ${mint[subject]}${lines.length ? ` (line ${lines.join(', ')})` : ''}. The mint is permitted in this ` +
+            `gate's own source rather than in ${LEDGER}, so a second route into the brand is an edit to the gate`
+        )
+      }
+      if (declared.has(key)) {
+        v.push(
+          `rule 4: ${LEDGER} carries a row for ${mint.file}.${subject}, which this gate permits by shape. ` +
+            `A choke declared in a data file can be moved by editing data, so the row has to go`
+        )
+        declared.delete(key)
+      }
     }
   }
 

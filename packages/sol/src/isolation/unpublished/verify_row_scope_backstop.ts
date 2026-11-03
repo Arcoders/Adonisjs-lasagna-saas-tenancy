@@ -4,8 +4,18 @@ import type { MultitenancyConfig } from '../../types/config.js'
 import { PLANE_ROW_SCOPE } from '../plane_row_scope.js'
 import type { DriverProtection } from '../driver.js'
 import type { ProtectedRelation } from '../protected_relation.js'
-import { assertRowScopeRlsPresent, assertRowScopeTablesDeclared } from '../rls_boot_probe.js'
+import {
+  assertPlaneFunctionsAgree,
+  assertRowScopeRlsPresent,
+  assertRowScopeTablesDeclared,
+  probePlaneFunctions,
+} from '../rls_boot_probe.js'
 import type { EngineCatalog } from '../engine_catalog.js'
+import { IMMUTABLE_TABLES } from '../../audit/immutable_tables.js'
+import { PLATFORM_SESSION_RELATIONS } from '../platform_read_functions.js'
+import { probeRuntimeRoleShape } from '../rls_boot_probe.js'
+import { assertRuntimeRoleShape } from './runtime_role_verdict.js'
+import { recordAcknowledgedRoleFindings } from './runtime_role_report.js'
 import {
   isMigrationApplied,
   readAppliedMigrations,
@@ -177,24 +187,165 @@ export async function verifyRowScopeBackstop(
     }
   }
 
-  // A PLANE DECLARED AND NOT APPLIED IS TOLD, which is what survives of the warning this rewrite
-  // deleted. The old one fired on `choice === 'rowscope-pg' && !config.isolation.rowScopeRls`, so it
-  // read a flag an operator set rather than a fact, and it could not fire at all for the shared plane
-  // under the default driver. This one reads the ledger. It is a warning here and becomes a REFUSAL
-  // with ISO-09's default install, where a host that has not applied the shared plane's migration
-  // says so with `acknowledgeNoBackofficeBackstop` or does not boot; the tenant plane's entry is
-  // `declinable: false`, because under `rowscope-pg` the row predicate is the only wall there is.
+  // A PLANE DECLARED AND NOT APPLIED IS A REFUSAL NOW, which is ISO-09's default install arriving
+  // and the sentence the previous version of this block promised. It was a warning for two commits
+  // because the migration was opt-in: a host that never asked for `--with=rls-backoffice` had no
+  // backstop and no reason to be told it was missing in a way that stopped the boot. The default
+  // install inverts that. sol's own configure step now puts the `installedBy` migration of every
+  // plane the built-in PostgreSQL drivers wall with a row predicate into the host's plan without
+  // being asked, so a plane whose migration the ledger does not carry is a host that EITHER has not
+  // run its migrations or has decided it does not want the wall, and those two are told apart by one
+  // thing only: whether the configuration says so.
+  //
+  // THE FLAG'S NAME IS READ OFF THE RECORD AND NOT WRITTEN HERE, which is what `declinable` is for.
+  // `AcknowledgementFlag` ties that name to the config type's own keys, so a flag the record names
+  // and the configuration does not carry is a compile error, and this refusal, the doctor's line and
+  // the config field are three readers of one declaration rather than three strings.
+  //
+  // A PLANE WHOSE ENTRY IS NOT DECLINABLE REFUSES WITH NO FLAG TO NAME, which is the tenant plane
+  // under `rowscope-pg`: there the row predicate is the entire boundary, so there is no weaker
+  // posture to acknowledge, and the refusal says that instead of naming a flag a host could set.
   for (const plane of unarmedPlanes) {
     const entry = PLANE_ROW_SCOPE[plane]
     if (!entry.rowScope) continue
-    warn(
-      `multitenancy: the "${plane}" isolation plane is walled by row-level security under the ` +
-        `active driver, and the "${entry.installedBy}" migration is not in the applied-migration ` +
-        `ledger. Nothing in the engine separates this plane's rows: isolation rests on the query ` +
-        `shape alone, which a hand-written top-level orWhere escapes. Run the migration ` +
-        `(node ace configure --with=${plane === 'backoffice' ? 'rls-backoffice' : 'rls'}, then ` +
-        `node ace migration:run).`
+
+    const shared =
+      `The "${plane}" isolation plane is walled by row-level security under the active driver, and ` +
+      `the "${entry.installedBy}" migration is not in the applied-migration ledger. Nothing in the ` +
+      `engine separates this plane's rows: isolation rests on the query shape alone, which a ` +
+      `hand-written top-level orWhere escapes.`
+
+    if ('declinable' in entry.declinable) {
+      throw new IsolationConfigException(
+        `${shared} This plane cannot be declined: ${entry.declinable.reason} Run ` +
+          `node ace migration:run.`
+      )
+    }
+
+    const flag = entry.declinable.flag
+    if (config[flag] === true) {
+      // ACKNOWLEDGED, SO THE BOOT PROCEEDS AND THE WARNING STAYS, which is discipline rule 7's shape:
+      // the flag is the only way through, and what it buys the host is a boot rather than silence.
+      // `16-health-doctor.md`'s doctor lists the flag with the fact beside it, so the posture is
+      // reported by something an operator reads on purpose rather than only by a line in a boot log.
+      warn(
+        `multitenancy: ${shared} The configuration sets ${flag}, so sol is booting without it. ` +
+          `This plane now rests on ISO-02's typed entry, ISO-12's choke filter and the CI scan ` +
+          `alone, and a raw spelling the scan cannot see, such as a relation name assembled by ` +
+          `concatenation, reaches every tenant's rows. node ace doctor reports this posture.`
+      )
+      continue
+    }
+
+    throw new IsolationConfigException(
+      `${shared} Run the "${entry.installedBy}" migration (node ace migration:run), or, if this ` +
+        `deployment deliberately runs without the engine backstop on this plane, set ${flag}: true ` +
+        `in config/multitenancy.ts. sol refuses rather than warning because the two states it ` +
+        `cannot tell apart, a host that has not finished migrating and a host that decided against ` +
+        `the wall, have the same reads and different intentions, and only the configuration can say ` +
+        `which this is.`
     )
+  }
+
+  // ISO-09'S CATALOG GUARD, EXTENDED TO THE PLANE'S OWN FUNCTIONS. The GUC-name half runs per
+  // relation inside `assertRowScopeRlsPresent` above, where ISO-08 armed it on `policyQuals`. This is
+  // the half ISO-09's extension of 2026-09-16 added, and it is per PLANE rather than per relation
+  // because the six functions are one set created once: reading them per relation would issue the
+  // same two statements for every table on the plane.
+  //
+  // IT RUNS ONLY FOR AN ARMED PLANE WITH RELATIONS ON IT. A plane nobody armed has no policies for a
+  // dependency to exist on, and a host that declined the backstop has no platform policies either, so
+  // demanding the functions there would refuse a boot over objects the host deliberately does not
+  // use. The functions themselves land on every PostgreSQL host, which is ISO-13's statement, so this
+  // condition is about the POLICIES that call them and not about their existence.
+  if (catalog.catalog === 'engine') {
+    for (const plane of armedPlanes) {
+      const onPlane = relations.filter((relation) => relation.plane === plane)
+      if (onPlane.length === 0) continue
+      const entry = PLANE_ROW_SCOPE[plane]
+      if (!entry.rowScope) continue
+      if (entry.platformReadClause.kind !== 'admitted') continue
+      const probe = await probePlaneFunctions(
+        db as never,
+        connectionOfPlane(plane, config),
+        config.centralSchemaName,
+        schemaOfPlane(plane, config),
+        onPlane.map((relation) => relation.relation)
+      )
+      assertPlaneFunctionsAgree(probe, config.centralSchemaName, entry.platformReadClause.claim)
+    }
+  }
+
+  // ISO-15, AND IT RUNS BEHIND THE SAME CHOKE FOR THE REASON ISO-06 GIVES. The choke's own docblock
+  // has said since ISO-06 landed that "ISO-15's owner and role reads and ISO-13's dependency reads
+  // are wave 4's and land behind this same call", and this is that. A second unconditional statement
+  // in the provider would be a second thing somebody has to remember to add, which is the whole
+  // argument for a choke; `check-rls-probe-choke.mjs` holds the provider to one call with one
+  // argument, so a precondition that could not live here could not land at all.
+  //
+  // THE RECORDING IS OUTSIDE THE ENGINE CONDITION AND THE READ IS INSIDE IT, which the closing round
+  // of 2026-11-03 found the wrong way round. `runtime_role_report.ts` keeps three states apart:
+  // `undefined` means nothing booted sol in this process, `[]` means a boot looked and acknowledged
+  // nothing, and a non-empty list is what a flag admitted. With the call inside the condition below, a
+  // `sqlite-memory` host booted, read nothing because there is nothing to read, and recorded NOTHING,
+  // so the doctor could not tell it from a process that never booted and reported
+  // `runtime_role_posture_unknown` as a warning on a host that is entirely correct. A false warning on
+  // a correct host is how an operator learns to stop reading the report, so the empty list is written
+  // first and the engine block overwrites it with what it found.
+  recordAcknowledgedRoleFindings([])
+
+  // THE TRIGGER IS THE DRIVER'S OWN DECLARATION AND NEVER ITS NAME, which is ISO-06's rule applied
+  // once more. Under `sqlite-memory` there are no roles, no row security and no definer functions, so
+  // both layers would derive an empty subject and the boot would pass with no flag, which section 5's
+  // acceptance line requires; asking anyway would issue `pg_roles` reads against a driver that has no
+  // such catalog. The condition is `catalog.catalog === 'engine'`, the same declaration the probe
+  // above is reached through.
+  if (catalog.catalog === 'engine') {
+    // THE SUBJECT IS WIDER THAN THE PROTECTED SET, and each addition is one ISO-15 names. The derived
+    // relations on every armed plane are the policies' own subject. `IMMUTABLE_TABLES` and SCP-05's
+    // ledger and closures are there because their OWNERSHIP is a separate question from their
+    // policies: a host that declined its row policies has not thereby declined the integrity of its
+    // own audit trail, which is why those facts name their own flag.
+    const qualified = (schema: string, relation: string): string => `"${schema}"."${relation}"`
+    const ledger = [
+      ...PLATFORM_SESSION_RELATIONS.map((relation) =>
+        qualified(config.centralSchemaName, relation)
+      ),
+      ...IMMUTABLE_TABLES.map((relation) => qualified(config.backofficeSchemaName, relation)),
+    ]
+    const subject = {
+      relations: [
+        ...relations.map((relation) =>
+          qualified(schemaOfPlane(relation.plane, config), relation.relation)
+        ),
+        ...ledger,
+      ],
+      schemas: [...new Set([config.backofficeSchemaName, config.centralSchemaName])],
+      ledger,
+    }
+
+    // ON EVERY CONNECTION THE APPLICATION SERVES WITH, which is ISO-15's statement and not a loop for
+    // its own sake: "the central and the shared plane's when they are two". A host that points the
+    // shared plane at another connection has two serving roles to answer for, and reading one of them
+    // twice would report clean about a role nobody asked about.
+    const acknowledgedLines: string[] = []
+    for (const connectionName of [
+      ...new Set([config.centralConnectionName, config.backofficeConnectionName]),
+    ]) {
+      const facts = await probeRuntimeRoleShape(db as never, connectionName, subject)
+      for (const line of assertRuntimeRoleShape(facts, config, ledger)) {
+        const said = `${line} (connection "${connectionName}")`
+        warn(said)
+        acknowledgedLines.push(said)
+      }
+    }
+    // RECORDED AS WELL AS WARNED, so the posture survives the boot log. A warning is a line that
+    // scrolls past, which is the argument `membership_gate_check.ts` already makes about ISO-04's
+    // IDOR posture: a host that acknowledged a fact kept serving, and the only trace was one line in
+    // a log nobody greps during an incident. The recording is unconditional, empty list included,
+    // because an empty list is the answer on a clean host and is what tells it apart from a process
+    // that never looked.
+    recordAcknowledgedRoleFindings(acknowledgedLines)
   }
 
   const counts = new Map<Plane, number>()

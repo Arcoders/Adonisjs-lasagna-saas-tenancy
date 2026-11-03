@@ -32,6 +32,12 @@
 export const SOL_MIGRATIONS = [
   'add_maintenance_to_tenants_table',
   'create_platform_session_ledger',
+  // ISO-13's central-plane migration, which creates the six functions every platform policy calls
+  // and the designated-role set the resolver reads. It is the CENTRAL plane's and not the shared
+  // plane's, so it runs on every PostgreSQL host whatever that host decided about the shared plane's
+  // backstop: a satellite's policy can then name these functions on a declined host as on a default
+  // one, and a host that stops declining does not have to create them retroactively.
+  'create_platform_plane_functions',
   'create_tenant_audit_logs_table',
   'create_tenants_table',
   'create_worm_ledger_table',

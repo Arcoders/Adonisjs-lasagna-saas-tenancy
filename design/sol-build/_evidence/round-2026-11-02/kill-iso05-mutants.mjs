@@ -53,6 +53,12 @@ const F = {
   rls: 'packages/sol/src/isolation/rls.ts',
   registry: 'packages/sol/src/isolation/registry.ts',
   wiring: 'packages/sol/src/boot/isolation_wiring.ts',
+  // ISO-06's choke, which is where the recording moved in `b811013`. M23 named `wiring` and went on
+  // naming it for a whole commit afterwards: the mutant's target text no longer existed, so the
+  // campaign reported nothing about ISO-05's observability half while printing a clean run. Nothing
+  // in the guard register runs these campaigns, which is why the break was silent and why it was
+  // found by a dry run in the next commit rather than by a gate.
+  choke: 'packages/sol/src/isolation/isolation_preconditions.ts',
   report: 'packages/sol/src/isolation/unpublished/protected_set_report.ts',
   migrations: 'packages/sol/src/types/migration_id.ts',
   scan: 'scripts/check-model-declarations.mjs',
@@ -296,9 +302,16 @@ const MUTANTS = [
     n: 23,
     mustKill: 'spec',
     what: 'the per-plane count never recorded at boot',
-    file: F.wiring,
-    from: '    recordProtectedSet(backstop)',
-    to: '    void backstop',
+    // RE-POINTED 2026-11-03, from `F.wiring` to the choke. The call this mutant deletes moved into
+    // `assertIsolationPreconditions` when ISO-06 landed, for a reason ABI-08 forced: the choke used
+    // to RETURN the whole backstop result, which is a type declared in `unpublished/` reachable from
+    // a published signature, so the recording went inside and the boot stopped seeing the value.
+    file: F.choke,
+    // Two spaces and not four: in the choke the call sits at the function's body level, where in the
+    // provider it sat inside a block. A mutant's `from` is matched exactly, so the indentation is
+    // part of the target.
+    from: '  recordProtectedSet(backstop)',
+    to: '  void backstop',
     why: "ISO-05's observability half: an empty subject and a fully protected one are two observable states rather than one silence, and a recording nothing reads is the R4 shape this bundle counts 36 times",
   },
   {
@@ -440,9 +453,37 @@ const restore = () => {
   for (const [rel, text] of originals) write(rel, text)
 }
 
-process.on('SIGINT', () => {
+/**
+ * Restore on every signal a run of this file actually receives, and not on `SIGINT` alone.
+ *
+ * `SIGINT` is what a person typing ctrl-c sends. What killed the run of 2026-11-03 was a `timeout`,
+ * which sends `SIGTERM`, and nothing was listening: the handler that exists to keep the tree clean was
+ * the one signal short of the signal that arrived, and it left five live mutations in four files with
+ * every gate in the repository green. `SIGHUP` joins them because a run started from a shell that goes
+ * away gets that one, and `uncaughtException` because an oracle that throws mid-campaign leaves the
+ * same mess as a kill.
+ *
+ * WIDENED HERE ON 2026-11-03, AND THE REASON IS WHY THIS BLOCK IS LONG. The incident was repaired in
+ * `kill-iso02-mutants.mjs` alone, which is where it happened, and the other six campaigns kept the
+ * narrow handler: the same defect, unfixed, in six files, exactly as `--dry-run` was invented for the
+ * later siblings and never retroported to the first. A repair applied only where the incident landed
+ * is not a repair of the class.
+ *
+ * It cannot cover `SIGKILL`, which no process can, and that is the honest residual: a campaign killed
+ * with `-9` leaves the tree mutated and the only repair is `git diff`. So the rule a reader should take
+ * from this block is the one the tree cannot enforce: never put a campaign behind a timeout, and if one
+ * is interrupted, read the diff before trusting any gate.
+ */
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  process.on(signal, () => {
+    restore()
+    process.exit(130)
+  })
+}
+process.on('uncaughtException', (error) => {
   restore()
-  process.exit(130)
+  console.error(`restored the tree after an uncaught error: ${error?.message ?? error}`)
+  process.exit(1)
 })
 
 /**

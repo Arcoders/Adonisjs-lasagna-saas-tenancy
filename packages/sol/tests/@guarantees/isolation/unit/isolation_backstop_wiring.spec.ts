@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import { answerIso15 } from '../../../helpers/iso15_facts.js'
 import RowScopePgDriver, {
   __setRowScopeLucidForTests,
 } from '../../../../src/isolation/unpublished/rowscope_pg_driver.js'
@@ -59,6 +60,21 @@ const CONFIG = {
   isolation: { driver: 'rowscope-pg', rowScopeColumn: 'tenant_id' },
 } as unknown as MultitenancyConfig
 
+/**
+ * The same host under `schema-pg`, which is the topology ISO-09's default install changes most.
+ *
+ * It is a second constant and not a spread with one key overridden, because the driver name and the
+ * `rowScopeColumn` travel together: `schema-pg` walls the tenant plane with a schema and has no row
+ * scope column at all, so a config that named one would be describing a host that cannot exist.
+ */
+const SCHEMA_PG_CONFIG = {
+  centralConnectionName: 'central_conn',
+  centralSchemaName: 'central_schema',
+  backofficeConnectionName: 'backoffice_conn',
+  backofficeSchemaName: 'backoffice_schema',
+  isolation: { driver: 'schema-pg' },
+} as unknown as MultitenancyConfig
+
 const APPLIED = [
   `database/migrations/1700000000001_${PLANE_ROW_SCOPE.tenant.installedBy}`,
   `database/migrations/1700000000002_${PLANE_ROW_SCOPE.backoffice.installedBy}`,
@@ -97,6 +113,12 @@ function fakeDb(options: { applied?: string[]; relations?: string[] } = {}) {
       return {
         async rawQuery(sql: string, bindings: unknown[] = []) {
           calls.push({ connection: name, sql, bindings })
+          // ISO-15's reads, answered as the host its own invariant requires: layer one clean and each
+          // axis its recorded set. It is chained FIRST and returns `undefined` for everything else,
+          // so a statement neither side recognises still falls through to the branches below rather
+          // than becoming an empty result that reads like a clean answer.
+          const iso15 = answerIso15(sql, bindings)
+          if (iso15) return iso15
           if (sql.includes('information_schema.tables')) {
             return { rows: applied.length > 0 ? [{ name: 'adonis_schema' }] : [] }
           }
@@ -189,7 +211,11 @@ test.group('ISO-05 boot reads the derived set', (group) => {
     })
 
     assert.deepEqual([...result.armedPlanes].sort(), ['backoffice', 'tenant'])
-    const probes = db.calls.filter((call) => call.sql.includes('pg_class'))
+    // `relrowsecurity` AND NOT `pg_class`, which ISO-15 forced: its layer-one statement names
+    // `pg_class` too, in the subqueries that read each relation's owner, so once that read landed
+    // behind the same choke this filter counted five where the catalog probe had run three times.
+    // `relrowsecurity` is projected by ISO-08's declaration and by nothing else.
+    const probes = db.calls.filter((call) => call.sql.includes('relrowsecurity'))
     // THREE GROUPS OVER TWO SCHEMAS. The two shared-plane fixtures declare `owner_tenant_id` and
     // `tenant_id`, so that plane alone yields two groups, and the tenant-plane relation is a third in
     // a different schema on a different connection. One call could have carried none of this.
@@ -227,31 +253,111 @@ test.group('ISO-05 boot reads the derived set', (group) => {
     ])
   })
 
-  test('a plane whose migration the ledger lacks is reported unarmed and warned about', async ({
+  test('an unarmed plane that cannot be declined refuses the boot with no flag to name', async ({
     assert,
   }) => {
-    // What survives of the warning ISO-05 deleted. The old one fired on `choice === 'rowscope-pg' &&
-    // !config.isolation.rowScopeRls`, so it read a flag an operator set rather than a fact, and it
-    // could not fire at all for the shared plane under the default driver. This one reads the ledger.
+    // ISO-09'S DEFAULT INSTALL ARRIVING, and this test used to assert a WARNING. It was a warning
+    // while the backoffice migration was opt-in, because a host that never asked for
+    // `--with=rls-backoffice` had no backstop and no reason to be stopped over one. Now sol's own
+    // configure step puts the migration of every row-scope plane into the host's plan without being
+    // asked, so an unarmed plane is a host that either has not finished migrating or has decided
+    // against the wall, and the only thing that tells those two apart is the configuration.
+    //
+    // THE TENANT PLANE IS THE ONE THAT CANNOT BE DECLINED, which is why this case names no flag:
+    // under `rowscope-pg` the row predicate is the whole tenant boundary, so there is no weaker
+    // posture to acknowledge. The refusal carries the reason from the record rather than a sentence
+    // written here.
     const driver = new RowScopePgDriver({ centralConnectionName: 'central_conn' })
-    const warnings: string[] = []
-    // Only the SHARED plane's migration is in the ledger, and the shared plane therefore has to have
-    // a relation behind it, or the refusal above fires instead of the warning this test is about. The
-    // tenant plane is the unarmed one.
     const scoped = deriveScopedRelations([FixtureInvoice], driver.protection, 'tenant_id')
+    const run = () =>
+      verifyRowScopeBackstop({
+        db: fakeDb({ applied: [APPLIED[1]!] }),
+        config: CONFIG,
+        protection: driver.protection,
+        catalog: driver.catalog,
+        scoped,
+        warn: () => {},
+      })
+    try {
+      await run()
+      assert.fail('the boot should have been refused')
+    } catch (error) {
+      const message = String((error as Error).message)
+      assert.include(message, PLANE_ROW_SCOPE.tenant.installedBy)
+      assert.include(message, 'Nothing in the engine separates')
+      assert.include(message, 'cannot be declined')
+      // The record's own reason, so a rewrite of the record moves this refusal with no edit here.
+      const entry = PLANE_ROW_SCOPE.tenant
+      assert.isTrue(entry.rowScope)
+      if (entry.rowScope && 'declinable' in entry.declinable) {
+        assert.include(message, entry.declinable.reason.slice(0, 40))
+      }
+      // AND IT NAMES NO FLAG, because there is none to name. The test is the flag SPELLING and not
+      // the word "acknowledge", which the record's own reason uses in prose ("no weaker posture to
+      // acknowledge") and which therefore made the first version of this assertion fail for a reason
+      // that had nothing to do with the property. Every member of `AcknowledgementFlag` begins
+      // `acknowledgeNo`, so that prefix is what separates a flag from a sentence about one.
+      assert.notInclude(message, 'acknowledgeNo')
+    }
+  })
+
+  test('an unarmed declinable plane refuses naming its migration AND its flag', async ({
+    assert,
+  }) => {
+    // The positive half of ISO-09's extension, on a `schema-pg` host, which is this package's
+    // headline topology and the one the default install changes the most: before it, the shared
+    // plane's backstop was opt-in and this host booted with no engine wall at all.
+    const driver = new SchemaPgDriver()
+    const scoped = deriveScopedRelations([FixtureInvoice], driver.protection, 'tenant_id')
+    try {
+      await verifyRowScopeBackstop({
+        db: fakeDb({ applied: [] }),
+        config: SCHEMA_PG_CONFIG,
+        protection: driver.protection,
+        catalog: driver.catalog,
+        scoped,
+        warn: () => {},
+      })
+      assert.fail('the boot should have been refused')
+    } catch (error) {
+      const message = String((error as Error).message)
+      assert.include(message, PLANE_ROW_SCOPE.backoffice.installedBy)
+      // THE FLAG'S NAME COMES OFF THE RECORD. `AcknowledgementFlag` ties it to the config type's own
+      // keys, so this assertion and the config field and the doctor's line are three readers of one
+      // declaration: a flag renamed in the record is a compile error before it is a failure here.
+      const entry = PLANE_ROW_SCOPE.backoffice
+      assert.isTrue(entry.rowScope)
+      if (entry.rowScope && 'flag' in entry.declinable) {
+        assert.include(message, entry.declinable.flag)
+      }
+      assert.include(message, 'migration:run')
+    }
+  })
+
+  test('the flag turns that refusal into a warning and the boot proceeds', async ({ assert }) => {
+    // Discipline rule 7's shape: the flag is the only way through, and what it buys is a boot rather
+    // than a silence. The warning is DATA and not an emission, which is the one shape
+    // `assertIsolationPreconditions` forces on its caller, so the text is asserted here and the
+    // provider is what forwards it.
+    const driver = new SchemaPgDriver()
+    const scoped = deriveScopedRelations([FixtureInvoice], driver.protection, 'tenant_id')
+    const warnings: string[] = []
     const result = await verifyRowScopeBackstop({
-      db: fakeDb({ applied: [APPLIED[1]!] }),
-      config: CONFIG,
+      db: fakeDb({ applied: [] }),
+      config: { ...SCHEMA_PG_CONFIG, acknowledgeNoBackofficeBackstop: true },
       protection: driver.protection,
       catalog: driver.catalog,
       scoped,
       warn: (message) => void warnings.push(message),
     })
-    assert.deepEqual([...result.armedPlanes], ['backoffice'])
-    assert.deepEqual([...result.unarmedPlanes], ['tenant'])
+    assert.deepEqual([...result.unarmedPlanes], ['backoffice'])
+    assert.deepEqual([...result.armedPlanes], [])
     assert.lengthOf(warnings, 1)
-    assert.include(warnings[0]!, PLANE_ROW_SCOPE.tenant.installedBy)
-    assert.include(warnings[0]!, 'Nothing in the engine separates')
+    assert.include(warnings[0]!, 'acknowledgeNoBackofficeBackstop')
+    // It says what the host is now resting on, by name, so the acknowledgement is not a blank cheque:
+    // the type, ISO-12's choke filter and the scan, with the spellings the scan cannot see named as
+    // the residual.
+    assert.include(warnings[0]!, 'concatenation')
   })
 
   test('an armed plane with an empty derived set stops the boot', async ({ assert }) => {

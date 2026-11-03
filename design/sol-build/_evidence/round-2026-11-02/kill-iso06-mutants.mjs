@@ -238,8 +238,12 @@ const MUTANTS = [
     extra: [
       {
         file: F.verify,
-        from: "import { assertRowScopeRlsPresent, assertRowScopeTablesDeclared } from '../rls_boot_probe.js'",
-        to: "import {\n  assertRowScopeRlsPresent,\n  assertRowScopeTablesDeclared,\n  probeRlsCatalog,\n} from '../rls_boot_probe.js'",
+        // RE-POINTED 2026-11-03 by ISO-13's commit, which added two names to this import and
+        // reformatted it. The mutant's subject is unchanged, that the choke call `catalog.probe`
+        // becomes a direct `probeRlsCatalog`, and this half is only the import that makes the
+        // mutated body compile.
+        from: "import {\n  assertPlaneFunctionsAgree,\n  assertRowScopeRlsPresent,\n  assertRowScopeTablesDeclared,\n  probePlaneFunctions,\n} from '../rls_boot_probe.js'",
+        to: "import {\n  assertPlaneFunctionsAgree,\n  assertRowScopeRlsPresent,\n  assertRowScopeTablesDeclared,\n  probePlaneFunctions,\n  probeRlsCatalog,\n} from '../rls_boot_probe.js'",
       },
     ],
     why: 'behaviour is identical on every shipped driver, because all three pg drivers declare sol\'s own published probe as their reader, so no fixture built out of them can tell the two apart. What it breaks is the only case the member exists for: a host driver that brought its own reader has it ignored, silently. RE-POINTED BY ISO-07, which renamed the binding when the probe began returning a report: a mutant whose `from` is absent is a campaign that has stopped measuring what it names, so the anchor moves in the commit that moves the code and the mutation does not',
@@ -316,9 +320,37 @@ const restore = () => {
   for (const [rel, text] of originals) write(rel, text)
 }
 
-process.on('SIGINT', () => {
+/**
+ * Restore on every signal a run of this file actually receives, and not on `SIGINT` alone.
+ *
+ * `SIGINT` is what a person typing ctrl-c sends. What killed the run of 2026-11-03 was a `timeout`,
+ * which sends `SIGTERM`, and nothing was listening: the handler that exists to keep the tree clean was
+ * the one signal short of the signal that arrived, and it left five live mutations in four files with
+ * every gate in the repository green. `SIGHUP` joins them because a run started from a shell that goes
+ * away gets that one, and `uncaughtException` because an oracle that throws mid-campaign leaves the
+ * same mess as a kill.
+ *
+ * WIDENED HERE ON 2026-11-03, AND THE REASON IS WHY THIS BLOCK IS LONG. The incident was repaired in
+ * `kill-iso02-mutants.mjs` alone, which is where it happened, and the other six campaigns kept the
+ * narrow handler: the same defect, unfixed, in six files, exactly as `--dry-run` was invented for the
+ * later siblings and never retroported to the first. A repair applied only where the incident landed
+ * is not a repair of the class.
+ *
+ * It cannot cover `SIGKILL`, which no process can, and that is the honest residual: a campaign killed
+ * with `-9` leaves the tree mutated and the only repair is `git diff`. So the rule a reader should take
+ * from this block is the one the tree cannot enforce: never put a campaign behind a timeout, and if one
+ * is interrupted, read the diff before trusting any gate.
+ */
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  process.on(signal, () => {
+    restore()
+    process.exit(130)
+  })
+}
+process.on('uncaughtException', (error) => {
   restore()
-  process.exit(130)
+  console.error(`restored the tree after an uncaught error: ${error?.message ?? error}`)
+  process.exit(1)
 })
 
 /**

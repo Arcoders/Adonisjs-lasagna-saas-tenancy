@@ -5,6 +5,7 @@
 ```ts
 
 import type { Database } from '@adonisjs/lucid/database';
+import type { DatabaseQueryBuilderContract } from '@adonisjs/lucid/types/querybuilder';
 import type { DateTime } from 'luxon';
 import type { HttpContext } from '@adonisjs/core/http';
 import type { HttpRequest } from '@adonisjs/core/http';
@@ -13,13 +14,62 @@ import { QueryClientContract } from '@adonisjs/lucid/types/database';
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
 
 // @public
+export const ADJUDICATED_ROLE_SETTINGS: {
+    readonly row_security: "turning it off makes every policy in this document inert for this role";
+    readonly search_path: string;
+    readonly role: "it makes every session start as another role, which is SET ROLE performed by configuration";
+    readonly session_authorization: "it moves session_user, which is the one variable ISO-13 designated-connection clause rests on";
+    readonly default_transaction_read_only: string;
+    readonly session_preload_libraries: string;
+};
+
+// @public
 export function assertIsolationPreconditions(relations: readonly ProtectedRelation[]): Promise<IsolationPreconditions>;
+
+// @public
+export function assertPlaneFunctionsAgree(probe: {
+    readonly functions: readonly PlaneFunctionFacts[];
+    readonly dependencies: readonly PolicyFunctionDependency[];
+}, centralSchema: string, claim: string): void;
 
 // @public
 export function assertRowScopeRlsPresent(report: RlsCatalogReport, relations: readonly ProtectedRelation[]): void;
 
 // @public
 export function assertRowScopeTablesDeclared(relations: readonly ProtectedRelation[], armedPlanes: readonly Plane[]): void;
+
+// @public
+export type AttributeVerdict = 'must-be-false' | 'must-be-true' | 'bounded' | {
+    readonly irrelevant: string;
+};
+
+// @public
+export const AUTH_MEMBER_VERDICTS: {
+    readonly admin_option: "bounded";
+    readonly inherit_option: "bounded";
+    readonly set_option: "bounded";
+    readonly oid: {
+        readonly irrelevant: "the catalog identifier";
+    };
+    readonly roleid: {
+        readonly irrelevant: "which role is granted, which axis 2 reads by reachability instead";
+    };
+    readonly member: {
+        readonly irrelevant: "who holds the grant, which axis 2 reads by reachability instead";
+    };
+    readonly grantor: {
+        readonly irrelevant: string;
+    };
+};
+
+// @public
+export const backoffice: BackofficeChoke;
+
+// @public
+export interface BackofficeChoke {
+    table(trx: ScopedTransaction, relation: string): DatabaseQueryBuilderContract;
+    table(trx: PlatformReadTransaction, relation: string): DatabaseQueryBuilderContract;
+}
 
 // @public
 export function backofficeTable(table: string): string;
@@ -53,6 +103,11 @@ export interface DestroyOptions {
 export type DriverProtection = {
     readonly [P in Plane]: PlaneProtectionPolicy<P>;
 };
+
+// @public
+export function dropRelationPolicies(model: object, options?: {
+    readonly partitions?: readonly string[];
+}): readonly string[];
 
 // @public
 export type EngineCatalog = EngineCatalogReader | NoCatalog;
@@ -175,6 +230,18 @@ export const PGVECTOR_EXTENSION = "vector";
 export const PGVECTOR_EXTENSION_SCHEMA = "extensions";
 
 // @public
+export const PINNED_ROLES_17: readonly ["pg_checkpoint", "pg_create_subscription", "pg_database_owner", "pg_execute_server_program", "pg_maintain", "pg_monitor", "pg_read_all_data", "pg_read_all_settings", "pg_read_all_stats", "pg_read_server_files", "pg_signal_backend", "pg_stat_scan_tables", "pg_use_reserved_connections", "pg_write_all_data", "pg_write_server_files"];
+
+// @public
+export const PLANE_POLICY_NAMES: {
+    readonly tenant: "sol_tenant_isolation";
+    readonly platformRead: "sol_platform_read";
+    readonly platformInsert: "sol_platform_unattributed_insert";
+    readonly platformDelete: "sol_platform_unattributed_delete";
+    readonly ownerRead: "sol_owner_read";
+};
+
+// @public
 export const PLANE_ROW_SCOPE: {
     readonly tenant: {
         readonly rowScope: true;
@@ -185,6 +252,10 @@ export const PLANE_ROW_SCOPE: {
             readonly declinable: false;
             readonly reason: string;
         };
+        readonly platformReadClause: {
+            readonly kind: "refused";
+            readonly reason: string;
+        };
     };
     readonly backoffice: {
         readonly rowScope: true;
@@ -193,6 +264,11 @@ export const PLANE_ROW_SCOPE: {
         readonly installedBy: "enable_rls_backoffice_isolation";
         readonly declinable: {
             readonly flag: "acknowledgeNoBackofficeBackstop";
+        };
+        readonly platformReadClause: {
+            readonly kind: "admitted";
+            readonly claim: "app.platform_session";
+            readonly functions: readonly ["sol_platform_claim", "sol_platform_session_resolve", "sol_platform_read_allowed", "sol_platform_read_denied", "sol_platform_unattributed_write_allowed", "sol_platform_session_assert"];
         };
     };
     readonly central: {
@@ -208,6 +284,18 @@ export type PlaneDecline = {
     readonly declinable: false;
     readonly reason: string;
 };
+
+// @public
+export interface PlaneFunctionFacts {
+    // (undocumented)
+    readonly body: string;
+    // (undocumented)
+    readonly config: string;
+    // (undocumented)
+    readonly isDefiner: boolean;
+    // (undocumented)
+    readonly name: string;
+}
 
 // @public
 export type PlaneProtectionPolicy<P extends Plane> = {
@@ -228,10 +316,48 @@ export type PlaneRowScope = {
     readonly set: GucSetter;
     readonly installedBy: MigrationId;
     readonly declinable: PlaneDecline;
+    readonly platformReadClause: PlatformReadClause;
 } | {
     readonly rowScope: false;
     readonly reason: string;
 };
+
+// @public
+export const PLATFORM_CLAIM_FUNCTION: (typeof PLATFORM_READ_FUNCTIONS)[number];
+
+// @public
+export const PLATFORM_DESIGNATED_ROLES = "sol_platform_designated_roles";
+
+// @public
+export const PLATFORM_READ_FUNCTIONS: readonly ["sol_platform_claim", "sol_platform_session_resolve", "sol_platform_read_allowed", "sol_platform_read_denied", "sol_platform_unattributed_write_allowed", "sol_platform_session_assert"];
+
+// @public
+export const PLATFORM_SESSION_RELATIONS: readonly ["sol_platform_sessions", "sol_platform_session_closures"];
+
+// @public
+export type PlatformReadClause = {
+    readonly kind: 'admitted';
+    readonly claim: 'app.platform_session';
+    readonly functions: PlatformReadFunctions;
+} | {
+    readonly kind: 'refused';
+    readonly reason: string;
+};
+
+// @public
+export type PlatformReadFunctions = readonly (typeof PLATFORM_READ_FUNCTIONS)[number][];
+
+// @public
+export interface PolicyFunctionDependency {
+    // (undocumented)
+    readonly functionName: string;
+    // (undocumented)
+    readonly functionSchema: string;
+    // (undocumented)
+    readonly policy: string;
+    // (undocumented)
+    readonly relation: string;
+}
 
 // @public
 export type PolicyGrant = {
@@ -260,11 +386,32 @@ export const PROBED_RELKINDS: readonly ["r", "p"];
 export type ProbedRelkind = (typeof PROBED_RELKINDS)[number];
 
 // @public
+export function probePlaneFunctions(db: {
+    connection(name: string): {
+        rawQuery(sql: string, bindings?: unknown[]): Promise<any>;
+    };
+}, connectionName: string, centralSchema: string, planeSchema: string, relations: readonly string[]): Promise<{
+    readonly functions: readonly PlaneFunctionFacts[];
+    readonly dependencies: readonly PolicyFunctionDependency[];
+}>;
+
+// @public
 export function probeRlsCatalog(db: {
     connection(name: string): {
         rawQuery(sql: string, bindings?: unknown[]): Promise<any>;
     };
 }, connectionName: string, schema: string, tables: string[], scopeColumn: string, relkinds?: readonly ProbedRelkind[]): Promise<RlsCatalogReport>;
+
+// @public
+export function probeRuntimeRoleShape(db: {
+    connection(name: string): {
+        rawQuery(sql: string, bindings?: unknown[]): Promise<any>;
+    };
+}, connectionName: string, subject: {
+    readonly relations: readonly string[];
+    readonly schemas: readonly string[];
+    readonly ledger: readonly string[];
+}): Promise<RuntimeRoleFacts>;
 
 // @public
 export interface ProtectedRelation {
@@ -314,6 +461,30 @@ export class ReadReplicaService {
     resetCursor(): void;
     resolve(scope: ActiveTenantScope): Promise<QueryClientContract | null>;
 }
+
+// @public
+export function registerRelationScopeHooks(models: readonly unknown[]): number;
+
+// @public
+export function registerRelationScopeHooksFromRegistry(): number;
+
+// @public
+export function renderPlatformFunctionGrants(centralSchema: string, roles: readonly string[]): readonly string[];
+
+// @public
+export function renderPlatformPlaneObjects(centralSchema: string): readonly string[];
+
+// @public
+export function renderPoliciesFor(declaration: SharedPlaneRelation, backofficeSchema: string, centralSchema: string, options?: {
+    readonly partitions?: readonly string[];
+    readonly grantTo?: readonly string[];
+}): readonly string[];
+
+// @public
+export function renderRelationPolicies(model: object, options?: {
+    readonly partitions?: readonly string[];
+    readonly grantTo?: readonly string[];
+}): readonly string[];
 
 // @public (undocumented)
 export interface ResetOptions {
@@ -368,6 +539,33 @@ export type RlsVerdict = {
 };
 
 // @public
+export const ROLE_ATTRIBUTE_VERDICTS: {
+    readonly rolsuper: "must-be-false";
+    readonly rolbypassrls: "must-be-false";
+    readonly rolreplication: "must-be-false";
+    readonly rolcreaterole: "must-be-false";
+    readonly rolcreatedb: "must-be-false";
+    readonly rolcanlogin: "must-be-true";
+    readonly rolconnlimit: "bounded";
+    readonly rolvaliduntil: "bounded";
+    readonly oid: {
+        readonly irrelevant: "the catalog identifier, which says nothing about capability";
+    };
+    readonly rolname: {
+        readonly irrelevant: "the name, which ISO-13 reads for the designated set and which confers nothing";
+    };
+    readonly rolinherit: {
+        readonly irrelevant: string;
+    };
+    readonly rolpassword: {
+        readonly irrelevant: string;
+    };
+    readonly rolconfig: {
+        readonly irrelevant: string;
+    };
+};
+
+// @public
 export function rowScopeOf(plane: Plane): Extract<PlaneRowScope, {
     rowScope: true;
 }> | undefined;
@@ -378,12 +576,130 @@ export type RowScopePlane = {
 }[Plane];
 
 // @public
+export const RUNTIME_ROLE_AXES: readonly (keyof typeof RUNTIME_ROLE_SHAPE)[];
+
+// @public
+export const RUNTIME_ROLE_SHAPE: {
+    readonly axis1: {
+        readonly reads: "the role-attribute column set, read as a column list and not as columns";
+        readonly sql: "SELECT a.attname::text AS column_name, t.typname::text AS type_name\nFROM pg_catalog.pg_attribute a\nJOIN pg_catalog.pg_type t ON t.oid = a.atttypid\nWHERE a.attrelid = $1::pg_catalog.regclass\n  AND a.attnum > 0\n  AND NOT a.attisdropped\nORDER BY a.attname";
+        readonly why: string;
+    };
+    readonly axis2: {
+        readonly reads: "every role the serving role is a member of, transitively, SET ROLE included";
+        readonly sql: "SELECT r.rolname::text AS role_name,\n       pg_catalog.pg_has_role(current_user, r.oid, 'USAGE') AS inherits_now,\n       pg_catalog.pg_has_role(current_user, r.oid, 'SET') AS can_set_role,\n       r.rolsuper, r.rolbypassrls, r.rolreplication\nFROM pg_catalog.pg_roles r\nWHERE r.rolname <> current_user\n  AND pg_catalog.pg_has_role(current_user, r.oid, 'MEMBER')\nORDER BY 1";
+        readonly why: string;
+    };
+    readonly axis3: {
+        readonly reads: "the set of roles the server itself pins";
+        readonly sql: "SELECT r.rolname::text AS role_name\n  FROM pg_catalog.pg_roles r\n WHERE r.oid < 16384\n   AND r.oid <> 10\n ORDER BY 1";
+        readonly why: string;
+    };
+    readonly axis4: {
+        readonly reads: "the SECURITY DEFINER functions the serving role may execute, in every schema";
+        readonly sql: "SELECT p.oid::pg_catalog.regprocedure::text AS signature,\n       n.nspname::text AS schema_name,\n       o.rolname::text AS owner_name,\n       o.rolsuper AS owner_is_superuser,\n       o.rolbypassrls AS owner_bypasses_rls,\n       pg_catalog.pg_has_role(current_user, p.proowner, 'MEMBER') AS runtime_is_member_of_owner,\n       p.proconfig::text AS proconfig\nFROM pg_catalog.pg_proc p\nJOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace\nJOIN pg_catalog.pg_roles o ON o.oid = p.proowner\nWHERE p.prosecdef\n  AND pg_catalog.has_function_privilege(current_user, p.oid, 'EXECUTE')\n  AND n.nspname NOT IN ('pg_catalog', 'information_schema')\nORDER BY 1";
+        readonly why: string;
+    };
+    readonly axis6: {
+        readonly reads: "the role-level settings, which no read of layer one touches";
+        readonly sql: "SELECT COALESCE(d.datname, '(all databases)') AS scope, s.setconfig\nFROM pg_catalog.pg_db_role_setting s\nLEFT JOIN pg_catalog.pg_database d ON d.oid = s.setdatabase\nWHERE s.setrole = (SELECT r.oid FROM pg_catalog.pg_roles r WHERE r.rolname = current_user)\nORDER BY 1";
+        readonly why: string;
+    };
+};
+
+// @public
+export interface RuntimeRoleAxis {
+    readonly reads: string;
+    readonly sql: string;
+    readonly why: string;
+}
+
+// @public
+export interface RuntimeRoleFacts {
+    // (undocumented)
+    readonly authMemberColumns: readonly string[];
+    // (undocumented)
+    readonly bypassingRolesTheConnectionCanBecome: readonly string[];
+    // (undocumented)
+    readonly connectionBypassesRls: boolean;
+    // (undocumented)
+    readonly connectionCanReplicate: boolean;
+    readonly connectionIsSuperuser: boolean;
+    readonly definerFunctions: readonly {
+        readonly signature: string;
+        readonly proconfig: string;
+    }[];
+    // (undocumented)
+    readonly functionsOwnedByConnectionOrBypassing: readonly string[];
+    // (undocumented)
+    readonly ledgerPrivilegesTheConnectionHolds: readonly string[];
+    readonly memberships: readonly {
+        readonly roleName: string;
+        readonly canSetRole: boolean;
+    }[];
+    // (undocumented)
+    readonly osReachingRolesTheConnectionHolds: readonly string[];
+    readonly pinnedRoles: readonly string[];
+    // (undocumented)
+    readonly relationsOwnedByConnection: readonly string[];
+    // (undocumented)
+    readonly relationsWithBypassingOwner: readonly string[];
+    readonly roleColumns: readonly string[];
+    readonly roleSettingNames: readonly string[];
+    // (undocumented)
+    readonly schemasTheConnectionCanCreateIn: readonly string[];
+    // (undocumented)
+    readonly viewsWithBypassingOwner: readonly string[];
+}
+
+// @public
+export type RuntimeRoleShape = {
+    readonly [Axis in keyof typeof RUNTIME_ROLE_SHAPE]: {
+        readonly unadjudicated: readonly string[];
+        readonly vanished: readonly string[];
+    };
+};
+
+// @public
+export function seedDesignatedRoleSql(centralSchema: string): string;
+
+// @public
+export const SEEDED_DESIGNATION_REASON: string;
+
+// @public
+export function servingConnectionNames(): readonly string[];
+
+// @public
+export function sessionUserOf(connection: SessionUserReader): Promise<string | undefined>;
+
+// @public
+export interface SessionUserReader {
+    // (undocumented)
+    rawQuery(sql: string): Promise<unknown>;
+}
+
+// @public
 export function setTenantRlsGuc(runner: RlsQueryRunner, tenantId: string, options?: SetTenantRlsGucOptions): Promise<void>;
 
 // @public (undocumented)
 export interface SetTenantRlsGucOptions {
     gucName?: string | undefined;
 }
+
+// @public
+export type SharedPlaneRelation = {
+    readonly scope: 'per-tenant';
+    readonly relation: string;
+    readonly tenantColumn: string;
+    readonly tenantNull: TenantNullMeaning;
+    readonly platformRead: PlatformRead;
+    readonly model: string;
+} | {
+    readonly scope: 'platform';
+    readonly relation: string;
+    readonly reason: string;
+    readonly model: string;
+};
 
 // @public
 export function splitSqlStatements(sql: string): string[];

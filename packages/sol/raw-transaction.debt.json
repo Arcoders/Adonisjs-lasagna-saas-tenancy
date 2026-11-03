@@ -44,140 +44,182 @@
     "src/scope/platform_session.ts": {
       "transaction": {
         "count": 1,
-        "planes": ["central"],
+        "planes": [
+          "central"
+        ],
         "why": "SCP-05's mint opens the session ledger row in its own committed transaction, which the invariant requires in those words: the row has to be durable before `fn`'s first statement, because the row is the precondition ISO-13's policy reads in wave 4 and a read inside an uncommitted transaction on another connection would see nothing. It is NOT a scope-minted transaction and cannot be: a platform session is scoped to no tenant, so there is no `ActiveTenantScope` to mint from, which is the whole subject of this invariant."
       },
       "connection": {
         "count": 1,
-        "planes": ["central"],
+        "planes": [
+          "central"
+        ],
         "why": "The one place this module resolves `centralConnectionName`, shared by the open and the close so the count stays at one. The ledger is central-plane because that is where this block's migration creates it: it belongs to no tenant, and ISO-15's provisioning connection is what owns it. Both statements reach `SECURITY DEFINER` functions rather than the relations, which the runtime role holds no privilege on."
       }
     },
     "src/audit/worm_ledger_writer.ts": {
       "transaction": {
         "count": 1,
-        "planes": ["backoffice"],
+        "planes": [
+          "backoffice"
+        ],
         "why": "WRM-07's append opens its own transaction and keeps it apart from any read transaction. 13-audit-worm.md's decision 11 places both chain tables on the shared plane, so this is a shared-plane transaction opened outside a tenant scope, which SCP-04's correction of 2026-09-16 names as this ledger's second entry after the central-plane one."
       },
       "connection": {
         "count": 2,
-        "planes": ["backoffice"],
+        "planes": [
+          "backoffice"
+        ],
         "why": "The append and the chain verify each resolve the ledger's own connection from deps.connectionName. Same plane and same reason as the transaction above; the verify walks every tenant's chain by design, which is what makes tampering that disabled the triggers detectable."
       }
     },
     "src/commands/platform_revoke.ts": {
       "connection": {
         "count": 1,
-        "planes": ["central"],
+        "planes": [
+          "central"
+        ],
         "why": "Section 7's decision 9's command, writing the closure row as the OWNER of the central-plane relations this block's migration creates. It reaches a raw connection because the connection is the point: the provisioning connection ISO-15 names is registered only in the console environment, never in a web or worker process, so this path is unreachable from a request and the runtime role cannot take it. A tenant scope here would be meaningless, since a platform session belongs to no tenant."
       }
     },
     "src/commands/platform_roster_add.ts": {
       "connection": {
         "count": 1,
-        "planes": ["central"],
+        "planes": [
+          "central"
+        ],
         "why": "The roster's only writer, on the same connection and for the same reason as the revoke command beside it. The runtime role holds no privilege on sol_platform_roster, so if this ran anywhere a request could reach it, a request could grant itself any grant the vocabulary has."
       }
     },
     "src/commands/tenant_secrets_reencrypt.ts": {
       "connection": {
         "count": 1,
-        "planes": ["backoffice"],
+        "planes": [
+          "backoffice"
+        ],
         "why": "An ace command rotating APP_KEY over the stored tenant secrets, which live in the backoffice schema. It is an operator-run migration of ciphertext rather than request-path work, so it holds no tenant scope and reaches the connection the secrets are on."
       }
     },
     "src/health/pgvector_extension_check.ts": {
       "connection": {
         "count": 1,
-        "planes": ["central"],
+        "planes": [
+          "central"
+        ],
         "why": "The doctor asking the central connection whether the pgvector extension is installed. A catalogue read on the connection the extension would be installed on, with no tenant in the question."
       }
     },
     "src/health/unpublished/apply_fix.ts": {
       "connection": {
         "count": 1,
-        "planes": ["central"],
+        "planes": [
+          "central"
+        ],
         "why": "The doctor's repair path, applying a fix the check above it proposed, on the same central connection the check read."
       }
     },
     "src/health/unpublished/default_checks.ts": {
       "connection": {
         "count": 1,
-        "planes": ["backoffice"],
+        "planes": [
+          "backoffice"
+        ],
         "why": "A `SELECT 1` liveness ping on the backoffice connection, which is the shipped health check for the shared plane. A ping carries no rows and belongs to no tenant."
       }
     },
     "src/health/unpublished/long_running_queries_check.ts": {
       "connection": {
         "count": 1,
-        "planes": ["central"],
+        "planes": [
+          "central"
+        ],
         "why": "A pg_stat_activity read, which is a cluster-wide catalogue view reachable from any connection and asked on the central one."
       }
     },
     "src/health/unpublished/migration_drift_check.ts": {
       "connection": {
         "count": 1,
-        "planes": ["central"],
+        "planes": [
+          "central"
+        ],
         "why": "The doctor comparing the migration ledger on disk against the one in the database, on the central connection that holds it."
       }
     },
     "src/health/unpublished/migration_state_check.ts": {
       "connection": {
         "count": 1,
-        "planes": ["central"],
+        "planes": [
+          "central"
+        ],
         "why": "The same ledger read, asking whether any migration is pending. Central for the same reason."
       }
     },
     "src/health/unpublished/replica_lag_check.ts": {
       "connection": {
         "count": 1,
-        "planes": ["central"],
+        "planes": [
+          "central"
+        ],
         "why": "A probe connection this check REGISTERS itself from the central connection's own config, with the replica's host substituted, then asks it for its replay lag. The connection name is the check's own and never a tenant's, which is why a tenant scope would have nothing to say about it."
       }
     },
     "src/health/unpublished/schema_drift_check.ts": {
       "connection": {
         "count": 1,
-        "planes": ["central"],
+        "planes": [
+          "central"
+        ],
         "why": "An information_schema read comparing the expected shape against the live one, on the central connection."
       }
     },
     "src/health/unpublished/tenant_ledger_reconcile.ts": {
       "transaction": {
         "count": 1,
-        "planes": ["central"],
+        "planes": [
+          "central"
+        ],
         "why": "SCP-04's own additive-or-breaking field names this site as the FIRST entry of this ledger: `db.transaction()` keeps its spelling on the central plane, where there is no tenant for a client to belong to. It takes `repeatable read` because reconciling the registry against the live databases has to see one consistent snapshot of both."
       },
       "connection": {
         "count": 1,
-        "planes": ["central"],
+        "planes": [
+          "central"
+        ],
         "why": "The same reconcile resolving the central connection the registry lives on, before opening the transaction above on it."
       }
     },
     "src/health/unpublished/tenant_lifecycle_check.ts": {
       "connection": {
         "count": 1,
-        "planes": ["central"],
+        "planes": [
+          "central"
+        ],
         "why": "The doctor counting tenants by status out of the registry, which is a central-plane relation."
       }
     },
     "src/isolation/read_replica_service.ts": {
       "connection": {
         "count": 1,
-        "planes": ["tenant"],
+        "planes": [
+          "tenant"
+        ],
         "why": "Hands back the Lucid client for a tenant's read replica, whose connection this service registered from the tenant primary's config. It is the replica half of the driver seam and sits in src/isolation/, but it is a published service rather than a driver, so the word is the plane its rows are on rather than `seam`."
       }
     },
     "src/isolation/rls.ts": {
       "transaction": {
         "count": 1,
-        "planes": ["tenant"],
+        "planes": [
+          "tenant"
+        ],
         "wave": 4,
         "why": "DEBT AND NOT AN EXEMPTION, and SCP-04's own additive-or-breaking field says so: this is one of the two sites the invariant calls breaking, 'rls.ts:141, which becomes the setter running inside scope.transaction'. ISO-11 mints its RlsBoundTransaction inside a ScopedTransaction, which makes the row-scope precondition a property of the same object instead of a fourth handle, and that lands in wave 4. Until then withTenantRls opens its own transaction on the tenant plane and this row is what makes that visible."
       },
       "connection": {
         "count": 1,
-        "planes": ["tenant"],
+        "planes": [
+          "tenant"
+        ],
         "wave": 4,
         "why": "The default transactor for the row above, resolving the caller-named tenant connection. It moves with the transaction when ISO-11 lands, for the same reason and in the same change."
       }
@@ -185,15 +227,19 @@
     "src/isolation/row_scope.ts": {
       "transaction": {
         "count": 1,
-        "planes": ["backoffice"],
+        "planes": [
+          "backoffice"
+        ],
         "why": "THE SANCTIONED ROUTE, and this row is the ledger carrying a judgement rather than a debt. `withBackofficeRls` is ISO-09's setter for the shared plane and the call is `scope.transaction('backoffice', fn)`, which is the mint SCP-04's statement names as the only way to open a transaction against this plane. The scan counts it because its own docblock says it knows nothing about whether the receiver of a call is actually a scope, so the subject is 'a call of this name happened here' and the judgement lives here. That is also why this file is separate from `src/isolation/rls.ts` beside it: that file's call is real debt owed to ISO-11, the ledger keys by file and subject, and one row cannot carry two opposite judgements. It takes no `wave`, because nothing about it is owed: a later invariant moves the row above and leaves this one where it is."
       }
     },
     "src/isolation/rls_boot_probe.ts": {
       "connection": {
-        "count": 1,
-        "planes": ["central"],
-        "why": "The boot probe reading pg_class and pg_policies to confirm row security is armed on the relations the RLS bundle protects. `boot/isolation_wiring.ts` calls it with config.centralConnectionName, and a catalogue read answers for the whole cluster, so no tenant scope exists or is wanted at boot."
+        "count": 3,
+        "planes": [
+          "central"
+        ],
+        "why": "The boot probe reading pg_class and pg_policies to confirm row security is armed on the relations the RLS bundle protects. `boot/isolation_wiring.ts` calls it with config.centralConnectionName, and a catalogue read answers for the whole cluster, so no tenant scope exists or is wanted at boot. ISO-15 and ISO-09's plane-function guard added two more reads to this module in wave 4 and the count binds both ways, so it moves with them rather than being widened once and left loose. ISO-15's layer-one and layer-two statements run on EVERY connection the application serves with, which is the central one and the shared plane's when they are two, because a role set read on another connection answers about another `current_user`; ISO-09's extension reads the plane's six functions and the policies that depend on them, per armed plane. Neither carries a tenant scope and neither wants one: a catalog read answers for the cluster."
       }
     },
     "src/isolation/unpublished/derive_connection_ceiling.ts": {
@@ -206,82 +252,121 @@
       }
     },
     "src/isolation/unpublished/derive_protected_relations.ts": {
-    "connection": {
-      "count": 2,
-      "planes": [
-        "central"
-      ],
-      "why": "ISO-05's one read of the applied-migration ledger, twice on the same connection: an information_schema probe asking whether `adonis_schema` exists at all, and the SELECT of its `name` column. It is central-plane for the same reason `rls_boot_probe.ts` and `derive_connection_ceiling.ts` are, and the two rows beside it say it in the same words: `boot/isolation_wiring.ts` resolves it from `config.centralConnectionName`, and both migrations this derivation asks about are central ones, since the backoffice backstop creates policies in the shared schema and the rowscope tenant backstop creates them on the shared tables. Neither is a per-tenant migration and neither can be a scope-minted transaction: this runs in `boot`, before the first tenant is classified, and what it decides is which relations the probe is then asked about. The split into two calls is deliberate rather than incidental: a missing `adonis_schema` is an empty ledger and not a failure, so the existence question is asked separately from the read, and a read that THROWS stays distinguishable from a host that has applied nothing."
-    }
-  },
-  "src/isolation/unpublished/default_lucid_adapter.ts": {
+      "connection": {
+        "count": 2,
+        "planes": [
+          "central"
+        ],
+        "why": "ISO-05's one read of the applied-migration ledger, twice on the same connection: an information_schema probe asking whether `adonis_schema` exists at all, and the SELECT of its `name` column. It is central-plane for the same reason `rls_boot_probe.ts` and `derive_connection_ceiling.ts` are, and the two rows beside it say it in the same words: `boot/isolation_wiring.ts` resolves it from `config.centralConnectionName`, and both migrations this derivation asks about are central ones, since the backoffice backstop creates policies in the shared schema and the rowscope tenant backstop creates them on the shared tables. Neither is a per-tenant migration and neither can be a scope-minted transaction: this runs in `boot`, before the first tenant is classified, and what it decides is which relations the probe is then asked about. The split into two calls is deliberate rather than incidental: a missing `adonis_schema` is an empty ledger and not a failure, so the existence question is asked separately from the read, and a read that THROWS stays distinguishable from a host that has applied nothing."
+      }
+    },
+    "src/isolation/unpublished/default_lucid_adapter.ts": {
       "connection": {
         "count": 1,
-        "planes": ["seam"],
+        "planes": [
+          "seam"
+        ],
         "why": "The base adapter TenantAdapter extends: it routes a model with no tenant question to the connection the model or the caller named. This is the frozen Lucid behaviour the tenant adapter overrides, and SCP-04's choke sits in the override rather than here."
       }
     },
     "src/isolation/unpublished/pgbouncer_probe.ts": {
       "connection": {
         "count": 1,
-        "planes": ["central"],
+        "planes": [
+          "central"
+        ],
         "why": "A `SELECT 1` on the central connection to detect a transaction-pooling PgBouncer in front of the cluster. The posture it records is process-wide, so the probe belongs to no tenant."
       }
     },
     "src/isolation/unpublished/pooled_pg_driver.ts": {
       "connection": {
         "count": 3,
-        "planes": ["seam"],
+        "planes": [
+          "seam"
+        ],
         "why": "The driver seam itself, three times: the read-only firewall clone, a cached tenant connection served after the identity seal verified it, and a freshly admitted one. These are the calls every other row's plane is decided relative to, because this is the function that turns a tenant id into a connection name."
       }
     },
     "src/isolation/unpublished/rowscope_pg_driver.ts": {
       "connection": {
         "count": 2,
-        "planes": ["seam"],
+        "planes": [
+          "seam"
+        ],
         "why": "The shared-storage driver, where every tenant's rows live on the central connection and the per-tenant GUC is what separates them. `06-isolation.md`'s ISO-05 says so in those words, and it is also why SCP-04's connection compare says nothing under this driver and the brand's tenant id is the only discriminating fact."
       }
     },
     "src/isolation/unpublished/sqlite_memory_driver.ts": {
       "connection": {
         "count": 2,
-        "planes": ["seam"],
+        "planes": [
+          "seam"
+        ],
         "why": "The in-memory test driver's half of the same seam, registering and serving a per-tenant connection. It owns no PostgreSQL pool, which is why it offers no read-only firewall and the adapter denies untrusted plugin code rather than routing it."
       }
     },
     "src/isolation/unpublished/tenant_adapter.ts": {
       "connection": {
         "count": 2,
-        "planes": ["seam"],
+        "planes": [
+          "seam"
+        ],
         "why": "SCP-04's own choke file. One call is the explicit-`connection` short-circuit, which names a connection and never a tenant; the other is the routing path, which asks the driver for this tenant's connection name and is the call every per-query route ends at."
       }
     },
     "src/isolation/vector_provisioning.ts": {
       "connection": {
         "count": 2,
-        "planes": ["central", "tenant"],
+        "planes": [
+          "central",
+          "tenant"
+        ],
         "why": "Two planes in one file, which is why this row's planes are a set. Installing the extension on the one shared database under schema-pg and rowscope-pg is the central call; under database-pg each tenant gets its own database, so the second call opens a TEMPORARY connection this function registers and releases, cloned from the template with the tenant's database name substituted. Neither can go through a scope: provisioning runs before a tenant has storage to scope to."
       }
     },
     "src/lifecycle/tenant_healer.ts": {
       "connection": {
         "count": 1,
-        "planes": ["central"],
+        "planes": [
+          "central"
+        ],
         "why": "The healer asking information_schema and pg_database whether a tenant's schema or database exists at all. It reads the catalogue on the central connection precisely because the tenant's own connection is what may be missing, which is the state the healer exists for."
       }
     },
     "src/observability/unpublished/circuit_breaker_service.ts": {
       "connection": {
         "count": 1,
-        "planes": ["tenant"],
+        "planes": [
+          "tenant"
+        ],
         "why": "The breaker's half-open probe, a `SELECT 1` on the tenant connection whose failures opened the circuit. It asks the driver for the connection name, so it reaches the same connection a scoped query would, and it runs on a timer with no caller above it, which is why no scope is present."
       }
     },
     "src/testing/factory.ts": {
       "connection": {
         "count": 4,
-        "planes": ["backoffice"],
+        "planes": [
+          "backoffice"
+        ],
         "why": "The shipped test factory writing, deleting and updating rows in the backoffice tenants table, pinned to the backoffice schema explicitly so the helper does not depend on a host's search_path. TWO OF THE FOUR SPLIT THE CALL ACROSS TWO LINES, which is the measured reason this gate reads the AST: a line-wise grep of `.connection(` finds two of these and the decision of 2026-11-01 recorded the miss."
+      }
+    },
+    "src/commands/platform_designate.ts": {
+      "connection": {
+        "count": 1,
+        "planes": [
+          "central"
+        ],
+        "why": "ISO-13's designation command, writing the designated set as the OWNER of the central-plane relation this block's migration creates. It reaches a raw connection for the same reason `platform_revoke.ts` does, and the reason is the connection itself: the provisioning connection ISO-15 names is registered only in the console environment, never in a web or worker process, so this path is unreachable from a request and the runtime role, which holds no privilege on the relation at all, cannot take it. A tenant scope here would be meaningless: the set says which PROCESSES may read across tenants and belongs to no tenant. One site for all three statements, the designation, the withdrawal and the listing, because the connection is resolved once."
+      }
+    },
+    "src/health/unpublished/designated_roles_check.ts": {
+      "connection": {
+        "count": 1,
+        "planes": [
+          "central"
+        ],
+        "why": "HLT-04's line for ISO-13's designated set, reading a central-plane relation that belongs to no tenant. It reaches a raw connection because a tenant scope here would be meaningless: the set says which PROCESSES may read across tenants, and the doctor runs outside any tenant's scope by construction. It READS and never writes, so the plane-mismatch the ledger exists to catch has no consequence it could have here; the writer is `sol:platform:designate`, on the provisioning connection, with its own row. One site for both statements, the live rows and the `pg_roles` existence check, because the connection is resolved once."
       }
     }
   }

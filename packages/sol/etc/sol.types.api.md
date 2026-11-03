@@ -131,6 +131,7 @@ export interface IsolationConfig {
     reservedConnectionHeadroom?: number;
     rowScopeColumn?: string;
     rowScopeMode?: 'strict' | 'allowGlobal';
+    runtimeRolePermitted?: readonly RuntimeRolePermittedEntry[];
     templateConnectionName?: string;
     tenantDatabasePrefix?: string;
     warmPool?: WarmPoolConfig;
@@ -190,6 +191,7 @@ export type MigrationId = (typeof SOL_MIGRATIONS)[number];
 export interface MultitenancyConfig extends SatelliteConfigRegistry {
     acknowledgeNoBackofficeBackstop?: boolean;
     acknowledgeNoMembershipGate?: boolean;
+    acknowledgeServingRoleOwnsAuditChain?: boolean;
     authorizeTenantAccess?: TenantAccessAuthorizer;
     // (undocumented)
     backofficeConnectionName: string;
@@ -422,6 +424,12 @@ export type PlatformRead = {
 };
 
 // @public
+export interface PlatformReadTransaction extends TransactionClientContract {
+    readonly [PLATFORM_READ_TRANSACTION]: true;
+    readonly session: PlatformSession;
+}
+
+// @public
 export interface PlatformSession {
     readonly [PLATFORM_SESSION]: true;
     close(reason: string): Promise<void>;
@@ -433,7 +441,9 @@ export interface PlatformSession {
     readonly grants: readonly PlatformGrant[];
     readonly id: PlatformSessionId;
     readonly principal: PlatformPrincipal;
+    readTransaction<T>(fn: (trx: PlatformReadTransaction) => T | Promise<T>): Promise<T>;
     readonly reason: string;
+    unattributedTransaction<T>(fn: (trx: UnattributedWriteTransaction) => T | Promise<T>): Promise<T>;
 }
 
 // @public
@@ -591,6 +601,12 @@ export interface RowScopeBound<P extends Plane> {
 }
 
 // @public
+export interface RuntimeRolePermittedEntry {
+    readonly entry: string;
+    readonly reason: string;
+}
+
+// @public
 export interface SatelliteConfigRegistry {
 }
 
@@ -643,7 +659,7 @@ export interface ScopedTransactionScope {
 export type ScopeEntryKind = (typeof SCOPE_ENTRY_KINDS)[number];
 
 // @public
-export const SOL_MIGRATIONS: readonly ["add_maintenance_to_tenants_table", "create_platform_session_ledger", "create_tenant_audit_logs_table", "create_tenants_table", "create_worm_ledger_table", "enable_rls_backoffice_isolation", "enable_rls_tenant_isolation"];
+export const SOL_MIGRATIONS: readonly ["add_maintenance_to_tenants_table", "create_platform_session_ledger", "create_platform_plane_functions", "create_tenant_audit_logs_table", "create_tenants_table", "create_worm_ledger_table", "enable_rls_backoffice_isolation", "enable_rls_tenant_isolation"];
 
 // @public
 export const TENANT_NULL_MEANINGS: readonly ["not-null", "unattributed", "shared-default"];
@@ -797,6 +813,12 @@ export type TenantResolverStrategy = 'subdomain' | 'header' | 'path' | 'domain-o
 
 // @public (undocumented)
 export type TenantStatus = (typeof TENANT_STATUSES)[number];
+
+// @public
+export interface UnattributedWriteTransaction extends TransactionClientContract {
+    readonly [UNATTRIBUTED_WRITE_TRANSACTION]: true;
+    readonly session: PlatformSession;
+}
 
 // @public
 export interface WarmPoolConfig {

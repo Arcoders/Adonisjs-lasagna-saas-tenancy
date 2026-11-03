@@ -31,6 +31,44 @@ export interface IsolationConfig {
    * `centralConnectionName`; the app's normal query path never uses it.
    */
   provisionConnectionName?: string
+
+  /**
+   * ISO-15's declared exceptions: what this host knows its serving role can reach, each with a
+   * required reason.
+   *
+   * IT IS UNDER THE `isolation` BLOCK AND NOT AT THE TOP LEVEL, by the same argument
+   * `provisionConnectionName` already uses: `11-config-boot.md`'s acceptance bound of 32 top-level
+   * fields is already passed, and this is an isolation fact rather than a deployment-wide one.
+   *
+   * THE HOST'S WORD ADMITS THE ENTRY INTO THE COMPARISON AND IT DOES NOT ADMIT THE CAPABILITY, which
+   * is the sentence to read before writing one. For every declared ROLE the boot runs the attribute
+   * axes over that role and then asks the one question that matters, what it confers on THIS
+   * deployment's own relations: an entry passes when it holds no privilege on ISO-05's derived set, on
+   * `13-audit-worm.md`'s `IMMUTABLE_TABLES`, on SCP-05's ledger or on its closures, owns none of them,
+   * carries no privileged attribute, and cannot become a role that does. An entry whose own subject
+   * fails its own check refuses the boot naming the entry and the fact.
+   *
+   * A ROLE THE SERVER PINS IS DECLARABLE, and an earlier version of ISO-15 made it the one thing that
+   * was not. That version refused any entry naming a role below `FirstNormalObjectId`, on the
+   * reasoning that a predefined role is PostgreSQL's and not the host's to vouch for, and the pass's
+   * own closing round showed where that lands: a platform team adds an agent that needs
+   * `pg_stat_activity`, the DBA runs `GRANT pg_read_all_stats TO app`, which is what PostgreSQL's own
+   * documentation says to do and which confers nothing over any tenant row, and the fleet then drains
+   * pod by pod with the only repair being to give up the monitoring. So the test is what the role
+   * confers and not where its OID sits: `pg_read_all_stats` passes with its reason recorded,
+   * `pg_read_all_data` holds `SELECT` on every relation in the subject and is refused, and the three
+   * operating-system roles are refused by layer one before any declaration is read.
+   *
+   * WHAT A DECLARED FUNCTION IS TESTED BY IS NARROWER, which is section 7's decision 16 answered by
+   * refusing its own recommendation: the attribute half of the role test applied to the function's
+   * OWNER, and not the ownership clause, because that clause would refuse WRM-11's append functions,
+   * which are owned by the chain tables' owner by design. Two honest bounds come with it: a definer
+   * function owned by an ordinary role whose body CALLS one owned by a bypassing role hands its caller
+   * the fleet and this read answers the ordinary role [G4-O4b], and the owner is one `ALTER FUNCTION`
+   * away at any moment [G4-O5], which is decision 14's window and the reason the doctor's re-read
+   * carries this fact rather than the boot alone.
+   */
+  runtimeRolePermitted?: readonly RuntimeRolePermittedEntry[]
   /**
    * For `database-pg`: prefix used to name the per-tenant PostgreSQL
    * database (`<prefix><tenantId>`). Defaults to `tenant_`.
@@ -261,4 +299,28 @@ export interface PgBouncerConfig {
    * detection can only confirm or tighten, never loosen). Default false.
    */
   autoTuneCaps?: boolean
+}
+
+/**
+ * One declared exception: a role name, a definer function identity or a catalog grant, and why.
+ *
+ * `reason` IS REQUIRED AND NOT OPTIONAL, which is the only thing a type can enforce about an entry
+ * whose whole content is a human judgement. ISO-15 asks the question of the entry itself at boot, so
+ * the reason is not what admits it; what the reason buys is that the next operator reading the
+ * configuration learns why somebody decided this was acceptable, which is the difference between a
+ * declaration and an allowlist that grew.
+ */
+export interface RuntimeRolePermittedEntry {
+  /**
+   * The role name, the function identity as `regprocedure` prints it, or the catalog grant.
+   *
+   * One field for the three kinds rather than a discriminated union, because the comparison it feeds
+   * is a set difference over strings the catalog returned: a union would ask the host to classify an
+   * entry sol is about to classify by which axis observed it, and a host that classified it wrongly
+   * would have a declaration that admits nothing while reading as though it did.
+   */
+  readonly entry: string
+
+  /** Why this deployment accepts it. Required. */
+  readonly reason: string
 }

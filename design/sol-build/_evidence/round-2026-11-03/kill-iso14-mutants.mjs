@@ -258,9 +258,37 @@ const restore = () => {
   for (const [rel, text] of originals) write(rel, text)
 }
 
-process.on('SIGINT', () => {
+/**
+ * Restore on every signal a run of this file actually receives, and not on `SIGINT` alone.
+ *
+ * `SIGINT` is what a person typing ctrl-c sends. What killed the run of 2026-11-03 was a `timeout`,
+ * which sends `SIGTERM`, and nothing was listening: the handler that exists to keep the tree clean was
+ * the one signal short of the signal that arrived, and it left five live mutations in four files with
+ * every gate in the repository green. `SIGHUP` joins them because a run started from a shell that goes
+ * away gets that one, and `uncaughtException` because an oracle that throws mid-campaign leaves the
+ * same mess as a kill.
+ *
+ * WIDENED HERE ON 2026-11-03, AND THE REASON IS WHY THIS BLOCK IS LONG. The incident was repaired in
+ * `kill-iso02-mutants.mjs` alone, which is where it happened, and the other six campaigns kept the
+ * narrow handler: the same defect, unfixed, in six files, exactly as `--dry-run` was invented for the
+ * later siblings and never retroported to the first. A repair applied only where the incident landed
+ * is not a repair of the class.
+ *
+ * It cannot cover `SIGKILL`, which no process can, and that is the honest residual: a campaign killed
+ * with `-9` leaves the tree mutated and the only repair is `git diff`. So the rule a reader should take
+ * from this block is the one the tree cannot enforce: never put a campaign behind a timeout, and if one
+ * is interrupted, read the diff before trusting any gate.
+ */
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  process.on(signal, () => {
+    restore()
+    process.exit(130)
+  })
+}
+process.on('uncaughtException', (error) => {
   restore()
-  process.exit(130)
+  console.error(`restored the tree after an uncaught error: ${error?.message ?? error}`)
+  process.exit(1)
 })
 
 /**

@@ -44,12 +44,22 @@ import type { ProtectedRelation } from '../protected_relation.js'
  */
 
 /** A model as this derivation reads it: the ISO-01 statics, plus what Lucid knows about the table. */
-interface ReadableModel {
+export interface ReadableModel {
   readonly name?: string
   readonly plane?: unknown
   readonly scope?: unknown
   readonly tenantColumn?: unknown
   readonly tenantNull?: unknown
+  /**
+   * ISO-13's declaration, read by `shared_plane_relations.ts` rather than by this module.
+   *
+   * It is on this interface because this is where a model's statics are described once, and it is
+   * read by the shared-plane derivation because that is the derivation whose subject includes the
+   * `platform`-scoped relations this one deliberately excludes.
+   */
+  readonly platformRead?: unknown
+  /** The written reason a `platform`-scoped shared-plane model gives instead of an axis. */
+  readonly reason?: unknown
   readonly table?: unknown
   boot?: () => void
 }
@@ -69,7 +79,7 @@ interface ReadableModel {
  * omission folded into the same representation as an answer is the R6 shape this bundle counts 39
  * times.
  */
-function relationOf(model: ReadableModel): string {
+export function relationOf(model: ReadableModel): string {
   if (typeof model.boot === 'function') model.boot()
   const table = model.table
   if (typeof table !== 'string' || table.trim().length === 0) {
@@ -98,7 +108,7 @@ function relationOf(model: ReadableModel): string {
  * discovery scan's list, or it was written in JavaScript. The refusal is the third control ISO-01
  * names, the one that fires on first use rather than at compile time.
  */
-function tenantColumnOf(model: ReadableModel): string {
+export function tenantColumnOf(model: ReadableModel): string {
   const column = model.tenantColumn
   if (typeof column !== 'string' || column.trim().length === 0) {
     throw new Error(
@@ -129,7 +139,7 @@ function tenantColumnOf(model: ReadableModel): string {
  * `.notNull` throws a `TypeError` several frames from the model that caused it. Reading it against
  * the closed array here means the refusal names the model and the value it read back.
  */
-function tenantNullOf(model: ReadableModel): TenantNullMeaning {
+export function tenantNullOf(model: ReadableModel): TenantNullMeaning {
   const meaning = model.tenantNull
   if (typeof meaning !== 'string' || !TENANT_NULL_MEANINGS.includes(meaning as TenantNullMeaning)) {
     throw new Error(

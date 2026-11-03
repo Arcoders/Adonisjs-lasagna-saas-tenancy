@@ -431,6 +431,24 @@
       ],
       "options": { "startApp": true },
       "filePath": "platform_roster_add.js"
+    },
+    {
+      "commandName": "sol:platform:designate",
+      "description": "Designate a database role as one a cross-tenant read may be presented on, or withdraw it",
+      "help": "Runs on the PROVISIONING connection, as the designated set's owner. The set decides which PROCESSES may read across tenants; the roster decides which principals may. Example: node ace sol:platform:designate reporting_runner --reason=\"nightly roll-up job, not the request path\". Withdraw with --withdraw, which updates the row and never deletes it. Being designated is not being granted.",
+      "namespace": "sol",
+      "aliases": [],
+      "flags": [
+        { "name": "reason", "flagName": "reason", "required": false, "type": "string", "description": "Why this role may read across tenants, recorded on the row" },
+        { "name": "withdraw", "flagName": "withdraw", "required": false, "type": "boolean", "description": "Withdraw the role instead, which updates the row and never deletes it" },
+        { "name": "list", "flagName": "list", "required": false, "type": "boolean", "description": "List the live designations and write nothing" },
+        { "name": "connection", "flagName": "connection", "required": false, "type": "string", "description": "The provisioning connection to run as" }
+      ],
+      "args": [
+        { "name": "role", "argumentName": "role", "required": false, "description": "The database role, as SELECT session_user answers it on the connection that will sweep", "type": "string" }
+      ],
+      "options": { "startApp": true },
+      "filePath": "platform_designate.js"
     }
   ],
   "version": 1

@@ -74,10 +74,10 @@ keys on document names noticing.
 | `ISO-11` | `06-isolation.md:1443` | `withTenantRls` hands back a transaction a Lucid model can bind to, and the type says the GUC has been set. | additive | other | yes |
 | `ISO-12` | `06-isolation.md:1498` | A raw read or write of a shared-plane relation, and a relationship load onto one, go through one choke that binds them to the active scope, and a spelling that goes around it is a CI failure. | breaking | closed | yes |
 | `ISO-13` | `06-isolation.md:1637` | The shared plane's engine backstop admits a read across tenants only inside a recorded, unexpired, unclosed and granted platform session, on a connection the host designated, at read committed, and admits no write to a tenant's row from one. | breaking | closed | yes |
-| `ISO-14` | `06-isolation.md:2049` | A shared-plane relation says what a null tenant means, the engine enforces the answer per command, and boot refuses a declaration its column contradicts. | breaking | other | yes |
-| `ISO-15` | `06-isolation.md:2151` | The role the application connects as cannot bypass or own the engine backstop, and boot proves it by comparing whole sets against a record rather than by asking a list of questions. | breaking | closed | yes |
-| `ISO-16` | `06-isolation.md:2545` | The engine major is adjudicated, and a vocabulary with no catalog projection refuses an unadjudicated one. | additive | closed | yes |
-| `ISO-17` | `06-isolation.md:2640` | A reference between two per-tenant relations carries the tenant claim, because the engine's referential integrity reads no policy, and boot derives every reference that does not. | breaking | closed | yes |
+| `ISO-14` | `06-isolation.md:2059` | A shared-plane relation says what a null tenant means, the engine enforces the answer per command, and boot refuses a declaration its column contradicts. | breaking | other | yes |
+| `ISO-15` | `06-isolation.md:2161` | The role the application connects as cannot bypass or own the engine backstop, and boot proves it by comparing whole sets against a record rather than by asking a list of questions. | breaking | closed | yes |
+| `ISO-16` | `06-isolation.md:2555` | The engine major is adjudicated, and a vocabulary with no catalog projection refuses an unadjudicated one. | additive | closed | yes |
+| `ISO-17` | `06-isolation.md:2650` | A reference between two per-tenant relations carries the tenant claim, because the engine's referential integrity reads no policy, and boot derives every reference that does not. | breaking | closed | yes |
 | `LIF-01` | `07-lifecycle.md:115` | The disposition vocabulary is transport-neutral, and each transport maps it. | breaking | closed | yes |
 | `LIF-02` | `07-lifecycle.md:151` | Opening a tenant connection requires a disposition, and there is no other way to get one. | breaking | closed | yes |
 | `LIF-03` | `07-lifecycle.md:214` | An operation that destroys data names the dispositions it accepts. | breaking | closed | yes |
@@ -198,9 +198,9 @@ keys on document names noticing.
 - `ISO-09` (`06-isolation.md:1136`): Each isolation plane's GUC name, its setter and its migration are one declaration, and a row-scope read cannot be reached without going through the setter.
 - `ISO-12` (`06-isolation.md:1498`): A raw read or write of a shared-plane relation, and a relationship load onto one, go through one choke that binds them to the active scope, and a spelling that goes around it is a CI failure.
 - `ISO-13` (`06-isolation.md:1637`): The shared plane's engine backstop admits a read across tenants only inside a recorded, unexpired, unclosed and granted platform session, on a connection the host designated, at read committed, and admits no write to a tenant's row from one.
-- `ISO-14` (`06-isolation.md:2049`): A shared-plane relation says what a null tenant means, the engine enforces the answer per command, and boot refuses a declaration its column contradicts.
-- `ISO-15` (`06-isolation.md:2151`): The role the application connects as cannot bypass or own the engine backstop, and boot proves it by comparing whole sets against a record rather than by asking a list of questions.
-- `ISO-17` (`06-isolation.md:2640`): A reference between two per-tenant relations carries the tenant claim, because the engine's referential integrity reads no policy, and boot derives every reference that does not.
+- `ISO-14` (`06-isolation.md:2059`): A shared-plane relation says what a null tenant means, the engine enforces the answer per command, and boot refuses a declaration its column contradicts.
+- `ISO-15` (`06-isolation.md:2161`): The role the application connects as cannot bypass or own the engine backstop, and boot proves it by comparing whole sets against a record rather than by asking a list of questions.
+- `ISO-17` (`06-isolation.md:2650`): A reference between two per-tenant relations carries the tenant claim, because the engine's referential integrity reads no policy, and boot derives every reference that does not.
 - `LIF-01` (`07-lifecycle.md:115`): The disposition vocabulary is transport-neutral, and each transport maps it.
 - `LIF-02` (`07-lifecycle.md:151`): Opening a tenant connection requires a disposition, and there is no other way to get one.
 - `LIF-03` (`07-lifecycle.md:214`): An operation that destroys data names the dispositions it accepts.

@@ -1,4 +1,5 @@
 import type { AcknowledgementFlag } from '../types/config.js'
+import { PLATFORM_READ_FUNCTIONS, type PlatformReadFunctions } from './platform_read_functions.js'
 import type { MigrationId } from '../types/migration_id.js'
 import type { Plane } from '../types/isolation_kind.js'
 import { setRowScopeGuc } from './unpublished/row_scope_guc.js'
@@ -99,8 +100,33 @@ export type PlaneRowScope =
       readonly set: GucSetter
       readonly installedBy: MigrationId
       readonly declinable: PlaneDecline
+      readonly platformReadClause: PlatformReadClause
     }
   | { readonly rowScope: false; readonly reason: string }
+
+/**
+ * Whether a plane admits a read across tenants at all, and under which claim and functions.
+ *
+ * THE NAME IS `platformReadClause` AND NOT `platformRead`, which is ISO-09's own instruction and not a
+ * preference: `platformRead` is already the static a per-tenant model declares under ISO-01's
+ * extension, and two things under one name is the defect the cross-tenant review renamed
+ * "capabilities" to "grants" to avoid. This member is the PLANE's answer and that static is the
+ * RELATION's, and they are asked at different times by different code.
+ *
+ * The shared plane answers `admitted`. The tenant plane, whose entry is the first member too, answers
+ * `refused`, and its reason is the one ISO-09 gives: a tenant's data is read one tenant at a time
+ * through SCP-05's `enterTenant`, because a fleet read of tenant rows would exist under `rowscope-pg`
+ * and not under `schema-pg` or `database-pg`, which is a capability that would change with the
+ * driver. The central plane is the second member of {@link PlaneRowScope} and is not asked at all,
+ * since it has no row scope for a claim to be admitted against.
+ */
+export type PlatformReadClause =
+  | {
+      readonly kind: 'admitted'
+      readonly claim: 'app.platform_session'
+      readonly functions: PlatformReadFunctions
+    }
+  | { readonly kind: 'refused'; readonly reason: string }
 
 /**
  * The declaration, total over {@link Plane}.
@@ -136,6 +162,22 @@ export const PLANE_ROW_SCOPE = {
         'orWhere escapes. Under schema-pg and database-pg the tenant plane is walled by its schema ' +
         'or its database and this entry is never armed.',
     },
+    // REFUSED, and the reason is the one that makes the refusal a design decision rather than a gap.
+    // A fleet-wide read of TENANT-plane rows is a capability that would exist under `rowscope-pg`,
+    // where every tenant's rows share one relation, and could not exist under `schema-pg` or
+    // `database-pg`, where they are in different schemas or different databases. A capability that
+    // changes with the driver is one a satellite cannot be written against, so this plane does not
+    // offer it at all: a platform principal reads one tenant at a time through `session.enterTenant`,
+    // which leaves a row in that tenant's own audit chain.
+    platformReadClause: {
+      kind: 'refused',
+      reason:
+        'a fleet-wide read of tenant-plane rows would exist under rowscope-pg, where every ' +
+        'tenant shares one relation, and could not exist under schema-pg or database-pg, where ' +
+        'they are separate schemas or separate databases. A capability that changes with the ' +
+        'driver cannot be written against, so a platform principal enters one tenant at a time ' +
+        'through session.enterTenant, which is recorded in the audit chain of the tenant entered.',
+    },
   },
   backoffice: {
     rowScope: true,
@@ -143,6 +185,17 @@ export const PLANE_ROW_SCOPE = {
     set: (runner, tenantId, guc) => setRowScopeGuc(runner, 'backoffice', tenantId, guc),
     installedBy: 'enable_rls_backoffice_isolation',
     declinable: { flag: 'acknowledgeNoBackofficeBackstop' },
+    // ISO-13's clause, and the claim is a literal here because this is the record the BOOT GUARD
+    // compares the database against. `guard.rls_guc_name` reads the body of `sol_platform_claim` out
+    // of the catalog and refuses when the name it finds is not this one, so a renamed claim is a boot
+    // refusal rather than a fleet of policies reading a setting nothing sets. The functions are the
+    // closed array `platform_read_functions.ts` declares, which the renderer creates and the guard
+    // holds each policy's dependencies against.
+    platformReadClause: {
+      kind: 'admitted',
+      claim: 'app.platform_session',
+      functions: PLATFORM_READ_FUNCTIONS,
+    },
   },
   central: {
     rowScope: false,

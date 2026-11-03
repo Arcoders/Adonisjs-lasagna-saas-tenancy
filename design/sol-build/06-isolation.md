@@ -2032,10 +2032,20 @@ renderer emits. The scan's four new subjects with their own `--self-test` fixtur
 compile-failure specs for the two brands; and corpus entries for the eight mutants, the leaf's
 single-layer control and the three variants.
 
+**Closed 2026-11-03** (`WAVE-4-2026-11-03-the-engine-backstop.md`), with ISO-09's default install,
+ISO-12, ISO-15 and ISO-03 in one commit, which section 4 requires. Two anchors below moved with the
+code and a third changed what it matches: the mints' module is `unpublished/`, because the golden
+measured that in `src/isolation/` the two mints, their arguments and the test seam were published API;
+and the `choke` anchor asked for `READ COMMITTED READ ONLY` in upper case, which appears in that module
+only inside a docblock explaining what this block writes, so it would have resolved against a comment
+rather than against the statement. The record carries the five divergences from what this block
+predicted, the three defects the commit found already in the tree, and a closing round whose first
+finding is that the scan this block names was judging a third of the body it was given.
+
 *Anchors.*
 - `derivation` `packages/sol/src/isolation/plane_migration.ts` must contain `sol_platform_read_allowed`
-- `brand` `packages/sol/src/isolation/platform_transaction.ts` must contain `PlatformReadTransaction`
-- `choke` `packages/sol/src/isolation/platform_transaction.ts` must contain `READ COMMITTED READ ONLY`
+- `brand` `packages/sol/src/isolation/unpublished/platform_transaction.ts` must contain `PlatformReadTransaction`
+- `choke` `packages/sol/src/isolation/unpublished/platform_transaction.ts` must contain `isolation level read committed read only`
 - `scan` `scripts/check-rls-scope-choke.mjs` must contain `app.platform_session`
 - `spec` `packages/sol/tests/@integration/fault_injection/platform_read_engine.spec.ts` must contain `not set in this transaction`
 

@@ -14,6 +14,7 @@ import {
   printSatelliteManifest,
 } from './sdk/configure_kit.js'
 import { SATELLITE_API_VERSION } from './sdk/api_version.js'
+import { deriveDefaultMigrationPlan } from './isolation/unpublished/default_migration_plan.js'
 import { resolveSatelliteDependencies } from './sdk/unpublished/dependencies.js'
 import type { DiscoveredSatellite } from './sdk/manifest.js'
 import {
@@ -104,6 +105,29 @@ export default async function configure(command: Configure) {
     command.logger.info('published core migration: create_tenants_table')
   } else {
     command.logger.info('skipped already-published migration: create_tenants_table')
+  }
+
+  // ISO-09'S DEFAULT INSTALL. The shared plane's engine backstop, SCP-05's session ledger and
+  // ISO-13's plane functions are published with no `--with` asked for, because the audit of
+  // 2026-09-14's finding 1 is that a satellite's first backoffice migration is written either
+  // against a backstop it can assume or against one it must not, and the second assumption is
+  // permanent once written. The set is DERIVED from the built-in drivers' own `protection` and from
+  // `PLANE_ROW_SCOPE`, never from a driver name compared here: see
+  // `isolation/unpublished/default_migration_plan.ts` for why unanimity among the PostgreSQL drivers
+  // is the test and for the one half of ISO-09's sentence this tree cannot derive, the tenant plane's
+  // migration, which stays selected by `--with=rls` because configure does not know the driver.
+  const defaultPlan = deriveDefaultMigrationPlan()
+  const { toPublish: planToPublish } = filterAlreadyPublished(
+    [...defaultPlan],
+    await listExistingMigrations(migrationsDir)
+  )
+  for (const name of defaultPlan) {
+    if (planToPublish.includes(name)) {
+      await codemods.makeUsingStub(stubsRoot, `migrations/${name}.stub`, {})
+      command.logger.info(`published core migration: ${name}`)
+    } else {
+      command.logger.info(`skipped already-published migration: ${name}`)
+    }
   }
 
   // Discover installed external satellites once (reads package.json only, never

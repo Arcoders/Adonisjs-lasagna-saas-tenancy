@@ -14,6 +14,9 @@ import type { QueryClientContract } from '@adonisjs/lucid/types/database';
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
 
 // @public
+export function acrossTenants<Result = unknown>(model: object, trx: PlatformReadTransaction, reason: string): ModelQueryBuilderContract<LucidModel, Result>;
+
+// @public
 export class BackofficeBaseModel extends BaseModel {
     // (undocumented)
     static connection: string;

@@ -134,6 +134,10 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url))
  * spelling the gate reads at all, and the pair was reported as an end with no opener.
  */
 
+// @sol-invariant ISO-12 scan
+// ISO-12's scan half as well as ISO-10's. The patterns that refuse a shared-plane relation qualified
+// by hand instead of reached through the published choke, which is what makes `backoffice.table`
+// the one door rather than the preferred one.
 /**
  * The three uses of the shared schema's name that the configuration owns.
  *
@@ -154,7 +158,16 @@ export const PATTERNS = [
     // false positives in `rls.ts`, `row_scope.ts` and two specs, which is the shape that gets a
     // guard silenced. `(?<![.\w$])` says the name is not itself a property, and it keeps the frozen
     // guard's other exclusion for free: `setup_backoffice.ts` is preceded by a word character.
-    re: /(?<![.\w$])backoffice\.(?!(?:js|ts|mjs|cjs|json|d\.ts)\b)[a-z_]{2,}/,
+    // THE SECOND LOOKAHEAD IS ISO-12'S AND IT IS AS NARROW AS IT IS ON PURPOSE. ISO-12 publishes its
+    // choke as a namespace object named `backoffice`, so `backoffice.table(trx, name)` is the
+    // spelling every correct caller writes and it is textually what this pattern forbids. The
+    // lookbehind above cannot help: a namespace object at the start of an expression is preceded by
+    // no dot. What was tried first and REFUSED was excluding any member followed by `(`, on the
+    // reasoning that a SQL relation reference never is: that would have blinded this pattern to a
+    // qualified FUNCTION call, which is 14 references per file of the exact defect ISO-10 had just
+    // repaired in the two WORM stubs (`EXECUTE FUNCTION backoffice.worm_ledger_no_mutate()`). So the
+    // exclusion names the ONE member the choke publishes, and the self-test holds both halves.
+    re: /(?<![.\w$])backoffice\.(?!(?:js|ts|mjs|cjs|json|d\.ts)\b)(?!table\s*\()[a-z_]{2,}/,
     says: 'a schema-qualified `backoffice.<relation>` reference, which a renamed schema makes wrong',
   },
   {
@@ -174,6 +187,41 @@ export const PATTERNS = [
     // `const Schema = 'backoffice'` and `SchemaName: 'backoffice'`.
     re: /\b(?:schema|schemaname|schema_name)\s*[:=]\s*['"]backoffice['"]|\.withSchema\(\s*['"]backoffice['"]\s*\)|"backoffice"\."?[a-z_]{2,}/i,
     says: 'the shared schema named as a literal rather than read from `backofficeSchemaName`',
+  },
+  {
+    id: 'raw-qualify',
+    // ISO-12's first added subject. `qualifyBackofficeTable(` is the spelling the frozen monorepo
+    // reached a shared-plane relation with in seven production files, and it is not a hardcoded name
+    // at all: it takes the CONFIGURED schema and returns a safe reference, which is why ISO-10's
+    // three patterns are all green over it. What makes it ISO-12's subject is the other half of the
+    // call, the builder it feeds: `db.from(qualifyBackofficeTable(schema, 'billing_customers'))` is
+    // correctly qualified AND carries no tenant filter, which is the decision this invariant moved
+    // into one choke. So the pattern is the call itself, anywhere but the choke that is now its only
+    // legitimate caller.
+    re: /\bqualifyBackofficeTable\s*\(/,
+    says:
+      'a shared-plane relation qualified by hand rather than reached through the published choke, ' +
+      'which carries the tenant filter a caller would otherwise have to remember',
+  },
+  {
+    id: 'raw-with-schema',
+    // ISO-12's second added subject, and BROADER THAN THE `schema` PATTERN ABOVE ON PURPOSE. That one
+    // matches `.withSchema('backoffice')`, the literal; this one matches every `.withSchema(`, because
+    // the spelling the old tree actually uses is `.withSchema(schema)` with the name read from
+    // configuration, which is correct about the name and silent about the tenant. The audit counted it
+    // at `tenant_adapter.ts:44` and `:68`, `flusher.ts:98` and `:155` and `factory.ts:48`.
+    // THE RECEIVER IS PART OF THE PATTERN, measured on this scan's first run over the real package:
+    // ten of its sixteen hits were `this.schema.withSchema(schema).createTable(...)` in sol's own
+    // migration stubs. That is DDL, and ISO-12's subject is "a raw read or write of a shared-plane
+    // relation", which a `createTable` is neither: it creates the relation this invariant then
+    // filters reads of, and it has no tenant to filter by because no row exists yet. Lucid's schema
+    // builder is reached as `this.schema` inside a migration and a query client never is, so the
+    // lookbehind separates the two exactly, and what the pattern keeps is the five sites the audit
+    // actually counted.
+    re: /(?<!this\.schema)\.withSchema\s*\(/,
+    says:
+      'a builder pointed at a schema by hand, which reaches a shared-plane relation with no tenant ' +
+      'filter whatever the schema name came from',
   },
 ]
 
@@ -203,6 +251,54 @@ export const EXCLUSIONS = new Map([
     'src/models/tenant_backoffice_model.ts',
     'the same field default on the per-tenant shared-plane base class, overwritten at boot by the ' +
       'same line, and reachable only in the same unregistered state ISO-01 refuses.',
+  ],
+
+  // ISO-12's four, added 2026-11-03 with the two patterns above. The invariant predicted TWO, "the
+  // choke's own file and ISO-10's stub renderer", and the stub renderer is not among them: with the
+  // receiver in the `raw-with-schema` pattern a migration's DDL no longer matches at all, so the
+  // stubs need no row. The three that replace it were measured on the scan's first run and each is a
+  // legitimate reach that the pattern cannot distinguish from an illegitimate one.
+  [
+    'src/isolation/backoffice_table.ts',
+    "THE CHOKE ITSELF, which ISO-12 names as an exclusion and which needs the row for two separate " +
+      "reasons. `qualifyBackofficeTable` is DECLARED here and called here, because the choke is what " +
+      "turns a relation name into a qualified reference now that nothing else may. And the published " +
+      "namespace object is called `backoffice`, so `backoffice.table` in this file is a member " +
+      "expression that the `raw-sql` pattern reads as a schema-qualified relation: that pattern " +
+      "already carries a lookbehind for the PLANE_ROW_SCOPE key of the same name, and a namespace " +
+      "object at the start of an expression is not preceded by a dot, so the lookbehind cannot reach " +
+      "it. WHAT THE ROW COSTS is that a genuine hardcoded `backoffice.` reference in this one file " +
+      "would pass, and what bounds it is that this file has one job: every reference it builds goes " +
+      "through `getConfig().backofficeSchemaName` two lines from the call.",
+  ],
+  [
+    'src/isolation/unpublished/tenant_adapter.ts',
+    "sol's OWN plane routing, which is the one `.withSchema(` in this package that is not a caller " +
+      "deciding where a relation lives: it reads the model's plane through ISO-01's total `planeOf` " +
+      "and points the builder at the configured shared schema for a model declared on that plane. " +
+      "ISO-12's statement names this very method and says it is NOT the choke for relation queries, " +
+      "which is why the hooks exist; it does not say the adapter should stop qualifying. The tenant " +
+      "filter for these same queries is added by `relation_scope_hooks.ts` on the model, so the two " +
+      "halves meet on one builder.",
+  ],
+  [
+    'src/audit/worm_ledger_writer.ts',
+    "WRM-11's own writer, and ISO-13 is explicit that its appends are WRM-11's and not this " +
+      "invariant's: the renderer emits NO platform write policy for a member of `IMMUTABLE_TABLES` " +
+      "and gives it a `FOR SELECT` tenant policy, because a second route to the chain would be a " +
+      "second answer to who may write the evidence. This writer is barrel-free by design and takes " +
+      "its schema through injected deps, which is the arrangement `backoffice_table.ts`'s own " +
+      "docblock describes, so it calls the qualifier directly rather than reading the config " +
+      "singleton.",
+  ],
+  [
+    'src/testing/factory.ts',
+    "the shipped test kit writing the `tenants` relation, which is PLATFORM-scoped: its rows belong " +
+      "to the deployment and not to a tenant, so there is no tenant column to filter on and the " +
+      "choke would return an unfiltered builder for it anyway. It also cannot reach the choke even " +
+      "in principle, because the first overload needs a `ScopedTransaction` and this helper is what " +
+      "CREATES the tenant a scope would be opened for. The explicit `.withSchema` is AD-08's, so a " +
+      "shipped helper does not depend on the connection's search_path.",
   ],
 ])
 
@@ -576,6 +672,32 @@ export function selfTest() {
       ["// const SCHEMA = 'backoffice' is what this replaced", false, 'a commented-out line'],
       ["const ref = './backoffice.js'", false, 'a module path and not a relation'],
       ["import setup from './setup_backoffice.ts'", false, 'a file name carrying the word'],
+      // ISO-12's two added patterns, planted, and the three negatives that say how narrow they are.
+      [
+        "db.from(qualifyBackofficeTable(schema, 'billing_customers'))",
+        true,
+        "ISO-12's first added spelling: correctly qualified and carrying no tenant filter",
+      ],
+      [
+        "const b = client.withSchema(getConfig().backofficeSchemaName).from('x')",
+        true,
+        "ISO-12's second: the schema read from config and the tenant still unfiltered",
+      ],
+      [
+        'this.schema.withSchema(schema).createTable(t)',
+        false,
+        "a migration's DDL, which is neither a read nor a write of rows",
+      ],
+      [
+        "const rows = await backoffice.table(trx, 'tenant_metrics')",
+        false,
+        "the published choke being CALLED, which the raw-sql pattern read as a qualified relation",
+      ],
+      [
+        'EXECUTE FUNCTION backoffice.worm_ledger_no_mutate()',
+        true,
+        'a qualified FUNCTION call, which the choke exclusion must not blind the pattern to',
+      ],
     ]
     for (const [line, want, why] of discrimination) {
       const got = scanText(line).length > 0
@@ -717,3 +839,4 @@ if (import.meta.main) {
   if (process.argv.includes('--self-test')) selfTest()
   else main(process.argv.slice(2))
 }
+// @sol-invariant-end ISO-12
