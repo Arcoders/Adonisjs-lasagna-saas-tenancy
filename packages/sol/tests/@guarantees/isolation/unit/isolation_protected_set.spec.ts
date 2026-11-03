@@ -23,6 +23,7 @@ import {
   FixtureOrder,
   FixturePlanCatalogue,
   FixtureShadowedColumn,
+  FixtureTaxRate,
   FixtureUndeclared,
 } from '../../../fixtures/models/declared_models.js'
 
@@ -65,6 +66,7 @@ const WELL_FORMED = [
   FixtureJob,
   FixtureInvoice,
   FixtureLedgerEntry,
+  FixtureTaxRate,
   FixturePlanCatalogue,
   FixtureAuditTrail,
   FixtureDeploymentFlag,
@@ -108,7 +110,11 @@ test.group('ISO-05 the protected set is derived from the declarations and the dr
     // The tenant plane is walled by a real PostgreSQL schema here, so no tenant-plane relation needs
     // a policy and none enters the set. The two that do are the per-tenant shared-plane models.
     const derived = deriveScopedRelations(WELL_FORMED, schemaPg.protection, 'tenant_id')
-    assert.deepEqual(relationsOf(derived), ['fixture_invoices', 'fixture_ledger_entries'])
+    assert.deepEqual(relationsOf(derived), [
+      'fixture_invoices',
+      'fixture_ledger_entries',
+      'fixture_tax_rates',
+    ])
     assert.deepEqual([...new Set(derived.map((r) => r.plane))], ['backoffice'])
   })
 
@@ -116,7 +122,11 @@ test.group('ISO-05 the protected set is derived from the declarations and the dr
     assert,
   }) => {
     const derived = deriveScopedRelations(WELL_FORMED, databasePg.protection, 'tenant_id')
-    assert.deepEqual(relationsOf(derived), ['fixture_invoices', 'fixture_ledger_entries'])
+    assert.deepEqual(relationsOf(derived), [
+      'fixture_invoices',
+      'fixture_ledger_entries',
+      'fixture_tax_rates',
+    ])
   })
 
   test('under rowscope-pg the tenant plane joins it, which is the driver axis', ({ assert }) => {
@@ -131,6 +141,7 @@ test.group('ISO-05 the protected set is derived from the declarations and the dr
       'fixture_jobs',
       'fixture_ledger_entries',
       'fixture_orders',
+      'fixture_tax_rates',
     ])
   })
 
@@ -178,7 +189,11 @@ test.group('ISO-05 the protected set is derived from the declarations and the dr
     assert,
   }) => {
     const derived = deriveScopedRelations(WELL_FORMED, schemaPg.protection, 'tenant_id')
-    assert.deepEqual(derived.map((r) => r.model).sort(), ['FixtureInvoice', 'FixtureLedgerEntry'])
+    assert.deepEqual(derived.map((r) => r.model).sort(), [
+      'FixtureInvoice',
+      'FixtureLedgerEntry',
+      'FixtureTaxRate',
+    ])
   })
 
   test('the planes are read off `protection` and never off the driver name', ({ assert }) => {
@@ -198,6 +213,75 @@ test.group('ISO-05 the protected set is derived from the declarations and the dr
     assert.deepEqual([...rowScopePlanesOf(schemaPg.protection)], ['backoffice'])
     assert.deepEqual([...rowScopePlanesOf(rowscopePg.protection)], ['tenant', 'backoffice'])
     assert.deepEqual([...rowScopePlanesOf(sqliteMemory.protection)], [])
+  })
+})
+
+test.group('ISO-14 the derivation carries what a null tenant means', () => {
+  test('each relation carries the declaration its own model made, all three meanings', ({
+    assert,
+  }) => {
+    // The same reasoning as the column one test above: the meaning is not one value for the whole
+    // set, it is per relation, and until this commit the derived relation did not carry it at all.
+    const derived = deriveScopedRelations(WELL_FORMED, schemaPg.protection, 'tenant_id')
+    const byRelation = new Map(derived.map((r) => [r.relation, r.tenantNull]))
+    assert.equal(byRelation.get('fixture_invoices'), 'not-null')
+    assert.equal(byRelation.get('fixture_ledger_entries'), 'unattributed')
+    assert.equal(byRelation.get('fixture_tax_rates'), 'shared-default')
+  })
+
+  test('a tenant-plane relation answers not-null without declaring it', ({ assert }) => {
+    // THE ASYMMETRY IS ISO-01's AND NOT THIS FUNCTION'S, and it is the one place in this change
+    // where a value is produced rather than read. ISO-01 gives the tenant plane no scope axis, so a
+    // tenant-plane model declares neither a column nor a meaning; under `rowscope-pg` its column is
+    // `isolation.rowScopeColumn`, which that plane's own migration creates NOT NULL. So `not-null`
+    // here is DERIVED from the plane and is not a default standing in for an absent declaration:
+    // there is no declaration it could be disagreeing with, which is exactly the distinction
+    // `planeOf`'s fourth arm exists to keep.
+    const derived = deriveScopedRelations(WELL_FORMED, rowscopePg.protection, 'scope_column')
+    const tenantPlane = derived.filter((r) => r.plane === 'tenant')
+    assert.isAbove(tenantPlane.length, 0)
+    assert.isTrue(tenantPlane.every((r) => r.tenantNull === 'not-null'))
+  })
+
+  test('a per-tenant shared-plane model with no legal meaning is a refusal', ({ assert }) => {
+    // The third control, on the same footing as `tenantColumnOf`'s. `registerModel` asks for the
+    // static at compile time, so a model arriving here without one came through the discovery
+    // scan's list, was written in JavaScript, or was written `static tenantNull: TenantNullMeaning`
+    // with no initializer, which compiles and reads `undefined`. Skipping it would leave its
+    // relation out of the probe's subject; choosing a meaning for it would be this bundle writing
+    // the `declared ?? 'tenant'` ISO-01 is named after, one static over.
+    const undeclared = {
+      name: 'MeaninglessNull',
+      plane: 'backoffice',
+      scope: 'per-tenant',
+      tenantColumn: 'tenant_id',
+      table: 'meaningless_nulls',
+    }
+    assert.throws(
+      () => deriveScopedRelations([undeclared], schemaPg.protection, 'tenant_id'),
+      /MeaninglessNull.*no legal `tenantNull`/s
+    )
+  })
+
+  test('and a meaning outside the vocabulary is the same refusal, not a TypeError later', ({
+    assert,
+  }) => {
+    // Why the test is membership in the closed array and not `typeof === 'string'`: a string that is
+    // not one of the three would otherwise index the boot comparison's record with a key it does not
+    // carry, answer `undefined`, and throw a `TypeError` several frames away from the model that
+    // caused it. The refusal names the model and the value it read back.
+    const wrong = {
+      name: 'EveryTenantRow',
+      plane: 'backoffice',
+      scope: 'per-tenant',
+      tenantColumn: 'tenant_id',
+      tenantNull: 'every-tenant',
+      table: 'every_tenant_rows',
+    }
+    assert.throws(
+      () => deriveScopedRelations([wrong], schemaPg.protection, 'tenant_id'),
+      /EveryTenantRow.*"every-tenant"/s
+    )
   })
 })
 
@@ -256,7 +340,16 @@ test.group('ISO-05 the derivation refuses rather than skipping', () => {
 test.group('ISO-05 the applied-migration filter', () => {
   test('a plane whose migration the ledger carries stays in the set', ({ assert }) => {
     const scoped = deriveScopedRelations(WELL_FORMED, rowscopePg.protection, 'tenant_id')
-    assert.lengthOf(filterByAppliedMigrations(scoped, ALL_APPLIED), 4)
+    // Named rather than counted. A length is the assertion that moves every time a fixture lands,
+    // and it says nothing about WHICH relation survived the filter, which is the only thing this
+    // function decides.
+    assert.deepEqual(relationsOf(filterByAppliedMigrations(scoped, ALL_APPLIED)), [
+      'fixture_invoices',
+      'fixture_jobs',
+      'fixture_ledger_entries',
+      'fixture_orders',
+      'fixture_tax_rates',
+    ])
   })
 
   test('a plane whose migration the ledger lacks drops out of it', ({ assert }) => {

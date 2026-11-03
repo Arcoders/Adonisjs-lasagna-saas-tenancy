@@ -3,6 +3,7 @@ import { assertSafeIdentifier } from '../../sdk/guarded_identifier.js'
 import { planeOf } from '../../models/plane.js'
 import { ISOLATION_PLANES, type Plane } from '../../types/isolation_kind.js'
 import type { MigrationId } from '../../types/migration_id.js'
+import { TENANT_NULL_MEANINGS, type TenantNullMeaning } from '../../types/tenant_null.js'
 import { PLANE_ROW_SCOPE, type RowScopePlane } from '../plane_row_scope.js'
 import type { DriverProtection } from '../driver.js'
 import type { ProtectedRelation } from '../protected_relation.js'
@@ -48,6 +49,7 @@ interface ReadableModel {
   readonly plane?: unknown
   readonly scope?: unknown
   readonly tenantColumn?: unknown
+  readonly tenantNull?: unknown
   readonly table?: unknown
   boot?: () => void
 }
@@ -107,6 +109,41 @@ function tenantColumnOf(model: ReadableModel): string {
     )
   }
   return column
+}
+
+/**
+ * What a null tenant column means on this model, or a refusal naming it: ISO-14's declaration.
+ *
+ * It is read the way `tenantColumnOf` reads the column and refuses on the same footing, because the
+ * two statics are the same kind of fact and have the same three controls behind them.
+ * `registerModel`'s constraint asks for the static at compile time, so a model reaching here without
+ * one got past the constraint: it was never registered and arrived through the discovery scan's
+ * list, it was written in JavaScript, or it was written `static tenantNull: TenantNullMeaning` with
+ * no initializer, which compiles, emits a declaration with no value and reads `undefined`. That last
+ * spelling is the one this refusal exists for, and it is the same trap `FixtureShadowedColumn` is
+ * the witness for one static over.
+ *
+ * THE MEMBERSHIP TEST IS AGAINST THE VOCABULARY AND NOT A `typeof` CHECK. A string that is not one
+ * of the three meanings would otherwise reach the boot comparison and index
+ * `TENANT_NULL_COLUMN_SHAPE` with a key it does not carry, which answers `undefined` and whose
+ * `.notNull` throws a `TypeError` several frames from the model that caused it. Reading it against
+ * the closed array here means the refusal names the model and the value it read back.
+ */
+function tenantNullOf(model: ReadableModel): TenantNullMeaning {
+  const meaning = model.tenantNull
+  if (typeof meaning !== 'string' || !TENANT_NULL_MEANINGS.includes(meaning as TenantNullMeaning)) {
+    throw new Error(
+      `Model "${model.name ?? '<anonymous>'}" declares \`scope = 'per-tenant'\` on the shared plane ` +
+        `and no legal \`tenantNull\`, read back as ${JSON.stringify(meaning)}. It is one of ` +
+        `${TENANT_NULL_MEANINGS.map((value) => `'${value}'`).join(', ')}, declared as a value, and ` +
+        `it says what a null in "${String(model.tenantColumn)}" means: whether there is no such ` +
+        `row, whether it belongs to no tenant yet, or whether it is a default every tenant reads. ` +
+        `Boot compares the answer against the column's own nullability and ISO-13 renders a ` +
+        `different policy for each, so sol refuses rather than choosing one for you: the two wrong ` +
+        `choices here are a relation nobody can read and a relation every tenant can.`
+    )
+  }
+  return meaning as TenantNullMeaning
 }
 
 /**
@@ -171,10 +208,20 @@ export function deriveScopedRelations(
     // column that driver's own predicate and its policy use. Reading the model's `tenantColumn` here
     // would refuse every tenant-plane model under the one driver where this plane is protected.
     if (plane === 'backoffice' && model.scope !== 'per-tenant') continue
+    // ISO-14's declaration comes from the same two places as the column and for the same reason.
+    // The shared plane's model declares it, because only the model knows whether a null in its
+    // tenant column is a row nobody owns yet or a default everybody reads. A tenant-plane relation
+    // under `rowscope-pg` declares nothing: ISO-01 gives that plane no scope axis, so there is no
+    // static to read, and its column is `isolation.rowScopeColumn`, which the tenant backstop's own
+    // migration creates `NOT NULL` and whose predicate is an equality against the setting. A null
+    // there would be a row inside one tenant's own storage belonging to no tenant, which is not a
+    // state that plane has a meaning for, so `not-null` is DERIVED here rather than defaulted: the
+    // difference is that there is no declaration this could be disagreeing with.
     out.push({
       plane: plane as RowScopePlane,
       relation: relationOf(model),
       tenantColumn: plane === 'backoffice' ? tenantColumnOf(model) : tenantPlaneColumn,
+      tenantNull: plane === 'backoffice' ? tenantNullOf(model) : 'not-null',
       model: model.name ?? '<anonymous>',
     })
   }

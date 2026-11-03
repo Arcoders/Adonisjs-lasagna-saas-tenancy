@@ -31,6 +31,7 @@ import {
   FixtureInvoice,
   FixtureLedgerEntry,
   FixtureOrder,
+  FixtureTaxRate,
 } from '../../../fixtures/models/declared_models.js'
 
 /**
@@ -73,6 +74,23 @@ const APPLIED = [
 function fakeDb(options: { applied?: string[]; relations?: string[] } = {}) {
   const calls: { connection: string; sql: string; bindings: unknown[] }[] = []
   const applied = options.applied ?? APPLIED
+  // WHICH RELATIONS HAVE A NULLABLE TENANT COLUMN, derived from the declarations rather than
+  // answered `true` for all of them, which is what this fixture did until ISO-14. The probe's
+  // nullability answer is no longer a constant the catalog happens to agree with: ISO-14 compares it
+  // against each model's own `tenantNull` in both directions, so a fixture that said NOT NULL for
+  // everything made `FixtureLedgerEntry`, which declares `unattributed`, contradict itself and
+  // refuse the boot in a test about call grouping. Deriving the answer keeps this fixture a host
+  // whose catalog AGREES with its models, which is what these cases are about; the disagreements are
+  // driven in `rls_catalog_declaration.spec.ts`, where they are the subject.
+  const nullableColumns = new Set(
+    deriveScopedRelations(
+      [FixtureOrder, FixtureInvoice, FixtureLedgerEntry, FixtureTaxRate],
+      new RowScopePgDriver({ centralConnectionName: 'central_conn' }).protection,
+      'tenant_id'
+    )
+      .filter((relation) => relation.tenantNull !== 'not-null')
+      .map((relation) => relation.relation)
+  )
   return {
     calls,
     connection(name: string) {
@@ -111,7 +129,9 @@ function fakeDb(options: { applied?: string[]; relations?: string[] } = {}) {
               rowSecurity: true,
               forceRowSecurity: true,
               policyCount: 1,
-              scopeColumnNotNull: true,
+              scopeColumnNotNull: !nullableColumns.has(relation),
+              // ISO-08's eighth field: this fixture's relations carry the column their model names.
+              scopeColumnPresent: true,
               policyRoles: [{ policy: 'fixture_tenant_isolation', roles: ['public'] }],
               policyQuals: [
                 {

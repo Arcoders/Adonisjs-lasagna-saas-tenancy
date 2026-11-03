@@ -272,6 +272,7 @@ export interface ProtectedRelation {
     readonly plane: RowScopePlane;
     readonly relation: string;
     readonly tenantColumn: string;
+    readonly tenantNull: TenantNullMeaning;
 }
 
 // @public
@@ -325,6 +326,7 @@ export const RLS_CATALOG_COLUMNS: {
     readonly rowSecurity: CatalogColumn<boolean>;
     readonly forceRowSecurity: CatalogColumn<boolean>;
     readonly scopeColumnNotNull: CatalogColumn<boolean>;
+    readonly scopeColumnPresent: CatalogColumn<boolean>;
     readonly policyCount: CatalogColumn<number>;
     readonly policyRoles: CatalogColumn<readonly PolicyGrant[]>;
     readonly policyQuals: CatalogColumn<readonly PolicyQualifier[]>;

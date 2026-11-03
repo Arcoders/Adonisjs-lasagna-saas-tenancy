@@ -414,7 +414,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/types/backup.ts` | `./types` | `packages/sol/src/types/backup.ts` | `/types` | carried |  |  |
 | `src/types/config.ts` | `.`, `./services`, `./types` | `packages/sol/src/types/config.ts` | `/types` | rewritten | split | wave 3 |
 | `src/types/config/isolation.ts` | `.`, `./services`, `./types` | `packages/sol/src/types/isolation_config.ts` | `/types` | carried |  | wave 3 |
-| `src/types/contracts.ts` | `.`, `./plugin`, `./types` | `packages/sol/src/types/contracts.ts` | `/types` | rewritten | old-name |  |
+| `src/types/contracts.ts` | `.`, `./plugin`, `./types` | `packages/sol/src/types/contracts.ts` | `/types` | rewritten | old-name | wave 4 |
 | `src/types/impersonation.ts` | `.` | `@adonisjs-lasagna/impersonation` | unpublished | departs |  |  |
 | `src/types/index.ts` | `./types` |  | unpublished | dropped |  |  |
 | `src/types/isthmus.ts` | `.`, `./events`, `./sdk`, `./types` | `packages/sol/src/types/isthmus.ts` | `/types` | carried |  |  |

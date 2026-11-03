@@ -585,7 +585,13 @@ function selfTest() {
     } else {
       const realOut = judge(real)
       say('real: packages/sol holds all four rules', realOut.violations.length === 0, JSON.stringify(realOut.violations))
-      say('real: and its declaration carries seven fields', realOut.counts.fields === 7, String(realOut.counts.fields))
+      // EIGHT SINCE ISO-14, and the number is here rather than left as `> 0` for the reason every
+      // floor in this repository is: a declaration that silently SHRANK still holds all four rules,
+      // because each rule is about where the SQL comes from and not about how much of it there is.
+      // The eighth field is `scopeColumnPresent`, which ISO-14 needed before it could compare a
+      // declared meaning against the column, since `bool_or` over an absent column is NULL and read
+      // the same as a column that admits nulls.
+      say('real: and its declaration carries eight fields', realOut.counts.fields === 8, String(realOut.counts.fields))
     }
   } finally {
     rmSync(scratch, { recursive: true, force: true })

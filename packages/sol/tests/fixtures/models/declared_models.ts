@@ -70,6 +70,27 @@ export class FixtureLedgerEntry extends TenantBackofficeModel {
 }
 registerModel(FixtureLedgerEntry)
 
+/**
+ * ISO-14's THIRD MEANING, and it has a model behind it for the reason the base-class shapes do.
+ *
+ * `shared-default` is the meaning whose policies the engine has to get right in three separate
+ * commands, and it is the one the obvious single `FOR ALL` policy gets wrong: the review's run
+ * measured a tenant deleting the default every tenant reads [M5], planting one [M13] and turning
+ * its own row into one [M14]. Until this class existed, two of the three meanings had a fixture and
+ * this one had none, which is the state ISO-01's own campaign found a widened static surviving in:
+ * a vocabulary member with no model behind it is a member no constraint is ever asked about.
+ *
+ * Its tenant column admits nulls on purpose, which is what the declaration MEANS, and boot compares
+ * the two. Nothing here can say whether the engine then behaves as ISO-14 describes: that needs the
+ * fault-injection tier `nullable_tenant_column.spec.ts` names, which this repository does not have.
+ */
+export class FixtureTaxRate extends TenantBackofficeModel {
+  static tenantColumn = 'tenant_id'
+  static tenantNull = 'shared-default' as const
+  static platformRead = { grant: 'shared-plane:read' } as const
+}
+registerModel(FixtureTaxRate)
+
 /** Central: the deployment's own relations, which owe no axis. */
 export class FixtureDeploymentFlag extends compose(BaseModel, CentralPlane) {}
 registerModel(FixtureDeploymentFlag)

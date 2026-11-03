@@ -1,4 +1,5 @@
 import type { RowScopePlane } from './plane_row_scope.js'
+import type { TenantNullMeaning } from '../types/tenant_null.js'
 
 /**
  * One relation ISO-05 derived as having to carry a row policy, as the element of the set boot
@@ -37,6 +38,21 @@ export interface ProtectedRelation {
    * agree.
    */
   readonly tenantColumn: string
+  /**
+   * What a null in {@link ProtectedRelation.tenantColumn} MEANS, from ISO-14's vocabulary.
+   *
+   * It is on the derived relation rather than looked up again by each reader because three of them
+   * need it and they run at different times: the boot comparison holds it against the column's
+   * nullability, ISO-13's renderer is a `Record` over it, and `forTenant` filters on the tenant
+   * alone for two meanings and on the tenant or null for `shared-default`. A reader that went back
+   * to the model would be the axis read twice, and the derivation is the one place that already has
+   * to answer it for both planes.
+   *
+   * THE TWO PLANES ANSWER IT FROM DIFFERENT PLACES and `deriveScopedRelations` carries the reason:
+   * a shared-plane model declares it, and a tenant-plane relation under `rowscope-pg` has no such
+   * declaration to make because ISO-01 gives that plane no scope axis at all.
+   */
+  readonly tenantNull: TenantNullMeaning
   /** The model that declared it, so a refusal names the line an operator has to go and read. */
   readonly model: string
 }

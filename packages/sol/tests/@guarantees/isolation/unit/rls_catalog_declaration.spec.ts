@@ -11,6 +11,7 @@ import {
 } from '../../../../src/isolation/rls_boot_probe.js'
 import { PLANE_ROW_SCOPE } from '../../../../src/isolation/plane_row_scope.js'
 import type { ProtectedRelation } from '../../../../src/isolation/protected_relation.js'
+import { TENANT_NULL_MEANINGS } from '../../../../src/types/tenant_null.js'
 import {
   snapshotIsthmusCounters,
   __resetIsthmusCounters,
@@ -46,6 +47,7 @@ const RELATION: ProtectedRelation = {
   plane: 'backoffice',
   relation: 'tenant_invoices',
   tenantColumn: 'tenant_id',
+  tenantNull: 'not-null',
   model: 'FixtureInvoice',
 }
 
@@ -69,6 +71,7 @@ function rawRow(overrides: Record<string, unknown> = {}): Record<string, unknown
     forceRowSecurity: true,
     policyCount: 1,
     scopeColumnNotNull: true,
+    scopeColumnPresent: true,
     policyRoles: [{ policy: 'tenant_isolation', roles: ['public'] }],
     policyQuals: [{ policy: 'tenant_isolation', qualifier: reading(BACKOFFICE_GUC), check: null }],
     ...overrides,
@@ -146,6 +149,10 @@ test.group('ISO-08 the catalog read is one declaration', (group) => {
       'rowSecurity',
       'forceRowSecurity',
       'scopeColumnNotNull',
+      // ISO-14's eighth field. It is in this list rather than only in the count, because the count
+      // alone would pass over a field renamed in the declaration, and this list is the half a
+      // reviewer reads as a diff.
+      'scopeColumnPresent',
       'policyCount',
       'policyRoles',
       'policyQuals',
@@ -190,13 +197,19 @@ test.group('ISO-08 the catalog read is one declaration', (group) => {
     assert.isTrue(db.calls.some((call) => call.sql.includes('pg_has_role')))
 
     const verdict = report.verdictFor(RELATION)
-    // NULL is an absent column and not a false one, so the NOT NULL half is missing; and the json
-    // handed back as text parsed, because the sweep policy's role is on the row.
+    // NULL IS AN ABSENT COLUMN AND NOT A NULLABLE ONE, and since ISO-14 that is two fields rather
+    // than one value doing both jobs. `bool_or` over no rows is NULL, which `decodeBool` reads as
+    // false, so `scopeColumnNotNull` alone said the same thing about a column that admits nulls and
+    // a column that is not there. `scopeColumnPresent` is the field that separates them, and the
+    // refusal below is the absent one by name. The json handed back as text parsed, because the
+    // sweep policy's role is on the row.
     assert.equal(verdict.kind, 'unprotected')
     if (verdict.kind !== 'unprotected') return
     assert.isTrue(verdict.row.rowSecurity)
     assert.isTrue(verdict.row.forceRowSecurity)
     assert.isFalse(verdict.row.scopeColumnNotNull)
+    assert.isFalse(verdict.row.scopeColumnPresent)
+    assert.isTrue(verdict.missing.some((reason) => reason.includes('does not carry the tenant')))
     assert.equal(verdict.row.policyCount, 2)
     // The public pseudo-role became its own arm rather than a role named `public`, and `json_agg`
     // over no rows was NULL and not an empty array.
@@ -466,5 +479,102 @@ test.group("ISO-09's catalog GUC guard, armed", (group) => {
       assert.isAbove(created.length, 0)
       assert.notInclude(created, ' TO ')
     }
+  })
+})
+
+test.group('ISO-14 the column shape is held against the declaration, both ways', (group) => {
+  group.each.setup(isthmusSetup)
+
+  /** The same relation with another meaning declared, which is the only thing these cases vary. */
+  const declaring = (meaning: ProtectedRelation['tenantNull']): ProtectedRelation => ({
+    ...RELATION,
+    tenantNull: meaning,
+  })
+
+  test('not-null over a nullable column refuses, naming the declaration and the column', async ({
+    assert,
+  }) => {
+    // The direction that already refused before ISO-14, kept as a case because the mechanism under
+    // it changed: it used to be an unconditional NOT NULL requirement and is now a comparison, so
+    // the same red has to be re-earned rather than assumed to have survived.
+    const report = await reportFor([rawRow({ scopeColumnNotNull: false })])
+    const verdict = report.verdictFor(declaring('not-null'))
+    assert.equal(verdict.kind, 'unprotected')
+    if (verdict.kind !== 'unprotected') return
+    assert.lengthOf(verdict.missing, 1)
+    assert.include(verdict.missing[0]!, 'is nullable')
+    assert.include(verdict.missing[0]!, "tenantNull = 'not-null'")
+    assert.include(verdict.missing[0]!, 'requires the column to be NOT NULL')
+  })
+
+  test('a nullable meaning over a NOT NULL column refuses too, which is the new direction', async ({
+    assert,
+  }) => {
+    // THE HALF A ONE-DIRECTIONAL CHECK WOULD MISS, and it is the reason ISO-14's comparison is
+    // written as an equality against the declared shape rather than as "require NOT NULL unless the
+    // meaning says otherwise". A relation declared `unattributed` whose column is NOT NULL cannot
+    // hold the row the declaration is about: the platform ingest it was declared for raises on
+    // every insert, and the model, the renderer and the policies all go on describing a row that
+    // cannot exist. Nothing else in this package can see that state, because each half is
+    // individually legal.
+    const report = await reportFor([rawRow({ scopeColumnNotNull: true })])
+    for (const meaning of ['unattributed', 'shared-default'] as const) {
+      const verdict = report.verdictFor(declaring(meaning))
+      assert.equal(verdict.kind, 'unprotected')
+      if (verdict.kind !== 'unprotected') continue
+      assert.lengthOf(verdict.missing, 1)
+      assert.include(verdict.missing[0]!, 'is NOT NULL while the model declares')
+      assert.include(verdict.missing[0]!, `tenantNull = '${meaning}'`)
+      assert.include(verdict.missing[0]!, 'requires the column to be nullable')
+    }
+  })
+
+  test('THE NULL MUTANT: a nullable column under a nullable meaning is protected', async ({
+    assert,
+  }) => {
+    // This is the case that was a boot refusal before this commit and is correct after it, so it is
+    // the one that says the change has reach rather than only strictness. `AUDIT-2026-09-14.md`'s
+    // finding 18 named two Conto relations in exactly this state, a nullable tenant column with no
+    // legal declaration; this is what they look like once they have one.
+    const report = await reportFor([rawRow({ scopeColumnNotNull: false })])
+    for (const meaning of ['unattributed', 'shared-default'] as const) {
+      assert.equal(report.verdictFor(declaring(meaning)).kind, 'protected')
+      assert.doesNotThrow(() => assertRowScopeRlsPresent(report, [declaring(meaning)]))
+    }
+  })
+
+  test('an ABSENT column is its own reason and never the nullable one', async ({ assert }) => {
+    // The hole ISO-14 would have opened without ISO-08's eighth field, written as a case because
+    // the mistake is cheap to make again: with `scopeColumnPresent` gone, a relation that does not
+    // carry its tenant column at all reads `scopeColumnNotNull === false`, which under two of the
+    // three meanings is the CORRECT shape, so the comparison that exists to hold the declaration
+    // against the catalog would have admitted it. Both meanings are driven here, because the one
+    // that admits nulls is the one where the conflation pays.
+    const report = await reportFor([
+      rawRow({ scopeColumnNotNull: false, scopeColumnPresent: false }),
+    ])
+    for (const meaning of ['unattributed', 'shared-default', 'not-null'] as const) {
+      const verdict = report.verdictFor(declaring(meaning))
+      assert.equal(verdict.kind, 'unprotected')
+      if (verdict.kind !== 'unprotected') continue
+      assert.lengthOf(verdict.missing, 1)
+      assert.include(verdict.missing[0]!, 'does not carry the tenant column')
+      assert.notInclude(verdict.missing[0]!, 'requires the column to be')
+    }
+  })
+
+  test('a meaning outside the vocabulary does not compile', ({ assert }) => {
+    // The compile half, which is what makes the record total rather than merely exhaustive today.
+    // `TENANT_NULL_MEANINGS` is the closed array and `TenantNullMeaning` is read off it, so a fourth
+    // meaning has to be added to the array, and `TENANT_NULL_COLUMN_SHAPE`'s `satisfies` then fails
+    // in the same build. What a spec can witness from outside the module is the other end of that
+    // tie: the relation cannot carry a meaning the array does not.
+    const relation: ProtectedRelation = {
+      ...RELATION,
+      // @ts-expect-error 'every-tenant' is not a member of TENANT_NULL_MEANINGS
+      tenantNull: 'every-tenant',
+    }
+    assert.isDefined(relation)
+    assert.deepEqual([...TENANT_NULL_MEANINGS], ['not-null', 'unattributed', 'shared-default'])
   })
 })

@@ -2,6 +2,7 @@ import IsolationConfigException from '../exceptions/unpublished/isolation_config
 import { emitIsthmusEvent } from '../isthmus/audit.js'
 import { assertNever } from '../sdk/assert_never.js'
 import type { Plane } from '../types/isolation_kind.js'
+import type { TenantNullMeaning } from '../types/tenant_null.js'
 import { PLANE_ROW_SCOPE } from './plane_row_scope.js'
 import type { ProtectedRelation } from './protected_relation.js'
 
@@ -139,6 +140,30 @@ export const RLS_CATALOG_COLUMNS = {
   forceRowSecurity: column('c.relforcerowsecurity', decodeBool),
   scopeColumnNotNull: column(
     `(SELECT bool_or(a.attnotnull) FROM pg_attribute a
+            WHERE a.attrelid = c.oid AND a.attname = w.scope_column
+              AND a.attnum > 0 AND NOT a.attisdropped)`,
+    decodeBool
+  ),
+  /**
+   * Whether the relation carries the tenant column AT ALL, which is the eighth field and the one
+   * ISO-14 could not land without.
+   *
+   * `bool_or` over no rows is NULL, and `decodeBool` reads NULL as `false`, so until this field
+   * existed `scopeColumnNotNull` answered the same `false` for a nullable column and for a column
+   * the relation does not have. That cost nothing while both answers refused: the verdict required
+   * `NOT NULL` of every relation, so either state was `unprotected`. ISO-14 makes the requirement
+   * depend on the declaration, and under `unattributed` or `shared-default` a nullable column is the
+   * CORRECT state, so the absent column would have been admitted by the comparison that exists to
+   * hold the declaration against the catalog. That is `01-diagnosis.md`'s R6 with a new consequence:
+   * "the relation does not have this column" folded into "the column admits nulls", one of which is
+   * a deployment somebody has to fix and the other of which is a design.
+   *
+   * ISO-08's own null mutant is what this is: "add an eighth entry to the declaration and both this
+   * list and `RlsCatalogRow` carry it with no other edit". Nothing about the projection, the row
+   * type or the decoding changed to admit it.
+   */
+  scopeColumnPresent: column(
+    `EXISTS (SELECT 1 FROM pg_attribute a
             WHERE a.attrelid = c.oid AND a.attname = w.scope_column
               AND a.attnum > 0 AND NOT a.attisdropped)`,
     decodeBool
@@ -357,13 +382,66 @@ function grantsAHeldRole(grants: readonly PolicyGrant[], heldRoles: readonly str
 }
 
 /**
+ * ISO-14's boot comparison, as a record over {@link TENANT_NULL_MEANINGS} and not as three branches.
+ *
+ * WHAT IT ANSWERS is the one question a declaration and a catalog can disagree about: the
+ * nullability the meaning requires. `not-null` says there is no null row, so the column is
+ * `NOT NULL`. The other two both say a null row exists and differ only in who may read it, which is
+ * ISO-13's policies and not this comparison's business, so both require the column to admit nulls.
+ *
+ * IT IS A RECORD BECAUSE A FOURTH MEANING MUST NOT COMPILE, which is ISO-14's first construct:
+ * `TENANT_NULL_MEANINGS` gains a member and this object fails `satisfies` in the same build, so
+ * nobody adds a meaning and leaves the boot comparison answering `undefined` for it. A `switch` with
+ * `assertNever` would hold the same property and ISO-07's campaign measured why the record is the
+ * better shape here: the backstop a `switch` needs is `assertNever`, and a mutant of that backstop
+ * has to ADD the fourth arm to be observable at all, while a record simply fails to be built.
+ *
+ * `means` is on the record rather than written into each refusal, so the sentence an operator reads
+ * is derived from the declaration they wrote. A refusal per branch is three sentences that drift.
+ */
+const TENANT_NULL_COLUMN_SHAPE = {
+  'not-null': {
+    notNull: true,
+    means: 'that no row of this relation belongs to no tenant',
+  },
+  'unattributed': {
+    notNull: false,
+    means:
+      'that a null row belongs to no tenant yet, which no tenant reads or writes and only a ' +
+      'platform session reaches',
+  },
+  'shared-default': {
+    notNull: false,
+    means: 'that a null row is a default every tenant reads and no tenant changes',
+  },
+} as const satisfies Record<
+  TenantNullMeaning,
+  { readonly notNull: boolean; readonly means: string }
+>
+
+/**
  * The six facts a row predicate needs to be a wall, in one place, as a verdict.
  *
- * FOUR OF THEM ARE THE CARRIED CHECK AND TWO ARE ISO-08's. Row security ENABLED, FORCED so the
- * relation's owner does not bypass it, at least one policy, and a NOT NULL tenant column, because a
- * nullable one admits a row no policy can see and no tenant owns. ISO-08 adds the role comparison,
- * because `policyCount >= 1` is satisfied by a policy restricted to a role nothing in this process
- * can be, which separates nothing and reads identically to a correct one.
+ * THREE ARE THE CARRIED CHECK, ONE IS ISO-08's, AND TWO ARE ISO-14's. Row security ENABLED, FORCED
+ * so the relation's owner does not bypass it, and at least one policy are carried. ISO-08 adds the
+ * role comparison, because `policyCount >= 1` is satisfied by a policy restricted to a role nothing
+ * in this process can be, which separates nothing and reads identically to a correct one. ISO-14
+ * splits what used to be the fourth carried fact into the two it was hiding.
+ *
+ * WHAT ISO-14 CHANGED, because this field said something that is no longer true and the reason is
+ * worth more than the correction. The carried fact was "a NOT NULL tenant column, because a nullable
+ * one admits a row no policy can see and no tenant owns", and it was unconditional. That sentence is
+ * right about `not-null` and wrong as a universal: ISO-14 says a nullable tenant column is a
+ * DECLARATION, `unattributed` or `shared-default`, and the second clause of the carried reason is
+ * exactly what those two meanings are for. So the requirement is now read off the model's own
+ * `tenantNull` through {@link TENANT_NULL_COLUMN_SHAPE} and compared in both directions: a
+ * `not-null` relation whose column admits nulls refuses, and so does an `unattributed` or
+ * `shared-default` relation whose column is `NOT NULL`, because that declaration is then about a row
+ * the relation cannot hold. The second direction is new reach rather than new strictness, and it is
+ * the half a one-directional check would have missed.
+ *
+ * AND THE ABSENT COLUMN IS ITS OWN FACT, which is the sixth. `scopeColumnPresent`'s own docblock
+ * carries why it had to become a field of ISO-08's declaration before this comparison could exist.
  *
  * IT LIVES HERE RATHER THAN IN THE ASSERTION BECAUSE ISO-07 MOVED IT. The decision was the
  * assertion's while the probe returned rows; now the probe returns a total function and the verdict
@@ -380,9 +458,25 @@ function verdictOf(
   if (!row.rowSecurity) missing.push('ROW LEVEL SECURITY is not ENABLED')
   if (!row.forceRowSecurity) missing.push('it is not FORCED (the table owner bypasses RLS)')
   if (row.policyCount < 1) missing.push('it has no RLS policy')
-  if (!row.scopeColumnNotNull) {
+  const declared = TENANT_NULL_COLUMN_SHAPE[relation.tenantNull]
+  if (!row.scopeColumnPresent) {
     missing.push(
-      `its tenant column "${relation.tenantColumn}" is nullable or missing (must be NOT NULL)`
+      `it does not carry the tenant column "${relation.tenantColumn}" its model declares, so ` +
+        `there is no column for a row policy to key on and no column for sol's filter to read. ` +
+        `This is its own reason and not "the column is nullable": the catalog answers NULL for a ` +
+        `column that is absent and false for one that admits nulls, and ISO-14 admits a nullable ` +
+        `column under two of the three meanings, so folding the two together would have let an ` +
+        `absent column through the comparison that exists to find it`
+    )
+  } else if (row.scopeColumnNotNull !== declared.notNull) {
+    missing.push(
+      `its tenant column "${relation.tenantColumn}" is ` +
+        `${row.scopeColumnNotNull ? 'NOT NULL' : 'nullable'} while the model declares ` +
+        `\`static tenantNull = '${relation.tenantNull}'\`, which means ${declared.means} and ` +
+        `therefore requires the column to be ` +
+        `${declared.notNull ? 'NOT NULL' : 'nullable'}. One of the two is wrong and sol cannot ` +
+        `tell which: either the declaration names the wrong meaning, or the migration that ` +
+        `created the column disagrees with it`
     )
   }
   if (row.policyCount > 0 && !grantsAHeldRole(row.policyRoles, heldRoles)) {

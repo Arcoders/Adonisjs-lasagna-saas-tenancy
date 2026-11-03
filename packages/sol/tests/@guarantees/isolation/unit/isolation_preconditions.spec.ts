@@ -86,6 +86,12 @@ function fakeDb(options: { applied?: string[]; protect?: boolean } = {}) {
               forceRowSecurity: protect,
               policyCount: protect ? 1 : 0,
               scopeColumnNotNull: protect,
+              // ISO-08's eighth field, and it stays TRUE in the unprotected arm on purpose. The
+              // defect this fixture plants is "the migration did not run", not "the model names a
+              // column the relation has not got": a relation whose tenant column is absent is a
+              // different refusal, with a different sentence for the operator, and ISO-14's own
+              // spec is where that one is driven.
+              scopeColumnPresent: true,
               policyRoles: protect ? [{ policy: 'tenant_isolation', roles: ['public'] }] : [],
               policyQuals: protect
                 ? [
@@ -365,6 +371,7 @@ test.group('ISO-06 the choke runs the probe for a schema-pg host', (group) => {
                     forceRowSecurity: true,
                     policyCount: 1,
                     scopeColumnNotNull: true,
+                    scopeColumnPresent: true,
                     policyRoles: [{ policy: 'host_policy', grant: 'public' as const }],
                     policyQuals: [
                       {
