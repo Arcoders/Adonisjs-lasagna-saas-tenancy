@@ -2,6 +2,8 @@
   exports({ to: app.migrationsPath(`${Date.now()}_enable_rls_tenant_isolation.ts`) })
 }}}
 import { BaseSchema } from '@adonisjs/lucid/schema'
+import { getConfig } from '@adonisjs-lasagna/sol'
+import { DEFAULT_RLS_GUC } from '@adonisjs-lasagna/sol/isolation'
 
 /**
  * Defense-in-depth for the \`rowscope-pg\` driver: PostgreSQL Row-Level Security.
@@ -36,14 +38,26 @@ import { BaseSchema } from '@adonisjs/lucid/schema'
  *     nullable. SET NOT NULL fails if existing rows hold NULL here — backfill
  *     them before running this migration.
  */
-const SCHEMA = 'public'
-const TABLES = ['posts', 'comments', 'invoices'] // TODO: your rowScopeTables
+// NEITHER THE SCHEMA NOR THE SETTING IS A LITERAL HERE, which is ISO-10: both are names the
+// configuration owns, and a host that renamed either one used to get policies created against one
+// name and queries issued against the other. The schema is read when this migration RUNS and not
+// when \`configure\` wrote it, because at configure time the host has not chosen a name yet: the
+// config file is published in the same run. The setting comes from sol's own record, so renaming it
+// there moves this policy with no edit here.
+//
+// THE SCHEMA IS READ INSIDE EACH METHOD AND NOT AT MODULE LEVEL, and that is not tidiness. A
+// top-level `getConfig()` runs when this module is IMPORTED, which the migrator does while
+// collecting the files it is about to run, and sol's configuration is a booted singleton: on a host
+// where the import happens before the provider's boot, the migration throws reading its own schema
+// name instead of running. Inside the method the call happens when the migration does.
+const TABLES = ['posts', 'comments', 'invoices'] // TODO: your per-tenant tables
 const TENANT_COLUMN = 'tenant_id'
-const GUC = 'app.tenant_id'
+const GUC = DEFAULT_RLS_GUC
 const POLICY = 'tenant_isolation'
 
 export default class extends BaseSchema {
   async up() {
+    const SCHEMA = getConfig().centralSchemaName
     for (const table of TABLES) {
       const ref = \`"\${SCHEMA}"."\${table}"\`
       // Fail with a clear message (not a cryptic "relation does not exist") if a
@@ -70,6 +84,7 @@ export default class extends BaseSchema {
   }
 
   async down() {
+    const SCHEMA = getConfig().centralSchemaName
     for (const table of TABLES) {
       const ref = \`"\${SCHEMA}"."\${table}"\`
       this.schema.raw(\`DROP POLICY IF EXISTS \${POLICY} ON \${ref}\`)

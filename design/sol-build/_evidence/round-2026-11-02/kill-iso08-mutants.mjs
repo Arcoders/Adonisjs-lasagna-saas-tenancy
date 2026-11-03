@@ -319,9 +319,9 @@ const MUTANTS = [
     mustKill: 'spec',
     what: "the shipped backoffice stub naming a setting the plane does not declare",
     file: F.stub,
-    from: "const GUC = 'app.backoffice_tenant_id'",
+    from: 'const GUC = DEFAULT_BACKOFFICE_RLS_GUC',
     to: "const GUC = 'app.bo_tenant_id'",
-    why: "the refusals above are only safe to ship if what sol ITSELF installs passes them, and the one way to know is to read the text the host will run. This is the disagreement the boot guard refuses, found one tier earlier and before a host ever applies it",
+    why: "the refusals above are only safe to ship if what sol ITSELF installs passes them, and the one way to know is to read the text the host will run. This is the disagreement the boot guard refuses, found one tier earlier and before a host ever applies it. RE-POINTED BY ISO-10, which is a stronger state and not a drift: the stub used to carry `const GUC = 'app.backoffice_tenant_id'`, a second spelling of the record's own value, and this mutant overwrote that literal with a wrong one. ISO-10 took the literal away, so the stub now reads `DEFAULT_BACKOFFICE_RLS_GUC` and the mutation has to replace the READ rather than edit a value. The property is unchanged and the thing it measures is the same sentence of the same spec",
   },
 ]
 

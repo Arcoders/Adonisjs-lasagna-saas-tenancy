@@ -170,6 +170,29 @@ export const REGISTER = [
     // single argument made necessary.
     why: "ISO-06's choke scan, five rules over src/ read from the TypeScript AST: exactly one caller of `assertIsolationPreconditions` with the entry barrels derived from the package's own exports map rather than from a path substring, the call at the top level of `boot` and inside no if, ternary, &&, loop, try or inner function, its sole argument the identifier the module bound to `deriveScopedRelations`, the call present at all, and no production module but the seam's own home calling `__setIsolationPreconditionDepsForTests`. 50 self-test cases, including the five fixtures ISO-06's guard field names and the real package judged last",
   },
+  {
+    file: 'check-no-hardcoded-backoffice.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    // ISO-10's scan, and the defect is in the GUARD rather than in the template, which is the only
+    // reason this row reads differently from its neighbours. The carried version of this file
+    // exempted four whole directories by substring tests on a path, `/tests/`, `/stubs/`,
+    // `examples/` and the test kit, and the file that exemption let through is the one the invariant
+    // names by line: `enable_rls_backoffice_isolation.stub:33`, `const SCHEMA = 'backoffice'`,
+    // beside a helper and a probe argument that both honour the configuration. So the subject is
+    // now arithmetic over the package's own manifest, what `tsconfig.json` compiles plus what
+    // `package.json` ships minus the build config's `outDir`, and a template written tomorrow is
+    // covered on the day it is written.
+    //
+    // WHAT IT FOUND ON ITS FIRST RUN OVER THE REAL PACKAGE is what that exemption had been hiding
+    // for the life of the frozen tree: the append-only triggers in
+    // `create_tenant_audit_logs_table.stub` and `create_worm_ledger_table.stub` create their
+    // function and their three triggers each against a hardcoded `backoffice.<relation>`, so a host
+    // that renamed its shared schema either fails those statements or installs the WORM guard
+    // somewhere nothing reads. Fourteen references per stub, in the two templates whose whole
+    // purpose is that evidence cannot be rewritten.
+    why: "ISO-10's derived-subject scan, six rules over one package: the subject is `tsconfig.json`'s `include` plus `package.json`'s `files` minus the `outDir` the build config declares, with a refusal rather than an empty term when any of the three cannot be read; three patterns over the USES the configuration owns, a qualified `backoffice.<relation>` in raw SQL, the connection wired by name and the schema named as a literal; coverage of BOTH halves of the subject rather than non-emptiness, since a subject that resolves to the stubs alone is non-empty and blind; the outDir subtraction watched rather than assumed; and a two-entry exclusion table held in both directions so it only shrinks. 47 self-test cases, 18 of them the discrimination that admits `backofficeSchemaName: 'backoffice'` by a word boundary rather than by a list, and the last seven the real package. What it reads is spellings and not types, so a schema name assembled by concatenation matches nothing, and it reaches sol's own package and no further",
+  },
   { file: 'check-publish-coverage.mjs', state: ACTIVE, selfTest: true },
   { file: 'check-japa-thunk-contract.mjs', state: ACTIVE, selfTest: false, wave: 2, why: 'it IS a canary against the installed @japa/runner, so its subject is a third-party contract rather than a rule of ours; wave 2 decides whether a canary can have a meaningful self-test at all' },
   { file: 'check-typecheck-covers-tests.mjs', state: ACTIVE, selfTest: false, wave: 2, why: 'carried from the frozen root with no self-test; wave 2 writes one' },
@@ -251,7 +274,6 @@ export const REGISTER = [
   { file: 'check-isthmus.mjs', state: AWAITED, wave: 2, why: "reads the Isthmus registry's two single-source modules; `09-isthmus.md`'s registry is carried in wave 2" },
   { file: 'check-tenant-statuses.mjs', state: AWAITED, wave: 2, why: 'pins the tenant lifecycle status space across the places that re-declare it; the vocabulary is carried in wave 2' },
   { file: 'check-backoffice-isolation.mjs', state: AWAITED, wave: 4, why: "the cross-tenant guard over backoffice models, which is wave 4's subject" },
-  { file: 'check-no-hardcoded-backoffice.mjs', state: AWAITED, wave: 4, why: 'the backoffice schema and connection are configuration, never a literal; same wave, same shared plane' },
   { file: 'check-plugin-permissions.mjs', state: AWAITED, wave: 5, why: "a satellite's declared plugin permissions stay coherent between the two places they live; the platform is wave 5" },
   { file: 'check-plugin-keys.mjs', state: AWAITED, wave: 5, why: 'every scheduler identifier that must stay coherent; the plugin platform is wave 5' },
   { file: 'check-no-silent-catch.mjs', state: AWAITED, wave: 5, why: 'bans a silently swallowed catch on the plugin-platform seam files, which arrive in wave 5' },

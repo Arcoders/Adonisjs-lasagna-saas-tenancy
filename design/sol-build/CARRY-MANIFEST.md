@@ -435,8 +435,8 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/utils/sql_splitter.ts` | `./internal` | `packages/sol/src/isolation/sql_splitter.ts` | `/isolation` | rewritten | doc-comment |  |
 | `src/utils/url.ts` | `./internal`, `./safe-fetch` | `packages/sol/src/egress/url.ts` | `/egress` | rewritten | doc-comment |  |
 | `stubs/config/multitenancy.stub` | named, by `configure.ts` | `packages/sol/stubs/config/multitenancy.stub` | unpublished | rewritten | old-name |  |
-| `stubs/migrations/add_maintenance_to_tenants_table.stub` | named, by `configure.ts` | `packages/sol/stubs/migrations/add_maintenance_to_tenants_table.stub` | unpublished | carried |  |  |
-| `stubs/migrations/create_tenant_audit_logs_table.stub` | named, by `configure.ts` | `packages/sol/stubs/migrations/create_tenant_audit_logs_table.stub` | unpublished | carried |  |  |
+| `stubs/migrations/add_maintenance_to_tenants_table.stub` | named, by `configure.ts` | `packages/sol/stubs/migrations/add_maintenance_to_tenants_table.stub` | unpublished | carried |  | wave 4 |
+| `stubs/migrations/create_tenant_audit_logs_table.stub` | named, by `configure.ts` | `packages/sol/stubs/migrations/create_tenant_audit_logs_table.stub` | unpublished | carried |  | wave 4 |
 | `stubs/migrations/create_tenant_brandings_table.stub` | named, by `configure.ts` | `@adonisjs-lasagna/branding` | unpublished | departs |  |  |
 | `stubs/migrations/create_tenant_custom_metrics_table.stub` | named, by `configure.ts` | `@adonisjs-lasagna/metrics` | unpublished | departs |  |  |
 | `stubs/migrations/create_tenant_feature_flags_table.stub` | named, by `configure.ts` | `@adonisjs-lasagna/feature-flags` | unpublished | departs |  |  |
@@ -445,10 +445,10 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `stubs/migrations/create_tenant_plans_table.stub` | named, by `configure.ts` | `@adonisjs-lasagna/quotas` | unpublished | departs |  |  |
 | `stubs/migrations/create_tenant_webhook_deliveries_table.stub` | named, by `configure.ts` | `@adonisjs-lasagna/webhooks` | unpublished | departs |  |  |
 | `stubs/migrations/create_tenant_webhooks_table.stub` | named, by `configure.ts` | `@adonisjs-lasagna/webhooks` | unpublished | departs |  |  |
-| `stubs/migrations/create_tenants_table.stub` | named, by `configure.ts` | `packages/sol/stubs/migrations/create_tenants_table.stub` | unpublished | carried |  |  |
-| `stubs/migrations/create_worm_ledger_table.stub` | orphan, nothing reaches it | `packages/sol/stubs/migrations/create_worm_ledger_table.stub` | unpublished | carried |  |  |
-| `stubs/migrations/enable_rls_backoffice_isolation.stub` | named, by `configure.ts` | `packages/sol/stubs/migrations/enable_rls_backoffice_isolation.stub` | unpublished | carried |  |  |
-| `stubs/migrations/enable_rls_tenant_isolation.stub` | named, by `configure.ts` | `packages/sol/stubs/migrations/enable_rls_tenant_isolation.stub` | unpublished | carried |  |  |
+| `stubs/migrations/create_tenants_table.stub` | named, by `configure.ts` | `packages/sol/stubs/migrations/create_tenants_table.stub` | unpublished | carried |  | wave 4 |
+| `stubs/migrations/create_worm_ledger_table.stub` | orphan, nothing reaches it | `packages/sol/stubs/migrations/create_worm_ledger_table.stub` | unpublished | carried |  | wave 4 |
+| `stubs/migrations/enable_rls_backoffice_isolation.stub` | named, by `configure.ts` | `packages/sol/stubs/migrations/enable_rls_backoffice_isolation.stub` | unpublished | carried |  | wave 4 |
+| `stubs/migrations/enable_rls_tenant_isolation.stub` | named, by `configure.ts` | `packages/sol/stubs/migrations/enable_rls_tenant_isolation.stub` | unpublished | carried |  | wave 4 |
 | `stubs/migrations/widen_tenant_audit_logs_actor_id_to_text.stub` | orphan, nothing reaches it |  | unpublished | dropped |  |  |
 | `stubs/models/tenant.stub` | named, by `configure.ts` | `packages/sol/stubs/models/tenant.stub` | unpublished | rewritten | old-name |  |
 | `stubs/providers/tenancy_provider.stub` | named, by `configure.ts` | `packages/sol/stubs/providers/tenancy_provider.stub` | unpublished | rewritten | old-name |  |

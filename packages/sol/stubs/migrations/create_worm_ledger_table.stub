@@ -2,12 +2,14 @@
   exports({ to: app.migrationsPath(`${Date.now()}_create_worm_ledger_table.ts`) })
 }}}
 import { BaseSchema } from '@adonisjs/lucid/schema'
+import { getConfig } from '@adonisjs-lasagna/sol'
 
 export default class extends BaseSchema {
   protected tableName = 'worm_ledger'
 
   async up() {
-    this.schema.withSchema('backoffice').createTable(this.tableName, (table) => {
+    const schema = getConfig().backofficeSchemaName
+    this.schema.withSchema(schema).createTable(this.tableName, (table) => {
       table.uuid('id').primary().defaultTo(this.db.rawQuery('gen_random_uuid()').knexQuery)
       table.uuid('tenant_id').notNullable()
 
@@ -47,8 +49,15 @@ export default class extends BaseSchema {
     // bypasses). This is why the two-phase shred marks COMMITTED by APPENDING a
     // second row, never by UPDATE-ing the PENDING one.
     this.defer(async (db) => {
+      // THE SCHEMA IS INTERPOLATED AND NOT A LITERAL, which is ISO-10 and which this DDL needed more
+      // than the table above it. These statements used to name `backoffice` outright, so on a host
+      // that renamed its shared schema they created the append-only function and its triggers
+      // somewhere nothing reads, or failed outright, while every query sol issues went to the
+      // configured name. The guard that should have seen it exempted the whole `stubs/` directory by
+      // a substring test on a path, which is the defect ISO-10's altitude is about.
+      const schema = getConfig().backofficeSchemaName
       await db.rawQuery(\`
-        CREATE OR REPLACE FUNCTION backoffice.worm_ledger_no_mutate()
+        CREATE OR REPLACE FUNCTION \${schema}.worm_ledger_no_mutate()
         RETURNS TRIGGER AS $$
         BEGIN
           RAISE EXCEPTION 'worm_ledger is append-only; UPDATE/DELETE is forbidden'
@@ -57,35 +66,37 @@ export default class extends BaseSchema {
         $$ LANGUAGE plpgsql;
       \`)
       await db.rawQuery(\`
-        DROP TRIGGER IF EXISTS worm_ledger_no_update ON backoffice.worm_ledger;
+        DROP TRIGGER IF EXISTS worm_ledger_no_update ON \${schema}.worm_ledger;
         CREATE TRIGGER worm_ledger_no_update
-        BEFORE UPDATE ON backoffice.worm_ledger
-        FOR EACH ROW EXECUTE FUNCTION backoffice.worm_ledger_no_mutate();
+        BEFORE UPDATE ON \${schema}.worm_ledger
+        FOR EACH ROW EXECUTE FUNCTION \${schema}.worm_ledger_no_mutate();
       \`)
       await db.rawQuery(\`
-        DROP TRIGGER IF EXISTS worm_ledger_no_delete ON backoffice.worm_ledger;
+        DROP TRIGGER IF EXISTS worm_ledger_no_delete ON \${schema}.worm_ledger;
         CREATE TRIGGER worm_ledger_no_delete
-        BEFORE DELETE ON backoffice.worm_ledger
-        FOR EACH ROW EXECUTE FUNCTION backoffice.worm_ledger_no_mutate();
+        BEFORE DELETE ON \${schema}.worm_ledger
+        FOR EACH ROW EXECUTE FUNCTION \${schema}.worm_ledger_no_mutate();
       \`)
       // TRUNCATE bypasses per-row triggers, so it needs its own statement-level
       // guard. Without this a single TRUNCATE would erase the whole ledger.
       await db.rawQuery(\`
-        DROP TRIGGER IF EXISTS worm_ledger_no_truncate ON backoffice.worm_ledger;
+        DROP TRIGGER IF EXISTS worm_ledger_no_truncate ON \${schema}.worm_ledger;
         CREATE TRIGGER worm_ledger_no_truncate
-        BEFORE TRUNCATE ON backoffice.worm_ledger
-        FOR EACH STATEMENT EXECUTE FUNCTION backoffice.worm_ledger_no_mutate();
+        BEFORE TRUNCATE ON \${schema}.worm_ledger
+        FOR EACH STATEMENT EXECUTE FUNCTION \${schema}.worm_ledger_no_mutate();
       \`)
     })
   }
 
   async down() {
+    const schema = getConfig().backofficeSchemaName
     this.defer(async (db) => {
-      await db.rawQuery('DROP TRIGGER IF EXISTS worm_ledger_no_update ON backoffice.worm_ledger')
-      await db.rawQuery('DROP TRIGGER IF EXISTS worm_ledger_no_delete ON backoffice.worm_ledger')
-      await db.rawQuery('DROP TRIGGER IF EXISTS worm_ledger_no_truncate ON backoffice.worm_ledger')
-      await db.rawQuery('DROP FUNCTION IF EXISTS backoffice.worm_ledger_no_mutate()')
+      const schema = getConfig().backofficeSchemaName
+      await db.rawQuery('DROP TRIGGER IF EXISTS worm_ledger_no_update ON \${schema}.worm_ledger')
+      await db.rawQuery('DROP TRIGGER IF EXISTS worm_ledger_no_delete ON \${schema}.worm_ledger')
+      await db.rawQuery('DROP TRIGGER IF EXISTS worm_ledger_no_truncate ON \${schema}.worm_ledger')
+      await db.rawQuery('DROP FUNCTION IF EXISTS \${schema}.worm_ledger_no_mutate()')
     })
-    this.schema.withSchema('backoffice').dropTable(this.tableName)
+    this.schema.withSchema(schema).dropTable(this.tableName)
   }
 }

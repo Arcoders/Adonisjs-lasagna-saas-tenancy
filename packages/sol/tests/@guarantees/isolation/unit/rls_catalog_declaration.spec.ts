@@ -457,19 +457,40 @@ test.group("ISO-09's catalog GUC guard, armed", (group) => {
     assert.equal(gucTrips(), 0)
   })
 
-  test('both shipped stubs name the setting their plane declares', ({ assert }) => {
+  test('neither shipped stub carries a setting of its own: both READ the record', ({ assert }) => {
     // THE NULL MUTANT, AND IT READS THE STUBS RATHER THAN A FIXTURE. The refusals above are only
     // safe to ship if what sol itself installs passes them, and the one way to know is to read the
-    // text the host will run. Renaming a GUC in `PLANE_ROW_SCOPE` without re-rendering the stub
-    // turns this red, which is the same disagreement the boot guard refuses, found one tier earlier.
+    // text the host will run.
+    //
+    // WHAT THIS ASSERTED BEFORE ISO-10 AND WHY THE NEW FORM IS STRONGER. It used to require
+    // `const GUC = '<the record's value>'` in each stub, so renaming a setting in `PLANE_ROW_SCOPE`
+    // without re-rendering the stub turned it red. That is a comparison between two spellings of one
+    // fact, and it could only ever catch the rename AFTER somebody had made the two disagree. ISO-10
+    // takes the second spelling away: each stub names the published const, so there is no literal
+    // left to disagree with the record, and what this test holds now is that absence. The rename
+    // mutant is no longer representable rather than merely detected, which is the difference between
+    // ISO-10's mechanism and the check it replaces.
     const stubs = {
-      tenant: 'stubs/migrations/enable_rls_tenant_isolation.stub',
-      backoffice: 'stubs/migrations/enable_rls_backoffice_isolation.stub',
+      tenant: {
+        path: 'stubs/migrations/enable_rls_tenant_isolation.stub',
+        reads: 'DEFAULT_RLS_GUC',
+      },
+      backoffice: {
+        path: 'stubs/migrations/enable_rls_backoffice_isolation.stub',
+        reads: 'DEFAULT_BACKOFFICE_RLS_GUC',
+      },
     } as const
-    for (const [plane, path] of Object.entries(stubs)) {
+    for (const [plane, stub] of Object.entries(stubs)) {
       const entry = PLANE_ROW_SCOPE[plane as 'tenant' | 'backoffice']
-      const source = readFileSync(new URL(`../../../../${path}`, import.meta.url), 'utf8')
-      assert.include(source, `const GUC = '${entry.guc}'`)
+      const source = readFileSync(new URL(`../../../../${stub.path}`, import.meta.url), 'utf8')
+      assert.include(source, `const GUC = ${stub.reads}`)
+      // The literal is gone from the CODE. It survives in the prose above, where the docblock tells
+      // an operator which setting to look for, so the region tested is the code and not the file.
+      const code = source
+        .split('\n')
+        .filter((line) => !/^\s*(\*|\/\/|\/\*)/.test(line))
+        .join('\n')
+      assert.notInclude(code, `'${entry.guc}'`)
       assert.include(source, 'current_setting')
       // No `TO` clause, so the policy is public and ISO-08's role comparison is satisfied for free,
       // which is the claim that docblock makes about a sol-only host. The region between the verb
@@ -479,6 +500,60 @@ test.group("ISO-09's catalog GUC guard, armed", (group) => {
       assert.isAbove(created.length, 0)
       assert.notInclude(created, ' TO ')
     }
+  })
+
+  test('every sol import a shipped stub makes names a symbol an entry publishes', ({ assert }) => {
+    // THE GAP THIS CLOSES IS NOT ISO-10's AND IS WORTH ONE TEST ANYWAY: nothing in this repository
+    // COMPILES a stub. They are templates under `package.json`'s `files`, outside every
+    // `tsconfig.json` `include`, so a stub importing a name no entry publishes typechecks nowhere
+    // and ships. ISO-10 made that reachable rather than theoretical, because rendering the schema
+    // and the setting out of the literals is what gave these templates sol imports in the first
+    // place. The committed goldens are the specification under ABI-01, so holding each import
+    // against them is the cheapest real control available at this tier, and it is the one that would
+    // have caught a typo in `DEFAULT_BACKOFFICE_RLS_GUC` before a host's migration did.
+    const entryGolden = { '': 'sol.api.md', 'isolation': 'sol.isolation.api.md' } as const
+    const goldens = new Map(
+      Object.entries(entryGolden).map(([entry, file]) => [
+        entry,
+        readFileSync(new URL(`../../../../etc/${file}`, import.meta.url), 'utf8'),
+      ])
+    )
+    const stubs = [
+      'stubs/migrations/enable_rls_tenant_isolation.stub',
+      'stubs/migrations/enable_rls_backoffice_isolation.stub',
+      'stubs/migrations/create_tenants_table.stub',
+      'stubs/migrations/create_tenant_audit_logs_table.stub',
+      'stubs/migrations/create_worm_ledger_table.stub',
+      'stubs/migrations/add_maintenance_to_tenants_table.stub',
+    ]
+    let checked = 0
+    for (const path of stubs) {
+      const source = readFileSync(new URL(`../../../../${path}`, import.meta.url), 'utf8')
+      const imports = source.matchAll(
+        /import\s+(?:type\s+)?\{([^}]+)\}\s+from\s+'@adonisjs-lasagna\/sol(?:\/([a-z]+))?'/g
+      )
+      for (const match of imports) {
+        const entry = match[2] ?? ''
+        const golden = goldens.get(entry)
+        assert.isDefined(
+          golden,
+          `${path} imports from an entry this test has no golden for: ${entry}`
+        )
+        for (const raw of match[1]!.split(',')) {
+          const name = raw.trim()
+          if (name === '') continue
+          checked++
+          assert.include(
+            golden!,
+            name,
+            `${path} imports ${name} from @adonisjs-lasagna/sol${entry === '' ? '' : `/${entry}`}, which that entry's golden does not publish`
+          )
+        }
+      }
+    }
+    // A run that checked nothing reports the same green as a clean tree, which is the shape this
+    // bundle has been bitten by at the level of the probe, so the count is asserted too.
+    assert.isAbove(checked, 0, 'no stub imports anything from sol, so this test read nothing')
   })
 })
 

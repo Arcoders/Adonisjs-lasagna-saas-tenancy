@@ -2,12 +2,14 @@
   exports({ to: app.migrationsPath(`${Date.now()}_create_tenant_audit_logs_table.ts`) })
 }}}
 import { BaseSchema } from '@adonisjs/lucid/schema'
+import { getConfig } from '@adonisjs-lasagna/sol'
 
 export default class extends BaseSchema {
   protected tableName = 'tenant_audit_logs'
 
   async up() {
-    this.schema.withSchema('backoffice').createTable(this.tableName, (table) => {
+    const schema = getConfig().backofficeSchemaName
+    this.schema.withSchema(schema).createTable(this.tableName, (table) => {
       table.uuid('id').primary().defaultTo(this.db.rawQuery('gen_random_uuid()').knexQuery)
       table.uuid('tenant_id').nullable()
       table.string('actor_type').notNullable()
@@ -37,8 +39,15 @@ export default class extends BaseSchema {
     // erase evidence. Triggers fire on every UPDATE/DELETE regardless
     // of role (unlike REVOKE, which the table owner can bypass).
     this.defer(async (db) => {
+      // THE SCHEMA IS INTERPOLATED AND NOT A LITERAL, which is ISO-10 and which this DDL needed more
+      // than the table above it. These statements used to name `backoffice` outright, so on a host
+      // that renamed its shared schema they created the append-only function and its triggers
+      // somewhere nothing reads, or failed outright, while every query sol issues went to the
+      // configured name. The guard that should have seen it exempted the whole `stubs/` directory by
+      // a substring test on a path, which is the defect ISO-10's altitude is about.
+      const schema = getConfig().backofficeSchemaName
       await db.rawQuery(\`
-        CREATE OR REPLACE FUNCTION backoffice.tenant_audit_logs_no_mutate()
+        CREATE OR REPLACE FUNCTION \${schema}.tenant_audit_logs_no_mutate()
         RETURNS TRIGGER AS $$
         BEGIN
           RAISE EXCEPTION 'tenant_audit_logs is append-only; UPDATE/DELETE is forbidden'
@@ -47,36 +56,38 @@ export default class extends BaseSchema {
         $$ LANGUAGE plpgsql;
       \`)
       await db.rawQuery(\`
-        DROP TRIGGER IF EXISTS tenant_audit_logs_no_update ON backoffice.tenant_audit_logs;
+        DROP TRIGGER IF EXISTS tenant_audit_logs_no_update ON \${schema}.tenant_audit_logs;
         CREATE TRIGGER tenant_audit_logs_no_update
-        BEFORE UPDATE ON backoffice.tenant_audit_logs
-        FOR EACH ROW EXECUTE FUNCTION backoffice.tenant_audit_logs_no_mutate();
+        BEFORE UPDATE ON \${schema}.tenant_audit_logs
+        FOR EACH ROW EXECUTE FUNCTION \${schema}.tenant_audit_logs_no_mutate();
       \`)
       await db.rawQuery(\`
-        DROP TRIGGER IF EXISTS tenant_audit_logs_no_delete ON backoffice.tenant_audit_logs;
+        DROP TRIGGER IF EXISTS tenant_audit_logs_no_delete ON \${schema}.tenant_audit_logs;
         CREATE TRIGGER tenant_audit_logs_no_delete
-        BEFORE DELETE ON backoffice.tenant_audit_logs
-        FOR EACH ROW EXECUTE FUNCTION backoffice.tenant_audit_logs_no_mutate();
+        BEFORE DELETE ON \${schema}.tenant_audit_logs
+        FOR EACH ROW EXECUTE FUNCTION \${schema}.tenant_audit_logs_no_mutate();
       \`)
       // TRUNCATE bypasses per-row triggers, so it needs its own
       // statement-level guard. Without this, a \`TRUNCATE TABLE\`
       // would erase the entire audit history in one shot.
       await db.rawQuery(\`
-        DROP TRIGGER IF EXISTS tenant_audit_logs_no_truncate ON backoffice.tenant_audit_logs;
+        DROP TRIGGER IF EXISTS tenant_audit_logs_no_truncate ON \${schema}.tenant_audit_logs;
         CREATE TRIGGER tenant_audit_logs_no_truncate
-        BEFORE TRUNCATE ON backoffice.tenant_audit_logs
-        FOR EACH STATEMENT EXECUTE FUNCTION backoffice.tenant_audit_logs_no_mutate();
+        BEFORE TRUNCATE ON \${schema}.tenant_audit_logs
+        FOR EACH STATEMENT EXECUTE FUNCTION \${schema}.tenant_audit_logs_no_mutate();
       \`)
     })
   }
 
   async down() {
+    const schema = getConfig().backofficeSchemaName
     this.defer(async (db) => {
-      await db.rawQuery('DROP TRIGGER IF EXISTS tenant_audit_logs_no_update ON backoffice.tenant_audit_logs')
-      await db.rawQuery('DROP TRIGGER IF EXISTS tenant_audit_logs_no_delete ON backoffice.tenant_audit_logs')
-      await db.rawQuery('DROP TRIGGER IF EXISTS tenant_audit_logs_no_truncate ON backoffice.tenant_audit_logs')
-      await db.rawQuery('DROP FUNCTION IF EXISTS backoffice.tenant_audit_logs_no_mutate()')
+      const schema = getConfig().backofficeSchemaName
+      await db.rawQuery('DROP TRIGGER IF EXISTS tenant_audit_logs_no_update ON \${schema}.tenant_audit_logs')
+      await db.rawQuery('DROP TRIGGER IF EXISTS tenant_audit_logs_no_delete ON \${schema}.tenant_audit_logs')
+      await db.rawQuery('DROP TRIGGER IF EXISTS tenant_audit_logs_no_truncate ON \${schema}.tenant_audit_logs')
+      await db.rawQuery('DROP FUNCTION IF EXISTS \${schema}.tenant_audit_logs_no_mutate()')
     })
-    this.schema.withSchema('backoffice').dropTable(this.tableName)
+    this.schema.withSchema(schema).dropTable(this.tableName)
   }
 }

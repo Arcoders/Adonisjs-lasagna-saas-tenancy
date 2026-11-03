@@ -2,6 +2,7 @@
   exports({ to: app.migrationsPath('0000000000000_create_tenants_table.ts') })
 }}}
 import { BaseSchema } from '@adonisjs/lucid/schema'
+import { getConfig } from '@adonisjs-lasagna/sol'
 
 /**
  * The tenants registry: the table the whole package pivots on. \`tenant:create\`,
@@ -21,7 +22,8 @@ export default class extends BaseSchema {
   protected tableName = 'tenants'
 
   async up() {
-    this.schema.withSchema('backoffice').createTable(this.tableName, (table) => {
+    const schema = getConfig().backofficeSchemaName
+    this.schema.withSchema(schema).createTable(this.tableName, (table) => {
       table.uuid('id').primary().defaultTo(this.db.rawQuery('gen_random_uuid()').knexQuery)
       table.string('name').notNullable()
       table.string('email').notNullable().unique()
@@ -35,6 +37,7 @@ export default class extends BaseSchema {
   }
 
   async down() {
-    this.schema.withSchema('backoffice').dropTable(this.tableName)
+    const schema = getConfig().backofficeSchemaName
+    this.schema.withSchema(schema).dropTable(this.tableName)
   }
 }

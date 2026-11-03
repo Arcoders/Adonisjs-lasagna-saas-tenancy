@@ -1,0 +1,719 @@
+#!/usr/bin/env node
+/**
+ * ISO-10's scan: no file sol ships or compiles carries a literal for a name the CONFIGURATION owns,
+ * and the subject is DERIVED from the package's own manifest rather than filtered by a path test.
+ *
+ * WHAT THE DEFECT WAS, and it was not in the stub. The carried guard at
+ * `scripts/check-no-hardcoded-backoffice.mjs` in the frozen monorepo exempted whole directories with
+ * substring tests on a path, `rel.includes('/tests/') || rel.includes('/stubs/') ||
+ * rel.startsWith('examples/')`, and the file that exemption let through is the one the invariant
+ * names: `stubs/migrations/enable_rls_backoffice_isolation.stub:33`, `const SCHEMA = 'backoffice'`,
+ * beside `utils/backoffice_table.ts` and the probe's `schema` argument, which both honour the
+ * configuration. A host that renamed its shared schema got its policies created in `backoffice`
+ * while every query sol issues went to the configured name, so the backstop guarded a schema nothing
+ * read. ISO-10's altitude is explicit that the defect "is not in the stub. It is in a control whose
+ * subject is a substring test on a path", which is the same shape as the section 2 guard ISO-02
+ * replaced, whose subject was one method name.
+ *
+ * SO THE SUBJECT IS ARITHMETIC OVER THE MANIFEST, which is rule 1 and the reason this file exists:
+ *
+ *     subject = (what tsconfig.json compiles) UNION (what package.json ships) MINUS (outDir)
+ *
+ * Each term is read from the package rather than written here. The union is what covers both halves:
+ * sources carry the configuration-reading code and the non-compiled assets under `files` are where
+ * the templates live, and ISO-10 is explicit that `files` alone "loses every source the current guard
+ * covers, and in a job that runs `npm run check` before `npm run build` it can resolve to the stubs
+ * alone". The subtraction is not tidiness either: `files` resolves to build output as well as stubs,
+ * so without it every source that legitimately carries the literal appears twice, once at its source
+ * path and once at its compiled twin, and a declared exclusion keyed on the source path does not
+ * match the twin. The scan would then go red on a file nobody wrote, on any run of `npm run check`
+ * that follows a build, and the cheap repair for that is an exclusion on the build directory, which
+ * is a substring test on a path, which is the exact defect this invariant spends its altitude on.
+ *
+ * ONE DIVERGENCE FROM THE INVARIANT'S WORDING, measured here and named rather than smoothed over.
+ * ISO-10 says the subtraction is read from "`tsconfig.json`'s `outDir` ... from the same file rather
+ * than written as a path literal". In this package `tsconfig.json` declares no `outDir` at all: the
+ * build config `tsconfig.build.json` extends it and declares `outDir: "./build"`. Reading `outDir`
+ * from `tsconfig.json` would therefore answer `undefined`, the subtraction would silently not happen,
+ * and rule 5 exists because that failure is invisible until somebody runs a build first. So the
+ * reader follows the `extends` chain from the build config, which is still a read of the package's
+ * own manifest and not a path literal; `outDir` written nowhere is a refusal rather than an empty
+ * subtraction, because "there is nothing to subtract" and "I could not find out what to subtract" are
+ * the two states this bundle is named after.
+ *
+ * THE RULES ARE OVER USES AND NOT OVER THE BARE LITERAL, and that is forced rather than chosen. The
+ * string `'backoffice'` means two different things in this package: it is the default value of
+ * `backofficeSchemaName` and `backofficeConnectionName`, which the configuration owns, and it is also
+ * a member of `ISOLATION_PLANES`, sol's own closed plane vocabulary, where it is the correct and only
+ * spelling. `src/isolation/plane_row_scope.ts`, `src/isolation/row_scope.ts` and
+ * `src/boot/isolation_wiring.ts` all carry it legitimately for that reason. A blanket ban on the
+ * literal would therefore need an exclusion per plane-key site, which is the exclusion list ISO-10's
+ * altitude says it replaces. So the patterns name the three USES the configuration owns: a
+ * schema-qualified reference in raw SQL, a connection wired by name, and the name assigned to a
+ * schema- or connection-shaped identifier.
+ *
+ * AND THE CONFIGURATION'S OWN FIELDS ARE EXCLUDED BY CONSTRUCTION, WITH NO LIST, which is the one
+ * thing in this file worth checking before changing a regex. A test fixture or the host's config
+ * template writing `backofficeSchemaName: 'backoffice'` is SUPPLYING the configuration, not
+ * bypassing it, and there are seven such sites. Each pattern therefore anchors its identifier at a
+ * word boundary: `\bschemaname` does not match inside `backofficeSchemaName`, because the character
+ * before `S` is `e` and two word characters have no boundary between them, and `\bconnectionName`
+ * does not match inside `backofficeConnectionName` for the same reason. So the field that owns the
+ * name is admitted by the shape of its own spelling and not by an entry somebody maintains. The
+ * discrimination cases in the self-test are what hold it, because the property is a fact about a
+ * regex and would otherwise be a claim in this paragraph, AND THIS PARAGRAPH WAS WRONG ONCE: before
+ * the schema pattern carried `i`, what admitted `backofficeSchemaName` was case and not the
+ * boundary, which the ISO-10 campaign's M6 measured by dropping the `\b` and watching nothing fire.
+ *
+ * THE RESIDUAL LIMIT OF THAT CONSTRUCTION, stated because it is the price of having no list. A LOCAL
+ * named like the field, `const backofficeSchema = 'backoffice'`, is admitted too, and it is baking
+ * the literal rather than supplying configuration. No spelling rule can separate the two, because
+ * they are the same spelling; what separates them is which binding the value flows into, which needs
+ * a type and not a regex. The honest form of this scan's claim is therefore that a name the
+ * configuration owns cannot be written as a literal under a SCHEMA- or CONNECTION-shaped identifier
+ * that is not itself the configuration's own field name.
+ *
+ * WHERE THIS IS HONESTLY WEAK, in four places.
+ *
+ * 1. It reads SPELLINGS and not types. A schema name assembled by concatenation,
+ *    `` `${'back'}${'office'}` ``, matches nothing here, and neither does a name read from an
+ *    environment variable. ISO-12's own weak field makes the same admission about
+ *    `` `${getConfig().backofficeSchemaName}.tenant_plans` ``, and what answers the spellings a scan
+ *    cannot see is the engine backstop rather than this file.
+ * 2. It does not reach the central schema's literal, and that is a decision with a measured reason.
+ *    `centralSchemaName` is a configured name too, and `enable_rls_tenant_isolation.stub` carried
+ *    `const SCHEMA = 'public'` for it, which this change renders out. The scan does NOT cover
+ *    `'public'`, because that string is also the PostgreSQL public pseudo-role, which ISO-08's policy
+ *    grant vocabulary carries as its own arm and which appears throughout this package's catalog
+ *    reads; a rule over it would fire on the role far more often than on the schema. So that literal
+ *    was repaired and is not guarded, which is stated here rather than left for a reader to assume
+ *    symmetry.
+ * 3. It reaches sol's own package and no further, which is ISO-10's own bound: the subject is one
+ *    package's `tsconfig.json` and one package's `package.json`, so `const SCHEMA = 'backoffice'`
+ *    written in a satellite's stub is exactly as unspelled after this scan as before it. What sol can
+ *    offer is this scan with its subject derivation taking the manifest as an argument, which
+ *    `--package` already does, and making that a condition of the satellite ABI is the manifest
+ *    surface's work.
+ * 4. NOTHING IN THIS REPOSITORY COMPILES A STUB. The templates this scan now holds import from
+ *    `@adonisjs-lasagna/sol` and `@adonisjs-lasagna/sol/isolation`, and no typecheck covers them, so
+ *    a stub importing a name no entry publishes would ship. That is not this invariant's subject and
+ *    it is not covered here; what partly answers it is the stub spec in
+ *    `rls_catalog_declaration.spec.ts`, which holds each stub's sol imports against the committed
+ *    goldens, so a name the entry does not publish is a red spec rather than a host's broken
+ *    migration.
+ *
+ * Run: `node scripts/check-no-hardcoded-backoffice.mjs [--package <dir>]`
+ *      `node scripts/check-no-hardcoded-backoffice.mjs --self-test`
+ */
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, relative, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import process from 'node:process'
+import { stripJsonComments } from './read-jsonc.mjs'
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url))
+
+/**
+ * NO `@sol-invariant` MARKER IN THIS FILE, and the reason is the invariant and not an omission here.
+ * `check-anchors.mjs` resolves every marker against an anchor its invariant DECLARES, and ISO-10 has
+ * no `*Anchors.*` field: it is one of the two blocks in `06-isolation.md` without one, ISO-09 being
+ * the other, and giving it anchors means editing an invariant body, which owes a behaviour-only
+ * closing round under VRF-06 and is open debt the user holds. So this gate is named by ISO-10's
+ * *Guard* field in prose and by the guard register, and a marker written here would close against
+ * nothing. A first version of this file carried `@sol-invariant-begin ISO-10`, which is not a
+ * spelling the gate reads at all, and the pair was reported as an end with no opener.
+ */
+
+/**
+ * The three uses of the shared schema's name that the configuration owns.
+ *
+ * Each is a line-level regex and each anchors its identifier at a word boundary. The comment above
+ * carries why; the self-test's discrimination cases carry that it is true.
+ */
+export const PATTERNS = [
+  {
+    id: 'raw-sql',
+    // A `backoffice.<relation>` reference in raw SQL. The negative lookahead excludes module file
+    // extensions (`./backoffice.js`), so only a real relation reference matches.
+    //
+    // THE LOOKBEHIND IS THIS PACKAGE'S AND NOT THE FROZEN GUARD'S, and it is the one pattern change
+    // this scan could not inherit. The carried regex opened with `\b`, which was enough in a tree
+    // where `backoffice` was only ever a schema; here it is also a KEY of ISO-09's
+    // `PLANE_ROW_SCOPE`, so `PLANE_ROW_SCOPE.backoffice.guc` is a property path and matched `\b`
+    // exactly as a qualified relation does. On the first run over the real package that cost four
+    // false positives in `rls.ts`, `row_scope.ts` and two specs, which is the shape that gets a
+    // guard silenced. `(?<![.\w$])` says the name is not itself a property, and it keeps the frozen
+    // guard's other exclusion for free: `setup_backoffice.ts` is preceded by a word character.
+    re: /(?<![.\w$])backoffice\.(?!(?:js|ts|mjs|cjs|json|d\.ts)\b)[a-z_]{2,}/,
+    says: 'a schema-qualified `backoffice.<relation>` reference, which a renamed schema makes wrong',
+  },
+  {
+    id: 'connection',
+    re: /\b(?:connectionName|connection)\s*[:=]\s*['"]backoffice['"]|\.connection\(\s*['"]backoffice['"]\s*\)/,
+    says: 'the shared connection wired by name rather than from `backofficeConnectionName`',
+  },
+  {
+    id: 'schema',
+    // CASE-INSENSITIVE, AND THE `i` IS WHAT MAKES THE WORD BOUNDARY DO THE WORK. Written without it,
+    // the alternatives were `schema|schemaName|SCHEMA|schema_name` and the reason
+    // `backofficeSchemaName: 'backoffice'` was admitted turned out to be CASE and not the boundary:
+    // the substring is `SchemaName`, which none of those four spellings matches. The campaign for
+    // this invariant measured it, M6, by dropping the `\b` and watching nothing fire. So the header
+    // above was describing a mechanism the pattern did not have. With `i` the boundary is the real
+    // discriminator, and the pattern also gains two spellings it was silently missing,
+    // `const Schema = 'backoffice'` and `SchemaName: 'backoffice'`.
+    re: /\b(?:schema|schemaname|schema_name)\s*[:=]\s*['"]backoffice['"]|\.withSchema\(\s*['"]backoffice['"]\s*\)|"backoffice"\."?[a-z_]{2,}/i,
+    says: 'the shared schema named as a literal rather than read from `backofficeSchemaName`',
+  },
+]
+
+/**
+ * The declared exclusions: a file that carries the literal legitimately, with the reason written out.
+ *
+ * ISO-10 permits exactly this and no more, "every remaining exclusion is a declared entry with a
+ * written reason", and the thing it replaces is the carried guard's four substring tests on a path,
+ * which exempted `/tests/`, `/stubs/`, `examples/` and the test kit WHOLESALE and let the file the
+ * invariant names by line straight through. Two entries, both of them the same published class
+ * field, and rule 6 holds the table against what the scan finds in BOTH directions, so an entry
+ * whose file has stopped carrying the literal is red: the list can only shrink.
+ *
+ * A path and not a pattern, deliberately. A directory here would be the defect again.
+ */
+export const EXCLUSIONS = new Map([
+  [
+    'src/models/backoffice_base_model.ts',
+    'the published base class\'s own field default, which `boot/isolation_wiring.ts` overwrites from ' +
+      '`backofficeConnectionName` for every model that registered. It is carried from the frozen ' +
+      'guard, whose own allow-list named it for the same reason, and it is stronger here than it was ' +
+      'there: the state the default is reachable in is a backoffice model that never registered, ' +
+      'which ISO-01\'s choke refuses at compile time and ISO-05\'s derivation refuses at boot, so ' +
+      'nothing this literal can reach is a relation sol would query.',
+  ],
+  [
+    'src/models/tenant_backoffice_model.ts',
+    'the same field default on the per-tenant shared-plane base class, overwritten at boot by the ' +
+      'same line, and reachable only in the same unregistered state ISO-01 refuses.',
+  ],
+])
+
+/** A prose line. Code is code, so only a line that BEGINS as a comment is skipped. */
+function isComment(line) {
+  const t = line.trim()
+  return t.startsWith('*') || t.startsWith('//') || t.startsWith('/*')
+}
+
+/** Rules 2, 3 and 4: the three uses, over one file's text. */
+export function scanText(text) {
+  const lines = text.split('\n')
+  const found = []
+  for (let i = 0; i < lines.length; i++) {
+    if (isComment(lines[i])) continue
+    for (const pattern of PATTERNS) {
+      if (pattern.re.test(lines[i])) found.push({ line: i + 1, id: pattern.id, says: pattern.says })
+    }
+  }
+  return found
+}
+
+/**
+ * Rule 1: the subject, derived.
+ *
+ * `compiled` is every file matching a `tsconfig.json` `include` pattern. `shipped` is every file
+ * under a `package.json` `files` entry. `outDir` is resolved from the build config's `extends` chain
+ * and subtracted from both. The three counts come back so rules 4 and 5 can be about coverage rather
+ * than about non-emptiness: ISO-10 is explicit that "a subject that resolves to the stubs alone is
+ * non-empty and blind, and a subject that resolves to zero files reports the same green as a clean
+ * tree".
+ */
+export function deriveSubject(dir, { readFile = (p) => readFileSync(p, 'utf8') } = {}) {
+  const tsconfigPath = join(dir, 'tsconfig.json')
+  const pkgPath = join(dir, 'package.json')
+  if (!existsSync(tsconfigPath)) return { error: `${dir} has no tsconfig.json, so there is nothing to derive what it compiles from` }
+  if (!existsSync(pkgPath)) return { error: `${dir} has no package.json, so there is nothing to derive what it ships from` }
+
+  const tsconfig = JSON.parse(stripJsonComments(readFile(tsconfigPath)))
+  const pkg = JSON.parse(stripJsonComments(readFile(pkgPath)))
+  const include = Array.isArray(tsconfig.include) ? tsconfig.include : []
+  const files = Array.isArray(pkg.files) ? pkg.files : []
+  if (include.length === 0) return { error: `${dir}/tsconfig.json declares no \`include\`, so the compiled half of the subject would be empty and this run would report nothing about it` }
+  if (files.length === 0) return { error: `${dir}/package.json declares no \`files\`, so the shipped half of the subject would be empty and every template would be unread` }
+
+  const outDir = resolveOutDir(dir, readFile)
+  if (outDir.error) return outDir
+
+  const compiled = []
+  for (const pattern of include) compiled.push(...expandInclude(dir, pattern))
+  const shipped = []
+  for (const entry of files) shipped.push(...walkEntry(dir, entry))
+
+  const underOut = (rel) => rel === outDir.rel || rel.startsWith(`${outDir.rel}/`)
+  const keptCompiled = compiled.filter((rel) => !underOut(rel))
+  const keptShipped = shipped.filter((rel) => !underOut(rel))
+  const subtracted = compiled.length - keptCompiled.length + (shipped.length - keptShipped.length)
+
+  // The union, with the compiled half winning a path both halves name, so a file is judged once.
+  const compiledSet = new Set(keptCompiled)
+  const assets = keptShipped.filter((rel) => !compiledSet.has(rel))
+  return {
+    outDir: outDir.rel,
+    compiled: keptCompiled.sort(),
+    assets: assets.sort(),
+    subtracted,
+    subject: [...keptCompiled, ...assets].sort(),
+  }
+}
+
+/**
+ * The `outDir` to subtract, followed through `extends` from the build config.
+ *
+ * It looks in `tsconfig.build.json` first and then in `tsconfig.json`, because this package declares
+ * it in the former, and it follows `extends` so a package that declares it in a shared base is read
+ * correctly. Not finding one anywhere is a REFUSAL: an empty subtraction and an unknown subtraction
+ * are two states, and the second is the one that makes the scan go red on a compiled twin after a
+ * build with nothing in the output saying why.
+ */
+function resolveOutDir(dir, readFile) {
+  const seen = new Set()
+  const look = (path) => {
+    const abs = resolve(path)
+    if (seen.has(abs) || !existsSync(abs)) return undefined
+    seen.add(abs)
+    const config = JSON.parse(stripJsonComments(readFile(abs)))
+    const own = config.compilerOptions && config.compilerOptions.outDir
+    if (typeof own === 'string') return resolve(dirname(abs), own)
+    if (typeof config.extends === 'string') return look(resolve(dirname(abs), config.extends))
+    return undefined
+  }
+  for (const candidate of ['tsconfig.build.json', 'tsconfig.json']) {
+    const found = look(join(dir, candidate))
+    if (found !== undefined) {
+      return { rel: relative(dir, found).split(sep).join('/') }
+    }
+  }
+  return {
+    error:
+      `${dir} declares no \`outDir\` in tsconfig.build.json or tsconfig.json, or in anything they ` +
+      `extend, so this scan cannot subtract the build output from what \`package.json\`'s \`files\` ` +
+      `ships. It refuses rather than subtracting nothing: an empty subtraction reads identically to ` +
+      `a correct one until somebody runs a build, and then every source with a legitimate literal is ` +
+      `reported twice, once at its own path and once at its compiled twin.`
+  }
+}
+
+/** Expand one `include` pattern. Only the `**` and `*` forms tsconfig actually uses are handled. */
+function expandInclude(dir, pattern) {
+  const m = /^(.*?)\/?\*\*\/\*(\.[A-Za-z.]+)$/.exec(pattern)
+  if (m) return walkMatching(dir, m[1], (rel) => rel.endsWith(m[2]))
+  const single = /^(.*?)\/\*(\.[A-Za-z.]+)$/.exec(pattern)
+  if (single) {
+    const base = join(dir, single[1])
+    if (!existsSync(base)) return []
+    return readdirSync(base)
+      .filter((name) => name.endsWith(single[2]) && statSync(join(base, name)).isFile())
+      .map((name) => `${single[1]}/${name}`)
+  }
+  // A plain path: a file is itself, a directory is everything under it.
+  return walkEntry(dir, pattern)
+}
+
+function walkMatching(dir, base, keep) {
+  const start = base === '' ? dir : join(dir, base)
+  if (!existsSync(start)) return []
+  const out = []
+  const walk = (abs) => {
+    for (const name of readdirSync(abs)) {
+      if (name === 'node_modules' || name.startsWith('.')) continue
+      const child = join(abs, name)
+      const st = statSync(child)
+      if (st.isDirectory()) walk(child)
+      else {
+        const rel = relative(dir, child).split(sep).join('/')
+        if (keep(rel)) out.push(rel)
+      }
+    }
+  }
+  walk(start)
+  return out
+}
+
+function walkEntry(dir, entry) {
+  const abs = join(dir, entry)
+  if (!existsSync(abs)) return []
+  if (statSync(abs).isFile()) return [entry.split(sep).join('/')]
+  return walkMatching(dir, entry, () => true)
+}
+
+/**
+ * The six rules over one package.
+ *
+ * Rules 4 and 5 are about the SUBJECT and not about the files, which is the half a reader should
+ * look at first: a scan whose subject lost a term reports the same green as a clean tree.
+ */
+export function judge(state, exclusions = EXCLUSIONS) {
+  const violations = []
+  const excused = new Set()
+  for (const rel of state.subject) {
+    let text
+    try {
+      text = state.read(rel)
+    } catch {
+      continue
+    }
+    const hits = scanText(text)
+    if (hits.length > 0 && exclusions.has(rel)) {
+      excused.add(rel)
+      continue
+    }
+    for (const hit of hits) {
+      violations.push({ rel, line: hit.line, id: hit.id, says: hit.says })
+    }
+  }
+
+  // Rule 6, the other direction. An entry whose file no longer carries the literal is a violation,
+  // so the table only shrinks, which is the ratchet every other ledger in this repository uses. An
+  // entry naming a file outside the subject is the same finding with a different cause and gets its
+  // own sentence, because "somebody repaired it" and "somebody moved it out of the subject" are two
+  // states and the second one means this scan stopped reading the file it excused.
+  for (const [rel, reason] of exclusions) {
+    if (excused.has(rel)) continue
+    const inSubject = state.subject.includes(rel)
+    violations.push({
+      rel,
+      line: 0,
+      id: 'exclusion',
+      says: inSubject
+        ? `is a declared exclusion and carries no literal any more, so the entry is stale and must ` +
+          `leave. Its reason was: ${reason}`
+        : `is a declared exclusion the derived subject does not contain, so this scan is excusing a ` +
+          `file it never reads. Either the file moved or a subject term was lost.`,
+    })
+  }
+
+  // Rule 4: COVERAGE, in both halves. ISO-10's guard field asks for exactly this instead of
+  // non-emptiness, because the subject can lose one whole term and stay non-empty.
+  if (state.compiled.length === 0) {
+    violations.push({
+      rel: state.label,
+      line: 0,
+      id: 'subject',
+      says:
+        'the derived subject carries no COMPILED source, so every configuration-reading module in ' +
+        'this package went unread while the run still reported green',
+    })
+  }
+  if (state.assets.length === 0) {
+    violations.push({
+      rel: state.label,
+      line: 0,
+      id: 'subject',
+      says:
+        'the derived subject carries no shipped NON-COMPILED asset, so every template went unread, ' +
+        'which is where the literal this invariant is named for actually lived',
+    })
+  }
+
+  // Rule 5: the subtraction is watched rather than assumed, which is ISO-10's third planted mutant.
+  const twin = state.subject.find((rel) => rel === state.outDir || rel.startsWith(`${state.outDir}/`))
+  if (twin !== undefined) {
+    violations.push({
+      rel: twin,
+      line: 0,
+      id: 'subject',
+      says: `is under the resolved outDir \`${state.outDir}\` and reached the subject anyway, so a compiled twin is being judged as a source`,
+    })
+  }
+
+  return {
+    violations,
+    counts: {
+      subject: state.subject.length,
+      compiled: state.compiled.length,
+      assets: state.assets.length,
+      subtracted: state.subtracted,
+      excused: excused.size,
+    },
+  }
+}
+
+// -------------------------------------------------------------------------------------------------
+// The run.
+// -------------------------------------------------------------------------------------------------
+
+/** Which packages to judge. `--package` repeats; the default is sol. */
+export function subjects(argv, root) {
+  const dirs = []
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] !== '--package') continue
+    const value = argv[i + 1]
+    if (value === undefined || value.startsWith('--')) {
+      return { error: '`--package` needs a directory after it' }
+    }
+    dirs.push(resolve(root, value))
+    i++
+  }
+  const unknown = argv.filter(
+    (a, i) => a.startsWith('--') && a !== '--package' && a !== '--self-test' && argv[i - 1] !== '--package'
+  )
+  if (unknown.length > 0) return { error: `unknown argument(s): ${unknown.join(', ')}` }
+  return { dirs: dirs.length > 0 ? dirs : [join(root, 'packages', 'sol')] }
+}
+
+export function readPackage(dir) {
+  if (!existsSync(dir)) {
+    return { error: `${dir} does not exist, so this run would report nothing about it and say nothing` }
+  }
+  const derived = deriveSubject(dir)
+  if (derived.error) return { error: derived.error }
+  return { label: relative(ROOT, dir).split(sep).join('/') || dir, read: (rel) => readFileSync(join(dir, rel), 'utf8'), ...derived }
+}
+
+export function main(argv) {
+  const chosen = subjects(argv, ROOT)
+  if (chosen.error) {
+    console.error(`check-no-hardcoded-backoffice: ${chosen.error}`)
+    process.exit(2)
+  }
+  const violations = []
+  let judged = 0
+  for (const dir of chosen.dirs) {
+    const state = readPackage(dir)
+    if (state.error) {
+      console.error(`check-no-hardcoded-backoffice: ${state.error}`)
+      process.exit(2)
+    }
+    judged++
+    const { violations: found, counts } = judge(state)
+    for (const v of found) violations.push({ ...v, label: state.label })
+    console.log(
+      `${state.label}: ${counts.subject} file(s) in the derived subject, ${counts.compiled} compiled ` +
+        `and ${counts.assets} shipped asset(s), with ${counts.subtracted} path(s) subtracted as ` +
+        `build output under \`${state.outDir}\`, and ${counts.excused} declared exclusion(s)`
+    )
+  }
+  if (judged === 0) {
+    console.error('check-no-hardcoded-backoffice: judged no package, so this run reports nothing about ISO-10')
+    process.exit(1)
+  }
+  if (violations.length > 0) {
+    for (const v of violations) {
+      console.error(`VIOLATION  ${v.label}/${v.rel}${v.line > 0 ? `:${v.line}` : ''}  ${v.says}`)
+    }
+    console.error(
+      `check-no-hardcoded-backoffice: ${violations.length} violation(s). The shared schema and its ` +
+        `connection are OPERATOR configuration (\`backofficeSchemaName\`, \`backofficeConnectionName\`); ` +
+        `read them through \`getConfig()\` or qualify a relation with \`backofficeTable\`.`
+    )
+    process.exit(1)
+  }
+  console.log(`check-no-hardcoded-backoffice: ISO-10's derived subject holds over ${judged} package(s)`)
+}
+
+/**
+ * `--self-test` plants each violation against a built tree and asserts the run finds it.
+ *
+ * ISO-10's guard field asks for four things by name and they are the first groups below: a fixture
+ * under `src/` and one under `stubs/` that must BOTH be found, "because the current guard passes by
+ * not looking rather than by finding nothing"; a negative fixture; and a case asserting the derived
+ * subject is non-empty, sharpened into coverage of both halves for the reason that field gives. Its
+ * third planted mutant is the group after: "plant the literal in a compiled twin under `outDir`
+ * while its source is a declared exclusion, and it must not be counted, so the subtraction is itself
+ * watched rather than assumed".
+ *
+ * THE LAST CASE IS THE REAL PACKAGE, which is the arrangement `check-platform-sessions.mjs` uses and
+ * the one that found three things on its first run: a gate judged only against fixtures it wrote
+ * itself is a gate whose subject derivation has never met a real manifest.
+ */
+export function selfTest() {
+  // A FIXTURE PACKAGE IS JUDGED WITH NO EXCLUSIONS, and that is rule 6 working rather than a
+  // concession to it. The real table names two files of `packages/sol`; a scratch package judged
+  // against it is excusing files it does not contain, which rule 6 reports, correctly, as a scan
+  // excusing something it never reads. So fixtures pass their own table and rule 6 gets its own
+  // cases below, with a fixture file that really does carry the literal.
+  const NONE = new Map()
+  let cases = 0
+  const failures = []
+  const say = (name, pass, detail = '') => {
+    cases++
+    console.log(`${pass ? 'ok  ' : 'FAIL'} ${name}${pass || detail === '' ? '' : ` :: ${detail}`}`)
+    if (!pass) failures.push(`${name}${detail === '' ? '' : ` :: ${detail}`}`)
+  }
+
+  const scratch = mkdtempSync(join(tmpdir(), 'iso10-'))
+  try {
+    // ---- The discrimination the whole rule set rests on ----------------------------------------
+    // Each case is one line of source. The seven real sites that SUPPLY the configuration are why
+    // these exist: a word boundary is what admits `backofficeSchemaName` with no exclusion list, and
+    // that is a fact about a regex rather than a sentence in this file's header.
+    const discrimination = [
+      ["  backofficeSchemaName: 'backoffice',", false, 'the config field being supplied'],
+      ["  backofficeConnectionName: 'backoffice',", false, 'the connection field being supplied'],
+      ["const SCHEMA = 'backoffice'", true, 'baked into a local, which is the named defect'],
+      ["const schema = 'backoffice'", true, 'baked into a local, lower case'],
+      ["  schema: 'backoffice',", true, 'baked into an option'],
+      ["  schemaName: 'backoffice',", true, 'baked into an option'],
+      ["db.connection('backoffice').table('x')", true, 'the connection wired by name'],
+      ["new Writer({ connectionName: 'backoffice' })", true, 'the connection wired in an object'],
+      ['const sql = `SELECT * FROM backoffice.worm_ledger`', true, 'a qualified reference in raw SQL'],
+      ['const ref = `"backoffice"."tenant_plans"`', true, 'a quoted qualified reference'],
+      ["this.schema.withSchema('backoffice').createTable(t)", true, 'the schema selected by literal'],
+      ["const Schema = 'backoffice'", true, 'a capitalised local, which the pattern missed before `i`'],
+      ["  SchemaName: 'backoffice',", true, 'a capitalised option key, missed before `i`'],
+      ["const backofficeSchema = 'backoffice'", false, 'a local named like the field, which is the stated residual limit'],
+      ['connectionName: getConfig().backofficeConnectionName,', false, 'config-derived connection'],
+      ['const schema = getConfig().backofficeSchemaName', false, 'config-derived schema'],
+      ['const t = backofficeTable(table)', false, 'through the qualifying choke'],
+      [' * writes to backoffice.worm_ledger through the helper', false, 'prose'],
+      ["// const SCHEMA = 'backoffice' is what this replaced", false, 'a commented-out line'],
+      ["const ref = './backoffice.js'", false, 'a module path and not a relation'],
+      ["import setup from './setup_backoffice.ts'", false, 'a file name carrying the word'],
+    ]
+    for (const [line, want, why] of discrimination) {
+      const got = scanText(line).length > 0
+      say(`discrimination: ${why} is ${want ? 'flagged' : 'admitted'}`, got === want, JSON.stringify(line))
+    }
+
+    // ---- A built package, with ISO-10's three planted fixtures ----------------------------------
+    const pkg = join(scratch, 'pkg')
+    const write = (rel, text) => {
+      const abs = join(pkg, rel)
+      mkdirSync(dirname(abs), { recursive: true })
+      writeFileSync(abs, text)
+    }
+    const manifests = () => {
+      write('tsconfig.json', JSON.stringify({ include: ['src/**/*.ts', 'tests/**/*.ts'] }))
+      write(
+        'tsconfig.build.json',
+        JSON.stringify({ extends: './tsconfig.json', compilerOptions: { outDir: './build' } })
+      )
+      write('package.json', JSON.stringify({ name: 'p', files: ['build', 'stubs'] }))
+    }
+    manifests()
+    write('src/clean.ts', 'export const s = getConfig().backofficeSchemaName\n')
+    write('stubs/clean.stub', 'const schema = getConfig().backofficeSchemaName\n')
+
+    let state = readPackage(pkg)
+    let out = judge(state, NONE)
+    say('the negative fixture: a clean built package holds every rule', out.violations.length === 0, JSON.stringify(out.violations))
+    say('and its subject carries both halves', state.compiled.length > 0 && state.assets.length > 0, `${state.compiled.length} compiled, ${state.assets.length} asset(s)`)
+
+    write('src/utils/baked.ts', "const SCHEMA = 'backoffice'\n")
+    state = readPackage(pkg)
+    out = judge(state, NONE)
+    say('a literal planted under src/ is found', out.violations.some((v) => v.rel === 'src/utils/baked.ts'), JSON.stringify(out.violations))
+
+    write('stubs/migrations/baked.stub', "const SCHEMA = 'backoffice'\n")
+    state = readPackage(pkg)
+    out = judge(state, NONE)
+    say('a literal planted under stubs/ is found too', out.violations.some((v) => v.rel === 'stubs/migrations/baked.stub'), JSON.stringify(out.violations))
+    say('and both in the same run, which the path exemption prevented', out.violations.filter((v) => v.id === 'raw-sql' || v.id === 'schema' || v.id === 'connection').length === 2, JSON.stringify(out.violations.map((v) => `${v.rel}:${v.id}`)))
+
+    write('build/src/utils/baked.js', "const SCHEMA = 'backoffice'\n")
+    state = readPackage(pkg)
+    out = judge(state, NONE)
+    say('the compiled twin under outDir is NOT counted', !out.violations.some((v) => v.rel.startsWith('build/')), JSON.stringify(out.violations.map((v) => v.rel)))
+    say('and the subtraction is reported rather than assumed', state.subtracted > 0, String(state.subtracted))
+    say('rule 5 finds no outDir path in the subject', !state.subject.some((r) => r.startsWith('build/')), state.subject.filter((r) => r.startsWith('build/')).join(','))
+
+    // ---- Rule 1's refusals: a subject term that cannot be derived -------------------------------
+    rmSync(join(pkg, 'build'), { recursive: true, force: true })
+    rmSync(join(pkg, 'src', 'utils'), { recursive: true, force: true })
+    rmSync(join(pkg, 'stubs', 'migrations'), { recursive: true, force: true })
+
+    write('tsconfig.json', JSON.stringify({ compilerOptions: {} }))
+    say('a tsconfig with no include REFUSES rather than deriving an empty compiled half', String(readPackage(pkg).error).includes('no `include`'), String(readPackage(pkg).error))
+    manifests()
+
+    write('package.json', JSON.stringify({ name: 'p' }))
+    say('a package.json with no files REFUSES rather than reading no template', String(readPackage(pkg).error).includes('no `files`'), String(readPackage(pkg).error))
+    manifests()
+
+    write('tsconfig.build.json', JSON.stringify({ extends: './tsconfig.json', compilerOptions: {} }))
+    write('tsconfig.json', JSON.stringify({ include: ['src/**/*.ts'], compilerOptions: {} }))
+    say('no outDir anywhere REFUSES rather than subtracting nothing', String(readPackage(pkg).error).includes('no `outDir`'), String(readPackage(pkg).error))
+    manifests()
+
+    write('tsconfig.build.json', JSON.stringify({ extends: './base.json' }))
+    write('base.json', JSON.stringify({ compilerOptions: { outDir: './build' } }))
+    say('outDir is followed through an extends chain, which is this package own shape', readPackage(pkg).outDir === 'build', String(readPackage(pkg).outDir))
+    manifests()
+
+    // ---- Rule 4: coverage, in each direction ---------------------------------------------------
+    write('package.json', JSON.stringify({ name: 'p', files: ['build'] }))
+    state = readPackage(pkg)
+    say('a subject with no shipped asset is a VIOLATION and not a green run', judge(state, NONE).violations.some((v) => v.says.includes('NON-COMPILED')), JSON.stringify(judge(state, NONE).violations))
+    manifests()
+
+    write('tsconfig.json', JSON.stringify({ include: ['nothing/**/*.ts'] }))
+    state = readPackage(pkg)
+    say('a subject with no compiled source is a VIOLATION too', judge(state, NONE).violations.some((v) => v.says.includes('COMPILED')), JSON.stringify(judge(state, NONE).violations))
+    manifests()
+
+    // ---- Rule 6: the exclusion table, held in both directions -----------------------------------
+    // ISO-10 permits a declared exclusion with a written reason and nothing else, so the table needs
+    // the same ratchet every ledger in this repository has: it only shrinks.
+    write('src/excused.ts', "const SCHEMA = 'backoffice'\n")
+    state = readPackage(pkg)
+    const excuse = new Map([['src/excused.ts', 'a fixture that carries it on purpose']])
+    say('a declared exclusion excuses the file it names', judge(state, excuse).violations.length === 0, JSON.stringify(judge(state, excuse).violations))
+    say('and the run reports how much it excused rather than hiding it', judge(state, excuse).counts.excused === 1, String(judge(state, excuse).counts.excused))
+    say('without the entry the same file is a violation', judge(state, NONE).violations.some((v) => v.rel === 'src/excused.ts'))
+
+    write('src/excused.ts', 'const schema = getConfig().backofficeSchemaName\n')
+    state = readPackage(pkg)
+    say('a STALE entry, whose file no longer carries the literal, is a violation', judge(state, excuse).violations.some((v) => v.id === 'exclusion' && v.says.includes('stale')), JSON.stringify(judge(state, excuse).violations))
+    rmSync(join(pkg, 'src', 'excused.ts'), { force: true })
+    state = readPackage(pkg)
+    say('an entry naming a file the subject does not contain is its own violation', judge(state, excuse).violations.some((v) => v.id === 'exclusion' && v.says.includes('never reads')), JSON.stringify(judge(state, excuse).violations))
+
+    // ---- The argument surface ------------------------------------------------------------------
+    say('`--package` with no value refuses', String(subjects(['--package'], ROOT).error).length > 4)
+    say('an argument it does not take refuses', String(subjects(['--nonsense'], ROOT).error).includes('unknown'))
+    say('a missing directory refuses rather than judging nothing', String(readPackage(join(scratch, 'absent')).error).includes('does not exist'))
+
+    // ---- The LAST case is the real package -----------------------------------------------------
+    const real = readPackage(join(ROOT, 'packages', 'sol'))
+    if (real.error) {
+      say('real: packages/sol derives a subject', false, real.error)
+    } else {
+      const realOut = judge(real)
+      say('real: packages/sol holds every rule', realOut.violations.length === 0, JSON.stringify(realOut.violations))
+      say('real: its subject carries both halves', real.compiled.length > 0 && real.assets.length > 0, `${real.compiled.length} compiled, ${real.assets.length} asset(s)`)
+      say('real: the stubs are in it, which the carried guard exempted wholesale', real.assets.some((r) => r.startsWith('stubs/')), real.assets.slice(0, 3).join(','))
+      say('real: the tests are in it, which the carried guard exempted too', real.compiled.some((r) => r.startsWith('tests/')), String(real.compiled.length))
+      say('real: outDir resolves to build', real.outDir === 'build', String(real.outDir))
+      const rls = real.read('stubs/migrations/enable_rls_backoffice_isolation.stub')
+      say('real: the stub ISO-10 names by line carries no schema literal', scanText(rls).length === 0, JSON.stringify(scanText(rls)))
+      say('real: and reads its setting from ISO-09 record', rls.includes('DEFAULT_BACKOFFICE_RLS_GUC'), 'the stub names the published const')
+    }
+  } finally {
+    rmSync(scratch, { recursive: true, force: true })
+  }
+
+  console.log(`check-no-hardcoded-backoffice --self-test: ${cases} case(s), ${failures.length} failure(s)`)
+  if (failures.length > 0) {
+    for (const f of failures) console.error(`FAIL ${f}`)
+    process.exit(1)
+  }
+}
+
+// Node 24.2.0 is where `import.meta.main` begins to exist. Below it the global is `undefined`, every
+// guard in this repository guarded this way is a silent no-op, and finding 1 of
+// `WAVE-2-2026-10-31-the-carry.md` is the measurement: 33 of them printed nothing and exited 0.
+if (import.meta.main === undefined) {
+  console.error(`this script needs Node >= 24.2.0, where import.meta.main exists. This is ${process.version}.`)
+  process.exit(2)
+}
+if (import.meta.main) {
+  if (process.argv.includes('--self-test')) selfTest()
+  else main(process.argv.slice(2))
+}

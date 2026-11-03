@@ -258,6 +258,30 @@
     "src/types/contracts.ts": {
       "wave": 4,
       "why": "ISO-06. `ISOLATION_DRIVERS` lands here, a closed tuple of the four values `isolation.driver` accepts, on the same footing as the `TENANT_STATUSES` this file already carried. It is an addition and nothing carried moves. What it closes is a pair that used to be two spellings of one fact: the four names were written out inside `IsolationDriverName` in `src/isolation/driver.ts` while `BUILT_IN_ISOLATION_DRIVERS` was keyed `Record<string, ...>`, so a name in one and not the other compiled. The union now derives from this tuple and keeps its `(string & {})` arm, because the registry keys drivers by `driver.name` at runtime and a host may register its own, which is the whole reason ISO-06 says the driver name enters sol's decisions only as the key that selects the driver. What the tuple buys is that `DRIVER_CATALOG` can be a `Record` over it, so a fifth built-in name added with no driver behind it is a compile error. The fifth value is still not established and `06-isolation.md` section 8 records why, so the tuple has four."
+    },
+    "stubs/migrations/enable_rls_backoffice_isolation.stub": {
+      "wave": 4,
+      "why": "ISO-10. This is the file the invariant names by line: `const SCHEMA = 'backoffice'` at line 33, a literal for a name the configuration owns, in a template the guard that should have caught it exempted wholesale by a substring test on a path. The schema is gone as a constant and every reference is built by `backofficeTable(table)`, the one function that qualifies a shared-plane relation against `backofficeSchemaName`, and the setting is `DEFAULT_BACKOFFICE_RLS_GUC` rather than its own spelling of `app.backoffice_tenant_id`, so renaming it in ISO-09's record moves this policy with no edit here. Both reads happen when the migration RUNS and not when `configure` wrote it, because at configure time the host has not chosen a schema name yet: the config file is published in the same run, so interpolating there would bake the DEFAULT, which is exactly as wrong as the literal on the host that renamed it. What this edit does NOT touch is the hand-written `TABLES` array or the `FOR ALL` shape of the policy: the first is the axis declared twice that ISO-09's default install replaces with the derived set, and the second is ISO-13's per-command renderer, both later in this wave."
+    },
+    "stubs/migrations/enable_rls_tenant_isolation.stub": {
+      "wave": 4,
+      "why": "ISO-10, the same edit one plane over. `const SCHEMA = 'public'` was a literal for `centralSchemaName`, which is where this plane's relations live under `rowscope-pg`, and `const GUC = 'app.tenant_id'` was a second spelling of `DEFAULT_RLS_GUC`. Both now read the declaration. The schema is read INSIDE each method rather than at module level, and that is the half worth knowing: a top-level `getConfig()` runs when the migrator IMPORTS the file while collecting what it is about to run, and sol's configuration is a booted singleton, so a host where the import precedes the provider's boot would see the migration throw reading its own schema name instead of running. The scan does NOT cover the `'public'` literal and the gate's own header says why: that string is also the PostgreSQL public pseudo-role, which ISO-08's policy grant vocabulary carries as its own arm, so a rule over it would fire on the role far more often than on the schema. The stale comment naming `rowScopeTables`, a configuration field ISO-05 deleted, goes with it."
+    },
+    "stubs/migrations/create_tenant_audit_logs_table.stub": {
+      "wave": 4,
+      "why": "ISO-10, and this is the edit the scan FOUND rather than the one it was written for. Fourteen `backoffice.<relation>` references, in the deferred DDL that creates the append-only function and the three triggers guarding the audit log against UPDATE, DELETE and TRUNCATE. On a host that renamed its shared schema those statements either fail or install the guard in a schema nothing reads, in the one template whose entire purpose is that evidence cannot be rewritten. Nothing in the frozen tree could see it: the carried guard exempted `/stubs/` by `rel.includes('/stubs/')`. Every reference is now interpolated from `getConfig().backofficeSchemaName`, read inside each deferred block because that is where the statements run, and `withSchema` on the table itself reads the same field."
+    },
+    "stubs/migrations/create_worm_ledger_table.stub": {
+      "wave": 4,
+      "why": "ISO-10, the same fourteen references and the same reason as the audit log's stub beside it. This one is the WORM ledger, so the function and triggers a renamed-schema host would have lost are `13-audit-worm.md`'s own append-only enforcement. Interpolated from `getConfig().backofficeSchemaName` inside each deferred block."
+    },
+    "stubs/migrations/create_tenants_table.stub": {
+      "wave": 4,
+      "why": "ISO-10. `this.schema.withSchema('backoffice')` in both `up` and `down`, which creates the tenants registry itself, the table the whole package pivots on, in a schema the host may not be using. The name is read from `backofficeSchemaName` through a local declared at the top of each method, so the call stays on one line and the read happens when the migration runs."
+    },
+    "stubs/migrations/add_maintenance_to_tenants_table.stub": {
+      "wave": 4,
+      "why": "ISO-10. The same two `withSchema('backoffice')` calls, here as `alterTable` against the tenants registry the stub above creates, so on a renamed-schema host the ALTER missed the table it was written for. Read from `backofficeSchemaName` the same way."
     }
   }
 }

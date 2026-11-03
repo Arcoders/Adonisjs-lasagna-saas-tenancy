@@ -2,6 +2,7 @@
   exports({ to: app.migrationsPath(`${Date.now()}_enable_rls_backoffice_isolation.ts`) })
 }}}
 import { BaseSchema } from '@adonisjs/lucid/schema'
+import { backofficeTable, DEFAULT_BACKOFFICE_RLS_GUC } from '@adonisjs-lasagna/sol/isolation'
 
 /**
  * OPT-IN defense-in-depth for the SHARED \`backoffice\` schema.
@@ -30,7 +31,14 @@ import { BaseSchema } from '@adonisjs/lucid/schema'
  *
  * EDIT \`TABLES\` to match the satellite tables you actually installed.
  */
-const SCHEMA = 'backoffice'
+// THE SCHEMA IS NOT A LITERAL AND THE SETTING IS NOT ONE EITHER, which is ISO-10. Both are names
+// the configuration owns: a host that renamed its shared schema got its policies created in
+// \`backoffice\` while every query sol issues went to the configured name, so the backstop guarded a
+// schema nothing read. \`backofficeTable\` is the one function that turns a bare relation name into a
+// qualified reference against the CONFIGURED schema, and it is read when this migration runs rather
+// than when \`configure\` wrote it, because at configure time the host has not chosen a name yet.
+// The setting comes from sol's own record, so a rename there moves this policy with no edit here,
+// which is the disagreement ISO-09's catalog guard refuses at boot.
 const TABLES = [
   'tenant_audit_logs',
   'tenant_brandings',
@@ -42,13 +50,13 @@ const TABLES = [
   'tenant_webhook_deliveries',
 ]
 const TENANT_COLUMN = 'tenant_id'
-const GUC = 'app.backoffice_tenant_id'
+const GUC = DEFAULT_BACKOFFICE_RLS_GUC
 const POLICY = 'backoffice_tenant_isolation'
 
 export default class extends BaseSchema {
   async up() {
     for (const table of TABLES) {
-      const ref = \`"\${SCHEMA}"."\${table}"\`
+      const ref = backofficeTable(table)
       // Skip a table you did not install rather than failing the whole migration:
       // the satellite tables are individually opt-in, so a missing one is normal.
       this.schema.raw(
@@ -67,7 +75,7 @@ export default class extends BaseSchema {
 
   async down() {
     for (const table of TABLES) {
-      const ref = \`"\${SCHEMA}"."\${table}"\`
+      const ref = backofficeTable(table)
       this.schema.raw(
         \`DO $$ BEGIN \` +
           \`IF to_regclass('\${ref}') IS NOT NULL THEN \` +
