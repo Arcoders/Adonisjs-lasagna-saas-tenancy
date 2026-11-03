@@ -65,6 +65,32 @@ const MUTANTS = [
   },
 ]
 
+/**
+ * Ask whether every mutant still names code that is there, and write nothing.
+ *
+ * It comes before the scratch directory on purpose: a dry run that made a temporary tree first would
+ * leave one behind on every call from `scripts/check-mutant-campaigns.mjs`, which runs this thirteen
+ * times in the per-item line. The three mutants here are the ones that survived the sixteen cases,
+ * so a moved target is the difference between a suite that caught them and a suite nobody has
+ * measured since 2026-10-31.
+ */
+if (process.argv.includes('--dry-run')) {
+  const source = readFileSync(join(BUNDLE, 'carry-apply.mjs'), 'utf8')
+  let missing = 0
+  for (const m of MUTANTS) {
+    if (!source.includes(m.from)) {
+      console.log(`MISSING  ${m.id}  design/sol-build/carry-apply.mjs  ${JSON.stringify(m.from.slice(0, 70))}`)
+      missing += 1
+    }
+  }
+  console.log(
+    missing === 0
+      ? `dry run: all ${MUTANTS.length} mutant(s) still name code that is there`
+      : `dry run: ${missing} target(s) absent, so the campaign has stopped measuring what it names`
+  )
+  process.exit(missing === 0 ? 0 : 1)
+}
+
 const scratch = mkdtempSync(join(tmpdir(), 'round-2026-10-31-'))
 try {
   cpSync(BUNDLE, join(scratch, 'design', 'sol-build'), { recursive: true })

@@ -88,6 +88,32 @@ const MUTANTS = [
   { id: 'M29', rule: 'exit', what: 'an argument the run does not take is ignored', find: '  if (chosen.error) {', replace: '  if (false) {', caught: 'an argument this run does not take is refused with exit 2' },
 ]
 
+/**
+ * Ask whether every mutant still names code that is there, and write nothing.
+ *
+ * `scripts/check-mutant-campaigns.mjs` runs this in the per-item line, and that is the whole reason
+ * the branch exists: a mutant whose `find` string has moved prints a clean campaign over a target
+ * that is no longer in the file, which is what ISO-07 did to five anchors in one commit on
+ * 2026-11-02 with every gate green. The flag was invented on 2026-11-03 for the campaigns written
+ * that week and never retroported here, so this campaign was one of three that nothing could ask.
+ */
+if (process.argv.includes('--dry-run')) {
+  const gate = readFileSync(join(ROOT, GATE), 'utf8')
+  let missing = 0
+  for (const m of MUTANTS) {
+    if (!gate.includes(m.find)) {
+      console.log(`MISSING  ${m.id}  ${GATE}  ${JSON.stringify(m.find.slice(0, 70))}`)
+      missing += 1
+    }
+  }
+  console.log(
+    missing === 0
+      ? `dry run: all ${MUTANTS.length} mutant(s) still name code that is there`
+      : `dry run: ${missing} target(s) absent, so the campaign has stopped measuring what it names`
+  )
+  process.exit(missing === 0 ? 0 : 1)
+}
+
 /** The scratch root: the gate, what it imports, and junctions for node_modules and packages/sol. */
 function assemble() {
   const root = mkdtempSync(join(tmpdir(), 'barrel-mutants-'))

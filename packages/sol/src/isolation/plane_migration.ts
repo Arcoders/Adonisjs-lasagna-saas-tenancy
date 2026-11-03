@@ -50,6 +50,10 @@ import { deriveSharedPlaneRelations } from './unpublished/shared_plane_relations
  * the mechanism, and the scan holds both.
  */
 
+// @sol-invariant ISO-14 record
+// ISO-14's record on the engine side: the meanings are a closed array and this object is total over
+// it, so a declaration the vocabulary does not carry has no policy to render and does not compile.
+// The anchor was declared debt until `036983a` because this file did not exist; it does now.
 /**
  * The tenant policy's predicate, one arm per ISO-14 meaning, total and with no default.
  *
@@ -74,6 +78,7 @@ const TENANT_POLICY_PREDICATE: Record<TenantNullMeaning, (column: string, guc: s
     'shared-default': (column, guc) =>
       `((${quoteIdent(column)})::text = ${settingClaim(guc)} OR ${quoteIdent(column)} IS NULL)`,
   }
+// @sol-invariant-end ISO-14
 
 /** The policy names this renderer creates, so the drop path and the boot guard name the same five. */
 export const PLANE_POLICY_NAMES = {

@@ -37,7 +37,6 @@
     "ISO-03|spec|packages/sol/tests/@guarantees/isolation/integration/across_tenants_sweep.spec.ts": "wave 4, with 06-isolation.md",
     "ISO-12|spec|packages/sol/tests/@integration/fault_injection/shared_plane_raw_and_relation.spec.ts": "wave 4, with 06-isolation.md",
     "ISO-13|spec|packages/sol/tests/@integration/fault_injection/platform_read_engine.spec.ts": "wave 4, with 06-isolation.md",
-    "ISO-14|record|packages/sol/src/isolation/plane_migration.ts": "wave 4, with 06-isolation.md",
     "ISO-14|spec|packages/sol/tests/@integration/fault_injection/nullable_tenant_column.spec.ts": "wave 4, with 06-isolation.md",
     "ISO-15|spec|packages/sol/tests/@integration/fault_injection/backstop_owner.spec.ts": "wave 4, with 06-isolation.md",
     "ISO-16|record|packages/sol/src/isolation/engine_baselines.ts": "wave 4, with 06-isolation.md",

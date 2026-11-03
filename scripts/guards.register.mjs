@@ -262,6 +262,24 @@ export const REGISTER = [
   { file: 'check-publish-coverage.mjs', state: ACTIVE, selfTest: true },
   { file: 'check-japa-thunk-contract.mjs', state: ACTIVE, selfTest: false, wave: 2, why: 'it IS a canary against the installed @japa/runner, so its subject is a third-party contract rather than a rule of ours; wave 2 decides whether a canary can have a meaningful self-test at all' },
   { file: 'check-typecheck-covers-tests.mjs', state: ACTIVE, selfTest: false, wave: 2, why: 'carried from the frozen root with no self-test; wave 2 writes one' },
+  {
+    file: 'check-mutant-campaigns.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: 4,
+    // Item 2 of `WAVE-4-2026-11-03-the-engine-backstop.md`'s owed list, which named its own absence as
+    // the finding. Thirteen campaigns and 190-odd mutants are the only measurement in this repository
+    // of whether a guard's cases are worth anything, and nothing ran them: ISO-07 broke five of their
+    // anchors on 2026-11-02, ISO-10 one on 2026-11-03, and the setter repair inside `036983a` broke
+    // ISO-02's M16 in the commit that wrote it. All seven were found by a person who happened to run
+    // the dry runs by hand.
+    //
+    // It is the CHEAP half on purpose. A campaign takes over twenty minutes, so running thirteen is
+    // not a per-item obligation; what rots is the target rather than the oracle, and a dry run asks
+    // only whether every planted edit still names code that is there. The expensive half is named as
+    // debt rather than implied: no gate runs a campaign to completion, and none is scheduled to.
+    why: "runs every mutant campaign's --dry-run and holds the thirteen against a floor, so a campaign that has stopped measuring what it names is a red run rather than a line somebody reads. 32 self-test cases, and the three campaigns of 2026-10-31 gained the flag in the same commit",
+  },
 
   // Runs here and in the per-wave line. It is NOT a lighter obligation: it passes or the run fails,
   // which is what closes the demotion route a closing round found, where moving a row out of

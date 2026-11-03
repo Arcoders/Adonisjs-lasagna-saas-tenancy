@@ -27,6 +27,7 @@
     "ISO-13|scan|scripts/check-rls-scope-choke.mjs": "b924d17b091daad0",
     "SCP-05|brand|packages/sol/src/http/operator_request.ts": "3313ae3dd1e0a787",
     "ISO-12|choke|packages/sol/src/isolation/backoffice_table.ts": "8d12d304fd7d9abe",
+    "ISO-14|record|packages/sol/src/isolation/plane_migration.ts": "99fea0d225195b35",
     "ISO-13|derivation|packages/sol/src/isolation/plane_migration.ts": "641c8e2c05d5df84",
     "ISO-12|derivation|packages/sol/src/isolation/relation_scope_hooks.ts": "41a99b50078b4ea0",
     "ISO-15|derivation|packages/sol/src/isolation/rls_boot_probe.ts": "23ca976a49e57f00",

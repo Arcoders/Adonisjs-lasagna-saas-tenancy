@@ -123,6 +123,32 @@ const MUTANTS = [
   { id: 'M44', rule: 6, what: 'a declaration keyed by anything at all is accepted', find: '    if (!landing.has(frozen)) {', replace: '    if (false) {', caught: 'a key spelled as a destination, and a declaration over a dropped or a departing row' },
 ]
 
+/**
+ * Ask whether every mutant still names code that is there, and write nothing.
+ *
+ * This campaign's own comments above M43 and M45 are the argument for the branch rather than a
+ * decoration of it: M43's subject MOVED when `readLanded` gained its first branch, the campaign
+ * reported it as no longer applicable, and the only thing that noticed was a person reading the
+ * output. `scripts/check-mutant-campaigns.mjs` now asks every campaign this question in the per-item
+ * line, so the next move is a red run rather than a line somebody reads.
+ */
+if (process.argv.includes('--dry-run')) {
+  const gate = readFileSync(join(ROOT, GATE), 'utf8')
+  let missing = 0
+  for (const m of MUTANTS) {
+    if (!gate.includes(m.find)) {
+      console.log(`MISSING  ${m.id}  ${GATE}  ${JSON.stringify(m.find.slice(0, 70))}`)
+      missing += 1
+    }
+  }
+  console.log(
+    missing === 0
+      ? `dry run: all ${MUTANTS.length} mutant(s) still name code that is there`
+      : `dry run: ${missing} target(s) absent, so the campaign has stopped measuring what it names`
+  )
+  process.exit(missing === 0 ? 0 : 1)
+}
+
 /** The scratch root: everything the gate reads, and a junction to node_modules so typescript resolves. */
 function assemble(placement, homes, destinationRoot) {
   const root = mkdtempSync(join(tmpdir(), 'carried-diff-mutants-'))

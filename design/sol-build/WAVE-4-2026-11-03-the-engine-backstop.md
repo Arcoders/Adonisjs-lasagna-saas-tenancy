@@ -238,6 +238,29 @@ Six items, each the user's to schedule rather than mine to close quietly.
    re-pointed one of them, ISO-02's M16, which my own setter fix broke; ISO-07 broke five on 2026-11-02
    and ISO-10 broke one on 2026-11-03. The cheap half is a register row that runs every campaign's
    `--dry-run`, and it is cheap enough that its absence is now the finding.
+
+   **CLOSED 2026-11-03 by `scripts/check-mutant-campaigns.mjs`**, the user having assigned it this
+   wave, and three things it measured correct this item's own wording. There are **thirteen**
+   campaigns and not the ten this record and three memories carried, because the count was kept by
+   hand; the gate discovers them by walking `_evidence` and holds the total against a floor in both
+   directions, so a campaign that leaves is red and one that joins without the floor is red too.
+   **Three of the thirteen had no `--dry-run` at all**, the round of 2026-10-31, which is the same
+   shape as the signal handler this record's finding 6 found in six files: a flag invented for the
+   later siblings and never retroported. They have it now. And the three have **no restore handlers
+   either**, which looked like finding 6 again and is not: they mutate a copy under `tmpdir()` and
+   never the tree, so there is nothing to restore. That distinction cannot be derived from a source
+   scan without reading dataflow, so it is declared in the gate's `POSTURE` table and held in both
+   directions, and what the gate cannot prove is that a `scratch` campaign writes nowhere else.
+
+   Rule 2 is a source test and the gate says why in its own docblock rather than leaving it to a
+   reader: a campaign that does not understand the flag does not refuse it, it ignores it and plants
+   its mutants for real, so the flag cannot be discovered by trying it. The read is an AST walk,
+   because this file's own docblock names the flag in order to explain it. **The expensive half is
+   still not here and is not scheduled**: no gate runs a campaign to completion, which is over twenty
+   minutes each, and what a dry run cannot see is an oracle that has stopped being able to kill
+   anything. 32 self-test cases, one of which came from mutating the new gate by hand after the suite
+   was green: widening the `argv` test left every case green, because all of them attacked the comment
+   half, and a campaign that merely printed the flag would have been spawned for real.
 3. **ISO-09 and ISO-10 carry no `Anchors` field**, so neither has a marker resolving against it and
    `check-no-hardcoded-backoffice.mjs` is named by ISO-12's anchor rather than by ISO-10's own.
 4. **ABI-05's subject is here and violated**: `src/audit/audit_log_service.ts:35` carries
