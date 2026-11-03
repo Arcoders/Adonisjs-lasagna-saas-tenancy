@@ -562,10 +562,17 @@ in `design/sol-build/README.md` describe files that generators own, and nothing 
 caught its first real drift the hour it was written, when adding two invariants moved `INVARIANTS.md`
 from 121 to 123 and the README still said 121.
 
-`check-traceability.mjs` is **red today and was red before this work**, for a reason worth keeping:
-it refuses to claim coverage it cannot see, and the source it wants,
-`~/.claude/plans/el-satelite-billing-quiero-peppy-lemon.md`, exists only under a `.SUPERSEDED.md`
-name. Deciding which file is canonical is the user's call, not a gate's.
+`check-traceability.mjs` **does not go green and it REFUSES rather than failing, which is exit 2 since
+2026-11-03**, for a reason worth keeping: it will not claim coverage it cannot see. This paragraph said
+the source it wants, `~/.claude/plans/el-satelite-billing-quiero-peppy-lemon.md`, existed under a
+`.SUPERSEDED.md` name and that deciding which file is canonical was the user's call. **A search of the
+whole of `~/.claude` on 2026-11-03 found neither name**, so there is no canonical file to choose and
+that question had no answer. What was wrong with the gate was the exit code: "I could not see the
+source" came back as exit 1, the same code as "I saw the sources and coverage is missing", so a gate
+that never ran was indistinguishable from one that found something, which is the R6 shape this bundle
+is named after. Conto and billing are deferred by the decision of 2026-10-31, so this subject is
+outside the publish scope. **Do not make it green by writing a stand-in plan**: the way back is a
+source somebody can read, on the same footing `check-isthmus-pillar.mjs` states about copied rows.
 
 `check-crossrefs.mjs` is the newest and it closes the one hole in `build-invariants.mjs`. That gate
 reads invariant blocks rather than document names, but it lets a block satisfy its mechanism field

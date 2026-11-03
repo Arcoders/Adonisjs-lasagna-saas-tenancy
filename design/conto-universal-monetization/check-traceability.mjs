@@ -651,10 +651,26 @@ function main() {
   for (const [key, name] of Object.entries(SOURCE_FILES)) {
     const path = join(sourcesDir, name)
     if (!existsSync(path)) {
-      console.error(`FAIL: source ${key} not readable at ${path}`)
+      // A REFUSAL WITH EXIT 2 AND NOT A VIOLATION WITH EXIT 1, decided 2026-11-03. The sentence below
+      // was already right and the exit code contradicted it: "cannot see the source" came back as the
+      // same code as "saw the sources and the coverage is missing", so a reader of the code alone
+      // could not tell a gate that did not run from a gate that found something, which is the R6 shape
+      // this repository is named after. Exit 2 is what every refusing scanner under
+      // `design/sol-build/_evidence/` already uses for the same state.
+      //
+      // WHAT THIS GATE WANTS DOES NOT EXIST ANY MORE, which is the measurement behind the change
+      // rather than a guess. `CLAUDE.md` said the file existed under a `.SUPERSEDED.md` name and that
+      // deciding which was canonical was the user's call; on 2026-11-03 a search of the whole of
+      // `~/.claude` found NEITHER name, so there is no canonical file to choose and the question had no
+      // answer. Conto and billing are deferred by the user's decision of 2026-10-31, so this gate's
+      // subject is outside the publish scope, and it is left NOT GREEN on purpose: the right way back
+      // is a source somebody can read, not a source somebody invents. Do not make this green by
+      // writing a stand-in plan, for the reason `check-isthmus-pillar.mjs` gives about copied rows.
+      console.error(`REFUSING: source ${key} not readable at ${path}`)
       console.error('       A coverage check that cannot see the source cannot claim coverage.')
+      console.error('       This is a refusal and not a coverage failure: nothing was judged.')
       console.error('       Pass --sources=<dir> or set CONTO_DESIGN_SOURCES.')
-      process.exit(1)
+      process.exit(2)
     }
     const lines = readFileSync(path, 'utf8').split('\n')
     if (lines[lines.length - 1] === '') lines.pop()
