@@ -63,6 +63,11 @@
    "id": "MFT-07",
    "hash": "0bb5b863c884a0f2",
    "reason": "a tense, and of the kind this repository confesses at the top of its own CLAUDE.md: the Statement said check-barrel-covers-modules.mjs does not exist yet and no gate in this bundle reads MFT-07 at all, which was true the day it was written and false from 2026-10-31, when that scan landed with six rules, 62 self-test cases and a campaign of 29 mutants. The sentence now dates the absence it explains. Nothing about what this block requires moved, and what holds it is the scan this block had always named"
+  },
+  {
+   "id": "ABI-03",
+   "hash": "5a2bb7688fb2d560",
+   "reason": "a sentence of FACT about this tree became false when the gate it said did not exist was written, on 2026-11-04: the block read \"it is not written, it is not scheduled\" and the scan it names now sits in scripts/ with a register row and an array for it to read. Three counts the block quoted were re-measured in the same pass and were stale by three commits, 23 pairs over 15 modules against the 20 over 14 of 2026-11-01, and the partition gained a third shape it had not predicted, one node: builtin that engines.node declares. Nothing the invariant REQUIRES changed: the two classes, the shrink rule, the rule that a class-two entry names a substantiating invariant, and the fail posture are all as they were, which is why this is editorial rather than a record owing a round"
   }
  ],
  "hashes": {

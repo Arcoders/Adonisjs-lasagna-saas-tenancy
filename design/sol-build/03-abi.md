@@ -278,14 +278,26 @@ while `DateTime` names one in eleven. So the published surface has re-exposed fr
 no array and no scan to hold them against, and what this answer adds is one more pair to a set of
 twenty that a run cannot yet see, under the first rule that says which pairs are admissible at all.
 
-**And this block has no gate, which is what the entry above costs.** The scan is
-`check-abi-foreign-types.mjs`; the name is written here because section G of
+**This block had no gate, which is what the entry above cost, and it has one as of 2026-11-04.** The
+scan is `check-abi-foreign-types.mjs`; the name was written here because section G of
 `WAVE-2-2026-10-31-the-carry.md` measured that it had none in any document, and a scan nobody can
-name cannot have a register row, an anchor or a wave. It is not written, it is not scheduled, and
-until it is the allowlist is a partition declared in prose rather than an array a run reads. The
-array lands with the scan and not before, because an array with no reader is the R4 shape
-`01-diagnosis.md` counted 39 times, and the goldens hold 24 foreign identifiers today that nothing
-compares against it.
+name cannot have a register row, an anchor or a wave. Until it existed the allowlist was a partition
+declared in prose rather than an array a run reads, and the array landed WITH the scan and not before,
+because an array with no reader is the R4 shape `01-diagnosis.md` counted 39 times. The array is
+`packages/sol/abi-foreign-types.json` and the gate carries six rules over it.
+
+Three measurements from that landing belong here rather than in a record, because each one corrects a
+sentence above. The subject is **23 distinct (module, type) pairs over 15 modules**, not the 20 over 14
+this block measured on 2026-11-01 and not the 24 identifiers it quotes: waves 2 to 4 published more
+framework surface while no run could see it. `QueryClientContract` reaches 11 of the nineteen goldens
+and `DateTime` 12. And the partition has a **third shape neither class predicted**, which is one row:
+`node:net`'s `LookupFunction`, a platform builtin that `engines.node` declares, where forcing it into
+class one would apply "only shrinks" to something that cannot shrink while sol runs on Node and
+forcing it into class two would demand an invariant that hands over a type the runtime already
+provides. The ratchet therefore starts from what the surface HOLDS: three class-one rows, three
+class-two rows that name a substantiating invariant, sixteen rows of declared debt with a wave, and
+that one platform row. What the gate buys from today is that a NEW pair is red and a row that stopped
+being true is red too.
 *Why it becomes inexpressible.* A signature returning `BentoCache<...>` fails the scan, so
 `dependencies: {}` cannot regress silently to a hard dependency through a return type.
 *Fail posture.* CI failure.

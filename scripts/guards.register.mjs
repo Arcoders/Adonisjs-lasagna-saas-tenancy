@@ -263,6 +263,30 @@ export const REGISTER = [
   { file: 'check-japa-thunk-contract.mjs', state: ACTIVE, selfTest: false, wave: 2, why: 'it IS a canary against the installed @japa/runner, so its subject is a third-party contract rather than a rule of ours; wave 2 decides whether a canary can have a meaningful self-test at all' },
   { file: 'check-typecheck-covers-tests.mjs', state: ACTIVE, selfTest: false, wave: 2, why: 'carried from the frozen root with no self-test; wave 2 writes one' },
   {
+    file: 'check-abi-foreign-types.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: 4,
+    // ABI-03's scan, which its own mechanism field named and section G of
+    // `WAVE-2-2026-10-31-the-carry.md` measured as having no name in ANY document: a scan nobody can
+    // name cannot have a register row, an anchor or a wave. Its subject is the nineteen goldens
+    // rather than the source, because api-extractor emits one import line per foreign type a
+    // published signature reaches, so the goldens already are the answer computed by the tool that
+    // defines the surface.
+    //
+    // THE RATCHET STARTS FROM WHAT IS. The ledger holds 23 pairs over 15 modules, which is what the
+    // surface held when the gate landed and three commits more than the 20 over 14 the decision of
+    // 2026-11-01 measured. Sixteen of those rows are declared debt with a wave, because they have no
+    // invariant whose mechanism hands the type over; landing with an empty array would have been red
+    // over twenty-three pairs with no path to green, which is the state a gate gets silenced in.
+    //
+    // Two of its own rows were refuted by its first two runs, which is why rule 5 matches a word and
+    // not a substring: `@adonisjs/queue::Job` was admitted by a block that names `TenantJob`, sol's
+    // OWN wrapper, and `BaseModel` was filed under ISO-01, whose block names only the constructor
+    // side. The first moved to debt and the second to ISO-02.
+    why: "ABI-03's scan over the nineteen goldens, holding every foreign (module, type) pair against the partitioned allowlist in packages/sol/abi-foreign-types.json in both directions. A class-two row must name an invariant that EXISTS and whose block names the type as a word; what it cannot check is whether that invariant's mechanism is the one doing the handing, and it says so. 25 self-test cases",
+  },
+  {
     file: 'check-deprecation-dates.mjs',
     state: ACTIVE,
     selfTest: true,
