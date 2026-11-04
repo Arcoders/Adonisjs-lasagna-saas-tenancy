@@ -224,9 +224,9 @@ const MUTANTS = [
     mustKill: 'spec',
     what: 'the no-catalog refusal turned into a silent skip',
     file: F.verify,
-    from: "    if (catalog.catalog === 'none') {\n      throw new IsolationConfigException(",
-    to: "    if (catalog.catalog === 'none') {\n      return { armedPlanes, relations, countByPlane: new Map(), unarmedPlanes }\n      throw new IsolationConfigException(",
-    why: 'a skip here reads at boot exactly like a plane with nothing to protect, which is the conflation this whole cluster is named after. The state is unreachable through the registry, which is precisely why nothing would notice if a path ever reached it',
+    from: "    if (catalog.catalog === 'none') {\n      refuseOrDefer(",
+    to: "    if (catalog.catalog === 'none') {\n      return { armedPlanes, relations, countByPlane: new Map(), unarmedPlanes }\n      refuseOrDefer(",
+    why: 'a skip here reads at boot exactly like a plane with nothing to protect, which is the conflation this whole cluster is named after. The state is unreachable through the registry, which is precisely why nothing would notice if a path ever reached it. RE-POINTED 2026-11-04: the refusal routes through `refuseOrDefer` now, so that an `ace` command is not refused by a state whose repair is a migration, and the mutant still skips the whole branch rather than only its throw',
   },
   {
     n: 18,

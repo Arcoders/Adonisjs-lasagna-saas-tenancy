@@ -220,6 +220,7 @@ test.group('ISO-05 boot reads the derived set', (group) => {
     )
     const db = fakeDb()
     const result = await verifyRowScopeBackstop({
+      environment: 'web',
       db,
       config: CONFIG,
       protection: driver.protection,
@@ -289,6 +290,7 @@ test.group('ISO-05 boot reads the derived set', (group) => {
     const scoped = deriveScopedRelations([FixtureInvoice], driver.protection, 'tenant_id')
     const run = () =>
       verifyRowScopeBackstop({
+        environment: 'web',
         db: fakeDb({ applied: [APPLIED[1]!] }),
         config: CONFIG,
         protection: driver.protection,
@@ -329,6 +331,7 @@ test.group('ISO-05 boot reads the derived set', (group) => {
     const scoped = deriveScopedRelations([FixtureInvoice], driver.protection, 'tenant_id')
     try {
       await verifyRowScopeBackstop({
+        environment: 'web',
         db: fakeDb({ applied: [] }),
         config: SCHEMA_PG_CONFIG,
         protection: driver.protection,
@@ -361,6 +364,7 @@ test.group('ISO-05 boot reads the derived set', (group) => {
     const scoped = deriveScopedRelations([FixtureInvoice], driver.protection, 'tenant_id')
     const warnings: string[] = []
     const result = await verifyRowScopeBackstop({
+      environment: 'web',
       db: fakeDb({ applied: [] }),
       config: { ...SCHEMA_PG_CONFIG, acknowledgeNoBackofficeBackstop: true },
       protection: driver.protection,
@@ -385,6 +389,7 @@ test.group('ISO-05 boot reads the derived set', (group) => {
     await assert.rejects(
       () =>
         verifyRowScopeBackstop({
+          environment: 'web',
           db: fakeDb(),
           config: CONFIG,
           protection: driver.protection,
@@ -394,6 +399,60 @@ test.group('ISO-05 boot reads the derived set', (group) => {
         }),
       /derives no relation to protect/
     )
+  })
+
+  test('an ace command is NOT refused by that state, so the migration repairing it can run', async ({
+    assert,
+  }) => {
+    // THE DEADLOCK OF 2026-11-04, WITNESSED FROM THE OTHER SIDE. The refusal above names two
+    // repairs and both of them are an `ace` command: AdonisJS boots every provider before it
+    // constructs the migration runner, because `migration:run` declares `startApp: true`, so on a
+    // bare install this refusal fired inside the very command that fixes it and the host could
+    // neither boot nor migrate. The remaining exits were a hand-written psql session this design
+    // never mentions, or rolling sol back.
+    const driver = new SchemaPgDriver({ templateConnectionName: 'tenant' })
+    const warnings: string[] = []
+    const result = await verifyRowScopeBackstop({
+      environment: 'console',
+      db: fakeDb(),
+      config: CONFIG,
+      protection: driver.protection,
+      catalog: driver.catalog,
+      scoped: [],
+      warn: (message) => warnings.push(message),
+    })
+    assert.isDefined(result)
+    assert.lengthOf(warnings, 1)
+    assert.include(warnings[0]!, 'derives no relation to protect')
+    // And it says the refusal was DEFERRED rather than passed, because a deferral that reads like
+    // an ordinary warning is how a host learns the wrong thing about its own posture.
+    assert.include(warnings[0]!, 'A serving process REFUSES')
+  })
+
+  test('web, test, repl and unknown all still refuse, which is what keeps this suite worth running', async ({
+    assert,
+  }) => {
+    // THE LOAD-BEARING HALF OF THAT VOCABULARY, and the reason it is a case of its own. Every
+    // refusal spec in this package runs under the `test` environment, so an exemption one word wider
+    // than `console` would leave all of them passing while asserting nothing, which is the inert
+    // guard this package spends most of its gates on. If this case ever goes green because the
+    // refusal stopped happening, the suite has been disarmed and not fixed.
+    const driver = new SchemaPgDriver({ templateConnectionName: 'tenant' })
+    for (const environment of ['web', 'test', 'repl', 'unknown'] as const) {
+      await assert.rejects(
+        () =>
+          verifyRowScopeBackstop({
+            environment,
+            db: fakeDb(),
+            config: CONFIG,
+            protection: driver.protection,
+            catalog: driver.catalog,
+            scoped: [],
+            warn: () => {},
+          }),
+        /derives no relation to protect/
+      )
+    }
   })
 
   test('a driver that walls no plane reads no ledger at all', async ({ assert }) => {
@@ -406,6 +465,7 @@ test.group('ISO-05 boot reads the derived set', (group) => {
     } as const
     const db = fakeDb()
     const result = await verifyRowScopeBackstop({
+      environment: 'web',
       db,
       config: CONFIG,
       protection: noWall,
@@ -645,6 +705,7 @@ test.group('ISO-17 the boot read, its refusal and its subject', () => {
     warn: (message: string) => void = () => {}
   ) =>
     verifyRowScopeBackstop({
+      environment: 'web',
       db,
       config: CONFIG,
       protection: driver.protection,
@@ -672,7 +733,74 @@ test.group('ISO-17 the boot read, its refusal and its subject', () => {
       // path and its three steps are ISO-17's, and the widest lock is the last one.
       assert.include(message, 'NOT VALID')
       assert.include(message, 'REFERENCES parent (tenant_column, id)')
+      // And it names the flag, which every sibling refusal in this bundle already did and this one
+      // did not, because the flag did not exist. Discipline rule 7.
+      assert.include(message, 'acknowledgeUnkeyedTenantReferences')
     }
+  })
+
+  test('the decline flag admits the boot and prices what the host keeps', async ({ assert }) => {
+    // ISO-17'S FLAG, SPECIFIED BY `06-isolation.md` AND LANDED BY NOTHING UNTIL 2026-11-04. That
+    // document says its own design round added this flag and the ace-command exemption together
+    // "after measuring that without them it is a deadlock", and the closing round measured that
+    // neither arrived: the name appeared in four documents and in no source file. A fleet with one
+    // ordinary single-column foreign key between two per-tenant relations, which is what
+    // `table.foreign('x').references('y.id')` produces, could not boot and could not migrate.
+    //
+    // It is a POSTURE and admits no entries, which is the shape the design chose over the
+    // per-constraint exception list an earlier pass wrote and its own panel withdrew.
+    const declined = {
+      ...CONFIG,
+      isolation: {
+        driver: 'rowscope-pg',
+        rowScopeColumn: 'tenant_id',
+        acknowledgeUnkeyedTenantReferences: true,
+      },
+    } as unknown as MultitenancyConfig
+    const warnings: string[] = []
+    const db = fakeDb({
+      referenceFindings: [
+        { finding: 'reference-without-tenant', obj: 'invoices_customer_id_fkey' },
+      ],
+    })
+    await verifyRowScopeBackstop({
+      environment: 'web',
+      db,
+      config: declined,
+      protection: driver.protection,
+      catalog: driver.catalog,
+      scoped: scopedOf([FixtureOrder, FixtureInvoice]),
+      warn: (message) => warnings.push(message),
+    })
+    assert.lengthOf(warnings, 1)
+    assert.include(warnings[0]!, 'acknowledgeUnkeyedTenantReferences')
+    // It PRICES the posture rather than reading as a clean boot: what the host keeps is a set of
+    // reads available to request-path code inside one tenant's claim with no session in existence.
+    assert.include(warnings[0]!, 'no platform session in existence')
+  })
+
+  test('and an ace command is not refused by a reference finding either', async ({ assert }) => {
+    // The same exemption as ISO-05's, on ISO-17's refusal, which is the one `06-isolation.md`
+    // actually specified it for. Without it the staged repair the refusal prints, three migrations,
+    // cannot be applied by the host that needs it.
+    const warnings: string[] = []
+    const db = fakeDb({
+      referenceFindings: [
+        { finding: 'reference-without-tenant', obj: 'invoices_customer_id_fkey' },
+      ],
+    })
+    await verifyRowScopeBackstop({
+      environment: 'console',
+      db,
+      config: CONFIG,
+      protection: driver.protection,
+      catalog: driver.catalog,
+      scoped: scopedOf([FixtureOrder, FixtureInvoice]),
+      warn: (message) => warnings.push(message),
+    })
+    assert.isAtLeast(warnings.length, 1)
+    assert.include(warnings[0]!, 'reference-without-tenant')
+    assert.include(warnings[0]!, 'A serving process REFUSES')
   })
 
   test('and a reporting finding WARNS while the boot proceeds', async ({ assert }) => {
@@ -753,6 +881,7 @@ test.group('ISO-17 the boot read, its refusal and its subject', () => {
     const scoped = deriveScopedRelations([FixtureInvoice], schemaDriver.protection, 'tenant_id')
     const db = fakeDb({ applied: [] })
     await verifyRowScopeBackstop({
+      environment: 'web',
       db,
       config: { ...SCHEMA_PG_CONFIG, acknowledgeNoBackofficeBackstop: true },
       protection: schemaDriver.protection,

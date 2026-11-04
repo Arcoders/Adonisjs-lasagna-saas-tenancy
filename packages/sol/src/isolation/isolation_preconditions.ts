@@ -42,6 +42,13 @@ async function resolveDeps(): Promise<IsolationPreconditionDeps> {
     config: getConfig(),
     protection: driver.protection,
     catalog: driver.catalog,
+    // THE ENVIRONMENT IS A COLLABORATOR AND NOT A SECOND ARGUMENT, for the reason the seam's own
+    // docblock gives about every other field here: ISO-06 puts the choke's SOLE argument in
+    // `check-rls-probe-choke.mjs`'s subject, so a boot refusal that needs to know which process it
+    // is in has to learn it where the config and the driver already come from. Reading it here also
+    // keeps the decision drivable without an app, which is the property the backstop verifier was
+    // written for and which resolving the container deeper down would have destroyed.
+    environment: app.getEnvironment(),
   }
 }
 
@@ -89,6 +96,7 @@ export async function assertIsolationPreconditions(
     config: resolved.config,
     protection: resolved.protection,
     catalog: resolved.catalog,
+    environment: resolved.environment,
     scoped: relations,
     warn: (message) => warnings.push(message),
   })

@@ -143,6 +143,7 @@ test.group('sol base classes', () => {
     // docblock carries why it is a seam and not a parameter, and rule 5 of that scan is what keeps
     // production out of it.
     __setIsolationPreconditionDepsForTests({
+      environment: 'web',
       // The db STAND-IN THROWS, and that is an assertion rather than laziness: the protection below
       // walls no plane, so `rowScopePlanesOf` is empty, so the choke must not read the applied
       // migration ledger at all. A stub that answered would have hidden a choke that opened a

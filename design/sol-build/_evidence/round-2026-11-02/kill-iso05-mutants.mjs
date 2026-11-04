@@ -294,9 +294,9 @@ const MUTANTS = [
     mustKill: 'spec',
     what: 'the probe called once for a set spanning two schemas and two columns',
     file: F.verify,
-    from: '  for (const group of groups.values()) {',
-    to: '  for (const group of [[...groups.values()][0]].filter(Boolean)) {',
-    why: '`probeRlsCatalog` takes ONE schema and ONE scope column, and neither is constant across a derived set: the shared plane lives in backofficeSchemaName while the tenant plane under rowscope-pg lives in centralSchemaName, and each shared-plane model declares its own column',
+    from: '      for (const group of groups.values()) {',
+    to: '      for (const group of [[...groups.values()][0]].filter(Boolean)) {',
+    why: '`probeRlsCatalog` takes ONE schema and ONE scope column, and neither is constant across a derived set: the shared plane lives in backofficeSchemaName while the tenant plane under rowscope-pg lives in centralSchemaName, and each shared-plane model declares its own column. RE-POINTED 2026-11-04: the loop became the `else` arm of the no-catalog branch when the ace-command deferral made that branch able to return rather than throw, so falling through to a probe that does not exist stopped being unreachable. This gate reported the stale target in the same commit as the change',
   },
   {
     n: 23,

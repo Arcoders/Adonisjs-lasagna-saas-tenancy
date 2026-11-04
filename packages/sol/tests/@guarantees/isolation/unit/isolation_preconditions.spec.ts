@@ -274,6 +274,7 @@ test.group('ISO-06 the choke runs the probe for a schema-pg host', (group) => {
     const db = fakeDb(options)
     const relations = deriveScopedRelations([FixtureInvoice], driver.protection, 'tenant_id')
     __setIsolationPreconditionDepsForTests({
+      environment: 'web',
       db: db as never,
       config: { ...CONFIG, ...configOverrides },
       protection: driver.protection,
@@ -430,6 +431,7 @@ test.group('ISO-06 the choke runs the probe for a schema-pg host', (group) => {
     const db = fakeDb()
     const relations = deriveScopedRelations([FixtureInvoice], driver.protection, 'tenant_id')
     __setIsolationPreconditionDepsForTests({
+      environment: 'web',
       db: db as never,
       config: CONFIG,
       protection: driver.protection,
@@ -459,6 +461,7 @@ test.group('ISO-06 the choke runs the probe for a schema-pg host', (group) => {
     const driver = new SchemaPgDriver({ templateConnectionName: 'tenant' })
     const relations = deriveScopedRelations([FixtureInvoice], driver.protection, 'tenant_id')
     __setIsolationPreconditionDepsForTests({
+      environment: 'web',
       db: fakeDb() as never,
       config: CONFIG,
       protection: driver.protection,

@@ -92,6 +92,36 @@ export interface IsolationConfig {
    * compared one.
    */
   acknowledgeUnadjudicatedEngineVersion?: boolean
+
+  /**
+   * Declares that this host's per-tenant shared-plane references are unkeyed, so ISO-17's boot read
+   * reports them instead of refusing.
+   *
+   * WHY IT EXISTS AND WHY IT IS LATE. `06-isolation.md` specified this field as one of the two
+   * things ISO-17's own design round added "after measuring that without them it is a deadlock",
+   * and it was named in four documents while existing in no source file. The closing round of
+   * 2026-11-04 measured the consequence: a fleet with one ordinary single-column foreign key
+   * between two per-tenant relations could not boot, could not migrate, because the repair is a
+   * migration and AdonisJS boots every provider before it builds the migration runner, and could
+   * not run `node ace doctor` either. The only exits were a hand-written psql session this design
+   * never mentions or rolling sol back.
+   *
+   * IT IS A POSTURE AND ADMITS NO ENTRIES, which is the shape ISO-17's design chose over the
+   * per-constraint exception list an earlier pass wrote and its panel withdrew. It says this host's
+   * references are unkeyed; it does not say which, it cannot be made to say which, and sol derives
+   * nothing from it. A list would have become a place to add a constraint rather than fix one.
+   *
+   * WHAT IT COSTS, stated rather than implied, because this is the weakest posture in this file. A
+   * host that sets it keeps every read ISO-17 refuses for: a reference from one tenant's row to
+   * another's is accepted, the same reference to an id that exists for nobody is refused `23503`
+   * and is therefore an existence oracle over another tenant's primary keys, the referenced row
+   * cannot then be deleted by its owner, and under `ON DELETE CASCADE` its owner's delete destroys
+   * the referencing row. All of it is reachable from request-path code inside one tenant's claim
+   * with no platform session in existence. `16-health-doctor.md`'s doctor lists the posture.
+   *
+   * The way off it is the staged repair the refusal prints, not setting it for longer.
+   */
+  acknowledgeUnkeyedTenantReferences?: boolean
   /**
    * For `database-pg`: prefix used to name the per-tenant PostgreSQL
    * database (`<prefix><tenantId>`). Defaults to `tenant_`.

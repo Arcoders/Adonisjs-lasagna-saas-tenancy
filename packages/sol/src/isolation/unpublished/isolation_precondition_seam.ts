@@ -1,3 +1,4 @@
+import type { AppEnvironments } from '@adonisjs/core/types/app'
 import type { MultitenancyConfig } from '../../types/config.js'
 import type { DriverProtection } from '../driver.js'
 import type { EngineCatalog } from '../engine_catalog.js'
@@ -14,6 +15,22 @@ export interface IsolationPreconditionDeps {
   readonly config: MultitenancyConfig
   readonly protection: DriverProtection
   readonly catalog: EngineCatalog
+  /**
+   * The process this boot is running in, and it is here rather than being a second argument to the
+   * choke for the reason the paragraph below gives about every other collaborator.
+   *
+   * WHY A BOOT REFUSAL HAS TO KNOW. AdonisJS boots the application before it constructs the
+   * migration runner, because `migration:run` declares `startApp: true` and the kernel runs
+   * `app.boot()` for exactly that flag. A boot-phase refusal therefore fires inside the command
+   * that applies its own repair, and a host that trips one can neither boot nor migrate: the
+   * remaining exits are a hand-written psql session this design never mentions, or rolling sol
+   * back. The round of 2026-11-04 found three such refusals here and the hardening pass of
+   * 2026-09-17 found four elsewhere, so this is the second time the same shape has shipped.
+   *
+   * It is the ENVIRONMENT and not a boolean, because the decision each refusal takes about it is
+   * not the same decision and a boolean would have to pick one of them at this end.
+   */
+  readonly environment: AppEnvironments
 }
 
 /**

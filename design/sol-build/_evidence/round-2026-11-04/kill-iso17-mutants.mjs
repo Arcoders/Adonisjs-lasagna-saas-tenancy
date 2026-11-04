@@ -83,9 +83,9 @@ const MUTANTS = [
     mustKill: 'spec',
     what: 'the reporting half removed, so fourteen kinds say nothing',
     file: F.boot,
-    from: '    for (const finding of findings) {\n      warn(',
+    from: '    for (const finding of findings.filter((row) => !row.refuses)) {\n      warn(',
     to: '    for (const finding of []) {\n      warn(',
-    why: 'the other direction of the same split. Fourteen of the sixteen kinds are lines on purpose, among them the surrogate key that is sequential rather than random, which ISO-17 calls the one fact that decides whether its worst unreachable hole is reachable at all. Silently dropping them is an absence wearing the clothes of a clean host',
+    why: 'the other direction of the same split. Fourteen of the sixteen kinds are lines on purpose, among them the surrogate key that is sequential rather than random, which ISO-17 calls the one fact that decides whether its worst unreachable hole is reachable at all. Silently dropping them is an absence wearing the clothes of a clean host. RE-POINTED 2026-11-04: the loop gained a filter when the ace-command deferral made a refusing finding able to reach it, and this campaign\'s own dry run is what reported the stale target in the same commit, which is the class it was written for',
   },
 
   // ---- The vocabulary and the verdict -------------------------------------------------------------
@@ -173,6 +173,52 @@ const MUTANTS = [
     from: '  if (shipped.sql !== base.sql) {',
     to: '  if (false) {',
     why: 'the control that makes every mutant above this line visible, removed. It is in the campaign because a gate nobody has watched fail is not a gate, and this one guards a 197-line body that was broken and rewritten against a live cluster: with rule 1 off, mutants 11 and 12 go green',
+  },
+
+  // ---- The survivability of the refusal, added 2026-11-04 after the closing round ---------------
+  //
+  // THESE FOUR ARE NOT ONLY ISO-17'S, and the campaign's subject is wider than its name because the
+  // mechanism is in this file. `06-isolation.md` specified two things that make ISO-17's refusal
+  // survivable, the ace-command exemption and the decline flag, and the closing round of 2026-11-04
+  // measured that NEITHER had landed: a fleet with one ordinary single-column foreign key could not
+  // boot, could not migrate, and could not run the doctor. The same exemption repairs ISO-05's and
+  // ISO-09's refusals, which the round found deadlocked identically, so a mutant here is watched by
+  // the ISO-05 group of `isolation_backstop_wiring.spec.ts` as well as the ISO-17 one.
+  {
+    n: 14,
+    mustKill: 'spec',
+    what: 'the ace-command exemption is removed, so every refusal deadlocks again',
+    file: F.boot,
+    from: "  return environment === 'console'",
+    to: '  return false',
+    why: 'the defect the round of 2026-11-04 measured, restored in one token. Every boot refusal fires inside the `ace` command that applies its own repair, because AdonisJS boots the application before it constructs the migration runner. It is the second time this shape has shipped here: the hardening pass of 2026-09-17 found four of them and would have bricked four host classes',
+  },
+  {
+    n: 15,
+    mustKill: 'spec',
+    what: 'the exemption widens from console to every environment',
+    file: F.boot,
+    from: "  return environment === 'console'",
+    to: '  return true',
+    why: 'the mutant in the OTHER direction, and the one worth most. Sol\'s own refusal specs run under the `test` environment, so an exemption one word wider leaves every one of them passing while asserting nothing. If this mutant lives, the suite has been disarmed and no other mutant in this campaign means anything either',
+  },
+  {
+    n: 16,
+    mustKill: 'spec',
+    what: 'the decline flag is read as always set, so ISO-17 never refuses',
+    file: F.boot,
+    from: "    if (config.isolation?.acknowledgeUnkeyedTenantReferences === true) {",
+    to: '    if (true) {',
+    why: 'discipline rule 7 inverted: the flag exists so a host that cannot repair today declares it in writing, and a flag that reads as set for everybody is the posture with no declaration. The refusal is the whole of ISO-17 on a serving host',
+  },
+  {
+    n: 17,
+    mustKill: 'spec',
+    what: 'the decline flag is ignored, so a host that declared the posture still cannot boot',
+    file: F.boot,
+    from: "    if (config.isolation?.acknowledgeUnkeyedTenantReferences === true) {",
+    to: '    if (false) {',
+    why: 'the half that makes the flag worth having rather than the half that makes it dangerous. With this mutant the flag is a field a host can set and nothing reads, which is the R4 shape `01-diagnosis.md` counts 39 times, and the deadlock the flag was specified to end is back for every host that cannot carry composite keys today',
   },
 ]
 

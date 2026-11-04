@@ -1,3 +1,4 @@
+import type { AppEnvironments } from '@adonisjs/core/types/app'
 import { ISOLATION_PLANES, type Plane } from '../../types/isolation_kind.js'
 import IsolationConfigException from '../../exceptions/unpublished/isolation_config_exception.js'
 import type { MultitenancyConfig } from '../../types/config.js'
@@ -75,6 +76,36 @@ export interface RowScopeBackstopInput {
   /** ISO-05's derived set, unfiltered: this function applies the applied-migration filter itself. */
   readonly scoped: readonly ProtectedRelation[]
   readonly warn: (message: string) => void
+  /**
+   * The process this boot is running in, which decides whether a refusal here REFUSES or is
+   * deferred to the doctor. See `deferRefusalsToDoctorIn` for the vocabulary and its reasons.
+   */
+  readonly environment: AppEnvironments
+}
+
+/**
+ * The one environment in which a boot-phase isolation refusal is deferred to the doctor instead of
+ * stopping the process, and the four that still refuse.
+ *
+ * `console` ALONE, because that is the environment every `ace` command boots in, and the whole
+ * defect is that the repair each of these refusals prints is a migration: AdonisJS boots the
+ * application before it constructs the migration runner, so the refusal fires inside
+ * `node ace migration:run` and the host can neither boot nor migrate. `06-isolation.md` states this
+ * as the first of the two things that make ISO-17's refusal survivable, and it is equally the fix
+ * for ISO-05's and ISO-09's, which the round of 2026-11-04 found deadlocked in the same way.
+ *
+ * `test` REFUSES, and that is the load-bearing half of this vocabulary. Sol's own specs assert these
+ * refusals, and they run under `test`: exempting it would leave every one of them passing while
+ * asserting nothing, which is the inert-guard shape this package spends most of its gates on. A
+ * change here that turns the suite green has disarmed it rather than fixed it.
+ *
+ * `repl` REFUSES, named rather than left to fall through. A repl is diagnostic and an argument could
+ * be made for exempting it, but the diagnosis path this design actually names is `node ace doctor`,
+ * which is `console`, so a repl buys nothing a doctor does not and refusing keeps the exemption to
+ * one word. `unknown` refuses because an environment sol cannot read is not one it can clear.
+ */
+export function deferRefusalsToDoctorIn(environment: AppEnvironments): boolean {
+  return environment === 'console'
 }
 
 export interface RowScopeBackstopResult {
@@ -115,8 +146,24 @@ export function connectionOfPlane(plane: Plane, config: MultitenancyConfig): str
 export async function verifyRowScopeBackstop(
   input: RowScopeBackstopInput
 ): Promise<RowScopeBackstopResult> {
-  const { db, config, protection, catalog, scoped, warn } = input
+  const { db, config, protection, catalog, scoped, warn, environment } = input
   const rowScopePlanes = rowScopePlanesOf(protection)
+  // Computed once and named, so every refusal below reads the same decision and a reader can see
+  // which refusals it reaches. `refuseOrDefer` is what each of them calls instead of throwing.
+  const deferring = deferRefusalsToDoctorIn(environment)
+  const refuseOrDefer = (message: string): never | void => {
+    if (!deferring) throw new IsolationConfigException(message)
+    // DEFERRED AND NOT SWALLOWED. The finding travels out as a warning on the same sink ISO-05's
+    // text already uses, so `node ace doctor` and the boot log both carry it, and the process that
+    // can apply the repair is the one that gets to see it. The sentence says the refusal was
+    // deferred rather than passed, because a line that reads like an ordinary warning is how a
+    // host learns the wrong thing about its own posture.
+    warn(
+      `multitenancy: ${message} This is an ace command, so sol is not refusing the boot here, ` +
+        `which is the only way the migration that repairs it can run. A serving process REFUSES ` +
+        `on this same state, so the deploy is still blocked until it is repaired or acknowledged.`
+    )
+  }
 
   // ONE LEDGER READ FOR EVERY PLANE, and it throws rather than defaulting to empty. "I could not ask
   // the ledger" and "nothing is applied" are two states, and conflating them here would mean a
@@ -142,7 +189,20 @@ export async function verifyRowScopeBackstop(
   // ISO-05's third fail state, before the probe rather than after it: a plane whose wall is armed and
   // whose derived set is empty is a wall with nothing behind it, and running the probe over an empty
   // subject first would report clean and make the refusal look like a second opinion.
-  assertRowScopeTablesDeclared(relations, armedPlanes)
+  //
+  // IT IS CAUGHT RATHER THAN GIVEN A CALLBACK, and the reason is ownership. The refusal's text and
+  // its two repairs live in `rls_boot_probe.ts`, which ISO-08 makes the single owner of the catalog
+  // vocabulary, and threading a `refuse` callback through that module would put this module's
+  // deferral decision inside ISO-08's. So the throw stays where it is and the environment decision
+  // stays here, narrowed to this one exception type: anything else, including a programming error
+  // in the assertion itself, propagates untouched. This refusal is the one the round of 2026-11-04
+  // measured on every bare install, where it names two repairs a refused host cannot perform.
+  try {
+    assertRowScopeTablesDeclared(relations, armedPlanes)
+  } catch (error) {
+    if (!deferring || !(error instanceof IsolationConfigException)) throw error
+    refuseOrDefer(error.message)
+  }
 
   // Grouped by the pair `probeRlsCatalog` is parameterised on. See this module's docblock for why one
   // call cannot answer for a set spanning two schemas and two tenant columns.
@@ -162,7 +222,7 @@ export async function verifyRowScopeBackstop(
   // out, so there is no spelling in which a group is probed by a driver that said it cannot answer.
   if (groups.size > 0) {
     if (catalog.catalog === 'none') {
-      throw new IsolationConfigException(
+      refuseOrDefer(
         `The active driver declares no engine catalog (${catalog.reason}) and ${groups.size} ` +
           `group(s) of derived relations on an armed row-scope plane need their policy checked. sol ` +
           `has no way to find out whether those policies exist, so the wall reads identically ` +
@@ -170,22 +230,29 @@ export async function verifyRowScopeBackstop(
           `it here means the driver was not registered through IsolationDriverRegistry.`
       )
     }
-    for (const group of groups.values()) {
-      // THREE INVARIANTS MEET ON THIS ONE CALL. ISO-08 made the probe read the roles this
-      // connection holds in the same call on the same connection, so the role comparison can never
-      // be handed a set read against a different `current_user`. ISO-06 made the reader the DRIVER's
-      // declaration rather than an import, so "can this engine be questioned" is answered by a
-      // declaration and never by a name compared here. And ISO-07 made what comes back a REPORT
-      // whose only accessor is a total `verdictFor`, so there is no collection at this call site
-      // whose emptiness could be read as a pass.
-      const report = await catalog.probe(
-        db as never,
-        connectionOfPlane(group.plane, config),
-        schemaOfPlane(group.plane, config),
-        group.rows.map((relation) => relation.relation),
-        group.column
-      )
-      assertRowScopeRlsPresent(report, group.rows)
+    // THE PROBE LOOP IS AN `else` AND THAT IS NOT TIDYING. `EngineCatalog` has no `probe` member
+    // until the `none` arm is narrowed out, so before the deferral above could return rather than
+    // throw, falling through to this loop was unreachable and the narrowing was free. It is
+    // reachable now in an `ace` command, where there is nothing to probe with and nothing to
+    // report, so the deferred warning is the whole of what that process can say.
+    else {
+      for (const group of groups.values()) {
+        // THREE INVARIANTS MEET ON THIS ONE CALL. ISO-08 made the probe read the roles this
+        // connection holds in the same call on the same connection, so the role comparison can never
+        // be handed a set read against a different `current_user`. ISO-06 made the reader the DRIVER's
+        // declaration rather than an import, so "can this engine be questioned" is answered by a
+        // declaration and never by a name compared here. And ISO-07 made what comes back a REPORT
+        // whose only accessor is a total `verdictFor`, so there is no collection at this call site
+        // whose emptiness could be read as a pass.
+        const report = await catalog.probe(
+          db as never,
+          connectionOfPlane(group.plane, config),
+          schemaOfPlane(group.plane, config),
+          group.rows.map((relation) => relation.relation),
+          group.column
+        )
+        assertRowScopeRlsPresent(report, group.rows)
+      }
     }
   }
 
@@ -218,10 +285,11 @@ export async function verifyRowScopeBackstop(
       `hand-written top-level orWhere escapes.`
 
     if ('declinable' in entry.declinable) {
-      throw new IsolationConfigException(
+      refuseOrDefer(
         `${shared} This plane cannot be declined: ${entry.declinable.reason} Run ` +
           `node ace migration:run.`
       )
+      continue
     }
 
     const flag = entry.declinable.flag
@@ -239,7 +307,7 @@ export async function verifyRowScopeBackstop(
       continue
     }
 
-    throw new IsolationConfigException(
+    refuseOrDefer(
       `${shared} Run the "${entry.installedBy}" migration (node ace migration:run), or, if this ` +
         `deployment deliberately runs without the engine backstop on this plane, set ${flag}: true ` +
         `in config/multitenancy.ts. sol refuses rather than warning because the two states it ` +
@@ -331,22 +399,52 @@ export async function verifyRowScopeBackstop(
       const lines = refused.map(
         (finding) => `  - [${finding.kind}] ${finding.object}: ${finding.reads}`
       )
-      throw new IsolationConfigException(
+      const unkeyed =
         `Refusing to boot: the engine resolves a reference between two per-tenant relations without ` +
-          `consulting any policy in 06-isolation.md, so these constraints cross the tenant ` +
-          `boundary.\n${lines.join('\n')}\n` +
-          `A reference from one tenant's row to another's is ACCEPTED, the same reference to an id ` +
-          `that exists for nobody is refused 23503 and is therefore an existence oracle over another ` +
-          `tenant's primary keys, the referenced row can then not be deleted by its owner, and under ` +
-          `ON DELETE CASCADE its owner's delete destroys the referencing row. The repair carries the ` +
-          `tenant column on both sides at the same position, FOREIGN KEY (tenant_column, parent_id) ` +
-          `REFERENCES parent (tenant_column, id), answered by UNIQUE (tenant_column, id) on the ` +
-          `parent, and it is staged: ADD CONSTRAINT ... NOT VALID first, then VALIDATE, then drop the ` +
-          `old single-column reference, whose lock is the widest of the three. 06-isolation.md's ` +
-          `ISO-17 carries the measured lock and index costs, and they are not small.`
-      )
+        `consulting any policy in 06-isolation.md, so these constraints cross the tenant ` +
+        `boundary.\n${lines.join('\n')}\n` +
+        `A reference from one tenant's row to another's is ACCEPTED, the same reference to an id ` +
+        `that exists for nobody is refused 23503 and is therefore an existence oracle over another ` +
+        `tenant's primary keys, the referenced row can then not be deleted by its owner, and under ` +
+        `ON DELETE CASCADE its owner's delete destroys the referencing row. The repair carries the ` +
+        `tenant column on both sides at the same position, FOREIGN KEY (tenant_column, parent_id) ` +
+        `REFERENCES parent (tenant_column, id), answered by UNIQUE (tenant_column, id) on the ` +
+        `parent, and it is staged: ADD CONSTRAINT ... NOT VALID first, then VALIDATE, then drop the ` +
+        `old single-column reference, whose lock is the widest of the three. 06-isolation.md's ` +
+        `ISO-17 carries the measured lock and index costs, and they are not small.`
+
+      // ISO-17'S DECLINE FLAG, WHICH `06-isolation.md` SPECIFIED AND NOTHING LANDED. The design's
+      // own closing round added two things to stop this refusal being a deadlock, and the round of
+      // 2026-11-04 measured that neither arrived: the flag appeared nowhere in the package while
+      // four documents named it, and the refusal fired in every `ace` command. This is the flag.
+      //
+      // It is a POSTURE and not a per-constraint exception list, which the design states and the
+      // pass that proposed the list had withdrawn: it declares that this host's references are
+      // unkeyed, it admits no entries, and sol derives nothing from it. Attached to the refusal and
+      // never to a warning, which is discipline rule 7 and what `acknowledgeNoBackofficeBackstop`
+      // and `acknowledgeUnadjudicatedEngineVersion` already do.
+      if (config.isolation?.acknowledgeUnkeyedTenantReferences === true) {
+        warn(
+          `multitenancy: ${unkeyed} The configuration sets ` +
+            `isolation.acknowledgeUnkeyedTenantReferences, so sol is booting with these references ` +
+            `in place. Every read above is available to request-path code inside one tenant's ` +
+            `claim with no platform session in existence, and node ace doctor reports this posture.`
+        )
+      } else {
+        refuseOrDefer(
+          `${unkeyed} If this deployment cannot carry the composite keys today, set ` +
+            `isolation.acknowledgeUnkeyedTenantReferences: true in config/multitenancy.ts, which ` +
+            `declares the posture in writing rather than leaving the host to choose between an ` +
+            `outage and a rollback.`
+        )
+      }
     }
-    for (const finding of findings) {
+    // THE NON-REFUSING FINDINGS ONLY, and the filter is what the deferral made necessary. Before
+    // this change a refusing finding threw, so this loop only ever saw reportable ones and could
+    // say "ISO-17 reports this rather than refusing" about every row it printed. Now a refusing
+    // finding can reach here, in an `ace` command or under the flag, and printing that sentence
+    // beside it would tell the operator the opposite of what just happened.
+    for (const finding of findings.filter((row) => !row.refuses)) {
       warn(
         `multitenancy: [${finding.kind}] ${finding.object}. ${finding.reads}. ISO-17 reports this ` +
           `rather than refusing, and node ace doctor lists it.`
