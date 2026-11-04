@@ -40,7 +40,19 @@ the document owning its surface; five rows declare one, each with a reason the g
 `design/core-readiness/HANDOFF.md` is the measured inventory the design rests on: 68 demands on the
 kernel and 124 defects in the old core, every row anchored to a file and a line.
 
-**WAVE 4 HAS STARTED AND ISO-01 IS ITS FIRST COMMIT**, which `06-isolation.md` section 4 puts before
+**WAVE 4'S CODE IS ALL LANDED AND ITS ROUND HAS NOW BEEN SAT, AND THE ROUND IS THE THING TO READ.**
+`design/sol-build/WAVE-4-2026-11-04-the-close-and-the-round.md` records ISO-16, ISO-17, ABI-05 and
+ABI-03, and carries the one behaviour-only round the deadline allows, taken over waves 3 and 4
+together by four lenses in four worktrees with one lens given a side. **It raised 27 findings, 20 of
+them blocking, and none is fixed**, so do not read "wave 4 is closed" as "wave 4 is finished". The
+three worst are that a host which installs sol the documented way cannot boot, because three separate
+refusals name a repair that is a migration and AdonisJS boots every provider before it builds the
+migration runner; that the two migration stubs wave 4 added cannot be rendered by the engine that
+publishes them, measured against three stubs that render as the control; and that ISO-06's choke and
+ISO-12's relation hooks can each be removed with all 22 guards, the typecheck and the whole suite
+green. Wave 3 still owes a narrative record of its own.
+
+**ISO-01 IS WAVE 4'S FIRST COMMIT**, which `06-isolation.md` section 4 puts before
 everything else in the wave without exception, because ISO-02's `forTenant` needs to know the tenant
 column and which models are exempt. Every model declares `static plane` as a VALUE and a shared-plane
 model declares `static scope` beside it, with **no default anywhere**: `planeOf` is total over the
@@ -93,15 +105,14 @@ session EXISTS here, and `enterTenant`, `ActiveTenantScope`'s `actor` member, th
 per-statement session check, the `seal.tenant_context` widening and `tenant_exec`'s system session are
 the second, which is where `actor` lands with the code that reads it rather than a wave early.
 
-**The two platform MINTS are not here and four documents say so**, which is the thing to check before
-planning against this commit. `session.readTransaction` and `session.unattributedTransaction`, their
-brands, and SCP-04's adapter branch admitting them are `06-isolation.md`'s ISO-13 and land in wave 4;
-section 4 of `08-scope.md`, SCP-04's extension of 2026-09-16, `20-execution.md`'s wave 3 paragraph and
-`tenant_adapter.ts`'s own docblock all carry that, three of them with a correction note saying the
-review's second panel moved them out of wave 3. So the two RECORDED LIMIT tests in
-`scoped_transaction.spec.ts` stay GREEN here and go red in wave 4, and a session in this tree is
-written and attributes its entries while nothing in the engine reads it yet, which section 4 calls the
-honest intermediate state.
+**The two platform MINTS LANDED on 2026-11-03 in `036983a`, and this paragraph said they were absent
+for a day after they arrived.** `session.readTransaction` is at `src/scope/platform_session.ts:360`
+and `session.unattributedTransaction` at `:374`, and `/types` publishes both on the interface. They
+were wave 4's ISO-13 item, which is why four documents place them outside wave 3, and the sentence
+below is what one lens of the round of 2026-11-04 built an argument on before having to retract it,
+which is the measured cost of a stale line in the file every session reads first. What was true when
+it was written and is false now: the two RECORDED LIMIT tests in `scoped_transaction.spec.ts` were
+green while nothing in the engine read a session. Check the tree before trusting either half.
 
 Five things about it diverge from what a document predicted, and each is named where a reader meets it
 rather than in a record. **`/types` publishes `PlatformSession` as an INTERFACE** while the class with
