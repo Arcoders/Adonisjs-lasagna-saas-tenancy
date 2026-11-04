@@ -263,6 +263,43 @@ export const REGISTER = [
   { file: 'check-japa-thunk-contract.mjs', state: ACTIVE, selfTest: false, wave: 2, why: 'it IS a canary against the installed @japa/runner, so its subject is a third-party contract rather than a rule of ours; wave 2 decides whether a canary can have a meaningful self-test at all' },
   { file: 'check-typecheck-covers-tests.mjs', state: ACTIVE, selfTest: false, wave: 2, why: 'carried from the frozen root with no self-test; wave 2 writes one' },
   {
+    file: 'check-deprecation-dates.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: 4,
+    // ABI-05 NAMED THIS FILE IN ITS OWN MECHANISM FIELD AND THE FILE DID NOT EXIST, which is the R4
+    // shape with the fuse lit: a control written down, reviewed, cited by a generated table and read
+    // by nothing. Its subject was violated at the same time, which is how the absence was found
+    // rather than reasoned about: `src/audit/audit_log_service.ts` carried `@deprecated` with no
+    // removal date from the day of the carry and the `/audit` golden printed it.
+    //
+    // The horizon is a decision this gate makes and says so, because ABI-05's block requires a date
+    // and is silent about how to choose one. The gate SUGGESTS six months in its failure message and
+    // enforces no horizon, since a host-facing symbol and an internal alias do not deserve the same
+    // one and a rule forcing them equal would be obeyed by writing the minimum. That ABI-05 should
+    // carry the horizon is owed rather than done quietly: editing an invariant body owes a
+    // behaviour-only closing round.
+    why: "ABI-05's gate, which its mechanism field named and nobody had written, closing the AWAITED row that said its own subject was already here and that what it needed was the date or the scanner that refuses the absence. Both, on 2026-11-04. Fails on a @deprecated with no removal date or a date that is not a real day, and WARNS rather than failing when a floor has passed, which is the invariant's own fail posture. 19 self-test cases, and it was watched going red on the one real violation before it was fixed",
+  },
+  {
+    file: 'check-tenant-keys.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: 4,
+    // ISO-17's scan half. The invariant's own guard field asks for the fourteen planted shapes of
+    // `g6_mutants.mjs` RUN against the same query, each asserting its finding kind by name, and that
+    // needs a PostgreSQL this tree does not have: the fault-injection tier is where that lands and
+    // ISO-17's `spec` anchor stays declared debt for it. What this gate does instead is hold the
+    // carried body against the evidence that measured it, in both directions, plus the vocabulary
+    // against the statement's own emitted kinds and the refusing pair against the evidence's.
+    //
+    // It reads the SOURCE and not the build, which is a deliberate difference from
+    // `check-rls-scope-choke.mjs`: that gate judges a rendering, this one judges a literal, and
+    // `npm run check` runs before `build:all` in the cadence of `20-execution.md` section 5, so a
+    // carry check importing the build would be judging whatever was compiled last.
+    why: "ISO-17's scan: holds the 197-line catalog derivation against design/sol-build/_evidence/decision-17-2026-09-18 in both directions, so a carried body that was measured against a live cluster cannot be edited here with every gate green. 19 self-test cases",
+  },
+  {
     file: 'check-mutant-campaigns.mjs',
     state: ACTIVE,
     selfTest: true,
@@ -337,12 +374,6 @@ export const REGISTER = [
     state: AWAITED,
     wave: 11,
     why: "ABI-04's scan: it runs abi-demand.mjs across the workspace and fails when a published symbol has no importer and no @publishedFor tag. The workspace is one package, so every one of sol's published symbols has no importer today and the run would report hundreds. Its subject is the consumers, and the first arrives with the AI satellite re-pointed onto sol",
-  },
-  {
-    file: 'check-deprecation-dates.mjs',
-    state: AWAITED,
-    wave: 2,
-    why: "ABI-05's scan, and ITS SUBJECT IS ALREADY HERE, so this row is owed by the wave in progress rather than by a later one: src/audit/audit_log_service.ts:35 carries `@deprecated Renamed to {@link LogOptions}` with no removal date, which ABI-05 requires in the form `removed no earlier than <ISO date>`, and etc/sol.audit.api.md prints the tag on LogActionOptions. Closing it needs the date, which is the user's call, or the scanner that refuses the absence",
   },
   { file: 'check-stub-render.mjs', state: AWAITED, wave: 2, why: "renders every stub through AdonisJS's Stub class; sol's `configure` and its stubs are carried in wave 2" },
   { file: 'check-migration-order.mjs', state: AWAITED, wave: 3, why: "guards a migration that runs before the table it needs; sol's first migration is wave 3's, under ordering 11" },

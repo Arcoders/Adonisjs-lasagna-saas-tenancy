@@ -70,6 +70,23 @@ export function answerIso15(
     return { rows: [{ ...ISO15_CLEAN_LAYER_ONE }] }
   }
 
+  // ISO-17's reference derivation, answered as a host whose keys are correct: NO findings at all.
+  //
+  // THE FRAGMENT IS THE BINDING THIS STATEMENT ALONE CARRIES, which is the lesson this file already
+  // records twice, about axis 4 and the plane-function read and then about the privilege trial and
+  // layer one. A fragment like `pg_constraint` or `reference-without-tenant` would match more than one
+  // statement or match this module's own prose; `AS sol_declared(...)` is the substitution sol makes
+  // to the carried body and exists nowhere else.
+  //
+  // AN EMPTY ANSWER IS A REAL ANSWER HERE and not a stand-in shrug: ISO-17 is a total read whose
+  // subject on a correct host produces nothing, which is what its own `Additive or breaking` field
+  // measured about the only corpus this design has. A fixture that answered findings would make every
+  // spec in this package boot through a refusal, and a spec that WANTS a finding drives
+  // `deriveReferenceFindings` directly, where the kind is the input rather than a row to parse.
+  if (sql.includes('AS sol_declared(relname, tenant_col, tenant_null)')) {
+    return { rows: [] }
+  }
+
   // ISO-16's version read. 170003 and not a round 170000, because the fixture should look like a
   // cluster somebody actually runs and because the refusal quotes the number it read: a spec asserting
   // on that sentence then pins the digits the engine would have given rather than a placeholder.

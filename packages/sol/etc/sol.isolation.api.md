@@ -106,10 +106,29 @@ export interface CatalogColumn<T> {
 export type CatalogValue<E> = E extends CatalogColumn<infer T> ? T : never;
 
 // @public
+export interface DeclaredSubject {
+    // (undocumented)
+    readonly relations: readonly string[];
+    // (undocumented)
+    readonly tenantColumns: readonly (string | null)[];
+    // (undocumented)
+    readonly tenantNulls: readonly (string | null)[];
+}
+
+// @public
+export function declaredSubjectOf(relations: readonly ProtectedRelation[]): DeclaredSubject;
+
+// @public
 export const DEFAULT_BACKOFFICE_RLS_GUC: "app.backoffice_tenant_id";
 
 // @public
 export const DEFAULT_RLS_GUC: "app.tenant_id";
+
+// @public
+export function deriveReferenceFindings(rows: readonly {
+    readonly finding?: unknown;
+    readonly obj?: unknown;
+}[]): readonly ReferenceFinding[];
 
 // @public (undocumented)
 export interface DestroyOptions {
@@ -459,6 +478,16 @@ export function probeRuntimeRoleShape(db: {
 }): Promise<RuntimeRoleFacts>;
 
 // @public
+export function probeTenantKeys(db: {
+    connection(name: string): {
+        rawQuery(sql: string, bindings?: unknown[]): Promise<any>;
+    };
+}, connectionName: string, schema: string, subject: DeclaredSubject): Promise<readonly {
+    readonly finding?: unknown;
+    readonly obj?: unknown;
+}[]>;
+
+// @public
 export interface ProtectedRelation {
     readonly model: string;
     readonly plane: RowScopePlane;
@@ -509,6 +538,92 @@ export class ReadReplicaService {
 
 // @public
 export const RECORDED_MAJORS: number[];
+
+// @public
+export const REFERENCE_FINDING_KINDS: {
+    readonly 'reference-without-tenant': {
+        readonly refuses: true;
+        readonly reads: "a foreign key between two per-tenant relations that does not carry and pair the tenant column, which the engine resolves across the tenant boundary with row security bypassed";
+    };
+    readonly 'reference-action-writes-tenant': {
+        readonly refuses: true;
+        readonly reads: "a referential action that writes the tenant column, which is ON UPDATE SET NULL or SET DEFAULT, since ON UPDATE takes no column list at all and so rewrites every referencing column";
+    };
+    readonly 'declared-relation-missing': {
+        readonly refuses: false;
+        readonly reads: "a relation ISO-01 declared that the schema does not have, reported rather than taking the whole read down with 42P01";
+    };
+    readonly 'declared-column-missing': {
+        readonly refuses: false;
+        readonly reads: "a declared tenant column the relation does not carry, which is its own finding rather than a NULL that downgrades a refusal to a report";
+    };
+    readonly 'relation-not-declared': {
+        readonly refuses: false;
+        readonly reads: "a relation in the plane schema that no model declared, whose rows may belong to a tenant through a parent while no column says so";
+    };
+    readonly 'reference-from-undeclared-relation': {
+        readonly refuses: false;
+        readonly reads: "a reference INTO a per-tenant relation from one nobody declared, which is the shape of the only cascade sol itself ships that crosses tenants";
+    };
+    readonly 'reference-to-undeclared-relation': {
+        readonly refuses: false;
+        readonly reads: "a reference from a per-tenant relation to one nobody declared, so the parent has no tenant column to pair with";
+    };
+    readonly 'reference-tenant-nullable': {
+        readonly refuses: false;
+        readonly reads: "a reference whose tenant column is nullable on either side, where the composite key is not a tighter check but no check at all, because MATCH SIMPLE skips a key with any null in it";
+    };
+    readonly 'reference-partitioned': {
+        readonly refuses: false;
+        readonly reads: "a reference with a partitioned relation on either end, where the shape this invariant asks for cannot be written: a unique constraint on a partitioned table must contain every partition column";
+    };
+    readonly 'reference-action-clears-tenant': {
+        readonly refuses: false;
+        readonly reads: "ON DELETE SET NULL or SET DEFAULT over the tenant column, which publishes the row to every tenant or hands it to whoever the column default names";
+    };
+    readonly 'reference-action-cascades-tenant': {
+        readonly refuses: false;
+        readonly reads: "ON UPDATE CASCADE over the tenant column, reported rather than refused because it moves a subtree consistently and no tenant can reach it";
+    };
+    readonly 'reference-not-validated': {
+        readonly refuses: false;
+        readonly reads: "a constraint added NOT VALID and never validated, which refuses the next crossing row and says nothing about the rows already there";
+    };
+    readonly 'unique-key-fleet-wide': {
+        readonly refuses: false;
+        readonly reads: "a unique key on a per-tenant relation that does not carry the tenant column, which is an INVENTORY line and never a refusal, because a deliberately fleet-wide key is indistinguishable in the catalog from one that forgot the tenant";
+    };
+    readonly 'unique-index-invalid': {
+        readonly refuses: false;
+        readonly reads: "a unique index left behind invalid, which a cancelled CREATE UNIQUE INDEX CONCURRENTLY produces and whose retry then fails 42P07";
+    };
+    readonly 'surrogate-key-sequential': {
+        readonly refuses: false;
+        readonly reads: "a per-tenant relation whose surrogate primary key is sequential rather than random, which is the one fact that decides whether the ON CONFLICT value oracle is reachable at all";
+    };
+    readonly 'exclusion-without-tenant-equality': {
+        readonly refuses: false;
+        readonly reads: "an exclusion constraint a caller can collide with that does not carry the tenant column under equality, which separates one tenant namespace from another one range at a time";
+    };
+};
+
+// @public
+export interface ReferenceFinding {
+    // (undocumented)
+    readonly kind: ReferenceFindingKind;
+    // (undocumented)
+    readonly object: string;
+    // (undocumented)
+    readonly reads: string;
+    // (undocumented)
+    readonly refuses: boolean;
+}
+
+// @public
+export type ReferenceFindingKind = keyof typeof REFERENCE_FINDING_KINDS;
+
+// @public
+export const REFUSING_FINDING_KINDS: ("reference-without-tenant" | "reference-action-writes-tenant" | "declared-relation-missing" | "declared-column-missing" | "relation-not-declared" | "reference-from-undeclared-relation" | "reference-to-undeclared-relation" | "reference-tenant-nullable" | "reference-partitioned" | "reference-action-clears-tenant" | "reference-action-cascades-tenant" | "reference-not-validated" | "unique-key-fleet-wide" | "unique-index-invalid" | "surrogate-key-sequential" | "exclusion-without-tenant-equality")[];
 
 // @public
 export function registerRelationScopeHooks(models: readonly unknown[]): number;
@@ -815,6 +930,12 @@ export interface TableLocationSchema {
     readonly kind: 'schema';
     readonly schema: string;
 }
+
+// @public
+export const TENANT_KEY_DERIVATION_SQL = "\nWITH RECURSIVE resolved AS (\n  -- Qualified with the schema and never left to search_path: ISO-15 empties search_path for the\n  -- duration of its own axes, and an unqualified to_regclass there resolves every declared name to\n  -- NULL, which is this whole read answering silently green on a host with a crossing reference.\n  SELECT relname,\n         to_regclass(CASE WHEN strpos(relname, '.') > 0 THEN relname ELSE ($1 || '.' || relname) END) AS relid,\n         tenant_col, tenant_null\n    FROM unnest($2::text[], $3::text[], $4::text[])\n           AS sol_declared(relname, tenant_col, tenant_null)\n),\nfamily(root, relid, tenant_col, tenant_null) AS (\n  SELECT r.relid, r.relid, r.tenant_col, r.tenant_null FROM resolved r WHERE r.relid IS NOT NULL\n  UNION ALL\n  SELECT f.root, i.inhrelid, f.tenant_col, f.tenant_null FROM family f JOIN pg_inherits i ON i.inhparent = f.relid\n),\nper_tenant AS (\n  SELECT f.*, a.attnotnull AS tenant_not_null, c.relkind\n    FROM family f\n    JOIN pg_class c ON c.oid = f.relid\n    LEFT JOIN pg_attribute a ON a.attrelid = f.relid AND a.attname = f.tenant_col\n   WHERE f.tenant_col IS NOT NULL\n),\nuniverse AS (\n  SELECT c.oid, c.oid::regclass::text AS obj FROM pg_class c\n   WHERE c.relnamespace = $1::regnamespace AND c.relkind IN ('r', 'p')\n),\n-- Every unique index on a per-tenant relation whose key a caller can collide with. This is an\n-- INVENTORY and not a refusal: a key that is fleet-wide on purpose, a provider's id or an\n-- idempotency key, is indistinguishable in the catalog from one that forgot the tenant.\nuniq AS (\n  SELECT f.relid, i.indexrelid::regclass::text AS obj,\n         (SELECT bool_or(a.attname = f.tenant_col)\n            FROM generate_series(0, i.indnkeyatts - 1) AS s\n            JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[s]) AS carries_tenant,\n         (SELECT bool_or(i.indkey[s] = 0) FROM generate_series(0, i.indnkeyatts - 1) AS s) AS has_expression,\n         -- A surrogate key is the PRIMARY key whose caller-supplied part is one engine-generated\n         -- column. The partition columns do not count against it: a partitioned table's primary key\n         -- must contain them, so requiring one column outright printed one line per partition, on a\n         -- daily-partitioned relation one more every day.\n         (i.indisprimary\n          AND EXISTS (\n            SELECT 1 FROM pg_attribute a\n              LEFT JOIN pg_attrdef ad ON ad.adrelid = a.attrelid AND ad.adnum = a.attnum\n             WHERE a.attrelid = i.indrelid AND a.attnum = i.indkey[0]\n               AND (a.attidentity IN ('a', 'd')\n                 OR pg_get_expr(ad.adbin, ad.adrelid) ~ '^(nextval[(]|gen_random_uuid[(][)]|uuidv7[(][)])'))\n          AND NOT EXISTS (\n            SELECT 1 FROM generate_series(1, i.indnkeyatts - 1) AS s\n             WHERE NOT EXISTS (\n               SELECT 1 FROM pg_partitioned_table pt\n                WHERE pt.partrelid = i.indrelid\n                  AND i.indkey[s] = ANY (pt.partattrs::int2[]))\n               AND NOT EXISTS (\n               SELECT 1 FROM pg_inherits inh\n                 JOIN pg_partitioned_table pt2 ON pt2.partrelid = inh.inhparent\n                WHERE inh.inhrelid = i.indrelid\n                  AND i.indkey[s] = ANY (pt2.partattrs::int2[])))) AS surrogate,\n         i.indisvalid,\n         (has_table_privilege(current_user, i.indrelid, 'INSERT')\n          OR has_table_privilege(current_user, i.indrelid, 'UPDATE')) AS collidable\n    FROM per_tenant f\n    JOIN pg_index i ON i.indrelid = f.relid AND i.indisunique\n),\nfk AS (\n  SELECT c.conname::text AS obj, c.convalidated, c.confdeltype, c.confupdtype,\n         child.tenant_not_null AND parent.tenant_not_null AS both_not_null,\n         child.tenant_null AS child_meaning,\n         parent.relkind AS parent_relkind, child.relkind AS child_relkind,\n         (SELECT bool_or(ac.attname = child.tenant_col)\n            FROM generate_subscripts(c.conkey, 1) AS s\n            JOIN pg_attribute ac ON ac.attrelid = c.conrelid AND ac.attnum = c.conkey[s]) AS child_carries,\n         (SELECT bool_and((ac.attname = child.tenant_col) = (ap.attname = parent.tenant_col))\n            FROM generate_subscripts(c.conkey, 1) AS s\n            JOIN pg_attribute ac ON ac.attrelid = c.conrelid AND ac.attnum = c.conkey[s]\n            JOIN pg_attribute ap ON ap.attrelid = c.confrelid AND ap.attnum = c.confkey[s]) AS paired,\n         (to_jsonb(c) ->> 'confdelsetcols') AS del_set_cols,\n         array_length(c.conkey, 1) AS key_width,\n         (SELECT a.attnum FROM pg_attribute a\n           WHERE a.attrelid = c.conrelid AND a.attname = child.tenant_col) AS child_col_attnum\n    FROM pg_constraint c\n    JOIN per_tenant child ON child.relid = c.conrelid\n    JOIN per_tenant parent ON parent.relid = c.confrelid\n   WHERE c.contype = 'f'\n     -- A partition inherits its parent's constraint as a row of its own, so without this the same\n     -- constraint is read once per partition and the partitioned case is judged as a plain one.\n     AND c.conparentid = 0\n),\n-- The shape the only cascade sol ships already has: a relation nobody declared, referencing a\n-- declared per-tenant relation. Its rows belong to a tenant through their parent and no column says\n-- so, which is section 7's decision 1, and until that lands nothing else in this document sees it.\nfk_from_undeclared AS (\n  SELECT c.conname::text AS obj\n    FROM pg_constraint c\n    JOIN universe u ON u.oid = c.conrelid\n    JOIN per_tenant parent ON parent.relid = c.confrelid\n   WHERE c.contype = 'f'\n     AND NOT EXISTS (SELECT 1 FROM family f WHERE f.relid = c.conrelid)\n),\n-- And the same reference read from the other end: a declared per-tenant child naming a parent that\n-- nothing declared, so nothing knows whether that parent's rows belong to a tenant.\nfk_to_undeclared AS (\n  SELECT c.conname::text AS obj\n    FROM pg_constraint c\n    JOIN per_tenant child ON child.relid = c.conrelid\n    JOIN universe u ON u.oid = c.confrelid\n   WHERE c.contype = 'f'\n     AND NOT EXISTS (SELECT 1 FROM family f WHERE f.relid = c.confrelid)\n),\nexc AS (\n  SELECT c.conname::text AS obj,\n         (SELECT bool_or(a.attname = f.tenant_col AND op.oprname = '=')\n            FROM generate_subscripts(c.conkey, 1) AS s\n            JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[s]\n            JOIN pg_operator op ON op.oid = c.conexclop[s]) AS carries_tenant_eq,\n         (has_table_privilege(current_user, c.conrelid, 'INSERT')\n          OR has_table_privilege(current_user, c.conrelid, 'UPDATE')) AS collidable\n    FROM pg_constraint c\n    JOIN per_tenant f ON f.relid = c.conrelid\n   WHERE c.contype = 'x'\n)\n-- REFUSING kinds: a reference that can be written across the boundary, on a shape where the repair\n-- exists. Everything else reports.\nSELECT DISTINCT 'reference-without-tenant' AS finding, obj FROM fk\n WHERE both_not_null AND parent_relkind = 'r' AND child_relkind = 'r'\n   AND (child_carries IS NOT TRUE OR paired IS NOT TRUE)\nUNION ALL\n-- An action that WRITES the tenant column, on the composite shape ISO-17 prescribes. The delete path\n-- takes a column list and the UPDATE path does not: PostgreSQL refuses a column list on ON UPDATE with\n-- 0A000, so any update action of that kind writes every referencing column, the tenant included, and\n-- there is no spelling that keeps the action and protects the column. The two paths are therefore read\n-- separately, which the first version did not do: it read the delete path's list as though it governed\n-- both, so the repair this invariant recommends silenced the check that recommends it.\nSELECT DISTINCT 'reference-action-writes-tenant', obj FROM fk\n WHERE child_carries AND key_width > 1\n   AND (confupdtype IN ('n', 'd')\n     OR (confdeltype IN ('n', 'd')\n         AND (del_set_cols IS NULL OR del_set_cols = ''\n              OR del_set_cols ~ ('(^|[^0-9])' || child_col_attnum || '([^0-9]|$)'))))\nUNION ALL\n-- REPORTING kinds.\nSELECT 'declared-relation-missing', relname FROM resolved WHERE relid IS NULL\nUNION ALL\n-- A declared column the relation does not carry left every later test NULL, so a rename nobody\n-- followed downgraded a refusal to a report. It is its own finding instead.\nSELECT DISTINCT 'declared-column-missing', f.relid::regclass::text FROM per_tenant f WHERE f.tenant_not_null IS NULL\nUNION ALL\nSELECT DISTINCT 'relation-not-declared', u.obj FROM universe u\n WHERE NOT EXISTS (SELECT 1 FROM family f WHERE f.relid = u.oid)\nUNION ALL\nSELECT DISTINCT 'reference-from-undeclared-relation', obj FROM fk_from_undeclared\nUNION ALL\nSELECT DISTINCT 'reference-to-undeclared-relation', obj FROM fk_to_undeclared\nUNION ALL\nSELECT DISTINCT 'reference-tenant-nullable', obj FROM fk\n WHERE both_not_null IS NOT TRUE AND (child_carries IS NOT TRUE OR paired IS NOT TRUE)\nUNION ALL\nSELECT DISTINCT 'reference-partitioned', obj FROM fk\n WHERE (parent_relkind = 'p' OR child_relkind = 'p')\n   AND (child_carries IS NOT TRUE OR paired IS NOT TRUE)\nUNION ALL\n-- The corpus's deliberate shape: a reference whose whole key IS the tenant column, where an action\n-- that nulls it is the host detaching a row from a tenant on purpose. Reported and never refused.\nSELECT DISTINCT 'reference-action-clears-tenant', obj FROM fk\n WHERE child_carries AND key_width = 1 AND child_meaning IS DISTINCT FROM 'unattributed'\n   AND (confdeltype IN ('n', 'd') OR confupdtype IN ('n', 'd'))\nUNION ALL\n-- A cascade writes the tenant column by definition, and it is the one write of it that keeps a subtree\n-- consistent rather than moving a row across a boundary. Reported, because the statement that reaches\n-- it is the provisioning connection's and never a tenant's, and because a boot that passes must not be\n-- read as saying no action writes the column.\nSELECT DISTINCT 'reference-action-cascades-tenant', obj FROM fk\n WHERE child_carries AND key_width > 1 AND confupdtype = 'c'\nUNION ALL\nSELECT DISTINCT 'reference-not-validated', obj FROM fk WHERE convalidated IS FALSE\nUNION ALL\nSELECT DISTINCT 'unique-key-fleet-wide', obj FROM uniq\n WHERE collidable AND indisvalid AND NOT surrogate AND (carries_tenant IS NOT TRUE OR has_expression)\nUNION ALL\nSELECT DISTINCT 'unique-index-invalid', obj FROM uniq WHERE NOT indisvalid\nUNION ALL\n-- The line that decides whether the residual oracle over a surrogate key is arithmetic or guesswork.\n-- The exemption above treats a sequence and a random default alike, which is right for exempting a\n-- key from the inventory and wrong for telling an operator which relations are exposed, so the fact\n-- is produced here rather than promised in prose.\nSELECT DISTINCT 'surrogate-key-sequential', i.indexrelid::regclass::text\n  FROM per_tenant f\n  JOIN pg_index i ON i.indrelid = f.relid AND i.indisprimary\n  JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0]\n  LEFT JOIN pg_attrdef ad ON ad.adrelid = a.attrelid AND ad.adnum = a.attnum\n WHERE (a.attidentity IN ('a', 'd')\n    OR pg_get_expr(ad.adbin, ad.adrelid) ~ '^nextval[(]')\n   -- The root only: a partition carries the same key and naming each one is the per-partition noise\n   -- this pass removed from the inventory one finding earlier.\n   AND NOT EXISTS (SELECT 1 FROM pg_inherits inh WHERE inh.inhrelid = i.indrelid)\nUNION ALL\nSELECT DISTINCT 'exclusion-without-tenant-equality', obj FROM exc WHERE collidable AND carries_tenant_eq IS NOT TRUE\nORDER BY 1, 2";
+
+// @public
+export const TENANT_KEY_STATEMENT_HOME = "src/isolation/rls_boot_probe.ts";
 
 // @public
 export function unadjudicatedEngineMessage(adjudication: EngineAdjudication): string;

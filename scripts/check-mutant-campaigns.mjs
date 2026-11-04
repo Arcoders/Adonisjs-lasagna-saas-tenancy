@@ -92,9 +92,9 @@ export const DRY_RUN = '--dry-run'
  * Raising it is part of the diff that adds a campaign, and that is the point: a campaign joins the
  * gate in the same commit that writes it, rather than whenever somebody remembers. It read 13 when
  * this gate landed on 2026-11-03, against four committed documents that said ten, and 14 an hour
- * later when ISO-16 brought its own.
+ * later when ISO-16 brought its own, and 15 when ISO-17 did.
  */
-export const CAMPAIGN_FLOOR = 14
+export const CAMPAIGN_FLOOR = 15
 
 /** The handlers rule 4 requires of a campaign that mutates the tree it runs in. */
 export const RESTORE_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP']
@@ -123,6 +123,7 @@ export const POSTURE = {
   'round-2026-11-03/kill-iso13-mutants.mjs': 'tree',
   'round-2026-11-03/kill-iso14-mutants.mjs': 'tree',
   'round-2026-11-03/kill-iso16-mutants.mjs': 'tree',
+  'round-2026-11-04/kill-iso17-mutants.mjs': 'tree',
 }
 
 /** One path spelling, so a row and a walked path compare on Windows too. */

@@ -87,7 +87,20 @@ const APPLIED = [
  * probe is called and with which schema and column, and a reader that only answered could not tell
  * one call from three.
  */
-function fakeDb(options: { applied?: string[]; relations?: string[] } = {}) {
+function fakeDb(
+  options: {
+    applied?: string[]
+    relations?: string[]
+    /**
+     * ISO-17's findings, injected so a case can drive the boot block rather than the decider.
+     *
+     * It is intercepted BEFORE `answerIso15`, whose own ISO-17 branch answers no findings, because a
+     * fixture that could only answer "correct" leaves the refusal and the per-plane loop with no
+     * witness at all. Those are the two things no unit case reached until 2026-11-04.
+     */
+    referenceFindings?: { finding: string; obj: string }[]
+  } = {}
+) {
   const calls: { connection: string; sql: string; bindings: unknown[] }[] = []
   const applied = options.applied ?? APPLIED
   // WHICH RELATIONS HAVE A NULLABLE TENANT COLUMN, derived from the declarations rather than
@@ -117,6 +130,11 @@ function fakeDb(options: { applied?: string[]; relations?: string[] } = {}) {
           // axis its recorded set. It is chained FIRST and returns `undefined` for everything else,
           // so a statement neither side recognises still falls through to the branches below rather
           // than becoming an empty result that reads like a clean answer.
+          // ISO-17's derivation, recognised by the binding its statement alone carries, and answered
+          // before ISO-15's chain so a case can inject findings the shared fixture cannot.
+          if (sql.includes('AS sol_declared(relname, tenant_col, tenant_null)')) {
+            return { rows: options.referenceFindings ?? [] }
+          }
           const iso15 = answerIso15(sql, bindings)
           if (iso15) return iso15
           if (sql.includes('information_schema.tables')) {
@@ -599,6 +617,156 @@ test.group('ISO-05 teardown reads the derivation too', (group) => {
       assert.lengthOf(deletes, 0, 'and it issues no DELETE on the way to refusing')
     } finally {
       __setRowScopeLucidForTests()
+    }
+  })
+})
+
+/**
+ * ISO-17's boot block, which had no unit witness at all until 2026-11-04.
+ *
+ * WHY IT IS HERE AND NOT IN `tenant_keys.spec.ts`. That file drives the decider, which is a pure
+ * function of rows: it pins the vocabulary, the throw on an undeclared kind and the shape of the
+ * subject. What it cannot reach is the three decisions the BOOT makes around it, and each of them is a
+ * line somebody could change without a single case going red: whether a refusing finding actually
+ * refuses, whether the read happens once per plane with that plane's own schema, and whether the
+ * subject is the unfiltered derived set or the one the applied backstop migration filtered. The third
+ * is the one ISO-17 spends a paragraph on, because a host that declined its row policies under
+ * `acknowledgeNoBackofficeBackstop` declined POLICIES and did not thereby decline referential
+ * integrity.
+ */
+test.group('ISO-17 the boot read, its refusal and its subject', () => {
+  const driver = new RowScopePgDriver({ centralConnectionName: 'central_conn' })
+  const scopedOf = (models: readonly unknown[]) =>
+    deriveScopedRelations(models, driver.protection, 'tenant_id')
+
+  const run = (
+    db: ReturnType<typeof fakeDb>,
+    scoped: ReturnType<typeof scopedOf>,
+    warn: (message: string) => void = () => {}
+  ) =>
+    verifyRowScopeBackstop({
+      db,
+      config: CONFIG,
+      protection: driver.protection,
+      catalog: driver.catalog,
+      scoped,
+      warn,
+    })
+
+  test('a refusing finding refuses the boot, naming the kind and the constraint', async ({
+    assert,
+  }) => {
+    const db = fakeDb({
+      referenceFindings: [
+        { finding: 'reference-without-tenant', obj: 'invoices_customer_id_fkey' },
+      ],
+    })
+    try {
+      await run(db, scopedOf([FixtureOrder, FixtureInvoice]))
+      assert.fail('the boot should have been refused')
+    } catch (error) {
+      const message = String((error as Error).message)
+      assert.include(message, 'reference-without-tenant')
+      assert.include(message, 'invoices_customer_id_fkey')
+      // The repair, because a refusal an operator cannot act on is one they route around. The staged
+      // path and its three steps are ISO-17's, and the widest lock is the last one.
+      assert.include(message, 'NOT VALID')
+      assert.include(message, 'REFERENCES parent (tenant_column, id)')
+    }
+  })
+
+  test('and a reporting finding WARNS while the boot proceeds', async ({ assert }) => {
+    // Fourteen of the sixteen kinds are lines rather than refusals, and the split is read off the
+    // vocabulary. Every one of them is a shape a host can hold on purpose, like a deliberately
+    // fleet-wide idempotency key, or cannot repair at all, like the unique constraint a partitioned
+    // parent refuses outright.
+    const warnings: string[] = []
+    const db = fakeDb({
+      referenceFindings: [{ finding: 'unique-key-fleet-wide', obj: 'invoices_number_key' }],
+    })
+    await run(db, scopedOf([FixtureOrder, FixtureInvoice]), (message) => warnings.push(message))
+    assert.isTrue(
+      warnings.some(
+        (w) => w.includes('unique-key-fleet-wide') && w.includes('invoices_number_key')
+      ),
+      JSON.stringify(warnings)
+    )
+  })
+
+  test('the derivation runs once per plane, with that plane own schema', async ({ assert }) => {
+    // One read for both planes would pass the shared plane's schema with the tenant plane's
+    // relations, and the statement resolves a declared name against a SCHEMA: every one of them would
+    // resolve to NULL, which the derivation reports rather than refusing. That is this whole
+    // invariant answering green on a host that has the defect, which is the same failure its own
+    // closing round measured about `search_path`.
+    const db = fakeDb()
+    const scoped = scopedOf([FixtureOrder, FixtureInvoice])
+    await run(db, scoped)
+    const reads = db.calls.filter((call) =>
+      call.sql.includes('AS sol_declared(relname, tenant_col, tenant_null)')
+    )
+    assert.lengthOf(reads, 2)
+    assert.deepEqual(
+      reads.map((call) => call.bindings[0]).sort(),
+      [CONFIG.backofficeSchemaName, CONFIG.centralSchemaName].sort()
+    )
+    // And on the plane's own connection, for the same reason: a catalog read on another connection
+    // answers about another database.
+    assert.deepEqual(
+      reads.map((call) => call.connection).sort(),
+      [CONFIG.backofficeConnectionName, CONFIG.centralConnectionName].sort()
+    )
+
+    // EACH READ CARRIES ITS OWN PLANE'S RELATIONS AND NOT THE WHOLE SET, which is the half the first
+    // version of this case missed and a mutant found. Collapsing the per-plane filter leaves the
+    // COUNT at two and the SCHEMAS right, so every assertion above still passes while each read is
+    // handed the other plane's relations too: those resolve to NULL against the wrong schema, the
+    // derivation reports them as `declared-relation-missing` rather than refusing, and the real
+    // references never get judged. The count and the schema are not the property; the PAIRING is.
+    for (const read of reads) {
+      const plane = read.bindings[0] === CONFIG.backofficeSchemaName ? 'backoffice' : 'tenant'
+      const expected = scoped
+        .filter((relation) => relation.plane === plane)
+        .map((relation) => relation.relation)
+        .sort()
+      assert.deepEqual(
+        [...(read.bindings[1] as string[])].sort(),
+        expected,
+        `the ${plane} read was handed ${JSON.stringify(read.bindings[1])}`
+      )
+      assert.isAbove(expected.length, 0, `the fixture gives ${plane} no relation to pair`)
+    }
+  })
+
+  test('A HOST THAT DECLINED THE BACKSTOP IS STILL READ, which is the paragraph ISO-17 spends', async ({
+    assert,
+  }) => {
+    // The scenario the invariant names, and the first version of this case tested the wrong host.
+    // "No migration applied" is a host ISO-05 refuses outright, so ISO-17 not reading it is moot: it
+    // does not boot either way. The host that MATTERS is the one that set
+    // `acknowledgeNoBackofficeBackstop` and therefore BOOTS with no row policies on its shared plane,
+    // because it declined POLICIES and did not thereby decline referential integrity. One boolean
+    // waiving a second guarantee is the conflation section 7's decision 13 spent a pass undoing, and
+    // what keeps them apart in code is one identifier: `scoped` and not `relations`, the latter being
+    // `scoped` filtered by the armed planes. Nothing but this case notices if it changes.
+    const schemaDriver = new SchemaPgDriver()
+    const scoped = deriveScopedRelations([FixtureInvoice], schemaDriver.protection, 'tenant_id')
+    const db = fakeDb({ applied: [] })
+    await verifyRowScopeBackstop({
+      db,
+      config: { ...SCHEMA_PG_CONFIG, acknowledgeNoBackofficeBackstop: true },
+      protection: schemaDriver.protection,
+      catalog: schemaDriver.catalog,
+      scoped,
+      warn: () => {},
+    })
+    const reads = db.calls.filter((call) =>
+      call.sql.includes('AS sol_declared(relname, tenant_col, tenant_null)')
+    )
+    assert.isAbove(reads.length, 0, 'ISO-17 read nothing on a host that declined its row policies')
+    const named = reads.flatMap((call) => call.bindings[1] as string[])
+    for (const relation of scoped) {
+      assert.include(named, relation.relation)
     }
   })
 })

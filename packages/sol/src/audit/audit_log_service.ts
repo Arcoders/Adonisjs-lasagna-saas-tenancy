@@ -32,7 +32,11 @@ export interface LogOptions {
  * {@link AuditLogService.log} to describe one audit entry through fields such as
  * `tenantId`, `actorType`, `actorId`, the required `action`, optional `metadata`,
  * and `ipAddress`. Prefer importing `LogOptions` directly in new code.
- * @deprecated Renamed to {@link LogOptions}; `log()` takes log options, not "action" options.
+ * @deprecated Use {@link LogOptions}, removed no earlier than 2027-05-04. Renamed because `log()`
+ * takes log options and not "action" options, so the old name described a parameter that never
+ * existed. The floor is six months from the day ABI-05 acquired its gate, which is the horizon
+ * `scripts/check-deprecation-dates.mjs` suggests rather than one this alias earned: it is an alias of
+ * a type, it costs a line, and nothing in this repository imports it.
  */
 export type LogActionOptions = LogOptions
 

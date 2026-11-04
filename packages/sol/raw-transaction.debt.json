@@ -235,11 +235,12 @@
     },
     "src/isolation/rls_boot_probe.ts": {
       "connection": {
-        "count": 3,
+        "count": 4,
         "planes": [
-          "central"
+          "central",
+          "backoffice"
         ],
-        "why": "The boot probe reading pg_class and pg_policies to confirm row security is armed on the relations the RLS bundle protects. `boot/isolation_wiring.ts` calls it with config.centralConnectionName, and a catalogue read answers for the whole cluster, so no tenant scope exists or is wanted at boot. ISO-15 and ISO-09's plane-function guard added two more reads to this module in wave 4 and the count binds both ways, so it moves with them rather than being widened once and left loose. ISO-15's layer-one and layer-two statements run on EVERY connection the application serves with, which is the central one and the shared plane's when they are two, because a role set read on another connection answers about another `current_user`; ISO-09's extension reads the plane's six functions and the policies that depend on them, per armed plane. Neither carries a tenant scope and neither wants one: a catalog read answers for the cluster."
+        "why": "ISO-17 ADDED THE FOURTH ON 2026-11-04 AND ALSO THE SECOND PLANE, which is why this row names two now. Its derivation runs once per plane in the subject rather than once for the fleet, because the statement resolves a declared relation name against a SCHEMA and the two planes live in two: passing the shared plane's schema with the tenant plane's relations resolves every name to NULL, which the derivation reports rather than refusing, so one read for both would be this whole invariant answering green on a host that has the defect. It cannot be a scope-minted transaction for the same reason the three below cannot: it is a catalog read that answers for the cluster, it runs at boot before any tenant is classified, and ISO-17's subject is deliberately every declared relation rather than the ones one tenant can see. The boot probe reading pg_class and pg_policies to confirm row security is armed on the relations the RLS bundle protects. `boot/isolation_wiring.ts` calls it with config.centralConnectionName, and a catalogue read answers for the whole cluster, so no tenant scope exists or is wanted at boot. ISO-15 and ISO-09's plane-function guard added two more reads to this module in wave 4 and the count binds both ways, so it moves with them rather than being widened once and left loose. ISO-15's layer-one and layer-two statements run on EVERY connection the application serves with, which is the central one and the shared plane's when they are two, because a role set read on another connection answers about another `current_user`; ISO-09's extension reads the plane's six functions and the policies that depend on them, per armed plane. Neither carries a tenant scope and neither wants one: a catalog read answers for the cluster."
       }
     },
     "src/isolation/unpublished/derive_connection_ceiling.ts": {

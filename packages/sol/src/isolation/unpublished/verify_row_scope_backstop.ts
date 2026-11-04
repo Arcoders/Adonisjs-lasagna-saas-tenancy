@@ -13,7 +13,9 @@ import {
 import type { EngineCatalog } from '../engine_catalog.js'
 import { IMMUTABLE_TABLES } from '../../audit/immutable_tables.js'
 import { PLATFORM_SESSION_RELATIONS } from '../platform_read_functions.js'
-import { probeRuntimeRoleShape } from '../rls_boot_probe.js'
+import { probeRuntimeRoleShape, probeTenantKeys } from '../rls_boot_probe.js'
+import { declaredSubjectOf, deriveReferenceFindings } from '../tenant_keys.js'
+import type { ReferenceFinding } from '../tenant_keys.js'
 import { assertRuntimeRoleShape } from './runtime_role_verdict.js'
 import { recordAcknowledgedRoleFindings } from './runtime_role_report.js'
 import {
@@ -292,6 +294,66 @@ export async function verifyRowScopeBackstop(
   // `runtime_role_posture_unknown` as a warning on a host that is entirely correct. A false warning on
   // a correct host is how an operator learns to stop reading the report, so the empty list is written
   // first and the engine block overwrites it with what it found.
+  // ---- ISO-17: the engine's referential integrity reads no policy -----------------------------
+  //
+  // THE SUBJECT IS `scoped` AND NOT `relations`, and the difference is the invariant. `relations` is
+  // `scoped` filtered by the armed planes, which is the applied backstop migration; ISO-17 says in so
+  // many words that its subject is deliberately NOT that, because a host that declined its row
+  // policies under `acknowledgeNoBackofficeBackstop` declined POLICIES and did not thereby decline
+  // referential integrity. One boolean waiving a second guarantee is the conflation section 7's
+  // decision 13 spent a pass undoing. It is also both sources rather than one: `scoped` is
+  // `deriveScopedRelations`'s result, which answers for the shared plane from ISO-01's declarations
+  // and for the tenant plane under `rowscope-pg` from the driver's configured column, and a subject
+  // read from ISO-01 alone omits every tenant-plane relation on the one driver where the row
+  // predicate is the whole wall.
+  if (catalog.catalog === 'engine') {
+    const planes = [...new Set(scoped.map((relation) => relation.plane))]
+    const findings: ReferenceFinding[] = []
+    for (const plane of planes) {
+      const onPlane = scoped.filter((relation) => relation.plane === plane)
+      if (onPlane.length === 0) continue
+      const rows = await probeTenantKeys(
+        db as never,
+        connectionOfPlane(plane, config),
+        schemaOfPlane(plane, config),
+        declaredSubjectOf(onPlane)
+      )
+      findings.push(...deriveReferenceFindings(rows))
+    }
+
+    // TWO KINDS REFUSE AND FOURTEEN ARE LINES, and the split is read off the vocabulary rather than
+    // compared against a list here. Every other kind is a shape a host can hold on purpose, like a
+    // deliberately fleet-wide idempotency key, or cannot repair at all, like the unique constraint a
+    // partitioned parent refuses outright, and `00-foundation.md`'s discipline rule 8 is that a
+    // control which cannot be obeyed is not a control.
+    const refused = findings.filter((finding) => finding.refuses)
+    if (refused.length > 0) {
+      const lines = refused.map(
+        (finding) => `  - [${finding.kind}] ${finding.object}: ${finding.reads}`
+      )
+      throw new IsolationConfigException(
+        `Refusing to boot: the engine resolves a reference between two per-tenant relations without ` +
+          `consulting any policy in 06-isolation.md, so these constraints cross the tenant ` +
+          `boundary.\n${lines.join('\n')}\n` +
+          `A reference from one tenant's row to another's is ACCEPTED, the same reference to an id ` +
+          `that exists for nobody is refused 23503 and is therefore an existence oracle over another ` +
+          `tenant's primary keys, the referenced row can then not be deleted by its owner, and under ` +
+          `ON DELETE CASCADE its owner's delete destroys the referencing row. The repair carries the ` +
+          `tenant column on both sides at the same position, FOREIGN KEY (tenant_column, parent_id) ` +
+          `REFERENCES parent (tenant_column, id), answered by UNIQUE (tenant_column, id) on the ` +
+          `parent, and it is staged: ADD CONSTRAINT ... NOT VALID first, then VALIDATE, then drop the ` +
+          `old single-column reference, whose lock is the widest of the three. 06-isolation.md's ` +
+          `ISO-17 carries the measured lock and index costs, and they are not small.`
+      )
+    }
+    for (const finding of findings) {
+      warn(
+        `multitenancy: [${finding.kind}] ${finding.object}. ${finding.reads}. ISO-17 reports this ` +
+          `rather than refusing, and node ace doctor lists it.`
+      )
+    }
+  }
+
   recordAcknowledgedRoleFindings([])
 
   // THE TRIGGER IS THE DRIVER'S OWN DECLARATION AND NEVER ITS NAME, which is ISO-06's rule applied
