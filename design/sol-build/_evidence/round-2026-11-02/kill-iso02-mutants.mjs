@@ -58,7 +58,14 @@ const NEWLINE = String.fromCharCode(10)
 const F = {
   base: 'packages/sol/src/models/tenant_backoffice_model.ts',
   mixin: 'packages/sol/src/models/planes.ts',
-  list: 'packages/sol/src/models/unpublished/narrowed_statics.ts',
+  // MOVED OUT OF `unpublished/` ON 2026-11-05, which is a path change and not a subject change.
+  // Finding 16's repair put the narrowing into `PerTenantBackofficePlane`'s declared return type, so
+  // `NarrowedStatics` became reachable from a published signature of `/models` while living in a
+  // directory no entry publishes, which is exactly what ABI-08 refuses. The array moved to the
+  // published directory with it, because the type is derived from the array and a published type
+  // naming an unpublished one is the same violation one step along. The mutants below read the same
+  // twenty-two names in the same file.
+  list: 'packages/sol/src/models/narrowed_statics.ts',
   body: 'packages/sol/src/models/unpublished/for_tenant.ts',
   column: 'packages/sol/src/models/tenant_column.ts',
   rowScope: 'packages/sol/src/isolation/row_scope.ts',
@@ -348,9 +355,9 @@ const MUTANTS = [
     mustKill: 'spec',
     what: 'the adapter assignment loop reduced to one class',
     file: F.wiring,
-    from: '    for (const model of SOL_BASE_MODELS) model.$adapter = unifiedAdapter',
-    to: '    SOL_BASE_MODELS[0]!.$adapter = unifiedAdapter',
-    why: 'a hand-written assignment again, in the shape the repaired one replaced',
+    from: '      ;(model as unknown as { $adapter?: unknown }).$adapter = unifiedAdapter',
+    to: '      void model',
+    why: "a hand-written assignment again, in the shape the repaired one replaced. RE-POINTED 2026-11-05 for finding 15: the loop's subject widened from SOL_BASE_MODELS to every registered model, because a model composed the documented way extends no sol base class and so got neither this adapter nor its plane's connection. The mutant now removes the assignment from inside the loop rather than collapsing the loop, which is the same property on a subject one class wider",
   },
   {
     n: 26,
@@ -358,12 +365,12 @@ const MUTANTS = [
     what: 'the connection assignment deriving the wrong plane',
     file: F.wiring,
     from: [
-      "      if (plane === 'backoffice') model.connection = config.backofficeConnectionName",
-      "      else if (plane === 'central') model.connection = config.centralConnectionName",
+      "      if (plane === 'backoffice') target.connection = config.backofficeConnectionName",
+      "      else if (plane === 'central') target.connection = config.centralConnectionName",
     ].join(NEWLINE),
     to: [
-      "      if (plane === 'backoffice') model.connection = config.centralConnectionName",
-      "      else if (plane === 'central') model.connection = config.backofficeConnectionName",
+      "      if (plane === 'backoffice') target.connection = config.centralConnectionName",
+      "      else if (plane === 'central') target.connection = config.backofficeConnectionName",
     ].join(NEWLINE),
     why: 'the derivation being wrong rather than absent, which a loop makes possible and which only a per-plane assertion sees',
   },

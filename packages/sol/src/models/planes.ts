@@ -1,5 +1,6 @@
 import type { LucidModel } from '@adonisjs/lucid/types/model'
 import type { LucidBaseModelClass } from './tracks_data_changes.js'
+import type { NarrowedStatics } from './narrowed_statics.js'
 import type { ScopeDeclared } from './registry.js'
 import type { RowScopeBound } from '../types/row_scope.js'
 import type { ActiveTenantScope } from '../types/scope.js'
@@ -49,10 +50,30 @@ import type { TenantBackofficeModel } from './tenant_backoffice_model.js'
  * Per-tenant storage, routed by the active `IsolationDriver`. The tenant plane owes no scope axis: a
  * relation inside one tenant's own schema or database needs no column to say whose it is.
  */
-export function TenantPlane<T extends LucidBaseModelClass>(Base: T) {
+export function TenantPlane<T extends LucidBaseModelClass>(Base: T): T & { plane: 'tenant' } {
   class WithTenantPlane extends Base {
     static plane = 'tenant' as const
   }
+  // THE RETURN TYPE IS `T & ...` AND NOT THE CLASS'S OWN, which is finding 16 of the round of
+  // 2026-11-04 and the reason every Lucid static on a composed model was a compile error. Inferred,
+  // the return is `typeof WithTenantPlane`, and that type is not assignable to `LucidModel`: a
+  // composed model then failed `.query()`, `.find()`, `.all()` and seven more with TS2684 or TS2769
+  // while `truncate`, `save` and `delete` compiled, which is the combination that kept finding 15
+  // reachable, because the authoring shape this document calls the DEFAULT looked usable and had no
+  // query surface at all. Measured: ten diagnostics on `compose(BaseModel, TenantPlane)`.
+  //
+  // AND THERE IS NO CAST, which is a correction of this very comment made the same day. The first
+  // repair wrote `as unknown as T & { plane: 'tenant' }` and this paragraph said the cast was the
+  // unavoidable price, on the reasoning that TypeScript cannot verify a class extending a type
+  // variable against that variable. Measured: it can. With the annotation present and the cast
+  // removed the typecheck stays at zero, so the compiler is CHECKING the intersection rather than
+  // being told it. Leaving the assertion in would have been the hole SCP-01's record names in those
+  // words, an assertion that does not check the shape it asserts, sitting in front of a compiler that
+  // would have checked it.
+  //
+  // So the annotation is the mechanism and the plant that proves it is removing BOTH: with neither,
+  // seven diagnostics come back at TS2684 and TS2769. Removing the cast alone changes nothing, which
+  // is how the redundancy was found.
   return WithTenantPlane
 }
 
@@ -65,10 +86,14 @@ export function TenantPlane<T extends LucidBaseModelClass>(Base: T) {
  * think about whether this table is per-tenant" is the question, and a default here is the answer
  * ISO-01 exists to delete.
  */
-export function BackofficePlane<T extends LucidBaseModelClass>(Base: T) {
+export function BackofficePlane<T extends LucidBaseModelClass>(
+  Base: T
+): T & { plane: 'backoffice' } {
   class WithBackofficePlane extends Base {
     static plane = 'backoffice' as const
   }
+  // `T & ...` for the reason `TenantPlane` records above: the inferred class type is not assignable
+  // to `LucidModel` and a composed model loses its whole query surface.
   return WithBackofficePlane
 }
 
@@ -80,7 +105,21 @@ export function BackofficePlane<T extends LucidBaseModelClass>(Base: T) {
  * writes `tenantColumn`, `tenantNull` and `platformRead`. That is the division of labour ISO-01
  * settled: a shim writes what it can know, and the compiler asks for the rest at the choke.
  */
-export function PerTenantBackofficePlane<T extends LucidBaseModelClass>(Base: T) {
+export function PerTenantBackofficePlane<T extends LucidBaseModelClass>(
+  Base: T
+): T & {
+  plane: 'backoffice'
+  scope: 'per-tenant'
+  // ISO-02'S ENTRY TRAVELS IN THE TYPE TOO, and leaving it out was the first thing the typecheck
+  // said: three spec call sites lost `forTenant` the moment the return stopped being the class's own
+  // type. The signature is the one `TenantBackofficeModel` carries, because both forms delegate to the
+  // same `buildForTenantQuery`, which is what `unpublished/for_tenant.ts` exists to keep true.
+  forTenant: <TModel extends LucidBaseModelClass & ForTenantCallable>(
+    this: TModel,
+    scope: ActiveTenantScope,
+    bound: RowScopeBound<'backoffice'>
+  ) => ScopedModelQuery<LucidModel, InstanceType<TModel>>
+} & NarrowedStatics {
   class WithPerTenantBackofficePlane extends Base {
     static plane = 'backoffice' as const
     static scope = 'per-tenant' as const
@@ -89,7 +128,7 @@ export function PerTenantBackofficePlane<T extends LucidBaseModelClass>(Base: T)
     // doing the same load-bearing work: without it each line emits `static <name>;` into the
     // composed class and assigns `undefined` over the inherited function, which `tsc` cannot see and
     // `check-emitted-statics.mjs` is red on. The list is NOT repeated as data here, which is the
-    // point of `unpublished/narrowed_statics.ts`: the scan holds these lines against that array for
+    // point of `narrowed_statics.ts`: the scan holds these lines against that array for
     // both forms, so a name added there with no line here is red and a line here with no name there
     // is red too. Read that file before editing one of them.
     declare static all: never
@@ -134,6 +173,13 @@ export function PerTenantBackofficePlane<T extends LucidBaseModelClass>(Base: T)
       >
     }
   }
+  // `T & ...` for the reason `TenantPlane` records, AND the narrowing carried in the type, which is
+  // the half that matters here. Without `NarrowedStatics` the intersection would hand this composed form
+  // back the twenty-two statics the `declare static <name>: never` lines below exist to take away: the
+  // class body would narrow them and the return type would widen them straight back, leaving the
+  // `declare` lines there to read and meaning nothing, which is worse than not having them. The type is
+  // DERIVED from `NARROWED_MODEL_STATICS`, so it is a third reader of one array rather than a third place
+  // the twenty-two names are written.
   return WithPerTenantBackofficePlane
 }
 

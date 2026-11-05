@@ -21,7 +21,7 @@
  * person meets, the second is the only one whose subject is the artefact a host installs.
  *
  * RULE 3 IS THE OTHER DIRECTION AND IT IS THE ONE THAT KEEPS THE LIST HONEST. The narrowed names live
- * in `src/models/unpublished/narrowed_statics.ts` as data, and the `declare static` lines live on two
+ * in `src/models/narrowed_statics.ts` as data, and the `declare static` lines live on two
  * authoring forms as source text. Rule 3 holds them against each other in BOTH directions, per form:
  * a name in the array with no line is red, and a line with no name in the array is red. Without it the
  * array would be a comment, and adding a name to it while forgetting one of the two classes would
@@ -66,7 +66,7 @@ function refuseOldNode() {
 const PACKAGE_DEFAULT = 'packages/sol'
 
 /** Where the array of narrowed names lives, relative to the package. */
-const LIST_SOURCE = 'src/models/unpublished/narrowed_statics.ts'
+const LIST_SOURCE = 'src/models/narrowed_statics.ts'
 
 /**
  * The two authoring forms that carry the lines, and the class name inside each file whose body is the

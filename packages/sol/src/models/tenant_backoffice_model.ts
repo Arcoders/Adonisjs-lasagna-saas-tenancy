@@ -54,7 +54,7 @@ import type { LucidBaseModelClass } from './tracks_data_changes.js'
  * derivation rather than a person: `lucid_static_surface.spec.ts` classifies every own property of the
  * installed `BaseModel` and every key of `LucidModel` as narrowed here, allowlisted with a written
  * reason, or a function intrinsic, and a name in none of the three is a red spec. That spec is why
- * the list is twenty-two and `06-isolation.md` says eighteen; `unpublished/narrowed_statics.ts`
+ * the list is twenty-two and `06-isolation.md` says eighteen; `narrowed_statics.ts`
  * carries the four it found and what the difference owes.
  *
  * WHAT THE NARROWING DOES NOT REACH, named here so nobody reads "unavailable" as "unreachable". It is

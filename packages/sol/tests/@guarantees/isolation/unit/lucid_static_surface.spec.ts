@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import { createRequire } from 'node:module'
 import { BaseModel } from '@adonisjs/lucid/orm'
-import { NARROWED_MODEL_STATICS } from '../../../../src/models/unpublished/narrowed_statics.js'
+import { NARROWED_MODEL_STATICS } from '../../../../src/models/narrowed_statics.js'
 import { TenantBackofficeModel } from '../../../../src/models/tenant_backoffice_model.js'
 
 /**
@@ -150,7 +150,7 @@ test.group('ISO-02 the narrowed list is closed against Lucid', () => {
       unclassified,
       [],
       `Lucid's BaseModel carries statics ISO-02 has not classified: ${unclassified.join(', ')}. ` +
-        `Narrow it in src/models/unpublished/narrowed_statics.ts if it reaches a row, or allowlist ` +
+        `Narrow it in src/models/narrowed_statics.ts if it reaches a row, or allowlist ` +
         `it in this file with the reason it does not.`
     )
   })

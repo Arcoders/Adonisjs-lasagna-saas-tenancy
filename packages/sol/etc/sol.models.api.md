@@ -24,12 +24,9 @@ export class BackofficeBaseModel extends BaseModel {
 }
 
 // @public
-export function BackofficePlane<T extends LucidBaseModelClass>(Base: T): {
-    new (...args: any[]): {
-        [x: string]: any;
-    };
-    plane: "backoffice";
-} & T;
+export function BackofficePlane<T extends LucidBaseModelClass>(Base: T): T & {
+    plane: 'backoffice';
+};
 
 // @public (undocumented)
 export class CentralBaseModel extends BaseModel {
@@ -63,36 +60,22 @@ export interface ForTenantCallable {
 export type LucidBaseModelClass = new (...args: any[]) => any;
 
 // @public
-export function PerTenantBackofficePlane<T extends LucidBaseModelClass>(Base: T): {
-    new (...args: any[]): {
-        [x: string]: any;
-    };
-    plane: "backoffice";
-    scope: "per-tenant";
-    all: never;
-    create: never;
-    createMany: never;
-    createManyQuietly: never;
-    createQuietly: never;
-    fetchOrCreateMany: never;
-    fetchOrNewUpMany: never;
-    find: never;
-    findBy: never;
-    findByOrFail: never;
-    findMany: never;
-    findManyBy: never;
-    findOrFail: never;
-    first: never;
-    firstOrCreate: never;
-    firstOrFail: never;
-    firstOrNew: never;
-    query: never;
-    transaction: never;
-    truncate: never;
-    updateOrCreate: never;
-    updateOrCreateMany: never;
-    forTenant<TModel extends LucidBaseModelClass & ForTenantCallable>(this: TModel, scope: ActiveTenantScope, bound: RowScopeBound<"backoffice">): ScopedModelQuery<LucidModel, InstanceType<TModel>>;
-} & T;
+export const NARROWED_MODEL_STATICS: readonly ["all", "create", "createMany", "createManyQuietly", "createQuietly", "fetchOrCreateMany", "fetchOrNewUpMany", "find", "findBy", "findByOrFail", "findMany", "findManyBy", "findOrFail", "first", "firstOrCreate", "firstOrFail", "firstOrNew", "query", "transaction", "truncate", "updateOrCreate", "updateOrCreateMany"];
+
+// @public
+export type NarrowedModelStatic = (typeof NARROWED_MODEL_STATICS)[number];
+
+// @public
+export type NarrowedStatics = {
+    readonly [K in NarrowedModelStatic]: never;
+};
+
+// @public
+export function PerTenantBackofficePlane<T extends LucidBaseModelClass>(Base: T): T & {
+    plane: 'backoffice';
+    scope: 'per-tenant';
+    forTenant: <TModel extends LucidBaseModelClass & ForTenantCallable>(this: TModel, scope: ActiveTenantScope, bound: RowScopeBound<'backoffice'>) => ScopedModelQuery<LucidModel, InstanceType<TModel>>;
+} & NarrowedStatics;
 
 // @public
 export type PlaneDeclaredModel = {
@@ -217,12 +200,9 @@ export class TenantColumnUndeclaredError extends Exception {
 }
 
 // @public
-export function TenantPlane<T extends LucidBaseModelClass>(Base: T): {
-    new (...args: any[]): {
-        [x: string]: any;
-    };
-    plane: "tenant";
-} & T;
+export function TenantPlane<T extends LucidBaseModelClass>(Base: T): T & {
+    plane: 'tenant';
+};
 
 // @public (undocumented)
 export function TracksDataChanges<TBase extends LucidBaseModelClass>(Base: TBase): TBase;

@@ -54,10 +54,33 @@ export const isolationWiring: ProviderInstaller = {
     // `planeOf`, total over the three planes, so a class on a plane nobody mapped is a refusal rather
     // than a class that silently keeps whatever Lucid gave it. The tenant plane is assigned nothing on
     // purpose: the driver names a connection per tenant and the adapter asks it per query.
-    for (const model of SOL_BASE_MODELS) {
+    // AND EVERY REGISTERED MODEL, not just the four base classes, which is finding 15 of the round
+    // of 2026-11-04. A model written the way `06-isolation.md` names as the DEFAULT,
+    // `compose(Schema, TenantPlane)`, extends no sol base class: its prototype chain runs to Lucid's
+    // `BaseModel`, so neither of these two loops reached it. Such a model kept Lucid's own adapter
+    // and no connection, so Lucid routed it to the host's PRIMARY connection with no refusal, no
+    // schema qualification, no SCP-04 compare and no SCP-05 check. Measured by running both loops
+    // with sentinel values and reading the statics back off every registered fixture.
+    //
+    // The base classes stay in the subject because a host model that EXTENDS one inherits the static
+    // through the prototype chain, and the registry covers the composed form and anything else a
+    // host registers. A class in both gets the same value twice, which is why the set is deduped
+    // rather than guarded: assigning the right value twice is not a state worth a branch.
+    //
+    // `planeOf` is total and throws on a model that declares no plane, which is ISO-01's refusal and
+    // is correct here: `registerModel`'s constraint already required the declaration, so a
+    // registered model without one is a model that reached the registry by a cast.
+    for (const model of new Set([...SOL_BASE_MODELS, ...registeredModels()])) {
       const plane = planeOf(model as unknown as LucidModel)
-      if (plane === 'backoffice') model.connection = config.backofficeConnectionName
-      else if (plane === 'central') model.connection = config.centralConnectionName
+      // THE CAST IS FOR THE REGISTRY'S TYPE AND NOT FOR THE VALUE. A registered model is typed
+      // `LucidBaseModelClass & PlaneDeclaredModel`, which carries the declarations sol requires and
+      // not Lucid's own statics, while `SOL_BASE_MODELS` carries both. Every member of this set is a
+      // Lucid model class at runtime, so `connection` is there on all of them; what differs is which
+      // type says so, and widening the registry's type to say it would make the registry claim
+      // something ISO-01's constraint deliberately does not ask of a model.
+      const target = model as unknown as { connection?: string }
+      if (plane === 'backoffice') target.connection = config.backofficeConnectionName
+      else if (plane === 'central') target.connection = config.centralConnectionName
     }
 
     const db = await app.container.make(Database)
@@ -217,7 +240,15 @@ export const isolationWiring: ProviderInstaller = {
     // invariant's only entry would have shipped with none of its runtime half.
     const resolvers = await app.container.make(TenantResolverRegistry)
     const unifiedAdapter = new TenantAdapter(db, drivers, resolvers)
-    for (const model of SOL_BASE_MODELS) model.$adapter = unifiedAdapter
+    // THE SAME SUBJECT AS THE CONNECTION LOOP, for the same reason: finding 15 is that a composed
+    // model got neither assignment, and an adapter is the worse half to miss. Without sol's adapter
+    // a model keeps Lucid's, which routes by connection alone, so every control this package installs
+    // at the adapter is absent for that model: the schema qualification, SCP-04's compare and
+    // SCP-05's per-statement check all live there.
+    for (const model of new Set([...SOL_BASE_MODELS, ...registeredModels()])) {
+      // The same cast and the same reason as the connection loop above.
+      ;(model as unknown as { $adapter?: unknown }).$adapter = unifiedAdapter
+    }
   },
 
   async start(ctx: InstallerContext): Promise<void> {

@@ -135,7 +135,7 @@ export const REGISTER = [
     // builds a filter with no column, which is the whole shared relation handed to one tenant. A
     // self-test case asserts `static plane;` is NOT its subject, so the boundary is testable rather
     // than asserted.
-    why: "ISO-02's four rules over two trees: the `declare` on every narrowed line in the source, the twenty-two names held against `src/models/unpublished/narrowed_statics.ts` in BOTH directions and on BOTH authoring forms, the emitted own static over build/src/models/, and `tenantColumn`'s shadow. 24 self-test cases, the last of them the real package. The two emit rules print NOT RUN without a build, since `npm run check` runs before `build:all` in the cadence",
+    why: "ISO-02's four rules over two trees: the `declare` on every narrowed line in the source, the twenty-two names held against `src/models/narrowed_statics.ts` in BOTH directions and on BOTH authoring forms, the emitted own static over build/src/models/, and `tenantColumn`'s shadow. 24 self-test cases, the last of them the real package. The two emit rules print NOT RUN without a build, since `npm run check` runs before `build:all` in the cadence",
   },
   {
     file: 'check-rls-catalog-projection.mjs',

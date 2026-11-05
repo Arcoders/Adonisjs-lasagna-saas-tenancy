@@ -1,9 +1,9 @@
 import { test } from '@japa/runner'
 import { compose } from '@adonisjs/core/helpers'
 import { BaseModel } from '@adonisjs/lucid/orm'
-import { PerTenantBackofficePlane } from '../../../src/models/planes.js'
+import { PerTenantBackofficePlane, TenantPlane } from '../../../src/models/planes.js'
 import { TenantBackofficeModel } from '../../../src/models/tenant_backoffice_model.js'
-import { NARROWED_MODEL_STATICS } from '../../../src/models/unpublished/narrowed_statics.js'
+import { NARROWED_MODEL_STATICS } from '../../../src/models/narrowed_statics.js'
 import type { RowScopeBound } from '../../../src/types/row_scope.js'
 import type { ActiveTenantScope } from '../../../src/types/scope.js'
 import { FixtureInvoice, FixtureLedgerEntry } from '../../fixtures/models/declared_models.js'
@@ -188,4 +188,75 @@ export async function theRowTypeSurvives(): Promise<void> {
     const asModel: FixtureLedgerEntry = row
     void asModel
   }
+}
+
+// -------------------------------------------------------------------------------------------------
+// findings 16 and 17 of the round of 2026-11-04: the composed authoring form.
+// -------------------------------------------------------------------------------------------------
+
+/**
+ * FINDING 16: a model composed the DEFAULT documented way has a query surface at all.
+ *
+ * Every Lucid static on a composed model used to be a compile error under `strictNullChecks` alone:
+ * ten diagnostics, nine TS2684 and one TS2769, measured on this exact shape, while `truncate`,
+ * `save` and `delete` compiled. That combination is what kept finding 15 reachable, because the
+ * authoring form `06-isolation.md` names as the default looked usable and could not run a query.
+ *
+ * The cause was the mixins returning their own anonymous class type, which is not assignable to
+ * `LucidModel`, and NOT `exactOptionalPropertyTypes` as ISO-01's record attributed it. Each mixin now
+ * annotates its return as `T & { ... }`. This function is the witness: nothing calls it, and it
+ * failing to compile is the defect returning.
+ */
+export async function composedModelHasAQuerySurface(): Promise<void> {
+  class Composed extends compose(BaseModel, TenantPlane) {
+    static override table = 'composed_probe'
+  }
+  void Composed.query()
+  void (await Composed.find(1))
+  void (await Composed.findOrFail(1))
+  void (await Composed.all())
+  void (await Composed.first())
+  void (await Composed.findBy('id', 1))
+  void (await Composed.findMany([1]))
+  // And the plane the mixin wrote is still readable as a literal, so the repair did not buy the
+  // query surface by widening away the declaration the whole invariant turns on.
+  const plane: 'tenant' = Composed.plane
+  void plane
+}
+
+/**
+ * FINDING 17: the narrowing reaches the COMPOSED form and not only the two base classes.
+ *
+ * ISO-02's twenty-two `never` statics existed on `TenantBackofficeModel` and
+ * `PerTenantBackofficePlane`'s class body, and the type `registerModel` constrains by does not
+ * require them, so a per-tenant shared-plane model could satisfy the constraint with all twenty-two
+ * callable. Finding 16's repair made that worse before it made it better: an intersection of
+ * `T & { plane; scope }` alone hands the composed form back every static the `declare static
+ * <name>: never` lines exist to take away, leaving those lines to read and meaning nothing.
+ *
+ * So the return type carries `NarrowedStatics`, DERIVED from `NARROWED_MODEL_STATICS` rather than
+ * written out again, and these directives are what hold it. If the narrowing stopped reaching this
+ * form, each `@ts-expect-error` below would become an unused-directive error and this file would go
+ * red, which is the direction that matters: a control that quietly stops applying.
+ */
+export async function theNarrowingReachesTheComposedForm(): Promise<void> {
+  class ComposedShared extends compose(BaseModel, PerTenantBackofficePlane) {
+    static override table = 'composed_shared_probe'
+    static tenantColumn = 'tenant_id' as const
+    static tenantNull = 'not-null' as const
+    static platformRead = { denied: 'a fixture' } as const
+  }
+
+  // @ts-expect-error `find` is narrowed to never on a per-tenant backoffice model, composed or not
+  void (await ComposedShared.find(1))
+  // @ts-expect-error `query` is narrowed to never, which is the one the 45 blind sites used
+  void ComposedShared.query()
+  // @ts-expect-error `create` is narrowed to never, so a write cannot skip the scope either
+  void (await ComposedShared.create({}))
+  // @ts-expect-error `transaction` is narrowed to never, which SCP-04 is the reason for
+  void (await ComposedShared.transaction())
+
+  // AND `forTenant` IS STILL THERE, which is the anti-inert half: a return type that narrowed
+  // everything would satisfy the four directives above and leave the form with no way in at all.
+  void ComposedShared.forTenant(scope, bound)
 }

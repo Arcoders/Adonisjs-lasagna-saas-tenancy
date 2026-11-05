@@ -1,6 +1,7 @@
 export * from './across_tenants.js'
 export * from './backoffice_base_model.js'
 export * from './central_base_model.js'
+export * from './narrowed_statics.js'
 export * from './plane.js'
 export * from './planes.js'
 export * from './registry.js'

@@ -71,3 +71,22 @@ export const NARROWED_MODEL_STATICS = [
 
 /** One of {@link NARROWED_MODEL_STATICS}. */
 export type NarrowedModelStatic = (typeof NARROWED_MODEL_STATICS)[number]
+
+/**
+ * The narrowing as a TYPE, derived from the same array, for a mixin's return type to intersect with.
+ *
+ * WHY IT EXISTS, added 2026-11-05 for findings 16 and 17 of the round of 2026-11-04. Finding 16's
+ * repair annotates each plane mixin's return as `T & { ... }`, because the inferred
+ * `typeof WithSomePlane` is not assignable to `LucidModel` and that cost every composed model its
+ * whole query surface. For `PerTenantBackofficePlane` the annotation has to carry ISO-02's narrowing
+ * as well, or the repair would hand the composed form back the twenty-two statics the narrowing
+ * lines exist to take away: the class body would narrow them and the return
+ * type would widen them straight back, which is a worse state than before, because the `declare`
+ * lines would still be there to read and would mean nothing.
+ *
+ * IT IS DERIVED AND NOT WRITTEN OUT, which is the whole reason this file owns the array. A second
+ * hand-written list of twenty-two names is discipline rule 3's axis declared twice, and
+ * `check-emitted-statics.mjs` already holds the class bodies against the array in both directions;
+ * this makes the type a third reader of the same one place rather than a third place.
+ */
+export type NarrowedStatics = { readonly [K in NarrowedModelStatic]: never }

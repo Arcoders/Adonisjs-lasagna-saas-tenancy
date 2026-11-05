@@ -24,6 +24,8 @@ import {
 import { registerModel } from '../../../src/models/registry.js'
 import { TenantBackofficeModel } from '../../../src/models/tenant_backoffice_model.js'
 import { registerRelationScopeHooks } from '../../../src/isolation/relation_scope_hooks.js'
+import { compose } from '@adonisjs/core/helpers'
+import { PerTenantBackofficePlane } from '../../../src/models/planes.js'
 import {
   SOL_CHAIN_MODELS,
   assertSolChainModelsRegistered,
@@ -200,6 +202,73 @@ test.group('sol base classes', () => {
           delete (model as { connection?: string }).connection
         else model.connection = beforeConnections[at]!
       })
+    }
+  })
+})
+
+test.group('ISO-01 boot reaches a COMPOSED model, not just the four base classes', () => {
+  test('a model composed the documented way gets the adapter and its plane connection', async ({
+    assert,
+  }) => {
+    // FINDING 15 OF THE ROUND OF 2026-11-04, measured the way the round measured it: run the two
+    // loops boot runs and read both statics back off the model. Boot assigned the adapter and the
+    // connection by iterating `SOL_BASE_MODELS`, four classes, and a model written the way
+    // `06-isolation.md` names as the DEFAULT, `compose(Schema, TenantPlane)`, extends none of them:
+    // its prototype chain runs to Lucid's own `BaseModel`. So it kept Lucid's adapter and had no
+    // connection, and Lucid routed it to the host's PRIMARY connection with no refusal, no schema
+    // qualification, no SCP-04 compare and no SCP-05 check. Every control this package installs at
+    // the adapter was simply absent for the authoring form the document recommends.
+    //
+    // The model is composed HERE rather than added to the fixture directory on purpose: those
+    // fixtures are walked by ISO-05's source scan, so a new one would move that comparison's
+    // expected set, which is a measurement about a different invariant.
+    class ComposedBackoffice extends compose(BaseModel, PerTenantBackofficePlane) {
+      static override table = 'composed_backoffice_things'
+      static tenantColumn = 'tenant_id' as const
+      static tenantNull = 'not-null' as const
+      static platformRead = { denied: 'a fixture for finding 15' } as const
+    }
+
+    const registered = [...modelRegistry]
+    const warnings: string[] = []
+    const ctx = bootContext(warnings)
+    setConfig(BOOT_CONFIG as unknown as MultitenancyConfig)
+    __resetModelRegistryForTests()
+    registerModel(ComposedBackoffice as never)
+    __setIsolationPreconditionDepsForTests({
+      environment: 'web',
+      db: {
+        connection: () => {
+          throw new Error('the choke read the database with no plane walled by a row predicate')
+        },
+      } as never,
+      config: BOOT_CONFIG as unknown as MultitenancyConfig,
+      protection: new SqliteMemoryDriver().protection,
+      catalog: SQLITE_NO_CATALOG,
+    })
+    try {
+      assert.isFunction(isolationWiring.boot)
+      await isolationWiring.boot!(ctx as never)
+
+      // Both statics, because missing either one is a different failure and the round named both.
+      assert.equal(
+        (ComposedBackoffice as unknown as { connection?: string }).connection,
+        'configured_backoffice',
+        'the shared plane routes to the configured backoffice connection'
+      )
+      // And it is SOL'S adapter and not merely some adapter: the base classes get the same instance,
+      // so comparing identity is what separates the repair from a model that inherited something.
+      assert.equal(
+        (ComposedBackoffice as unknown as { $adapter?: unknown }).$adapter,
+        (SOL_BASE_MODELS[0] as unknown as { $adapter?: unknown }).$adapter,
+        'one adapter for every model sol routes, composed or extended'
+      )
+    } finally {
+      __setIsolationPreconditionDepsForTests(undefined)
+      __resetConfigForTests()
+      __resetProtectedSetForTests()
+      __resetModelRegistryForTests()
+      for (const model of registered) modelRegistry.add(model)
     }
   })
 })
