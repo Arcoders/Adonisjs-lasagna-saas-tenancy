@@ -92,7 +92,17 @@ export default class ConnectionLru {
     // server connections until it has finished.
     this.#leaveBudget = registerConnectionPool({
       label: opts.label,
-      open: () => this.#map.size + this.#pendingReleases.size,
+      // DRAINING ENTRIES ARE COUNTED ONCE, not twice, corrected 2026-11-05 and found by the witness
+      // written for finding 12 rather than by reading. A declined release re-adds the entry to
+      // `#map` in its `.then` while `.finally` clears `#pendingReleases` one microtask later, so for
+      // that window the same connection was in both and the census read one too many. It erred
+      // toward refusing, so it was never going to be reported as an incident, and it is still wrong:
+      // a bound whose own count is approximate is a bound nobody can reason about, and this one is
+      // the number ISO-15's warning prints to an operator. So a name present in `#map` is counted by
+      // `#map` and nowhere else.
+      open: () =>
+        this.#map.size +
+        [...this.#pendingReleases.keys()].filter((name) => !this.#map.has(name)).length,
     })
   }
 
@@ -201,20 +211,48 @@ export default class ConnectionLru {
    * asking whether ITS OWN size reached the ceiling is what let two pools each sit under a bound
    * that was documented as absolute while their sum went past it.
    *
-   * WHAT IT STILL DOES NOT DO, named rather than implied: when this pool has no victim and another
-   * pool does, it refuses rather than asking that pool to shed. A release is asynchronous and this
-   * answer is synchronous, so there is no shedding to be had before the caller needs its answer.
-   * What makes that honest rather than lazy is {@link evictIfNeeded}, which now fires on the
-   * process ceiling in EVERY pool, so the pool that has a victim sheds it on its own next admit.
+   * IT NO LONGER YIELDS TO A VICTIM, corrected 2026-11-05, and that yield is finding 12 of the round
+   * of 2026-11-04. It used to answer `this.#victim() === undefined`, so at the ceiling an admission
+   * was GRANTED whenever a candidate victim existed, on the reasoning that the shed which follows
+   * would free the slot. The shed can decline: `releaseWhenIdle` answers false for `busy` and for
+   * `unreadable`, and `evictIfNeeded` then puts the entry back with a fresh heartbeat. So the net
+   * effect of each admission at the ceiling was one more connection and none shed, and because the
+   * growing set always contains some entry older than the grace window there was always another
+   * candidate. Measured: a ceiling of 5 reached 20 connections while refusing nothing, against a null
+   * run with a working release that stays at one.
+   *
+   * `unreadable` is the state F85 introduced, and its own docblock prices it as the ceiling refusing
+   * new tenants with a 503. It did the opposite: an unreadable pool was the most reliable way to make
+   * the bound disappear.
+   *
+   * SO THE ANSWER AT THE CEILING IS ALWAYS YES, which is what "absolute" has to mean: an admission
+   * may be granted only while the process is BELOW the bound, never on a prediction about a release
+   * that has not happened. A speculative yield cannot bound anything, because the thing it speculates
+   * about is allowed to fail.
+   *
+   * AND THE SHED IS KICKED FROM HERE, which is what keeps that from locking the pool. The objection
+   * this method's old body answered is real: eviction used to run only after a successful admit, so
+   * refusing without the victim check would have frozen the pool at the threshold for ever. Breaking
+   * that coupling is the other half of the repair, so a refusal now also asks this pool to shed and
+   * the NEXT admission finds room.
+   *
+   * THE PRICE, SAID PLAINLY. A host sitting at its ceiling with idle connections now meets one 503
+   * per shed cycle where before it met none and grew without bound. That is the ceiling's own stated
+   * meaning, which its warning already spells out, and it is the trade this correction takes. The
+   * better shape, not taken a week before publish, is for `connect` to AWAIT the pending release and
+   * re-check rather than refuse, since `connect` is already asynchronous and `settlePending` already
+   * exists for exactly that wait; that would remove the spurious refusal without weakening the bound.
    */
   atHardCeiling(): boolean {
     if (!atOrOverCeiling()) return false
-    const atCeiling = this.#victim() === undefined
-    if (atCeiling) this.#warnAtCeiling()
-    return atCeiling
+    this.#warnAtCeiling(this.#victim() !== undefined)
+    // Fire-and-forget, and deliberately AFTER the warning so an operator sees the ceiling before the
+    // pool quietly fixes itself: the next admission is the one that benefits.
+    this.evictIfNeeded()
+    return true
   }
 
-  #warnAtCeiling(): void {
+  #warnAtCeiling(sheddable: boolean): void {
     const now = this.#now()
     // Throttle: one warning per minute is enough to alert ops without flooding.
     if (now - this.#lastCeilingWarnAt < 60_000) return
@@ -229,7 +267,12 @@ export default class ConnectionLru {
           `process (${census.open} open: ${census.pools
             .map((pool) => `${pool.label}=${pool.open}`)
             .join(', ')}, plus ${INFRASTRUCTURE_CONNECTIONS} infrastructure), with ${leased} ` +
-          `connection(s) leased by a live tenant scope and none evictable. Refusing new tenant ` +
+          `connection(s) leased by a live tenant scope and ` +
+          `${
+            sheddable
+              ? 'one shed in progress, so the next admission should find room'
+              : 'none evictable'
+          }. Refusing new tenant ` +
           `connections with 503 to protect the database. Raise ` +
           `isolation.maxTenantConnectionsHardCeiling, add PgBouncer, or scale out.`
       )

@@ -454,12 +454,19 @@ test.group('F88 and F89 the process connection budget', (group) => {
     }
   })
 
-  function lruAt(label: string, clock: () => number, cap = 50) {
+  function lruAt(
+    label: string,
+    clock: () => number,
+    cap = 50,
+    // The release is a parameter since 2026-11-05: finding 12's repair makes a refusal at the
+    // ceiling ask its own pool to shed, so a case has to be able to SEE what was asked for.
+    release: (name: string) => Promise<boolean | void> = async () => true
+  ) {
     return new ConnectionLru({
       label,
       cap: () => cap,
       graceMs: () => 0,
-      release: async () => true,
+      release,
       now: clock,
     })
   }
@@ -534,18 +541,132 @@ test.group('F88 and F89 the process connection budget', (group) => {
     a.dispose()
   })
 
-  test('the ceiling yields to a victim, so an idle pool at the ceiling does not lock', ({
+  test('the ceiling REFUSES even with a stale entry, because a shed can be declined', ({
     assert,
   }) => {
-    // Carried behaviour, re-asserted because the comparison it is written against moved from the
-    // pool's size to the process's count. Refusing without the victim check would lock the pool at
-    // the threshold for ever, since eviction runs only on a successful admit.
+    // THIS CASE ASSERTED THE OPPOSITE UNTIL 2026-11-05, and the assertion it made was finding 12 of
+    // the round of 2026-11-04. It required `atHardCeiling()` to answer false while a stale entry
+    // existed, on the reasoning that the shed which follows would free the slot. A shed can decline:
+    // `releaseWhenIdle` answers false for `busy` and for `unreadable`, and `evictIfNeeded` then puts
+    // the entry back with a fresh heartbeat. So each admission at the ceiling added a connection and
+    // shed none, and a growing set always holds some entry older than the grace window, so there was
+    // always another candidate to yield to. A ceiling of 5 reached 20 connections refusing nothing.
+    //
+    // What makes "absolute" mean anything is that an admission is granted only while the process is
+    // BELOW the bound, never on a prediction about a release that is allowed to fail.
     seedConfig({ maxTenantConnections: 50, maxTenantConnectionsHardCeiling: 4 })
     let clock = 0
     const a = lruAt('A', () => clock)
     a.touch('a1')
+    a.touch('a2')
+    a.touch('a3')
+    a.touch('a4')
     clock = 10_000
-    assert.isFalse(a.atHardCeiling(), 'a stale entry is a reclaimable slot')
+    assert.isTrue(
+      a.atHardCeiling(),
+      'at the ceiling the answer is yes, whether or not something looks reclaimable'
+    )
+    a.dispose()
+  })
+
+  test('THE MEASUREMENT: a declined release can no longer grow the pool past the ceiling', async ({
+    assert,
+  }) => {
+    // FINDING 12 END TO END, in the shape the round measured it: a ceiling of 5 reached 20
+    // connections while refusing nothing. The release here always DECLINES, which is what
+    // `releaseWhenIdle` answers for `busy` and for `unreadable`, so no admission ever actually frees
+    // a slot. Before the repair each admission still yielded to the stale entry and added one, which
+    // is a bound that bounded nothing; `unreadable` is the state F85 introduced, and its own docblock
+    // prices it as the ceiling refusing new tenants with a 503.
+    //
+    // The loop drives the DRIVER'S sequence rather than the pool's internals, because that sequence
+    // is the defect: ask, and if admitted, touch and then shed.
+    seedConfig({ maxTenantConnections: 50, maxTenantConnectionsHardCeiling: 6 })
+    let clock = 0
+    const a = lruAt(
+      'A',
+      () => clock,
+      50,
+      async () => false
+    )
+
+    for (let i = 0; i < 20; i++) {
+      clock += 10_000
+      if (!a.atHardCeiling()) {
+        a.touch(`t${i}`)
+        a.evictIfNeeded()
+      }
+      // Let the declined release settle, so the count this asserts is the steady one and not a
+      // moment mid-drain.
+      await Promise.resolve()
+      await Promise.resolve()
+      assert.isAtMost(
+        openConnectionCount(),
+        6,
+        `after ${i + 1} attempt(s) the process must never be over its ceiling`
+      )
+    }
+    a.dispose()
+  })
+
+  test('and the control: a release that WORKS keeps the pool at one connection', async ({
+    assert,
+  }) => {
+    // The null run the round reported beside the defect, and it is what keeps the case above from
+    // passing for the wrong reason: a ceiling that refused everything would also never exceed its
+    // bound. With a release that actually closes, the same twenty attempts churn through one slot.
+    seedConfig({ maxTenantConnections: 50, maxTenantConnectionsHardCeiling: 6 })
+    let clock = 0
+    const a = lruAt(
+      'A',
+      () => clock,
+      50,
+      async () => true
+    )
+
+    for (let i = 0; i < 20; i++) {
+      clock += 10_000
+      if (!a.atHardCeiling()) {
+        a.touch(`t${i}`)
+        a.evictIfNeeded()
+      }
+      await Promise.resolve()
+      await Promise.resolve()
+    }
+    assert.isAtMost(openConnectionCount(), 6)
+    assert.isAbove(
+      openConnectionCount(),
+      INFRASTRUCTURE_CONNECTIONS - 1,
+      'the pool must still be serving, not locked shut'
+    )
+    a.dispose()
+  })
+
+  test('and it does not LOCK, because the refusal kicks the shed itself', ({ assert }) => {
+    // The other half of the same repair, and the objection the old body existed to answer. Eviction
+    // used to run only after a successful admit, so refusing at the ceiling would have frozen the
+    // pool at the threshold for ever. `atHardCeiling` now asks its own pool to shed on the way out,
+    // so the refusal is one 503 and not a permanent wall: the release is handed to the driver, and
+    // what this case holds is that it was ASKED FOR, which is the part the pool controls.
+    seedConfig({ maxTenantConnections: 50, maxTenantConnectionsHardCeiling: 4 })
+    let clock = 0
+    const released: string[] = []
+    const a = lruAt(
+      'A',
+      () => clock,
+      50,
+      async (name) => {
+        released.push(name)
+        return true
+      }
+    )
+    a.touch('a1')
+    a.touch('a2')
+    a.touch('a3')
+    a.touch('a4')
+    clock = 10_000
+    assert.isTrue(a.atHardCeiling())
+    assert.deepEqual(released, ['a1'], 'the refusal must also ask the oldest entry to go')
     a.dispose()
   })
 })
