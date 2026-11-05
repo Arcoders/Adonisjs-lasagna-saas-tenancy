@@ -531,7 +531,8 @@ self-test was the whole enforcement of the rule authorising every write in `_evi
 runner, `check-api-entry-coverage.mjs` 44, `check-carried-diff.mjs` 105, over which a committed campaign
 of 44 mutants leaves none alive, `check-barrel-covers-modules.mjs` 62, with a campaign of 29 at
 `_evidence/round-2026-10-31/kill-barrel-mutants.mjs`, `check-no-raw-transaction.mjs` 61, over which a campaign
-of 16 leaves none alive, `check-platform-sessions.mjs` 62, whose LAST case is the real package and is
+of 16 leaves none alive, `check-departed-relations.mjs` 19, whose departed set is DERIVED from
+`CARRY-MANIFEST.md`'s departing rows rather than listed, `check-platform-sessions.mjs` 62, whose LAST case is the real package and is
 the one that found three things on its first run, and `check-api-report.mjs` 198, whose count the register
 holds against a floor through the stamp the gate's self-test writes.
 

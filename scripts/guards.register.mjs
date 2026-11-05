@@ -99,6 +99,30 @@ export const REGISTER = [
     why: "SCP-05's scan: the two ledger functions held to the mint by shape, the three relations held to a declared row, a system source required to be an object literal with a ledger line, and HttpContextFactory refused in production code. 62 self-test cases, with the real package judged as the last one. Five of its six relation rows are owed to wave 4, because ISO-13's policy renderer, the doctor's line and ISO-15's owner read all land there",
   },
   {
+    file: 'check-departed-relations.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    // THE DEFECT THIS ROW EXISTS FOR WAS SHIPPED AND MEASURED, which is why the gate is a scan and
+    // not a convention. `enable_rls_backoffice_isolation.stub` carried eight hand-written table
+    // names and SEVEN of them had departed with their satellite packages, so the loop skipped them
+    // on every host and the file read as protection it was not providing. That is the R6 shape on
+    // the one surface where an absent relation means an absent POLICY, and nothing could see it,
+    // because a string naming a table nobody owns typechecks, lints and passes every golden.
+    //
+    // ITS SUBJECT IS DERIVED AND NOT LISTED. The departed set comes from `CARRY-MANIFEST.md`'s
+    // `departs` rows, so the day a relation leaves for a satellite the gate covers it without an
+    // edit here, and `DEPARTED_FLOOR` refuses a run whose derivation collapsed: a manifest reader
+    // that silently matched nothing would make this gate green over the whole class it guards.
+    //
+    // THE LIMIT IS IN THE LEDGER RATHER THAN IN A ROW, and it is the honest half of the row count.
+    // Billing and SSO left the old monorepo BEFORE the carry was taken, so no manifest row names
+    // them and no relation of theirs is derivable; `tenant_sso_configs` in `secret_at_rest.ts` is a
+    // literal this gate cannot see. It is named in the ledger's `limit` field instead of as a row,
+    // because a declared row with no hit is red by design and a gate made green by a fake row is
+    // worse than one with a stated blind spot.
+    why: "every string literal in packages/sol naming a relation that departed with a satellite, derived from CARRY-MANIFEST.md's departing create_<rel>_table.stub rows and held against packages/sol/departed-relations.ledger.json in both directions, so an undeclared literal is red and a row that outlived its line is red. Each row owes `why` AND `removedWhen`, because the two legitimate cases here are a judgement (the rotation tool correctly skipping an uninstalled satellite) and a debt, and a ledger that cannot tell them apart is a list. Comments and prose are stripped before matching and only quoted literals count, since the 12 prose mentions of a departed relation are documentation rather than code. 19 self-test cases",
+  },
+  {
     file: 'check-model-declarations.mjs',
     state: ACTIVE,
     selfTest: true,

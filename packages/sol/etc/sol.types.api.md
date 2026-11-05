@@ -270,8 +270,6 @@ export interface MultitenancyConfig extends SatelliteConfigRegistry {
         wizardTtl: number;
         wizardKeyPrefix: string;
     };
-    // (undocumented)
-    plans?: PlansConfig;
     platform?: PlatformConfig;
     plugins?: PluginPlatformConfig;
     // (undocumented)
@@ -342,30 +340,7 @@ export interface PgBouncerConfig {
 }
 
 // @public
-export interface PlanDefinition {
-    // (undocumented)
-    limits: Record<string, number>;
-    rateLimit?: {
-        limit: number;
-        windowSeconds: number;
-    };
-}
-
-// @public
 export type Plane = (typeof ISOLATION_PLANES)[number];
-
-// @public (undocumented)
-export interface PlansConfig {
-    // (undocumented)
-    defaultPlan: string;
-    // (undocumented)
-    definitions: Record<string, PlanDefinition>;
-    emitTracked?: boolean;
-    getPlan?: (tenant: TenantModelContract) => string | undefined | Promise<string | undefined>;
-    operatorCeiling?: Record<string, number>;
-    reservationTtlMs?: number;
-    storage?: 'config-only' | 'tenant_plans' | 'auto';
-}
 
 // @public
 export type PlatformAuthorization = {

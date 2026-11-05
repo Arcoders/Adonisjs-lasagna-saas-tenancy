@@ -1,0 +1,11 @@
+{
+  "why": "Every literal in packages/sol naming a relation that LEFT with a satellite package, one row per file and relation, each with the condition that removes it. check-departed-relations.mjs derives the departed set from CARRY-MANIFEST.md's departing rows and holds this file against it in both directions, so a row that outlived its line is red and an undeclared literal is red. The defect this exists for is measured: until 2026-11-05 the shipped enable_rls_backoffice_isolation.stub carried eight hand-written table names of which SEVEN had departed, so the loop skipped them on every host and the file read as protection it was not providing.",
+  "limit": "Billing and SSO left the old monorepo BEFORE the carry was taken, so no row of CARRY-MANIFEST.md names them and no relation of theirs is derivable. `tenant_sso_configs` in src/secrets/secret_at_rest.ts is therefore not a hit this gate can see, and it is named here rather than in a row, because a row with no hit is red by design.",
+  "rows": {
+    "src/secrets/secret_at_rest.ts#tenant_webhooks": {
+      "owner": "webhooks",
+      "why": "SECRET_AT_REST_COLUMNS is sol's classification registry and `tenant:secrets:reencrypt` derives its work list from it, which is what lets the rotation tool cover a satellite's encrypted column WITHOUT sol importing the satellite package. Skipping an uninstalled satellite is correct here and is NOT the stub's defect: a table that is absent holds no secrets to re-encrypt, where an absent table in the RLS stub meant a policy nobody applied. So this row is a judgement and not a debt.",
+      "removedWhen": "the webhooks package registers its own secret column through the registration seam, at which point sol holds no row for a table it does not own. The seam is what makes that possible; until the satellite exists in this tree there is nothing to register and deleting the row would take re-encryption coverage away from a host that has webhooks installed today."
+    }
+  }
+}

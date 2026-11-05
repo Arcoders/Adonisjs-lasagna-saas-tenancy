@@ -2,7 +2,7 @@ import { BaseCommand, flags } from '@adonisjs/core/ace'
 import type { CommandOptions } from '@adonisjs/core/types/ace'
 import db from '@adonisjs/lucid/services/db'
 import { getConfig } from '../config.js'
-import { SECRET_AT_REST_COLUMNS, SECRET_CLASS, writeSecret } from '../secrets/secret_at_rest.js'
+import { secretAtRestColumns, writeSecretInContext } from '../secrets/secret_at_rest.js'
 import { classifySecretRotation } from '../secrets/unpublished/secrets_rotation.js'
 
 /**
@@ -66,7 +66,12 @@ export default class TenantSecretsReencrypt extends BaseCommand {
     let current = 0
     let failed = 0
 
-    for (const { table, column, cls } of SECRET_AT_REST_COLUMNS) {
+    // THE REGISTRY AND NOT THE ARRAY, since 2026-11-05. The work list is sol's own two columns plus
+    // whatever satellites registered through `registerSecretColumn`, so a satellite that adds an
+    // encrypted column is covered by this tool without an edit to sol. Before the seam the array was
+    // a hand-written list in one package naming another's tables, which is the class
+    // `check-departed-relations.mjs` exists for.
+    for (const { table, column, context: targetContext } of secretAtRestColumns()) {
       const exists = await conn.rawQuery(
         `SELECT 1 FROM information_schema.tables WHERE table_schema = ? AND table_name = ?`,
         [backofficeSchemaName, table]
@@ -76,7 +81,6 @@ export default class TenantSecretsReencrypt extends BaseCommand {
         continue
       }
 
-      const targetContext = SECRET_CLASS[cls]
       const rows: Array<{ id: string; value: string }> = await conn
         .query()
         .from(table)
@@ -102,7 +106,7 @@ export default class TenantSecretsReencrypt extends BaseCommand {
             .query()
             .from(table)
             .where('id', row.id)
-            .update({ [column]: writeSecret(decision.plaintext, cls) })
+            .update({ [column]: writeSecretInContext(decision.plaintext, targetContext) })
         }
         rotated++
       }

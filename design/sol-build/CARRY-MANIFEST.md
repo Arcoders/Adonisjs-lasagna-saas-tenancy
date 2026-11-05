@@ -124,7 +124,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/commands/tenant_repl.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/tenant_repl.ts` | unpublished | rewritten | imports-departing | wave 3 |
 | `src/commands/tenant_reprovision.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/tenant_reprovision.ts` | unpublished | carried |  | wave 3 |
 | `src/commands/tenant_satellite_remove.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/tenant_satellite_remove.ts` | unpublished | carried |  |  |
-| `src/commands/tenant_secrets_reencrypt.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/tenant_secrets_reencrypt.ts` | unpublished | carried |  |  |
+| `src/commands/tenant_secrets_reencrypt.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/tenant_secrets_reencrypt.ts` | unpublished | carried |  | wave 4 |
 | `src/commands/tenant_seed.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/tenant_seed.ts` | unpublished | carried |  | wave 3 |
 | `src/commands/tenant_vector_provision.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/tenant_vector_provision.ts` | unpublished | carried |  |  |
 | `src/commands/tenant_webhooks_encrypt_secrets.ts` | named, by `src/commands/commands.json` | `@adonisjs-lasagna/webhooks` | unpublished | departs |  |  |
@@ -428,7 +428,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/utils/lazy_logger.ts` | internal, 7 entries import it | `packages/sol/src/observability/unpublished/lazy_logger.ts` | unpublished | carried |  |  |
 | `src/utils/lucid_db.ts` | `./sdk` | `packages/sol/src/sdk/lucid_db.ts` | `/sdk` | carried |  |  |
 | `src/utils/safe_fetch.ts` | `./safe-fetch` | `packages/sol/src/egress/safe_fetch.ts` | `/egress` | carried |  |  |
-| `src/utils/secret_at_rest.ts` | `.` | `packages/sol/src/secrets/secret_at_rest.ts` | `/secrets` | rewritten | doc-comment |  |
+| `src/utils/secret_at_rest.ts` | `.` | `packages/sol/src/secrets/secret_at_rest.ts` | `/secrets` | rewritten | doc-comment | wave 4 |
 | `src/utils/secrets_rotation.ts` | chained, only through 1 named file, one of them `src/commands/tenant_secrets_reencrypt.ts` | `packages/sol/src/secrets/unpublished/secrets_rotation.ts` | unpublished | carried |  |  |
 | `src/utils/signals.ts` | `./signals` | `packages/sol/src/egress/signals.ts` | `/egress` | carried |  |  |
 | `src/utils/soft_delete.ts` | internal, 3 entries import it | `packages/sol/src/lifecycle/soft_delete.ts` | unpublished | carried |  |  |

@@ -226,76 +226,25 @@ export interface BackupRetentionConfig {
   getTier?: (tenant: TenantModelContract) => string | undefined | Promise<string | undefined>
 }
 
-/**
- * A plan declares numeric usage limits keyed by quota name. Apps assign
- * plans to tenants via `plans.getPlan(tenant)`.
- *
- * Limits are interpreted as either:
- *   - rolling daily counters (e.g. `apiCallsPerDay`) tracked via QuotaService.track
- *   - snapshot values (e.g. `seats`, `storageMb`) reported via QuotaService.setUsage
- */
-export interface PlanDefinition {
-  limits: Record<string, number>
-  /**
-   * Optional per-plan request rate limit, consumed by the `enforceRateLimit()`
-   * middleware. When omitted, the plan is not routable through
-   * `enforceRateLimit()` (the middleware throws), so free/pro tiers can carry
-   * different ceilings while an unlimited plan simply declares no `rateLimit`.
-   */
-  rateLimit?: {
-    /** Max requests per window. */
-    limit: number
-    /** Rolling window duration in seconds. */
-    windowSeconds: number
-  }
-}
-
-export interface PlansConfig {
-  defaultPlan: string
-  definitions: Record<string, PlanDefinition>
-  /**
-   * Per-tenant plan resolver. Must return a plan name from `definitions`.
-   * When omitted and `storage` is `'tenant_plans'` (or auto and the table
-   * exists), the package falls back to reading the `tenant_plans` row
-   * populated by `QuotaService.assignPlan` (storage-backed default).
-   */
-  getPlan?: (tenant: TenantModelContract) => string | undefined | Promise<string | undefined>
-  /**
-   * Where the tenant-to-plan assignment lives:
-   *   - `'config-only'` (default for backwards compat when `getPlan` is set):
-   *     resolution comes only from `getPlan`. `assignPlan` becomes a no-op
-   *     unless the host explicitly wires it.
-   *   - `'tenant_plans'`: resolution falls back to the backoffice
-   *     `tenant_plans` table when `getPlan` is undefined. `assignPlan`
-   *     writes to this table.
-   *   - `'auto'` (default when omitted): probe at boot for the table; use
-   *     it if present, else `config-only`.
-   */
-  storage?: 'config-only' | 'tenant_plans' | 'auto'
-  /**
-   * Emit a `QuotaTracked` event after every `track`/`consume` call. Default
-   * `false` (zero overhead). Set to `true` to enable the metered-billing
-   * auto-bridge to Stripe: `BillingService` listens and reports usage.
-   */
-  emitTracked?: boolean
-  /**
-   * Operator-global cost ceiling per quota name, a tenant-independent cap that
-   * `QuotaService.reserve` checks in the SAME atomic step as the per-tenant
-   * budget (both must fit or nothing is held). It guards a shared managed
-   * provider account from one tenant exhausting it (denial of wallet). Absent for
-   * a quota means no ceiling. Only the reserve/settle/release path enforces it;
-   * `consume` and `track` ignore it. Applies to standalone/Sentinel Redis.
-   */
-  operatorCeiling?: Record<string, number>
-  /**
-   * Worst-case lifetime in milliseconds of a single `QuotaService.reserve` hold
-   * before Redis expiry reclaims an orphan left by a crashed process. Default
-   * `120000` (2 minutes). A live stream refreshes its hold on every `settle`, so
-   * this only bounds a CRASHED stream's stranded budget; set it comfortably above
-   * the longest expected single streamed response.
-   */
-  reservationTtlMs?: number
-}
+// `PlanDefinition` AND `PlansConfig` WERE REMOVED FROM THIS FILE ON 2026-11-05, and the removal is
+// the boundary being enforced rather than a tidy-up.
+//
+// They were published from `./types`, and `MultitenancyConfig` carried `plans?: PlansConfig` whose
+// `storage` offered three modes including `'auto'`, documented as "probe at boot for the table; use
+// it if present, else config-only". NO SUCH PROBE EXISTED IN SOL. `tenant_plans` is one of the files
+// `CARRY-MANIFEST.md` marks `departs`, to `@adonisjs-lasagna/quotas`, and the probe and
+// `QuotaService.assignPlan` left with it; only the type stayed behind. So a host could set
+// `plans.storage = 'tenant_plans'`, typecheck clean, boot clean and get nothing, which is the R4
+// shape this whole design exists to prevent, sitting on the published surface.
+//
+// `PlanDefinition.rateLimit` carried a second stale claim worth naming, because it is the same
+// habit: it said the `enforceRateLimit()` middleware consumes it, and
+// `middleware/rate_limit_middleware.ts` reads `config.resilience.redis.rateLimit` and never a plan.
+// So neither type had a reader anywhere in this package.
+//
+// The quotas satellite publishes its own config block, which is where the engine that honours it
+// lives, and `check-departed-relations.mjs` is what keeps a relation sol does not own from coming
+// back into this tree without a row saying why.
 
 export type ReadReplicaStrategy = 'round-robin' | 'random' | 'sticky'
 
@@ -732,7 +681,6 @@ export interface MultitenancyConfig extends SatelliteConfigRegistry {
   compliance?: {
     anonymize?: TenantAnonymizer
   }
-  plans?: PlansConfig
   tenantReadReplicas?: ReadReplicasConfig
   /**
    * Optional extra `/readyz` dimensions. Both are OFF by default because they

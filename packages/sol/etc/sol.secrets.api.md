@@ -26,6 +26,9 @@ export function openV2WithKey(value: string, dek: Buffer): string;
 export function readSecret(value: string, cls: SecretClass): string;
 
 // @public
+export function registerSecretColumn(row: SecretAtRestColumn): void;
+
+// @public
 export function sealV2WithKey(plaintext: string, dek: Buffer, keyId: string): string;
 
 // @public
@@ -42,11 +45,24 @@ export const SECRET_CLASS: {
     readonly aiConversationMemory: "ai:conversation-memory:v1";
 };
 
+// @public
+export interface SecretAtRestColumn {
+    readonly column: string;
+    readonly context: string;
+    readonly table: string;
+}
+
+// @public
+export function secretAtRestColumns(): readonly SecretAtRestColumn[];
+
 // @public (undocumented)
 export type SecretClass = keyof typeof SECRET_CLASS;
 
 // @public
 export function writeSecret(plain: string, cls: SecretClass): string;
+
+// @public
+export function writeSecretInContext(plain: string, context: string): string;
 
 // (No @packageDocumentation comment for this package)
 
