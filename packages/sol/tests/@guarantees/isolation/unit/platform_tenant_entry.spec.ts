@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import { HttpContext } from '@adonisjs/core/http'
 import { ModelQueryBuilder } from '@adonisjs/lucid/orm'
+import { InsertQueryBuilder } from '@adonisjs/lucid/database'
 import TenantAdapter from '../../../../src/isolation/unpublished/tenant_adapter.js'
 import TenantContextResolver from '../../../../src/identity/tenant_context_resolver.js'
 import IsolationConfigException from '../../../../src/exceptions/unpublished/isolation_config_exception.js'
@@ -17,6 +18,10 @@ import {
 } from '../../../../src/audit/unpublished/platform_audit_writer.js'
 import { __configureTenancyForTests } from '../../../../src/boot/tenancy_seam.js'
 import { __setActiveDriverRegistryForTests } from '../../../../src/isolation/unpublished/active_driver_seam.js'
+import {
+  installStatementGate,
+  __resetStatementGateForTests,
+} from '../../../../src/isolation/unpublished/statement_gate.js'
 import {
   __resetIsthmusCounters,
   __setIsthmusDispatcherForTests,
@@ -91,20 +96,60 @@ const connectionFor = (tenantId: string) => `tenant_${tenantId}`
  * statement" from "ran and then complained", which is the whole difference between a check and a log
  * line.
  */
+/**
+ * A builder that INHERITS from Lucid's own prototype, which is the change of 2026-11-05.
+ *
+ * It used to own its `execQuery`, because the gate was wrapped onto each builder the adapter
+ * returned. Findings 7 and 8 of the round of 2026-11-04 moved both checks to
+ * `ModelQueryBuilder.prototype`, so a stub with its OWN `execQuery` would shadow the patch and this
+ * file would assert over a builder no gate had touched: green, and about nothing. `Object.create`
+ * puts the real prototype in the chain, so these cases drive the same lookup a relation's builder,
+ * a clone and a `.pojo()` read drive in production.
+ *
+ * The counting is done by a stub installed ON the prototype by {@link gateOverCountingExec}, under
+ * the patch rather than over it, which is what lets a case assert that the statement ran.
+ */
 function builderStub(statements: { count: number }) {
-  const builder = {
-    async execQuery() {
-      statements.count++
-      return []
-    },
-    clone() {
-      return builderStub(statements)
-    },
-    withSchema() {
-      return builder
-    },
+  const builder = Object.create(ModelQueryBuilder.prototype) as Record<string, unknown> & {
+    clone: () => unknown
+    withSchema: () => unknown
   }
+  // What the gate reads off the builder: the client it holds and the model it is for. A plain query
+  // client, not a transaction, so SCP-04's statement-time compare skips it the way it skips every
+  // ordinary query; the cases about a transaction live in `scoped_transaction.spec.ts`.
+  builder.client = { connectionName: 'stand-in' }
+  builder.model = model()
+  builder.clone = () => builderStub(statements)
+  builder.withSchema = () => builder
+  void statements
   return builder
+}
+
+/**
+ * Stub the prototype's `execQuery` to count, then install the gate OVER that stub.
+ *
+ * The order is the whole trick. `installStatementGate` captures whatever `execQuery` is on the
+ * prototype when it runs and calls it as `original`, so stubbing first makes the counting function
+ * the thing the gate defends, and a case can then assert both that the check ran and whether the
+ * statement reached it. Restoring is the caller's, and it is not optional: the prototype is Lucid's
+ * and the next spec file in the run inherits whatever this one left behind.
+ */
+function gateOverCountingExec(
+  statements: { count: number },
+  drivers: IsolationDriverRegistry
+): () => void {
+  const proto = ModelQueryBuilder.prototype as unknown as Record<string, unknown>
+  const real = proto.execQuery
+  proto.execQuery = async function counting() {
+    statements.count++
+    return []
+  }
+  __resetStatementGateForTests()
+  installStatementGate(drivers as unknown as Parameters<typeof installStatementGate>[0])
+  return () => {
+    proto.execQuery = real
+    __resetStatementGateForTests()
+  }
 }
 
 /** What `adapter.query` returns, as this file drives it. */
@@ -117,6 +162,16 @@ type GatedBuilder = { execQuery: () => Promise<unknown>; clone: () => GatedBuild
  * tenant on the way in, which `scoped_transaction.spec.ts` learned the hard way for the compare: the
  * thunk saves one plane and every successful route resolves the driver.
  */
+/**
+ * What the current case left on Lucid's prototype, so the group's teardown can undo it.
+ *
+ * A module-level handle rather than each case remembering, because the prototype is a THIRD PARTY'S
+ * and a case that forgot would leave a counting `execQuery` installed for every spec file that runs
+ * after this one. This file already carries the record of what a leaked seam costs here: six failures
+ * in another file, passing when that file ran alone.
+ */
+let pendingRestore: (() => void) | undefined
+
 function harness() {
   const statements = { count: 0 }
   const db = {
@@ -130,6 +185,11 @@ function harness() {
   } as unknown as IsolationDriverRegistry
 
   __setActiveDriverRegistryForTests(drivers)
+  // The gate is installed HERE because these cases construct the adapter directly and never boot the
+  // provider, which is where production installs it. `restore` is returned so the group's teardown
+  // can put Lucid's own prototype back.
+  pendingRestore?.()
+  pendingRestore = gateOverCountingExec(statements, drivers)
   return { adapter: new TenantAdapter(db, drivers), statements }
 }
 
@@ -232,6 +292,9 @@ test.group('SCP-05 a platform actor is checked per statement', (group) => {
       __resetPlatformAuditWriter()
       __resetConfigForTests()
       __setActiveDriverRegistryForTests(undefined as unknown as IsolationDriverRegistry)
+      // Lucid's own prototype goes back, always. See `pendingRestore`.
+      pendingRestore?.()
+      pendingRestore = undefined
     }
   })
 
@@ -382,38 +445,127 @@ test.group('SCP-05 a platform actor is checked per statement', (group) => {
     assert.isFalse(inserted, 'the insert must not reach the database')
   })
 
-  test('a builder with no execQuery/clone pair is REFUSED and not passed through', async ({
+  test('a Lucid whose prototype has no execQuery is REFUSED at install, not routed', ({
     assert,
   }) => {
-    // The price of reaching into a third party's object, paid in the fail-closed direction. A Lucid
-    // upgrade that renamed either method would otherwise disable this check silently with every gate
-    // green, which is the inert-guard shape `00-foundation.md` names.
-    const drivers = {
-      active: () => ({ connectionName: connectionFor, connect: async () => {} }),
-    } as unknown as IsolationDriverRegistry
-    const db = {
-      connection: (name: string) => ({ connectionName: name, modelQuery: () => ({}) }),
-    } as unknown as Database
-    __setActiveDriverRegistryForTests(drivers)
-    const adapter = new TenantAdapter(db, drivers)
+    // The price of reaching into a third party's object, paid in the fail-closed direction, and the
+    // SUBJECT MOVED on 2026-11-05. The refusal used to be per builder, because the gate was wrapped
+    // onto each one the adapter returned; findings 7 and 8 moved it to the prototype, so the shape
+    // the gate can fail to recognise is the prototype's and the refusal belongs at install time. A
+    // Lucid upgrade that renamed the funnel would otherwise disable both checks silently with every
+    // gate green, which is the inert-guard shape `00-foundation.md` names.
+    const proto = ModelQueryBuilder.prototype as unknown as Record<string, unknown>
+    const real = proto.execQuery
+    __resetStatementGateForTests()
+    try {
+      delete proto.execQuery
+      assert.throws(
+        () =>
+          installStatementGate({
+            active: () => ({ connectionName: connectionFor }),
+          }),
+        /no execQuery on its prototype/,
+        'a funnel the gate cannot find must stop the boot, not leave every statement unchecked'
+      )
+    } finally {
+      proto.execQuery = real
+      __resetStatementGateForTests()
+    }
+  })
 
-    const scope = admitTenantScope({ tenant: tenantModel(), entry: 'job', accepts: ['serve'] })
-    assert.throws(
-      () => inScope(scope, () => adapter.query(model())),
-      /no execQuery\/clone pair/,
-      'a shape the gate does not recognise must stop the query, not route it unchecked'
+  test('installing twice does not double the round trips, which is what idempotence is for', async ({
+    assert,
+  }) => {
+    // Not symmetry: a provider booted twice in one process would otherwise wrap the wrapper, and
+    // every statement in an operator's scope would ask the ledger once per boot. A suite that boots
+    // per case would multiply it per case until it timed out.
+    const { adapter, statements } = harness()
+    const stub = ledgerStub()
+    installStatementGate({ active: () => ({ connectionName: connectionFor }) })
+
+    await entered(stub.ledger, TENANT_A, async () => {
+      await (adapter.query(model()) as GatedBuilder).execQuery()
+    })
+    assert.equal(statements.count, 1)
+    // EXACTLY ONE ASK, and the count is a sharper assertion than it first looks. `enterTenant` does
+    // not consult the ledger at all: it reads the in-process closed flag and, since finding 11, the
+    // horizon. So the whole of this number is the per-statement check, and a gate installed twice
+    // would make it 2 for the one statement below. Measured rather than assumed: the first version
+    // of this case expected 2, on the guess that the entry asked as well, and the run said 1.
+    assert.lengthOf(stub.asked, 1, JSON.stringify(stub.asked))
+  })
+
+  test('finding 7: a RELATION builder is checked, which is what the per-instance wrapper missed', async ({
+    assert,
+  }) => {
+    // THE DEFECT FINDING 7 REPORTS, in the shape that made it invisible. `related().query()`,
+    // `load()`, `preload()` and a `preload`'s second statement all run on a builder the RELATION
+    // constructs, never the adapter, so the wrapper the adapter put on its own builders never
+    // touched them and a session revoked out of process kept serving through every one.
+    //
+    // What makes the repair work is inheritance, and that is the fact this case pins:
+    // `orm/relations/base/query_builder.js` EXTENDS `ModelQueryBuilder`, so a builder that never
+    // passed through sol at all still resolves `execQuery` through the patched prototype. The stand-in
+    // below is built the same way a relation's is, by `Object.create` over that prototype and with no
+    // own `execQuery`, and it is handed to nothing: no adapter, no client, no routing.
+    const { statements } = harness()
+    const stub = ledgerStub()
+
+    const error = await rejection(
+      entered(stub.ledger, TENANT_A, async (session) => {
+        const relationBuilder = Object.create(ModelQueryBuilder.prototype) as Record<
+          string,
+          unknown
+        > & { execQuery: () => Promise<unknown> }
+        relationBuilder.client = { connectionName: 'stand-in' }
+        relationBuilder.model = model()
+        stub.revoke(session.id)
+        await relationBuilder.execQuery()
+      })
     )
-    assert.instanceOf(
-      (() => {
-        try {
-          inScope(scope, () => adapter.query(model()))
-        } catch (error) {
-          return error
-        }
-        return undefined
-      })(),
-      IsolationConfigException
-    )
+
+    assert.instanceOf(error, PlatformEntryRefusedException)
+    assert.equal(statements.count, 0, 'the relation read must not have reached the engine')
+  })
+
+  test('finding 7: a PIVOT write is checked, on the path that reaches no model at all', async ({
+    assert,
+  }) => {
+    // The other half, and it needed a second patch because it is not a `ModelQueryBuilder`:
+    // `attach()` runs `client.insertQuery().table(pivot).multiInsert(rows)`, so it reaches neither
+    // the prototype above nor any model hook. An operator whose session had been revoked could still
+    // link two rows together.
+    //
+    // The insert builder carries no model, so there is no plane and SCP-04's compare has nothing to
+    // compare against; what this asserts is the authority check alone, which is the honest size of
+    // this half and is what `statement_gate.ts` says about it.
+    const stub = ledgerStub()
+    const proto = InsertQueryBuilder.prototype as unknown as Record<string, unknown>
+    const real = proto.exec
+    let reached = 0
+    proto.exec = async function counting() {
+      reached++
+      return []
+    }
+    __resetStatementGateForTests()
+    installStatementGate({ active: () => ({ connectionName: connectionFor }) })
+
+    try {
+      const error = await rejection(
+        entered(stub.ledger, TENANT_A, async (session) => {
+          const insert = Object.create(InsertQueryBuilder.prototype) as {
+            exec: () => Promise<unknown>
+          }
+          stub.revoke(session.id)
+          await insert.exec()
+        })
+      )
+      assert.instanceOf(error, PlatformEntryRefusedException)
+      assert.equal(reached, 0, 'the pivot write must not have reached the engine')
+    } finally {
+      proto.exec = real
+      __resetStatementGateForTests()
+    }
   })
 
   test('the installed Lucid still has the funnel this gate is attached to', async ({ assert }) => {

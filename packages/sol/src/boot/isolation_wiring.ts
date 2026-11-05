@@ -3,6 +3,7 @@ import { getConfig } from '../config.js'
 import { deriveScopedRelations } from '../isolation/unpublished/derive_protected_relations.js'
 import { assertIsolationPreconditions } from '../isolation/isolation_preconditions.js'
 import { registerRelationScopeHooksFromRegistry } from '../isolation/relation_scope_hooks.js'
+import { installStatementGate } from '../isolation/unpublished/statement_gate.js'
 import { registeredModels } from '../models/registry.js'
 import { assertSolChainModelsRegistered } from '../audit/unpublished/sol_chain_models.js'
 import type { MultitenancyConfig } from '../types/config.js'
@@ -134,6 +135,19 @@ export const isolationWiring: ProviderInstaller = {
     // `check-rls-probe-choke.mjs` can require exactly one unconditional top-level call of it with
     // zero arguments, and `base_models.spec.ts` witnesses the call rather than the function by
     // asserting that a model registered before boot comes back already hooked.
+    // SCP-04'S AND SCP-05'S PER-STATEMENT CHECKS, INSTALLED ON LUCID'S PROTOTYPE ONCE. Findings 7
+    // and 8 of the round of 2026-11-04: both checks used to be wrapped onto the builder the adapter
+    // returned, which covered only the builders the adapter created, so a relation's own builder, a
+    // `preload`'s second statement and a `clone` all reached the engine unchecked, and a
+    // `useTransaction` swapped the client after the compare had already run. `statement_gate.ts`
+    // carries why a prototype beats Lucid's own hooks here, which is a measurement rather than a
+    // preference: every hook site is guarded by `isFetchCall`, so a bulk `update()` and a `.pojo()`
+    // read fire none, and moving to hooks would have opened a write hole while closing a read one.
+    //
+    // Installed here and not in the adapter's constructor because the adapter owns both checks, so
+    // importing the gate from it would be a cycle. Idempotent, because a process that boots the
+    // provider twice must not pay two ledger round trips per statement.
+    installStatementGate(drivers)
     registerRelationScopeHooksFromRegistry()
     const preconditions = await assertIsolationPreconditions(protectedRelations)
     // The warnings come back as DATA because the choke takes one argument, so the sink the provider

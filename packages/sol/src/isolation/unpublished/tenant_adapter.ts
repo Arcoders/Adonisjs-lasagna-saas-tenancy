@@ -54,10 +54,15 @@ export default class TenantAdapter extends DefaultLucidAdapter {
    */
   override query(modelConstructor: LucidModel, options?: ModelAdapterOptions): any {
     const client = this.modelConstructorClient(modelConstructor, options)
-    // SCP-05's per-statement check on the read path. The gate is attached to the BUILDER and not
-    // run here, because this method is synchronous and the check is a database round trip; see
-    // `gatePlatformStatements` for why that is the one place it can go.
-    const builder = gatePlatformStatements(client.modelQuery(modelConstructor))
+    // NO PER-STATEMENT WRAPPER HERE ANY MORE, changed 2026-11-05 by findings 7 and 8 of the round of
+    // 2026-11-04. SCP-05's check and SCP-04's statement-time compare used to be wrapped onto this
+    // one builder, which covered only the builders this method created: a relation's own builder, a
+    // `preload`'s second statement and a `clone` reached the engine unchecked. Both now live on
+    // Lucid's query-builder PROTOTYPE, installed once from the provider's boot, so every builder
+    // including every relation subclass is covered by inheritance. `statement_gate.ts` carries the
+    // measurement that chose a prototype over Lucid's own hooks, and the reason the `clone` wrapper
+    // this method used to need no longer exists.
+    const builder = client.modelQuery(modelConstructor)
     if (planeOf(modelConstructor) === 'backoffice') {
       return builder.withSchema(getConfig().backofficeSchemaName)
     }
@@ -109,8 +114,28 @@ export default class TenantAdapter extends DefaultLucidAdapter {
     instance: LucidRow,
     action: 'insert' | 'update' | 'delete' | 'refresh'
   ): any {
-    const query = super.queryForInstance(instance, action)
     const modelConstructor = instance.constructor as unknown as LucidModel
+
+    // SCP-04 ON THE INSTANCE ROUTE, which is the other half of finding 8 of the round of
+    // 2026-11-04. Lucid builds an instance's query from `instance.$trx` when one is set, and that
+    // path never reaches `modelConstructorClient`, so the compare was skipped for every `insert`,
+    // `update`, `delete` and `refresh` performed on a model the caller had attached a transaction
+    // to. `tenant_a_row.useTransaction(trxFromAnotherScope)` then wrote through that transaction
+    // with no refusal, which is the write half of the same F94 shape the read half above describes.
+    //
+    // It runs BEFORE `super`, because `super.queryForInstance` is what reads `$trx`, and a compare
+    // after it would be judging a query that is already attached to the client it should have
+    // refused.
+    const attached = (instance as { $trx?: unknown }).$trx
+    if ((attached as { isTransaction?: unknown } | undefined)?.isTransaction === true) {
+      assertClientBelongsToScope(
+        attached as { connectionName?: string },
+        planeOf(modelConstructor),
+        () => this.drivers.active()
+      )
+    }
+
+    const query = super.queryForInstance(instance, action)
     if (planeOf(modelConstructor) === 'backoffice') {
       return query.withSchema(getConfig().backofficeSchemaName)
     }
@@ -207,64 +232,10 @@ export default class TenantAdapter extends DefaultLucidAdapter {
  * to hold no scope at all, and a tenant-plane query with no scope is refused by
  * `TenantContextResolver` before any client is resolved.
  */
-async function assertPlatformActorStillOpen(): Promise<void> {
+export async function assertPlatformActorStillOpen(): Promise<void> {
   const scope = tenancy.currentScope()
   if (scope?.actor.kind !== 'platform') return
   await assertPlatformSessionOpen(scope.actor.session, scope.tenantId)
-}
-
-/**
- * Attach the per-statement check to a model query builder, which is the one place on the read path
- * it can go.
- *
- * WHY A BUILDER AND NOT THE CLIENT, AND IT IS A REAL CONSTRAINT RATHER THAN A PREFERENCE. The check
- * is a database round trip, so it has to be awaited. Every synchronous seam on the read path hands
- * something back and returns: `modelConstructorClient` returns a client, `query` returns a builder,
- * and Lucid's `QueryClientContract` exposes no asynchronous hook between the two and the statement.
- * What IS asynchronous, and is the single funnel every read reaches, is `ModelQueryBuilder.execQuery`:
- * `exec`, `then`, `catch`, `finally`, `first`, `firstOrFail` and `paginate` all arrive there, which
- * was read off the installed Lucid 22.4.2 rather than assumed. So the gate wraps that one method.
- *
- * `clone` IS WRAPPED FOR ONE MEASURED REASON AND NOT FOR SYMMETRY. `paginate` builds its COUNT query
- * with `this.clone()`, and `clone` constructs a fresh `ModelQueryBuilder` directly rather than going
- * back through the client, so an unwrapped clone would run one statement per paginate with no check
- * at all. That is exactly the shape `00-foundation.md` calls a guard that is reachable in the spec
- * and not in production, found here by reading the funnel rather than by a test.
- *
- * IT FAILS CLOSED ON A SHAPE IT DOES NOT RECOGNISE, which is the price of reaching into a third
- * party's object at all. A Lucid upgrade that renames either method would otherwise disable this
- * check silently and leave every gate green, so a builder without both is refused rather than
- * passed through. `tenant_adapter_platform_statements.spec.ts` asserts the installed Lucid still has
- * them, so the upgrade is caught at CI time and not at an operator's first entry.
- *
- * WHAT IT DOES NOT SEE is what nothing in this package sees yet: a raw `db.connection(name)` or a
- * `db.rawQuery`, which present no scope and no builder to anybody. `08-scope.md` section 6 carries
- * that as the honest size of SCP-01's own per-query check, `06-isolation.md` section 7's decision 9
- * owns closing it, and `check-no-raw-transaction.mjs` is what keeps the population from growing.
- */
-function gatePlatformStatements<B>(builder: B): B {
-  const target = builder as {
-    execQuery?: (...args: unknown[]) => Promise<unknown>
-    clone?: () => B
-  }
-  const execQuery = target.execQuery
-  const clone = target.clone
-
-  if (typeof execQuery !== 'function' || typeof clone !== 'function') {
-    throw new IsolationConfigException(
-      `Refusing to route a model query: this Lucid query builder has no execQuery/clone pair, so ` +
-        `08-scope.md's SCP-05 per-statement check cannot be attached to it and a revoked platform ` +
-        `session would keep reading. This is a Lucid version skew, not a host misconfiguration.`
-    )
-  }
-
-  target.execQuery = async (...args: unknown[]) => {
-    await assertPlatformActorStillOpen()
-    return execQuery.apply(builder, args)
-  }
-  target.clone = () => gatePlatformStatements(clone.call(builder))
-
-  return builder
 }
 
 /**

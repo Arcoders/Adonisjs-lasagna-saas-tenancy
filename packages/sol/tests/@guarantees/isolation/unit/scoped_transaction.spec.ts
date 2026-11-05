@@ -4,6 +4,11 @@ import type { LucidModel } from '@adonisjs/lucid/types/model'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import ScopedTransactionMismatchException from '../../../../src/exceptions/scoped_transaction_mismatch_exception.js'
 import TenantScopeExpiredException from '../../../../src/exceptions/tenant_scope_expired_exception.js'
+import { ModelQueryBuilder } from '@adonisjs/lucid/orm'
+import {
+  installStatementGate,
+  __resetStatementGateForTests,
+} from '../../../../src/isolation/unpublished/statement_gate.js'
 import TenantAdapter, {
   assertClientBelongsToScope,
 } from '../../../../src/isolation/unpublished/tenant_adapter.js'
@@ -381,6 +386,187 @@ test.group('SCP-04 the scope mints its transactions', (group) => {
     const client = minted(TENANT_A, scope, 'tenant')
     inScope(scope, () => {
       assert.equal(adapter().modelConstructorClient(model('tenant'), { client }), client)
+    })
+  })
+
+  // ---- Finding 8 of the round of 2026-11-04: the two routes the compare never reached. ----------
+  // SCP-04's compare ran in `modelConstructorClient` and nowhere else, so both of Lucid's own ways of
+  // attaching a transaction skipped it: `ModelQueryBuilder.useTransaction(trx)`, which replaces
+  // `builder.client` AFTER the adapter has routed, and `instance.$trx`, which Lucid reads instead of
+  // calling the adapter at all. A transaction minted for tenant A then read and wrote tenant A's
+  // connection from inside tenant B's scope with no refusal and no `seal.tenant_context` event, which
+  // is F94 of the old core reproduced verbatim.
+  //
+  // THESE CASES DRIVE THE REAL ROUTES AND THAT IS THE POINT. The round's own words about the spec
+  // that existed: it "drives the check through `modelConstructorClient`, which is the one route a
+  // real `useTransaction` never takes, so the control is reachable in the spec and not in
+  // production". A witness that called `modelConstructorClient` again would reproduce exactly that
+  // mistake, so the first case goes through `query()` and then swaps the builder's client the way
+  // `useTransaction` does, and the second calls `queryForInstance` with a transaction attached.
+
+  /**
+   * A client that hands back a builder INHERITING from Lucid's own prototype.
+   *
+   * `Object.create` and not an object literal, which is the change of 2026-11-05: the checks moved
+   * from a wrapper the adapter put on each builder to a patch on `ModelQueryBuilder.prototype`, so a
+   * stub owning its `execQuery` would shadow the patch and these cases would assert over a builder
+   * no gate had touched. That is green and about nothing, which is the failure mode this file's own
+   * comments keep naming.
+   */
+  const clientWithBuilder = (client: ScopedTransaction) => {
+    const builder = Object.create(ModelQueryBuilder.prototype) as Record<string, unknown>
+    builder.client = client
+    builder.model = model('tenant')
+    builder.withSchema = () => builder
+    builder.clone = () => {
+      const copy = Object.create(ModelQueryBuilder.prototype) as Record<string, unknown>
+      Object.assign(copy, { client: builder.client, model: builder.model })
+      return copy
+    }
+    return Object.assign({}, client, { modelQuery: () => builder }) as unknown as ScopedTransaction
+  }
+
+  /**
+   * Install the gate over a counting `execQuery`, and hand back the undo.
+   *
+   * The order matters: `installStatementGate` captures whatever is on the prototype and calls it as
+   * the original, so stubbing first makes the counter the thing the gate defends and lets a case see
+   * whether the statement was reached at all. The undo is not politeness, the prototype is Lucid's.
+   */
+  const gateOver = (ran: { count: number }) => {
+    const proto = ModelQueryBuilder.prototype as unknown as Record<string, unknown>
+    const real = proto.execQuery
+    proto.execQuery = async function counting() {
+      ran.count++
+      return 'ran'
+    }
+    __resetStatementGateForTests()
+    installStatementGate({ active: () => ({ connectionName: connectionFor }) })
+    return () => {
+      proto.execQuery = real
+      __resetStatementGateForTests()
+    }
+  }
+
+  test('useTransaction with a FOREIGN transaction is refused at the statement', async ({
+    assert,
+  }) => {
+    const scope = scopeFor(TENANT_A)
+    const own = minted(TENANT_A, scope, 'tenant')
+    // Routed correctly, exactly as a host would: the client the adapter is handed belongs to this
+    // scope and passes the compare at routing time.
+    const ran = { count: 0 }
+    const undo = gateOver(ran)
+    try {
+      const builder = inScope(scope, () =>
+        adapter().query(model('tenant'), { client: clientWithBuilder(own) })
+      ) as { client: unknown; execQuery: () => Promise<unknown> }
+
+      // THEN `useTransaction` SWAPS IT, which is the whole defect: this is the one mutation the
+      // adapter's routing cannot see, because it already happened.
+      const foreign = minted(TENANT_B, scopeFor(TENANT_B), 'tenant')
+      builder.client = foreign
+
+      await inScope(scope, async () => {
+        try {
+          await builder.execQuery()
+          assert.fail('a foreign transaction attached after routing must not reach the engine')
+        } catch (error) {
+          const refused = error as ScopedTransactionMismatchException
+          assert.equal(refused.refusal, 'tenant-mismatch')
+          assert.equal(refused.tenantId, TENANT_A)
+        }
+      })
+      // AND THE STATEMENT NEVER RAN, which is the half a refusal test can leave out. The check is in
+      // front of the original `execQuery`, so a refusal that arrived after the rows had been read
+      // would be an audit trail and not a boundary.
+      assert.equal(ran.count, 0, 'the statement must not have reached the engine')
+    } finally {
+      undo()
+    }
+  })
+
+  test('and the statement still runs when the attached transaction is this scope own', async ({
+    assert,
+  }) => {
+    // The null mutant. A compare at statement time is only safe if the ordinary case survives it,
+    // and the ordinary case here is a builder whose client is the one that routed.
+    const scope = scopeFor(TENANT_A)
+    const own = minted(TENANT_A, scope, 'tenant')
+    const ran = { count: 0 }
+    const undo = gateOver(ran)
+    try {
+      const builder = inScope(scope, () =>
+        adapter().query(model('tenant'), { client: clientWithBuilder(own) })
+      ) as { execQuery: () => Promise<unknown> }
+
+      await inScope(scope, async () => {
+        assert.equal(await builder.execQuery(), 'ran')
+      })
+      assert.equal(ran.count, 1)
+    } finally {
+      undo()
+    }
+  })
+
+  test('a NON-transaction client is not compared at the statement, or every query would refuse', async ({
+    assert,
+  }) => {
+    // The condition that keeps the statement-time compare from refusing ordinary work: the routine
+    // route resolves `db.connection(name)`, a query client with no minting scope, and comparing that
+    // would answer `unbranded-client` for every query sol serves. Asserted rather than assumed,
+    // because it is the one way this repair could have broken every host.
+    const scope = scopeFor(TENANT_A)
+    const plain = { connectionName: connectionFor(TENANT_A) } as unknown as ScopedTransaction
+    const ran = { count: 0 }
+    const undo = gateOver(ran)
+    try {
+      const builder = inScope(scope, () =>
+        adapter().query(model('tenant'), {
+          client: clientWithBuilder(minted(TENANT_A, scope, 'tenant')),
+        })
+      ) as { client: unknown; execQuery: () => Promise<unknown> }
+      builder.client = plain
+
+      await inScope(scope, async () => {
+        assert.equal(await builder.execQuery(), 'ran')
+      })
+      assert.equal(ran.count, 1)
+    } finally {
+      undo()
+    }
+  })
+
+  test('an instance carrying a FOREIGN $trx is refused before the write is built', ({ assert }) => {
+    // The write half. Lucid builds an instance's query from `instance.$trx` when one is set and never
+    // calls `modelConstructorClient`, so every `insert`, `update`, `delete` and `refresh` on a model
+    // the caller had attached a transaction to went unchecked.
+    //
+    // ONLY THE REFUSAL DIRECTION IS DRIVEN HERE, and the reason is stated rather than left as a gap:
+    // the compare runs before `super.queryForInstance`, so a refusal never reaches Lucid's own
+    // adapter, while the admitted direction would, and that needs a real connection this unit run
+    // has none of. The admitted direction is covered by the rest of this suite, where every ordinary
+    // write still passes.
+    const scope = scopeFor(TENANT_A)
+    const foreign = minted(TENANT_B, scopeFor(TENANT_B), 'tenant')
+    const instance = {
+      constructor: model('tenant'),
+      $trx: foreign,
+    } as unknown as Parameters<TenantAdapter['insert']>[0]
+
+    inScope(scope, () => {
+      try {
+        ;(
+          adapter() as unknown as {
+            queryForInstance: (i: unknown, a: string) => unknown
+          }
+        ).queryForInstance(instance, 'insert')
+        assert.fail('an instance with a foreign $trx must not build a write')
+      } catch (error) {
+        const refused = error as ScopedTransactionMismatchException
+        assert.equal(refused.refusal, 'tenant-mismatch')
+        assert.equal(refused.tenantId, TENANT_A)
+      }
     })
   })
 
