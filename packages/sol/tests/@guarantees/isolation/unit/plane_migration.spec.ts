@@ -266,17 +266,48 @@ test.group('isolation: ISO-13 renders the shared plane behind its policies', () 
     assert.notInclude(grants.join(' '), 'invoices_2026')
   })
 
-  test('an immutable relation is granted SELECT and INSERT and never UPDATE or DELETE', ({
-    assert,
-  }) => {
+  test('an immutable relation is granted SELECT AND NOTHING ELSE', ({ assert }) => {
+    // CORRECTED 2026-11-05, AND THE OLD ASSERTION WAS THE DEFECT RATHER THAN A WEAKER TEST OF IT.
+    // This test required `GRANT SELECT, INSERT`, on the reading that an append-only table is one the
+    // runtime role appends to. `13-audit-worm.md`'s WRM-11 says the opposite in those words: "the
+    // runtime role holds `SELECT` and nothing else, `INSERT`, `UPDATE`, `DELETE` and `TRUNCATE`
+    // explicitly revoked", because the whole construct is that one `SECURITY DEFINER` function is
+    // the only route to a chain row. The `INSERT` this test used to demand is precisely the
+    // privilege whose absence makes that function a boundary instead of a convention: with it, the
+    // runtime role writes a chain row directly and skips the sequencing and the checksum the append
+    // computes. Case E2-P11 of `_evidence/hardening-2026-09-17/engine/e2_chain_owner.txt` measures
+    // the shape now rendered and E2-X13 measures what the revoke buys on a split host.
+    //
+    // The assertion is a set difference over the engine's whole privilege vocabulary rather than a
+    // list of the three names this used to check, for the reason ISO-15's own verdict partition now
+    // uses one: a list admits in silence any name a later major adds, and `TRIGGER` on a chain table
+    // is as good as an `INSERT` because a trigger intercepts the append.
     const out = renderPoliciesFor(perTenant({ relation: IMMUTABLE_TABLES[1] }), BO, CENTRAL, {
       grantTo: ['app_runtime'],
     })
     const grant = find(out, /^GRANT /)
     assert.isDefined(grant)
-    assert.include(grant!, 'GRANT SELECT, INSERT ON')
-    assert.notInclude(grant!, 'UPDATE')
-    assert.notInclude(grant!, 'DELETE')
+    assert.include(grant!, 'GRANT SELECT ON')
+    const granted = grant!.slice('GRANT '.length, grant!.indexOf(' ON '))
+    assert.deepEqual(
+      granted.split(',').map((name) => name.trim()),
+      ['SELECT'],
+      'WRM-11 asks for SELECT and nothing else on a chain table'
+    )
+  })
+
+  test('a MUTABLE relation still gets the four writes, so the narrowing is immutable-only', ({
+    assert,
+  }) => {
+    // The other side of the same correction, which is what keeps it from being a blanket tightening:
+    // an ordinary per-tenant shared-plane relation is one the application reads and writes through
+    // its policies, and taking its writes away would break every host. Only a member of
+    // `IMMUTABLE_TABLES` is narrowed, and only because WRM-11 owns its appends.
+    const out = renderPoliciesFor(perTenant({ relation: 'invoices' }), BO, CENTRAL, {
+      grantTo: ['app_runtime'],
+    })
+    const grant = find(out, /^GRANT /)
+    assert.include(grant!, 'GRANT SELECT, INSERT, UPDATE, DELETE ON')
   })
 
   test('the tenant predicate reads the plane setting and the relation own column', ({ assert }) => {

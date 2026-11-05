@@ -2,7 +2,9 @@
   exports({ to: app.migrationsPath(`${Date.now()}_create_platform_session_ledger.ts`) })
 }}}
 import { BaseSchema } from '@adonisjs/lucid/schema'
+import db from '@adonisjs/lucid/services/db'
 import { getConfig } from '@adonisjs-lasagna/sol'
+import { servingConnectionNames, sessionUserOf } from '@adonisjs-lasagna/sol/isolation'
 
 /**
  * SCP-05's central-plane migration: the session ledger, its closures, its roster, and the three
@@ -33,44 +35,103 @@ import { getConfig } from '@adonisjs-lasagna/sol'
  * forever, and \`application_name\`, which the runtime role sets to any string with no privilege. The
  * second is kept only in a column named for what it is, caller-supplied.
  *
- * EDIT \`RUNTIME_ROLE\` to the role your application connects as.
+ * THE SERVING ROLES ARE ASKED AND NOT ASSUMED, corrected 2026-11-05. This file carried
+ * \`const RUNTIME_ROLE = 'app_runtime'\` and used it in a \`REVOKE\`, three \`GRANT\`s and a
+ * \`pg_has_role\` call. A role name in any of those is SYNTAX rather than data, and PostgreSQL raises
+ * \`42704\` for a role that does not exist, so on every host that had not named its database role
+ * \`app_runtime\` this migration failed: at the \`pg_has_role\` if it reached the separation check, and
+ * at the first \`REVOKE\` otherwise. Since this migration is in the plan a bare \`node ace configure\`
+ * publishes, that was \`migration:run\` failing on a documented clean install. The roles are now read
+ * by asking each serving connection \`SELECT session_user\`, which is the question ISO-13's
+ * plane-function migration already asks and which can only answer with a role that exists.
  */
-const RUNTIME_ROLE = 'app_runtime'
 
 export default class extends BaseSchema {
   async up() {
     // THE SCHEMA IS NOT A LITERAL AND IT IS NOT ABSENT EITHER, which is ISO-10's rule reaching the
     // one stub ISO-10's own scan could not see. Until 2026-11-03 every relation and function below
     // was created UNQUALIFIED, so the ledger landed in whatever schema this connection's search_path
-    // happened to head with: on one host `public`, on another whatever a pooler had set, and on a
+    // happened to head with: on one host \`public\`, on another whatever a pooler had set, and on a
     // host that renamed its central schema somewhere nobody chose. ISO-13's plane functions pin their
-    // own path to `pg_catalog, pg_temp` and qualify every name they read, which they cannot do
+    // own path to \`pg_catalog, pg_temp\` and qualify every name they read, which they cannot do
     // against a relation whose schema is a property of the session that ran the migration. The scan
     // that closed this class in the two WORM stubs looks for a hardcoded name and this defect is the
     // absence of one, which is why it read green over this file.
     const schema = getConfig().centralSchemaName
 
-    // The ledger is born under a NON-SERVING owner or not at all, which is `20-execution.md`'s
+    // ASK EACH SERVING CONNECTION WHO IT IS, before anything below names a role. Read here and not
+    // at module level because the migrator IMPORTS this file to collect the statements it will run,
+    // and a connection opened at import time runs before the migrator has decided to run anything.
+    const servingRoles = new Set()
+    for (const name of servingConnectionNames()) {
+      const role = await sessionUserOf(db.connection(name))
+      if (role) servingRoles.add(role)
+    }
+    // Doubled single quotes, because each name goes into SQL as a string literal inside a \`DO\` block,
+    // which takes no bindings. A role name is the host's and not sol's, so it is escaped rather than
+    // trusted.
+    const asLiteral = (role) => \`'\${String(role).replace(/'/g, "''")}'\`
+    // Doubled double quotes for the same name used as an identifier in a GRANT or a REVOKE.
+    const asIdent = (role) => \`"\${String(role).replace(/"/g, '""')}"\`
+
+    // The ledger is born under a NON-SERVING owner or not at all, which is \`20-execution.md\`'s
     // eleventh ordering as the review's third panel extended it (panel 3, advocate-6). The full owner
     // read is ISO-15's and lands in wave 4 with the flag it names; this is the half that cannot wait,
     // because by then the ownership is already wrong and only reassignable by hand. A host whose
     // reference apps connect as one superuser role is refused here and splits the roles first.
-    await this.db.rawQuery(`
-      DO $$
-      BEGIN
-        IF pg_has_role(current_user, '${RUNTIME_ROLE}', 'MEMBER')
-           OR pg_has_role('${RUNTIME_ROLE}', current_user, 'MEMBER') THEN
-          RAISE EXCEPTION
-            'Refusing to create the platform session ledger: the provisioning role (%) and the '
-            'serving role (${RUNTIME_ROLE}) are the same role or members of each other, so the '
-            'ledger would be born owned by the role every request runs as. Split them and re-run.',
-            current_user;
-        END IF;
-      END $$;
-    `)
+    //
+    // ONE CHECK PER OBSERVED SERVING ROLE, which is what reading the roles rather than assuming one
+    // bought. A host running the shared plane on a second connection has two serving roles, and the
+    // old single-constant form asked about neither of them: it asked about \`app_runtime\`, so on a
+    // host with no such role it raised \`42704\` from inside \`pg_has_role\` instead of either refusing
+    // or passing, and on a host that HAD renamed the constant it still said nothing about the second
+    // connection's role.
+    //
+    // IT REFUSES UNLESS THE HOST HAS ALREADY DECLARED THE POSTURE, which is the correction of
+    // 2026-11-05 and the half that made this migration unrunnable. On a single-credential host the
+    // provisioning role IS the serving role, so this check is always true and this migration always
+    // refused; since it is in the plan a bare \`node ace configure\` publishes, a documented clean
+    // install could not finish \`migration:run\` at all. The refusal carried NO FLAG, while
+    // \`06-isolation.md\`'s ISO-15 already admits exactly that posture through
+    // \`isolation.acknowledgeServingRoleOwnsAuditChain\` and reports it at every boot and on every
+    // \`node ace doctor\` run. A refusal with no flag on a state a real host legitimately sits in is
+    // the shape the round of 2026-09-17 raised four of as blocking, and fixed all four by giving them
+    // the flag they were missing; this is the fifth, in a migration rather than a boot.
+    //
+    // SO THE DEFAULT IS UNCHANGED: a host that has declared nothing is still refused here, and still
+    // told to split its roles. What the flag buys is that a host which has ALREADY said in writing
+    // that its serving role owns the audit chain is not refused a second time for the same fact. It
+    // gets a warning naming what it loses, because case E2-H9 of
+    // \`_evidence/hardening-2026-09-17/engine/e2_chain_owner.txt\` measured that such an owner revokes
+    // from itself and grants itself back with no DDL: the revoke is defence in depth against a bug on
+    // that host and a real boundary only on a split one.
+    // The verb and the advice are built HERE, as plain strings, rather than as ternaries inside the
+    // SQL template. The first version of this nested a multi-line conditional inside the template
+    // literal and rendered TypeScript that does not parse, which \`check-stubs-render.mjs\` caught: a
+    // stub reaches a host's database and nothing in this repository executes one, so the gate is the
+    // only thing between a clever expression here and a migration that fails on the host.
+    const acknowledged = getConfig().isolation?.acknowledgeServingRoleOwnsAuditChain === true
+    const verb = acknowledged ? 'WARNING' : 'EXCEPTION'
+    const opening = acknowledged ? 'Creating' : 'Refusing to create'
+    const advice = acknowledged
+      ? 'You declared this with isolation.acknowledgeServingRoleOwnsAuditChain, so it proceeds: the owner can revoke from itself and grant itself back with no DDL, so the revokes below are defence in depth and not a boundary on this host.'
+      : 'Split them and re-run, or declare the weaker posture with isolation.acknowledgeServingRoleOwnsAuditChain.'
+    const message = \`\${opening} the platform session ledger: the provisioning role (%) and the serving role (%) are the same role or members of each other, so the ledger is born owned by the role every request runs as. \${advice}\`
 
-    await this.db.rawQuery(`
-      CREATE TABLE IF NOT EXISTS ${schema}.sol_platform_sessions (
+    for (const role of servingRoles) {
+      await this.db.rawQuery(\`
+        DO $$
+        BEGIN
+          IF pg_has_role(current_user, \${asLiteral(role)}, 'MEMBER')
+             OR pg_has_role(\${asLiteral(role)}, current_user, 'MEMBER') THEN
+            RAISE \${verb} \${asLiteral(message)}, current_user, \${asLiteral(role)};
+          END IF;
+        END $$;
+      \`)
+    }
+
+    await this.db.rawQuery(\`
+      CREATE TABLE IF NOT EXISTS \${schema}.sol_platform_sessions (
         id               uuid PRIMARY KEY,
         secret           text NOT NULL UNIQUE,
         principal_kind   text NOT NULL CHECK (principal_kind IN ('operator', 'system')),
@@ -93,17 +154,17 @@ export default class extends BaseSchema {
           (principal_kind = 'system') = (system_name IS NOT NULL)
         )
       );
-    `)
+    \`)
 
-    await this.db.rawQuery(`
-      CREATE TABLE IF NOT EXISTS ${schema}.sol_platform_session_closures (
-        session_id uuid PRIMARY KEY REFERENCES ${schema}.sol_platform_sessions (id),
+    await this.db.rawQuery(\`
+      CREATE TABLE IF NOT EXISTS \${schema}.sol_platform_session_closures (
+        session_id uuid PRIMARY KEY REFERENCES \${schema}.sol_platform_sessions (id),
         cause      text NOT NULL CHECK (cause IN ('settled', 'threw', 'closed-early', 'revoked')),
         reason     text NOT NULL,
         closed_at  timestamptz NOT NULL,
         closed_by  text NOT NULL
       );
-    `)
+    \`)
 
     // The roster: one row per principal with that principal's provisioned grants, written only
     // through this connection. It is ADMISSION CONTROL and not a defence against reading tenant data,
@@ -111,32 +172,32 @@ export default class extends BaseSchema {
     // principal can read the fleet, and that is what the session is for. What it buys is that the
     // ledger's principal and grant columns stop being attacker-chosen free text and become a set the
     // host declared, and that a grant no principal holds becomes unreachable.
-    await this.db.rawQuery(`
-      CREATE TABLE IF NOT EXISTS ${schema}.sol_platform_roster (
+    await this.db.rawQuery(\`
+      CREATE TABLE IF NOT EXISTS \${schema}.sol_platform_roster (
         principal_kind text NOT NULL CHECK (principal_kind IN ('operator', 'system')),
         principal_name text NOT NULL,
         grants         text[] NOT NULL,
         note           text,
         PRIMARY KEY (principal_kind, principal_name)
       );
-    `)
+    \`)
 
     // SEEDED FROM THE SCAN'S LEDGER, which is what keeps the first boot after this migration from
-    // refusing sol's own cross-tenant verify, `reporting`'s report runs and `tenant_exec`. Without the
+    // refusing sol's own cross-tenant verify, \`reporting\`'s report runs and \`tenant_exec\`. Without the
     // seeding this invariant would place an admission control in front of every cross-tenant read the
     // platform performs, with no initial population and no write path from a serving process, which is
     // what the hardening pass's closing round found. Keep these rows in step with
-    // `platform-sessions.ledger.json`; an OPERATOR principal is added afterwards by
-    // `node ace sol:platform:roster:add` on this same connection, which is the only writer.
-    await this.db.rawQuery(`
-      INSERT INTO ${schema}.sol_platform_roster (principal_kind, principal_name, grants, note)
+    // \`platform-sessions.ledger.json\`; an OPERATOR principal is added afterwards by
+    // \`node ace sol:platform:roster:add\` on this same connection, which is the only writer.
+    await this.db.rawQuery(\`
+      INSERT INTO \${schema}.sol_platform_roster (principal_kind, principal_name, grants, note)
       VALUES
         ('system', 'audit-chain-verify', ARRAY['shared-plane:read', 'audit:read'],
          'WRM-02 verify across tenants'),
         ('system', 'tenant-exec', ARRAY['tenant:enter'],
          'the operator command node ace tenant:exec')
       ON CONFLICT (principal_kind, principal_name) DO NOTHING;
-    `)
+    \`)
 
 
     // BOTH LEDGER RELATIONS REFUSE AN UPDATE, A DELETE AND A TRUNCATE, THE OWNER INCLUDED, which is
@@ -145,16 +206,16 @@ export default class extends BaseSchema {
     // relations actually had was the runtime role's missing privileges and nothing else. Three
     // reasons it is not a cosmetic gap. The owner is the role that runs migrations, so every
     // provisioning connection could rewrite the attribution these rows exist to produce. ISO-15's
-    // [K9] measures `pg_write_all_data` granted to the runtime role as reachable, and it lists every
+    // [K9] measures \`pg_write_all_data\` granted to the runtime role as reachable, and it lists every
     // ledger privilege but TRUNCATE. And ISO-13's resolver reads the closures relation to decide
     // whether a session is closed, so a DELETE there does not merely lose history: it re-opens a
     // session somebody closed, which is the one state the closure check exists to refuse.
     //
     // A trigger fires whatever role issued the statement, and only the owner or a superuser can
-    // disable one, which is the same bound `13-audit-worm.md`'s chain tables stand on and the reason
+    // disable one, which is the same bound \`13-audit-worm.md\`'s chain tables stand on and the reason
     // this is a trigger rather than a revoke.
-    await this.db.rawQuery(`
-      CREATE OR REPLACE FUNCTION ${schema}.sol_platform_ledger_no_mutate()
+    await this.db.rawQuery(\`
+      CREATE OR REPLACE FUNCTION \${schema}.sol_platform_ledger_no_mutate()
       RETURNS trigger
       LANGUAGE plpgsql
       SECURITY DEFINER
@@ -166,35 +227,35 @@ export default class extends BaseSchema {
           TG_TABLE_SCHEMA, TG_TABLE_NAME
           USING ERRCODE = '42501';
       END $$;
-    `)
+    \`)
 
     // TWO TRIGGERS PER RELATION BECAUSE THE GRANULARITY DIFFERS and not because the rule does: a
-    // `BEFORE TRUNCATE` trigger has to be `FOR EACH STATEMENT`, since a truncate touches no row the
+    // \`BEFORE TRUNCATE\` trigger has to be \`FOR EACH STATEMENT\`, since a truncate touches no row the
     // trigger could be handed, while update and delete are per row.
     for (const relation of [
-      `${schema}.sol_platform_sessions`,
-      `${schema}.sol_platform_session_closures`,
+      \`\${schema}.sol_platform_sessions\`,
+      \`\${schema}.sol_platform_session_closures\`,
     ]) {
       await this.db.rawQuery(
-        `DROP TRIGGER IF EXISTS sol_platform_ledger_no_mutate ON ${relation};`
+        \`DROP TRIGGER IF EXISTS sol_platform_ledger_no_mutate ON \${relation};\`
       )
-      await this.db.rawQuery(`
+      await this.db.rawQuery(\`
         CREATE TRIGGER sol_platform_ledger_no_mutate
-          BEFORE UPDATE OR DELETE ON ${relation}
-          FOR EACH ROW EXECUTE FUNCTION ${schema}.sol_platform_ledger_no_mutate();
-      `)
+          BEFORE UPDATE OR DELETE ON \${relation}
+          FOR EACH ROW EXECUTE FUNCTION \${schema}.sol_platform_ledger_no_mutate();
+      \`)
       await this.db.rawQuery(
-        `DROP TRIGGER IF EXISTS sol_platform_ledger_no_truncate ON ${relation};`
+        \`DROP TRIGGER IF EXISTS sol_platform_ledger_no_truncate ON \${relation};\`
       )
-      await this.db.rawQuery(`
+      await this.db.rawQuery(\`
         CREATE TRIGGER sol_platform_ledger_no_truncate
-          BEFORE TRUNCATE ON ${relation}
-          FOR EACH STATEMENT EXECUTE FUNCTION ${schema}.sol_platform_ledger_no_mutate();
-      `)
+          BEFORE TRUNCATE ON \${relation}
+          FOR EACH STATEMENT EXECUTE FUNCTION \${schema}.sol_platform_ledger_no_mutate();
+      \`)
     }
 
-    await this.db.rawQuery(`
-      CREATE OR REPLACE FUNCTION ${schema}.sol_platform_session_open(
+    await this.db.rawQuery(\`
+      CREATE OR REPLACE FUNCTION \${schema}.sol_platform_session_open(
         p_id uuid,
         p_secret text,
         p_principal_kind text,
@@ -222,7 +283,7 @@ export default class extends BaseSchema {
         -- a privilege refusal inside the sweep or, over an empty relation, as the number zero with no
         -- error at all [E3-A5b, E3-A5c, E3-A5d], which is the R6 shape.
         SELECT r.grants INTO v_roster
-          FROM ${schema}.sol_platform_roster r
+          FROM \${schema}.sol_platform_roster r
          WHERE r.principal_kind = p_principal_kind
            AND r.principal_name = p_principal_name;
 
@@ -247,13 +308,13 @@ export default class extends BaseSchema {
         -- THE LEDGER STORES THE DIGEST AND NEVER THE SECRET, which is ISO-13's statement and
         -- which this function stored raw until 2026-11-03. The runtime role holds no privilege here,
         -- so the only reader is the owner; what makes that insufficient is ISO-15's own [K9], where
-        -- `pg_read_all_data` granted to the runtime role is measured as reachable and lists every
+        -- \\\`pg_read_all_data\\\` granted to the runtime role is measured as reachable and lists every
         -- ledger privilege but TRUNCATE. Under a plaintext column that grant, a base backup or a
-        -- `pg_dump` hands over a live claim for every open session, which is the hole the review's
+        -- \\\`pg_dump\\\` hands over a live claim for every open session, which is the hole the review's
         -- first panel rewrote this design to close when it gave the session a secret distinct from
-        -- its id. `sha256()` is built in since PostgreSQL 11, so this needs no extension, and
+        -- its id. \\\`sha256()\\\` is built in since PostgreSQL 11, so this needs no extension, and
         -- ISO-16 pins the major well above it.
-        INSERT INTO ${schema}.sol_platform_sessions (
+        INSERT INTO \${schema}.sol_platform_sessions (
           id, secret, principal_kind, principal_name, grants_requested, grants_granted,
           reason, expires_at, system_entry, system_name,
           opened_by_role, opened_backend, opened_from, opened_at, opened_app_name
@@ -267,10 +328,10 @@ export default class extends BaseSchema {
 
         RETURN QUERY SELECT v_granted, v_expires;
       END $$;
-    `)
+    \`)
 
-    await this.db.rawQuery(`
-      CREATE OR REPLACE FUNCTION ${schema}.sol_platform_session_close(
+    await this.db.rawQuery(\`
+      CREATE OR REPLACE FUNCTION \${schema}.sol_platform_session_close(
         p_secret text,
         p_cause text,
         p_reason text
@@ -290,20 +351,20 @@ export default class extends BaseSchema {
         -- The digest and not the secret, for the reason the insert above carries. Closing still
         -- takes the SECRET and an id still closes nothing [N21b]: what changed is only what the
         -- column holds.
-        SELECT s.id INTO v_id FROM ${schema}.sol_platform_sessions s
+        SELECT s.id INTO v_id FROM \${schema}.sol_platform_sessions s
          WHERE s.secret = encode(sha256(convert_to(p_secret, 'UTF8')), 'hex');
         IF v_id IS NULL THEN
           RETURN;
         END IF;
 
-        INSERT INTO ${schema}.sol_platform_session_closures (session_id, cause, reason, closed_at, closed_by)
+        INSERT INTO \${schema}.sol_platform_session_closures (session_id, cause, reason, closed_at, closed_by)
         VALUES (v_id, p_cause, p_reason, clock_timestamp(), session_user)
         ON CONFLICT (session_id) DO NOTHING;
       END $$;
-    `)
+    \`)
 
-    await this.db.rawQuery(`
-      CREATE OR REPLACE FUNCTION ${schema}.sol_platform_session_is_open(p_id uuid)
+    await this.db.rawQuery(\`
+      CREATE OR REPLACE FUNCTION \${schema}.sol_platform_session_is_open(p_id uuid)
       RETURNS boolean
       LANGUAGE sql
       SECURITY DEFINER
@@ -311,73 +372,85 @@ export default class extends BaseSchema {
       AS $$
         SELECT EXISTS (
           SELECT 1
-            FROM ${schema}.sol_platform_sessions s
+            FROM \${schema}.sol_platform_sessions s
            WHERE s.id = p_id
              AND s.expires_at > clock_timestamp()
              AND NOT EXISTS (
-               SELECT 1 FROM ${schema}.sol_platform_session_closures c WHERE c.session_id = s.id
+               SELECT 1 FROM \${schema}.sol_platform_session_closures c WHERE c.session_id = s.id
              )
         );
       $$;
-    `)
+    \`)
 
     // The no-privilege end state, written out. A fresh function carries PUBLIC EXECUTE that no GRANT
     // anybody writes, which the decision-10 panel measured [F1-B1], so each one is revoked from
     // PUBLIC first and then granted to exactly the role that needs it.
     for (const relation of [
-      '${schema}.sol_platform_sessions',
-      '${schema}.sol_platform_session_closures',
-      '${schema}.sol_platform_roster',
+      \`\${schema}.sol_platform_sessions\`,
+      \`\${schema}.sol_platform_session_closures\`,
+      \`\${schema}.sol_platform_roster\`,
     ]) {
-      await this.db.rawQuery(`REVOKE ALL ON ${relation} FROM PUBLIC;`)
-      await this.db.rawQuery(`REVOKE ALL ON ${relation} FROM "${RUNTIME_ROLE}";`)
+      await this.db.rawQuery(\`REVOKE ALL ON \${relation} FROM PUBLIC;\`)
+      for (const role of servingRoles) {
+        await this.db.rawQuery(\`REVOKE ALL ON \${relation} FROM \${asIdent(role)};\`)
+      }
     }
 
-    await this.db.rawQuery(`
-      REVOKE ALL ON FUNCTION ${schema}.sol_platform_session_open(
+    await this.db.rawQuery(\`
+      REVOKE ALL ON FUNCTION \${schema}.sol_platform_session_open(
         uuid, text, text, text, text[], text, bigint, text, text
       ) FROM PUBLIC;
-    `)
+    \`)
     await this.db.rawQuery(
-      `REVOKE ALL ON FUNCTION ${schema}.sol_platform_session_close(text, text, text) FROM PUBLIC;`
+      \`REVOKE ALL ON FUNCTION \${schema}.sol_platform_session_close(text, text, text) FROM PUBLIC;\`
     )
     await this.db.rawQuery(
-      `REVOKE ALL ON FUNCTION ${schema}.sol_platform_session_is_open(uuid) FROM PUBLIC;`
+      \`REVOKE ALL ON FUNCTION \${schema}.sol_platform_session_is_open(uuid) FROM PUBLIC;\`
     )
 
-    await this.db.rawQuery(`
-      GRANT EXECUTE ON FUNCTION ${schema}.sol_platform_session_open(
-        uuid, text, text, text, text[], text, bigint, text, text
-      ) TO "${RUNTIME_ROLE}";
-    `)
-    await this.db.rawQuery(
-      `GRANT EXECUTE ON FUNCTION ${schema}.sol_platform_session_close(text, text, text) TO "${RUNTIME_ROLE}";`
-    )
-    await this.db.rawQuery(
-      `GRANT EXECUTE ON FUNCTION ${schema}.sol_platform_session_is_open(uuid) TO "${RUNTIME_ROLE}";`
-    )
+    // ONE GRANT BLOCK PER OBSERVED ROLE. A host whose shared plane runs on a second connection has
+    // two serving roles, and granting to one of them would leave the other unable to open a platform
+    // session at all: a fail-closed break of every cross-tenant read on that connection, which is
+    // harder to diagnose than a leak because nothing is wrong with the data.
+    //
+    // A HOST WHOSE CONNECTIONS WILL NOT SAY WHO THEY ARE GETS NO GRANT, and that is fail-closed and
+    // deliberate rather than an oversight: the alternative is writing a guessed role name into a
+    // \`GRANT\`, which either fails this migration or grants the session mint to the wrong role.
+    for (const role of servingRoles) {
+      await this.db.rawQuery(\`
+        GRANT EXECUTE ON FUNCTION \${schema}.sol_platform_session_open(
+          uuid, text, text, text, text[], text, bigint, text, text
+        ) TO \${asIdent(role)};
+      \`)
+      await this.db.rawQuery(
+        \`GRANT EXECUTE ON FUNCTION \${schema}.sol_platform_session_close(text, text, text) TO \${asIdent(role)};\`
+      )
+      await this.db.rawQuery(
+        \`GRANT EXECUTE ON FUNCTION \${schema}.sol_platform_session_is_open(uuid) TO \${asIdent(role)};\`
+      )
+    }
   }
 
   async down() {
-    // The same read as `up()`, because a `down` that dropped unqualified names would drop
+    // The same read as \`up()\`, because a \`down\` that dropped unqualified names would drop
     // whatever those names resolved to on the connection running it, which on a host that renamed
     // its central schema is either nothing or somebody else's relation.
     const schema = getConfig().centralSchemaName
 
-    await this.db.rawQuery(`DROP FUNCTION IF EXISTS ${schema}.sol_platform_session_is_open(uuid);`)
+    await this.db.rawQuery(\`DROP FUNCTION IF EXISTS \${schema}.sol_platform_session_is_open(uuid);\`)
     await this.db.rawQuery(
-      `DROP FUNCTION IF EXISTS ${schema}.sol_platform_session_close(text, text, text);`
+      \`DROP FUNCTION IF EXISTS \${schema}.sol_platform_session_close(text, text, text);\`
     )
-    await this.db.rawQuery(`
-      DROP FUNCTION IF EXISTS ${schema}.sol_platform_session_open(
+    await this.db.rawQuery(\`
+      DROP FUNCTION IF EXISTS \${schema}.sol_platform_session_open(
         uuid, text, text, text, text[], text, bigint, text, text
       );
-    `)
+    \`)
     await this.db.rawQuery(
-      `DROP FUNCTION IF EXISTS ${schema}.sol_platform_ledger_no_mutate() CASCADE;`
+      \`DROP FUNCTION IF EXISTS \${schema}.sol_platform_ledger_no_mutate() CASCADE;\`
     )
-    await this.db.rawQuery(`DROP TABLE IF EXISTS ${schema}.sol_platform_session_closures;`)
-    await this.db.rawQuery(`DROP TABLE IF EXISTS ${schema}.sol_platform_roster;`)
-    await this.db.rawQuery(`DROP TABLE IF EXISTS ${schema}.sol_platform_sessions;`)
+    await this.db.rawQuery(\`DROP TABLE IF EXISTS \${schema}.sol_platform_session_closures;\`)
+    await this.db.rawQuery(\`DROP TABLE IF EXISTS \${schema}.sol_platform_roster;\`)
+    await this.db.rawQuery(\`DROP TABLE IF EXISTS \${schema}.sol_platform_sessions;\`)
   }
 }

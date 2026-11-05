@@ -119,10 +119,6 @@
       "wave": 6,
       "why": "The migrator's options, on a published signature, named by no invariant."
     },
-    "@adonisjs/lucid/types/model::ModelObject": {
-      "wave": 6,
-      "why": "Lucid's row-as-object shape, named by no invariant, and the kind of type sol's own serialisation contract would replace."
-    },
     "@adonisjs/lucid/types/model::ModelQueryBuilderContract": {
       "wave": 6,
       "why": "The builder ISO-02's narrowed statics return. No invariant names the type, and ISO-02's own divergence record notes the builder has no `find`, which is a statement about using it rather than about publishing it."

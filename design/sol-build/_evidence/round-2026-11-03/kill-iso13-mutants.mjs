@@ -197,23 +197,21 @@ const MUTANTS = [
     mustKill: 'spec',
     what: 'the grant moved onto every partition instead of the parent alone',
     file: F.renderer,
-    from: `  for (const role of options.grantTo ?? []) {
-    out.push(
+    from: `    out.push(
       immutable
-        ? \`GRANT SELECT, INSERT ON \${ref} TO \${quoteIdent(role)}\`
+        ? \`GRANT SELECT ON \${ref} TO \${quoteIdent(role)}\`
         : \`GRANT SELECT, INSERT, UPDATE, DELETE ON \${ref} TO \${quoteIdent(role)}\`
     )
   }`,
-    to: `  for (const role of options.grantTo ?? []) {
-    for (const target of [ref, ...(options.partitions ?? []).map((p) => partitionRef(backofficeSchema, p))]) {
+    to: `    for (const target of [ref, ...(options.partitions ?? []).map((p) => partitionRef(backofficeSchema, p))]) {
       out.push(
         immutable
-          ? \`GRANT SELECT, INSERT ON \${target} TO \${quoteIdent(role)}\`
+          ? \`GRANT SELECT ON \${target} TO \${quoteIdent(role)}\`
           : \`GRANT SELECT, INSERT, UPDATE, DELETE ON \${target} TO \${quoteIdent(role)}\`
       )
     }
   }`,
-    why: "the half of the partition story a policy cannot carry. With privileges on the parent only, a direct read or delete of a leaf is a privilege refusal [N22]; with a privilege granted on the leaf and the leaf's row security removed, tenant B's leaf is READ AND EMPTIED with no claim at all [M11]. The grant is what makes the leaf's own policy the second layer rather than the only one",
+    why: "the half of the partition story a policy cannot carry. With privileges on the parent only, a direct read or delete of a leaf is a privilege refusal [N22]; with a privilege granted on the leaf and the leaf's row security removed, tenant B's leaf is READ AND EMPTIED with no claim at all [M11]. The grant is what makes the leaf's own policy the second layer rather than the only one. RE-POINTED 2026-11-05 and the property is untouched: the repair of finding 3 narrowed the immutable arm of this very ternary from `GRANT SELECT, INSERT` to `GRANT SELECT`, because WRM-11 requires the runtime role to hold no insert on a chain table, so the text this mutant quotes moved under it. The anchor is now the `out.push` alone rather than the whole `for`, since a docblock explaining that narrowing sits between the loop header and the push, and an anchor that spans prose is one the next edit to the prose breaks again",
   },
 
   // ---- The renderer's plane functions, which is ISO-13's fourth scan subject --------------------

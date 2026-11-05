@@ -21,6 +21,10 @@
     "will be written by whoever adds the first sweep, which is exactly when the question is live.",
     "An empty ledger is not a gate that does nothing: rule 1 turns the first undeclared sweep red."
   ],
-
-  "sweeps": {}
+  "sweeps": {
+    "src/audit/audit_log_service.ts": {
+      "reason": "AuditLogService.exportStreamAcrossTenants is the fleet-wide half of `node ace tenant:audit:export`, which an auditor or a regulator asks for and which reads every tenant's audit rows by construction. WRM-11 puts both chain tables behind platformRead { grant: 'audit:read' }, so the session the caller hands in has to hold that beside shared-plane:read, and the command opens one rather than letting the sweep be reached by omitting a flag. The per-tenant half of the same command takes no session and no grant: it admits a scope and reads through ISO-02's forTenant, which is decision 4's split between a scope and a grant. This row exists because the sweep is the privileged half and the first one sol itself performs: until 2026-11-05 the same read was reached with --tenant omitted, with no session in existence and nothing in this ledger.",
+      "pr": "design/sol-build/WAVE-4-2026-11-04-the-close-and-the-round.md"
+    }
+  }
 }

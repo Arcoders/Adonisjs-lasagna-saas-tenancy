@@ -6,13 +6,23 @@
 
 import { BaseModel } from '@adonisjs/lucid/orm';
 import { DateTime } from 'luxon';
-import { ModelObject } from '@adonisjs/lucid/types/model';
+import type { LucidModel } from '@adonisjs/lucid/types/model';
+import type { ModelQueryBuilderContract } from '@adonisjs/lucid/types/model';
+import type { QueryClientContract } from '@adonisjs/lucid/types/database';
+import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
 
 // @public
 export const AUDIT_CONTRACT_VERSION = 1;
 
 // @public
 export type AuditActorType = 'admin' | 'system' | 'ai';
+
+// @public
+export function auditChainInstallSubject(): {
+    readonly covered: readonly string[];
+    readonly ownWriter: readonly string[];
+    readonly declared: readonly string[];
+};
 
 // @public
 export interface AuditLogDestination {
@@ -54,27 +64,52 @@ export interface AuditLogEntry {
 }
 
 // @public
+export interface AuditLogRange {
+    // (undocumented)
+    from?: Date;
+    // (undocumented)
+    to?: Date;
+}
+
+// @public
+export interface AuditLogRow {
+    // (undocumented)
+    readonly action: string;
+    // (undocumented)
+    readonly actorId: string | null;
+    // (undocumented)
+    readonly actorType: AuditActorType;
+    // (undocumented)
+    readonly createdAt: string;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly ipAddress: string | null;
+    // (undocumented)
+    readonly metadata: Record<string, unknown> | null;
+    // (undocumented)
+    readonly tenantId: string | null;
+}
+
+// @public
 export class AuditLogService {
-    exportStream(options?: {
-        tenantId?: string;
-        from?: Date;
-        to?: Date;
-        batchSize?: number;
-    }): AsyncGenerator<TenantAuditLog[]>;
+    exportStreamAcrossTenants(trx: PlatformReadTransaction, reason: string, options?: AuditStreamOptions): AsyncGenerator<TenantAuditLog[]>;
+    exportStreamForTenant(scope: ActiveTenantScope, options?: AuditStreamOptions): AsyncGenerator<TenantAuditLog[]>;
+    listForTenant(scope: ActiveTenantScope, page?: number, limit?: number, range?: AuditLogRange): Promise<TenantAuditLogPage>;
+    log(options: LogOptions): Promise<AuditLogRow>;
+}
+
+// @public
+export interface AuditStreamOptions extends AuditLogRange {
     // (undocumented)
-    listForTenant(tenantId: string, page?: number, limit?: number, range?: {
-        from?: Date;
-        to?: Date;
-    }): Promise<{
-        meta: any;
-        data: ModelObject[];
-    }>;
-    // (undocumented)
-    log(options: LogOptions): Promise<TenantAuditLog>;
+    batchSize?: number;
 }
 
 // @public
 export function canonicalWormFields(row: WormLedgerRow, seq: number): string;
+
+// @public
+export function dropAuditChainInstall(): readonly string[];
 
 // @public
 export const IMMUTABLE_TABLES: readonly ["tenant_audit_logs", "worm_ledger"];
@@ -167,10 +202,13 @@ export type PlatformCloseCause = (typeof PLATFORM_CLOSE_CAUSES)[number];
 export type PlatformRefusal = (typeof PLATFORM_REFUSALS)[number];
 
 // @public
+export function renderAuditChainInstall(runtimeRoles?: readonly string[]): readonly string[];
+
+// @public
 export function stableStringify(value: unknown): string;
 
-// @public (undocumented)
-export class TenantAuditLog extends BackofficeBaseModel {
+// @public
+export class TenantAuditLog extends TenantBackofficeModel {
     // (undocumented)
     action: string;
     // (undocumented)
@@ -185,10 +223,23 @@ export class TenantAuditLog extends BackofficeBaseModel {
     ipAddress: string | null;
     // (undocumented)
     metadata: Record<string, unknown> | null;
+    static platformRead: {
+        readonly grant: "audit:read";
+    };
     // (undocumented)
     static readonly table = "tenant_audit_logs";
+    static tenantColumn: string;
     // (undocumented)
     tenantId: string | null;
+    static tenantNull: "unattributed";
+}
+
+// @public
+export interface TenantAuditLogPage {
+    // (undocumented)
+    readonly data: Record<string, unknown>[];
+    // (undocumented)
+    readonly meta: Record<string, unknown>;
 }
 
 // @public

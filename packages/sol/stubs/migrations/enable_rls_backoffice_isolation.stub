@@ -2,88 +2,64 @@
   exports({ to: app.migrationsPath(`${Date.now()}_enable_rls_backoffice_isolation.ts`) })
 }}}
 import { BaseSchema } from '@adonisjs/lucid/schema'
-import { backofficeTable, DEFAULT_BACKOFFICE_RLS_GUC } from '@adonisjs-lasagna/sol/isolation'
+import { renderRegisteredRelationPolicies, dropRegisteredRelationPolicies } from '@adonisjs-lasagna/sol/isolation'
 
 /**
- * OPT-IN defense-in-depth for the SHARED \`backoffice\` schema.
+ * ISO-09's default backstop for the SHARED \`backoffice\` schema, DERIVED FROM YOUR MODELS.
  *
- * Unlike per-tenant schemas, the backoffice schema holds every tenant's
- * satellite rows (audit logs, feature flags, webhooks, branding, metrics, plans)
- * side by side, keyed by a \`tenant_id\` column. The package always filters those
- * queries by \`tenant_id\` (enforced by the \`backoffice_models_tenant_scoped\`
- * architectural guard), but a hand-written query in your own code, or a future
- * refactor, could forget the filter and read across tenants. This migration adds
- * a PostgreSQL Row-Level Security backstop so the database enforces the boundary
- * regardless of how a query is written.
+ * Unlike per-tenant schemas, the backoffice schema holds every tenant's rows side by side in one
+ * table, keyed by a tenant column. This migration asks PostgreSQL to enforce that boundary itself,
+ * so a hand-written query, or a refactor that forgets a filter, reads nothing rather than reading
+ * another tenant's rows.
  *
- * It reads a per-transaction setting, \`app.backoffice_tenant_id\`, which you must
- * SET on the backoffice connection for the duration of any tenant-scoped
- * backoffice work (set it to the active tenant id; reset it to '' for the
- * genuinely cross-tenant sweeps the package marks \`backoffice-scope-exempt\`,
- * such as the webhook retry drain and the audit export). When the setting is
- * unset or '', \`nullif(...)\` makes the predicate NULL so it matches no rows
- * (fail-closed).
+ * THERE IS NOTHING IN THIS FILE TO EDIT, which is the change of 2026-11-05 and the whole point. Until
+ * that date this migration carried a \`TABLES\` array of eight relation names and told you to edit it
+ * to match the satellites you had installed. That had three consequences measured in the round of
+ * 2026-11-04. Seven of the eight names were relations that left with their satellite packages, so the
+ * loop skipped them and the file read as protection it was not providing. The eighth,
+ * \`tenant_audit_logs\`, got a policy admitting writes, where \`13-audit-worm.md\`'s WRM-11 requires a
+ * read-only tenant policy because a tenant that can write its own audit row can append past the one
+ * function allowed to. And a satellite that installed a relation and forgot the edit got a relation
+ * with no policy and no error anywhere.
  *
- * IMPORTANT: a cross-tenant sweep (retry drain, full audit export) needs the GUC
- * UNSET — under this policy it would otherwise return zero rows. Enable this only
- * once you have wired the GUC on both the per-tenant and the sweep paths. The
- * app's runtime role must NOT have BYPASSRLS or SUPERUSER (they skip RLS).
+ * So the subject is now every per-tenant shared-plane relation REGISTERED IN THIS PROCESS, read from
+ * the models themselves. A model declares which column holds the tenant, what a null in that column
+ * means and who may read the relation across tenants, and those three declarations are what the
+ * policies are rendered from. Install a satellite, run this migration, and its relations are covered.
+ * Forget to register a model and sol refuses the boot naming it, rather than leaving its rows
+ * unprotected.
  *
- * EDIT \`TABLES\` to match the satellite tables you actually installed.
+ * WHAT YOUR RUNTIME ROLE MUST NOT BE. Row-level security is not evaluated for a superuser or for a
+ * role carrying \`BYPASSRLS\`, and \`FORCE\` is what binds a table's own owner. Sol reads all of that at
+ * boot and refuses rather than reporting a backstop it can see through, so if this migration applies
+ * and the application then will not start, read the refusal: it names the role attribute and what to
+ * do about it.
  */
-// THE SCHEMA IS NOT A LITERAL AND THE SETTING IS NOT ONE EITHER, which is ISO-10. Both are names
-// the configuration owns: a host that renamed its shared schema got its policies created in
-// \`backoffice\` while every query sol issues went to the configured name, so the backstop guarded a
-// schema nothing read. \`backofficeTable\` is the one function that turns a bare relation name into a
-// qualified reference against the CONFIGURED schema, and it is read when this migration runs rather
-// than when \`configure\` wrote it, because at configure time the host has not chosen a name yet.
-// The setting comes from sol's own record, so a rename there moves this policy with no edit here,
-// which is the disagreement ISO-09's catalog guard refuses at boot.
-const TABLES = [
-  'tenant_audit_logs',
-  'tenant_brandings',
-  'tenant_feature_flags',
-  'tenant_metrics',
-  'tenant_metrics_monthly',
-  'tenant_plans',
-  'tenant_webhooks',
-  'tenant_webhook_deliveries',
-]
-const TENANT_COLUMN = 'tenant_id'
-const GUC = DEFAULT_BACKOFFICE_RLS_GUC
-const POLICY = 'backoffice_tenant_isolation'
-
 export default class extends BaseSchema {
   async up() {
-    for (const table of TABLES) {
-      const ref = backofficeTable(table)
-      // Skip a table you did not install rather than failing the whole migration:
-      // the satellite tables are individually opt-in, so a missing one is normal.
-      this.schema.raw(
-        \`DO $$ BEGIN \` +
-          \`IF to_regclass('\${ref}') IS NOT NULL THEN \` +
-          \`EXECUTE 'ALTER TABLE \${ref} ENABLE ROW LEVEL SECURITY'; \` +
-          \`EXECUTE 'ALTER TABLE \${ref} FORCE ROW LEVEL SECURITY'; \` +
-          \`EXECUTE 'DROP POLICY IF EXISTS \${POLICY} ON \${ref}'; \` +
-          \`EXECUTE 'CREATE POLICY \${POLICY} ON \${ref} \` +
-          \`USING (("\${TENANT_COLUMN}")::text = nullif(current_setting(''\${GUC}'', true), '''')) \` +
-          \`WITH CHECK (("\${TENANT_COLUMN}")::text = nullif(current_setting(''\${GUC}'', true), ''''))'; \` +
-          \`END IF; END $$;\`
-      )
-    }
+    // DEFERRED, because the statements are rendered from the models and the models are registered by
+    // the application's providers. \`this.defer\` runs the callback when the migration executes rather
+    // than while the schema builder is collecting statements, which is also when the configured
+    // schema name is readable: ISO-10 requires a name the host owns to be read at run time and never
+    // baked in when \`configure\` wrote this file.
+    this.defer(async (db) => {
+      // NO \`grantTo\`, which is deliberate. On a single-credential install the role running this
+      // migration already owns these tables and a grant to itself changes nothing. On a host that
+      // split the chain owner off, which is what \`13-audit-worm.md\`'s WRM-11 asks for, the grants
+      // are the chain owner's to make and they live in the \`create_audit_chain_append\` migration
+      // that runs as that role. Reaching into the driver for a user name here would have been this
+      // file guessing at a deployment fact it does not hold.
+      for (const statement of renderRegisteredRelationPolicies()) {
+        await db.rawQuery(statement)
+      }
+    })
   }
 
   async down() {
-    for (const table of TABLES) {
-      const ref = backofficeTable(table)
-      this.schema.raw(
-        \`DO $$ BEGIN \` +
-          \`IF to_regclass('\${ref}') IS NOT NULL THEN \` +
-          \`EXECUTE 'DROP POLICY IF EXISTS \${POLICY} ON \${ref}'; \` +
-          \`EXECUTE 'ALTER TABLE \${ref} NO FORCE ROW LEVEL SECURITY'; \` +
-          \`EXECUTE 'ALTER TABLE \${ref} DISABLE ROW LEVEL SECURITY'; \` +
-          \`END IF; END $$;\`
-      )
-    }
+    this.defer(async (db) => {
+      for (const statement of dropRegisteredRelationPolicies()) {
+        await db.rawQuery(statement)
+      }
+    })
   }
 }

@@ -58,10 +58,34 @@ const require = createRequire(import.meta.url)
 const ts = require('typescript')
 
 const PACKAGE_DEFAULT = 'packages/sol'
-/** Where a model may be declared in this repository, relative to the package. */
-const MODEL_ROOTS = ['src/models', 'tests/fixtures/models']
-/** The compiled tree the emit rule reads, which is the one ISO-01's guard field names. */
-const EMIT_ROOT = 'build/src/models'
+/**
+ * Where a model may be declared in this repository, relative to the package.
+ *
+ * IT IS THE WHOLE OF `src` AND NOT `src/models`, and the narrower pair is the hole the round of
+ * 2026-11-04 measured from the other end. This gate is the control `06-isolation.md` section 4 names
+ * for "the model nobody registered", and until this date its subject was two directories. Sol's own
+ * `TenantAuditLog` is declared in `src/audit/`, because it belongs to the audit subsystem rather than
+ * to the model vocabulary, so the one model in this package that the gate existed to judge was the one
+ * model it could not see: it declared `plane = 'backoffice'` with no `scope`, reached no
+ * `registerModel`, and this scan printed "ISO-01's declarations hold" over it for every commit from
+ * the carry to that round. The derived relation set was empty on every bare install as a consequence,
+ * which is the boot refusal finding 3 names, and no gate here could tell anybody why.
+ *
+ * A model is not a directory, which is the lesson under the repair. `src/models/` holds the base
+ * classes and the mixins a model is BUILT from, and a subsystem that owns a relation declares it
+ * beside the code that reads it. So the subject is every module the package ships and the walk is
+ * recursive; what keeps it cheap is that the discovery test is a heritage clause and not a parse of
+ * every file's meaning.
+ */
+const MODEL_ROOTS = ['src', 'tests/fixtures/models']
+/**
+ * The compiled tree the emit rule reads, which is the one ISO-01's guard field names.
+ *
+ * Widened with {@link MODEL_ROOTS} and for the same reason: a model outside `src/models/` emitted its
+ * shadowed static into `build/src/<subsystem>/`, where rule 4 was not looking either. The two roots
+ * are one subject read twice, once as source and once as emit, so a hole in either is a hole in both.
+ */
+const EMIT_ROOT = 'build/src'
 // @sol-invariant ISO-01 scan
 /** ISO-01's emit pattern, the anchor's own: a static declared with no value. */
 const SHADOW_PATTERN = /^\s*static (plane|scope)\s*;/

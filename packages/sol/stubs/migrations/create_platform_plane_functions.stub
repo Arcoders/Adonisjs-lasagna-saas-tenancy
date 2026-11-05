@@ -17,9 +17,9 @@ import {
  * ISO-13's central-plane migration: the functions every platform policy calls, and the set of
  * connections allowed to present a claim to them.
  *
- * `06-isolation.md`'s ISO-13 admits a read across tenants only inside a recorded, unexpired, unclosed
+ * \`06-isolation.md\`'s ISO-13 admits a read across tenants only inside a recorded, unexpired, unclosed
  * and granted platform session, on a connection the host designated, at read committed. The session
- * itself is `08-scope.md`'s SCP-05 and its ledger arrived with the migration beside this one. What
+ * itself is \`08-scope.md\`'s SCP-05 and its ledger arrived with the migration beside this one. What
  * arrives here is the half that lives in the engine: six \`SECURITY DEFINER\` functions, the
  * append-only relation the third of them reads, and the grants that let the application execute them.
  *
@@ -42,13 +42,22 @@ import {
  */
 
 /**
- * The role your application connects as, which the functions below are granted EXECUTE on.
+ * An EXTRA role to grant EXECUTE to, beyond the ones each serving connection reports.
  *
- * It is the same constant the session ledger's migration carries and it is a host fact rather than a
- * configuration field: sol never connects as this role and has no way to ask who you are. Set it to
- * the role in your \`config/database.ts\` for the connections that serve requests and jobs.
+ * IT IS EMPTY BY DEFAULT AND THAT IS A CORRECTION, made 2026-11-05. It read \`'app_runtime'\`, and a
+ * plausible default role name in a \`GRANT\` is not a default at all: PostgreSQL takes a role there as
+ * SYNTAX and raises \`42704\` for one that does not exist, so this migration failed outright on every
+ * host that had not happened to name its database role \`app_runtime\` or edited this line first. Since
+ * this migration is in the plan a bare \`node ace configure\` publishes, that made \`migration:run\` fail
+ * on a documented clean install, which is the same class as the three refusals the round of
+ * 2026-11-04 raised against the boot path.
+ *
+ * The grants do not need it. The loop below asks each serving connection \`SELECT session_user\` and
+ * grants to the answers, and a role observed that way exists by construction. Set this only if you
+ * grant to a role sol cannot observe, such as one a second application connects as, and set it to a
+ * role that exists.
  */
-const RUNTIME_ROLE = 'app_runtime'
+const EXTRA_ROLE = ''
 
 export default class extends BaseSchema {
   async up() {
@@ -88,14 +97,17 @@ export default class extends BaseSchema {
     // designated role that holds no privilege on the shared plane fails a sweep with the same
     // \`42501\` the clause itself raises [F6-P2, F6-P3, F6-P4], so a role you designate later needs
     // the plane's own grants too, which each relation's migration carries.
-    for (const statement of renderPlatformFunctionGrants(schema, [RUNTIME_ROLE, ...observed])) {
+    // \`filter(Boolean)\` so an unset \`EXTRA_ROLE\` contributes nothing rather than an empty quoted
+    // identifier, which would be a \`GRANT ... TO ""\` and a syntax error on every host.
+    const grantees = [EXTRA_ROLE, ...observed].filter(Boolean)
+    for (const statement of renderPlatformFunctionGrants(schema, grantees)) {
       await this.db.rawQuery(statement)
     }
   }
 
   async down() {
     const schema = getConfig().centralSchemaName
-    const quoted = `"${schema.replace(/"/g, '""')}"`
+    const quoted = \`"\${schema.replace(/"/g, '""')}"\`
 
     // CASCADE on the claim function alone would take the five that call it, and naming all six is
     // what makes a reader of this \`down\` able to see what the \`up\` created. The designated set is
@@ -108,14 +120,14 @@ export default class extends BaseSchema {
       'sol_platform_session_resolve()',
       'sol_platform_claim()',
     ]) {
-      await this.db.rawQuery(`DROP FUNCTION IF EXISTS ${quoted}.${signature};`)
+      await this.db.rawQuery(\`DROP FUNCTION IF EXISTS \${quoted}.\${signature};\`)
     }
 
     // The trigger function goes with CASCADE because its trigger is what depends on it, and the
     // relation it guards is dropped in the same breath.
     await this.db.rawQuery(
-      `DROP FUNCTION IF EXISTS ${quoted}.sol_platform_designated_no_delete() CASCADE;`
+      \`DROP FUNCTION IF EXISTS \${quoted}.sol_platform_designated_no_delete() CASCADE;\`
     )
-    await this.db.rawQuery(`DROP TABLE IF EXISTS ${quoted}.sol_platform_designated_roles;`)
+    await this.db.rawQuery(\`DROP TABLE IF EXISTS \${quoted}.sol_platform_designated_roles;\`)
   }
 }

@@ -12,6 +12,7 @@ import {
 } from '../../../../src/isolation/unpublished/derive_protected_relations.js'
 import { assertRowScopeTablesDeclared } from '../../../../src/isolation/rls_boot_probe.js'
 import { PLANE_ROW_SCOPE } from '../../../../src/isolation/plane_row_scope.js'
+import { SOL_CHAIN_MODELS } from '../../../../src/audit/unpublished/sol_chain_models.js'
 import type { DriverProtection } from '../../../../src/isolation/driver.js'
 import {
   FixtureAuditTrail,
@@ -494,9 +495,17 @@ test.group('ISO-05 the boot set and the source set are two computations', () => 
     // ISO-05's COMPLETENESS half, and the reason there are two derivations at all. The boot one sees
     // only the models the application IMPORTED, so a per-tenant model in a file nothing imports is
     // absent from it and the probe is never asked about its relation while the boot reports
-    // protected. This one walks `src/models/` and `tests/fixtures/models/` as source, so the two are
+    // protected. This one walks `src/` and `tests/fixtures/models/` as source, so the two are
     // computed from different inputs and can be compared. ISO-05's guard field is explicit that the
     // comparison is the point rather than either set alone.
+    //
+    // THE SOURCE ROOT WIDENED FROM `src/models/` TO `src/` ON 2026-11-05 and that is why the
+    // backoffice difference below is no longer empty. `TenantAuditLog` lived in `src/audit/` and was
+    // the only model in `src/` outside `src/models/`, so the scan that exists to find "the model
+    // nobody registered" had a blind spot and sol's own model was sitting in it. Widening the root
+    // is what closed it, and the consequence here is honest rather than inconvenient: source now
+    // finds sol's own two chain models, a real boot carries them because they register by module
+    // evaluation, and `WELL_FORMED` is a list of FIXTURES which they are not.
     //
     // It answers in MODELS and not relation names, which is measured: a relation name is
     // `Model.table`, defined during `BaseModel.boot()` from a naming strategy a host can replace, and
@@ -526,10 +535,23 @@ test.group('ISO-05 the boot set and the source set are two computations', () => 
       'the only tenant-plane model source finds and this list omits is the `declare static` null ' +
         'mutant, which is a fixture for ISO-01 rather than a model a host would write'
     )
+    // THE DIFFERENCE IS EXACTLY SOL'S OWN MODELS, AND THE EXPECTATION IS DERIVED FROM
+    // `SOL_CHAIN_MODELS` rather than typed out. Typing the two names here would be a third place
+    // naming sol's chain models, and the one that drifts is the one nobody re-reads; deriving it
+    // means a third chain table added to that array turns this test's message into a statement about
+    // the new model instead of a mystery about a count. What the assertion still says is the thing
+    // the invariant calls a CI failure: a per-tenant shared-plane model that source finds and a boot
+    // does not carry. Sol's own are carried by every real boot, so they belong on this side of the
+    // comparison and nothing else may join them.
+    const solOwnModels = SOL_CHAIN_MODELS.map(
+      (model) => (model as { name?: string }).name ?? '<anonymous>'
+    ).sort()
     assert.deepEqual(
-      derived.relations.backoffice.filter((name) => !bootBackoffice.includes(name)),
-      [],
-      'every per-tenant shared-plane model source finds is one the boot derivation also carries'
+      derived.relations.backoffice.filter((name) => !bootBackoffice.includes(name)).sort(),
+      solOwnModels,
+      "the only per-tenant shared-plane models source finds beyond this file's fixtures are SOL'S " +
+        'OWN, which a real boot always carries because they register by module evaluation; anything ' +
+        'else here is a model that would reach no derivation and no policy'
     )
   })
 

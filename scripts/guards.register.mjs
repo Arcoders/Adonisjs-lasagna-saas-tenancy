@@ -187,11 +187,49 @@ export const REGISTER = [
     // do is verify the reference names a real pull request, which its own docblock says out loud, on
     // the same footing `check-isthmus-pillar.mjs` stands on about copied rows.
     //
-    // THE LEDGER IS EMPTY TODAY AND THE GATE IS NOT INERT. Nothing in sol sweeps: `acrossTenants` is
-    // published for satellites and for a host's own reporting, and the frozen tree's one sweep, the
-    // webhook delivery drain, leaves with the webhooks satellite. Rule 1 turns the first undeclared
-    // sweep red, so the first row is written by whoever adds the first sweep.
-    why: "ISO-03's ratchet, five rules over src/ with the call sites read from the TypeScript AST rather than matched as text: every `acrossTenants(` call site has a row in `backoffice-sweeps.ledger.json`, every row has its call site so the list only shrinks, every row carries a non-empty reason and a reference shaped like `owner/repo#123`, a bare `#123` or a URL, a commented-out call and the spelling inside a docblock are not hits, and the declaring module is excluded by path while a second module declaring the same name is a call site. 29 self-test cases, including the real package judged last",
+    // THE LEDGER CARRIES ITS FIRST ROW SINCE 2026-11-05, and this comment said it was empty for as
+    // long as that was true. Sol's own first sweep is `AuditLogService.exportStreamAcrossTenants`,
+    // the fleet-wide half of `node ace tenant:audit:export`, which arrived with the repair of
+    // finding 3 of the round of 2026-11-04. Until that day the same read was reached by OMITTING
+    // `--tenant`, so the most privileged read sol offers was its default, taken with no platform
+    // session in existence and nothing in this ledger.
+    //
+    // THE REFERENCE FORMS GAINED A FOURTH THAT THIS GATE CAN RESOLVE, on the same date and for a
+    // reason the first row measured: the three forge forms left exactly one way to clear rule 3 in a
+    // repository with no pushed branch and no pull request, which was to type a plausible number for
+    // one that does not exist. A `design/sol-build/<RECORD>.md` path now passes AND is held against
+    // disk, so it is the only one of the four a run can falsify.
+    why: "ISO-03's ratchet, five rules over src/ with the call sites read from the TypeScript AST rather than matched as text: every `acrossTenants(` call site has a row in `backoffice-sweeps.ledger.json`, every row has its call site so the list only shrinks, every row carries a non-empty reason and a reference shaped like `owner/repo#123`, a bare `#123` or a URL, a commented-out call and the spelling inside a docblock are not hits, and the declaring module is excluded by path while a second module declaring the same name is a call site. A record of this bundle is a fourth reference form and the only one the gate resolves, held against disk in both directions. 35 self-test cases, including the real package judged last",
+  },
+  {
+    file: 'check-stubs-render.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    // FINDING 4 OF THE ROUND OF 2026-11-04, and the sentence a file in this package already said
+    // about itself before any gate did: "nothing in this repository compiles, lints, renders or
+    // tests a `.stub`". A stub is the only artefact here that reaches a host's database and is
+    // executed by nobody in this repository first, and on the day this gate was written FIVE of the
+    // twelve could not be rendered at all by the engine that publishes them. Two were wave 4's own
+    // and three had been broken since the carry, with every guard in the register green over all
+    // five.
+    //
+    // THE CAUSE WAS NOT THE ONE THE ROUND RECORDED, which is worth keeping because the record is
+    // what the next reader opens. The round diagnosed bare `${` interpolated at publish time, which
+    // is a true description of tempura's mechanism and is one of the two defects present. The
+    // TRIGGER in all five was a bare BACKTICK in the body: tempura wraps a stub in a template
+    // literal, so one unescaped backtick closes it and the render dies before any interpolation is
+    // reached. The correlation was exact, five stubs with bare backticks and five failures, three
+    // with none and three that rendered.
+    //
+    // RULE 2 IS THE HALF A RENDER TEST ALONE WOULD MISS, and it found eleven more sites the moment
+    // the first five rendered. `'... \${schema}.t'` prepares cleanly and emits `'... ${schema}.t'`
+    // into the host's migration inside SINGLE quotes, where JavaScript interpolates nothing, so the
+    // generated DDL names a schema literally called `${schema}`. The same text in backticks is
+    // correct, so the question is not whether `${` survives but whether it survives inside a quoted
+    // literal, which only a parse can answer. Rule 3 then found a third class in one stub: escaping
+    // a backtick ONCE renders a bare one, which closes the template literal the generated SQL sits
+    // in, so the output rendered and did not parse.
+    why: "Every `.stub` under `stubs/` is prepared through the real `@adonisjs/application` stubs manager with the empty state `configure.ts` passes, and three rules judge what comes out: it renders at all, no interpolation survives inside a single-quoted, double-quoted or substitution-free template literal where JavaScript performs none, and the rendered text parses as TypeScript. A subject floor of 12 makes a walk that stopped matching red rather than clean. 16 self-test cases over the two readers plus the real package, which is the case that found five unrenderable stubs, eleven dead interpolations and one output that did not parse",
   },
   {
     file: 'check-rls-scope-choke.mjs',

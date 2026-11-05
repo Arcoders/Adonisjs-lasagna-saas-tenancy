@@ -21,7 +21,10 @@ import {
 } from '../../../../src/isolation/unpublished/runtime_role_verdict.js'
 import { probeRuntimeRoleShape } from '../../../../src/isolation/rls_boot_probe.js'
 import { ISO15_CLEAN_LAYER_ONE, answerIso15 } from '../../../helpers/iso15_facts.js'
-import type { RuntimeRoleFacts } from '../../../../src/isolation/runtime_role_shape.js'
+import type {
+  AuditChainSubject,
+  RuntimeRoleFacts,
+} from '../../../../src/isolation/runtime_role_shape.js'
 import type { MultitenancyConfig } from '../../../../src/types/config.js'
 
 /**
@@ -48,7 +51,13 @@ const CONFIG = { isolation: { driver: 'schema-pg' } } as unknown as Multitenancy
 const ADMITTED = {
   isolation: { driver: 'schema-pg', acknowledgeUnadjudicatedEngineVersion: true },
 } as unknown as MultitenancyConfig
-const LEDGER = ['sol_platform_sessions', 'sol_platform_session_closures']
+// These cases are ISO-16's and none of them moves a privilege, so the partition is here only to
+// satisfy the signature: both halves carry their real relations so that a case which ever does reach
+// layer one's privilege verdict reads the same subject the other spec drives it with.
+const AUDIT_SUBJECT: AuditChainSubject = {
+  sessionLedger: ['"central"."sol_platform_sessions"', '"central"."sol_platform_session_closures"'],
+  chainTables: ['"bo"."tenant_audit_logs"', '"bo"."worm_ledger"'],
+}
 
 /** The clean host of the recorded major, which is the null run every case below moves one fact of. */
 const CLEAN: RuntimeRoleFacts = {
@@ -149,7 +158,7 @@ test.group('ISO-16 the baseline is composed and not retyped', () => {
 test.group('ISO-16 the refusal', () => {
   test('an unadjudicated major with no flag refuses the boot', ({ assert }) => {
     assert.throws(
-      () => assertRuntimeRoleShape(facts({ serverVersionNum: 160008 }), CONFIG, LEDGER),
+      () => assertRuntimeRoleShape(facts({ serverVersionNum: 160008 }), CONFIG, AUDIT_SUBJECT),
       /Refusing to boot/
     )
   })
@@ -158,7 +167,7 @@ test.group('ISO-16 the refusal', () => {
     assert,
   }) => {
     try {
-      assertRuntimeRoleShape(facts({ serverVersionNum: 160008 }), CONFIG, LEDGER)
+      assertRuntimeRoleShape(facts({ serverVersionNum: 160008 }), CONFIG, AUDIT_SUBJECT)
       assert.fail('expected a refusal')
     } catch (error) {
       const said = String((error as Error).message)
@@ -181,21 +190,25 @@ test.group('ISO-16 the refusal', () => {
   })
 
   test('the recorded major boots with no line at all', ({ assert }) => {
-    assert.deepEqual([...assertRuntimeRoleShape(CLEAN, CONFIG, LEDGER)], [])
+    assert.deepEqual([...assertRuntimeRoleShape(CLEAN, CONFIG, AUDIT_SUBJECT)], [])
   })
 })
 
 test.group('ISO-16 the third answer: the flag admits and the axes go silent', () => {
   test('the flag admits the boot', ({ assert }) => {
     assert.doesNotThrow(() =>
-      assertRuntimeRoleShape(facts({ serverVersionNum: 160008 }), ADMITTED, LEDGER)
+      assertRuntimeRoleShape(facts({ serverVersionNum: 160008 }), ADMITTED, AUDIT_SUBJECT)
     )
   })
 
   test('and the report carries one line per axis that did not compare, plus the flag line', ({
     assert,
   }) => {
-    const lines = assertRuntimeRoleShape(facts({ serverVersionNum: 160008 }), ADMITTED, LEDGER)
+    const lines = assertRuntimeRoleShape(
+      facts({ serverVersionNum: 160008 }),
+      ADMITTED,
+      AUDIT_SUBJECT
+    )
     assert.lengthOf(lines, PER_MAJOR_AXES.length + 1)
     for (const axis of PER_MAJOR_AXES) {
       assert.isTrue(
@@ -220,7 +233,9 @@ test.group('ISO-16 the third answer: the flag admits and the axes go silent', ()
       serverVersionNum: 160008,
       pinnedRoles: PINNED_ROLES_17.filter((role) => role !== 'pg_maintain'),
     })
-    const two = runtimeRoleFindings(divergent, ADMITTED, LEDGER).filter((f) => f.layer === 'two')
+    const two = runtimeRoleFindings(divergent, ADMITTED, AUDIT_SUBJECT).filter(
+      (f) => f.layer === 'two'
+    )
     assert.isFalse(
       two.some((f) => f.fact.includes('axis3')),
       JSON.stringify(two.map((f) => f.fact))
@@ -236,7 +251,9 @@ test.group('ISO-16 the third answer: the flag admits and the axes go silent', ()
       serverVersionNum: 170003,
       pinnedRoles: PINNED_ROLES_17.filter((role) => role !== 'pg_maintain'),
     })
-    const two = runtimeRoleFindings(divergent, CONFIG, LEDGER).filter((f) => f.layer === 'two')
+    const two = runtimeRoleFindings(divergent, CONFIG, AUDIT_SUBJECT).filter(
+      (f) => f.layer === 'two'
+    )
     assert.isTrue(
       two.some((f) => f.fact.includes('axis3') && f.fact.includes('pg_maintain')),
       JSON.stringify(two.map((f) => f.fact))
@@ -251,7 +268,7 @@ test.group('ISO-16 the third answer: the flag admits and the axes go silent', ()
       serverVersionNum: 160008,
       memberships: [{ roleName: 'pg_read_all_data', canSetRole: false }],
     })
-    const two = runtimeRoleFindings(withMembership, ADMITTED, LEDGER).filter(
+    const two = runtimeRoleFindings(withMembership, ADMITTED, AUDIT_SUBJECT).filter(
       (f) => f.layer === 'two'
     )
     assert.isTrue(
@@ -266,14 +283,14 @@ test.group('ISO-16 the privilege trial is counted', () => {
     const shrunk = facts({
       tablePrivilegesAccepted: TABLE_PRIVILEGE_CANDIDATES.filter((p) => p !== 'MAINTAIN'),
     })
-    const two = runtimeRoleFindings(shrunk, CONFIG, LEDGER).filter((f) => f.layer === 'two')
+    const two = runtimeRoleFindings(shrunk, CONFIG, AUDIT_SUBJECT).filter((f) => f.layer === 'two')
     const said = two.map((f) => f.fact).join('\n')
     assert.include(said, 'accepted 7')
     assert.include(said, 'records 8')
   })
 
   test('a vocabulary matching the record is no finding', ({ assert }) => {
-    assert.deepEqual([...runtimeRoleFindings(CLEAN, CONFIG, LEDGER)], [])
+    assert.deepEqual([...runtimeRoleFindings(CLEAN, CONFIG, AUDIT_SUBJECT)], [])
   })
 
   test('and the count is not compared at all on an unadjudicated major', ({ assert }) => {
@@ -283,7 +300,9 @@ test.group('ISO-16 the privilege trial is counted', () => {
       serverVersionNum: 160008,
       tablePrivilegesAccepted: TABLE_PRIVILEGE_CANDIDATES.filter((p) => p !== 'MAINTAIN'),
     })
-    const two = runtimeRoleFindings(shrunk, ADMITTED, LEDGER).filter((f) => f.layer === 'two')
+    const two = runtimeRoleFindings(shrunk, ADMITTED, AUDIT_SUBJECT).filter(
+      (f) => f.layer === 'two'
+    )
     assert.isFalse(
       two.some((f) => f.fact.includes('table privilege')),
       JSON.stringify(two.map((f) => f.fact))

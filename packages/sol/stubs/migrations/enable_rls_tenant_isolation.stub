@@ -46,7 +46,7 @@ import { DEFAULT_RLS_GUC } from '@adonisjs-lasagna/sol/isolation'
 // there moves this policy with no edit here.
 //
 // THE SCHEMA IS READ INSIDE EACH METHOD AND NOT AT MODULE LEVEL, and that is not tidiness. A
-// top-level `getConfig()` runs when this module is IMPORTED, which the migrator does while
+// top-level \`getConfig()\` runs when this module is IMPORTED, which the migrator does while
 // collecting the files it is about to run, and sol's configuration is a booted singleton: on a host
 // where the import happens before the provider's boot, the migration throws reading its own schema
 // name instead of running. Inside the method the call happens when the migration does.

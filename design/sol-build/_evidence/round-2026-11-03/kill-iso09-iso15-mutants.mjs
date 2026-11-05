@@ -65,23 +65,21 @@ const MUTANTS = [
     mustKill: 'spec',
     what: "ISO-13's two migrations dropped from the plan, so the policies name functions nobody created",
     file: F.plan,
-    from: `  if (planes.length > 0) {
-    out.push('create_platform_session_ledger')
-    out.push('create_platform_plane_functions')
-  }`,
+    from: `  out.push('create_platform_session_ledger')
+  out.push('create_platform_plane_functions')`,
     to: '',
-    why: "the renderer writes every per-tenant shared relation a platform policy that CALLS a plane function, so without this migration each of those policies names a function that does not exist and every read of the relation fails. It is fail-closed and it is a host that cannot serve, which is the right direction and the wrong outcome: the two belong in the same plan because one is unusable without the other",
+    why: "the renderer writes every per-tenant shared relation a platform policy that CALLS a plane function, so without this migration each of those policies names a function that does not exist and every read of the relation fails. It is fail-closed and it is a host that cannot serve, which is the right direction and the wrong outcome: the two belong in the same plan because one is unusable without the other. RE-POINTED 2026-11-05 for indentation only: the plan's ordering repair replaced the `if (planes.length > 0)` wrapper with an early return, so the two pushes are no longer nested and the anchor lost two spaces. The property is identical",
   },
   {
     n: 3,
     mustKill: 'spec',
     what: 'the plan ordering reversed, so the functions migration runs before the ledger it reads',
     file: F.plan,
-    from: `    out.push('create_platform_session_ledger')
-    out.push('create_platform_plane_functions')`,
-    to: `    out.push('create_platform_plane_functions')
-    out.push('create_platform_session_ledger')`,
-    why: "the plane functions read the two ledger relations, so on a fresh host the functions migration fails at the relation that is not there yet. A host meets this as a failed `migration:run` with a message about a missing relation, which is recoverable and is still an hour of somebody's day, and the order is a fact about dependency rather than about taste",
+    from: `  out.push('create_platform_session_ledger')
+  out.push('create_platform_plane_functions')`,
+    to: `  out.push('create_platform_plane_functions')
+  out.push('create_platform_session_ledger')`,
+    why: "the plane functions read the two ledger relations, so on a fresh host the functions migration fails at the relation that is not there yet. A host meets this as a failed `migration:run` with a message about a missing relation, which is recoverable and is still an hour of somebody's day, and the order is a fact about dependency rather than about taste. RE-POINTED 2026-11-05 for indentation only, with M2, and the spec that kills it is now stronger than when this mutant was written: the ordering test used to assert that the plane's own backstop came BEFORE these two, which was the real defect, and it now asserts four dependency edges each of which is a statement that fails outright if it runs early",
   },
   {
     n: 4,

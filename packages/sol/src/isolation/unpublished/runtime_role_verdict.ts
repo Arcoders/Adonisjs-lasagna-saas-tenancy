@@ -3,6 +3,7 @@ import type { MultitenancyConfig } from '../../types/config.js'
 import {
   ADJUDICATED_ROLE_SETTINGS,
   RUNTIME_ROLE_SHAPE,
+  type AuditChainSubject,
   type RuntimeRoleFacts,
 } from '../runtime_role_shape.js'
 import {
@@ -83,10 +84,17 @@ function declaredEntries(config: MultitenancyConfig): readonly string[] {
  * to do with row policies, so it names its own flag and a host that set the other one is still
  * refused.
  */
-function layerOne(facts: RuntimeRoleFacts, ledger: readonly string[]): RuntimeRoleFinding[] {
+function layerOne(facts: RuntimeRoleFacts, subject: AuditChainSubject): RuntimeRoleFinding[] {
   const out: RuntimeRoleFinding[] = []
   const policyFlag: AcknowledgedBy = 'acknowledgeNoBackofficeBackstop'
   const chainFlag: AcknowledgedBy = 'acknowledgeServingRoleOwnsAuditChain'
+
+  // THE OWNERSHIP HALF READS THE UNION AND THAT IS NOT AN OVERSIGHT. Owning either half is the same
+  // defect: a role that owns the session ledger can rewrite the record of who read across tenants,
+  // and a role that owns a chain table can disable the trigger that seals it. The PRIVILEGE half
+  // below is the only one that has to tell them apart, because it is the only one where the two
+  // halves expect different answers.
+  const ledger = [...subject.sessionLedger, ...subject.chainTables]
 
   if (facts.connectionIsSuperuser) {
     out.push({
@@ -180,16 +188,127 @@ function layerOne(facts: RuntimeRoleFacts, ledger: readonly string[]): RuntimeRo
       flag: policyFlag,
     })
   }
-  if (facts.ledgerPrivilegesTheConnectionHolds.length > 0) {
+  // THE PRIVILEGE FACTS, PARTITIONED BY WHAT THE SERVING ROLE IS SUPPOSED TO HOLD, corrected
+  // 2026-11-05. One flat comparison over both halves of the subject was a contradiction between this
+  // invariant and WRM-11, which requires the serving role to hold `SELECT` on the chain tables; the
+  // reasoning is in `AuditChainSubject`'s own block and is not repeated here. What matters at this
+  // line is that the two halves get two verdicts, and that each verdict's sentence names the half it
+  // is about: the old one said "on the platform session ledger" over a subject that also carried
+  // `tenant_audit_logs` and `worm_ledger`, so an operator reading it went looking in the wrong table.
+  const held = partitionPrivileges(facts.ledgerPrivilegesTheConnectionHolds, subject)
+  const sessionHits = held.session
+  if (sessionHits.length > 0) {
     // `pg_read_all_data` and `pg_write_all_data` grant these with no GRANT that names the ledger, and
     // a direct INSERT then opens a ten-year session the open function would have capped [K9].
     out.push({
       layer: 'one',
-      fact: `the serving connection role holds ${facts.ledgerPrivilegesTheConnectionHolds.join(', ')} on the platform session ledger, and an INSERT there IS opening a session, past the horizon cap the open function applies [K9]`,
+      fact: `the serving connection role holds ${sessionHits.map((row) => row.row).join(', ')} on the platform session ledger, which expects no privilege at all, and an INSERT there IS opening a session, past the horizon cap the open function applies [K9]`,
       flag: chainFlag,
     })
   }
+
+  // `SELECT` IS WHAT WRM-11 ASKS FOR AND IS NOT A FINDING. Everything else is, by set difference over
+  // the engine's own privilege vocabulary rather than by a list of the four write names: a fifth name
+  // a later major adds would be admitted in silence by a list and is caught by a difference, which is
+  // the same reason `TABLE_PRIVILEGE_CANDIDATES` is trialled rather than assumed.
+  const chainHits = held.chain.filter(
+    (row) => !CHAIN_TABLE_EXPECTED_PRIVILEGES.includes(row.privilege)
+  )
+  if (chainHits.length > 0) {
+    out.push({
+      layer: 'one',
+      fact: `the serving connection role holds ${chainHits.map((row) => row.row).join(', ')} on the audit chain tables, where WRM-11 requires SELECT and nothing else: a role that can INSERT a chain row directly appends past the one SECURITY DEFINER function allowed to, skipping the sequencing and the checksum it computes [E2-P11, E2-X13]`,
+      flag: chainFlag,
+    })
+  }
+
+  // A ROW BELONGING TO NEITHER HALF IS A REFUSAL WITH NO FLAG, and it is unreachable by construction
+  // rather than merely unlikely: the probe cross-joins the privilege names against the very array
+  // this partition is assembled from, so every row it returns names one half or the other. It is
+  // judged anyway because that construction is a fact about another module, and the one thing this
+  // function must not do with a privilege it cannot classify is drop it. Dropping it would be the R6
+  // shape exactly: a privilege held on the audit trail, read successfully, and folded into the same
+  // answer as a privilege nobody holds. There is no flag because a host cannot acknowledge its way
+  // out of sol disagreeing with itself.
+  if (held.unclassified.length > 0) {
+    out.push({
+      layer: 'one',
+      fact: `the boot read returned ${held.unclassified.map((row) => row.row).join(', ')}, which names no relation of either half of the audit subject, so the probe's subject and this verdict's partition disagree and the privilege cannot be judged: this is a defect in sol and not a posture of the host`,
+      flag: undefined,
+    })
+  }
+
+  // WHAT THIS DELIBERATELY DOES NOT REPORT is a chain table on which the serving role holds NO
+  // `SELECT`. WRM-11 wants that privilege present, so its absence means the application cannot read
+  // its own audit log, but that is a function the host has lost and not a boundary it has crossed:
+  // the failure is fail-closed, it surfaces as a privilege error on the first audit read, and making
+  // it a boot refusal here would be a refusal on a state a real host sits in legitimately, namely one
+  // that has not yet run the `create_audit_chain_append` migration. Four refusals of exactly that
+  // shape were the six blocking findings of the round of 2026-09-17, and this is the same mistake
+  // declined rather than repeated.
   return out
+}
+
+/** WRM-11's grant on a chain table, in its own words: `SELECT` and nothing else. */
+const CHAIN_TABLE_EXPECTED_PRIVILEGES: readonly string[] = ['SELECT']
+
+/** One row of {@link RuntimeRoleFacts.ledgerPrivilegesTheConnectionHolds}, read apart. */
+interface HeldPrivilege {
+  /** The row exactly as the probe returned it, which is what a finding quotes. */
+  readonly row: string
+  /** The qualified relation half, or `''` when the row carried no delimiter. */
+  readonly relation: string
+  /** The privilege half, or the whole row when it carried no delimiter. */
+  readonly privilege: string
+}
+
+/**
+ * The privileges the serving role holds, split into the two halves of the subject and a third bucket.
+ *
+ * THE MATCH IS ON A `relation:` PREFIX AND NOT ON SPLITTING AT A COLON, which is the one subtlety
+ * here. The probe builds each row as `l.rel || ':' || p.priv`, where the relation half is a qualified
+ * and quoted name carrying dots and quotes. Splitting on the last colon and comparing the left side
+ * would work today and would break silently the day a relation name contains one, so the relation
+ * this row is about is instead found by asking which declared name it begins with. That is also what
+ * makes the third bucket possible, because a prefix search can fail and a split cannot: `slice` on a
+ * `lastIndexOf` of -1 returns a truncated string that compares equal to nothing and reads as a clean
+ * boot, which is how the first draft of this function classified every row of the existing spec's
+ * fixture as "not held" and still went green.
+ */
+function partitionPrivileges(
+  rows: readonly string[],
+  subject: AuditChainSubject
+): {
+  readonly session: readonly HeldPrivilege[]
+  readonly chain: readonly HeldPrivilege[]
+  readonly unclassified: readonly HeldPrivilege[]
+} {
+  const session: HeldPrivilege[] = []
+  const chain: HeldPrivilege[] = []
+  const unclassified: HeldPrivilege[] = []
+
+  const read = (row: string, relations: readonly string[]): HeldPrivilege | undefined => {
+    const relation = relations.find((name) => row.startsWith(`${name}:`))
+    return relation === undefined
+      ? undefined
+      : { row, relation, privilege: row.slice(relation.length + 1) }
+  }
+
+  for (const row of rows) {
+    const asSession = read(row, subject.sessionLedger)
+    if (asSession) {
+      session.push(asSession)
+      continue
+    }
+    const asChain = read(row, subject.chainTables)
+    if (asChain) {
+      chain.push(asChain)
+      continue
+    }
+    unclassified.push({ row, relation: '', privilege: row })
+  }
+
+  return { session, chain, unclassified }
 }
 
 /**
@@ -355,10 +474,10 @@ function layerTwo(
 export function runtimeRoleFindings(
   facts: RuntimeRoleFacts,
   config: MultitenancyConfig,
-  ledger: readonly string[]
+  subject: AuditChainSubject
 ): readonly RuntimeRoleFinding[] {
   const adjudication = adjudicationOf(facts.serverVersionNum)
-  return [...layerOne(facts, ledger), ...layerTwo(facts, config, adjudication)]
+  return [...layerOne(facts, subject), ...layerTwo(facts, config, adjudication)]
 }
 
 /**
@@ -404,7 +523,7 @@ export function engineAdjudicationLines(adjudication: EngineAdjudication): reado
 export function assertRuntimeRoleShape(
   facts: RuntimeRoleFacts,
   config: MultitenancyConfig,
-  ledger: readonly string[]
+  subject: AuditChainSubject
 ): readonly string[] {
   // ISO-16'S REFUSAL IS ITS OWN AND COMES FIRST, which is deliberate on both counts. Its own, because
   // routing it through the loop below would give it that refusal's opening sentence, and a host on
@@ -423,7 +542,7 @@ export function assertRuntimeRoleShape(
     )
   }
 
-  const findings = runtimeRoleFindings(facts, config, ledger)
+  const findings = runtimeRoleFindings(facts, config, subject)
   const refused = findings.filter(
     (finding) => finding.flag === undefined || config[finding.flag] !== true
   )

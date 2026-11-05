@@ -102,7 +102,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/commands/run_tenant_migrations.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/run_tenant_migrations.ts` | unpublished | carried |  | wave 3 |
 | `src/commands/setup_backoffice.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/setup_backoffice.ts` | unpublished | carried |  |  |
 | `src/commands/suspend_tenant.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/suspend_tenant.ts` | unpublished | carried |  |  |
-| `src/commands/tenant_audit_export.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/tenant_audit_export.ts` | unpublished | carried |  |  |
+| `src/commands/tenant_audit_export.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/tenant_audit_export.ts` | unpublished | carried |  | wave 4 |
 | `src/commands/tenant_compliance_report.ts` | named, by `src/commands/commands.json` | `@adonisjs-lasagna/compliance` | unpublished | departs |  |  |
 | `src/commands/tenant_doctor.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/tenant_doctor.ts` | unpublished | rewritten | formatting |  |
 | `src/commands/tenant_exec.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/tenant_exec.ts` | unpublished | carried |  | wave 3 |
@@ -230,7 +230,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/models/mixins/index.ts` | `./mixins` |  | unpublished | dropped |  |  |
 | `src/models/mixins/tracks_data_changes.ts` | `./mixins` | `packages/sol/src/models/tracks_data_changes.ts` | `/models` | rewritten | forced-export, seam |  |
 | `src/models/satellites/index.ts` | `./models/satellites` |  | unpublished | dropped |  |  |
-| `src/models/satellites/tenant_audit_log.ts` | `./models/satellites` | `packages/sol/src/audit/tenant_audit_log.ts` | `/audit` | carried |  |  |
+| `src/models/satellites/tenant_audit_log.ts` | `./models/satellites` | `packages/sol/src/audit/tenant_audit_log.ts` | `/audit` | carried |  | wave 4 |
 | `src/models/satellites/tenant_branding.ts` | `./models/satellites` | `@adonisjs-lasagna/branding` | unpublished | departs |  |  |
 | `src/models/satellites/tenant_custom_metric.ts` | `./models/satellites` | `@adonisjs-lasagna/metrics` | unpublished | departs |  |  |
 | `src/models/satellites/tenant_feature_flag.ts` | `./models/satellites` | `@adonisjs-lasagna/feature-flags` | unpublished | departs |  |  |

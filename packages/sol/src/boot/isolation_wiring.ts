@@ -4,6 +4,7 @@ import { deriveScopedRelations } from '../isolation/unpublished/derive_protected
 import { assertIsolationPreconditions } from '../isolation/isolation_preconditions.js'
 import { registerRelationScopeHooks } from '../isolation/relation_scope_hooks.js'
 import { registeredModels } from '../models/registry.js'
+import { assertSolChainModelsRegistered } from '../audit/unpublished/sol_chain_models.js'
 import type { MultitenancyConfig } from '../types/config.js'
 import TenantAdapter from '../isolation/unpublished/tenant_adapter.js'
 import { SOL_BASE_MODELS } from '../models/unpublished/base_models.js'
@@ -89,6 +90,14 @@ export const isolationWiring: ProviderInstaller = {
     // It is awaited in `boot` and before the adapter is wired, so no request reaches an unprotected
     // relation through a booted application: ISO-06's fail posture requires the refusal to land
     // before `start()` installs the request macro.
+    // SOL'S OWN TWO RELATIONS, CHECKED INTO THE REGISTRY BEFORE ANYTHING READS IT. The derivation
+    // below answers from `registeredModels()`, and until 2026-11-05 it answered ZERO on every host,
+    // because `tenant_audit_logs` declared no axis and `worm_ledger` had no declaration at all. That
+    // is finding 3 of the round of 2026-11-04 and it refused every bare install. The two are
+    // registered by their own module bodies now, which makes them a function of this process's module
+    // graph, so this reads the registry rather than trusting the graph. See `sol_chain_models.ts` for
+    // why the edge is a value and not a side-effect import.
+    assertSolChainModelsRegistered()
     const protectedRelations = deriveScopedRelations(
       registeredModels(),
       drivers.active().protection,

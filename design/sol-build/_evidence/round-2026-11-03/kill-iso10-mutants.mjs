@@ -11,6 +11,25 @@
  * because the suite is intermittently 6 rather than 5 and a false kill reports a control as
  * witnessed when nothing watched it.
  *
+ * A MUTANT CAN BE WITHDRAWN, ADDED 2026-11-05, AND THE STATE IS HELD IN BOTH DIRECTIONS. A mutant
+ * declaring `withdrawn: '<reason>'` is never planted and never counted as a finding, because the
+ * repair of finding 3 took M11's subject away: the shared-plane stub stopped declaring a policy at
+ * all, so the defect that mutant wrote is no longer representable in that file. That is the outcome
+ * an invariant wants, and until this state existed the format had no word for it. The two exits
+ * without it were both dishonest. Re-pointing such a mutant at the code the fact moved to duplicates
+ * whichever mutant already measures it there, and re-pointing it at the correct literal leaves a
+ * mutant that kills nothing while the dry run reports the campaign healthy, which is the single
+ * outcome a campaign must never be able to report. Writing no state at all loses the record that the
+ * defect became unwritable, and the next person to move a subject faces the same two bad choices.
+ *
+ * WHAT STOPS IT BEING AN ESCAPE HATCH is the other direction, enforced by `--dry-run`: a withdrawn
+ * mutant whose target text is PRESENT in the tree is red, reported as `RESURRECTED`. The claim a
+ * withdrawal makes is a fact about the tree, so it is falsifiable by a run, which is the difference
+ * between this and a comment. Without that half, any mutant whose target somebody moved could be
+ * marked withdrawn rather than re-pointed and the dry run would go green over a campaign that had
+ * stopped measuring, which is the R6 shape this repository is named after wearing a reason as a
+ * disguise. The reason also prints on every run of the campaign, so it is read rather than archived.
+ *
  * THE THREE ORACLES, AND FOR THIS INVARIANT THE INTERESTING ONE IS THE GATE'S OWN SELF-TEST.
  *   self-test  `scripts/check-no-hardcoded-backoffice.mjs --self-test` and then the gate over the
  *              real package. ISO-10's subject is arithmetic over a manifest, so most of what can go
@@ -165,6 +184,17 @@ const MUTANTS = [
     file: F.rls,
     from: 'const GUC = DEFAULT_BACKOFFICE_RLS_GUC',
     to: "const GUC = 'app.backoffice_tenant_id'",
+    withdrawn:
+      "the repair of finding 3 on 2026-11-05 took this mutant's subject away, which is a stronger " +
+      'state than killing it. The shared-plane stub no longer declares a policy at all: it calls ' +
+      '`renderRegisteredRelationPolicies()` and the setting is read from `PLANE_ROW_SCOPE` inside ' +
+      'the renderer, so there is no `const GUC` in that file for a second spelling to be written ' +
+      'into. The defect is not representable here rather than merely detected. The property it ' +
+      'measured did not go unmeasured: M24 of `round-2026-11-02/kill-iso08-mutants.mjs` was ' +
+      're-pointed to the renderer in the same commit and writes the wrong literal where the fact ' +
+      'now lives. Re-pointing THIS mutant to the renderer as well would have been a duplicate of ' +
+      'M24, and re-pointing it to the correct literal would have been a mutant that kills nothing ' +
+      'while the dry run went green, which is the one outcome a campaign must not be able to report',
     why: "the second spelling of one fact put back, which is what ISO-10's second half deletes: 'The stub that creates the policy renders the name from the same record under ISO-10 rather than repeating it, so the three places core can disagree about `app.backoffice_tenant_id` become one place that cannot.' With the literal present, a rename in `PLANE_ROW_SCOPE` leaves the applied policy reading the old name while the setter sets the new one, and every read on that plane returns zero rows, fail-closed and silent",
   },
   {
@@ -172,9 +202,9 @@ const MUTANTS = [
     mustKill: 'spec',
     what: 'a stub importing a name no entry publishes',
     file: F.rls,
-    from: 'DEFAULT_BACKOFFICE_RLS_GUC',
-    to: 'DEFAULT_BACKOFFICE_RLS_GUCC',
-    why: 'weak place 4 of the gate made concrete: nothing in this repository COMPILES a stub, so a typo in a published name typechecks nowhere and ships, and the host finds out when their migration fails to import. The spec holding each import against the committed goldens is the cheapest real control at this tier, and ISO-10 is what made it reachable, because rendering the literals out is what gave these templates sol imports at all',
+    from: 'renderRegisteredRelationPolicies, dropRegisteredRelationPolicies',
+    to: 'renderRegisteredRelationPoliciess, dropRegisteredRelationPolicies',
+    why: 'weak place 4 of the gate made concrete: nothing in this repository COMPILES a stub, so a typo in a published name typechecks nowhere and ships, and the host finds out when their migration fails to import. The spec holding each import against the committed goldens is the cheapest real control at this tier, and ISO-10 is what made it reachable, because rendering the literals out is what gave these templates sol imports at all. RE-POINTED 2026-11-05, same property and same oracle: the repair of finding 3 replaced this stub\'s `DEFAULT_BACKOFFICE_RLS_GUC` import with the two renderer functions, so the name a typo has to break is now one of those. The mutation edits the IMPORT and leaves the call site spelt correctly, which is deliberate, because an import of a name no entry publishes is exactly the state the spec reads and a host meets as a module resolution failure on their first migration',
   },
   {
     n: 13,
@@ -310,26 +340,75 @@ process.on('uncaughtException', (error) => {
 
 if (process.argv.includes('--dry-run')) {
   let missing = 0
+  let resurrected = 0
+  let withdrawn = 0
   for (const mutant of selected) {
-    for (const edit of [{ file: mutant.file, from: mutant.from }, ...(mutant.extra ?? [])]) {
+    const edits = [{ file: mutant.file, from: mutant.from }, ...(mutant.extra ?? [])]
+
+    // A WITHDRAWN MUTANT IS HELD IN THE OTHER DIRECTION, which is the whole reason this state is
+    // worth having rather than a comment. The claim a withdrawal makes is that the defect is no
+    // longer WRITABLE at this target, so the target text must be absent; if it is back, the
+    // withdrawal is a false statement about the tree and the mutant has to measure again. Without
+    // this half the state would be an escape hatch: any mutant whose target somebody moved could be
+    // marked withdrawn instead of re-pointed, and the dry run would go green over a campaign that
+    // had quietly stopped measuring, which is the exact failure the dry run exists to refuse.
+    if (mutant.withdrawn) {
+      withdrawn += 1
+      const present = edits.filter((edit) => read(edit.file).includes(edit.from))
+      if (present.length === 0) {
+        console.log(`WITHDRAWN  M${mutant.n}  ${mutant.what}\n  ${mutant.withdrawn}`)
+      } else {
+        for (const edit of present) {
+          console.log(
+            `RESURRECTED  M${mutant.n}  ${edit.file}  ${JSON.stringify(edit.from.slice(0, 70))}`
+          )
+        }
+        resurrected += 1
+      }
+      continue
+    }
+
+    for (const edit of edits) {
       if (!read(edit.file).includes(edit.from)) {
         console.log(`MISSING  M${mutant.n}  ${edit.file}  ${JSON.stringify(edit.from.slice(0, 70))}`)
         missing += 1
       }
     }
   }
-  console.log(
-    missing === 0
-      ? `dry run: all ${selected.length} mutant(s) still name code that is there`
-      : `dry run: ${missing} target(s) absent, so the campaign has stopped measuring what it names`
-  )
-  process.exit(missing === 0 ? 0 : 1)
+  const live = selected.length - withdrawn
+  const tally = withdrawn === 0 ? '' : ` and ${withdrawn} withdrawn with a reason`
+  if (missing === 0 && resurrected === 0) {
+    console.log(`dry run: all ${live} live mutant(s) still name code that is there${tally}`)
+  } else {
+    if (missing > 0) {
+      console.log(
+        `dry run: ${missing} target(s) absent, so the campaign has stopped measuring what it names`
+      )
+    }
+    if (resurrected > 0) {
+      console.log(
+        `dry run: ${resurrected} withdrawn mutant(s) name code that is BACK, so the withdrawal is ` +
+          `no longer true and the defect is writable again: re-point the mutant or delete the ` +
+          `withdrawal, because a withdrawn mutant is never run and this one now measures nothing`
+      )
+    }
+  }
+  process.exit(missing === 0 && resurrected === 0 ? 0 : 1)
 }
 
 const results = []
 console.log(`ISO-10 campaign: ${selected.length} mutant(s), three oracles\n`)
 
 for (const mutant of selected) {
+  // A WITHDRAWN MUTANT IS NOT PLANTED. Planting it would mean editing the tree to put back text the
+  // withdrawal says is gone, and the three oracles would then be judging a file this campaign had
+  // just rewritten rather than the one that ships. The dry run is what holds the claim honest.
+  if (mutant.withdrawn) {
+    results.push({ ...mutant, verdict: 'withdrawn' })
+    console.log(`  M${mutant.n}  ${'withdrawn'.padEnd(44)} ${mutant.what}`)
+    continue
+  }
+
   const edits = [{ file: mutant.file, from: mutant.from, to: mutant.to }, ...(mutant.extra ?? [])]
   let applicable = true
   for (const edit of edits) {
@@ -381,11 +460,19 @@ for (const mutant of selected) {
 const alive = results.filter((r) => r.verdict === 'ALIVE')
 const wrong = results.filter((r) => r.verdict.startsWith('KILLED WITHOUT'))
 const stale = results.filter((r) => r.verdict === 'NO LONGER APPLICABLE')
+const gone = results.filter((r) => r.verdict === 'withdrawn')
 
 console.log(
-  `\n${results.length} mutant(s): ${results.filter((r) => r.verdict === 'killed').length} killed by the named oracle, ${alive.length} alive, ${wrong.length} mis-attributed, ${stale.length} no longer applicable`
+  `\n${results.length} mutant(s): ${results.filter((r) => r.verdict === 'killed').length} killed by the named oracle, ${alive.length} alive, ${wrong.length} mis-attributed, ${stale.length} no longer applicable, ${gone.length} withdrawn`
 )
 for (const r of [...alive, ...wrong, ...stale]) {
   console.log(`\nFINDING  M${r.n}  ${r.verdict}\n  ${r.what}\n  why it matters: ${r.why}`)
+}
+// A WITHDRAWAL IS PRINTED ON EVERY RUN AND IS NOT A FINDING. It is printed because the one thing
+// that keeps this state from becoming a place to hide a broken mutant is that a reader sees the
+// reason every time the campaign is asked anything, and the dry run refuses it if it stops being
+// true. It is not a finding because the subject going away is the outcome an invariant wants.
+for (const r of gone) {
+  console.log(`\nWITHDRAWN  M${r.n}\n  ${r.what}\n  why it was withdrawn: ${r.withdrawn}`)
 }
 process.exit(alive.length + wrong.length + stale.length === 0 ? 0 : 1)

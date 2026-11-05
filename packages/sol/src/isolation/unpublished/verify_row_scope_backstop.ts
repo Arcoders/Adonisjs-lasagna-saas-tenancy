@@ -15,6 +15,7 @@ import type { EngineCatalog } from '../engine_catalog.js'
 import { IMMUTABLE_TABLES } from '../../audit/immutable_tables.js'
 import { PLATFORM_SESSION_RELATIONS } from '../platform_read_functions.js'
 import { probeRuntimeRoleShape, probeTenantKeys } from '../rls_boot_probe.js'
+import type { AuditChainSubject } from '../runtime_role_shape.js'
 import { declaredSubjectOf, deriveReferenceFindings } from '../tenant_keys.js'
 import type { ReferenceFinding } from '../tenant_keys.js'
 import { assertRuntimeRoleShape } from './runtime_role_verdict.js'
@@ -467,12 +468,22 @@ export async function verifyRowScopeBackstop(
     // policies: a host that declined its row policies has not thereby declined the integrity of its
     // own audit trail, which is why those facts name their own flag.
     const qualified = (schema: string, relation: string): string => `"${schema}"."${relation}"`
-    const ledger = [
-      ...PLATFORM_SESSION_RELATIONS.map((relation) =>
+
+    // THE AUDIT SUBJECT IS PARTITIONED HERE, ONCE, AND THE VERDICT IS HANDED THE PARTITION. The two
+    // halves expect different privileges of the serving role, and until 2026-11-05 they were one
+    // array: `AuditChainSubject`'s block carries the contradiction that made it one and why it could
+    // not stay one. It is assembled at this line rather than re-derived in the decider because these
+    // two constants are the only authority for which relation is which, and a decider that matched
+    // relation names would be that authority spelt a second time.
+    const auditSubject: AuditChainSubject = {
+      sessionLedger: PLATFORM_SESSION_RELATIONS.map((relation) =>
         qualified(config.centralSchemaName, relation)
       ),
-      ...IMMUTABLE_TABLES.map((relation) => qualified(config.backofficeSchemaName, relation)),
-    ]
+      chainTables: IMMUTABLE_TABLES.map((relation) =>
+        qualified(config.backofficeSchemaName, relation)
+      ),
+    }
+    const ledger = [...auditSubject.sessionLedger, ...auditSubject.chainTables]
     const subject = {
       relations: [
         ...relations.map((relation) =>
@@ -493,7 +504,7 @@ export async function verifyRowScopeBackstop(
       ...new Set([config.centralConnectionName, config.backofficeConnectionName]),
     ]) {
       const facts = await probeRuntimeRoleShape(db as never, connectionName, subject)
-      for (const line of assertRuntimeRoleShape(facts, config, ledger)) {
+      for (const line of assertRuntimeRoleShape(facts, config, auditSubject)) {
         const said = `${line} (connection "${connectionName}")`
         warn(said)
         acknowledgedLines.push(said)

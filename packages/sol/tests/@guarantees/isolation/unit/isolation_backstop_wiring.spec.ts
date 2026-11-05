@@ -23,7 +23,7 @@ import { setConfig } from '../../../../src/config.js'
 import { __resetConfigForTests } from '../../../../src/testing/config_reset.js'
 import {
   modelRegistry,
-  __resetModelRegistryForTests,
+  __clearModelRegistryForTests,
 } from '../../../../src/models/unpublished/model_registry_seam.js'
 import { registerModel } from '../../../../src/models/registry.js'
 import type { MultitenancyConfig } from '../../../../src/types/config.js'
@@ -574,10 +574,17 @@ test.group('ISO-05 teardown reads the derivation too', (group) => {
     __resetConfigForTests()
     setConfig(CONFIG)
     const registered = [...modelRegistry]
-    __resetModelRegistryForTests()
+    // THE FULL CLEAR AND NOT THE RESET, chosen 2026-11-05 and the distinction is this group's whole
+    // fixture. Every test here is about what the derivation answers over a model set this group
+    // controls exactly, and the first one is about the refusal that meets an EMPTY answer. Sol now
+    // registers two models of its own by module evaluation, so the ordinary reset keeps them and the
+    // derived set is never empty; the state this group refuses would have become unbuildable and the
+    // guard unwitnessed. `model_registry_seam.ts` carries why the artificial state gets a function of
+    // its own rather than the reset being widened back.
+    __clearModelRegistryForTests()
     return () => {
       __resetConfigForTests()
-      __resetModelRegistryForTests()
+      __clearModelRegistryForTests()
       for (const model of registered) modelRegistry.add(model)
     }
   })

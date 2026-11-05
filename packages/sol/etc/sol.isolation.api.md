@@ -61,6 +61,12 @@ export type AttributeVerdict = 'must-be-false' | 'must-be-true' | 'bounded' | {
 };
 
 // @public
+export interface AuditChainSubject {
+    readonly chainTables: readonly string[];
+    readonly sessionLedger: readonly string[];
+}
+
+// @public
 export const AUTH_MEMBER_VERDICTS: {
     readonly admin_option: "bounded";
     readonly inherit_option: "bounded";
@@ -139,6 +145,9 @@ export interface DestroyOptions {
 export type DriverProtection = {
     readonly [P in Plane]: PlaneProtectionPolicy<P>;
 };
+
+// @public
+export function dropRegisteredRelationPolicies(): readonly string[];
 
 // @public
 export function dropRelationPolicies(model: object, options?: {
@@ -644,6 +653,11 @@ export function renderPoliciesFor(declaration: SharedPlaneRelation, backofficeSc
 }): readonly string[];
 
 // @public
+export function renderRegisteredRelationPolicies(options?: {
+    readonly grantTo?: readonly string[];
+}): readonly string[];
+
+// @public
 export function renderRelationPolicies(model: object, options?: {
     readonly partitions?: readonly string[];
     readonly grantTo?: readonly string[];
@@ -787,7 +801,7 @@ export type RuntimeRoleAxisVerdict = {
     readonly major: number;
 };
 
-// @public
+// @public (undocumented)
 export interface RuntimeRoleFacts {
     // (undocumented)
     readonly authMemberColumns: readonly string[];

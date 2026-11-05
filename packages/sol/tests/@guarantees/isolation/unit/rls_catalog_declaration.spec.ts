@@ -10,6 +10,8 @@ import {
   type RlsVerdict,
 } from '../../../../src/isolation/rls_boot_probe.js'
 import { PLANE_ROW_SCOPE } from '../../../../src/isolation/plane_row_scope.js'
+import { PLANE_POLICY_NAMES, renderPoliciesFor } from '../../../../src/isolation/plane_migration.js'
+import type { SharedPlaneRelation } from '../../../../src/isolation/shared_plane_relation.js'
 import type { ProtectedRelation } from '../../../../src/isolation/protected_relation.js'
 import { TENANT_NULL_MEANINGS } from '../../../../src/types/tenant_null.js'
 import {
@@ -470,36 +472,90 @@ test.group("ISO-09's catalog GUC guard, armed", (group) => {
     // left to disagree with the record, and what this test holds now is that absence. The rename
     // mutant is no longer representable rather than merely detected, which is the difference between
     // ISO-10's mechanism and the check it replaces.
-    const stubs = {
-      tenant: {
-        path: 'stubs/migrations/enable_rls_tenant_isolation.stub',
-        reads: 'DEFAULT_RLS_GUC',
-      },
-      backoffice: {
-        path: 'stubs/migrations/enable_rls_backoffice_isolation.stub',
-        reads: 'DEFAULT_BACKOFFICE_RLS_GUC',
-      },
-    } as const
-    for (const [plane, stub] of Object.entries(stubs)) {
-      const entry = PLANE_ROW_SCOPE[plane as 'tenant' | 'backoffice']
-      const source = readFileSync(new URL(`../../../../${stub.path}`, import.meta.url), 'utf8')
-      assert.include(source, `const GUC = ${stub.reads}`)
-      // The literal is gone from the CODE. It survives in the prose above, where the docblock tells
-      // an operator which setting to look for, so the region tested is the code and not the file.
-      const code = source
+    // THE TWO PLANES ARE NO LONGER SYMMETRIC, AND THE ASYMMETRY IS THE POINT, changed 2026-11-05.
+    // The TENANT plane gives each tenant its own schema, so its stub renders one policy over the
+    // relations of the schema it is applied to and still carries the statement itself; what ISO-10
+    // took from it is the LITERAL, so it reads the published const. The BACKOFFICE plane holds every
+    // tenant's rows in one table, so finding 3 of the round of 2026-11-04 moved its whole statement
+    // set into `renderRegisteredRelationPolicies`, derived from the registered models. There is no
+    // setting, no `current_setting` and no `CREATE POLICY` left in that file to compare against the
+    // record, and this test therefore asserts their ABSENCE. That is a STRONGER claim than the one it
+    // replaces: a second spelling is not merely held equal to the first, there is no second spelling
+    // to hold. The positive half has not been dropped, it moved one layer down to the renderer, which
+    // the next test asserts against the record directly.
+    const tenantStub = readFileSync(
+      new URL('../../../../stubs/migrations/enable_rls_tenant_isolation.stub', import.meta.url),
+      'utf8'
+    )
+    const codeOf = (source: string) =>
+      source
         .split('\n')
         .filter((line) => !/^\s*(\*|\/\/|\/\*)/.test(line))
         .join('\n')
-      assert.notInclude(code, `'${entry.guc}'`)
-      assert.include(source, 'current_setting')
-      // No `TO` clause, so the policy is public and ISO-08's role comparison is satisfied for free,
-      // which is the claim that docblock makes about a sol-only host. The region between the verb
-      // and the first clause is where a `TO` would have to sit, and reading the whole file for
-      // ` TO ` would match the prose above the code.
-      const created = source.slice(source.indexOf('CREATE POLICY'), source.indexOf('USING'))
-      assert.isAbove(created.length, 0)
-      assert.notInclude(created, ' TO ')
+
+    assert.include(tenantStub, `const GUC = DEFAULT_RLS_GUC`)
+    // The literal is gone from the CODE. It survives in the prose above, where the docblock tells
+    // an operator which setting to look for, so the region tested is the code and not the file.
+    assert.notInclude(codeOf(tenantStub), `'${PLANE_ROW_SCOPE.tenant.guc}'`)
+    assert.include(tenantStub, 'current_setting')
+    // No `TO` clause, so the policy is public and ISO-08's role comparison is satisfied for free,
+    // which is the claim that docblock makes about a sol-only host. The region between the verb
+    // and the first clause is where a `TO` would have to sit, and reading the whole file for
+    // ` TO ` would match the prose above the code.
+    const created = tenantStub.slice(
+      tenantStub.indexOf('CREATE POLICY'),
+      tenantStub.indexOf('USING')
+    )
+    assert.isAbove(created.length, 0)
+    assert.notInclude(created, ' TO ')
+
+    const backofficeStub = readFileSync(
+      new URL('../../../../stubs/migrations/enable_rls_backoffice_isolation.stub', import.meta.url),
+      'utf8'
+    )
+    const backofficeCode = codeOf(backofficeStub)
+    // THE ABSENCES, each of which was a line in this file before the repair. A setting named here
+    // could disagree with the record; a `current_setting` here would be a predicate written twice;
+    // a `CREATE POLICY` here would be the statement set this stub used to carry as a hand-edited
+    // `TABLES` array, which is what left seven departed relations reading as protected.
+    assert.notInclude(backofficeCode, 'const GUC')
+    assert.notInclude(backofficeCode, PLANE_ROW_SCOPE.backoffice.guc)
+    assert.notInclude(backofficeCode, 'current_setting')
+    assert.notInclude(backofficeCode, 'CREATE POLICY')
+    assert.notInclude(backofficeCode, 'TABLES')
+    // And the one thing it DOES carry, so the absences above cannot be satisfied by an empty file:
+    // it calls the renderer, in both directions.
+    assert.include(backofficeCode, 'renderRegisteredRelationPolicies()')
+    assert.include(backofficeCode, 'dropRegisteredRelationPolicies()')
+  })
+
+  test('the RENDERER is where the backoffice policy now names the record setting', ({ assert }) => {
+    // THE POSITIVE WITNESS, AND WITHOUT IT THE TEST ABOVE WOULD BE WEAKER THAN WHAT IT REPLACED.
+    // Asserting that the stub names no setting says nothing about whether the policy a host actually
+    // applies names the right one: an empty renderer satisfies every absence. So the property ISO-10
+    // is about, that the applied predicate reads the plane's declared setting and that there is one
+    // place for that fact to live, is asserted here against `PLANE_ROW_SCOPE` itself. This is the
+    // same sentence the old stub-side assertion made, read one layer down, where the fact moved.
+    const entry = PLANE_ROW_SCOPE.backoffice
+    assert.isTrue(entry.rowScope, 'the shared plane carries a row scope by declaration')
+    const declaration: SharedPlaneRelation = {
+      scope: 'per-tenant',
+      relation: 'invoices',
+      tenantColumn: 'tenant_id',
+      tenantNull: 'not-null',
+      platformRead: { grant: 'shared-plane:read' },
+      model: 'Invoice',
     }
+    const out = renderPoliciesFor(declaration, 'bo_schema', 'central_schema')
+    const tenantPolicy = out.find((statement) =>
+      statement.startsWith(`CREATE POLICY ${PLANE_POLICY_NAMES.tenant} `)
+    )
+    assert.isDefined(tenantPolicy, JSON.stringify(out))
+    assert.include(tenantPolicy!, `current_setting('${entry.guc}', true)`)
+    // The literal is not written here either: the expectation above is built FROM the record, so a
+    // rename in `PLANE_ROW_SCOPE` moves both sides of this comparison together and this test cannot
+    // be the second spelling it exists to forbid.
+    assert.notInclude(tenantPolicy!, ' TO ')
   })
 
   test('every sol import a shipped stub makes names a symbol an entry publishes', ({ assert }) => {

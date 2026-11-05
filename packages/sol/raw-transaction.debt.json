@@ -41,20 +41,13 @@
     "seam": "Not a plane. The module IS the choke's implementation: it derives a tenant's connection name and opens it for a caller whose plane is decided elsewhere. Only legal under src/isolation/."
   },
   "sites": {
-    "src/scope/platform_session.ts": {
-      "transaction": {
-        "count": 1,
-        "planes": [
-          "central"
-        ],
-        "why": "SCP-05's mint opens the session ledger row in its own committed transaction, which the invariant requires in those words: the row has to be durable before `fn`'s first statement, because the row is the precondition ISO-13's policy reads in wave 4 and a read inside an uncommitted transaction on another connection would see nothing. It is NOT a scope-minted transaction and cannot be: a platform session is scoped to no tenant, so there is no `ActiveTenantScope` to mint from, which is the whole subject of this invariant."
-      },
+    "src/audit/audit_log_service.ts": {
       "connection": {
         "count": 1,
         "planes": [
-          "central"
+          "backoffice"
         ],
-        "why": "The one place this module resolves `centralConnectionName`, shared by the open and the close so the count stays at one. The ledger is central-plane because that is where this block's migration creates it: it belongs to no tenant, and ISO-15's provisioning connection is what owns it. Both statements reach `SECURITY DEFINER` functions rather than the relations, which the runtime role holds no privilege on."
+        "why": "WRM-11's append is a call to one SECURITY DEFINER function and not a query, so there is nothing here for a scope to mint. The invariant says the engine admits the append whatever claim the writing transaction carries, because an audit row has to be writable from the paths that hold no tenant: a platform session's own outcome, a scope bypass recorded outside any scope, a CLI lifecycle command. ISO-02 narrows every static on this model that could issue an insert and WRM-11 takes the INSERT privilege away underneath them, so the function is the only route left and this is the one statement that reaches it. One statement needs no transaction of its own, which is why this file has a connection row and no transaction row. The integrity that replaces the claim is ownership, measured in _evidence/hardening-2026-09-17/engine/e2_chain_owner.txt cases E2-P9 to E2-P11, with E2-X18 naming what stays open: the runtime role appends a row attributed to any tenant it names, and cannot then change or remove it."
       }
     },
     "src/audit/worm_ledger_writer.ts": {
@@ -71,6 +64,15 @@
           "backoffice"
         ],
         "why": "The append and the chain verify each resolve the ledger's own connection from deps.connectionName. Same plane and same reason as the transaction above; the verify walks every tenant's chain by design, which is what makes tampering that disabled the triggers detectable."
+      }
+    },
+    "src/commands/platform_designate.ts": {
+      "connection": {
+        "count": 1,
+        "planes": [
+          "central"
+        ],
+        "why": "ISO-13's designation command, writing the designated set as the OWNER of the central-plane relation this block's migration creates. It reaches a raw connection for the same reason `platform_revoke.ts` does, and the reason is the connection itself: the provisioning connection ISO-15 names is registered only in the console environment, never in a web or worker process, so this path is unreachable from a request and the runtime role, which holds no privilege on the relation at all, cannot take it. A tenant scope here would be meaningless: the set says which PROCESSES may read across tenants and belongs to no tenant. One site for all three statements, the designation, the withdrawal and the listing, because the connection is resolved once."
       }
     },
     "src/commands/platform_revoke.ts": {
@@ -125,6 +127,15 @@
           "backoffice"
         ],
         "why": "A `SELECT 1` liveness ping on the backoffice connection, which is the shipped health check for the shared plane. A ping carries no rows and belongs to no tenant."
+      }
+    },
+    "src/health/unpublished/designated_roles_check.ts": {
+      "connection": {
+        "count": 1,
+        "planes": [
+          "central"
+        ],
+        "why": "HLT-04's line for ISO-13's designated set, reading a central-plane relation that belongs to no tenant. It reaches a raw connection because a tenant scope here would be meaningless: the set says which PROCESSES may read across tenants, and the doctor runs outside any tenant's scope by construction. It READS and never writes, so the plane-mismatch the ledger exists to catch has no consequence it could have here; the writer is `sol:platform:designate`, on the provisioning connection, with its own row. One site for both statements, the live rows and the `pg_roles` existence check, because the connection is resolved once."
       }
     },
     "src/health/unpublished/long_running_queries_check.ts": {
@@ -224,6 +235,16 @@
         "why": "The default transactor for the row above, resolving the caller-named tenant connection. It moves with the transaction when ISO-11 lands, for the same reason and in the same change."
       }
     },
+    "src/isolation/rls_boot_probe.ts": {
+      "connection": {
+        "count": 4,
+        "planes": [
+          "central",
+          "backoffice"
+        ],
+        "why": "ISO-17 ADDED THE FOURTH ON 2026-11-04 AND ALSO THE SECOND PLANE, which is why this row names two now. Its derivation runs once per plane in the subject rather than once for the fleet, because the statement resolves a declared relation name against a SCHEMA and the two planes live in two: passing the shared plane's schema with the tenant plane's relations resolves every name to NULL, which the derivation reports rather than refusing, so one read for both would be this whole invariant answering green on a host that has the defect. It cannot be a scope-minted transaction for the same reason the three below cannot: it is a catalog read that answers for the cluster, it runs at boot before any tenant is classified, and ISO-17's subject is deliberately every declared relation rather than the ones one tenant can see. The boot probe reading pg_class and pg_policies to confirm row security is armed on the relations the RLS bundle protects. `boot/isolation_wiring.ts` calls it with config.centralConnectionName, and a catalogue read answers for the whole cluster, so no tenant scope exists or is wanted at boot. ISO-15 and ISO-09's plane-function guard added two more reads to this module in wave 4 and the count binds both ways, so it moves with them rather than being widened once and left loose. ISO-15's layer-one and layer-two statements run on EVERY connection the application serves with, which is the central one and the shared plane's when they are two, because a role set read on another connection answers about another `current_user`; ISO-09's extension reads the plane's six functions and the policies that depend on them, per armed plane. Neither carries a tenant scope and neither wants one: a catalog read answers for the cluster."
+      }
+    },
     "src/isolation/row_scope.ts": {
       "transaction": {
         "count": 1,
@@ -233,14 +254,13 @@
         "why": "THE SANCTIONED ROUTE, and this row is the ledger carrying a judgement rather than a debt. `withBackofficeRls` is ISO-09's setter for the shared plane and the call is `scope.transaction('backoffice', fn)`, which is the mint SCP-04's statement names as the only way to open a transaction against this plane. The scan counts it because its own docblock says it knows nothing about whether the receiver of a call is actually a scope, so the subject is 'a call of this name happened here' and the judgement lives here. That is also why this file is separate from `src/isolation/rls.ts` beside it: that file's call is real debt owed to ISO-11, the ledger keys by file and subject, and one row cannot carry two opposite judgements. It takes no `wave`, because nothing about it is owed: a later invariant moves the row above and leaves this one where it is."
       }
     },
-    "src/isolation/rls_boot_probe.ts": {
+    "src/isolation/unpublished/default_lucid_adapter.ts": {
       "connection": {
-        "count": 4,
+        "count": 1,
         "planes": [
-          "central",
-          "backoffice"
+          "seam"
         ],
-        "why": "ISO-17 ADDED THE FOURTH ON 2026-11-04 AND ALSO THE SECOND PLANE, which is why this row names two now. Its derivation runs once per plane in the subject rather than once for the fleet, because the statement resolves a declared relation name against a SCHEMA and the two planes live in two: passing the shared plane's schema with the tenant plane's relations resolves every name to NULL, which the derivation reports rather than refusing, so one read for both would be this whole invariant answering green on a host that has the defect. It cannot be a scope-minted transaction for the same reason the three below cannot: it is a catalog read that answers for the cluster, it runs at boot before any tenant is classified, and ISO-17's subject is deliberately every declared relation rather than the ones one tenant can see. The boot probe reading pg_class and pg_policies to confirm row security is armed on the relations the RLS bundle protects. `boot/isolation_wiring.ts` calls it with config.centralConnectionName, and a catalogue read answers for the whole cluster, so no tenant scope exists or is wanted at boot. ISO-15 and ISO-09's plane-function guard added two more reads to this module in wave 4 and the count binds both ways, so it moves with them rather than being widened once and left loose. ISO-15's layer-one and layer-two statements run on EVERY connection the application serves with, which is the central one and the shared plane's when they are two, because a role set read on another connection answers about another `current_user`; ISO-09's extension reads the plane's six functions and the policies that depend on them, per armed plane. Neither carries a tenant scope and neither wants one: a catalog read answers for the cluster."
+        "why": "The base adapter TenantAdapter extends: it routes a model with no tenant question to the connection the model or the caller named. This is the frozen Lucid behaviour the tenant adapter overrides, and SCP-04's choke sits in the override rather than here."
       }
     },
     "src/isolation/unpublished/derive_connection_ceiling.ts": {
@@ -259,15 +279,6 @@
           "central"
         ],
         "why": "ISO-05's one read of the applied-migration ledger, twice on the same connection: an information_schema probe asking whether `adonis_schema` exists at all, and the SELECT of its `name` column. It is central-plane for the same reason `rls_boot_probe.ts` and `derive_connection_ceiling.ts` are, and the two rows beside it say it in the same words: `boot/isolation_wiring.ts` resolves it from `config.centralConnectionName`, and both migrations this derivation asks about are central ones, since the backoffice backstop creates policies in the shared schema and the rowscope tenant backstop creates them on the shared tables. Neither is a per-tenant migration and neither can be a scope-minted transaction: this runs in `boot`, before the first tenant is classified, and what it decides is which relations the probe is then asked about. The split into two calls is deliberate rather than incidental: a missing `adonis_schema` is an empty ledger and not a failure, so the existence question is asked separately from the read, and a read that THROWS stays distinguishable from a host that has applied nothing."
-      }
-    },
-    "src/isolation/unpublished/default_lucid_adapter.ts": {
-      "connection": {
-        "count": 1,
-        "planes": [
-          "seam"
-        ],
-        "why": "The base adapter TenantAdapter extends: it routes a model with no tenant question to the connection the model or the caller named. This is the frozen Lucid behaviour the tenant adapter overrides, and SCP-04's choke sits in the override rather than here."
       }
     },
     "src/isolation/unpublished/pgbouncer_probe.ts": {
@@ -343,6 +354,22 @@
         "why": "The breaker's half-open probe, a `SELECT 1` on the tenant connection whose failures opened the circuit. It asks the driver for the connection name, so it reaches the same connection a scoped query would, and it runs on a timer with no caller above it, which is why no scope is present."
       }
     },
+    "src/scope/platform_session.ts": {
+      "transaction": {
+        "count": 1,
+        "planes": [
+          "central"
+        ],
+        "why": "SCP-05's mint opens the session ledger row in its own committed transaction, which the invariant requires in those words: the row has to be durable before `fn`'s first statement, because the row is the precondition ISO-13's policy reads in wave 4 and a read inside an uncommitted transaction on another connection would see nothing. It is NOT a scope-minted transaction and cannot be: a platform session is scoped to no tenant, so there is no `ActiveTenantScope` to mint from, which is the whole subject of this invariant."
+      },
+      "connection": {
+        "count": 1,
+        "planes": [
+          "central"
+        ],
+        "why": "The one place this module resolves `centralConnectionName`, shared by the open and the close so the count stays at one. The ledger is central-plane because that is where this block's migration creates it: it belongs to no tenant, and ISO-15's provisioning connection is what owns it. Both statements reach `SECURITY DEFINER` functions rather than the relations, which the runtime role holds no privilege on."
+      }
+    },
     "src/testing/factory.ts": {
       "connection": {
         "count": 4,
@@ -350,24 +377,6 @@
           "backoffice"
         ],
         "why": "The shipped test factory writing, deleting and updating rows in the backoffice tenants table, pinned to the backoffice schema explicitly so the helper does not depend on a host's search_path. TWO OF THE FOUR SPLIT THE CALL ACROSS TWO LINES, which is the measured reason this gate reads the AST: a line-wise grep of `.connection(` finds two of these and the decision of 2026-11-01 recorded the miss."
-      }
-    },
-    "src/commands/platform_designate.ts": {
-      "connection": {
-        "count": 1,
-        "planes": [
-          "central"
-        ],
-        "why": "ISO-13's designation command, writing the designated set as the OWNER of the central-plane relation this block's migration creates. It reaches a raw connection for the same reason `platform_revoke.ts` does, and the reason is the connection itself: the provisioning connection ISO-15 names is registered only in the console environment, never in a web or worker process, so this path is unreachable from a request and the runtime role, which holds no privilege on the relation at all, cannot take it. A tenant scope here would be meaningless: the set says which PROCESSES may read across tenants and belongs to no tenant. One site for all three statements, the designation, the withdrawal and the listing, because the connection is resolved once."
-      }
-    },
-    "src/health/unpublished/designated_roles_check.ts": {
-      "connection": {
-        "count": 1,
-        "planes": [
-          "central"
-        ],
-        "why": "HLT-04's line for ISO-13's designated set, reading a central-plane relation that belongs to no tenant. It reaches a raw connection because a tenant scope here would be meaningless: the set says which PROCESSES may read across tenants, and the doctor runs outside any tenant's scope by construction. It READS and never writes, so the plane-mismatch the ledger exists to catch has no consequence it could have here; the writer is `sol:platform:designate`, on the provisioning connection, with its own row. One site for both statements, the live rows and the `pg_roles` existence check, because the connection is resolved once."
       }
     }
   }

@@ -409,6 +409,45 @@ export const RUNTIME_ROLE_AXES = Object.keys(
  * one file, and the decider in `unpublished/` is the only part that is a judgement rather than a
  * reading.
  */
+/**
+ * The audit subject, PARTITIONED BY WHAT PRIVILEGE THE SERVING ROLE IS SUPPOSED TO HOLD.
+ *
+ * This type exists because treating those two sets as one was a CONTRADICTION between two invariants
+ * of this bundle, found on 2026-11-05 and not by a gate. Layer one read all eight names of
+ * `TABLE_PRIVILEGE_CANDIDATES` against one flat `ledger` array and turned any hit at all into a
+ * finding demanding `acknowledgeServingRoleOwnsAuditChain`. But `13-audit-worm.md`'s WRM-11 REQUIRES
+ * the serving role to hold `SELECT` on the chain tables: that is how the application reads its own
+ * audit log through the read-only tenant policy, and case E2-P11 of
+ * `_evidence/hardening-2026-09-17/engine/e2_chain_owner.txt` calls it the boot read WRM-11 describes.
+ * So a host that had done exactly what WRM-11 asks, and split the chain owner off, was met at boot by
+ * a finding about the posture it had just built, and the only way past it was to declare the WEAK
+ * posture with a flag that says the serving role owns the chain. A refusal that pushes a correct host
+ * into declaring an incorrect fact about itself is worse than no refusal, because the flag it sets
+ * then admits the real defect for ever.
+ *
+ * THE TWO HALVES EXPECT DIFFERENT THINGS, so they cannot share a verdict:
+ *   `sessionLedger`  SCP-05's session ledger and its closures. The serving role expects NO privilege
+ *                    on these at all. An `INSERT` here IS opening a platform session, past the
+ *                    horizon the open function caps [K9], so every name held is a finding.
+ *   `chainTables`    WRM-11's append-only chain tables. The serving role expects `SELECT` AND NOTHING
+ *                    ELSE, in WRM-11's own words, with `INSERT`, `UPDATE`, `DELETE` and `TRUNCATE`
+ *                    explicitly revoked. `SELECT` held is the invariant being satisfied; any other
+ *                    name held is the finding.
+ *
+ * IT IS A DECLARATION AND NOT A DERIVATION, which is the footing `06-isolation.md`'s ledger rows took
+ * for the plane a row claims. The two sets are built once, where the subject is assembled, from
+ * `PLATFORM_SESSION_RELATIONS` and `IMMUTABLE_TABLES`; the verdict is handed the partition rather
+ * than re-deriving it from the relation names it was given, because a second reader that matched on
+ * `tenant_audit_logs` by name would be the axis spelt twice and would silently misjudge the day a
+ * satellite adds a third chain table.
+ */
+export interface AuditChainSubject {
+  /** SCP-05's session ledger and closures, qualified as the catalog returns them. */
+  readonly sessionLedger: readonly string[]
+  /** WRM-11's append-only chain tables, qualified as the catalog returns them. */
+  readonly chainTables: readonly string[]
+}
+
 export interface RuntimeRoleFacts {
   /** Layer one: the privileged facts, each either false or naming what carries it. */
   readonly connectionIsSuperuser: boolean

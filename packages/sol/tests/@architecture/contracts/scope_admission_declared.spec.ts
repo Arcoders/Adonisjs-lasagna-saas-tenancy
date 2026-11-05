@@ -235,6 +235,11 @@ const DECLARED_WIDE: ReadonlyArray<{ file: string; fn: string; why: string }> = 
     why: 'runs arbitrary ace commands against operator-selected tenants; the operator already narrowed with --status. Since SCP-05 it declares this through session.enterTenant rather than tenancy.run, which changes the door and not the declaration: a platform session widens who may enter and never which states may be entered, so this set is still the only thing deciding',
   },
   {
+    file: 'commands/tenant_audit_export.ts',
+    fn: '(module)',
+    why: 'an audit export is the ONE operational path where a refused tenant is the normal case rather than an edge: a data subject exercising GDPR Article 15 against a suspended account, and an auditor reading the trail of a tenant that failed provisioning, are the reads this command exists for, so a set narrow enough to pass this scan would be a set that refuses the regulation. It admits six of the seven states and `unrecognised-status` is deliberately OUT, which is what makes this a decision rather than a widening: that state is sol failing to understand the tenant row rather than the tenant being in a state somebody chose, and an export on a status nothing recognises would be a read whose subject nobody can describe. The command docblock carries the same reasoning at the call',
+  },
+  {
     file: 'http/request_macros.ts',
     fn: 'scope',
     why: 'allowInactive and the HTTP floor itself both admit the retryable half so request.tenant() reproduces the frozen floor',
@@ -309,9 +314,12 @@ test.group('LIF-03 wide admissions are declared', () => {
   })
 
   test('the count is what the Guard asks a reviewer to see', ({ assert }) => {
-    // 14 today: the eight migration-family commands, the HTTP macro, the two installer jobs, the
-    // healer's two call sites, and the test helper's wide default. Changing this number is not an
-    // error; it is the signal the Guard exists to produce, and a reviewer reads the diff.
-    assert.equal(DECLARED_WIDE.length, 14)
+    // 15 today: the eight migration-family commands, the audit export, the HTTP macro, the two
+    // installer jobs, the healer's two call sites, and the test helper's wide default. Changing this
+    // number is not an error; it is the signal the Guard exists to produce, and a reviewer reads the
+    // diff. It read 14 until 2026-11-05, when `tenant_audit_export.ts` joined: that command admits
+    // six of the seven states because a refused tenant is the normal subject of a GDPR Article 15
+    // export, which is a reason worth a reviewer's eye rather than a row nobody notices.
+    assert.equal(DECLARED_WIDE.length, 15)
   })
 })

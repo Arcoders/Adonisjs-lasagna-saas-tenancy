@@ -77,10 +77,25 @@ const norm = (p) => String(p).split('\\').join('/').replace(/^\.\//, '')
 /**
  * Is this reference shaped like one somebody can follow?
  *
- * Loose on purpose. What varies between deployments is the forge, not the fact of review, so a
- * `owner/repo#123`, a bare `#123` and a URL all pass, while an empty string, a sentence and a bare
- * number do not. A bare number is refused because `"pr": "412"` reads as a reference and is
- * indistinguishable from a count, a version or a ticket id.
+ * Loose on purpose about the FORGE. What varies between deployments is where review happens, not the
+ * fact of it, so a `owner/repo#123`, a bare `#123` and a URL all pass, while an empty string, a
+ * sentence and a bare number do not. A bare number is refused because `"pr": "412"` reads as a
+ * reference and is indistinguishable from a count, a version or a ticket id.
+ *
+ * A RECORD OF THIS BUNDLE IS THE FOURTH FORM, added 2026-11-05 with sol's own first sweep, and it is
+ * the only one of the four this function can VERIFY. The first three were written on 2026-11-03 for a
+ * satellite whose sweeps would arrive through a forge. Sol's own first sweep did not: this repository
+ * has no pushed branch and no pull request on any commit, so the three accepted forms left exactly
+ * one way to clear rule 3, which was to type a plausible number for a pull request that does not
+ * exist. That is the fabrication `check-isthmus-pillar.mjs` refuses in its own docblock about copied
+ * rows, and a gate whose only green path is a fabrication is worse than one rule fewer.
+ *
+ * So a `design/sol-build/<RECORD>.md` path passes, and unlike the other three it is HELD AGAINST
+ * DISK by rule 3's caller: a record that does not exist is red. Section 7's decision 3 asked for
+ * something "checkable later by somebody else", and in this repository a dated record a reader can
+ * open is more checkable than a number this function admits without ever resolving it. The weaker
+ * three stay, because a satellite's sweep really is reviewed in a forge and refusing that would be
+ * this gate deciding where other people review code.
  */
 export function looksLikeReference(value) {
   if (typeof value !== 'string') return false
@@ -89,7 +104,27 @@ export function looksLikeReference(value) {
   if (/^https?:\/\/\S+$/.test(text)) return true
   if (/^[\w.-]+\/[\w.-]+#\d+$/.test(text)) return true
   if (/^#\d+$/.test(text)) return true
+  if (recordReferenceOf(text) !== undefined) return true
   return false
+}
+
+/**
+ * The record path a reference names, or `undefined` when it names none.
+ *
+ * It is a separate function from {@link looksLikeReference} because rule 3 needs both answers: is
+ * this shaped like a reference at all, and if it is a record, does that record exist. Folding the
+ * disk read in here would make a pure shape test do IO and would give the three forge forms a
+ * verification they cannot have.
+ *
+ * The anchor suffix a record reference may carry is accepted and stripped, because
+ * `check-crossrefs.mjs` rule 4 admits the same spelling in prose and a reviewer following the
+ * reference wants the section.
+ */
+export function recordReferenceOf(value) {
+  if (typeof value !== 'string') return undefined
+  const text = value.trim().split('#')[0]
+  if (!/^design\/sol-build\/[\w.-]+\.md$/.test(text)) return undefined
+  return text
 }
 
 /**
@@ -210,7 +245,19 @@ export function judge(packageDir) {
       violations.push({ rel, says: `has a ${LEDGER} row with no reason. The reason is what a reviewer reads beside the count` })
     }
     const pr = row && typeof row === 'object' ? row.pr : undefined
-    if (!looksLikeReference(pr)) {
+    // THE RECORD FORM IS HELD AGAINST DISK AND THE FORGE FORMS ARE NOT, which is the asymmetry
+    // `looksLikeReference` argues for: a record is in this repository, so "does it exist" is a
+    // question this gate can answer, and a pull request on somebody else's forge is not.
+    const record = recordReferenceOf(pr)
+    if (record !== undefined && !existsSync(join(ROOT, record))) {
+      violations.push({
+        rel,
+        says:
+          `has a ${LEDGER} row citing ${record}, and no such record exists. A reference this gate ` +
+          `can resolve is the one form of it worth having, so a record that is not there is red ` +
+          `rather than a reference nobody checked`,
+      })
+    } else if (!looksLikeReference(pr)) {
       violations.push({
         rel,
         says:
@@ -294,6 +341,14 @@ function selfTest() {
     ['arcoders/lasagna#412', true, 'owner/repo#number'],
     ['#412', true, 'a bare reference'],
     ['https://github.com/arcoders/lasagna/pull/412', true, 'a URL'],
+    ['design/sol-build/WAVE-4-2026-11-04-the-close-and-the-round.md', true, 'a record of this bundle'],
+    [
+      'design/sol-build/WAVE-4-2026-11-04-the-close-and-the-round.md#finding-3',
+      true,
+      'a record with an anchor',
+    ],
+    ['design/ai-rebuild/README.md', false, 'a document of another bundle'],
+    ['design/sol-build/06-isolation.md', true, 'a numbered document, which the shape test admits'],
     ['412', false, 'a bare number, which reads as a count or a version'],
     ['', false, 'empty'],
     ['reviewed by the team', false, 'a sentence'],
@@ -339,6 +394,36 @@ function selfTest() {
     say(
       'rule 3: a row with no reference is a violation',
       out.violations.some((v) => v.says.includes('not shaped like a')),
+      JSON.stringify(out.violations)
+    )
+
+    // THE RECORD FORM, IN BOTH DIRECTIONS, because it is the only one of the four this gate resolves
+    // and a form accepted on its shape alone would be the fabrication it was added to avoid. The
+    // existing record is this bundle's own, so these two cases read the real repository rather than
+    // the fixture, which is what the rule does in production too.
+    ledger({
+      'src/reports/monthly.ts': {
+        reason: 'monthly usage report',
+        pr: 'design/sol-build/NO-SUCH-RECORD-2026-11-05.md',
+      },
+    })
+    out = judge(pkg)
+    say(
+      'rule 3: a row citing a record that does not exist is a violation',
+      out.violations.some((v) => v.says.includes('no such record exists')),
+      JSON.stringify(out.violations)
+    )
+
+    ledger({
+      'src/reports/monthly.ts': {
+        reason: 'monthly usage report',
+        pr: 'design/sol-build/WAVE-4-2026-11-04-the-close-and-the-round.md',
+      },
+    })
+    out = judge(pkg)
+    say(
+      'rule 3 null mutant: a row citing a record that does exist is green',
+      out.violations.length === 0,
       JSON.stringify(out.violations)
     )
 

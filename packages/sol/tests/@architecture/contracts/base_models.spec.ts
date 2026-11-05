@@ -19,7 +19,14 @@ import {
 import {
   modelRegistry,
   __resetModelRegistryForTests,
+  __solOwnedModelsForTests,
 } from '../../../src/models/unpublished/model_registry_seam.js'
+import { registerModel } from '../../../src/models/registry.js'
+import { TenantBackofficeModel } from '../../../src/models/tenant_backoffice_model.js'
+import {
+  SOL_CHAIN_MODELS,
+  assertSolChainModelsRegistered,
+} from '../../../src/audit/unpublished/sol_chain_models.js'
 
 /**
  * The base classes sol ships, held against `src/models/` in both directions, and the boot assignment
@@ -126,8 +133,17 @@ test.group('sol base classes', () => {
     // the registry is process-wide, so this test passed alone and failed in the suite the moment any
     // other spec imported those fixtures: `isolation_protected_set.spec.ts` does. The refusal is
     // correct and is not worked around here, it is watched in that spec's own cases; what this test
-    // is about is the two assignments boot makes per plane, so it runs over an empty registry rather
-    // than over whichever fixtures japa happened to load first.
+    // is about is the two assignments boot makes per plane, so it runs over a registry holding
+    // nothing but SOL'S OWN models rather than over whichever fixtures japa happened to load first.
+    //
+    // NOT AN EMPTY REGISTRY, corrected 2026-11-05, and the correction is the seam's and not this
+    // test's. The reset used to empty the set, which stopped being the same thing as "forget the
+    // host's models" the day sol registered two of its own: those two are registered by module
+    // evaluation, no host configuration can produce a process without them, and `boot` reads them
+    // through `assertSolChainModelsRegistered`, which refused here. The reset now keeps sol's
+    // baseline, so what this test runs over is the registry of a clean install, which is a better
+    // fixture than empty ever was. `model_registry_seam.ts` carries why that is the seam's contract
+    // rather than two lines every resetting spec would owe.
     const registered = [...modelRegistry]
     __resetModelRegistryForTests()
     // `boot` is optional on `ProviderInstaller`, so it is asserted before it is called: `boot?.()`
@@ -203,6 +219,57 @@ test.group('sol base classes', () => {
           delete (model as { connection?: string }).connection
         else model.connection = beforeConnections[at]!
       })
+    }
+  })
+})
+
+test.group("ISO-01 sol's own models survive a test reset, and the two lists agree", () => {
+  test('the reset baseline is exactly SOL_CHAIN_MODELS, in both directions', ({ assert }) => {
+    // THE SECOND PLACE NAMING SOL'S MODELS, HELD AGAINST THE FIRST. `__declareSolOwnedModel` is
+    // called at each registration site and `SOL_CHAIN_MODELS` is the array the boot read compares,
+    // so they are the same subject spelled twice and discipline rule 3 is about exactly that. Both
+    // directions, because each failure is real and different: a sol model that registers without
+    // declaring itself here is one the next reset silently drops, and a name in `SOL_CHAIN_MODELS`
+    // that never reaches the baseline is a model nothing registers at all.
+    assert.deepEqual(
+      __solOwnedModelsForTests()
+        .map((model) => (model as { name?: string }).name)
+        .sort(),
+      SOL_CHAIN_MODELS.map((model) => (model as { name?: string }).name).sort()
+    )
+  })
+
+  test('a reset forgets a host model and keeps sol own', ({ assert }) => {
+    // The contract in one case, and it is the state the refusal of 2026-11-05 was raised over: after
+    // a reset the registry is a clean install and not an impossible process.
+    //
+    // IT CAPTURES AND RESTORES, which this test did not on its first run and which cost a green
+    // suite. The registry is PROCESS-WIDE, so a reset here deletes the fixture models other spec
+    // files registered by module evaluation, and `model_declarations.spec.ts` then failed asserting
+    // its own fixtures were registered. That is the hazard this very file's other case has a comment
+    // about, met by the test written to exercise the reset.
+    const registered = [...modelRegistry]
+    try {
+      class HostOwned extends TenantBackofficeModel {
+        static override table = 'host_owned_things'
+        static tenantColumn = 'tenant_id' as const
+        static tenantNull = 'not-null' as const
+        static platformRead = { denied: 'a fixture' } as const
+      }
+      registerModel(HostOwned)
+      assert.include([...modelRegistry], HostOwned)
+
+      __resetModelRegistryForTests()
+      assert.notInclude([...modelRegistry], HostOwned)
+      for (const own of SOL_CHAIN_MODELS) {
+        assert.include([...modelRegistry], own, `${(own as { name?: string }).name} must survive`)
+      }
+      // And the boot read that refused is satisfied over that registry, which is the whole point: the
+      // assertion is on the function the failure came from rather than on the set it reads.
+      assert.doesNotThrow(() => assertSolChainModelsRegistered())
+    } finally {
+      __resetModelRegistryForTests()
+      for (const model of registered) modelRegistry.add(model)
     }
   })
 })

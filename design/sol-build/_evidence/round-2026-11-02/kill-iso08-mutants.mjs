@@ -50,6 +50,10 @@ const F = {
   verify: 'packages/sol/src/isolation/unpublished/verify_row_scope_backstop.ts',
   table: 'packages/sol/src/isolation/backoffice_table.ts',
   stub: 'packages/sol/stubs/migrations/enable_rls_backoffice_isolation.stub',
+  // Added 2026-11-05 for M24. The shipped stub stopped declaring a policy when finding 3 was
+  // repaired, so the text that names the shared plane's setting moved into the renderer the stub
+  // calls, and a mutant about that setting has to edit the place the fact lives.
+  renderer: 'packages/sol/src/isolation/plane_migration.ts',
 }
 
 /** The row type written out by hand, correct in every member, which is the mutant rule 4 exists for. */
@@ -317,11 +321,11 @@ const MUTANTS = [
   {
     n: 24,
     mustKill: 'spec',
-    what: "the shipped backoffice stub naming a setting the plane does not declare",
-    file: F.stub,
-    from: 'const GUC = DEFAULT_BACKOFFICE_RLS_GUC',
-    to: "const GUC = 'app.bo_tenant_id'",
-    why: "the refusals above are only safe to ship if what sol ITSELF installs passes them, and the one way to know is to read the text the host will run. This is the disagreement the boot guard refuses, found one tier earlier and before a host ever applies it. RE-POINTED BY ISO-10, which is a stronger state and not a drift: the stub used to carry `const GUC = 'app.backoffice_tenant_id'`, a second spelling of the record's own value, and this mutant overwrote that literal with a wrong one. ISO-10 took the literal away, so the stub now reads `DEFAULT_BACKOFFICE_RLS_GUC` and the mutation has to replace the READ rather than edit a value. The property is unchanged and the thing it measures is the same sentence of the same spec",
+    what: 'the rendered backoffice policy reading a setting the plane does not declare',
+    file: F.renderer,
+    from: 'const guc = entry.rowScope ? entry.guc : undefined',
+    to: "const guc = 'app.bo_tenant_id'",
+    why: "the refusals above are only safe to ship if what sol ITSELF installs passes them, and the one way to know is to read the text the host will run. This is the disagreement the boot guard refuses, found one tier earlier and before a host ever applies it. RE-POINTED TWICE AND EACH TIME TO A STRONGER STATE, which is why the property has not moved. ISO-10 first took the stub's `const GUC = 'app.backoffice_tenant_id'` literal away, so the mutation had to overwrite a READ rather than a value. The repair of finding 3 on 2026-11-05 took the whole policy declaration out of the stub: the shared-plane stub now calls `renderRegisteredRelationPolicies()` and the setting is read from `PLANE_ROW_SCOPE` inside the renderer, so THIS is where the one spelling of that fact now lives and this is where a wrong one has to be written. `plane_migration.spec.ts` is the oracle, at the test asserting the tenant predicate reads `current_setting('app.backoffice_tenant_id', true)`, so what the mutant measures is the same sentence of the same spec it always was. M11 of `round-2026-11-03/kill-iso10-mutants.mjs` was withdrawn in the same commit rather than re-pointed here, because two mutants writing the same wrong literal into the same line measure one thing twice",
   },
 ]
 

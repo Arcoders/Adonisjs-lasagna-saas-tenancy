@@ -25,12 +25,25 @@
  * reason: a list written in one file and consumed in another is a list the next entry does not join.
  * A stub this array does not name fails, and a name here with no stub fails too. The bundles in
  * `boot/configure_support.ts` are held against it in the one direction that is true, every migration
- * a bundle publishes is a migration sol ships, because two of the stubs below are published by no
- * bundle yet: `create_worm_ledger_table` is `13-audit-worm.md`'s WRM-11 and
- * `create_platform_session_ledger` is SCP-05's, and both arrive in a plan when their invariant lands.
+ * a bundle publishes is a migration sol ships, because a stub can reach a host through the derived
+ * default plan rather than through a `--with` bundle.
+ *
+ * THE TWO STUBS THAT WERE WAITING FOR THEIR INVARIANT HAVE BOTH ARRIVED, as of 2026-11-05. This block
+ * used to say that `create_worm_ledger_table` and `create_platform_session_ledger` were published by
+ * no bundle because WRM-11 and SCP-05 had not landed. SCP-05 landed on 2026-11-01 and its ledger
+ * joined the derived default plan with ISO-13's functions; WRM-11's append route lands now, as
+ * `create_audit_chain_append`, and both chain tables join the default plan with it. What makes them
+ * the plan's rather than a bundle's is that sol REGISTERS the two chain models itself, by module
+ * evaluation, so every host's derived shared-plane set contains both relations and the shared plane's
+ * own migration renders policies for them: a host without those tables is one whose default migration
+ * fails on a relation that does not exist, which is what `default_migration_plan.ts` now orders.
  */
 export const SOL_MIGRATIONS = [
   'add_maintenance_to_tenants_table',
+  // WRM-11's append route: the one SECURITY DEFINER function a row reaches `tenant_audit_logs`
+  // through, and the revoke that makes it the only route. It is the CHAIN OWNER's migration, so it
+  // carries the grants the shared plane's own migration deliberately omits.
+  'create_audit_chain_append',
   'create_platform_session_ledger',
   // ISO-13's central-plane migration, which creates the six functions every platform policy calls
   // and the designated-role set the resolver reads. It is the CENTRAL plane's and not the shared

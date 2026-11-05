@@ -4,7 +4,10 @@ import type { TenantNullMeaning } from '../types/tenant_null.js'
 import { PLANE_ROW_SCOPE } from './plane_row_scope.js'
 import { PLATFORM_DESIGNATED_ROLES, PLATFORM_SESSION_RELATIONS } from './platform_read_functions.js'
 import type { SharedPlaneRelation } from './shared_plane_relation.js'
-import { deriveSharedPlaneRelations } from './unpublished/shared_plane_relations.js'
+import {
+  deriveSharedPlaneRelations,
+  sharedPlaneRelations,
+} from './unpublished/shared_plane_relations.js'
 
 /**
  * ISO-13's renderer: the one place a shared-plane relation's row policies and the plane's own check
@@ -461,6 +464,43 @@ export function renderRelationPolicies(
   return renderPoliciesFor(declaration, schema, central, options)
 }
 
+/**
+ * Every statement that puts EVERY registered shared-plane relation behind its policies.
+ *
+ * THIS IS THE FUNCTION THE DEFAULT INSTALL WAS MISSING, and its absence is the third defect under
+ * finding 3 of the round of 2026-11-04. `PLANE_ROW_SCOPE.backoffice.installedBy` names
+ * `enable_rls_backoffice_isolation`, and until 2026-11-05 that stub was the frozen monorepo's: it
+ * looped over a hand-written `TABLES` array of eight relation names and told the host to "EDIT
+ * `TABLES` to match the satellite tables you actually installed". So the policies a host actually got
+ * came from a literal list somebody maintained by hand, while this module existed beside it deriving
+ * the same thing from the models. That is the axis declared twice this file's own docblock says
+ * ISO-05 exists to prevent, and it had three measured consequences: the list named
+ * `tenant_audit_logs` with a `FOR ALL` policy where WRM-11 requires `FOR SELECT`, it named seven
+ * relations that left with their satellites and no longer exist on any host, and a satellite that
+ * installed a relation and forgot the edit got a relation with no policy at all and no diagnostic.
+ *
+ * It reads the registry at call time, like `sharedPlaneRelations` does and for the same reason: a
+ * migration runs after every provider has booted, so a satellite that registered its models during
+ * its own boot is visible here, and a set captured earlier would miss exactly the relations the host
+ * installed last.
+ *
+ * `grantTo` IS THE CALLER'S AND NOT DERIVED, because the roles a relation is granted to are a
+ * deployment fact rather than a declaration: the runtime role's name comes from the host's database
+ * configuration, which this package reads for its own connections and does not own.
+ */
+export function renderRegisteredRelationPolicies(
+  options: { readonly grantTo?: readonly string[] } = {}
+): readonly string[] {
+  const config = getConfig()
+  const schema = config.backofficeSchemaName
+  const central = config.centralSchemaName
+  const out: string[] = []
+  for (const declaration of sharedPlaneRelations()) {
+    out.push(...renderPoliciesFor(declaration, schema, central, options))
+  }
+  return out
+}
+
 // @sol-invariant ISO-13 derivation
 // ISO-13's renderer: every statement that puts one shared-plane relation behind its policies, from
 // the relation's own declaration. `guard.rls_guc_name` compares the catalog against this output
@@ -587,13 +627,40 @@ export function renderPoliciesFor(
   // [N22], while a leaf privilege granted by mistake with the leaf's row security removed is tenant
   // B's rows read and emptied with no claim [M11].
   for (const role of options.grantTo ?? []) {
+    // A MEMBER OF `IMMUTABLE_TABLES` GETS `SELECT` AND NOTHING ELSE, corrected 2026-11-05. This
+    // branch granted `SELECT, INSERT` until that date, on the reading that an append-only table is
+    // one the runtime role appends to. `13-audit-worm.md`'s WRM-11 says the opposite in those words:
+    // "the runtime role holds `SELECT` and nothing else, `INSERT`, `UPDATE`, `DELETE` and
+    // `TRUNCATE` explicitly revoked", because the whole construct is that one `SECURITY DEFINER`
+    // function is the only route to a row. An `INSERT` here is the privilege whose absence makes
+    // that true, so granting it left the function as a convention rather than a boundary: the
+    // runtime role could insert a chain row directly, skipping the sequencing and the checksum the
+    // append computes. Case E2-P11 of `_evidence/hardening-2026-09-17/engine/e2_chain_owner.txt`
+    // measures the shape this now renders, and E2-X13 measures what the revoke buys on a split host.
     out.push(
       immutable
-        ? `GRANT SELECT, INSERT ON ${ref} TO ${quoteIdent(role)}`
+        ? `GRANT SELECT ON ${ref} TO ${quoteIdent(role)}`
         : `GRANT SELECT, INSERT, UPDATE, DELETE ON ${ref} TO ${quoteIdent(role)}`
     )
   }
 
+  return out
+}
+
+/**
+ * The same, for every registered shared-plane relation, which is what a derived install's `down` owes.
+ *
+ * It exists because {@link renderRegisteredRelationPolicies} does: a migration whose `up` is derived
+ * and whose `down` names relations by hand is a migration that cannot be rolled back on the host it
+ * was generated for, and that asymmetry is how the hand-written `TABLES` array survived as long as it
+ * did. Both directions read the same registry, so a relation that joined the install leaves it.
+ */
+export function dropRegisteredRelationPolicies(): readonly string[] {
+  const out: string[] = []
+  for (const declaration of sharedPlaneRelations()) {
+    if (declaration.scope === 'platform') continue
+    out.push(...dropPoliciesFor(declaration))
+  }
   return out
 }
 
@@ -602,7 +669,22 @@ export function dropRelationPolicies(
   model: object,
   options: { readonly partitions?: readonly string[] } = {}
 ): readonly string[] {
-  const declaration = declarationOf(model)
+  return dropPoliciesFor(declarationOf(model), options)
+}
+
+/**
+ * The same statements from a declaration rather than a model, mirroring the render pair above.
+ *
+ * The split is here for the reason `renderPoliciesFor` gives about its own: a caller that already
+ * holds the declaration, which both registry-wide functions do, should not go back through
+ * `declarationOf` and re-derive it. It also means the two directions are written once each, so a
+ * policy name added to `PLANE_POLICY_NAMES` is dropped by every caller rather than by the ones
+ * somebody remembered.
+ */
+function dropPoliciesFor(
+  declaration: SharedPlaneRelation,
+  options: { readonly partitions?: readonly string[] } = {}
+): readonly string[] {
   if (declaration.scope === 'platform') return []
   const config = getConfig()
   const ref = `${quoteIdent(config.backofficeSchemaName)}.${quoteIdent(declaration.relation)}`

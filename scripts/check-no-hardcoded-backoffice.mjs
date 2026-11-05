@@ -292,6 +292,21 @@ export const EXCLUSIONS = new Map([
       "singleton.",
   ],
   [
+    'src/audit/unpublished/audit_append.ts',
+    "WRM-11's OTHER append, on the same footing as the writer above it and added 2026-11-05 with " +
+      "the function itself. `13-audit-worm.md`'s WRM-11 names one append function per chain table, " +
+      "`sol_audit_append` for `tenant_audit_logs` and the writer's own for `worm_ledger`, and this " +
+      "module is the first of those two: the function's qualified name, its DDL and the privilege " +
+      "statements that make it the only route. It cannot reach the choke for the reason the choke " +
+      "exists: `qualifyBackofficeTable` returns a reference for a FILTERED read, and an append " +
+      "admitted whatever claim the writing transaction carries is the opposite of that by " +
+      "invariant. It also takes the schema as a PARAMETER rather than reading the config singleton, " +
+      "which ISO-10 requires of anything a migration renders: the stub that creates this function " +
+      "runs before any boot and has no configuration to read. WHAT THE ROW COSTS is bounded the way " +
+      "the choke's own is: every reference this module builds is one of the two relation names " +
+      "`immutable_tables.ts` declares, read from the model rather than written here.",
+  ],
+  [
     'src/testing/factory.ts',
     "the shipped test kit writing the `tenants` relation, which is PLATFORM-scoped: its rows belong " +
       "to the deployment and not to a tenant, so there is no tenant column to filter on and the " +

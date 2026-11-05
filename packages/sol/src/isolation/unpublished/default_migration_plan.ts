@@ -69,20 +69,57 @@ const UNREAD_BY_PROTECTION = {
 export function deriveDefaultMigrationPlan(): readonly MigrationId[] {
   const planes = postgresRowScopePlanes(UNREAD_BY_PROTECTION)
   const out: MigrationId[] = []
+  if (planes.length === 0) return out
 
+  // THE ORDER IS A DEPENDENCY ORDER AND IT WAS WRONG UNTIL 2026-11-05, measured rather than reasoned
+  // about. `finalizeNewMigrations` seals this sequence into the timestamps, which is the only thing
+  // `migration:run` reads, so this array IS the execution order and every edge below is a statement
+  // that fails outright if it runs early.
+  //
+  // WHAT WAS WRONG. The plan put the shared plane's own migration FIRST and ISO-13's functions last.
+  // That was survivable only for as long as `enable_rls_backoffice_isolation` carried a hand-written
+  // `TABLES` array whose names had mostly left with their satellite packages, so the loop skipped
+  // them and the migration created almost nothing: finding 3 of the round of 2026-11-04 is that the
+  // array was protection the file was not providing. Rendering the policies from the registered
+  // models instead made the migration do real work, and the real work has two prerequisites the old
+  // order did not satisfy. The policy text names `sol_platform_read_allowed` and
+  // `sol_platform_read_denied`, and PostgreSQL resolves a function in a `USING` expression when
+  // `CREATE POLICY` is parsed, so running it before `create_platform_plane_functions` fails at
+  // `42883`. And the derived set on a bare install is sol's OWN two chain relations, because sol
+  // registers both models by module evaluation, so running it before their tables exist fails at
+  // `42P01` on the first `ALTER TABLE`.
+  //
+  // So the order is: the relations, then the functions that read them, then the policies that call
+  // those functions, then the append route whose grants name the table the policies now guard.
+
+  // 1. Sol's own two chain relations. They are the plan's and not a `--with=audit` bundle's because
+  //    sol registers their models itself: every host's derived shared-plane set contains both, so a
+  //    host without the tables is a host whose next migration refuses. `--with=audit` still names
+  //    `create_tenant_audit_logs_table` and now finds it already published, which
+  //    `filterAlreadyPublished` reports as skipped on the fresh directory listing the bundle path
+  //    takes after this plan has run.
+  out.push('create_tenant_audit_logs_table')
+  out.push('create_worm_ledger_table')
+
+  // 2. SCP-05's ledger relations, then ISO-13's functions that read them. Both are the CENTRAL
+  //    plane's and run on every PostgreSQL host whatever it decided about the shared plane's
+  //    backstop, so a satellite's policy can name the functions on a declined host as on a default
+  //    one and a host that stops declining does not create them retroactively.
+  out.push('create_platform_session_ledger')
+  out.push('create_platform_plane_functions')
+
+  // 3. The row policies for every armed plane, which name the functions created above.
   for (const plane of planes) {
     const entry = PLANE_ROW_SCOPE[plane]
     if (!entry.rowScope) continue
     out.push(entry.installedBy)
   }
 
-  // ISO-13's two, after the plane's own so a reader of the host's migrations directory meets them in
-  // the order they depend on each other: the ledger's relations exist before the functions that read
-  // them, and both before any satellite's relation carries a policy that calls one.
-  if (planes.length > 0) {
-    out.push('create_platform_session_ledger')
-    out.push('create_platform_plane_functions')
-  }
+  // 4. WRM-11's append route last. Its grants and revokes name `tenant_audit_logs`, which step 1
+  //    created and step 3 put behind its policies, and its own function has to exist before any
+  //    audit write; running it before the policies would leave a window where the table is writable
+  //    by the runtime role with no policy over it.
+  out.push('create_audit_chain_append')
 
   return out
 }

@@ -1,0 +1,91 @@
+{{{
+  exports({ to: app.migrationsPath(`${Date.now()}_create_audit_chain_append.ts`) })
+}}}
+import { BaseSchema } from '@adonisjs/lucid/schema'
+import db from '@adonisjs/lucid/services/db'
+import { renderAuditChainInstall, dropAuditChainInstall } from '@adonisjs-lasagna/sol/audit'
+import { servingConnectionNames, sessionUserOf } from '@adonisjs-lasagna/sol/isolation'
+
+/**
+ * WRM-11's append route: the one function a row reaches \`tenant_audit_logs\` through, and the
+ * privilege shape that makes it the only route.
+ *
+ * \`13-audit-worm.md\`'s WRM-11 states that a row reaches a chain table through one append function the
+ * table's owner defines, that the runtime role holds no write privilege on the table, and that the
+ * engine admits the append whatever claim the writing transaction carries. This migration is the
+ * engine half of that sentence. The function is \`SECURITY DEFINER\` with its \`search_path\` pinned and
+ * every name in its body qualified, so a relation planted earlier on a caller's path cannot capture
+ * it; it returns the row it wrote, because the runtime role can only read the table back through the
+ * tenant policy and an unattributed row matches no tenant claim, so the return value is the append's
+ * own receipt.
+ *
+ * THERE IS NOTHING IN THIS FILE TO EDIT. Every statement comes from sol's renderer, which is ISO-10's
+ * rule and the reason the sibling migrations read the same way: the boot read compares the catalog
+ * against the same output this migration installed, so a mutant of the renderer turns red a spec that
+ * reads the renderer rather than a copy of it. The schema is read when the migration RUNS and never
+ * when \`configure\` wrote this file.
+ *
+ * THE ROLE IS ASKED AND NEVER ASSUMED, which is the half worth reading before changing anything here.
+ * A \`GRANT\` names a role as syntax, not as data, and PostgreSQL raises \`42704\` for a role that does
+ * not exist, so a migration carrying a plausible default role name fails outright on every host that
+ * did not happen to use that name. This file therefore asks each serving connection
+ * \`SELECT session_user\` and grants to the answers, which is the same question ISO-13's plane-function
+ * migration asks to seed its designated-role set. A role observed that way exists by construction.
+ * One privilege block per distinct answer, because a host running the shared plane on a second
+ * connection has two serving roles and granting to one would leave the other unable to append at all.
+ *
+ * RUN IT ON THE PROVISIONING CONNECTION. The function is owned by the role that runs this migration,
+ * and the whole construct rests on that role being absent from the serving process: ISO-15 reads at
+ * boot that the role the application serves with is not the owner and is not a member of it.
+ *
+ * WHAT THIS CANNOT DO ON A SINGLE-CREDENTIAL HOST, said here because the statements look like they
+ * work and the measurement says they do not. If the role running this migration also owns the table,
+ * the revoke is not a control at all: PostgreSQL lets an owner revoke from itself and grant itself
+ * straight back, with no DDL and no privilege it did not already hold. That is case E2-H9 of
+ * \`_evidence/hardening-2026-09-17/engine/e2_chain_owner.txt\`, and cases E2-H1 through E2-H10 walk the
+ * whole tamper sequence such a host can run and then undo. What makes these statements a boundary is
+ * an owner that is NOT the runtime role, which needs a separate provisioning credential: cases E2-P0
+ * through E2-P13 measure that the split needs nothing more than a non-superuser role holding
+ * \`CREATEROLE\`, and E2-S1 through E2-S7 with E2-X1 through E2-X20 measure that under the split every
+ * one of twenty tampers is refused at \`42501\`. A host that has not split declares the posture with
+ * \`isolation.acknowledgeServingRoleOwnsAuditChain\`, which ISO-15's boot read refuses without, and
+ * \`node ace doctor\` reports it on every run. So this is defence in depth against a bug on a
+ * single-credential host and a real boundary on a split one, and which of the two you have is yours
+ * to decide rather than sol's to claim.
+ *
+ * E2-X18 IS WHAT STAYS OPEN BY DESIGN even under the split: the runtime role can append a row
+ * attributed to any tenant it names, because naming the tenant is what the append is for. What it
+ * cannot do afterwards is change that row or delete it.
+ */
+export default class extends BaseSchema {
+  async up() {
+    // Asked here and not at module level, because the migrator IMPORTS this file to collect the
+    // statements it is going to execute, and a connection opened at import time runs before the
+    // migrator has decided to run anything.
+    const observed = new Set()
+    for (const name of servingConnectionNames()) {
+      const role = await sessionUserOf(db.connection(name))
+      if (role) observed.add(role)
+    }
+
+    // A HOST WHOSE CONNECTIONS WILL NOT SAY WHO THEY ARE GETS THE FUNCTION AND NO GRANTS, which is
+    // fail-closed and deliberate. The alternative to omitting a grant is writing a guessed role name
+    // into one, which either fails this migration or grants the append to the wrong role. With no
+    // grant the application's first audit write fails loudly with a privilege error naming the
+    // function, and ISO-15's boot read reports the chain privileges it actually finds.
+    for (const statement of renderAuditChainInstall([...observed])) {
+      await this.db.rawQuery(statement)
+    }
+  }
+
+  async down() {
+    // The function goes and the revoked write privileges DO NOT come back, which is the correct
+    // asymmetry: a rollback that re-granted \`INSERT\`, \`UPDATE\` and \`DELETE\` on the audit chain to the
+    // runtime role would be a privilege escalation reachable with \`migration:rollback\`, and an
+    // operator rolling this back is not asking for the ability to rewrite the audit trail. The table
+    // is left readable and unwritable, which is a state an operator can inspect and repair on purpose.
+    for (const statement of dropAuditChainInstall()) {
+      await this.db.rawQuery(statement)
+    }
+  }
+}

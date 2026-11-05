@@ -40,10 +40,10 @@ export default class extends BaseSchema {
     // of role (unlike REVOKE, which the table owner can bypass).
     this.defer(async (db) => {
       // THE SCHEMA IS INTERPOLATED AND NOT A LITERAL, which is ISO-10 and which this DDL needed more
-      // than the table above it. These statements used to name `backoffice` outright, so on a host
+      // than the table above it. These statements used to name \`backoffice\` outright, so on a host
       // that renamed its shared schema they created the append-only function and its triggers
       // somewhere nothing reads, or failed outright, while every query sol issues went to the
-      // configured name. The guard that should have seen it exempted the whole `stubs/` directory by
+      // configured name. The guard that should have seen it exempted the whole \`stubs/\` directory by
       // a substring test on a path, which is the defect ISO-10's altitude is about.
       const schema = getConfig().backofficeSchemaName
       await db.rawQuery(\`
@@ -83,10 +83,10 @@ export default class extends BaseSchema {
     const schema = getConfig().backofficeSchemaName
     this.defer(async (db) => {
       const schema = getConfig().backofficeSchemaName
-      await db.rawQuery('DROP TRIGGER IF EXISTS tenant_audit_logs_no_update ON \${schema}.tenant_audit_logs')
-      await db.rawQuery('DROP TRIGGER IF EXISTS tenant_audit_logs_no_delete ON \${schema}.tenant_audit_logs')
-      await db.rawQuery('DROP TRIGGER IF EXISTS tenant_audit_logs_no_truncate ON \${schema}.tenant_audit_logs')
-      await db.rawQuery('DROP FUNCTION IF EXISTS \${schema}.tenant_audit_logs_no_mutate()')
+      await db.rawQuery(\`DROP TRIGGER IF EXISTS tenant_audit_logs_no_update ON \${schema}.tenant_audit_logs\`)
+      await db.rawQuery(\`DROP TRIGGER IF EXISTS tenant_audit_logs_no_delete ON \${schema}.tenant_audit_logs\`)
+      await db.rawQuery(\`DROP TRIGGER IF EXISTS tenant_audit_logs_no_truncate ON \${schema}.tenant_audit_logs\`)
+      await db.rawQuery(\`DROP FUNCTION IF EXISTS \${schema}.tenant_audit_logs_no_mutate()\`)
     })
     this.schema.withSchema(schema).dropTable(this.tableName)
   }

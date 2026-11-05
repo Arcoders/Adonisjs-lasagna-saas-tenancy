@@ -22,10 +22,12 @@
 | `.` | `ActiveTenantScope` | `src/types/scope.ts` | `./types` | signature |
 | `.` | `ScopeAdmissionSet` | `src/types/scope.ts` | `./types` | signature |
 | `.` | `ScopeEntryKind` | `src/types/scope.ts` | `./types` | signature |
-| `./audit` | `BackofficeBaseModel` | `src/models/backoffice_base_model.ts` | `./models` | signature |
+| `./audit` | `TenantBackofficeModel` | `src/models/tenant_backoffice_model.ts` | `./models` | signature |
 | `./audit` | `ExtensionRegistry` | `src/sdk/extension_registry.ts` | `./sdk` | signature |
 | `./audit` | `PlatformGrant` | `src/types/platform_grants.ts` | `./types` | signature |
 | `./audit` | `PlatformPrincipal` | `src/types/platform_session.ts` | `./types` | signature |
+| `./audit` | `PlatformReadTransaction` | `src/types/platform_session.ts` | `./types` | signature |
+| `./audit` | `ActiveTenantScope` | `src/types/scope.ts` | `./types` | signature |
 | `./audit` | `ScopeEntryKind` | `src/types/scope.ts` | `./types` | signature |
 | `./events` | `BackupMetadata` | `src/types/backup.ts` | `./types` | signature |
 | `./events` | `CloneResult` | `src/types/backup.ts` | `./types` | signature |
