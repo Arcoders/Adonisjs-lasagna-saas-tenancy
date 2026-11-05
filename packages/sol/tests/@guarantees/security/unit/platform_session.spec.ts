@@ -1191,6 +1191,46 @@ test.group('SCP-05 the platform session', (group) => {
     assert.equal(asEntryRefusal(error).refusal, 'session-closed')
   })
 
+  test('an EXPIRED session cannot enter a tenant, and does not mint a fresh horizon', async ({
+    assert,
+  }) => {
+    // FINDING 11 OF THE ROUND OF 2026-11-04, and it was worse than a missing check. `enterTenant`
+    // tested `missing-grant` and `#closed` and never whether the session had simply run out. The mint
+    // it then calls is handed `horizonMs: this.expiresAt - Date.now()`, which for an expired session
+    // is NEGATIVE, and `horizon.ts`'s `usable()` discards a non-positive request and falls back to
+    // the configured default. So an expired session did not merely enter a tenant: it minted a scope
+    // with a FRESH five-minute horizon, and the subtraction written to make the scope die with the
+    // session is exactly what granted it a new one.
+    //
+    // The ledger answers a PAST `expiresAt`, which is how a real session reaches this state: the
+    // horizon is the ledger's answer and not the caller's request, so a session held across its own
+    // expiry is the ordinary case rather than a contrived one.
+    host(undefined)
+    __setPlatformSessionLedgerForTests(ledgerStub({ expiresAt: Date.now() - 1_000 }).ledger)
+    auditSink()
+
+    let ran = false
+    const error = await rejection(
+      runAsPlatform(
+        { system: { entry: 'command', name: 'tenant-exec' } },
+        { grants: ['tenant:enter'], reason: 'exec' },
+        async (session) =>
+          session.enterTenant(tenantModel(), { accepts: ['serve'] }, async () => {
+            ran = true
+            return 'ok'
+          })
+      )
+    )
+
+    assert.instanceOf(error, PlatformEntryRefusedException)
+    assert.equal(asEntryRefusal(error).refusal, 'session-expired')
+    // THE SECOND HALF IS WHAT MAKES THIS MORE THAN A REFUSAL TEST. With the refusal removed the
+    // callback runs, so asserting that it never ran is what pins the defect rather than the message:
+    // before the fix that callback ran inside a tenant's data, with five fresh minutes, under an
+    // authority that had already ended.
+    assert.isFalse(ran, 'the callback must never have run')
+  })
+
   // ---------------------------------------------------------------------------------------------
   // The per-statement check, at the function the adapter calls. The adapter's own wiring is in
   // `tenant_adapter_platform_statements.spec.ts`; what these cases hold is the question it asks.

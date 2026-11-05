@@ -22,6 +22,29 @@ export const CLIENT_SCOPE_REFUSALS = [
   // tenants from one who crossed planes inside one tenant.
   'plane-mismatch',
   'connection-mismatch',
+  // THE THREE SCP-04'S PLATFORM WIDENING OWES, added 2026-11-05 as finding 9 of the round of
+  // 2026-11-04. That widening is the branch admitting ISO-13's two mints, and it was written as a
+  // bare early return: `if (platformSessionOfClient(client)) return`. So ONE plain `session` property
+  // on any Lucid client, carrying a string `id`, an array `grants` and a number `expiresAt`, turned
+  // the whole compare off, with no plane test, no active-scope test, no connection compare and no
+  // expiry test. It needs no cast, so the cast scan that both SCP-04 and ISO-13 name as their own
+  // limit does not see it either.
+  //
+  // `08-scope.md`'s own extension of 2026-09-16 states what the branch admits, and it is narrower
+  // than what shipped: "a `PlatformReadTransaction` or an `UnattributedWriteTransaction`, identified
+  // by its brand and by nothing else, FOR A MODEL ON THE BACKOFFICE PLANE, WHEN NO TENANT SCOPE IS
+  // ACTIVE and when the client's CONNECTION NAME IS THE BACKOFFICE CONNECTION'S". The connection half
+  // reuses `connection-mismatch`, because that is the same question about the same string; the other
+  // two are their own members for the reason `plane-mismatch` is, that an operator reading the event
+  // has to be able to tell these apart from a caller who crossed tenants.
+  'platform-on-tenant-plane',
+  'platform-inside-tenant-scope',
+  // Beyond the three the design enumerates, and it is defence in depth rather than the primary
+  // control: the engine stops admitting a session's reads after `expiresAt`, so an expired client
+  // reads nothing whatever this adapter does. Refusing here turns "the sweep silently returned no
+  // rows" into a refusal naming the session and the instant, which is the difference between a
+  // fail-closed outcome an operator can diagnose and one they cannot.
+  'platform-session-expired',
 ] as const
 
 export type ClientScopeRefusal = (typeof CLIENT_SCOPE_REFUSALS)[number]

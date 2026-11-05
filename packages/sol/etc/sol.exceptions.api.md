@@ -7,7 +7,7 @@
 import { Exception } from '@adonisjs/core/exceptions';
 
 // @public
-export const CLIENT_SCOPE_REFUSALS: readonly ["no-scope", "unbranded-client", "tenant-mismatch", "plane-mismatch", "connection-mismatch"];
+export const CLIENT_SCOPE_REFUSALS: readonly ["no-scope", "unbranded-client", "tenant-mismatch", "plane-mismatch", "connection-mismatch", "platform-on-tenant-plane", "platform-inside-tenant-scope", "platform-session-expired"];
 
 // @public (undocumented)
 export type ClientScopeRefusal = (typeof CLIENT_SCOPE_REFUSALS)[number];
@@ -24,7 +24,7 @@ export class MissingTenantHeaderException extends Exception {
 }
 
 // @public
-export const PLATFORM_ENTRY_REFUSALS: readonly ["missing-grant", "no-platform-actor", "session-closed", "session-unreadable"];
+export const PLATFORM_ENTRY_REFUSALS: readonly ["missing-grant", "no-platform-actor", "session-closed", "session-unreadable", "session-expired"];
 
 // @public (undocumented)
 export type PlatformEntryRefusal = (typeof PLATFORM_ENTRY_REFUSALS)[number];

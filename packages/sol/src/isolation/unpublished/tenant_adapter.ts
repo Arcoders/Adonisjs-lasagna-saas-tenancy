@@ -127,6 +127,18 @@ export default class TenantAdapter extends DefaultLucidAdapter {
       assertClientBelongsToScope(options.client, planeOf(modelConstructor), () =>
         this.drivers.active()
       )
+      // SCP-01'S HORIZON, ON THIS ROUTE TOO, added 2026-11-05 as finding 10 of the round of
+      // 2026-11-04. The comparison lives in `currentId({ seal: true })` below, and this branch
+      // returns above it, so every query inside a `scope.transaction` written the idiomatic way ran
+      // unbounded for the transaction's whole life: the brand even carries `expiresAt` and nothing
+      // read it. SCP-01's own statement is that the horizon is compared PER QUERY and not per entry,
+      // which is what `AUDIT-2026-09-14.md`'s finding 5 settled, and a route that skips the
+      // comparison is a route where "per query" is false.
+      //
+      // It is the resolver's own method and not a second comparison written here, so the two routes
+      // cannot disagree about what expired means, and it answers nothing when no scope is active,
+      // which is the platform case admitted just above.
+      this.#context.assertWithinHorizon()
       return options.client
     }
 
@@ -315,7 +327,74 @@ export function assertClientBelongsToScope(
   // with no runtime existence, so a cast reaches here. What the engine then does with such a client
   // is the answer that matters, and it is ISO-13's: a forged brand carries no platform claim, so the
   // platform policy answers false and the read returns nothing.
-  if (platformSessionOfClient(client)) return
+  // THE WIDENING IS CONDITIONAL, corrected 2026-11-05, and it was a bare early return until then.
+  // `08-scope.md`'s extension of 2026-09-16 states three conditions and a tenant-plane refusal, and
+  // none of them was implemented: one plain `session` property of the right shape on any Lucid client
+  // turned this whole function off. `platformSessionOfClient` reads STRUCTURALLY on purpose, which is
+  // the limit ISO-13 states for itself, so what follows is not an attempt to authenticate the brand.
+  // It is the set of facts the design says must hold even for a real mint, each of which a FORGED
+  // brand also has to satisfy to get anywhere: a forged brand on the tenant plane is refused, inside
+  // a tenant scope is refused, on the wrong connection is refused, and what remains is a shared-plane
+  // read on the shared connection with no tenant claim, which is precisely the read ISO-13 hands to
+  // the engine and which the platform policy answers false for without a real session behind it.
+  const platform = platformSessionOfClient(client)
+  if (platform) {
+    // A PLATFORM PRINCIPAL REACHES TENANT DATA THROUGH `enterTenant` AND NOT THROUGH THIS BRAND.
+    // The tenant plane's rows are per-tenant by construction and a platform transaction is scoped to
+    // no tenant, so admitting one here would hand a tenant-plane model a client carrying no claim at
+    // all, under a policy that reads the tenant setting this transaction never set.
+    if (plane !== 'backoffice') {
+      refuse(
+        plane,
+        'platform-on-tenant-plane',
+        undefined,
+        `A platform transaction was handed to a model on the ${plane} plane. SCP-05's two mints open ` +
+          `transactions against the shared plane only; a platform principal reaches one tenant's own ` +
+          `data through session.enterTenant, which mints a tenant scope that this compare then holds.`
+      )
+    }
+
+    // A TENANT SCOPE AND A PLATFORM CLAIM IN ONE UNIT OF WORK is the combination ISO-13's honesty
+    // field names, under which the engine admits every tenant's rows: the transaction carries the
+    // platform claim and the surrounding scope carries the tenant setting, so both policies pass and
+    // the read is unbounded. Refused rather than preferred one way or the other.
+    const active = tenancy.currentScope()
+    if (active) {
+      refuse(
+        plane,
+        'platform-inside-tenant-scope',
+        active.tenantId,
+        `A platform transaction was used while a tenant scope is active. A tenant claim and a ` +
+          `platform claim in one unit of work is the combination under which the engine admits every ` +
+          `tenant's rows, so the two are kept apart rather than ordered.`
+      )
+    }
+
+    // The connection half of the design's three, which is the same string compare the other route
+    // ends with, asked of the one plane a platform transaction may be on.
+    const expectedForPlatform = getConfig().backofficeConnectionName
+    if (client.connectionName !== expectedForPlatform) {
+      refuse(
+        plane,
+        'connection-mismatch',
+        undefined,
+        `A platform transaction is on connection "${client.connectionName}" and the shared plane ` +
+          `routes to "${expectedForPlatform}".`
+      )
+    }
+
+    if (platform.expiresAt <= Date.now()) {
+      refuse(
+        plane,
+        'platform-session-expired',
+        undefined,
+        `Platform session "${platform.id}" expired at ${new Date(platform.expiresAt).toISOString()}, ` +
+          `so the engine has stopped admitting its reads and this query would return nothing rather ` +
+          `than failing.`
+      )
+    }
+    return
+  }
 
   const scope = tenancy.currentScope()
   if (!scope) {

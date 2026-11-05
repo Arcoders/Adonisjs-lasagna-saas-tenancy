@@ -20,6 +20,20 @@ export const PLATFORM_ENTRY_REFUSALS = [
   'no-platform-actor',
   'session-closed',
   'session-unreadable',
+  // A FIFTH, added 2026-11-05 as finding 11 of the round of 2026-11-04, and it is not interchangeable
+  // with `session-closed` either. Closed is a decision somebody took, by `sol:platform:revoke`;
+  // EXPIRED is the horizon arriving on its own, which is the ordinary end of every session that was
+  // not revoked, so an operator reading the event needs to tell "somebody stopped me" from "my
+  // authority ran out". `enterTenant` checked only the first.
+  //
+  // WHAT MADE IT WORSE THAN A MISSING CHECK. The mint is handed
+  // `horizonMs: this.expiresAt - Date.now()`, which is NEGATIVE for an expired session, and the
+  // horizon helper discards a non-positive request as unusable and falls back to the configured
+  // default. So an expired session did not merely enter a tenant: it minted a scope with a FRESH
+  // five-minute horizon, and the one arithmetic that was supposed to make the scope die with the
+  // session is what granted it a new life. The guard was right where it was written and wrong at the
+  // one call site that can hand it a negative number by design.
+  'session-expired',
 ] as const
 
 export type PlatformEntryRefusal = (typeof PLATFORM_ENTRY_REFUSALS)[number]

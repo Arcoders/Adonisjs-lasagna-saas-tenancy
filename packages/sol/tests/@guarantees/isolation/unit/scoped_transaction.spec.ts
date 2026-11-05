@@ -3,6 +3,7 @@ import type { Database } from '@adonisjs/lucid/database'
 import type { LucidModel } from '@adonisjs/lucid/types/model'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import ScopedTransactionMismatchException from '../../../../src/exceptions/scoped_transaction_mismatch_exception.js'
+import TenantScopeExpiredException from '../../../../src/exceptions/tenant_scope_expired_exception.js'
 import TenantAdapter, {
   assertClientBelongsToScope,
 } from '../../../../src/isolation/unpublished/tenant_adapter.js'
@@ -246,6 +247,142 @@ test.group('SCP-04 the scope mints its transactions', (group) => {
     })
   })
   // @sol-invariant-end SCP-04
+
+  // ---- Finding 9 of the round of 2026-11-04: the platform widening was a bare early return. ----
+  // `if (platformSessionOfClient(client)) return` turned this whole compare off for ANY object whose
+  // `.session` has a string `id`, an array `grants` and a number `expiresAt`. No cast is needed, so
+  // the cast scan both SCP-04 and ISO-13 name as their limit does not see it either, and
+  // `08-scope.md`'s extension of 2026-09-16 states three conditions and a tenant-plane refusal that
+  // none of the code implemented. The forged client below is the measurement: it is a plain object.
+  const forgedPlatformClient = (connectionName: string, expiresAt = Date.now() + 60_000) =>
+    ({
+      connectionName,
+      isTransaction: true,
+      session: { id: 'sess-forged', grants: ['audit:read'], expiresAt },
+    }) as unknown as ScopedTransaction
+
+  test('a platform brand on the TENANT plane is refused, however real the session', ({
+    assert,
+  }) => {
+    // The design's own words: it "refuses either brand for a model on the tenant plane, whose data a
+    // platform principal reaches only through SCP-05's enterTenant". A platform transaction is scoped
+    // to no tenant by construction, so admitting one here hands a tenant-plane model a client
+    // carrying no claim at all, under a policy that reads a setting this transaction never set.
+    try {
+      adapter().modelConstructorClient(model('tenant'), {
+        client: forgedPlatformClient(connectionFor(TENANT_A)),
+      })
+      assert.fail('a platform transaction must not route for a tenant-plane model')
+    } catch (error) {
+      const refused = error as ScopedTransactionMismatchException
+      assert.equal(refused.refusal, 'platform-on-tenant-plane')
+      assert.match(refused.message, /enterTenant/)
+    }
+  })
+
+  test('a platform brand INSIDE an active tenant scope is refused', ({ assert }) => {
+    // "A tenant scope and a platform claim in one unit of work is the combination ISO-13's honesty
+    // field names, under which the engine admits every tenant's rows": the transaction carries the
+    // platform claim and the surrounding scope carries the tenant setting, so both policies pass and
+    // the read is unbounded. Refused rather than ordered one way or the other.
+    const scope = scopeFor(TENANT_A)
+    inScope(scope, () => {
+      try {
+        adapter().modelConstructorClient(model('backoffice'), {
+          client: forgedPlatformClient(BACKOFFICE_CONNECTION),
+        })
+        assert.fail('a platform transaction must not route inside a tenant scope')
+      } catch (error) {
+        const refused = error as ScopedTransactionMismatchException
+        assert.equal(refused.refusal, 'platform-inside-tenant-scope')
+        assert.equal(refused.tenantId, TENANT_A)
+      }
+    })
+  })
+
+  test('a platform brand on the wrong connection is refused', ({ assert }) => {
+    // The third of the design's three conditions, and the same string compare the tenant route ends
+    // with: a platform transaction belongs on the shared plane's configured connection and nowhere
+    // else, so a client that reached another connection is not the sweep it claims to be.
+    try {
+      adapter().modelConstructorClient(model('backoffice'), {
+        client: forgedPlatformClient('somewhere_else'),
+      })
+      assert.fail('a platform transaction on another connection must not route')
+    } catch (error) {
+      const refused = error as ScopedTransactionMismatchException
+      assert.equal(refused.refusal, 'connection-mismatch')
+      assert.match(refused.message, /somewhere_else/)
+    }
+  })
+
+  test('an EXPIRED platform session is refused rather than quietly reading nothing', ({
+    assert,
+  }) => {
+    // Beyond the design's three and stated as defence in depth where it is written: the engine stops
+    // admitting a session's reads after `expiresAt`, so this query would return no rows whatever the
+    // adapter did. What the refusal buys is that "the sweep came back empty" becomes a sentence
+    // naming the session and the instant, which is the difference between a fail-closed outcome an
+    // operator can diagnose and one they cannot.
+    try {
+      adapter().modelConstructorClient(model('backoffice'), {
+        client: forgedPlatformClient(BACKOFFICE_CONNECTION, Date.now() - 1_000),
+      })
+      assert.fail('an expired platform session must not route')
+    } catch (error) {
+      const refused = error as ScopedTransactionMismatchException
+      assert.equal(refused.refusal, 'platform-session-expired')
+      assert.match(refused.message, /sess-forged/)
+    }
+  })
+
+  test('THE NULL MUTANT: a platform brand on the shared plane, outside any scope, routes', ({
+    assert,
+  }) => {
+    // Without this case the four refusals above would be safe to write and would have broken every
+    // declared sweep, which is the failure the widening was added to prevent in the first place:
+    // `08-scope.md`'s extension exists because ISO-13 as first written "could not route a single
+    // sweep". So the admitted shape is asserted as explicitly as the refused ones.
+    const client = forgedPlatformClient(BACKOFFICE_CONNECTION)
+    assert.equal(adapter().modelConstructorClient(model('backoffice'), { client }), client)
+  })
+
+  test('finding 10: the horizon is compared on the EXPLICIT-CLIENT route too', ({ assert }) => {
+    // SCP-01's horizon lives in `currentId({ seal: true })`, and this branch returned above that
+    // call, so every query inside a `scope.transaction` written the idiomatic way ran with no horizon
+    // comparison for as long as the transaction lived. That is the whole of the bound SCP-01 exists
+    // to state, and `AUDIT-2026-09-14.md`'s finding 5 is why it has to be per QUERY: a check at entry
+    // leaves a four-minute job writing for four minutes after its tenant is suspended.
+    //
+    // The scope is built with a past `expiresAt` rather than by waiting on a clock, because a spec
+    // that waits for a timer is the flake this repository has already paid for on Windows, where
+    // `Date.now()` can fail to advance across a short `setTimeout`.
+    const live = scopeFor(TENANT_A)
+    const expired = { ...live, expiresAt: Date.now() - 1_000 } as ActiveTenantScope
+    // The client is minted from the LIVE scope and is correct in every respect the compare reads:
+    // right tenant, right plane, right connection. The only thing wrong is that time has passed, so
+    // nothing but the horizon comparison can refuse this.
+    const client = minted(TENANT_A, live, 'tenant')
+
+    inScope(expired, () => {
+      try {
+        adapter().modelConstructorClient(model('tenant'), { client })
+        assert.fail('an explicit client in an expired scope must not route')
+      } catch (error) {
+        assert.instanceOf(error, TenantScopeExpiredException)
+      }
+    })
+  })
+
+  test('and a client in a LIVE scope still routes, so the horizon refuses time and nothing else', ({
+    assert,
+  }) => {
+    const scope = scopeFor(TENANT_A)
+    const client = minted(TENANT_A, scope, 'tenant')
+    inScope(scope, () => {
+      assert.equal(adapter().modelConstructorClient(model('tenant'), { client }), client)
+    })
+  })
 
   test('a raw transaction handle is refused, because it carries no minting scope', ({ assert }) => {
     const scope = scopeFor(TENANT_A)

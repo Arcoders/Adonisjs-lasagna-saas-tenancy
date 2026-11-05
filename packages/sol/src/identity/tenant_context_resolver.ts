@@ -53,7 +53,7 @@ export default class TenantContextResolver {
       // SCP-01, and it runs BEFORE the context seal on purpose. An expired scope is refused
       // whatever the request says about it, and a scope that is both expired and confused should
       // report the expiry: the seal compares two live answers, and one of them is no longer live.
-      this.#assertWithinHorizon()
+      this.assertWithinHorizon()
       if (opts?.seal) {
         const context = HttpContext.get()
         if (context) {
@@ -156,7 +156,16 @@ export default class TenantContextResolver {
    * `06-isolation.md` section 7's decision 9 owns closing it. The spec records that route going
    * unrefused rather than asserting it away.
    */
-  #assertWithinHorizon(): void {
+  // PUBLIC SINCE 2026-11-05, AND THAT IS FINDING 10 OF THE ROUND OF 2026-11-04. It was `#private`,
+  // so the only way to reach it was `currentId({ seal: true })`, and the adapter's explicit-client
+  // branch returns ABOVE that call: every query inside a `scope.transaction` written the idiomatic
+  // way ran with no horizon comparison for as long as the transaction lived, which is the whole of
+  // the bound SCP-01 exists to state. `currentId` could not be the route for that branch either,
+  // because a platform transaction has no tenant scope and `currentId` refuses with no tenant at all.
+  // So the horizon comparison becomes callable on its own, and the adapter calls it on both routes.
+  // One spelling, two call sites, which is the opposite of what a second comparison written at the
+  // adapter would have been.
+  assertWithinHorizon(): void {
     const scope = tenancy.currentScope()
     if (!scope) return
     const now = this.now()

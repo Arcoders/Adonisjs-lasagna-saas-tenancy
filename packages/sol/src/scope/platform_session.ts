@@ -310,16 +310,39 @@ class PlatformSession {
       })
     }
 
+    // THE HORIZON, CHECKED BEFORE THE ARITHMETIC THAT READS IT, added 2026-11-05 as finding 11 of
+    // the round of 2026-11-04. This method tested `missing-grant` and `#closed` and never whether the
+    // session had simply run out, and the consequence was worse than an absent check: the mint below
+    // is handed `expiresAt - now`, which for an expired session is NEGATIVE, and the horizon helper
+    // discards a non-positive request as unusable and falls back to the configured default. So an
+    // expired session minted a tenant scope with a FRESH five-minute horizon, and the subtraction
+    // written to make the scope die with the session is exactly what gave it a new one.
+    //
+    // It is refused and not clamped to zero, because a scope with no time left is a scope whose every
+    // query refuses, which is a worse answer than refusing the entry: the caller would get a tenant
+    // scope, do work inside it, and meet the horizon on its first statement instead of being told
+    // plainly that the authority has run out.
+    const now = Date.now()
+    if (this.expiresAt <= now) {
+      throw entryRefusal('session-expired', this, tenant.id, {
+        detail:
+          `The session's horizon passed at ${new Date(this.expiresAt).toISOString()} and it is now ` +
+          `${new Date(now).toISOString()}, so there is no authority left to enter under. Open a new ` +
+          `session with runAsPlatform; this one cannot be extended, which is what a horizon is.`,
+      })
+    }
+
     // LIF-02, through the one mint, with SCP-05's actor and a horizon that cannot outlast the
     // session. `expiresAt - now` is the whole of "no later than the session's expiry": the mint
     // clamps it again to `MAX_SCOPE_HORIZON_MS`, so the scope gets the SHORTER of the two bounds,
-    // which is the fail-closed direction.
+    // which is the fail-closed direction. The subtraction is POSITIVE by the refusal above, which is
+    // the precondition that makes this arithmetic mean what it says.
     const scope = admitTenantScope({
       tenant,
       entry: this.#entry,
       accepts: options.accepts,
       actor: { kind: 'platform', session: this.branded },
-      horizonMs: this.expiresAt - Date.now(),
+      horizonMs: this.expiresAt - now,
     })
 
     await recordPlatformAudit('tenant-entered', {
