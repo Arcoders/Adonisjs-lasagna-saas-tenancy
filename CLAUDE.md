@@ -43,14 +43,42 @@ kernel and 124 defects in the old core, every row anchored to a file and a line.
 **WAVE 4'S CODE IS ALL LANDED AND ITS ROUND HAS NOW BEEN SAT, AND THE ROUND IS THE THING TO READ.**
 `design/sol-build/WAVE-4-2026-11-04-the-close-and-the-round.md` records ISO-16, ISO-17, ABI-05 and
 ABI-03, and carries the one behaviour-only round the deadline allows, taken over waves 3 and 4
-together by four lenses in four worktrees with one lens given a side. **It raised 27 findings, 20 of
-them blocking, and none is fixed**, so do not read "wave 4 is closed" as "wave 4 is finished". The
-three worst are that a host which installs sol the documented way cannot boot, because three separate
-refusals name a repair that is a migration and AdonisJS boots every provider before it builds the
-migration runner; that the two migration stubs wave 4 added cannot be rendered by the engine that
-publishes them, measured against three stubs that render as the control; and that ISO-06's choke and
-ISO-12's relation hooks can each be removed with all 22 guards, the typecheck and the whole suite
-green. Wave 3 still owes a narrative record of its own.
+together by four lenses in four worktrees with one lens given a side. It raised 27 findings, 20 of
+them blocking. **ALL TWENTY ARE NOW FIXED, in eight commits of 2026-11-05 from `783abe0` to
+`4ecdb93`, none pushed**, and this paragraph said "none is fixed" while they were being closed. The
+suite ends at its floor of five over 590 tests and `npm run check` at 23 guards with the one red by
+declared debt. **What is NOT done is the consolidated round over those eight commits**, which was the
+condition of the user's decision of 2026-11-04, so do not read "the twenty are fixed" as "the repair
+is reviewed": the eight commits are eight changes to isolation and scope that nobody adversarial has
+read.
+
+**THE REPAIR PASS OWES ITS RECORD AND THE RECORD CANNOT LAND WITHOUT THE ROUND**, which is worth
+knowing before anybody tries to write one. `check-record-closing-round.mjs` requires every record in
+the bundle to declare a behaviour-only round with a date, what its lenses were forbidden, a finding
+count and a verdict per numbered item, and its only exemption is the historical one for
+`AUDIT-2026-09-14.md`. So a record written now, with the round unsat, is either red or a fabrication
+the gate cannot detect, which is exactly what that gate's own docblock says about itself. The record
+and the round are one artefact here and land together. Until then the eight commit messages are the
+record: each carries what it changed, what it measured and what it got wrong first.
+
+**FOUR BLOCKERS THE ROUND DID NOT FIND turned up while the twenty were being fixed**, and three are
+finding 1's own class, which is the reason to assume that class is not exhausted. The default
+migration plan did not run: its order put the shared plane's policies before the functions they name
+and before the two chain tables they are applied to, and its own spec asserted that dependency in the
+wrong direction. Both chain tables were in no plan at all while that migration rendered policies for
+them. And two default-plan stubs granted to an invented `app_runtime` role, which PostgreSQL refuses
+at `42704`, so `migration:run` failed on every host that had not happened to use that name. The
+fourth was created BY the repair: finding 8's compare reached `useTransaction`, which is the spelling
+`withTenantRls`'s published docblock recommends, so sol's own advice started returning a 500 where it
+had previously worked by accident because the control never ran there.
+
+**AND THREE PROBES WRITTEN BY THAT PASS REPORTED GREEN OVER REAL HOLES**, each from a different
+mistake, so treat the instruments in those commits as suspect and not only the code. A probe read the
+suite's exit code as a kill signal, and the suite exits 1 on every run because its floor is five
+deliberate failures. A plant anchored on a string that appears twice in its own function and changed
+the wrong one. A plant removed half a mechanism, leaving a cast that still produced the right type,
+which is how that cast was found to be unnecessary and to be standing in front of a check the
+compiler was willing to make. Wave 3 still owes a narrative record of its own.
 
 **ISO-01 IS WAVE 4'S FIRST COMMIT**, which `06-isolation.md` section 4 puts before
 everything else in the wave without exception, because ISO-02's `forTenant` needs to know the tenant
@@ -92,6 +120,23 @@ leaves the configured ceiling alone, a configuration that cannot fit refuses the
 number in the sum, and the configured field stays and can only tighten the derived share.
 `isolation.deploymentNodes` has no default on purpose, because one is a good value and a terrible
 default. Two published names in all, both in `/types`.
+
+**THE FIRST OF THOSE THREE POSTURES CHANGED ON 2026-11-05 and the sentence above is the 1-nov
+decision rather than the current behaviour.** A read that fails still warns and still does not block
+the boot, which is the half the decision was about, and it no longer leaves the process with no bound
+for ever: findings 13 and 14 of the round measured that on a host which set `deploymentNodes`, and
+therefore never hand-computed a ceiling, an unreadable server meant NO absolute bound for the life of
+the process, on exactly the host the derivation exists for, because the read was awaited once and
+nothing looked again. The derivation is now armed when the read fails and retried from the path that
+proves the database is back, a tenant connection, throttled and disarmed by the first success; a
+retry that finds a configuration which cannot fit WARNS and installs the bound rather than throwing,
+because post-boot a throw refuses nothing and the fire-and-forget caller would swallow it. **And the
+ceiling is counted in two units on purpose**, by the user's decision of the same day: `pool.max` for
+the refusal, because a registered connection is a knex pool and the appetite was being compared in
+registrations against a share counted in server sockets, and `pool.min` for the runtime ceiling,
+because `openConnectionCount()` counts registrations. The two numbers were also read from
+`centralConnectionName` while the pool they bound is cloned from `templateConnectionName`, which on a
+split-cluster host is a different server.
 
 **SCP-05 is the seventh and eighth commits of wave 3**, and its first half is the commit
 that gives "who read across tenants, under what authority, and until when" one answer instead of four.
