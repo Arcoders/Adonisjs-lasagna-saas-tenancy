@@ -115,13 +115,13 @@ export class TenantLifecycleRefusedException extends Exception {
         tenantId: string;
         entry: ScopeEntryKind;
         permanence: RefusalPermanence;
-        reason: TenantRefusalReason;
+        reason: ScopeAdmission;
     });
     // (undocumented)
     static readonly code = "E_TENANT_LIFECYCLE_REFUSED";
     readonly entry: ScopeEntryKind;
     readonly permanence: RefusalPermanence;
-    readonly reason: TenantRefusalReason;
+    readonly reason: ScopeAdmission;
     // (undocumented)
     static readonly status = 503;
     readonly tenantId: string;

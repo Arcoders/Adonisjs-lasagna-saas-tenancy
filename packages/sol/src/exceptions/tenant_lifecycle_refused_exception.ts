@@ -1,6 +1,7 @@
 import { Exception } from '@adonisjs/core/exceptions'
 import type { ScopeEntryKind } from '../types/scope.js'
-import type { RefusalPermanence, TenantRefusalReason } from '../types/lifecycle.js'
+import type { RefusalPermanence } from '../types/lifecycle.js'
+import type { ScopeAdmission } from '../types/scope.js'
 
 /**
  * LIF-02's refusal, in transport-neutral form.
@@ -25,7 +26,18 @@ export default class TenantLifecycleRefusedException extends Exception {
   readonly permanence: RefusalPermanence
 
   /** The tenant state that refused, for the operator reading the message rather than for a branch. */
-  readonly reason: TenantRefusalReason
+  /**
+   * The admission this door did not accept, which is a tenant STATE and may be `serve`.
+   *
+   * IT WIDENED FROM `TenantRefusalReason` TO `ScopeAdmission` ON 2026-11-05, for finding 18 of the
+   * round of 2026-11-04. The mint used to fabricate `unrecognised-status` whenever the disposition
+   * was not a refusal, which happens for a tenant that is SERVING and a door whose `accepts` does
+   * not list `serve`: `['suspended']` is a legal non-empty set. So a healthy tenant was reported
+   * with the one reason this vocabulary reserves for corrupt or version-skewed data, and the job was
+   * dead-lettered with an alert. The union already had the right member, `serve`, and the mint only
+   * had to stop inventing one.
+   */
+  readonly reason: ScopeAdmission
 
   /** Which door refused, carried so a log line says it without the catcher knowing where it is. */
   readonly entry: ScopeEntryKind
@@ -37,7 +49,7 @@ export default class TenantLifecycleRefusedException extends Exception {
     tenantId: string
     entry: ScopeEntryKind
     permanence: RefusalPermanence
-    reason: TenantRefusalReason
+    reason: ScopeAdmission
   }) {
     super(
       `Refusing to open a tenant scope for "${args.tenantId}" from a ${args.entry}: ` +

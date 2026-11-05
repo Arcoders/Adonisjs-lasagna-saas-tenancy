@@ -1,4 +1,6 @@
 import { PLANE_ROW_SCOPE } from './plane_row_scope.js'
+import { tenancy } from '../tenancy.js'
+import { withScopedTenantRls } from './unpublished/scoped_tenant_rls.js'
 // Declared in a module of its own since ISO-05, because ISO-09's published `GucSetter` names it too
 // and the shape used to exist twice under two names. See `row_scope_runner.ts`. It is IMPORTED and not
 // re-exported from here: `/isolation`'s barrel already publishes it from its own module, and a second
@@ -140,6 +142,45 @@ export async function withTenantRls<T>(
   fn: (trx: RlsQueryRunner) => T | Promise<T>,
   options: WithTenantRlsOptions = {}
 ): Promise<T> {
+  // THE TRANSACTION IS SCOPE-MINTED WHEN THERE IS A SCOPE TO MINT FROM, added 2026-11-05 for
+  // finding 20 of the round of 2026-11-04, and the finding is that this function's own docblock
+  // documented a spelling SCP-04 refuses. It said, and still says, to pass `trx` to every
+  // tenant-scoped query inside `fn`, naming `model.useTransaction(trx)`; the transaction below is a
+  // plain `db.transaction()`, so it carries no minting scope and SCP-04 answers `unbranded-client`.
+  //
+  // THE REPAIR OF FINDING 8 IS WHAT MADE THAT VISIBLE, which is worth recording because it looks
+  // like a regression and is the opposite. Until that repair `useTransaction` escaped SCP-04's
+  // compare entirely, so the documented spelling worked BY ACCIDENT: the control simply never ran on
+  // that route. Putting the compare at statement time, where the client the builder actually holds is
+  // knowable, turned a silent gap into a 500 on sol's own published advice. The ledger row for this
+  // call site says ISO-11's `RlsBoundTransaction` lands in wave 4 and it is not in the tree, so the
+  // behavioural consequence for host code was in no ledger at all.
+  //
+  // So the documented spelling is made CORRECT rather than the control relaxed: with a tenant scope
+  // active for this same tenant, the transaction comes from `scope.transaction('tenant', fn)`, which
+  // is the same shape `withBackofficeRls` beside it already has, and the client handed to `fn` is
+  // branded, so `useTransaction(trx)` and `Model.query({ client: trx })` both pass by construction.
+  // That is the slice of ISO-11 the ledger row describes, without inventing `RlsBoundTransaction`.
+  //
+  // WHEN IT FALLS THROUGH, and why each case is right. No active scope: there is nothing to mint
+  // from, which is the carried `rowscope-pg` path this function was written for, and SCP-04 has
+  // nothing to compare against either. A scope for a DIFFERENT tenant: deliberately not minted from,
+  // because minting tenant A's transaction out of tenant B's scope is the confusion the compare
+  // exists to catch, and falling through leaves an unbranded client that SCP-04 refuses at the first
+  // statement with a message naming both tenants. A caller-supplied `transactor`: honoured, because
+  // that argument exists so a caller can say which transactor to use and overriding it here would
+  // make the option a suggestion.
+  // THE MINT LIVES IN `unpublished/scoped_tenant_rls.ts` AND NOT HERE, which is the raw-transaction
+  // ledger's own prescription: it keys by file and subject, and the row for `row_scope.ts` says that
+  // one row cannot carry two opposite judgements, which is why the shared plane's sanctioned call
+  // already sits apart from this file. The call below this branch is real debt owed to ISO-11; the
+  // one that branch delegates to is the sanctioned mint. Keeping them in one file would have put both
+  // judgements under one ledger row, which is the state that row exists to prevent.
+  const active = tenancy.currentScope()
+  if (options.transactor === undefined && active?.tenantId === tenantId) {
+    return withScopedTenantRls(active, options.gucName ?? DEFAULT_RLS_GUC, fn)
+  }
+
   const transactor = options.transactor ?? (await defaultTransactor(options.connectionName))
   return transactor.transaction(async (trx) => {
     await setTenantRlsGuc(trx, tenantId, { gucName: options.gucName })

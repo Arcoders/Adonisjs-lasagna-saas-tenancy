@@ -36,7 +36,7 @@
 | `./exceptions` | `PlatformRefusal` | `src/audit/platform_audit.ts` | `./audit` | signature |
 | `./exceptions` | `Plane` | `src/types/isolation_kind.ts` | `./types` | signature |
 | `./exceptions` | `RefusalPermanence` | `src/types/lifecycle.ts` | `./types` | signature |
-| `./exceptions` | `TenantRefusalReason` | `src/types/lifecycle.ts` | `./types` | signature |
+| `./exceptions` | `ScopeAdmission` | `src/types/scope.ts` | `./types` | signature |
 | `./exceptions` | `ScopeEntryKind` | `src/types/scope.ts` | `./types` | signature |
 | `./health` | `TenantModelContract` | `src/types/contracts.ts` | `./types` | signature |
 | `./health` | `TenantRepositoryContract` | `src/types/contracts.ts` | `./types` | signature |

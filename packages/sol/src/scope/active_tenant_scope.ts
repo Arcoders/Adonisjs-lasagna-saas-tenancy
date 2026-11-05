@@ -133,15 +133,32 @@ export function admitTenantScope(request: ScopeAdmissionRequest): ActiveTenantSc
       },
     })
 
-    // `serve` is unreachable here: it is a member of every set that admits anything at all, and a
-    // caller declaring it still refuses a serving tenant only by declaring an empty set, which LIF-03
-    // makes unconstructible. Until then, an empty set refuses everything with a permanent verdict,
-    // which is fail-closed and is the right direction to be wrong in.
+    // `serve` IS REACHABLE HERE, AND THE COMMENT THAT SAID OTHERWISE IS FINDING 18 OF THE ROUND OF
+    // 2026-11-04. The old text argued that `serve` is a member of every set admitting anything at
+    // all, so only an empty set could refuse a serving tenant, and LIF-03 made an empty set
+    // unconstructible. LIF-03 made the set a NON-EMPTY TUPLE, which is a different thing:
+    // `accepts: ['suspended']` is non-empty, legal, and refuses a healthy tenant.
+    //
+    // WHAT THAT COST, because it was not a cosmetic misreport. The branch fabricated
+    // `reason: 'unrecognised-status'` and `permanence: 'permanent'` for a tenant that was SERVING, so
+    // a job over an active tenant was dead-lettered with an alert, HTTP answered 403 and a command
+    // exited 3, all carrying the one diagnostic this vocabulary reserves for corrupt or
+    // version-skewed data. An operator paged by it would go looking at the tenant's row, which is
+    // fine, and the defect is in the call site's `accepts`.
+    //
+    // So nothing is fabricated: the reason is the ADMISSION that was not accepted, which needs no new
+    // vocabulary because `ScopeAdmission` already carries `serve` beside every refusal reason. A
+    // serving tenant refused by a narrow door now says the tenant is serving, and the event beside it
+    // already carries the declared set, so the two together name the door and the state.
+    //
+    // THE PERMANENCE STAYS PERMANENT and that is not the fabrication half. Retrying cannot help: the
+    // tenant is healthy and the door is narrow, so the thing that has to change is the call site, not
+    // the tenant. What was wrong was diagnosing corrupt data, not declining to retry.
     throw new TenantLifecycleRefusedException({
       tenantId: tenant.id,
       entry,
       permanence: disposition.kind === 'refuse' ? disposition.permanence : 'permanent',
-      reason: disposition.kind === 'refuse' ? disposition.reason : 'unrecognised-status',
+      reason: admission,
     })
   }
 

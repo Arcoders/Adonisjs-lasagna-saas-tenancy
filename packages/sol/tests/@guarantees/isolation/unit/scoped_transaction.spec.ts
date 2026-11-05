@@ -4,6 +4,7 @@ import type { LucidModel } from '@adonisjs/lucid/types/model'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import ScopedTransactionMismatchException from '../../../../src/exceptions/scoped_transaction_mismatch_exception.js'
 import TenantScopeExpiredException from '../../../../src/exceptions/tenant_scope_expired_exception.js'
+import { withTenantRls } from '../../../../src/isolation/rls.js'
 import { ModelQueryBuilder } from '@adonisjs/lucid/orm'
 import {
   installStatementGate,
@@ -568,6 +569,85 @@ test.group('SCP-04 the scope mints its transactions', (group) => {
         assert.equal(refused.tenantId, TENANT_A)
       }
     })
+  })
+
+  test('finding 20: the spelling withTenantRls DOCUMENTS now passes the compare', async ({
+    assert,
+  }) => {
+    // FINDING 20 OF THE ROUND OF 2026-11-04: SCP-04 refused the exact spelling sol's own published
+    // helper tells callers to use. `withTenantRls`'s docblock says to pass `trx` to every
+    // tenant-scoped query inside `fn`, naming `model.useTransaction(trx)`, and the helper opened a
+    // plain `db.transaction()`, so the client carried no minting scope and the compare answered
+    // `unbranded-client`.
+    //
+    // AND FINDING 8'S REPAIR IS WHAT MADE IT VISIBLE, which looks like a regression and is the
+    // opposite: until that repair `useTransaction` escaped the compare entirely, so the documented
+    // spelling worked BY ACCIDENT because the control never ran on that route. There was no spec over
+    // `withTenantRls` at all, which is part of why it shipped.
+    //
+    // The repair makes the documented spelling CORRECT rather than relaxing the control: with a
+    // tenant scope active for this tenant the helper mints through `scope.transaction('tenant', fn)`,
+    // the same shape `withBackofficeRls` beside it already has.
+    const scope = scopeFor(TENANT_A, 'request')
+    __setActiveDriverRegistryForTests({
+      active: () => ({ connectionName: connectionFor }),
+    } as unknown as IsolationDriverRegistry)
+    // `rawClient` plus the one method the row-scope setter calls, which it needs and does not have.
+    const settable = (connectionName: string) =>
+      ({ connectionName, isTransaction: true, rawQuery: async () => ({ rows: [] }) }) as never
+    __setScopedTransactionOpenerForTests(async (connectionName) => ({
+      transaction: async (cb) => cb(settable(connectionName)),
+    }))
+
+    const handed = await inScope(scope, async () =>
+      withTenantRls(TENANT_A, (trx) => trx as unknown as ScopedTransaction)
+    )
+
+    // IT CARRIES THE BRAND, which is the whole of the repair: the compare reads the scope off the
+    // client, so a branded client is one `useTransaction` can hand to a query.
+    const carried = scopeOfClient(handed)
+    assert.isDefined(carried, 'the client handed to fn must carry its minting scope')
+    assert.equal(carried!.tenantId, TENANT_A)
+    assert.equal(carried!.plane, 'tenant')
+
+    // And the compare accepts it, asked the way the adapter asks it.
+    inScope(scope, () => {
+      assert.doesNotThrow(
+        () => adapter().modelConstructorClient(model('tenant'), { client: handed }),
+        'the client sol own helper hands out must route'
+      )
+    })
+  })
+
+  test('and withTenantRls for ANOTHER tenant is not minted from the active scope', async ({
+    assert,
+  }) => {
+    // The half that keeps the repair from becoming a door. Minting tenant A's transaction out of
+    // tenant B's scope is exactly the confusion the compare exists to catch, so the helper falls
+    // through to its carried path instead, and the unbranded client it then opens is refused at the
+    // first statement rather than being quietly blessed by the scope that happened to be active.
+    const scope = scopeFor(TENANT_A, 'request')
+    let openedByHelper = false
+    const handed = await inScope(scope, async () =>
+      withTenantRls(TENANT_B, (trx) => trx as unknown as ScopedTransaction, {
+        transactor: {
+          transaction: async (cb: (trx: unknown) => unknown) => {
+            openedByHelper = true
+            return cb({
+              connectionName: connectionFor(TENANT_B),
+              isTransaction: true,
+              rawQuery: async () => ({ rows: [] }),
+            })
+          },
+        } as never,
+      })
+    )
+
+    assert.isTrue(openedByHelper, 'the carried path opened it, not the active scope')
+    assert.isUndefined(
+      scopeOfClient(handed),
+      "a client for another tenant must not carry this scope's brand"
+    )
   })
 
   test('a raw transaction handle is refused, because it carries no minting scope', ({ assert }) => {

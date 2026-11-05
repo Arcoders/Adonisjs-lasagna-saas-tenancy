@@ -122,6 +122,57 @@ test.group('LIF-02 the lifecycle door', (group) => {
     }
   })
 
+  test('a HEALTHY tenant refused by a narrow door says it is serving, not that it is corrupt', ({
+    assert,
+  }) => {
+    // FINDING 18 OF THE ROUND OF 2026-11-04, and the mint's own comment asserted this case was
+    // unreachable. It argued that `serve` belongs to every set admitting anything, so only an empty
+    // set could refuse a serving tenant, and LIF-03 made an empty set unconstructible. LIF-03 made
+    // the set a NON-EMPTY TUPLE, which is a different thing: `['suspended']` is non-empty, legal and
+    // refuses a healthy tenant.
+    //
+    // The branch then fabricated `reason: 'unrecognised-status'`, which is the one member this
+    // vocabulary reserves for corrupt or version-skewed data, over an ACTIVE tenant. So a job was
+    // dead-lettered with an alert, HTTP answered 403 and a command exited 3, and an operator paged by
+    // it went looking at a tenant row that was perfectly fine while the defect sat in the call site's
+    // `accepts`.
+    try {
+      admitTenantScope({ tenant: tenantAt('active'), entry: 'job', accepts: ['suspended'] })
+      assert.fail('a door that does not accept serve must refuse a serving tenant')
+    } catch (error) {
+      assert.instanceOf(error, TenantLifecycleRefusedException)
+      const refusal = error as TenantLifecycleRefusedException
+      // THE REASON IS THE TRUTH AND NOT A DIAGNOSIS. `serve` is what the tenant is, and the event
+      // beside this refusal carries the declared set, so the two name the state and the door.
+      assert.equal(refusal.reason, 'serve')
+      assert.notEqual(
+        refusal.reason,
+        'unrecognised-status',
+        'a healthy tenant must never be reported with the corrupt-data reason'
+      )
+      // And permanence stays permanent, which was never the defect: retrying cannot help, because the
+      // tenant is healthy and the door is narrow, so what has to change is the call site.
+      assert.equal(refusal.permanence, 'permanent')
+      assert.equal(refusal.entry, 'job')
+    }
+  })
+
+  test('and a tenant whose status really is unrecognised still says so', ({ assert }) => {
+    // The anti-inert half, and it is the one that keeps the repair from hiding the real thing: the
+    // corrupt-data reason has to survive for the case it was written for, otherwise finding 18's fix
+    // would have deleted a diagnostic instead of correcting one.
+    try {
+      admitTenantScope({ tenant: tenantAt('wat'), entry: 'job', accepts: ['serve'] })
+      assert.fail('a status nothing recognises must be refused')
+    } catch (error) {
+      assert.equal(
+        (error as TenantLifecycleRefusedException).reason,
+        'unrecognised-status',
+        'the reason reserved for corrupt data still reaches the case it is for'
+      )
+    }
+  })
+
   test('a declared set admits the state it names', ({ assert }) => {
     const scope = admitTenantScope({
       tenant: tenantAt('suspended'),
