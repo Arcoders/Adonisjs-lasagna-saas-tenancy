@@ -46,11 +46,26 @@ ABI-03, and carries the one behaviour-only round the deadline allows, taken over
 together by four lenses in four worktrees with one lens given a side. It raised 27 findings, 20 of
 them blocking. **ALL TWENTY ARE NOW FIXED, in eight commits of 2026-11-05 from `783abe0` to
 `4ecdb93`, none pushed**, and this paragraph said "none is fixed" while they were being closed. The
-suite ends at its floor of five over 590 tests and `npm run check` at 23 guards with the one red by
-declared debt. **What is NOT done is the consolidated round over those eight commits**, which was the
-condition of the user's decision of 2026-11-04, so do not read "the twenty are fixed" as "the repair
-is reviewed": the eight commits are eight changes to isolation and scope that nobody adversarial has
-read.
+suite ends at its floor of five over 597 tests and `npm run check` at 24 guards with the one red by
+declared debt. **What is NOT done is the consolidated round, and its subject is NINE commits rather
+than eight**: `044cf63` of 2026-11-05 joined them, which is the satellite boundary rather than a
+blocker's repair, so it is the one commit in the set whose subject the round of 2026-11-04 never saw
+at all. The round was the condition of the user's decision of 2026-11-04, so do not read "the twenty
+are fixed" as "the repair is reviewed": the nine commits are nine changes to isolation, scope and the
+published surface that nobody adversarial has read.
+
+**THE NINTH COMMIT IS THE SATELLITE BOUNDARY and it answers a question the user asked rather than a
+finding.** The old core carried functionality that belongs in satellites, and `departs` is the fourth
+carry verdict for exactly that: 62 rows across seven packages. What `044cf63` closes is the residue,
+measured at two code instances and twelve prose mentions, plus one published type pair with no reader
+anywhere. `PlanDefinition` and `PlansConfig` are DELETED from `/types`, because `plans.storage`
+offered a `'auto'` mode documented as a boot probe for a `tenant_plans` table that departs to the
+quotas satellite with its probe, so a host could set it, typecheck clean, boot clean and get nothing.
+`registerSecretColumn` is ISO-05's registration shape applied to secrets, so a satellite declares its
+own encrypted column instead of sol carrying a list of another package's tables, and
+`check-departed-relations.mjs` derives the departed set from `CARRY-MANIFEST.md` rather than listing
+it. **Its blind spot is in the ledger and not hidden**: billing and SSO left before the carry was
+taken, so no manifest row names them and `tenant_sso_configs` is a literal that gate cannot see.
 
 **THE REPAIR PASS OWES ITS RECORD AND THE RECORD CANNOT LAND WITHOUT THE ROUND**, which is worth
 knowing before anybody tries to write one. `check-record-closing-round.mjs` requires every record in
