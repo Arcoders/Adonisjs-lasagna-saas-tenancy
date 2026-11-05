@@ -17,7 +17,10 @@ import { BUILT_IN_ISOLATION_DRIVERS } from '../isolation/unpublished/built_in_dr
 import TenantResolverRegistry from '../identity/registry.js'
 import WarmPoolService from '../isolation/unpublished/warm_pool_service.js'
 import { probePgBouncerAtBoot } from '../isolation/unpublished/pgbouncer_probe.js'
-import { applyDerivedConnectionCeiling } from '../isolation/unpublished/derive_connection_ceiling.js'
+import {
+  applyDerivedConnectionCeiling,
+  warnOnReinterpretedCeiling,
+} from '../isolation/unpublished/derive_connection_ceiling.js'
 import type { InstallerContext, ProviderInstaller } from './installer.js'
 
 /**
@@ -185,21 +188,18 @@ export const isolationWiring: ProviderInstaller = {
         warn: (message) => ctx.warnWhenBooted((logger) => logger.warn(message)),
       })
 
-      const iso = getConfig().isolation
-      const ceiling = iso.maxTenantConnectionsHardCeiling
-      if (ceiling !== undefined && ceiling < iso.maxTenantConnections) {
-        ctx.warnWhenBooted((logger) =>
-          logger.warn(
-            `multitenancy: isolation.maxTenantConnectionsHardCeiling (${ceiling}) is below ` +
-              `maxTenantConnections (${iso.maxTenantConnections}), so the ceiling is what binds and the ` +
-              `cap is unreachable. The ceiling counts EVERY connection this process holds (the tenant ` +
-              `pool, the read-replica pool, and the template, central and backoffice connections), and ` +
-              `every pool sheds its idle connections once it is reached, so nothing grows past it. If ` +
-              `you meant the cap to be the working target, set the ceiling as generous headroom ABOVE ` +
-              `maxTenantConnections.`
-          )
-        )
-      }
+      // FINDING 19 OF THE ROUND OF 2026-11-04, and this REPLACES a narrower warning rather than
+      // joining it. The check here was `ceiling < maxTenantConnections`, which misses the host the
+      // finding is about: an operator who followed the old docblock and set the ceiling as HEADROOM
+      // above the cap is above that comparison and still cannot reach the cap, because F88 changed
+      // what the field bounds from the tenant pool alone to three plus every registered pool. Such a
+      // node serves a fraction of the tenants it used to and the symptom is a 503 while the pool sits
+      // below half its configured cap. `warnOnReinterpretedCeiling` compares against the whole
+      // appetite, so it catches that host and says both readings out loud; keeping the old comparison
+      // beside it would be the same question asked twice with two answers.
+      warnOnReinterpretedCeiling(getConfig(), (message) =>
+        ctx.warnWhenBooted((logger) => logger.warn(message))
+      )
     }
 
     // One unified adapter for every base model sol ships. It routes by each model's declarative

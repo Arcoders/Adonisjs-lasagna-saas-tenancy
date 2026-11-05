@@ -74,12 +74,69 @@ export interface ServerConnectionLimits {
  * replicas configured has twice the appetite the old per-pool reading would have counted.
  */
 export interface CeilingDerivation {
+  /** This node's share of the server, in SERVER SOCKETS, which is what `max_connections` counts. */
   readonly share: number
+  /**
+   * What the configuration wants, in SOCKETS at peak: every registered connection times `pool.max`.
+   *
+   * This is the number the refusal compares, and the unit is finding 13 of the round of 2026-11-04.
+   * The appetite used to be a count of REGISTERED LUCID CONNECTIONS held against a share counted in
+   * server sockets, and a registered connection is a knex pool: `{ min: 2, max: 10 }` by default, so
+   * the comparison was out by up to a factor of ten in the direction that admits. A grid of 2520
+   * combinations gave 1043 admitted configurations whose fleet exceeds the server EVEN AT `pool.min`.
+   */
   readonly appetite: number
+  /**
+   * The ceiling to install, in REGISTERED CONNECTIONS, which is what `openConnectionCount()` counts.
+   *
+   * A SECOND UNIT ON PURPOSE, by the user's decision of 2026-11-05, and the two answer different
+   * questions. The refusal above asks whether this fleet can fit AT PEAK, so it uses `pool.max`: a
+   * pool is permitted to reach its max, and a bound computed on anything smaller is a bound the pool
+   * may walk through. The runtime ceiling asks how many registrations this process may hold NOW, and
+   * the thing it is compared against counts registrations, so the socket share is divided by the
+   * sockets a registration holds at rest, `pool.min`. Installing the socket share directly would
+   * reintroduce the very unit confusion this field exists to end, one layer further on.
+   */
+  readonly ceiling: number
+  /** The pool shape both numbers were computed with, so a diagnostic can print it. */
+  readonly pool: PoolShape
   readonly breakdown: {
     readonly maxTenantConnections: number
     readonly replicaConnections: number
     readonly infrastructure: number
+  }
+}
+
+/** A knex pool's bounds, which are per REGISTERED connection and not per process. */
+export interface PoolShape {
+  readonly min: number
+  readonly max: number
+}
+
+/**
+ * Knex's own defaults, which is what a template connection that declares no `pool` gets.
+ *
+ * Written here rather than assumed, because the whole of finding 13 is that these two numbers were
+ * invisible to the arithmetic: a host that configures nothing still opens two sockets per registered
+ * connection and may open ten.
+ */
+export const KNEX_DEFAULT_POOL: PoolShape = { min: 2, max: 10 }
+
+/**
+ * The pool shape every tenant connection will inherit, read off the TEMPLATE connection's config.
+ *
+ * The template and not the central one, for the same reason the server numbers are now read from the
+ * template: `buildTenantConfig` clones the template with `{ ...template }`, so `pool` travels to
+ * every per-tenant connection, and the template is therefore the one config that says how many
+ * sockets a tenant registration costs.
+ */
+export function poolShapeOf(templateConfig: unknown): PoolShape {
+  const pool = (templateConfig as { pool?: { min?: unknown; max?: unknown } } | undefined)?.pool
+  const min = Number(pool?.min)
+  const max = Number(pool?.max)
+  return {
+    min: Number.isFinite(min) && min >= 0 ? min : KNEX_DEFAULT_POOL.min,
+    max: Number.isFinite(max) && max >= 1 ? max : KNEX_DEFAULT_POOL.max,
   }
 }
 
@@ -94,14 +151,76 @@ export function deriveCeiling(
   limits: ServerConnectionLimits,
   headroom: number,
   nodes: number,
-  appetite: CeilingDerivation['breakdown']
+  appetite: CeilingDerivation['breakdown'],
+  pool: PoolShape = KNEX_DEFAULT_POOL
 ): CeilingDerivation {
   const usable = limits.maxConnections - limits.superuserReserved - headroom
+  const share = Math.floor(Math.max(0, usable) / nodes)
+  const registrations =
+    appetite.maxTenantConnections + appetite.replicaConnections + appetite.infrastructure
   return {
-    share: Math.floor(Math.max(0, usable) / nodes),
-    appetite: appetite.maxTenantConnections + appetite.replicaConnections + appetite.infrastructure,
+    share,
+    // SOCKETS AT PEAK for the refusal, which is the unit the share is in.
+    appetite: registrations * pool.max,
+    // REGISTRATIONS for the ceiling, which is the unit `openConnectionCount()` is in. `pool.min` of
+    // zero is admissible in knex and would divide by zero here, so it falls back to one socket per
+    // registration: a pool that is allowed to hold nothing at rest still costs one while serving.
+    ceiling: Math.floor(share / Math.max(1, pool.min)),
+    pool,
     breakdown: appetite,
   }
+}
+
+/**
+ * Warn a host whose configured ceiling was written against the OLD meaning of that field.
+ *
+ * FINDING 19 OF THE ROUND OF 2026-11-04, and it is the only one of these four that is blocking for a
+ * host rather than for every host. Ledger row F88 changed what
+ * `isolation.maxTenantConnectionsHardCeiling` bounds: from the TENANT POOL'S OWN SIZE to three plus
+ * every registered pool in the process, replicas included. That happened with no configuration
+ * change and no diagnostic for this case. An operator who had followed the old docblock and set the
+ * ceiling as headroom above `maxTenantConnections` now serves a fraction of the tenants that node
+ * served, and the symptom is the worst kind to debug: a 503 while the pool is below half its
+ * configured cap, with every number in the configuration looking deliberate.
+ *
+ * WHAT IT DETECTS is the configuration that cannot reach its own cap under the new reading: a ceiling
+ * below the infrastructure plus the tenant cap plus the replicas is one where the tenant pool is
+ * bounded by the ceiling rather than by `maxTenantConnections`, which is precisely the host that
+ * silently shrank. A host that set the ceiling with the new meaning in mind is above that sum and
+ * hears nothing.
+ *
+ * IT WARNS AND DOES NOT REFUSE, and the asymmetry with the derivation's refusal is deliberate. The
+ * derivation refuses a configuration the SERVER cannot hold, which is a fact about the world; this is
+ * a configuration sol can serve perfectly well and whose author probably meant something else, which
+ * is a guess about intent. Refusing on a guess would brick a host whose numbers are merely
+ * conservative, and sol cannot tell that host from the one that was surprised.
+ */
+export function warnOnReinterpretedCeiling(
+  config: ResolvedMultitenancyConfig,
+  warn: CeilingWarning
+): void {
+  const configured = config.isolation.maxTenantConnectionsHardCeiling
+  if (configured === undefined) return
+
+  const appetite = connectionAppetite(config)
+  const needed =
+    appetite.infrastructure + appetite.maxTenantConnections + appetite.replicaConnections
+  if (configured >= needed) return
+
+  warn(
+    `multitenancy: isolation.maxTenantConnectionsHardCeiling is ${configured}, which is below the ` +
+      `${needed} registered connection(s) this process wants: ${appetite.maxTenantConnections} for ` +
+      `the tenant pool (isolation.maxTenantConnections), ${appetite.replicaConnections} for the read ` +
+      `replicas, and ${appetite.infrastructure} for the template, central and backoffice ` +
+      `connections. So the tenant pool is bounded by the CEILING and never reaches its own cap, and ` +
+      `this node will answer 503 while that pool is well under ${appetite.maxTenantConnections}. ` +
+      `That field used to bound the tenant pool alone; it now bounds every pool in the process plus ` +
+      `the three outside any pool, which is what makes an absolute bound absolute. If you set it as ` +
+      `headroom above isolation.maxTenantConnections, raise it to at least ${needed}; if you meant ` +
+      `to cap this whole process there, lower isolation.maxTenantConnections to ` +
+      `${Math.max(0, configured - appetite.infrastructure - appetite.replicaConnections)} and this ` +
+      `diagnostic will stop.`
+  )
 }
 
 /** The appetite this configuration declares, read off the resolved config. */
@@ -158,6 +277,58 @@ export async function readServerConnectionLimits(
 export type CeilingWarning = (message: string) => void
 
 /**
+ * The derivation that could not be made at boot, so the connection path can make it later.
+ *
+ * FINDING 14 OF THE ROUND OF 2026-11-04 IS THAT NOTHING EVER LOOKED AGAIN. The server read is
+ * awaited once in `boot()`, and when it failed the function warned and installed nothing. On a host
+ * that set `isolation.deploymentNodes` and therefore never hand-computed
+ * `isolation.maxTenantConnectionsHardCeiling`, the result was NO absolute bound for the entire life
+ * of the process, on exactly the host the derivation exists for. The posture that a briefly
+ * unreachable database must not stop the process from starting was chosen in writing on 2026-11-01
+ * and is kept whole here: what was wrong was never the boot continuing, it was the permanence.
+ *
+ * So the retry lives on the path that proves the database is back: a tenant connection. It is
+ * fire-and-forget, so no request waits for it, and it stops asking after the first success.
+ */
+let pendingCeilingDerivation:
+  | { readonly run: () => Promise<void>; lastTriedAt: number; running: boolean }
+  | undefined
+
+/** How often a retry may be attempted, so a dead database is not asked once per connection. */
+const CEILING_RETRY_INTERVAL_MS = 30_000
+
+/**
+ * Retry the derivation if boot could not make it. Fire-and-forget and safe to call on every connect.
+ *
+ * It answers nothing because there is nothing a caller can do with the answer: the ceiling is
+ * installed in the process budget, which is what the admission tiers already read, so a successful
+ * retry changes the next admission and not this one.
+ */
+export function retryDerivedConnectionCeiling(now: number = Date.now()): void {
+  const pending = pendingCeilingDerivation
+  if (pending === undefined || pending.running) return
+  if (now - pending.lastTriedAt < CEILING_RETRY_INTERVAL_MS) return
+  pending.lastTriedAt = now
+  pending.running = true
+  void pending
+    .run()
+    .catch(() => {})
+    .finally(() => {
+      pending.running = false
+    })
+}
+
+/** Test-only: forget a pending retry, so one spec's unreadable server is not another's. */
+export function __resetPendingCeilingDerivationForTests(): void {
+  pendingCeilingDerivation = undefined
+}
+
+/** Test-only: whether boot left a retry owed, which is what a spec asserts rather than infers. */
+export function __ceilingDerivationIsPending(): boolean {
+  return pendingCeilingDerivation !== undefined
+}
+
+/**
  * Derive the ceiling and install it, or refuse the boot, or warn and leave the configured one alone.
  *
  * Returns what it did, so the caller and a spec can both read the outcome rather than inferring it
@@ -169,6 +340,18 @@ export async function applyDerivedConnectionCeiling(options: {
   db: Database
   config: ResolvedMultitenancyConfig
   warn: CeilingWarning
+  /**
+   * What to do when the configuration cannot fit this node's share.
+   *
+   * `refuse` is boot's answer and the invariant's: a configuration that cannot fit is one sol will
+   * not serve, and the refusal names every number in the sum. `warn` is the RETRY's answer, and it
+   * is not a softening. Post-boot there is nothing a throw can refuse: the process is already
+   * serving, so the only two choices are to leave it unbounded, which is finding 14, or to install
+   * the bound and say so. Installing it is fail-closed, because the admission tiers then answer 503
+   * once the process is at the ceiling, which is the same protection the refusal buys and arrives by
+   * the only route still open.
+   */
+  onUnfittable?: 'refuse' | 'warn'
 }): Promise<
   { kind: 'derived'; ceiling: number } | { kind: 'unreadable' } | { kind: 'not-declared' }
 > {
@@ -190,23 +373,58 @@ export async function applyDerivedConnectionCeiling(options: {
     return { kind: 'not-declared' }
   }
 
-  const limits = await readServerConnectionLimits(db, config.centralConnectionName)
+  // THE SERVER THE POOL LANDS ON, not the one sol's central plane happens to use, which is the
+  // second half of finding 13. The two numbers were read from `centralConnectionName` while the pool
+  // they bound is cloned from `templateConnectionName`, and on a split-cluster host those are
+  // DIFFERENT SERVERS: a node would divide the capacity of a database its tenant connections never
+  // touch. The template is also the config whose `pool` every tenant registration inherits, so one
+  // connection now answers both questions the arithmetic asks.
+  const boundServer = config.isolation.templateConnectionName ?? config.centralConnectionName
+  const limits = await readServerConnectionLimits(db, boundServer)
   if (limits === undefined) {
     warn(
-      `multitenancy: could not read max_connections from the "${config.centralConnectionName}" ` +
+      `multitenancy: could not read max_connections from the "${boundServer}" ` +
         `connection, so the connection ceiling is not derived and stays whatever ` +
         `isolation.maxTenantConnectionsHardCeiling says (unset means no ceiling). This is a ` +
         `diagnostic and not a refusal on purpose: a database that is briefly unreachable at boot ` +
-        `must not stop this process from starting. Check that the role sol connects as may read ` +
+        `must not stop this process from starting. It will be RETRIED, so a database that comes ` +
+        `back gets its ceiling without a restart; until the first successful read this process has ` +
+        `no derived bound. Check that the role sol connects as may read ` +
         `current_setting('max_connections'), and note that a transaction pooler answers for itself ` +
         `rather than for the server.`
     )
+    // THE RETRY IS ARMED HERE, which is the whole of finding 14's repair. The closure captures the
+    // same three collaborators this call had, so the retry derives exactly what boot would have.
+    pendingCeilingDerivation = {
+      lastTriedAt: Date.now(),
+      running: false,
+      run: async () => {
+        // `warn` and not `refuse`: the process is already serving, so a throw refuses nothing and
+        // would be swallowed by the fire-and-forget caller, which is the R6 shape of hiding a real
+        // configuration error. The retry says it and installs the bound.
+        const outcome = await applyDerivedConnectionCeiling({ ...options, onUnfittable: 'warn' })
+        // Only a successful derivation disarms it. `not-declared` cannot happen on a retry, because
+        // the node count is read from the same config that armed this, and `unreadable` means the
+        // database is still away and the next connection should ask again.
+        if (outcome.kind === 'derived') pendingCeilingDerivation = undefined
+      },
+    }
     return { kind: 'unreadable' }
   }
 
   const headroom =
     config.isolation.reservedConnectionHeadroom ?? DEFAULT_RESERVED_CONNECTION_HEADROOM
-  const derivation = deriveCeiling(limits, headroom, nodes, connectionAppetite(config))
+  // OPTIONAL ALL THE WAY DOWN, because this reaches into a third party's object to read a field
+  // sol does not own. A `Database` whose manager is absent or whose manager has no `get` answers
+  // `undefined`, and `poolShapeOf` then returns knex's own defaults, which is the right answer: a
+  // template that declares no pool gets exactly those. Measured rather than anticipated, by a stand-in
+  // `Database` in this invariant's own spec throwing a TypeError here on the first run.
+  const pool = poolShapeOf(
+    (
+      db as { manager?: { get?: (name: string) => { config?: unknown } | undefined } }
+    ).manager?.get?.(boundServer)?.config
+  )
+  const derivation = deriveCeiling(limits, headroom, nodes, connectionAppetite(config), pool)
 
   if (derivation.share < derivation.appetite) {
     // The one refusal, and it reuses `guard.config_bounds` rather than claiming an isthmus row of
@@ -221,21 +439,32 @@ export async function applyDerivedConnectionCeiling(options: {
         rule: `fit within this node's share of max_connections (${derivation.share})`,
       },
     })
-    throw new IsolationConfigException(
+    const unfittable =
       `multitenancy: this node's share of the database cannot hold what it is configured to want. ` +
-        `The server reports max_connections=${limits.maxConnections} with ` +
-        `superuser_reserved_connections=${limits.superuserReserved}; ` +
-        `isolation.reservedConnectionHeadroom leaves ${headroom} for everyone else; ` +
-        `isolation.deploymentNodes=${nodes} processes share what is left, so this node's share is ` +
-        `${derivation.share} connection(s). It wants ${derivation.appetite}: ` +
-        `${derivation.breakdown.maxTenantConnections} for the tenant pool ` +
-        `(isolation.maxTenantConnections), ${derivation.breakdown.replicaConnections} for the read ` +
-        `replicas, and ${derivation.breakdown.infrastructure} for the template, central and ` +
-        `backoffice connections. Lower isolation.maxTenantConnections, raise the server's ` +
-        `max_connections, or correct isolation.deploymentNodes.`
-    )
+      `The server reports max_connections=${limits.maxConnections} with ` +
+      `superuser_reserved_connections=${limits.superuserReserved}; ` +
+      `isolation.reservedConnectionHeadroom leaves ${headroom} for everyone else; ` +
+      `isolation.deploymentNodes=${nodes} processes share what is left, so this node's share is ` +
+      `${derivation.share} server connection(s). It wants ${derivation.appetite} at peak, ` +
+      `because each registered connection is a knex pool of up to ${pool.max} (min ${pool.min}): ` +
+      `${derivation.breakdown.maxTenantConnections} for the tenant pool ` +
+      `(isolation.maxTenantConnections), ${derivation.breakdown.replicaConnections} for the read ` +
+      `replicas, and ${derivation.breakdown.infrastructure} for the template, central and ` +
+      `backoffice connections. Lower isolation.maxTenantConnections, raise the server's ` +
+      `max_connections, or correct isolation.deploymentNodes.`
+    if ((options.onUnfittable ?? 'refuse') === 'refuse')
+      throw new IsolationConfigException(unfittable)
+    // The retry's path: say it, and install the bound anyway so the 503s do the protecting.
+    warn(unfittable)
   }
 
-  setDerivedConnectionCeiling(derivation.share)
-  return { kind: 'derived', ceiling: derivation.share }
+  // THE REGISTRATION CEILING AND NOT THE SOCKET SHARE. `openConnectionCount()` counts registered
+  // connections, so installing the share would compare sockets against registrations, which is the
+  // unit error of finding 13 one layer further on. `CeilingDerivation.ceiling` carries the converted
+  // number and its own block carries why the two units are both right.
+  setDerivedConnectionCeiling(derivation.ceiling)
+  // THE CEILING IT INSTALLED, not the socket share, so a caller and a spec read the same number the
+  // admission tiers compare against. Reporting the share here while installing the ceiling is how a
+  // unit error survives a test suite: both would be plausible and only one is what the pool uses.
+  return { kind: 'derived', ceiling: derivation.ceiling }
 }

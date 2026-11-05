@@ -10,6 +10,10 @@ import {
   applyDerivedConnectionCeiling,
   connectionAppetite,
   deriveCeiling,
+  retryDerivedConnectionCeiling,
+  warnOnReinterpretedCeiling,
+  __ceilingDerivationIsPending,
+  __resetPendingCeilingDerivationForTests,
 } from '../../../../src/isolation/unpublished/derive_connection_ceiling.js'
 import {
   INFRASTRUCTURE_CONNECTIONS,
@@ -63,10 +67,21 @@ function seed(isolation: Record<string, unknown>, rest: Record<string, unknown> 
 }
 
 /** A database double whose one query answers like PostgreSQL, or throws like one that is down. */
-function fakeDb(answer: { max: unknown; reserved: unknown } | 'throws'): Database {
+function fakeDb(
+  answer: { max: unknown; reserved: unknown } | 'throws',
+  // The two additions of 2026-11-05, both for finding 13. `asked` records WHICH connection the
+  // derivation opened, because the defect was that it read the central one while the pool it bounds
+  // is cloned from the template; `pool` is the template's declared knex pool, because the appetite is
+  // now a product and the multiplier has to come from somewhere a case can set.
+  options: { asked?: string[]; pool?: { min?: number; max?: number } } = {}
+): Database {
   return {
-    connection: () => ({
+    manager: {
+      get: (name: string) => (options.pool ? { config: { pool: options.pool } } : undefined),
+    },
+    connection: (name: string) => ({
       rawQuery: async () => {
+        options.asked?.push(name)
         if (answer === 'throws') throw new Error('ECONNREFUSED')
         return { rows: [{ max_connections: answer.max, superuser_reserved: answer.reserved }] }
       },
@@ -82,10 +97,14 @@ function collect() {
 test.group('the derived connection ceiling', (group) => {
   group.each.setup(() => {
     __resetProcessConnectionBudget()
+    __resetPendingCeilingDerivationForTests()
     __resetIsthmusCounters()
     __setIsthmusDispatcherForTests(async () => {})
     return () => {
       __resetProcessConnectionBudget()
+      // A retry armed by one case must not be owed by the next: the pending derivation is
+      // module-level, which is what lets the connection path reach it without a handle.
+      __resetPendingCeilingDerivationForTests()
       __resetConfigForTests()
       __resetIsthmusCounters()
     }
@@ -178,11 +197,21 @@ test.group('the derived connection ceiling', (group) => {
     } catch (error) {
       message = (error as Error).message
     }
+    // THE NUMBERS ARE SOCKETS NOW, which is finding 13 of the round of 2026-11-04. The appetite was
+    // a count of REGISTERED LUCID CONNECTIONS held against a share counted in server sockets, and a
+    // registered connection is a knex pool: `{ min: 2, max: 10 }` by default. So the comparison was
+    // out by up to a factor of ten in the direction that ADMITS, and a grid of 2520 combinations gave
+    // 1043 admitted configurations whose fleet exceeds the server even at `pool.min`.
+    //
+    // 50 tenant + 0 replica + 3 infrastructure is 53 registrations, which at `pool.max` of 10 is 530
+    // sockets, against a share of 8. The refusal now prints the pool so an operator can reproduce the
+    // product rather than being handed a number they cannot derive.
     for (const fragment of [
       'max_connections=100',
       'deploymentNodes=10',
       'share is 8',
-      'wants 53',
+      'wants 530 at peak',
+      'knex pool of up to 10 (min 2)',
     ]) {
       assert.include(message, fragment)
     }
@@ -191,31 +220,188 @@ test.group('the derived connection ceiling', (group) => {
   test('a configuration that fits installs the share as the ceiling', async ({ assert }) => {
     // The anti-inert half of the case above: a derivation that refused everything would satisfy it
     // and would stop every host from booting.
-    seed({ maxTenantConnections: 20, deploymentNodes: 4 })
+    // RESTATED IN SOCKETS on 2026-11-05. The numbers here were chosen when the appetite was a count
+    // of registrations, so the old pair (20 tenant connections against a share of 46) reads as
+    // comfortable and is in fact 230 sockets against 46. These fit.
+    //
+    // 5 tenant + 0 replica + 3 infrastructure is 8 registrations, 80 sockets at `pool.max` of 10.
+    // (200 - 0 - 10) / 2 = 95 sockets of share, so 80 fits with room.
+    seed({ maxTenantConnections: 5, deploymentNodes: 2 })
     const sink = collect()
     const outcome = await applyDerivedConnectionCeiling({
-      db: fakeDb({ max: '200', reserved: '3' }),
+      db: fakeDb({ max: '200', reserved: '0' }),
       config: getConfig(),
       warn: sink.warn,
     })
-    // (200 - 3 - 10) / 4 = 46, and the host wants 20 + 0 + 3.
-    assert.deepEqual(outcome, { kind: 'derived', ceiling: 46 })
-    assert.equal(connectionCeiling(), 46)
+    // THE CEILING IS IN REGISTRATIONS AND THE SHARE IS IN SOCKETS, which is the second unit the
+    // user's decision of 2026-11-05 took deliberately: the refusal asks whether the fleet fits at
+    // PEAK, so it uses `pool.max`, and the runtime ceiling asks how many registrations this process
+    // may hold now, so the share is divided by `pool.min`. floor(95 / 2) = 47.
+    assert.deepEqual(outcome, { kind: 'derived', ceiling: 47 })
+    assert.equal(connectionCeiling(), 47)
     assert.deepEqual(sink.messages, [], 'a derivation that worked says nothing')
 
     // THE BOUNDARY, because a share that is exactly the appetite fits: it is the configuration of a
-    // host that did the arithmetic itself, and refusing it would refuse the right answer.
-    // (100 - 0 - 10) / 2 = 45, and 42 + 0 + 3 is 45.
+    // host that did the arithmetic itself, and refusing it would refuse the right answer. In sockets:
+    // 5 + 3 is 8 registrations, 80 at `pool.max`, and (170 - 0 - 10) / 2 is exactly 80.
     __resetProcessConnectionBudget()
-    seed({ maxTenantConnections: 42, deploymentNodes: 2 })
+    seed({ maxTenantConnections: 5, deploymentNodes: 2 })
     assert.deepEqual(
       await applyDerivedConnectionCeiling({
-        db: fakeDb({ max: '100', reserved: '0' }),
+        db: fakeDb({ max: '170', reserved: '0' }),
         config: getConfig(),
         warn: sink.warn,
       }),
-      { kind: 'derived', ceiling: 45 }
+      // floor(80 / 2) = 40.
+      { kind: 'derived', ceiling: 40 }
     )
+  })
+
+  test('finding 13: the server asked is the one the TENANT POOL lands on', async ({ assert }) => {
+    // The second half of finding 13. The two numbers were read from `centralConnectionName` while
+    // the pool they bound is cloned from `templateConnectionName`, and on a split-cluster host those
+    // are DIFFERENT SERVERS: a node divided the capacity of a database its tenant connections never
+    // touch, so the bound described the wrong machine entirely. The template is also the config whose
+    // `pool` every tenant registration inherits, so one connection answers both questions.
+    seed({ maxTenantConnections: 5, deploymentNodes: 2 })
+    const asked: string[] = []
+    await applyDerivedConnectionCeiling({
+      db: fakeDb({ max: '200', reserved: '0' }, { asked }),
+      config: getConfig(),
+      warn: collect().warn,
+    })
+    const config = getConfig()
+    assert.deepEqual(
+      asked,
+      [config.isolation.templateConnectionName ?? config.centralConnectionName],
+      'the capacity of the server the pool lands on is the only capacity worth dividing'
+    )
+  })
+
+  test('finding 13: the POOL SHAPE moves both numbers, because a registration is not a socket', async ({
+    assert,
+  }) => {
+    // The unit, driven from the one place a host declares it. A template with a pool of 1 makes a
+    // registration cost one socket, so the appetite collapses onto the old registration count and the
+    // ceiling equals the share: that is the arithmetic the derivation USED to do unconditionally, and
+    // seeing it reappear only when the host actually declares `{ min: 1, max: 1 }` is what shows the
+    // multiplier is being read rather than assumed.
+    seed({ maxTenantConnections: 5, deploymentNodes: 2 })
+    const one = await applyDerivedConnectionCeiling({
+      db: fakeDb({ max: '200', reserved: '0' }, { pool: { min: 1, max: 1 } }),
+      config: getConfig(),
+      warn: collect().warn,
+    })
+    // share = (200 - 0 - 10) / 2 = 95 sockets; appetite = 8 registrations x 1 = 8; ceiling = 95 / 1.
+    assert.deepEqual(one, { kind: 'derived', ceiling: 95 })
+
+    // And a wider pool bounds the same host far lower, from the same server.
+    __resetProcessConnectionBudget()
+    seed({ maxTenantConnections: 5, deploymentNodes: 2 })
+    const wide = await applyDerivedConnectionCeiling({
+      db: fakeDb({ max: '200', reserved: '0' }, { pool: { min: 5, max: 10 } }),
+      config: getConfig(),
+      warn: collect().warn,
+    })
+    // Same 95 sockets of share, but a registration now costs 5 at rest: floor(95 / 5) = 19.
+    assert.deepEqual(wide, { kind: 'derived', ceiling: 19 })
+  })
+
+  test('finding 14: an unreadable server leaves a RETRY owed, and a later read installs it', async ({
+    assert,
+  }) => {
+    // FINDING 14. The server read was awaited once in `boot()`, and when it failed the function
+    // warned and installed nothing. On a host that set `deploymentNodes` and therefore never
+    // hand-computed `maxTenantConnectionsHardCeiling`, that left NO absolute bound for the life of
+    // the process, on exactly the host the derivation exists for. The posture that a briefly
+    // unreachable database must not stop the process from starting was chosen in writing and is kept
+    // whole: what was wrong was never the boot continuing, it was that nothing ever looked again.
+    seed({ maxTenantConnections: 5, deploymentNodes: 2 })
+    const sink = collect()
+    // A database that is DOWN and then comes back, which is the state the posture was written for.
+    // The retry closure captures the collaborators boot had, so the recovery has to be in the db
+    // itself; that is also what a real host does, because nothing about the `Database` object changes
+    // when PostgreSQL restarts underneath it.
+    let attempts = 0
+    const recovering = {
+      manager: { get: () => undefined },
+      connection: () => ({
+        rawQuery: async () => {
+          attempts += 1
+          if (attempts === 1) throw new Error('ECONNREFUSED')
+          return { rows: [{ max_connections: '200', superuser_reserved: '0' }] }
+        },
+      }),
+    } as unknown as Database
+    assert.deepEqual(
+      await applyDerivedConnectionCeiling({
+        db: recovering,
+        config: getConfig(),
+        warn: sink.warn,
+      }),
+      { kind: 'unreadable' }
+    )
+    assert.isUndefined(connectionCeiling(), 'nothing is installed by a read that failed')
+    assert.isTrue(__ceilingDerivationIsPending(), 'and the derivation is owed, not forgotten')
+    assert.isTrue(
+      sink.messages.some((message) => message.includes('RETRIED')),
+      'the diagnostic says it will be retried, so an operator is not told it is permanent'
+    )
+
+    // The retry is throttled, so the next connection in the same instant does not re-ask a database
+    // that is still away: passing the armed instant means the interval has not elapsed.
+    retryDerivedConnectionCeiling(Date.now())
+    assert.isTrue(__ceilingDerivationIsPending(), 'still owed, because it was too soon to ask')
+
+    // Thirty seconds later the database is back. The retry derives and stops asking.
+    retryDerivedConnectionCeiling(Date.now() + 31_000)
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.isFalse(__ceilingDerivationIsPending(), 'a successful read disarms the retry')
+    assert.equal(connectionCeiling(), 47, 'and the bound this process lacked is now installed')
+  })
+
+  test('finding 19: a ceiling written as HEADROOM above the cap is told its meaning changed', ({
+    assert,
+  }) => {
+    // FINDING 19, and it is the one of these that is blocking for the hosts that set the field rather
+    // than for every host. F88 changed what `maxTenantConnectionsHardCeiling` bounds, from the tenant
+    // pool's own size to three plus every registered pool, with no configuration change and no
+    // diagnostic for THIS case. The check that existed compared the ceiling against
+    // `maxTenantConnections` alone, so an operator who had followed the old docblock and left a
+    // little headroom was above that comparison and still could not reach their cap: the node served
+    // a fraction of the tenants it used to, and the symptom was a 503 while the pool sat below half
+    // its configured cap with every number looking deliberate.
+    seed({ maxTenantConnections: 20, maxTenantConnectionsHardCeiling: 22 })
+    const sink = collect()
+    warnOnReinterpretedCeiling(getConfig(), sink.warn)
+
+    assert.lengthOf(sink.messages, 1, JSON.stringify(sink.messages))
+    const message = sink.messages[0] ?? ''
+    // It names BOTH readings, because an operator who meant either one has to be able to tell which
+    // they wrote, and it gives the number for each.
+    for (const fragment of [
+      'is 22, which is below the 23',
+      'used to bound the tenant pool alone',
+      'raise it to at least 23',
+      'lower isolation.maxTenantConnections to 19',
+    ]) {
+      assert.include(message, fragment)
+    }
+  })
+
+  test('and a ceiling set with the NEW meaning in mind hears nothing', ({ assert }) => {
+    // The anti-inert half. A diagnostic that fired for every configured ceiling would be noise an
+    // operator learns to scroll past, which is worse than silence because it also hides the real one.
+    seed({ maxTenantConnections: 20, maxTenantConnectionsHardCeiling: 40 })
+    const sink = collect()
+    warnOnReinterpretedCeiling(getConfig(), sink.warn)
+    assert.deepEqual(sink.messages, [])
+
+    // And an unset ceiling is not a small one: there is nothing to have reinterpreted.
+    seed({ maxTenantConnections: 20 })
+    const quiet = collect()
+    warnOnReinterpretedCeiling(getConfig(), quiet.warn)
+    assert.deepEqual(quiet.messages, [])
   })
 
   test('a server that cannot be asked warns and leaves the configured ceiling alone', async ({

@@ -22,6 +22,7 @@ import IsolationConfigException from '../../exceptions/unpublished/isolation_con
 import ConnectionLru from './connection_lru.js'
 import { assertTenantConnectionEstablished } from './connection_established.js'
 import { releaseWhenIdle } from './pool_in_use.js'
+import { retryDerivedConnectionCeiling } from './derive_connection_ceiling.js'
 import {
   buildReadOnlyConnectionConfig,
   READ_ONLY_CONNECTION_SUFFIX,
@@ -262,6 +263,16 @@ export default abstract class PooledPgDriver implements ProvisionableDriver {
     // is that a path which connects WITHOUT binding a scope (the migration commands mint one
     // deliberately without entering, and the warm pool is a cache that must stay evictable) is
     // protected by the grace window and the in-flight check alone, exactly as it was before.
+    // FINDING 14: if boot could not read the server, ask again here. Fire-and-forget and throttled,
+    // so no request waits for it and a database that is still away is not asked once per connection.
+    // This is the path that proves the database is back, which is why the retry lives on it rather
+    // than on a timer: a process that serves no tenant needs no ceiling.
+    //
+    // BEFORE the admission tiers, so a successful retry binds from the very next connection rather
+    // than one later, and deliberately NOT awaited: the ceiling is installed in the process budget
+    // that the tiers below already read, so the work a retry does is for the next caller.
+    retryDerivedConnectionCeiling()
+
     if (this.#lru.atHardCeiling()) {
       throw new TenantConnectionLimitException()
     }
