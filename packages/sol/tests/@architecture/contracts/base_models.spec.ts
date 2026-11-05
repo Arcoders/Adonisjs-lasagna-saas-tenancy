@@ -23,6 +23,7 @@ import {
 } from '../../../src/models/unpublished/model_registry_seam.js'
 import { registerModel } from '../../../src/models/registry.js'
 import { TenantBackofficeModel } from '../../../src/models/tenant_backoffice_model.js'
+import { registerRelationScopeHooks } from '../../../src/isolation/relation_scope_hooks.js'
 import {
   SOL_CHAIN_MODELS,
   assertSolChainModelsRegistered,
@@ -100,29 +101,9 @@ test.group('sol base classes', () => {
     // adapter is one object, so a class boot forgot keeps whatever it had and is visible too.
     const before = SOL_BASE_MODELS.map((model) => model.$adapter)
     const beforeConnections = SOL_BASE_MODELS.map((model) => model.connection)
-    const config = {
-      backofficeConnectionName: 'configured_backoffice',
-      centralConnectionName: 'configured_central',
-      isolation: { driver: 'schema-pg' },
-    } as unknown as MultitenancyConfig
-
-    const made = new Map<unknown, unknown>()
+    const config = BOOT_CONFIG
     const warnings: string[] = []
-    const ctx = {
-      app: {
-        config: { get: () => config },
-        container: {
-          make: async (what: { name?: string }) => {
-            if (!made.has(what)) made.set(what, stubFor(what))
-            return made.get(what)
-          },
-        },
-      },
-      // Boot's two deferred sinks, which exist because the logger binding does not yet. They are
-      // collected rather than swallowed, so a boot that warns says so in this test's own output.
-      warnWhenBooted: (emit: (logger: { warn: (m: string) => void }) => void) =>
-        emit({ warn: (message: string) => void warnings.push(message) }),
-    }
+    const ctx = bootContext(warnings)
 
     __resetConfigForTests()
     setConfig(config as unknown as MultitenancyConfig)
@@ -223,6 +204,77 @@ test.group('sol base classes', () => {
   })
 })
 
+test.group(
+  'ISO-12 boot INSTALLS the relation hooks, which is the call site and not the function',
+  () => {
+    test('a model registered before boot comes back already hooked', async ({ assert }) => {
+      // THE WITNESS FINDING 6 OF THE ROUND OF 2026-11-04 SAID DID NOT EXIST. `registerRelationScopeHooks`
+      // has a spec of its own with ten cases; the CALL in the provider's boot had none, so replacing it
+      // with `void registerRelationScopeHooks` left 22 guards green, the typecheck green and the suite
+      // at its exact floor of five while every per-tenant shared-plane model lost its `before:find`,
+      // `before:fetch` and `before:paginate` filters. That is `00-foundation.md`'s "a guard nobody has
+      // watched fail" one level up: what nobody watched was not the filter but that anything installs it.
+      //
+      // HOW IT OBSERVES, because the registration returns a count boot discards and writes nothing onto
+      // the model a test could read. `relation_scope_hooks.ts` keeps a module-private `WeakSet` of the
+      // models it has already hooked, so a SECOND registration of the same model returns 0 and its own
+      // spec already pins that ("registering twice hooks once"). So the assertion is: register a model,
+      // boot, then ask the function to hook it again and require 0. If boot stopped installing hooks,
+      // the model is unhooked, the second call hooks it and answers 1, and this goes red.
+      //
+      // A FRESH CLASS AND NOT A SHIPPED ONE, deliberately. The `WeakSet` is process-wide, so asserting
+      // on `TenantAuditLog` would pass the moment any earlier spec had hooked it, whatever boot did:
+      // that is a vacuous green of exactly the kind this file's other cases warn about. A class declared
+      // here cannot be in that set before this test registers it.
+      class FreshlyRegistered extends TenantBackofficeModel {
+        static override table = 'freshly_registered_things'
+        static tenantColumn = 'tenant_id' as const
+        static tenantNull = 'not-null' as const
+        static platformRead = { denied: 'a fixture for ISO-12 call-site witness' } as const
+      }
+
+      const registered = [...modelRegistry]
+      const warnings: string[] = []
+      const ctx = bootContext(warnings)
+      setConfig(BOOT_CONFIG as unknown as MultitenancyConfig)
+      // THE RESET COMES FIRST, for the reason the case above spends a paragraph on: the fixture
+      // directory registers models that declare no plane ON PURPOSE, for ISO-01's runtime refusal, the
+      // registry is process-wide, and boot's derivation calls `planeOf` on everything in it. Booting
+      // over those fixtures refuses with `PlaneUndeclaredError` about `FixtureShadowed`, which is the
+      // refusal working correctly and has nothing to do with what this test asserts. Measured here on
+      // the first run rather than reasoned about.
+      __resetModelRegistryForTests()
+      registerModel(FreshlyRegistered)
+      __setIsolationPreconditionDepsForTests({
+        environment: 'web',
+        db: {
+          connection: () => {
+            throw new Error('the choke read the database with no plane walled by a row predicate')
+          },
+        } as never,
+        config: BOOT_CONFIG as unknown as MultitenancyConfig,
+        protection: new SqliteMemoryDriver().protection,
+        catalog: SQLITE_NO_CATALOG,
+      })
+      try {
+        assert.isFunction(isolationWiring.boot)
+        await isolationWiring.boot!(ctx as never)
+        assert.equal(
+          registerRelationScopeHooks([FreshlyRegistered]),
+          0,
+          'boot must have hooked this model already; 1 means nothing installed the relation filters'
+        )
+      } finally {
+        __setIsolationPreconditionDepsForTests(undefined)
+        __resetConfigForTests()
+        __resetProtectedSetForTests()
+        __resetModelRegistryForTests()
+        for (const model of registered) modelRegistry.add(model)
+      }
+    })
+  }
+)
+
 test.group("ISO-01 sol's own models survive a test reset, and the two lists agree", () => {
   test('the reset baseline is exactly SOL_CHAIN_MODELS, in both directions', ({ assert }) => {
     // THE SECOND PLACE NAMING SOL'S MODELS, HELD AGAINST THE FIRST. `__declareSolOwnedModel` is
@@ -273,6 +325,43 @@ test.group("ISO-01 sol's own models survive a test reset, and the two lists agre
     }
   })
 })
+
+/**
+ * The configuration both boot cases run under, as one constant.
+ *
+ * Shared rather than written twice because the two tests assert about the SAME boot, and a second
+ * copy is the axis declared twice: the case that drifted would be the one nobody re-read. The two
+ * connection names are deliberately not the shipped defaults, because what the first test asserts is
+ * that boot assigns the CONFIGURED name to every class on the plane.
+ */
+const BOOT_CONFIG = {
+  backofficeConnectionName: 'configured_backoffice',
+  centralConnectionName: 'configured_central',
+  isolation: { driver: 'schema-pg' },
+} as unknown as MultitenancyConfig
+
+/**
+ * The context boot is handed, with the container answering from {@link stubFor}.
+ *
+ * `warnWhenBooted` collects into the array the caller owns rather than swallowing, so a boot that
+ * warns says so in the test's own output instead of passing quietly.
+ */
+function bootContext(warnings: string[]): unknown {
+  const made = new Map<unknown, unknown>()
+  return {
+    app: {
+      config: { get: () => BOOT_CONFIG },
+      container: {
+        make: async (what: { name?: string }) => {
+          if (!made.has(what)) made.set(what, stubFor(what))
+          return made.get(what)
+        },
+      },
+    },
+    warnWhenBooted: (emit: (logger: { warn: (m: string) => void }) => void) =>
+      emit({ warn: (message: string) => void warnings.push(message) }),
+  }
+}
 
 /**
  * What boot's container is asked for, answered with the narrowest thing that lets the block run.

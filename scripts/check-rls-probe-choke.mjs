@@ -84,6 +84,66 @@ const ROOT = resolve(dirname(SELF), '..')
 /** The choke, the derivation that must feed it, and the method the call has to sit in. */
 export const CHOKE = 'assertIsolationPreconditions'
 export const DERIVATION = 'deriveScopedRelations'
+
+/** ISO-12's registration, as rule 8's subject: the zero-argument form boot is required to call. */
+export const HOOKS = 'registerRelationScopeHooksFromRegistry'
+
+/**
+ * What rule 7 admits in each position of {@link DERIVATION}'s argument list, and why that is all.
+ *
+ * WHY THIS RULE EXISTS, which is finding 5 of the round of 2026-11-04 and the measurement behind it.
+ * Rule 3 already requires the choke's sole argument to be an identifier this module bound to a direct
+ * call of the derivation, and `derivedBindingsOf` stopped there: it recorded the NAME and never looked
+ * at the call's own arguments. So the gate was one token wide. Two lenses planted two different
+ * bypasses inside the derivation's argument list, `deriveScopedRelations([], ...)` and a `protection`
+ * record that walls no plane, and in both cases this gate stayed green, its own self-test stayed
+ * green, all 22 guards stayed green, the typecheck passed and the suite returned its exact floor. On
+ * the two headline drivers one of those plants makes ISO-17's derivation iterate no planes at all.
+ * Reproduced again on 2026-11-05 before this rule was written: three plants, four measurements each,
+ * every one identical to the null run.
+ *
+ * IT IS AN ALLOWLIST OF SHAPES AND IT SAYS SO. The honest alternative, demanding a plain identifier
+ * in every position the way rule 3 does for the choke, is not available here: the legitimate
+ * arguments ARE a call, a property access and a `??`, so a rule that admitted only identifiers would
+ * refuse the correct code. So each position declares the shape that is the only right one for it, by
+ * SYNTAX rather than by spelling, and everything else is red. What that buys is that a narrowing has
+ * to be written as one of the shapes below or not at all, and every shape a narrowing needs, a
+ * literal, an `as`, a ternary, a spread, or a call carrying arguments such as `.filter(...)`, is
+ * outside the set.
+ *
+ * WHAT IT STILL CANNOT SEE, said rather than implied. The second position admits a property access
+ * ending in `protection` whose chain contains a call, which is `drivers.active().protection`; a local
+ * object bound earlier in the module and read as `fake.protection` has no call in its chain and is
+ * refused, but a function that returned a doctored registry would pass. That is one door narrower
+ * than it was and it is not closed, and the thing that would close it is the choke resolving its own
+ * collaborators, which `isolation_precondition_seam.ts` explains this package deliberately does not
+ * do because it would make the decision undrivable without an app.
+ */
+export const DERIVATION_ARGUMENTS = [
+  {
+    what: 'the registered set',
+    admits: ['call-noargs'],
+    why:
+      'the whole registry and nothing narrower, read by calling the one function that answers it. A ' +
+      'call carrying arguments is how `registeredModels().filter(...)` would read, and an array ' +
+      'literal is how the measured plant read',
+  },
+  {
+    what: "the active driver's own protection",
+    admits: ['member'],
+    why:
+      'the driver answers for itself, which is ISO-06 rule applied to the derivation: a protection ' +
+      'assembled at this call site walls whatever its author chose, so no plane is armed, no group ' +
+      'is probed and the boot reports clean',
+  },
+  {
+    what: 'the tenant-plane column',
+    admits: ['identifier', 'member', 'nullish'],
+    why:
+      'a configured name or its default. Three shapes because the real one is a `??` over an ' +
+      'optional read, and a ternary or a call here would be a column chosen by a condition',
+  },
+]
 export const HOST_METHOD = 'boot'
 
 /** The test-only setter rule 5 is about, and the one module allowed to declare and call it. */
@@ -147,7 +207,7 @@ export function barrelsOf(manifest) {
  * level of `boot`, read from the innermost outwards and reported as the one a refusal names. `arg` is
  * the sole argument's shape: `identifier` with its name, or the syntax kind that was written instead.
  */
-export function chokeCallsOf(source, fileName = 'module.ts') {
+export function chokeCallsOf(source, fileName = 'module.ts', name = CHOKE) {
   const sf = parse(source, fileName)
   const found = []
 
@@ -175,8 +235,8 @@ export function chokeCallsOf(source, fileName = 'module.ts') {
   const visit = (node) => {
     if (
       ts.isCallExpression(node) &&
-      ((ts.isIdentifier(node.expression) && node.expression.text === CHOKE) ||
-        (ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === CHOKE))
+      ((ts.isIdentifier(node.expression) && node.expression.text === name) ||
+        (ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === name))
     ) {
       const chain = ancestry(node)
       let nesting = null
@@ -219,7 +279,90 @@ export function chokeCallsOf(source, fileName = 'module.ts') {
         line: lineOf(sf, node),
         nesting,
         host,
+        // The raw count beside the shape, because rule 8's subject takes NO arguments and
+        // `describeArguments` reports every arity but one as the single kind `arity`.
+        argCount: node.arguments.length,
         arg: describeArguments(node),
+      })
+    }
+    ts.forEachChild(node, visit)
+  }
+  ts.forEachChild(sf, visit)
+  return found
+}
+
+/**
+ * One argument of {@link DERIVATION}, classified by SYNTAX for rule 7.
+ *
+ * Parentheses and `!` are unwrapped rather than classified, because neither changes what the
+ * expression is and refusing them would be a style rule wearing a control's clothes. An `as` or a
+ * `satisfies` is NOT unwrapped: it is the shape the measured plant used to make a doctored
+ * `protection` record typecheck, so it has to be visible as itself.
+ */
+export function describeDerivationArgument(node, sf) {
+  let inner = node
+  while (ts.isParenthesizedExpression(inner) || ts.isNonNullExpression(inner)) inner = inner.expression
+
+  if (ts.isIdentifier(inner)) return { kind: 'identifier', detail: inner.text }
+  if (ts.isCallExpression(inner)) {
+    const bare = ts.isIdentifier(inner.expression)
+    if (bare && inner.arguments.length === 0) {
+      return { kind: 'call-noargs', detail: `${inner.expression.text}()` }
+    }
+    return {
+      kind: 'call-args',
+      detail: `a call of ${inner.expression.getText(sf)} with ${inner.arguments.length} argument(s)`,
+    }
+  }
+  if (ts.isPropertyAccessExpression(inner) || ts.isElementAccessExpression(inner)) {
+    // Does the chain contain a call? `drivers.active().protection` does and `fake.protection` does
+    // not, which is the one thing separating the driver answering for itself from a local record.
+    let hasCall = false
+    const walk = (n) => {
+      if (ts.isCallExpression(n)) hasCall = true
+      ts.forEachChild(n, walk)
+    }
+    walk(inner)
+    const name = ts.isPropertyAccessExpression(inner) ? inner.name.text : '<computed>'
+    return { kind: 'member', detail: inner.getText(sf), member: name, hasCall }
+  }
+  if (ts.isBinaryExpression(inner)) {
+    const nullish = inner.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken
+    return { kind: nullish ? 'nullish' : 'binary', detail: inner.getText(sf) }
+  }
+  if (ts.isArrayLiteralExpression(inner)) {
+    return { kind: 'array-literal', detail: `an array literal of ${inner.elements.length} element(s)` }
+  }
+  if (ts.isObjectLiteralExpression(inner)) return { kind: 'object-literal', detail: 'an object literal' }
+  if (ts.isAsExpression(inner)) return { kind: 'assertion', detail: 'an `as` expression' }
+  if (ts.isSatisfiesExpression?.(inner)) return { kind: 'assertion', detail: 'a `satisfies` expression' }
+  if (ts.isConditionalExpression(inner)) return { kind: 'conditional', detail: 'a ternary' }
+  if (ts.isSpreadElement(inner)) return { kind: 'spread', detail: 'a spread' }
+  if (ts.isStringLiteralLike(inner)) return { kind: 'literal', detail: 'a string literal' }
+  if (ts.isAwaitExpression(inner)) return { kind: 'await', detail: 'an await' }
+  return { kind: 'other', detail: ts.SyntaxKind[inner.kind] }
+}
+
+/**
+ * Every call of {@link DERIVATION} in one module, with its arguments classified.
+ *
+ * Separate from {@link derivedBindingsOf} rather than folded into it: that function answers "which
+ * names did this module bind to the derivation", which rule 3 reads, and widening its return would
+ * change a shape three self-test cases already pin. This answers the different question rule 7 asks.
+ */
+export function derivationCallsOf(source, fileName = 'module.ts') {
+  const sf = parse(source, fileName)
+  const found = []
+  const visit = (node) => {
+    if (
+      ts.isCallExpression(node) &&
+      ((ts.isIdentifier(node.expression) && node.expression.text === DERIVATION) ||
+        (ts.isPropertyAccessExpression(node.expression) &&
+          node.expression.name.text === DERIVATION))
+    ) {
+      found.push({
+        line: lineOf(sf, node),
+        args: node.arguments.map((argument) => describeDerivationArgument(argument, sf)),
       })
     }
     ts.forEachChild(node, visit)
@@ -474,6 +617,71 @@ export function judge(state) {
         }
       }
     }
+
+    // Rule 7: the derivation's OWN argument list, which is where rule 3 stopped.
+    for (const derivation of derivationCallsOf(modules.get(caller.path), caller.path)) {
+      if (derivation.args.length !== DERIVATION_ARGUMENTS.length) {
+        violations.push(
+          `rule 7: ${caller.path}:${derivation.line} calls ${DERIVATION} with ` +
+            `${derivation.args.length} argument(s) and it takes ${DERIVATION_ARGUMENTS.length}. ` +
+            `The arity is in the subject because an argument this scan cannot place is one it ` +
+            `cannot judge`
+        )
+        continue
+      }
+      for (const [index, expected] of DERIVATION_ARGUMENTS.entries()) {
+        const actual = derivation.args[index]
+        if (!expected.admits.includes(actual.kind)) {
+          violations.push(
+            `rule 7: ${caller.path}:${derivation.line} hands ${DERIVATION} ${actual.detail} as ` +
+              `${expected.what}, and this position admits only ${expected.admits.join(' or ')}. ` +
+              `${expected.why}`
+          )
+          continue
+        }
+        // The one extra condition, and it is the second position's: a property access ending in
+        // `protection` whose chain holds no call is a local record read, not the driver answering.
+        if (actual.kind === 'member' && index === 1) {
+          if (actual.member !== 'protection' || actual.hasCall !== true) {
+            violations.push(
+              `rule 7: ${caller.path}:${derivation.line} hands ${DERIVATION} "${actual.detail}" as ` +
+                `${expected.what}. It has to read \`protection\` off a call, which is the active ` +
+                `driver answering for itself; a property of something bound here is a record whose ` +
+                `author chose which planes are walled`
+            )
+          }
+        }
+      }
+    }
+
+    // Rule 8: ISO-12's registration, in the same module and on the same footing as the choke.
+    const hookCalls = chokeCallsOf(modules.get(caller.path), caller.path, HOOKS)
+    if (hookCalls.length !== 1) {
+      violations.push(
+        `rule 8: ${caller.path} calls ${HOOKS} ${hookCalls.length} time(s) and ISO-12 asks for ` +
+          `exactly one. The module that calls ${CHOKE} is the one that boots isolation, so it is ` +
+          `where the relation hooks are installed; replacing that call with a reference that ` +
+          `invokes nothing left every guard, the typecheck and the suite exactly as they were ` +
+          `while every per-tenant shared-plane model lost its before:find, before:fetch and ` +
+          `before:paginate filters`
+      )
+    }
+    for (const call of hookCalls) {
+      if (call.argCount !== 0) {
+        violations.push(
+          `rule 8: ${caller.path}:${call.line} calls ${HOOKS} with ${call.argCount} argument(s). ` +
+            `It takes none on purpose: an argument list is somewhere to narrow the subject, which ` +
+            `is the same reason ${CHOKE} takes one argument and the derivation's own list is rule 7`
+        )
+      }
+      if (call.nesting !== null) {
+        violations.push(
+          `rule 8: ${caller.path}:${call.line} calls ${HOOKS} inside ${call.nesting}. The hooks ` +
+            `are the only filter Lucid's own relation reads ever meet, so a model that reached its ` +
+            `first query because a condition was false has no filter at all`
+        )
+      }
+    }
   }
 
   return {
@@ -544,8 +752,25 @@ const MANIFEST = JSON.stringify({
   exports: { './providers/sol_provider': { types: './build/src/providers/sol_provider.d.ts', default: './build/src/providers/sol_provider.js' }, './isolation': './build/src/isolation/index.js' },
 })
 
+/**
+ * The two statements rules 7 and 8 require of the module that calls the choke.
+ *
+ * It is a shared prelude rather than being written into each fixture because every judge fixture
+ * below tests ONE rule and has to be clean in the others: a fixture that tripped rule 7 by accident
+ * would make the case for rule 2 pass for the wrong reason, which is the shape this gate's own
+ * self-test exists to avoid. The derivation reads a legitimate shape in all three positions, which is
+ * also the documentation of what rule 7 admits.
+ */
+const CLEAN_PRELUDE = `    const protectedRelations = deriveScopedRelations(
+      models(),
+      drivers.active().protection,
+      column ?? 'tenant_id'
+    )
+    registerRelationScopeHooksFromRegistry()`
+
 const bootWith = (body) => `import { deriveScopedRelations } from '../isolation/x.js'
 import { assertIsolationPreconditions } from '../isolation/y.js'
+import { registerRelationScopeHooksFromRegistry } from '../isolation/z.js'
 
 export const isolationWiring = {
   async boot(ctx: unknown): Promise<void> {
@@ -560,7 +785,7 @@ const RECORD_CLEAN = `export const DRIVER_CATALOG = {
 }
 `
 
-const CLEAN_BOOT = bootWith(`    const protectedRelations = deriveScopedRelations(models(), protection(), 'tenant_id')
+const CLEAN_BOOT = bootWith(`${CLEAN_PRELUDE}
     await assertIsolationPreconditions(protectedRelations)`)
 
 function fixture(scratch, name, modules) {
@@ -670,7 +895,7 @@ function selfTest() {
 
     const conditional = readPackage(
       fixture(scratch, 'conditional', {
-        'src/boot/isolation_wiring.ts': bootWith(`    const protectedRelations = deriveScopedRelations(models(), protection(), 'tenant_id')
+        'src/boot/isolation_wiring.ts': bootWith(`${CLEAN_PRELUDE}
     if (config.isolation.driver === 'rowscope-pg') await assertIsolationPreconditions(protectedRelations)`),
       })
     )
@@ -680,7 +905,7 @@ function selfTest() {
 
     const filtered = readPackage(
       fixture(scratch, 'filtered', {
-        'src/boot/isolation_wiring.ts': bootWith(`    const protectedRelations = deriveScopedRelations(models(), protection(), 'tenant_id')
+        'src/boot/isolation_wiring.ts': bootWith(`${CLEAN_PRELUDE}
     await assertIsolationPreconditions(protectedRelations.filter(() => config.isolation.rowScopeRls))`),
       })
     )
@@ -690,7 +915,7 @@ function selfTest() {
 
     const ternary = readPackage(
       fixture(scratch, 'ternary', {
-        'src/boot/isolation_wiring.ts': bootWith(`    const protectedRelations = deriveScopedRelations(models(), protection(), 'tenant_id')
+        'src/boot/isolation_wiring.ts': bootWith(`${CLEAN_PRELUDE}
     await assertIsolationPreconditions(config.isolation.driver === 'rowscope-pg' ? protectedRelations : [])`),
       })
     )
@@ -716,12 +941,115 @@ function selfTest() {
 
     const wrongIdentifier = readPackage(
       fixture(scratch, 'wrong-identifier', {
-        'src/boot/isolation_wiring.ts': bootWith(`    const protectedRelations = deriveScopedRelations(models(), protection(), 'tenant_id')
+        'src/boot/isolation_wiring.ts': bootWith(`${CLEAN_PRELUDE}
     const chosen = protectedRelations
     await assertIsolationPreconditions(chosen)`),
       })
     )
     say('an identifier the module did not bind to the derivation is red, which is the filter written on two lines', judge(wrongIdentifier).violations.some((v) => v.startsWith('rule 3')))
+
+    // ---- Rule 7: the derivation's own argument list, which is finding 5 of the round. ----------
+    // Each of these four is a bypass a lens actually planted, or the family one of them belongs to,
+    // and every one of them left this gate, its self-test, all 22 guards, the typecheck and the suite
+    // exactly as they were before the rule existed. They are written as judge fixtures rather than
+    // reader assertions because the thing that was wrong was the JUDGE: the reader already saw the
+    // call, and `derivedBindingsOf` recorded its name and threw the arguments away.
+    const derivationPlants = [
+      {
+        name: 'empty-models',
+        arg: `      [],`,
+        replacing: `      models(),`,
+        says: 'an array literal',
+        what: 'the registered set emptied, which is the plant a lens measured',
+      },
+      {
+        name: 'fake-protection',
+        arg: `      { tenant: { backstop: 'none' } } as never,`,
+        replacing: `      drivers.active().protection,`,
+        says: 'an `as` expression',
+        what: 'a protection record that walls no plane, which is the other plant a lens measured',
+      },
+      {
+        name: 'filtered-models',
+        arg: `      models().filter(() => true),`,
+        replacing: `      models(),`,
+        says: 'with 1 argument(s)',
+        what: 'the registry narrowed by a filter, which is the family of the first',
+      },
+      {
+        name: 'local-protection',
+        arg: `      local.protection,`,
+        replacing: `      drivers.active().protection,`,
+        says: 'read `protection` off a call',
+        what: 'protection read off something bound here rather than the driver answering',
+      },
+    ]
+    for (const plant of derivationPlants) {
+      const pkg = readPackage(
+        fixture(scratch, plant.name, {
+          'src/boot/isolation_wiring.ts': bootWith(
+            `${CLEAN_PRELUDE.replace(plant.replacing, plant.arg)}
+    await assertIsolationPreconditions(protectedRelations)`
+          ),
+        })
+      )
+      const out = judge(pkg).violations
+      say(`rule 7: ${plant.what} is red`, out.some((v) => v.startsWith('rule 7')), JSON.stringify(out))
+      say(`rule 7: and the refusal names what was written`, out.some((v) => v.includes(plant.says)), JSON.stringify(out))
+    }
+
+    const wrongArity = readPackage(
+      fixture(scratch, 'derivation-arity', {
+        'src/boot/isolation_wiring.ts': bootWith(`    const protectedRelations = deriveScopedRelations(models())
+    registerRelationScopeHooksFromRegistry()
+    await assertIsolationPreconditions(protectedRelations)`),
+      })
+    )
+    say(
+      'rule 7: a derivation called with the wrong arity is red, because an argument it cannot place is one it cannot judge',
+      judge(wrongArity).violations.some((v) => v.startsWith('rule 7') && v.includes('and it takes 3'))
+    )
+
+    // ---- Rule 8: ISO-12's registration, which is finding 6 of the round. -----------------------
+    const hookPlants = [
+      {
+        name: 'hooks-absent',
+        body: `${CLEAN_PRELUDE.replace(`    registerRelationScopeHooksFromRegistry()`, `    void registerRelationScopeHooksFromRegistry`)}
+    await assertIsolationPreconditions(protectedRelations)`,
+        says: '0 time(s)',
+        what: 'the registration reduced to a reference that invokes nothing, which is the measured plant',
+      },
+      {
+        name: 'hooks-conditional',
+        body: `${CLEAN_PRELUDE.replace(`    registerRelationScopeHooksFromRegistry()`, `    if (x) registerRelationScopeHooksFromRegistry()`)}
+    await assertIsolationPreconditions(protectedRelations)`,
+        says: 'inside an if',
+        what: 'the registration put behind a condition',
+      },
+      {
+        name: 'hooks-argued',
+        body: `${CLEAN_PRELUDE.replace(`    registerRelationScopeHooksFromRegistry()`, `    registerRelationScopeHooksFromRegistry(models())`)}
+    await assertIsolationPreconditions(protectedRelations)`,
+        says: 'with 1 argument(s)',
+        what: 'the registration given an argument list, which is somewhere to narrow the subject',
+      },
+      {
+        name: 'hooks-twice',
+        body: `${CLEAN_PRELUDE}
+    registerRelationScopeHooksFromRegistry()
+    await assertIsolationPreconditions(protectedRelations)`,
+        says: '2 time(s)',
+        what: 'the registration written twice, which is the other direction of exactly one',
+      },
+    ]
+    for (const plant of hookPlants) {
+      const pkg = readPackage(
+        fixture(scratch, plant.name, { 'src/boot/isolation_wiring.ts': bootWith(plant.body) })
+      )
+      const out = judge(pkg).violations
+      say(`rule 8: ${plant.what} is red`, out.some((v) => v.startsWith('rule 8')), JSON.stringify(out))
+      say(`rule 8: and the refusal names it`, out.some((v) => v.includes(plant.says)), JSON.stringify(out))
+    }
 
     const wrongHost = readPackage(
       fixture(scratch, 'wrong-host', {
@@ -730,7 +1058,7 @@ import { assertIsolationPreconditions } from '../isolation/y.js'
 
 export const isolationWiring = {
   async start(ctx: unknown): Promise<void> {
-    const protectedRelations = deriveScopedRelations(models(), protection(), 'tenant_id')
+${CLEAN_PRELUDE}
     await assertIsolationPreconditions(protectedRelations)
   },
 }

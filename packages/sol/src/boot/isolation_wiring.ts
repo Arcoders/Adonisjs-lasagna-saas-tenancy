@@ -2,7 +2,7 @@ import { Database } from '@adonisjs/lucid/database'
 import { getConfig } from '../config.js'
 import { deriveScopedRelations } from '../isolation/unpublished/derive_protected_relations.js'
 import { assertIsolationPreconditions } from '../isolation/isolation_preconditions.js'
-import { registerRelationScopeHooks } from '../isolation/relation_scope_hooks.js'
+import { registerRelationScopeHooksFromRegistry } from '../isolation/relation_scope_hooks.js'
 import { registeredModels } from '../models/registry.js'
 import { assertSolChainModelsRegistered } from '../audit/unpublished/sol_chain_models.js'
 import type { MultitenancyConfig } from '../types/config.js'
@@ -118,7 +118,23 @@ export const isolationWiring: ProviderInstaller = {
     // because there are four authoring shapes on this plane and a fifth is one mixin away, so one
     // derivation covers every model that registered and a model that registered with no hook has no
     // spelling.
-    registerRelationScopeHooks(registeredModels())
+    // THROUGH THE ZERO-ARGUMENT FORM, changed 2026-11-05, and the change is the whole repair of
+    // finding 6 of the round of 2026-11-04. This line read
+    // `registerRelationScopeHooks(registeredModels())`, and replacing it with
+    // `void registerRelationScopeHooks` left 22 guards green, the typecheck green and the suite at
+    // its exact floor of five while every per-tenant shared-plane model lost its `before:find`,
+    // `before:fetch` and `before:paginate` filters. The function had a spec; this call site had
+    // none, which is `00-foundation.md`'s "a guard nobody has watched fail" one level up: the thing
+    // nobody watched was not the filter but the fact that anything installs it.
+    //
+    // The wrapper takes NO ARGUMENTS, which is what makes it checkable rather than merely tidier.
+    // `relation_scope_hooks.ts` has declared it as "Boot's call" since ISO-12 landed and boot did
+    // not use it. With an argument list there was somewhere to narrow the subject;
+    // `registerRelationScopeHooksFromRegistry()` has no argument for a gate to hide in, so rule 8 of
+    // `check-rls-probe-choke.mjs` can require exactly one unconditional top-level call of it with
+    // zero arguments, and `base_models.spec.ts` witnesses the call rather than the function by
+    // asserting that a model registered before boot comes back already hooked.
+    registerRelationScopeHooksFromRegistry()
     const preconditions = await assertIsolationPreconditions(protectedRelations)
     // The warnings come back as DATA because the choke takes one argument, so the sink the provider
     // owns cannot travel into it. ISO-05 wrote the text and it has not moved. ISO-05's recording of

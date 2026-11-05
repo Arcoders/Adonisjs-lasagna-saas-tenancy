@@ -168,7 +168,17 @@ export const REGISTER = [
     // `assertIsolationPreconditions(derived.filter(() => rowScopeRls))`. A scan reading only the
     // position passes both. Rule 5 closes the same door one level out, on the test seam the choke's
     // single argument made necessary.
-    why: "ISO-06's choke scan, five rules over src/ read from the TypeScript AST: exactly one caller of `assertIsolationPreconditions` with the entry barrels derived from the package's own exports map rather than from a path substring, the call at the top level of `boot` and inside no if, ternary, &&, loop, try or inner function, its sole argument the identifier the module bound to `deriveScopedRelations`, the call present at all, and no production module but the seam's own home calling `__setIsolationPreconditionDepsForTests`. 50 self-test cases, including the five fixtures ISO-06's guard field names and the real package judged last",
+    //
+    // AND THE SUBJECT WAS STILL ONE TOKEN TOO NARROW UNTIL 2026-11-05, which is finding 5 of the
+    // round of 2026-11-04 and the reason rules 7 and 8 exist. Rule 3 required the choke's argument to
+    // be an identifier bound to a call of the derivation, and `derivedBindingsOf` recorded that name
+    // and threw the call's own arguments away. So two lenses planted two bypasses INSIDE
+    // `deriveScopedRelations`'s argument list, `deriveScopedRelations([], ...)` and a `protection`
+    // record walling no plane, and this gate, its own self-test, all 22 guards, the typecheck and the
+    // suite at its floor were green for both. Reproduced before the rule was written. Rule 8 is the
+    // same shape for ISO-12: the relation-hook registration in the same module had no witness
+    // anywhere, and reducing it to a reference that invokes nothing was green too.
+    why: "ISO-06's choke scan, seven rules over src/ read from the TypeScript AST plus ISO-12's registration as an eighth: exactly one caller of `assertIsolationPreconditions` with the entry barrels derived from the package's own exports map rather than from a path substring, the call at the top level of `boot` and inside no if, ternary, &&, loop, try or inner function, its sole argument the identifier the module bound to `deriveScopedRelations`, the call present at all, no production module but the seam's own home calling `__setIsolationPreconditionDepsForTests`, the DERIVATION's own three arguments each one of the shapes that position admits so a narrowing has to be written as a literal, an `as`, a ternary or a call carrying arguments and every one of those is red, and exactly one unconditional zero-argument call of `registerRelationScopeHooksFromRegistry`. 77 self-test cases, including the five fixtures ISO-06's guard field names, the four argument bypasses a lens measured, the four ways the hook registration can be lost, and the real package judged last",
   },
   {
     file: 'check-backoffice-sweeps.mjs',
