@@ -302,8 +302,14 @@ export async function readAppliedMigrations(
   connectionName: string,
   schema: string
 ): Promise<ReadonlySet<string>> {
+  // `SELECT 1` AND NOT `SELECT name`: `information_schema.tables` has no `name` column in any
+  // PostgreSQL, so the latter raised `42703` on every host and this read never returned. The
+  // existence answer is the row count, which is why the projection can be a constant. Every other
+  // existence probe in this package is already written this way; this one was the single exception,
+  // and the paragraph above about never conflating "I could not ask" with "nothing is applied" was
+  // true of the code's intent and false of its behaviour, because the read always threw.
   const result = await db.connection(connectionName).rawQuery(
-    `SELECT name FROM information_schema.tables
+    `SELECT 1 FROM information_schema.tables
         WHERE table_schema = ? AND table_name = 'adonis_schema'`,
     [schema]
   )

@@ -75,25 +75,139 @@ export function departedRelationsOf(manifest) {
   return found
 }
 
-/** Strip comments and docblocks, so prose naming a satellite's relation is not a hit. */
+/**
+ * Blank every comment in `text`, keeping line structure and every other character.
+ *
+ * WHY A SCANNER AND NOT A LINE PREFIX, MEASURED. The first version blanked any line whose first
+ * non-space character was `*`, `//` or `/*`, which threw the whole line away: a closing block
+ * comment followed by real code on one line, `/* a note *​/ export const t = 'tenant_plans'`, was
+ * stripped to nothing and the relation it named went unseen. A line prefix also cannot tell a `*`
+ * that opens a docblock line from one that multiplies. This walks the text in one pass instead.
+ *
+ * A template literal is treated as one string from backtick to backtick, so a comment written
+ * inside a `${...}` hole is not stripped. That errs toward REPORTING rather than toward missing,
+ * which is the safe direction for this gate, and no such comment exists in the subject today.
+ */
 export function codeOf(text) {
-  return text
-    .split('\n')
-    .map((line) => (/^\s*(\*|\/\/|\/\*)/.test(line) ? '' : line))
-    .join('\n')
+  const out = text.split('')
+  const blank = (from, to) => {
+    for (let k = from; k < to; k++) if (out[k] !== '\n') out[k] = ' '
+  }
+  let i = 0
+  let state = 'code'
+  while (i < text.length) {
+    const c = text[i]
+    const d = text[i + 1]
+    if (state === 'code') {
+      if (c === '/' && d === '/') {
+        const start = i
+        while (i < text.length && text[i] !== '\n') i++
+        blank(start, i)
+      } else if (c === '/' && d === '*') {
+        const start = i
+        i += 2
+        while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) i++
+        i = Math.min(text.length, i + 2)
+        blank(start, i)
+      } else {
+        if (c === "'" || c === '"' || c === '`') state = c
+        i++
+      }
+      continue
+    }
+    // Inside a string literal: only an unescaped matching quote closes it.
+    if (c === '\\') i += 2
+    else if (c === state) {
+      state = 'code'
+      i++
+    } else i++
+  }
+  return out.join('')
 }
 
-/** Every literal of a departed relation in `text`'s CODE, with its line. */
+/**
+ * The CONTENTS of every string literal in comment-stripped code, each with its line.
+ *
+ * A template literal's `${...}` holes are cut out and their edges become boundaries, so
+ * `` `${schema}.tenant_plans` `` yields `.tenant_plans` and the name is reachable by a word-boundary
+ * match. One level of nested braces inside a hole is tracked, which is all the subject contains.
+ */
+export function stringLiteralsOf(code) {
+  const found = []
+  let i = 0
+  let line = 1
+  while (i < code.length) {
+    const c = code[i]
+    if (c === '\n') {
+      line++
+      i++
+      continue
+    }
+    if (c !== "'" && c !== '"' && c !== '`') {
+      i++
+      continue
+    }
+    const quote = c
+    const startLine = line
+    let value = ''
+    i++
+    while (i < code.length && code[i] !== quote) {
+      if (code[i] === '\\') {
+        i += 2
+        continue
+      }
+      if (quote === '`' && code[i] === '$' && code[i + 1] === '{') {
+        // Skip the hole. Its edges are boundaries, which is why nothing is appended.
+        i += 2
+        let depth = 1
+        while (i < code.length && depth > 0) {
+          if (code[i] === '{') depth++
+          else if (code[i] === '}') depth--
+          else if (code[i] === '\n') line++
+          i++
+        }
+        value += '\u0000'
+        continue
+      }
+      if (code[i] === '\n') line++
+      value += code[i]
+      i++
+    }
+    i++
+    found.push({ value, line: startLine })
+  }
+  return found
+}
+
+/**
+ * Every reference to a departed relation in `text`'s CODE STRINGS, with its line.
+ *
+ * WHAT CHANGED AND WHY, MEASURED. The first version matched `['"`]<relation>['"`]`, a quote
+ * immediately on both sides. That is blind to every schema-qualified spelling, which is the only
+ * spelling sol's own migration stubs use: a lens of the round of 2026-11-05 put the justifying
+ * defect back into the shipped `enable_rls_backoffice_isolation.stub` as
+ * `` ALTER TABLE ${schema}.tenant_plans `` and this gate stayed green, as it did for
+ * `'backoffice.tenant_plans'` and for a double-quoted `ALTER TABLE` argument. The subject is now the
+ * CONTENTS of string literals, matched on word boundaries, which reaches all of those.
+ *
+ * The taboo the quotes were there for is kept and is now stronger: an identifier such as a local
+ * called `tenantPlansStorage` is code rather than a string literal, so it is never examined at all,
+ * and `tenant_plans_archive` cannot match `tenant_plans` because `_` is a word character.
+ *
+ * WHAT IT STILL CANNOT SEE, said rather than implied: a name assembled by concatenation, such as
+ * `'tenant_' + 'plans'`, because deciding that requires evaluating the expression. No occurrence
+ * exists in the subject today and `DEPARTED_FLOOR` does not pretend otherwise.
+ */
 export function hitsIn(text, departed) {
-  const code = codeOf(text).split('\n')
-    const out = []
+  const lines = text.split('\n')
+  const literals = stringLiteralsOf(codeOf(text))
+  const out = []
   for (const [relation, owner] of departed) {
-    // A quoted literal only. An identifier that merely contains the name, such as a local called
-    // `tenantPlansStorage`, is not a relation this file reaches and refusing it would be the taboo.
-    const re = new RegExp(`['"\`]${relation}['"\`]`)
-    code.forEach((line, index) => {
-      if (re.test(line)) out.push({ relation, owner, line: index + 1, text: line.trim() })
-    })
+    const re = new RegExp(`\\b${relation}\\b`)
+    for (const literal of literals) {
+      if (!re.test(literal.value)) continue
+      out.push({ relation, owner, line: literal.line, text: (lines[literal.line - 1] ?? '').trim() })
+    }
   }
   return out.sort((a, b) => a.line - b.line || a.relation.localeCompare(b.relation))
 }
@@ -196,9 +310,50 @@ function selfTest() {
     'reader: a quoted literal is a hit',
     hitsIn(`const t = 'tenant_webhooks'`, departed).length === 1
   )
+  // A COMPLETE docblock, which is what a file holds. The fixture here was a bare ` * ` continuation
+  // line with no `/**` opener, which only reads as a comment to a stripper that matches line
+  // prefixes; the scanner that replaced it tracks the block, so the case has to carry one.
   say(
     'reader: a docblock naming it is NOT a hit, because prose is not the subject',
-    hitsIn(` * the webhooks satellite owns 'tenant_webhooks'`, departed).length === 0
+    hitsIn(`/**\n * the webhooks satellite owns 'tenant_webhooks'\n */\nconst x = 1`, departed)
+      .length === 0
+  )
+  // The other direction of that same change, pinned so the contract cannot drift back quietly: a
+  // `*`-prefixed line with no block open is NOT treated as a comment, because outside a block that
+  // character multiplies. Erring toward reporting is the safe direction for this gate.
+  say(
+    'reader: a bare `*` line with no block opener IS a hit, since nothing says it is a comment',
+    hitsIn(` * the webhooks satellite owns 'tenant_webhooks'`, departed).length === 1
+  )
+  // THE FOUR SPELLINGS THE FIRST VERSION WAS BLIND TO. Each was planted into the real package by a
+  // lens of the round of 2026-11-05 and each left the gate green, case 7 of that report being the
+  // justifying defect itself put back into `enable_rls_backoffice_isolation.stub`.
+  say(
+    'reader: a schema-qualified literal is a hit',
+    hitsIn(`export const t = 'backoffice.tenant_plans'`, departed).length === 1
+  )
+  say(
+    'reader: an interpolated schema in a template literal is a hit, the spelling every stub uses',
+    hitsIn('export const t = (s) => `${s}.tenant_plans`', departed).length === 1
+  )
+  say(
+    'reader: a double-quoted ALTER TABLE argument is a hit',
+    hitsIn(`const s = "ALTER TABLE backoffice.tenant_plans ENABLE ROW LEVEL SECURITY"`, departed)
+      .length === 1
+  )
+  say(
+    'reader: code sharing a line with a closing block comment is still code',
+    hitsIn(`/* a note */ export const t = 'tenant_plans'`, departed).length === 1
+  )
+  // The taboo, now held by construction rather than by the quotes: an identifier is not a string.
+  say(
+    'reader: a longer relation name does not match the shorter one it contains',
+    hitsIn(`const t = 'tenant_plans_archive'`, departed).length === 0
+  )
+  // The declared limit, pinned so it is a known zero rather than an unnoticed one.
+  say(
+    'reader: a name assembled by concatenation is NOT seen, which is the declared limit',
+    hitsIn(`const t = 'tenant_' + 'plans'`, departed).length === 0
   )
   say(
     'reader: a line comment naming it is not a hit either',
