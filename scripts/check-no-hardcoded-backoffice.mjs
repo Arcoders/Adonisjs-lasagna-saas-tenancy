@@ -830,7 +830,20 @@ export function selfTest() {
       say('real: outDir resolves to build', real.outDir === 'build', String(real.outDir))
       const rls = real.read('stubs/migrations/enable_rls_backoffice_isolation.stub')
       say('real: the stub ISO-10 names by line carries no schema literal', scanText(rls).length === 0, JSON.stringify(scanText(rls)))
-      say('real: and reads its setting from ISO-09 record', rls.includes('DEFAULT_BACKOFFICE_RLS_GUC'), 'the stub names the published const')
+      // RE-POINTED ON 2026-11-06, and the reason is the point. This case asserted that the stub
+      // names `DEFAULT_BACKOFFICE_RLS_GUC`, which `783abe0` deliberately removed when it made the
+      // stub DELEGATE to the renderer instead of carrying its own `const GUC`, a hand-written
+      // `TABLES` array and its own `CREATE POLICY` text. So the gate asserted the presence of the
+      // very literal `rls_catalog_declaration.spec.ts` asserts the absence of: two witnesses over
+      // one file, contradicting each other, with the run that would have said so not in the
+      // cadence anybody reads. The intent here was never the const, it was that the stub does not
+      // carry a SECOND answer to where the setting name comes from, and the delegation is what
+      // carries that now, so the delegation is what this asserts.
+      say(
+        'real: and reads its setting from ISO-09 record, by delegating to the renderer',
+        rls.includes('renderRegisteredRelationPolicies()') && !rls.includes('const GUC'),
+        'the stub calls the renderer and names no setting of its own'
+      )
     }
   } finally {
     rmSync(scratch, { recursive: true, force: true })

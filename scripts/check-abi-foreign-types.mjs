@@ -27,7 +27,11 @@
  *
  * THE RATCHET STARTS FROM WHAT IS, which is a choice and not an oversight. Measured here on
  * 2026-11-04: 23 distinct (module, type) pairs over 15 modules, where the decision measured 20 over
- * 14 three commits earlier. Landing this gate with an empty array would have made it red over
+ * 14 three commits earlier. **Re-measured on 2026-11-06 at 22 over 15**, and the cause is recorded
+ * rather than the number quietly replaced: `044cf63` deleted the `ModelObject` row because the type
+ * stopped being reachable once `PlanDefinition` and `PlansConfig` left `/types`. The subject shrank
+ * by one legitimately, which is the ratchet working; what was wrong was that the number lived in a
+ * self-test case rather than in `FOREIGN_SUBJECT` below. Landing this gate with an empty array would have made it red over
  * twenty-three pairs on its first run with no path to green, which is the state a gate gets silenced
  * in. So the array holds what the surface holds, the 15 pairs with no invariant are declared debt
  * with a wave, and what the gate buys from today is that a NEW pair is red and a row that stopped
@@ -79,6 +83,27 @@ export const INVARIANTS = 'design/sol-build/INVARIANTS.md'
 
 /** The partitions, in the order a failure should mention them. */
 export const PARTITIONS = ['classOne', 'classTwo', 'owes', 'platform']
+
+/**
+ * What the derivation over the 19 goldens must yield, held as EQUALITY in both directions.
+ *
+ * WHY THIS IS A DECLARED CONSTANT AND NOT A LITERAL IN A CASE. It was `real.pairs === 23 &&
+ * real.modules === 15`, written inline 490 lines below, and `044cf63` then took the `ModelObject`
+ * row out of the ledger because the type stopped being reachable when the two dead plan types left
+ * `/types`. The subject became 22 and this gate's own self-test went red while its plain run stayed
+ * green, so `npm run check` exited 0 over it and the red was only visible under
+ * `--guard-self-tests`, which nothing in the cadence runs. The cheapest repair available was typing
+ * `22` over `23` inside the case, which is the move this bundle keeps naming as the mistake: it
+ * fixes a value and leaves the cause, and the cause is that the number had no home where a reader
+ * of the contract would meet it.
+ *
+ * Equality rather than a minimum, for the reason `DEPARTED_FLOOR` carries: a derivation that can
+ * quietly become empty is the shape `check-evidence-corpus.mjs` rule 9 exists for, and a reader
+ * regex that stopped matching would otherwise make this gate green over nothing. Moving either
+ * number is part of the diff that changes the published surface, which should be hard to do by
+ * accident and easy to see once done.
+ */
+export const FOREIGN_SUBJECT = { pairs: 22, modules: 15 }
 
 /** One pair key, so a golden and a row compare as strings. */
 export const keyOf = (module, type) => `${module}::${type}`
@@ -569,7 +594,11 @@ function selfTest() {
     // ---- The real package, which is the case that finds things ---------------------------------
     const real = judge()
     say(`real: every foreign pair in the 19 goldens has a row`, real.violations.length === 0, JSON.stringify(real.violations))
-    say('real: and the subject is 23 pairs over 15 modules', real.pairs === 23 && real.modules === 15, `${real.pairs} / ${real.modules}`)
+    say(
+      `real: and the subject is ${FOREIGN_SUBJECT.pairs} pairs over ${FOREIGN_SUBJECT.modules} modules`,
+      real.pairs === FOREIGN_SUBJECT.pairs && real.modules === FOREIGN_SUBJECT.modules,
+      `${real.pairs} / ${real.modules}`
+    )
     say('real: classOne is at its ceiling of 3', real.counts.classOne === 3, JSON.stringify(real.counts))
   } finally {
     rmSync(scratch, { recursive: true, force: true })
