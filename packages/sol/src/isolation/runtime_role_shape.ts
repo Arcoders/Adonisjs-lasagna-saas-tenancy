@@ -247,7 +247,7 @@ export const RUNTIME_ROLE_SHAPE = {
     sql: `SELECT a.attname::text AS column_name, t.typname::text AS type_name
 FROM pg_catalog.pg_attribute a
 JOIN pg_catalog.pg_type t ON t.oid = a.atttypid
-WHERE a.attrelid = $1::pg_catalog.regclass
+WHERE a.attrelid = ?::pg_catalog.regclass
   AND a.attnum > 0
   AND NOT a.attisdropped
 ORDER BY a.attname`,

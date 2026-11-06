@@ -160,9 +160,8 @@ export default class TenantAdapter extends DefaultLucidAdapter {
       // ledger row F94 calls "the one unsealed route to the wrong schema". The compare below is the
       // same string compare `seal.connection_identity` already performs at connect time, moved to
       // the one place it was skipped.
-      assertClientBelongsToScope(options.client, planeOf(modelConstructor), () =>
-        this.drivers.active()
-      )
+      const plane = planeOf(modelConstructor)
+      assertClientBelongsToScope(options.client, plane, () => this.drivers.active())
       // SCP-01'S HORIZON, ON THIS ROUTE TOO, added 2026-11-05 as finding 10 of the round of
       // 2026-11-04. The comparison lives in `currentId({ seal: true })` below, and this branch
       // returns above it, so every query inside a `scope.transaction` written the idiomatic way ran
@@ -174,7 +173,17 @@ export default class TenantAdapter extends DefaultLucidAdapter {
       // It is the resolver's own method and not a second comparison written here, so the two routes
       // cannot disagree about what expired means, and it answers nothing when no scope is active,
       // which is the platform case admitted just above.
-      this.#context.assertWithinHorizon()
+      //
+      // THE CENTRAL PLANE IS EXEMPT HERE FOR THE REASON THE LINE ABOVE IT ALREADY CARRIES, which is
+      // finding 3 of the round of 2026-11-06. `assertClientBelongsToScope` opens with
+      // `if (plane === 'central') return`, because the central plane belongs to no tenant and has no
+      // scope for a client to belong to; a horizon bounds a scope's authority over one tenant's data
+      // and the central plane carries none, so this call refused a registry read that needs no scope
+      // in the first place. That read is what `TenantScopeExpiredException` tells a host to perform
+      // to recover, so the two controls disagreed about the same plane in the same function.
+      if (plane !== 'central') {
+        this.#context.assertWithinHorizon()
+      }
       return options.client
     }
 

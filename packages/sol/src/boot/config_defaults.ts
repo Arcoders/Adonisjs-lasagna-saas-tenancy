@@ -149,5 +149,44 @@ export function resolveConfig(config: MultitenancyConfig): ResolvedMultitenancyC
     }
   }
 
+  Object.defineProperty(resolved, RESOLVED_BY_SOL, {
+    value: true,
+    configurable: true,
+    enumerable: false,
+    writable: true,
+  })
   return resolved as ResolvedMultitenancyConfig
+}
+
+/**
+ * The mark {@link resolveConfig} leaves on its own output, and the reason it has to exist.
+ *
+ * WHAT IT IS FOR, which is finding 5 of the round of 2026-11-06. `declared_config_seam.ts` answers
+ * which isolation fields the HOST wrote, and the answer is only available before this function runs,
+ * because this function is what folds an absent field into a default. `setConfig` recorded it, on
+ * the premise that `setConfig` is handed the host's own object. On the documented install it is not:
+ * sol's own `config/multitenancy.stub` writes `export default defineConfig({...})`, `defineConfig`
+ * IS `resolveConfig`, and the provider then hands `app.config.get('multitenancy')` to `setConfig`.
+ * So the seam recorded sol's own defaults as the host's declarations, for every isolation field, and
+ * the one control reading it inverted: a host that had configured nothing was treated as having
+ * chosen 50 tenant connections and was refused the boot its server could not hold. That is the
+ * defect the repair of 2026-11-05 believed it had closed, surviving on the one route a host takes.
+ *
+ * WHY A MARK AND NOT A GUESS. The alternative was comparing the resolved value against
+ * `CONFIG_DEFAULTS` and calling equality "not declared", which folds a host that chose 50 back into
+ * a host that chose nothing: the same R6 conflation the seam exists to undo, moved one level up. The
+ * mark answers a different and answerable question, "has this object already been through
+ * resolution", so the recording happens exactly once and on the right object.
+ *
+ * `Symbol.for` and non-enumerable, so it is invisible to the published type, to `Object.entries`,
+ * to `deepFreeze` and to any host that spreads the object. The LIMIT, stated rather than left: a host
+ * that spreads a resolved config into a fresh literal loses the mark, and `setConfig` then records
+ * that literal's resolved fields as declarations. That is this bug in a shape nobody has written,
+ * and it is narrower than the one it replaces because the documented path no longer reaches it.
+ */
+const RESOLVED_BY_SOL = Symbol.for('@adonisjs-lasagna/sol:resolved-config')
+
+/** Whether this object is one {@link resolveConfig} produced, rather than one a host wrote. */
+export function isResolvedBySol(config: MultitenancyConfig): boolean {
+  return (config as unknown as Record<symbol, unknown>)[RESOLVED_BY_SOL] === true
 }

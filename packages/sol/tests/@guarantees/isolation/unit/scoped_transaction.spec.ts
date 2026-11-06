@@ -506,11 +506,23 @@ test.group('SCP-04 the scope mints its transactions', (group) => {
     // The wait is on the OBSERVED clock and not on a timer, because `Date.now()` can fail to advance
     // across a short `setTimeout` on Windows and a spec that waits for the timer instead of the
     // reading goes flaky.
+    //
+    // AND THE HORIZON HAS TO OUTLAST THIS CASE'S OWN SETUP, which is finding 20 of the round of
+    // 2026-11-06 and a flake this case shipped with. It was `horizonMs: 1`, and the builder below is
+    // constructed while the scope is meant to still be live: `adapter().query(...)` reaches
+    // `modelConstructorClient`, which compares the horizon, so one millisecond of scheduling between
+    // the admission and that call made the SETUP throw `TenantScopeExpiredException` and the case
+    // fail for the right reason at the wrong moment. Reproduced at roughly one run in six, which is
+    // what made the suite's declared floor of five flicker to six, and the floor is the oracle every
+    // plant in this repository is judged against. `SETUP_SAFE_HORIZON_MS` is far longer than the few
+    // calls below it and the spin that follows still waits for the observed clock to pass it, so the
+    // case is deterministic without being slower than the thing it measures.
+    const SETUP_SAFE_HORIZON_MS = 50
     const scope = admitTenantScope({
       tenant: tenant(TENANT_A),
       entry: 'job',
       accepts: ['serve'],
-      horizonMs: 1,
+      horizonMs: SETUP_SAFE_HORIZON_MS,
     })
     const ran = { count: 0 }
     const undo = gateOver(ran)

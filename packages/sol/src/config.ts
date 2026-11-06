@@ -2,7 +2,7 @@ import type { MultitenancyConfig, ResolvedMultitenancyConfig } from './types/con
 import type { WarmPoolConfig } from './types/isolation_config.js'
 import { isProductionNodeEnv } from './sdk/env.js'
 import { getStore } from './boot/config_store.js'
-import { resolveConfig } from './boot/config_defaults.js'
+import { isResolvedBySol, resolveConfig } from './boot/config_defaults.js'
 import { recordDeclaredIsolationFields } from './boot/unpublished/declared_config_seam.js'
 
 /**
@@ -44,6 +44,14 @@ function deepFreeze<T>(value: T): T {
  * untyped config object without calling this still gets a resolved `getConfig()`.
  */
 export function defineConfig(config: MultitenancyConfig): ResolvedMultitenancyConfig {
+  // WHICH ISOLATION FIELDS THE HOST WROTE IS RECORDED HERE AND NOT IN `setConfig`, which is finding
+  // 5 of the round of 2026-11-06. This function is the host's own object's one stop before
+  // resolution folds its absences, and resolution is what destroys the distinction the seam carries.
+  // `setConfig` used to record it, on a premise sol's own stub refutes: the stub writes
+  // `export default defineConfig({...})`, so by the time the provider reads
+  // `app.config.get('multitenancy')` every isolation default is already a present field and the
+  // seam recorded all of them as declarations. See `isResolvedBySol`.
+  recordDeclaredIsolationFields(config)
   return resolveConfig(config)
 }
 
@@ -77,13 +85,20 @@ export function setConfig(config: MultitenancyConfig, options?: { inProduction?:
         'The multitenancy configuration is set once at boot and is immutable thereafter.'
     )
   }
-  // WHICH ISOLATION FIELDS THE HOST ITSELF WROTE, recorded BEFORE resolution, because resolution
-  // is what destroys the distinction: `CONFIG_DEFAULTS` folds an absent `maxTenantConnections` into
-  // the constant 50 and nothing afterwards can tell that from a host that chose 50. The derived
+  // WHICH ISOLATION FIELDS THE HOST ITSELF WROTE, recorded here ONLY for a config that has not been
+  // through `defineConfig`, which is finding 5 of the round of 2026-11-06. Resolution is what
+  // destroys the distinction: `CONFIG_DEFAULTS` folds an absent `maxTenantConnections` into the
+  // constant 50 and nothing afterwards can tell that from a host that chose 50. The derived
   // connection ceiling needs it, since a number the host wrote is a claim worth refusing when the
-  // server cannot hold it and a number sol invented is not. The seam records the declaration and
-  // never the value, so this is not a second answer to what the number is.
-  recordDeclaredIsolationFields(config)
+  // server cannot hold it and a number sol invented is not.
+  //
+  // THIS CALL USED TO BE UNCONDITIONAL AND THAT MADE THE SEAM ANSWER BACKWARDS. On the documented
+  // install the object arriving here has already been resolved by `defineConfig`, so every isolation
+  // default was present and every field read as declared. `defineConfig` now records the host's own
+  // literal, and the mark `resolveConfig` leaves is what tells the two callers apart; a host that
+  // wrote an untyped object literal and never called `defineConfig` still records correctly, here,
+  // which is the case this call was written for.
+  if (!isResolvedBySol(config)) recordDeclaredIsolationFields(config)
   // Resolve here (not only in `defineConfig`) so the store is the single choke
   // point: an app that wrote an untyped config object, or a test that seeds a
   // partial one, still yields a fully-resolved `getConfig()`. `resolveConfig` is

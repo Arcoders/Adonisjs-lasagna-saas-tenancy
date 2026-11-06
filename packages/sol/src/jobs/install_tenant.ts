@@ -113,8 +113,29 @@ export default class InstallTenant extends Job<InstallTenantPayload> {
         tenant.status = 'active'
         await tenant.save()
       } catch (error) {
-        tenant.status = 'failed'
-        await tenant.save()
+        // THE CAUSE SURVIVES THE BOOKKEEPING, which is the second half of finding 2 of the round of
+        // 2026-11-06. This block was `tenant.status = 'failed'; await tenant.save(); throw error`,
+        // and that save is a BACKOFFICE-plane write that can fail on its own account: SCP-01's
+        // per-statement horizon refuses it outright on a provisioning run that outlived its hour, and
+        // a connection fault does the same. When it threw, it threw INSTEAD of `error`, so the
+        // operator and the `failed()` handler were told the scope had expired and never told what
+        // the provisioning had actually done wrong, while the tenant kept the `provisioning` status
+        // this block exists to move off. Losing the cause while reporting a symptom is the shape this
+        // bundle counts 39 times.
+        try {
+          tenant.status = 'failed'
+          await tenant.save()
+        } catch (bookkeeping) {
+          logger.error(
+            {
+              tenantId: tenant.id,
+              error: (bookkeeping as Error)?.message ?? String(bookkeeping),
+              cause: (error as Error)?.message ?? String(error),
+            },
+            'Tenant provisioning failed AND the failed status could not be recorded, so the tenant ' +
+              'is still marked provisioning; the provisioning error is rethrown as the cause'
+          )
+        }
         throw error
       }
       logger.info({ tenantId: tenant.id }, 'Tenant provisioned successfully')

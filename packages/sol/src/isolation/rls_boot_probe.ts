@@ -772,40 +772,44 @@ export async function probeRlsCatalog(
  * with no `GRANT` anybody writes, reads every tenant's rows past `FORCE` while every read below
  * answers clean [E1-4b, E1-4c, E1-4d].
  */
-const RUNTIME_ROLE_SQL = `SELECT
+const RUNTIME_ROLE_SQL = `WITH subject AS (
+  SELECT ?::regclass[] AS relations, ?::regnamespace[] AS schemas,
+         ?::text[] AS ledger, ?::text[] AS privileges
+)
+SELECT
   r.rolsuper AS "connectionIsSuperuser",
   r.rolbypassrls AS "connectionBypassesRls",
   r.rolreplication AS "connectionCanReplicate",
   ARRAY(SELECT c.oid::regclass::text FROM pg_class c
-        WHERE c.oid = ANY ($1::regclass[]) AND pg_has_role(current_user, c.relowner, 'MEMBER')
+        WHERE c.oid = ANY (s.relations) AND pg_has_role(current_user, c.relowner, 'MEMBER')
         ORDER BY 1) AS "relationsOwnedByConnection",
   ARRAY(SELECT c.oid::regclass::text FROM pg_class c JOIN pg_roles o ON o.oid = c.relowner
-        WHERE c.oid = ANY ($1::regclass[]) AND (o.rolsuper OR o.rolbypassrls)
+        WHERE c.oid = ANY (s.relations) AND (o.rolsuper OR o.rolbypassrls)
         ORDER BY 1) AS "relationsWithBypassingOwner",
   ARRAY(SELECT c.oid::regclass::text FROM pg_class c JOIN pg_roles o ON o.oid = c.relowner
-        WHERE c.relnamespace = ANY ($2::regnamespace[]) AND c.relkind IN ('v', 'm')
+        WHERE c.relnamespace = ANY (s.schemas) AND c.relkind IN ('v', 'm')
           AND (o.rolsuper OR o.rolbypassrls)
         ORDER BY 1) AS "viewsWithBypassingOwner",
   ARRAY(SELECT p.oid::regprocedure::text FROM pg_proc p JOIN pg_roles o ON o.oid = p.proowner
-        WHERE p.pronamespace = ANY ($2::regnamespace[])
+        WHERE p.pronamespace = ANY (s.schemas)
           AND (pg_has_role(current_user, p.proowner, 'MEMBER') OR o.rolsuper OR o.rolbypassrls)
         ORDER BY 1) AS "functionsOwnedByConnectionOrBypassing",
   ARRAY(SELECT n.nspname::text FROM pg_namespace n
-        WHERE n.oid = ANY ($2::regnamespace[]) AND has_schema_privilege(current_user, n.oid, 'CREATE')
+        WHERE n.oid = ANY (s.schemas) AND has_schema_privilege(current_user, n.oid, 'CREATE')
         ORDER BY 1) AS "schemasTheConnectionCanCreateIn",
   ARRAY(SELECT b.rolname::text FROM pg_roles b
         WHERE (b.rolsuper OR b.rolbypassrls) AND b.rolname <> current_user
           AND pg_has_role(current_user, b.oid, 'MEMBER')
         ORDER BY 1) AS "bypassingRolesTheConnectionCanBecome",
-  ARRAY(SELECT l.rel || ':' || p.priv FROM unnest($3::text[]) AS l(rel)
-        CROSS JOIN unnest($4::text[]) AS p(priv)
+  ARRAY(SELECT l.rel || ':' || p.priv FROM unnest(s.ledger) AS l(rel)
+        CROSS JOIN unnest(s.privileges) AS p(priv)
         WHERE has_table_privilege(current_user, l.rel, p.priv)
         ORDER BY 1) AS "ledgerPrivilegesTheConnectionHolds",
   ARRAY(SELECT p.rolname::text FROM pg_roles p
         WHERE p.rolname IN ('pg_execute_server_program', 'pg_read_server_files', 'pg_write_server_files')
           AND pg_has_role(current_user, p.oid, 'MEMBER')
         ORDER BY 1) AS "osReachingRolesTheConnectionHolds"
-FROM pg_roles r WHERE r.rolname = current_user`
+FROM pg_roles r CROSS JOIN subject s WHERE r.rolname = current_user`
 
 /** Axis 6's first half, which `pg_roles` projects for `setdatabase = 0` only [E1-5f]. */
 const ROLCONFIG_SQL = `SELECT r.rolconfig FROM pg_catalog.pg_roles r WHERE r.rolname = current_user`
@@ -839,7 +843,7 @@ const SERVER_VERSION_SQL = `SELECT current_setting('server_version_num') AS serv
  * relations so that the vocabulary is derived before the subject is known and so a host with an empty
  * ledger still derives one.
  */
-const TABLE_PRIVILEGE_TRIAL_SQL = `SELECT has_table_privilege(current_user, 'pg_catalog.pg_class'::regclass, $1) AS held`
+const TABLE_PRIVILEGE_TRIAL_SQL = `SELECT has_table_privilege(current_user, 'pg_catalog.pg_class'::regclass, ?) AS held`
 
 // @sol-invariant ISO-15 derivation
 // ISO-15's boot read: the facts about the serving role, asked of the engine on every connection the
@@ -906,15 +910,32 @@ export async function probeRuntimeRoleShape(
     try {
       await rows(TABLE_PRIVILEGE_TRIAL_SQL, [candidate])
       tablePrivilegesAccepted.push(candidate)
-    } catch {
+    } catch (error) {
+      // ONLY THE ENGINE'S OWN REFUSAL IS AN ANSWER, which is the second half of finding 1 of the
+      // round of 2026-11-06 and the reason the first half went unseen for a day. A bare `catch {}`
+      // here folded two states into one: "this major does not know this privilege name", which is
+      // the answer the trial is asking for, and "this statement never reached the engine", which is
+      // a defect in sol. The statement above carried a `$1` knex has never substituted, so every one
+      // of the six candidates threw a JS `Error` before any socket was touched, this loop recorded
+      // the vocabulary as EMPTY, and the verdict compared an empty set against the recorded one and
+      // reported on an engine nobody had asked anything. That is this bundle's own R6 shape inside
+      // the probe written to refuse it.
+      //
+      // `22023` is `invalid_parameter_value`, which is what PostgreSQL raises for an unrecognised
+      // privilege type, and it is the only outcome that means what the comment below says. Anything
+      // else, a JS error with no `code` among them, is re-thrown so a read that did not happen is
+      // never reported as a cluster that answered.
+      if ((error as { code?: unknown } | undefined)?.code !== '22023') throw error
       // The name is one this engine does not know. That is the trial's answer and not an error: the
       // count comparison in the verdict is what decides whether the answer is the expected one.
     }
   }
 
-  // Layer one. `$1` is the relation subject, `$2` the two plane schemas, `$3` the ledger and `$4` the
+  // Layer one. The four bindings are the relation subject, the two plane schemas, the ledger and the
   // privilege vocabulary the trial just derived, so the subject travels as data and this statement
-  // carries no name of its own.
+  // carries no name of its own. They are bound once into a `subject` CTE and read back as `s.*`,
+  // because two of the four are needed in more than one place; see the note on
+  // `TENANT_KEY_DERIVATION_SQL` for why `$1` is not a placeholder knex has ever substituted.
   const [one] = await rows(RUNTIME_ROLE_SQL, [
     [...subject.relations],
     [...subject.schemas],
@@ -1028,11 +1049,17 @@ export async function probeTenantKeys(
 ): Promise<readonly { readonly finding?: unknown; readonly obj?: unknown }[]> {
   const result = await db
     .connection(connectionName)
+    // FIVE BINDINGS, IN THE ORDER THE PLACEHOLDERS APPEAR, and the schema is the first AND the last
+    // because the statement needs it in the `resolved` CTE and again in `universe`. See that
+    // statement's docblock for why a positional repeat was chosen over a CTE that binds once, and
+    // for what holds the order: knex refuses a list whose length does not match the `?` count, so
+    // dropping one of these is a red run and not a silent mis-binding.
     .rawQuery(TENANT_KEY_DERIVATION_SQL, [
       schema,
       [...subject.relations],
       [...subject.tenantColumns],
       [...subject.tenantNulls],
+      schema,
     ])
   return (result.rows ?? result) as readonly {
     readonly finding?: unknown
@@ -1042,8 +1069,24 @@ export async function probeTenantKeys(
 /**
  * ISO-17's boot read, carried verbatim from the evidence but for the two substitutions above.
  *
- * `$1` is the plane's schema, `$2` the declared relation names, `$3` their tenant columns and `$4`
- * their ISO-14 meanings. One read over two hundred relations, 799 constraints and 600 indexes cost of
+ * IT TAKES FIVE BINDINGS AND NOT FOUR, AND THE SCHEMA IS BOUND TWICE, which is finding 1 of the
+ * round of 2026-11-06. The placeholders were written `$1` to `$4`, and `$n` is PostgreSQL's
+ * placeholder syntax and not knex's: knex substitutes `?` and `:name` only
+ * (`knex/lib/formatter/rawFormatter.js`), counts what it substituted, and throws
+ * `Expected 4 bindings, saw 0` before a socket is touched. So this statement could not run at all,
+ * and nor could the three others in its class.
+ *
+ * SO THE ORDER OF THE BINDINGS IS PART OF THE STATEMENT: the schema, the declared relation names,
+ * their tenant columns, their ISO-14 meanings, and the schema again, because `?` is positional and
+ * the schema is needed in two places. A `subject` CTE binding each value once would be proof against
+ * a reordering of the CTEs, which this shape is not, and it was deliberately not taken here:
+ * `check-tenant-keys.mjs` re-derives this body from the measured evidence by applying the
+ * substitutions it lists, so the smaller the licensed difference the more that gate proves. A
+ * restructured query would make "carried verbatim" a much weaker claim. What guards the order
+ * instead is knex's own count, which refuses a binding list of the wrong length, and the named list
+ * in that gate. `RUNTIME_ROLE_SQL` above, which no gate re-derives, does use the CTE.
+ *
+ * One read over two hundred relations, 799 constraints and 600 indexes cost of
  * the order of a tenth of a second on one warm machine, beside ISO-06's probe and ISO-15's six axes,
  * and the design quotes the order rather than the figure.
  */
@@ -1053,9 +1096,9 @@ WITH RECURSIVE resolved AS (
   -- duration of its own axes, and an unqualified to_regclass there resolves every declared name to
   -- NULL, which is this whole read answering silently green on a host with a crossing reference.
   SELECT relname,
-         to_regclass(CASE WHEN strpos(relname, '.') > 0 THEN relname ELSE ($1 || '.' || relname) END) AS relid,
+         to_regclass(CASE WHEN strpos(relname, '.') > 0 THEN relname ELSE (? || '.' || relname) END) AS relid,
          tenant_col, tenant_null
-    FROM unnest($2::text[], $3::text[], $4::text[])
+    FROM unnest(?::text[], ?::text[], ?::text[])
            AS sol_declared(relname, tenant_col, tenant_null)
 ),
 family(root, relid, tenant_col, tenant_null) AS (
@@ -1072,7 +1115,7 @@ per_tenant AS (
 ),
 universe AS (
   SELECT c.oid, c.oid::regclass::text AS obj FROM pg_class c
-   WHERE c.relnamespace = $1::regnamespace AND c.relkind IN ('r', 'p')
+   WHERE c.relnamespace = ?::regnamespace AND c.relkind IN ('r', 'p')
 ),
 -- Every unique index on a per-tenant relation whose key a caller can collide with. This is an
 -- INVENTORY and not a refusal: a key that is fleet-wide on purpose, a provider's id or an

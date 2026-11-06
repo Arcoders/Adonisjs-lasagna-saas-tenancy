@@ -104,16 +104,44 @@ export default class TenantSecretsReencrypt extends BaseCommand {
           // changed what its ciphertext is separated under, and no amount of re-entering secrets
           // addresses it. `registerSecretColumn` lets a satellite override sol's own declaration for
           // a column, deliberately, so this is reachable on any host that installs one.
+          // AND IT NAMES WHAT IT KNOWS RATHER THAN CHOOSING A CAUSE, which is finding 21 of the
+          // round of 2026-11-06 and a correction to the repair above in both of its branches.
+          //
+          // The classifier knows exactly one thing about a failed row: no attempt it made opened the
+          // ciphertext. It cannot know WHY, because a context change and a lost key are
+          // indistinguishable from a failed decryption, and both branches claimed otherwise. The
+          // re-contexted branch asserted "no key generation will open it" and "This is a context
+          // change and not a lost key", which is unknowable: a column whose declared context moved
+          // can ALSO have been written under a key that is gone, and that row is then told its key is
+          // intact. The other branch is the same error in the more dangerous direction: with no
+          // baseline, which is every column a satellite declares that sol never did, `reContexted` is
+          // false and the row was reported as a key problem, so the misdiagnosis survived for exactly
+          // the population the repair's own comment says makes it reachable.
+          //
+          // So the shape is: say the context differs where that is a fact, say that sol has no
+          // baseline where it has none, and never fold "I cannot tell" into either answer. That last
+          // move is this bundle's R6, and here it costs an operator a re-entry of every tenant's
+          // secrets on a host where nothing was lost.
           const baseline = baselineSecretColumn(table, column)
           const reContexted = baseline !== undefined && baseline.context !== targetContext
           this.logger.error(
             reContexted
               ? `${table}.${column} id=${row.id}: did not decrypt under context ` +
                   `"${targetContext}". Sol declares this column under "${baseline.context}", so a ` +
-                  `satellite has re-declared it: the stored ciphertext was written under the other ` +
-                  `context and no key generation will open it. This is a context change and not a ` +
-                  `lost key.`
-              : `${table}.${column} id=${row.id}: not recoverable under the current or old APP_KEY`
+                  `satellite has re-declared it, and ciphertext written under the other context ` +
+                  `cannot be opened under this one by any key. That is the FIRST thing to check, ` +
+                  `and it is not a verdict: this row may also have been written under a key ` +
+                  `generation that is gone, which looks identical from here. Reconcile the ` +
+                  `declaration before re-entering anything.`
+              : baseline === undefined
+                ? `${table}.${column} id=${row.id}: did not decrypt under context ` +
+                  `"${targetContext}", and sol declares no baseline for this column, so it is one a ` +
+                  `satellite owns. Sol cannot tell a context change from a lost key here, because ` +
+                  `it has nothing to compare the declaration against: ask the package that declared ` +
+                  `this column whether its context moved BEFORE treating this as a key loss.`
+                : `${table}.${column} id=${row.id}: not recoverable under the current or old ` +
+                  `APP_KEY, and its context matches sol's own declaration, so a context change is ` +
+                  `ruled out for this row.`
           )
           continue
         }
@@ -134,12 +162,16 @@ export default class TenantSecretsReencrypt extends BaseCommand {
     this.logger.info(`Summary: ${verb} ${rotated}, already current ${current}, failed ${failed}`)
     if (failed > 0) {
       this.logger.error(
-        'Some secrets did not decrypt. Read the per-row errors above before acting on this: a row ' +
-          'that names a CONTEXT change is a column a satellite re-declared, and re-entering ' +
-          'secrets or restoring a backup will not help, because the key is intact and the ' +
-          'separation changed. Only rows reported as not recoverable under the current or old ' +
-          'APP_KEY were encrypted under a different key generation and must be re-entered by the ' +
-          'tenant or restored from backup.'
+        'Some secrets did not decrypt, and this command cannot tell you why: a context change and ' +
+          'a key generation that is gone are indistinguishable from a failed decryption. Read the ' +
+          'per-row errors, which say which of the three things sol can actually establish. A row ' +
+          'naming a context sol declares differently is a declaration to reconcile first, and ' +
+          'reconciling it costs nothing if the key turns out to be the problem after all. A row on ' +
+          'a column sol declares no baseline for is one only its owning satellite can answer about. ' +
+          "A row whose context matches sol's own declaration is the one case where a key " +
+          'generation is the remaining explanation, and that is the only row to re-enter or restore ' +
+          'from backup. Nothing has been written: re-running after a reconciliation is safe, and ' +
+          '--dry-run reports the same classification without touching a row.'
       )
       this.exitCode = 1
       return

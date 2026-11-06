@@ -79,6 +79,7 @@ export default abstract class PooledPgDriver implements ProvisionableDriver {
     this.#label = opts.label
     this.#lru = new ConnectionLru({
       label: opts.label,
+      resource: 'database',
       cap: () => getConfig().isolation.maxTenantConnections,
       graceMs: () => getConfig().isolation.evictionGracePeriodMs,
       hardCap: () => getConfig().isolation.enforceConnectionCap ?? false,

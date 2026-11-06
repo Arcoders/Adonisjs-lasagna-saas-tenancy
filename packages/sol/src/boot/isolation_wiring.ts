@@ -14,6 +14,7 @@ import type { MultitenancyConfig } from '../types/config.js'
 import TenantAdapter from '../isolation/unpublished/tenant_adapter.js'
 import { SOL_BASE_MODELS } from '../models/unpublished/base_models.js'
 import { planeOf } from '../models/plane.js'
+import { declaredPlane } from '../models/unpublished/isolation_kind.js'
 import type { LucidModel } from '@adonisjs/lucid/types/model'
 import IsolationDriverRegistry from '../isolation/registry.js'
 import { assertConfiguredDriverRegistered } from '../isolation/unpublished/validate_driver_choice.js'
@@ -118,22 +119,10 @@ export const isolationWiring: ProviderInstaller = {
     // here. `verifyRowScopeBackstop` no-ops when the derived set is empty, which under
     // `sqlite-memory` it always is, because that driver answers `none` for all three planes.
     //
-    // It is awaited in `boot` and before the adapter is wired, so no request reaches an unprotected
-    // relation through a booted application: ISO-06's fail posture requires the refusal to land
-    // before `start()` installs the request macro.
-    // SOL'S OWN TWO RELATIONS, CHECKED INTO THE REGISTRY BEFORE ANYTHING READS IT. The derivation
-    // below answers from `registeredModels()`, and until 2026-11-05 it answered ZERO on every host,
-    // because `tenant_audit_logs` declared no axis and `worm_ledger` had no declaration at all. That
-    // is finding 3 of the round of 2026-11-04 and it refused every bare install. The two are
-    // registered by their own module bodies now, which makes them a function of this process's module
-    // graph, so this reads the registry rather than trusting the graph. See `sol_chain_models.ts` for
-    // why the edge is a value and not a side-effect import.
-    assertSolChainModelsRegistered()
-    const protectedRelations = deriveScopedRelations(
-      registeredModels(),
-      drivers.active().protection,
-      config.isolation?.rowScopeColumn ?? 'tenant_id'
-    )
+    // IT RUNS IN `ready` AND NOT HERE, which is finding 11 of the round of 2026-11-06 and the worst
+    // thing this file has done. See the block in `ready` below for the measurement and for what the
+    // move costs; the short version is that this phase cannot see a single one of the host's models,
+    // so the subject of the whole verification was sol's own two chain relations and nothing else.
     // ISO-06'S CHOKE, AND IT IS ONE STATEMENT WITH ONE ARGUMENT BY DESIGN. Everything the boot
     // asserts about isolation goes through here, so a later precondition is a line inside the choke
     // rather than a second unconditional statement somebody has to remember to add here. The
@@ -179,15 +168,6 @@ export const isolationWiring: ProviderInstaller = {
     // provider twice must not pay two ledger round trips per statement.
     installStatementGate(drivers)
     registerRelationScopeHooksFromRegistry()
-    const preconditions = await assertIsolationPreconditions(protectedRelations)
-    // The warnings come back as DATA because the choke takes one argument, so the sink the provider
-    // owns cannot travel into it. ISO-05 wrote the text and it has not moved. ISO-05's recording of
-    // the protected set moved INTO the choke on this change, because the result type it reads is
-    // declared in `unpublished/` and ABI-08 refuses an unpublished type reachable from a published
-    // signature; the choke's own docblock carries that.
-    for (const message of preconditions.warnings) {
-      ctx.warnWhenBooted((logger) => logger.warn(message))
-    }
 
     // F1 observable boot warning, REWRITTEN IN WAVE 3 BECAUSE IT DESCRIBED A FAILURE THAT NO LONGER
     // HAPPENS AND NEVER DESCRIBED THE ONE THAT DID. Ledger row F89 traced the real path: with the
@@ -266,14 +246,39 @@ export const isolationWiring: ProviderInstaller = {
     // it, instead of becoming a second answer in the seam. After the loops, so the two sets do not
     // overlap and nothing is wired twice.
     armLateModelWiring((model) => {
-      const plane = planeOf(model as unknown as LucidModel)
       const target = model as unknown as { connection?: string; $adapter?: unknown }
+      // THE ADAPTER IS ASSIGNED FIRST AND UNCONDITIONALLY, which is finding 9 of the round of
+      // 2026-11-06 and the ordering is the repair. This closure began with
+      // `planeOf(model)`, which is TOTAL and throws `PlaneUndeclaredError` on its fourth arm, and it
+      // runs from `registerModel` during module evaluation of the host's own model file. So a model
+      // carrying either of the two spellings ISO-01 says the compiler accepts (`static plane: Plane`
+      // with no initializer, `declare static plane: Plane`) stopped being a refusal at its first
+      // query and became an import failure of the host's model with sol's stack in it: a host that
+      // served every route before the upgrade did not finish `app.start()` after it.
+      // `late_model_wiring_seam.ts` promises in those words that this never throws, and named
+      // `planeOf`'s first-query refusal as the reason it need not.
+      //
+      // Assigning the adapter is what KEEPS that refusal reachable, so it is not a consolation: sol's
+      // adapter calls `planeOf` on every routing, so the undeclared model is refused by name at its
+      // first query, which is where ISO-01's fail posture puts it and where `planeOf`'s own docblock
+      // says it is. Leaving the adapter off instead would hand the model Lucid's, which routes by
+      // connection alone and would query the host's default connection with no tenant schema, in
+      // silence. That is finding 20's defect, and refusing to wire would have restored it.
+      target.$adapter = unifiedAdapter
+      // `declaredPlane` and not `planeOf`, for the reason above: this reader answers `undefined`
+      // where the total one throws. There is nothing further to wire for a model with no plane, and
+      // nothing is hidden by returning: `check-model-declarations.mjs` holds the source, and the
+      // first query refuses by name.
+      const plane = declaredPlane(model as unknown as LucidModel)
+      if (plane === undefined) return
       if (plane === 'backoffice') target.connection = config.backofficeConnectionName
       else if (plane === 'central') target.connection = config.centralConnectionName
-      target.$adapter = unifiedAdapter
       // ISO-12's filters come from the same registry read, so a late model owes them too. The
       // registration is idempotent by its own `WeakSet`, which its spec pins, so offering a model
-      // that boot already hooked costs nothing.
+      // that boot already hooked costs nothing. It is below the `undefined` return because it calls
+      // `planeOf` itself, on purpose and documented there: an unhooked per-tenant relation is a
+      // refusal for that loop, and a model with no plane is never on the backoffice plane anyway, so
+      // nothing is skipped but the throw.
       registerRelationScopeHooks([model as unknown as LucidModel])
     })
   },
@@ -289,9 +294,67 @@ export const isolationWiring: ProviderInstaller = {
     assertConfiguredDriverRegistered(drivers, config.isolation?.driver ?? 'schema-pg')
   },
 
-  ready(ctx: InstallerContext): void {
+  async ready(ctx: InstallerContext): Promise<void> {
     const config = ctx.app.config.get<MultitenancyConfig>('multitenancy')
     const iso = config.isolation
+
+    // ISO-05 AND ISO-06 VERIFY THE COMPLETE MODEL REGISTRY, AND THIS PHASE IS THE FIRST ONE THAT
+    // HAS IT. Finding 11 of the round of 2026-11-06, and it is the same lifecycle fact finding 20 of
+    // the round before it established, applied to the one subject nobody re-checked.
+    //
+    // WHAT WAS WRONG, MEASURED IN THE INSTALLED FRAMEWORK. `deriveScopedRelations(registeredModels())`
+    // used to run in `boot`, and a model reaches the registry when its module is first imported.
+    // `@adonisjs/application`'s `warmUp()` is `providersManager.start()`, then the `starting` hooks,
+    // then the preload imports; `app.start(cb)` awaits `warmUp()`, then `cb()`, then
+    // `providersManager.ready()`. So every host model registers after provider `boot` AND after
+    // provider `start`, and there is no import order a host can choose that changes it. The subject
+    // of the verification on every host was therefore sol's own `tenant_audit_logs` and
+    // `worm_ledger` and never one relation of the host's: a host whose `invoices` declares the
+    // shared plane per-tenant got no policy check, no refusal and no warning, and the boot it passed
+    // said ISO-06 had verified it. That is this bundle's R4 in the place it can least afford one, a
+    // security verification whose subject was empty, reported as green.
+    //
+    // THE PRICE OF THE MOVE, IN THE WORDS `00-foundation.md` ASKS FOR, because it is real and it is
+    // not nothing. `providersManager.ready()` runs AFTER `app.start`'s callback, which is what starts
+    // the HTTP server listening, so the refusal no longer lands before the request macro the way
+    // ISO-06's fail posture says it does. A request arriving between the listen and this await meets
+    // an unverified relation. That window is milliseconds on a cold process and the refusal still
+    // takes the process down, since a throw here rejects `app.start()`, so an operator meets it in
+    // CI and staging exactly as before. What it buys is the difference between a verification with
+    // the wrong subject and one with the right one, which is not a trade between two risks.
+    //
+    // THE STRONGER SHAPE, NAMED RATHER THAN IMPLIED, is to arm the derivation here and run it from
+    // the first tenant connection, which is what `derive_connection_ceiling.ts` already does with
+    // its retry: that closes the window completely, because no tenant data can be read before the
+    // path that resolves a tenant connection has run. It is not taken days before a publish, and it
+    // is the way to close the residual window when it is.
+    //
+    // It stays ONE call with the derivation's identifier as its only argument, which is what
+    // `check-rls-probe-choke.mjs` reads; that gate's `HOST_METHOD` moves with this block, and its
+    // rule-2 message carried boot's premise in prose, so it is corrected there too.
+    const drivers = await ctx.app.container.make(IsolationDriverRegistry)
+    // SOL'S OWN TWO RELATIONS, CHECKED INTO THE REGISTRY BEFORE ANYTHING READS IT. The derivation
+    // below answers from `registeredModels()`, and until 2026-11-05 it answered ZERO on every host,
+    // because `tenant_audit_logs` declared no axis and `worm_ledger` had no declaration at all. That
+    // is finding 3 of the round of 2026-11-04 and it refused every bare install. The two are
+    // registered by their own module bodies now, which makes them a function of this process's module
+    // graph, so this reads the registry rather than trusting the graph. See `sol_chain_models.ts` for
+    // why the edge is a value and not a side-effect import.
+    assertSolChainModelsRegistered()
+    const protectedRelations = deriveScopedRelations(
+      registeredModels(),
+      drivers.active().protection,
+      config.isolation?.rowScopeColumn ?? 'tenant_id'
+    )
+    const preconditions = await assertIsolationPreconditions(protectedRelations)
+    // The warnings come back as DATA because the choke takes one argument, so the sink the provider
+    // owns cannot travel into it. ISO-05 wrote the text and it has not moved. ISO-05's recording of
+    // the protected set moved INTO the choke on this change, because the result type it reads is
+    // declared in `unpublished/` and ABI-08 refuses an unpublished type reachable from a published
+    // signature; the choke's own docblock carries that.
+    for (const message of preconditions.warnings) {
+      ctx.warnWhenBooted((logger) => logger.warn(message))
+    }
 
     // F3 — probe for a PgBouncer front once the DB is up. Fail-closed: the probe
     // logs its finding and never raises a cap or breaks boot.

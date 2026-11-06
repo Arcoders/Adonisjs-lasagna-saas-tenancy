@@ -150,7 +150,39 @@ export const REGISTER = [
     // NESTED in a live block is invisible to it, which is what `resilience.redis.quota`, `.cache`
     // and `.metrics` were. Those three were found by hand in the same commit. Going deeper means
     // resolving the type of every block across nineteen entries, which is a different instrument.
-    why: "every top-level block of the published `MultitenancyConfig` is READ somewhere in packages/sol, or carries a row in packages/sol/config-readers.ledger.json with a `why` and a `removedWhen`, held in both directions so a block that acquires a reader loses its row and the list only shrinks. Both halves are the TypeScript AST and not text: the subject is the interface's property signatures, and a reader is a property access, an element access with a string literal, a destructuring binding, or the first segment of a dotted path string, since `assertConfigBounds` navigates paths given as strings. `src/types/` is not a reader because a declaration is not a read, `config_defaults.ts` is not because resolving a default is a write, and the three config-bounds modules are not because checking that a host's values are well formed is not acting on them. SUBJECT_FLOOR holds the block count at 36 in both directions, so a reader that stopped matching is red rather than green over everything. 21 self-test cases, the real package judged last",
+    why: "every top-level block of the published `MultitenancyConfig` is READ somewhere in packages/sol, or carries a row in packages/sol/config-readers.ledger.json with a `why` and a `removedWhen`, held in both directions so a block that acquires a reader loses its row and the list only shrinks. Both halves are the TypeScript AST and not text: the subject is the interface's property signatures, and a reader is a property access or an element access ON A CONFIG OBJECT, a destructuring binding from one, or a whole string literal equal to a block name, which is how the two `acknowledge*` blocks are reached, since the read for those is `config[finding.flag]`. It counted the name of EVERY property access and the first dotted segment of EVERY string until finding 12 of the round of 2026-11-06, which made it a name-collision oracle: a published block went unreported whenever its name appeared as a property of something unrelated, proved by a plant, and sharpening it found two more blocks of the class it exists for. `src/types/` is not a reader because a declaration is not a read, `config_defaults.ts` is not because resolving a default is a write, and the three config-bounds modules are not because checking that a host's values are well formed is not acting on them. SUBJECT_FLOOR holds the block count at 36 in both directions, so a reader that stopped matching is red rather than green over everything. 26 self-test cases, the real package judged last",
+  },
+  {
+    file: 'check-sql-placeholders.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    // THE DEFECT THIS ROW EXISTS FOR MEANT A DOCUMENTED INSTALL DID NOT BOOT, and it is the reason
+    // the rule is a scan over a spelling rather than four repaired values. Finding 1 of the round of
+    // 2026-11-06: four statements on sol's boot path were written with PostgreSQL's `$1` to `$4`
+    // placeholders, which knex substitutes none of. Knex handles `?` and `:name`, counts what it
+    // substituted, and throws "Expected 4 bindings, saw 0" from `replaceRawArrBindings` before a
+    // socket is opened, so ISO-15's layer-one read, ISO-17's whole read and two ISO-16 reads threw on
+    // every boot of every host.
+    //
+    // NOTHING HERE COULD SEE IT, which is the argument for this gate and not for a test of those
+    // four. A SQL statement is a string: it typechecks, it lints, the api-extractor goldens do not
+    // look inside it, and the specs that cover these four assert their TEXT against measured evidence
+    // while the doubles they use answer without formatting anything. The suite sat at its declared
+    // floor of five throughout. What was missing was any mechanism that hands a statement to the
+    // thing which rejects it.
+    //
+    // ITS SECOND RULE IS THE STRONGER ONE WHERE IT REACHES. Rule 1 refuses the spelling; rule 2 holds
+    // a statement's `?` count against the bindings array its caller passes, wherever both are
+    // literals in one file, which is knex's own runtime refusal moved to a red run. That is what
+    // holds the five-binding call site this repair created, where the schema is bound twice because
+    // the statement needs it in two CTEs.
+    //
+    // ITS LIMITS ARE STATED AND BOTH ARE REAL. A `$1` inside a dollar-quoted body is a PL/pgSQL
+    // argument reference that the ENGINE parses and knex passes through, so those regions are
+    // stripped; `create_platform_plane_functions.stub` is full of them. And rule 2 resolves a
+    // statement only as an inline literal or a same-file `const`, so `RUNTIME_ROLE_SHAPE.axis1.sql`,
+    // a property of an object literal in another module, is covered by rule 1 alone.
+    why: "every SQL literal in packages/sol, in src and in every stub, read from the TypeScript AST so a `$1` in a comment is prose rather than a violation, refused if it carries a `$n` placeholder outside a dollar-quoted body, because knex substitutes `?` and `:name` only and throws before opening a socket. Rule 2 additionally holds a statement's placeholder count against its caller's bindings array wherever both resolve to literals in one file. SQL_FLOOR refuses a run whose subject collapsed, measured at 138 literals and floored at 120 so ordinary churn does not re-pin it. 36 self-test cases, the real package judged last, and the gate was watched going red against the exact statement that shipped",
   },
   {
     file: 'check-model-declarations.mjs',

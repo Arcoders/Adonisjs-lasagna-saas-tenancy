@@ -63,9 +63,19 @@ export default class extends BaseSchema {
       // you declared and do not see here has no row security, and the serving process reads the
       // same registry so its boot probe will not ask about it either. Importing your models from a
       // preload is what puts them here.
+      // AND IT SAYS IT ON A CHANNEL SOMETHING READS, which is finding 14 of the round of
+      // 2026-11-06. This was a \`DO $sol$ BEGIN RAISE NOTICE ... END $sol$\`, and a PostgreSQL NOTICE
+      // is an asynchronous message delivered to the connection: node-postgres emits it on its
+      // client's \`notice\` event, knex subscribes to no such event, Lucid exposes none, and nothing
+      // in sol or in a host's migration output listens. So the diagnostic was issued, cost a round
+      // trip, and reached nobody. That is the R4 shape inside the repair written to stop a short set
+      // being applied in silence, which made the silence the thing it reported on.
+      //
+      // The list is computed in JAVASCRIPT here, so it never needed the engine to print it. This
+      // goes to stdout, which is where \`node ace migration:run\` already writes.
       const covered = registeredRelationPolicyCoverage()
-      await db.rawQuery(
-        \`DO $sol$ BEGIN RAISE NOTICE '@adonisjs-lasagna/sol: row security applied to \${covered.length} shared-plane relation(s): \${covered.join(', ')}. A relation you declared and do not see here was not imported by this process and has NO row security.'; END $sol$;\`
+      console.log(
+        \`@adonisjs-lasagna/sol: row security applied to \${covered.length} shared-plane relation(s): \${covered.join(', ')}. A relation you declared and do not see here was not imported by this process and has NO row security.\`
       )
       for (const statement of renderRegisteredRelationPolicies()) {
         await db.rawQuery(statement)

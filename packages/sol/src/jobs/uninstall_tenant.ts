@@ -54,14 +54,35 @@ export default class UninstallTenant extends Job<UninstallTenantPayload> {
       await (await app.container.make(TenantQueueService)).destroy(tenant.id)
       await (await app.container.make(CircuitBreakerService)).destroy(tenant.id)
 
-      const driver = await getActiveDriver()
-      await driver.destroy(tenant)
       // Invariant A: deletedAt and status move together. Stamp the timestamp AND
       // flip status to 'deleted' so the two lifecycle axes never diverge (an
       // active-but-deleted tenant is exactly what tripped the doctor).
+      //
+      // AND IT IS STAMPED BEFORE THE STORAGE IS DROPPED, which is finding 2 of the round of
+      // 2026-11-06 and the reverse of what this function did. The order was `driver.destroy(tenant)`
+      // and then this save, so ANY failure in between left exactly the state the comment above calls
+      // the one that tripped the doctor: an `active` row whose schema is gone, which resolves, routes
+      // and then fails every query. SCP-01's per-statement horizon made that reachable without any
+      // infrastructure fault at all, because this save is a BACKOFFICE-plane write (sol's own stub
+      // has `Tenant extends BackofficeBaseModel`) and a provisioning job that outlived its hour is
+      // refused here, after the drop; but the horizon only made it likely. A connection blip, a
+      // deadlock or a SIGKILL between the two statements did the same thing, and the ordering is what
+      // closes all four.
+      //
+      // WHICH WAY TO BE WRONG, SAID PLAINLY, because stamping first is not free. If `driver.destroy`
+      // now fails, the row says deleted and the storage lingers: an orphaned schema, which costs
+      // disk, is what the doctor's orphan check already looks for, and cannot serve traffic because
+      // tenant resolution refuses a deleted tenant. The other order fails into a tenant that still
+      // resolves and whose data is gone. The first is a cleanup task and the second is an outage, and
+      // `deleted` here means lifecycle-deleted rather than erased, which this job's own docblock says
+      // ("soft-deletes the tenant by stamping deletedAt") and which is why the first reading is also
+      // the honest one.
       tenant.deletedAt = DateTime.now()
       tenant.status = 'deleted'
       await tenant.save()
+
+      const driver = await getActiveDriver()
+      await driver.destroy(tenant)
       logger.info({ tenantId: tenant.id }, 'Tenant uninstalled successfully')
 
       await hooks.run('after', 'destroy', { tenant })

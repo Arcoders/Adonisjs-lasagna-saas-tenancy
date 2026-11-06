@@ -203,7 +203,13 @@ export function hitsIn(text, departed) {
   const literals = stringLiteralsOf(codeOf(text))
   const out = []
   for (const [relation, owner] of departed) {
-    const re = new RegExp(`\\b${relation}\\b`)
+    // CASE-INSENSITIVE, which is finding 18 of the round of 2026-11-06. An unquoted identifier in
+    // PostgreSQL is folded to lower case, so `TENANT_SSO_CONFIGS`, `Tenant_Sso_Configs` and
+    // `tenant_sso_configs` are the same relation to the engine, and this scan saw only the last of
+    // the three. A departed relation reached in SQL with any other casing was invisible to the one
+    // gate written to refuse it, and nothing about the spelling would have looked wrong in review.
+    // The manifest's own names are lower case, which is why only this side needs the flag.
+    const re = new RegExp(`\\b${relation}\\b`, 'i')
     for (const literal of literals) {
       if (!re.test(literal.value)) continue
       out.push({ relation, owner, line: literal.line, text: (lines[literal.line - 1] ?? '').trim() })
@@ -344,6 +350,16 @@ function selfTest() {
   say(
     'reader: code sharing a line with a closing block comment is still code',
     hitsIn(`/* a note */ export const t = 'tenant_plans'`, departed).length === 1
+  )
+  // FINDING 18 OF THE ROUND OF 2026-11-06: PostgreSQL folds an unquoted identifier to lower case,
+  // so these two name the same relation the engine does and the scan saw neither.
+  say(
+    'reader: an upper-case spelling is the same relation to the engine, so it is a hit',
+    hitsIn(`const s = 'ALTER TABLE TENANT_PLANS ENABLE ROW LEVEL SECURITY'`, departed).length === 1
+  )
+  say(
+    'reader: and so is a mixed-case one',
+    hitsIn(`const s = 'select * from Tenant_Plans'`, departed).length === 1
   )
   // The taboo, now held by construction rather than by the quotes: an identifier is not a string.
   say(

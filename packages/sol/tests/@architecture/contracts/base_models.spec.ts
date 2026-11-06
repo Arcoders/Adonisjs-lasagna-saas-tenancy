@@ -25,6 +25,7 @@ import { registerModel } from '../../../src/models/registry.js'
 import { TenantBackofficeModel } from '../../../src/models/tenant_backoffice_model.js'
 import { registerRelationScopeHooks } from '../../../src/isolation/relation_scope_hooks.js'
 import { __statementGateInstalled } from '../../../src/isolation/unpublished/statement_gate.js'
+import { __resetLateModelWiringForTests } from '../../../src/models/unpublished/late_model_wiring_seam.js'
 import { compose } from '@adonisjs/core/helpers'
 import { PerTenantBackofficePlane } from '../../../src/models/planes.js'
 import {
@@ -173,11 +174,23 @@ test.group('sol base classes', () => {
       // is the first of the three postures the user took on 2026-11-01, and seeing it here is the
       // posture being exercised rather than a surprise.
       assert.isArray(warnings)
-      // ISO-05's observability half ran. The report is ABSENT before boot and present after, which is
-      // the distinction `protected_set_report.ts` keeps on purpose: a scrape in a process that never
-      // booted sol has no answer, and three gauges reading zero would publish "nothing is protected"
-      // as a measurement nobody made. Asserting it here is what makes the recording reachable rather
-      // than merely written: delete the `recordProtectedSet` call in boot and this goes red.
+      // ISO-05 AND ISO-06 RUN IN `ready` AND NOT IN `boot`, which is finding 11 of the round of
+      // 2026-11-06 and why this case now drives both phases. `deriveScopedRelations` reads the model
+      // registry, and AdonisJS imports a host's preload files inside `warmUp()`, after provider
+      // `boot` and after provider `start`; so in `boot` the subject was sol's own two chain
+      // relations and never one relation of the host's, and the verification reported clean over a
+      // set that could not contain the thing it exists to check. A case that only called `boot` is
+      // what let that stand, so the absence of this line is part of the finding.
+      assert.isUndefined(protectedSetReport())
+      await isolationWiring.ready!(ctx as never)
+
+      // ISO-05's observability half ran. The report is ABSENT before the phase that records it and
+      // present after, which is the distinction `protected_set_report.ts` keeps on purpose: a scrape
+      // in a process that never booted sol has no answer, and three gauges reading zero would
+      // publish "nothing is protected" as a measurement nobody made. Asserting it here is what makes
+      // the recording reachable rather than merely written: delete the `recordProtectedSet` call and
+      // this goes red, and the `isUndefined` above is what keeps the two phases from being
+      // interchangeable to a reader.
       const report = protectedSetReport()
       assert.isDefined(report)
       assert.deepEqual(
@@ -193,6 +206,13 @@ test.group('sol base classes', () => {
       __setIsolationPreconditionDepsForTests(undefined)
       __resetConfigForTests()
       __resetProtectedSetForTests()
+      // THE LATE-WIRING SEAM IS DISARMED TOO, which is finding 17 of the round of 2026-11-06.
+      // `boot` ARMS a module-level closure that wires any model registering afterwards, and that
+      // closure captures THIS case's adapter, THIS case's config and a stand-in db whose `connection`
+      // throws. Left armed, every model that any later spec registers is wired by it, which is the
+      // exact leak the comment below records being paid for once already. Its reset had no caller
+      // anywhere in the package, so the seam existed and did nothing.
+      __resetLateModelWiringForTests()
       for (const model of registered) modelRegistry.add(model)
       // These are process-wide statics on classes other specs import, so the restore is not
       // politeness: `scoped_transaction.spec.ts` paid six failures in another file for a seam this

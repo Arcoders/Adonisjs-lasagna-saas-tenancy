@@ -534,10 +534,21 @@ test.group("ISO-09's catalog GUC guard, armed", (group) => {
     // them, recorded the migration as applied, and left its own relation with no row security at
     // all. Sol cannot enumerate a host's models, because it never imports a host's files, which is
     // the property ISO-01's registration seam exists to preserve. What it can stop doing is
-    // applying a short set in SILENCE, so the migration raises a notice naming the relations it
-    // covered and saying what a missing one means.
+    // applying a short set in SILENCE, so the migration names the relations it covered and says
+    // what a missing one means.
+    //
+    // ON A CHANNEL SOMETHING READS, which is finding 14 of the round of 2026-11-06 and why this
+    // assertion changed. The repair wrote the diagnostic as a `DO $sol$ BEGIN RAISE NOTICE ... END
+    // $sol$`, and a PostgreSQL NOTICE is an asynchronous message delivered to the connection:
+    // node-postgres emits it on its client's `notice` event, and knex subscribes to no such event,
+    // Lucid exposes none, and nothing in sol listens. So the message was issued and reached nobody,
+    // which is the R4 shape inside the repair written to end a silence. This spec asserted the
+    // SQL spelling, so it pinned the broken channel rather than the property, and it is now the
+    // `console.log` that `node ace migration:run` actually shows. The coverage call and the sentence
+    // a host has to read are what matter and both are still asserted.
     assert.include(backofficeCode, 'registeredRelationPolicyCoverage()')
-    assert.include(backofficeCode, 'RAISE NOTICE')
+    assert.include(backofficeCode, 'console.log(')
+    assert.notInclude(backofficeCode, 'RAISE NOTICE')
     assert.include(backofficeCode, 'NO row security')
   })
 

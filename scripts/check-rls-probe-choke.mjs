@@ -165,7 +165,7 @@ export const DERIVATION_ARGUMENTS = [
       'optional read, and a ternary or a call here would be a column chosen by a condition',
   },
 ]
-export const HOST_METHOD = 'boot'
+export const HOST_METHOD = 'ready'
 
 /** The test-only setter rule 5 is about, and the one module allowed to declare and call it. */
 export const SEAM_SETTER = '__setIsolationPreconditionDepsForTests'
@@ -253,6 +253,75 @@ export function chokeCallsOf(source, fileName = 'module.ts', name = CHOKE) {
     return chain
   }
 
+  /**
+   * Whether a statement can transfer control OUT of the function that holds it.
+   *
+   * Nested functions are not descended into: a `return` inside an arrow passed to `app.booted(...)`
+   * returns from the arrow, and `ready` already has one of those above everything else.
+   */
+  const canLeaveTheFunction = (statement) => {
+    let found = false
+    const walk = (node) => {
+      if (found) return
+      if (
+        ts.isFunctionDeclaration(node) ||
+        ts.isFunctionExpression(node) ||
+        ts.isArrowFunction(node) ||
+        ts.isMethodDeclaration(node) ||
+        ts.isClassDeclaration(node)
+      ) {
+        return
+      }
+      if (ts.isReturnStatement(node)) found = `a return at line ${lineOf(sf, node)}`
+      else if (ts.isThrowStatement(node)) found = `a throw at line ${lineOf(sf, node)}`
+      if (!found) ts.forEachChild(node, walk)
+    }
+    walk(statement)
+    return found
+  }
+
+  /**
+   * What, if anything, lets control leave the host function before it reaches this call.
+   *
+   * WHY THIS EXISTS, AND IT IS THE HOLE THE ROUND OF 2026-11-06 PUT A PLANT THROUGH. `nesting`
+   * answers "is the call itself inside a conditional", which is the defect ISO-06 replaced, and it
+   * says nothing about whether the statement list ever gets there. One line above
+   * `installStatementGate(drivers)`:
+   *
+   *     if (config.isolation?.driver === 'sqlite-memory') return
+   *
+   * leaves every call unconditional, singular and top-level by the reading above, so rules 2, 8 and 9
+   * all passed, and every per-statement control in SCP-04 and SCP-05 was disarmed on a chosen driver
+   * while the suite sat at its exact declared floor of five. That is finding 8 of the round of
+   * 2026-11-05 ("the call can be deleted") one spelling along: the call stayed and became
+   * unreachable. A count of calls is not a proof that one runs.
+   *
+   * It is deliberately coarse. ANY preceding top-level statement that can return or throw makes the
+   * call conditionally reachable, whether or not this scan can decide the condition, because deciding
+   * it is exactly the judgement a gate must not make at the diff. Neither `boot` nor `ready` has such
+   * a statement today, which was measured before the rule was written rather than hoped for.
+   */
+  const skippableBy = (node, chain) => {
+    const fn = chain.find(
+      (p) =>
+        ts.isMethodDeclaration(p) ||
+        ts.isFunctionDeclaration(p) ||
+        ts.isFunctionExpression(p) ||
+        ts.isArrowFunction(p)
+    )
+    const body = fn?.body
+    if (body === undefined || !ts.isBlock(body)) return null
+    const statements = body.statements
+    const holder = chain.find((p) => statements.includes(p))
+    if (holder === undefined) return null
+    for (const statement of statements) {
+      if (statement === holder) break
+      const leaves = canLeaveTheFunction(statement)
+      if (leaves) return leaves
+    }
+    return null
+  }
+
   const visit = (node) => {
     if (
       ts.isCallExpression(node) &&
@@ -300,6 +369,7 @@ export function chokeCallsOf(source, fileName = 'module.ts', name = CHOKE) {
         line: lineOf(sf, node),
         nesting,
         host,
+        skippable: skippableBy(node, chain),
         // The raw count beside the shape, because rule 8's subject takes NO arguments and
         // `describeArguments` reports every arity but one as the single kind `arity`.
         argCount: node.arguments.length,
@@ -610,11 +680,25 @@ export function judge(state) {
             `the defect restored rather than a style question`
         )
       }
+      if (call.skippable) {
+        violations.push(
+          `rule 2: ${caller.path}:${call.line} calls ${CHOKE} after ${call.skippable} in the same ` +
+            `function, so control can leave before reaching it. An unconditional call a preceding ` +
+            `return can skip is not unconditional, which is finding 13 of the round of 2026-11-06: ` +
+            `a plant of one early return left this gate green with every per-statement control off`
+        )
+      }
       if (call.host !== HOST_METHOD) {
         violations.push(
           `rule 2: ${caller.path}:${call.line} calls ${CHOKE} inside ${call.host ?? '<top level>'} ` +
-            `and not inside ${HOST_METHOD}. ISO-06's fail posture requires the refusal to land ` +
-            `before start() installs the request macro, which is what boot gives it`
+            `and not inside ${HOST_METHOD}. It has to run in the phase that can SEE the host's ` +
+            `models: AdonisJS imports the preload files inside warmUp(), after provider boot() and ` +
+            `after provider start(), so in either of those phases the derivation's subject is sol's ` +
+            `own two chain relations and not one relation of the host's, which is finding 11 of the ` +
+            `round of 2026-11-06. This pin used to read "boot", on the premise that the refusal has ` +
+            `to land before start() installs the request macro; that premise is true about the ` +
+            `ordering and was false about the subject, and a verification of the wrong set is not ` +
+            `made right by running it early`
         )
       }
       // Rule 3.
@@ -702,6 +786,14 @@ export function judge(state) {
             `first query because a condition was false has no filter at all`
         )
       }
+      if (call.skippable) {
+        violations.push(
+          `rule 8: ${caller.path}:${call.line} calls ${HOOKS} after ${call.skippable} in the same ` +
+            `function, so control can leave before the hooks are installed. See rule 2's note: ` +
+            `finding 13 of the round of 2026-11-06 is that counting calls proves nothing about ` +
+            `whether one runs`
+        )
+      }
     }
 
     // Rule 9: SCP-04's and SCP-05's per-statement install, on the same footing as rules 7 and 8 and
@@ -732,6 +824,16 @@ export function judge(state) {
           `rule 9: ${caller.path}:${call.line} calls ${STATEMENT_GATE} inside ${call.nesting}. The ` +
             `patch is process-wide and installed once, so a host that reached its first statement ` +
             `because a condition was false has no per-statement check at all, on any route`
+        )
+      }
+      if (call.skippable) {
+        violations.push(
+          `rule 9: ${caller.path}:${call.line} calls ${STATEMENT_GATE} after ${call.skippable} in ` +
+            `the same function, so control can leave before the patch is installed. This is the ` +
+            `exact plant finding 13 of the round of 2026-11-06 put through this rule: one early ` +
+            `return above this line disarmed SCP-04's statement-time compare and SCP-05's ` +
+            `authority check on every route, and this gate exited 0 while the suite sat at its ` +
+            `declared floor`
         )
       }
     }
@@ -822,13 +924,16 @@ const CLEAN_PRELUDE = `    const protectedRelations = deriveScopedRelations(
     registerRelationScopeHooksFromRegistry()
     installStatementGate(drivers)`
 
-const bootWith = (body) => `import { deriveScopedRelations } from '../isolation/x.js'
+// THE HOST METHOD IS `ready` AND NOT `boot`, moved with HOST_METHOD by finding 11 of the round of
+// 2026-11-06: the derivation has to run in the phase that can see the host's models, which AdonisJS
+// imports inside warmUp(), after provider boot() and after provider start().
+const wiringWith = (body) => `import { deriveScopedRelations } from '../isolation/x.js'
 import { assertIsolationPreconditions } from '../isolation/y.js'
 import { registerRelationScopeHooksFromRegistry } from '../isolation/z.js'
 import { installStatementGate } from '../isolation/w.js'
 
 export const isolationWiring = {
-  async boot(ctx: unknown): Promise<void> {
+  async ready(ctx: unknown): Promise<void> {
 ${body}
   },
 }
@@ -840,7 +945,7 @@ const RECORD_CLEAN = `export const DRIVER_CATALOG = {
 }
 `
 
-const CLEAN_BOOT = bootWith(`${CLEAN_PRELUDE}
+const CLEAN_BOOT = wiringWith(`${CLEAN_PRELUDE}
     await assertIsolationPreconditions(protectedRelations)`)
 
 function fixture(scratch, name, modules) {
@@ -879,7 +984,8 @@ function selfTest() {
   const clean = chokeCallsOf(CLEAN_BOOT, 'src/boot/isolation_wiring.ts')
   say('reader: the clean call is found once', clean.length === 1)
   say('reader: it is unconditional', clean[0]?.nesting === null, JSON.stringify(clean[0]))
-  say('reader: its host is boot', clean[0]?.host === 'boot', JSON.stringify(clean[0]))
+  say('reader: its host is ready', clean[0]?.host === 'ready', JSON.stringify(clean[0]))
+  say('reader: nothing can skip it', clean[0]?.skippable === null, JSON.stringify(clean[0]))
   say('reader: its argument is an identifier', clean[0]?.arg.kind === 'identifier')
   say('reader: and the identifier is named', clean[0]?.arg.detail === 'protectedRelations')
   say(
@@ -888,43 +994,43 @@ function selfTest() {
   )
   say(
     'reader: an if is reported as the nesting',
-    chokeCallsOf(bootWith(`    if (x) await assertIsolationPreconditions(r)`))[0]?.nesting === 'an if'
+    chokeCallsOf(wiringWith(`    if (x) await assertIsolationPreconditions(r)`))[0]?.nesting === 'an if'
   )
   say(
     'reader: a && is reported as the nesting',
-    chokeCallsOf(bootWith(`    x && (await assertIsolationPreconditions(r))`))[0]?.nesting === 'a &&'
+    chokeCallsOf(wiringWith(`    x && (await assertIsolationPreconditions(r))`))[0]?.nesting === 'a &&'
   )
   say(
     'reader: a loop is reported as the nesting',
-    chokeCallsOf(bootWith(`    for (const p of ps) await assertIsolationPreconditions(r)`))[0]?.nesting === 'a loop'
+    chokeCallsOf(wiringWith(`    for (const p of ps) await assertIsolationPreconditions(r)`))[0]?.nesting === 'a loop'
   )
   say(
     'reader: a try is reported as the nesting, because a swallowed refusal is no refusal',
-    chokeCallsOf(bootWith(`    try { await assertIsolationPreconditions(r) } catch {}`))[0]?.nesting === 'a try'
+    chokeCallsOf(wiringWith(`    try { await assertIsolationPreconditions(r) } catch {}`))[0]?.nesting === 'a try'
   )
   say(
     'reader: a ternary argument is not an identifier',
-    chokeCallsOf(bootWith(`    await assertIsolationPreconditions(c ? r : [])`))[0]?.arg.kind === 'conditional'
+    chokeCallsOf(wiringWith(`    await assertIsolationPreconditions(c ? r : [])`))[0]?.arg.kind === 'conditional'
   )
   say(
     'reader: a filtered argument is read as a call',
-    chokeCallsOf(bootWith(`    await assertIsolationPreconditions(r.filter(() => f))`))[0]?.arg.kind === 'call'
+    chokeCallsOf(wiringWith(`    await assertIsolationPreconditions(r.filter(() => f))`))[0]?.arg.kind === 'call'
   )
   say(
     'reader: a member access argument is read as a member',
-    chokeCallsOf(bootWith(`    await assertIsolationPreconditions(state.relations)`))[0]?.arg.kind === 'member'
+    chokeCallsOf(wiringWith(`    await assertIsolationPreconditions(state.relations)`))[0]?.arg.kind === 'member'
   )
   say(
     'reader: a spread argument is read as a spread',
-    chokeCallsOf(bootWith(`    await assertIsolationPreconditions(...rs)`))[0]?.arg.kind === 'spread'
+    chokeCallsOf(wiringWith(`    await assertIsolationPreconditions(...rs)`))[0]?.arg.kind === 'spread'
   )
   say(
     'reader: a second argument is read as arity',
-    chokeCallsOf(bootWith(`    await assertIsolationPreconditions(r, db)`))[0]?.arg.kind === 'arity'
+    chokeCallsOf(wiringWith(`    await assertIsolationPreconditions(r, db)`))[0]?.arg.kind === 'arity'
   )
   say(
     'reader: a call inside an inner function reports that function as the host',
-    chokeCallsOf(bootWith(`    const later = async () => { await assertIsolationPreconditions(r) }\n    await later()`))[0]?.host === 'later'
+    chokeCallsOf(wiringWith(`    const later = async () => { await assertIsolationPreconditions(r) }\n    await later()`))[0]?.host === 'later'
   )
   say(
     'reader: a derivation bound through await is still a binding',
@@ -950,7 +1056,7 @@ function selfTest() {
 
     const conditional = readPackage(
       fixture(scratch, 'conditional', {
-        'src/boot/isolation_wiring.ts': bootWith(`${CLEAN_PRELUDE}
+        'src/boot/isolation_wiring.ts': wiringWith(`${CLEAN_PRELUDE}
     if (config.isolation.driver === 'rowscope-pg') await assertIsolationPreconditions(protectedRelations)`),
       })
     )
@@ -960,7 +1066,7 @@ function selfTest() {
 
     const filtered = readPackage(
       fixture(scratch, 'filtered', {
-        'src/boot/isolation_wiring.ts': bootWith(`${CLEAN_PRELUDE}
+        'src/boot/isolation_wiring.ts': wiringWith(`${CLEAN_PRELUDE}
     await assertIsolationPreconditions(protectedRelations.filter(() => config.isolation.rowScopeRls))`),
       })
     )
@@ -970,7 +1076,7 @@ function selfTest() {
 
     const ternary = readPackage(
       fixture(scratch, 'ternary', {
-        'src/boot/isolation_wiring.ts': bootWith(`${CLEAN_PRELUDE}
+        'src/boot/isolation_wiring.ts': wiringWith(`${CLEAN_PRELUDE}
     await assertIsolationPreconditions(config.isolation.driver === 'rowscope-pg' ? protectedRelations : [])`),
       })
     )
@@ -996,7 +1102,7 @@ function selfTest() {
 
     const wrongIdentifier = readPackage(
       fixture(scratch, 'wrong-identifier', {
-        'src/boot/isolation_wiring.ts': bootWith(`${CLEAN_PRELUDE}
+        'src/boot/isolation_wiring.ts': wiringWith(`${CLEAN_PRELUDE}
     const chosen = protectedRelations
     await assertIsolationPreconditions(chosen)`),
       })
@@ -1042,7 +1148,7 @@ function selfTest() {
     for (const plant of derivationPlants) {
       const pkg = readPackage(
         fixture(scratch, plant.name, {
-          'src/boot/isolation_wiring.ts': bootWith(
+          'src/boot/isolation_wiring.ts': wiringWith(
             `${CLEAN_PRELUDE.replace(plant.replacing, plant.arg)}
     await assertIsolationPreconditions(protectedRelations)`
           ),
@@ -1055,7 +1161,7 @@ function selfTest() {
 
     const wrongArity = readPackage(
       fixture(scratch, 'derivation-arity', {
-        'src/boot/isolation_wiring.ts': bootWith(`    const protectedRelations = deriveScopedRelations(models())
+        'src/boot/isolation_wiring.ts': wiringWith(`    const protectedRelations = deriveScopedRelations(models())
     registerRelationScopeHooksFromRegistry()
     await assertIsolationPreconditions(protectedRelations)`),
       })
@@ -1099,7 +1205,7 @@ function selfTest() {
     ]
     for (const plant of hookPlants) {
       const pkg = readPackage(
-        fixture(scratch, plant.name, { 'src/boot/isolation_wiring.ts': bootWith(plant.body) })
+        fixture(scratch, plant.name, { 'src/boot/isolation_wiring.ts': wiringWith(plant.body) })
       )
       const out = judge(pkg).violations
       say(`rule 8: ${plant.what} is red`, out.some((v) => v.startsWith('rule 8')), JSON.stringify(out))
@@ -1141,10 +1247,30 @@ function selfTest() {
         says: '2 time(s)',
         what: 'the install written twice, which is the other direction of exactly one',
       },
+      // THE PLANT THAT DEFEATED THIS GATE, reproduced verbatim as finding 13 of the round of
+      // 2026-11-06 wrote it. One early return above the prelude leaves every call singular,
+      // unconditional and top-level, and before `skippable` existed this exited 0 with SCP-04's
+      // statement-time compare and SCP-05's authority check installed on nothing.
+      {
+        name: 'gate-skipped-by-return',
+        body: `    if (config.isolation?.driver === 'sqlite-memory') return
+${CLEAN_PRELUDE}
+    await assertIsolationPreconditions(protectedRelations)`,
+        says: 'a return at line',
+        what: 'an early return above the install, so the patch is never reached on a chosen driver',
+      },
+      {
+        name: 'gate-skipped-by-throw',
+        body: `    if (!config.isolation) throw new Error('no isolation block')
+${CLEAN_PRELUDE}
+    await assertIsolationPreconditions(protectedRelations)`,
+        says: 'a throw at line',
+        what: 'a preceding throw, which leaves the function by the other door',
+      },
     ]
     for (const plant of gatePlants) {
       const pkg = readPackage(
-        fixture(scratch, plant.name, { 'src/boot/isolation_wiring.ts': bootWith(plant.body) })
+        fixture(scratch, plant.name, { 'src/boot/isolation_wiring.ts': wiringWith(plant.body) })
       )
       const out = judge(pkg).violations
       say(`rule 9: ${plant.what} is red`, out.some((v) => v.startsWith('rule 9')), JSON.stringify(out))

@@ -58,6 +58,9 @@ export default class ReadReplicaService {
   readonly #stickyHashCache = new Map<string, number>()
   readonly #lru = new ConnectionLru({
     label: 'ReadReplicaService',
+    // A replica connection is a PostgreSQL connection, which is the whole of F88: this pool is the
+    // one that was built without a ceiling and whose connections went uncounted.
+    resource: 'database',
     cap: () =>
       getConfig().tenantReadReplicas?.maxReplicaConnections ??
       CONFIG_DEFAULTS.tenantReadReplicas.maxReplicaConnections,

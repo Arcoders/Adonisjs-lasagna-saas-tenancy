@@ -8,7 +8,11 @@ import { declaredPlane } from '../../models/unpublished/isolation_kind.js'
 // SCP-05's actor read; if it also imported this module to install the patch the two would be a
 // cycle, so `boot/isolation_wiring.ts` is the caller and the dependency runs one way.
 import { assertClientBelongsToScope, assertPlatformActorStillOpen } from './tenant_adapter.js'
-import { scopedTransactionOfBuilder, scopeOfClient } from '../../scope/scoped_transaction.js'
+import {
+  knexTransactionOfBuilder,
+  scopedTransactionOfBuilder,
+  scopeOfClient,
+} from '../../scope/scoped_transaction.js'
 import { assertScopeWithinHorizon } from '../../identity/tenant_context_resolver.js'
 
 /**
@@ -115,23 +119,32 @@ export function installStatementGate(drivers: {
     // preferred, a builder routed with this scope's own transaction and THEN retargeted by
     // `useTransaction(foreign)` compared the routed one, passed, and ran on the foreign connection:
     // the same hole in a narrower shape, introduced by the repair for it.
+    //
+    // AND AN UNBRANDED TRANSACTION IS ASKED FOR LAST, which is finding 4 of the round of 2026-11-06
+    // and the hole the two readers above left between them. Both answer only for a transaction sol
+    // can recognise: the brand on the knex client, or a Lucid transaction the builder itself holds.
+    // A transaction the HOST opened with `db.transaction()` and attached with `useTransaction` is
+    // neither, so `held` was `undefined` and the compare was skipped entirely. That is F94's read
+    // half still open on the exact route the repair of finding 7 was written for, and it disagreed
+    // with sol's own other door: `Model.query({ client: plainTrx })` has always been refused
+    // `unbranded-client` here. `knexTransactionOfBuilder` answers for the unbranded case so the two
+    // spellings reach one compare and one refusal. It is asked LAST because a branded client is also
+    // a transacting client, so the order is what keeps the branded route reading its own brand.
+    const model = builder.model
+    // `declaredPlane` and not `planeOf`: a model with no plane belongs to the host and not to sol,
+    // and refusing it here would break every non-sol Lucid model in the process. Read ONCE now,
+    // because the horizon below needs the same answer: see finding 3 of the round of 2026-11-06.
+    const plane = model ? declaredPlane(model) : undefined
     const retargeted = scopedTransactionOfBuilder(builder)
     const direct = builder.client
     const held =
       retargeted ??
       ((direct as { isTransaction?: unknown } | undefined)?.isTransaction === true
         ? direct
-        : undefined)
-    if (held !== undefined) {
-      const model = builder.model
-      // `declaredPlane` and not `planeOf`: a model with no plane belongs to the host and not to sol,
-      // and refusing it here would break every non-sol Lucid model in the process.
-      const plane = model ? declaredPlane(model) : undefined
-      if (plane !== undefined) {
-        assertClientBelongsToScope(held as { connectionName?: string }, plane, () =>
-          drivers.active()
-        )
-      }
+        : undefined) ??
+      knexTransactionOfBuilder(builder)
+    if (held !== undefined && plane !== undefined) {
+      assertClientBelongsToScope(held as { connectionName?: string }, plane, () => drivers.active())
     }
 
     // SCP-01 ON EVERY STATEMENT, which is finding 10 of the round of 2026-11-05. The horizon was
@@ -142,7 +155,31 @@ export function installStatementGate(drivers: {
     // mechanism field says the horizon is re-read on EVERY query and names two exceptions that are
     // neither of these. Here it covers every builder statement, relation builders included, because
     // they inherit this prototype.
-    assertScopeWithinHorizon(Date.now())
+    //
+    // AND IT IS GATED BY THE PLANE, EXACTLY AS THE COMPARE ABOVE IS, which is finding 3 of the round
+    // of 2026-11-06 and the worst thing this gate has done. The call was unconditional, two lines
+    // below a comment saying that refusing a model sol does not route "would break every non-sol
+    // Lucid model in the process", which is precisely what it did: this is a patch on a DEPENDENCY'S
+    // prototype, so a host's own `Order` model, declaring no plane and asking sol for nothing, was
+    // refused `E_TENANT_SCOPE_EXPIRED` whenever the surrounding sol scope had aged out. The widening
+    // was not noticed because the suite has no host-owned model in it, which is the shape of a
+    // control whose subject nobody enumerated.
+    //
+    // THE CENTRAL PLANE IS EXEMPT AND THE REASON IS SCP-04'S OWN, not a convenience. The first line
+    // of `assertClientBelongsToScope` is `if (plane === 'central') return`, under a docblock saying
+    // the central plane "reaches the tenants registry, which belongs to no tenant, so there is no
+    // scope for a client to belong to". A horizon is an expiry on a scope's authority over one
+    // tenant's data, and the central plane carries none: `PLANE_ROW_SCOPE` has a tenant entry and a
+    // backoffice entry and no third, and a central-plane read needs no scope at all, so bounding it
+    // by a live scope's horizon refuses a read it does not protect. It also broke the refusal's own
+    // prescription. `TenantScopeExpiredException` says "Long work must re-enter through tenancy.run,
+    // which re-classifies the tenant", re-classification is a read of the central-plane registry, and
+    // a host's `catch` runs INSIDE the scope that just expired, so the remedy the message names was
+    // refused by the control that named it. Written as `!== 'central'` rather than as a two-plane
+    // allowlist so a fourth plane arrives fail-closed and under this check rather than outside it.
+    if (plane !== undefined && plane !== 'central') {
+      assertScopeWithinHorizon(Date.now())
+    }
     await assertPlatformActorStillOpen()
     return original.apply(this, args)
   }
@@ -203,9 +240,19 @@ function installPivotWriteGate(drivers: {
   prototype.exec = async function patched(this: unknown, ...args: unknown[]) {
     // THE COMPARE RUNS BEFORE THE AWAIT, which is the order `execQuery` already uses and which this
     // half did not: the authority check is a ledger round trip, and a statement that does not belong
-    // to the active scope should be refused without paying for one. The ordering is also what makes
-    // the compare observable at all, which its own witness measured: anything after the first await
-    // reads the scope a microtask later than the statement was issued.
+    // to the active scope should be refused without paying for one. It also keeps the two refusals
+    // in a fixed order, so a statement that is both outside its scope and carrying a revoked session
+    // reports the tenant confusion rather than whichever check happened to resolve first.
+    //
+    // THE REASON THIS COMMENT USED TO GIVE WAS FALSE, which is finding 19 of the round of
+    // 2026-11-06, and it is worth leaving the correction here because it reads so plausibly. It said
+    // the ordering "is also what makes the compare observable at all", because "anything after the
+    // first await reads the scope a microtask later than the statement was issued". It does not:
+    // `tenancy`'s store is an `AsyncLocalStorage`, whose context propagates across every await in
+    // the same asynchronous execution, so a read after `await assertPlatformActorStillOpen()`
+    // returns the same scope object as a read before it. Nothing was measured; a microtask boundary
+    // was assumed to behave like a scope exit. The ordering is still right, for the two reasons
+    // above, which is exactly why a false reason for a correct line survives review.
     const client = (this as { client?: unknown }).client
     if ((client as { isTransaction?: unknown } | undefined)?.isTransaction === true) {
       const carried = scopeOfClient(client)

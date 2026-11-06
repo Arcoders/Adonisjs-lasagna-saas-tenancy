@@ -222,6 +222,10 @@ export function scopedTransactionOfBuilder(
   const client = (builder as { knexQuery?: { client?: unknown } } | null | undefined)?.knexQuery
     ?.client
   if (client === null || typeof client !== 'object') return undefined
+  // Deliberately NOT routed through `knexTransactionOfBuilder` below, although every client this
+  // function can succeed on is one that reader also admits. The two tests are independent so that
+  // the branded route cannot be broken by a change to the `transacting` reading, which is a fact
+  // about a dependency's internals rather than about sol's own mint.
   const carried = (client as Record<symbol, unknown>)[SCOPED_TRANSACTION_KEY]
   // Held to the same structural reading `scopeOfClient` uses, so a value planted on the knex client
   // by anything other than the mint above is not a scope: it has to carry a readable brand.
@@ -235,6 +239,41 @@ export function scopedTransactionOfBuilder(
   return carried as { connectionName?: string }
 }
 // @sol-invariant-end SCP-04
+
+/**
+ * The knex transaction client a builder's statement will really run on, BRANDED OR NOT.
+ *
+ * WHY THIS EXISTS BESIDE ITS BRANDED SIBLING, which is finding 4 of the round of 2026-11-06 and a
+ * hole the repair of finding 7 left behind rather than opened. `scopedTransactionOfBuilder` answers
+ * only for a client the mint branded, so the per-statement gate read `undefined` for a transaction
+ * the host opened itself and skipped its whole compare. That is F94's shape surviving on the one
+ * spelling the repair was written for: `Model.query({ client: plainTrx })` is refused
+ * `unbranded-client` today, and `Model.useTransaction(plainTrx)` reached the engine with nothing
+ * compared, so the two routes to the same confusion disagreed. The gate asks this reader last, so an
+ * unbranded transaction is handed to the same compare and gets the same refusal.
+ *
+ * `transacting === true` IS KNEX'S OWN MARK AND WAS MEASURED, not inferred from a name. Knex builds a
+ * transaction's client in `makeTxClient` (`knex/lib/execution/transaction.js:342`) and line 348 of
+ * that function is `trxClient.transacting = true`; nothing in `lib/client.js` sets the field on a
+ * base client, and knex itself reads `this.client.transacting` at line 208 of the same file to choose
+ * a savepoint over a BEGIN. So it is the fact knex uses to answer this very question, on the object
+ * `transacting(t)` assigns to `builder.knexQuery.client`.
+ *
+ * IT IS A READ OF A DEPENDENCY'S INTERNALS AND THAT IS ITS WEAKNESS, stated rather than implied. A
+ * knex major that renames the field makes this reader answer `undefined`, which fails OPEN: the
+ * unbranded route would go uncompared again. `ISO-16`'s engine pin does not cover knex, so what holds
+ * it is `isolation_statement_gate.spec.ts`'s case asserting the mark on a client built by the
+ * installed knex, which goes red on the upgrade that moves it rather than on the first host query.
+ */
+export function knexTransactionOfBuilder(
+  builder: unknown
+): { connectionName?: string } | undefined {
+  const client = (builder as { knexQuery?: { client?: unknown } } | null | undefined)?.knexQuery
+    ?.client
+  if (client === null || typeof client !== 'object') return undefined
+  if ((client as { transacting?: unknown }).transacting !== true) return undefined
+  return client as { connectionName?: string }
+}
 
 /**
  * The scope facts a client carries, or `undefined` when it carries none.

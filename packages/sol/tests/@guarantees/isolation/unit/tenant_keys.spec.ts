@@ -175,8 +175,16 @@ test.group('ISO-17 the carried statement is the measured one', () => {
     // gate, because they are the only licensed difference and a reader of the suite should see what
     // they are.
     assert.notInclude(TENANT_KEY_DERIVATION_SQL, 'public.sol_declared')
-    assert.include(TENANT_KEY_DERIVATION_SQL, 'unnest($2::text[], $3::text[], $4::text[])')
-    assert.include(TENANT_KEY_DERIVATION_SQL, '$1::regnamespace')
+    // `?` and not `$n`: finding 1 of the round of 2026-11-06. knex substitutes `?` and `:name` only,
+    // so the `$n` these two lines used to assert meant the statement threw `Expected 4 bindings, saw
+    // 0` before reaching a socket. The five-binding call site is witnessed below.
+    assert.include(TENANT_KEY_DERIVATION_SQL, 'unnest(?::text[], ?::text[], ?::text[])')
+    assert.include(TENANT_KEY_DERIVATION_SQL, '?::regnamespace')
+    // The schema appears twice and `?` is positional, so the binding count is five. Asserted as a
+    // COUNT of placeholders rather than trusting the call site, because knex matches the two and a
+    // statement whose `?` count drifts from its caller's array is the defect this whole group is
+    // about.
+    assert.equal(TENANT_KEY_DERIVATION_SQL.split('?').length - 1, 5)
   })
 
   test('and it resolves a declared name schema-qualified, never through search_path', ({
@@ -187,7 +195,7 @@ test.group('ISO-17 the carried statement is the measured one', () => {
     // every declared name to NULL, so the derivation would find no relation to judge on a host that
     // has the defect.
     assert.include(TENANT_KEY_DERIVATION_SQL, 'to_regclass')
-    assert.include(TENANT_KEY_DERIVATION_SQL, "($1 || '.' || relname)")
+    assert.include(TENANT_KEY_DERIVATION_SQL, "(? || '.' || relname)")
   })
 
   test('it reads a constraint once, at conparentid = 0', ({ assert }) => {

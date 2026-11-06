@@ -161,7 +161,9 @@ const MUTANTS = [
     mustKill: 'self-test',
     what: 'the declared name resolved through search_path again',
     file: F.probe,
-    from: "         to_regclass(CASE WHEN strpos(relname, '.') > 0 THEN relname ELSE ($1 || '.' || relname) END) AS relid,",
+    // `?` and not `$1` since finding 1 of the round of 2026-11-06: the placeholder this statement
+    // carried was PostgreSQL's and not knex's, so the body this mutant anchors on could not execute.
+    from: "         to_regclass(CASE WHEN strpos(relname, '.') > 0 THEN relname ELSE (? || '.' || relname) END) AS relid,",
     to: '         to_regclass(relname) AS relid,',
     why: "the clause whose absence is this whole invariant answering silently green. ISO-15 empties search_path for the duration of its own axes, so an unqualified to_regclass there resolves every declared name to NULL and the derivation finds no relation to judge. It was measured on a live cluster as G8-GG1 and G8-GG2, and it is the reason the gate holds the body rather than trusting it",
   },

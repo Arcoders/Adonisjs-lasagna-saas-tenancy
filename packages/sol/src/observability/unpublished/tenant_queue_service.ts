@@ -55,6 +55,13 @@ export default class TenantQueueService {
   // evicted, so an in-flight dispatch is never severed.
   readonly #lru = new ConnectionLru({
     label: 'TenantQueueService',
+    // A BullMQ `Queue` owns an IOREDIS connection and no database connection, so this pool is
+    // bounded by `queue.maxOpenQueues` alone and takes no part in the PostgreSQL process budget.
+    // Finding 8 of the round of 2026-11-06: until the option existed, every handle here was counted
+    // against the server's `max_connections` and, once the ceiling began driving eviction, a
+    // PostgreSQL condition closed Redis handles while discarding the grace window, which is exactly
+    // what the class docblock above promises never happens to an in-flight dispatch.
+    resource: 'redis',
     cap: () => getConfig().queue.maxOpenQueues,
     graceMs: () => getConfig().queue.queueIdleGraceMs,
     release: async (tenantId) => {

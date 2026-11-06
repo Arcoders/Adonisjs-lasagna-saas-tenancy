@@ -200,7 +200,18 @@ export async function withTenantRls<T>(
   // So the two requests are reported as disagreeing, because they do: inside a scope for this
   // tenant sol already knows the connection, and a different one may not even carry the policy this
   // function sets a setting for. A refusal naming both is worth more than either silent choice.
-  if (sameTenantScope && options.connectionName !== undefined) {
+  // IT IS TESTED ON THE ROUTE THAT WOULD DROP IT AND NOT ON THE SCOPE ALONE, which is finding 10 of
+  // the round of 2026-11-06. The condition was `sameTenantScope && connectionName !== undefined`,
+  // tested ABOVE the `transactor` branch, so the refusal fired on a call that was never going to take
+  // the scoped mint: a caller passing `transactor` AND `connectionName` was refused by a message whose
+  // own last clause recommends "pass your own transactor opened on that connection", which is exactly
+  // what they had done. A control that refuses the remedy it prescribes is worse than no control, and
+  // it broke a shape that worked before this branch existed, because the carried path honours both
+  // options together. So the two requests are only in conflict when sol would mint the transaction
+  // itself, and that is what `wouldMintFromScope` says.
+  const wouldMintFromScope = options.transactor === undefined && sameTenantScope
+
+  if (wouldMintFromScope && options.connectionName !== undefined) {
     throw new Error(
       `@adonisjs-lasagna/sol: withTenantRls was given connectionName ` +
         `"${options.connectionName}" while a scope for tenant ${tenantId} is active. The scoped ` +
@@ -212,7 +223,7 @@ export async function withTenantRls<T>(
     )
   }
 
-  if (options.transactor === undefined && sameTenantScope) {
+  if (wouldMintFromScope) {
     return withScopedTenantRls(active, options.gucName ?? DEFAULT_RLS_GUC, fn)
   }
 

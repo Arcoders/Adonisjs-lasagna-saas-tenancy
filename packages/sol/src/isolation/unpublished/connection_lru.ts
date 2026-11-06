@@ -20,9 +20,35 @@ export const DEFAULT_MAX_TENANT_CONNECTIONS = 50
  */
 export const DEFAULT_EVICTION_GRACE_MS = 30_000
 
+/**
+ * What a pool built on this registry actually holds.
+ *
+ * WHY THIS IS A REQUIRED OPTION AND NOT A DEFAULT, which is finding 8 of the round of 2026-11-06.
+ * `ConnectionLru` is a bounded, in-use-aware handle registry, and sol uses it for two different
+ * resources: three pools of PostgreSQL connections, and `TenantQueueService`'s map of BullMQ `Queue`
+ * handles, each of which owns an IOREDIS connection and no database connection at all. Until this
+ * option existed the registry could not tell them apart, and two things followed that nobody had
+ * asked for. Every Redis handle was counted by `openConnectionCount()`, so it consumed this
+ * process's share of PostgreSQL's `max_connections`. And since `evictIfNeeded` began reclaiming
+ * against the process ceiling, a PostgreSQL condition closed Redis handles, ignoring the grace
+ * window to do it, which makes `TenantQueueService`'s own docblock false where it says "a handle
+ * touched within the grace window is never evicted, so an in-flight dispatch is never severed".
+ *
+ * It is a closed vocabulary rather than a boolean because the fact is what the pool holds, which is
+ * a property of the pool, and budget membership is derived from it here. It has NO DEFAULT for
+ * ISO-01's reason: a fourth pool added without a thought about the budget is a compile error naming
+ * this field, and the one pool that got it wrong got it wrong by not being asked.
+ */
+export type PooledResource = 'database' | 'redis'
+
 export interface ConnectionLruOptions {
   /** Human-readable owner for log lines (e.g. `'SchemaPgDriver'`). */
   label: string
+  /**
+   * What this pool holds. `'database'` joins the process connection budget and is bound by its
+   * ceiling; anything else is bounded by its own `cap` alone. See {@link PooledResource}.
+   */
+  resource: PooledResource
   /** Max entries before eviction kicks in. Read lazily so config changes apply. */
   cap: () => number
   /** In-use grace window in ms. Read lazily. */
@@ -85,11 +111,23 @@ export default class ConnectionLru {
   /** Removes this pool from the process budget. Held so a spec can build a pool and drop it. */
   readonly #leaveBudget: () => void
 
+  /** Whether this pool's handles are database connections, so the process budget governs them. */
+  readonly #inDatabaseBudget: boolean
+
   constructor(private readonly opts: ConnectionLruOptions) {
     // F88: joining the budget is the constructor's business and not the caller's. A pool whose
     // owner had to remember to pass a ceiling is the pool the replica service was written as, and
     // the count includes the draining ones because a pool that is being torn down still holds its
     // server connections until it has finished.
+    //
+    // BUT ONLY A POOL OF DATABASE CONNECTIONS JOINS IT, which is finding 8 of the round of
+    // 2026-11-06: the budget is PostgreSQL's `max_connections` divided, and a BullMQ queue handle
+    // owns an ioredis connection and no database connection. See {@link PooledResource}.
+    this.#inDatabaseBudget = opts.resource === 'database'
+    if (!this.#inDatabaseBudget) {
+      this.#leaveBudget = () => {}
+      return
+    }
     this.#leaveBudget = registerConnectionPool({
       label: opts.label,
       // DRAINING ENTRIES ARE COUNTED ONCE, not twice, corrected 2026-11-05 and found by the witness
@@ -193,7 +231,33 @@ export default class ConnectionLru {
   #victim(ignoreGrace = false): string | undefined {
     const graceMs = this.opts.graceMs()
     const now = this.#now()
+    // THE NEWEST ENTRY IS NEVER A VICTIM OF THE GRACE-IGNORING SHED, which is finding 7 of the round
+    // of 2026-11-06 and a hole the repair of finding 6 opened at the exact point it closed one.
+    //
+    // WHAT IT MEASURED. `connect()`'s tail is `manager.add(name)`, `touch(name)`, `evictIfNeeded()`,
+    // `return db.connection(name)` (`pooled_pg_driver.ts`). `touch` re-inserts, so at the moment the
+    // shed runs the name being admitted is LAST in insertion order, and the three guards that would
+    // normally protect it do not: its grace window is what `ignoreGrace` discards, and it holds no
+    // LEASE, because a lease is taken at the scope door in `bindTenantScope` and never in
+    // `connect()`, which is F87's own recorded divergence. So on a node at its ceiling whose older
+    // connections are all leased by live scopes, the only entry the shed could find was the one
+    // `connect()` was about to return, and the caller got back a connection whose release had
+    // already begun draining. Reproduced on the real registry.
+    //
+    // ONE ENTRY IS ALL THAT IS EXCLUDED, so finding 6's repair still holds: on a warm node every
+    // entry is inside its grace window and the shed can still close any of them but the newest, so
+    // it continues to make progress where the grace-respecting reader found nothing. When the newest
+    // is the only candidate there is genuinely nothing to shed, and `atHardCeiling` then refuses the
+    // admission, which is the honest answer and the one that tier exists to give.
+    //
+    // It is scoped to `ignoreGrace` because the grace-respecting reader already protects the newest
+    // entry: `touch` stamped it at `now`, so `now - touchedAt` is zero and no positive window admits
+    // it. Spelling it for both would be a second mechanism for a case one already covers.
+    const newest = this.#map.size - 1
+    let index = -1
     for (const [name, touchedAt] of this.#map) {
+      index++
+      if (ignoreGrace && index === newest) continue
       if (!ignoreGrace && now - touchedAt <= graceMs) continue
       if (connectionIsLeased(name, now)) continue
       return name
@@ -272,7 +336,10 @@ export default class ConnectionLru {
    * backpressure rather than a wall.
    */
   atHardCeiling(): boolean {
-    if (!atOrOverCeiling()) return false
+    // THE DATABASE BUDGET GOVERNS DATABASE POOLS ONLY, which is finding 8 of the round of 2026-11-06.
+    // See {@link PooledResource}: a BullMQ handle's ioredis connection is not one of PostgreSQL's
+    // `max_connections`, so neither this refusal nor the shed below may be driven by that ceiling.
+    if (!this.#inDatabaseBudget || !atOrOverCeiling()) return false
     // The same victim the shed below will look for, so the warning's "one shed in progress" is a
     // fact rather than a guess: it used to ask the grace-respecting reader while the shed asked the
     // same one, and on a warm node both answered none while the message still promised room.
@@ -299,9 +366,18 @@ export default class ConnectionLru {
             .map((pool) => `${pool.label}=${pool.open}`)
             .join(', ')}, plus ${INFRASTRUCTURE_CONNECTIONS} infrastructure), with ${leased} ` +
           `connection(s) leased by a live tenant scope and ` +
+          // IT REPORTS THE FACT AND NOT THE OUTCOME, which is finding 16 of the round of
+          // 2026-11-06. It said "one shed in progress, so the next admission should find room", and
+          // the second clause is a PREDICTION this code cannot make: `releaseWhenIdle` declines a
+          // connection with a query in flight and one whose pool it could not read, and
+          // `evictIfNeeded` then puts the entry back with a fresh heartbeat, so a shed that was
+          // asked for is not a slot that appeared. An operator reading the old text and still
+          // seeing 503s would conclude the ceiling was lying to them, when what happened is the one
+          // outcome the shed is explicitly allowed to have.
           `${
             sheddable
-              ? 'one shed in progress, so the next admission should find room'
+              ? 'one shed asked for, which the driver may still decline for a connection with a ' +
+                'query in flight'
               : 'none evictable'
           }. Refusing new tenant ` +
           `connections with 503 to protect the database. Raise ` +
@@ -326,7 +402,10 @@ export default class ConnectionLru {
   evictIfNeeded(): void {
     const cap = this.opts.cap()
     const overCap = this.#map.size > cap
-    const overCeiling = atOrOverCeiling()
+    // Only a pool of database connections reclaims against the database budget: finding 8 of the
+    // round of 2026-11-06, and see {@link PooledResource}. A Redis handle pool is bounded by its own
+    // `cap` alone, which is what `TenantQueueService`'s docblock has always described.
+    const overCeiling = this.#inDatabaseBudget && atOrOverCeiling()
     if (!overCap && !overCeiling) return
 
     // Over the ABSOLUTE ceiling the grace window does not protect a victim, so this shed can make

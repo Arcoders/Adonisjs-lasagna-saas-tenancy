@@ -125,17 +125,88 @@ export function subjectBlocksOf(source) {
 export function readNamesOf(source, fileName = 'x.ts') {
   const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.ESNext, true)
   const names = new Set()
+
+  /** The textual forms that ARE a config object in this package, measured rather than imagined. */
+  const isConfigExpression = (expr) => {
+    if (expr === undefined) return false
+    const text = expr.getText(sf)
+    if (/^getConfig\(\)$/.test(text)) return true
+    if (/^getStore\(\)\??\.current$/.test(text)) return true
+    return /\.config\.get(<[^>]*>)?\(\s*['"]multitenancy['"]\s*\)$/.test(text)
+  }
+
+  /** Whether a type annotation names the whole config, as opposed to one of its blocks. */
+  const namesWholeConfig = (type) =>
+    type !== undefined && /\b(Resolved)?MultitenancyConfig\b/.test(type.getText(sf))
+
+  // PASS ONE: which local names hold the config object. A parameter typed `MultitenancyConfig`, or a
+  // binding initialised from one of the forms above, is a config root; a property access on anything
+  // else is a property access on something else.
+  const roots = new Set()
+  const collectRoots = (node) => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) {
+      if (isConfigExpression(node.initializer) || namesWholeConfig(node.type)) {
+        roots.add(node.name.text)
+      }
+    } else if (
+      (ts.isParameter(node) || ts.isPropertyDeclaration(node) || ts.isPropertySignature(node)) &&
+      node.name !== undefined &&
+      ts.isIdentifier(node.name) &&
+      namesWholeConfig(node.type)
+    ) {
+      roots.add(node.name.text)
+    }
+    ts.forEachChild(node, collectRoots)
+  }
+  ts.forEachChild(sf, collectRoots)
+
+  const isConfigRoot = (expr) => {
+    if (expr === undefined) return false
+    if (isConfigExpression(expr)) return true
+    if (ts.isIdentifier(expr)) return roots.has(expr.text)
+    // `this.#config`, `this.config`: the declaration was typed, so the property name is the root.
+    if (ts.isPropertyAccessExpression(expr) && expr.expression.kind === ts.SyntaxKind.ThisKeyword) {
+      return roots.has(expr.name.text)
+    }
+    if (ts.isNonNullExpression(expr) || ts.isParenthesizedExpression(expr)) {
+      return isConfigRoot(expr.expression)
+    }
+    return false
+  }
+
+  // PASS TWO: the reads themselves, each tied to a config object rather than to a bare name.
   const visit = (node) => {
-    if (ts.isPropertyAccessExpression(node)) names.add(node.name.text)
-    else if (ts.isElementAccessExpression(node) && ts.isStringLiteral(node.argumentExpression)) {
+    if (ts.isPropertyAccessExpression(node) && isConfigRoot(node.expression)) {
+      names.add(node.name.text)
+    } else if (
+      ts.isElementAccessExpression(node) &&
+      ts.isStringLiteral(node.argumentExpression) &&
+      isConfigRoot(node.expression)
+    ) {
       names.add(node.argumentExpression.text)
     } else if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
-      const head = node.text.split('.')[0]
-      if (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(head)) names.add(head)
-    } else if (ts.isObjectBindingPattern(node)) {
-      for (const element of node.elements) {
-        const key = element.propertyName ?? element.name
-        if (ts.isIdentifier(key)) names.add(key.text)
+      // THE WHOLE LITERAL AND NEVER ITS FIRST DOTTED SEGMENT, which is the narrow half of finding 12
+      // of the round of 2026-11-06. Some blocks are read through a VOCABULARY rather than by name:
+      // `runtime_role_verdict.ts` binds `const policyFlag: AcknowledgedBy =
+      // 'acknowledgeNoBackofficeBackstop'` and the read is `config[finding.flag]`, which no
+      // syntactic reader can tie to a block. So an exact literal counts.
+      //
+      // What it does NOT do any more is split on dots and count the head of every string in the
+      // package. That rule, plus counting the name of EVERY property access anywhere, is what made
+      // this gate a name-collision oracle: a published block went unreported whenever its name
+      // happened to appear as a property or a dotted prefix of some unrelated string. A plant proved
+      // it, and the two blocks this sharpening then found, `acknowledgeNoBackofficeBackstop` and
+      // `acknowledgeServingRoleOwnsAuditChain`, are read by exactly this vocabulary and by nothing
+      // else, so both halves were measured on the same run.
+      if (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(node.text)) names.add(node.text)
+    } else if (ts.isVariableDeclaration(node) && ts.isObjectBindingPattern(node.name)) {
+      // `const { doctor } = getConfig()` is a read with no dot in it, and `{ redis: conn }` reads
+      // `redis` rather than `conn`, which is why the PROPERTY name is what counts.
+      if (isConfigRoot(node.initializer) || namesWholeConfig(node.type)) {
+        for (const element of node.name.elements) {
+          const key = element.propertyName ?? element.name
+          if (ts.isIdentifier(key)) names.add(key.text)
+        }
       }
     }
     ts.forEachChild(node, visit)
@@ -267,13 +338,61 @@ export interface Other { nope?: string }`
 
   // ---- The reader reader ------------------------------------------------------------------------
   for (const [source, name, want, why] of [
-    ['const a = config.isolation', 'isolation', true, 'a property access is a read'],
-    ['const a = getConfig().scope.horizon', 'scope', true, 'and so is one through a call'],
-    ["fail('plugins.limits.max')", 'plugins', true, 'a dotted path string reads its first segment'],
+    [
+      'function f(config: MultitenancyConfig) { return config.isolation }',
+      'isolation',
+      true,
+      'a property access on a config-typed parameter is a read',
+    ],
+    ['const a = getConfig().scope.horizon', 'scope', true, 'and so is one through getConfig()'],
+    [
+      'const a = getStore().current?.isolation',
+      'isolation',
+      true,
+      'and so is one through the store',
+    ],
+    [
+      "const c = ctx.app.config.get<MultitenancyConfig>('multitenancy'); const a = c.queue",
+      'queue',
+      true,
+      'and one through a binding the provider made',
+    ],
     ['const { doctor } = getConfig()', 'doctor', true, 'a destructuring binding is a read'],
-    ["const a = config['queue']", 'queue', true, 'and an element access with a literal'],
+    [
+      'const { redis: conn } = getConfig()',
+      'redis',
+      true,
+      'and a renamed one reads the PROPERTY and not the local',
+    ],
+    [
+      "function f(config: MultitenancyConfig) { return config['queue'] }",
+      'queue',
+      true,
+      'and an element access with a literal',
+    ],
+    [
+      "const flag: AcknowledgedBy = 'acknowledgeNoBackofficeBackstop'",
+      'acknowledgeNoBackofficeBackstop',
+      true,
+      'a whole string literal is a read, for the blocks reached as config[flag]',
+    ],
     ['interface X { compliance?: Y }', 'compliance', false, 'a declaration is not a read'],
     ['const a = { impersonation: 1 }', 'impersonation', false, 'and neither is writing a default'],
+    // FINDING 12 OF THE ROUND OF 2026-11-06, both halves. The reader counted the name of EVERY
+    // property access and the first dotted segment of EVERY string, so a published block went
+    // unreported whenever its name collided with something unrelated. Both of these were `true`.
+    [
+      'const a = opts.label; const b = pool.label',
+      'label',
+      false,
+      'a property access on something that is NOT the config is not a read',
+    ],
+    [
+      "fail('plugins.limits.max')",
+      'plugins',
+      false,
+      'and the first segment of an arbitrary dotted string is not one either',
+    ],
   ]) {
     say(`readers: ${why}`, readNamesOf(source).has(name) === want, source)
   }

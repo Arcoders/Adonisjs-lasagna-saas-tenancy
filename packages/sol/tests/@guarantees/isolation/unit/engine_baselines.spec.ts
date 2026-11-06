@@ -369,8 +369,20 @@ test.group('ISO-16 the boot read carries what the engine said', () => {
     assert,
   }) => {
     // The one half of the trial a double CAN show: the rejecting branch is driven by the stand-in
-    // throwing, which stands in for `22023` without claiming to BE it. That the engine really raises
-    // on an unknown privilege name is the fact observed in September and is ISO-16's `spec` anchor.
+    // throwing. That the engine really raises on an unknown privilege name is the fact observed in
+    // September and is ISO-16's `spec` anchor.
+    //
+    // AND IT CARRIES `code` NOW, which is finding 1 of the round of 2026-11-06. This stand-in threw a
+    // bare `Error` whose MESSAGE contained the SQLSTATE, and the probe caught everything, so the
+    // stub's shape never mattered. It matters now: the probe narrowed its catch to `code === '22023'`
+    // precisely so that a statement which never reached the engine stops being recorded as an engine
+    // that answered, and a double that misreports the error's shape is how a narrowed catch gets
+    // written against a fiction. node-postgres puts the SQLSTATE on `code`, which is why that is what
+    // the probe reads and what this stub now sets.
+    const pgRefusal = Object.assign(
+      new Error('ERROR: 22023: unrecognized privilege type "MAINTAIN"'),
+      { code: '22023' }
+    )
     const read = await probeRuntimeRoleShape(
       dbAnswering((sql) => {
         // THE FRAGMENT IS THE TRIAL'S OWN RELATION AND NOT `has_table_privilege`, which cost this
@@ -379,12 +391,34 @@ test.group('ISO-16 the boot read carries what the engine said', () => {
         // catch there. It is the same mistake `iso15_facts.ts` records about axis 4 and the
         // plane-function read, in the same file, two months apart.
         if (!sql.includes("'pg_catalog.pg_class'::regclass")) return undefined
-        throw new Error('ERROR: 22023: unrecognized privilege type "MAINTAIN"')
+        throw pgRefusal
       }) as never,
       'primary',
       SUBJECT
     )
     assert.deepEqual([...read.tablePrivilegesAccepted], [])
+  })
+
+  test('a trial that never reached the engine REFUSES rather than emptying the vocabulary', async ({
+    assert,
+  }) => {
+    // The other side of the narrowed catch, and the state finding 1 of the round of 2026-11-06
+    // actually measured: the trial's statement carried a `$1` knex has never substituted, so every
+    // candidate threw a JS `Error` with no SQLSTATE before a socket was touched, the loop recorded
+    // the vocabulary as EMPTY, and the verdict then adjudicated an engine nobody had asked anything.
+    // An error with no `code` is not an engine answer and must not be read as one.
+    await assert.rejects(
+      () =>
+        probeRuntimeRoleShape(
+          dbAnswering((sql) => {
+            if (!sql.includes("'pg_catalog.pg_class'::regclass")) return undefined
+            throw new Error('Expected 1 bindings, saw 0')
+          }) as never,
+          'primary',
+          SUBJECT
+        ),
+      'Expected 1 bindings, saw 0'
+    )
   })
 
   test('a version read that will not answer REFUSES rather than reading as unadjudicated', async ({

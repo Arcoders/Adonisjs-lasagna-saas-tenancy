@@ -354,7 +354,10 @@ export async function applyDerivedConnectionCeiling(options: {
    */
   onUnfittable?: 'refuse' | 'warn'
 }): Promise<
-  { kind: 'derived'; ceiling: number } | { kind: 'unreadable' } | { kind: 'not-declared' }
+  | { kind: 'derived'; ceiling: number }
+  | { kind: 'unservable'; ceiling: number }
+  | { kind: 'unreadable' }
+  | { kind: 'not-declared' }
 > {
   const { db, config, warn } = options
   const nodes = config.isolation.deploymentNodes
@@ -404,10 +407,15 @@ export async function applyDerivedConnectionCeiling(options: {
         // would be swallowed by the fire-and-forget caller, which is the R6 shape of hiding a real
         // configuration error. The retry says it and installs the bound.
         const outcome = await applyDerivedConnectionCeiling({ ...options, onUnfittable: 'warn' })
-        // Only a successful derivation disarms it. `not-declared` cannot happen on a retry, because
-        // the node count is read from the same config that armed this, and `unreadable` means the
-        // database is still away and the next connection should ask again.
-        if (outcome.kind === 'derived') pendingCeilingDerivation = undefined
+        // Only an answer disarms it. `not-declared` cannot happen on a retry, because the node count
+        // is read from the same config that armed this, and `unreadable` means the database is still
+        // away and the next connection should ask again. `unservable` DOES disarm, and that is the
+        // distinction the fourth kind exists for: the server answered, the share is too small to
+        // serve one tenant, and asking the same server the same question again cannot change that.
+        // Retrying it would warn once per tenant connection for the life of the process.
+        if (outcome.kind === 'derived' || outcome.kind === 'unservable') {
+          pendingCeilingDerivation = undefined
+        }
       },
     }
     return { kind: 'unreadable' }
@@ -498,6 +506,53 @@ export async function applyDerivedConnectionCeiling(options: {
       throw new IsolationConfigException(unfittable)
     // The retry's path: say it, and install the bound anyway so the 503s do the protecting.
     warn(unfittable)
+  }
+
+  // A CEILING THAT ADMITS NO TENANT AT ALL IS A CONFIGURATION THAT CANNOT FIT, which is finding 6 of
+  // the round of 2026-11-06 and the only state in which this derivation is actively harmful.
+  //
+  // WHAT IT MEASURED. `openConnectionCount()` starts at INFRASTRUCTURE_CONNECTIONS, the template,
+  // central and backoffice registrations this process holds before a single tenant exists, and
+  // `atOrOverCeiling()` is `openConnectionCount() >= ceiling`. So a derived ceiling at or below that
+  // constant makes the comparison true forever: the node boots clean, reports nothing, and refuses
+  // every tenant connection for the life of the process. It is not a corner. On a stock PostgreSQL
+  // (max_connections 100, superuser_reserved 3) with the default headroom of 10 and knex's default
+  // `pool.min` of 2, eleven nodes already derive a ceiling of exactly 3, and the arithmetic is
+  // CORRECT: eleven processes cannot each hold sol's three infrastructure registrations inside a
+  // seven-connection share. The defect was never the sum, it was installing an unservable answer in
+  // silence while every gate stayed green.
+  //
+  // SO IT IS THE SAME REFUSAL AS THE ONE ABOVE AND NOT A NEW POSTURE. A share that cannot hold what
+  // the host asked for refuses the boot naming every number, by the user's decision of 2026-11-01,
+  // and a share that cannot hold what sol needs to serve ANYONE is the same statement with the
+  // appetite set to its floor. The retry's answer differs from that of the refusal above, and
+  // deliberately: it warns and does NOT install. Post-boot this process is already serving, so
+  // installing a bound that refuses every tenant would take a working node down in the name of
+  // protecting the server, and leaving the configured ceiling alone is what an unreadable server
+  // already does.
+  if (derivation.ceiling <= INFRASTRUCTURE_CONNECTIONS) {
+    const unservable =
+      `multitenancy: this node's derived connection ceiling is ${derivation.ceiling} registered ` +
+      `connection(s) and sol holds ${INFRASTRUCTURE_CONNECTIONS} before any tenant exists (the ` +
+      `template, central and backoffice connections), so this node would admit ` +
+      `${Math.max(0, derivation.ceiling - INFRASTRUCTURE_CONNECTIONS)} tenant connection(s) and ` +
+      `refuse every request for one. The server reports ` +
+      `max_connections=${limits.maxConnections} with ` +
+      `superuser_reserved_connections=${limits.superuserReserved}; ` +
+      `isolation.reservedConnectionHeadroom leaves ${headroom} for everyone else; ` +
+      `isolation.deploymentNodes=${nodes} processes share what is left, so this node's share is ` +
+      `${derivation.share} server connection(s), which is ${derivation.ceiling} registration(s) at ` +
+      `knex's pool.min of ${pool.min}. Lower isolation.deploymentNodes, raise the server's ` +
+      `max_connections, lower isolation.reservedConnectionHeadroom, or give the template ` +
+      `connection a smaller pool.min.`
+    if ((options.onUnfittable ?? 'refuse') === 'refuse')
+      throw new IsolationConfigException(unservable)
+    warn(unservable)
+    // Nothing is installed: see the paragraph above for why the retry's answer is not the boot's.
+    // `unservable` AND NOT `unreadable`, because the server answered: folding a read that succeeded
+    // into the kind that means it failed is the R6 shape this file's own history is made of, and the
+    // retry reads this value to decide whether asking again could ever help. It cannot here.
+    return { kind: 'unservable', ceiling: derivation.ceiling }
   }
 
   // THE REGISTRATION CEILING AND NOT THE SOCKET SHARE. `openConnectionCount()` counts registered

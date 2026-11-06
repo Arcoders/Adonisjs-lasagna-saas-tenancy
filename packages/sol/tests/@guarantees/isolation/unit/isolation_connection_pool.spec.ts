@@ -402,6 +402,7 @@ test.group('F86 and F87 the pooled driver', (group) => {
       let clock = at - 10_000
       const lru = new ConnectionLru({
         label: 'probe',
+        resource: 'database',
         cap: () => 0,
         graceMs: () => 0,
         release: async () => true,
@@ -464,6 +465,7 @@ test.group('F88 and F89 the process connection budget', (group) => {
   ) {
     return new ConnectionLru({
       label,
+      resource: 'database',
       cap: () => cap,
       graceMs: () => 0,
       release,
@@ -545,6 +547,7 @@ test.group('F88 and F89 the process connection budget', (group) => {
     const closed: string[] = []
     const warm = new ConnectionLru({
       label: 'WARM',
+      resource: 'database',
       cap: () => 50,
       graceMs: () => 30_000,
       release: async (name: string) => {
@@ -578,6 +581,7 @@ test.group('F88 and F89 the process connection budget', (group) => {
     const closed: string[] = []
     const leasedPool = new ConnectionLru({
       label: 'LEASED',
+      resource: 'database',
       cap: () => 50,
       graceMs: () => 30_000,
       release: async (name: string) => {

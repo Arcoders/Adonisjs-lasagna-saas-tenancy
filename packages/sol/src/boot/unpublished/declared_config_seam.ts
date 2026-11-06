@@ -28,7 +28,13 @@ import type { MultitenancyConfig } from '../../types/config.js'
 const declared = new Set<keyof NonNullable<MultitenancyConfig['isolation']>>()
 
 /**
- * Called by `setConfig` with the host's own object, before resolution folds its absences.
+ * Called with the host's own object, before resolution folds its absences.
+ *
+ * TWO CALLERS AND THE SECOND IS CONDITIONAL, which is finding 5 of the round of 2026-11-06.
+ * `defineConfig` calls this first, because that is where the host's literal is, and `setConfig`
+ * calls it only for an object `resolveConfig` has not already marked. It was `setConfig` alone, and
+ * on the documented install `setConfig` is handed a config `defineConfig` already resolved, so this
+ * function was reading sol's own defaults and recording every isolation field as declared.
  *
  * Every key the host wrote is recorded, including one written as `undefined`, which is NOT counted:
  * `{ maxTenantConnections: undefined }` is a host saying nothing, and `in` would call it a

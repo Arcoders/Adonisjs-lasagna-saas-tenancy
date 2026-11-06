@@ -395,7 +395,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/services/tenant_log_context.ts` | `.`, `./services` | `packages/sol/src/observability/tenant_log_context.ts` | `/observability` | rewritten | forced-export | wave 3 |
 | `src/services/tenant_logger.ts` | `.`, `./services` | `packages/sol/src/observability/tenant_logger.ts` | `/observability` | carried |  |  |
 | `src/services/tenant_middleware_registry.ts` | `./plugin` | `packages/sol/src/plugin/unpublished/tenant_middleware_registry.ts` | unpublished | rewritten | seam-types |  |
-| `src/services/tenant_queue_service.ts` | `.`, `./services` | `packages/sol/src/observability/unpublished/tenant_queue_service.ts` | unpublished | carried |  |  |
+| `src/services/tenant_queue_service.ts` | `.`, `./services` | `packages/sol/src/observability/unpublished/tenant_queue_service.ts` | unpublished | carried |  | wave 4 |
 | `src/services/tenant_resolution_cache.ts` | `.`, `./services` | `packages/sol/src/identity/tenant_resolution_cache.ts` | unpublished | carried |  |  |
 | `src/services/tenant_scheduler_service.ts` | `.`, `./plugin`, `./services` | `packages/sol/src/jobs/unpublished/tenant_scheduler_service.ts` | unpublished | rewritten | seam-types |  |
 | `src/services/webhook_service.ts` | `.`, `./services` | `@adonisjs-lasagna/webhooks` | unpublished | departs |  |  |
@@ -405,7 +405,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/tenancy.ts` | `.` | `packages/sol/src/tenancy.ts` | `.` | rewritten | forced-export, seam | wave 3 |
 | `src/testing/authz_context.ts` | `./testing` | `packages/sol/src/testing/authz_context.ts` | `/testing` | rewritten | doc-comment |  |
 | `src/testing/builders.ts` | `./internal`, `./testing` | `packages/sol/src/testing/builders.ts` | `/testing` | carried |  |  |
-| `src/testing/config_reset.ts` | `./testing` | `packages/sol/src/testing/config_reset.ts` | `/testing` | carried |  |  |
+| `src/testing/config_reset.ts` | `./testing` | `packages/sol/src/testing/config_reset.ts` | `/testing` | carried |  | wave 4 |
 | `src/testing/factory.ts` | `./testing` | `packages/sol/src/testing/factory.ts` | `/testing` | carried |  |  |
 | `src/testing/index.ts` | `./testing` |  | unpublished | dropped |  |  |
 | `src/testing/mock_repository.ts` | `./testing` | `packages/sol/src/testing/mock_repository.ts` | `/testing` | carried |  |  |

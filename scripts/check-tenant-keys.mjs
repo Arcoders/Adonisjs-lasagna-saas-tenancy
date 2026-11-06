@@ -88,12 +88,19 @@ export const VOCAB_EXPORT = 'REFERENCE_FINDING_KINDS'
 // here turns rule 1 red, which is what makes "carried verbatim" a control. The fourteen planted
 // shapes ISO-17's guard field asks for need a PostgreSQL this tree has not got, and that is the
 // invariant's `spec` anchor rather than this one.
+// THE PLACEHOLDERS ARE `?` AND NOT `$n`, corrected by finding 1 of the round of 2026-11-06. These
+// three rows read `$1` to `$4` from the day they were written, and `$n` is PostgreSQL's placeholder
+// syntax rather than knex's: knex substitutes `?` and `:name` only, counts what it substituted, and
+// throws `Expected 4 bindings, saw 0` before reaching a socket, so the statement this gate was
+// proving faithful to the evidence could not execute at all. The count is still three, because the
+// shape of the licensed difference did not change, only its spelling; the carrier now binds the
+// schema twice, since `?` is positional and the schema appears in two places.
 export const SUBSTITUTIONS = [
-  { from: "'__SCHEMA__.' || relname", to: "($1 || '.' || relname)" },
-  { from: "'__SCHEMA__'::regnamespace", to: '$1::regnamespace' },
+  { from: "'__SCHEMA__.' || relname", to: "(? || '.' || relname)" },
+  { from: "'__SCHEMA__'::regnamespace", to: '?::regnamespace' },
   {
     from: '    FROM public.sol_declared',
-    to: '    FROM unnest($2::text[], $3::text[], $4::text[])\n           AS sol_declared(relname, tenant_col, tenant_null)',
+    to: '    FROM unnest(?::text[], ?::text[], ?::text[])\n           AS sol_declared(relname, tenant_col, tenant_null)',
   },
 ]
 // @sol-invariant-end ISO-17
@@ -258,7 +265,7 @@ export async function judge(options = {}) {
         `sol binds the declared subject as three arrays instead`
     )
   }
-  for (const marker of ['unnest($2::text[], $3::text[], $4::text[])', '$1::regnamespace']) {
+  for (const marker of ['unnest(?::text[], ?::text[], ?::text[])', '?::regnamespace']) {
     if (!shipped.sql.includes(marker)) {
       violations.push(`rule 4: the shipped body is missing the declared substitution \`${marker}\``)
     }
@@ -406,7 +413,7 @@ async function selfTest() {
   // ---- Rule 4 -----------------------------------------------------------------------------------
   out = await on({
     home: realHome.replace(
-      '    FROM unnest($2::text[], $3::text[], $4::text[])\n           AS sol_declared(relname, tenant_col, tenant_null)',
+      '    FROM unnest(?::text[], ?::text[], ?::text[])\n           AS sol_declared(relname, tenant_col, tenant_null)',
       '    FROM public.sol_declared'
     ),
   })
