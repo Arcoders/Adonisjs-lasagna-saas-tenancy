@@ -8,6 +8,8 @@ import { declaredPlane } from '../../models/unpublished/isolation_kind.js'
 // SCP-05's actor read; if it also imported this module to install the patch the two would be a
 // cycle, so `boot/isolation_wiring.ts` is the caller and the dependency runs one way.
 import { assertClientBelongsToScope, assertPlatformActorStillOpen } from './tenant_adapter.js'
+import { scopedTransactionOfBuilder, scopeOfClient } from '../../scope/scoped_transaction.js'
+import { assertScopeWithinHorizon } from '../../identity/tenant_context_resolver.js'
 
 /**
  * SCP-04's and SCP-05's per-statement checks, installed ONCE on Lucid's query builder prototype.
@@ -81,17 +83,46 @@ export function installStatementGate(drivers: {
     )
   }
 
-  installPivotWriteGate()
+  installPivotWriteGate(drivers)
 
   prototype.execQuery = async function patched(this: unknown, ...args: unknown[]) {
     const builder = this as { client?: unknown; model?: LucidModel }
 
-    // SCP-04 ON THE CLIENT THE BUILDER HOLDS AT STATEMENT TIME. `useTransaction(trx)` replaces
-    // `builder.client` after the adapter has routed, so this is the only moment the real client is
-    // known. Only a TRANSACTION is compared: the ordinary route resolves `db.connection(name)`, a
-    // query client with no minting scope, and comparing that would refuse every query sol serves.
-    const held = builder.client
-    if ((held as { isTransaction?: unknown } | undefined)?.isTransaction === true) {
+    // SCP-04 ON THE TRANSACTION THE STATEMENT WILL REALLY RUN ON, which is not always the one the
+    // builder holds. Only a TRANSACTION is compared: the ordinary route resolves
+    // `db.connection(name)`, a query client with no minting scope, and comparing that would refuse
+    // every query sol serves.
+    //
+    // THE SENTENCE THAT USED TO BE HERE WAS FALSE AND IT WAS LOAD-BEARING. It said
+    // `useTransaction(trx)` replaces `builder.client` after the adapter has routed, so reading
+    // `builder.client` was the whole compare. Lucid 22.4.2's method is
+    // `useTransaction(t) { this.knexQuery.transacting(t.knexClient); return this }`, which never
+    // touches `this.client`: the compare read a non-transaction, took no branch, and knex rebound
+    // the statement to the foreign transaction's connection. That is F94's read half, open on the
+    // exact spelling this gate's own message named, and Lucid reaches it with a WRITE of its own in
+    // `detach` and `sync`. Finding 7 of the round of 2026-11-05.
+    //
+    // So the builder is asked first, which is the `options.client` route and the whole
+    // `Model.query({ client })` family, and knex is asked second through the brand the mint now
+    // leaves on the per-transaction knex client. One compare, two ways in, and a clone shares the
+    // knex client so it needs no case of its own.
+    // KNEX IS ASKED FIRST, and the order is the mechanism rather than a preference. Knex's client is
+    // what decides the connection the statement actually goes to, so when a brand is reachable there
+    // it is the truth about this statement; `builder.client` is the fallback for the route where
+    // knex was never retargeted, which is the whole `Model.query({ client })` family.
+    //
+    // ASKING THE BUILDER FIRST WAS WRONG AND THE WITNESS BELOW CAUGHT IT. With `builder.client`
+    // preferred, a builder routed with this scope's own transaction and THEN retargeted by
+    // `useTransaction(foreign)` compared the routed one, passed, and ran on the foreign connection:
+    // the same hole in a narrower shape, introduced by the repair for it.
+    const retargeted = scopedTransactionOfBuilder(builder)
+    const direct = builder.client
+    const held =
+      retargeted ??
+      ((direct as { isTransaction?: unknown } | undefined)?.isTransaction === true
+        ? direct
+        : undefined)
+    if (held !== undefined) {
       const model = builder.model
       // `declaredPlane` and not `planeOf`: a model with no plane belongs to the host and not to sol,
       // and refusing it here would break every non-sol Lucid model in the process.
@@ -103,6 +134,15 @@ export function installStatementGate(drivers: {
       }
     }
 
+    // SCP-01 ON EVERY STATEMENT, which is finding 10 of the round of 2026-11-05. The horizon was
+    // compared in one place, `modelConstructorClient`, and Lucid reaches the engine on routes that
+    // never go through it: `related(..).query()` builds from `Model.$adapter.modelClient(this)`,
+    // which returns `instance.$trx` directly when one is set. So a scope that had outlived its
+    // horizon kept serving relation reads for the whole life of the transaction, while SCP-01's
+    // mechanism field says the horizon is re-read on EVERY query and names two exceptions that are
+    // neither of these. Here it covers every builder statement, relation builders included, because
+    // they inherit this prototype.
+    assertScopeWithinHorizon(Date.now())
     await assertPlatformActorStillOpen()
     return original.apply(this, args)
   }
@@ -120,18 +160,34 @@ export function installStatementGate(drivers: {
  * 2026-11-05 was to cover it rather than declare it, so this patches `InsertQueryBuilder.prototype`,
  * whose single funnel is `exec` with `then` delegating to it.
  *
- * IT CHECKS THE SESSION AND NOT THE CLIENT, and the asymmetry is forced rather than chosen. An insert
- * query builder carries no model, so there is no plane to read and SCP-04's compare has nothing to
- * compare a transaction against: `assertClientBelongsToScope` needs the plane to know which
- * connection is right. So a pivot write gets the per-statement authority check and not the
- * belongs-to-scope compare, and that is the honest size of this half.
+ * IT CHECKS THE SESSION AND THE TENANT, and the reason given for leaving the second out was false.
+ * It said an insert query builder carries no model, so there is no plane to read and SCP-04's compare
+ * has nothing to compare against. The plane is needed for exactly two of that function's refusals,
+ * the plane compare itself and the expected-connection compare; `no-scope`, `unbranded-client` and
+ * `tenant-mismatch` read nothing but the client and the active scope. So a transaction minted for
+ * tenant A, used inside tenant B's scope, wrote pivot rows to A's connection with no refusal at all,
+ * while the same instance's `save()` on the same transaction was refused `tenant-mismatch`. Finding 9
+ * of the round of 2026-11-05.
+ *
+ * THE PLANE COMES OFF THE CLIENT'S OWN BRAND, which is what makes the compare callable here: a
+ * scoped transaction knows which plane it was minted for, so nothing has to be invented to ask
+ * whether it belongs to the scope running now. The plane compare then passes by construction, which
+ * is correct rather than a dodge: this route has no model to disagree with it.
+ *
+ * WHAT IT STILL DOES NOT REACH, said rather than implied. A transaction carrying NO readable brand
+ * is not compared, because the only plane available would be one this code invented, and an insert
+ * on a plain connection is not compared either. Both are the raw-query hole `08-scope.md` section 6
+ * declares and `packages/sol/raw-transaction.debt.json` holds; this gate narrows that hole to
+ * unbranded clients instead of leaving every pivot write inside it.
  *
  * ITS SUBJECT IS WIDER THAN PIVOTS AND THAT IS A GAIN, not a side effect to apologise for. Every
  * `db.insertQuery()` in the process now carries the check, which takes a bite out of the raw-query
  * hole `08-scope.md` section 6 declares, and the check returns on its first line unless the active
  * scope's actor is a platform session.
  */
-function installPivotWriteGate(): void {
+function installPivotWriteGate(drivers: {
+  active: () => { connectionName: (tenantId: string) => string }
+}): void {
   const prototype = InsertQueryBuilder.prototype as unknown as {
     exec?: (...args: unknown[]) => Promise<unknown>
   }
@@ -145,6 +201,22 @@ function installPivotWriteGate(): void {
   }
 
   prototype.exec = async function patched(this: unknown, ...args: unknown[]) {
+    // THE COMPARE RUNS BEFORE THE AWAIT, which is the order `execQuery` already uses and which this
+    // half did not: the authority check is a ledger round trip, and a statement that does not belong
+    // to the active scope should be refused without paying for one. The ordering is also what makes
+    // the compare observable at all, which its own witness measured: anything after the first await
+    // reads the scope a microtask later than the statement was issued.
+    const client = (this as { client?: unknown }).client
+    if ((client as { isTransaction?: unknown } | undefined)?.isTransaction === true) {
+      const carried = scopeOfClient(client)
+      // Only a client whose brand is readable: see the docblock above for why an unbranded one is
+      // left to the raw-transaction ledger rather than compared against an invented plane.
+      if (carried !== undefined) {
+        assertClientBelongsToScope(client as { connectionName?: string }, carried.plane, () =>
+          drivers.active()
+        )
+      }
+    }
     await assertPlatformActorStillOpen()
     return original.apply(this, args)
   }

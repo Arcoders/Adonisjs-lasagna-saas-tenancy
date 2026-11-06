@@ -158,7 +158,81 @@ async function defaultOpener(connectionName: string): Promise<TransactionOpener>
  * every Lucid builder taking a client takes it by identity.
  */
 function brand(trx: TransactionClientContract, scope: ScopedTransactionScope): ScopedTransaction {
-  return Object.assign(trx, { scope: Object.freeze({ ...scope }) }) as ScopedTransaction
+  const branded = Object.assign(trx, { scope: Object.freeze({ ...scope }) }) as ScopedTransaction
+  // AND THE KNEX CLIENT TOO, which is finding 7 of the round of 2026-11-05 and the half that makes
+  // the compare reachable at all on the spelling Lucid itself uses.
+  //
+  // WHAT WAS WRONG, MEASURED IN THE INSTALLED DEPENDENCY. The per-statement gate reads
+  // `builder.client`, on the premise that `ModelQueryBuilder.useTransaction(trx)` replaces it after
+  // the adapter has routed. In Lucid 22.4.2 that method is
+  // `useTransaction(t) { this.knexQuery.transacting(t.knexClient); return this }`: it never touches
+  // `this.client` at all. So the compare read a non-transaction, skipped its whole branch, and knex
+  // meanwhile rebound the statement to the foreign transaction's connection. The brand above lives
+  // on the LUCID transaction, so after that call nothing reachable from the builder carried it, and
+  // no change of property could have fixed it. Lucid reaches that spelling on its own with a WRITE,
+  // in `many_to_many/query_client.js`'s `detach` and `sync`.
+  //
+  // SO THE SCOPE IS ALSO PUT WHERE KNEX CARRIES IT. `transacting(t)` assigns `this.client = t.client`
+  // (`builder-interface-augmenter.js`), and `t.client` is the object `makeTxClient` builds with
+  // `Object.create(client.constructor.prototype)` in `knex/lib/execution/transaction.js`: a DISTINCT
+  // object per transaction, not the base connection's client. That distinctness is the whole licence
+  // for this line, and it was measured rather than assumed, because a shared client would have made
+  // this brand mark every query on the connection as belonging to one tenant's scope, which is a far
+  // worse defect than the one being closed. A knex `clone()` is `new this.constructor(this.client)`,
+  // so it carries the same client and the brand survives cloning, which is why no separate `clone`
+  // case is needed here either.
+  //
+  // `Symbol.for` rather than a module-private symbol, because this package already patches a
+  // dependency's prototypes process-wide, so a duplicated module instance is a broken install either
+  // way; a registry key at least keeps two instances agreeing. Non-enumerable, so nothing that walks
+  // the client's own keys sees it.
+  const knexClient = (trx as unknown as { knexClient?: { client?: unknown } } | undefined)
+    ?.knexClient?.client
+  if (knexClient !== null && typeof knexClient === 'object') {
+    Object.defineProperty(knexClient, SCOPED_TRANSACTION_KEY, {
+      value: branded,
+      configurable: true,
+      enumerable: false,
+      writable: true,
+    })
+  }
+  return branded
+}
+
+/**
+ * Where the brand is put on the knex client, read back by `scopedTransactionOfBuilder`.
+ *
+ * It holds the LUCID transaction and not a copy of the scope facts, so the reader hands the gate the
+ * same object the `options.client` route hands it and `assertClientBelongsToScope` needs no second
+ * shape to understand: one compare, two ways in.
+ */
+const SCOPED_TRANSACTION_KEY = Symbol.for('@adonisjs-lasagna/sol:scoped-transaction')
+
+/**
+ * The scoped transaction a builder's statement will really run on, when the builder itself does not
+ * carry it.
+ *
+ * This is the reader for the `useTransaction` route, and therefore for every relation path that
+ * reaches it, `detach` and `sync` among them. It asks knex rather than Lucid because knex's client
+ * is what decides the connection the statement goes to, which is the fact the compare is about.
+ */
+export function scopedTransactionOfBuilder(
+  builder: unknown
+): { connectionName?: string } | undefined {
+  const client = (builder as { knexQuery?: { client?: unknown } } | null | undefined)?.knexQuery
+    ?.client
+  if (client === null || typeof client !== 'object') return undefined
+  const carried = (client as Record<symbol, unknown>)[SCOPED_TRANSACTION_KEY]
+  // Held to the same structural reading `scopeOfClient` uses, so a value planted on the knex client
+  // by anything other than the mint above is not a scope: it has to carry a readable brand.
+  if (scopeOfClient(carried) === undefined) return undefined
+  // IT RETURNS THE COMPARE'S SHAPE AND NOT `ScopedTransaction`, deliberately, and the contract scan
+  // is what taught it: `the ScopedTransaction mint casts exactly once` went red the moment this
+  // function asserted the brand type, because a second assertion in the mint file is a second way to
+  // PRODUCE the brand and would pass the one-file rule above it. This function produces nothing. It
+  // reads a brand the mint already made, and what its one caller needs is the connection name, so
+  // that is what it is typed as.
+  return carried as { connectionName?: string }
 }
 // @sol-invariant-end SCP-04
 

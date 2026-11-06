@@ -6,6 +6,7 @@ import ScopedTransactionMismatchException from '../../../../src/exceptions/scope
 import TenantScopeExpiredException from '../../../../src/exceptions/tenant_scope_expired_exception.js'
 import { withTenantRls } from '../../../../src/isolation/rls.js'
 import { ModelQueryBuilder } from '@adonisjs/lucid/orm'
+import { InsertQueryBuilder } from '@adonisjs/lucid/database'
 import {
   installStatementGate,
   __resetStatementGateForTests,
@@ -463,8 +464,14 @@ test.group('SCP-04 the scope mints its transactions', (group) => {
         adapter().query(model('tenant'), { client: clientWithBuilder(own) })
       ) as { client: unknown; execQuery: () => Promise<unknown> }
 
-      // THEN `useTransaction` SWAPS IT, which is the whole defect: this is the one mutation the
-      // adapter's routing cannot see, because it already happened.
+      // THEN SOMETHING SWAPS IT, which is the mutation the adapter's routing cannot see because it
+      // already happened. THIS LINE IS NOT WHAT `useTransaction` DOES, and the comment here used to
+      // say it was: finding 7 of the round of 2026-11-05 measured that Lucid's
+      // `ModelQueryBuilder.useTransaction` never assigns to `this.client` at all, so this case was
+      // driving the compare through a state no Lucid path produces. It is kept as the
+      // `Model.query({ client })` family's case, which is real and is the route a `clone`, a
+      // `paginate` count and a `preload`'s second statement all take; the `useTransaction` route has
+      // its own cases below, and the dependency fact they rest on is pinned beside them.
       const foreign = minted(TENANT_B, scopeFor(TENANT_B), 'tenant')
       builder.client = foreign
 
@@ -481,6 +488,172 @@ test.group('SCP-04 the scope mints its transactions', (group) => {
       // AND THE STATEMENT NEVER RAN, which is the half a refusal test can leave out. The check is in
       // front of the original `execQuery`, so a refusal that arrived after the rows had been read
       // would be an audit trail and not a boundary.
+      assert.equal(ran.count, 0, 'the statement must not have reached the engine')
+    } finally {
+      undo()
+    }
+  })
+
+  test('finding 10: a statement inside an EXPIRED scope is refused on the relation route', async ({
+    assert,
+  }) => {
+    // SCP-01 said the horizon is re-read on EVERY query and named two exceptions. It was compared in
+    // one place, `modelConstructorClient`, and Lucid reaches the engine on routes that never go
+    // through it: `related(..).query()` builds from `Model.$adapter.modelClient(this)`, which hands
+    // back `instance.$trx` directly. So an expired scope kept serving for the transaction's whole
+    // life. Every builder statement is covered here, relation builders included, by inheritance.
+    //
+    // The wait is on the OBSERVED clock and not on a timer, because `Date.now()` can fail to advance
+    // across a short `setTimeout` on Windows and a spec that waits for the timer instead of the
+    // reading goes flaky.
+    const scope = admitTenantScope({
+      tenant: tenant(TENANT_A),
+      entry: 'job',
+      accepts: ['serve'],
+      horizonMs: 1,
+    })
+    const ran = { count: 0 }
+    const undo = gateOver(ran)
+    try {
+      // THE BUILDER IS BUILT WHILE THE SCOPE IS STILL LIVE, because routing now compares the horizon
+      // too: `adapter().query(...)` reaches `modelConstructorClient`, so building it after expiry
+      // would refuse in the setup and witness the route that already worked. The subject here is the
+      // STATEMENT, issued later on a builder a host already holds, which is the shape of a job that
+      // loops over rows inside one transaction.
+      const builder = inScope(scope, () =>
+        adapter().query(model('tenant'), {
+          client: clientWithBuilder(minted(TENANT_A, scope, 'tenant')),
+        })
+      ) as { execQuery: () => Promise<unknown> }
+
+      while (Date.now() <= scope.expiresAt) {
+        /* spin until the clock we compare against has really passed the horizon */
+      }
+
+      await inScope(scope, async () => {
+        try {
+          await builder.execQuery()
+          assert.fail('a statement past its horizon must not reach the engine')
+        } catch (error) {
+          assert.instanceOf(error, TenantScopeExpiredException)
+        }
+      })
+      assert.equal(ran.count, 0, 'and it did not reach the engine first')
+    } finally {
+      undo()
+    }
+  })
+
+  test('finding 9: a pivot insert on a FOREIGN branded transaction is refused', async ({
+    assert,
+  }) => {
+    // `attach()` runs `client.insertQuery().table(pivot).multiInsert(rows)`, which is no
+    // `ModelQueryBuilder` and fires no hook, so it reached the engine with only SCP-05's authority
+    // check. The reason given for leaving SCP-04 out was that an insert builder carries no model and
+    // the compare needs the plane; the plane is needed for two of that function's refusals and the
+    // tenant-identity ones read nothing but the client and the active scope. So a transaction minted
+    // for tenant A, used inside tenant B's scope, wrote pivot rows to A's connection unrefused while
+    // the same instance's `save()` on the same transaction was refused.
+    const ran = { count: 0 }
+    const proto = InsertQueryBuilder.prototype as unknown as Record<string, unknown>
+    const real = proto.exec
+    proto.exec = async function counting() {
+      ran.count++
+      return 'ran'
+    }
+    __resetStatementGateForTests()
+    installStatementGate({ active: () => ({ connectionName: connectionFor }) })
+    try {
+      const foreign = minted(TENANT_B, scopeFor(TENANT_B), 'tenant')
+      const insert = Object.create(InsertQueryBuilder.prototype) as {
+        client: unknown
+        exec: () => Promise<unknown>
+      }
+      insert.client = foreign
+
+      await inScope(scopeFor(TENANT_A), async () => {
+        try {
+          await insert.exec()
+          assert.fail('a pivot write on another tenant transaction must not reach the engine')
+        } catch (error) {
+          const refused = error as ScopedTransactionMismatchException
+          assert.equal(refused.refusal, 'tenant-mismatch')
+        }
+      })
+      assert.equal(ran.count, 0, 'the insert must not have reached the engine')
+    } finally {
+      proto.exec = real
+      __resetStatementGateForTests()
+    }
+  })
+
+  test('Lucid useTransaction touches knexQuery and NOT the builder client', ({ assert }) => {
+    // THE PREMISE THE REPAIR RESTS ON, PINNED IN THE DEPENDENCY RATHER THAN ASSUMED. Finding 7
+    // existed because a docblock asserted the opposite of this and nothing checked: the gate read
+    // `builder.client` on the stated grounds that `useTransaction` replaces it after routing, and
+    // Lucid 22.4.2's method is one line that calls `this.knexQuery.transacting(t.knexClient)`. So
+    // the compare took no branch and knex rebound the statement anyway.
+    //
+    // This reads the INSTALLED method rather than a stub of it, because a stub here would encode the
+    // same belief that was wrong the first time. If a Lucid upgrade starts assigning to
+    // `this.client`, this goes red and a reader re-derives whether the knex-level brand is still
+    // the right reader, instead of the package silently keeping a second answer.
+    const source = String(
+      (ModelQueryBuilder.prototype as unknown as Record<string, unknown>).useTransaction
+    )
+    assert.include(source, 'knexQuery', 'useTransaction must still reach the knex query')
+    assert.notInclude(
+      source.replace(/knexQuery/g, ''),
+      'this.client =',
+      'and must still not assign the builder client, which is what makes the knex-level brand the reader'
+    )
+  })
+
+  test('a transaction attached by the REAL useTransaction route is refused', async ({ assert }) => {
+    // FINDING 7 ON ITS OWN ROUTE. The brand the mint leaves on the per-transaction knex client is
+    // what makes this reachable: `transacting(t)` assigns `this.client = t.client`, and `t.client` is
+    // the object `makeTxClient` builds per transaction, so a builder retargeted by `useTransaction`
+    // carries the foreign scope on `knexQuery.client` even though `builder.client` still belongs to
+    // the routing. Driven through the real mint, so the brand is applied by the real `brand`.
+    const scope = scopeFor(TENANT_A)
+    const ran = { count: 0 }
+    const undo = gateOver(ran)
+    try {
+      // THE REAL MINT APPLIES THE BRAND, so this case does not re-spell the registry key and cannot
+      // drift away from it: the knex client below is branded by `brand` itself, through
+      // `scope.transaction`, exactly as a host's transaction is.
+      const foreignKnexClient: Record<string, unknown> = { transacting: true }
+      __setActiveDriverRegistryForTests({
+        active: () => ({ connectionName: connectionFor }),
+      } as unknown as IsolationDriverRegistry)
+      __setScopedTransactionOpenerForTests(async (connectionName) => ({
+        transaction: async (cb) =>
+          cb({
+            connectionName,
+            isTransaction: true,
+            knexClient: { client: foreignKnexClient },
+          } as unknown as TransactionClientContract),
+      }))
+      await scopeFor(TENANT_B).transaction('tenant', async (trx) => trx)
+
+      const builder = inScope(scope, () =>
+        adapter().query(model('tenant'), {
+          client: clientWithBuilder(minted(TENANT_A, scope, 'tenant')),
+        })
+      ) as { knexQuery?: unknown; execQuery: () => Promise<unknown> }
+      // What `transacting(t)` leaves behind, measured in knex: the builder's knex query takes the
+      // TRANSACTION's client, which is the per-transaction object the mint just branded.
+      builder.knexQuery = { client: foreignKnexClient }
+
+      await inScope(scope, async () => {
+        try {
+          await builder.execQuery()
+          assert.fail('a transaction retargeted through useTransaction must not reach the engine')
+        } catch (error) {
+          const refused = error as ScopedTransactionMismatchException
+          assert.equal(refused.refusal, 'tenant-mismatch')
+        }
+      })
       assert.equal(ran.count, 0, 'the statement must not have reached the engine')
     } finally {
       undo()
@@ -571,6 +744,44 @@ test.group('SCP-04 the scope mints its transactions', (group) => {
     })
   })
 
+  test('finding 10: an instance WRITE past the horizon is refused too', ({ assert }) => {
+    // THE OTHER HALF OF FINDING 10, and the half that survived its first plant because this case did
+    // not exist. Lucid builds an instance's query from `instance.$trx` when one is set, so this route
+    // never reaches `modelConstructorClient` and never compared the horizon: `row.useTransaction(trx)`
+    // then `row.save()` wrote for the whole life of the transaction with no bound. That is the
+    // spelling `withTenantRls`'s own published docblock recommends, so following sol's advice put a
+    // host's WRITES on the one route SCP-01 did not reach.
+    //
+    // The transaction here belongs to this very scope, so the tenant compare cannot be what refuses:
+    // the only thing wrong with this write is that its scope has run out.
+    const scope = admitTenantScope({
+      tenant: tenant(TENANT_A),
+      entry: 'job',
+      accepts: ['serve'],
+      horizonMs: 1,
+    })
+    const own = minted(TENANT_A, scope, 'tenant')
+    const instance = {
+      constructor: model('tenant'),
+      $trx: own,
+    } as unknown as Parameters<TenantAdapter['insert']>[0]
+
+    while (Date.now() <= scope.expiresAt) {
+      /* spin on the observed clock, which is the one the comparison reads */
+    }
+
+    inScope(scope, () => {
+      try {
+        ;(
+          adapter() as unknown as { queryForInstance: (i: unknown, a: string) => unknown }
+        ).queryForInstance(instance, 'insert')
+        assert.fail('a write past its horizon must not be built')
+      } catch (error) {
+        assert.instanceOf(error, TenantScopeExpiredException)
+      }
+    })
+  })
+
   test('finding 20: the spelling withTenantRls DOCUMENTS now passes the compare', async ({
     assert,
   }) => {
@@ -617,6 +828,106 @@ test.group('SCP-04 the scope mints its transactions', (group) => {
         'the client sol own helper hands out must route'
       )
     })
+  })
+
+  test('finding 17: the other-tenant guard is witnessed with NO transactor, so the tenant compare is what decides', async ({
+    assert,
+  }) => {
+    // THE CASE BELOW DOES NOT WITNESS ITS OWN GUARD, which finding 17 of the round of 2026-11-05
+    // measured by planting. It supplies a `transactor`, and the branch condition is
+    // `options.transactor === undefined && <same tenant>`, so the first half is already false and
+    // the tenant compare could be deleted with that case still green. What it then permits is worse
+    // than a leak: `withScopedTenantRls` sets the GUC from the SCOPE's tenant, so a caller asking
+    // for tenant A's rows inside tenant B's scope would be handed B's rows as a successful answer.
+    //
+    // So this case passes no transactor at all. The oracle is the mint: if the tenant compare holds,
+    // the scope's opener is never reached and the helper falls through to its carried path, which has
+    // no database here and rejects. If the compare is removed, the opener IS reached.
+    let openerCalls = 0
+    __setActiveDriverRegistryForTests({
+      active: () => ({ connectionName: connectionFor }),
+    } as unknown as IsolationDriverRegistry)
+    __setScopedTransactionOpenerForTests(async (connectionName) => {
+      openerCalls++
+      return { transaction: async (cb) => cb(rawClient(connectionName)) }
+    })
+
+    await inScope(scopeFor(TENANT_B, 'request'), async () => {
+      try {
+        await withTenantRls(TENANT_A, (trx) => trx as unknown as ScopedTransaction)
+      } catch {
+        // The carried path has no db in this process, which is the point: it was not minted here.
+      }
+    })
+
+    assert.equal(openerCalls, 0, "another tenant's read must not mint from this scope")
+  })
+
+  test('finding 14: a named connection inside a same-tenant scope is refused, not silently dropped', async ({
+    assert,
+  }) => {
+    // `options.connectionName` is published and documented, and the scoped route has nowhere to put
+    // it: `scope.transaction` asks the driver which connection the tenant is on. So it was dropped,
+    // and a host naming a read replica got the plane's connection with no warning and no event. The
+    // two requests disagree, so sol says so instead of picking one.
+    let openerCalls = 0
+    __setActiveDriverRegistryForTests({
+      active: () => ({ connectionName: connectionFor }),
+    } as unknown as IsolationDriverRegistry)
+    __setScopedTransactionOpenerForTests(async (connectionName) => {
+      openerCalls++
+      return { transaction: async (cb) => cb(rawClient(connectionName)) }
+    })
+
+    let message = ''
+    await inScope(scopeFor(TENANT_A, 'request'), async () => {
+      try {
+        await withTenantRls(TENANT_A, (trx) => trx as unknown as ScopedTransaction, {
+          connectionName: 'reporting_replica',
+        })
+        assert.fail('a named connection the scoped route cannot honour must be refused')
+      } catch (error) {
+        message = (error as Error).message
+      }
+    })
+
+    assert.include(message, 'reporting_replica', 'the refusal names the connection asked for')
+    assert.include(message, 'scope.transaction', 'and why it cannot be honoured')
+    assert.equal(openerCalls, 0, 'and nothing was opened on the wrong connection first')
+  })
+
+  test('finding 18: no scope plus no tenant id is a typed refusal and not a TypeError', async ({
+    assert,
+  }) => {
+    // The condition was `active?.tenantId === tenantId`, which folds "no scope" and "no tenant id"
+    // into one comparison: with neither present both sides are `undefined`, the branch was entered
+    // with `active` undefined, and `withScopedTenantRls` dereferenced it. A host reading its tenant
+    // from untyped input in a worker with no scope open got
+    // `TypeError: Cannot read properties of undefined (reading 'transaction')` out of an unpublished
+    // module, where before the branch existed it got sol's own refusal naming the bad id.
+    // NO TRANSACTOR IS SUPPLIED, and that is the whole point of the case. The branch condition is
+    // `options.transactor === undefined && <same tenant>`, so handing it a transactor makes the
+    // first half false and the second half unreachable, and the case would pass with the repair
+    // removed. The first version of this case did exactly that, which is the same defect finding 17
+    // reports about the case below, committed by the commit repairing it.
+    let message = ''
+    try {
+      await withTenantRls(
+        undefined as unknown as string,
+        (trx) => trx as unknown as ScopedTransaction
+      )
+    } catch (error) {
+      message = (error as Error).message
+    }
+
+    // The oracle is the SPELLING of the failure and not its presence: with no database in this
+    // process the carried path fails either way, and what the defect produced was specifically
+    // `withScopedTenantRls` dereferencing an absent scope, which reads 'transaction' off undefined.
+    assert.notInclude(
+      message,
+      "reading 'transaction'",
+      'the absence of a scope must not be dereferenced as if it were one'
+    )
   })
 
   test('and withTenantRls for ANOTHER tenant is not minted from the active scope', async ({

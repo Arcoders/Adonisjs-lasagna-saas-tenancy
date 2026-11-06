@@ -32,6 +32,41 @@ import { tenancy } from '../tenancy.js'
  * reach the SAME chain the async `request.tenant()` uses, so a custom or domain-based
  * resolver routes model queries consistently.
  */
+/**
+ * SCP-01's horizon comparison, as a module function with one implementation and now three callers.
+ *
+ * WHY IT MOVED OUT OF THE CLASS. It was a method, so only a holder of the resolver could ask it, and
+ * the adapter was the only such holder. Finding 10 of the round of 2026-11-05 measured what that
+ * cost: Lucid reaches the engine on routes that never touch `modelConstructorClient`, so an instance
+ * write through `$trx` and a `related(..).query()` both ran with no horizon comparison for the whole
+ * life of the transaction. SCP-01's own mechanism field says the horizon is re-read on EVERY query
+ * and names exactly two exceptions, neither of which is a relation read or an instance write, so
+ * "per query" was false on two ORM routes in the write direction.
+ *
+ * It is one function and not a second comparison at each site, which is the property the method's
+ * own comment claimed and which this keeps: the routes cannot disagree about what expired means.
+ * `now` is a parameter so the resolver can keep passing its overridable clock while the statement
+ * gate passes the real one.
+ */
+export function assertScopeWithinHorizon(now: number): void {
+  const scope = tenancy.currentScope()
+  if (!scope) return
+  if (!isPastHorizon(scope, now)) return
+  // Best-effort emission off the refusal path, per discipline rule 6, and on the seal plane
+  // because `08-scope.md`'s Guard field puts it there: this is a boundary this package holds,
+  // not a bad value a caller supplied.
+  emitIsthmusEvent('seal.scope_horizon', {
+    tenantId: scope.tenantId,
+    metadata: { entry: scope.entry, overdueMs: now - scope.expiresAt },
+  })
+  throw new TenantScopeExpiredException({
+    tenantId: scope.tenantId,
+    entry: scope.entry,
+    expiresAt: scope.expiresAt,
+    now,
+  })
+}
+
 export default class TenantContextResolver {
   constructor(private readonly resolvers?: TenantResolverRegistry) {}
 
@@ -166,23 +201,7 @@ export default class TenantContextResolver {
   // One spelling, two call sites, which is the opposite of what a second comparison written at the
   // adapter would have been.
   assertWithinHorizon(): void {
-    const scope = tenancy.currentScope()
-    if (!scope) return
-    const now = this.now()
-    if (!isPastHorizon(scope, now)) return
-    // Best-effort emission off the refusal path, per discipline rule 6, and on the seal plane
-    // because `08-scope.md`'s Guard field puts it there: this is a boundary this package holds,
-    // not a bad value a caller supplied.
-    emitIsthmusEvent('seal.scope_horizon', {
-      tenantId: scope.tenantId,
-      metadata: { entry: scope.entry, overdueMs: now - scope.expiresAt },
-    })
-    throw new TenantScopeExpiredException({
-      tenantId: scope.tenantId,
-      entry: scope.entry,
-      expiresAt: scope.expiresAt,
-      now,
-    })
+    assertScopeWithinHorizon(this.now())
   }
 
   /**

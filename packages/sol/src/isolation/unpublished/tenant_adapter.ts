@@ -11,7 +11,9 @@ import { scopeOfClient } from '../../scope/scoped_transaction.js'
 import { tokenizeTenantId } from '../../sdk/tenant_token.js'
 import { tenancy } from '../../tenancy.js'
 import { platformSessionOfClient } from './platform_transaction.js'
-import TenantContextResolver from '../../identity/tenant_context_resolver.js'
+import TenantContextResolver, {
+  assertScopeWithinHorizon,
+} from '../../identity/tenant_context_resolver.js'
 import type IsolationDriverRegistry from '../registry.js'
 import type TenantResolverRegistry from '../../identity/registry.js'
 import type { Plane } from '../../types/isolation_kind.js'
@@ -126,6 +128,15 @@ export default class TenantAdapter extends DefaultLucidAdapter {
     // It runs BEFORE `super`, because `super.queryForInstance` is what reads `$trx`, and a compare
     // after it would be judging a query that is already attached to the client it should have
     // refused.
+    // SCP-01 ON THE INSTANCE WRITE ROUTE, the other half of finding 10. Lucid builds an instance's
+    // query from `instance.$trx` when one is set, so this route never reaches
+    // `modelConstructorClient` and never compared the horizon: `row.useTransaction(trx)` followed by
+    // `row.save()` wrote for the whole life of the transaction with no bound, and that is the
+    // spelling `withTenantRls`'s own published docblock recommends. It runs before the compare below
+    // for the same reason the compare runs before `super`: a statement past its horizon should not be
+    // judged on which tenant it belongs to, it should not run.
+    assertScopeWithinHorizon(Date.now())
+
     const attached = (instance as { $trx?: unknown }).$trx
     if ((attached as { isTransaction?: unknown } | undefined)?.isTransaction === true) {
       assertClientBelongsToScope(

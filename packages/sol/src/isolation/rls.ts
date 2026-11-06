@@ -177,7 +177,42 @@ export async function withTenantRls<T>(
   // one that branch delegates to is the sanctioned mint. Keeping them in one file would have put both
   // judgements under one ledger row, which is the state that row exists to prevent.
   const active = tenancy.currentScope()
-  if (options.transactor === undefined && active?.tenantId === tenantId) {
+
+  // `active !== undefined` BEFORE the tenant compare, which is finding 18 of the round of
+  // 2026-11-05. The condition was `active?.tenantId === tenantId`, and that folds two different
+  // states together: with no scope open `active?.tenantId` is `undefined`, so a caller whose own
+  // `tenantId` was also `undefined` at runtime compared EQUAL, entered this branch with `active`
+  // undefined, and `withScopedTenantRls` dereferenced it. A host reading the tenant from untyped
+  // input (`request.input('tenant')`) in a worker with no scope open therefore got
+  // `TypeError: Cannot read properties of undefined` out of an unpublished module, where before
+  // this branch existed it got sol's own typed refusal from `assertSafeIdentifier` naming the bad
+  // id. It is this bundle's own R6 shape, an absence carried in the same representation as an
+  // answer, so the absence is tested on its own.
+  const sameTenantScope = active !== undefined && active.tenantId === tenantId
+
+  // AND A NAMED CONNECTION IS A REFUSAL RATHER THAN A SILENT REDIRECT, which is finding 14. This
+  // branch mints through `scope.transaction`, which asks the DRIVER which connection the tenant is
+  // on and takes none from the caller, so `options.connectionName` had nowhere to go and was
+  // dropped: a host naming a read replica got the plane's connection instead, with no warning and
+  // no event, and the option's own published doc still said "Omit to use the default connection".
+  // Falling through to the carried path to honour it is not the answer either, because that path
+  // opens a transaction SCP-04 cannot recognise, which is the 500 finding 20 exists to have fixed.
+  // So the two requests are reported as disagreeing, because they do: inside a scope for this
+  // tenant sol already knows the connection, and a different one may not even carry the policy this
+  // function sets a setting for. A refusal naming both is worth more than either silent choice.
+  if (sameTenantScope && options.connectionName !== undefined) {
+    throw new Error(
+      `@adonisjs-lasagna/sol: withTenantRls was given connectionName ` +
+        `"${options.connectionName}" while a scope for tenant ${tenantId} is active. The scoped ` +
+        `route mints its transaction through scope.transaction, which asks the isolation driver ` +
+        `which connection this tenant is on, so a caller-named connection cannot be honoured ` +
+        `there and silently using the driver's would run this tenant's RLS against a connection ` +
+        `you did not ask for. Drop connectionName to use the scope, or pass your own transactor ` +
+        `opened on that connection if you mean to leave the scope's.`
+    )
+  }
+
+  if (options.transactor === undefined && sameTenantScope) {
     return withScopedTenantRls(active, options.gucName ?? DEFAULT_RLS_GUC, fn)
   }
 
