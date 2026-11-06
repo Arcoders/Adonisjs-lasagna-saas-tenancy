@@ -635,6 +635,9 @@ export type ReferenceFindingKind = keyof typeof REFERENCE_FINDING_KINDS;
 export const REFUSING_FINDING_KINDS: ("reference-without-tenant" | "reference-action-writes-tenant" | "declared-relation-missing" | "declared-column-missing" | "relation-not-declared" | "reference-from-undeclared-relation" | "reference-to-undeclared-relation" | "reference-tenant-nullable" | "reference-partitioned" | "reference-action-clears-tenant" | "reference-action-cascades-tenant" | "reference-not-validated" | "unique-key-fleet-wide" | "unique-index-invalid" | "surrogate-key-sequential" | "exclusion-without-tenant-equality")[];
 
 // @public
+export function registeredRelationPolicyCoverage(): readonly string[];
+
+// @public
 export function registerRelationScopeHooks(models: readonly unknown[]): number;
 
 // @public

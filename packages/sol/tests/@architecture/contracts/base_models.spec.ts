@@ -352,6 +352,43 @@ test.group(
           "boot must have installed the per-statement gate; false means SCP-04's statement-time " +
             "compare and SCP-05's authority check are absent from every route on this host"
         )
+
+        // AND A MODEL THAT ARRIVES AFTER BOOT IS WIRED TOO, which is finding 20 of the consolidated
+        // round of 2026-11-05 and the half every case above is blind to, because every one of them
+        // registers before booting. Boot's two loops are a SNAPSHOT of the registry, and the
+        // exposure is not the lazily-imported model the round described: `app.start(callback)` calls
+        // `warmUp()` before its callback and `startApp: true` runs `boot()` then `start()`, so the
+        // preload files that import a host's models ALWAYS run after providers have booted. There is
+        // no import order a host can choose that makes the snapshot complete, so without the seam
+        // every host model keeps Lucid's own adapter and queries the default connection with no
+        // tenant schema.
+        // `compose(...)` AND NOT `extends TenantBackofficeModel`, and the first version of this case
+        // got that wrong in a way worth recording: a class extending a sol base class INHERITS the
+        // `$adapter` and `connection` boot assigned to that base through its prototype chain, so the
+        // assertions below passed with the repair removed. It was the vacuous green this file's other
+        // cases warn about, committed by the case written to catch one. `compose(BaseModel, ...)`
+        // builds on Lucid's own base, so it inherits LUCID's adapter and nothing sol did, which is
+        // what makes it the subject: it is also the authoring form `06-isolation.md` calls the
+        // default and the one finding 15 was about.
+        class RegisteredAfterBoot extends compose(BaseModel, PerTenantBackofficePlane) {
+          static override table = 'registered_after_boot_things'
+          static tenantColumn = 'tenant_id' as const
+          static tenantNull = 'not-null' as const
+          static platformRead = { denied: 'a fixture for the late-registration witness' } as const
+        }
+        registerModel(RegisteredAfterBoot as never)
+
+        assert.equal(
+          (RegisteredAfterBoot as unknown as { $adapter?: unknown }).$adapter,
+          (SOL_BASE_MODELS[0] as unknown as { $adapter?: unknown }).$adapter,
+          "a model registered after boot must still get SOL's adapter, which is where the tenant " +
+            "plane's connection is asked of the driver per query"
+        )
+        assert.equal(
+          (RegisteredAfterBoot as unknown as { connection?: string }).connection,
+          'configured_backoffice',
+          "and its plane's connection, which is the other half boot assigned"
+        )
       } finally {
         __setIsolationPreconditionDepsForTests(undefined)
         __resetConfigForTests()

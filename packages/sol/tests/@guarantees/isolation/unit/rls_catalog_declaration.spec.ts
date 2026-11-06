@@ -527,6 +527,18 @@ test.group("ISO-09's catalog GUC guard, armed", (group) => {
     // it calls the renderer, in both directions.
     assert.include(backofficeCode, 'renderRegisteredRelationPolicies()')
     assert.include(backofficeCode, 'dropRegisteredRelationPolicies()')
+    // AND IT SAYS WHAT IT COVERED, which is finding 11 of the consolidated round of 2026-11-05.
+    // The statements are rendered from the migrating process's model registry, so what a host
+    // applies is the set of shared-plane models that process happened to import, and a host whose
+    // model is imported lazily by a controller got policies for sol's two chain relations, applied
+    // them, recorded the migration as applied, and left its own relation with no row security at
+    // all. Sol cannot enumerate a host's models, because it never imports a host's files, which is
+    // the property ISO-01's registration seam exists to preserve. What it can stop doing is
+    // applying a short set in SILENCE, so the migration raises a notice naming the relations it
+    // covered and saying what a missing one means.
+    assert.include(backofficeCode, 'registeredRelationPolicyCoverage()')
+    assert.include(backofficeCode, 'RAISE NOTICE')
+    assert.include(backofficeCode, 'NO row security')
   })
 
   test('the RENDERER is where the backoffice policy now names the record setting', ({ assert }) => {

@@ -2,7 +2,11 @@ import { Database } from '@adonisjs/lucid/database'
 import { getConfig } from '../config.js'
 import { deriveScopedRelations } from '../isolation/unpublished/derive_protected_relations.js'
 import { assertIsolationPreconditions } from '../isolation/isolation_preconditions.js'
-import { registerRelationScopeHooksFromRegistry } from '../isolation/relation_scope_hooks.js'
+import {
+  registerRelationScopeHooks,
+  registerRelationScopeHooksFromRegistry,
+} from '../isolation/relation_scope_hooks.js'
+import { armLateModelWiring } from '../models/unpublished/late_model_wiring_seam.js'
 import { installStatementGate } from '../isolation/unpublished/statement_gate.js'
 import { registeredModels } from '../models/registry.js'
 import { assertSolChainModelsRegistered } from '../audit/unpublished/sol_chain_models.js'
@@ -249,6 +253,29 @@ export const isolationWiring: ProviderInstaller = {
       // The same cast and the same reason as the connection loop above.
       ;(model as unknown as { $adapter?: unknown }).$adapter = unifiedAdapter
     }
+
+    // AND THE SAME WIRING FOR WHATEVER REGISTERS LATER, which is finding 20 of the consolidated
+    // round of 2026-11-05. Both loops above are a SNAPSHOT: nothing re-runs them, and
+    // `app.start()` warms up the preload files only after `app.boot()` has finished, so no import
+    // order a host can choose puts its models in this registry first. A model imported from
+    // `start/models.ts` is as late as one imported lazily by a controller, and without this it keeps
+    // Lucid's own adapter and queries the host's default connection with no tenant schema.
+    //
+    // It is armed with a FUNCTION and after the loops, both deliberately. A function, so the
+    // knowledge of which plane gets which connection stays here, in the one place that already had
+    // it, instead of becoming a second answer in the seam. After the loops, so the two sets do not
+    // overlap and nothing is wired twice.
+    armLateModelWiring((model) => {
+      const plane = planeOf(model as unknown as LucidModel)
+      const target = model as unknown as { connection?: string; $adapter?: unknown }
+      if (plane === 'backoffice') target.connection = config.backofficeConnectionName
+      else if (plane === 'central') target.connection = config.centralConnectionName
+      target.$adapter = unifiedAdapter
+      // ISO-12's filters come from the same registry read, so a late model owes them too. The
+      // registration is idempotent by its own `WeakSet`, which its spec pins, so offering a model
+      // that boot already hooked costs nothing.
+      registerRelationScopeHooks([model as unknown as LucidModel])
+    })
   },
 
   async start(ctx: InstallerContext): Promise<void> {

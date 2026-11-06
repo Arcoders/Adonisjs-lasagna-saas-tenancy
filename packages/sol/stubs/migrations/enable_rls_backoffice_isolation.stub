@@ -2,7 +2,11 @@
   exports({ to: app.migrationsPath(`${Date.now()}_enable_rls_backoffice_isolation.ts`) })
 }}}
 import { BaseSchema } from '@adonisjs/lucid/schema'
-import { renderRegisteredRelationPolicies, dropRegisteredRelationPolicies } from '@adonisjs-lasagna/sol/isolation'
+import {
+  renderRegisteredRelationPolicies,
+  dropRegisteredRelationPolicies,
+  registeredRelationPolicyCoverage,
+} from '@adonisjs-lasagna/sol/isolation'
 
 /**
  * ISO-09's default backstop for the SHARED \`backoffice\` schema, DERIVED FROM YOUR MODELS.
@@ -49,6 +53,20 @@ export default class extends BaseSchema {
       // are the chain owner's to make and they live in the \`create_audit_chain_append\` migration
       // that runs as that role. Reaching into the driver for a user name here would have been this
       // file guessing at a deployment fact it does not hold.
+      // IT SAYS WHAT IT COVERED, which is finding 11 of the consolidated round of 2026-11-05 and
+      // the one thing sol can do about it. The statements below are rendered from THIS process's
+      // model registry, and a model is in it only if something imported its module, so what a host
+      // applies is the set of shared-plane models the migrating process happened to import. Sol
+      // never imports a host's files, which is the property ISO-01's registration seam exists to
+      // preserve, so it cannot enumerate what is missing; what it can stop doing is applying a
+      // short set in silence. Compare this list against your own shared-plane models: a relation
+      // you declared and do not see here has no row security, and the serving process reads the
+      // same registry so its boot probe will not ask about it either. Importing your models from a
+      // preload is what puts them here.
+      const covered = registeredRelationPolicyCoverage()
+      await db.rawQuery(
+        \`DO $sol$ BEGIN RAISE NOTICE '@adonisjs-lasagna/sol: row security applied to \${covered.length} shared-plane relation(s): \${covered.join(', ')}. A relation you declared and do not see here was not imported by this process and has NO row security.'; END $sol$;\`
+      )
       for (const statement of renderRegisteredRelationPolicies()) {
         await db.rawQuery(statement)
       }

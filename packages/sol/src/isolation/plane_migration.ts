@@ -664,6 +664,42 @@ export function dropRegisteredRelationPolicies(): readonly string[] {
   return out
 }
 
+/**
+ * The relations a derived install is about to cover, so a migration can SAY what it covered.
+ *
+ * WHY A HOST NEEDS THIS AT ALL, which is finding 11 of the consolidated round of 2026-11-05. The
+ * statements above are rendered from this process's model registry at the moment the migration runs,
+ * and a model reaches that registry only when its module is imported. So what a host actually
+ * applies is the set of shared-plane models the MIGRATING process happened to import, there was no
+ * floor on that set and no diagnostic when it was short, and the stub's own text says there is
+ * nothing in the file to edit. A host that declared `invoices` on the shared plane per
+ * `06-isolation.md` section 6 and whose model is imported lazily by a controller got a migration
+ * that rendered policies for sol's two chain relations, applied them, recorded itself as applied,
+ * and left `invoices` with no `ENABLE ROW LEVEL SECURITY`, no `FORCE` and no tenant policy. Nothing
+ * warned, and the serving process's boot probe reads the same registry, so it never asked about a
+ * relation missing from it either.
+ *
+ * SOL CANNOT FIX THAT BY DERIVING HARDER, and this reader is the honest shape of what it can do.
+ * Enumerating a host's models is not something this package can do: it never imports a host's files,
+ * which is the property ISO-01's registration seam exists to preserve. What it can do is stop being
+ * SILENT. The migration emits the covered set as a notice, so an operator comparing it against their
+ * own models sees the gap at the moment the policies are applied rather than at the first
+ * cross-tenant read. `check-model-declarations.mjs` rule 6 does the stronger thing for sol's own
+ * tree, deriving per-tenant models from the SOURCE and holding the boot-derived set against it, and
+ * a host wanting that guarantee needs the equivalent in its own CI.
+ *
+ * It returns the relations and not the statements because the statements are already a choke two
+ * gates judge as text, and adding a notice to them would change what those gates read.
+ */
+export function registeredRelationPolicyCoverage(): readonly string[] {
+  const out: string[] = []
+  for (const declaration of sharedPlaneRelations()) {
+    if (declaration.scope === 'platform') continue
+    out.push(declaration.relation)
+  }
+  return out
+}
+
 /** The statements that take one relation back out from behind its policies, for a migration's `down`. */
 export function dropRelationPolicies(
   model: object,

@@ -1,5 +1,6 @@
 import type { LucidBaseModelClass } from './tracks_data_changes.js'
 import { modelRegistry } from './unpublished/model_registry_seam.js'
+import { wireLateModel } from './unpublished/late_model_wiring_seam.js'
 import type { PlatformRead, TenantNullMeaning } from '../types/tenant_null.js'
 
 /**
@@ -99,6 +100,19 @@ export type PlaneDeclaredModel =
  */
 export function registerModel<T extends LucidBaseModelClass & PlaneDeclaredModel>(model: T): T {
   modelRegistry.add(model)
+  // AND WIRE IT IF BOOT HAS ALREADY RUN, which is finding 20 of the consolidated round of
+  // 2026-11-05. Boot's two loops read this registry ONCE, and `app.start()` warms up the preload
+  // files only after `app.boot()` has finished, so there is no import order a host can choose that
+  // puts its models in the registry before those loops: a model imported from `start/models.ts` is
+  // as late as one imported lazily by a controller. Without this it keeps Lucid's own adapter and
+  // queries the host's default connection with no tenant schema, and it gets none of ISO-12's
+  // relation filters. See `unpublished/late_model_wiring_seam.ts` for the measurement and for why
+  // the wiring itself stays in boot.
+  //
+  // This is still not a runtime check of the statics, which the paragraph above rules out and which
+  // remains ruled out: the seam applies boot's own assignment and reads nothing this function did
+  // not already have.
+  wireLateModel(model)
   return model
 }
 // @sol-invariant-end ISO-01
