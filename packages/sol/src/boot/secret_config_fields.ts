@@ -27,15 +27,11 @@ export interface SecretConfigField {
 }
 
 export const SECRET_CONFIG_FIELDS: readonly SecretConfigField[] = [
-  {
-    // HMAC secret for impersonation tokens. Required once the host opts into
-    // impersonation; the service keeps a use-time backstop, but failing at boot
-    // means a bad deploy never reaches the first admin request.
-    path: 'impersonation.secret',
-    minLength: 32,
-    enforce: true,
-    requiredWhen: (config) => config.impersonation != null,
-  },
+  // The `impersonation.secret` row was removed on 2026-11-06 with the config block it guarded. It
+  // was the sharpest half of finding 13: `requiredWhen` fired on the mere PRESENCE of the block, so
+  // a host that kept its old impersonation config and had no 32-character secret was refused the
+  // boot outright, over a service that departs to `@adonisjs-lasagna/impersonation`. The satellite
+  // owns the secret and its floor now.
   {
     // Standing shared secret that lets a request skip the maintenance gate.
     // Optional, but if set it must have real entropy (a short token is

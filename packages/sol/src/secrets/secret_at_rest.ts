@@ -104,6 +104,11 @@ export function registerSecretColumn(row: SecretAtRestColumn): void {
   registeredColumns.set(key, row)
 }
 
+// `baselineSecretColumn` lives in `unpublished/baseline_secret_column.ts` and not here. `/secrets`
+// publishes every module in this directory, and its only reader is sol's own rotation command, so
+// publishing it would be surface with no outside demand, which the decision of 2026-09-22 withdraws.
+// The golden caught that on its first regeneration of this commit.
+
 /**
  * Every secret-bearing column the rotation tool should cover: sol's own, plus what satellites
  * registered.
@@ -113,6 +118,17 @@ export function registerSecretColumn(row: SecretAtRestColumn): void {
  * baseline row for the same column, because the package that owns the table is the one that knows
  * what its ciphertext is separated under; that is also the path by which the two baseline rows
  * eventually leave, which is the condition their ledger row names.
+ *
+ * WHAT THAT OVERRIDE COSTS, AND WHERE IT IS NOW SAID, from finding 19 of the consolidated round of
+ * 2026-11-05. `registerSecretColumn` compares a new row only against other REGISTERED rows, so the
+ * one contradiction it cannot see is the one across this boundary: a satellite declaring a different
+ * context for a column sol already declares is accepted and wins here. The override is deliberate
+ * and `secret_columns_registry.spec.ts` pins it, so it stays; what was wrong is that nothing told
+ * anybody. A column whose declared context has changed holds ciphertext none of the rotation tool's
+ * attempts can decrypt, and the tool reported that as the key being lost and told the operator to
+ * have the tenant re-enter the secret or restore from backup. There is no data loss: the tool
+ * refuses rather than re-encrypting. The cost was the diagnosis, and
+ * `tenant_secrets_reencrypt.ts` now names the context change where it used to name the key.
  */
 export function secretAtRestColumns(): readonly SecretAtRestColumn[] {
   const merged = new Map<string, SecretAtRestColumn>()

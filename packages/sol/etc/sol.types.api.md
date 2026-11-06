@@ -224,9 +224,6 @@ export interface MultitenancyConfig extends SatelliteConfigRegistry {
         volumeThreshold: number;
         maxTrackedCircuits?: number;
     };
-    compliance?: {
-        anonymize?: TenantAnonymizer;
-    };
     doctor?: {
         queueStalledMinutes?: number;
         replicaLagWarnSeconds?: number;
@@ -245,15 +242,7 @@ export interface MultitenancyConfig extends SatelliteConfigRegistry {
     hooks?: DeclarativeHooks;
     // (undocumented)
     ignorePaths: string[];
-    impersonation?: {
-        secret: string;
-        defaultDuration?: number;
-        maxDuration?: number;
-        headerName?: string;
-        cookieName?: string;
-    };
     isolation?: IsolationConfig;
-    // (undocumented)
     maintenance?: {
         defaultMessage?: string;
         retryAfterSeconds?: number;
@@ -510,10 +499,7 @@ export interface ResilienceConfig {
     defaultPolicy?: FailurePolicy;
     observe?: boolean;
     redis?: {
-        quota?: FailurePolicy;
         rateLimit?: FailurePolicy;
-        cache?: FailurePolicy;
-        metrics?: FailurePolicy;
     };
 }
 
@@ -652,15 +638,6 @@ export const TENANT_STATUSES: readonly ["provisioning", "active", "suspended", "
 
 // @public
 export type TenantAccessAuthorizer = (ctx: HttpContext, tenant: TenantModelContract) => boolean | Promise<boolean>;
-
-// @public
-export type TenantAnonymizer = (args: {
-    tenant: TenantModelContract;
-    reason?: string;
-    dryRun: boolean;
-}) => Promise<{
-    affected?: number;
-} | void>;
 
 // @public
 export interface TenantBootstrapper {

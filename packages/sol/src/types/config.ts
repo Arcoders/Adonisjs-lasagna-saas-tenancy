@@ -66,38 +66,10 @@ export type TenantAccessAuthorizer = (
   tenant: TenantModelContract
 ) => boolean | Promise<boolean>
 
-/**
- * Optional GDPR anonymizer seam. The package never imports your models, so YOU
- * decide which columns are PII and how to mask them. `tenant:gdpr:anonymize`
- * invokes this INSIDE `tenancy.run(tenant)`, so your model queries hit the
- * tenant's own schema. Use it for Art.17 erasure-by-anonymization when a legal
- * retention obligation means you must keep the row but strip the personal data.
- * Honor `dryRun` (count, do not write) and return `{ affected }` for the audit
- * trail. If this is not configured, `tenant:gdpr:anonymize` fails loudly. That
- * is the signal your implementation is missing, not a bug.
- *
- * @example
- * ```ts
- *   compliance: {
- *     anonymize: async ({ tenant, dryRun }) => {
- *       const users = await User.query() // your model, not a package import
- *       if (dryRun) return { affected: users.length }
- *       for (const u of users) {
- *         u.email = `redacted+${u.id}@anon.invalid`
- *         u.fullName = 'Redacted'
- *         u.phone = null
- *         await u.save() // keeps non-PII rows (invoices, etc.) for legal retention
- *       }
- *       return { affected: users.length }
- *     },
- *   }
- * ```
- */
-export type TenantAnonymizer = (args: {
-  tenant: TenantModelContract
-  reason?: string
-  dryRun: boolean
-}) => Promise<{ affected?: number } | void>
+// `TenantAnonymizer` WAS REMOVED HERE ON 2026-11-06, with the `compliance` block below that was its
+// only reference. See the note at that block for why; in short, the command it backed departs to
+// `@adonisjs-lasagna/compliance` and the seam stayed published, so a host could wire a GDPR Art.17
+// erasure function against a published type and have sol never call it.
 
 export type TenantResolverStrategy =
   | 'subdomain'
@@ -305,16 +277,19 @@ export interface RoutingConfig {
 export interface ResilienceConfig {
   /** Default for any (dependency, operation) not overridden below. Default `'fail-closed'`. */
   defaultPolicy?: FailurePolicy
+  // `quota`, `cache` and `metrics` WERE REMOVED FROM THIS BLOCK ON 2026-11-06, the same class as
+  // the two above and the third of them is one the round did not name. Each was the failure policy
+  // of a consumer that departed: `QuotaService` and `MetricsService` to their own satellites, and
+  // the cache bootstrapper's policy is read by nothing in this package at all. Measured key by key
+  // rather than taken from the report, which named two: `rateLimit` is read, at
+  // `middleware/rate_limit_middleware.ts`, and it is the only one of the four that is.
+  //
+  // A published policy nobody consults is a host believing it has chosen availability over
+  // enforcement when nothing in the process will ever ask.
   /** Per-consumer overrides for the Redis dependency. */
   redis?: {
-    /** `QuotaService.consume/track`. Default `'fail-open'` (availability over enforcement). */
-    quota?: FailurePolicy
     /** `RateLimitMiddleware`. Default `'fail-closed'` (don't let floods through on an outage). */
     rateLimit?: FailurePolicy
-    /** Cache bootstrapper. Default `'fail-open'`. */
-    cache?: FailurePolicy
-    /** `MetricsService` counters. Default `'fail-open'`. */
-    metrics?: FailurePolicy
   }
   /**
    * Emit a `DependencyDegraded` event + log + OpenTelemetry span event on each
@@ -551,27 +526,31 @@ export interface MultitenancyConfig extends SatelliteConfigRegistry {
    * macros.
    */
   routing?: RoutingConfig
+  // `impersonation` WAS REMOVED FROM THIS FILE ON 2026-11-06, and the removal is a breaking change
+  // taken on purpose. Finding 13 of the consolidated round of 2026-11-05.
+  //
+  // Its whole implementation departs: `CARRY-MANIFEST.md` sends `impersonation_service.ts`,
+  // `impersonation_middleware.ts`, `tenant_impersonate.ts` and
+  // `impersonation_invalid_exception.ts` to `@adonisjs-lasagna/impersonation`, and
+  // `boot/audit_wiring.ts` already says "The impersonation service left with" in those words. What
+  // stayed behind was the published block and its VALIDATION: three boot refusals reachable from a
+  // block whose feature does not exist here, so a host carrying its old `impersonation` config
+  // could be refused the boot over a secret length, a duration ordering or a minimum, for a
+  // service sol no longer has. With a valid secret the boot proceeded and nothing read the block,
+  // which is the R4 shape of a control resolved, validated and read by nobody.
+  //
+  // Deleting it is what makes the absence legible: `MultitenancyConfig` has no index signature and
+  // `SatelliteConfigRegistry` is declared empty, so a host that keeps the key now gets TS2353 at
+  // its own config line naming it, which is the same break `044cf63` took for `PlansConfig` and
+  // for the same reason. The block belongs in the impersonation satellite's own config.
+  //
+  // This note is `//` and not a docblock on purpose: a `/** */` here becomes the doc comment of
+  // the declaration below it, which is how a paragraph about two deleted plan types was published
+  // on 2026-11-05 as the documentation of a read-replica strategy.
   /**
    * Per-tenant maintenance mode (orthogonal to `suspended`). When omitted,
    * tenants without an `isMaintenance` flag are simply never in maintenance.
    */
-  /**
-   * Optional impersonation configuration. If `secret` is unset, calls to
-   * `ImpersonationService.start()` throw. The package never ships with a
-   * default secret.
-   */
-  impersonation?: {
-    /** HMAC secret. MUST be at least 32 chars. */
-    secret: string
-    /** Default session duration (seconds). Default: 900 (15m). Min 60. */
-    defaultDuration?: number
-    /** Hard upper bound (seconds). Default: 86400 (24h). */
-    maxDuration?: number
-    /** Override the header read by `ImpersonationMiddleware`. Default `x-impersonation-token`. */
-    headerName?: string
-    /** Override the cookie name fallback. Default `__impersonation`. */
-    cookieName?: string
-  }
   maintenance?: {
     /**
      * Default message returned when a tenant is in maintenance without one
@@ -674,13 +653,21 @@ export interface MultitenancyConfig extends SatelliteConfigRegistry {
      */
     retentionDays: number
   }
-  /**
-   * Optional compliance tooling seams. `anonymize` backs `tenant:gdpr:anonymize`
-   * (GDPR Art.17 erasure-by-anonymization). See {@link TenantAnonymizer}.
-   */
-  compliance?: {
-    anonymize?: TenantAnonymizer
-  }
+  // `compliance` AND `TenantAnonymizer` WERE REMOVED ON 2026-11-06. Finding 12 of the consolidated
+  // round of 2026-11-05, and of the three removals in this commit it is the one that mattered most,
+  // because it failed SILENTLY over a legal obligation.
+  //
+  // `anonymize` backed `tenant:gdpr:anonymize`, and `CARRY-MANIFEST.md` sends
+  // `commands/tenant_gdpr_anonymize.ts` and `events/tenant_anonymized.ts` to
+  // `@adonisjs-lasagna/compliance`. The command left; the seam stayed published with its own type
+  // and its own worked example. So a host could wire the function that redacts a data subject's
+  // rows for Art.17 erasure, typecheck it against a published type, boot clean, and have sol never
+  // call it: no command, no event, no refusal, nothing to notice. The docblock even promised that
+  // "if this is not configured, `tenant:gdpr:anonymize` fails loudly", which was true of the
+  // command that departed and false of this package.
+  //
+  // A silent nothing is the worst available answer here, so the key goes and a host that kept it
+  // gets TS2353 naming it. It belongs in the compliance satellite's own config.
   tenantReadReplicas?: ReadReplicasConfig
   /**
    * Optional extra `/readyz` dimensions. Both are OFF by default because they

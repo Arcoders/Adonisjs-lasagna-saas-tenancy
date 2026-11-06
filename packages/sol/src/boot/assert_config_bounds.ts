@@ -60,16 +60,10 @@ export function assertConfigBounds(
     else atLeast(value, field.path, field.min!)
   }
 
-  // Cross-field invariant that a per-field bound cannot express: the hard upper
-  // bound must not sit below the default.
-  const imp = config.impersonation
-  if (
-    imp?.defaultDuration != null &&
-    imp?.maxDuration != null &&
-    imp.maxDuration < imp.defaultDuration
-  ) {
-    fail('impersonation.maxDuration', '>= impersonation.defaultDuration', imp.maxDuration)
-  }
+  // The impersonation cross-field bound was removed here on 2026-11-06, with the config block it
+  // validated: the service it belonged to departs to `@adonisjs-lasagna/impersonation`, so this was
+  // a boot refusal about the ordering of two durations for a feature sol does not have. Finding 13
+  // of the consolidated round of 2026-11-05.
 
   // A resolverChain entry that names no built-in / inline resolver is a deploy
   // mistake that would otherwise pick the wrong (or no) tenant; fail at boot.

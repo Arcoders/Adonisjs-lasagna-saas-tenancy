@@ -92,8 +92,8 @@ export const NUMERIC_CONFIG_FIELDS: readonly NumericConfigField[] = [
   { path: 'plugins.limits.maxCapabilities', enforce: true, min: 1 },
   { path: 'plugins.limits.maxSchedules', enforce: true, min: 1 },
   { path: 'plugins.limits.authorizerDeadlineMs', enforce: true, min: 1 },
-  { path: 'impersonation.defaultDuration', enforce: true, min: 60 },
-  { path: 'impersonation.maxDuration', enforce: true, min: 60 },
+  // The two `impersonation.*` rows were removed on 2026-11-06 with the config block they bounded;
+  // see `secret_config_fields.ts` for why. Finding 13 of the round of 2026-11-05.
   { path: 'maintenance.retryAfterSeconds', enforce: true, min: 1 },
 
   // --- Exempt: registered for drift coverage, not bounds-checked. Each carries
@@ -150,21 +150,12 @@ export const NUMERIC_CONFIG_FIELDS: readonly NumericConfigField[] = [
     enforce: false,
     reason: 'soft-delete retention days; any non-negative value is valid and purge is opt-in',
   },
-  {
-    path: 'plans.reservationTtlMs',
-    enforce: false,
-    reason: 'quota reservation hold TTL; a crashed-stream backstop, correctness-neutral',
-  },
-  {
-    path: 'plans.definitions.rateLimit.limit',
-    enforce: false,
-    reason: 'per-plan rate-limit tunable inside plans.definitions.<name>, not a fixed config path',
-  },
-  {
-    path: 'plans.definitions.rateLimit.windowSeconds',
-    enforce: false,
-    reason: 'per-plan rate-limit window inside plans.definitions.<name>, not a fixed config path',
-  },
+  // The three `plans.*` rows were removed on 2026-11-06. They were exempt rows registered for
+  // guard coverage of config paths that `044cf63` deleted along with `PlansConfig`, so they named
+  // paths no published type declares any more. Harmless, since `assertConfigBounds` skips an exempt
+  // row before navigating it, which is what a lens of the round measured and then retracted its
+  // finding on; removed because a registry of paths is worth less the moment some of its paths
+  // cannot exist.
   {
     path: 'tenantReadReplicas.hosts[].port',
     enforce: false,

@@ -1,0 +1,17 @@
+{
+  "_": "Published top-level blocks of `MultitenancyConfig` that NOTHING in this package reads, declared so `check-config-has-reader.mjs` is green over a known set rather than over a guess. A row owes `why` AND `removedWhen`, because the two legitimate cases are a block a later wave reads and a block that is debt, and a ledger that cannot tell them apart is a list. The gate holds this file in BOTH directions: an undeclared block with no reader is red, and a declared block that HAS acquired a reader is red too, so the list only shrinks. Validating a block is not reading it, which is why the three config-bounds modules are not readers: see that gate's NOT_READERS.",
+  "rows": {
+    "schemaCacheTtl": {
+      "why": "Published, REQUIRED, and read by nothing. `multitenancy.stub` writes `schemaCacheTtl: 300` into every host sol configures and `config_defaults.ts` supplies no default, because a required field needs none, so every host carries a tuning knob that changes nothing: the schema cache it names is not in this tree. Found on 2026-11-06 by the gate written for findings 12 and 13 of the consolidated round of 2026-11-05, which is the gate finding the rest of the class it was written for. Declared rather than deleted by the user's decision of 2026-11-06: removing a required field at the end of a repair pass breaks the config file sol itself wrote for every existing host, and the R4 shape recorded here is worth less than that break.",
+      "removedWhen": "a reader lands, or the field is deleted with the stub in a major release"
+    },
+    "maintenanceSchedule": {
+      "why": "The same shape as `schemaCacheTtl` and from the same measurement: published, REQUIRED, written into every host by `multitenancy.stub`, and read by nothing. Its two numbers, `backupHour` and `migrateAllHour`, appear only as bounds rows in `numeric_config_fields.ts`, so sol checks that a host's backup hour is a plausible hour and then never schedules anything with it.",
+      "removedWhen": "a reader lands, or the field is deleted with the stub in a major release"
+    },
+    "onboarding": {
+      "why": "Published, optional, and read by nothing: `onboarding.wizardTtl` is a bounds row in `numeric_config_fields.ts` and the only other mention in the package is a sentence in `events/tenant_created.ts` about what a host might do with the event. A host that sets a wizard TTL gets no wizard. Lower-stakes than the two above because no host is forced to carry it, and declared with them so all three leave together rather than one at a time.",
+      "removedWhen": "a reader lands, or the field is deleted in a major release"
+    }
+  }
+}

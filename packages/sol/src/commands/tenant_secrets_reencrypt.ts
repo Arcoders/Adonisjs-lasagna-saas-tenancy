@@ -2,6 +2,7 @@ import { BaseCommand, flags } from '@adonisjs/core/ace'
 import type { CommandOptions } from '@adonisjs/core/types/ace'
 import db from '@adonisjs/lucid/services/db'
 import { getConfig } from '../config.js'
+import { baselineSecretColumn } from '../secrets/unpublished/baseline_secret_column.js'
 import { secretAtRestColumns, writeSecretInContext } from '../secrets/secret_at_rest.js'
 import { classifySecretRotation } from '../secrets/unpublished/secrets_rotation.js'
 
@@ -95,8 +96,24 @@ export default class TenantSecretsReencrypt extends BaseCommand {
         }
         if (decision.action === 'failed') {
           failed++
+          // THE CONTEXT IS NAMED BEFORE THE KEY IS BLAMED, which is finding 19 of the consolidated
+          // round of 2026-11-05. A column whose declared context differs from the one its ciphertext
+          // was written under fails every attempt this classifier makes, exactly as a lost key does,
+          // and the message said the key. That is the wrong thing to tell an operator on the one
+          // command they run when secrets look wrong: the key is intact, the owner of the column
+          // changed what its ciphertext is separated under, and no amount of re-entering secrets
+          // addresses it. `registerSecretColumn` lets a satellite override sol's own declaration for
+          // a column, deliberately, so this is reachable on any host that installs one.
+          const baseline = baselineSecretColumn(table, column)
+          const reContexted = baseline !== undefined && baseline.context !== targetContext
           this.logger.error(
-            `${table}.${column} id=${row.id}: not recoverable under the current or old APP_KEY`
+            reContexted
+              ? `${table}.${column} id=${row.id}: did not decrypt under context ` +
+                  `"${targetContext}". Sol declares this column under "${baseline.context}", so a ` +
+                  `satellite has re-declared it: the stored ciphertext was written under the other ` +
+                  `context and no key generation will open it. This is a context change and not a ` +
+                  `lost key.`
+              : `${table}.${column} id=${row.id}: not recoverable under the current or old APP_KEY`
           )
           continue
         }
@@ -117,8 +134,11 @@ export default class TenantSecretsReencrypt extends BaseCommand {
     this.logger.info(`Summary: ${verb} ${rotated}, already current ${current}, failed ${failed}`)
     if (failed > 0) {
       this.logger.error(
-        'Some secrets are not recoverable under the current or old APP_KEY — they were ' +
-          'encrypted under a different APP_KEY generation and must be re-entered by the ' +
+        'Some secrets did not decrypt. Read the per-row errors above before acting on this: a row ' +
+          'that names a CONTEXT change is a column a satellite re-declared, and re-entering ' +
+          'secrets or restoring a backup will not help, because the key is intact and the ' +
+          'separation changed. Only rows reported as not recoverable under the current or old ' +
+          'APP_KEY were encrypted under a different key generation and must be re-entered by the ' +
           'tenant or restored from backup.'
       )
       this.exitCode = 1

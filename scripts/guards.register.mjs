@@ -123,6 +123,36 @@ export const REGISTER = [
     why: "every string literal in packages/sol naming a relation that departed with a satellite, derived from CARRY-MANIFEST.md's departing create_<rel>_table.stub rows and held against packages/sol/departed-relations.ledger.json in both directions, so an undeclared literal is red and a row that outlived its line is red. Each row owes `why` AND `removedWhen`, because the two legitimate cases here are a judgement (the rotation tool correctly skipping an uninstalled satellite) and a debt, and a ledger that cannot tell them apart is a list. Comments and prose are stripped before matching, by a scanner that tracks blocks and strings rather than by matching line prefixes, and the subject is the CONTENTS of string literals matched on word boundaries, so `'backoffice.tenant_plans'` and the interpolated `` `${schema}.tenant_plans` `` that every migration stub uses are both reachable where the first version saw neither. The 12 prose mentions of a departed relation are documentation rather than code and stay out. An identifier such as `tenantPlansStorage` is never examined, because it is code and not a string, and `tenant_plans_archive` cannot match `tenant_plans` because `_` is a word character. A name assembled by concatenation is the declared limit and is not seen. 26 self-test cases",
   },
   {
+    file: 'check-config-has-reader.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    // THE CLASS THIS ROW EXISTS FOR WAS SHIPPED THREE TIMES AND REPAIRED ONCE, which is the whole
+    // argument for a gate rather than three fixes. `044cf63` removed `plans`, whose `'auto'` storage
+    // mode was documented as a boot probe for a relation that departs to the quotas satellite; the
+    // round of 2026-11-05 then found `compliance` and `impersonation` in the same state, so one
+    // instance had been repaired and nothing had looked for the others.
+    //
+    // THE THREE FAIL IN THREE DIFFERENT WAYS, and that is why "unread" is the subject rather than
+    // "undocumented". `compliance.anonymize` was a GDPR Article 17 erasure seam, so the failure was
+    // SILENT on a legal obligation. `impersonation` kept its VALIDATION, so a host carrying its old
+    // config could be refused the boot over a secret length for a service sol does not have. `plans`
+    // let a host select a storage mode whose probe had left.
+    //
+    // VALIDATING A BLOCK IS NOT READING IT, which is the sharpest thing this gate knows and was
+    // measured on its first run: with the three config-bounds modules counted as readers it found
+    // `compliance` on the pre-repair tree and MISSED `impersonation`, whose only reader was the
+    // cross-field refusal that made it harmful. Excluding them also found three more blocks nobody
+    // reads, two of them REQUIRED and written into every host by `multitenancy.stub`, which are
+    // declared debt by the user's decision of 2026-11-06 rather than deleted at the end of a repair
+    // pass.
+    //
+    // ITS LIMIT IS THE TOP LEVEL, said here because it is a known one and not a guess: a dead field
+    // NESTED in a live block is invisible to it, which is what `resilience.redis.quota`, `.cache`
+    // and `.metrics` were. Those three were found by hand in the same commit. Going deeper means
+    // resolving the type of every block across nineteen entries, which is a different instrument.
+    why: "every top-level block of the published `MultitenancyConfig` is READ somewhere in packages/sol, or carries a row in packages/sol/config-readers.ledger.json with a `why` and a `removedWhen`, held in both directions so a block that acquires a reader loses its row and the list only shrinks. Both halves are the TypeScript AST and not text: the subject is the interface's property signatures, and a reader is a property access, an element access with a string literal, a destructuring binding, or the first segment of a dotted path string, since `assertConfigBounds` navigates paths given as strings. `src/types/` is not a reader because a declaration is not a read, `config_defaults.ts` is not because resolving a default is a write, and the three config-bounds modules are not because checking that a host's values are well formed is not acting on them. SUBJECT_FLOOR holds the block count at 36 in both directions, so a reader that stopped matching is red rather than green over everything. 21 self-test cases, the real package judged last",
+  },
+  {
     file: 'check-model-declarations.mjs',
     state: ACTIVE,
     selfTest: true,
