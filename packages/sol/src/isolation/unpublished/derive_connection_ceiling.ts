@@ -3,6 +3,7 @@ import type { ResolvedMultitenancyConfig } from '../../types/config.js'
 import { emitIsthmusEvent } from '../../isthmus/audit.js'
 import IsolationConfigException from '../../exceptions/unpublished/isolation_config_exception.js'
 import { CONFIG_DEFAULTS } from '../../boot/config_defaults.js'
+import { isIsolationFieldDeclared } from '../../boot/unpublished/declared_config_seam.js'
 import {
   INFRASTRUCTURE_CONNECTIONS,
   setDerivedConnectionCeiling,
@@ -426,7 +427,48 @@ export async function applyDerivedConnectionCeiling(options: {
   )
   const derivation = deriveCeiling(limits, headroom, nodes, connectionAppetite(config), pool)
 
-  if (derivation.share < derivation.appetite) {
+  // THE REFUSAL IS ABOUT A NUMBER THE HOST WROTE, and that gate is the decision of 2026-11-06.
+  //
+  // WHAT WAS WRONG, MEASURED AND PROVEN RATHER THAN SAMPLED. The appetite is
+  // `registrations * pool.max`, so sol's own default of 50 tenant connections wants 530 sockets at
+  // peak and every PostgreSQL under 543 refused the boot of a host that had configured NOTHING.
+  // The operator was walked into it by sol's own warning, which tells them to declare
+  // `isolation.deploymentNodes` and says sol will divide the server for them; declaring it is what
+  // made the share computable and therefore what made the refusal fire. Worse, the bound this
+  // function installs could never bind on any host that DID boot, and that is algebra and not a
+  // sweep: a passing boot means `share >= registrations * pool.max`, the ceiling is
+  // `floor(share / pool.min)` and `pool.min <= pool.max`, so the ceiling is always at least
+  // `registrations`, which is what `openConnectionCount()` is bounded by anyway. The derivation was
+  // unreachable where it was safe and harmful only where it was reachable, which is the
+  // post-boot retry of findings 13 and 14.
+  //
+  // AND THE DEEPER ERROR IS WHAT THE FIELD MEANS. `maxTenantConnections` is the connection LRU's
+  // cap on how many tenant pools it keeps WARM. It is not a reservation: a warm pool holds
+  // `pool.min` and grows to `pool.max` only under its own load, so treating the cap as a peak
+  // appetite to be refused reads every tenant as simultaneously saturated. That reading is
+  // defensible for a number a host CHOSE, because then sol is answering "can what you asked for
+  // fit", and it is indefensible for a number sol invented.
+  //
+  // So: a declared value that cannot fit still refuses, with every number named, exactly as before.
+  // An UNDECLARED one installs the derived share as the ceiling instead, which is the one case
+  // where that bound binds and therefore the one case where this whole derivation does any work.
+  const chosen = isIsolationFieldDeclared('maxTenantConnections')
+  if (!chosen && derivation.share < derivation.appetite) {
+    // Said rather than hidden, because a host whose server cannot hold sol's own default is a host
+    // whose tenant pool is about to be bounded well below that default, and the number it will
+    // actually get is worth printing next to the number it would have had.
+    warn(
+      `multitenancy: this node's share of the database is ${derivation.share} server ` +
+        `connection(s), which cannot hold the ${derivation.appetite} that sol's default ` +
+        `isolation.maxTenantConnections of ${derivation.breakdown.maxTenantConnections} would want ` +
+        `at peak, because each registered connection is a knex pool of up to ${pool.max} (min ` +
+        `${pool.min}). You configured no value, so this is not a refusal: the derived ceiling of ` +
+        `${derivation.ceiling} registration(s) is installed and is what bounds this process. Set ` +
+        `isolation.maxTenantConnections yourself if you want a different bound, and it will be ` +
+        `held against this share.`
+    )
+  }
+  if (chosen && derivation.share < derivation.appetite) {
     // The one refusal, and it reuses `guard.config_bounds` rather than claiming an isthmus row of
     // its own: the bug class of that row is `config-out-of-bounds` and that is exactly this, with
     // the bound coming from the server instead of from a constant. The row's `guardFile` names

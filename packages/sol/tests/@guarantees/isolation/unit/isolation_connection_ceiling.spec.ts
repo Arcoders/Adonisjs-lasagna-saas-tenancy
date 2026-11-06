@@ -162,6 +162,80 @@ test.group('the derived connection ceiling', (group) => {
     })
   })
 
+  test('a host that declared no cap is not refused over sol own default, and gets a bound that binds', async ({
+    assert,
+  }) => {
+    // FINDING 5 OF THE ROUND OF 2026-11-05, and the case the suite had no equivalent of: every
+    // "fits" witness here seeds a `maxTenantConnections` of its own, so nothing exercised the
+    // resolved DEFAULT. That default is 50, the appetite is `registrations * pool.max`, and knex's
+    // own pool is `{min:2,max:10}`, so a host configuring nothing wanted 530 sockets at peak and
+    // every PostgreSQL under 543 refused its boot. The operator was walked into it by sol's own
+    // warning, which tells them to declare `deploymentNodes` so sol can divide the server, and
+    // declaring it is precisely what made the share computable and the refusal fire.
+    //
+    // Stock PostgreSQL: 100 connections, 3 reserved, 10 of headroom, one node, so the share is 87.
+    seed({ deploymentNodes: 1 })
+    const sink = collect()
+    const outcome = await applyDerivedConnectionCeiling({
+      db: fakeDb({ max: '100', reserved: '3' }, { pool: { min: 2, max: 10 } }),
+      config: getConfig(),
+      warn: sink.warn,
+    })
+
+    // It BOOTS, and the refusal counter is untouched: there was no claim of the host's to refuse.
+    assert.equal(outcome.kind, 'derived')
+    assert.equal(boundsRefusals(), 0)
+
+    // AND THE BOUND BINDS, which is the half that makes this derivation do any work at all. The
+    // ceiling is `floor(share / pool.min)` = 43 registrations, and the resolved appetite is 50
+    // tenant connections plus 3 infrastructure = 53. 43 < 53, so the ceiling is what stops this
+    // process rather than `maxTenantConnections`. On every host whose boot PASSED the old refusal
+    // this was impossible by algebra: a passing boot means `share >= registrations * pool.max`, and
+    // `pool.min <= pool.max`, so the ceiling was always at least `registrations` and unreachable.
+    assert.equal(connectionCeiling(), 43)
+    assert.isBelow(43, getConfig().isolation.maxTenantConnections + 3)
+
+    // Said rather than hidden: the host is told both numbers and which one it got.
+    assert.isTrue(sink.messages.some((w) => w.includes('You configured no value')))
+    assert.isTrue(sink.messages.some((w) => w.includes('530')))
+  })
+
+  test('a cap the host DID declare is still refused when it cannot fit', async ({ assert }) => {
+    // The other direction of the same change, pinned so the gate cannot drift into never refusing.
+    // Same server and same numbers as the case above; the only difference is that the host wrote
+    // the value, which turns it from sol's invention into the host's claim.
+    seed({ deploymentNodes: 1, maxTenantConnections: 50 })
+    const sink = collect()
+    await assert.rejects(
+      () =>
+        applyDerivedConnectionCeiling({
+          db: fakeDb({ max: '100', reserved: '3' }, { pool: { min: 2, max: 10 } }),
+          config: getConfig(),
+          warn: sink.warn,
+        }),
+      IsolationConfigException
+    )
+    assert.equal(boundsRefusals(), 1)
+    assert.isUndefined(connectionCeiling())
+  })
+
+  test('writing the cap as undefined is saying nothing, not declaring a value', async ({
+    assert,
+  }) => {
+    // The distinction is drawn by the VALUE and not by key presence, because
+    // `{ maxTenantConnections: undefined }` is a host saying nothing and `in` would call it a
+    // declaration. Same server as the two cases above, so only the spelling differs.
+    seed({ deploymentNodes: 1, maxTenantConnections: undefined })
+    const sink = collect()
+    const outcome = await applyDerivedConnectionCeiling({
+      db: fakeDb({ max: '100', reserved: '3' }, { pool: { min: 2, max: 10 } }),
+      config: getConfig(),
+      warn: sink.warn,
+    })
+    assert.equal(outcome.kind, 'derived')
+    assert.equal(boundsRefusals(), 0)
+  })
+
   test('a configuration that cannot fit refuses the boot and names every number', async ({
     assert,
   }) => {

@@ -130,7 +130,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/commands/tenant_webhooks_encrypt_secrets.ts` | named, by `src/commands/commands.json` | `@adonisjs-lasagna/webhooks` | unpublished | departs |  |  |
 | `src/commands/tenant_webhooks_retry.ts` | named, by `src/commands/commands.json` | `@adonisjs-lasagna/webhooks` | unpublished | departs |  |  |
 | `src/concurrency.ts` | internal, 2 entries import it | `packages/sol/src/sdk/unpublished/bounded_batch.ts` | unpublished | carried |  |  |
-| `src/config.ts` | `.`, `./config` | `packages/sol/src/config.ts` | `.` | rewritten | old-name |  |
+| `src/config.ts` | `.`, `./config` | `packages/sol/src/config.ts` | `.` | rewritten | old-name | wave 4 |
 | `src/config_defaults.ts` | internal, 13 entries import it | `packages/sol/src/boot/config_defaults.ts` | unpublished | carried |  | wave 3 |
 | `src/config_store.ts` | internal, 13 entries import it | `packages/sol/src/boot/config_store.ts` | unpublished | rewritten | old-name |  |
 | `src/events/dependency_degraded.ts` | `.`, `./events` | `packages/sol/src/events/unpublished/dependency_degraded.ts` | unpublished | carried |  |  |

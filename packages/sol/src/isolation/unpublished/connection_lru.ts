@@ -173,11 +173,28 @@ export default class ConnectionLru {
    * Before this there were two loops with the same body, one deciding whether to refuse and one
    * deciding what to close, which is the asymmetric-guard shape ledger row F86 is an instance of.
    */
-  #victim(): string | undefined {
+  /**
+   * The next connection this pool may close, oldest first.
+   *
+   * `ignoreGrace` IS FOR THE ABSOLUTE CEILING ONLY, and it is the repair of finding 6 of the round
+   * of 2026-11-05. The grace window exists so a connection that was just admitted is not churned
+   * straight back out, which is the right trade against the SOFT cap, where refusing is optional and
+   * availability wins. Against the absolute ceiling it inverted the mechanism: on a warm node under
+   * traffic every entry is freshly touched, so there was never a victim, so the shed that
+   * `atHardCeiling` kicks was a no-op, so the refusal repeated for as long as the traffic lasted.
+   * The node never came back under its bound and the only way out was a restart. That is measured:
+   * 25 admission attempts, 25 refusals, zero connections closed, pool size unchanged.
+   *
+   * A LEASE IS STILL HONOURED, which is what keeps this from severing live work. So when every
+   * entry at the ceiling is leased there is genuinely nothing to close, and the refusal is real
+   * backpressure rather than a wall: it says the process is full of connections in use, which is
+   * the one honest reason to answer 503 here.
+   */
+  #victim(ignoreGrace = false): string | undefined {
     const graceMs = this.opts.graceMs()
     const now = this.#now()
     for (const [name, touchedAt] of this.#map) {
-      if (now - touchedAt <= graceMs) continue
+      if (!ignoreGrace && now - touchedAt <= graceMs) continue
       if (connectionIsLeased(name, now)) continue
       return name
     }
@@ -242,10 +259,24 @@ export default class ConnectionLru {
    * better shape, not taken a week before publish, is for `connect` to AWAIT the pending release and
    * re-check rather than refuse, since `connect` is already asynchronous and `settlePending` already
    * exists for exactly that wait; that would remove the spurious refusal without weakening the bound.
+   *
+   * AND THE SENTENCE ABOVE WAS FALSE ON THE HOST THAT MATTERS MOST, which finding 6 of the round of
+   * 2026-11-05 measured and this is the repair. "One 503 per shed cycle" and "the next admission
+   * finds room" both assumed the shed could find something to close. The shed asked `#victim`, which
+   * skips every entry inside its grace window, so on a WARM node under traffic there was never a
+   * victim: the eviction was a no-op, the refusal repeated for as long as the traffic lasted, and
+   * the node never returned under its bound. Measured at 25 attempts, 25 refusals and zero
+   * connections closed. The ceiling-driven shed now ignores the grace window, which is scoped to
+   * this tier and explained in `#victim`, so the promise above holds. A lease is still honoured, so
+   * a process whose connections are all genuinely in use still refuses, and that refusal is real
+   * backpressure rather than a wall.
    */
   atHardCeiling(): boolean {
     if (!atOrOverCeiling()) return false
-    this.#warnAtCeiling(this.#victim() !== undefined)
+    // The same victim the shed below will look for, so the warning's "one shed in progress" is a
+    // fact rather than a guess: it used to ask the grace-respecting reader while the shed asked the
+    // same one, and on a warm node both answered none while the message still promised room.
+    this.#warnAtCeiling(this.#victim(true) !== undefined)
     // Fire-and-forget, and deliberately AFTER the warning so an operator sees the ceiling before the
     // pool quietly fixes itself: the next admission is the one that benefits.
     this.evictIfNeeded()
@@ -298,7 +329,10 @@ export default class ConnectionLru {
     const overCeiling = atOrOverCeiling()
     if (!overCap && !overCeiling) return
 
-    const victim = this.#victim()
+    // Over the ABSOLUTE ceiling the grace window does not protect a victim, so this shed can make
+    // progress on a warm node; over the soft cap alone it still does, because that cap yields to
+    // availability by design. See `#victim`.
+    const victim = this.#victim(overCeiling)
 
     if (victim === undefined) {
       // Everything is inside the grace window or leased, so it is all in use. Letting the pool

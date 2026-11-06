@@ -3,6 +3,7 @@ import type { WarmPoolConfig } from './types/isolation_config.js'
 import { isProductionNodeEnv } from './sdk/env.js'
 import { getStore } from './boot/config_store.js'
 import { resolveConfig } from './boot/config_defaults.js'
+import { recordDeclaredIsolationFields } from './boot/unpublished/declared_config_seam.js'
 
 /**
  * Recursively freeze the config so a consumer cannot mutate the shared singleton
@@ -76,6 +77,13 @@ export function setConfig(config: MultitenancyConfig, options?: { inProduction?:
         'The multitenancy configuration is set once at boot and is immutable thereafter.'
     )
   }
+  // WHICH ISOLATION FIELDS THE HOST ITSELF WROTE, recorded BEFORE resolution, because resolution
+  // is what destroys the distinction: `CONFIG_DEFAULTS` folds an absent `maxTenantConnections` into
+  // the constant 50 and nothing afterwards can tell that from a host that chose 50. The derived
+  // connection ceiling needs it, since a number the host wrote is a claim worth refusing when the
+  // server cannot hold it and a number sol invented is not. The seam records the declaration and
+  // never the value, so this is not a second answer to what the number is.
+  recordDeclaredIsolationFields(config)
   // Resolve here (not only in `defineConfig`) so the store is the single choke
   // point: an app that wrote an untyped config object, or a test that seeds a
   // partial one, still yields a fully-resolved `getConfig()`. `resolveConfig` is

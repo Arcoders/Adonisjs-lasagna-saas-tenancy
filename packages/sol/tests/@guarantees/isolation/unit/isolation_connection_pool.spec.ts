@@ -526,6 +526,80 @@ test.group('F88 and F89 the process connection budget', (group) => {
     a.dispose()
   })
 
+  test('a WARM pool at the ceiling still sheds, so the refusal is not a permanent wall', ({
+    assert,
+  }) => {
+    // FINDING 6 OF THE ROUND OF 2026-11-05. `atHardCeiling`'s own docblock promises "one 503 per
+    // shed cycle" and that "the next admission finds room". Both assumed the shed could find
+    // something to close, and the shed asked `#victim`, which skips every entry inside its grace
+    // window. On a warm node under traffic every entry is freshly touched, so there was never a
+    // victim: the eviction was a no-op, the refusal repeated for as long as the traffic lasted, and
+    // the node never came back under its bound. The only way out was a restart, with a
+    // configuration sol would have refused to boot.
+    //
+    // EVERY CASE ABOVE USES `graceMs: () => 0`, which is why none of them could see this: with no
+    // grace window every entry is always a victim. This one declares a real window and touches
+    // everything inside it, which is the warm node.
+    seedConfig({ maxTenantConnections: 50, maxTenantConnectionsHardCeiling: 4 })
+    let clock = 1_000
+    const closed: string[] = []
+    const warm = new ConnectionLru({
+      label: 'WARM',
+      cap: () => 50,
+      graceMs: () => 30_000,
+      release: async (name: string) => {
+        closed.push(name)
+        return true
+      },
+      now: () => clock,
+    })
+    warm.touch('t1')
+    warm.touch('t2')
+    // One millisecond later: both entries are deep inside a thirty second grace window, and nothing
+    // is leased, so the old reader answered "no victim" and the shed did nothing.
+    clock = 1_001
+
+    assert.equal(openConnectionCount(), INFRASTRUCTURE_CONNECTIONS + 2)
+    assert.isTrue(warm.atHardCeiling(), 'the process is at its ceiling, so a new tenant is refused')
+    // THE POINT: the refusal kicked a shed and the shed made PROGRESS, on a pool whose every entry
+    // is inside its grace window. Before the repair this was 0 and the pool stayed at 2 for ever.
+    assert.equal(closed.length, 1, 'the ceiling-driven shed ignores the grace window')
+    assert.equal(warm.size, 1, 'so the next admission finds room')
+    warm.dispose()
+  })
+
+  test('a LEASED connection is never shed, even over the ceiling', ({ assert }) => {
+    // The other direction, which is what keeps the repair above from severing live work. A lease is
+    // in-flight work, so a pool whose every entry is leased has genuinely nothing to close and its
+    // refusal is real backpressure rather than a wall. Without this case the fix above would read
+    // as "over the ceiling, close anything", which is not what it does.
+    seedConfig({ maxTenantConnections: 50, maxTenantConnectionsHardCeiling: 4 })
+    const clock = 1_000
+    const closed: string[] = []
+    const leasedPool = new ConnectionLru({
+      label: 'LEASED',
+      cap: () => 50,
+      graceMs: () => 30_000,
+      release: async (name: string) => {
+        closed.push(name)
+        return true
+      },
+      now: () => clock,
+    })
+    leasedPool.touch('t1')
+    leasedPool.touch('t2')
+    const held = scopeFor(TENANT_A)
+    leaseTenantConnection('t1', held)
+    leaseTenantConnection('t2', held)
+
+    assert.isTrue(leasedPool.atHardCeiling(), 'still at the ceiling, so still refusing')
+    assert.equal(closed.length, 0, 'but nothing is shed, because both are in use')
+    assert.equal(leasedPool.size, 2)
+    releaseTenantConnectionLease('t1', held)
+    releaseTenantConnectionLease('t2', held)
+    leasedPool.dispose()
+  })
+
   test('with no ceiling configured nothing new refuses and nothing new evicts', ({ assert }) => {
     // The null mutant. Every assertion above is about a configured ceiling, and a pool that refused
     // or shed without one would break every host that leaves it unset, which is the default.
