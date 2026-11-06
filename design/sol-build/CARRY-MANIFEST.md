@@ -262,7 +262,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/providers/resolution_cache_invalidation.ts` | internal, 1 entry import it | `packages/sol/src/identity/resolution_cache_invalidation.ts` | unpublished | carried |  |  |
 | `src/providers/resolution_safety.ts` | internal, 3 entries import it | `packages/sol/src/identity/resolution_safety.ts` | unpublished | carried |  |  |
 | `src/providers/resolver_chain.ts` | internal, 5 entries import it | `packages/sol/src/identity/resolver_chain.ts` | unpublished | rewritten | barrel-no-successor |  |
-| `src/providers/secret_config_fields.ts` | internal, 1 entry import it | `packages/sol/src/boot/secret_config_fields.ts` | unpublished | carried |  |  |
+| `src/providers/secret_config_fields.ts` | internal, 1 entry import it | `packages/sol/src/boot/secret_config_fields.ts` | unpublished | carried |  | wave 4 |
 | `src/providers/shutdown_caches.ts` | internal, 1 entry import it | `packages/sol/src/boot/shutdown_caches.ts` | unpublished | rewritten | seam |  |
 | `src/providers/shutdown_handles.ts` | internal, 1 entry import it | `packages/sol/src/boot/shutdown_handles.ts` | unpublished | carried |  |  |
 | `src/rollup.ts` | internal, 4 entries import it | `@adonisjs-lasagna/metrics` | unpublished | departs |  |  |
