@@ -44,15 +44,35 @@ kernel and 124 defects in the old core, every row anchored to a file and a line.
 `design/sol-build/WAVE-4-2026-11-04-the-close-and-the-round.md` records ISO-16, ISO-17, ABI-05 and
 ABI-03, and carries the one behaviour-only round the deadline allows, taken over waves 3 and 4
 together by four lenses in four worktrees with one lens given a side. It raised 27 findings, 20 of
-them blocking. **ALL TWENTY ARE NOW FIXED, in eight commits of 2026-11-05 from `783abe0` to
-`4ecdb93`, none pushed**, and this paragraph said "none is fixed" while they were being closed. The
-suite ends at its floor of five over 597 tests and `npm run check` at 24 guards with the one red by
-declared debt. **What is NOT done is the consolidated round, and its subject is NINE commits rather
-than eight**: `044cf63` of 2026-11-05 joined them, which is the satellite boundary rather than a
-blocker's repair, so it is the one commit in the set whose subject the round of 2026-11-04 never saw
-at all. The round was the condition of the user's decision of 2026-11-04, so do not read "the twenty
-are fixed" as "the repair is reviewed": the nine commits are nine changes to isolation, scope and the
-published surface that nobody adversarial has read.
+them blocking, and all twenty were fixed in nine commits of 2026-11-05 from `783abe0` to `044cf63`.
+
+**THE CONSOLIDATED ROUND OVER THOSE NINE IS NOW SAT, AND IT CAME BACK DIRTY: 20 FINDINGS, 13
+BLOCKING.** `design/sol-build/_evidence/round-2026-11-05/panel/` holds the briefing and the four lens
+reports verbatim. **All twenty of ITS findings are now repaired too**, in nine commits of 2026-11-06
+from `8bbeaaa` to `dff4ef1`, none pushed, and the whole cadence is green: the suite at its floor of
+five over **610** tests, `npm run check` at **25 guards** with the one red by declared debt,
+`--guard-self-tests` over 21, lint, knip, the 15 campaigns, the 19 goldens and all 18 design gates.
+`git log --oneline 1d4e5f1..HEAD` carries the commit-by-commit map, and each message records what it
+changed, what it measured and what it got wrong first.
+
+**What that round found is the reason to distrust a repair pass that has not been read.** Five of the
+twenty were defects the repair of 2026-11-05 CREATED, two of the twenty repairs had not taken, and
+three measurements came back worse than the round stated: finding 7's information is not on the
+builder at all, so no change of property could have fixed it; the derived connection ceiling was
+unreachable by ALGEBRA rather than rarely; and the model-registry snapshot affects every host model
+rather than lazily imported ones, because `app.start()` always calls `warmUp()` after `app.boot()`.
+
+**AND THE PASS OF 2026-11-06 GOT FIVE OF ITS OWN FIXES OR WITNESSES WRONG, each caught by a plant or
+by an existing guard and none by reading.** One recreated finding 20's class, a repair creating the
+defect it repairs. One witness committed finding 17's exact defect inside the commit repairing it.
+The cast-count scan caught a third. If you take one habit from this file, take that one: plant it,
+and when a plant SURVIVES suspect the witness before the fix.
+
+**WHAT IS STILL OWED IS THE RECORD, AND WRITING ONE FORCES A ROUND.** The round above covers the nine
+commits it was given; it does not cover the nine that repaired its findings, which edited ISO-01's
+choke, SCP-04's mint and SCP-01's horizon. So the repair of a round's findings owes a round of its
+own, which is the same structural position this bundle reached a day earlier, by design. Nothing is
+pushed, and nothing should be until that round is sat.
 
 **THE NINTH COMMIT IS THE SATELLITE BOUNDARY and it answers a question the user asked rather than a
 finding.** The old core carried functionality that belongs in satellites, and `departs` is the fourth
@@ -546,9 +566,17 @@ self-test was the whole enforcement of the rule authorising every write in `_evi
 runner, `check-api-entry-coverage.mjs` 44, `check-carried-diff.mjs` 105, over which a committed campaign
 of 44 mutants leaves none alive, `check-barrel-covers-modules.mjs` 62, with a campaign of 29 at
 `_evidence/round-2026-10-31/kill-barrel-mutants.mjs`, `check-no-raw-transaction.mjs` 61, over which a campaign
-of 16 leaves none alive, `check-departed-relations.mjs` 19, whose departed set is DERIVED from
-`CARRY-MANIFEST.md`'s departing rows rather than listed, `check-platform-sessions.mjs` 62, whose LAST case is the real package and is
-the one that found three things on its first run, and `check-api-report.mjs` 198, whose count the register
+of 16 leaves none alive, `check-departed-relations.mjs` 26, whose departed set is DERIVED from
+`CARRY-MANIFEST.md`'s departing rows rather than listed and whose reader became a scanner on
+2026-11-06 because the first one matched a quote on both sides and was therefore blind to
+`'schema.relation'` and to the interpolated form every migration stub uses,
+`check-platform-sessions.mjs` 62, whose LAST case is the real package and is
+the one that found three things on its first run, `check-rls-probe-choke.mjs` 85, whose rule 9 is
+SCP-04's and SCP-05's per-statement install, which was deletable in silence until 2026-11-06,
+`check-stubs-render.mjs` 24, whose rule 4 COMPILES every rendered migration and found three shipped
+defects on its first run because nothing here had ever compiled a stub,
+`check-config-has-reader.mjs` 21, which holds every published config block against a reader and
+knows that VALIDATING a block is not reading it, and `check-api-report.mjs` 198, whose count the register
 holds against a floor through the stamp the gate's self-test writes.
 
 **An exit code is not a suite, and a floor is what makes the difference visible.** Rules 11 and 13
