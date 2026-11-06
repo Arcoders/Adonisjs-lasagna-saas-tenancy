@@ -89,6 +89,27 @@ export const DERIVATION = 'deriveScopedRelations'
 export const HOOKS = 'registerRelationScopeHooksFromRegistry'
 
 /**
+ * SCP-04's and SCP-05's per-statement install, as rule 9's subject.
+ *
+ * WHY IT NEEDS A RULE AT ALL, MEASURED. Finding 8 of the round of 2026-11-05 deleted the import and
+ * the call from the provider's boot and ran the whole cadence: the suite stayed at its exact floor
+ * of 5, `npm run check` stayed at 24 guards, `--guard-self-tests`, the typecheck, the build, lint,
+ * knip and `gate -- sol` all stayed green. `installStatementGate` appeared in no gate, no register
+ * row and no design document, and `__statementGateInstalled` was exported expressly so a spec could
+ * assert the install and had no caller anywhere. What those two lines carry is every per-statement
+ * control this package has: SCP-04's compare on the transaction a statement will run on and SCP-05's
+ * authority check, on `ModelQueryBuilder.prototype` and `InsertQueryBuilder.prototype`, which is the
+ * only thing that ever watched a relation read, a mass write or a pivot insert. It is the same class
+ * as finding 1 of the round of 2026-11-04, reopened one commit after `3ab445e` closed it for ISO-12,
+ * in the commit that installed this gate.
+ *
+ * Unlike `HOOKS` it takes ONE argument, the driver registry, so rule 9 asks for one rather than for
+ * none and cannot borrow rule 8's zero-argument reasoning. What makes it checkable instead is that
+ * the argument is the same identifier the choke's own rules already hold.
+ */
+export const STATEMENT_GATE = 'installStatementGate'
+
+/**
  * What rule 7 admits in each position of {@link DERIVATION}'s argument list, and why that is all.
  *
  * WHY THIS RULE EXISTS, which is finding 5 of the round of 2026-11-04 and the measurement behind it.
@@ -682,6 +703,38 @@ export function judge(state) {
         )
       }
     }
+
+    // Rule 9: SCP-04's and SCP-05's per-statement install, on the same footing as rules 7 and 8 and
+    // for the reason `STATEMENT_GATE`'s own block carries: without it those two lines leave with
+    // every gate, the typecheck and the suite exactly as they were.
+    const gateCalls = chokeCallsOf(modules.get(caller.path), caller.path, STATEMENT_GATE)
+    if (gateCalls.length !== 1) {
+      violations.push(
+        `rule 9: ${caller.path} calls ${STATEMENT_GATE} ${gateCalls.length} time(s) and SCP-04 ` +
+          `asks for exactly one. The module that calls ${CHOKE} is the one that boots isolation, so ` +
+          `it is where the per-statement checks are installed; deleting that call removed SCP-04's ` +
+          `statement-time compare and SCP-05's authority check from every host, on the two ` +
+          `prototypes that are the only thing watching a relation read, a mass write or a pivot ` +
+          `insert, and left every guard green`
+      )
+    }
+    for (const call of gateCalls) {
+      if (call.argCount !== 1) {
+        violations.push(
+          `rule 9: ${caller.path}:${call.line} calls ${STATEMENT_GATE} with ${call.argCount} ` +
+            `argument(s) and it takes exactly one, the driver registry. Zero means the install ` +
+            `cannot ask which connection a tenant is on, and more than one is a subject this rule ` +
+            `cannot read`
+        )
+      }
+      if (call.nesting !== null) {
+        violations.push(
+          `rule 9: ${caller.path}:${call.line} calls ${STATEMENT_GATE} inside ${call.nesting}. The ` +
+            `patch is process-wide and installed once, so a host that reached its first statement ` +
+            `because a condition was false has no per-statement check at all, on any route`
+        )
+      }
+    }
   }
 
   return {
@@ -766,11 +819,13 @@ const CLEAN_PRELUDE = `    const protectedRelations = deriveScopedRelations(
       drivers.active().protection,
       column ?? 'tenant_id'
     )
-    registerRelationScopeHooksFromRegistry()`
+    registerRelationScopeHooksFromRegistry()
+    installStatementGate(drivers)`
 
 const bootWith = (body) => `import { deriveScopedRelations } from '../isolation/x.js'
 import { assertIsolationPreconditions } from '../isolation/y.js'
 import { registerRelationScopeHooksFromRegistry } from '../isolation/z.js'
+import { installStatementGate } from '../isolation/w.js'
 
 export const isolationWiring = {
   async boot(ctx: unknown): Promise<void> {
@@ -1049,6 +1104,51 @@ function selfTest() {
       const out = judge(pkg).violations
       say(`rule 8: ${plant.what} is red`, out.some((v) => v.startsWith('rule 8')), JSON.stringify(out))
       say(`rule 8: and the refusal names it`, out.some((v) => v.includes(plant.says)), JSON.stringify(out))
+    }
+
+    // ---- Rule 9: the per-statement install, which is finding 8 of the round of 2026-11-05. -----
+    // The first of these is the plant a lens actually ran: it deleted the import and the call from
+    // the provider's boot and the suite stayed at its exact floor, `npm run check` stayed at 24
+    // guards, `--guard-self-tests` stayed green, and so did the typecheck, the build, lint, knip and
+    // `gate -- sol`. The other three are the family that plant belongs to.
+    const gatePlants = [
+      {
+        name: 'gate-absent',
+        body: `${CLEAN_PRELUDE.replace(`    installStatementGate(drivers)`, `    void installStatementGate`)}
+    await assertIsolationPreconditions(protectedRelations)`,
+        says: '0 time(s)',
+        what: 'the install replaced by a reference that invokes nothing, which is the plant a lens ran',
+      },
+      {
+        name: 'gate-conditional',
+        body: `${CLEAN_PRELUDE.replace(`    installStatementGate(drivers)`, `    if (ctx) installStatementGate(drivers)`)}
+    await assertIsolationPreconditions(protectedRelations)`,
+        says: 'inside an if',
+        what: 'the install put behind a condition, which leaves a host with no check on any route',
+      },
+      {
+        name: 'gate-unargued',
+        body: `${CLEAN_PRELUDE.replace(`    installStatementGate(drivers)`, `    installStatementGate()`)}
+    await assertIsolationPreconditions(protectedRelations)`,
+        says: 'with 0 argument(s)',
+        what: 'the install given no driver registry, so it cannot ask which connection a tenant is on',
+      },
+      {
+        name: 'gate-twice',
+        body: `${CLEAN_PRELUDE}
+    installStatementGate(drivers)
+    await assertIsolationPreconditions(protectedRelations)`,
+        says: '2 time(s)',
+        what: 'the install written twice, which is the other direction of exactly one',
+      },
+    ]
+    for (const plant of gatePlants) {
+      const pkg = readPackage(
+        fixture(scratch, plant.name, { 'src/boot/isolation_wiring.ts': bootWith(plant.body) })
+      )
+      const out = judge(pkg).violations
+      say(`rule 9: ${plant.what} is red`, out.some((v) => v.startsWith('rule 9')), JSON.stringify(out))
+      say(`rule 9: and the refusal names it`, out.some((v) => v.includes(plant.says)), JSON.stringify(out))
     }
 
     const wrongHost = readPackage(

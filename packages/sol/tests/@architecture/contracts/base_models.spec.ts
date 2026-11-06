@@ -24,6 +24,7 @@ import {
 import { registerModel } from '../../../src/models/registry.js'
 import { TenantBackofficeModel } from '../../../src/models/tenant_backoffice_model.js'
 import { registerRelationScopeHooks } from '../../../src/isolation/relation_scope_hooks.js'
+import { __statementGateInstalled } from '../../../src/isolation/unpublished/statement_gate.js'
 import { compose } from '@adonisjs/core/helpers'
 import { PerTenantBackofficePlane } from '../../../src/models/planes.js'
 import {
@@ -332,6 +333,24 @@ test.group(
           registerRelationScopeHooks([FreshlyRegistered]),
           0,
           'boot must have hooked this model already; 1 means nothing installed the relation filters'
+        )
+
+        // AND THE PER-STATEMENT GATE, which is finding 8 of the round of 2026-11-05 and the same
+        // class as the one this group exists for, reopened one commit after it was closed here for
+        // ISO-12. `installStatementGate` was called from exactly one place in production and nothing
+        // in this repository asserted that it was called: a lens deleted the import and the call and
+        // the suite stayed at its exact floor of 5, `npm run check` stayed at 24 guards,
+        // `--guard-self-tests`, the typecheck, the build, lint, knip and `gate -- sol` all stayed
+        // green. Every spec in the per-statement family installs the gate itself, so all of them
+        // kept passing over a host that had no patch on either prototype.
+        //
+        // `__statementGateInstalled` was exported at `statement_gate.ts` expressly so a spec could
+        // assert this and had NO CALLER ANYWHERE, which is the shape this bundle calls R4: a control
+        // resolved, validated, documented and read by nobody. This is its first reader.
+        assert.isTrue(
+          __statementGateInstalled(),
+          "boot must have installed the per-statement gate; false means SCP-04's statement-time " +
+            "compare and SCP-05's authority check are absent from every route on this host"
         )
       } finally {
         __setIsolationPreconditionDepsForTests(undefined)
