@@ -62,7 +62,10 @@ export default class extends BaseSchema {
     // ASK EACH SERVING CONNECTION WHO IT IS, before anything below names a role. Read here and not
     // at module level because the migrator IMPORTS this file to collect the statements it will run,
     // and a connection opened at import time runs before the migrator has decided to run anything.
-    const servingRoles = new Set()
+    // \`Set<string>\` AND NOT \`Set()\`, because an unparameterised Set is \`Set<unknown>\`, which made
+    // every reader of this set implicitly \`any\` and emitted a migration a strict host will not
+    // compile. The host meets that at \`node ace build\`, on a file it did not write.
+    const servingRoles = new Set<string>()
     for (const name of servingConnectionNames()) {
       const role = await sessionUserOf(db.connection(name))
       if (role) servingRoles.add(role)
@@ -70,9 +73,11 @@ export default class extends BaseSchema {
     // Doubled single quotes, because each name goes into SQL as a string literal inside a \`DO\` block,
     // which takes no bindings. A role name is the host's and not sol's, so it is escaped rather than
     // trusted.
-    const asLiteral = (role) => \`'\${String(role).replace(/'/g, "''")}'\`
+    // ANNOTATED, because a standalone arrow is not contextually typed: with the set widened to
+    // \`Set<string>\` these two were still implicitly \`any\`, which a strict host refuses.
+    const asLiteral = (role: string) => \`'\${role.replace(/'/g, "''")}'\`
     // Doubled double quotes for the same name used as an identifier in a GRANT or a REVOKE.
-    const asIdent = (role) => \`"\${String(role).replace(/"/g, '""')}"\`
+    const asIdent = (role: string) => \`"\${role.replace(/"/g, '""')}"\`
 
     // The ledger is born under a NON-SERVING owner or not at all, which is \`20-execution.md\`'s
     // eleventh ordering as the review's third panel extended it (panel 3, advocate-6). The full owner
@@ -93,7 +98,7 @@ export default class extends BaseSchema {
     // refused; since it is in the plan a bare \`node ace configure\` publishes, a documented clean
     // install could not finish \`migration:run\` at all. The refusal carried NO FLAG, while
     // \`06-isolation.md\`'s ISO-15 already admits exactly that posture through
-    // \`isolation.acknowledgeServingRoleOwnsAuditChain\` and reports it at every boot and on every
+    // \`acknowledgeServingRoleOwnsAuditChain\` and reports it at every boot and on every
     // \`node ace doctor\` run. A refusal with no flag on a state a real host legitimately sits in is
     // the shape the round of 2026-09-17 raised four of as blocking, and fixed all four by giving them
     // the flag they were missing; this is the fifth, in a migration rather than a boot.
@@ -110,12 +115,25 @@ export default class extends BaseSchema {
     // literal and rendered TypeScript that does not parse, which \`check-stubs-render.mjs\` caught: a
     // stub reaches a host's database and nothing in this repository executes one, so the gate is the
     // only thing between a clever expression here and a migration that fails on the host.
-    const acknowledged = getConfig().isolation?.acknowledgeServingRoleOwnsAuditChain === true
+    // THE FLAG IS TOP LEVEL ON \`MultitenancyConfig\` AND NOT UNDER \`isolation\`, which is the
+    // correction of 2026-11-06 and the reason the repair above did not take. This read was
+    // \`getConfig().isolation?.acknowledge...\`, a path the published types do not declare, so it was
+    // \`undefined\` for every host: the only spelling a \`config/multitenancy.ts\` compiles is the top
+    // level one, and the only spelling this migration read was the other. A single-credential host
+    // was therefore still refused, exactly as before the flag was added, and the one way out was a
+    // config file that does not typecheck. \`IsolationConfig\` carries
+    // \`acknowledgeUnadjudicatedEngineVersion\` and \`acknowledgeUnkeyedTenantReferences\`; the audit
+    // chain flag sits beside \`acknowledgeNoMembershipGate\` and \`acknowledgeNoBackofficeBackstop\` at
+    // the top level, which is also where ISO-15's own boot refusal reads it and where its advice
+    // string tells the operator to put it. So the stub moves and the field does not: moving the
+    // field would drag \`AcknowledgementFlag\`, which is
+    // \`Extract<keyof MultitenancyConfig, 'acknowledge\${string}'>\`, and both sibling flags with it.
+    const acknowledged = getConfig().acknowledgeServingRoleOwnsAuditChain === true
     const verb = acknowledged ? 'WARNING' : 'EXCEPTION'
     const opening = acknowledged ? 'Creating' : 'Refusing to create'
     const advice = acknowledged
-      ? 'You declared this with isolation.acknowledgeServingRoleOwnsAuditChain, so it proceeds: the owner can revoke from itself and grant itself back with no DDL, so the revokes below are defence in depth and not a boundary on this host.'
-      : 'Split them and re-run, or declare the weaker posture with isolation.acknowledgeServingRoleOwnsAuditChain.'
+      ? 'You declared this with acknowledgeServingRoleOwnsAuditChain, so it proceeds: the owner can revoke from itself and grant itself back with no DDL, so the revokes below are defence in depth and not a boundary on this host.'
+      : 'Split them and re-run, or declare the weaker posture with acknowledgeServingRoleOwnsAuditChain in config/multitenancy.ts.'
     const message = \`\${opening} the platform session ledger: the provisioning role (%) and the serving role (%) are the same role or members of each other, so the ledger is born owned by the role every request runs as. \${advice}\`
 
     for (const role of servingRoles) {

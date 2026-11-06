@@ -58,7 +58,7 @@ export function auditAppendFunction(schema: string): string {
  * E2-P13 measure that the split needs nothing more than a non-superuser role holding `CREATEROLE`, and
  * E2-S1 through E2-S7 and E2-X1 through E2-X20 measure that under the split every one of the twenty
  * tampers is refused at `42501`. A host that has not split declares the posture with
- * `isolation.acknowledgeServingRoleOwnsAuditChain`, which ISO-15's boot read already refuses without,
+ * `acknowledgeServingRoleOwnsAuditChain`, which ISO-15's boot read already refuses without,
  * and `node ace doctor` reports it on every run. So this is defence in depth against a bug on a
  * single-credential host and a real boundary on a split one, and the difference is the host's to make
  * rather than sol's to claim.

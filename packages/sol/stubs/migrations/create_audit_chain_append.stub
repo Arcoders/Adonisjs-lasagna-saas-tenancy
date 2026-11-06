@@ -48,7 +48,7 @@ import { servingConnectionNames, sessionUserOf } from '@adonisjs-lasagna/sol/iso
  * through E2-P13 measure that the split needs nothing more than a non-superuser role holding
  * \`CREATEROLE\`, and E2-S1 through E2-S7 with E2-X1 through E2-X20 measure that under the split every
  * one of twenty tampers is refused at \`42501\`. A host that has not split declares the posture with
- * \`isolation.acknowledgeServingRoleOwnsAuditChain\`, which ISO-15's boot read refuses without, and
+ * \`acknowledgeServingRoleOwnsAuditChain\`, which ISO-15's boot read refuses without, and
  * \`node ace doctor\` reports it on every run. So this is defence in depth against a bug on a
  * single-credential host and a real boundary on a split one, and which of the two you have is yours
  * to decide rather than sol's to claim.
@@ -62,7 +62,11 @@ export default class extends BaseSchema {
     // Asked here and not at module level, because the migrator IMPORTS this file to collect the
     // statements it is going to execute, and a connection opened at import time runs before the
     // migrator has decided to run anything.
-    const observed = new Set()
+    // \`Set<string>\`: see the note in \`create_platform_session_ledger.stub\`. Here it also reached
+    // \`renderAuditChainInstall(runtimeRoles: readonly string[])\`, so the spread of an
+    // unparameterised Set was \`unknown[]\` against that signature and the emitted file did not
+    // typecheck even before the implicit \`any\` on the local readers.
+    const observed = new Set<string>()
     for (const name of servingConnectionNames()) {
       const role = await sessionUserOf(db.connection(name))
       if (role) observed.add(role)

@@ -120,6 +120,91 @@ export function syntaxDiagnostics(source, fileName = 'migration.ts') {
 }
 
 /**
+ * The compiler options rule 4 judges under, which are a FLOOR and not this repository's own.
+ *
+ * `strict` plus the two decorator flags is what the AdonisJS application template sets, and a Lucid
+ * model does not compile without the decorators. This repository additionally sets
+ * `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`, and those are deliberately NOT applied
+ * here: a diagnostic only they produce is not a failure a host would meet, and this rule's message
+ * says a host cannot compile the file. Holding our own stubs to a bar no host imposes would make that
+ * message false, which is worse than the stricter reading is useful.
+ *
+ * `@adonisjs/tsconfig` is not a dependency here, so this is written out rather than read off the
+ * template. If it ever becomes one, read it instead of this.
+ */
+const HOST_COMPILER_OPTIONS = {
+  target: ts.ScriptTarget.ES2022,
+  module: ts.ModuleKind.NodeNext,
+  moduleResolution: ts.ModuleResolutionKind.NodeNext,
+  strict: true,
+  experimentalDecorators: true,
+  emitDecoratorMetadata: true,
+  esModuleInterop: true,
+  skipLibCheck: true,
+  useUnknownInCatchVariables: false,
+  noEmit: true,
+}
+
+/**
+ * RULE 4: WHAT CAME OUT IS A FILE THE HOST CAN COMPILE, types and all.
+ *
+ * WHY THIS RULE EXISTS, MEASURED. Rule 3 is a parse with no program behind it, and its own docblock
+ * gave the reason: "a stub legitimately imports from `@adonisjs-lasagna/sol` and names the host's own
+ * paths, neither of which resolves here". That sentence was the hole. The round of 2026-11-05 found
+ * three separate defects living in it, all three invisible to every other gate in this repository
+ * because nothing here compiles a `.stub` or anything rendered from one:
+ *
+ *   - `create_platform_plane_functions.stub` asked the ROOT entry for six names only `/isolation`
+ *     exports, which is a LINK-time failure, so `migration:run` aborted part-way through sol's own
+ *     default plan on every clean install. TS2305.
+ *   - `create_platform_session_ledger.stub` read `getConfig().isolation?.acknowledge...`, a path the
+ *     published types do not declare, so the flag added to stop that migration refusing a
+ *     single-credential host was unreachable and the migration still refused. TS2339.
+ *   - three stubs built an unparameterised `new Set()`, so readers were implicitly `any` and one
+ *     spread reached a `readonly string[]` parameter as `unknown[]`. TS7006 and TS2345.
+ *
+ * A compiler finds all three, which is why the repair is a program rather than three scans. The
+ * specifiers resolve because the scratch host is created INSIDE this repository, so Node's upward
+ * resolution reaches the workspace's own `node_modules`, where `@adonisjs-lasagna/sol` links to
+ * `packages/sol`. That makes the BUILD a precondition: the package's `exports` point `types` at
+ * `build/`, so a stale or absent build is reported as such rather than read as a clean run.
+ */
+export function typeDiagnostics(files) {
+  if (files.length === 0) return []
+  const program = ts.createProgram(
+    files.map((f) => f.path),
+    HOST_COMPILER_OPTIONS
+  )
+  const owned = new Set(files.map((f) => norm(f.path)))
+  const out = []
+  for (const diagnostic of [
+    ...program.getSyntacticDiagnostics(),
+    ...program.getSemanticDiagnostics(),
+  ]) {
+    const file = diagnostic.file
+    if (!file || !owned.has(norm(file.fileName))) continue
+    const message = ts.flattenDiagnosticMessageText(diagnostic.messageText, ' ')
+    // THE ONE DECLARED LIMIT, and it is a limit rather than a filter of convenience. A scaffold
+    // legitimately imports the HOST's own modules through the subpath imports an AdonisJS app
+    // declares, `#models/*` and `#start/*`, and those files belong to the host and do not exist
+    // until it writes them: `tenant_repository.stub` names `#models/backoffice/tenant` and
+    // `multitenancy.stub` names `#start/env`. Sol cannot know they are there, so a module-not-found
+    // on a `#` specifier is out of this rule's subject. Fabricating empty host files to silence it
+    // was the alternative and is worse, because then a TYPO in such a specifier would resolve too
+    // and the rule would report success over it. What this does cost is said plainly: a stub naming
+    // `#models/typo` is not caught here by anything.
+    if (diagnostic.code === 2307 && /Cannot find module '#/.test(message)) continue
+    out.push({
+      path: norm(file.fileName),
+      line: file.getLineAndCharacterOfPosition(diagnostic.start ?? 0).line + 1,
+      code: diagnostic.code,
+      message,
+    })
+  }
+  return out
+}
+
+/**
  * A real, initialised `Application` whose stubs manager can build from the given root.
  *
  * It builds the smallest host that satisfies `app.init()`, because `app.stubs.create()` reads the rc
@@ -162,7 +247,13 @@ export async function judge(packageDir) {
   const root = join(packageDir, STUBS_ROOT)
   const files = stubFiles(root)
   const violations = []
-  const host = mkdtempSync(join(tmpdir(), 'sol-stub-render-'))
+  const emitted = []
+  // THE SCRATCH HOST LIVES INSIDE THIS REPOSITORY, which rule 4 needs and the other three do not
+  // care about: Node resolves bare specifiers by walking UP, so a host under the workspace root
+  // reaches its `node_modules`, where `@adonisjs-lasagna/sol` links to `packages/sol`. Under the OS
+  // temp directory, which is where this used to be, nothing a stub imports resolves at all. The
+  // `.tmp-` prefix is already in `.gitignore`, and the directory is removed in `finally`.
+  const host = mkdtempSync(join(ROOT, '.tmp-stub-render-'))
   try {
     const stubs = await stubsManagerFor(host)
     for (const abs of files) {
@@ -211,11 +302,47 @@ export async function judge(packageDir) {
             `correct, which is what the working half of this file does`,
         })
       }
+      // Collected for rule 4 rather than judged here, because one program over every emitted file
+      // is both faster and more faithful than one program each: a host compiles them together.
+      const destination =
+        typeof prepared === 'string' ? undefined : (prepared?.destination ?? undefined)
+      const target =
+        destination && String(destination).endsWith('.ts')
+          ? String(destination)
+          : join(host, 'database', 'migrations', `${basename(rel, '.stub')}.ts`)
+      if (!target.endsWith('.ts')) continue
+      mkdirSync(dirname(target), { recursive: true })
+      writeFileSync(target, contents)
+      emitted.push({ path: target, rel })
+    }
+
+    // RULE 4. The build is a precondition, so an absent one is said rather than passed over.
+    const typesEntry = join(packageDir, 'build', 'src', 'index.d.ts')
+    if (!existsSync(typesEntry)) {
+      violations.push({
+        rel: norm(relative(packageDir, typesEntry)),
+        says:
+          `is missing, so rule 4 cannot resolve what the emitted migrations import and would ` +
+          `report nothing over every one of them. The package's exports point types at build/, so ` +
+          `run npm run build:all before this gate`,
+      })
+    } else {
+      for (const diagnostic of typeDiagnostics(emitted)) {
+        const owner = emitted.find((e) => norm(e.path) === diagnostic.path)
+        violations.push({
+          rel: owner?.rel ?? diagnostic.path,
+          says:
+            `renders a file the host cannot compile. Line ${diagnostic.line}, TS${diagnostic.code}: ` +
+            `${diagnostic.message}. Nothing in this repository compiles a stub or anything rendered ` +
+            `from one, so the host is the first thing that does, at node ace build or at ` +
+            `migration:run, on a file it did not write`,
+        })
+      }
     }
   } finally {
     rmSync(host, { recursive: true, force: true })
   }
-  return { violations, counted: files.length }
+  return { violations, counted: files.length, emitted: emitted.length }
 }
 
 async function main(argv) {
@@ -250,7 +377,7 @@ async function main(argv) {
   console.log("check-stubs-render: every stub renders, and renders what it says")
 }
 
-function selfTest() {
+async function selfTest() {
   let failures = 0
   let cases = 0
   const say = (what, ok, detail = '') => {
@@ -292,11 +419,71 @@ function selfTest() {
     )
   }
 
-  // ---- The real package, which is the case that found five broken stubs ------------------------
+  // ---- Rule 4's reader, the compiler, over files written to disk --------------------------------
+  // On disk and not in memory, because the whole point of the rule is that specifiers resolve the
+  // way they do for a host, which needs a real path inside this repository.
+  const scratch = mkdtempSync(join(ROOT, '.tmp-stub-selftest-'))
+  try {
+    for (const [source, wantCode, why] of [
+      ['export const f = (s: string) => s.length\n', 0, 'an annotated arrow compiles'],
+      ['export const f = (s) => String(s)\n', 7006, 'an unannotated arrow parameter is implicitly any'],
+      [
+        'declare function g(roles: readonly string[]): void\nconst s = new Set()\ng([...s])\n',
+        2345,
+        'spreading an unparameterised Set into a readonly string[] is unknown[]',
+      ],
+      [
+        'const s = new Set<string>()\ndeclare function g(roles: readonly string[]): void\ng([...s])\n',
+        0,
+        'and the parameterised Set is accepted, which is the repair',
+      ],
+      [
+        "import { thisIsNotExported } from '@adonisjs-lasagna/sol'\nvoid thisIsNotExported\n",
+        2305,
+        'a name the named entry does not export, which is finding 1 of the round of 2026-11-05',
+      ],
+      [
+        "import { getConfig } from '@adonisjs-lasagna/sol'\nvoid getConfig\n",
+        0,
+        'and a name it does export, so the resolution really works and the case above is not a miss',
+      ],
+      [
+        "import env from '#start/env'\nvoid env\n",
+        0,
+        "a host's own subpath import is the declared limit and is not reported",
+      ],
+    ]) {
+      const file = join(scratch, `case_${cases}.ts`)
+      writeFileSync(file, source)
+      const found = typeDiagnostics([{ path: file, rel: 'case' }])
+      const ok =
+        wantCode === 0 ? found.length === 0 : found.some((d) => d.code === wantCode)
+      say(
+        `rule 4 reader: ${why}`,
+        ok,
+        found.map((d) => `TS${d.code}`).join(',') || 'none'
+      )
+    }
+  } finally {
+    rmSync(scratch, { recursive: true, force: true })
+  }
+
+  // ---- The real package, which is the case that finds things -----------------------------------
+  // IT REALLY RUNS NOW. This was an `existsSync` on the stubs directory while `selfTest` returned
+  // before any `judge` call, so the line printed that the real package was the last case and
+  // nothing judged it: sixteen reader-level cases claiming a seventeenth that did not exist. That
+  // is the same shape as the two self-tests finding 16 of the round of 2026-11-05 caught, in the
+  // file whose own subject is stubs nobody executes.
+  const real = await judge(PACKAGE_DEFAULT)
   say(
-    'the real package is the last case and it runs below',
-    existsSync(join(PACKAGE_DEFAULT, STUBS_ROOT)),
-    norm(relative(ROOT, join(PACKAGE_DEFAULT, STUBS_ROOT)))
+    'real: every stub of packages/sol renders, says what it renders, and compiles',
+    real.violations.length === 0,
+    real.violations.map((v) => `${v.rel}: ${v.says.slice(0, 60)}`).join(' | ') || 'clean'
+  )
+  say(
+    'real: and the subject is not empty, so a glob that stopped matching is red',
+    real.counted >= SUBJECT_FLOOR && real.emitted > 0,
+    `${real.counted} stub(s), ${real.emitted} emitted .ts`
   )
 
   console.log(`check-stubs-render --self-test: ${cases} case(s), ${failures} failure(s)`)

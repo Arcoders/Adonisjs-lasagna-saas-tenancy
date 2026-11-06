@@ -3,15 +3,22 @@
 }}}
 import { BaseSchema } from '@adonisjs/lucid/schema'
 import db from '@adonisjs/lucid/services/db'
+// TWO ENTRIES AND NOT ONE, which is what the sibling \`create_platform_session_ledger.stub\` already
+// does. The root entry publishes \`config\`, \`configure\`, \`http_augmentations\`, \`scoping\` and
+// \`tenancy\` and nothing else, so the six names below are not on it: they are \`/isolation\`'s. Asking
+// the root for them made the emitted migration fail to LINK, which happens before any of its code
+// runs, so \`migration:run\` aborted part-way through sol's own default plan on every clean install,
+// leaving the chain tables and the session ledger created and the plane functions, the backoffice
+// RLS backstop and the audit append route absent.
+import { getConfig } from '@adonisjs-lasagna/sol'
 import {
-  getConfig,
   renderPlatformPlaneObjects,
   renderPlatformFunctionGrants,
   seedDesignatedRoleSql,
   servingConnectionNames,
   sessionUserOf,
   SEEDED_DESIGNATION_REASON,
-} from '@adonisjs-lasagna/sol'
+} from '@adonisjs-lasagna/sol/isolation'
 
 /**
  * ISO-13's central-plane migration: the functions every platform policy calls, and the set of
@@ -83,7 +90,9 @@ export default class extends BaseSchema {
     // host has; the alternative was an empty set, which refuses every cross-tenant read on every host
     // with nothing to set [F2-U1]. \`node ace doctor\` reports which posture you are in, and you
     // narrow it by running cross-tenant work as a role your request path does not hold.
-    const observed = new Set()
+    // \`Set<string>\`: see the note in \`create_platform_session_ledger.stub\`. An unparameterised Set
+    // is \`Set<unknown>\`, and a strict host refuses the emitted file.
+    const observed = new Set<string>()
     for (const name of servingConnectionNames()) {
       const role = await sessionUserOf(db.connection(name))
       if (role) observed.add(role)
