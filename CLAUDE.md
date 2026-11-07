@@ -40,6 +40,47 @@ the document owning its surface; five rows declare one, each with a reason the g
 `design/core-readiness/HANDOFF.md` is the measured inventory the design rests on: 68 demands on the
 kernel and 124 defects in the old core, every row anchored to a file and a line.
 
+**WAVE 4 IS FINISHED AND THE ROUND-AND-RECORD LOOP IS CLOSED, BY THE USER'S DECISION OF 2026-11-07.**
+HEAD is `7568ccf`, nothing is pushed and this repository has no remote. Read
+`design/sol-build/WAVE-4-2026-11-07-the-nineteen-and-the-end-of-the-loop.md` FIRST: it is the state
+of the build. Four behaviour-only rounds were sat on four consecutive days and all four came back
+dirty, twice finding that the previous repair pass had created defects of the class it was closing.
+The fourth raised 29 lens items deduplicating to **19 roots, 6 blocking**, with 49 retractions; all
+nineteen are closed in `7568ccf` together with the record and the three invariant bodies the pass of
+2026-11-06 had moved (ISO-06's fail posture, SCP-01's mechanism, SCP-04's compare). The user then
+ended the loop in these words: "arreglamos todas y nos movemos, no mas rondas".
+
+**THE DEBT THAT DECISION CREATES IS IN THE RECORD'S SECTION F, and it is the first thing to read after
+the headline.** This pass has no round of its own, so its nineteen repairs rest on a witness each,
+watched failing against a plant, and not on a lens having read them. Root 14 has no behavioural
+witness at all, because the job it repairs has no harness in this tier. The `ready` window is still
+reachable: a request arriving between the listen and ISO-05's verification meets an unverified
+relation, and the shape that closes it, arming the derivation and running it from the first tenant
+connection, is named in `isolation_wiring.ts` and not taken. Root 15 is a RECORD
+(`lateUnverifiedRelations()`) rather than a refusal, for the same reason.
+
+**CADENCE ON `7568ccf`**: typecheck and `build:all` clean, the suite at its declared floor of five
+over **639** tests, `npm run check` at **26 guards** with the one red by declared debt, lint,
+`knip:deps`, `gate -- sol`, 15 campaigns, the 19 goldens and all 18 design gates. **The five floor
+failures are printed BY NAME on every run now**, which is new: `summariseUnitRun` reads japa's
+`failedTestsTitles` from the runner's `.finally`, past the reporter that crashes, so a sixth name is a
+finding rather than a shrug. Count runs with `grep "sol test harness"` and read names with
+`grep "sol failing test"`; the other emitters say `sol harness note:` so the tally marker is unique.
+
+**THE FLOOR NO LONGER FLICKERS AND THE REASON IS WORTH THE PARAGRAPH.** This file and the record of
+2026-11-06 both said a second, unidentified flake reproduced at `f74a0ad` once in four runs. There
+was only ever ONE: the `horizonMs: 1` case that `f19aa7f` had already fixed. Measured by checking
+`f74a0ad` out, applying only the two instrument files, and running the full suite twelve times: three
+runs gave six failures, nine gave five, and the sixth name was the same test every time with no other
+title ever appearing. The claim of a second flake rested on a measurement taken on a tree that still
+contained the first, which could not tell them apart.
+
+**WHAT IS NEXT: waves 5 to 12 of `20-execution.md`, and the AI satellite carry, which has not
+started** (`packages/` holds only `sol/`). Nothing should be pushed without the user's word.
+
+**The four rounds themselves are history now, and the paragraphs below are kept because what they
+measured is still the best argument in this file for how to work here.**
+
 **WAVE 4'S CODE IS ALL LANDED AND ITS ROUND HAS NOW BEEN SAT, AND THE ROUND IS THE THING TO READ.**
 `design/sol-build/WAVE-4-2026-11-04-the-close-and-the-round.md` records ISO-16, ISO-17, ABI-05 and
 ABI-03, and carries the one behaviour-only round the deadline allows, taken over waves 3 and 4
@@ -49,9 +90,8 @@ them blocking, and all twenty were fixed in nine commits of 2026-11-05 from `783
 **THE CONSOLIDATED ROUND OVER THOSE NINE IS NOW SAT, AND IT CAME BACK DIRTY: 20 FINDINGS, 13
 BLOCKING.** `design/sol-build/_evidence/round-2026-11-05/panel/` holds the briefing and the four lens
 reports verbatim. **All twenty of ITS findings are now repaired too**, in nine commits of 2026-11-06
-from `8bbeaaa` to `dff4ef1`, none pushed, and the whole cadence is green: the suite at its floor of
-five over **610** tests, `npm run check` at **25 guards** with the one red by declared debt,
-`--guard-self-tests` over 21, lint, knip, the 15 campaigns, the 19 goldens and all 18 design gates.
+from `8bbeaaa` to `dff4ef1`, none pushed. The cadence numbers that used to sit here, 610 tests and 25
+guards, are superseded: the headline paragraph carries the current ones.
 `git log --oneline 1d4e5f1..HEAD` carries the commit-by-commit map, and each message records what it
 changed, what it measured and what it got wrong first.
 
@@ -68,11 +108,12 @@ defect it repairs. One witness committed finding 17's exact defect inside the co
 The cast-count scan caught a third. If you take one habit from this file, take that one: plant it,
 and when a plant SURVIVES suspect the witness before the fix.
 
-**WHAT IS STILL OWED IS THE RECORD, AND WRITING ONE FORCES A ROUND.** The round above covers the nine
-commits it was given; it does not cover the nine that repaired its findings, which edited ISO-01's
-choke, SCP-04's mint and SCP-01's horizon. So the repair of a round's findings owes a round of its
-own, which is the same structural position this bundle reached a day earlier, by design. Nothing is
-pushed, and nothing should be until that round is sat.
+**THE RECORD THAT PARAGRAPH SAID WAS OWED HAS LANDED, in `7568ccf`, with the round of 2026-11-07 that
+licensed it.** What the paragraph described is the loop itself: the round covers the commits it was
+given and never the ones that repair its findings, so each repair owes a round, by design and without
+end. It ran four times before the user stopped it. The structural point survives the decision and is
+the reason section F of the record exists: a repair pass nobody has read is exactly as trustworthy as
+the witnesses it carries, and no more.
 
 **THE NINTH COMMIT IS THE SATELLITE BOUNDARY and it answers a question the user asked rather than a
 finding.** The old core carried functionality that belongs in satellites, and `departs` is the fourth
@@ -91,10 +132,15 @@ taken, so no manifest row names them and `tenant_sso_configs` is a literal that 
 knowing before anybody tries to write one. `check-record-closing-round.mjs` requires every record in
 the bundle to declare a behaviour-only round with a date, what its lenses were forbidden, a finding
 count and a verdict per numbered item, and its only exemption is the historical one for
-`AUDIT-2026-09-14.md`. So a record written now, with the round unsat, is either red or a fabrication
-the gate cannot detect, which is exactly what that gate's own docblock says about itself. The record
-and the round are one artefact here and land together. Until then the eight commit messages are the
-record: each carries what it changed, what it measured and what it got wrong first.
+`AUDIT-2026-09-14.md`. So a record written with its round unsat is either red or a fabrication the
+gate cannot detect, which is exactly what that gate's own docblock says about itself. The record and
+the round are one artefact here and land together, which is what they did on 2026-11-07: the record
+cites the round of that date, with its 19 numbered items and a verdict on each, and declares in
+section F that the pass CLOSING those items has no round of its own. **If you write a record here,
+that is the shape to copy**: name the round you actually sat, and declare what no round has read.
+Four of the verbs in `PROVENANCE_DATE` are the only ones that open a provenance sentence the gate can
+see, and the record's name has to sit in a backtick span within 400 characters of the date; "Widened"
+is not one of those verbs, which cost a run.
 
 **FOUR BLOCKERS THE ROUND DID NOT FIND turned up while the twenty were being fixed**, and three are
 finding 1's own class, which is the reason to assume that class is not exhausted. The default
@@ -805,8 +851,15 @@ have no room to form, which is cheap on a first commit and expensive on a thousa
 - **House voice.** No em dash and no en dash, in prose or in tables. No arrows in prose; a TypeScript
   arrow function inside backticks is code and is fine. Whole sentences, argued rather than listed.
 - **Commit as `arcoders`.** Nothing is pushed without the user's word.
-- **Byte-level edits go in a script file**, never in `node -e` inside shell quotes. The shell's
-  backslash collapsing has turned such a fix into the exact defect it was fixing.
+- **Byte-level edits go in a script file**, never in `node -e` or `python -c` inside shell quotes.
+  The shell's backslash collapsing has turned such a fix into the exact defect it was fixing, and on
+  2026-11-07 **backticks inside a `python -c` string were substituted as commands twice**, landing a
+  guard-register entry and a code comment with words silently missing. That is the third pass in a row
+  bitten by it. Write a `.py` or `.mjs` file, or use the editor.
+- **Restore a PLANT with the inverse edit, not with `git checkout --`**, whenever the repair it sits
+  on is itself uncommitted. A panel lens is told to use `git checkout --` because every change of a
+  lens is a plant; a repair pass's changes are not, and on 2026-11-07 that command reverted a finished
+  repair along with its plant and the work had to be done twice.
 - **`grep -c` counts even in a file grep calls binary.** One raw control byte makes grep print
   `Binary file X matches` and no lines while the count still answers, so a whole verification pass can
   read green over a file it never opened. Seven files in the old core carry such bytes.
