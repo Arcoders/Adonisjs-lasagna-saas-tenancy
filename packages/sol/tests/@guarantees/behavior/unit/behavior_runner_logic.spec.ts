@@ -13,10 +13,17 @@ import {
  * AT `e861abd`, REDUCED TO THE UNIT HALF, because the module it covers was carried the same way:
  * the frozen spec also drives `isConnectionTerminated`, `deriveSuiteDirectories`,
  * `resolveSpecImport` and `decideExit`, all four of which belong to the stack runner that wave 2
- * carries. Every case below is byte-identical to the frozen one; what changed is which groups are
- * here. The dropped groups are carried by wave 2 with the functions they cover, and a carried spec
- * that changes without an invariant authorising it is what `20-execution.md`'s R8 and the wave-2
- * cross-repository diff exist to make visible.
+ * carries. The `decideUnitExit` group below is byte-identical to the frozen one; what changed is
+ * which groups are here. The dropped groups are carried by wave 2 with the functions they cover, and
+ * a carried spec that changes without an invariant authorising it is what `20-execution.md`'s R8 and
+ * the wave-2 cross-repository diff exist to make visible.
+ *
+ * THAT SENTENCE USED TO SAY "every case below", AND IT HAD BEEN FALSE SINCE 2026-11-02. The
+ * `summariseUnitRun` group is in no frozen spec, because the function it covers does not exist
+ * there; measured on 2026-11-07 by diffing both groups against `e861abd`, where `decideUnitExit`
+ * came back identical and `summariseUnitRun` came back absent. Scoping the claim to the group it is
+ * true of is the house rule about prose applied to this file: a blanket claim over a file that grows
+ * is one a later reader cannot check, and this one had already stopped being checkable.
  */
 
 const summaryWith = (over: Partial<SummaryLike> = {}): SummaryLike => ({
@@ -161,5 +168,90 @@ test.group('summariseUnitRun', () => {
     const line = summariseUnitRun(undefined)
     assert.include(line, 'did not reach a clean end')
     assert.notInclude(line, '0 failed')
+  })
+
+  // THE NAMES, added 2026-11-07, which are the half a count could not give. The floor of this suite
+  // flickered from five failures to six on a clean tree, was measured four times, and stayed
+  // unidentified for a day, because the only thing that would have named the sixth test is the
+  // reporter that crashes before it gets there.
+
+  test('it names every failing test, which is what the count alone could not say', ({ assert }) => {
+    const line = summariseUnitRun({
+      hasError: true,
+      aggregates: { total: 611, passed: 605, failed: 6 },
+      failedTestsTitles: ['the fifth declared failure', 'the sixth nobody could name'],
+    })
+    assert.include(line, 'the fifth declared failure')
+    assert.include(line, 'the sixth nobody could name')
+  })
+
+  test('the harness marker stays on ONE line however many failed', ({ assert }) => {
+    // The load-bearing property, because this suite exits 1 on every run by design: the floor is
+    // five deliberate failures, so the exit code is not a signal and a run is counted by grepping
+    // the marker. A marker repeated per failure would make that count answer the failure count.
+    const line = summariseUnitRun({
+      hasError: true,
+      aggregates: { total: 611, passed: 605, failed: 3 },
+      failedTestsTitles: ['one', 'two', 'three'],
+    })
+    const markers = line.split('\n').filter((l) => l.includes('sol test harness:'))
+    assert.lengthOf(markers, 1)
+    assert.lengthOf(line.split('\n'), 4)
+  })
+
+  test('an ABSENT title list and an EMPTY one are different facts', ({ assert }) => {
+    // R6 inside the function written to stop a count from lying. "The summary had no such field" and
+    // "nothing failed" are one representation unless something keeps them apart, and the first is a
+    // summary that did not come from japa at all.
+    const absent = summariseUnitRun({
+      hasError: true,
+      aggregates: { total: 10, passed: 8, failed: 2 },
+    })
+    assert.include(absent, 'carried no failedTestsTitles')
+    assert.include(absent, '2 failure(s) have no names')
+
+    const empty = summariseUnitRun({
+      hasError: true,
+      aggregates: { total: 10, passed: 8, failed: 2 },
+      failedTestsTitles: [],
+    })
+    assert.notInclude(empty, 'carried no failedTestsTitles')
+    assert.include(empty, 'says 2 failed and 0 title(s) came back')
+  })
+
+  test('a clean run with no titles adds no second line', ({ assert }) => {
+    const line = summariseUnitRun({
+      hasError: false,
+      aggregates: { total: 42, passed: 42, failed: 0 },
+    })
+    assert.lengthOf(line.split('\n'), 1)
+    assert.notInclude(line, 'sol failing test')
+  })
+
+  test('a tally that disagrees with the names says so instead of printing quietly', ({
+    assert,
+  }) => {
+    // Japa increments `aggregates.failed` and pushes the title in one function, `#markTestAsFailed`,
+    // so these two numbers cannot diverge within a run. A disagreement therefore means they came
+    // from different runs, and reading past it is how a flake hunt measures the wrong thing.
+    const line = summariseUnitRun({
+      hasError: true,
+      aggregates: { total: 611, passed: 605, failed: 6 },
+      failedTestsTitles: ['only one name'],
+    })
+    assert.include(line, 'only one name')
+    assert.include(line, 'says 6 failed and 1 title(s) came back')
+    assert.include(line, 'neither should be trusted')
+  })
+
+  test('two failures with one title print twice, because a set would answer one', ({ assert }) => {
+    const line = summariseUnitRun({
+      hasError: true,
+      aggregates: { total: 10, passed: 8, failed: 2 },
+      failedTestsTitles: ['the same title twice', 'the same title twice'],
+    })
+    const named = line.split('\n').filter((l) => l.includes('the same title twice'))
+    assert.lengthOf(named, 2)
+    assert.notInclude(line, 'came back')
   })
 })

@@ -15,6 +15,12 @@
  * Minimal structural shape of japa's `RunnerSummary` (`@japa/core`). Declared locally so this
  * module stays dependency-free; the caller passes the result of `runner.getSummary()`, which is
  * structurally compatible. `aggregates.total` counts every registered test including skipped ones.
+ *
+ * `failedTestsTitles` is optional HERE and mandatory in japa, at
+ * `node_modules/@japa/core/build/src/types.d.ts:282`. It is optional because this interface is the
+ * structural minimum the fold needs rather than a copy of japa's type, and a caller that builds a
+ * summary by hand should not have to supply a field it is not exercising. The fold below treats an
+ * absent field and an empty one as different facts for that reason.
  */
 export interface SummaryLike {
   hasError: boolean
@@ -26,6 +32,8 @@ export interface SummaryLike {
     todo?: number
     regression?: number
   }
+  /** One entry per failed test, in failure order. Japa pushes `title.original`. */
+  failedTestsTitles?: string[]
 }
 
 /**
@@ -48,6 +56,26 @@ export interface SummaryLike {
  * It prints on a PASSING run too, which is not symmetry for its own sake. A number that appears only
  * on failure is a number nobody has a baseline for, and the whole reason twelve red tests survived a
  * cadence is that no run had ever stated its own count out loud.
+ *
+ * THE SECOND HALF OF THE SAME REPAIR, ADDED 2026-11-07, IS THE NAMES. A count told this repository
+ * that the floor had moved and never which test moved it, so the floor flickering from five to six on
+ * a clean tree could be measured four times and stay unidentified: the one reporter that would have
+ * named the sixth test is the reporter that crashes. Japa's own summary carries
+ * `failedTestsTitles`, maintained in `#markTestAsFailed` beside the very counter this line already
+ * prints, so the names were one property away from a tally that was already being read from the
+ * right place at the right time.
+ *
+ * Four things about the shape are deliberate. The tally stays the FIRST line and stays the only one
+ * carrying the `sol test harness:` marker, because that marker is how a run is counted when the exit
+ * code cannot be read, and a marker that appears once per failure would make `grep -c` answer the
+ * failure count instead of the run count. An ABSENT `failedTestsTitles` and an EMPTY one are
+ * reported differently, because folding "the summary had no such field" into "nothing failed" is
+ * `01-diagnosis.md`'s R6 inside the function written to stop a count from lying. A list whose length
+ * disagrees with `aggregates.failed` is called out rather than printed quietly, since japa increments
+ * that counter and pushes the title in one function and the two therefore cannot diverge: a
+ * disagreement means the number and the names did not come from the same run. And titles are printed
+ * in failure order with NO de-duplication, because two identical lines are two failures and a set
+ * would silently answer one.
  */
 export function summariseUnitRun(summary: SummaryLike | undefined): string {
   if (summary === undefined) {
@@ -58,7 +86,32 @@ export function summariseUnitRun(summary: SummaryLike | undefined): string {
   if ((a.skipped ?? 0) > 0) parts.push(`${a.skipped} skipped`)
   if ((a.todo ?? 0) > 0) parts.push(`${a.todo} todo`)
   if ((a.regression ?? 0) > 0) parts.push(`${a.regression} regression`)
-  return `sol test harness: ${a.total} tests, ${parts.join(', ')}.`
+
+  const lines = [`sol test harness: ${a.total} tests, ${parts.join(', ')}.`]
+  const failed = a.failed ?? 0
+  const titles = summary.failedTestsTitles
+
+  if (titles === undefined) {
+    if (failed > 0) {
+      lines.push(
+        `sol failing test: the summary carried no failedTestsTitles, so ${failed} failure(s) ` +
+          `have no names here. That is a summary this harness did not get from japa.`
+      )
+    }
+    return lines.join('\n')
+  }
+
+  for (const title of titles) lines.push(`sol failing test: ${title}`)
+
+  if (titles.length !== failed) {
+    lines.push(
+      `sol failing test: the tally says ${failed} failed and ${titles.length} title(s) came back. ` +
+        `Japa counts a failure and names it in the same function, so these two numbers are from ` +
+        `different runs and neither should be trusted.`
+    )
+  }
+
+  return lines.join('\n')
 }
 
 /**
