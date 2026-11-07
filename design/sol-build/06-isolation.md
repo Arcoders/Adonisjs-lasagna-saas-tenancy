@@ -936,8 +936,34 @@ reach into Conto's source. It also does not force a host to install the backstop
 `installedBy` and which section 6 states plainly.
 
 *Fail posture.* Fail-closed, with no relaxed posture and no acknowledgement flag. A declared relation
-without its policy fails the boot before the provider's `start` phase installs the request macro, so
-no request reaches an unprotected relation through a booted application. A driver declaring `catalog:
+without its policy fails the boot.
+
+**Corrected 2026-11-07** (`WAVE-4-2026-11-07-the-nineteen-and-the-end-of-the-loop.md`), **twice over
+and measured both times.** This paragraph used to continue "before
+the provider's `start` phase installs the request macro, so no request reaches an unprotected relation
+through a booted application". Neither half is true. The choke moved to provider `ready()` on
+2026-11-06, because `@adonisjs/application` imports a host's models in `warmUp()`'s preloads, so
+`boot` and `start` both run before any host model is registered and this verification's subject was
+sol's own two chain relations and never a host's. There is no phase that both sees the registry and
+precedes the listen: `app.start(cb)` awaits `warmUp()`, then `cb()`, which listens, and only then
+`providersManager.ready()`, while `app.booted(handler)` runs its handler immediately once booted. So
+the refusal lands AFTER the HTTP server is listening, and the window before it is at least four
+serial database round trips, each bounded by knex's 60 second acquire timeout: requests can be served
+in it, which is the opposite of what the deleted sentence promised.
+
+The second correction is what happens at the END of that window, and it is root 1 of the round of
+2026-11-07 (WAVE-4-2026-11-07-the-nineteen-and-the-end-of-the-loop.md). The move was recorded as "the refusal still takes the process down, since a throw here
+rejects `app.start()`". Two lenses reproduced that being false against the real framework: the
+rejection lands in the starter kit's `process.exitCode = 1` catch, and setting `exitCode` does not
+exit while a listening socket holds the event loop open, so the measured result was a process that
+kept answering requests, reported `isReady: false`, answered 200 on `/readyz` throughout, and had run
+only the installers up to this one, leaving sol's own resolution-cache invalidation unarmed. The
+provider's `ready()` now closes the server through `app.terminate()` and ends the process itself. The
+residual cost is honest and named: a request served inside the window meets an unverified relation,
+and the shape that closes it is the one `isolation_wiring.ts` carries, arming the derivation and
+running it from the first tenant connection.
+
+A driver declaring `catalog:
 'none'` while declaring `row-scope` for a plane fails the boot. An earlier version of this block gave
 that case a paired acknowledgement, `acceptNoEngineBackstop`, under discipline rule 7. It is deleted,
 because rule 7 is for a posture a host can actually be in, and no host can be in this one: a driver

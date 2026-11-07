@@ -28,7 +28,10 @@ const problems = auditSuite({
   required: COVERED_GUARANTEES,
 })
 if (problems.length > 0) {
-  console.error('sol test harness: the suite about to run is not the suite this package declares.')
+  // `sol harness note:` and NOT `sol test harness:`, which is root 13 of the round of 2026-11-07:
+  // the tally line's marker is how a RUN is counted when the exit code cannot be read, and this
+  // line made `grep -c` answer two for one run. The tally owns that marker alone now.
+  console.error('sol harness note: the suite about to run is not the suite this package declares.')
   for (const problem of problems) console.error(`  - ${problem}`)
   process.exit(1)
 }

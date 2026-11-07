@@ -201,7 +201,8 @@ export default class ReadReplicaService {
         },
       })
       this.#lru.touch(connName)
-      this.#lru.evictIfNeeded()
+      // Protected by NAME: root 2 of the round of 2026-11-07.
+      this.#lru.evictIfNeeded(connName)
     } else {
       this.#lru.touch(connName)
     }

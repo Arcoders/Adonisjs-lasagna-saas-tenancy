@@ -196,6 +196,53 @@ function brand(trx: TransactionClientContract, scope: ScopedTransactionScope): S
       writable: true,
     })
   }
+
+  // AND EVERY SAVEPOINT OPENED FROM IT, which is root 5 of the round of 2026-11-07 and the half the
+  // brand above cannot reach on its own.
+  //
+  // WHAT WAS WRONG, MEASURED IN THE INSTALLED DEPENDENCY. The brand is an OWN property of this
+  // transaction's knex client, and knex builds every transaction client with
+  // `Object.create(client.constructor.prototype)` in `makeTxClient` (`transaction.js:342`), storing
+  // the parent nowhere: the parent is reachable only through closures. So a host calling
+  // `trx.transaction(cb)` on a scoped transaction got a child whose client inherits nothing, and the
+  // widened per-statement compare then refused the child `unbranded-client`. The distinctness that
+  // licenses the brand above is the same distinctness that loses it here, which is why this is not a
+  // property the first half could have been written differently to fix.
+  //
+  // A SAVEPOINT IS BRANDED WITH ITS PARENT'S SCOPE AND NOT WITH A FRESH ONE, because that is what it
+  // is: knex's `savepoint()` runs on its parent's connection, inside its parent's transaction, so
+  // the tenant whose claim admitted the parent is the tenant the child reads and writes. Minting a
+  // new scope here would have invented authority the host never asked for.
+  //
+  // It recurses, so a savepoint of a savepoint is branded too, and `brand` is the only thing that
+  // ever casts to `ScopedTransaction`, which the mint's cast-count contract scan holds.
+  // GUARDED ON THE METHOD EXISTING, and that guard is not defensive dressing: the first version of
+  // this bound `trx.transaction` unconditionally and four specs went red at once, because a double
+  // that exercises the compare has no reason to carry a nested-transaction opener. A real Lucid
+  // `TransactionClient` always has one. The runner named all four on the first run, which is what
+  // the title instrument of `e520c5a` exists for.
+  const openNested = (branded as { transaction?: unknown }).transaction
+  if (typeof openNested === 'function') {
+    const open = (openNested as (...a: unknown[]) => Promise<unknown>).bind(branded)
+    Object.defineProperty(branded, 'transaction', {
+      value: async (...args: unknown[]): Promise<unknown> => {
+        const callback = args[0]
+        if (typeof callback === 'function') {
+          const run = callback as (child: TransactionClientContract) => Promise<unknown>
+          return open(
+            async (child: TransactionClientContract) => run(brand(child, scope)),
+            ...args.slice(1)
+          )
+        }
+        const child = (await open(...args)) as TransactionClientContract
+        return brand(child, scope)
+      },
+      configurable: true,
+      enumerable: false,
+      writable: true,
+    })
+  }
+
   return branded
 }
 

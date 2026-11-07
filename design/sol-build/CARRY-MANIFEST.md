@@ -257,7 +257,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/providers/installers/resolution_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/resolution_wiring.ts` | unpublished | rewritten | imports-departing |  |
 | `src/providers/installers/scheduler_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/scheduler_wiring.ts` | unpublished | carried |  |  |
 | `src/providers/installers/tenancy_context_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/tenancy_context_wiring.ts` | unpublished | carried |  |  |
-| `src/providers/multitenancy_provider.ts` | `./providers/multitenancy_provider` | `packages/sol/src/providers/sol_provider.ts` | `/providers/sol_provider` | rewritten | old-name, wave-1-collision |  |
+| `src/providers/multitenancy_provider.ts` | `./providers/multitenancy_provider` | `packages/sol/src/providers/sol_provider.ts` | `/providers/sol_provider` | rewritten | old-name, wave-1-collision | wave 4 |
 | `src/providers/numeric_config_fields.ts` | internal, 1 entry import it | `packages/sol/src/boot/numeric_config_fields.ts` | unpublished | carried |  | wave 3 |
 | `src/providers/resolution_cache_invalidation.ts` | internal, 1 entry import it | `packages/sol/src/identity/resolution_cache_invalidation.ts` | unpublished | carried |  |  |
 | `src/providers/resolution_safety.ts` | internal, 3 entries import it | `packages/sol/src/identity/resolution_safety.ts` | unpublished | carried |  |  |

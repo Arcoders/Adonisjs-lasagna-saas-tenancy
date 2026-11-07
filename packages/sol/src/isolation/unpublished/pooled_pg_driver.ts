@@ -214,7 +214,8 @@ export default abstract class PooledPgDriver implements ProvisionableDriver {
       )
     }
     this.#lru.touch(roName)
-    this.#lru.evictIfNeeded()
+    // The name just admitted is protected by NAME: root 2 of the round of 2026-11-07.
+    this.#lru.evictIfNeeded(roName)
     return db.connection(roName)
   }
 
@@ -292,7 +293,8 @@ export default abstract class PooledPgDriver implements ProvisionableDriver {
     db.manager.add(name, this.buildTenantConfig(template, tenant))
 
     this.#lru.touch(name)
-    this.#lru.evictIfNeeded()
+    // The name just admitted is protected by NAME: root 2 of the round of 2026-11-07.
+    this.#lru.evictIfNeeded(name)
 
     return db.connection(name)
   }

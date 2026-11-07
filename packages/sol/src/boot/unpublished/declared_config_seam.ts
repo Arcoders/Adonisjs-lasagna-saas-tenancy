@@ -42,7 +42,18 @@ const declared = new Set<keyof NonNullable<MultitenancyConfig['isolation']>>()
  * and not by key presence.
  */
 export function recordDeclaredIsolationFields(config: MultitenancyConfig): void {
-  declared.clear()
+  // IT ACCUMULATES AND NO LONGER CLEARS, which is root 12 of the round of 2026-11-07.
+  //
+  // `declared.clear()` made a second call forget the first, and `defineConfig` is PUBLISHED, so any
+  // second call anywhere in the process, a satellite's or a host's, silently emptied the record of
+  // what the host had written. Every field then read as undeclared, which is the FAIL-OPEN
+  // direction: sol stops refusing a configuration the server cannot hold and goes back to inventing
+  // an appetite, which is the 530-socket boot refusal this seam exists to have prevented.
+  //
+  // The union is also the right ANSWER rather than merely the safe one. The question this module
+  // exists to answer is "did the host write this field", and a field written in any config the host
+  // authored was written by the host. Only `__resetDeclaredConfigForTests` empties it, which is what
+  // keeps a test from inheriting another's declarations.
   const isolation = config.isolation
   if (!isolation) return
   for (const [key, value] of Object.entries(isolation)) {
@@ -50,6 +61,24 @@ export function recordDeclaredIsolationFields(config: MultitenancyConfig): void 
       declared.add(key as keyof NonNullable<MultitenancyConfig['isolation']>)
     }
   }
+}
+
+/**
+ * Whether anything has been recorded yet, which `setConfig` reads before recording.
+ *
+ * ROOT 12'S OTHER HALF. `resolveConfig` leaves a NON-ENUMERABLE mark and `setConfig` records only an
+ * object that lacks it, which is correct for the documented install and for a hand-built literal. A
+ * spread, a `structuredClone` or a JSON round trip all drop a non-enumerable property, and
+ * `export default { ...defineConfig({...}), extraKey }` is an ordinary line to write: the clone
+ * arrived at `setConfig` looking unresolved, so sol's own defaults were recorded as the host's
+ * declarations and finding 5's boot refusal came back for a host that had declared nothing.
+ *
+ * So `setConfig` now records only when the object is unmarked AND nothing has been recorded yet. On
+ * every path where `defineConfig` ran, the truth is already in the set and a clone cannot overwrite
+ * it; on the path where it did not, the set is empty and the host's own literal is what gets read.
+ */
+export function hasRecordedDeclaredIsolationFields(): boolean {
+  return declared.size > 0
 }
 
 /** Whether the host wrote this isolation field itself, rather than resolving to sol's default. */

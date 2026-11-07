@@ -71,8 +71,15 @@ export default class UninstallTenant extends Job<UninstallTenantPayload> {
       //
       // WHICH WAY TO BE WRONG, SAID PLAINLY, because stamping first is not free. If `driver.destroy`
       // now fails, the row says deleted and the storage lingers: an orphaned schema, which costs
-      // disk, is what the doctor's orphan check already looks for, and cannot serve traffic because
-      // tenant resolution refuses a deleted tenant. The other order fails into a tenant that still
+      // disk and cannot serve traffic because tenant resolution refuses a deleted tenant.
+      //
+      // THIS PARAGRAPH USED TO SAY THAT STATE "is what the doctor's orphan check already looks for",
+      // and that was false, which is root 14 of the round of 2026-11-07. `schema_drift_check.ts`
+      // records every `isDeleted` tenant's schema as EXPECTED and continues, so `schema_orphan`
+      // cannot fire for a deleted row whose schema is present; `tenant_lifecycle_check` reports it
+      // only after the retention window and only at severity `info`. So the mitigation this ordering
+      // was chosen on did not exist, and it is the catch below that supplies it rather than a sweep.
+      // The other order fails into a tenant that still
       // resolves and whose data is gone. The first is a cleanup task and the second is an outage, and
       // `deleted` here means lifecycle-deleted rather than erased, which this job's own docblock says
       // ("soft-deletes the tenant by stamping deletedAt") and which is why the first reading is also
@@ -82,7 +89,38 @@ export default class UninstallTenant extends Job<UninstallTenantPayload> {
       await tenant.save()
 
       const driver = await getActiveDriver()
-      await driver.destroy(tenant)
+      // THE ORPHAN IS A NAMED OUTCOME AND NOT A GENERIC FAILURE, which is root 14 of the round of
+      // 2026-11-07 and the half the reordering above left owing.
+      //
+      // The comment above says an orphaned schema "is what the doctor's orphan check already looks
+      // for", and that is not true of the state this order creates: `schema_drift_check.ts` records
+      // every `isDeleted` tenant's schema as EXPECTED and continues, so `schema_orphan` can never
+      // fire for a deleted row whose schema is still present, and `tenant_lifecycle_check` surfaces
+      // it only after the retention window and only at severity `info`. Meanwhile
+      // `commands/destroy_tenant.ts` has had this exact order since before the reorder and treats a
+      // failed drop as a named outcome: an operator message naming `--include-orphans`, an audit row
+      // carrying `orphanSchema: true`, and a non-zero exit. The JOB reached the same state and wrote
+      // none of the three, so the one path a host reaches by queue rather than by hand reported
+      // nothing but "Failed to uninstall tenant".
+      //
+      // It rethrows, so the job still fails and `failed()` still runs: what changes is that the
+      // state is recorded by the thing that created it, which is the only place that knows the row
+      // was already stamped.
+      try {
+        await driver.destroy(tenant)
+      } catch (dropError: unknown) {
+        logger.error(
+          {
+            tenantId: tenant.id,
+            error: dropError instanceof Error ? dropError.message : String(dropError),
+            orphanSchema: true,
+          },
+          `Tenant "${tenant.name}" was soft-deleted but its schema drop FAILED, so the schema is ` +
+            `orphaned. The tenant is already unreachable, so this is a cleanup task and not an ` +
+            `outage. Reclaim it with: node ace tenant:purge-expired --include-orphans`
+        )
+        throw dropError
+      }
       logger.info({ tenantId: tenant.id }, 'Tenant uninstalled successfully')
 
       await hooks.run('after', 'destroy', { tenant })

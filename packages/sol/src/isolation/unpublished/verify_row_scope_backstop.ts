@@ -252,7 +252,28 @@ export async function verifyRowScopeBackstop(
           group.rows.map((relation) => relation.relation),
           group.column
         )
-        assertRowScopeRlsPresent(report, group.rows)
+        // ROUTED THROUGH `refuseOrDefer` LIKE EVERY OTHER REFUSAL IN THIS FUNCTION, which is root 3
+        // of the round of 2026-11-07 and the one refusal here that was not.
+        //
+        // WHAT IT COST. `deferRefusalsToDoctorIn('console')` is true and exists, in its own words,
+        // because deferring is "the only way the migration that repairs it can run". Five sibling
+        // assertions ask it; this loop threw directly. So the day-2 workflow sol documents was
+        // closed: a host adds a per-tenant shared-plane model, writes the migration that creates the
+        // table and its policy, runs `node ace migration:run`, and `ready` derives a relation the
+        // migration has not created yet, this call throws `not-found`, `kernel.loading` rejects out
+        // of `Kernel.find()`, and THE COMMAND NEVER RUNS. The host cannot reach the repair the
+        // refusal names. It was unreachable before `f19aa7f` only because the derivation then ran in
+        // `boot`, where no host model had registered and this loop therefore saw sol's own two
+        // relations and nothing else.
+        //
+        // Narrowed to the same exception type as its sibling above, so a programming error inside
+        // the assertion still propagates untouched.
+        try {
+          assertRowScopeRlsPresent(report, group.rows)
+        } catch (error) {
+          if (!deferring || !(error instanceof IsolationConfigException)) throw error
+          refuseOrDefer(error.message)
+        }
       }
     }
   }

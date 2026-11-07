@@ -92,7 +92,7 @@
    "provenance": "2026-10-06"
   },
   "ABI-03": {
-   "hash": "5930375a48d85012",
+   "hash": "5a2bb7688fb2d560",
    "provenance": "2026-11-01"
   },
   "ABI-04": {
@@ -164,8 +164,8 @@
    "provenance": "2026-09-17"
   },
   "ISO-06": {
-   "hash": "34ec051e4c083a13",
-   "provenance": null
+   "hash": "fb75bab8562491e5",
+   "provenance": "2026-11-07"
   },
   "ISO-07": {
    "hash": "7e52b4cb66e86942",
@@ -244,8 +244,8 @@
    "provenance": null
   },
   "SCP-01": {
-   "hash": "ff9fb0657d27a4c5",
-   "provenance": "2026-11-01"
+   "hash": "b7ca7d76675a819e",
+   "provenance": "2026-11-07"
   },
   "SCP-02": {
    "hash": "7185410e46c16eaf",
@@ -256,8 +256,8 @@
    "provenance": null
   },
   "SCP-04": {
-   "hash": "fa5fba37a3224638",
-   "provenance": "2026-11-01"
+   "hash": "cc3f55365e495375",
+   "provenance": "2026-11-07"
   },
   "SCP-05": {
    "hash": "64b8acc16b929c10",

@@ -244,6 +244,94 @@ test.group('summariseUnitRun', () => {
     assert.include(line, 'neither should be trusted')
   })
 
+  // ROOT 6 OF THE ROUND OF 2026-11-07, which was a defect in the half above. Japa counts a failure
+  // only in `#markTestAsFailed`, so a `group.teardown` throw produced `0 failed` with no name and
+  // output byte-identical to a clean baseline, and a `group.setup` throw merely made the total drop.
+  // The exit code carries both and rescues nothing, because this suite exits 1 on every run.
+
+  test('an uncounted group failure reaches the TALLY line, not just a later one', ({ assert }) => {
+    // It has to be the tally, because the tally is the one line this repository greps. Naming it
+    // further down would leave the number a reader checks still reading clean.
+    const line = summariseUnitRun({
+      hasError: true,
+      aggregates: { total: 617, passed: 612, failed: 5 },
+      failedTestsTitles: ['one', 'two', 'three', 'four', 'five'],
+      failureTree: [
+        {
+          type: 'suite',
+          name: 'unit',
+          errors: [],
+          children: [
+            {
+              type: 'group',
+              name: 'a group whose teardown threw',
+              errors: [{ phase: 'teardown' }],
+            },
+          ],
+        },
+      ],
+    })
+    const tally = line.split('\n')[0]
+    assert.include(tally, '1 uncounted group/suite failure(s)')
+    assert.include(line, 'unit > a group whose teardown threw')
+    assert.include(line, 'japa counted as no test')
+  })
+
+  test('a group that merely CONTAINS a failed test is not reported as uncounted', ({ assert }) => {
+    // The separator is that japa gives such a group an EMPTY `errors`, so the length test tells "a
+    // hook of mine threw" from "something inside me failed and was counted elsewhere". Measured
+    // against both shapes rather than assumed.
+    const line = summariseUnitRun({
+      hasError: true,
+      aggregates: { total: 10, passed: 9, failed: 1 },
+      failedTestsTitles: ['the failing test'],
+      failureTree: [
+        {
+          type: 'suite',
+          name: 'unit',
+          errors: [],
+          children: [
+            {
+              type: 'group',
+              name: 'a group holding a failed test',
+              errors: [],
+              children: [{ type: 'test', title: 'the failing test', errors: [{ e: 1 }] }],
+            },
+          ],
+        },
+      ],
+    })
+    assert.notInclude(line, 'uncounted')
+    assert.notInclude(line, 'sol failing hook')
+    assert.include(line, 'sol failing test: the failing test')
+  })
+
+  test('japa saying the run FAILED with nothing named is said out loud', ({ assert }) => {
+    // The last resort, and japa's own verdict rather than a structural guess about it: `hasError` is
+    // what japa sets the exit code from. This is the shape that would have caught root 6 on the day
+    // the first half of this instrument was written.
+    const line = summariseUnitRun({
+      hasError: true,
+      aggregates: { total: 10, passed: 10, failed: 0 },
+      failedTestsTitles: [],
+      failureTree: [],
+    })
+    assert.include(line, 'reports the run FAILED and nothing here is named')
+    assert.include(line, 'a failure channel this harness cannot see')
+  })
+
+  test('a clean run says none of it', ({ assert }) => {
+    const line = summariseUnitRun({
+      hasError: false,
+      aggregates: { total: 10, passed: 10, failed: 0 },
+      failedTestsTitles: [],
+      failureTree: [],
+    })
+    assert.lengthOf(line.split('\n'), 1)
+    assert.notInclude(line, 'uncounted')
+    assert.notInclude(line, 'cannot see')
+  })
+
   test('two failures with one title print twice, because a set would answer one', ({ assert }) => {
     const line = summariseUnitRun({
       hasError: true,

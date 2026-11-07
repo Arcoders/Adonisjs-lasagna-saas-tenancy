@@ -407,13 +407,26 @@ export async function applyDerivedConnectionCeiling(options: {
         // would be swallowed by the fire-and-forget caller, which is the R6 shape of hiding a real
         // configuration error. The retry says it and installs the bound.
         const outcome = await applyDerivedConnectionCeiling({ ...options, onUnfittable: 'warn' })
-        // Only an answer disarms it. `not-declared` cannot happen on a retry, because the node count
-        // is read from the same config that armed this, and `unreadable` means the database is still
-        // away and the next connection should ask again. `unservable` DOES disarm, and that is the
-        // distinction the fourth kind exists for: the server answered, the share is too small to
-        // serve one tenant, and asking the same server the same question again cannot change that.
-        // Retrying it would warn once per tenant connection for the life of the process.
-        if (outcome.kind === 'derived' || outcome.kind === 'unservable') {
+        // ONLY A BOUND THAT WAS ACTUALLY INSTALLED DISARMS THIS, which is root 7 of the round of
+        // 2026-11-07 and a correction to the comment that used to sit here.
+        //
+        // `not-declared` cannot happen on a retry, because the node count is read from the same
+        // config that armed this, and `unreadable` means the database is still away. `unservable`
+        // USED TO DISARM, on the stated reason that "asking the same server the same question again
+        // cannot change that". That reason is false, and the refusal's own message is what gives it
+        // away: it tells the operator to raise `max_connections`, which takes a PostgreSQL restart
+        // and no sol restart at all, so the next read genuinely can answer differently. Worse, the
+        // combination it produced is the state findings 13 and 14 exist to forbid: a host that
+        // declared `deploymentNodes` and therefore hand-computed no ceiling, whose database was away
+        // for the one boot read, got `unreadable` (no bound, armed), then `unservable` on the first
+        // tenant connection (no bound, DISARMED), and ran with no absolute bound for the life of the
+        // process on exactly the host the derivation exists for.
+        //
+        // So an unservable answer now leaves the retry armed. It installs nothing, for the reason
+        // the block below gives, and the throttle is what keeps that from warning once per
+        // connection: `lastTriedAt` is what spaces the attempts, and it is the same throttle an
+        // unreadable server already relies on.
+        if (outcome.kind === 'derived') {
           pendingCeilingDerivation = undefined
         }
       },
@@ -547,7 +560,19 @@ export async function applyDerivedConnectionCeiling(options: {
       `connection a smaller pool.min.`
     if ((options.onUnfittable ?? 'refuse') === 'refuse')
       throw new IsolationConfigException(unservable)
-    warn(unservable)
+    // AND IT SAYS THAT NOTHING WAS INSTALLED, which is the second half of root 7. The sentence above
+    // is written for the BOOT refusal, where it describes what sol is refusing to let happen; on the
+    // retry path it was printed verbatim while no bound was installed at all, so it told an operator
+    // their node "would admit 0 tenant connection(s) and refuse every request" at the exact moment
+    // sol had decided not to make that true. Post-boot the two facts are opposite and both matter.
+    warn(
+      `${unservable} sol is NOT installing this bound, because this process is already serving and ` +
+        `a bound that refuses every tenant would take a working node down in the name of protecting ` +
+        `the server. So this node currently has no DERIVED ceiling: whatever ` +
+        `isolation.maxTenantConnections holds is what bounds it. sol will ask again on a later ` +
+        `tenant connection, because raising max_connections takes a PostgreSQL restart and not a ` +
+        `sol restart, so this answer can change without this process being replaced.`
+    )
     // Nothing is installed: see the paragraph above for why the retry's answer is not the boot's.
     // `unservable` AND NOT `unreadable`, because the server answered: folding a read that succeeded
     // into the kind that means it failed is the R6 shape this file's own history is made of, and the

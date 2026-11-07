@@ -67,17 +67,17 @@ keys on document names noticing.
 | `ISO-04` | `06-isolation.md:650` | The tenant plane's read-only firewall is reachable. | ? | other | deferred |
 | `ISO-05` | `06-isolation.md:663` | Which relations must carry row-level security is derived from the scope declarations and the active driver, and is never written a second time. | breaking | closed | yes |
 | `ISO-06` | `06-isolation.md:869` | The catalog probe is published, and it runs on every boot that has a protected relation and a driver that can answer. | breaking | closed | yes |
-| `ISO-07` | `06-isolation.md:980` | The probe answers for every relation it was asked about, and a relation it did not look at is a different answer from one it looked at and found unprotected. | breaking | closed | yes |
-| `ISO-08` | `06-isolation.md:1052` | The row type and the catalog projection come from one declaration, and the field that distinguishes a role-restricted policy has a reader inside sol. | breaking | closed | yes |
-| `ISO-09` | `06-isolation.md:1136` | Each isolation plane's GUC name, its setter and its migration are one declaration, and a row-scope read cannot be reached without going through the setter. | breaking | closed | yes |
-| `ISO-10` | `06-isolation.md:1369` | A file sol ships as a template carries no literal for a name the configuration owns, and the scan's subject is derived from what the package compiles and ships. | additive | other | yes |
-| `ISO-11` | `06-isolation.md:1443` | `withTenantRls` hands back a transaction a Lucid model can bind to, and the type says the GUC has been set. | additive | other | yes |
-| `ISO-12` | `06-isolation.md:1498` | A raw read or write of a shared-plane relation, and a relationship load onto one, go through one choke that binds them to the active scope, and a spelling that goes around it is a CI failure. | breaking | closed | yes |
-| `ISO-13` | `06-isolation.md:1637` | The shared plane's engine backstop admits a read across tenants only inside a recorded, unexpired, unclosed and granted platform session, on a connection the host designated, at read committed, and admits no write to a tenant's row from one. | breaking | closed | yes |
-| `ISO-14` | `06-isolation.md:2059` | A shared-plane relation says what a null tenant means, the engine enforces the answer per command, and boot refuses a declaration its column contradicts. | breaking | other | yes |
-| `ISO-15` | `06-isolation.md:2161` | The role the application connects as cannot bypass or own the engine backstop, and boot proves it by comparing whole sets against a record rather than by asking a list of questions. | breaking | closed | yes |
-| `ISO-16` | `06-isolation.md:2555` | The engine major is adjudicated, and a vocabulary with no catalog projection refuses an unadjudicated one. | additive | closed | yes |
-| `ISO-17` | `06-isolation.md:2650` | A reference between two per-tenant relations carries the tenant claim, because the engine's referential integrity reads no policy, and boot derives every reference that does not. | breaking | closed | yes |
+| `ISO-07` | `06-isolation.md:1006` | The probe answers for every relation it was asked about, and a relation it did not look at is a different answer from one it looked at and found unprotected. | breaking | closed | yes |
+| `ISO-08` | `06-isolation.md:1078` | The row type and the catalog projection come from one declaration, and the field that distinguishes a role-restricted policy has a reader inside sol. | breaking | closed | yes |
+| `ISO-09` | `06-isolation.md:1162` | Each isolation plane's GUC name, its setter and its migration are one declaration, and a row-scope read cannot be reached without going through the setter. | breaking | closed | yes |
+| `ISO-10` | `06-isolation.md:1395` | A file sol ships as a template carries no literal for a name the configuration owns, and the scan's subject is derived from what the package compiles and ships. | additive | other | yes |
+| `ISO-11` | `06-isolation.md:1469` | `withTenantRls` hands back a transaction a Lucid model can bind to, and the type says the GUC has been set. | additive | other | yes |
+| `ISO-12` | `06-isolation.md:1524` | A raw read or write of a shared-plane relation, and a relationship load onto one, go through one choke that binds them to the active scope, and a spelling that goes around it is a CI failure. | breaking | closed | yes |
+| `ISO-13` | `06-isolation.md:1663` | The shared plane's engine backstop admits a read across tenants only inside a recorded, unexpired, unclosed and granted platform session, on a connection the host designated, at read committed, and admits no write to a tenant's row from one. | breaking | closed | yes |
+| `ISO-14` | `06-isolation.md:2085` | A shared-plane relation says what a null tenant means, the engine enforces the answer per command, and boot refuses a declaration its column contradicts. | breaking | other | yes |
+| `ISO-15` | `06-isolation.md:2187` | The role the application connects as cannot bypass or own the engine backstop, and boot proves it by comparing whole sets against a record rather than by asking a list of questions. | breaking | closed | yes |
+| `ISO-16` | `06-isolation.md:2581` | The engine major is adjudicated, and a vocabulary with no catalog projection refuses an unadjudicated one. | additive | closed | yes |
+| `ISO-17` | `06-isolation.md:2676` | A reference between two per-tenant relations carries the tenant claim, because the engine's referential integrity reads no policy, and boot derives every reference that does not. | breaking | closed | yes |
 | `LIF-01` | `07-lifecycle.md:115` | The disposition vocabulary is transport-neutral, and each transport maps it. | breaking | closed | yes |
 | `LIF-02` | `07-lifecycle.md:151` | Opening a tenant connection requires a disposition, and there is no other way to get one. | breaking | closed | yes |
 | `LIF-03` | `07-lifecycle.md:214` | An operation that destroys data names the dispositions it accepts. | breaking | closed | yes |
@@ -87,10 +87,10 @@ keys on document names noticing.
 | `LIF-07` | `07-lifecycle.md:443` | Erasure is one run over a declared participant set, and the verdict is a function of it. | breaking | both | yes |
 | `LIF-08` | `07-lifecycle.md:587` | The erasure target is resolved by sol, from reads that name their population. | breaking | closed | yes |
 | `SCP-01` | `08-scope.md:92` | A scope carries a validity horizon. | breaking | closed | yes |
-| `SCP-02` | `08-scope.md:153` | `unscoped` states its reason, and the reason is required. | breaking | other | yes |
-| `SCP-03` | `08-scope.md:191` | The bootstrapper lifecycle is total over entry kinds. | breaking | other | **no: guard** |
-| `SCP-04` | `08-scope.md:212` | The scope mints its transactions, and a client the scope did not mint reaches no tenant-plane or backoffice-plane query. | breaking | closed | yes |
-| `SCP-05` | `08-scope.md:374` | A read across tenants, and a platform principal's entry into one tenant's data, happen inside a platform session that sol mints, the host attributes and authorizes, the engine reads, and a horizon bounds. | breaking | closed | yes |
+| `SCP-02` | `08-scope.md:173` | `unscoped` states its reason, and the reason is required. | breaking | other | yes |
+| `SCP-03` | `08-scope.md:211` | The bootstrapper lifecycle is total over entry kinds. | breaking | other | **no: guard** |
+| `SCP-04` | `08-scope.md:232` | The scope mints its transactions, and a client the scope did not mint reaches no tenant-plane or backoffice-plane query. | breaking | both | yes |
+| `SCP-05` | `08-scope.md:417` | A read across tenants, and a platform principal's entry into one tenant's data, happen inside a platform session that sol mints, the host attributes and authorizes, the engine reads, and a horizon bounds. | breaking | closed | yes |
 | `GRD-01` | `09-isthmus.md:246` | A guard row names its package, and the count is checked across all of them. | breaking | other | **no: guard** |
 | `GRD-02` | `09-isthmus.md:269` | Every guard has a mutant in the corpus, and the corpus is derived from the registry. | additive | other | **no: guard** |
 | `GRD-03` | `09-isthmus.md:291` | A guard whose review date has passed is reported, not ignored. | additive | other | **no: guard** |
@@ -193,14 +193,14 @@ keys on document names noticing.
 - `ISO-03` (`06-isolation.md:567`): A cross-tenant sweep is a different call, and it is counted.
 - `ISO-05` (`06-isolation.md:663`): Which relations must carry row-level security is derived from the scope declarations and the active driver, and is never written a second time.
 - `ISO-06` (`06-isolation.md:869`): The catalog probe is published, and it runs on every boot that has a protected relation and a driver that can answer.
-- `ISO-07` (`06-isolation.md:980`): The probe answers for every relation it was asked about, and a relation it did not look at is a different answer from one it looked at and found unprotected.
-- `ISO-08` (`06-isolation.md:1052`): The row type and the catalog projection come from one declaration, and the field that distinguishes a role-restricted policy has a reader inside sol.
-- `ISO-09` (`06-isolation.md:1136`): Each isolation plane's GUC name, its setter and its migration are one declaration, and a row-scope read cannot be reached without going through the setter.
-- `ISO-12` (`06-isolation.md:1498`): A raw read or write of a shared-plane relation, and a relationship load onto one, go through one choke that binds them to the active scope, and a spelling that goes around it is a CI failure.
-- `ISO-13` (`06-isolation.md:1637`): The shared plane's engine backstop admits a read across tenants only inside a recorded, unexpired, unclosed and granted platform session, on a connection the host designated, at read committed, and admits no write to a tenant's row from one.
-- `ISO-14` (`06-isolation.md:2059`): A shared-plane relation says what a null tenant means, the engine enforces the answer per command, and boot refuses a declaration its column contradicts.
-- `ISO-15` (`06-isolation.md:2161`): The role the application connects as cannot bypass or own the engine backstop, and boot proves it by comparing whole sets against a record rather than by asking a list of questions.
-- `ISO-17` (`06-isolation.md:2650`): A reference between two per-tenant relations carries the tenant claim, because the engine's referential integrity reads no policy, and boot derives every reference that does not.
+- `ISO-07` (`06-isolation.md:1006`): The probe answers for every relation it was asked about, and a relation it did not look at is a different answer from one it looked at and found unprotected.
+- `ISO-08` (`06-isolation.md:1078`): The row type and the catalog projection come from one declaration, and the field that distinguishes a role-restricted policy has a reader inside sol.
+- `ISO-09` (`06-isolation.md:1162`): Each isolation plane's GUC name, its setter and its migration are one declaration, and a row-scope read cannot be reached without going through the setter.
+- `ISO-12` (`06-isolation.md:1524`): A raw read or write of a shared-plane relation, and a relationship load onto one, go through one choke that binds them to the active scope, and a spelling that goes around it is a CI failure.
+- `ISO-13` (`06-isolation.md:1663`): The shared plane's engine backstop admits a read across tenants only inside a recorded, unexpired, unclosed and granted platform session, on a connection the host designated, at read committed, and admits no write to a tenant's row from one.
+- `ISO-14` (`06-isolation.md:2085`): A shared-plane relation says what a null tenant means, the engine enforces the answer per command, and boot refuses a declaration its column contradicts.
+- `ISO-15` (`06-isolation.md:2187`): The role the application connects as cannot bypass or own the engine backstop, and boot proves it by comparing whole sets against a record rather than by asking a list of questions.
+- `ISO-17` (`06-isolation.md:2676`): A reference between two per-tenant relations carries the tenant claim, because the engine's referential integrity reads no policy, and boot derives every reference that does not.
 - `LIF-01` (`07-lifecycle.md:115`): The disposition vocabulary is transport-neutral, and each transport maps it.
 - `LIF-02` (`07-lifecycle.md:151`): Opening a tenant connection requires a disposition, and there is no other way to get one.
 - `LIF-03` (`07-lifecycle.md:214`): An operation that destroys data names the dispositions it accepts.
@@ -208,10 +208,10 @@ keys on document names noticing.
 - `LIF-07` (`07-lifecycle.md:443`): Erasure is one run over a declared participant set, and the verdict is a function of it.
 - `LIF-08` (`07-lifecycle.md:587`): The erasure target is resolved by sol, from reads that name their population.
 - `SCP-01` (`08-scope.md:92`): A scope carries a validity horizon.
-- `SCP-02` (`08-scope.md:153`): `unscoped` states its reason, and the reason is required.
-- `SCP-03` (`08-scope.md:191`): The bootstrapper lifecycle is total over entry kinds.
-- `SCP-04` (`08-scope.md:212`): The scope mints its transactions, and a client the scope did not mint reaches no tenant-plane or backoffice-plane query.
-- `SCP-05` (`08-scope.md:374`): A read across tenants, and a platform principal's entry into one tenant's data, happen inside a platform session that sol mints, the host attributes and authorizes, the engine reads, and a horizon bounds.
+- `SCP-02` (`08-scope.md:173`): `unscoped` states its reason, and the reason is required.
+- `SCP-03` (`08-scope.md:211`): The bootstrapper lifecycle is total over entry kinds.
+- `SCP-04` (`08-scope.md:232`): The scope mints its transactions, and a client the scope did not mint reaches no tenant-plane or backoffice-plane query.
+- `SCP-05` (`08-scope.md:417`): A read across tenants, and a platform principal's entry into one tenant's data, happen inside a platform session that sol mints, the host attributes and authorizes, the engine reads, and a horizon bounds.
 - `GRD-01` (`09-isthmus.md:246`): A guard row names its package, and the count is checked across all of them.
 - `GRD-05` (`09-isthmus.md:329`): A row names its plane once, in its id, and both `pillar` and `event` are derived from it.
 - `GRD-06` (`09-isthmus.md:473`): A guard row declares what its silence means, and only the meaning that reassures costs a witness.

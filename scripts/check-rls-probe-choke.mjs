@@ -167,6 +167,26 @@ export const DERIVATION_ARGUMENTS = [
 ]
 export const HOST_METHOD = 'ready'
 
+/**
+ * The phase rules 8 and 9's installs have to run in, which is `boot` and not `ready`.
+ *
+ * ROOT 10 OF THE ROUND OF 2026-11-07. Rule 2 was the only rule that read `call.host`, and that was
+ * harmless while all three subjects sat in one method: when finding 11 moved the CHOKE to `ready` and
+ * left the two installs in `boot`, a single `HOST_METHOD` could no longer answer for both, so rules 8
+ * and 9 were left host-blind. A lens measured what that bought: it moved
+ * `installStatementGate(drivers)` and `registerRelationScopeHooksFromRegistry()` into `ready()` and
+ * got gate exit 0, its self-test green and the suite at its exact declared floor, with SCP-04's and
+ * SCP-05's per-statement controls not installed until after the HTTP server is listening. The pass
+ * ACCEPTS that window for ISO-05 and ISO-06 because their refusal kills the process; a per-statement
+ * gate that is not installed yet refuses nothing and serves the request unchecked, which is not the
+ * same trade at all.
+ *
+ * It also closes the helper-extraction route the same lens found: `skippable` reads the innermost
+ * function, so extracting the call into a module function hid an early `return` above it, and the
+ * extracted function's name is not `boot`, so this check refuses it before `skippable` is consulted.
+ */
+export const INSTALL_HOST_METHOD = 'boot'
+
 /** The test-only setter rule 5 is about, and the one module allowed to declare and call it. */
 export const SEAM_SETTER = '__setIsolationPreconditionDepsForTests'
 export const SEAM_HOME = 'src/isolation/unpublished/isolation_precondition_seam.ts'
@@ -341,6 +361,11 @@ export function chokeCallsOf(source, fileName = 'module.ts', name = CHOKE) {
             nesting = 'a loop'
           } else if (ts.isTryStatement(p) || ts.isCatchClause(p)) nesting = 'a try'
           else if (ts.isSwitchStatement(p)) nesting = 'a switch'
+          // ROOT 10 OF THE ROUND OF 2026-11-07, third route. A labelled statement is a block a
+          // `break label` can leave, so `sol: { if (x) break sol; installStatementGate(drivers) }`
+          // is a conditional install written with none of the keywords above, and a lens built
+          // exactly that: one statement, no helper, gate exit 0.
+          else if (ts.isLabeledStatement(p)) nesting = 'a labelled statement'
         }
         if (
           host === null &&
@@ -794,6 +819,17 @@ export function judge(state) {
             `whether one runs`
         )
       }
+      // ROOT 10 OF THE ROUND OF 2026-11-07. See INSTALL_HOST_METHOD: this rule was host-blind, so
+      // the install could move into `ready`, after the HTTP server is listening, with everything
+      // green.
+      if (call.host !== INSTALL_HOST_METHOD) {
+        violations.push(
+          `rule 8: ${caller.path}:${call.line} calls ${HOOKS} inside ${call.host ?? '<top level>'} ` +
+            `and not inside ${INSTALL_HOST_METHOD}. The relation hooks are the only filter Lucid's ` +
+            `own relation reads ever meet, so installing them in a later phase serves every request ` +
+            `that arrives first with no filter at all`
+        )
+      }
     }
 
     // Rule 9: SCP-04's and SCP-05's per-statement install, on the same footing as rules 7 and 8 and
@@ -834,6 +870,19 @@ export function judge(state) {
             `return above this line disarmed SCP-04's statement-time compare and SCP-05's ` +
             `authority check on every route, and this gate exited 0 while the suite sat at its ` +
             `declared floor`
+        )
+      }
+      // ROOT 10 OF THE ROUND OF 2026-11-07. See INSTALL_HOST_METHOD: this rule was host-blind too,
+      // so a lens moved this very install into `ready()` and got gate exit 0, a green self-test and
+      // the suite at its exact floor, with the per-statement controls absent until after the listen.
+      if (call.host !== INSTALL_HOST_METHOD) {
+        violations.push(
+          `rule 9: ${caller.path}:${call.line} calls ${STATEMENT_GATE} inside ` +
+            `${call.host ?? '<top level>'} and not inside ${INSTALL_HOST_METHOD}. This patch carries ` +
+            `SCP-04's statement-time compare and SCP-05's authority check, and a phase that runs ` +
+            `after the HTTP server is listening serves every request that arrives first with ` +
+            `neither. ISO-05's and ISO-06's choke is allowed that window because its refusal ends ` +
+            `the process; a control that is not installed yet refuses nothing`
         )
       }
     }
@@ -920,24 +969,38 @@ const CLEAN_PRELUDE = `    const protectedRelations = deriveScopedRelations(
       models(),
       drivers.active().protection,
       column ?? 'tenant_id'
-    )
-    registerRelationScopeHooksFromRegistry()
-    installStatementGate(drivers)`
+    )`
 
 // THE HOST METHOD IS `ready` AND NOT `boot`, moved with HOST_METHOD by finding 11 of the round of
 // 2026-11-06: the derivation has to run in the phase that can see the host's models, which AdonisJS
 // imports inside warmUp(), after provider boot() and after provider start().
-const wiringWith = (body) => `import { deriveScopedRelations } from '../isolation/x.js'
+//
+// AND THE TWO INSTALLS ARE IN `boot`, WHICH THIS FIXTURE GOT WRONG UNTIL 2026-11-07. They were in the
+// shared prelude, so every fixture modelled a "clean tree" with both installs in `ready`, which is
+// not what the package ships and is the exact arrangement root 10 added `INSTALL_HOST_METHOD` to
+// refuse. The gate's own self-test is what caught it: the real package passed and fixture 5 went red.
+// A fixture that disagrees with the tree it models is a self-test certifying the wrong shape.
+const CLEAN_INSTALLS = `    registerRelationScopeHooksFromRegistry()
+    installStatementGate(drivers)`
+
+const wiringWith = (body, bootBody = CLEAN_INSTALLS) => `import { deriveScopedRelations } from '../isolation/x.js'
 import { assertIsolationPreconditions } from '../isolation/y.js'
 import { registerRelationScopeHooksFromRegistry } from '../isolation/z.js'
 import { installStatementGate } from '../isolation/w.js'
 
 export const isolationWiring = {
+  async boot(ctx: unknown): Promise<void> {
+${bootBody}
+  },
   async ready(ctx: unknown): Promise<void> {
 ${body}
   },
 }
 `
+
+/** The `ready` body of a clean tree: the derivation and the choke, with the installs in `boot`. */
+const CLEAN_READY = `${CLEAN_PRELUDE}
+    await assertIsolationPreconditions(protectedRelations)`
 
 const RECORD_CLEAN = `export const DRIVER_CATALOG = {
   'schema-pg': SchemaPgDriver.catalog,
@@ -1007,6 +1070,11 @@ function selfTest() {
   say(
     'reader: a try is reported as the nesting, because a swallowed refusal is no refusal',
     chokeCallsOf(wiringWith(`    try { await assertIsolationPreconditions(r) } catch {}`))[0]?.nesting === 'a try'
+  )
+  say(
+    'reader: a labelled statement is nesting, because a break can leave it',
+    chokeCallsOf(wiringWith(`    sol: { if (x) break sol\n    await assertIsolationPreconditions(r) }`))[0]
+      ?.nesting === 'a labelled statement'
   )
   say(
     'reader: a ternary argument is not an identifier',
@@ -1175,37 +1243,46 @@ function selfTest() {
     const hookPlants = [
       {
         name: 'hooks-absent',
-        body: `${CLEAN_PRELUDE.replace(`    registerRelationScopeHooksFromRegistry()`, `    void registerRelationScopeHooksFromRegistry`)}
-    await assertIsolationPreconditions(protectedRelations)`,
+        bootBody: CLEAN_INSTALLS.replace(
+          `    registerRelationScopeHooksFromRegistry()`,
+          `    void registerRelationScopeHooksFromRegistry`
+        ),
         says: '0 time(s)',
         what: 'the registration reduced to a reference that invokes nothing, which is the measured plant',
       },
       {
         name: 'hooks-conditional',
-        body: `${CLEAN_PRELUDE.replace(`    registerRelationScopeHooksFromRegistry()`, `    if (x) registerRelationScopeHooksFromRegistry()`)}
-    await assertIsolationPreconditions(protectedRelations)`,
+        bootBody: CLEAN_INSTALLS.replace(
+          `    registerRelationScopeHooksFromRegistry()`,
+          `    if (x) registerRelationScopeHooksFromRegistry()`
+        ),
         says: 'inside an if',
         what: 'the registration put behind a condition',
       },
       {
         name: 'hooks-argued',
-        body: `${CLEAN_PRELUDE.replace(`    registerRelationScopeHooksFromRegistry()`, `    registerRelationScopeHooksFromRegistry(models())`)}
-    await assertIsolationPreconditions(protectedRelations)`,
+        bootBody: CLEAN_INSTALLS.replace(
+          `    registerRelationScopeHooksFromRegistry()`,
+          `    registerRelationScopeHooksFromRegistry(models())`
+        ),
         says: 'with 1 argument(s)',
         what: 'the registration given an argument list, which is somewhere to narrow the subject',
       },
       {
         name: 'hooks-twice',
-        body: `${CLEAN_PRELUDE}
-    registerRelationScopeHooksFromRegistry()
-    await assertIsolationPreconditions(protectedRelations)`,
+        bootBody: `${CLEAN_INSTALLS}
+    registerRelationScopeHooksFromRegistry()`,
         says: '2 time(s)',
         what: 'the registration written twice, which is the other direction of exactly one',
       },
     ]
     for (const plant of hookPlants) {
       const pkg = readPackage(
-        fixture(scratch, plant.name, { 'src/boot/isolation_wiring.ts': wiringWith(plant.body) })
+        fixture(scratch, plant.name, {
+          'src/boot/isolation_wiring.ts': plant.bootBody
+            ? wiringWith(CLEAN_READY, plant.bootBody)
+            : wiringWith(plant.body),
+        })
       )
       const out = judge(pkg).violations
       say(`rule 8: ${plant.what} is red`, out.some((v) => v.startsWith('rule 8')), JSON.stringify(out))
@@ -1220,30 +1297,35 @@ function selfTest() {
     const gatePlants = [
       {
         name: 'gate-absent',
-        body: `${CLEAN_PRELUDE.replace(`    installStatementGate(drivers)`, `    void installStatementGate`)}
-    await assertIsolationPreconditions(protectedRelations)`,
+        bootBody: CLEAN_INSTALLS.replace(
+          `    installStatementGate(drivers)`,
+          `    void installStatementGate`
+        ),
         says: '0 time(s)',
         what: 'the install replaced by a reference that invokes nothing, which is the plant a lens ran',
       },
       {
         name: 'gate-conditional',
-        body: `${CLEAN_PRELUDE.replace(`    installStatementGate(drivers)`, `    if (ctx) installStatementGate(drivers)`)}
-    await assertIsolationPreconditions(protectedRelations)`,
+        bootBody: CLEAN_INSTALLS.replace(
+          `    installStatementGate(drivers)`,
+          `    if (ctx) installStatementGate(drivers)`
+        ),
         says: 'inside an if',
         what: 'the install put behind a condition, which leaves a host with no check on any route',
       },
       {
         name: 'gate-unargued',
-        body: `${CLEAN_PRELUDE.replace(`    installStatementGate(drivers)`, `    installStatementGate()`)}
-    await assertIsolationPreconditions(protectedRelations)`,
+        bootBody: CLEAN_INSTALLS.replace(
+          `    installStatementGate(drivers)`,
+          `    installStatementGate()`
+        ),
         says: 'with 0 argument(s)',
         what: 'the install given no driver registry, so it cannot ask which connection a tenant is on',
       },
       {
         name: 'gate-twice',
-        body: `${CLEAN_PRELUDE}
-    installStatementGate(drivers)
-    await assertIsolationPreconditions(protectedRelations)`,
+        bootBody: `${CLEAN_INSTALLS}
+    installStatementGate(drivers)`,
         says: '2 time(s)',
         what: 'the install written twice, which is the other direction of exactly one',
       },
@@ -1253,29 +1335,87 @@ function selfTest() {
       // statement-time compare and SCP-05's authority check installed on nothing.
       {
         name: 'gate-skipped-by-return',
-        body: `    if (config.isolation?.driver === 'sqlite-memory') return
-${CLEAN_PRELUDE}
-    await assertIsolationPreconditions(protectedRelations)`,
+        bootBody: `    if (config.isolation?.driver === 'sqlite-memory') return
+${CLEAN_INSTALLS}`,
         says: 'a return at line',
         what: 'an early return above the install, so the patch is never reached on a chosen driver',
       },
       {
         name: 'gate-skipped-by-throw',
-        body: `    if (!config.isolation) throw new Error('no isolation block')
-${CLEAN_PRELUDE}
-    await assertIsolationPreconditions(protectedRelations)`,
+        bootBody: `    if (!config.isolation) throw new Error('no isolation block')
+${CLEAN_INSTALLS}`,
         says: 'a throw at line',
         what: 'a preceding throw, which leaves the function by the other door',
       },
     ]
     for (const plant of gatePlants) {
       const pkg = readPackage(
-        fixture(scratch, plant.name, { 'src/boot/isolation_wiring.ts': wiringWith(plant.body) })
+        fixture(scratch, plant.name, {
+          'src/boot/isolation_wiring.ts': plant.bootBody
+            ? wiringWith(CLEAN_READY, plant.bootBody)
+            : wiringWith(plant.body),
+        })
       )
       const out = judge(pkg).violations
       say(`rule 9: ${plant.what} is red`, out.some((v) => v.startsWith('rule 9')), JSON.stringify(out))
       say(`rule 9: and the refusal names it`, out.some((v) => v.includes(plant.says)), JSON.stringify(out))
     }
+
+    // ROOT 10 OF THE ROUND OF 2026-11-07: THE PLANT A LENS RAN, reproduced. Rules 8 and 9 read no
+    // host, so moving both installs into `ready` gave gate exit 0, a green self-test and the suite
+    // at its exact declared floor, with SCP-04's and SCP-05's per-statement controls not installed
+    // until after the HTTP server is listening.
+    const installsInReady = readPackage(
+      fixture(scratch, 'installs-in-ready', {
+        'src/boot/isolation_wiring.ts': wiringWith(
+          `${CLEAN_PRELUDE}
+${CLEAN_INSTALLS}
+    await assertIsolationPreconditions(protectedRelations)`,
+          `    // nothing installed here any more`
+        ),
+      })
+    )
+    const movedOut = judge(installsInReady).violations
+    say(
+      'rules 8 and 9: the two installs moved into ready, after the listen, are red',
+      movedOut.some((v) => v.startsWith('rule 8') && v.includes('not inside boot')) &&
+        movedOut.some((v) => v.startsWith('rule 9') && v.includes('not inside boot')),
+      JSON.stringify(movedOut)
+    )
+    // AND THE HELPER-EXTRACTION ROUTE the same lens found: `skippable` reads the innermost function,
+    // so an early return above an extracted call was invisible. The extracted function's name is not
+    // `boot`, so the host check refuses it before `skippable` is ever consulted.
+    const extracted = readPackage(
+      fixture(scratch, 'installs-extracted', {
+        'src/boot/isolation_wiring.ts': `import { deriveScopedRelations } from '../isolation/x.js'
+import { assertIsolationPreconditions } from '../isolation/y.js'
+import { registerRelationScopeHooksFromRegistry } from '../isolation/z.js'
+import { installStatementGate } from '../isolation/w.js'
+
+function installPerStatementControls(drivers: unknown): void {
+  registerRelationScopeHooksFromRegistry()
+  installStatementGate(drivers)
+}
+
+export const isolationWiring = {
+  async boot(ctx: unknown): Promise<void> {
+    if (driver === 'sqlite-memory') return
+    installPerStatementControls(drivers)
+  },
+  async ready(ctx: unknown): Promise<void> {
+${CLEAN_READY}
+  },
+}
+`,
+      })
+    )
+    const extractedOut = judge(extracted).violations
+    say(
+      'rules 8 and 9: the installs extracted behind a helper, hiding an early return, are red',
+      extractedOut.some((v) => v.startsWith('rule 8')) &&
+        extractedOut.some((v) => v.startsWith('rule 9')),
+      JSON.stringify(extractedOut)
+    )
 
     const wrongHost = readPackage(
       fixture(scratch, 'wrong-host', {

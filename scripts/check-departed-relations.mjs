@@ -157,7 +157,15 @@ export function stringLiteralsOf(code) {
         continue
       }
       if (quote === '`' && code[i] === '$' && code[i + 1] === '{') {
-        // Skip the hole. Its edges are boundaries, which is why nothing is appended.
+        // Skip the hole's TEXT, because its edges are boundaries and a name split across one is not
+        // a name. But a hole is CODE, and code contains string literals, which is root 18 of the
+        // round of 2026-11-07: `${qualifiedCentral('tenant_plans')}` is this package's own idiom for
+        // a qualified relation name in SQL, and a departed relation written that way was examined by
+        // nothing. The subject has 1305 holes and none carries a departed name today, which is why
+        // this is the shape to close before one does rather than after. The declared limit stays the
+        // one below, a name assembled by concatenation.
+        const holeAt = i + 2
+        const holeLine = line
         i += 2
         let depth = 1
         while (i < code.length && depth > 0) {
@@ -165,6 +173,12 @@ export function stringLiteralsOf(code) {
           else if (code[i] === '}') depth--
           else if (code[i] === '\n') line++
           i++
+        }
+        const holeText = code.slice(holeAt, Math.max(holeAt, i - 1))
+        for (const inner of stringLiteralsOf(holeText)) {
+          // The hole's own first line, offset by whatever the inner scan counted: a nested literal
+          // is reported where a reader will find it rather than at the template's start.
+          found.push({ value: inner.value, line: holeLine + (inner.line - 1) })
         }
         value += '\u0000'
         continue
@@ -341,6 +355,23 @@ function selfTest() {
   say(
     'reader: an interpolated schema in a template literal is a hit, the spelling every stub uses',
     hitsIn('export const t = (s) => `${s}.tenant_plans`', departed).length === 1
+  )
+  // ROOT 18 OF THE ROUND OF 2026-11-07: a string literal INSIDE a hole. The hole's TEXT is skipped
+  // because its edges are boundaries, but a hole is code and code carries literals, and
+  // `${qualifiedCentral('tenant_plans')}` is this package's own idiom for a qualified name in SQL.
+  say(
+    'reader: a departed name inside a template HOLE is a hit, which the idiom here writes',
+    hitsIn('const s = `ALTER TABLE ${qualifiedCentral(\'tenant_plans\')} ENABLE RLS`', departed)
+      .length === 1
+  )
+  say(
+    'reader: a double-quoted name inside a hole is a hit too',
+    hitsIn('const s = `SELECT * FROM ${q("tenant_plans")}`', departed).length === 1
+  )
+  say(
+    'reader: and a hole carrying no departed name is still not a hit',
+    hitsIn('const s = `ALTER TABLE ${qualifiedCentral(\'tenants\')} ENABLE RLS`', departed)
+      .length === 0
   )
   say(
     'reader: a double-quoted ALTER TABLE argument is a hit',

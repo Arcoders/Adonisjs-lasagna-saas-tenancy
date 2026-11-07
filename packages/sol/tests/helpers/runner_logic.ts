@@ -34,6 +34,64 @@ export interface SummaryLike {
   }
   /** One entry per failed test, in failure order. Japa pushes `title.original`. */
   failedTestsTitles?: string[]
+  /**
+   * Japa's failure tree. It carries the failures `aggregates.failed` does NOT count, which is
+   * root 6 of the round of 2026-11-07 and the reason this field is read at all: see
+   * {@link uncountedFailuresOf}.
+   */
+  failureTree?: readonly FailureNodeLike[]
+}
+
+/**
+ * One node of japa's failure tree, to the depth this fold needs. A suite node carries `name`, a
+ * group node carries `name`, a test node carries `title`; all three carry `errors` and the first
+ * two carry `children`.
+ */
+export interface FailureNodeLike {
+  readonly type?: string
+  readonly name?: string
+  readonly title?: string
+  readonly errors?: readonly unknown[]
+  readonly children?: readonly FailureNodeLike[]
+}
+
+/**
+ * The failures japa counted NOWHERE, named by the suite and group they happened in.
+ *
+ * ROOT 6 OF THE ROUND OF 2026-11-07, AND IT WAS A DEFECT IN THIS FILE'S OWN FIRST HALF. Japa has
+ * three failure channels and only one of them touches a number this harness was reading.
+ * `#markTestAsFailed` increments `aggregates.failed` AND pushes a title, so an ordinary failure, an
+ * `each.setup` throw and a timeout are all counted and named. `#onGroupEnd` and `#onSuiteEnd`
+ * increment nothing: they push the node onto `failureTree` and that is all. So a `group.teardown`
+ * that throws produced `0 failed`, no name, and output byte-identical to a clean baseline, while a
+ * `group.setup` that throws merely made the total silently DROP, because its tests never ran.
+ *
+ * The exit code does carry both, and that is not a rescue: this suite exits 1 on EVERY run because
+ * its floor is five deliberate failures, so a run that fails this way is indistinguishable from a
+ * clean one by the exit code, by the tally and by the names. The floor is the oracle every plant in
+ * this repository is judged against, which made this instrument's blind spot a licence for any
+ * mutant that killed a hook rather than a test.
+ *
+ * A node is counted here only when it carries errors OF ITS OWN. A group containing a failed test
+ * also ends with `hasError`, and japa assigns that group `payload.errors`, which is empty in that
+ * case, so the length test is what separates "a hook of mine threw" from "something inside me
+ * failed and was counted elsewhere". That was measured against both shapes rather than assumed.
+ */
+export function uncountedFailuresOf(
+  tree: readonly FailureNodeLike[] | undefined
+): { where: string; count: number }[] {
+  const out: { where: string; count: number }[] = []
+  const walk = (node: FailureNodeLike, path: readonly string[]): void => {
+    const label = node.name ?? node.title ?? '(unnamed)'
+    const here = [...path, label]
+    // A test node's failure is already counted and named by `failedTestsTitles`.
+    if (node.type !== 'test' && (node.errors?.length ?? 0) > 0) {
+      out.push({ where: here.join(' > '), count: node.errors?.length ?? 0 })
+    }
+    for (const child of node.children ?? []) walk(child, here)
+  }
+  for (const node of tree ?? []) walk(node, [])
+  return out
 }
 
 /**
@@ -65,10 +123,14 @@ export interface SummaryLike {
  * prints, so the names were one property away from a tally that was already being read from the
  * right place at the right time.
  *
- * Four things about the shape are deliberate. The tally stays the FIRST line and stays the only one
- * carrying the `sol test harness:` marker, because that marker is how a run is counted when the exit
- * code cannot be read, and a marker that appears once per failure would make `grep -c` answer the
- * failure count instead of the run count. An ABSENT `failedTestsTitles` and an EMPTY one are
+ * Four things about the shape are deliberate. The tally stays the FIRST line and is the only thing
+ * in this package carrying the `sol test harness:` marker, because that marker is how a run is
+ * counted when the exit code cannot be read, and a marker that appears once per failure would make
+ * `grep -c` answer the failure count instead of the run count. THAT CLAIM WAS FALSE WHEN IT WAS
+ * FIRST WRITTEN, which is root 13 of the round of 2026-11-07: `decideUnitExit`'s two reasons and
+ * `bin/test.ts`'s declaration audit all carried it too, so a run could answer two. They say
+ * `sol harness note:` now, and the claim is a fact about this package rather than an intention,
+ * which is the difference between a mechanism and prose. An ABSENT `failedTestsTitles` and an EMPTY one are
  * reported differently, because folding "the summary had no such field" into "nothing failed" is
  * `01-diagnosis.md`'s R6 inside the function written to stop a count from lying. A list whose length
  * disagrees with `aggregates.failed` is called out rather than printed quietly, since japa increments
@@ -87,9 +149,25 @@ export function summariseUnitRun(summary: SummaryLike | undefined): string {
   if ((a.todo ?? 0) > 0) parts.push(`${a.todo} todo`)
   if ((a.regression ?? 0) > 0) parts.push(`${a.regression} regression`)
 
+  // THE UNCOUNTED FAILURES GO IN THE TALLY ITSELF, which is the whole of root 6's repair. Naming
+  // them on a later line would have left the ONE number this repository greps still reading clean,
+  // and a mutant that kills a hook would still have looked alive.
+  const uncounted = uncountedFailuresOf(summary.failureTree)
+  const uncountedTotal = uncounted.reduce((n, u) => n + u.count, 0)
+  if (uncountedTotal > 0) {
+    parts.push(`${uncountedTotal} uncounted group/suite failure(s)`)
+  }
+
   const lines = [`sol test harness: ${a.total} tests, ${parts.join(', ')}.`]
   const failed = a.failed ?? 0
   const titles = summary.failedTestsTitles
+
+  for (const u of uncounted) {
+    lines.push(
+      `sol failing hook: ${u.where} raised ${u.count} error(s) that japa counted as no test. ` +
+        `A group or suite hook threw.`
+    )
+  }
 
   if (titles === undefined) {
     if (failed > 0) {
@@ -98,16 +176,27 @@ export function summariseUnitRun(summary: SummaryLike | undefined): string {
           `have no names here. That is a summary this harness did not get from japa.`
       )
     }
-    return lines.join('\n')
+  } else {
+    for (const title of titles) lines.push(`sol failing test: ${title}`)
+
+    if (titles.length !== failed) {
+      lines.push(
+        `sol failing test: the tally says ${failed} failed and ${titles.length} title(s) came back. ` +
+          `Japa counts a failure and names it in the same function, so these two numbers are from ` +
+          `different runs and neither should be trusted.`
+      )
+    }
   }
 
-  for (const title of titles) lines.push(`sol failing test: ${title}`)
-
-  if (titles.length !== failed) {
+  // THE LAST RESORT, because the two readers above are both structural guesses about japa and this
+  // one is japa's own verdict. `hasError` is what japa sets the exit code from, so a run that says
+  // it failed while nothing above named anything is a channel this fold does not know about, and
+  // saying so is the only honest answer. It is the shape that would have caught root 6 on the day
+  // the first half was written.
+  if (summary.hasError && failed === 0 && uncountedTotal === 0) {
     lines.push(
-      `sol failing test: the tally says ${failed} failed and ${titles.length} title(s) came back. ` +
-        `Japa counts a failure and names it in the same function, so these two numbers are from ` +
-        `different runs and neither should be trusted.`
+      'sol failing test: japa reports the run FAILED and nothing here is named. ' +
+        'There is a failure channel this harness cannot see. Read the output above.'
     )
   }
 
@@ -143,7 +232,7 @@ export function decideUnitExit(input: {
     return {
       code: 1,
       reason:
-        'sol test harness: the unit run raised a process-level error. Nothing in a unit suite ' +
+        'sol harness note: the unit run raised a process-level error. Nothing in a unit suite ' +
         'talks to a database, so there is no benign teardown race to excuse it. The cause was ' +
         'printed above, at the moment it fired.',
     }
@@ -158,7 +247,7 @@ export function decideUnitExit(input: {
     return {
       code: 1,
       reason:
-        `sol test harness: 0 tests ran. No spec matched ${input.suiteGlobs.join(', ')} ` +
+        `sol harness note: 0 tests ran. No spec matched ${input.suiteGlobs.join(', ')} ` +
         `from ${input.cwd}. Check the globs and the working directory, or pass allowEmpty:true.`,
     }
   }

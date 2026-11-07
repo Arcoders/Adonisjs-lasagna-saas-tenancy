@@ -228,11 +228,29 @@ export default class ConnectionLru {
    * backpressure rather than a wall: it says the process is full of connections in use, which is
    * the one honest reason to answer 503 here.
    */
-  #victim(ignoreGrace = false): string | undefined {
+  #victim(ignoreGrace = false, protect?: string): string | undefined {
     const graceMs = this.opts.graceMs()
     const now = this.#now()
-    // THE NEWEST ENTRY IS NEVER A VICTIM OF THE GRACE-IGNORING SHED, which is finding 7 of the round
-    // of 2026-11-06 and a hole the repair of finding 6 opened at the exact point it closed one.
+    // THE ENTRY BEING ADMITTED IS NEVER A VICTIM, AND IT IS NAMED RATHER THAN INFERRED FROM POSITION,
+    // which is root 2 of the round of 2026-11-07 and the correction of finding 7's own repair.
+    //
+    // WHAT THAT REPAIR GOT WRONG. It excluded `index === newest`, which is true of the admitted name
+    // at `connect()`'s TAIL and true of something else entirely everywhere else. `atHardCeiling()`
+    // asks this same reader at the TOP of `connect()` (`pooled_pg_driver.ts:277`), before
+    // `manager.add` and `touch`, where no entry is being admitted and the newest is simply the most
+    // recently used connection. So the exclusion removed the shed's only candidate on a pool of one:
+    // on a stock PostgreSQL ten nodes derive a ceiling of 4, `openConnectionCount()` starts at
+    // INFRASTRUCTURE_CONNECTIONS of 3, so one tenant connection reaches the ceiling and that single
+    // entry could never be shed. The node booted clean and served exactly ONE tenant for the life of
+    // the process, refusing every other at the unbypassable tier, provisioning and migration
+    // included. It also lost a real victim on any pool whose newest entry was the only unleased one.
+    // That is finding 6 of the round of 2026-11-05 reopened by the sibling repair in one commit.
+    //
+    // Naming the entry is what makes the two call sites different things rather than one guess: the
+    // tail passes the name it just admitted, and `atHardCeiling` passes nothing, because at that
+    // point there is nothing to protect. It is also unconditional on `ignoreGrace`, since the
+    // grace-respecting reader already protects a just-touched entry by arithmetic and a second
+    // mechanism for a case one already covers is how the first version of this went wrong.
     //
     // WHAT IT MEASURED. `connect()`'s tail is `manager.add(name)`, `touch(name)`, `evictIfNeeded()`,
     // `return db.connection(name)` (`pooled_pg_driver.ts`). `touch` re-inserts, so at the moment the
@@ -245,19 +263,12 @@ export default class ConnectionLru {
     // already begun draining. Reproduced on the real registry.
     //
     // ONE ENTRY IS ALL THAT IS EXCLUDED, so finding 6's repair still holds: on a warm node every
-    // entry is inside its grace window and the shed can still close any of them but the newest, so
-    // it continues to make progress where the grace-respecting reader found nothing. When the newest
-    // is the only candidate there is genuinely nothing to shed, and `atHardCeiling` then refuses the
-    // admission, which is the honest answer and the one that tier exists to give.
-    //
-    // It is scoped to `ignoreGrace` because the grace-respecting reader already protects the newest
-    // entry: `touch` stamped it at `now`, so `now - touchedAt` is zero and no positive window admits
-    // it. Spelling it for both would be a second mechanism for a case one already covers.
-    const newest = this.#map.size - 1
-    let index = -1
+    // entry is inside its grace window and the shed can still close any of them but the one being
+    // admitted, so it continues to make progress where the grace-respecting reader found nothing.
+    // When that entry is the only candidate there is genuinely nothing to shed, and `atHardCeiling`
+    // then refuses the admission, which is the honest answer and the one that tier exists to give.
     for (const [name, touchedAt] of this.#map) {
-      index++
-      if (ignoreGrace && index === newest) continue
+      if (protect !== undefined && name === protect) continue
       if (!ignoreGrace && now - touchedAt <= graceMs) continue
       if (connectionIsLeased(name, now)) continue
       return name
@@ -399,7 +410,7 @@ export default class ConnectionLru {
    * ceiling is a reason to shed in every pool, so a ceiling below the cap is a coherent
    * configuration where the ceiling simply wins.
    */
-  evictIfNeeded(): void {
+  evictIfNeeded(protect?: string): void {
     const cap = this.opts.cap()
     const overCap = this.#map.size > cap
     // Only a pool of database connections reclaims against the database budget: finding 8 of the
@@ -411,7 +422,7 @@ export default class ConnectionLru {
     // Over the ABSOLUTE ceiling the grace window does not protect a victim, so this shed can make
     // progress on a warm node; over the soft cap alone it still does, because that cap yields to
     // availability by design. See `#victim`.
-    const victim = this.#victim(overCeiling)
+    const victim = this.#victim(overCeiling, protect)
 
     if (victim === undefined) {
       // Everything is inside the grace window or leased, so it is all in use. Letting the pool

@@ -123,6 +123,26 @@ still holds a connection past this horizon, and what changed is that a NEW one c
 silence. A `scope.connection()` choke, built as `scope.transaction(fn)` is built, stays refused for
 want of a measured need, and is the alternative decision 9 keeps visible.
 
+**Corrected 2026-11-07** (`WAVE-4-2026-11-07-the-nineteen-and-the-end-of-the-loop.md`), **and the
+correction NARROWS "every query" in one place.** The comparison is
+made per PLANE, and the CENTRAL plane is exempt. The unqualified reading shipped on 2026-11-06 as a
+patch to Lucid's prototype, which made it unconditional over every model in the process: a host's own
+`Order`, declaring no plane and asking sol for nothing, was refused `E_TENANT_SCOPE_EXPIRED` whenever
+the surrounding sol scope had aged out. The central exemption is SCP-04's own reasoning rather than a
+concession. `assertClientBelongsToScope` opens with `if (plane === 'central') return` because that
+plane belongs to no tenant, `PLANE_ROW_SCOPE` has no third entry, and a central read needs no scope at
+all; and `TenantScopeExpiredException` tells a host to recover by re-entering through `tenancy.run`,
+which re-classifies the tenant by READING THE CENTRAL REGISTRY, so refusing that read is the control
+refusing the remedy it prescribes.
+
+The round of 2026-11-07 found the gate applied at two of its three sites: `queryForInstance`, the
+instance-write route, still compared unconditionally, so a central-plane `row.save()` inside an aged
+scope was refused while the central-plane read beside it ran. All three are plane-gated now. A fourth
+site exists, `currentId()`'s own comparison, and it is unreachable for the central plane as sol ships
+it because `CentralBaseModel` declares `static connection = 'public'` and the adapter returns at the
+explicit-connection branch before reaching it; that was measured rather than assumed, by a case whose
+double lacked the connection and which failed until the double was made honest.
+
 *Why the pattern becomes inexpressible.* A scope that has outlived its horizon cannot obtain a
 connection, so "this job has been running since before the tenant was suspended" stops being
 invisible.
@@ -287,6 +307,29 @@ tenants only where the driver gives each tenant its own connection, which is `sc
 `database-pg`; under `rowscope-pg` every tenant's rows live in the central connection
 (`06-isolation.md`'s ISO-05 says so in those words) and the string compare says nothing, so there the
 brand's tenant id is the only fact the adapter can check and ISO-11's GUC is the engine's backstop.
+
+**Extended 2026-11-06 to a transaction carrying NO brand, and Corrected 2026-11-07 for the savepoint
+that extension refused** (`WAVE-4-2026-11-07-the-nineteen-and-the-end-of-the-loop.md`)**.**
+`Model.useTransaction(plainTrx)` reached the engine with nothing compared
+while `Model.query({ client: plainTrx })` was refused `unbranded-client`, because Lucid's
+`useTransaction` assigns `knexQuery.transacting(t.knexClient)` and never touches `this.client`. So the
+compare now reads knex's own transaction mark, `transacting = true`, set in `makeTxClient`
+(`knex/lib/execution/transaction.js:348`). That mark was verified on every transaction shape a host
+can produce: a top-level transaction, a nested savepoint, one from `transactionProvider()`, one from
+another knex instance, and one behind a `Proxy`; knex also closes the fail-open direction itself,
+since `builder-interface-augmenter.js` assigns the client only when `transacting` is truthy.
+
+The widening refused something that worked, which is this bundle's recurring class. A savepoint
+opened as `trx.transaction(cb)` on a scoped transaction was refused `unbranded-client`, because the
+brand is an OWN property of the transaction's knex client and knex builds every transaction client
+with `Object.create(client.constructor.prototype)`, keeping the parent only in closures. The very
+distinctness that licenses branding the client is what loses it on a savepoint. The mint now brands
+each nested transaction with its PARENT's scope, which is what a savepoint is: it runs on its
+parent's connection inside its parent's transaction, so the tenant that admitted the parent is the
+tenant the child reads. Two further routes the round reported are closed by the same reading:
+`withTenantRls(id, fn, { transactor })` inside a same-tenant scope, where the `connectionName`
+refusal three lines above recommended exactly what then failed, and a backoffice-plane model in a
+plain transaction with no tenant scope.
 
 *Fail posture.* Fail-closed at the adapter: a mismatch or a missing scope refuses the query and emits
 under `seal.tenant_context`, whose bug class is context confusion and whose guard file gains a second

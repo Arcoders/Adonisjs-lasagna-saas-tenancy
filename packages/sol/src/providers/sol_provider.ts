@@ -1,6 +1,7 @@
 import type { ApplicationService } from '@adonisjs/core/types'
 import { assertSingleKernel, resolverFor } from '../boot/single_kernel.js'
 import { INSTALLERS, createInstallerContext, type InstallerContext } from '../boot/installers.js'
+import { stopServingAfterBootRefusal } from '../boot/unpublished/boot_refusal.js'
 
 /**
  * Sol's provider: a thin orchestrator over an ordered array of per-subsystem installers
@@ -61,7 +62,23 @@ export default class SolProvider {
   }
 
   async ready() {
-    for (const installer of INSTALLERS) await installer.ready?.(this.#ctx)
+    // THE REFUSAL HAS TO STOP THE PROCESS ITSELF HERE, which is root 1 of the round of 2026-11-07.
+    // This phase runs AFTER `app.start`'s callback has bound and listened, so a throw rejects
+    // `app.start()` into the starter kit's `process.exitCode = 1` catch, and that does not exit while
+    // a listening socket holds the loop open: the measured result was a process that kept answering
+    // requests, never ready, with the installers after the refusal never run. See
+    // `stopServingAfterBootRefusal` for the measurement and for why moving the phase again is not an
+    // option. The error is rethrown unchanged, so a host reading the rejection sees what it always saw.
+    //
+    // It is NOT wrapped around the choke's own call site, which `check-rls-probe-choke.mjs` requires
+    // to sit at the top level of its host method inside no try, loop or conditional. Catching one
+    // layer out, in the dispatcher, is what keeps both that rule and this one.
+    try {
+      for (const installer of INSTALLERS) await installer.ready?.(this.#ctx)
+    } catch (error) {
+      await stopServingAfterBootRefusal(this.app, error)
+      throw error
+    }
   }
 
   /**

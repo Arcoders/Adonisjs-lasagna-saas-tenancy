@@ -3,7 +3,10 @@ import type { WarmPoolConfig } from './types/isolation_config.js'
 import { isProductionNodeEnv } from './sdk/env.js'
 import { getStore } from './boot/config_store.js'
 import { isResolvedBySol, resolveConfig } from './boot/config_defaults.js'
-import { recordDeclaredIsolationFields } from './boot/unpublished/declared_config_seam.js'
+import {
+  hasRecordedDeclaredIsolationFields,
+  recordDeclaredIsolationFields,
+} from './boot/unpublished/declared_config_seam.js'
 
 /**
  * Recursively freeze the config so a consumer cannot mutate the shared singleton
@@ -98,7 +101,15 @@ export function setConfig(config: MultitenancyConfig, options?: { inProduction?:
   // literal, and the mark `resolveConfig` leaves is what tells the two callers apart; a host that
   // wrote an untyped object literal and never called `defineConfig` still records correctly, here,
   // which is the case this call was written for.
-  if (!isResolvedBySol(config)) recordDeclaredIsolationFields(config)
+  // AND NOTHING RECORDED YET, which is root 12 of the round of 2026-11-07. The mark is
+  // non-enumerable, so a spread, a `structuredClone` or a JSON round trip drops it, and
+  // `export default { ...defineConfig({...}), extraKey }` is an ordinary line: the clone arrived
+  // here looking unresolved and sol's own defaults were recorded as the host's declarations, which
+  // reinstates finding 5's boot refusal for a host that declared nothing.
+  // `hasRecordedDeclaredIsolationFields` carries the rest of the reasoning.
+  if (!isResolvedBySol(config) && !hasRecordedDeclaredIsolationFields()) {
+    recordDeclaredIsolationFields(config)
+  }
   // Resolve here (not only in `defineConfig`) so the store is the single choke
   // point: an app that wrote an untyped config object, or a test that seeds a
   // partial one, still yields a fully-resolved `getConfig()`. `resolveConfig` is

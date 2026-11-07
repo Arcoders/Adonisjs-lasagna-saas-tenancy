@@ -318,10 +318,27 @@ export const isolationWiring: ProviderInstaller = {
     // not nothing. `providersManager.ready()` runs AFTER `app.start`'s callback, which is what starts
     // the HTTP server listening, so the refusal no longer lands before the request macro the way
     // ISO-06's fail posture says it does. A request arriving between the listen and this await meets
-    // an unverified relation. That window is milliseconds on a cold process and the refusal still
-    // takes the process down, since a throw here rejects `app.start()`, so an operator meets it in
-    // CI and staging exactly as before. What it buys is the difference between a verification with
-    // the wrong subject and one with the right one, which is not a trade between two risks.
+    // an unverified relation. What it buys is the difference between a verification with the wrong
+    // subject and one with the right one, which is not a trade between two risks.
+    //
+    // BOTH NUMBERS IN THE SENTENCE THAT USED TO SIT HERE WERE WRONG, which is roots 1 and 16 of the
+    // round of 2026-11-07, and the corrected version is worth more than the claim was.
+    //
+    // It said the window is "milliseconds on a cold process". It is at least FOUR serial database
+    // round trips before this block can refuse: `readAppliedMigrations` is two, `probeRlsCatalog`
+    // sends `CATALOG_SQL` and `HELD_ROLES_SQL`, and `probePlaneFunctions`, `probeTenantKeys` and
+    // `probeRuntimeRoleShape` follow. Each is bounded by knex's `DEFAULT_ACQUIRE_TIMEOUT` of 60000,
+    // which sol's stubs do not lower, and `readAppliedMigrations` deliberately throws on a failed
+    // read rather than defaulting. `applyDerivedConnectionCeiling` stays in `boot` and only warns,
+    // so a database that is slow or briefly away does NOT stop the boot: the window is widest on
+    // exactly the hosts that reach it.
+    //
+    // And it said "the refusal still takes the process down, since a throw here rejects
+    // `app.start()`". A throw rejects it into the starter kit's `process.exitCode = 1` catch, and
+    // setting `exitCode` does not exit while a listening socket holds the event loop open. Two
+    // lenses reproduced a process that kept answering requests, reported `isReady: false`, and had
+    // run only the installers up to this one. `sol_provider.ts`'s `ready()` now closes the server
+    // and ends the process itself; `stopServingAfterBootRefusal` carries that measurement.
     //
     // THE STRONGER SHAPE, NAMED RATHER THAN IMPLIED, is to arm the derivation here and run it from
     // the first tenant connection, which is what `derive_connection_ceiling.ts` already does with

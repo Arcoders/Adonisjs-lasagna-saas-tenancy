@@ -429,6 +429,78 @@ test.group('ISO-05 boot reads the derived set', (group) => {
     assert.include(warnings[0]!, 'A serving process REFUSES')
   })
 
+  test('ROOT 3 OF 2026-11-07: the PROBE loop defers under console like every other refusal here', async ({
+    assert,
+  }) => {
+    // THE DEADLOCK OF 2026-11-04 REOPENED ON A DIFFERENT ROUTE, and the route a host actually walks.
+    // `deferRefusalsToDoctorIn('console')` exists, in its own words, because deferring is "the only
+    // way the migration that repairs it can run". Five sibling assertions in this function ask it;
+    // the probe loop threw DIRECTLY. So a host that adds a per-tenant shared-plane model, writes the
+    // migration creating its table and policy, and runs `node ace migration:run` had `ready` derive
+    // a relation the migration has not created yet, this loop throw `not-found`, and the command
+    // never run. It was unreachable before `f19aa7f` only because the derivation then ran in `boot`,
+    // where no host model has registered.
+    //
+    // THE CATALOG IS INJECTED rather than driven through the db double, because the double echoes
+    // back whatever it is asked and is therefore incapable of a `not-found`. That is exactly the
+    // state a host is in before its migration runs.
+    const driver = new SchemaPgDriver({ templateConnectionName: 'tenant' })
+    const scoped = deriveScopedRelations([FixtureInvoice], driver.protection, 'tenant_id')
+    assert.isAbove(scoped.length, 0, 'the fixture host has a derived relation to probe')
+
+    const notFoundCatalog = {
+      ...driver.catalog,
+      probe: async () => ({ verdictFor: () => ({ kind: 'not-found' as const }) }),
+    } as unknown as typeof driver.catalog
+
+    const warnings: string[] = []
+    const result = await verifyRowScopeBackstop({
+      environment: 'console',
+      db: fakeDb({ applied: APPLIED }),
+      config: SCHEMA_PG_CONFIG,
+      protection: driver.protection,
+      catalog: notFoundCatalog,
+      scoped,
+      warn: (message) => warnings.push(message),
+    })
+
+    // IT RETURNED, which is the whole property: before the repair this threw and `migration:run`
+    // died inside `Kernel.find()` before the command body ran.
+    assert.isDefined(result)
+    assert.isAbove(warnings.length, 0, 'the finding travels out as a warning rather than vanishing')
+    const deferred = warnings.find((w) => w.includes('did not find it'))
+    assert.isDefined(deferred, 'the probe finding itself is what was deferred')
+    assert.include(deferred!, 'A serving process REFUSES')
+  })
+
+  test('ROOT 3 OF 2026-11-07: and a SERVING process still refuses on that same state', async ({
+    assert,
+  }) => {
+    // The load-bearing half. A deferral that applied everywhere would be a backstop deleted rather
+    // than deferred, so the `web` environment has to still throw on exactly the state above.
+    const driver = new SchemaPgDriver({ templateConnectionName: 'tenant' })
+    const scoped = deriveScopedRelations([FixtureInvoice], driver.protection, 'tenant_id')
+    const notFoundCatalog = {
+      ...driver.catalog,
+      probe: async () => ({ verdictFor: () => ({ kind: 'not-found' as const }) }),
+    } as unknown as typeof driver.catalog
+
+    try {
+      await verifyRowScopeBackstop({
+        environment: 'web',
+        db: fakeDb({ applied: APPLIED }),
+        config: SCHEMA_PG_CONFIG,
+        protection: driver.protection,
+        catalog: notFoundCatalog,
+        scoped,
+        warn: () => {},
+      })
+      assert.fail('a serving process must refuse a relation the catalog cannot find')
+    } catch (error) {
+      assert.include(String((error as Error).message), 'did not find it')
+    }
+  })
+
   test('web, test, repl and unknown all still refuse, which is what keeps this suite worth running', async ({
     assert,
   }) => {

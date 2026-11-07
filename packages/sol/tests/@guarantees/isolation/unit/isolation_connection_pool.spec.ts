@@ -571,6 +571,81 @@ test.group('F88 and F89 the process connection budget', (group) => {
     warm.dispose()
   })
 
+  test('ROOT 2 OF 2026-11-07: a pool of ONE at the ceiling still sheds, so the node is not walled', ({
+    assert,
+  }) => {
+    // The repair of finding 7 excluded `index === newest` from the grace-ignoring shed. That is the
+    // admitted name at `connect()`'s TAIL and something else entirely at `atHardCeiling()`, which
+    // asks the same reader at the TOP of `connect()`, before `manager.add` and `touch`. On a pool of
+    // one the sole entry IS the newest, so the shed found nothing and found nothing for ever: on a
+    // stock PostgreSQL ten nodes derive a ceiling of 4, `openConnectionCount()` starts at 3, so one
+    // tenant connection reaches the ceiling and the node served exactly ONE tenant for the life of
+    // the process, refusing every other at the unbypassable tier.
+    //
+    // THE CASE IS A POOL OF ONE ON PURPOSE, because every case above holds two or more and that is
+    // precisely why none of them could see it.
+    seedConfig({ maxTenantConnections: 50, maxTenantConnectionsHardCeiling: 4 })
+    let clock = 1_000
+    const closed: string[] = []
+    const solo = new ConnectionLru({
+      label: 'SOLO',
+      resource: 'database',
+      cap: () => 50,
+      graceMs: () => 30_000,
+      release: async (name: string) => {
+        closed.push(name)
+        return true
+      },
+      now: () => clock,
+    })
+    solo.touch('only')
+    clock = 1_001
+
+    assert.equal(openConnectionCount(), INFRASTRUCTURE_CONNECTIONS + 1)
+    assert.isTrue(solo.atHardCeiling(), 'one tenant connection already reaches a ceiling of four')
+    assert.deepEqual(closed, ['only'], 'the sole entry is shed, because nothing is being admitted')
+    assert.equal(solo.size, 0, 'so the next admission finds room instead of a permanent wall')
+    solo.dispose()
+  })
+
+  test('ROOT 2 OF 2026-11-07: the entry being admitted is protected BY NAME at the tail', ({
+    assert,
+  }) => {
+    // The other direction, and what finding 7 was actually about: at `connect()`'s tail the name
+    // just touched must not be the victim, or the caller is handed a connection whose release has
+    // begun draining. It is now named rather than inferred from insertion order, which is what makes
+    // the two call sites different things instead of one guess.
+    seedConfig({ maxTenantConnections: 50, maxTenantConnectionsHardCeiling: 4 })
+    const clock = 1_000
+    const closed: string[] = []
+    const tailPool = new ConnectionLru({
+      label: 'TAIL',
+      resource: 'database',
+      cap: () => 50,
+      graceMs: () => 30_000,
+      release: async (name: string) => {
+        closed.push(name)
+        return true
+      },
+      now: () => clock,
+    })
+    tailPool.touch('older')
+    tailPool.touch('admitted')
+
+    // The shed as `connect()`'s tail calls it, naming what it just admitted.
+    tailPool.evictIfNeeded('admitted')
+    assert.deepEqual(closed, ['older'], 'the older entry goes and the admitted one is kept')
+
+    // And the null mutant of that: with nothing protected, the reader is free to take either, which
+    // is what `atHardCeiling` relies on. Insertion order makes `older` the first candidate, so what
+    // this pins is that protection is the only thing holding `admitted` out.
+    closed.length = 0
+    tailPool.touch('admitted')
+    tailPool.evictIfNeeded()
+    assert.isTrue(closed.length > 0, 'unprotected, the shed still makes progress')
+    tailPool.dispose()
+  })
+
   test('a LEASED connection is never shed, even over the ceiling', ({ assert }) => {
     // The other direction, which is what keeps the repair above from severing live work. A lease is
     // in-flight work, so a pool whose every entry is leased has genuinely nothing to close and its

@@ -202,6 +202,47 @@ test.group('SCP-04 the scope mints its transactions', (group) => {
     assert.equal(seen.scope.expiresAt, scope.expiresAt)
   })
 
+  test('ROOT 5 OF 2026-11-07: a SAVEPOINT opened from a scoped transaction is branded too', async ({
+    assert,
+  }) => {
+    // The brand is an own property of the transaction's knex client, and knex builds every
+    // transaction client with `Object.create(client.constructor.prototype)` in `makeTxClient`,
+    // keeping the parent only in closures. So `trx.transaction(cb)`, which is how a host opens a
+    // savepoint, produced a child inheriting nothing, and the widened per-statement compare refused
+    // it `unbranded-client`. The child carries its PARENT's scope, because a savepoint runs on its
+    // parent's connection inside its parent's transaction: the tenant that admitted the parent is
+    // the tenant the child reads.
+    const scope = scopeFor(TENANT_A, 'request')
+    __setActiveDriverRegistryForTests({
+      active: () => ({ connectionName: connectionFor }),
+    } as unknown as IsolationDriverRegistry)
+    __setScopedTransactionOpenerForTests(async (connectionName) => ({
+      transaction: async <T>(cb: (c: TransactionClientContract) => Promise<T>) => {
+        // A double that DOES carry a nested opener, which the others deliberately do not: that is
+        // what makes this case the one that sees the wrap at all.
+        const parent = {
+          connectionName,
+          isTransaction: true,
+          transaction: async (inner: (c: TransactionClientContract) => Promise<unknown>) =>
+            inner(rawClient(connectionName)),
+        } as unknown as TransactionClientContract
+        return cb(parent)
+      },
+    }))
+
+    const child = await scope.transaction('tenant', async (trx) =>
+      (
+        trx as unknown as {
+          transaction: (cb: (c: unknown) => Promise<unknown>) => Promise<unknown>
+        }
+      ).transaction(async (nested) => nested)
+    )
+
+    const seen = child as { scope?: { tenantId?: string; entry?: string } }
+    assert.equal(seen.scope?.tenantId, TENANT_A, 'the savepoint carries the parent tenant')
+    assert.equal(seen.scope?.entry, 'request', 'and the parent entry, not a fresh one')
+  })
+
   test('the minted scope projection is frozen, so a holder cannot extend its horizon', async ({
     assert,
   }) => {
@@ -790,6 +831,58 @@ test.group('SCP-04 the scope mints its transactions', (group) => {
         assert.fail('a write past its horizon must not be built')
       } catch (error) {
         assert.instanceOf(error, TenantScopeExpiredException)
+      }
+    })
+  })
+
+  test('ROOT 8 OF 2026-11-07: a CENTRAL-plane instance write past the horizon is exempt', ({
+    assert,
+  }) => {
+    // THE THIRD OF THREE HORIZON SITES, which root 3 of the round of 2026-11-06 reached only two of.
+    // Two lenses measured the same thing independently: the two plane-gated sites exempt the central
+    // plane and this one did not, so a central-plane `row.save()` inside an aged scope was refused
+    // `E_TENANT_SCOPE_EXPIRED` while the central-plane READ in the same breath ran. The adapter
+    // disagreed with itself about the same plane in the same class, three methods apart, which is the
+    // exact wording the previous repair used about what it was fixing.
+    //
+    // WHY CENTRAL IS EXEMPT, and it is not leniency: that plane belongs to no tenant,
+    // `PLANE_ROW_SCOPE` has no third entry, and `TenantScopeExpiredException` tells a host to recover
+    // by re-entering through `tenancy.run`, which re-classifies the tenant by READING THE CENTRAL
+    // REGISTRY. Refusing that read is the control refusing the remedy it prescribes.
+    const scope = admitTenantScope({
+      tenant: tenant(TENANT_A),
+      entry: 'job',
+      accepts: ['serve'],
+      horizonMs: 1,
+    })
+    // THE MODEL CARRIES `connection`, AND THE FIRST VERSION OF THIS CASE DID NOT, which cost a
+    // measurement worth keeping. Without it the case still failed after the repair, because
+    // `modelConstructorClient` falls through to `currentId({ seal: true })` when a model names no
+    // connection, and `currentId` compares the horizon unconditionally. A real `CentralBaseModel`
+    // declares `static connection = 'public'`, so it returns at the explicit-connection branch and
+    // never reaches that site. So the fourth call site is unreachable for the central plane as sol
+    // ships it, and the way to know that was to make the double honest rather than to widen the fix.
+    const instance = {
+      constructor: { name: 'StandInCentral', plane: 'central', connection: 'public' },
+    } as unknown as Parameters<TenantAdapter['insert']>[0]
+
+    while (Date.now() <= scope.expiresAt) {
+      /* spin on the observed clock, which is the one the comparison reads */
+    }
+
+    inScope(scope, () => {
+      // It must not throw the horizon refusal. Anything else that happens downstream is Lucid's
+      // business and is not what this case is about, so only that one exception is excluded.
+      try {
+        ;(
+          adapter() as unknown as { queryForInstance: (i: unknown, a: string) => unknown }
+        ).queryForInstance(instance, 'insert')
+      } catch (error) {
+        assert.notInstanceOf(
+          error,
+          TenantScopeExpiredException,
+          'a central-plane write needs no live scope, exactly as the central-plane read does not'
+        )
       }
     })
   })

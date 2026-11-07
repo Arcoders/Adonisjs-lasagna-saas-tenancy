@@ -27,7 +27,11 @@ import {
   __setIsthmusDispatcherForTests,
   snapshotIsthmusCounters,
 } from '../../../../src/isthmus/audit.js'
-import { getConfig, setConfig } from '../../../../src/config.js'
+import { defineConfig, getConfig, setConfig } from '../../../../src/config.js'
+import {
+  __resetDeclaredConfigForTests,
+  isIsolationFieldDeclared,
+} from '../../../../src/boot/unpublished/declared_config_seam.js'
 import { __resetConfigForTests } from '../../../../src/testing/config_reset.js'
 
 /**
@@ -432,6 +436,132 @@ test.group('the derived connection ceiling', (group) => {
     await new Promise((resolve) => setImmediate(resolve))
     assert.isFalse(__ceilingDerivationIsPending(), 'a successful read disarms the retry')
     assert.equal(connectionCeiling(), 47, 'and the bound this process lacked is now installed')
+  })
+
+  test('ROOT 12 OF 2026-11-07: a SPREAD config does not turn sol defaults into host declarations', ({
+    assert,
+  }) => {
+    // `resolveConfig` leaves a NON-ENUMERABLE mark and `setConfig` recorded any object lacking it. A
+    // spread drops a non-enumerable property, and `export default { ...defineConfig({...}), extra }`
+    // is an ordinary line to write, so the clone arrived at `setConfig` looking unresolved and every
+    // isolation DEFAULT was recorded as something the host had declared. That reinstates finding 5's
+    // boot refusal for a host that declared nothing: sol's default appetite is 530 sockets at peak,
+    // so every PostgreSQL under 543 refused its boot.
+    __resetConfigForTests()
+    __resetDeclaredConfigForTests()
+
+    // The host writes ONE isolation field and spreads the result, which is the measured shape.
+    const resolved = defineConfig({
+      tenantConnectionNamePrefix: 'tenant_',
+      tenantSchemaPrefix: 'tenant_',
+      centralConnectionName: 'central',
+      backofficeConnectionName: 'backoffice',
+      centralSchemaName: 'public',
+      backofficeSchemaName: 'backoffice',
+      isolation: { deploymentNodes: 4 },
+    } as unknown as MultitenancyConfig)
+    setConfig({ ...resolved } as unknown as MultitenancyConfig)
+
+    assert.isTrue(
+      isIsolationFieldDeclared('deploymentNodes'),
+      'the one field the host wrote is still declared'
+    )
+    assert.isFalse(
+      isIsolationFieldDeclared('maxTenantConnections'),
+      'and a field only sol filled in is NOT, which is the whole point of this seam'
+    )
+  })
+
+  test('ROOT 12 OF 2026-11-07: a SECOND defineConfig does not forget the first', ({ assert }) => {
+    // `recordDeclaredIsolationFields` opened with `declared.clear()`, and `defineConfig` is
+    // published, so any second call anywhere in the process emptied the record of what the host had
+    // written. Every field then read as undeclared, which is the fail-open direction: sol stops
+    // refusing a configuration the server cannot hold.
+    __resetConfigForTests()
+    __resetDeclaredConfigForTests()
+
+    const base = {
+      tenantConnectionNamePrefix: 'tenant_',
+      tenantSchemaPrefix: 'tenant_',
+      centralConnectionName: 'central',
+      backofficeConnectionName: 'backoffice',
+      centralSchemaName: 'public',
+      backofficeSchemaName: 'backoffice',
+    }
+    defineConfig({ ...base, isolation: { deploymentNodes: 4 } } as unknown as MultitenancyConfig)
+    defineConfig({
+      ...base,
+      isolation: { maxTenantConnections: 7 },
+    } as unknown as MultitenancyConfig)
+
+    assert.isTrue(isIsolationFieldDeclared('deploymentNodes'), 'the first call is not forgotten')
+    assert.isTrue(isIsolationFieldDeclared('maxTenantConnections'), 'and the second is recorded')
+    // The null mutant: a field NEITHER call wrote is still undeclared, so this is a union and not a
+    // blanket yes.
+    assert.isFalse(isIsolationFieldDeclared('rowScopeColumn'))
+  })
+
+  test('ROOT 7 OF 2026-11-07: an UNSERVABLE retry installs nothing and stays ARMED', async ({
+    assert,
+  }) => {
+    // THE STATE FINDINGS 13 AND 14 EXIST TO FORBID, REACHED BY A DIFFERENT ROUTE. A host that
+    // declares `deploymentNodes` has by definition hand-computed no ceiling, so the derivation is the
+    // only bound it will ever have. If its database is away for the one boot read it gets
+    // `unreadable`: no bound, retry armed, which is the written posture. The retry then answers
+    // `unservable`, and that used to DISARM, so the process ran with no absolute bound for its whole
+    // life on exactly the host the derivation exists for.
+    //
+    // The disarm's stated reason was that "asking the same server the same question again cannot
+    // change that", and the refusal's own message refutes it: it tells the operator to raise
+    // `max_connections`, which takes a PostgreSQL restart and no sol restart, so the next read can
+    // answer differently without this process being replaced.
+    //
+    // NOTE THE SERVER IT COMES BACK AS: eleven nodes against max_connections 100 is the arithmetic
+    // the module's own docblock works through, and it derives a ceiling of 3, which is
+    // INFRASTRUCTURE_CONNECTIONS exactly. That is correct arithmetic and an unservable answer.
+    seed({ deploymentNodes: 11 })
+    const sink = collect()
+    let attempts = 0
+    const recovering = {
+      manager: { get: () => undefined },
+      connection: () => ({
+        rawQuery: async () => {
+          attempts += 1
+          if (attempts === 1) throw new Error('ECONNREFUSED')
+          return { rows: [{ max_connections: '100', superuser_reserved: '3' }] }
+        },
+      }),
+    } as unknown as Database
+
+    assert.deepEqual(
+      await applyDerivedConnectionCeiling({
+        db: recovering,
+        config: getConfig(),
+        warn: sink.warn,
+      }),
+      { kind: 'unreadable' }
+    )
+    assert.isTrue(__ceilingDerivationIsPending(), 'armed, because the read failed')
+
+    // The database is back, and its honest answer is one this node cannot serve on.
+    retryDerivedConnectionCeiling(Date.now() + 31_000)
+    await new Promise((resolve) => setImmediate(resolve))
+
+    assert.isUndefined(
+      connectionCeiling(),
+      'nothing is installed: a working node is not taken down'
+    )
+    assert.isTrue(
+      __ceilingDerivationIsPending(),
+      'and it stays ARMED, because raising max_connections needs no sol restart'
+    )
+    // AND THE WARNING SAYS WHAT ACTUALLY HAPPENED. The boot sentence describes what sol is refusing
+    // to let happen; printed verbatim post-boot it told an operator their node refuses every request
+    // at the exact moment sol had decided not to make that true.
+    const said = sink.messages.join('\n')
+    assert.include(said, 'NOT installing this bound')
+    assert.include(said, 'no DERIVED ceiling')
+    assert.include(said, 'ask again')
   })
 
   test('finding 19: a ceiling written as HEADROOM above the cap is told its meaning changed', ({

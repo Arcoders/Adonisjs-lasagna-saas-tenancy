@@ -135,7 +135,20 @@ export default class TenantAdapter extends DefaultLucidAdapter {
     // spelling `withTenantRls`'s own published docblock recommends. It runs before the compare below
     // for the same reason the compare runs before `super`: a statement past its horizon should not be
     // judged on which tenant it belongs to, it should not run.
-    assertScopeWithinHorizon(Date.now())
+    //
+    // GATED BY PLANE LIKE ITS TWO SIBLINGS, which is root 8 of the round of 2026-11-07 and the third
+    // of three sites that root 3 of the previous round reached only two of. Two lenses measured the
+    // same thing independently: a central-plane `row.save()` inside an aged scope was refused
+    // `E_TENANT_SCOPE_EXPIRED` while the central-plane READ in the same breath was exempt, so the
+    // adapter disagreed with itself about the same plane in the same class, three methods apart.
+    // The central plane is exempt for the reason `assertClientBelongsToScope` opens with
+    // `if (plane === 'central') return`: it belongs to no tenant, `PLANE_ROW_SCOPE` has no third
+    // entry, and `TenantScopeExpiredException` tells a host to recover by re-entering through
+    // `tenancy.run`, which re-classifies the tenant by reading the central registry. Refusing that
+    // read is the control refusing the remedy it prescribes.
+    if (planeOf(modelConstructor) !== 'central') {
+      assertScopeWithinHorizon(Date.now())
+    }
 
     const attached = (instance as { $trx?: unknown }).$trx
     if ((attached as { isTransaction?: unknown } | undefined)?.isTransaction === true) {

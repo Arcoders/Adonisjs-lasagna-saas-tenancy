@@ -88,6 +88,27 @@ export const NOT_READERS = [
   'src/boot/secret_config_fields.ts',
 ]
 
+/**
+ * The published config blocks reached by a VOCABULARY rather than by name, for which a bare string
+ * literal anywhere counts as a read.
+ *
+ * ROOT 11 OF THE ROUND OF 2026-11-07. `runtime_role_verdict.ts` binds
+ * `const policyFlag: AcknowledgedBy = 'acknowledgeNoBackofficeBackstop'` and the read is
+ * `config[finding.flag]`, which no syntactic reader can tie to a block, so the rule has to exist.
+ * What it must not do is excuse every OTHER block: counting every identifier-shaped string literal
+ * in the package gave this gate a 787-name read universe, 766 of them from that one rule, and a lens
+ * showed with a measured control that twenty of fifty plausible block names collide with an
+ * unrelated bare string, so an unread block named `audit` passed while the identical block named
+ * `retentionPolicy` was correctly reported.
+ *
+ * It is a LIST and not a pattern because `acknowledge*` as a prefix rule would license a whole
+ * family nobody has written yet. Two rows today, and a third is a diff a reviewer reads.
+ */
+export const DYNAMICALLY_READ_BLOCKS = [
+  'acknowledgeNoBackofficeBackstop',
+  'acknowledgeServingRoleOwnsAuditChain',
+]
+
 const norm = (p) => String(p).split(sep).join('/')
 
 /** Every `.ts` under a directory, recursively and sorted. */
@@ -198,7 +219,20 @@ export function readNamesOf(source, fileName = 'x.ts') {
       // it, and the two blocks this sharpening then found, `acknowledgeNoBackofficeBackstop` and
       // `acknowledgeServingRoleOwnsAuditChain`, are read by exactly this vocabulary and by nothing
       // else, so both halves were measured on the same run.
-      if (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(node.text)) names.add(node.text)
+      // AND ONLY FOR THE BLOCKS THAT ARE ACTUALLY READ THAT WAY, which is root 11 of the round of
+      // 2026-11-07 and the rest of the same narrowing. Counting EVERY identifier-shaped string
+      // literal in the package gave this gate a 787-name read universe of which 766 came from this
+      // one rule, while exactly TWO blocks need it. A lens measured the cost with a control: an
+      // unread block named `retentionPolicy` is correctly reported, and the identical block renamed
+      // `audit` is not, because `'audit'` appears as a bare string somewhere unrelated. Twenty of
+      // fifty plausible block names collide that way, among them `redis`, `database`, `schema`,
+      // `session`, `timeout`, `limits`, `connection` and `migrations`.
+      //
+      // So the vocabulary is DECLARED rather than inferred. A block reached as `config[flag]` is a
+      // real shape and no syntactic reader can tie it to a name, which is why the rule exists; a
+      // declared list is what keeps it from excusing every other block too, and adding to that list
+      // is a diff a reviewer reads.
+      if (DYNAMICALLY_READ_BLOCKS.includes(node.text)) names.add(node.text)
     } else if (ts.isVariableDeclaration(node) && ts.isObjectBindingPattern(node.name)) {
       // `const { doctor } = getConfig()` is a read with no dot in it, and `{ redis: conn }` reads
       // `redis` rather than `conn`, which is why the PROPERTY name is what counts.
@@ -375,6 +409,22 @@ export interface Other { nope?: string }`
       'acknowledgeNoBackofficeBackstop',
       true,
       'a whole string literal is a read, for the blocks reached as config[flag]',
+    ],
+    // ROOT 11 OF THE ROUND OF 2026-11-07: the whole-string rule applies ONLY to the declared
+    // vocabulary. Counting every identifier-shaped literal gave this gate a 787-name read universe,
+    // 766 of them from that rule, and twenty of fifty plausible block names collide with a bare
+    // string somewhere unrelated.
+    [
+      "const kind = 'audit'",
+      'audit',
+      false,
+      'a bare string that is NOT a declared dynamic block is no longer a read',
+    ],
+    [
+      "const kind = 'retentionPolicy'",
+      'retentionPolicy',
+      false,
+      'and the lens control: the block it measured against behaves the same way',
     ],
     ['interface X { compliance?: Y }', 'compliance', false, 'a declaration is not a read'],
     ['const a = { impersonation: 1 }', 'impersonation', false, 'and neither is writing a default'],
