@@ -26,6 +26,10 @@ import { TenantBackofficeModel } from '../../../src/models/tenant_backoffice_mod
 import { registerRelationScopeHooks } from '../../../src/isolation/relation_scope_hooks.js'
 import { __statementGateInstalled } from '../../../src/isolation/unpublished/statement_gate.js'
 import { __resetLateModelWiringForTests } from '../../../src/models/unpublished/late_model_wiring_seam.js'
+import {
+  __resetIsolationVerificationForTests,
+  isolationVerificationState,
+} from '../../../src/isolation/unpublished/isolation_verification_gate.js'
 import { compose } from '@adonisjs/core/helpers'
 import { PerTenantBackofficePlane } from '../../../src/models/planes.js'
 import {
@@ -182,7 +186,17 @@ test.group('sol base classes', () => {
       // set that could not contain the thing it exists to check. A case that only called `boot` is
       // what let that stand, so the absence of this line is part of the finding.
       assert.isUndefined(protectedSetReport())
+      // THE VERIFICATION GATE'S OPENING HALF, AND IT IS HERE BECAUSE THIS IS THE ONE FIXTURE IN THE
+      // PACKAGE THAT DRIVES THIS PHASE. `isolation_verification_gate.ts` closes the residual `ready`
+      // window by making every tenant connection wait for this phase, and `recordIsolationVerified`
+      // is the only thing that opens it. Delete that call and this goes red, which is the same
+      // footing the `protectedSetReport` assertions below stand on: without a case here, the opening
+      // half would be deletable in silence and every tenant connection on a real host would wait
+      // until the process shut down. This phase does not ARM, which is `start`'s job and is witnessed
+      // in `isolation_verification_gate.spec.ts`, so the state before it is `unarmed`.
+      assert.equal(isolationVerificationState(), 'unarmed')
       await isolationWiring.ready!(ctx as never)
+      assert.equal(isolationVerificationState(), 'verified')
 
       // ISO-05's observability half ran. The report is ABSENT before the phase that records it and
       // present after, which is the distinction `protected_set_report.ts` keeps on purpose: a scrape
@@ -213,6 +227,9 @@ test.group('sol base classes', () => {
       // exact leak the comment below records being paid for once already. Its reset had no caller
       // anywhere in the package, so the seam existed and did nothing.
       __resetLateModelWiringForTests()
+      // The gate is module-level state in a process the whole suite shares, so a case that leaves it
+      // open leaves a later case unable to witness it closed. Same reason as the seam above.
+      __resetIsolationVerificationForTests()
       for (const model of registered) modelRegistry.add(model)
       // These are process-wide statics on classes other specs import, so the restore is not
       // politeness: `scoped_transaction.spec.ts` paid six failures in another file for a seam this

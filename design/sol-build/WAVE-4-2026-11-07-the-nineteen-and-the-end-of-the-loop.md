@@ -123,10 +123,31 @@ reading. They are corrected here, which is why this record exists at all.
   watched failing, which is the strongest thing available without a fifth round.
 - **Root 14 has no behavioural witness.** The orphan-schema outcome is a named diagnostic on a job
   with no test harness in this tier, and inventing one late was judged worse than naming the gap. The
-  ORDERING it protects does have one.
+  ORDERING it protects does have one. **HALF CLOSED 2026-11-08, and the half that is not closed now has
+  an address.** The reason there was no harness is measured rather than general: `jobs/uninstall_tenant.ts`
+  imports `@adonisjs/core/services/logger` in its module body, so it cannot be imported at all in a
+  process that has not booted an application, which is one of the four modules
+  `DECISION-2026-10-01-cross-entry-class.md` measured and which `15-egress.md`'s EGR-06 repairs in
+  wave 9. So the diagnostic's CONTENT moved to `isolation/unpublished/orphaned_schema_report.ts`, a
+  module that imports nothing, and three cases drive it: the flag an operator filters on, the reclaim
+  command, and a thrown non-error reported rather than swallowed. That extraction also removed a
+  duplicate this pass had itself created, since `commands/destroy_tenant.ts` had carried the same
+  sentence for months and no case read either copy. What is still owed is a case that drives the job
+  and watches the catch fire, and it waits on EGR-06 rather than on nothing.
 - **The residual `ready` window is real and is not closed.** A request arriving between the listen and
   the verification still meets an unverified relation. The shape that closes it, arming the derivation
   and running it from the first tenant connection, is named in `isolation_wiring.ts` and not taken.
+  **CLOSED 2026-11-08, and this bullet is kept because it is what the pass declared.** The shape named
+  above is taken: `isolation/unpublished/isolation_verification_gate.ts` is armed in provider `start`,
+  which is the last phase that precedes the listen, opened when ISO-06's choke returns, closed by any
+  boot refusal before the socket shuts, and awaited at the head of every driver's `connect`. What it
+  costs is that the first tenant connection of a cold process can wait for the four round trips root 16
+  measured, instead of reading an unverified relation. Rules 10 to 12 of `check-rls-probe-choke.mjs`
+  hold its four call sites, 113 self-test cases, and sixteen mutants in
+  `_evidence/round-2026-11-07/kill-section-f-mutants.mjs` are each killed by their named oracle, one of
+  them by the gate alone. The weak half is declared rather than hidden: an UNARMED gate is open, so a
+  process that never installs sol's provider is unprotected and has no window to close either, and a
+  driver a host writes in its own package is reached by no rule here.
 - **Root 15 is a record and not a refusal.** A model imported lazily by a controller registers after
   the verification and is recorded in `lateUnverifiedRelations()` rather than refused, because
   `wireLateModel` runs in a module body that must not throw and cannot make a database round trip.

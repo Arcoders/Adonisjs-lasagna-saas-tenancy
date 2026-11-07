@@ -24,7 +24,9 @@
  * would pass both. So the argument must be the IDENTIFIER bound by `deriveScopedRelations`'s result,
  * with no call, conditional, member access or spread between the binding and the argument.
  *
- * THE FOUR RULES.
+ * THE TWELVE RULES. The heading read "THE FOUR RULES" over a list of six while nine were
+ * implemented, which is the count no gate reads being the one that goes stale; rules 10 to 12 are
+ * described here because they are the first ones whose subject is not the choke's own call.
  *
  * Rule 1: exactly one production module calls `assertIsolationPreconditions`, and the entry-point
  * barrels are not counted as callers. The barrel set is derived from the package's own `exports` map
@@ -33,9 +35,10 @@
  * verdict today; it is here because the day a barrel does carry a call, the reason it was excluded
  * should be a fact about the package and not a guess about its directory names.
  *
- * Rule 2: the call sits at the TOP LEVEL of a function or method named `boot`. Nested inside an `if`,
- * a ternary, a `&&`, a `||`, a loop, a `try` or an inner function, it is red, and the refusal names
- * what it was nested in.
+ * Rule 2: the call sits at the TOP LEVEL of the method `HOST_METHOD` names, which is `ready` since
+ * finding 11 of the round of 2026-11-06 and was `boot` before it. Nested inside an `if`, a ternary, a
+ * `&&`, a `||`, a loop, a `try`, a labelled statement or an inner function, it is red, and the
+ * refusal names what it was nested in.
  *
  * Rule 3: the call's sole argument is a plain identifier, and that identifier is bound in the same
  * function to a direct call of `deriveScopedRelations`. A second argument, a conditional, a filter, a
@@ -59,6 +62,21 @@
  * declaration IS that shared const, so the two are the same object and a reference-identity assertion
  * cannot tell them apart. The property is about the SOURCE, so the source is what holds it. What it
  * buys is the day a driver's own answer changes: the record follows, instead of saying the old one.
+ *
+ * Rule 10: every `connect` method declared under `src/isolation/unpublished/` waits for
+ * `assertIsolationVerified` before it resolves a connection, unconditionally and with nothing above
+ * it that can leave the function. The count of subjects is held against `CONNECT_FLOOR`, because the
+ * subject is derived from a directory name and a rename would otherwise turn the rule off in silence.
+ *
+ * Rule 11: the module that calls the choke arms the gate exactly once in `start`, which is the last
+ * phase before the listen, and opens it exactly once in the choke's own phase. An arming in `ready`
+ * arms after the window; a missing arming leaves the gate open, since an unarmed gate resolves
+ * immediately by design; a missing opening hangs every tenant connection for the life of the process.
+ *
+ * Rule 12: `boot_refusal.ts` closes the gate inside `stopServingAfterBootRefusal`, exactly once,
+ * unconditionally, and BEFORE it calls `terminate`. The order is the mechanism: `terminate()` closes
+ * the listening socket and `server.close()` waits for what is in flight, so a request blocked on a
+ * gate nothing has settled is in flight for ever and closing second hangs the teardown.
  *
  * WHAT IT CANNOT SEE, which ISO-06's own inexpressibility field states: a source edit inside
  * `deriveScopedRelations` itself, or a driver's `protection` declaration changed to `none`. Neither is
@@ -191,6 +209,63 @@ export const INSTALL_HOST_METHOD = 'boot'
 export const SEAM_SETTER = '__setIsolationPreconditionDepsForTests'
 export const SEAM_HOME = 'src/isolation/unpublished/isolation_precondition_seam.ts'
 
+/**
+ * The verification gate rules 10 to 12 are about: the mechanism that closes the residual `ready`
+ * window section F of `WAVE-4-2026-11-07-the-nineteen-and-the-end-of-the-loop.md` declared open.
+ *
+ * WHY THE WINDOW NEEDS A RULE AT ALL, which is the argument for three more rules in a gate that
+ * already has nine. The choke runs in `ready`, after the listen, and that is forced: `warmUp()`
+ * imports the host's models and there is no later phase before the listen. The pass of 2026-11-07
+ * accepted the window because ISO-06's refusal ends the process, and the round's root 16 then
+ * measured the window at four serial round trips and widest on the hosts that reach it. The gate is
+ * what turns "the refusal eventually kills the process" into "nothing reads tenant data unverified",
+ * and it is four call sites in four files: one wait per driver, one arming, one opening and one
+ * closing. Every one of them is deletable with the suite at its floor unless something reads the
+ * source, which is the lesson rules 8 and 9 were each written for after the fact.
+ *
+ * THE SUBJECT IS EVERY `connect` DECLARED UNDER THE DRIVER DIRECTORY, found by walking rather than
+ * listed, because a fourth driver is one file and the rule has to meet it without being edited. What
+ * that admits is a false positive the day a non-driver class in that directory declares a method
+ * called `connect`, which has not happened and would be a line in this block rather than a silent
+ * hole. What it cannot see is a driver a HOST writes in its own package: nothing in this repository
+ * reaches another repository's source, which is the same residual ISO-06's own inexpressibility
+ * field states about a satellite writing its own probe.
+ */
+export const GATE_WAIT = 'assertIsolationVerified'
+export const GATE_ARM = 'armIsolationVerification'
+export const GATE_OPEN = 'recordIsolationVerified'
+export const GATE_CLOSE = 'refuseIsolationVerification'
+export const DRIVER_DIR = 'src/isolation/unpublished'
+export const CONNECT_METHOD = 'connect'
+
+/**
+ * The floor on the subject, and it is a MINIMUM rather than an equality for one reason each way.
+ *
+ * A minimum, because a fifth driver should land without editing this gate. A floor at all, because
+ * the subject is derived from a directory name: rename `src/isolation/unpublished/` and this rule
+ * finds no `connect` anywhere, reports nothing and exits 0, which is the R6 shape this bundle is
+ * named after sitting inside the rule written to close a hole. Three is what the tree has today:
+ * the pooled base that `schema-pg` and `database-pg` both inherit, `rowscope-pg` and
+ * `sqlite-memory`.
+ */
+export const CONNECT_FLOOR = 3
+
+/**
+ * The phase rule 11 requires the ARMING in, which is `start` and is neither of the other two.
+ *
+ * `boot` would work and is wrong for a reason worth the line: `boot` runs before the host's own
+ * providers have booted, and the gate's arming is the one thing in this file that must not be
+ * reachable by a host's `boot` hook ordering. `ready` is too late by construction, since it runs
+ * after the listen, which is the window itself. `start` is the last phase that precedes the listen,
+ * and it is where `assertConfiguredDriverRegistered` already sits for the same lifecycle reason.
+ */
+export const ARM_HOST_METHOD = 'start'
+
+/** Where the closing half lives, and the function that owns it. See rule 12 for the order it holds. */
+export const REFUSAL_HOME = 'src/boot/unpublished/boot_refusal.ts'
+export const REFUSAL_HOST = 'stopServingAfterBootRefusal'
+export const TERMINATE_CALL = 'terminate'
+
 /** The catalogue rule 6 is about, and the module that owns it. */
 export const RECORD = 'DRIVER_CATALOG'
 export const RECORD_HOME = 'src/isolation/unpublished/driver_catalog.ts'
@@ -212,6 +287,35 @@ function modulesUnder(dir, prefix = 'src') {
     else if (entry.name.endsWith('.ts') && !entry.name.endsWith('.d.ts')) out.push(rel)
   }
   return out.sort()
+}
+
+/**
+ * Every method of a given name DECLARED in a module, read from the parse tree.
+ *
+ * It is an AST walk and not a text match for the reason rule 2 of `check-mutant-campaigns.mjs`
+ * gives: this file's own prose names `connect` in order to explain the rule, `read_replica_service.ts`
+ * CALLS `driver.connect(scope)` without declaring one, and `process_connection_budget.ts` names it in
+ * a docblock. All three read identically under `grep` and none of them is a subject. A declaration
+ * with no body, which is what an overload signature is, is not a subject either: there is nothing in
+ * it to gate.
+ */
+export function methodsNamed(source, fileName = 'module.ts', name = CONNECT_METHOD) {
+  const sf = parse(source, fileName)
+  const found = []
+  const visit = (node) => {
+    if (
+      ts.isMethodDeclaration(node) &&
+      node.name !== undefined &&
+      ts.isIdentifier(node.name) &&
+      node.name.text === name &&
+      node.body !== undefined
+    ) {
+      found.push({ line: lineOf(sf, node) })
+    }
+    ts.forEachChild(node, visit)
+  }
+  ts.forEachChild(sf, visit)
+  return found
 }
 
 /**
@@ -665,6 +769,99 @@ export function judge(state) {
     }
   }
 
+  // Rule 10: every driver's `connect` waits for the verification before it resolves a connection.
+  // Outside the caller loop because its subject is the drivers and not the module that boots them.
+  let connectMethods = 0
+  for (const [path, source] of modules) {
+    if (barrelSet.has(path)) continue
+    if (!path.startsWith(`${DRIVER_DIR}/`)) continue
+    const declared = methodsNamed(source, path, CONNECT_METHOD)
+    if (declared.length === 0) continue
+    connectMethods += declared.length
+    const waits = chokeCallsOf(source, path, GATE_WAIT).filter((call) => call.host === CONNECT_METHOD)
+    if (waits.length !== declared.length) {
+      violations.push(
+        `rule 10: ${path} declares ${declared.length} ${CONNECT_METHOD}() method(s) and calls ` +
+          `${GATE_WAIT} ${waits.length} time(s) inside one. Every path that resolves a tenant ` +
+          `connection has to wait for ISO-06's verification, because provider \`ready\` runs AFTER ` +
+          `the HTTP server is listening and a request that arrives first would otherwise read a ` +
+          `relation nobody has verified. Deleting the wait leaves the suite at its floor and this ` +
+          `gate green on every other rule`
+      )
+    }
+    for (const call of waits) {
+      if (call.nesting !== null) {
+        violations.push(
+          `rule 10: ${path}:${call.line} calls ${GATE_WAIT} inside ${call.nesting}. A wait a ` +
+            `condition can skip is no wait: the host that reaches its first request on the false ` +
+            `arm reads unverified, which is the whole of the window this gate closes`
+        )
+      }
+      if (call.skippable) {
+        violations.push(
+          `rule 10: ${path}:${call.line} calls ${GATE_WAIT} after ${call.skippable} in the same ` +
+            `function, so control can leave before the wait. This is the placement that looks ` +
+            `right and is not: \`connect\` returns early for a connection the manager already ` +
+            `holds, so a wait below that return is open for every tenant whose pool entry survived ` +
+            `an earlier request, and the first request of a cold process is the only one it ever ` +
+            `gates. Root 2 of the round of 2026-11-07 is the same mis-scoping in the other direction`
+        )
+      }
+    }
+  }
+  if (connectMethods < CONNECT_FLOOR) {
+    violations.push(
+      `rule 10: found ${connectMethods} ${CONNECT_METHOD}() method(s) under ${DRIVER_DIR}/ and the ` +
+        `floor is ${CONNECT_FLOOR}, so this rule has no subject and reports nothing about the ` +
+        `window. See CONNECT_FLOOR: the subject is derived from a directory name, and a rename ` +
+        `would otherwise turn the rule off in silence`
+    )
+  }
+
+  // Rule 12: the closing half, and the ORDER it has to run in. Outside the loop for the same reason
+  // as rule 10: its subject is the refusal path rather than the module that boots isolation.
+  const refusalSource = modules.get(REFUSAL_HOME)
+  if (refusalSource === undefined) {
+    violations.push(
+      `rule 12: ${REFUSAL_HOME} is not in this package, so nothing closes the verification gate on ` +
+        `a boot refusal and a request already waiting on it waits until the process dies`
+    )
+  } else {
+    const closes = chokeCallsOf(refusalSource, REFUSAL_HOME, GATE_CLOSE).filter(
+      (call) => call.host === REFUSAL_HOST
+    )
+    if (closes.length !== 1) {
+      violations.push(
+        `rule 12: ${REFUSAL_HOME} calls ${GATE_CLOSE} ${closes.length} time(s) inside ` +
+          `${REFUSAL_HOST} and exactly one is required. Without it a refused boot leaves every ` +
+          `waiting request holding a promise nothing settles, which is worse than the window it ` +
+          `replaced: the window served a wrong answer and this hangs`
+      )
+    }
+    for (const call of closes) {
+      if (call.nesting !== null) {
+        violations.push(
+          `rule 12: ${REFUSAL_HOME}:${call.line} calls ${GATE_CLOSE} inside ${call.nesting}, so a ` +
+            `refusal can reach the teardown without closing the gate`
+        )
+      }
+    }
+    const terminates = chokeCallsOf(refusalSource, REFUSAL_HOME, TERMINATE_CALL).filter(
+      (call) => call.host === REFUSAL_HOST
+    )
+    const firstClose = Math.min(...closes.map((call) => call.line))
+    const firstTerminate = Math.min(...terminates.map((call) => call.line))
+    if (closes.length > 0 && terminates.length > 0 && firstClose > firstTerminate) {
+      violations.push(
+        `rule 12: ${REFUSAL_HOME} closes the gate at line ${firstClose}, AFTER it calls ` +
+          `${TERMINATE_CALL} at line ${firstTerminate}, and the order is the mechanism. ` +
+          `\`terminate()\` closes the listening socket and \`server.close()\` waits for what is in ` +
+          `flight: a request blocked on a gate nothing has settled is in flight for ever, so ` +
+          `closing second hangs the teardown that exists to end the process`
+      )
+    }
+  }
+
   // Rule 4, after rules 5 and 6 because neither reads a call, and before the rest because they all do.
   if (total === 0) {
     violations.push(
@@ -886,6 +1083,53 @@ export function judge(state) {
         )
       }
     }
+
+    // Rule 11: the gate's arming and its opening, in the two phases that can hold them.
+    //
+    // The ARMING is `start`'s, because that is the last phase that precedes the listen, and an
+    // arming in `ready` would arm after the window it exists to close. The OPENING is the choke's own
+    // phase, because the thing it reports is that the choke returned. They are a pair: an arming with
+    // no opening hangs every tenant connection for the life of the process, and an opening with no
+    // arming is a gate that was never closed, which is the state the window was in before.
+    for (const [name, phase, why] of [
+      [
+        GATE_ARM,
+        ARM_HOST_METHOD,
+        `the arming has to happen before the listen, and \`start\` is the last phase that does. ` +
+          `Armed in ${HOST_METHOD} it would arm after the window, and not armed at all the gate is ` +
+          `open: an unarmed gate resolves immediately by design, so deleting this one line restores ` +
+          `the residual window with every driver's wait still in place and every spec green`,
+      ],
+      [
+        GATE_OPEN,
+        HOST_METHOD,
+        `the opening reports that the choke returned, so it belongs in the choke's own phase and ` +
+          `after it. Deleted, every tenant connection on a real host waits until the process shuts ` +
+          `down; moved earlier, it reports a verification that has not happened`,
+      ],
+    ]) {
+      const calls = chokeCallsOf(modules.get(caller.path), caller.path, name)
+      if (calls.length !== 1) {
+        violations.push(
+          `rule 11: ${caller.path} calls ${name} ${calls.length} time(s) and exactly one is ` +
+            `required. ${why}`
+        )
+      }
+      for (const call of calls) {
+        if (call.nesting !== null) {
+          violations.push(
+            `rule 11: ${caller.path}:${call.line} calls ${name} inside ${call.nesting}, so a host ` +
+              `taking the other arm gets no gate at all`
+          )
+        }
+        if (call.host !== phase) {
+          violations.push(
+            `rule 11: ${caller.path}:${call.line} calls ${name} inside ` +
+              `${call.host ?? '<top level>'} and not inside ${phase}. ${why}`
+          )
+        }
+      }
+    }
   }
 
   return {
@@ -983,14 +1227,28 @@ const CLEAN_PRELUDE = `    const protectedRelations = deriveScopedRelations(
 const CLEAN_INSTALLS = `    registerRelationScopeHooksFromRegistry()
     installStatementGate(drivers)`
 
-const wiringWith = (body, bootBody = CLEAN_INSTALLS) => `import { deriveScopedRelations } from '../isolation/x.js'
+/**
+ * The `start` phase, which this fixture had no reason to model until rule 11 existed.
+ *
+ * It carries the gate's arming for the same reason `CLEAN_INSTALLS` carries the two installs in
+ * `boot`: the fixture has to be the shape the package ships, or a clean tree certifies an
+ * arrangement the real rules refuse. That lesson was paid for on 2026-11-07 by the installs sitting
+ * in the wrong phase here while the real package was right.
+ */
+const CLEAN_START = `    armIsolationVerification()`
+
+const wiringWith = (body, bootBody = CLEAN_INSTALLS, startBody = CLEAN_START) => `import { deriveScopedRelations } from '../isolation/x.js'
 import { assertIsolationPreconditions } from '../isolation/y.js'
 import { registerRelationScopeHooksFromRegistry } from '../isolation/z.js'
 import { installStatementGate } from '../isolation/w.js'
+import { armIsolationVerification, recordIsolationVerified } from '../isolation/unpublished/isolation_verification_gate.js'
 
 export const isolationWiring = {
   async boot(ctx: unknown): Promise<void> {
 ${bootBody}
+  },
+  async start(ctx: unknown): Promise<void> {
+${startBody}
   },
   async ready(ctx: unknown): Promise<void> {
 ${body}
@@ -998,9 +1256,17 @@ ${body}
 }
 `
 
-/** The `ready` body of a clean tree: the derivation and the choke, with the installs in `boot`. */
+/**
+ * The `ready` body of a clean tree: the derivation, the choke and the gate's opening.
+ *
+ * The opening is AFTER the choke here, which is the only place it can be: it reports that the choke
+ * returned. Rule 11 holds the phase and not the line, which is the honest bound of a source rule,
+ * and what holds the ordering is that a call before the choke would report a verification that has
+ * not happened yet and the suite's own witness reads the state between the two phases.
+ */
 const CLEAN_READY = `${CLEAN_PRELUDE}
-    await assertIsolationPreconditions(protectedRelations)`
+    await assertIsolationPreconditions(protectedRelations)
+    recordIsolationVerified()`
 
 const RECORD_CLEAN = `export const DRIVER_CATALOG = {
   'schema-pg': SchemaPgDriver.catalog,
@@ -1008,8 +1274,35 @@ const RECORD_CLEAN = `export const DRIVER_CATALOG = {
 }
 `
 
-const CLEAN_BOOT = wiringWith(`${CLEAN_PRELUDE}
-    await assertIsolationPreconditions(protectedRelations)`)
+const CLEAN_BOOT = wiringWith(CLEAN_READY)
+
+/**
+ * A driver whose `connect` waits for the verification before it resolves anything.
+ *
+ * Three of these are in every fixture's base, because `CONNECT_FLOOR` is three and a fixture with
+ * none would make rule 10 fire on every case for a reason that has nothing to do with the case. The
+ * wait is the FIRST statement, which is what rule 10 reads through `skippable`.
+ */
+const CLEAN_DRIVER = (name) => `import { assertIsolationVerified } from './isolation_verification_gate.js'
+
+export default class ${name} {
+  async connect(scope: unknown, opts: unknown = {}): Promise<unknown> {
+    await assertIsolationVerified()
+    return { scope, opts }
+  }
+}
+`
+
+/** The refusal path rule 12 reads: the gate closed, and closed BEFORE the socket. */
+const CLEAN_REFUSAL = `import { refuseIsolationVerification } from '../../isolation/unpublished/isolation_verification_gate.js'
+
+export async function stopServingAfterBootRefusal(app: unknown, error: unknown): Promise<void> {
+  terminator.report(String(error))
+  refuseIsolationVerification(error)
+  await terminator.terminate(app)
+  terminator.exit(1)
+}
+`
 
 function fixture(scratch, name, modules) {
   const dir = join(scratch, name)
@@ -1017,9 +1310,18 @@ function fixture(scratch, name, modules) {
   writeFileSync(join(dir, 'package.json'), MANIFEST, 'utf8')
   const base = {
     'src/boot/isolation_wiring.ts': CLEAN_BOOT,
+    'src/boot/unpublished/boot_refusal.ts': CLEAN_REFUSAL,
     'src/isolation/unpublished/driver_catalog.ts': RECORD_CLEAN,
+    'src/isolation/unpublished/pooled_pg_driver.ts': CLEAN_DRIVER('PooledPgDriver'),
+    'src/isolation/unpublished/rowscope_pg_driver.ts': CLEAN_DRIVER('RowScopePgDriver'),
+    'src/isolation/unpublished/sqlite_memory_driver.ts': CLEAN_DRIVER('SqliteMemoryDriver'),
   }
   for (const [rel, source] of Object.entries({ ...base, ...modules })) {
+    // A `null` source means this fixture does NOT have that module, which is how a case plants an
+    // absence over something the base provides. Writing the word "null" into the file instead would
+    // have made the absence cases pass for the wrong reason: a module with no `connect` in it reads
+    // the same to rule 10 as a module that is not there, and only one of those is the plant.
+    if (source === null) continue
     const target = join(dir, rel)
     mkdirSync(dirname(target), { recursive: true })
     writeFileSync(target, source, 'utf8')
@@ -1416,6 +1718,164 @@ ${CLEAN_READY}
         extractedOut.some((v) => v.startsWith('rule 9')),
       JSON.stringify(extractedOut)
     )
+
+    // ---- Rules 10 to 12: the verification gate that closes the residual `ready` window. ---------
+    //
+    // Each plant below is one of the four ways the mechanism can be lost, and every one of them
+    // leaves the suite at its declared floor and the other nine rules of this gate green. They are
+    // the reason the window's closure is a rule and not only a code comment.
+    const gateWaitPlants = [
+      {
+        name: 'wait-deleted',
+        modules: {
+          'src/isolation/unpublished/pooled_pg_driver.ts': `export default class PooledPgDriver {
+  async connect(scope: unknown): Promise<unknown> {
+    return scope
+  }
+}
+`,
+        },
+        rule: 'rule 10',
+        says: 'calls assertIsolationVerified 0 time(s)',
+        what: 'the wait deleted from a driver, which puts the whole window back for that driver',
+      },
+      {
+        name: 'wait-conditional',
+        modules: {
+          'src/isolation/unpublished/pooled_pg_driver.ts': `import { assertIsolationVerified } from './isolation_verification_gate.js'
+
+export default class PooledPgDriver {
+  async connect(scope: unknown, opts: { verify?: boolean } = {}): Promise<unknown> {
+    if (opts.verify !== false) await assertIsolationVerified()
+    return scope
+  }
+}
+`,
+        },
+        rule: 'rule 10',
+        says: 'inside an if',
+        what: 'the wait behind an option, which is the explicit-client route reopened under a new name',
+      },
+      {
+        // THE PLACEMENT THAT LOOKS RIGHT. `retryDerivedConnectionCeiling()` sits exactly here, below
+        // the cached-connection return, and copying that position is the mistake a reader is most
+        // likely to make: the ceiling's retry is for the next caller, so below the return is correct
+        // for it and wrong for a wait that is about this caller's own read.
+        name: 'wait-below-the-cached-return',
+        modules: {
+          'src/isolation/unpublished/pooled_pg_driver.ts': `import { assertIsolationVerified } from './isolation_verification_gate.js'
+
+export default class PooledPgDriver {
+  async connect(scope: unknown): Promise<unknown> {
+    if (this.manager.has(scope)) return this.manager.get(scope)
+    await assertIsolationVerified()
+    return scope
+  }
+}
+`,
+        },
+        rule: 'rule 10',
+        says: 'a return at line',
+        what: 'the wait below the cached-connection return, so it gates only the first request of a cold process',
+      },
+      {
+        name: 'drivers-renamed-away',
+        modules: {
+          'src/isolation/unpublished/pooled_pg_driver.ts': null,
+          'src/isolation/unpublished/rowscope_pg_driver.ts': null,
+          'src/isolation/unpublished/sqlite_memory_driver.ts': null,
+        },
+        rule: 'rule 10',
+        says: 'the floor is 3',
+        what: 'the whole subject gone, which is the vacuity CONNECT_FLOOR exists for',
+      },
+      {
+        name: 'arming-deleted',
+        wiring: wiringWith(CLEAN_READY, CLEAN_INSTALLS, `    // nothing armed here any more`),
+        rule: 'rule 11',
+        says: `calls ${GATE_ARM} 0 time(s)`,
+        what: 'the arming deleted, which leaves an unarmed gate that is open by design',
+      },
+      {
+        name: 'arming-in-ready',
+        wiring: wiringWith(
+          `    armIsolationVerification()
+${CLEAN_READY}`,
+          CLEAN_INSTALLS,
+          `    // moved below`
+        ),
+        rule: 'rule 11',
+        says: 'not inside start',
+        what: 'the arming moved into ready, so it arms after the window it exists to close',
+      },
+      {
+        name: 'opening-deleted',
+        wiring: wiringWith(`${CLEAN_PRELUDE}
+    await assertIsolationPreconditions(protectedRelations)`),
+        rule: 'rule 11',
+        says: `calls ${GATE_OPEN} 0 time(s)`,
+        what: 'the opening deleted, so every tenant connection waits until the process shuts down',
+      },
+      {
+        name: 'opening-conditional',
+        wiring: wiringWith(`${CLEAN_PRELUDE}
+    await assertIsolationPreconditions(protectedRelations)
+    if (process.env.NODE_ENV !== 'test') recordIsolationVerified()`),
+        rule: 'rule 11',
+        says: 'inside an if',
+        what: 'the opening behind a condition, which hangs the hosts on the other arm',
+      },
+      {
+        name: 'refusal-deleted',
+        modules: {
+          'src/boot/unpublished/boot_refusal.ts': `export async function stopServingAfterBootRefusal(app: unknown, error: unknown): Promise<void> {
+  terminator.report(String(error))
+  await terminator.terminate(app)
+  terminator.exit(1)
+}
+`,
+        },
+        rule: 'rule 12',
+        says: `calls ${GATE_CLOSE} 0 time(s)`,
+        what: 'the refusal deleted, so a refused boot leaves every waiting request holding a promise nothing settles',
+      },
+      {
+        // THE ORDER, AND IT IS THE ONE PROPERTY HERE A READER WOULD NOT THINK TO CHECK. Closing the
+        // gate after `terminate()` reads as tidier and hangs the teardown: `server.close()` waits
+        // for what is in flight, and a request blocked on an unsettled gate is in flight for ever.
+        name: 'refusal-after-the-socket',
+        modules: {
+          'src/boot/unpublished/boot_refusal.ts': `import { refuseIsolationVerification } from '../../isolation/unpublished/isolation_verification_gate.js'
+
+export async function stopServingAfterBootRefusal(app: unknown, error: unknown): Promise<void> {
+  terminator.report(String(error))
+  await terminator.terminate(app)
+  refuseIsolationVerification(error)
+  terminator.exit(1)
+}
+`,
+        },
+        rule: 'rule 12',
+        says: 'and the order is the mechanism',
+        what: 'the refusal moved below the socket close, which hangs the teardown it is part of',
+      },
+    ]
+    for (const plant of gateWaitPlants) {
+      const modules = { ...(plant.modules ?? {}) }
+      if (plant.wiring !== undefined) modules['src/boot/isolation_wiring.ts'] = plant.wiring
+      const pkg = readPackage(fixture(scratch, plant.name, modules))
+      const out = judge(pkg).violations
+      say(
+        `${plant.rule}: ${plant.what} is red`,
+        out.some((v) => v.startsWith(plant.rule)),
+        JSON.stringify(out)
+      )
+      say(
+        `${plant.rule}: and the refusal names it`,
+        out.some((v) => v.includes(plant.says)),
+        JSON.stringify(out)
+      )
+    }
 
     const wrongHost = readPackage(
       fixture(scratch, 'wrong-host', {

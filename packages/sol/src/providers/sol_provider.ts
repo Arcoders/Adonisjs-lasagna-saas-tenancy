@@ -2,6 +2,7 @@ import type { ApplicationService } from '@adonisjs/core/types'
 import { assertSingleKernel, resolverFor } from '../boot/single_kernel.js'
 import { INSTALLERS, createInstallerContext, type InstallerContext } from '../boot/installers.js'
 import { stopServingAfterBootRefusal } from '../boot/unpublished/boot_refusal.js'
+import { refuseIsolationVerification } from '../isolation/unpublished/isolation_verification_gate.js'
 
 /**
  * Sol's provider: a thin orchestrator over an ordered array of per-subsystem installers
@@ -100,6 +101,15 @@ export default class SolProvider {
    * the sockets would orphan the very services that still own them.
    */
   async shutdown() {
+    // A GATE THAT NEVER SETTLED IS CLOSED HERE, so a waiter cannot hold a promise nothing will ever
+    // settle. It is the one remaining shape: `start()` armed the verification, `ready()` never
+    // reached the choke, and no boot refusal ran either, which is what happens when `app.start()`'s
+    // own callback throws on the way to listening. A gate that already verified stays verified, so
+    // this refuses nothing on an ordinary teardown; `refuseIsolationVerification` carries that.
+    refuseIsolationVerification(
+      new Error('the application terminated before sol verified isolation')
+    )
+
     // LIFO teardown of what ready() wired (the cache-invalidation listeners),
     // before the singletons they close over are released below. Each disposer is
     // isolated: a throwing one must never skip closeOwnedHandles, which drains the

@@ -1,4 +1,5 @@
 import type { ApplicationService } from '@adonisjs/core/types'
+import { refuseIsolationVerification } from '../../isolation/unpublished/isolation_verification_gate.js'
 
 /**
  * What sol does when a boot-time refusal fires in provider `ready()`, which is the phase that runs
@@ -89,6 +90,15 @@ export async function stopServingAfterBootRefusal(
       `see the host's model registry. sol is closing the server and ending the process: a node that ` +
       `could not verify its tenant isolation must not serve. The refusal was: ${reason}`
   )
+
+  // THE GATE IS CLOSED BEFORE THE SOCKET AND THE ORDER IS THE WHOLE POINT. A request already waiting
+  // on the verification has to be refused before `terminate()` closes the server, because
+  // `server.close()` waits for what is in flight and a request blocked on a gate nothing settles is
+  // in flight for ever: closing first turns that wait into a 500 and lets the teardown finish. It is
+  // after the report so the operator's reason still arrives before anything that can be truncated,
+  // and it is here rather than beside the choke because this is the one function every boot refusal
+  // reaches, isolation's own and any other installer's. See `isolation_verification_gate.ts`.
+  refuseIsolationVerification(error)
 
   // Best effort, and deliberately not allowed to mask the refusal: a `terminate()` that throws on
   // the way down must not replace the reason the process is going down at all.

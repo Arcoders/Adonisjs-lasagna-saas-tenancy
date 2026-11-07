@@ -14,6 +14,7 @@ import type {
 } from '../driver.js'
 import { assertSafeIdentifier } from '../../sdk/guarded_identifier.js'
 import { assertTenantConnectionEstablished } from './connection_established.js'
+import { assertIsolationVerified } from './isolation_verification_gate.js'
 import { runTenantMigrations } from './tenant_migration_runner.js'
 import { type EngineCatalog, SQLITE_NO_CATALOG } from '../engine_catalog.js'
 
@@ -136,6 +137,11 @@ export default class SqliteMemoryDriver implements ProvisionableDriver {
   }
 
   async connect(scope: ActiveTenantScope, _opts: { bypassSoftCap?: boolean } = {}) {
+    // The same gate as every other driver, so rule 10 of `check-rls-probe-choke.mjs` can require it
+    // of every `connect` rather than of a list somebody maintains. It costs this driver nothing: a
+    // host that boots sol arms the gate and a bare test does not, and this driver has no server for
+    // a catalog probe to read anyway.
+    await assertIsolationVerified()
     const tenant = scope.tenant
     const { db } = await lucid()
     const name = this.connectionName(tenant.id)

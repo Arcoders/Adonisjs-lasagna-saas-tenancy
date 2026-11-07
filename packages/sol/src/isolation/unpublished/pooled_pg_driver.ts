@@ -7,6 +7,7 @@ import type { ActiveTenantScope } from '../../types/scope.js'
 import type { PluginReadOnlyConfig } from '../../types/config.js'
 import { ISOLATION_CONTRACT_VERSION } from '../driver.js'
 import type { DriverProtection } from '../driver.js'
+import { assertIsolationVerified } from './isolation_verification_gate.js'
 import type {
   DestroyOptions,
   IsolationDriverName,
@@ -220,6 +221,13 @@ export default abstract class PooledPgDriver implements ProvisionableDriver {
   }
 
   async connect(scope: ActiveTenantScope, opts: { bypassSoftCap?: boolean } = {}) {
+    // ISO-06'S VERIFICATION IS WAITED FOR BEFORE ANY TENANT CONNECTION IS RESOLVED, which is what
+    // closes the residual `ready` window. It is the FIRST statement because the cached-connection
+    // return below is an early exit, and a gate under it would be open for every tenant whose pool
+    // entry survived an earlier request. See `isolation_verification_gate.ts`: unarmed it returns on
+    // one comparison, so a process with no provider pays nothing.
+    await assertIsolationVerified()
+
     // LIF-02: the tenant arrives inside the scope, so the body below is unchanged and the
     // classification is something this method can now assume rather than hope for.
     const tenant = scope.tenant

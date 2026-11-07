@@ -9,6 +9,7 @@ import TenantQueueService from '../observability/unpublished/tenant_queue_servic
 import CircuitBreakerService from '../observability/unpublished/circuit_breaker_service.js'
 import HookRegistry from '../sdk/hook_registry.js'
 import { getActiveDriver } from '../isolation/active_driver.js'
+import { orphanedSchemaReport } from '../isolation/unpublished/orphaned_schema_report.js'
 import TenantLogContext from '../observability/tenant_log_context.js'
 import TenantDeleted from '../events/tenant_deleted.js'
 
@@ -109,16 +110,13 @@ export default class UninstallTenant extends Job<UninstallTenantPayload> {
       try {
         await driver.destroy(tenant)
       } catch (dropError: unknown) {
-        logger.error(
-          {
-            tenantId: tenant.id,
-            error: dropError instanceof Error ? dropError.message : String(dropError),
-            orphanSchema: true,
-          },
-          `Tenant "${tenant.name}" was soft-deleted but its schema drop FAILED, so the schema is ` +
-            `orphaned. The tenant is already unreachable, so this is a cleanup task and not an ` +
-            `outage. Reclaim it with: node ace tenant:purge-expired --include-orphans`
-        )
+        // THE TEXT AND THE FLAG COME FROM ONE PLACE, which is this pass's correction to root 14's
+        // own repair rather than to the round's finding: that repair wrote the job a second,
+        // hand-written copy of the sentence `commands/destroy_tenant.ts` had already carried for
+        // months, and two copies of a diagnostic drift. `orphaned_schema_report.ts` carries both
+        // halves and the reason it imports nothing, which is what finally gave this outcome a case.
+        const report = orphanedSchemaReport(tenant, dropError)
+        logger.error(report.log, report.message)
         throw dropError
       }
       logger.info({ tenantId: tenant.id }, 'Tenant uninstalled successfully')

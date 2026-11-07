@@ -91,7 +91,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/commands/audit_cli_action.ts` | internal, 4 entries import it | `packages/sol/src/commands/audit_cli_action.ts` | unpublished | carried |  |  |
 | `src/commands/commands.json` | orphan, nothing reaches it | `packages/sol/src/commands/commands.json` | unpublished | rewritten | names-departing | wave 3 |
 | `src/commands/create_tenant.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/create_tenant.ts` | unpublished | carried |  |  |
-| `src/commands/destroy_tenant.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/destroy_tenant.ts` | unpublished | carried |  |  |
+| `src/commands/destroy_tenant.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/destroy_tenant.ts` | unpublished | carried |  | wave 4 |
 | `src/commands/health_check.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/health_check.ts` | unpublished | carried |  |  |
 | `src/commands/index.ts` | orphan, nothing reaches it |  | unpublished | dropped |  |  |
 | `src/commands/list_tenants.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/list_tenants.ts` | unpublished | carried |  |  |

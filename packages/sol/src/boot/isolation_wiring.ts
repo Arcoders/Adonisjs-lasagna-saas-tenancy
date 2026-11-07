@@ -8,6 +8,10 @@ import {
 } from '../isolation/relation_scope_hooks.js'
 import { armLateModelWiring } from '../models/unpublished/late_model_wiring_seam.js'
 import { installStatementGate } from '../isolation/unpublished/statement_gate.js'
+import {
+  armIsolationVerification,
+  recordIsolationVerified,
+} from '../isolation/unpublished/isolation_verification_gate.js'
 import { registeredModels } from '../models/registry.js'
 import { assertSolChainModelsRegistered } from '../audit/unpublished/sol_chain_models.js'
 import type { MultitenancyConfig } from '../types/config.js'
@@ -286,6 +290,19 @@ export const isolationWiring: ProviderInstaller = {
   async start(ctx: InstallerContext): Promise<void> {
     const config = ctx.app.config.get<MultitenancyConfig>('multitenancy')
 
+    // THE VERIFICATION IS ARMED HERE BECAUSE THIS IS THE LAST PHASE THAT PRECEDES THE LISTEN, and
+    // closing the residual `ready` window is what it buys. `app.start(cb)` runs
+    // `providersManager.start()` inside `warmUp()`, then `cb()`, which listens, and only then
+    // `providersManager.ready()`, so a request can arrive before the phase that verifies anything.
+    // Armed, every path that resolves a tenant connection waits for that verification instead of
+    // reading a relation nobody checked. See `isolation_verification_gate.ts` for the measurement,
+    // for the price the wait costs and for the one configuration the gate does not cover.
+    //
+    // IT IS THE FIRST STATEMENT OF THE PHASE, before the driver assertion below, so the invariant is
+    // "if this phase ran at all, the gate is armed" rather than "if this phase ran to completion".
+    // A refusal below leaves the gate pending, which the provider's own refusal path closes.
+    armIsolationVerification()
+
     // Every provider's boot() has run by now, so a custom driver registered
     // by the host is visible. A typo'd built-in name compiles (the choice
     // type is open for custom drivers), so catch it here, at boot, instead of
@@ -317,8 +334,10 @@ export const isolationWiring: ProviderInstaller = {
     // THE PRICE OF THE MOVE, IN THE WORDS `00-foundation.md` ASKS FOR, because it is real and it is
     // not nothing. `providersManager.ready()` runs AFTER `app.start`'s callback, which is what starts
     // the HTTP server listening, so the refusal no longer lands before the request macro the way
-    // ISO-06's fail posture says it does. A request arriving between the listen and this await meets
-    // an unverified relation. What it buys is the difference between a verification with the wrong
+    // ISO-06's fail posture says it does. A request arriving between the listen and this await USED
+    // TO meet an unverified relation, which is the residual window section F of the record of
+    // 2026-11-07 declared open; it is closed now, and the paragraph below says by what and at what
+    // price. What the move itself buys is the difference between a verification with the wrong
     // subject and one with the right one, which is not a trade between two risks.
     //
     // BOTH NUMBERS IN THE SENTENCE THAT USED TO SIT HERE WERE WRONG, which is roots 1 and 16 of the
@@ -340,11 +359,14 @@ export const isolationWiring: ProviderInstaller = {
     // run only the installers up to this one. `sol_provider.ts`'s `ready()` now closes the server
     // and ends the process itself; `stopServingAfterBootRefusal` carries that measurement.
     //
-    // THE STRONGER SHAPE, NAMED RATHER THAN IMPLIED, is to arm the derivation here and run it from
-    // the first tenant connection, which is what `derive_connection_ceiling.ts` already does with
-    // its retry: that closes the window completely, because no tenant data can be read before the
-    // path that resolves a tenant connection has run. It is not taken days before a publish, and it
-    // is the way to close the residual window when it is.
+    // THE STRONGER SHAPE IS TAKEN NOW, and it is the one the record named: the verification is armed
+    // in `start`, which is the last phase before the listen, and every path that resolves a tenant
+    // connection waits on it. That closes the window completely, because no tenant data can be read
+    // before a tenant connection is resolved. What it costs is that the first connection of a cold
+    // process can wait for the four round trips above instead of proceeding, which is a request held
+    // for the length of a boot verification rather than one served against an unverified relation.
+    // `isolation_verification_gate.ts` carries both halves, including the one configuration it does
+    // not cover, and `recordIsolationVerified` below is what opens it.
     //
     // It stays ONE call with the derivation's identifier as its only argument, which is what
     // `check-rls-probe-choke.mjs` reads; that gate's `HOST_METHOD` moves with this block, and its
@@ -364,6 +386,12 @@ export const isolationWiring: ProviderInstaller = {
       config.isolation?.rowScopeColumn ?? 'tenant_id'
     )
     const preconditions = await assertIsolationPreconditions(protectedRelations)
+    // THE GATE OPENS HERE AND NOWHERE ELSE: the choke returned, so the relations this process will
+    // serve are verified. It is a statement AFTER the choke's call and never a wrapper around it,
+    // because `check-rls-probe-choke.mjs`'s rule 2 requires that call to sit at the top level of this
+    // method inside no try, loop or conditional. The refusal half is not here for the same reason: it
+    // is the provider's, in `stopServingAfterBootRefusal`, one layer out from this call.
+    recordIsolationVerified()
     // The warnings come back as DATA because the choke takes one argument, so the sink the provider
     // owns cannot travel into it. ISO-05 wrote the text and it has not moved. ISO-05's recording of
     // the protected set moved INTO the choke on this change, because the result type it reads is

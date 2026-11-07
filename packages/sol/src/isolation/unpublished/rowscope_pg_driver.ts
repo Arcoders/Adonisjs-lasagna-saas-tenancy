@@ -6,6 +6,7 @@ import type { DriverProtection } from '../driver.js'
 import { deriveScopedRelations } from './derive_protected_relations.js'
 import { registeredModels } from '../../models/registry.js'
 import IsolationConfigException from '../../exceptions/unpublished/isolation_config_exception.js'
+import { assertIsolationVerified } from './isolation_verification_gate.js'
 import type {
   DestroyOptions,
   IsolationDriver,
@@ -227,6 +228,11 @@ export default class RowScopePgDriver implements IsolationDriver {
   }
 
   async connect(_scope: ActiveTenantScope, _opts: { bypassSoftCap?: boolean } = {}) {
+    // The same gate as every other driver, and this driver is the one that needs it most: it hands
+    // back the SHARED central connection, so what separates one tenant's rows from another's is
+    // entirely the row-security policies ISO-05 and ISO-06 verify. A read served here before that
+    // verification is a read with no mechanism behind it at all.
+    await assertIsolationVerified()
     const { db } = await lucid()
     return db.connection(this.#centralConnectionName)
   }

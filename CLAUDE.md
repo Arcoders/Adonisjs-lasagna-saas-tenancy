@@ -52,16 +52,30 @@ ended the loop in these words: "arreglamos todas y nos movemos, no mas rondas".
 
 **THE DEBT THAT DECISION CREATES IS IN THE RECORD'S SECTION F, and it is the first thing to read after
 the headline.** This pass has no round of its own, so its nineteen repairs rest on a witness each,
-watched failing against a plant, and not on a lens having read them. Root 14 has no behavioural
-witness at all, because the job it repairs has no harness in this tier. The `ready` window is still
-reachable: a request arriving between the listen and ISO-05's verification meets an unverified
-relation, and the shape that closes it, arming the derivation and running it from the first tenant
-connection, is named in `isolation_wiring.ts` and not taken. Root 15 is a RECORD
+watched failing against a plant, and not on a lens having read them. Root 15 is a RECORD
 (`lateUnverifiedRelations()`) rather than a refusal, for the same reason.
 
-**CADENCE ON `7568ccf`**: typecheck and `build:all` clean, the suite at its declared floor of five
-over **639** tests, `npm run check` at **26 guards** with the one red by declared debt, lint,
-`knip:deps`, `gate -- sol`, 15 campaigns, the 19 goldens and all 18 design gates. **The five floor
+**TWO OF SECTION F'S ITEMS ARE CLOSED AS OF 2026-11-08 AND THE SECTION SAYS SO IN PLACE.** The
+`ready` window is shut: `isolation/unpublished/isolation_verification_gate.ts` is armed in provider
+`start`, the last phase before the listen, opened when ISO-06's choke returns, closed by any boot
+refusal BEFORE the socket shuts, and awaited at the head of every driver's `connect`. The price is
+that the first tenant connection of a cold process can wait for four serial round trips rather than
+read an unverified relation. **An UNARMED gate is OPEN and that is declared rather than hidden**: a
+process with no provider is unprotected and has no window either, and a driver a host writes in its
+own package is reached by no rule here. Rules 10 to 12 of `check-rls-probe-choke.mjs` hold the four
+call sites, and root 14's diagnostic moved to a module that imports NOTHING,
+`isolation/unpublished/orphaned_schema_report.ts`, which is what finally made it testable: the reason
+it had no witness was never a missing harness but that `jobs/uninstall_tenant.ts` imports
+`@adonisjs/core/services/logger` in its module body and cannot be imported in a process that has not
+booted an app, which is EGR-06's subject in wave 9. **This pass has no round either, by the same
+decision**, and its sixteen repairs rest on sixteen mutants each killed by a named oracle, one of them
+by the gate alone.
+
+**CADENCE AFTER THE SECTION F PASS OF 2026-11-08**: typecheck and `build:all` clean, the suite at its
+declared floor of five over **651** tests, `npm run check` at **26 guards** with the one red by
+declared debt, lint, `knip:deps`, `gate -- sol`, **16 campaigns**, the 19 goldens and all 18 design
+gates. `check-carried-diff.mjs` was also run with `--corpus C:\multitenancy-package`, so its rule 4
+git root and its rule 5 ran against the frozen repository rather than printing `NOT RUN`. **The five floor
 failures are printed BY NAME on every run now**, which is new: `summariseUnitRun` reads japa's
 `failedTestsTitles` from the runner's `.finally`, past the reporter that crashes, so a sixth name is a
 finding rather than a shrug. Count runs with `grep "sol test harness"` and read names with
@@ -617,8 +631,11 @@ of 16 leaves none alive, `check-departed-relations.mjs` 26, whose departed set i
 2026-11-06 because the first one matched a quote on both sides and was therefore blind to
 `'schema.relation'` and to the interpolated form every migration stub uses,
 `check-platform-sessions.mjs` 62, whose LAST case is the real package and is
-the one that found three things on its first run, `check-rls-probe-choke.mjs` 85, whose rule 9 is
-SCP-04's and SCP-05's per-statement install, which was deletable in silence until 2026-11-06,
+the one that found three things on its first run, `check-rls-probe-choke.mjs` **113**, whose rule 9 is
+SCP-04's and SCP-05's per-statement install, which was deletable in silence until 2026-11-06, and
+whose **rules 10 to 12, added 2026-11-08, hold the verification gate that closes the residual `ready`
+window**: one awaited wait per driver `connect` found by walking `src/isolation/unpublished/` rather
+than by a list, the arming in `start` and the opening in `ready`, and the close before the socket,
 `check-stubs-render.mjs` 24, whose rule 4 COMPILES every rendered migration and found three shipped
 defects on its first run because nothing here had ever compiled a stub,
 `check-config-has-reader.mjs` 21, which holds every published config block against a reader and
