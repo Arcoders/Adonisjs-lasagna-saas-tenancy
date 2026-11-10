@@ -124,7 +124,6 @@
     "@adonisjs/redis": "^10.0.0"
   },
   "dependencies": {
-    "@opentelemetry/api": "^1.9.1",
     "@types/luxon": "^3.0.0",
     "bentocache": "^1.0.0",
     "bullmq": "^5.0.0",

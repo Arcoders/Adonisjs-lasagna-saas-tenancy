@@ -1,4 +1,4 @@
-import { trace } from '@opentelemetry/api'
+import { tracer } from './tracer.js'
 import { getConfig } from '../config.js'
 import DependencyUnavailableException from '../exceptions/unpublished/dependency_unavailable_exception.js'
 import type { FailurePolicy } from './failure_policy.js'
@@ -74,8 +74,13 @@ export default class ResilienceService {
 
     const errorCode = (err as { code?: string })?.code ?? (err as Error)?.name ?? 'unknown'
 
-    // Annotate the active span (if any) so traces show the degradation.
-    trace.getActiveSpan()?.addEvent('dependency.degraded', {
+    // CTR-02: publish the degradation on its own channel so a host's bridge can attach it to
+    // whatever span it is holding. This used to call `trace.getActiveSpan()?.addEvent(...)`, which
+    // is one of the two sites that made sol import `@opentelemetry/api`, and an annotation on an
+    // active span is not something sol can offer any more: it holds no span and the subscriber
+    // does. `dependency.degraded` is a point event and not a call to wrap, which is why it is a
+    // member of `SOL_EVENT_CHANNELS` rather than of the tracing array.
+    tracer.publishEvent('dependency.degraded', {
       'dependency.name': opts.dependency,
       'dependency.operation': opts.operation,
       'dependency.policy': opts.policy,

@@ -334,7 +334,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/services/doctor/types.ts` | `.`, `./services` | `packages/sol/src/health/types.ts` | `/health` | carried |  |  |
 | `src/services/evaluation_strategy_registry.ts` | `.`, `./services` | `@adonisjs-lasagna/feature-flags` | unpublished | departs |  |  |
 | `src/services/extension_registry.ts` | internal, 10 entries import it | `packages/sol/src/sdk/extension_registry.ts` | `/sdk` | rewritten | doc-comment |  |
-| `src/services/extensions/execute_extension.ts` | `.`, `./services` | `packages/sol/src/sdk/execute_extension.ts` | `/sdk` | rewritten | doc-comment, abi-rigor |  |
+| `src/services/extensions/execute_extension.ts` | `.`, `./services` | `packages/sol/src/sdk/execute_extension.ts` | `/sdk` | rewritten | doc-comment, abi-rigor | wave 6 |
 | `src/services/feature_flag_service.ts` | `.`, `./services` | `@adonisjs-lasagna/feature-flags` | unpublished | departs |  |  |
 | `src/services/hook_registry.ts` | `.`, `./services` | `packages/sol/src/sdk/hook_registry.ts` | `/sdk` | rewritten | split, abi-rigor |  |
 | `src/services/impersonation_service.ts` | `.`, `./services` | `@adonisjs-lasagna/impersonation` | unpublished | departs |  |  |
@@ -380,7 +380,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/services/quota_service.ts` | `.`, `./services` | `@adonisjs-lasagna/quotas` | unpublished | departs |  |  |
 | `src/services/rate_limiter.ts` | `.`, `./services` | `packages/sol/src/sdk/rate_limiter.ts` | `/sdk` | rewritten | doc-comment, abi-rigor |  |
 | `src/services/read_replica_service.ts` | `.`, `./services` | `packages/sol/src/isolation/read_replica_service.ts` | `/isolation` | carried |  | wave 3 |
-| `src/services/resilience_service.ts` | `.`, `./services` | `packages/sol/src/observability/resilience.ts` | `/observability` | rewritten | formatting |  |
+| `src/services/resilience_service.ts` | `.`, `./services` | `packages/sol/src/observability/resilience.ts` | `/observability` | rewritten | formatting | wave 6 |
 | `src/services/resolve_database.ts` | `.`, `./services` |  | unpublished | dropped |  |  |
 | `src/services/resolve_tenant_repository.ts` | `.`, `./services` | `packages/sol/src/sdk/resolve_tenant_repository.ts` | `/sdk` | rewritten | abi-rigor |  |
 | `src/services/resolvers/builtins.ts` | `.`, `./services` | `packages/sol/src/identity/builtins.ts` | unpublished | rewritten | seam-types |  |
@@ -389,7 +389,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/services/resolvers/resolver.ts` | `.`, `./services` | `packages/sol/src/identity/resolver_contract.ts` | unpublished | rewritten | wave-2-anchor |  |
 | `src/services/resolvers/resolver_trust.ts` | internal, 3 entries import it | `packages/sol/src/identity/resolver_trust.ts` | unpublished | carried |  |  |
 | `src/services/supply_chain_audit.ts` | chained, only through 1 named file, one of them `src/commands/health_check.ts` | `packages/sol/src/health/unpublished/supply_chain_audit.ts` | unpublished | carried |  |  |
-| `src/services/telemetry_service.ts` | `.`, `./services` | `packages/sol/src/observability/unpublished/telemetry_service.ts` | unpublished | carried |  |  |
+| `src/services/telemetry_service.ts` | `.`, `./services` | `packages/sol/src/observability/unpublished/telemetry_service.ts` | unpublished | carried |  | wave 6, deleted |
 | `src/services/tenant_context_resolver.ts` | internal, 2 entries import it | `packages/sol/src/identity/tenant_context_resolver.ts` | unpublished | carried |  | wave 3 |
 | `src/services/tenant_healer.ts` | `.`, `./services` | `packages/sol/src/lifecycle/tenant_healer.ts` | unpublished | carried |  | wave 3 |
 | `src/services/tenant_log_context.ts` | `.`, `./services` | `packages/sol/src/observability/tenant_log_context.ts` | `/observability` | rewritten | forced-export | wave 3 |

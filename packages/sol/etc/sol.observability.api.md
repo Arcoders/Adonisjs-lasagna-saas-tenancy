@@ -101,6 +101,27 @@ export class ResilienceService {
 }
 
 // @public
+export const SOL_EVENT_CHANNELS: readonly ["dependency.degraded"];
+
+// @public
+export const SOL_PUBLISHED_CHANNELS: readonly string[];
+
+// @public
+export const SOL_TRACE_CHANNELS: readonly ["tenancy.http.resolve", "tenancy.run", "extension.execute"];
+
+// @public
+export type SolEventChannel = (typeof SOL_EVENT_CHANNELS)[number];
+
+// @public
+export type SolTraceChannel = (typeof SOL_TRACE_CHANNELS)[number];
+
+// @public
+export interface SpanAnnotations {
+    // (undocumented)
+    set(key: string, value: string | number | boolean): void;
+}
+
+// @public
 export class TenantLogContext {
     bind<L extends LoggerLike>(logger: L): L;
     current(): ActiveTenantScope | undefined;
@@ -117,6 +138,20 @@ export interface TenantLogContextData {
 
 // @public
 export function tenantLogger(): Promise<LoggerService>;
+
+// @public
+export interface TenantTracer {
+    // (undocumented)
+    publishEvent(channel: SolEventChannel, message: TraceAttributes): void;
+    // (undocumented)
+    withSpan<T>(channel: SolTraceChannel, attributes: TraceAttributes, fn: (annotations: SpanAnnotations) => Promise<T>): Promise<T>;
+}
+
+// @public
+export type TraceAttributes = Readonly<Record<string, string | number | boolean>>;
+
+// @public
+export const tracer: TenantTracer;
 
 // (No @packageDocumentation comment for this package)
 

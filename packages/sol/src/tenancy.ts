@@ -1,4 +1,4 @@
-import TelemetryService from './observability/unpublished/telemetry_service.js'
+import { tracer } from './observability/tracer.js'
 import { admitTenantScope } from './scope/active_tenant_scope.js'
 import { bindTenantScope, ensureTenantConnected } from './scope/tenant_entry.js'
 import type TenantLogContext from './observability/tenant_log_context.js'
@@ -75,11 +75,12 @@ export async function run<T>(
   options: ScopeEntryOptions,
   fn: () => T | Promise<T>
 ): Promise<T> {
-  // One span per activation carries the tenant id, and both the admission and the tenant connect run
-  // inside it so a refusal is traced rather than invisible and the connect's latency is attributed.
-  // When no OTel provider is wired (the default), `withSpan` opens a no-op span, so this is free in
-  // production.
-  return TelemetryService.withSpan('tenancy.run', { 'tenant.id': tenant.id }, async () => {
+  // One trace per activation carries the tenant id, and both the admission and the tenant connect
+  // run inside it so a refusal is traced rather than invisible and the connect's latency is
+  // attributed. CTR-02: the trace is a `node:diagnostics_channel` publication now and not an
+  // OpenTelemetry span, so when nothing is subscribed, which is every host that has not wired a
+  // bridge, this costs a property read and a branch.
+  return tracer.withSpan('tenancy.run', { 'tenant.id': tenant.id }, async () => {
     // LIF-02. Classify before anything opens: a refused tenant must not get a pool, a bootstrapper or
     // a log scope, so this is the first statement and not a check layered over a connection.
     const scope = admitTenantScope({

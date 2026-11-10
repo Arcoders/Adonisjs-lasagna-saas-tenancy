@@ -1636,7 +1636,13 @@ export function render(census, entries, placement, placed = new Map(), renamed =
     const reach = reachOf(f)
     const row = placement[f.path]
     const [to, entry, verdict, reasons] = row ?? ['', '', '']
-    const edit = Object.hasOwn(waveEdits, f.path) ? `wave ${waveEdits[f.path].wave}` : ''
+    // A DELETION SAYS SO, added by wave 6 with the arm `check-carried-diff.mjs` gained for it. A row
+    // reading `carried` with `wave 6` beside it for a file the tree no longer has would read as an
+    // edit, which is the quiet falsehood this column exists to prevent one level up: the verdict is
+    // what the CARRY did and never moves, so the only place a deletion can be visible is here.
+    const edit = Object.hasOwn(waveEdits, f.path)
+      ? `wave ${waveEdits[f.path].wave}${waveEdits[f.path].deleted === true ? ', deleted' : ''}`
+      : ''
     out.push(
       `| \`${f.path}\` | ${reach.kind === 'published' ? reach.detail : `${reach.kind}, ${reach.detail}`} | ` +
         `${to ? `\`${to}\`` : ''} | ${entry ? (entry === UNPUBLISHED ? UNPUBLISHED : `\`${entry}\``) : ''} | ${verdict} | ` +
@@ -2355,6 +2361,23 @@ function selfTest() {
     'una fila que una ola posterior declara haber cambiado lo dice en su columna',
     /\| `src\/a\.ts` \|.*\| wave 3 \|/.test(withEdit),
     (withEdit.split('\n').find((l) => l.startsWith('| `src/a.ts` |')) ?? '(sin fila)')
+  )
+  // UNA FILA BORRADA LO DICE, que es el brazo de la ola 6: la celda de una edicion y la de un
+  // borrado se leerian igual, y el veredicto de al lado sigue diciendo `carried` para siempre porque
+  // describe lo que hizo el ACARREO. Sin esta palabra, la unica huella de que el fichero no existe
+  // vive en `wave-edits.json` y el artefacto que un revisor abre dice lo contrario.
+  const withDeletion = render(
+    { frozenAt: 'e861abd', entries: { '.': 'src/index.ts' }, files },
+    entries,
+    good,
+    new Map([['Widget', '/types']]),
+    new Map(),
+    { 'src/a.ts': { wave: 6, deleted: true, why: 'CTR-02' } }
+  )
+  say(
+    'una fila que una ola posterior declara BORRADA lo dice, y no se lee como una edicion',
+    /\| `src\/a\.ts` \|.*\| wave 6, deleted \|/.test(withDeletion),
+    (withDeletion.split('\n').find((l) => l.startsWith('| `src/a.ts` |')) ?? '(sin fila)')
   )
   say(
     'y sin declaracion la celda queda vacia en lugar de inventar una ola',

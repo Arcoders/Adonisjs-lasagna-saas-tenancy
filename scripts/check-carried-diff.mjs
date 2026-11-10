@@ -198,11 +198,45 @@ export function reverseCarried(body, row) {
   return { body, problems }
 }
 
+/**
+ * Whether a wave has DECLARED that it deletes a carried file, and the row that says so.
+ *
+ * ADDED BY WAVE 6, THE FIRST WAVE THAT DELETES ONE. Until now a later wave could only EDIT a carried
+ * body, which rule 6 learned on 2026-11-01, and a destination that was simply gone was red in rules 1
+ * and 3 with nothing a diff could say about it. CTR-02 deletes `services/telemetry_service.ts`,
+ * because its whole content was an OpenTelemetry wrapper and CTR-01 forbids that specifier anywhere
+ * under sol's source: there is no edited body to declare, and re-verdicting the row to `rewritten` is
+ * what rule 2 refuses, since that deletes the ledger entry and with it the frozen anchor.
+ *
+ * SO A DELETION IS A DECLARATION LIKE AN EDIT, with the same two fields and one more, and it is held
+ * in BOTH directions for the same reason rule 6 holds an edit both ways: a declared deletion whose
+ * file is still there is a licence nobody is using, and it has to leave with the change that brought
+ * the file back. What this cannot do is judge whether the deletion was right, which is the same bound
+ * `wave-edits.json`'s own header states about an edit.
+ */
+function declaredDeletion(edits, frozen) {
+  const row = Object.hasOwn(edits, frozen) ? edits[frozen] : null
+  return row !== null && row.deleted === true ? row : null
+}
+
 /** Rule 1 over a whole ledger. `readBody` returns the text at a destination, or null when absent. */
-export function checkReversal(ledger, readBody) {
+export function checkReversal(ledger, readBody, edits = {}) {
   const violations = []
   let reversed = 0
+  let deleted = 0
   for (const [frozen, row] of Object.entries(ledger)) {
+    // A DECLARED DELETION IS SKIPPED HERE AND HELD IN RULE 3, and which rule holds which direction
+    // is not a detail: this reader is the LANDED body, from `git show` of the pinned commit, where a
+    // file a later wave deleted is always still present. So an inverse check here would fire on
+    // every honest deletion, which is what it did on its first run. Rule 3 reads the WORKING TREE,
+    // so it is the rule that can tell a deleted file from a restored one, and it holds both
+    // directions. The same confusion, a rule reading the tree where it meant the landed state, is
+    // the one rule 6 was added to fix on 2026-11-01.
+    const removal = declaredDeletion(edits, frozen)
+    if (removal !== null) {
+      deleted++
+      continue
+    }
     const body = readBody(row.to)
     if (body === null) {
       violations.push(`${frozen}: the ledger says it landed at ${row.to} and there is no file there`)
@@ -224,7 +258,7 @@ export function checkReversal(ledger, readBody) {
     }
     reversed++
   }
-  return { violations, reversed }
+  return { violations, reversed, deleted }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -273,20 +307,37 @@ export function checkLedgerKeys(ledger, placement) {
 // Rule 3: every landing row's destination exists.
 // ---------------------------------------------------------------------------------------------
 
-export function checkDestinations(placement, exists) {
+export function checkDestinations(placement, exists, edits = {}) {
   const violations = []
   let present = 0
+  let deleted = 0
   for (const [frozen, row] of landingRows(placement)) {
+    const removal = declaredDeletion(edits, frozen)
     if (exists(row[0])) {
+      if (removal !== null) {
+        violations.push(
+          `${frozen}: wave-edits.json says wave ${removal.wave} DELETED it and there is a file at ` +
+            `${row[0]}. The declaration is held in both directions, for the reason the note on ` +
+            `declaredDeletion gives: a licence nobody is using has to leave with the change that ` +
+            `restored the file`
+        )
+        continue
+      }
       present++
+      continue
+    }
+    if (removal !== null) {
+      deleted++
       continue
     }
     violations.push(
       `${frozen}: the row lands at ${row[0]} and there is no file there. A landing row whose file is ` +
-        `absent is a file the build no longer holds, and nothing read this before`
+        `absent is a file the build no longer holds, and nothing read this before. A wave that deletes ` +
+        `it on purpose declares that in design/sol-build/wave-edits.json with "deleted": true, its wave ` +
+        `and its reason`
     )
   }
-  return { violations, present }
+  return { violations, present, deleted }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -888,17 +939,23 @@ export function run({
     return value
   }
 
-  const r1 = checkReversal(ledger, readLanded)
+  const r1 = checkReversal(ledger, readLanded, edits)
   failures.push(...r1.violations.map((v) => `rule 1  ${v}`))
-  say(`rule 1  reversal: ${r1.reversed} of ${Object.keys(ledger).length} ledger row(s) reverse to their frozen blob`)
+  say(
+    `rule 1  reversal: ${r1.reversed} of ${Object.keys(ledger).length} ledger row(s) reverse to their ` +
+      `frozen blob, and ${r1.deleted} are declared deleted by a later wave`
+  )
 
   const r2 = checkLedgerKeys(ledger, placement)
   failures.push(...r2.violations.map((v) => `rule 2  ${v}`))
   say(`rule 2  keys: ${Object.keys(ledger).length} ledger row(s) against ${r2.carried} \`carried\` row(s), both directions`)
 
-  const r3 = checkDestinations(placement, (p) => existsSync(resolve(root, p)))
+  const r3 = checkDestinations(placement, (p) => existsSync(resolve(root, p)), edits)
   failures.push(...r3.violations.map((v) => `rule 3  ${v}`))
-  say(`rule 3  destinations: ${r3.present} of ${landingRows(placement).length} landing row(s) have their file`)
+  say(
+    `rule 3  destinations: ${r3.present} of ${landingRows(placement).length} landing row(s) have their ` +
+      `file, and ${r3.deleted} are declared deleted`
+  )
 
   const r4a = checkCensusRoot(ledger, census, reversedOf)
   failures.push(...r4a.violations.map((v) => `rule 4  ${v}`))
@@ -1134,6 +1191,35 @@ function selfTest() {
     'rule 3: a deleted landing file is red',
     checkDestinations(placement, (p) => p !== 'packages/sol/src/a.ts'),
     'there is no file there'
+  )
+  // THE DELETION ARM, added by wave 6 and watched in both directions plus its null mutant. CTR-02
+  // deletes a carried module outright, which no wave had done before: the frozen anchor must stay
+  // (rule 2 refuses a re-verdict) and the destination is gone for good, so the only honest shape is a
+  // declaration. These four cases are what keep the arm from being a hole: an absence nobody declared
+  // is still red, and a declaration whose file came back is red too.
+  const gone = (p) => p !== 'packages/sol/src/a.ts'
+  const removal = { 'src/a.ts': { wave: 6, deleted: true, why: 'CTR-02 replaces the module' } }
+  const removed = checkDestinations(placement, gone, removal)
+  say(
+    'rule 3: a declared deletion needs no file, and is counted as one',
+    removed.violations.length === 0 && removed.deleted === 1,
+    JSON.stringify(removed)
+  )
+  red(
+    'rule 3: a declared deletion whose file is back is red, which is the other direction',
+    checkDestinations(placement, () => true, removal),
+    'DELETED it and there is a file at'
+  )
+  red(
+    'rule 3: an absence declared by a row that is an EDIT and not a deletion is still red',
+    checkDestinations(placement, gone, { 'src/a.ts': { wave: 6, why: 'edited, not deleted' } }),
+    'there is no file there'
+  )
+  const reversalWithRemoval = checkReversal(FIXTURE_LEDGER, () => null, removal)
+  say(
+    'rule 1: a declared deletion is skipped there and counted, because that reader is the LANDED body',
+    reversalWithRemoval.violations.length === 0 && reversalWithRemoval.deleted === 1,
+    JSON.stringify(reversalWithRemoval)
   )
 
   // --- rule 4 -------------------------------------------------------------------------------
@@ -1705,16 +1791,31 @@ function selfTest() {
     )
     const declaredArg = declared.split('\\').join('/')
     const withDeclaration = spawn(['--root', rootArg, '--wave-edits', declaredArg])
+    // EVERY LEDGER ROW IS ACCOUNTED FOR, which is the claim, and since wave 6 it is a SUM rather
+    // than one number: a row a later wave declared deleted is skipped by rule 1 on purpose, because
+    // that rule's reader is the landed body where the file is always still present. So the case
+    // reads both counts and adds them, which is the same assertion it always made and cannot be
+    // satisfied by a row quietly dropping out of both.
+    const reversalLine = /rule 1 {2}reversal: (\d+) of (\d+) ledger row\(s\).*?(\d+) are declared deleted/.exec(
+      withDeclaration.out
+    )
     say(
-      'spawn: declaring it is green AND rule 1 still reverses all 186 from the landed body',
-      withDeclaration.code === 0 && /rule 1 {2}reversal: 186 of 186/.test(withDeclaration.out),
-      `${withDeclaration.code} ${withDeclaration.out.slice(-500)}`
+      'spawn: declaring it is green AND rule 1 accounts for every ledger row from the landed body',
+      withDeclaration.code === 0 &&
+        reversalLine !== null &&
+        Number(reversalLine[1]) + Number(reversalLine[3]) === Number(reversalLine[2]),
+      `${withDeclaration.code} ${JSON.stringify(reversalLine?.slice(1))} ${withDeclaration.out.slice(-400)}`
     )
     // The two counts are DERIVED from the fixture rather than written down, for the same reason the
     // victim is: `280 - declared` moves every time a wave declares another row, and a literal here
     // would be a third fact about the live tree waiting to go stale.
-    const declaredCount = Object.keys(realEdits).length + 1
-    const landedCount = landingRows(PLACEMENT).length - declaredCount
+    // AND A DECLARED DELETION IS IN NEITHER COUNT, which is wave 6's arm seen from rule 6: that rule
+    // returns early on a destination the tree does not have, so a deleted row is not `unchanged` and
+    // not `changed`. Derived from the live declarations for the same reason the two counts beside it
+    // are: a literal would be a fourth fact about the tree waiting to go stale.
+    const declaredDeletions = Object.values(realEdits).filter((row) => row.deleted === true).length
+    const declaredCount = Object.keys(realEdits).length + 1 - declaredDeletions
+    const landedCount = landingRows(PLACEMENT).length - declaredCount - declaredDeletions
     say(
       'spawn: and rule 6 counts the declared row apart from the landed ones',
       new RegExp(

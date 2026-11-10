@@ -13,7 +13,5 @@
     "words a field nothing reads is a control nobody runs, and one of the ABI gate's 198 cases plants",
     "exactly that. So a field here would turn ABI-08's judgement off."
   ],
-  "pendingDirectories": {
-    "src/contracts": "24-layout.md section 3's table gives src/contracts/ to /observability with a file count of ZERO, because 12-contracts.md's CTR-02 names contracts/<x>.ts as the file that declares an interface and imports nothing, and those interfaces land in wave 6. The carry of 2026-10-31 landed sol's three augmentations at src/types/contracts.ts instead, which is a different file. The row leaves when wave 6 writes the first file there."
-  }
+  "pendingDirectories": {}
 }

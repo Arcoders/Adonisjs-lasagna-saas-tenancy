@@ -4,7 +4,7 @@ import type { RateLimitRedis } from './rate_limiter.js'
 import { composeSignals } from '../egress/signals.js'
 import TooManyRequestsException from '../exceptions/unpublished/too_many_requests_exception.js'
 import RateLimitUnavailableException from '../exceptions/unpublished/rate_limit_unavailable_exception.js'
-import TelemetryService from '../observability/unpublished/telemetry_service.js'
+import { tracer } from '../observability/tracer.js'
 import { OBS_SPAN, OBS_ATTR, EXTENSION_OUTCOME } from '../observability/unpublished/names.js'
 
 const lazyRedis = () => import('@adonisjs/redis/services/main').then((m) => m.default)
@@ -77,16 +77,16 @@ export async function executeExtension<T>(
 ): Promise<T> {
   const { label, timeoutMs, rateLimit, failOpen = false } = options
 
-  // Once-per-call: a span carrying the label and a classified outcome. The span
-  // wraps the whole body (rate limit + execution) so every terminal state
-  // (completed, timeout, aborted, rate_limited, error) is observable in one
-  // place. OTel is a no-op tracer when no SDK is wired, so this is free by
-  // default; when a stream runs inside `fn`, the span stays active for its
-  // duration, which is where a per-fragment settle event lands.
-  return TelemetryService.withSpan(
+  // Once-per-call: a trace carrying the label and a classified outcome. It wraps the whole body
+  // (rate limit + execution) so every terminal state (completed, timeout, aborted, rate_limited,
+  // error) is observable in one place. CTR-02: the transport is a `node:diagnostics_channel`
+  // publication, so with nothing subscribed this costs a property read and a branch, and the
+  // outcome is written on the annotation handle rather than set as an attribute on an OpenTelemetry
+  // span sol no longer holds.
+  return tracer.withSpan(
     OBS_SPAN.extensionExecute,
     { [OBS_ATTR.extension]: label },
-    async (span) => {
+    async (trace) => {
       let signal: AbortSignal | undefined
       try {
         if (rateLimit) {
@@ -113,7 +113,7 @@ export async function executeExtension<T>(
         const run = fn(signal)
         if (!timeoutMs) {
           const out = await run
-          span.setAttribute(OBS_ATTR.outcome, EXTENSION_OUTCOME.completed)
+          trace.set(OBS_ATTR.outcome, EXTENSION_OUTCOME.completed)
           return out
         }
 
@@ -130,13 +130,13 @@ export async function executeExtension<T>(
         })
         try {
           const out = await Promise.race([run, deadline])
-          span.setAttribute(OBS_ATTR.outcome, EXTENSION_OUTCOME.completed)
+          trace.set(OBS_ATTR.outcome, EXTENSION_OUTCOME.completed)
           return out
         } finally {
           if (timer) clearTimeout(timer)
         }
       } catch (error) {
-        span.setAttribute(OBS_ATTR.outcome, classifyExtensionOutcome(error, signal))
+        trace.set(OBS_ATTR.outcome, classifyExtensionOutcome(error, signal))
         throw error
       }
     }

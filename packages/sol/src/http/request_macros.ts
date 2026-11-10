@@ -26,7 +26,7 @@ import {
   OPERATIONAL_ADMITS,
 } from '../scope/active_tenant_scope.js'
 import type { ActiveTenantScope } from '../types/scope.js'
-import TelemetryService from '../observability/unpublished/telemetry_service.js'
+import { tracer } from '../observability/tracer.js'
 import { isDependencyOutageError } from '../observability/dependency_outage.js'
 import { isUuidV4 } from '../sdk/identifier.js'
 import { buildResolverRegistry } from '../identity/resolver_chain.js'
@@ -335,11 +335,13 @@ export function mapTenantQueryError(err: unknown, tenantId?: string): unknown {
       return memoized
     }
 
-    // One span per request resolution covers resolve + lifecycle + connect, and
-    // is stamped with the resolved tenant id so any deeper code (driver, adapter)
-    // attaches to it. When no OTel provider is wired (the default), `withSpan`
-    // opens a no-op span, so the slow path stays free in production.
-    return TelemetryService.withSpan('tenancy.http.resolve', {}, async () => {
+    // One trace per request resolution covers resolve + lifecycle + connect, and is stamped with
+    // the resolved tenant id once it is known. CTR-02: that stamp used to be
+    // `TelemetryService.setTenant`, which annotated whatever OpenTelemetry span happened to be
+    // active, and it is the annotation handle now. The trace opens BEFORE the tenant is resolved,
+    // which is why the stamp cannot be an opening attribute: the channel publishes one context
+    // object for the whole call, so what is written inside reaches the `asyncEnd` subscriber.
+    return tracer.withSpan('tenancy.http.resolve', {}, async (trace) => {
       const repo = await resolveTenantRepository()
 
       const result = await resolveTenant(this)
@@ -376,7 +378,7 @@ export function mapTenantQueryError(err: unknown, tenantId?: string): unknown {
       // runs its own richer checks (provisioning/failed, maintenance bypass,
       // circuit breaker); this is the order-independent floor underneath them.
       assertTenantActive(tenant, options)
-      TelemetryService.setTenant(tenant.id)
+      trace.set('tenant.id', tenant.id)
 
       // LIF-02. `assertTenantActive` above is HTTP's own transport map over the SAME classifier,
       // and it has already refused what HTTP refuses before the authorizer, so the door's set is
