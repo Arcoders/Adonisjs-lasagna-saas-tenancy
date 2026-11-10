@@ -55,6 +55,7 @@
 | `./isolation` | `ScopedTransaction` | `src/types/scope.ts` | `./types` | signature |
 | `./isolation` | `PlatformRead` | `src/types/tenant_null.ts` | `./types` | signature |
 | `./isolation` | `TenantNullMeaning` | `src/types/tenant_null.ts` | `./types` | signature |
+| `./middleware` | `FailurePolicy` | `src/contracts/failure_policy.ts` | `./observability` | signature |
 | `./middleware` | `TenantRepositoryContract` | `src/types/contracts.ts` | `./types` | signature |
 | `./models` | `Plane` | `src/types/isolation_kind.ts` | `./types` | signature |
 | `./models` | `PlatformReadTransaction` | `src/types/platform_session.ts` | `./types` | signature |
@@ -93,8 +94,8 @@
 | `./testing` | `TenantStatus` | `src/types/contracts.ts` | `./types` | signature |
 | `./testing` | `ScopeAdmissionSet` | `src/types/scope.ts` | `./types` | signature |
 | `./testing` | `ScopeEntryKind` | `src/types/scope.ts` | `./types` | signature |
+| `./types` | `FailurePolicy` | `src/contracts/failure_policy.ts` | `./observability` | signature |
 | `./types` | `IsolationDriverName` | `src/isolation/driver.ts` | `./isolation` | signature |
-| `./types` | `FailurePolicy` | `src/observability/failure_policy.ts` | `./observability` | signature |
 | `./types` | `TenantBackupHookContext` | `src/sdk/hook_registry.ts` | `./sdk` | signature |
 | `./types` | `TenantCloneHookContext` | `src/sdk/hook_registry.ts` | `./sdk` | signature |
 | `./types` | `TenantHookContext` | `src/sdk/hook_registry.ts` | `./sdk` | signature |

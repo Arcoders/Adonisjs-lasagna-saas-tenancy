@@ -279,7 +279,7 @@ export interface MultitenancyConfig extends SatelliteConfigRegistry {
     requestData?: RequestDataResolverConfig;
     resilience?: ResilienceConfig;
     resolver?: ResolverConfig;
-    resolverChain?: Array<TenantResolverStrategy | string | TenantResolver>;
+    resolverChain?: Array<TenantResolverStrategy | (string & {}) | TenantResolver>;
     resolvers?: TenantResolver[];
     // (undocumented)
     resolverStrategy: TenantResolverStrategy;
@@ -496,7 +496,6 @@ export interface RequestDataResolverConfig {
 
 // @public
 export interface ResilienceConfig {
-    defaultPolicy?: FailurePolicy;
     observe?: boolean;
     redis?: {
         rateLimit?: FailurePolicy;

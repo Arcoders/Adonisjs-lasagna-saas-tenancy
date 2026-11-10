@@ -88,8 +88,17 @@ export default class IsolationDriverRegistry extends ExtensionRegistry<string, I
 
   /**
    * Switch the active driver to the named one. Throws if not registered.
+   *
+   * The parameter was `IsolationDriverName | string` until wave 6, and the union added NOTHING: the
+   * alias is already `(typeof ISOLATION_DRIVERS)[number] | (string & {})`, so it accepts a host's
+   * own driver name either way. What the bare `string` did was collapse the union to `string`, which
+   * costs the four built-in names as suggestions at every call site and leaves a typo
+   * indistinguishable from a custom registration until the throw below. This is one of the two sites
+   * `12-contracts.md`'s CTR-08 observed in the old core at `services/isolation/registry.ts:58` and
+   * `:85`, carried into sol unchanged, and found here by `check-closed-record-keys.mjs` on its first
+   * real run.
    */
-  use(name: IsolationDriverName | string): this {
+  use(name: IsolationDriverName): this {
     if (!this.entries.has(name)) {
       throw new Error(
         `IsolationDriverRegistry: driver "${name}" is not registered. ` +
@@ -116,7 +125,14 @@ export default class IsolationDriverRegistry extends ExtensionRegistry<string, I
     return driver
   }
 
-  get(name: IsolationDriverName | string): IsolationDriver | undefined {
+  /**
+   * The second of CTR-08's two carried registry sites. See `use` above for why the union went.
+   *
+   * The reference is a code span and not an `@link`, because api-extractor resolves a link against
+   * the package's EXPORTS and `use` is a method on this class, so the tag reported
+   * `ae-unresolved-link` and the golden gate refused the whole entry over it.
+   */
+  get(name: IsolationDriverName): IsolationDriver | undefined {
     return this.entries.get(name)
   }
 

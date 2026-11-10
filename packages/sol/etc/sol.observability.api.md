@@ -74,7 +74,10 @@ export const DEFAULT_ACTIVE_JOB_LIMIT = 50;
 export const DEFAULT_STATS_CONCURRENCY = 10;
 
 // @public
-export type FailurePolicy = 'fail-open' | 'fail-closed';
+export const FAILURE_POLICIES: readonly ["fail-closed", "fail-open", "fail-open-announced"];
+
+// @public
+export type FailurePolicy = (typeof FAILURE_POLICIES)[number];
 
 // @public
 export function getCache(): SharedCache;

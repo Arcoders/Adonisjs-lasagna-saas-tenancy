@@ -240,8 +240,7 @@ export class IsolationDriverRegistry extends ExtensionRegistry<string, Isolation
     clear(): this;
     // (undocumented)
     protected readonly collisionHint = " Pass { override: true } to replace it.";
-    // (undocumented)
-    get(name: IsolationDriverName | string): IsolationDriver | undefined;
+    get(name: IsolationDriverName): IsolationDriver | undefined;
     // (undocumented)
     list(): readonly string[];
     // (undocumented)
@@ -253,7 +252,7 @@ export class IsolationDriverRegistry extends ExtensionRegistry<string, Isolation
     protected get surfaceContractVersion(): number;
     // (undocumented)
     protected readonly surfaceLabel = "isolation driver";
-    use(name: IsolationDriverName | string): this;
+    use(name: IsolationDriverName): this;
 }
 
 // @public

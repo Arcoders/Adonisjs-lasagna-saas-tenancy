@@ -1,5 +1,5 @@
 import { BaseEvent } from '@adonisjs/core/events'
-import type { FailurePolicy } from '../../observability/failure_policy.js'
+import type { FailurePolicy } from '../../contracts/failure_policy.js'
 
 /**
  * Shape of the data carried by the `DependencyDegraded` event, describing a wrapped

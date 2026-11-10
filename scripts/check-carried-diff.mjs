@@ -130,6 +130,19 @@ export const MECHANICAL_REASONS = ['doc-comment', 'formatting', 'forced-export',
  * `rewritten` landing row.
  */
 export const DECLARATION_HOMES = {
+  // WAVE 6 MOVED THIS DECLARATION AGAIN AND THIS ROW DOES NOT FOLLOW IT, which is the whole point of
+  // the time base above. CTR-08 moved `FailurePolicy` on to `src/contracts/failure_policy.ts`, and
+  // repointing this value was tried on 2026-11-10 and is wrong: the row records where the CARRY sent
+  // the symbol, rules 1 and 5 and the homes check all read the LANDED body, and the carry's own
+  // specifier rewrite in `resilience_service.ts` re-derives from this value. Pointing it at the new
+  // home made rule 5 demand `'../contracts/failure_policy.js'` inside the body wave 2 landed, which
+  // reports the tree's state as a fact about the carry: finding 6's defect in the field that exists
+  // to close it, and the same class as the hole ISO-01 walked into. The later move is declared where
+  // later moves go, in `wave-edits.json`, on the three files whose specifiers changed.
+  //
+  // IT ALSO SHOWS WHY A BARE RUN IS NOT ENOUGH. The homes check passed with the wrong value, because
+  // the new home is a file the landed commit does not have, so it fell through to the tree, where
+  // the name is genuinely declared. Only rule 5 saw it, and rule 5 needs `--corpus`.
   'src/types/config.ts': { FailurePolicy: 'src/observability/failure_policy.ts' },
   'src/models/base/isolation_kind.ts': { IsolationKind: 'src/types/isolation_kind.ts' },
   'src/services/bootstrapper_registry.ts': {

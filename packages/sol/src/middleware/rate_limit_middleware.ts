@@ -5,7 +5,9 @@ import { getConfig } from '../config.js'
 import { consumeRateLimit } from '../sdk/rate_limiter.js'
 import RateLimitUnavailableException from '../exceptions/unpublished/rate_limit_unavailable_exception.js'
 import TooManyRequestsException from '../exceptions/unpublished/too_many_requests_exception.js'
+import { assertNever } from '../sdk/assert_never.js'
 import app from '@adonisjs/core/services/app'
+import type { FailurePolicy } from '../contracts/failure_policy.js'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
 
@@ -31,6 +33,11 @@ export interface RateLimitOptions {
    * through. Set to `true` (per route) only if your threat model prefers
    * availability over abuse protection on the affected route. An explicit
    * per-route value always wins over the global policy.
+   *
+   * This stays a boolean while the configured policy has three members. A route says whether it
+   * prefers availability, and `fail-open-announced` is about who gets told, which is a deployment
+   * decision rather than a per-route one. Widening it would be published surface nothing asked
+   * for; the day a route needs to announce, it becomes a `FailurePolicy` additively.
    */
   failOpen?: boolean | undefined
   /**
@@ -47,7 +54,7 @@ export interface RateLimitOptions {
  * the resolved tenant id, and the client IP, then consumes the shared
  * sliding-window counter, emitting standard X-RateLimit headers and throwing a 429
  * TooManyRequestsException when the configured limit is exceeded. On a Redis backend
- * failure it applies the fail-open or fail-closed policy, returning 503 by default.
+ * failure it applies the configured `FailurePolicy`, returning 503 by default.
  * It also bypasses itself in the test environment unless a route opts in.
  */
 export default class RateLimitMiddleware {
@@ -75,12 +82,19 @@ export default class RateLimitMiddleware {
    * Global fallback for routes that don't pass an explicit `failOpen`:
    * `config.resilience.redis.rateLimit`. Defaults to fail-closed, both when
    * the key is unset and when config isn't booted yet (unit environments).
+   *
+   * THIS RETURNED A BOOLEAN UNTIL WAVE 6 and read `rateLimit === 'fail-open'`, which was total
+   * while `FailurePolicy` had two members. CTR-08 gives it three, and that equality would then
+   * have answered a configured `fail-open-announced` with FALSE, so a host asking for availability
+   * with an announcement would have got 503s instead: the same defect `12-contracts.md` names for
+   * the resilience carrier, in a second place no document named. It returns the posture now and the
+   * single branch is in `handle`.
    */
-  protected configuredFailOpen(): boolean {
+  protected configuredPolicy(): FailurePolicy {
     try {
-      return getConfig().resilience?.redis?.rateLimit === 'fail-open'
+      return getConfig().resilience?.redis?.rateLimit ?? 'fail-closed'
     } catch {
-      return false
+      return 'fail-closed'
     }
   }
 
@@ -94,7 +108,15 @@ export default class RateLimitMiddleware {
 
   async handle({ request, response }: HttpContext, next: NextFn, options: RateLimitOptions) {
     const { limit, windowSeconds, prefix = 'rl', bypassInTestEnv = false } = options
-    const failOpen = options.failOpen ?? this.configuredFailOpen()
+    // An explicit per-route value still wins, and a route can only mean the two postures a boolean
+    // can carry. The CONFIGURED value is the whole three member vocabulary, so the fallback keeps
+    // its posture rather than being flattened here and reconstructed as a literal later.
+    const policy: FailurePolicy =
+      options.failOpen === undefined
+        ? this.configuredPolicy()
+        : options.failOpen
+          ? 'fail-open'
+          : 'fail-closed'
 
     if (this.isTestEnv() && !bypassInTestEnv) {
       return next()
@@ -129,7 +151,7 @@ export default class RateLimitMiddleware {
     // The sliding-window counter (pipeline + ioredis outage detection) is the
     // shared `consumeRateLimit` primitive; this middleware keeps ownership of
     // attribution (the `key` above), the response headers, the 429, and the
-    // fail-open/closed policy below. `consumeRateLimit` THROWS on any backend
+    // posture decision below. `consumeRateLimit` THROWS on any backend
     // failure, so the catch engages the configured policy exactly as before.
     let count: number
     let now: number
@@ -146,10 +168,25 @@ export default class RateLimitMiddleware {
       // Unified observability: the same DependencyDegraded signal QuotaService
       // emits via ResilienceService, so ops alarm on one event for any
       // Redis-backed subsystem. The per-route `failOpen` stays the policy knob
-      // here (rate-limit policy is naturally per-route).
-      await emitRedisDegraded(tenantId, failOpen, error)
-      if (failOpen) return next()
-      throw new RateLimitUnavailableException()
+      // here (rate-limit policy is naturally per-route), and the event now carries
+      // the resolved posture rather than a boolean's reconstruction of one.
+      await emitRedisDegraded(tenantId, policy, error)
+      switch (policy) {
+        // The two open postures share this arm, and the reason is measured rather than assumed:
+        // the `warn` above fires on EVERY backend failure here and is not gated by
+        // `resilience.observe`, so this middleware already announces unconditionally and
+        // `fail-open-announced` has no louder thing left to do. What it does carry is its own name
+        // into the `DependencyDegraded` payload, so ops see the posture the host chose rather than
+        // a literal this function made up. A fourth posture breaks this switch instead of falling
+        // through to the throw, which is the whole of CTR-08.
+        case 'fail-open':
+        case 'fail-open-announced':
+          return next()
+        case 'fail-closed':
+          throw new RateLimitUnavailableException()
+        default:
+          return assertNever(policy, 'rate limit failure policy')
+      }
     }
 
     response.header('X-RateLimit-Limit', String(limit))
@@ -165,7 +202,11 @@ export default class RateLimitMiddleware {
   }
 }
 
-async function emitRedisDegraded(tenantId: string, failOpen: boolean, err: unknown): Promise<void> {
+async function emitRedisDegraded(
+  tenantId: string,
+  policy: FailurePolicy,
+  err: unknown
+): Promise<void> {
   try {
     const { default: DependencyDegraded } =
       await import('../events/unpublished/dependency_degraded.js')
@@ -173,7 +214,7 @@ async function emitRedisDegraded(tenantId: string, failOpen: boolean, err: unkno
       dependency: 'redis',
       operation: 'rateLimit.check',
       tenantId,
-      policy: failOpen ? 'fail-open' : 'fail-closed',
+      policy,
       errorCode: (err as { code?: string })?.code ?? (err as Error)?.name ?? 'unknown',
     })
   } catch {

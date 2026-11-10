@@ -86,6 +86,12 @@ export const NOT_READERS = [
   'src/boot/assert_config_bounds.ts',
   'src/boot/numeric_config_fields.ts',
   'src/boot/secret_config_fields.ts',
+  // CTR-08's derived boot validator, added 2026-11-10 with the module itself. It reads
+  // `resilience.redis.rateLimit` in order to REFUSE a value outside `FAILURE_POLICIES`, and this
+  // gate's whole doctrine is that validating a block is not reading it: without this row, a posture
+  // block that lost its last real consumer would read as consumed by the one module that only ever
+  // checks it, and the R4 shape this gate exists to find would be masked by a guard.
+  'src/boot/assert_config_vocabularies.ts',
 ]
 
 /**

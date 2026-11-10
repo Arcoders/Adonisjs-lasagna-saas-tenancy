@@ -1,5 +1,6 @@
 import { setConfig } from '../config.js'
 import { assertConfigBounds } from './assert_config_bounds.js'
+import { assertConfigVocabularies } from './assert_config_vocabularies.js'
 import type { MultitenancyConfig } from '../types/config.js'
 import type { InstallerContext, ProviderInstaller } from './installer.js'
 
@@ -58,7 +59,12 @@ function assertConfigShape(
  *     mistakes.
  *  2. `assertConfigBounds` range-checks numeric/secret tunables and runs the
  *     fail-CLOSED resolution-safety gate outside a recognized dev/test env.
- *  3. `setConfig` commits the immutable module singleton. This is the "setConfig first"
+ *  3. `assertConfigVocabularies` refuses a configured value outside a closed vocabulary,
+ *     with the accepted set derived from the vocabulary. It runs in dev and test too,
+ *     unconditionally: a posture sol cannot name is a deploy mistake in every environment,
+ *     and the bounds gate's dev/test leniency is about safety gates a developer has to be
+ *     able to run without, which this is not.
+ *  4. `setConfig` commits the immutable module singleton. This is the "setConfig first"
  *     invariant: `getConfig()` throws until this runs.
  *
  * The app is the single authority for which environment we are in: the
@@ -73,6 +79,7 @@ export const foundationWiring: ProviderInstaller = {
     const config = ctx.app.config.get<MultitenancyConfig>('multitenancy')
     assertConfigShape(config)
     assertConfigBounds(config, { inDevOrTest: ctx.app.inDev || ctx.app.inTest })
+    assertConfigVocabularies(config)
     setConfig(config, { inProduction: ctx.app.inProduction })
   },
 }

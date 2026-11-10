@@ -604,6 +604,36 @@ export const REGISTER = [
     // `getCache().namespace.namespace(`.
     why: "CTR-09's workspace scan, three rules off the parse tree: no `.namespace(` call outside the cache adapter, the five spellings wave 6 withdrew stay withdrawn as a ratchet that only tightens, and `TENANT_CACHE_PREFIX` has exactly two production readers, the contract that declares it and the adapter that applies it, held in BOTH directions so the adapter dropping its own read is a violation too. Tests are out of subject on purpose, because a case asserting the prefix is what makes rule 3 worth anything. 36 self-test cases",
   },
+  {
+    file: 'check-closed-record-keys.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    // CTR-08's scan, and the only guard in wave 6 that `anchor-debt.json` named by filename before
+    // it existed. It is ADDED here rather than flipped: no AWAITED row ever carried this name, so
+    // the register could not have told anybody it was owed, which `check-peer-ranges.mjs` could.
+    //
+    // ITS NAME IS WRONG AND IT KEEPS IT. The clause it was specified for, a ban on
+    // `Record<FailurePolicy, ...>`, was DROPPED by the audit of 2026-09-14 after compiling the
+    // hazard it guarded: a `Record` over a union opened with `(string & {})` still refuses a map
+    // with a literal member missing, so the clause was two re-keyings and no safety. The retargeted
+    // first clause is the bare `| string` opening, which really does collapse a union to `string`
+    // and which no compiler reports. The name stays because VRF-03's table and two sections of
+    // `12-contracts.md` cite it.
+    //
+    // ITS FIRST REAL RUN FOUND THREE LIVE DEFECTS, and they are the three CTR-08 observed in the
+    // old core at `e861abd` and wrote into its own mechanism field: `services/isolation/registry.ts`
+    // widening `IsolationDriverName` in two parameters, and `types/config.ts` widening
+    // `TenantResolverStrategy` inside `Array<...>`. All three were carried into sol unchanged and
+    // sat behind a green cadence, because no compiler objects to any of them. The driver alias
+    // already carried `(string & {})`, so the two registry unions admitted nothing extra and cost
+    // only the four built-in names as suggestions.
+    //
+    // ITS FOURTH RULE IS BEYOND CTR-08 and the row says so. The invariant's derived validator needs
+    // to know WHICH config fields are postures, and that list is a second vocabulary, of paths; a
+    // posture field added to `MultitenancyConfig` and forgotten in `POSTURE_FIELDS` would
+    // typecheck, boot, and accept any string. Nothing else here would hold it.
+    why: "CTR-08's workspace scan, four rules off the parse tree. The vocabulary set is DERIVED, never listed: an exported alias counts when it carries a string literal member or a `(typeof ARRAY)[number]` access, which is the second half that keeps it from going blind to the very alias CTR-08 ships. Rule 1 refuses a bare `string` member on such an alias, rule 2 refuses any union naming one beside a bare `string`, rule 3 refuses an equality test against a posture read out of `FAILURE_POLICIES` itself, and rule 4 holds `POSTURE_FIELDS` against the real dotted paths of every `FailurePolicy` field of `MultitenancyConfig`, both directions. The branded `(string & {})` opening is deliberately NOT a hit, because what it costs is `switch` exhaustiveness and the compiler reports that itself. 78 self-test cases",
+  },
   { file: 'check-quota-key-tenant-scoped.mjs', state: AWAITED, wave: 7, why: 'the quota reservation cost model; metering is wave 7' },
   { file: 'check-safe-fetch-classification.mjs', state: AWAITED, wave: 9, why: 'a SafeFetchError is never classified by its class alone; egress is wave 9' },
   { file: 'check-satellite-graduation.mjs', state: AWAITED, wave: 10, why: 'the label a satellite may carry and the merged coverage floor it must declare; the first satellites here are wave 10' },

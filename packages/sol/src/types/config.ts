@@ -1,6 +1,6 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import type { DeclarativeHooks } from './hooks.js'
-import type { FailurePolicy } from '../observability/failure_policy.js'
+import type { FailurePolicy } from '../contracts/failure_policy.js'
 import type { TenantModelContract } from './contracts.js'
 import type { IsolationConfig } from './isolation_config.js'
 import type { TenantResolver } from './resolver.js'
@@ -268,15 +268,29 @@ export interface RoutingConfig {
 }
 
 /**
- * Unified, typed degradation policy consumed by `ResilienceService`. Lets ops
- * decide, per dependency, whether an outage should fail OPEN (stay available by
- * skipping the check) or fail CLOSED (preserve correctness by returning 503).
- * Replaces the per-subsystem ad-hoc handling. All fields optional; sensible
- * defaults apply.
+ * Unified, typed degradation policy. What is left of it after the deletions below is one posture
+ * and one switch: `redis.rateLimit`, which `RateLimitMiddleware` reads, and `observe`, which the
+ * resilience carrier reads. Both are optional and both default to the safe answer, fail-closed and
+ * observed.
+ *
+ * It no longer "lets ops decide per dependency", and that sentence sat here while four of the five
+ * keys it described were read by nobody. A posture belongs in this block when some module in this
+ * package asks for it; the postures `ResilienceService` applies arrive at `run()` from the caller,
+ * which is why there is no default here to override them with.
  */
 export interface ResilienceConfig {
-  /** Default for any (dependency, operation) not overridden below. Default `'fail-closed'`. */
-  defaultPolicy?: FailurePolicy
+  // `defaultPolicy` WAS REMOVED FROM THIS BLOCK ON 2026-11-10, by the user's decision, and it is
+  // the fifth key of the class the three below belong to rather than a fourth instance of it. It
+  // was published, optional, typed `FailurePolicy`, and read by NOTHING: the stub writes no
+  // `resilience` block at all and `config_defaults.ts` supplies no default for it, so a host
+  // setting it changed nothing anywhere. What makes it different from its siblings, and what
+  // decided this, is that it could never acquire a reader: it promised a "default for any
+  // (dependency, operation) not overridden below", while `ResilienceRunOptions.policy` is REQUIRED,
+  // so there is no path on which a default is consulted. Giving it one would mean making `policy`
+  // optional, which folds "this caller did not decide" into a real posture, and that is the R6
+  // shape sol exists to refuse. The pass of 2026-11-06 measured this block key by key and missed
+  // this one; CTR-08 found it by taking the vocabulary's subject.
+  //
   // `quota`, `cache` and `metrics` WERE REMOVED FROM THIS BLOCK ON 2026-11-06, the same class as
   // the two above and the third of them is one the round did not name. Each was the failure policy
   // of a consumer that departed: `QuotaService` and `MetricsService` to their own satellites, and
@@ -416,8 +430,15 @@ export interface MultitenancyConfig extends SatelliteConfigRegistry {
    * `TenantResolver` instance, so a custom resolver can be chained without
    * reaching into the registry. Unknown string names fail at boot with a clear
    * config-level error.
+   *
+   * The string member is BRANDED rather than bare, and the difference is not cosmetic. This read
+   * `Array<TenantResolverStrategy | string | TenantResolver>` until wave 6, which collapses the
+   * union to `string` and hands a host writing a chain no suggestions at all, on the one field
+   * where a typo is a resolver that silently never matches. `(string & {})` admits exactly the same
+   * values and keeps the five built-in names visible. This is the site `12-contracts.md`'s CTR-08
+   * observed at `types/config.ts:449` in the package sol replaces, carried in unchanged.
    */
-  resolverChain?: Array<TenantResolverStrategy | string | TenantResolver>
+  resolverChain?: Array<TenantResolverStrategy | (string & {}) | TenantResolver>
   /**
    * Optional: register custom `TenantResolver` instances at boot so they can be
    * referenced by name in `resolverChain` (or selected via

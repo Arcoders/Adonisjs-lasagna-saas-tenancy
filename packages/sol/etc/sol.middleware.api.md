@@ -24,7 +24,7 @@ export interface CustomDomainOptions {
 
 // @public
 export class RateLimitMiddleware {
-    protected configuredFailOpen(): boolean;
+    protected configuredPolicy(): FailurePolicy;
     protected currentTenantId(): string | undefined;
     protected getRedis(): Promise<any>;
     // (undocumented)

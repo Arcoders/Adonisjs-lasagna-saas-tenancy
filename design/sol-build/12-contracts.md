@@ -799,15 +799,33 @@ Each is a row in the matrix, and each is argued from what the wrong answer costs
 
 | Contract | Without the peer | Posture | Why |
 |---|---|---|---|
-| `TenantTracer` | a no-op tracer, which since the audit of 2026-09-14 means a channel with no subscriber | **fail-open** | This is already what OpenTelemetry gives you with no provider registered. The change is that it becomes explicit rather than accidental. Losing a trace harms no data. **Corrected by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 10): there is no peer on this row any more, because `node:diagnostics_channel` is a Node built-in. The degraded state is a channel nobody subscribes to, which Node publishes to nobody, and the posture is unchanged. |
-| `TenantBreaker` | the degraded circuit of `adapters/breaker_opossum.ts`, which trips on its own | **fail-open** | The posture this row chose is right and the reason it gave was false, which wave 6 measured on the day it took the row's subject. It read that the fast-fail path is already independent of opossum, so the protection survives and only the statistics are lost. Against the carried `circuit_breaker_service.ts` the `markers` map was independent as a thing to READ, and every marker in it was WRITTEN by an opossum `'open'` event, so a host without the peer had a breaker that could never trip and would have fired a 5s `SELECT 1` on every request against a database that was never coming back. Refusing the boot instead would make an optional peer a hard dependency, which is the whole of CTR-01, so the mechanism changed and the posture did not: the adapter ships a degraded circuit that counts CONSECUTIVE failures, trips at `volumeThreshold` clamped to at least one, keeps the probe ceiling through its own `Promise.race` and half-opens after `resetTimeout`. What is genuinely lost is the rolling-window percentage, so `circuitBreaker.threshold` is the one configured field a host without the peer does not get read, and a tenant failing intermittently trips later than it would with the library. Decided 2026-11-10 by the user, with the alternative kept visible, which was to correct this cell downwards and let a library-less host run with no breaker at all. |
-| `TenantCache` | an in-memory L1, no L2, no bus | **fail-open, announced at boot** | One pod stays correct. Several pods without a bus serve stale reads, which is a correctness problem the operator must be told about, so the degradation is announced once and loudly. |
-| `TenantQueue` | a clear failure at the first `dispatch()` | **fail-closed** | Losing jobs silently is worse than not starting. The message names the `npm i`. |
+| `TenantTracer` | a no-op tracer, which since the audit of 2026-09-14 means a channel with no subscriber | `fail-open` | This is already what OpenTelemetry gives you with no provider registered. The change is that it becomes explicit rather than accidental. Losing a trace harms no data. **Corrected by the audit of 2026-09-14** (`AUDIT-2026-09-14.md`, finding 10): there is no peer on this row any more, because `node:diagnostics_channel` is a Node built-in. The degraded state is a channel nobody subscribes to, which Node publishes to nobody, and the posture is unchanged. |
+| `TenantBreaker` | the degraded circuit of `adapters/breaker_opossum.ts`, which trips on its own | `fail-open` | The posture this row chose is right and the reason it gave was false, which wave 6 measured on the day it took the row's subject. It read that the fast-fail path is already independent of opossum, so the protection survives and only the statistics are lost. Against the carried `circuit_breaker_service.ts` the `markers` map was independent as a thing to READ, and every marker in it was WRITTEN by an opossum `'open'` event, so a host without the peer had a breaker that could never trip and would have fired a 5s `SELECT 1` on every request against a database that was never coming back. Refusing the boot instead would make an optional peer a hard dependency, which is the whole of CTR-01, so the mechanism changed and the posture did not: the adapter ships a degraded circuit that counts CONSECUTIVE failures, trips at `volumeThreshold` clamped to at least one, keeps the probe ceiling through its own `Promise.race` and half-opens after `resetTimeout`. What is genuinely lost is the rolling-window percentage, so `circuitBreaker.threshold` is the one configured field a host without the peer does not get read, and a tenant failing intermittently trips later than it would with the library. Decided 2026-11-10 by the user, with the alternative kept visible, which was to correct this cell downwards and let a library-less host run with no breaker at all. |
+| `TenantCache` | an in-memory L1, no L2, no bus | `fail-open-announced` | The announcement is at boot, and it is the posture rather than a decoration on it. One pod stays correct. Several pods without a bus serve stale reads, which is a correctness problem the operator must be told about, so the degradation is announced once and loudly. |
+| `TenantQueue` | a clear failure at the first `dispatch()` | `fail-closed` | Losing jobs silently is worse than not starting. The message names the `npm i`. |
 
 The cache row is the interesting one and it is where the plan and this document agree for a reason
 worth stating: fail-open with an announcement is a third posture, not a softer fail-open. The
 announcement is the mechanism; without it this row would be a silent correctness downgrade, which is
 exactly the R6 family `01-diagnosis.md` is about.
+
+**The posture cells are bare members of `FAILURE_POLICIES` as of 2026-11-10, which is the first half
+of edit 2.3, landed with CTR-08 and before any rule reads them.** Until then the cache row read
+"fail-open, announced at boot", which is a sentence and not a member, so a membership rule over this
+column had nothing to check and the prose moved to the Why column where the rest of the argument
+already lives. The rule itself is CTR-04's and is not here yet: `check-policy-matrix.mjs` does not
+exist in this repository, so what the rewrite buys today is that the column is CHECKABLE and not
+that it is checked, and saying which of those two is true is cheaper than a reader assuming the
+second.
+
+**The fifth row edit 2.3 asks for does NOT land, and the reason is CTR-09's own decision rather than
+an omission.** That edit gives `TenantCache`'s `shared-only` read a row of its own with `fail-closed`
+in the posture cell, so that a second posture is not hidden inside the cache row's cell. Measured on
+2026-11-10: `shared-only` is not in this tree. CTR-09's `Guard` field admits the mode only in the
+wave that lands a consumer entering it, the only candidate is the AI satellite, which has not been
+carried, and the field is explicit that with no consumer "the mode is deleted rather than tagged".
+So the row would describe a posture no code can take, which is the one thing `CLAUDE.md` forbids
+outright. It lands with the mode or not at all.
 
 ## 5. Fix order
 

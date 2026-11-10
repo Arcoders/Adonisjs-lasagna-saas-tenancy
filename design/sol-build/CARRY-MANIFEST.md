@@ -133,7 +133,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/config.ts` | `.`, `./config` | `packages/sol/src/config.ts` | `.` | rewritten | old-name | wave 4 |
 | `src/config_defaults.ts` | internal, 13 entries import it | `packages/sol/src/boot/config_defaults.ts` | unpublished | carried |  | wave 3 |
 | `src/config_store.ts` | internal, 13 entries import it | `packages/sol/src/boot/config_store.ts` | unpublished | rewritten | old-name |  |
-| `src/events/dependency_degraded.ts` | `.`, `./events` | `packages/sol/src/events/unpublished/dependency_degraded.ts` | unpublished | carried |  |  |
+| `src/events/dependency_degraded.ts` | `.`, `./events` | `packages/sol/src/events/unpublished/dependency_degraded.ts` | unpublished | carried |  | wave 6 |
 | `src/events/index.ts` | `.`, `./events` |  | unpublished | dropped |  |  |
 | `src/events/isthmus_guard_tripped.ts` | `.`, `./events` | `packages/sol/src/events/isthmus_guard_tripped.ts` | `/events` | rewritten | doc-comment |  |
 | `src/events/metric_recorded.ts` | `.`, `./events` | `@adonisjs-lasagna/metrics` | unpublished | departs |  |  |
@@ -214,7 +214,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/middleware/enforce_rate_limit_middleware.ts` | `.`, `./middleware` | `@adonisjs-lasagna/quotas` | unpublished | departs |  |  |
 | `src/middleware/impersonation_middleware.ts` | `.`, `./middleware` | `@adonisjs-lasagna/impersonation` | unpublished | departs |  |  |
 | `src/middleware/index.ts` | `.`, `./middleware` |  | unpublished | dropped |  |  |
-| `src/middleware/rate_limit_middleware.ts` | `.`, `./middleware` | `packages/sol/src/middleware/rate_limit_middleware.ts` | `/middleware` | rewritten | formatting |  |
+| `src/middleware/rate_limit_middleware.ts` | `.`, `./middleware` | `packages/sol/src/middleware/rate_limit_middleware.ts` | `/middleware` | rewritten | formatting | wave 6 |
 | `src/middleware/tenant_guard_middleware.ts` | `.`, `./middleware` | `packages/sol/src/middleware/tenant_guard_middleware.ts` | `/middleware` | carried |  | wave 3 |
 | `src/middleware/tenant_lifecycle_disposition.ts` | internal, 5 entries import it | `packages/sol/src/middleware/unpublished/tenant_lifecycle_disposition.ts` | unpublished | carried |  | wave 3 |
 | `src/middleware/track_metrics_middleware.ts` | `.`, `./middleware` | `@adonisjs-lasagna/metrics` | unpublished | departs |  |  |
@@ -246,7 +246,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/providers/assert_plugin_limits.ts` | internal, 1 entry import it | `packages/sol/src/boot/assert_plugin_limits.ts` | unpublished | carried |  |  |
 | `src/providers/installers/audit_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/audit_wiring.ts` | unpublished | rewritten | imports-departing |  |
 | `src/providers/installers/diagnostics_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/diagnostics_wiring.ts` | unpublished | rewritten | imports-departing |  |
-| `src/providers/installers/foundation_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/foundation_wiring.ts` | unpublished | rewritten | old-name |  |
+| `src/providers/installers/foundation_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/foundation_wiring.ts` | unpublished | rewritten | old-name | wave 6 |
 | `src/providers/installers/http_extensions_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/http_extensions_wiring.ts` | unpublished | carried |  |  |
 | `src/providers/installers/index.ts` | internal, 1 entry import it | `packages/sol/src/boot/installers.ts` | unpublished | carried |  |  |
 | `src/providers/installers/installer.ts` | internal, 1 entry import it | `packages/sol/src/boot/installer.ts` | unpublished | carried |  |  |
