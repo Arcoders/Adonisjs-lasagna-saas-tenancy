@@ -47,8 +47,6 @@
     "CFG-05|mutant|packages/sol/tests/@architecture/mutants/CFG-05.mjs": "wave 2, with 11-config-boot.md",
     "CTR-01|scan|scripts/check-peer-ranges.mjs": "wave 6, with 12-contracts.md",
     "CTR-01|spec|packages/sol/tests/@architecture/boundaries/no_runtime_dependencies.spec.ts": "wave 6, with 12-contracts.md",
-    "CTR-02|choke|packages/sol/src/adapters/tracer_diagnostics_channel.ts": "wave 6, with 12-contracts.md",
-    "CTR-02|exhaustive|packages/sol/src/contracts/tracer.ts": "wave 6, with 12-contracts.md",
     "CTR-02|spec|packages/sol/tests/@integration/fault_injection/span_reaches_exporter.spec.ts": "wave 6, with 12-contracts.md",
     "CTR-08|record|packages/sol/src/contracts/failure_policy.ts": "wave 6, with 12-contracts.md",
     "CTR-08|exhaustive|packages/sol/src/observability/resilience.ts": "wave 6, with 12-contracts.md",

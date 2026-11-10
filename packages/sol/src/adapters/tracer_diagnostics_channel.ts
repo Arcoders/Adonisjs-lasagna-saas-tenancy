@@ -35,6 +35,12 @@ import {
  * opened before it was known. It is also why `SpanAnnotations.set` has no return and no read: the
  * object belongs to the call, and a reader would be reading whatever a subscriber had not yet seen.
  */
+// @sol-invariant CTR-02 choke
+// CTR-02's transport choke. The span is both `Record`s, because the `Record` over a closed array IS
+// the mechanism: adding a member to either vocabulary fails to compile HERE until it is wired, where
+// a map filled on first use would answer `undefined` at runtime for the member nobody wired. These
+// two objects are also the only place in the package that names `diagnostics_channel`, so the span
+// is the whole of what "one file knows the transport" means.
 const TRACING_CHANNELS: Record<SolTraceChannel, diagnostics_channel.TracingChannel> = {
   'tenancy.http.resolve': diagnostics_channel.tracingChannel('tenancy.http.resolve'),
   'tenancy.run': diagnostics_channel.tracingChannel('tenancy.run'),
@@ -45,6 +51,7 @@ const TRACING_CHANNELS: Record<SolTraceChannel, diagnostics_channel.TracingChann
 const EVENT_CHANNELS: Record<SolEventChannel, diagnostics_channel.Channel> = {
   'dependency.degraded': diagnostics_channel.channel('dependency.degraded'),
 }
+// @sol-invariant-end CTR-02
 
 /**
  * The tracer sol ships, under its implementation name.

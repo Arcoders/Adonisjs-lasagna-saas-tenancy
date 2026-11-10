@@ -46,6 +46,13 @@
  * the same information arriving by the transport this contract has.
  */
 
+// @sol-invariant CTR-02 exhaustive
+// CTR-02's closed vocabularies. The span is BOTH arrays and the derived union, because the
+// exhaustiveness this invariant asks for is a property of the set a subscriber must be total over,
+// and `SOL_PUBLISHED_CHANNELS` is that set: it is derived from the two rather than listed, so a
+// channel cannot be added without appearing in it. The divergence from CTR-02's single
+// `SOL_TRACE_CHANNELS` is argued in the file docblock above, and the span covers both arrays so
+// that folding one into the other, or listing the union by hand, moves this fragment's hash.
 /**
  * The tracing channels sol publishes, closed so a subscriber can be total over them.
  *
@@ -84,6 +91,7 @@ export const SOL_PUBLISHED_CHANNELS: readonly string[] = [
   ...SOL_TRACE_CHANNELS,
   ...SOL_EVENT_CHANNELS,
 ]
+// @sol-invariant-end CTR-02
 
 /**
  * What a trace carries beside its name.
