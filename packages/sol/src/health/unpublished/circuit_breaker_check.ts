@@ -1,5 +1,4 @@
-import app from '@adonisjs/core/services/app'
-import CircuitBreakerService from '../../observability/unpublished/circuit_breaker_service.js'
+import { breaker } from '../../observability/breaker.js'
 import { auditCliAction } from '../../commands/audit_cli_action.js'
 import { lazyLogger } from '../../observability/unpublished/lazy_logger.js'
 import type { DoctorCheck, DiagnosisIssue } from '../types.js'
@@ -16,8 +15,7 @@ const circuitBreakerCheck: DoctorCheck = {
   description: 'Reports OPEN circuit breakers; with --fix, resets each one (closes it).',
 
   async run(ctx): Promise<DiagnosisIssue[]> {
-    const cb = await app.container.make(CircuitBreakerService)
-    const metrics = cb.getAllMetrics()
+    const metrics = breaker.getAllMetrics()
     const issues: DiagnosisIssue[] = []
 
     for (const [tenantId, m] of Object.entries(metrics)) {
@@ -39,7 +37,7 @@ const circuitBreakerCheck: DoctorCheck = {
       for (const issue of issues) {
         if (!issue.tenantId) continue
         try {
-          cb.reset(issue.tenantId)
+          breaker.reset(issue.tenantId)
           issue.meta = { ...(issue.meta ?? {}), fixed: true }
           // Audit the reset (the old --fix mutations recorded nothing).
           await auditCliAction(lazyLogger, {

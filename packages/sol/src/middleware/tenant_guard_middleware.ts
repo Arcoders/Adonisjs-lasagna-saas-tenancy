@@ -6,7 +6,7 @@ import TenantNotReadyException from '../exceptions/tenant_not_ready_exception.js
 import TenantSuspendedException from '../exceptions/tenant_suspended_exception.js'
 import TenantAccessForbiddenException from '../exceptions/tenant_access_forbidden_exception.js'
 import TenantMaintenanceException from '../exceptions/unpublished/tenant_maintenance_exception.js'
-import CircuitBreakerService from '../observability/unpublished/circuit_breaker_service.js'
+import { breaker } from '../observability/breaker.js'
 import AuthorizerRegistry from '../plugin/unpublished/authorizer_registry.js'
 import { tenantLifecycleDisposition } from './unpublished/tenant_lifecycle_disposition.js'
 import { HTTP_REFUSAL, REFUSED_BEFORE_AUTHORIZER } from './unpublished/http_refusal.js'
@@ -110,11 +110,10 @@ export default class TenantGuardMiddleware {
     // THROUGH the breaker is what lets repeated tenant-DB failures trip it
     // (a passive isOpen() read never accumulates failures, so the breaker could
     // never open). An already-OPEN breaker fast-fails here without probing.
-    const cbService = await app.container.make(CircuitBreakerService)
     try {
-      await cbService.run(tenant.id)
+      await breaker.run(tenant.id)
     } catch (err) {
-      if (cbService.isOpen(tenant.id) || cbService.isOpenRejection(err)) {
+      if (breaker.isOpen(tenant.id) || breaker.isOpenRejection(err)) {
         throw new CircuitOpenException()
       }
       // Probe failed while still CLOSED/HALF_OPEN (tenant DB unreachable but the

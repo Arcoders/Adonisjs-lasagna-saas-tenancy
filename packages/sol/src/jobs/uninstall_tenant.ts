@@ -6,7 +6,7 @@ import { admitTenantScope, OPERATIONAL_ADMITS } from '../scope/active_tenant_sco
 import { MAX_SCOPE_HORIZON_MS } from '../scope/horizon.js'
 import { DateTime } from 'luxon'
 import TenantQueueService from '../observability/unpublished/tenant_queue_service.js'
-import CircuitBreakerService from '../observability/unpublished/circuit_breaker_service.js'
+import { breaker } from '../observability/breaker.js'
 import HookRegistry from '../sdk/hook_registry.js'
 import { getActiveDriver } from '../isolation/active_driver.js'
 import { orphanedSchemaReport } from '../isolation/unpublished/orphaned_schema_report.js'
@@ -53,7 +53,7 @@ export default class UninstallTenant extends Job<UninstallTenantPayload> {
       await hooks.run('before', 'destroy', { tenant })
 
       await (await app.container.make(TenantQueueService)).destroy(tenant.id)
-      await (await app.container.make(CircuitBreakerService)).destroy(tenant.id)
+      await breaker.destroy(tenant.id)
 
       // Invariant A: deletedAt and status move together. Stamp the timestamp AND
       // flip status to 'deleted' so the two lifecycle axes never diverge (an

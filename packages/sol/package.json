@@ -121,24 +121,28 @@
     "@adonisjs/core": "^7.0.0",
     "@adonisjs/lucid": "^22.0.0",
     "@adonisjs/queue": ">=0.6.0 <1",
-    "@adonisjs/redis": "^10.0.0"
+    "@adonisjs/redis": "^10.0.0",
+    "opossum": "^9.0.0"
   },
   "dependencies": {
     "@types/luxon": "^3.0.0",
     "bentocache": "^1.0.0",
     "bullmq": "^5.0.0",
-    "luxon": "^3.0.0",
-    "opossum": "^9.0.0"
+    "luxon": "^3.0.0"
   },
   "devDependencies": {
     "@adonisjs/core": "^7.0.0",
     "@adonisjs/lucid": "^22.0.0",
     "@adonisjs/queue": "^0.6.0",
     "@adonisjs/redis": "^10.0.0",
-    "@types/opossum": "^8.1.9"
+    "@types/opossum": "^8.1.9",
+    "opossum": "^9.0.0"
   },
   "peerDependenciesMeta": {
     "@adonisjs/queue": {
+      "optional": true
+    },
+    "opossum": {
       "optional": true
     }
   },

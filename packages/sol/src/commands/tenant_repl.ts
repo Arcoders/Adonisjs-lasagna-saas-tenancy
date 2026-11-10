@@ -3,7 +3,7 @@ import type { CommandOptions } from '@adonisjs/core/types/ace'
 import { resolveTenantRepository } from '../sdk/resolve_tenant_repository.js'
 import AuditLogService from '../audit/audit_log_service.js'
 import TenantQueueService from '../observability/unpublished/tenant_queue_service.js'
-import CircuitBreakerService from '../observability/unpublished/circuit_breaker_service.js'
+import { breaker } from '../observability/breaker.js'
 import { getActiveDriver } from '../isolation/active_driver.js'
 import { admitTenantScope, OPERATIONAL_ADMITS } from '../scope/active_tenant_scope.js'
 import TenantLogContext from '../observability/tenant_log_context.js'
@@ -33,7 +33,6 @@ export default class TenantRepl extends BaseCommand {
     // suspended, failed or half provisioned, which is exactly when a REPL earns its keep.
     const scope = admitTenantScope({ tenant, entry: 'command', accepts: OPERATIONAL_ADMITS })
     const db = await driver.connect(scope)
-    const cb = await this.app.container.make(CircuitBreakerService)
     const queue = await this.app.container.make(TenantQueueService)
     const logCtx = await this.app.container.make(TenantLogContext)
 
@@ -51,7 +50,7 @@ export default class TenantRepl extends BaseCommand {
       // The feature-flag, webhook, branding and metrics services live in their own packages
       // and the kernel never imports a satellite package, so the REPL does not preload them.
       queue,
-      circuit: cb,
+      circuit: breaker,
       logCtx,
     })
 

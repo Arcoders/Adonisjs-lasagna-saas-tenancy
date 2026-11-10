@@ -1,5 +1,5 @@
 import app from '@adonisjs/core/services/app'
-import CircuitBreakerService from '../../observability/unpublished/circuit_breaker_service.js'
+import { breaker } from '../../observability/breaker.js'
 import TenantQueueService from '../../observability/unpublished/tenant_queue_service.js'
 import { collectTenantPoolStats } from './connection_pool_check.js'
 import { resolveTenantRepository } from '../../sdk/resolve_tenant_repository.js'
@@ -61,8 +61,7 @@ export async function collectSnapshot(options: CollectOptions = {}): Promise<Met
 
   let circuits = {}
   try {
-    const cb = await app.container.make(CircuitBreakerService)
-    circuits = cb.getAllMetrics()
+    circuits = breaker.getAllMetrics()
   } catch (err) {
     await warn('circuit_breaker_service_unavailable', err)
   }

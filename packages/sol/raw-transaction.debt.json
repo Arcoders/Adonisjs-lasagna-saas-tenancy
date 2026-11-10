@@ -354,13 +354,13 @@
         "why": "The healer asking information_schema and pg_database whether a tenant's schema or database exists at all. It reads the catalogue on the central connection precisely because the tenant's own connection is what may be missing, which is the state the healer exists for."
       }
     },
-    "src/observability/unpublished/circuit_breaker_service.ts": {
+    "src/adapters/breaker_opossum.ts": {
       "connection": {
         "count": 1,
         "planes": [
           "tenant"
         ],
-        "why": "The breaker's half-open probe, a `SELECT 1` on the tenant connection whose failures opened the circuit. It asks the driver for the connection name, so it reaches the same connection a scoped query would, and it runs on a timer with no caller above it, which is why no scope is present."
+        "why": "The breaker's connectivity probe, a `SELECT 1` on the tenant connection whose failures open the circuit. It asks the driver for the connection name, so it reaches the same connection a scoped query would, and it is fired by a circuit with no caller above it, which is why no scope is present. MOVED HERE BY CTR-02 of `12-contracts.md`, from `src/observability/unpublished/circuit_breaker_service.ts`, which this wave deleted: the probe is the adapter's now, because the adapter is the only file allowed to know what fires it. Rule 3 refused the stale row in the same run that rule 1 refused the new site, which is the ledger holding in both directions."
       }
     },
     "src/scope/platform_session.ts": {

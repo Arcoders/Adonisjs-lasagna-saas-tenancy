@@ -187,7 +187,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/extensions/router.ts` | `.` | `packages/sol/src/http/router_macros.ts` | unpublished | rewritten | split |  |
 | `src/freshness.ts` | `.`, `./services` | `packages/sol/src/sdk/freshness.ts` | `/sdk` | rewritten | doc-comment |  |
 | `src/health/assert_metrics_guarded.ts` | internal, 1 entry import it | `packages/sol/src/health/unpublished/assert_metrics_guarded.ts` | unpublished | carried |  |  |
-| `src/health/default_checks.ts` | `./health` | `packages/sol/src/health/unpublished/default_checks.ts` | unpublished | carried |  |  |
+| `src/health/default_checks.ts` | `./health` | `packages/sol/src/health/unpublished/default_checks.ts` | unpublished | carried |  | wave 6 |
 | `src/health/health_controller.ts` | `./health` | `packages/sol/src/health/unpublished/health_controller.ts` | unpublished | carried |  |  |
 | `src/health/health_service.ts` | `./health` | `packages/sol/src/health/health_service.ts` | `/health` | carried |  |  |
 | `src/health/index.ts` | `./health` |  | unpublished | dropped |  |  |
@@ -253,7 +253,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/providers/installers/isolation_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/isolation_wiring.ts` | unpublished | rewritten | barrel-no-successor | wave 3 |
 | `src/providers/installers/plugin_platform_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/plugin_platform_wiring.ts` | unpublished | rewritten | imports-departing |  |
 | `src/providers/installers/queue_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/queue_wiring.ts` | unpublished | rewritten | barrel-namespace |  |
-| `src/providers/installers/resilience_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/resilience_wiring.ts` | unpublished | rewritten | imports-departing |  |
+| `src/providers/installers/resilience_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/resilience_wiring.ts` | unpublished | rewritten | imports-departing | wave 6 |
 | `src/providers/installers/resolution_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/resolution_wiring.ts` | unpublished | rewritten | imports-departing |  |
 | `src/providers/installers/scheduler_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/scheduler_wiring.ts` | unpublished | carried |  |  |
 | `src/providers/installers/tenancy_context_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/tenancy_context_wiring.ts` | unpublished | carried |  |  |
@@ -297,7 +297,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/services/bootstrappers/transmit_bootstrapper.ts` | `.`, `./services` | `packages/sol/src/scope/transmit_bootstrapper.ts` | unpublished | carried |  |  |
 | `src/services/branding_service.ts` | `.`, `./services` | `@adonisjs-lasagna/branding` | unpublished | departs |  |  |
 | `src/services/capability_registry.ts` | `.`, `./plugin`, `./services` | `packages/sol/src/plugin/unpublished/capability_registry.ts` | unpublished | rewritten | seam-types |  |
-| `src/services/circuit_breaker_service.ts` | `.`, `./services` | `packages/sol/src/observability/unpublished/circuit_breaker_service.ts` | unpublished | carried |  |  |
+| `src/services/circuit_breaker_service.ts` | `.`, `./services` | `packages/sol/src/observability/unpublished/circuit_breaker_service.ts` | unpublished | carried |  | wave 6, deleted |
 | `src/services/compliance/compliance_report_service.ts` | `.`, `./services` | `@adonisjs-lasagna/compliance` | unpublished | departs |  |  |
 | `src/services/compliance/controls/access_authorization_control.ts` | `.`, `./services` | `@adonisjs-lasagna/compliance` | unpublished | departs |  |  |
 | `src/services/compliance/controls/audit_immutability_control.ts` | `.`, `./services` | `@adonisjs-lasagna/compliance` | unpublished | departs |  |  |
@@ -309,7 +309,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/services/compliance/types.ts` | `.`, `./services` | `@adonisjs-lasagna/compliance` | unpublished | departs |  |  |
 | `src/services/cross_domain_redirect_service.ts` | `.`, `./services` | `@adonisjs-lasagna/branding` | unpublished | departs |  |  |
 | `src/services/doctor/apply_fix.ts` | internal, 3 entries import it | `packages/sol/src/health/unpublished/apply_fix.ts` | unpublished | carried |  |  |
-| `src/services/doctor/checks/circuit_breaker_check.ts` | `.`, `./services` | `packages/sol/src/health/unpublished/circuit_breaker_check.ts` | unpublished | carried |  |  |
+| `src/services/doctor/checks/circuit_breaker_check.ts` | `.`, `./services` | `packages/sol/src/health/unpublished/circuit_breaker_check.ts` | unpublished | carried |  | wave 6 |
 | `src/services/doctor/checks/connection_pool_check.ts` | `.`, `./services` | `packages/sol/src/health/unpublished/connection_pool_check.ts` | unpublished | carried |  |  |
 | `src/services/doctor/checks/failed_tenants_check.ts` | `.`, `./services` | `packages/sol/src/health/unpublished/failed_tenants_check.ts` | unpublished | carried |  |  |
 | `src/services/doctor/checks/index.ts` | `.`, `./services` | `packages/sol/src/health/built_in_checks.ts` | `/health` | rewritten | imports-departing, re-exports | wave 4 |

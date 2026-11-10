@@ -1,6 +1,5 @@
-import app from '@adonisjs/core/services/app'
 import { getConfig } from '../../config.js'
-import CircuitBreakerService from '../../observability/unpublished/circuit_breaker_service.js'
+import { breaker } from '../../observability/breaker.js'
 import { collectTenantPoolStats } from './connection_pool_check.js'
 import replicaLagCheck from './replica_lag_check.js'
 import type { DoctorContext } from '../types.js'
@@ -132,8 +131,7 @@ export function registerDefaultChecks(svc: HealthService): HealthService {
       'circuit_breakers',
       makeCircuitBreakerCheck(async () => {
         try {
-          const cb = await app.container.make(CircuitBreakerService)
-          return cb.getAllMetrics()
+          return breaker.getAllMetrics()
         } catch {
           return {}
         }

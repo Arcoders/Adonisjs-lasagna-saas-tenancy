@@ -1,4 +1,6 @@
+export * from '../contracts/breaker.js'
 export * from '../contracts/tracer.js'
+export * from './breaker.js'
 export * from './cache.js'
 export * from './circuit_open_exception.js'
 export * from './dependency_outage.js'

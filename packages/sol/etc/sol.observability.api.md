@@ -12,6 +12,9 @@ import { LoggerService } from '@adonisjs/core/types';
 import type { QueryClientContract } from '@adonisjs/lucid/types/database';
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
 
+// @public
+export const breaker: TenantBreaker;
+
 // @public (undocumented)
 export function buildCache(): BentoCache<{
     cache: BentoStore;
@@ -47,6 +50,23 @@ export interface CacheStackOptions {
 }
 
 // @public
+export const CIRCUIT_STATES: readonly ["CLOSED", "HALF_OPEN", "OPEN"];
+
+// @public
+export interface CircuitMetrics {
+    // (undocumented)
+    failures: number;
+    // (undocumented)
+    fallbackCalls: number;
+    // (undocumented)
+    state: CircuitState;
+    // (undocumented)
+    successes: number;
+    // (undocumented)
+    tenantId: string;
+}
+
+// @public
 export class CircuitOpenException extends Exception {
     // (undocumented)
     static readonly code = "E_CIRCUIT_OPEN";
@@ -55,6 +75,9 @@ export class CircuitOpenException extends Exception {
     // (undocumented)
     static readonly status = 503;
 }
+
+// @public
+export type CircuitState = (typeof CIRCUIT_STATES)[number];
 
 // @public
 export type FailurePolicy = 'fail-open' | 'fail-closed';
@@ -119,6 +142,17 @@ export type SolTraceChannel = (typeof SOL_TRACE_CHANNELS)[number];
 export interface SpanAnnotations {
     // (undocumented)
     set(key: string, value: string | number | boolean): void;
+}
+
+// @public
+export interface TenantBreaker {
+    destroy(tenantId: string): Promise<void>;
+    getAllMetrics(): Record<string, CircuitMetrics>;
+    getMetrics(tenantId: string): CircuitMetrics | null;
+    isOpen(tenantId: string): boolean;
+    isOpenRejection(err: unknown): boolean;
+    reset(tenantId: string): void;
+    run(tenantId: string): Promise<void>;
 }
 
 // @public

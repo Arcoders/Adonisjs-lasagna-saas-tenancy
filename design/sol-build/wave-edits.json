@@ -73,7 +73,7 @@
     },
     "src/commands/tenant_repl.ts": {
       "wave": 3,
-      "why": "LIF-02 with LIF-04. The wide set, because an operator loading a tenant into a REPL is most often looking at one that is suspended, failed or half provisioned, which is when a REPL earns its keep."
+      "why": "LIF-02 with LIF-04. The wide set, because an operator loading a tenant into a REPL is most often looking at one that is suspended, failed or half provisioned, which is when a REPL earns its keep. CTR-02 then dropped the container resolution and put the published `breaker` into the REPL's context under the same name the operator already types, `circuit`."
     },
     "src/commands/tenant_reprovision.ts": {
       "wave": 3,
@@ -97,11 +97,11 @@
     },
     "src/health/metrics_collector.ts": {
       "wave": 4,
-      "why": "ISO-05. Reads the boot-recorded protected set into the snapshot, spread conditionally so the key is ABSENT rather than an empty array in a process that never booted sol. It reads what boot derived rather than re-deriving: the scrape runs much later on a different stack, and a second derivation there would let a model registered after boot change a number this boot already refused on. The reader is bound to a const before the spread because under `exactOptionalPropertyTypes` a second call is a second expression and the narrowing from the first does not reach it."
+      "why": "ISO-05. Reads the boot-recorded protected set into the snapshot, spread conditionally so the key is ABSENT rather than an empty array in a process that never booted sol. It reads what boot derived rather than re-deriving: the scrape runs much later on a different stack, and a second derivation there would let a model registered after boot change a number this boot already refused on. The reader is bound to a const before the spread because under `exactOptionalPropertyTypes` a second call is a second expression and the narrowing from the first does not reach it. CTR-02 then replaced the container resolution with the published `breaker`. The `try`/`catch` around it stays, and what it now guards is narrower and worth saying: the resolution could fail, a direct call cannot, so what is left to fail is `getAllMetrics` itself and the `circuit_breaker_service_unavailable` warning keeps its subject."
     },
     "src/health/metrics_exporter.ts": {
       "wave": 4,
-      "why": "ISO-05. `MetricsSnapshot` gains `rlsProtectedSet` and the renderer gains its family. It is OPTIONAL and rendered only when present, which is the distinction the invariant's observability half turns on: a scrape in a process that never booted sol has no answer, and three gauges reading zero would publish 'no relation is protected' as a measurement nobody made. Inside the family every plane is emitted including the ones with nothing on them, because a count of zero on an armed plane and a count of zero on a plane nobody walls are different states and the whole reason the family exists is that they used to be one silence."
+      "why": "ISO-05. `MetricsSnapshot` gains `rlsProtectedSet` and the renderer gains its family. It is OPTIONAL and rendered only when present, which is the distinction the invariant's observability half turns on: a scrape in a process that never booted sol has no answer, and three gauges reading zero would publish 'no relation is protected' as a measurement nobody made. Inside the family every plane is emitted including the ones with nothing on them, because a count of zero on an armed plane and a count of zero on a plane nobody walls are different states and the whole reason the family exists is that they used to be one silence. CTR-02 then moved `CircuitMetrics` out of the deleted service and into `src/contracts/breaker.ts`, and turned `CIRCUIT_STATE_VALUE` from a `Record<string, number>` read through a `?? 0` into a `Record<CircuitState, number>` read directly. That `??` was a defect and not a formality: `0` is the value of `CLOSED`, so a state the map did not know was scraped as a HEALTHY breaker, which is `01-diagnosis.md`'s R6 shape on the operator's own dashboard. Keyed on the closed vocabulary the record is total, so a fourth state now fails to compile here instead."
     },
     "src/isthmus/registry.ts": {
       "wave": 3,
@@ -117,11 +117,11 @@
     },
     "src/jobs/uninstall_tenant.ts": {
       "wave": 3,
-      "why": "LIF-02 with LIF-04. The same inversion. The wide set, because a teardown is exactly the operation that must work on a tenant nothing else will serve, which is the case LIF-03 is written for. SCP-01 then gave it the operational horizon, for the same reason as the install job."
+      "why": "LIF-02 with LIF-04. The same inversion. The wide set, because a teardown is exactly the operation that must work on a tenant nothing else will serve, which is the case LIF-03 is written for. SCP-01 then gave it the operational horizon, for the same reason as the install job. CTR-02 then replaced `(await app.container.make(CircuitBreakerService)).destroy(...)` with `breaker.destroy(...)`, one line, with the ordering this function was reordered for on 2026-11-06 untouched."
     },
     "src/middleware/tenant_guard_middleware.ts": {
       "wave": 3,
-      "why": "LIF-01. Reads the disposition's kind and takes its answer from HTTP_REFUSAL, so the 403-before-the-authorizer and 503-after-it ordering is carried as data in the map rather than by the two refusal names the vocabulary no longer has. LIF-02 then had it read the memoized scope and hand that to `tenancy.runForRequest`, failing closed when it is absent, because a miss there is a kernel defect in this file rather than a tenant in the wrong state and minting around the gap would hide it."
+      "why": "LIF-01. Reads the disposition's kind and takes its answer from HTTP_REFUSAL, so the 403-before-the-authorizer and 503-after-it ordering is carried as data in the map rather than by the two refusal names the vocabulary no longer has. LIF-02 then had it read the memoized scope and hand that to `tenancy.runForRequest`, failing closed when it is absent, because a miss there is a kernel defect in this file rather than a tenant in the wrong state and minting around the gap would hide it. CTR-02 then replaced `await app.container.make(CircuitBreakerService)` with the published `breaker` binding, so the HTTP path no longer resolves a container singleton before it can probe. The three calls underneath it, `run`, `isOpen` and `isOpenRejection`, are the same three: the contract was derived from this traffic rather than designed over it."
     },
     "src/middleware/tenant_lifecycle_disposition.ts": {
       "wave": 3,
@@ -129,7 +129,7 @@
     },
     "src/middleware/universal_middleware.ts": {
       "wave": 3,
-      "why": "LIF-01. One comparison, from a string equality to `.kind !== 'serve'`. LIF-02 then turned `#tryResolve` into a function that returns the SCOPE rather than the tenant, minted with `['serve']`, which is the honest set: the degrade above it returns null for every other disposition, so no other state reaches the mint."
+      "why": "LIF-01. One comparison, from a string equality to `.kind !== 'serve'`. LIF-02 then turned `#tryResolve` into a function that returns the SCOPE rather than the tenant, minted with `['serve']`, which is the honest set: the degrade above it returns null for every other disposition, so no other state reaches the mint. CTR-02 then made the same substitution this file's sibling made, from `app.container.make(CircuitBreakerService)` to the published `breaker`, with the same three calls unchanged."
     },
     "src/models/adapters/tenant_adapter.ts": {
       "wave": 3,
@@ -351,6 +351,23 @@
     "src/providers/multitenancy_provider.ts": {
       "wave": 4,
       "why": "Roots 1 and 4 of the round of 2026-11-07. The provider's `ready()` dispatch now catches, calls `stopServingAfterBootRefusal` and rethrows. ROOT 1: ISO-05's and ISO-06's choke moved to `ready` because that is the first phase whose model registry is complete, and the move was written down as 'the refusal still takes the process down, since a throw here rejects `app.start()`'. Two lenses reproduced that being false against the real `@adonisjs/application`: `app.start(cb)` awaits `warmUp()`, then `cb()`, which listens, and only then `providersManager.ready()`, so the rejection lands in the starter kit's `process.exitCode = 1` catch, and setting `exitCode` does not exit while a listening socket holds the loop open. The measured result was a process that kept serving requests, reported `isReady: false`, answered 200 on `/readyz` throughout, and had run only the installers up to the one that threw, so sol's own resolution-cache invalidation never armed. Moving the phase again is not available: `warmUp()` imports the host's models in its preloads and `app.booted(handler)` runs immediately once booted, so no phase both sees the registry and precedes the listen. ROOT 4: nothing held that this dispatch runs at all. One spec mentioned `SolProvider` and all six of its tests drove `register()`, so a lens planted `void installer.ready` and got the choke gate printing 'ISO-06's choke holds' at exit 0, the suite at its exact declared floor, a clean typecheck and `npm run check` at exit 0 over 26 guards; the same held for the `boot` and `start` loops and for removing `isolationWiring` from `INSTALLERS` outright. `sol_provider_lifecycle.spec.ts` now holds every phase against `INSTALLERS.length` and watches the refusal close the socket and end the process."
+    },
+    "src/services/circuit_breaker_service.ts": {
+      "wave": 6,
+      "deleted": true,
+      "why": "CTR-02, and the second declared deletion in this ledger after the tracer's. The whole 350-line service is replaced by three files: `src/contracts/breaker.ts` declaring `TenantBreaker` and importing nothing, `src/adapters/breaker_opossum.ts` holding the library behind a lazy `import()` with a `.catch(() => null)`, and the published binding at `src/observability/breaker.ts` that ABI-08 requires to live in a directory `/observability` owns. What licensed deleting rather than editing is the declaration at its heart: `getCircuit(tenantId: string): CircuitBreaker` returned opossum's own class, which is the mutant CTR-02 names, and MEASURED on the tree before the change, nothing outside the service ever called it. Its one caller was the service's own `run`. So the method that made this contract necessary left on a declaration nobody consumed, and the nine importers paid a rename rather than a rewrite. The markers map, the eviction policy, the Redis persistence and the restore gate all survive in the adapter with their reasoning intact; what is NEW is that the degraded circuit trips on its own, because section 4's claim that fail-fast survives the peer's absence was false against this body: every marker in it was written by an opossum `'open'` event. Re-verdicting the row to `rewritten` is what rule 2 refuses, since that deletes the ledger entry and with it the frozen anchor the carry exists to keep."
+    },
+    "src/services/doctor/checks/circuit_breaker_check.ts": {
+      "wave": 6,
+      "why": "CTR-02. The doctor check reads `getAllMetrics` and resets an open circuit under `--fix`, and both now go through the published `breaker` instead of `app.container.make(CircuitBreakerService)`. That removed this module's LAST use of `app`, so its `import app from '@adonisjs/core/services/app'` went with it, which is worth more than the line: a module importing that specifier in its body cannot be imported in a process that has not booted an app, which is the reason root 14 of the round of 2026-11-07 had no witness and is EGR-06's subject in wave 9. This file left that class without the wave that owns it, as a side effect of a rename."
+    },
+    "src/health/default_checks.ts": {
+      "wave": 6,
+      "why": "CTR-02. The `circuit_breakers` health check's thunk called `app.container.make(CircuitBreakerService)` inside a `try` and returned `{}` on failure; it calls the published `breaker` now and keeps the `try`. As in the doctor check, this was the file's last use of `app` and the `@adonisjs/core/services/app` import went with it, so another module leaves the class that cannot be imported in an unbooted process."
+    },
+    "src/providers/installers/resilience_wiring.ts": {
+      "wave": 6,
+      "why": "CTR-02. The breaker's `container.singleton` registration is DELETED here, and this is the one thing the design documents left open that this wave had to decide. ABI-08 requires the thing a host imports to be a declaration in a directory `/observability` owns, so the breaker is a `const` annotated with its interface; a container registration beside that const would be a second route to a SECOND object, and the breaker's whole state is two in-memory maps, so one tenant could fail fast on one route and not on the other. What the registration bought was the container's swap seam, which MEASURED on the tree nothing used: no spec in this repository resolved that class. What replaces it for a case is `createBreaker(seams)`, which injects the clock, Redis, the probe and the library loader, and so reaches the degraded mode a container swap never could. The installer's docblock keeps the fact it carried, that the breaker owns no libuv handle to drain, because that is still true and `shutdown_handles.ts` still says it."
     }
   }
 }

@@ -12,7 +12,7 @@ import { admitTenantScope } from '../../scope/active_tenant_scope.js'
 import type { ActiveTenantScope } from '../../types/scope.js'
 import { isUuidV4 } from '../../sdk/identifier.js'
 import { tenantLifecycleDisposition } from './tenant_lifecycle_disposition.js'
-import CircuitBreakerService from '../../observability/unpublished/circuit_breaker_service.js'
+import { breaker } from '../../observability/breaker.js'
 import CircuitOpenException from '../../observability/circuit_open_exception.js'
 import { tenancy } from '../../tenancy.js'
 import app from '@adonisjs/core/services/app'
@@ -139,11 +139,10 @@ export default class UniversalMiddleware {
     // Drive the tenant breaker so universal-route traffic trips it too: a named
     // tenant whose DB stops responding must fail closed (503), never degrade to
     // central. That would serve a tenant-targeted request without its data.
-    const cbService = await app.container.make(CircuitBreakerService)
     try {
-      await cbService.run(tenant.id)
+      await breaker.run(tenant.id)
     } catch (err) {
-      if (cbService.isOpen(tenant.id) || cbService.isOpenRejection(err)) {
+      if (breaker.isOpen(tenant.id) || breaker.isOpenRejection(err)) {
         throw new CircuitOpenException()
       }
       throw mapTenantConnectError('tenant.circuit_probe', err, tenant.id)

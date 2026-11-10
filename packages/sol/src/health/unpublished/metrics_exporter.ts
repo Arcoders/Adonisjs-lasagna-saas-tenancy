@@ -1,4 +1,4 @@
-import type { CircuitMetrics } from '../../observability/unpublished/circuit_breaker_service.js'
+import type { CircuitMetrics, CircuitState } from '../../contracts/breaker.js'
 import type { TenantQueueStats } from '../../observability/unpublished/tenant_queue_service.js'
 import type { TenantPoolStat } from './connection_pool_check.js'
 import type { IsthmusCountersSnapshot } from '../../isthmus/audit.js'
@@ -52,7 +52,15 @@ export interface MetricsSnapshot {
   rlsProtectedSet?: readonly ProtectedPlaneStat[]
 }
 
-const CIRCUIT_STATE_VALUE: Record<string, number> = { CLOSED: 0, HALF_OPEN: 1, OPEN: 2 }
+/**
+ * The gauge value per circuit state, total over CTR-02's closed `CIRCUIT_STATES`.
+ *
+ * It was `Record<string, number>` read through a `?? 0`, and `0` is the value of `CLOSED`, so a
+ * state the map did not know was scraped as a HEALTHY breaker: an absence folded into a real
+ * answer, which is `01-diagnosis.md`'s R6 shape on the operator's own dashboard. Keyed on
+ * `CircuitState` the record is total, the `??` is gone, and a fourth state fails to compile here.
+ */
+const CIRCUIT_STATE_VALUE: Record<CircuitState, number> = { CLOSED: 0, HALF_OPEN: 1, OPEN: 2 }
 
 function escapeLabel(value: string): string {
   return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n')
@@ -102,7 +110,7 @@ export function renderPrometheus(snapshot: MetricsSnapshot): string {
   lines.push('# TYPE multitenancy_circuit_successes_total counter')
   for (const [tenantId, m] of Object.entries(snapshot.circuits)) {
     const labels = { tenant_id: tenantId }
-    lines.push(metricLine('multitenancy_circuit_state', labels, CIRCUIT_STATE_VALUE[m.state] ?? 0))
+    lines.push(metricLine('multitenancy_circuit_state', labels, CIRCUIT_STATE_VALUE[m.state]))
     lines.push(metricLine('multitenancy_circuit_failures_total', labels, m.failures))
     lines.push(metricLine('multitenancy_circuit_successes_total', labels, m.successes))
   }
