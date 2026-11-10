@@ -1,5 +1,5 @@
 import type { CircuitMetrics, CircuitState } from '../../contracts/breaker.js'
-import type { TenantQueueStats } from '../../observability/unpublished/tenant_queue_service.js'
+import type { TenantQueueStats } from '../../contracts/queue.js'
 import type { TenantPoolStat } from './connection_pool_check.js'
 import type { IsthmusCountersSnapshot } from '../../isthmus/audit.js'
 import { ISTHMUS_REGISTRY } from '../../isthmus/registry.js'

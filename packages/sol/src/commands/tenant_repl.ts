@@ -2,7 +2,7 @@ import { BaseCommand, args } from '@adonisjs/core/ace'
 import type { CommandOptions } from '@adonisjs/core/types/ace'
 import { resolveTenantRepository } from '../sdk/resolve_tenant_repository.js'
 import AuditLogService from '../audit/audit_log_service.js'
-import TenantQueueService from '../observability/unpublished/tenant_queue_service.js'
+import { queue } from '../observability/queue.js'
 import { breaker } from '../observability/breaker.js'
 import { getActiveDriver } from '../isolation/active_driver.js'
 import { admitTenantScope, OPERATIONAL_ADMITS } from '../scope/active_tenant_scope.js'
@@ -33,7 +33,6 @@ export default class TenantRepl extends BaseCommand {
     // suspended, failed or half provisioned, which is exactly when a REPL earns its keep.
     const scope = admitTenantScope({ tenant, entry: 'command', accepts: OPERATIONAL_ADMITS })
     const db = await driver.connect(scope)
-    const queue = await this.app.container.make(TenantQueueService)
     const logCtx = await this.app.container.make(TenantLogContext)
 
     const repl = await this.app.container.make('repl')

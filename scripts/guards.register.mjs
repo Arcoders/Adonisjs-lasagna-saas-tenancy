@@ -557,7 +557,53 @@ export const REGISTER = [
   { file: 'check-plugin-keys.mjs', state: AWAITED, wave: 5, why: 'every scheduler identifier that must stay coherent; the plugin platform is wave 5' },
   { file: 'check-no-silent-catch.mjs', state: AWAITED, wave: 5, why: 'bans a silently swallowed catch on the plugin-platform seam files, which arrive in wave 5' },
   { file: 'check-extension-contracts.mjs', state: AWAITED, wave: 6, why: "every surface hosting third-party extensions declares a contract version; `12-contracts.md` is wave 6" },
-  { file: 'check-peer-ranges.mjs', state: AWAITED, wave: 6, why: 'the peer ranges across the kernel and the satellites that declare them; wave 6 is where the dependency contracts land' },
+  {
+    file: 'check-peer-ranges.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    // CTR-01's scan. This row was AWAITED with `wave: 6` from the day the register was written,
+    // which is the register working as designed: a guard a document names before it exists carries
+    // a row saying which wave brings it, and the wave has arrived.
+    //
+    // ITS SIXTH RULE CLOSED A GAP WAVE 6 LEFT OPEN FOR EXACTLY ONE COMMIT. The breaker landed its
+    // adapter on 2026-11-10 behind a lazy `import('opossum')` with a `.catch(() => null)`, and
+    // turning that into a static top-level import left the typecheck clean, the suite at its exact
+    // declared floor and all nineteen goldens byte-identical, because the package is installed here
+    // and the type position does not move. Rule 4 cannot see it either, since the package IS
+    // declared. So the lazy half of CTR-02's statement rested on review until this rule existed.
+    //
+    // ITS FIRST REAL RUN FOUND A FACT NO DOCUMENT HERE HAD WRITTEN DOWN. Four job modules do
+    // `class X extends Job<...>` from `@adonisjs/queue`, and a base class cannot arrive through a
+    // lazy import, so that package is optional for the PACKAGE and required for the `/jobs` ENTRY.
+    // Nothing in `peerDependenciesMeta` can express that, so it is declared in LAZY_EXCEPTIONS with
+    // the consequence spelt out: a host without it loses one entry and keeps every other one.
+    why: "CTR-01's scan, six rules: `dependencies` is {}, every declared peer is a devDependency so both postures of a contract can actually be run, the optional set is coherent and luxon is not in it per CTR-03, no undeclared specifier under sol's source, the `@opentelemetry/api` literal is a violation declared or not, and an optional peer is reached only by a lazy `import()` carrying a `.catch` and only from `src/adapters/`. Specifiers come off the TypeScript parse tree and never off a grep, because four files in this package name a third-party package in PROSE on purpose in order to explain why it is absent. Five declared exceptions, held both ways. 59 self-test cases",
+  },
+  {
+    file: 'check-tenant-cache-reads.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    // CTR-09's door, which its own mechanism field named and no register row anticipated. That
+    // block is explicit that this residue cannot be closed with types and that a contract is a door
+    // rather than a wall, so the scan IS the mechanism, and the module states the honest bound: a
+    // namespace assembled at runtime is reached by nothing here.
+    //
+    // THE OBVIOUS SUBJECT DOES NOT SURVIVE THIS TREE, which is why the rules are aimed elsewhere.
+    // CTR-09 says "any tenant-prefixed namespace", and measured on 2026-11-10 `'tenant:'` opens the
+    // name of every ace command sol ships and `'tenant_'` opens `tenant_audit_logs`, `tenant_id`,
+    // the breaker's circuit label and the configured queue prefix. A rule over either literal would
+    // report dozens of lines with nothing to do with a cache, and the cheap repair would be
+    // renaming a command.
+    //
+    // THREE OF ITS OWN DEFECTS CAME OUT OF ITS FIRST REAL RUN and each has a case now. `name in
+    // WITHDRAWN` walks the prototype chain, so `constructor` read as a withdrawn cache spelling
+    // with `function Object() { [native code] }` printed as its reason. The walk reached `build/`
+    // and a leftover `.tmp-provider-wiring-<pid>/app/node_modules/` holding a VENDORED COPY of
+    // pre-change sol, so it judged its own emitted output and a snapshot of its own past as
+    // unmigrated source. And the message printed the receiver including the member, reading
+    // `getCache().namespace.namespace(`.
+    why: "CTR-09's workspace scan, three rules off the parse tree: no `.namespace(` call outside the cache adapter, the five spellings wave 6 withdrew stay withdrawn as a ratchet that only tightens, and `TENANT_CACHE_PREFIX` has exactly two production readers, the contract that declares it and the adapter that applies it, held in BOTH directions so the adapter dropping its own read is a violation too. Tests are out of subject on purpose, because a case asserting the prefix is what makes rule 3 worth anything. 36 self-test cases",
+  },
   { file: 'check-quota-key-tenant-scoped.mjs', state: AWAITED, wave: 7, why: 'the quota reservation cost model; metering is wave 7' },
   { file: 'check-safe-fetch-classification.mjs', state: AWAITED, wave: 9, why: 'a SafeFetchError is never classified by its class alone; egress is wave 9' },
   { file: 'check-satellite-graduation.mjs', state: AWAITED, wave: 10, why: 'the label a satellite may carry and the merged coverage floor it must declare; the first satellites here are wave 10' },

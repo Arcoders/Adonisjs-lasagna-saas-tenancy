@@ -15,6 +15,8 @@
     "ANC-06|scan|design/sol-build/check-anchors.mjs": "9e24d0d95f16f462",
     "ANC-07|scan|design/sol-build/build-invariants.mjs": "a2ced1555ab0e4fc",
     "ANC-08|scan|design/sol-build/check-anchors.mjs": "d5eb9589fae98f30",
+    "CTR-01|scan|scripts/check-peer-ranges.mjs": "6196b3508d4f0ff6",
+    "CTR-01|spec|packages/sol/tests/@architecture/boundaries/no_runtime_dependencies.spec.ts": "0fba24ba8b2408a5",
     "CTR-02|choke|packages/sol/src/adapters/tracer_diagnostics_channel.ts": "adf0e8cd14bf6de3",
     "CTR-02|exhaustive|packages/sol/src/contracts/tracer.ts": "d49e050d3d68b755",
     "GRD-05|scan|design/sol-build/check-isthmus-pillar.mjs": "ed0787f17da44c02",

@@ -1,6 +1,6 @@
 import app from '@adonisjs/core/services/app'
 import { breaker } from '../../observability/breaker.js'
-import TenantQueueService from '../../observability/unpublished/tenant_queue_service.js'
+import { queue as tenantQueue } from '../../observability/queue.js'
 import { collectTenantPoolStats } from './connection_pool_check.js'
 import { resolveTenantRepository } from '../../sdk/resolve_tenant_repository.js'
 import { snapshotIsthmusCounters } from '../../isthmus/audit.js'
@@ -69,12 +69,12 @@ export async function collectSnapshot(options: CollectOptions = {}): Promise<Met
   let queues: any[] = []
   if (includeQueues) {
     try {
-      // Resolve the singleton so the map reflects queues this process has
-      // dispatched to (a fresh `new TenantQueueService()` always reported an
-      // empty map). Per-process by design; scrape every instance for a full
-      // fleet view.
-      const qs = await app.container.make(TenantQueueService)
-      queues = await qs.getAllStats()
+      // The published binding is the one instance, so the map reflects queues this process has
+      // dispatched to. A fresh instance always reported an empty map, which is why the carried code
+      // resolved the container singleton here and why CTR-02 withdrew the registration rather than
+      // leaving a second route to a second map. Per-process by design; scrape every instance for a
+      // full fleet view.
+      queues = await tenantQueue.getAllStats()
     } catch (err) {
       await warn('queue_stats_unavailable', err)
     }

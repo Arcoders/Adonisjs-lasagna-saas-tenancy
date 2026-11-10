@@ -5,7 +5,7 @@ import { getConfig } from '../config.js'
 import { resolveTenantRepository } from '../sdk/resolve_tenant_repository.js'
 import { admitTenantScope } from '../scope/active_tenant_scope.js'
 import { MAX_SCOPE_HORIZON_MS } from '../scope/horizon.js'
-import TenantQueueService from '../observability/unpublished/tenant_queue_service.js'
+import { queue } from '../observability/queue.js'
 import HookRegistry from '../sdk/hook_registry.js'
 import { getActiveDriver } from '../isolation/active_driver.js'
 import { isProvisionableDriver } from '../isolation/driver.js'
@@ -87,7 +87,7 @@ export default class InstallTenant extends Job<InstallTenantPayload> {
           // hooks. audit:false: the tenant creation is already audited by its own
           // create path. A failure here falls through to the catch → `failed`, never
           // a half-baked active.
-          ;(await app.container.make(TenantQueueService)).getOrCreate(tenant.id)
+          await queue.warm(tenant.id)
           logger.info({ tenantId: tenant.id }, 'Tenant queue initialized')
           await hooks.run('after', 'provision', { tenant })
           await TenantProvisioned.dispatch(tenant)
@@ -139,7 +139,7 @@ export default class InstallTenant extends Job<InstallTenantPayload> {
         throw error
       }
       logger.info({ tenantId: tenant.id }, 'Tenant provisioned successfully')
-      ;(await app.container.make(TenantQueueService)).getOrCreate(tenant.id)
+      await queue.warm(tenant.id)
       logger.info({ tenantId: tenant.id }, 'Tenant queue initialized')
 
       await hooks.run('after', 'provision', { tenant })

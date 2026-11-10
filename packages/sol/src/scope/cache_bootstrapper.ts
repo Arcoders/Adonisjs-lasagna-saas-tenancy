@@ -1,84 +1,76 @@
 import type { BootstrapperContext, TenantBootstrapper } from '../types/bootstrapper.js'
-import { getCache } from '../observability/cache.js'
+import { cacheFor } from '../observability/cache.js'
 import { tenancy } from '../tenancy.js'
-import { assertSafeIdentifier } from '../sdk/guarded_identifier.js'
-
-type CacheNamespace = ReturnType<ReturnType<typeof getCache>['namespace']>
-type NamespaceFactory = (namespace: string) => CacheNamespace
+import type { TenantCache } from '../contracts/cache.js'
 
 /**
- * The fixed string prefix prepended to a tenant's id to form its cache
- * namespace key. Every per-tenant Redis entry is stored under `tenant_<id>`,
- * which keeps one tenant's cached values isolated from another's within the
- * active scope. Used by the cache bootstrapper's `enter` step and by
- * `tenantCache()` when deriving the namespace for the current `tenancy.run()`.
- */
-export const CACHE_NAMESPACE_PREFIX = 'tenant_'
-
-let namespaceFactory: NamespaceFactory = (name) => getCache().namespace(name)
-
-/**
- * Test-only: swap the namespace factory so unit tests can avoid opening a
- * real Redis connection. Pass `undefined` to restore the default.
- */
-export function __setNamespaceFactoryForTests(factory: NamespaceFactory | undefined): void {
-  namespaceFactory = factory ?? ((name) => getCache().namespace(name))
-}
-
-/**
- * Build a `TenantBootstrapper` that prepares a per-tenant cache namespace
- * for the active `tenancy.run()` scope. Custom factories can be passed for
- * testing; production code should use the default exported singleton.
+ * The cache bootstrapper, rewritten onto CTR-02's contract.
  *
- * The bootstrapper's `enter` materializes the namespace eagerly (so any
- * factory failure surfaces at scope entry, not on first `tenantCache()`
- * call). The handle itself is re-derived on demand via `tenancy.currentId()`,
- * so namespaces never leak between scopes.
+ * TWO THINGS LEFT THIS FILE AND THE FIRST WAS A DEFECT. It declared
+ * `CACHE_NAMESPACE_PREFIX = 'tenant_'` and namespaced on it, while `cacheFor` namespaced on
+ * `tenant:`. Both are the tenant-scoped cache for the same tenant and they did not share a
+ * namespace, so a value written through `cacheFor` was invisible to `tenantCache()` and back, and
+ * every tenant quietly had two caches. There is one prefix now, `TENANT_CACHE_PREFIX` in
+ * `contracts/cache.ts`, applied in the adapter and nowhere else, which is what CTR-09's scan holds.
+ * Neither prefix was published and no golden carried either, so what the unification costs is that
+ * entries cached under `tenant_` on a running host are not read after an upgrade, which for a cache
+ * is a miss.
+ *
+ * THE SECOND WAS `getCache().namespace(name)`, in three places here: the factory default, the test
+ * seam's restore arm, and the derived `CacheNamespace` type. That expression is CTR-09's named
+ * residue and it no longer compiles, because `SharedCache` has no `namespace` method. What replaces
+ * the factory seam is nothing at all: the seam existed so a unit test could avoid opening a real
+ * Redis connection, and MEASURED on 2026-11-10 no test under `tests/` called
+ * `__setNamespaceFactoryForTests` or `createCacheBootstrapper`. The adapter's own `loadLibrary` seam
+ * is the replacement and a better one, since it substitutes the whole library rather than one
+ * expression, so the seam and its restore arm are withdrawn rather than translated. The only
+ * in-tree consumer of this module is `boot/tenancy_context_wiring.ts`, which registers the default
+ * singleton.
  */
-export function createCacheBootstrapper(factory?: NamespaceFactory): TenantBootstrapper {
-  const f = factory ?? namespaceFactory
+
+/**
+ * Build a `TenantBootstrapper` that prepares a per-tenant cache handle for the active
+ * `tenancy.run()` scope.
+ *
+ * The `enter` hook materialises the handle eagerly, so a broken cache surfaces at scope entry
+ * rather than deep inside user code on the first read. The handle itself is discarded and
+ * {@link tenantCache} re-derives it on demand from `tenancy.currentId()`, which is what keeps a
+ * namespace from leaking between scopes. Validation of the tenant id happens inside the adapter,
+ * which is the only place a namespace is built, so it cannot be skipped by a caller that reaches
+ * `cacheFor` another way.
+ */
+export function createCacheBootstrapper(): TenantBootstrapper {
   return {
     name: 'cache',
     enter(ctx: BootstrapperContext) {
-      // Validate now so a malformed id never lands in a cache namespace
-      // (the namespace `tenant_<id>` keys every Redis entry for the scope;
-      // an injected separator could let one tenant read another's cache).
-      assertSafeIdentifier(ctx.tenant.id, 'tenant id')
-      // Materialize once so a broken factory throws at the boundary, not
-      // deep in user code. The handle is discarded. `tenantCache()` will
-      // re-derive when callers ask for it.
-      f(`${CACHE_NAMESPACE_PREFIX}${ctx.tenant.id}`)
+      // Materialise once so a malformed id fails at the boundary. `cacheFor` asserts the id is a
+      // safe identifier before it builds the prefix, which is the guard this hook used to apply
+      // itself and now shares with every other entrant.
+      cacheFor(ctx.tenant.id)
     },
   }
 }
 
 /**
- * Default `TenantBootstrapper` singleton named `cache` that prepares a
- * per-tenant cache namespace whenever a `tenancy.run()` scope is entered. Its
- * `enter` hook validates the tenant id with `assertSafeIdentifier` and then
- * eagerly materializes the `tenant_<id>` namespace through the configured
- * factory, so a malformed id or a broken factory fails at scope entry rather
- * than later inside user code. The namespace handle itself is re-derived on
- * demand by `tenantCache()`, keeping cache entries isolated between tenants.
+ * Default `TenantBootstrapper` named `cache`, registered by the provider unless a host has its own.
  */
 const cacheBootstrapper = createCacheBootstrapper()
 
 export default cacheBootstrapper
 
 /**
- * Returns the cache namespace bound to the active `tenancy.run()` scope.
- * Throws outside a scope; use `getCache()` directly for non-tenant access.
+ * The cache bound to the active `tenancy.run()` scope.
+ *
+ * Throws outside a scope, because there is no tenant to namespace on and answering with the process
+ * cache would hand a caller that asked for one tenant's cache a store shared by all of them. Use
+ * `getCache()` for non-tenant access, which is a different type for that reason.
  */
-export function tenantCache(): CacheNamespace {
+export function tenantCache(): TenantCache {
   const id = tenancy.currentId()
   if (!id) {
     throw new Error(
       'tenantCache() called outside a tenancy.run() scope. Wrap your code in tenancy.run(tenant, fn) or use getCache() for non-tenant cache access.'
     )
   }
-  // Defense-in-depth: `tenantCache()` can be called directly (e.g. inside a
-  // custom hook) after the scope is established, so validate here too. It's the
-  // same guard the other bootstrapper helpers (drive/mail/session/transmit) apply.
-  assertSafeIdentifier(id, 'tenant id')
-  return namespaceFactory(`${CACHE_NAMESPACE_PREFIX}${id}`)
+  return cacheFor(id)
 }

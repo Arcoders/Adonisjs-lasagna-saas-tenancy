@@ -1,6 +1,6 @@
 import app from '@adonisjs/core/services/app'
 import { getConfig } from '../../config.js'
-import TenantQueueService from '../../observability/unpublished/tenant_queue_service.js'
+import { queue } from '../../observability/queue.js'
 import type { DoctorCheck, DiagnosisIssue } from '../types.js'
 
 const FAILED_THRESHOLD = 1
@@ -20,7 +20,6 @@ const queueStuckCheck: DoctorCheck = {
     'Flags tenant queues with failed jobs, delayed backlogs, or jobs that have been active for too long (stalled).',
 
   async run(ctx): Promise<DiagnosisIssue[]> {
-    const svc = await app.container.make(TenantQueueService)
     const issues: DiagnosisIssue[] = []
     const stalledMinutes = getConfig().doctor?.queueStalledMinutes ?? DEFAULT_STALLED_MINUTES
     const stalledMs = stalledMinutes * 60_000
@@ -28,32 +27,17 @@ const queueStuckCheck: DoctorCheck = {
     for (const tenant of ctx.tenants) {
       if (!tenant.isActive && !tenant.isSuspended) continue
       try {
-        // One short-lived handle per tenant for the whole inspection (counts +
-        // active-job listing), closed afterwards. The doctor runs over HTTP
-        // (`GET /health/report`); a persistent handle per tenant would leak an
-        // ioredis connection on every probe.
-        const { stats, activeJobs } = await svc.withTempQueue(tenant.id, async (queue) => {
-          const counts = await queue.getJobCounts(
-            'waiting',
-            'active',
-            'completed',
-            'failed',
-            'delayed'
-          )
-          const active = (counts.active ?? 0) > 0 ? await queue.getActive(0, 50) : []
-          return {
-            stats: {
-              tenantId: tenant.id,
-              queueName: svc.getQueueName(tenant.id),
-              waiting: counts.waiting ?? 0,
-              active: counts.active ?? 0,
-              completed: counts.completed ?? 0,
-              failed: counts.failed ?? 0,
-              delayed: counts.delayed ?? 0,
-            },
-            activeJobs: active,
-          }
-        })
+        // One short-lived handle per tenant for the whole inspection, counts plus the
+        // active-job listing, closed afterwards. The doctor runs over HTTP
+        // (`GET /health/report`); a persistent handle per tenant would leak an ioredis
+        // connection on every probe.
+        //
+        // THIS WAS `withTempQueue(id, fn)` AND THE CHANGE IS CTR-02'S POINT. That seam handed this
+        // callback the ENGINE's own queue object, so whatever this file chose to call on it was part
+        // of sol's surface and no contract could cover it. The three lines below are what this
+        // caller actually did with it, measured and named: counts, and the active jobs when any job
+        // is active. The second round trip is still conditional, inside the adapter now.
+        const { stats, activeJobs } = await queue.inspect(tenant.id)
 
         if (stats.failed >= FAILED_THRESHOLD) {
           issues.push({

@@ -120,7 +120,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/commands/tenant_migrate_fresh.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/tenant_migrate_fresh.ts` | unpublished | carried |  | wave 3 |
 | `src/commands/tenant_migrate_rollback.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/tenant_migrate_rollback.ts` | unpublished | carried |  | wave 3 |
 | `src/commands/tenant_purge_expired.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/tenant_purge_expired.ts` | unpublished | carried |  |  |
-| `src/commands/tenant_queue_stats.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/tenant_queue_stats.ts` | unpublished | carried |  |  |
+| `src/commands/tenant_queue_stats.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/tenant_queue_stats.ts` | unpublished | carried |  | wave 6 |
 | `src/commands/tenant_repl.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/tenant_repl.ts` | unpublished | rewritten | imports-departing | wave 3 |
 | `src/commands/tenant_reprovision.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/tenant_reprovision.ts` | unpublished | carried |  | wave 3 |
 | `src/commands/tenant_satellite_remove.ts` | named, by `src/commands/commands.json` | `packages/sol/src/commands/tenant_satellite_remove.ts` | unpublished | carried |  |  |
@@ -252,7 +252,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/providers/installers/installer.ts` | internal, 1 entry import it | `packages/sol/src/boot/installer.ts` | unpublished | carried |  |  |
 | `src/providers/installers/isolation_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/isolation_wiring.ts` | unpublished | rewritten | barrel-no-successor | wave 3 |
 | `src/providers/installers/plugin_platform_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/plugin_platform_wiring.ts` | unpublished | rewritten | imports-departing |  |
-| `src/providers/installers/queue_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/queue_wiring.ts` | unpublished | rewritten | barrel-namespace |  |
+| `src/providers/installers/queue_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/queue_wiring.ts` | unpublished | rewritten | barrel-namespace | wave 6 |
 | `src/providers/installers/resilience_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/resilience_wiring.ts` | unpublished | rewritten | imports-departing | wave 6 |
 | `src/providers/installers/resolution_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/resolution_wiring.ts` | unpublished | rewritten | imports-departing |  |
 | `src/providers/installers/scheduler_wiring.ts` | internal, 1 entry import it | `packages/sol/src/boot/scheduler_wiring.ts` | unpublished | carried |  |  |
@@ -264,7 +264,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/providers/resolver_chain.ts` | internal, 5 entries import it | `packages/sol/src/identity/resolver_chain.ts` | unpublished | rewritten | barrel-no-successor |  |
 | `src/providers/secret_config_fields.ts` | internal, 1 entry import it | `packages/sol/src/boot/secret_config_fields.ts` | unpublished | carried |  | wave 4 |
 | `src/providers/shutdown_caches.ts` | internal, 1 entry import it | `packages/sol/src/boot/shutdown_caches.ts` | unpublished | rewritten | seam |  |
-| `src/providers/shutdown_handles.ts` | internal, 1 entry import it | `packages/sol/src/boot/shutdown_handles.ts` | unpublished | carried |  |  |
+| `src/providers/shutdown_handles.ts` | internal, 1 entry import it | `packages/sol/src/boot/shutdown_handles.ts` | unpublished | carried |  | wave 6 |
 | `src/rollup.ts` | internal, 4 entries import it | `@adonisjs-lasagna/metrics` | unpublished | departs |  |  |
 | `src/sdk/api_version.ts` | `./sdk` | `packages/sol/src/sdk/api_version.ts` | `/sdk` | rewritten | old-name |  |
 | `src/sdk/assert_never.ts` | `./plugin`, `./sdk` | `packages/sol/src/sdk/assert_never.ts` | `/sdk` | carried |  |  |
@@ -289,7 +289,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/services/audit_log_service.ts` | `.`, `./services` | `packages/sol/src/audit/audit_log_service.ts` | `/audit` | rewritten | doc-comment | wave 4 |
 | `src/services/authorizer_registry.ts` | `./plugin` | `packages/sol/src/plugin/unpublished/authorizer_registry.ts` | unpublished | rewritten | seam-types |  |
 | `src/services/bootstrapper_registry.ts` | `.`, `./services` | `packages/sol/src/scope/bootstrapper_registry.ts` | unpublished | rewritten | seam-types |  |
-| `src/services/bootstrappers/cache_bootstrapper.ts` | `.`, `./services` | `packages/sol/src/scope/cache_bootstrapper.ts` | unpublished | carried |  |  |
+| `src/services/bootstrappers/cache_bootstrapper.ts` | `.`, `./services` | `packages/sol/src/scope/cache_bootstrapper.ts` | unpublished | carried |  | wave 6 |
 | `src/services/bootstrappers/drive_bootstrapper.ts` | `.`, `./services` | `packages/sol/src/scope/drive_bootstrapper.ts` | unpublished | carried |  |  |
 | `src/services/bootstrappers/index.ts` | `.`, `./services` |  | unpublished | dropped |  |  |
 | `src/services/bootstrappers/mail_bootstrapper.ts` | `.`, `./services` | `packages/sol/src/scope/mail_bootstrapper.ts` | unpublished | carried |  |  |
@@ -321,7 +321,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/services/doctor/checks/pgbouncer_check.ts` | `.`, `./services` | `packages/sol/src/health/unpublished/pgbouncer_check.ts` | unpublished | carried |  |  |
 | `src/services/doctor/checks/pgvector_extension_check.ts` | `.`, `./services` | `packages/sol/src/health/pgvector_extension_check.ts` | `/health` | carried |  |  |
 | `src/services/doctor/checks/provisioning_stalled_check.ts` | `.`, `./services` | `packages/sol/src/health/unpublished/provisioning_stalled_check.ts` | unpublished | carried |  |  |
-| `src/services/doctor/checks/queue_stuck_check.ts` | `.`, `./services` | `packages/sol/src/health/unpublished/queue_stuck_check.ts` | unpublished | carried |  |  |
+| `src/services/doctor/checks/queue_stuck_check.ts` | `.`, `./services` | `packages/sol/src/health/unpublished/queue_stuck_check.ts` | unpublished | carried |  | wave 6 |
 | `src/services/doctor/checks/replica_lag_check.ts` | `.`, `./services` | `packages/sol/src/health/unpublished/replica_lag_check.ts` | unpublished | carried |  |  |
 | `src/services/doctor/checks/schema_drift_check.ts` | `.`, `./services` | `packages/sol/src/health/unpublished/schema_drift_check.ts` | unpublished | carried |  |  |
 | `src/services/doctor/checks/tenant_lifecycle_check.ts` | `.`, `./services` | `packages/sol/src/health/unpublished/tenant_lifecycle_check.ts` | unpublished | carried |  |  |
@@ -395,9 +395,9 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/services/tenant_log_context.ts` | `.`, `./services` | `packages/sol/src/observability/tenant_log_context.ts` | `/observability` | rewritten | forced-export | wave 3 |
 | `src/services/tenant_logger.ts` | `.`, `./services` | `packages/sol/src/observability/tenant_logger.ts` | `/observability` | carried |  |  |
 | `src/services/tenant_middleware_registry.ts` | `./plugin` | `packages/sol/src/plugin/unpublished/tenant_middleware_registry.ts` | unpublished | rewritten | seam-types |  |
-| `src/services/tenant_queue_service.ts` | `.`, `./services` | `packages/sol/src/observability/unpublished/tenant_queue_service.ts` | unpublished | carried |  | wave 4 |
+| `src/services/tenant_queue_service.ts` | `.`, `./services` | `packages/sol/src/observability/unpublished/tenant_queue_service.ts` | unpublished | carried |  | wave 6, deleted |
 | `src/services/tenant_resolution_cache.ts` | `.`, `./services` | `packages/sol/src/identity/tenant_resolution_cache.ts` | unpublished | carried |  |  |
-| `src/services/tenant_scheduler_service.ts` | `.`, `./plugin`, `./services` | `packages/sol/src/jobs/unpublished/tenant_scheduler_service.ts` | unpublished | rewritten | seam-types |  |
+| `src/services/tenant_scheduler_service.ts` | `.`, `./plugin`, `./services` | `packages/sol/src/jobs/unpublished/tenant_scheduler_service.ts` | unpublished | rewritten | seam-types | wave 6 |
 | `src/services/webhook_service.ts` | `.`, `./services` | `@adonisjs-lasagna/webhooks` | unpublished | departs |  |  |
 | `src/services/webhook_transformer_registry.ts` | `.`, `./services` | `@adonisjs-lasagna/webhooks` | unpublished | departs |  |  |
 | `src/services/worker_sandbox.ts` | internal, 1 entry import it | `packages/sol/src/plugin/unpublished/worker_sandbox.ts` | unpublished | carried |  |  |
@@ -420,7 +420,7 @@ A closed vocabulary. Five of the reasons are held by `build-carry-manifest.mjs` 
 | `src/types/isthmus.ts` | `.`, `./events`, `./sdk`, `./types` | `packages/sol/src/types/isthmus.ts` | `/types` | carried |  |  |
 | `src/utils/audit_export.ts` | chained, only through 1 named file, one of them `src/commands/tenant_audit_export.ts` | `packages/sol/src/audit/unpublished/audit_export.ts` | unpublished | carried |  |  |
 | `src/utils/backoffice_table.ts` | `./sdk` | `packages/sol/src/isolation/backoffice_table.ts` | `/isolation` | rewritten | doc-comment | wave 4 |
-| `src/utils/cache.ts` | `.`, `./services` | `packages/sol/src/observability/cache.ts` | `/observability` | rewritten | forced-export |  |
+| `src/utils/cache.ts` | `.`, `./services` | `packages/sol/src/observability/cache.ts` | `/observability` | rewritten | forced-export | wave 6 |
 | `src/utils/concurrency.ts` | `./internal` | `packages/sol/src/sdk/concurrency.ts` | `/sdk` | rewritten | abi-rigor |  |
 | `src/utils/crypto.ts` | `./internal` | `packages/sol/src/secrets/crypto.ts` | `/secrets` | carried |  |  |
 | `src/utils/dependency_outage.ts` | `./sdk` | `packages/sol/src/observability/dependency_outage.ts` | `/observability` | carried |  |  |

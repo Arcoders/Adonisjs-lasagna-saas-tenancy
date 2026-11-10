@@ -41,16 +41,8 @@
     "named here rather than excluded in silence, because a subject with a silent exclusion is a subject",
     "nobody can audit."
   ],
-  "classOneCeiling": 3,
+  "classOneCeiling": 1,
   "classOne": {
-    "bentocache::BentoCache": {
-      "why": "The cache instance a published signature returns. ABI-03 names it as one of the four `12-contracts.md` empties by putting sol's own cache interface in front of it, and until that lands a consumer of this signature has a hard dependency on bentocache.",
-      "emptiedBy": "CTR-08"
-    },
-    "bentocache::BentoStore": {
-      "why": "The store half of the same library, in the same signatures and leaving by the same route.",
-      "emptiedBy": "CTR-08"
-    },
     "luxon::DateTime": {
       "why": "The PERMANENT exception, which CTR-03 and section 7 of 03-abi.md both keep. Lucid's own model columns are `DateTime`, so a model contract that returned anything else would be describing a different ORM. It appears in 12 of the 19 goldens, which is the measurement that makes it permanent rather than deferred: there is no version of a Lucid model surface without it.",
       "permanent": true

@@ -2,7 +2,7 @@ import { BaseCommand, flags } from '@adonisjs/core/ace'
 import type { CommandOptions } from '@adonisjs/core/types/ace'
 import app from '@adonisjs/core/services/app'
 import { resolveTenantRepository } from '../sdk/resolve_tenant_repository.js'
-import TenantQueueService from '../observability/unpublished/tenant_queue_service.js'
+import { queue } from '../observability/queue.js'
 
 export default class TenantQueueStats extends BaseCommand {
   static readonly commandName = 'tenant:queue:stats'
@@ -14,7 +14,6 @@ export default class TenantQueueStats extends BaseCommand {
 
   async run() {
     const repo = await resolveTenantRepository()
-    const service = await app.container.make(TenantQueueService)
 
     // Cursor-paginated (keyset) iteration instead of one unbounded `SELECT *`, so
     // `queue:stats` stays memory-safe on a large tenant base.
@@ -32,7 +31,7 @@ export default class TenantQueueStats extends BaseCommand {
       return
     }
 
-    const stats = await Promise.all(tenants.map((t) => service.getStats(t.id)))
+    const stats = await queue.statsForTenants(tenants.map((t) => t.id))
 
     const table = this.ui.table()
     table.head(['Tenant ID', 'Queue Name', 'Waiting', 'Active', 'Completed', 'Failed', 'Delayed'])

@@ -1,99 +1,69 @@
-import { BentoCache, bentostore } from 'bentocache'
-import { memoryDriver } from 'bentocache/drivers/memory'
-import { redisDriver, redisBusDriver } from 'bentocache/drivers/redis'
-import { getConfig } from '../config.js'
-import { assertSafeIdentifier } from '../sdk/guarded_identifier.js'
+import { createCache } from '../adapters/cache_bentocache.js'
+import type { SharedCache, TenantCache } from '../contracts/cache.js'
 
 /**
- * Configuration shape consumed by buildCacheStack when assembling the package
- * cache. It carries the Redis connection coordinates (host, port, and optional
- * username, password, and database index) used for both the L2 store and the
- * cross-process invalidation bus, plus an optional l1MaxSizeBytes that caps the
- * in-process memory layer and defaults to 5 MiB when omitted.
- */
-export interface CacheStackOptions {
-  connection: {
-    host: string
-    port: number
-    username?: string | null
-    password?: string | null
-    db?: number | null
-  }
-  /** L1 memory budget in bytes. Default: 5 MiB (the package singleton's). */
-  l1MaxSizeBytes?: number
-}
-
-/**
- * Builds the package's cache stack: in-process memory L1, shared Redis L2,
- * and a Redis bus that invalidates peer L1s across processes. The singleton
- * below and the multi-pod coherency spec
- * (tests/integration/services/cache_bus_invalidation.spec.ts) both build
- * through here, so what the test proves is the wiring production runs,
- * not a hand-rolled copy that can drift.
- */
-export function buildCacheStack(options: CacheStackOptions) {
-  const { host, port, username, password, db } = options.connection
-  const connection = {
-    host,
-    port,
-    username: username ?? undefined,
-    password: password ?? undefined,
-    db: db ?? 0,
-  }
-  return new BentoCache({
-    default: 'cache',
-    stores: {
-      cache: bentostore()
-        .useL1Layer(memoryDriver({ maxSize: options.l1MaxSizeBytes ?? 5 * 1024 * 1024 }))
-        .useL2Layer(redisDriver({ connection }))
-        .useBus(redisBusDriver({ connection })),
-    },
-  })
-}
-
-export function buildCache() {
-  return buildCacheStack({ connection: getConfig().cache.redis })
-}
-
-export type CacheInstance = ReturnType<typeof buildCache>
-export type CacheNamespace = ReturnType<CacheInstance['namespace']>
-let _cache: CacheInstance | null = null
-
-/**
- * The package-level BentoCache singleton (memory L1 + Redis L2 + bus
- * for cross-process invalidation). Shared across all tenants. Keys
- * MUST be namespaced before use, otherwise two tenants writing to the
- * same key would clobber each other. Most code should reach for
- * {@link cacheFor} instead and let it apply the tenant prefix.
- */
-export function getCache(): CacheInstance {
-  if (!_cache) _cache = buildCache()
-  return _cache
-}
-
-/**
- * Returns a BentoCache namespace whose keys are prefixed with the
- * tenant's id (`tenant:<id>:`). Use this whenever you want to cache
- * something tenant-scoped. It makes accidental cross-tenant reads
- * impossible because every key the returned namespace produces lives
- * in a tenant-private prefix.
+ * The cache a host imports, and the only published binding of CTR-02's cache contract.
  *
- * The tenant id is validated through `assertSafeIdentifier` so a
- * crafted id can never escape the prefix or interpolate Redis
- * metacharacters.
+ * THIS FILE IS WHERE THE ONE REAL GOLDEN LEAK WAS. Before CTR-02 it exported
+ * `buildCache(): BentoCache<{ cache: BentoStore }>` and `buildCacheStack(...)` with the same return
+ * type, so `/observability`'s golden opened with `import { BentoCache } from 'bentocache'` and
+ * `import { BentoStore } from 'bentocache'` and a consumer of either signature had a hard
+ * dependency on the library. Those are the two `classOne` rows in `abi-foreign-types.json`, both
+ * marked as rows this wave empties, and emptying them takes `classOneCeiling` from three to one with
+ * `luxon::DateTime` the permanent remainder.
+ *
+ * THE NAMES ARE THE CROSSWALK'S. `04-crosswalk.md:121` lands `getCache` in `/observability`
+ * unrenamed with three measured import sites across `reporting` and `sso`, and `:184` lands
+ * `cacheFor` unrenamed with one, in `ai`. So both keep their spelling and both change their TYPE,
+ * which is the cheapest break available: a consumer's import line does not move and its call does.
+ *
+ * WHAT WENT, and it is measured rather than chosen. `buildCache` and `buildCacheStack` appear in NO
+ * crosswalk row, so they are published surface with no measured demand anywhere in the workspace sol
+ * replaces, and the user's decision of 2026-09-22 withdraws that rather than carrying it.
+ * `CacheStackOptions` and `CacheInstance` leave with them, having no other consumer, and
+ * `CacheNamespace` is replaced by the `TenantCache` interface. The L1 budget that was
+ * `buildCacheStack`'s one option is a constant in the adapter with its reason beside it.
+ *
+ * AND `getCache()` NO LONGER HANDS BACK SOMETHING YOU CAN NAMESPACE, which is stronger than CTR-09
+ * predicted and is argued in the contract: that block expected
+ * `getCache().namespace('tenant:' + id).get(key)` to survive as a one-liner caught by a scan rather
+ * than by the compiler. `SharedCache` has no `namespace` method, so inside this package that line
+ * does not compile at all, and the scan's remaining subject is the rest of the workspace.
+ */
+const cache = createCache()
+
+/**
+ * The process-wide cache. Shared across tenants, so a key here must not be tenant data.
+ *
+ * It is a function rather than a const to keep the call shape its three measured import sites
+ * already have, `getCache()`, and because the configuration it builds from is read on first use:
+ * a const evaluated at module load would read the config before a host had set it.
+ */
+export function getCache(): SharedCache {
+  return cache.shared
+}
+
+/**
+ * The cache for one tenant, with every key inside that tenant's namespace.
+ *
+ * The tenant id is validated inside the adapter through `assertSafeIdentifier`, so a crafted id can
+ * never escape the prefix or interpolate Redis metacharacters, and the adapter is the only place in
+ * the package that builds a tenant namespace, which is what CTR-09's scan holds.
+ *
+ * Its reads require a staleness mode, which is CTR-09's whole point and the break this lands:
+ * `cacheFor(tenant).get(key)` becomes `cacheFor(tenant).read(key, 'local-first')`, and the answer is
+ * a result object that tells a miss from a stored null.
  *
  * @example
  * ```ts
- *   const cache = cacheFor(tenant)
- *   const settings = await cache.getOrSet({
- *     key: 'settings',
- *     factory: () => loadSettingsFromDb(tenant.id),
- *     ttl: 60_000,
- *   })
+ *   const tenantCache = cacheFor(tenant)
+ *   const found = await tenantCache.read<Settings>('settings', 'local-first')
+ *   if (!found.hit) {
+ *     const settings = await loadSettingsFromDb(tenant.id)
+ *     await tenantCache.write('settings', settings, { ttlMs: 60_000 })
+ *   }
  * ```
  */
-export function cacheFor(tenant: { id: string } | string): CacheNamespace {
-  const id = typeof tenant === 'string' ? tenant : tenant.id
-  assertSafeIdentifier(id, 'tenant id')
-  return getCache().namespace(`tenant:${id}`)
+export function cacheFor(tenant: { id: string } | string): TenantCache {
+  return cache.cacheFor(tenant)
 }

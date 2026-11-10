@@ -4,7 +4,7 @@ import type { TenantStatus, TenantRepositoryContract } from '../../types/contrac
 import { schedulerScheduleId, schedulerJobId } from './plugin_keys.js'
 import PluginBootException from '../../plugin/plugin_boot_exception.js'
 import SchedulerTickException from '../../plugin/scheduler_tick_exception.js'
-import TenantQueueService from '../../observability/unpublished/tenant_queue_service.js'
+import type { TenantQueue } from '../../contracts/queue.js'
 
 // Lazy logger so importing this service never triggers `@adonisjs/core`'s
 // top-level `await app.booted(...)` outside an Ignitor (which throws). Same
@@ -236,10 +236,18 @@ export default class TenantSchedulerService {
     return resolveTenantRepository()
   }
 
-  /** Resolve the per-tenant BullMQ dispatch service from the container. */
-  protected async resolveQueue(): Promise<TenantQueueService> {
-    const app = (await import('@adonisjs/core/services/app')).default
-    return app.container.make(TenantQueueService)
+  /**
+   * Resolve the per-tenant dispatch queue.
+   *
+   * It returns CTR-02's contract now and imports the published binding rather than resolving a
+   * container singleton, so this seam no longer needs an app at all. The seam itself STAYS, and its
+   * comment above claims unit tests override it: measured on 2026-11-10, nothing under `tests/`
+   * does, so that claim is an R4 shape of its own and is left for the wave that gives the scheduler
+   * a case rather than deleted on the way past.
+   */
+  protected async resolveQueue(): Promise<TenantQueue> {
+    const { queue } = await import('../../observability/queue.js')
+    return queue
   }
 
   /** Clock seam so tests can pin the job-id period bucket deterministically. */

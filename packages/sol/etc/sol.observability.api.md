@@ -4,8 +4,6 @@
 
 ```ts
 
-import { BentoCache } from 'bentocache';
-import { BentoStore } from 'bentocache';
 import type { DateTime } from 'luxon';
 import { Exception } from '@adonisjs/core/exceptions';
 import { LoggerService } from '@adonisjs/core/types';
@@ -15,38 +13,28 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database';
 // @public
 export const breaker: TenantBreaker;
 
-// @public (undocumented)
-export function buildCache(): BentoCache<{
-    cache: BentoStore;
-}>;
-
 // @public
-export function buildCacheStack(options: CacheStackOptions): BentoCache<{
-    cache: BentoStore;
-}>;
+export const CACHE_READ_MODES: readonly ["local-first"];
 
 // @public
 export function cacheFor(tenant: {
     id: string;
-} | string): CacheNamespace;
-
-// @public (undocumented)
-export type CacheInstance = ReturnType<typeof buildCache>;
-
-// @public (undocumented)
-export type CacheNamespace = ReturnType<CacheInstance['namespace']>;
+} | string): TenantCache;
 
 // @public
-export interface CacheStackOptions {
-    // (undocumented)
-    connection: {
-        host: string;
-        port: number;
-        username?: string | null;
-        password?: string | null;
-        db?: number | null;
-    };
-    l1MaxSizeBytes?: number;
+export type CacheReadMode = (typeof CACHE_READ_MODES)[number];
+
+// @public
+export type CacheReadResult<T> = {
+    readonly hit: true;
+    readonly value: T;
+} | {
+    readonly hit: false;
+};
+
+// @public
+export interface CacheWriteOptions {
+    ttlMs?: number;
 }
 
 // @public
@@ -80,10 +68,16 @@ export class CircuitOpenException extends Exception {
 export type CircuitState = (typeof CIRCUIT_STATES)[number];
 
 // @public
+export const DEFAULT_ACTIVE_JOB_LIMIT = 50;
+
+// @public
+export const DEFAULT_STATS_CONCURRENCY = 10;
+
+// @public
 export type FailurePolicy = 'fail-open' | 'fail-closed';
 
 // @public
-export function getCache(): CacheInstance;
+export function getCache(): SharedCache;
 
 // @public
 export function isDependencyOutageError(err: unknown): boolean;
@@ -107,6 +101,9 @@ export interface LoggerLike {
 }
 
 // @public
+export const queue: TenantQueue;
+
+// @public
 export interface ResilienceRunOptions<T> {
     dependency: string;
     fallback: () => T | Promise<T>;
@@ -121,6 +118,13 @@ export interface ResilienceRunOptions<T> {
 export class ResilienceService {
     // (undocumented)
     run<T>(opts: ResilienceRunOptions<T>): Promise<T>;
+}
+
+// @public
+export interface SharedCache {
+    forget(key: string): Promise<void>;
+    read<T>(key: string): Promise<CacheReadResult<T>>;
+    write<T>(key: string, value: T, options?: CacheWriteOptions): Promise<void>;
 }
 
 // @public
@@ -145,6 +149,9 @@ export interface SpanAnnotations {
 }
 
 // @public
+export const TENANT_CACHE_PREFIX = "tenant:";
+
+// @public
 export interface TenantBreaker {
     destroy(tenantId: string): Promise<void>;
     getAllMetrics(): Record<string, CircuitMetrics>;
@@ -153,6 +160,29 @@ export interface TenantBreaker {
     isOpenRejection(err: unknown): boolean;
     reset(tenantId: string): void;
     run(tenantId: string): Promise<void>;
+}
+
+// @public
+export interface TenantCache {
+    clear(): Promise<void>;
+    forget(key: string): Promise<void>;
+    read<T>(key: string, mode: CacheReadMode): Promise<CacheReadResult<T>>;
+    write<T>(key: string, value: T, options?: CacheWriteOptions): Promise<void>;
+}
+
+// @public
+export interface TenantJobOptions {
+    attempts?: number;
+    delay?: number;
+    jobId?: string;
+    priority?: number;
+}
+
+// @public
+export interface TenantJobSnapshot {
+    id: string | undefined;
+    processedOn: number | null;
+    timestamp: number;
 }
 
 // @public
@@ -172,6 +202,48 @@ export interface TenantLogContextData {
 
 // @public
 export function tenantLogger(): Promise<LoggerService>;
+
+// @public
+export interface TenantQueue {
+    closeAll(): Promise<void>;
+    destroy(tenantId: string): Promise<void>;
+    dispatch<T extends Record<string, unknown>>(tenantId: string, jobName: string, payload: T, opts?: TenantJobOptions): Promise<void>;
+    getAllStats(): Promise<TenantQueueStats[]>;
+    getStats(tenantId: string): Promise<TenantQueueStats>;
+    inspect(tenantId: string, options?: {
+        activeLimit?: number;
+    }): Promise<TenantQueueInspection>;
+    readonly openHandleCount: number;
+    queueNameFor(tenantId: string): string;
+    statsForTenants(tenantIds: string[], concurrency?: number): Promise<TenantQueueStats[]>;
+    warm(tenantId: string): Promise<void>;
+}
+
+// @public
+export interface TenantQueueInspection {
+    // (undocumented)
+    activeJobs: readonly TenantJobSnapshot[];
+    // (undocumented)
+    stats: TenantQueueStats;
+}
+
+// @public
+export interface TenantQueueStats {
+    // (undocumented)
+    active: number;
+    // (undocumented)
+    completed: number;
+    // (undocumented)
+    delayed: number;
+    // (undocumented)
+    failed: number;
+    // (undocumented)
+    queueName: string;
+    // (undocumented)
+    tenantId: string;
+    // (undocumented)
+    waiting: number;
+}
 
 // @public
 export interface TenantTracer {

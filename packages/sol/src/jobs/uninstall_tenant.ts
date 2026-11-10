@@ -5,7 +5,7 @@ import { resolveTenantRepository } from '../sdk/resolve_tenant_repository.js'
 import { admitTenantScope, OPERATIONAL_ADMITS } from '../scope/active_tenant_scope.js'
 import { MAX_SCOPE_HORIZON_MS } from '../scope/horizon.js'
 import { DateTime } from 'luxon'
-import TenantQueueService from '../observability/unpublished/tenant_queue_service.js'
+import { queue } from '../observability/queue.js'
 import { breaker } from '../observability/breaker.js'
 import HookRegistry from '../sdk/hook_registry.js'
 import { getActiveDriver } from '../isolation/active_driver.js'
@@ -52,7 +52,7 @@ export default class UninstallTenant extends Job<UninstallTenantPayload> {
       logger.info({ tenantId: tenant.id }, 'Uninstalling tenant schema')
       await hooks.run('before', 'destroy', { tenant })
 
-      await (await app.container.make(TenantQueueService)).destroy(tenant.id)
+      await queue.destroy(tenant.id)
       await breaker.destroy(tenant.id)
 
       // Invariant A: deletedAt and status move together. Stamp the timestamp AND

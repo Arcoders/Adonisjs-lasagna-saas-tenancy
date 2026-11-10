@@ -1,19 +1,23 @@
-import TenantQueueService from '../observability/unpublished/tenant_queue_service.js'
 import type { InstallerContext, ProviderInstaller } from './installer.js'
 
 /**
- * The per-tenant job queue. `TenantQueueService` is instance-stateful (holds a
- * per-tenant Queue map), so it MUST be a singleton: dispatch reuses connections
- * and destroy/stats see a consistent map. It is the only core singleton owning a
- * libuv handle (per-tenant BullMQ/ioredis sockets), which the provider drains in
- * shutdown via `closeOwnedHandles`.
+ * The per-tenant job queue, which this installer no longer registers.
+ *
+ * CTR-02 of `12-contracts.md` makes the queue a published binding, `observability/queue.ts`, which
+ * ABI-08 requires to be a declaration in a directory `/observability` owns. The carried service was
+ * a container singleton and its own docblock said why it HAD to be one: it holds a per-tenant handle
+ * map, so a fresh instance per call would leak one ioredis connection per dispatch and would make
+ * `destroy` and the stats read see an empty map. A published `const` beside that registration would
+ * be precisely the second instance that docblock warns about, so the registration goes and the
+ * module const is the one instance. It is still the only thing here owning a libuv handle, and the
+ * provider still drains it in shutdown through `closeOwnedHandles`, which now reaches the same
+ * object the dispatch path uses rather than resolving the class.
+ *
+ * What is left in this installer is the half that was never about the singleton: registering sol's
+ * own jobs with the queue package's Locator.
  */
 export const queueWiring: ProviderInstaller = {
   name: 'queue',
-
-  register(ctx: InstallerContext): void {
-    ctx.app.container.singleton(TenantQueueService, () => new TenantQueueService())
-  },
 
   // Register package jobs with @adonisjs/queue's Locator. Host apps
   // auto-discover from `app/jobs/**`, which doesn't reach node_modules,
