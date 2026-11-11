@@ -827,6 +827,30 @@ carried, and the field is explicit that with no consumer "the mode is deleted ra
 So the row would describe a posture no code can take, which is the one thing `CLAUDE.md` forbids
 outright. It lands with the mode or not at all.
 
+### 4a. The capability postures, which are BND-03's and not CTR-04's
+
+| Capability | Without the provider | Posture | Why |
+|---|---|---|---|
+| `metering` | nothing provides `MeteringRail`, so the quota rail cannot be resolved at all | `fail-closed` | `14-metering.md`'s MTR-05, and the cost is stated so it can be disagreed with: a host that installs `ai` without `quotas` gets refusals rather than free inference. The opposite posture turns a missing npm package into unbounded provider spend, so this is a judgement about which failure an operator would rather have, and the recoverable one is the 503. The refusal is `CapabilityAbsentException`, whose message names the install, which is the shape `TenantQueue`'s row above already settled. |
+
+**THIS IS A SECOND TABLE AND NOT A ROW IN THE ONE ABOVE, for a reason that is about the gate rather
+than about tidiness.** Rule 2 of `check-policy-matrix.mjs` requires a row's first column to name an
+exported interface of exactly one module under `src/contracts/`, because the matrix above is about
+OPTIONAL PEERS and their adapters, which is CTR-04's axis. `MeteringRail` is published from
+`src/metering/` and has no adapter and no library, so a row for it up there is red on a rule that is
+correct. Capabilities are BND-03's axis: the thing that may be absent is a PACKAGE the host did not
+install, not a library an adapter wraps. The gate reads the two tables with two readers keyed on
+their own first column, so neither rule reaches the other's subject.
+
+**The row lands WITH the code that can take the posture, which section 4 has already paid for once.**
+The fifth row that edit 2.3 asked for did not land because `shared-only` is not in this tree and the
+row would have described a posture no code can take. This one is in the same position and passes it:
+`METERING_CAPABILITY` declares `fail-closed` from `/metering`, the quotas satellite PROVIDES the
+capability through `defineCapability`, and the AI satellite RESOLVES it through
+`requireCapability`, which is the path that throws. Before MTR-05 the AI imported the engine's
+package and asked the container for its class, so there was no capability to be absent and this row
+would have been prose.
+
 ## 5. Fix order
 
 Wave 0 (`03-abi.md`'s instrument) before anything here, because `bentocache`'s leak is invisible until

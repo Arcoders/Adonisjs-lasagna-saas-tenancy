@@ -22,6 +22,12 @@ export type LimitOutcome = {
 };
 
 // @public
+export const METERING_CAPABILITY: {
+    readonly name: "metering";
+    readonly whenAbsent: "fail-closed";
+};
+
+// @public
 export const METERING_CONTRACT_VERSION = 1;
 
 // @public

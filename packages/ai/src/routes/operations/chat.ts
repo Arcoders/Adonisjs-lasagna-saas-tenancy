@@ -2,7 +2,13 @@ import app from '@adonisjs/core/services/app'
 import logger from '@adonisjs/core/services/logger'
 import type { HttpContext } from '@adonisjs/core/http'
 import { MetricsService } from '@adonisjs-lasagna/metrics'
-import { QuotaService } from '@adonisjs-lasagna/quotas'
+// MTR-05: the capability requirement rather than the engine's class. Importing
+// `QuotaService` made the engine's package a hard import of this one, so an absent engine
+// was a module that could not be loaded instead of the posture `METERING_CAPABILITY`
+// declares, which is `fail-closed` and therefore the same outcome by a route an operator
+// can read.
+import { requireCapability } from '@adonisjs-lasagna/sol/plugin'
+import { METERING_CAPABILITY } from '@adonisjs-lasagna/sol/metering'
 import { tracer } from '@adonisjs-lasagna/sol/observability'
 import { bridgeAiMetrics } from '../../isthmus/ai_metric_counters.js'
 import AiChatController from '../../gateway/ai_chat_controller.js'
@@ -43,7 +49,7 @@ export async function chat(ctx: HttpContext): Promise<void> {
     rateLimiter: await app.container.make(AiRateLimiter),
     // The budget read seam behind X-Ai-Budget-Remaining. Resolved only when the
     // cost governor is configured, so a host without one pays no extra Redis read.
-    costBudget: aiConfig?.cost ? await app.container.make(QuotaService) : undefined,
+    costBudget: aiConfig?.cost ? await requireCapability(METERING_CAPABILITY) : undefined,
     // RAG is opt-in and only usable with embeddings configured; resolve the
     // retrieval service lazily so non-RAG chat is unaffected when they are off
     // (making RetrievalService unconditionally would throw config_missing).

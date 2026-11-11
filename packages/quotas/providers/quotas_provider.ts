@@ -1,4 +1,5 @@
-import { definePlugin } from '@adonisjs-lasagna/sol/plugin'
+import { defineCapability, definePlugin } from '@adonisjs-lasagna/sol/plugin'
+import { METERING_CONTRACT_VERSION } from '@adonisjs-lasagna/sol/metering'
 import { QuotaService } from '../src/quota_service.js'
 import type { QuotaRedis } from '../src/types.js'
 // Imported for its side effect on the type graph and for nothing else: `src/types.ts` augments
@@ -57,4 +58,31 @@ export default definePlugin({
       })
     })
   },
+
+  /**
+   * MTR-05's provision: this engine IS the `metering` capability sol declares.
+   *
+   * ## The key and the shape are sol's, and that is the point rather than a formality
+   *
+   * `LasagnaCapabilities` carries `metering: MeteringRail` in the KERNEL, so this provision is
+   * checked against a type this package did not write. `defineCapability`'s typed overload keys
+   * `api` on that interface, which is what makes the line below a compile error the day this
+   * engine stops satisfying the contract: a provider inventing its own shape and staying
+   * nominally compatible is the defect `02-boundary.md` and MTR-04 both exist to end.
+   *
+   * ## Why the api is resolved and not constructed here
+   *
+   * `bind` above registers the engine as a container singleton whose Redis handle is resolved
+   * inside the per-call seam, so a process that boots before Redis is reachable still gets a
+   * service. Newing a second one here would give the fleet two engines with two lazily-bound
+   * clients and no shared state worth having, and `provides` resolves through the same container,
+   * so the capability and `resolver.make(QuotaService)` are the same object.
+   */
+  provides: async (app) => [
+    defineCapability({
+      name: 'metering',
+      api: await app.container.make(QuotaService),
+      contractVersion: METERING_CONTRACT_VERSION,
+    }),
+  ],
 })

@@ -19,7 +19,15 @@ import {
   executeExtension,
 } from '@adonisjs-lasagna/sol/sdk'
 import { MetricsService } from '@adonisjs-lasagna/metrics'
-import { QuotaService } from '@adonisjs-lasagna/quotas'
+// MTR-05. This used to import `QuotaService` and resolve it from the container by its
+// class, which made the engine's package a hard import of this one: an absent engine was a
+// module that could not be loaded rather than a posture anybody had declared, and
+// `02-boundary.md` refuses exactly that arrangement one layer up. The capability requirement
+// is sol's, it declares `fail-closed`, and the overload for that posture answers
+// `MeteringRail` with no `undefined` in it, so none of the three sites below writes a check
+// it could not take.
+import { requireCapability } from '@adonisjs-lasagna/sol/plugin'
+import { METERING_CAPABILITY } from '@adonisjs-lasagna/sol/metering'
 import { getActiveDriver, provisionVectorExtension } from '@adonisjs-lasagna/sol/isolation'
 import { TenantDeleted, IsthmusGuardTripped } from '@adonisjs-lasagna/sol/events'
 import { TenantAnonymized } from '@adonisjs-lasagna/compliance'
@@ -364,7 +372,7 @@ export default definePlugin({
     // new-ing it (the platform rule). Its breaker is no longer a seam to resolve:
     // wave 6 made sol's breaker a const instance, so the binding is the import.
     app.container.singleton(StreamExtensionService, async (resolver) => {
-      const quota = await resolver.make(QuotaService)
+      const quota = await requireCapability(METERING_CAPABILITY)
       const circuit = await resolver.make(ProviderCircuit)
       const metrics = await resolver.make(MetricsService)
       return new StreamExtensionService({
@@ -432,7 +440,7 @@ export default definePlugin({
     // metric sink; the embedding provider is built from `config.ai.embedding`.
     app.container.singleton(EmbeddingIngestionService, async (resolver) => {
       const store = await resolver.make(VectorStoreService)
-      const quota = await resolver.make(QuotaService)
+      const quota = await requireCapability(METERING_CAPABILITY)
       const metrics = await resolver.make(MetricsService)
       const aiCfg = app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai
       const embedding = aiCfg?.embedding
@@ -479,7 +487,7 @@ export default definePlugin({
     // it via container.make.
     app.container.singleton(RetrievalService, async (resolver) => {
       const store = await resolver.make(VectorStoreService)
-      const quota = await resolver.make(QuotaService)
+      const quota = await requireCapability(METERING_CAPABILITY)
       const metrics = await resolver.make(MetricsService)
       const aiCfg = app.config.get<MultitenancyConfigWithAi>('multitenancy')?.ai
       const embedding = aiCfg?.embedding

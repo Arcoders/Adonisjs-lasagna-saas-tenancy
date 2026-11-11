@@ -20,7 +20,7 @@
  * no invariant touched, by having the usage read answer `read` with a zero on a store it could not
  * reach. The union is untouched, every type is satisfied, and the defect is back.
  *
- * THE FIVE ORACLES
+ * THE SIX ORACLES
  *   tsc      `npm run typecheck` in the package the mutant edits, and in `packages/ai` where the
  *            seam it changes is one the satellite consumes.
  *   quotas   `npm test` in `packages/quotas`, whose floor is ZERO: this suite has no deliberate
@@ -31,6 +31,8 @@
  *            silence and a full campaign still fits in a sitting.
  *   scan     `scripts/check-sol-contract-consumers.mjs`, BND-02's gate, which is the only oracle
  *            that sees a deleted consumer row: nothing in a typecheck or a suite does.
+ *   matrix   `scripts/check-policy-matrix.mjs`, BND-03's half of it, which is the only oracle
+ *            that sees a matrix row describing a posture the code does not take.
  *   sol      `npm test` in `packages/sol`, against a declared floor of FIVE. The suite exits 1 on
  *            every run because of that floor, so the exit code is not the signal and the tally is.
  *            A probe written in the pass of 2026-11-05 read that exit code as a kill and reported
@@ -72,6 +74,8 @@ const F = {
   types: 'packages/sol/src/metering/types.ts',
   parser: 'packages/sol/src/metering/parse_quota_reservation.ts',
   rail: 'packages/sol/src/metering/metering_rail.ts',
+  capability: 'packages/sol/src/metering/metering_capability.ts',
+  door: 'packages/sol/src/plugin/capability_requirement.ts',
   engine: 'packages/quotas/src/quota_service.ts',
   costGate: 'packages/ai/src/gateway/cost_gate.ts',
   offload: 'packages/ai/src/services/ingestion_offload.ts',
@@ -275,6 +279,34 @@ const MUTANTS = [
     to: "export type CostQuotaRail = Pick<MeteringRail, 'release' | 'settle' | 'reserve'>",
     why: "`Pick` over the same three keys in a different order is the same type, and it must stay green. What it proves is the thing the projection was chosen FOR: the seam's narrowness is a selection and not a restatement, so reordering it cannot change a signature, where a hand-written interface in three places could drift one of them without the other two noticing. A kill here would mean something is reading the seam's declaration order, which nothing should",
   },
+  // ---- MTR-05: the posture of an absent meter ------------------------------------------------
+  {
+    n: 21,
+    mustKill: 'matrix',
+    what: 'the declared posture flipped to fail-open, so the document describes what the code does not do',
+    file: F.capability,
+    from: "  whenAbsent: 'fail-closed',",
+    to: "  whenAbsent: 'fail-open',",
+    why: "BND-03 asks only that a declared capability HAVE a matrix row, and rule 8 of `check-policy-matrix.mjs` holds the two postures EQUAL, which is stronger and costs nothing because both are machine-readable. This mutant is the drift that rule exists for: the row in `12-contracts.md` section 4a still argues fail-closed, at length, and the code now admits unmetered work. The sol suite fires too, because the spec asserts the constant, and that is the point of having both: the suite says the VALUE moved and the gate says the DOCUMENT and the value disagree",
+  },
+  {
+    n: 22,
+    mustKill: 'sol',
+    what: 'the fail-closed arm answering undefined instead of refusing',
+    file: F.door,
+    from: "    case 'fail-closed':\n      throw new CapabilityAbsentException(",
+    to: "    case 'fail-closed':\n      return undefined\n    case 'never-reached':\n      throw new CapabilityAbsentException(",
+    why: "MTR-05's statement in one line: 'a consumer that cannot resolve the metering capability refuses the work'. Under this mutant a host that installed `ai` without `quotas` gets `undefined` where it declared a refusal, and the AI's three bindings hand that `undefined` to a service typed to receive a rail, so the first call is a property read on nothing rather than a 503 naming the capability. The invariant's own words for what this costs: a satellite silently admitting unmetered work",
+  },
+  {
+    n: 23,
+    mustKill: 'sol',
+    what: 'the no-application guard removed, which is the TypeError this pass repaired',
+    file: F.door,
+    from: "  if (app === undefined || app === null) {",
+    to: "  if (false as boolean) {",
+    why: "THE DEFECT THIS MUTANT PLANTS WAS REALLY SHIPPED FOR AN HOUR, and it is why the posture has a spec at all. `@adonisjs/core/services/app` resolves to `undefined` in a process where no application has been created, so reading `app.container` threw a `TypeError` BEFORE the posture was reached: a caller under `fail-closed` got an untyped crash instead of `CapabilityAbsentException`, and one under `fail-open` got a crash instead of carrying on. It was found by running the built module in a bare process, not by reading, and the repair is what made every case in `capability_requirement.spec.ts` reachable",
+  },
   {
     n: 13,
     expect: 'alive',
@@ -341,6 +373,25 @@ function runScan() {
   return {
     killed: scan.status !== 0,
     detail: scan.status === 0 ? 'the consumers resolve' : 'check-sol-contract-consumers went red',
+  }
+}
+
+/**
+ * The document oracle: BND-03's half of `check-policy-matrix.mjs`.
+ *
+ * It is the only thing in the repository that can see a matrix row describing a posture the code
+ * does not take, which is a state no typecheck and no suite reaches, and it is separate from
+ * `runScan` because neither gate can stand in for the other: one holds the document against the
+ * declaration and the other holds the contract against its consumers.
+ */
+function runMatrix() {
+  const scan = spawnSync(process.execPath, [join('scripts', 'check-policy-matrix.mjs')], {
+    cwd: ROOT,
+    encoding: 'utf8',
+  })
+  return {
+    killed: scan.status !== 0,
+    detail: scan.status === 0 ? 'the postures agree' : 'check-policy-matrix went red',
   }
 }
 
@@ -428,7 +479,7 @@ process.on('uncaughtException', (error) => {
 })
 
 const results = []
-console.log(`metering campaign: ${selected.length} mutant(s), five oracles, three null arms\n`)
+console.log(`metering campaign: ${selected.length} mutant(s), six oracles, three null arms\n`)
 
 for (const mutant of selected) {
   let applicable = true
@@ -471,6 +522,11 @@ for (const mutant of selected) {
     if (scan.killed) {
       killers.push('scan')
       details.push(scan.detail)
+    }
+    const matrix = runMatrix()
+    if (matrix.killed) {
+      killers.push('matrix')
+      details.push(matrix.detail)
     }
     // The satellite suite is 2463 cases and runs only where it is the declared oracle or where
     // nothing cheaper fired, which keeps a full campaign inside a sitting without ever letting a

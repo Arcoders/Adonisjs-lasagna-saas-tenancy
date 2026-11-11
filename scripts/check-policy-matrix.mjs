@@ -18,12 +18,13 @@
  *      lives and what edit 2.3 rewrote into bare members on 2026-11-10 so that a membership rule
  *      would have something to check. This gate reads that one and names it in every message, so a
  *      reader is never left wondering which document was judged.
- *   2. BND-03's `whenAbsent` FIELD DOES NOT EXIST EITHER, and this gate does not invent it. That
- *      invariant asks that "every capability sol declares carries a `whenAbsent` field" and fails
- *      when a declared capability has no matrix row. There are no capability declarations under
- *      `src/` at all: `whenAbsent` appears nowhere, and the satellites whose absence it describes
- *      have not been carried. So the capability half of this script waits for `02-boundary.md`'s
- *      wave, and what lands now is the contract half, which has four subjects today.
+ *   2. BND-03's `whenAbsent` FIELD NOW EXISTS, and rules 6 to 8 are the half that waited for it.
+ *      This paragraph used to read that there were no capability declarations under `src/` at all,
+ *      that `whenAbsent` appeared nowhere, and that the capability half waited for
+ *      `02-boundary.md`'s wave. `14-metering.md`'s MTR-05 landed it on 2026-11-11: the field is on
+ *      `CapabilityRequirement` in `src/plugin/`, `/metering` declares `METERING_CAPABILITY` with
+ *      `fail-closed`, the quotas satellite provides the capability and the AI satellite resolves it
+ *      through `requireCapability`, which is the path that throws. The subject is one requirement.
  *
  * WHY THERE IS NO `whenAbsent` CONSTANT PER CONTRACT, which was the obvious shape and is the wrong
  * one. A posture could be declared in each contract module as an exported value and held against the
@@ -36,7 +37,7 @@
  * column and a bare member in the posture cell, and what this gate holds is the mapping that can be
  * derived from code that does real work.
  *
- * THE FIVE RULES, all over the parse tree or over parsed JSON, never over a grep, because the matrix
+ * THE EIGHT RULES, all over the parse tree or over parsed JSON, never over a grep, because the matrix
  * quotes contract names and this file's own docblock names the forbidden states in prose.
  *   1. EVERY POSTURE CELL IS A MEMBER OF `FAILURE_POLICIES`. CTR-08's narrow rule, read out of
  *      `src/contracts/failure_policy.ts` rather than listed here, so a fourth posture is admitted
@@ -54,6 +55,19 @@
  *   5. EVERY OPTIONAL PEER IS SOME ADAPTER'S LIBRARY, or is declared below with a reason. This is the
  *      rule that catches the fifth peer, and it is held in both directions, so a declared exception
  *      that has since acquired an adapter is red too and the list only shrinks.
+ *   6. EVERY CAPABILITY REQUIREMENT HAS A ROW IN TABLE 4a, which is BND-03's own mutant: "declare a
+ *      capability with no matrix row". Read off the parse tree as an exported object literal
+ *      carrying a `name` and a `whenAbsent`, so the spelling of the `satisfies` clause is not what
+ *      the rule depends on.
+ *   7. EVERY ROW IN 4a NAMES A REQUIREMENT, which is rule 6 reversed and the direction that catches
+ *      a posture nobody can take. `12-contracts.md` section 4 already refused a row of that kind
+ *      once, for `shared-only`, on the ground that it "would describe a posture no code can take,
+ *      which is the one thing `CLAUDE.md` forbids outright".
+ *   8. THE POSTURE IN THE CODE AND THE POSTURE IN THE ROW ARE THE SAME MEMBER, both of them read
+ *      rather than asserted. BND-03 asks only for a row to EXIST, and holding the two values equal
+ *      is strictly stronger and costs nothing, because both are machine-readable: the document
+ *      cannot drift from the declaration while saying it describes it. It also subsumes the
+ *      membership check for this table, since a value that is not a member cannot equal one that is.
  *
  * WHAT IT CANNOT DO. It cannot tell whether the posture a cell names is the posture the adapter
  * actually takes. That claim is prose plus a spec per adapter, and the honest bound is that this gate
@@ -77,6 +91,19 @@ const MATRIX_DOC = 'design/sol-build/12-contracts.md'
 /** The heading the matrix sits under, and the first column's header, which pins the right table. */
 const MATRIX_SECTION = '## 4. The four postures'
 const MATRIX_FIRST_COLUMN = 'Contract'
+const CAPABILITY_SECTION = '### 4a. The capability postures'
+const CAPABILITY_FIRST_COLUMN = 'Capability'
+const SOL_SRC = 'packages/sol/src'
+
+/**
+ * How many capability requirements `src/` must declare, held as a FLOOR by `main()`.
+ *
+ * Rules 6 to 8 default their inputs to empty so the suite can drive them one at a time, and that
+ * same default is how a gate comes to report success over zero subjects. One requirement exists:
+ * `METERING_CAPABILITY`. If the walk finds none, either MTR-05's declaration has gone or the reader
+ * has stopped recognising its shape, and both of those are findings rather than clean runs.
+ */
+export const REQUIREMENT_FLOOR = 1
 
 const CONTRACTS_DIR = 'packages/sol/src/contracts'
 const ADAPTERS_DIR = 'packages/sol/src/adapters'
@@ -142,6 +169,110 @@ export function readMatrix(source) {
     })
   }
   return rows.length === 0 ? undefined : rows
+}
+
+/**
+ * Table 4a, the capability postures, read with its OWN first column.
+ *
+ * It is a second table rather than rows in the first, and the reason is in the document beside it:
+ * rule 2 requires a row's first column to name an exported interface of exactly one module under
+ * `src/contracts/`, because that table is about optional PEERS and their adapters. A capability's
+ * absence is a package the host did not install, which has no adapter and no library, so a row for
+ * one up there is red on a rule that is correct. Keying each reader on its own column is what keeps
+ * either rule from reaching the other's subject.
+ */
+export function readCapabilityMatrix(source) {
+  const start = source.indexOf(CAPABILITY_SECTION)
+  if (start === -1) return undefined
+  const after = source.slice(start + CAPABILITY_SECTION.length)
+  const nextHeading = after.search(/\n#{2,3} /)
+  const section = nextHeading === -1 ? after : after.slice(0, nextHeading)
+
+  const lines = section.split('\n')
+  const headerAt = lines.findIndex(
+    (line) => line.startsWith('|') && line.includes(CAPABILITY_FIRST_COLUMN)
+  )
+  if (headerAt === -1) return undefined
+  const rows = []
+  for (const line of lines.slice(headerAt + 2)) {
+    if (!line.startsWith('|')) break
+    const cells = line.split('|').slice(1, -1).map((c) => c.trim())
+    if (cells.length < 3) return undefined
+    const capability = /^`([^`]+)`$/.exec(cells[0])
+    const posture = /^`([^`]+)`$/.exec(cells[2])
+    rows.push({
+      capability: capability ? capability[1] : cells[0],
+      capabilityIsCode: capability !== null,
+      posture: posture ? posture[1] : cells[2],
+      postureIsCode: posture !== null,
+    })
+  }
+  return rows.length === 0 ? undefined : rows
+}
+
+/**
+ * Every capability requirement declared under `src/`, as `{ module, name, whenAbsent }`.
+ *
+ * It looks for an EXPORTED const whose initializer is an object literal carrying a string `name`
+ * and a string `whenAbsent`, and it unwraps `as const` and `satisfies` on the way in. What it
+ * deliberately does not do is match the type annotation: `METERING_CAPABILITY` is written
+ * `as const satisfies CapabilityRequirement<'metering'>` because an annotation would widen the
+ * posture and lose the overload, and a rule that keyed on the annotation would have had nothing to
+ * read. The SHAPE is what this gate can see, so the shape is what it reads.
+ */
+export function readRequirements(sources) {
+  const out = []
+  for (const [path, source] of sources) {
+    const file = parse(path, source)
+    const visit = (node) => {
+      if (ts.isVariableStatement(node)) {
+        const exported = (node.modifiers ?? []).some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
+        if (exported) {
+          for (const decl of node.declarationList.declarations) {
+            let init = decl.initializer
+            while (init && (ts.isAsExpression(init) || ts.isSatisfiesExpression(init))) {
+              init = init.expression
+            }
+            if (!init || !ts.isObjectLiteralExpression(init)) continue
+            const field = (key) => {
+              for (const prop of init.properties) {
+                if (!ts.isPropertyAssignment(prop)) continue
+                const named = ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name)
+                if (!named || prop.name.text !== key) continue
+                if (ts.isStringLiteral(prop.initializer)) return prop.initializer.text
+              }
+              return undefined
+            }
+            const name = field('name')
+            const whenAbsent = field('whenAbsent')
+            if (name !== undefined && whenAbsent !== undefined) {
+              out.push({ module: path, name, whenAbsent })
+            }
+          }
+        }
+      }
+      ts.forEachChild(node, visit)
+    }
+    ts.forEachChild(file, visit)
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/**
+ * Every `.ts` source under a directory, keyed by its workspace-relative path.
+ *
+ * Recursive, unlike `readDir`, which was enough while every subject of this gate sat one directory
+ * deep. A capability requirement may be declared by any entry that owns a contract, so the subject
+ * is the whole of `src/` and is walked rather than listed.
+ */
+export function sourcesUnder(abs, rel, out = new Map()) {
+  for (const entry of readdirSync(abs, { withFileTypes: true })) {
+    if (entry.isDirectory()) sourcesUnder(join(abs, entry.name), `${rel}/${entry.name}`, out)
+    else if (entry.name.endsWith('.ts')) {
+      out.set(`${rel}/${entry.name}`, readFileSync(join(abs, entry.name), 'utf8'))
+    }
+  }
+  return out
 }
 
 /** The posture members, read out of the array rather than listed, as `readPostures` does elsewhere. */
@@ -231,12 +362,21 @@ export function optionalPeers(manifest) {
 }
 
 /**
- * The five rules over already-read inputs, so every case below drives the real judgement.
+ * The eight rules over already-read inputs, so every case below drives the real judgement.
  *
  * `contracts` and `adapters` are maps of file name to source, `matrix` is `readMatrix`'s output,
  * `postures` a Set, and `peers` the optional list.
  */
-export function check({ matrix, postures, contracts, adapters, peers, exceptions }) {
+export function check({
+  matrix,
+  postures,
+  contracts,
+  adapters,
+  peers,
+  exceptions,
+  capabilityMatrix = [],
+  requirements = [],
+}) {
   const violations = []
 
   // --- rule 1: the posture column -------------------------------------------------------------
@@ -329,6 +469,67 @@ export function check({ matrix, postures, contracts, adapters, peers, exceptions
     }
   }
 
+  // --- rules 6, 7 and 8: the capability half ---------------------------------------------------
+  const rowFor = new Map()
+  for (const row of capabilityMatrix) {
+    if (!row.capabilityIsCode) {
+      violations.push(
+        `rule 7  ${MATRIX_DOC}  the capability cell \`${row.capability}\` of table 4a is not a code span, so it names no declaration this gate can resolve`
+      )
+      continue
+    }
+    if (rowFor.has(row.capability)) {
+      violations.push(
+        `rule 7  ${MATRIX_DOC}  table 4a has two rows for \`${row.capability}\`, so two postures answer for one capability`
+      )
+      continue
+    }
+    rowFor.set(row.capability, row)
+  }
+
+  const declaredFor = new Map()
+  for (const requirement of requirements) {
+    if (declaredFor.has(requirement.name)) {
+      violations.push(
+        `rule 6  ${SOL_SRC}  \`${requirement.name}\` is declared by ${declaredFor.get(requirement.name).module} and by ${requirement.module}, so two postures answer for one capability`
+      )
+      continue
+    }
+    declaredFor.set(requirement.name, requirement)
+
+    const row = rowFor.get(requirement.name)
+    if (row === undefined) {
+      violations.push(
+        `rule 6  ${MATRIX_DOC}  ${requirement.module} declares the \`${requirement.name}\` capability and table 4a has no row for it, so nobody wrote down what its absence means. This is BND-03's own mutant`
+      )
+      continue
+    }
+    if (!row.postureIsCode) {
+      violations.push(
+        `rule 8  ${MATRIX_DOC}  the posture cell of table 4a's \`${row.capability}\` row is not a bare member in a code span, so no rule can read it`
+      )
+      continue
+    }
+    if (!postures.has(row.posture)) {
+      violations.push(
+        `rule 8  ${MATRIX_DOC}  table 4a's \`${row.capability}\` row declares the posture \`${row.posture}\`, which is not a member of FAILURE_POLICIES (${[...postures].join(', ')})`
+      )
+      continue
+    }
+    if (row.posture !== requirement.whenAbsent) {
+      violations.push(
+        `rule 8  \`${requirement.name}\` declares \`${requirement.whenAbsent}\` in ${requirement.module} and table 4a says \`${row.posture}\`, so the document describes a posture the code does not take`
+      )
+    }
+  }
+
+  for (const [capability, row] of rowFor) {
+    if (declaredFor.has(capability)) continue
+    violations.push(
+      `rule 7  ${MATRIX_DOC}  table 4a has a row for \`${row.capability}\` and nothing under ${SOL_SRC} declares that requirement, so the row describes a posture no code can take`
+    )
+  }
+
   // --- rule 5: the optional peers --------------------------------------------------------------
   const libraryOf = new Map()
   for (const [name, source] of adapters) {
@@ -413,6 +614,23 @@ function main() {
     )
     process.exit(2)
   }
+  const capabilityMatrix = readCapabilityMatrix(readFileSync(join(ROOT, MATRIX_DOC), 'utf8'))
+  if (capabilityMatrix === undefined) {
+    console.error(
+      `check-policy-matrix: refusing, the table under "${CAPABILITY_SECTION}" of ${MATRIX_DOC} could not be read, ` +
+        'so rules 6 to 8 have no subject. Reporting that as a clean run is the shape this bundle is named after.'
+    )
+    process.exit(2)
+  }
+  const requirements = readRequirements(sourcesUnder(join(ROOT, SOL_SRC), SOL_SRC))
+  if (requirements.length < REQUIREMENT_FLOOR) {
+    console.error(
+      `check-policy-matrix: refusing, ${requirements.length} capability requirement(s) found under ${SOL_SRC} ` +
+        `and REQUIREMENT_FLOOR is ${REQUIREMENT_FLOOR}. Either the declaration has gone or the reader has stopped ` +
+        'recognising its shape, and reporting either as clean is what this refusal exists for.'
+    )
+    process.exit(2)
+  }
   const manifest = JSON.parse(readFileSync(join(ROOT, PACKAGE_JSON), 'utf8'))
   const result = check({
     matrix,
@@ -421,11 +639,17 @@ function main() {
     adapters: readDir(ADAPTERS_DIR),
     peers: optionalPeers(manifest),
     exceptions: PEERS_WITHOUT_A_POSTURE,
+    capabilityMatrix,
+    requirements,
   })
   console.log(
     `${MATRIX_DOC}: ${result.rows} posture row(s) over ${contracts.size - 1} contract(s) and ` +
       `${modulesIn(join(ROOT, ADAPTERS_DIR)).length} adapter(s), ${result.peers} optional peer(s), ` +
       `${Object.keys(PEERS_WITHOUT_A_POSTURE).length} declared exception(s), ${postures.length} posture(s) read from the array`
+  )
+  console.log(
+    `  table 4a: ${capabilityMatrix.length} capability row(s) against ${requirements.length} requirement(s) ` +
+      `declared under ${SOL_SRC} (${requirements.map((r) => `${r.name}=${r.whenAbsent}`).join(', ')})`
   )
   for (const line of result.violations) console.log(`VIOLACION  ${line}`)
   if (result.violations.length > 0) {
@@ -433,7 +657,8 @@ function main() {
     process.exit(1)
   }
   console.log(
-    'check-policy-matrix: every optional peer has one contract, one adapter and one written posture'
+    'check-policy-matrix: every optional peer has one contract, one adapter and one written posture, ' +
+      'and every capability requirement declares the posture its row says it does'
   )
 }
 
@@ -834,12 +1059,162 @@ function selfTest() {
       adapters: readDir(ADAPTERS_DIR),
       peers: realPeers,
       exceptions: PEERS_WITHOUT_A_POSTURE,
+      // The capability half runs over the REAL document and the REAL sources here, because a rule
+      // driven only by fixtures is a rule that has been shown to be consistent and never to be
+      // about this repository.
+      capabilityMatrix: readCapabilityMatrix(readFileSync(join(ROOT, MATRIX_DOC), 'utf8')) ?? [],
+      requirements: existsSync(join(ROOT, SOL_SRC))
+        ? readRequirements(sourcesUnder(join(ROOT, SOL_SRC), SOL_SRC))
+        : [],
     })
     ok(
       `the real tree: clean (${real.violations.join(' | ') || 'no violations'})`,
       real.violations.length === 0
     )
+    ok(
+      'the real tree: the capability half has a subject',
+      existsSync(join(ROOT, SOL_SRC)) &&
+        readRequirements(sourcesUnder(join(ROOT, SOL_SRC), SOL_SRC)).length >= REQUIREMENT_FLOOR
+    )
   }
+
+  // --- rules 6, 7 and 8: the capability half ---------------------------------------------------
+  const capDoc = (rows) =>
+    `# x\n\n${CAPABILITY_SECTION}\n\nprose\n\n| ${CAPABILITY_FIRST_COLUMN} | Without it | Posture | Why |\n|---|---|---|---|\n${rows}\n\nmore prose\n\n## 5. Next\n`
+
+  const REQ = "export const METERING_CAPABILITY = {\n  name: 'metering',\n  whenAbsent: 'fail-closed',\n} as const satisfies CapabilityRequirement<'metering'>"
+
+  const capWorld = (over = {}) =>
+    world({
+      capabilityMatrix: readCapabilityMatrix(capDoc('| `metering` | gone | `fail-closed` | because |')),
+      requirements: readRequirements(new Map([['src/metering/metering_capability.ts', REQ]])),
+      ...over,
+    })
+
+  ok('readCapabilityMatrix: one row comes back', readCapabilityMatrix(capDoc('| `a` | x | `fail-open` | y |'))?.length === 1)
+  ok(
+    'readCapabilityMatrix: it stops at the next heading of any depth',
+    readCapabilityMatrix(`${CAPABILITY_SECTION}\n\n| ${CAPABILITY_FIRST_COLUMN} | a | Posture | b |\n|---|---|---|---|\n| \`a\` | x | \`fail-open\` | y |\n\n### 4b. other\n\n| ${CAPABILITY_FIRST_COLUMN} | a | Posture | b |\n|---|---|---|---|\n| \`b\` | x | \`fail-open\` | y |\n`)?.length === 1
+  )
+  ok(
+    'readCapabilityMatrix: a missing section is undefined and not an empty table',
+    readCapabilityMatrix('# x\n\nno section here\n') === undefined
+  )
+  ok(
+    'readCapabilityMatrix: the CONTRACT table is not mistaken for this one',
+    readCapabilityMatrix(doc('| `A` | x | `fail-open` | y |')) === undefined
+  )
+
+  ok('readRequirements: the satisfies form is read', readRequirements(new Map([['a.ts', REQ]])).length === 1)
+  ok(
+    'readRequirements: the posture comes back as written',
+    readRequirements(new Map([['a.ts', REQ]]))[0].whenAbsent === 'fail-closed'
+  )
+  ok(
+    'readRequirements: a plain annotated declaration is read too',
+    readRequirements(
+      new Map([['a.ts', "export const C: CapabilityRequirement<'x'> = { name: 'x', whenAbsent: 'fail-open' }"]])
+    ).length === 1
+  )
+  ok(
+    'readRequirements: an UNEXPORTED declaration is not a declaration anybody can resolve',
+    readRequirements(new Map([['a.ts', "const C = { name: 'x', whenAbsent: 'fail-open' } as const"]])).length === 0
+  )
+  ok(
+    'readRequirements: an object with no whenAbsent is not a requirement',
+    readRequirements(new Map([['a.ts', "export const C = { name: 'x' } as const"]])).length === 0
+  )
+  ok(
+    'readRequirements: the name in a comment is not a declaration, which a grep would take',
+    readRequirements(new Map([['a.ts', "// export const C = { name: 'x', whenAbsent: 'fail-open' }"]])).length === 0
+  )
+
+  ok('the capability world is clean', check(capWorld()).violations.length === 0)
+  ok(
+    'rule 6 fires when a declared capability has no row, which is BND-03 own mutant',
+    fires(
+      check(capWorld({
+        capabilityMatrix: readCapabilityMatrix(capDoc('| `other` | gone | `fail-open` | because |')),
+      })),
+      'rule 6'
+    )
+  )
+  ok(
+    'rule 6 fires when two modules declare one capability',
+    fires(
+      check(capWorld({
+        requirements: readRequirements(
+          new Map([
+            ['src/metering/metering_capability.ts', REQ],
+            ['src/elsewhere/other.ts', REQ],
+          ])
+        ),
+      })),
+      'rule 6'
+    )
+  )
+  ok(
+    'rule 7 fires on a row no requirement declares, the posture no code can take',
+    fires(
+      check(capWorld({
+        capabilityMatrix: readCapabilityMatrix(
+          capDoc('| `metering` | gone | `fail-closed` | because |\n| `invented` | gone | `fail-open` | because |')
+        ),
+      })),
+      'rule 7'
+    )
+  )
+  ok(
+    'rule 7 fires on a capability cell that is not a code span',
+    fires(
+      check(capWorld({
+        capabilityMatrix: readCapabilityMatrix(capDoc('| metering | gone | `fail-closed` | because |')),
+      })),
+      'rule 7'
+    )
+  )
+  ok(
+    'rule 7 fires on two rows for one capability',
+    fires(
+      check(capWorld({
+        capabilityMatrix: readCapabilityMatrix(
+          capDoc('| `metering` | gone | `fail-closed` | because |\n| `metering` | gone | `fail-open` | because |')
+        ),
+      })),
+      'rule 7'
+    )
+  )
+  ok(
+    'rule 8 fires when the row says a posture the code does not take',
+    fires(
+      check(capWorld({
+        capabilityMatrix: readCapabilityMatrix(capDoc('| `metering` | gone | `fail-open` | because |')),
+      })),
+      'rule 8'
+    )
+  )
+  ok(
+    'rule 8 fires on a posture outside the vocabulary',
+    fires(
+      check(capWorld({
+        capabilityMatrix: readCapabilityMatrix(capDoc('| `metering` | gone | `fail-eventually` | because |')),
+      })),
+      'rule 8'
+    )
+  )
+  ok(
+    'rule 8 fires on a posture cell that is not a code span',
+    fires(
+      check(capWorld({
+        capabilityMatrix: readCapabilityMatrix(capDoc('| `metering` | gone | fail-closed | because |')),
+      })),
+      'rule 8'
+    )
+  )
+  ok(
+    'the capability rules have no subject and no opinion when neither input is given',
+    check(world()).violations.length === 0
+  )
 
   console.log(
     `check-policy-matrix --self-test: ${passed + failed} case(s), ${passed} passed, ${failed} failed`

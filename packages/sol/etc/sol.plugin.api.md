@@ -38,6 +38,14 @@ export type AuthorizerDecision = {
 export const CAPABILITY_CONTRACT_VERSION = 1;
 
 // @public
+export class CapabilityAbsentException extends PluginException {
+    // (undocumented)
+    static code: string;
+    // (undocumented)
+    static status: number;
+}
+
+// @public
 export class CapabilityCollisionException extends PluginException {
     // (undocumented)
     static code: string;
@@ -55,6 +63,12 @@ export interface CapabilityProvision {
     // (undocumented)
     readonly name: CapabilityKey;
     readonly sensitive?: boolean;
+}
+
+// @public
+export interface CapabilityRequirement<K extends keyof LasagnaCapabilities & string> {
+    readonly name: K;
+    readonly whenAbsent: FailurePolicy;
 }
 
 // @public
@@ -97,6 +111,7 @@ export const LASAGNA_PLUGIN_API_VERSION = 1;
 
 // @public
 export interface LasagnaCapabilities {
+    metering: MeteringRail;
 }
 
 // @public
@@ -240,6 +255,14 @@ export class RequestMacroCollisionException extends PluginException {
     // (undocumented)
     static status: number;
 }
+
+// @public
+export function requireCapability<K extends keyof LasagnaCapabilities & string>(requirement: CapabilityRequirement<K> & {
+    readonly whenAbsent: 'fail-closed';
+}): Promise<LasagnaCapabilities[K]>;
+
+// @public (undocumented)
+export function requireCapability<K extends keyof LasagnaCapabilities & string>(requirement: CapabilityRequirement<K>): Promise<LasagnaCapabilities[K] | undefined>;
 
 // @public
 export function schedule(spec: {

@@ -37,6 +37,10 @@
     "being discarded inside the engine."
   ],
   "edits": {
+    "providers/ai_provider.ts": {
+      "node": "B1",
+      "why": "MTR-05. Three container bindings resolved `QuotaService` from the container by its class, importing `@adonisjs-lasagna/quotas` directly, and they now resolve sol's `metering` capability through `requireCapability(METERING_CAPABILITY)`. The old shape works and is not a capability: it makes the engine's package a hard import of this one, so an absent engine is a module that cannot be loaded rather than a posture anybody declared, which is the arrangement `02-boundary.md` refuses one layer up. The requirement declares `fail-closed` as a literal, so `requireCapability`'s overload for that posture answers `MeteringRail` with no `undefined` in it and none of the three sites writes a check it could not take."
+    },
     "src/gateway/cost_gate.ts": {
       "node": "B1",
       "why": "The two seams this module declares both move. `CostQuotaRail.settle` answers MTR-03's `SettleOutcome` rather than nothing, and `CostBudgetQuota`'s two reads answer MTR-06's `LimitOutcome` and MTR-07's `UsageOutcome` rather than bare numbers. The behaviour change is in `readCostBudget`, which is the reader `14-metering.md` names as evidence that these are kernel-shaped defects a satellite cannot work around: it wrapped both reads in a `try` that returned `null`, care that could not fire on the usage half because `getUsage` never threw, and a store it could not reach answered `0`, so the snapshot reported a tenant as having spent nothing when the truth was that nobody knew. It now produces NO snapshot for a counter it could not read and for a quota name this host does not define. What `null` still cannot say is WHICH of four reasons produced it, since the signature already used it for a disabled gate, and widening that is D5's. MTR-04 then replaced the restatement with a projection: the seam is `Pick<MeteringRail, ...>`, so it still declares only the methods this service needs and can no longer disagree about a signature it does not write down. That drift is not hypothetical, it is what let this package's `settle` say `Promise<void>` while the engine's said something else for as long as nobody compiled the two together."
@@ -44,6 +48,22 @@
     "src/gateway/stream_extension.ts": {
       "node": "B1",
       "why": "`StreamQuota.settle` answers `SettleOutcome`, which is the seam the streaming spine settles incrementally through. The import comment above it is also corrected, and the correction is the point rather than tidying: it said the reservation type had to be a type-only import because importing a VALUE from the old core's `/services` barrel top-level-awaited `app.booted` and threw in a bare unit runner, which is the measured reason this package hand-rolled its own validator. That is true history and false of the new home. `/metering` imports NOTHING, which is MTR-02's stated reason for the entry, so a value import from it is safe the day one is needed, and MTR-02's parser is a value. MTR-04 then replaced the restatement with a projection: the seam is `Pick<MeteringRail, ...>`, so it still declares only the methods this service needs and can no longer disagree about a signature it does not write down. That drift is not hypothetical, it is what let this package's `settle` say `Promise<void>` while the engine's said something else for as long as nobody compiled the two together."
+    },
+    "src/routes/operations/budget.ts": {
+      "node": "B1",
+      "why": "MTR-05, the same re-point one site at a time: `GET /ai/budget` resolved the engine by its class and now resolves the capability. Leaving the two route consumers behind would have halved the invariant rather than executing it, because the engine's package would still be a hard import of this one at two sites."
+    },
+    "src/routes/operations/chat.ts": {
+      "node": "B1",
+      "why": "MTR-05 at the chat route's cost-budget read. The CONDITION is untouched and it is the part worth keeping: the budget is resolved only where the host configured `config.ai.cost`, so a host with no cost governor never resolves the capability and never meets its fail-closed posture. A re-point that resolved it unconditionally would have turned MTR-05's cost into a refusal for hosts that never asked for metering."
+    },
+    "src/services/ai_budget_check.ts": {
+      "node": "B1",
+      "why": "A TYPE-ONLY import of `@adonisjs-lasagna/quotas`, for its augmentation and nothing else, and the edit is a dependency becoming VISIBLE rather than a dependency arriving. This boot-time check reads `config.plans` to warn that `aiTokens` is unmetered, and `plans` is typed on sol's resolved config only inside a compilation that imports the quotas satellite's `declare module`. Until MTR-05 that arrived by accident, because the provider imported `QuotaService` as a value. THE BUILD CAUGHT IT AND THE TYPECHECK DID NOT: `tsc --noEmit` includes `tests/`, four of whose files still import the quotas package, so the augmentation was in that compilation and every rule read green; `tsconfig.build.json` excludes tests, and that is the compilation a host gets."
+    },
+    "src/services/ai_cost_budget_check.ts": {
+      "node": "B1",
+      "why": "The same type-only augmentation import as the token check beside it, for the same read of `config.plans` and the same reason. It stays a static read rather than becoming a `getLimit` call, because this function runs at mount time with no tenant and no resolved capability: what it answers is whether the host's own configuration leaves `aiCostMicros` unmetered, which no per-tenant read can tell it."
     },
     "src/services/batch_offload.ts": {
       "node": "B1",

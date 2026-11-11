@@ -65,8 +65,10 @@
 | `./models` | `PlatformRead` | `src/types/tenant_null.ts` | `./types` | signature |
 | `./models` | `TenantNullMeaning` | `src/types/tenant_null.ts` | `./types` | signature |
 | `./observability` | `ActiveTenantScope` | `src/types/scope.ts` | `./types` | signature |
+| `./plugin` | `FailurePolicy` | `src/contracts/failure_policy.ts` | `./observability` | signature |
 | `./plugin` | `TenantDataChangeSubscription` | `src/events/tenant_data_changed.ts` | `./events` | signature |
 | `./plugin` | `ProvisionExtensionSpec` | `src/isolation/vector_provisioning.ts` | `./isolation` | signature |
+| `./plugin` | `MeteringRail` | `src/metering/metering_rail.ts` | `./metering` | signature |
 | `./plugin` | `AuthorizerName` | `src/sdk/brands.ts` | `./sdk` | signature |
 | `./plugin` | `CapabilityKey` | `src/sdk/brands.ts` | `./sdk` | signature |
 | `./plugin` | `MacroName` | `src/sdk/brands.ts` | `./sdk` | signature |

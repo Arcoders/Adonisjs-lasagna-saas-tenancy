@@ -65,6 +65,7 @@ export const SOL_ERROR_CODES = [
   // is what demanded it: a code a class declares and this array does not carry is a failure a caller
   // can receive and cannot look up.
   'E_AI',
+  'E_CAPABILITY_ABSENT',
   'E_CAPABILITY_COLLISION',
   'E_CAPABILITY_TRUST',
   'E_CENTRAL_ROUTE_VIOLATION',
