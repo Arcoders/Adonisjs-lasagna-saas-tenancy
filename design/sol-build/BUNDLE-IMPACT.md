@@ -6,7 +6,7 @@ The clean ABI redesign renames or relocates every symbol in `CROSSWALK.md`. Both
 satellite bundles are written against the current names. This is every document that would have
 to be re-pointed, ranked by how much of it is affected.
 
-70 documents across 3 bundles name at least one moved symbol.
+71 documents across 3 bundles name at least one moved symbol.
 
 ## Documents to re-point
 
@@ -19,6 +19,7 @@ to be re-pointed, ranked by how much of it is affected.
 | `design/ai-rebuild/analysis/D9-idempotency-queue-final.md` | 4 | 17 | `cacheFor` (11), `FailurePolicy` (4), `TenantDeleted` (1) |
 | `design/ai-rebuild/analysis/D1-wire-and-providers-final.md` | 5 | 14 | `isInternalAddressLiteral` (5), `isPinRefusal` (3), `SafeFetchError` (3) |
 | `design/ai-rebuild/analysis/D6-audit-chain-final.md` | 3 | 13 | `executeExtension` (7), `ExtensionTimeoutError` (3), `qualifyBackofficeTable` (3) |
+| `design/ai-rebuild/PLAN-2026-11-11-dag-parallel-execution.md` | 9 | 11 | `QuotaReservation` (2), `SafeFetchOptions` (2), `TenantQueueService` (1) |
 | `design/ai-rebuild/15-async-idempotency.md` | 3 | 10 | `cacheFor` (5), `FailurePolicy` (4), `TenantDeleted` (1) |
 | `design/conto-rebuild-handoff/audit-45-findings.md` | 4 | 10 | `qualifyBackofficeTable` (6), `BackofficeBaseModel` (2), `executeExtension` (1) |
 | `design/conto-universal-monetization/17-database-trust-model.md` | 4 | 9 | `qualifyBackofficeTable` (4), `assertSafeIdentifier` (2), `isUuidV4` (2) |
@@ -87,7 +88,7 @@ to be re-pointed, ranked by how much of it is affected.
 
 | Symbol | Lands in | Mentions | Documents |
 |---|---|---|---|
-| `QuotaReservation` | sol | 34 | 6 |
+| `QuotaReservation` | sol | 36 | 7 |
 | `qualifyBackofficeTable` | sol | 33 | 15 |
 | `executeExtension` | sol | 21 | 10 |
 | `cacheFor` | sol | 20 | 3 |
@@ -95,38 +96,38 @@ to be re-pointed, ranked by how much of it is affected.
 | `isInternalAddressLiteral` | sol | 15 | 7 |
 | `WormLedgerWriter` | sol | 14 | 5 |
 | `assertNever` | sol | 12 | 7 |
+| `getConfig` | sol | 11 | 5 |
 | `assertSafeIdentifier` | sol | 11 | 3 |
-| `getConfig` | sol | 10 | 4 |
 | `definePlugin` | sol | 10 | 7 |
 | `BackofficeBaseModel` | sol | 10 | 7 |
 | `TenantDeleted` | sol | 9 | 7 |
 | `FailurePolicy` | sol | 8 | 2 |
 | `QuotaService` | `quotas` satellite | 7 | 7 |
+| `onRequestDisconnect` | sol | 6 | 5 |
 | `assertContractCompat` | sol | 5 | 4 |
-| `onRequestDisconnect` | sol | 5 | 4 |
+| `composeSignals` | sol | 5 | 4 |
 | `isPinRefusal` | sol | 5 | 3 |
 | `ExtensionTimeoutError` | sol | 5 | 3 |
 | `CheckResult` | sol | 5 | 5 |
 | `IsthmusGuardTripped` | sol | 5 | 1 |
-| `composeSignals` | sol | 4 | 3 |
 | `SafeFetchError` | sol | 4 | 2 |
 | `TenantSuspended` | sol | 4 | 3 |
 | `publishSatellite` | sol | 4 | 3 |
 | `SatelliteMetricFamily` | sol | 3 | 1 |
 | `GuardEmitOptions` | sol | 3 | 3 |
 | `ResilienceService` | sol | 3 | 2 |
+| `TelemetryService` | sol | 3 | 2 |
+| `QuotaExceededException` | sol | 3 | 2 |
 | `TenantRepositoryContract` | sol | 3 | 2 |
+| `CircuitBreakerService` | sol | 3 | 2 |
 | `MultitenancyConfig` | sol | 3 | 2 |
 | `TenantStatus` | sol | 3 | 2 |
 | `TenantWebhook` | `webhooks` satellite | 3 | 1 |
 | `AuditLogDestinationRegistry` | sol | 3 | 3 |
-| `TelemetryService` | sol | 2 | 1 |
-| `QuotaExceededException` | sol | 2 | 1 |
 | `TenantQuotaExceeded` | `quotas` satellite | 2 | 1 |
 | `getCache` | sol | 2 | 2 |
+| `SafeFetchOptions` | sol | 2 | 1 |
 | `QuotaTracked` | `quotas` satellite | 2 | 1 |
-| `ReadReplicaService` | sol | 2 | 2 |
-| `isUuidV4` | sol | 2 | 1 |
 
 ## Excluded as ambiguous
 
@@ -136,6 +137,6 @@ a sentence. They are listed rather than silently dropped, and each needs a human
 - `authorizer`: 0 raw text matches across the three bundles
 - `middleware`: 43 raw text matches across the three bundles
 - `permission`: 7 raw text matches across the three bundles
-- `safeFetch`: 36 raw text matches across the three bundles
+- `safeFetch`: 37 raw text matches across the three bundles
 - `schedule`: 45 raw text matches across the three bundles
 - `tenancy`: 24 raw text matches across the three bundles
