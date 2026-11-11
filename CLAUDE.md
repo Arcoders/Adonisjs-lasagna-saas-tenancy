@@ -66,11 +66,12 @@ because what they measured is still the best argument in this file for how to wo
 3. **The two sol roots the AI rebuild waited on** (`c90ced5` to `daf3c5e`): MTR-01 to MTR-07 in
    `/metering` and the byte ceiling of EGR-01 and EGR-02 in `/egress`. Ten of the AI's thirteen rails
    were behind those two edits.
-4. **Wave 0 of the AI bundle has started**, in `7e8bfcb`, and it opened by refuting its own first item.
-   See the next paragraph.
+4. **Wave 0 of the AI bundle has started** and is most of the way through its ten items, in
+   `7e8bfcb`, `192a2e5` and the token clamp counter after them. It opened by refuting its own first
+   item, and two more of its items refuted the document that specified them. See below.
 
 **CADENCE AT `7e8bfcb`**: `build:all` and `typecheck` clean, sol's suite at its declared floor of five
-over **796** tests with the five printed by name, `npm run test:satellites` at **11 + 14 + 37 + 2463**,
+over **796** tests with the five printed by name, `npm run test:satellites` at **11 + 14 + 37 + 2469**,
 `npm run check` at **59 guards** with one red by declared debt, `lint`, `knip:deps`, `gate -- sol` and
 `gate -- ai`, **21 campaigns**, **32 goldens**, all **19** design gates, and the three commands that need
 the frozen corpus.

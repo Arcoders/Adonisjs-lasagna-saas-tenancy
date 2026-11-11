@@ -12,6 +12,7 @@ import {
 } from '../constants.js'
 import type VectorStoreService from './vector_store_service.js'
 import { providerHealthCode } from './provider_circuit.js'
+import { settleTokens } from '../gateway/money.js'
 import type { ProviderCircuitKey, ProviderCircuitSeam } from './provider_circuit.js'
 import { enforceCostGate, holdCost, resumeCostHold, type CostHold } from '../gateway/cost_gate.js'
 import type { AIEmbeddingProviderContract } from '../types/ai_embedding_contract.js'
@@ -436,7 +437,9 @@ export default class EmbeddingIngestionService {
     })
 
     reportTokens(result.tokens)
-    await this.deps.quota.settle(reservation, result.tokens)
+    // Through the token settle choke (Q9), which reads the engine's own `clampedBy` and counts
+    // a clamp. It propagates what the rail throws, so this site's posture does not move.
+    await settleTokens(this.deps.quota, tenant.id, reservation, result.tokens, this.deps.emitMetric)
     this.deps.emitMetric(tenant.id, 'ai_embeddings_ingested', stored.inserted)
     this.deps.emitMetric(tenant.id, 'ai_embedding_tokens_total', result.tokens)
 

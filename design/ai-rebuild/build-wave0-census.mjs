@@ -73,17 +73,26 @@ export const EXCEPTION_MODULE = 'packages/ai/src/exceptions/ai_exception.ts'
 export const GUARD_REGISTRY_MODULE = 'packages/ai/src/isthmus/ai_guard_registry.ts'
 
 /**
- * The test-case counts, harvested from the runners rather than typed, with the run they came from.
+ * The test-case counts, harvested from the runners rather than typed.
  *
- * Raising or lowering one is the diff somebody signs, which is criterion 1(a)'s whole point. The
- * commit is resolved by the gate so this cannot name a run that never happened; what no gate here can
- * do is tell whether it is still the current number, so the staleness is visible rather than refused.
+ * Raising or lowering one is the diff somebody signs, which is criterion 1(a)'s whole point.
+ *
+ * `atSpecFiles` IS THE STALENESS CHECK AND IT REPLACED A WORSE ONE OF MINE. The first version carried
+ * the commit the harvest was run at and had `--check` resolve it with `git cat-file`, so "this run
+ * happened" was checked rather than asserted. That cannot work, and the commit that added the token
+ * settle choke's spec is the proof: a commit which changes the suite has to record counts from its
+ * own tree, whose hash does not exist yet, so the field would name the parent while carrying numbers
+ * the parent does not produce. Checkable and wrong. What is actually derivable is the spec-file count
+ * the harvest saw, held against the count this run derives, so a harvest that has fallen behind the
+ * suite is REPORTED rather than attested. Staleness is printed and not refused, because a test-case
+ * count takes minutes to re-derive and a gate that demanded one on every run would be skipped.
  */
 export const HARVEST = {
   command: 'npm test  and  npm run test:satellites',
-  commit: 'd9094be',
+  takenAt: '2026-11-11',
+  atSpecFiles: 296,
   sol: { tests: 796, passed: 791, failedByDeclaredFloor: 5 },
-  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2463 },
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2469 },
 }
 
 /**
@@ -332,17 +341,17 @@ function main(argv) {
       console.error('build-wave0-census --check: wave0-census.json is absent. Run it without --check first.')
       return 1
     }
-    // The harvested counts are the one part `--check` cannot re-derive, so the least it can do is
-    // refuse a run that never happened. There is no second gate for this: a `scripts/check-*` holding
-    // what this generator already holds would be the redundant device this bundle punishes.
-    try {
-      execFileSync('git', ['cat-file', '-e', `${HARVEST.commit}^{commit}`], { cwd: ROOT, stdio: 'ignore' })
-    } catch {
-      console.error(
-        `build-wave0-census --check: the harvest names commit ${HARVEST.commit}, which this repository ` +
-          'does not have, so the test-case counts cite a run nobody can find.'
+    // The harvested test-case counts are the one part `--check` cannot re-derive. What it CAN derive
+    // is whether the suite has moved since the harvest saw it, which is reported and not refused:
+    // re-deriving a test count takes minutes, and a gate that demanded one on every run would be
+    // skipped. There is no second gate for any of this: a `scripts/check-*` holding what this
+    // generator already holds would be the redundant device this bundle punishes.
+    if (HARVEST.atSpecFiles !== census.suite.specFiles) {
+      console.log(
+        `build-wave0-census: STALE harvest. It saw ${HARVEST.atSpecFiles} spec file(s) on ` +
+          `${HARVEST.takenAt} and the tree now has ${census.suite.specFiles}, so the test-case counts ` +
+          'are from a different suite. Re-run the two commands in `HARVEST.command` and update it.'
       )
-      return 1
     }
     const committedText = readFileSync(OUTPUT, 'utf8')
     if (committedText !== rendered) {

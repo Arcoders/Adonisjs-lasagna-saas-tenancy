@@ -16,6 +16,7 @@ import {
   type AiCompanionSessionOutcome,
   AI_OUTPUT_DLP_METRICS,
   AI_COST_ESTIMATE_CLAMPED_METRIC,
+  AI_TOKENS_CLAMPED_METRIC,
   AI_COST_MICROS_METRIC,
   AI_COST_RESERVE_ORPHANED_METRIC,
   AI_COST_SOFT_THRESHOLD_METRIC,
@@ -182,6 +183,21 @@ const FAMILY_BINDINGS: Readonly<Record<string, FamilyBinding>> = {
     family: 'ai_cost_events_total',
     labels: { event: 'estimate_clamped' },
   },
+  // Its own family rather than a fourth `event` on the cost one, because the series over a
+  // family are supposed to PARTITION a population and a token clamp is not a cost event: the
+  // sum of `ai_cost_events_total` is meant to be cost events and folding a token clamp in
+  // would make that sum mean nothing in particular. This also leaves the token rail room for
+  // the events wave 7 adds beside it.
+  //
+  // THE BINDING IS HALF THE COUNTER AND NOT BOOKKEEPING. `countAiMetric` returns silently on
+  // an unmapped name, by contract, and nothing in this package holds metric names against this
+  // record, so a constant landed without a row here is a counter that is born inert on the
+  // fleet rail. That is exactly the state Q9 exists to make impossible for the token clamp,
+  // one layer down from where it was written.
+  [AI_TOKENS_CLAMPED_METRIC]: {
+    family: 'ai_token_events_total',
+    labels: { event: 'clamped' },
+  },
   [AI_COST_RESERVE_ORPHANED_METRIC]: {
     family: 'ai_cost_events_total',
     labels: { event: 'reserve_orphaned' },
@@ -296,6 +312,8 @@ const FAMILY_HELP: Readonly<Record<string, string>> = {
     'AI streams the client hung up on. A subset of ai_errors_total, not a separate error.',
   ai_cost_micros_total: 'Currency cost settled, in micros.',
   ai_cost_events_total: 'Cost governor events (clamped estimate, orphaned hold, soft threshold).',
+  ai_token_events_total:
+    'Token rail events. Today one: event="clamped", a settle the engine clamped because the reservation was sized under what the model actually used. The excess was not overspent, it stopped being RECORDED, so a rate of these means a budget that reads healthier than it is.',
   ai_semantic_cache_total:
     'Shared-answer cache outcomes over the requests that were ELIGIBLE to be shared. outcome="hit" served a different caller an answer to this exact ask; outcome="near_hit" served one written for a question the distance ceiling judged close enough. Exactly one of the three is incremented per request, so the sum is the population and each ratio is a real rate. With the similarity tier on, a request refused between the two lookups (rate limit, provider selection, the concurrency cap) increments none of them: it was never going to be answered, so it is not a miss.',
   ai_tool_calls_total:

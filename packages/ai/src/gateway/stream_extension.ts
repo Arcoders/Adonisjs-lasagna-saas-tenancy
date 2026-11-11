@@ -11,6 +11,7 @@ import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import SseWriter, { type SseSink } from './sse_writer.js'
 import { SOL_ERROR } from '@adonisjs-lasagna/sol/exceptions'
 import FragmentPipeline from './fragment_pipeline.js'
+import { settleTokens } from './money.js'
 import {
   AI_COST_ESTIMATE_CLAMPED_METRIC,
   AI_COST_MICROS_METRIC,
@@ -797,7 +798,13 @@ export default class StreamExtensionService {
       // settle-after-write, fail-open: a drop between write and settle is still
       // charged by the finally; a settle blip never aborts the stream.
       try {
-        await this.#quota.settle(run.reservation, run.pipeline.cumulative)
+        await settleTokens(
+          this.#quota,
+          run.tenantId,
+          run.reservation,
+          run.pipeline.cumulative,
+          (tenantId, name, value) => this.#metric(tenantId, name, value)
+        )
       } catch {
         /* fail-open */
       }
@@ -944,7 +951,13 @@ export default class StreamExtensionService {
   async #settleAndRelease(run: StreamRun): Promise<void> {
     if (run.heartbeat) clearInterval(run.heartbeat)
     try {
-      await this.#quota.settle(run.reservation, run.pipeline.cumulative)
+      await settleTokens(
+        this.#quota,
+        run.tenantId,
+        run.reservation,
+        run.pipeline.cumulative,
+        (tenantId, name, value) => this.#metric(tenantId, name, value)
+      )
     } catch {
       /* fail-open */
     }

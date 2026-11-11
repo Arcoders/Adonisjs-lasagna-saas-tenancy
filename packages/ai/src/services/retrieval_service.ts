@@ -7,6 +7,7 @@ import { providerHealthCode } from './provider_circuit.js'
 import { SOL_ERROR } from '@adonisjs-lasagna/sol/exceptions'
 import type { ProviderCircuitKey, ProviderCircuitSeam } from './provider_circuit.js'
 import { enforceCostGate, holdCost, type CostHold } from '../gateway/cost_gate.js'
+import { settleTokens } from '../gateway/money.js'
 import type { AIEmbeddingProviderContract } from '../types/ai_embedding_contract.js'
 import type { AiConfig, AIEmbeddingConfig, RetrievalScope } from '../define_config.js'
 import type { MeteringRail, QuotaReservation } from '@adonisjs-lasagna/sol/metering'
@@ -228,7 +229,13 @@ export default class RetrievalService {
       )
       const used = await use(embedded)
       embeddedTokens = embedded.tokens
-      await this.deps.quota.settle(reservation, embedded.tokens)
+      await settleTokens(
+        this.deps.quota,
+        tenant.id,
+        reservation,
+        embedded.tokens,
+        this.deps.emitMetric
+      )
       this.deps.emitMetric(tenant.id, 'ai_retrieval_tokens_total', embedded.tokens)
       return used
     } catch (error) {
