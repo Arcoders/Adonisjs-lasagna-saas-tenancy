@@ -4,8 +4,12 @@ import {
   AI_INGESTION_PAYLOAD_VERSION,
 } from '../constants.js'
 import type { AIIngestionConfig } from '../define_config.js'
-// Type-only, like the cost gate's: a VALUE import of the core `/services` barrel
-// eagerly loads `@adonisjs/redis`, which throws in a bare unit runner.
+// A VALUE import from sol's `/metering`, and the comment this replaces is why it is now safe.
+// It said a value import of the old core's `/services` barrel eagerly loaded `@adonisjs/redis`
+// through a top-level `app.booted` and threw in a bare unit runner, which is the measured reason
+// this package hand-rolled its own validator. `/metering` imports nothing of the sort, which is
+// MTR-02's stated reason for the entry, so the parser comes from there instead.
+import { parseQuotaReservation } from '@adonisjs-lasagna/sol/metering'
 import type { QuotaReservation } from '@adonisjs-lasagna/sol/metering'
 
 /**
@@ -178,11 +182,20 @@ export function parseIngestionJobPayload(raw: unknown): PayloadAcceptance | Payl
   if (typeof body.metadata !== 'object' || body.metadata === null || Array.isArray(body.metadata)) {
     return { ok: false, reason: 'payload_metadata_invalid' }
   }
-  if (!isCarriedReservation(body.tokenReservation, body.tenantId)) {
+  // The parsed values are what the payload carries from here on, which is MTR-02 removing two
+  // casts rather than one check. `isCarriedReservation` answered a boolean, so the reservation
+  // reached the payload below through `as QuotaReservation`, and an assertion does not check the
+  // shape it asserts: the validator read four fields of seven and the cast vouched for all of them.
+  const tokenReservation = carriedReservation(body.tokenReservation, body.tenantId)
+  if (tokenReservation === undefined) {
     return { ok: false, reason: 'payload_token_reservation_invalid' }
   }
-  if (body.costReservation !== null && !isCarriedReservation(body.costReservation, body.tenantId)) {
-    return { ok: false, reason: 'payload_cost_reservation_invalid' }
+  let costReservation: QuotaReservation | null = null
+  if (body.costReservation !== null && body.costReservation !== undefined) {
+    costReservation = carriedReservation(body.costReservation, body.tenantId) ?? null
+    if (costReservation === null) {
+      return { ok: false, reason: 'payload_cost_reservation_invalid' }
+    }
   }
 
   return {
@@ -195,30 +208,45 @@ export function parseIngestionJobPayload(raw: unknown): PayloadAcceptance | Payl
       metadata: body.metadata as Record<string, unknown>,
       model: body.model as string | null,
       actorHash: body.actorHash as string | null,
-      tokenReservation: body.tokenReservation as QuotaReservation,
-      costReservation: (body.costReservation ?? null) as QuotaReservation | null,
+      tokenReservation,
+      costReservation,
       submittedAt: body.submittedAt,
     },
   }
 }
 
 /**
- * A reservation carried across the queue boundary must name the SAME tenant the
- * payload does. Exported because the batch parser checks the same rule per item,
- * and a second copy of it would be a rule with two authors. It is plain data by the time it reaches Redis, so a mismatched
- * pair is either a bug or someone editing keys; either way the job must not
- * settle one tenant's budget for another tenant's work.
+ * A reservation carried across the queue boundary, read by the kernel and then checked against the
+ * tenant the payload names.
+ *
+ * ## The two rules have two owners now, and that is MTR-02
+ *
+ * "Is this a reservation" is sol's question, and `parseQuotaReservation` is its one answer, in the
+ * package that owns the type. "Does it name MY tenant" is this package's, because it is a rule
+ * about the payload and not about the reservation: a reservation is plain data by the time it
+ * reaches Redis, so a mismatched pair is either a bug or somebody editing keys, and either way the
+ * job must not settle one tenant's budget for another tenant's work.
+ *
+ * ## What this function used to be, and the defect is worth keeping written down
+ *
+ * It was `isCarriedReservation`, a hand-rolled shape check answering a boolean, and
+ * `14-metering.md` section 2 names it as the cost of a TypeScript interface emitting no runtime
+ * validator. It was wrong in BOTH directions at once. It required a non-empty `id`, so it REJECTED
+ * the documented inert handle, and a tenant with no limit for a quota had its valid job refused at
+ * this boundary. And it read four fields of seven, never `day`, `ttl` or `op`, which are exactly
+ * the three the key builders and the TTL arithmetic use, so it ACCEPTED a reservation that settles
+ * nothing. Both follow from having to guess the shape.
+ *
+ * It returns the parsed value rather than a boolean, which is what lets the two call sites stop
+ * asserting: a cast cannot be wrong about a value that was never cast.
  */
-export function isCarriedReservation(value: unknown, tenantId: unknown): boolean {
-  if (typeof value !== 'object' || value === null) return false
-  const v = value as Record<string, unknown>
-  return (
-    isNonEmptyString(v.id) &&
-    isNonEmptyString(v.quota) &&
-    v.tenantId === tenantId &&
-    typeof v.worstCase === 'number' &&
-    Number.isFinite(v.worstCase)
-  )
+export function carriedReservation(
+  value: unknown,
+  tenantId: unknown
+): QuotaReservation | undefined {
+  const parsed = parseQuotaReservation(value)
+  if (parsed === undefined) return undefined
+  return parsed.tenantId === tenantId ? parsed : undefined
 }
 
 function isNonEmptyString(value: unknown): value is string {

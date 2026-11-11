@@ -47,7 +47,7 @@
     },
     "src/services/batch_offload.ts": {
       "node": "B1",
-      "why": "One line, and it is the specifier alone: the type-only import of `QuotaReservation` names sol's `/metering` instead of the quotas satellite. The batch payload carries a reservation per item and reads no field of it, so the union arrives here as a name and changes nothing else in the module."
+      "why": "Two changes, one per invariant. MTR-01 re-points the type-only import of `QuotaReservation` at sol's `/metering`: the batch payload carries a reservation per item and reads no field of it, so the union arrives here as a name. MTR-02 then replaces the per-item shape check: `isCarriedReservation` answered a boolean and the item reached the payload through `as QuotaReservation`, and the reader that replaces it returns the parsed value, so the two casts go with it. An assertion does not check the shape it asserts, and this one vouched for seven fields over a predicate that read four."
     },
     "src/services/embedding_ingestion_service.ts": {
       "node": "B1",
@@ -55,7 +55,7 @@
     },
     "src/services/ingestion_offload.ts": {
       "node": "B1",
-      "why": "One line, the specifier alone. The offload payload names the reservation type to type its two hold fields and reads no field of it, so the union arrives as a name."
+      "why": "This module holds the validator `14-metering.md` section 2 names as the cost of a type with no runtime reader, so MTR-02 lands here rather than only passing through. `isCarriedReservation` required a non-empty `id`, which REJECTED the documented inert handle and refused a valid job at the queue boundary, and it read four fields of seven, never the period, the ttl or the operator flag, so it ACCEPTED a reservation that settles nothing. It becomes `carriedReservation`, which calls sol's `parseQuotaReservation` and then applies the one rule that is genuinely this package's: the reservation must name the SAME tenant the payload does. The import is a VALUE import now, and the comment that said it could not be one is corrected rather than deleted, because the reason it gave was true of the old core's `/services` barrel and is false of `/metering`."
     },
     "src/services/retrieval_service.ts": {
       "node": "B1",

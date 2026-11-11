@@ -20,12 +20,15 @@
  * no invariant touched, by having the usage read answer `read` with a zero on a store it could not
  * reach. The union is untouched, every type is satisfied, and the defect is back.
  *
- * THE THREE ORACLES
+ * THE FOUR ORACLES
  *   tsc      `npm run typecheck` in the package the mutant edits, and in `packages/ai` where the
  *            seam it changes is one the satellite consumes.
  *   quotas   `npm test` in `packages/quotas`, whose floor is ZERO: this suite has no deliberate
  *            failures, so any failure is the kill. Thirty-seven cases, nine of them written with
  *            this change.
+ *   ai       `npm test` in `packages/ai`, floor ZERO over 2463 cases. It runs where it is the
+ *            declared oracle and where nothing cheaper fired, so a mutant is never judged by
+ *            silence and a full campaign still fits in a sitting.
  *   sol      `npm test` in `packages/sol`, against a declared floor of FIVE. The suite exits 1 on
  *            every run because of that floor, so the exit code is not the signal and the tally is.
  *            A probe written in the pass of 2026-11-05 read that exit code as a kill and reported
@@ -60,11 +63,14 @@ import process from 'node:process'
 const ROOT = join(import.meta.dirname, '..', '..', '..', '..')
 const SOL_FAILURE_FLOOR = 5
 const QUOTAS_FAILURE_FLOOR = 0
+const AI_FAILURE_FLOOR = 0
 
 const F = {
   types: 'packages/sol/src/metering/types.ts',
+  parser: 'packages/sol/src/metering/parse_quota_reservation.ts',
   engine: 'packages/quotas/src/quota_service.ts',
   costGate: 'packages/ai/src/gateway/cost_gate.ts',
+  offload: 'packages/ai/src/services/ingestion_offload.ts',
 }
 
 const MUTANTS = [
@@ -200,6 +206,43 @@ const MUTANTS = [
     to: "export const SETTLE_OUTCOME_KINDS = ['inert', 'settled', 'reaped', 'unavailable', 'planted'] as const",
     why: "THIS WAS WRITTEN AS A NULL ARM AND THE MEASUREMENT REFUTED IT, which is worth more than the mutant. The reasoning was CTR-08's narrow claim: an array beside a union buys a set a validator can derive and NOT the totality of a consumer's map, which the compiler keeps over the closed union by itself, so widening the array alone should change nothing. It does not survive. `tests/@guarantees/behavior/unit/quota_reservation_vocabulary.spec.ts` keys its handler `Record` on `(typeof SETTLE_OUTCOME_KINDS)[number]` and fills it with the union's members, so a fifth array member demands a fifth key and the typecheck goes red. The array and the union ARE held together here, by a spec rather than by a type, and that is a stronger property than the invariant claims. It is also a fragile one: delete that `Record` and this mutant goes quiet",
   },
+  // ---- MTR-02: the parser, which is the runtime half of MTR-01 --------------------------------
+  {
+    n: 14,
+    mustKill: 'tsc',
+    what: "one field's check removed from the parser, which is MTR-02's own mutant",
+    file: F.parser,
+    from: '  if (!isDurationMs(row.ttlMs)) return undefined',
+    to: '  // the ttl is taken on trust',
+    why: "`ttlMs` is one of the THREE fields the hand-rolled validator in `packages/ai` never read, alongside the period and the operator flag, and together they are the half of section 2's second defect that ACCEPTS a reservation rather than rejecting one. THIS WAS DECLARED AGAINST THE SPEC AND THE COMPILER TOOK IT FIRST, which is a stronger result than the one that was expected and is why the declaration moved rather than the mutant: in a parser that returns the union, a field's check IS its narrowing, so `row.ttlMs` is `unknown` at the construction site the moment the guard goes and there is no way to delete one and leave a compiling program. The spec table is not thereby decorative, which M17 is here to show: it covers the values of the RIGHT TYPE that are still not reservations, and the compiler cannot see one of those",
+  },
+  {
+    n: 17,
+    mustKill: 'sol',
+    what: 'the parser accepting any kind as held, which compiles because the literal says held',
+    file: F.parser,
+    from: "  if (row.kind !== 'held') return undefined",
+    to: '  // whatever this is, it is held',
+    why: "the mutant M14 was supposed to be, found by M14 failing to be it. The returned literal hardcodes `kind: 'held'`, so removing the discriminant's own check costs nothing at the typecheck and the parser answers a held reservation for any object carrying the right fields under any kind, including `'inert'` carrying an id and including a kind from a future version this one does not understand. That is the field whose check is NOT its own narrowing, and it is the one case that proves the spec's table is doing work the compiler is not",
+  },
+  {
+    n: 15,
+    mustKill: 'sol',
+    what: 'the parser demanding an id of the inert member, which is the hand-rolled defect exactly',
+    file: F.parser,
+    from: "  if (row.kind === 'inert') {",
+    to: "  if (row.kind === 'inert' && isFilled(row.id)) {",
+    why: "the OTHER direction of the same defect, and the one that costs a tenant a request rather than money. `isCarriedReservation` required a non-empty `id`, and the inert member has no id at all because nothing was held, so a tenant with no limit for a quota and no operator ceiling had its perfectly valid job refused at the queue boundary. MTR-02's mutant field names this case as 'the exact case the AI package gets wrong today'. The planted condition is not an error anybody would write deliberately; it is what 'a reservation has an id' looks like when somebody reasons about the common case",
+  },
+  {
+    n: 16,
+    mustKill: 'ai',
+    what: 'the carried reservation no longer checked against the tenant the payload names',
+    file: F.offload,
+    from: '  return parsed.tenantId === tenantId ? parsed : undefined',
+    to: '  return parsed',
+    why: "the rule MTR-02 does NOT own, kept separate on purpose and mutated here to prove the split did not lose it. 'Is this a reservation' is sol's question and the parser is its one answer; 'does it name MY tenant' is this package's, because it is a rule about the payload. A reservation is plain data by the time it reaches Redis, so a mismatched pair settles one tenant's budget for another tenant's work, and the two batch cases that plant a foreign tenant id are what notice",
+  },
   {
     n: 13,
     expect: 'alive',
@@ -242,7 +285,7 @@ function typecheckFails(pkg) {
 
 /** Every package whose typecheck can see a mutation of this file. */
 function reach(file) {
-  if (file === F.types) return ['sol', 'quotas', 'ai']
+  if (file === F.types || file === F.parser) return ['sol', 'quotas', 'ai']
   if (file === F.engine) return ['quotas', 'ai']
   return ['ai']
 }
@@ -336,7 +379,7 @@ process.on('uncaughtException', (error) => {
 })
 
 const results = []
-console.log(`metering campaign: ${selected.length} mutant(s), three oracles, two null arms\n`)
+console.log(`metering campaign: ${selected.length} mutant(s), four oracles, two null arms\n`)
 
 for (const mutant of selected) {
   let applicable = true
@@ -374,6 +417,16 @@ for (const mutant of selected) {
     if (sol.killed) {
       killers.push('sol')
       details.push(sol.detail)
+    }
+    // The satellite suite is 2463 cases and runs only where it is the declared oracle or where
+    // nothing cheaper fired, which keeps a full campaign inside a sitting without ever letting a
+    // mutant be judged by silence.
+    if (mutant.mustKill === 'ai' || killers.length === 0) {
+      const ai = runSuite('ai', AI_FAILURE_FLOOR)
+      if (ai.killed) {
+        killers.push('ai')
+        details.push(ai.detail)
+      }
     }
   }
 

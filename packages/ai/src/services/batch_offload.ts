@@ -6,7 +6,7 @@ import {
   AI_MAX_BATCH_DOCUMENTS_CEILING,
   DEFAULT_MAX_BATCH_DOCUMENTS,
 } from '../constants.js'
-import { isCarriedReservation } from './ingestion_offload.js'
+import { carriedReservation } from './ingestion_offload.js'
 import type { AIIngestionConfig } from '../define_config.js'
 import type { AIErrorCode } from '../exceptions/ai_exception.js'
 // Type-only for the same reason `ingestion_offload.ts` says: a VALUE import of
@@ -211,15 +211,21 @@ function parseBatchItem(
   if (typeof item.metadata !== 'object' || item.metadata === null || Array.isArray(item.metadata)) {
     return { ok: false, reason: 'item_metadata_invalid' }
   }
-  // The reservation must name the SAME tenant the payload does, checked by the
-  // shared predicate rather than a second copy of the rule: a mismatched pair is
-  // either a bug or somebody editing keys, and either way this item must not
-  // settle one tenant's budget for another tenant's work.
-  if (!isCarriedReservation(item.tokenReservation, tenantId)) {
+  // The reservation must be a reservation, which is sol's `parseQuotaReservation`, and it must
+  // name the SAME tenant the payload does, which is this package's rule: a mismatched pair is
+  // either a bug or somebody editing keys, and either way this item must not settle one tenant's
+  // budget for another tenant's work. Both arrive through the shared reader rather than a second
+  // copy, and what the reader returns is the value the item carries from here on.
+  const tokenReservation = carriedReservation(item.tokenReservation, tenantId)
+  if (tokenReservation === undefined) {
     return { ok: false, reason: 'item_token_reservation_invalid' }
   }
-  if (item.costReservation !== null && !isCarriedReservation(item.costReservation, tenantId)) {
-    return { ok: false, reason: 'item_cost_reservation_invalid' }
+  let costReservation: QuotaReservation | null = null
+  if (item.costReservation !== null && item.costReservation !== undefined) {
+    costReservation = carriedReservation(item.costReservation, tenantId) ?? null
+    if (costReservation === null) {
+      return { ok: false, reason: 'item_cost_reservation_invalid' }
+    }
   }
 
   return {
@@ -228,8 +234,8 @@ function parseBatchItem(
       source: item.source,
       sourceUrl: item.sourceUrl,
       metadata: item.metadata as Record<string, unknown>,
-      tokenReservation: item.tokenReservation as QuotaReservation,
-      costReservation: (item.costReservation ?? null) as QuotaReservation | null,
+      tokenReservation,
+      costReservation,
     },
   }
 }

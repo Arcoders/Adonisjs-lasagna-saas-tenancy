@@ -20,6 +20,9 @@ export type LimitOutcome = {
 };
 
 // @public
+export function parseQuotaReservation(value: unknown): QuotaReservation | undefined;
+
+// @public
 export class QuotaExceededException extends Exception {
     constructor(payload: {
         tenantId: string;
