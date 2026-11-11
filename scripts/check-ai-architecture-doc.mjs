@@ -35,6 +35,26 @@ function run() {
     process.exit(0)
   }
 
+  // THE PAGE THIS GUARD JUDGES AGAINST CAN BE ABSENT TOO, and until the AI carry of 2026-11-11 that
+  // was a CRASH rather than an answer: `readFileSync` threw ENOENT and printed a stack. The two
+  // absences are not the same thing and must not have the same posture. A missing local
+  // `ARCHITECTURE.md` means there is nothing to judge, which the conditional above answers with a
+  // green by design. A missing `docs/guides/satellites/ai-security.md` means the COUNTS this guard
+  // holds the document to do not exist, so it cannot judge at all, and the one thing it must not do
+  // then is pass. This repository is exactly that case: its documentation tree is wave 2's work for
+  // sol as much as for this satellite, so `docs/` holds one page under `reference/` and nothing under
+  // `guides/`. Without this refusal the guard's whole hard-gate half was unreachable here and the
+  // only way to find out was to put the local document in place and watch it die.
+  if (!existsSync(SECURITY_PAGE)) {
+    console.error(
+      `${NAME}: REFUSING. packages/ai/ARCHITECTURE.md is here and ` +
+        `docs/guides/satellites/ai-security.md is not, and that page is where every count this guard ` +
+        `checks comes from. A guard with no reference reports success having read nothing, so it ` +
+        `refuses instead. Carry the documentation tree, or remove the local document.`
+    )
+    process.exit(2)
+  }
+
   const page = readFileSync(SECURITY_PAGE, 'utf8')
   const doc = readFileSync(DOC, 'utf8')
 
