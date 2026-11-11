@@ -7,17 +7,30 @@ Guidance for Claude Code working in this repository.
 Lasagna: multitenancy for AdonisJS, built around a kernel called **sol**. It replaces
 `packages/core` of an older monorepo at `C:\multitenancy-package` rather than repairing it.
 
-**There is code now, and this paragraph said there was none for two commits after there was.** The
-first commit was 7.1 MB of design and nothing else; `dc4136c` landed wave 0's two instruments in
-`scripts/`, and wave 1 landed the workspace root and `packages/sol` at `0.0.0`. What is here is a
-package that publishes ONE entry point, `./providers/sol_provider`, and is otherwise machinery: a
-build, a typecheck, a 41-spec unit suite that audits itself before it runs, a coverage floor measured
-at 100 per cent of lines, and a committed api-extractor golden. The kernel itself is carried in wave 2.
+**THIS PARAGRAPH HAS NOW BEEN STALE TWICE, which is the one fact about it worth carrying.** It said
+there was no code for two commits after there was, and it then said sol published ONE entry point and
+that `packages/sol/src` held two files for the eleven days after the kernel landed. Both readings were
+written in good faith by somebody who had just finished the work they described, and both outlived it.
+Measured on 2026-11-11, at `7e8bfcb`:
 
-So the rule this paragraph carried still holds with a narrower subject: do not describe, plan
-against, or reference code that does not exist here. If a memory or a design document names a path
-under `packages/`, check this tree before believing it, because almost every such path is still in
-the OLD repository. `packages/sol/src` holds two files.
+| Package | Files under `src` | Published entries |
+|---|---|---|
+| `sol` | 405 | 19 |
+| `ai` | 165 | 7 |
+| `metrics` | 5 | 1 |
+| `quotas` | 4 | 1 |
+| `compliance` | 4 | 1 |
+
+So there is a workspace root with five packages, 32 committed api-extractor goldens, and the kernel is
+carried rather than owed. What is still machinery rather than product is the AI satellite's rebuild:
+its 183 confirmed defects are measured, anchored and open, which is what `design/ai-rebuild` is for.
+
+The rule this paragraph has always carried survives both corrections and is the reason to keep it: do
+not describe, plan against, or reference code that does not exist here. What changed is the direction
+of the error. A path under `packages/` now probably DOES exist, so the cheap mistake is no longer
+naming an absent file but trusting a count, a line number or an entry name that a later wave moved.
+Check the tree, and prefer a name to a line: 60 of the AI bundle's own 183 locations had drifted off
+their code before anybody looked.
 
 ## Where to start
 
@@ -40,8 +53,52 @@ the document owning its surface; five rows declare one, each with a reason the g
 `design/core-readiness/HANDOFF.md` is the measured inventory the design rests on: 68 demands on the
 kernel and 124 defects in the old core, every row anchored to a file and a line.
 
+**THE STATE OF THE BUILD, 2026-11-11. HEAD is `7e8bfcb`, nothing is pushed and this repository has no
+remote.** Four things landed after wave 4 and none of them is in the paragraphs below, which are kept
+because what they measured is still the best argument in this file for how to work here:
+
+1. **Three minimal satellites**, `metrics`, `quotas` and `compliance`, so five of the kernel's guards
+   now judge every package rather than only sol.
+2. **The AI satellite is CARRIED** (`a8c19bd` to `70cd53a`), 522 files with a carry gate of its own,
+   477 `carried`, 38 `rewritten` and 7 `regenerated`. The subject turned out to be four surfaces where
+   the plan modelled one, and the first of its six findings was sol's: the `/observability` entry could
+   not be imported in a process with no app.
+3. **The two sol roots the AI rebuild waited on** (`c90ced5` to `daf3c5e`): MTR-01 to MTR-07 in
+   `/metering` and the byte ceiling of EGR-01 and EGR-02 in `/egress`. Ten of the AI's thirteen rails
+   were behind those two edits.
+4. **Wave 0 of the AI bundle has started**, in `7e8bfcb`, and it opened by refuting its own first item.
+   See the next paragraph.
+
+**CADENCE AT `7e8bfcb`**: `build:all` and `typecheck` clean, sol's suite at its declared floor of five
+over **796** tests with the five printed by name, `npm run test:satellites` at **11 + 14 + 37 + 2463**,
+`npm run check` at **59 guards** with one red by declared debt, `lint`, `knip:deps`, `gate -- sol` and
+`gate -- ai`, **21 campaigns**, **32 goldens**, all 18 design gates, and both carry gates run with
+`--corpus 'C:\multitenancy-package'`.
+
+**READ `design/ai-rebuild/PLAN-2026-11-11-dag-parallel-execution.md` BEFORE PLANNING AI WORK, AND KNOW
+WHAT IT LEAVES OUT.** It layers the thirteen rails into four and measures that four concurrent branches
+is the ceiling the dependencies allow rather than thirteen. What it does not mention is that the bundle
+puts TWO waves before every rail, and neither had landed: wave 0, the measurement wave whose mutant
+corpus does not exist anywhere in this tree, and wave 1, the move, which restructures all 165 AI source
+files into eighteen rail-shaped modules and which `02-module-map.md` opens by arguing must come first.
+The user's decision of 2026-11-11 is the order **wave 0, then wave 1, then the rails**.
+
+**WAVE 0'S FIRST ITEM SAID `done` IN THREE DOCUMENTS AND WAS NOT, which is the finding to carry out of
+`7e8bfcb`.** The 183 confirmed locations are vendored in `design/ai-rebuild/round1-locations.json` and
+`build-coverage.mjs` holds every one of them against an invariant that claims it. Nothing held whether a
+row still named the code it was measured on, and **60 of the 183 did not**, four of the five criticals
+among them, because the carry rewrote 38 files, `ai-wave-edits.json` declares 31 later edits and the
+metering re-point touched 16 AI sites. They are anchored by CODE TEXT now, born once from the frozen
+tree by `design/ai-rebuild/build-location-anchors.mjs` and held on every run by
+`scripts/check-ai-location-anchors.mjs`. **The work list reads 179 open and 4 closed**, and the four
+were closed by the sol roots above rather than by any rail. The reason this had to land before the
+mutant corpus is worth the sentence: exactly-once anchoring only fires against an anchor somebody
+wrote, and an anchor taken from today's line at a drifted location is a unique match on the wrong
+construct, which is correct by construction and wrong in fact.
+
 **WAVE 4 IS FINISHED AND THE ROUND-AND-RECORD LOOP IS CLOSED, BY THE USER'S DECISION OF 2026-11-07.**
-HEAD is `7568ccf`, nothing is pushed and this repository has no remote. Read
+HEAD was `7568ccf` when this paragraph was written, nothing is pushed and this repository has no
+remote. Read
 `design/sol-build/WAVE-4-2026-11-07-the-nineteen-and-the-end-of-the-loop.md` FIRST: it is the state
 of the build. Four behaviour-only rounds were sat on four consecutive days and all four came back
 dirty, twice finding that the previous repair pass had created defects of the class it was closing.
@@ -71,7 +128,9 @@ booted an app, which is EGR-06's subject in wave 9. **This pass has no round eit
 decision**, and its sixteen repairs rest on sixteen mutants each killed by a named oracle, one of them
 by the gate alone.
 
-**CADENCE AFTER THE SECTION F PASS OF 2026-11-08**: typecheck and `build:all` clean, the suite at its
+**CADENCE AFTER THE SECTION F PASS OF 2026-11-08** (superseded by the cadence at `7e8bfcb` in the
+headline above; the numbers here are that date's and are kept for the paragraph that follows them):
+typecheck and `build:all` clean, the suite at its
 declared floor of five over **651** tests, `npm run check` at **26 guards** with the one red by
 declared debt, lint, `knip:deps`, `gate -- sol`, **16 campaigns**, the 19 goldens and all 18 design
 gates. `check-carried-diff.mjs` was also run with `--corpus C:\multitenancy-package`, so its rule 4
@@ -89,8 +148,14 @@ runs gave six failures, nine gave five, and the sixth name was the same test eve
 title ever appearing. The claim of a second flake rested on a measurement taken on a tree that still
 contained the first, which could not tell them apart.
 
-**WHAT IS NEXT: waves 5 to 12 of `20-execution.md`, and the AI satellite carry, which has not
-started** (`packages/` holds only `sol/`). Nothing should be pushed without the user's word.
+**WHAT IS NEXT: the rest of the AI bundle's wave 0, then its wave 1, then its thirteen rails, and
+sol's own waves 5 to 12 of `20-execution.md`.** This paragraph said for eleven days that the AI
+satellite carry "has not started" and that "`packages/` holds only `sol/`", and both halves were false
+from `4904248` onward; it is the second place in this file that a finished piece of work outlived its
+own description, which is why the opening section now carries that as its subject. Two of wave 0's ten
+items cannot be closed in this repository at all and say so where they are listed: the recorded-versus-
+real spend gap needs the provider account, and sealing the red team's five control seeds needs a second
+person who will not run the round. Nothing should be pushed without the user's word.
 
 **The four rounds themselves are history now, and the paragraphs below are kept because what they
 measured is still the best argument in this file for how to work here.**
@@ -602,6 +667,15 @@ node design/check-inputs-adjudicated.mjs
 node design/conto-universal-monetization/check-traceability.mjs --sources=<dir>
 ```
 
+Two more need the frozen monorepo and therefore run beside the carry gates rather than in the list
+above, with the quotes, because bash eats the backslash and the gate refuses with exit 2:
+
+```bash
+node design/ai-rebuild/build-location-anchors.mjs --check --corpus 'C:\multitenancy-package'
+node scripts/check-carried-diff.mjs --corpus 'C:\multitenancy-package'
+node scripts/check-ai-carried-diff.mjs --corpus 'C:\multitenancy-package'
+```
+
 Since wave 1 the repository also has the code gates, which need `npm install` first and are run
 through the cadence of `20-execution.md` section 5 rather than one by one: `npm run check` (the guard
 register), `npm run gate -- sol`, `npm test`, `npm run build:all && npm run typecheck`,
@@ -639,8 +713,17 @@ than by a list, the arming in `start` and the opening in `ready`, and the close 
 `check-stubs-render.mjs` 24, whose rule 4 COMPILES every rendered migration and found three shipped
 defects on its first run because nothing here had ever compiled a stub,
 `check-config-has-reader.mjs` 21, which holds every published config block against a reader and
-knows that VALIDATING a block is not reading it, and `check-api-report.mjs` 198, whose count the register
+knows that VALIDATING a block is not reading it, `check-ai-location-anchors.mjs` **25**, which holds
+the AI rebuild's 183-location work list against the tree by CODE TEXT with comments stripped and makes
+the closed count a ratchet in its own source, and `check-api-report.mjs` 198, whose count the register
 holds against a floor through the stamp the gate's self-test writes.
+
+`design/ai-rebuild/build-location-anchors.mjs` has **32**, and it is not in the list of 18 because it
+is the only generator here whose subject is a tree outside this repository: it REFUSES with exit 2
+without `--corpus`, since a drift measurement with no baseline reports every row as clean. That posture
+is declared in `check-generators-honour-check.mjs`'s `REFUSES_WITHOUT_CORPUS` and held in both
+directions, so it is judged by its refusal rather than by a write, and a declared generator that writes
+anyway or exits anything but 2 is a violation.
 
 **An exit code is not a suite, and a floor is what makes the difference visible.** Rules 11 and 13
 took "the source contains the string `--self-test`" plus "the child exited 0" as proof a suite had
@@ -883,5 +966,23 @@ have no room to form, which is cheap on a first commit and expensive on a thousa
 
 ## Environment
 
-Windows. Node.js >= 24, ES modules. The design gates are plain `.mjs` and need no install; there is
-no `package.json` yet, deliberately, because its shape is one of the things the design decides.
+Windows. ES modules. **Node.js >= 24.2.0 and the floor is not decoration**: 33 guards test
+`import.meta.main`, which begins to exist in 24.2.0, so below it they exit 0 having examined nothing.
+`engines.node` says `>=24.2.0` with `engine-strict=true`, there is a `.nvmrc`, and each script refuses
+with exit 2 rather than passing. If a gate here prints nothing and exits 0, check your Node version
+first, and ask the failing process for its own binary rather than the shell:
+`npm exec -- node -e "console.log(process.execPath, process.version)"`.
+
+The design gates are plain `.mjs` and still need no install. **There IS a `package.json` at the root**,
+with `workspaces: ["packages/*"]`, and this paragraph said there was none deliberately "because its
+shape is one of the things the design decides" for the whole time since wave 1 decided it. The code
+gates need `npm install`.
+
+**No worktree goes under `C:\Users\abdou`, and that includes the session scratchpad.** A Node 24.1.0
+shim lives at `C:\Users\abdou\node_modules\node\bin\node.exe`, resolution walks up, and npm puts it on
+the PATH ahead of nvm's, so `npm run check` exits 2 having examined nothing while `node --version` in
+the same shell says 24.15.0. The round of 2026-11-04 was run that way by four lenses. Worktrees go in
+`C:\lasagna-round` or `C:\lasagna-ai\<node>`. Unlink any junction BEFORE deleting a worktree, or a
+recursive delete that follows it takes the real `node_modules` with it, and prefer
+`git worktree remove` to a manual delete: on 2026-11-11 two orphan worktrees were still registered,
+one inside `.claude/worktrees/` where it duplicated every `find` and `grep` hit in the repository.
