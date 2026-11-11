@@ -556,7 +556,22 @@ export const REGISTER = [
   { file: 'check-plugin-permissions.mjs', state: AWAITED, wave: 5, why: "a satellite's declared plugin permissions stay coherent between the two places they live; the platform is wave 5" },
   { file: 'check-plugin-keys.mjs', state: AWAITED, wave: 5, why: 'every scheduler identifier that must stay coherent; the plugin platform is wave 5' },
   { file: 'check-no-silent-catch.mjs', state: AWAITED, wave: 5, why: 'bans a silently swallowed catch on the plugin-platform seam files, which arrive in wave 5' },
-  { file: 'check-extension-contracts.mjs', state: AWAITED, wave: 6, why: "every surface hosting third-party extensions declares a contract version; `12-contracts.md` is wave 6" },
+  {
+    file: 'check-extension-contracts.mjs',
+    state: AWAITED,
+    wave: 6,
+    // THIS NAME IS IN NO DOCUMENT, measured on 2026-11-11 while wave 6 closed. CTR-06 names
+    // `check-extension-registries.mjs`, which landed, and no CTR block mentions this filename at
+    // all. The contract-version check it describes is not missing either: it is the fourth of the
+    // four uniform checks inside `ExtensionRegistry.assertRegistrable`, through
+    // `assertContractCompat`, and the gate that landed holds every first-party surface against that
+    // method in both directions with a floor. So this row is kept AWAITED rather than flipped or
+    // deleted, because deleting it would lose the question and flipping it would point a document's
+    // name at a file that answers a different one. What it is still owed is the half CTR-06's own
+    // altitude field asks for and this wave did not take: a declared contract VERSION per surface
+    // rather than an optional override, which is a decision about the published surface.
+    why: "every surface hosting third-party extensions declares a contract version; `12-contracts.md` is wave 6. The filename appears in no numbered document: CTR-06's gate is `check-extension-registries.mjs`, which is ACTIVE below",
+  },
   {
     file: 'check-peer-ranges.mjs',
     state: ACTIVE,
@@ -603,6 +618,35 @@ export const REGISTER = [
     // unmigrated source. And the message printed the receiver including the member, reading
     // `getCache().namespace.namespace(`.
     why: "CTR-09's workspace scan, three rules off the parse tree: no `.namespace(` call outside the cache adapter, the five spellings wave 6 withdrew stay withdrawn as a ratchet that only tightens, and `TENANT_CACHE_PREFIX` has exactly two production readers, the contract that declares it and the adapter that applies it, held in BOTH directions so the adapter dropping its own read is a violation too. Tests are out of subject on purpose, because a case asserting the prefix is what makes rule 3 worth anything. 36 self-test cases",
+  },
+  {
+    file: 'check-extension-registries.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    // CTR-06's scan, and the only part of CTR-06 this wave takes. The reason is a PREMISE of that
+    // block that is false against this tree, measured on 2026-11-11: it opens with "Today
+    // `assertRegistrable` appears in no barrel and no golden, so a satellite ... cannot name the
+    // check", and `assertRegistrable` IS in the golden at `etc/sol.sdk.api.md:123`, as a protected
+    // member of the published `ExtensionRegistry`. That sentence was true of the package sol
+    // replaces; wave 2's carry published the base class from `/sdk` and demand 47's "nameable" half
+    // came with it. So `defineExtensionRegistry` and the `RegisteredExtension` brand are NOT here:
+    // their reachability argument is that sol's seven registries become the factory's first
+    // consumers on the landing commit, which is a conversion of seven carried bodies resting on a
+    // premise this run falsified, and that is the user's decision rather than a scan's.
+    //
+    // WHAT IS LEFT IS THE HALF THAT STILL BITES, in CTR-06's own words: "It also replaces
+    // `protected` as the boundary, which is the weaker half of today's shape: a subclass can
+    // override `register` and never call the check, and nothing observes that." This gate is that
+    // observation.
+    //
+    // IT WAS GREEN OVER NOTHING ON ITS FIRST RUN and the floor is why it cannot be again. The
+    // predicate looked for a class declaring its own `Map` and writing into it; sol's seven
+    // registries declare no map at all, because `entries` is `protected readonly` on the base. So
+    // zero subjects were examined over 399 files and the run printed that every surface routes
+    // through the check, which is the R6 shape produced by the gate written to refuse it. A class
+    // extending the base is now a surface whatever its body looks like, and `SURFACE_FLOOR` is held
+    // at seven.
+    why: "CTR-06's workspace scan. Its predicate is narrow because CTR-06 says the obvious one is unusable: \"a class with a `register` method\" is red from birth against every AdonisJS service provider, three of them named by anchor in `00-foundation.md` section 3. So a subject is an exported class that either extends `ExtensionRegistry` or keeps its own name-keyed map and writes into it, and a subject that does neither extend the base nor call `assertRegistrable` is a violation. The false-positive class is declared in the module's own header rather than discovered later, in ABI-04's way: a cache or an index keyed by a name looks identical from outside, and the escape is a one-line `@sol-not-an-extension-surface` marker that must carry a reason, held in both directions so an escape answering for nothing is red. `SURFACE_FLOOR` is 7, because the subject is DERIVED and a predicate that stops matching turns the rule off in silence. 34 self-test cases",
   },
   {
     file: 'check-seam-redeclaration.mjs',
