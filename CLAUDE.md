@@ -16,7 +16,7 @@ Measured on 2026-11-11, at `7e8bfcb`:
 | Package | Files under `src` | Published entries |
 |---|---|---|
 | `sol` | 405 | 19 |
-| `ai` | 165 | 7 |
+| `ai` | 167 | 7 |
 | `metrics` | 5 | 1 |
 | `quotas` | 4 | 1 |
 | `compliance` | 4 | 1 |
@@ -53,8 +53,8 @@ the document owning its surface; five rows declare one, each with a reason the g
 `design/core-readiness/HANDOFF.md` is the measured inventory the design rests on: 68 demands on the
 kernel and 124 defects in the old core, every row anchored to a file and a line.
 
-**THE STATE OF THE BUILD, 2026-11-11. HEAD is `7e8bfcb`, nothing is pushed and this repository has no
-remote.** Four things landed after wave 4 and none of them is in the paragraphs below, which are kept
+**THE STATE OF THE BUILD, 2026-11-12. HEAD is `c680201`, nothing is pushed and this repository has no
+remote.** Five things landed after wave 4 and none of them is in the paragraphs below, which are kept
 because what they measured is still the best argument in this file for how to work here:
 
 1. **Three minimal satellites**, `metrics`, `quotas` and `compliance`, so five of the kernel's guards
@@ -66,23 +66,36 @@ because what they measured is still the best argument in this file for how to wo
 3. **The two sol roots the AI rebuild waited on** (`c90ced5` to `daf3c5e`): MTR-01 to MTR-07 in
    `/metering` and the byte ceiling of EGR-01 and EGR-02 in `/egress`. Ten of the AI's thirteen rails
    were behind those two edits.
-4. **Wave 0 of the AI bundle has started** and is most of the way through its ten items, in
-   `7e8bfcb`, `192a2e5` and the token clamp counter after them. It opened by refuting its own first
-   item, and two more of its items refuted the document that specified them. See below.
+4. **Wave 0 of the AI bundle is done to the extent it CAN be**, in `7e8bfcb` to `bc03576`. It opened
+   by refuting its own first item, two more of its items refuted the document that specified them, and
+   two cannot be done in this repository at all. See below.
+5. **WAVE 1, THE MOVE, IS FINISHED** (`89a5144` to `c680201`), six commits rather than section 5's
+   four: 165 files into nineteen modules, 154 renames, 452 re-pointed files, and
+   `scripts/check-rename-only.mjs` PROVING that every change outside a rename sits inside a string
+   literal or the reflow one forces. Its range is closed at `bc03576..d9fb2ca` and never grows.
+   Read `project_ai_wave1_move_done` before touching a path: the sharpest thing it measured is that
+   **a literal `packages/ai/src/x/` is AMBIGUOUS**, because sol has `src/isthmus/`, `src/exceptions/`
+   and `src/sdk/` of its own, and a first scan charged 303 rows of the kernel's own frozen carry
+   census to the AI move.
 
-**CADENCE AT `7e8bfcb`**: `build:all` and `typecheck` clean, sol's suite at its declared floor of five
-over **796** tests with the five printed by name, `npm run test:satellites` at **11 + 14 + 37 + 2469**,
-`npm run check` at **60 guards** with one red by declared debt, `lint`, `knip:deps`, `gate -- sol` and
+**CADENCE AT `c680201`**: `build:all` and `typecheck` clean, sol's suite at its declared floor of five
+over **796** tests with the five printed by name, `npm run test:satellites` at **11 + 14 + 37 + 2479**,
+`npm run check` at **62 guards** with one red by declared debt, `lint`, `knip:deps`, `gate -- sol` and
 `gate -- ai`, **21 campaigns**, **32 goldens**, all **19** design gates, and the three commands that need
 the frozen corpus.
 
 **READ `design/ai-rebuild/PLAN-2026-11-11-dag-parallel-execution.md` BEFORE PLANNING AI WORK, AND KNOW
 WHAT IT LEAVES OUT.** It layers the thirteen rails into four and measures that four concurrent branches
 is the ceiling the dependencies allow rather than thirteen. What it does not mention is that the bundle
-puts TWO waves before every rail, and neither had landed: wave 0, the measurement wave whose mutant
-corpus does not exist anywhere in this tree, and wave 1, the move, which restructures all 165 AI source
-files into eighteen rail-shaped modules and which `02-module-map.md` opens by arguing must come first.
-The user's decision of 2026-11-11 is the order **wave 0, then wave 1, then the rails**.
+puts TWO waves before every rail, and **both have now landed**: wave 0, the measurement wave, and
+wave 1, the move, which restructured all 165 AI source files into nineteen modules and which
+`02-module-map.md` opens by arguing must come first. The user's decision of 2026-11-11 was the order
+**wave 0, then wave 1, then the rails**, so what the plan describes is now the next thing to do rather
+than the third. What it still leaves out is that **the move could not make section 3's boundary rules
+true**: a rename relabels nodes and cannot delete an edge, so five of the nine are false of this tree
+and live in `src/module_graph.ts`'s `TARGET_RULES` as eight rows, each naming the rail that closes it.
+A rail deletes its row in the commit that repairs it, which is the same ordering the mutant corpus
+already has.
 
 **THE MUTANT CORPUS CANNOT BE FULLY BUILT BEFORE THE REBUILD, which is the sharpest thing wave 0
 measured and it contradicts its own section 7 item 3.** That item asks for the whole corpus in wave 0
@@ -163,8 +176,10 @@ runs gave six failures, nine gave five, and the sixth name was the same test eve
 title ever appearing. The claim of a second flake rested on a measurement taken on a tree that still
 contained the first, which could not tell them apart.
 
-**WHAT IS NEXT: the rest of the AI bundle's wave 0, then its wave 1, then its thirteen rails, and
-sol's own waves 5 to 12 of `20-execution.md`.** This paragraph said for eleven days that the AI
+**WHAT IS NEXT: the AI bundle's thirteen rails, and sol's own waves 5 to 12 of `20-execution.md`.**
+Waves 0 and 1 are behind us; the rails are capped L1 D1/D4/D5/D6, L2 D8/D9/D13, L3 D2/D3/D10, L4
+D7/D11/D12, at a real width of four branches, with D7 outside the parallel because it is the only
+ordering whose error does not undo. This paragraph said for eleven days that the AI
 satellite carry "has not started" and that "`packages/` holds only `sol/`", and both halves were false
 from `4904248` onward; it is the second place in this file that a finished piece of work outlived its
 own description, which is why the opening section now carries that as its subject. Two of wave 0's ten
@@ -730,7 +745,9 @@ than by a list, the arming in `start` and the opening in `ready`, and the close 
 defects on its first run because nothing here had ever compiled a stub,
 `check-config-has-reader.mjs` 21, which holds every published config block against a reader and
 knows that VALIDATING a block is not reading it, `check-ai-mutants.mjs` **39**, the AI rebuild's
-mutant corpus, `check-ai-location-anchors.mjs` **25**, which holds
+mutant corpus, `check-rename-only.mjs` **27**, which proves wave 1's move commits carry no logic change and whose
+range is closed at `bc03576..d9fb2ca`, `check-ai-module-collisions.mjs` **10**, whose second rule is the ONE thing no module graph can
+answer, that `boot/` imports every doctor check, because that is the ABSENCE of an edge, `check-ai-location-anchors.mjs` **25**, which holds
 the AI rebuild's 183-location work list against the tree by CODE TEXT with comments stripped and makes
 the closed count a ratchet in its own source, and `check-api-report.mjs` 198, whose count the register
 holds against a floor through the stamp the gate's self-test writes.
