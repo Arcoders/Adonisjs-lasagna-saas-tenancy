@@ -22,7 +22,7 @@
  * unit specs load bare.
  */
 import { createHash } from 'node:crypto'
-import type { AIVisionConfig, AIImageSignature } from '../define_config.js'
+import type { AIVisionConfig, AIImageSignature } from '../config/define_config.js'
 import {
   DEFAULT_AI_IMAGE_PREPARE_TIMEOUT_MS,
   DEFAULT_AI_MAX_IMAGES_PER_REQUEST,
@@ -34,7 +34,7 @@ import {
   MAX_AI_MAX_IMAGE_BYTES,
   MAX_AI_MAX_IMAGE_BYTES_PER_REQUEST,
   MAX_AI_MIN_IMAGE_LONG_EDGE_PX,
-} from '../constants.js'
+} from '../config/constants.js'
 
 /**
  * The formats every current vision model reads, as byte signatures. Not a policy

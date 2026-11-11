@@ -2,7 +2,7 @@ import { test } from '@japa/runner'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import VectorStoreService from '../../../../src/services/vector_store_service.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
-import { AI_EMBEDDING_CONTENT_UNDECRYPTABLE_METRIC } from '../../../../src/constants.js'
+import { AI_EMBEDDING_CONTENT_UNDECRYPTABLE_METRIC } from '../../../../src/config/constants.js'
 import {
   snapshotAiGuardCounters,
   __resetAiGuardCounters,

@@ -2,7 +2,7 @@ import { test } from '@japa/runner'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import { enforceCostGate } from '../../../../src/gateway/cost_gate.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
-import type { AiConfig } from '../../../../src/define_config.js'
+import type { AiConfig } from '../../../../src/config/define_config.js'
 
 /**
  * An unpriced egress is refused, never admitted free.

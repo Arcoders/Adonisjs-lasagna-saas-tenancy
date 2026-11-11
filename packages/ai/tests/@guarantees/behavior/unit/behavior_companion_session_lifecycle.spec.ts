@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
-import { aiCompanionSessionMetric } from '../../../../src/constants.js'
-import type { AiConfig } from '../../../../src/define_config.js'
+import { aiCompanionSessionMetric } from '../../../../src/config/constants.js'
+import type { AiConfig } from '../../../../src/config/define_config.js'
 import {
   companionUserMac,
   deriveAiCompanionMacKey,

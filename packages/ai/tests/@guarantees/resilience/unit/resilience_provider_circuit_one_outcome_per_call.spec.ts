@@ -17,7 +17,7 @@ import {
   FakeTimeoutError,
   testCircuitKey,
 } from '../../../helpers/stream_doubles.js'
-import type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'
+import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'
 
 /**
  * One circuit observation per LOGICAL call, and only when the provider is the one who

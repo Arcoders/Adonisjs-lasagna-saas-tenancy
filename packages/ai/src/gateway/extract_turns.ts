@@ -1,5 +1,5 @@
-import type { AIMessage, AIContentPart, AIImagePart } from '../types/ai_provider_contract.js'
-import type { AIExtractPromptTurn } from '../define_config.js'
+import type { AIMessage, AIContentPart, AIImagePart } from '../config/ai_provider_contract.js'
+import type { AIExtractPromptTurn } from '../config/define_config.js'
 import type { CompiledExtractSchema } from './extract_schema.js'
 import type { RepairInstruction } from './structured_output.js'
 import { aiMessage } from '../runtime/content_parts.js'

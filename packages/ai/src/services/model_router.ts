@@ -84,11 +84,11 @@ import type {
   AiModelCapability,
   AiRouteCriterion,
   ModelCatalogEntry,
-} from '../types/model_catalog.js'
+} from '../config/model_catalog.js'
 import type { TaskRequirements } from './task_requirements.js'
 import type { ProviderCircuitState } from './provider_circuit.js'
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
-import { MAX_AI_ROUTE_PRICE_PROBES } from '../constants.js'
+import { MAX_AI_ROUTE_PRICE_PROBES } from '../config/constants.js'
 
 /**
  * The order applied when a host declares none: the catalog's own.

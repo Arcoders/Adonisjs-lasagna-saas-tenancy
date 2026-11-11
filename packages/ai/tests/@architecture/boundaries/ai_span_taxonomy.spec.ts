@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { AI_SPAN } from '../../../src/constants.js'
+import { AI_SPAN } from '../../../src/config/constants.js'
 import { walkTsFiles } from '../../helpers/walk_ts_files.js'
 
 const SRC = fileURLToPath(new URL('../../../src', import.meta.url))

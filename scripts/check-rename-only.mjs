@@ -21,6 +21,13 @@
  * inside a guidance message, and a comment carrying a path would have slipped a prose edit into a
  * commit claiming it carried none.
  *
+ * AND THE REFLOW THAT CHANGE FORCES, which the second batch measured and the first did not. A
+ * specifier of a different length moves a clause across Prettier's print width, so eighteen imports
+ * split or joined and gained or lost a trailing comma. That is the formatter answering the rename,
+ * not a logic change riding along, and `reflowed` erases exactly those two degrees of freedom and
+ * nothing else. sol's own carry gate reached the same conclusion first, in `judgeMechanical`'s
+ * `formatting` reason.
+ *
  * WHAT MAKES THE MAP ANSWERABLE. `design/ai-rebuild/ai-renames.json` is read by four instruments to
  * reconcile a frozen path with this tree, so a fabricated row is not a cosmetic error: it would
  * point an anchor at an unrelated file, where exactly-once matching finds its one hit on the wrong
@@ -48,7 +55,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
-import { blankSpecifiers } from './check-ai-carried-diff.mjs'
+import { reflowed } from './check-ai-carried-diff.mjs'
 import { readRenames } from '../design/ai-rebuild/ai-renames.mjs'
 
 const ROOT = resolve(import.meta.dirname, '..')
@@ -131,7 +138,7 @@ export function checkAgainstGit(rows, detected) {
 export function checkLiteralOnly(changes) {
   const violations = []
   for (const { path, before, after } of changes) {
-    if (blankSpecifiers(before) !== blankSpecifiers(after)) {
+    if (reflowed(before) !== reflowed(after)) {
       violations.push(`${path}: it changed outside a string literal, so this is not a rename`)
     }
   }
@@ -140,8 +147,17 @@ export function checkLiteralOnly(changes) {
 
 /* ------------------------------------------------------------------ the run */
 
+/**
+ * What this run judges.
+ *
+ * `--staged` compares the base to the INDEX and not to HEAD, which is the whole range and not the
+ * uncommitted tail of it. Comparing to HEAD was the first shape and it was wrong in a way that only
+ * shows from the second batch onward: the map carries every row wave 1 has written so far, so rule 4
+ * read 25 rows against the 13 renames sitting in the index and called the other twelve fabricated.
+ * The map is cumulative, so the range it is judged against has to be cumulative too.
+ */
 function rangeOf(staged) {
-  if (staged) return { label: 'the index', args: ['--cached'] }
+  if (staged) return { label: `${WAVE1_BASE}..the index`, args: ['--cached', WAVE1_BASE] }
   const head = WAVE1_HEAD ?? 'HEAD'
   return { label: `${WAVE1_BASE}..${head}`, args: [`${WAVE1_BASE}..${head}`] }
 }
@@ -170,7 +186,7 @@ function modifiedSources(args, staged) {
     // file can be both renamed and edited and still come back as `R099`. Whether it moved and
     // whether its content changed are two questions, and skipping the second for anything git
     // called a rename would leave the move's largest files judged by a similarity heuristic.
-    const baseRef = staged ? 'HEAD' : WAVE1_BASE
+    const baseRef = WAVE1_BASE
     let beforeText
     try {
       beforeText = git('show', `${baseRef}:${before}`)
@@ -326,6 +342,38 @@ function selfTest() {
   red(
     'rule 5 is RED over a changed number, which a line pattern over imports would never have seen',
     checkLiteralOnly([{ path: 'a.ts', before: `const limit = 10`, after: `const limit = 99` }]),
+    'outside a string literal'
+  )
+  // The reflow cases. A specifier of a different length moves a clause across the print width, so
+  // Prettier splits or joins it and the trailing comma comes or goes with it.
+  ok(
+    'rule 5 admits a clause Prettier JOINED because the specifier got shorter',
+    checkLiteralOnly([
+      {
+        path: 'a.ts',
+        before: `import {\n  A,\n  B,\n} from '../a_long_directory/x.js'\n`,
+        after: `import { A, B } from '../x/x.js'\n`,
+      },
+    ]).length === 0
+  )
+  ok(
+    'rule 5 admits a clause Prettier SPLIT because the specifier got longer',
+    checkLiteralOnly([
+      { path: 'a.ts', before: `import { A, B } from '../x/x.js'\n`, after: `import {\n  A,\n  B,\n} from '../a_long_directory/x.js'\n` },
+    ]).length === 0
+  )
+  red(
+    'rule 5 is STILL RED when a binding disappears inside a reflowed clause',
+    checkLiteralOnly([
+      { path: 'a.ts', before: `import {\n  A,\n  B,\n} from '../x/x.js'\n`, after: `import { A } from '../y/x.js'\n` },
+    ]),
+    'outside a string literal'
+  )
+  red(
+    'rule 5 is STILL RED when a binding is RENAMED inside a reflowed clause',
+    checkLiteralOnly([
+      { path: 'a.ts', before: `import {\n  A,\n  B,\n} from '../x/x.js'\n`, after: `import { A, C } from '../y/x.js'\n` },
+    ]),
     'outside a string literal'
   )
 

@@ -1,12 +1,12 @@
 import { test } from '@japa/runner'
-import { assertAiConfig } from '../../../../src/validate_config.js'
-import { EXTRACT_REVIEW_CONTRACT_VERSION } from '../../../../src/types/review_rule.js'
+import { assertAiConfig } from '../../../../src/config/validate_config.js'
+import { EXTRACT_REVIEW_CONTRACT_VERSION } from '../../../../src/config/review_rule.js'
 import {
   AI_IDEMPOTENCY_MAX_BYTES,
   AI_HOLD_ENVELOPE_HEADROOM_BYTES,
   AI_HOLD_ENVELOPE_BYTES_PER_CHAR,
-} from '../../../../src/constants.js'
-import { defineAiConfig, type AiConfig } from '../../../../src/define_config.js'
+} from '../../../../src/config/constants.js'
+import { defineAiConfig, type AiConfig } from '../../../../src/config/define_config.js'
 
 /** A minimal, valid config: only claude allow-listed with its block present. */
 function validClaudeOnly(): AiConfig {

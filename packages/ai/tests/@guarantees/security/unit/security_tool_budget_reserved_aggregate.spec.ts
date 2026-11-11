@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import { buildToolChat, fakeTenant, toolChatBody } from '../../../helpers/tool_chat_doubles.js'
-import { MAX_AI_TOOL_ROUNDS } from '../../../../src/constants.js'
+import { MAX_AI_TOOL_ROUNDS } from '../../../../src/config/constants.js'
 
 /**
  * The denial-of-wallet rail for a tool loop: a loop re-enters the provider up to

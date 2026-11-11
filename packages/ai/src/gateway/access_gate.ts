@@ -1,7 +1,7 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import { TenantAccessForbiddenException } from '@adonisjs-lasagna/sol/exceptions'
-import type { AiConfig, AIEmbeddingConfig, RetrievalScope } from '../define_config.js'
+import type { AiConfig, AIEmbeddingConfig, RetrievalScope } from '../config/define_config.js'
 import AIException from '../runtime/ai_exception.js'
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 

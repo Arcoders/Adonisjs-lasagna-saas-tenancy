@@ -9,7 +9,7 @@ import {
   DEFAULT_AI_RESILIENCE_MEMORY_POLICY,
   DEFAULT_MEMORY_MAX_TURNS,
   DEFAULT_MEMORY_TTL_MS,
-} from '../constants.js'
+} from '../config/constants.js'
 import type { AiRedisMemory } from '../runtime/redis_seam.js'
 import { scanDelete } from '../runtime/redis_keyspace.js'
 import { runResilientPassthrough, type RunResilient } from '../runtime/resilience_seam.js'

@@ -18,7 +18,7 @@
  * is: an unknown schema, refused with the same 400 as a name nobody declared, rather
  * than a 500 that reads like the extraction machinery broke.
  */
-import type { AIExtractConfig } from '../define_config.js'
+import type { AIExtractConfig } from '../config/define_config.js'
 import AIException from '../runtime/ai_exception.js'
 import { compileExtractSchema, type CompiledExtractSchema } from './extract_schema.js'
 

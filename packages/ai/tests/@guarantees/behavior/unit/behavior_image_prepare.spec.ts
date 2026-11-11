@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import { readImageDimensions, resolveVisionSettings } from '../../../../src/gateway/image_gate.js'
 import { prepareImage } from '../../../../src/gateway/image_prepare.js'
-import type { ImagePreparer, PreparedImage } from '../../../../src/types/image_preparer.js'
+import type { ImagePreparer, PreparedImage } from '../../../../src/config/image_preparer.js'
 
 /**
  * Measuring an image, and running somebody else's code to produce one.

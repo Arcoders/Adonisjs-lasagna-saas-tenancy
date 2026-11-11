@@ -1,10 +1,10 @@
-import type { AIProviderName } from '../define_config.js'
+import type { AIProviderName } from '../config/define_config.js'
 import type {
   AIEmbeddingCapabilities,
   AIEmbeddingProviderContract,
   AIEmbeddingRequest,
   AIEmbeddingResult,
-} from '../types/ai_embedding_contract.js'
+} from '../config/ai_embedding_contract.js'
 
 /** Construction options for {@link MockEmbeddingProvider}. */
 export interface MockEmbeddingProviderOptions {

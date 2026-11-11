@@ -10,7 +10,7 @@ import {
   AI_EMBEDDING_JSON_BYTES_PER_FLOAT,
   AI_EMBEDDING_RESPONSE_ENVELOPE_BYTES,
   MAX_EMBEDDING_DIM,
-} from '../constants.js'
+} from '../config/constants.js'
 
 /**
  * The most bytes an embeddings answer for `vectors` inputs can honestly be.
@@ -35,13 +35,13 @@ function embeddingsResponseCeiling(vectors: number): number {
     vectors * MAX_EMBEDDING_DIM * AI_EMBEDDING_JSON_BYTES_PER_FLOAT
   )
 }
-import type { AIProviderConfig, AIProviderName } from '../define_config.js'
+import type { AIProviderConfig, AIProviderName } from '../config/define_config.js'
 import type {
   AIEmbeddingCapabilities,
   AIEmbeddingProviderContract,
   AIEmbeddingRequest,
   AIEmbeddingResult,
-} from '../types/ai_embedding_contract.js'
+} from '../config/ai_embedding_contract.js'
 
 /** The built-in identity of an OpenAI-compatible embedding provider. */
 export interface OpenAiEmbeddingParams {

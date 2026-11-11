@@ -7,15 +7,15 @@ import {
   AI_REVIEW_HOLD_TTL_MS,
   DEFAULT_AI_IDEMPOTENCY_TTL_MS,
   TOOL_CONFIRMATION_TTL_MS,
-} from '../../../../src/constants.js'
+} from '../../../../src/config/constants.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import { fakeTenant } from '../../../helpers/stream_doubles.js'
 import type StreamExtensionService from '../../../../src/gateway/stream_extension.js'
 import type { CostMeter } from '../../../../src/gateway/cost_gate.js'
 import type AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'
 import type { AiExtractionAuditEvent } from '../../../../src/gateway/audit_seam.js'
-import type { AiConfig } from '../../../../src/define_config.js'
-import type { AIExtractReviewRule } from '../../../../src/types/review_rule.js'
+import type { AiConfig } from '../../../../src/config/define_config.js'
+import type { AIExtractReviewRule } from '../../../../src/config/review_rule.js'
 import type AiActionLedger from '../../../../src/services/action_ledger.js'
 import {
   deriveAiExtractConfirmationMacKey,
@@ -24,12 +24,12 @@ import {
   mintToolConfirmation,
 } from '../../../../src/gateway/tool_confirmation.js'
 import { hashAuditPrincipal } from '../../../../src/gateway/audit_seam.js'
-import type { AIReference, AIReferenceContext } from '../../../../src/types/reference_resolver.js'
+import type { AIReference, AIReferenceContext } from '../../../../src/config/reference_resolver.js'
 import type {
   AIProviderContract,
   AIStreamRequest,
   StreamFragment,
-} from '../../../../src/types/ai_provider_contract.js'
+} from '../../../../src/config/ai_provider_contract.js'
 
 /**
  * The extraction end to end, with the provider and the spine as doubles.

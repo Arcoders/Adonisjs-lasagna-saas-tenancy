@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { assertAiConfig } from '../../../src/validate_config.js'
+import { assertAiConfig } from '../../../src/config/validate_config.js'
 import {
   AI_CAPABILITY_IDS,
   AI_CAPABILITY_MANIFEST,
@@ -12,7 +12,7 @@ import {
   __resetAiGuardRateLimit,
   __setAiGuardDispatcherForTests,
 } from '../../../src/guards/ai_guard_audit.js'
-import type { AiConfig } from '../../../src/define_config.js'
+import type { AiConfig } from '../../../src/config/define_config.js'
 import type { RegulatoryProfile } from '../../../src/compliance/types.js'
 
 /**

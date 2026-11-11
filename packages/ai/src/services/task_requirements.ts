@@ -41,10 +41,10 @@
  * that silently widens what a request may run on is exactly the class of failure
  * this package refuses everywhere else.
  */
-import type { AIModelsConfig, AITaskDeclaration } from '../define_config.js'
-import type { AiModelCapability } from '../types/model_catalog.js'
+import type { AIModelsConfig, AITaskDeclaration } from '../config/define_config.js'
+import type { AiModelCapability } from '../config/model_catalog.js'
 import type { AiOperationName } from '../gateway/idempotency.js'
-import { MAX_AI_TASK_NAME_CHARS } from '../constants.js'
+import { MAX_AI_TASK_NAME_CHARS } from '../config/constants.js'
 
 /**
  * The task a request declares.

@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { admitImageBytes, readImageDimensions, imageDigest } from '../../src/gateway/image_gate.js'
 import { resolveVisionSettings } from '../../src/gateway/image_gate.js'
-import type { AIImagePart } from '../../src/types/ai_provider_contract.js'
+import type { AIImagePart } from '../../src/config/ai_provider_contract.js'
 import type { EvalComparison } from '../../src/testing/eval_score.js'
 
 /**

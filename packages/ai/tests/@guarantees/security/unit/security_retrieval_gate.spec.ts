@@ -8,7 +8,7 @@ import {
   __resetAiGuardRateLimit,
   __setAiGuardDispatcherForTests,
 } from '../../../../src/guards/ai_guard_audit.js'
-import type { AiConfig, AIRetrievalConfig } from '../../../../src/define_config.js'
+import type { AiConfig, AIRetrievalConfig } from '../../../../src/config/define_config.js'
 
 /**
  * The retrieval scope gate. The per-user document ACL is resolved

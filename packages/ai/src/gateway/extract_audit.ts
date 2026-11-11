@@ -1,4 +1,4 @@
-import { MAX_AI_EXTRACT_SCHEMA_DEPTH } from '../constants.js'
+import { MAX_AI_EXTRACT_SCHEMA_DEPTH } from '../config/constants.js'
 import type { CompiledExtractSchema } from './extract_schema.js'
 
 /**

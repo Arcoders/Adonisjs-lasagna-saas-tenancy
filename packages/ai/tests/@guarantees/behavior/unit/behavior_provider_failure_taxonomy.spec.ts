@@ -4,7 +4,7 @@ import { DeepSeekProvider } from '../../../../src/providers/openai_compatible_pr
 import { aiProviderDeps } from '../../../../src/providers/base_provider.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import { providerHealthCode } from '../../../../src/services/provider_circuit.js'
-import type { AIStreamRequest } from '../../../../src/types/ai_provider_contract.js'
+import type { AIStreamRequest } from '../../../../src/config/ai_provider_contract.js'
 
 /**
  * What a failed dial is ATTRIBUTED to, which decides whether it counts against the

@@ -43,7 +43,7 @@
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import type { ProviderCircuitSettings } from './provider_circuit.js'
 import { composeDeadlineSignal, raceDeadline } from '../runtime/host_deadline.js'
-import { MAX_AI_REROUTE_CONSENT_MS } from '../constants.js'
+import { MAX_AI_REROUTE_CONSENT_MS } from '../config/constants.js'
 
 /**
  * Resolve whether this tenant may be re-routed across providers. Never throws.

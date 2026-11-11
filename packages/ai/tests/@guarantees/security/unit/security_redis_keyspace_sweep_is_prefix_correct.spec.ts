@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import AIException from '../../../../src/runtime/ai_exception.js'
-import { AI_REDIS_MGET_CHUNK } from '../../../../src/constants.js'
+import { AI_REDIS_MGET_CHUNK } from '../../../../src/config/constants.js'
 import {
   deletedCountOf,
   resolveKeyPrefix,

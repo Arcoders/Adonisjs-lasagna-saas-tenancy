@@ -5,7 +5,7 @@ import {
   AI_EMBEDDINGS_TABLE,
   AI_EMBEDDING_BINDING_COLUMN,
   AI_EMBEDDING_BINDING_CONSTRAINT,
-} from '../../../src/constants.js'
+} from '../../../src/config/constants.js'
 import { embeddingBindingStatements } from '../../../src/services/embedding_binding.js'
 import { embeddingsTableDdl } from '../../helpers/embeddings_ddl.js'
 

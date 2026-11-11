@@ -1,6 +1,6 @@
 import AIException from '../runtime/ai_exception.js'
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
-import type { AIProviderName } from '../define_config.js'
+import type { AIProviderName } from '../config/define_config.js'
 
 /**
  * The model gate, shared by the streaming and embedding provider families:

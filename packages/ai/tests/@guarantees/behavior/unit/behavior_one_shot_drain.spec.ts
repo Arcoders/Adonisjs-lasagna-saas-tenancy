@@ -8,9 +8,9 @@ import {
 import {
   DEFAULT_AI_MAX_ONE_SHOT_CHARS,
   MAX_AI_MAX_ONE_SHOT_CHARS,
-} from '../../../../src/constants.js'
+} from '../../../../src/config/constants.js'
 import type { StreamExtensionOptions } from '../../../../src/gateway/stream_extension.js'
-import type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'
+import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'
 import {
   FakeQuota,
   codedError,

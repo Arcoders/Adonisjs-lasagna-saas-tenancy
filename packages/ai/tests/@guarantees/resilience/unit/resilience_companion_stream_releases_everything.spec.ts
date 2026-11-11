@@ -9,7 +9,7 @@ import type { StreamTarget } from '../../../../src/gateway/stream_extension.js'
 import {
   AI_COMPANION_MAX_READ_FAILURES,
   AI_COMPANION_TEARDOWN_GRACE_MS,
-} from '../../../../src/constants.js'
+} from '../../../../src/config/constants.js'
 import { FakeIncomingMessage, FakeServerResponse } from '../../../helpers/fake_http_context.js'
 import { sseFrames } from '../../../helpers/companion_doubles.js'
 

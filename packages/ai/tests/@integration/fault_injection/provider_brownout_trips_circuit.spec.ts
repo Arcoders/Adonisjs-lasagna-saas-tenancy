@@ -12,7 +12,7 @@ import ProviderCircuit, {
 } from '../../../src/services/provider_circuit.js'
 import AIException from '../../../src/runtime/ai_exception.js'
 import { FakeQuota, FakeStreamTarget } from '../../helpers/stream_doubles.js'
-import type { StreamFragment } from '../../../src/types/ai_provider_contract.js'
+import type { StreamFragment } from '../../../src/config/ai_provider_contract.js'
 
 /**
  * Fault-injection tier: a provider BROWNOUT, driven through the real streaming spine and

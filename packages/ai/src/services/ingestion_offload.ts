@@ -2,8 +2,8 @@ import {
   AI_INGESTION_JOB_ID_MAX_LENGTH,
   AI_INGESTION_PAYLOAD_FIELDS,
   AI_INGESTION_PAYLOAD_VERSION,
-} from '../constants.js'
-import type { AIIngestionConfig } from '../define_config.js'
+} from '../config/constants.js'
+import type { AIIngestionConfig } from '../config/define_config.js'
 // A VALUE import from sol's `/metering`, and the comment this replaces is why it is now safe.
 // It said a value import of the old core's `/services` barrel eagerly loaded `@adonisjs/redis`
 // through a top-level `app.booted` and threw in a bare unit runner, which is the measured reason

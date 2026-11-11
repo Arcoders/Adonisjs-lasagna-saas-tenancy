@@ -2,7 +2,7 @@ import app from '@adonisjs/core/services/app'
 import type { HttpContext } from '@adonisjs/core/http'
 import AiAuditController from '../../gateway/ai_audit_controller.js'
 import AiAuditReader from '../../services/ai_audit_reader.js'
-import type { MultitenancyConfigWithAi } from '../../define_config.js'
+import type { MultitenancyConfigWithAi } from '../../config/define_config.js'
 
 /**
  * `GET /ai/audit`: the audit read/query surface, admin-gated (default-deny via

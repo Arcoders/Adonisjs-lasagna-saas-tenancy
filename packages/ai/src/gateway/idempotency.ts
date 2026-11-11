@@ -12,7 +12,7 @@ import {
   AI_SEMANTIC_INDEX_VERSION,
   DEFAULT_AI_IDEMPOTENCY_TTL_MS,
   DEFAULT_AI_RESILIENCE_IDEMPOTENCY_POLICY,
-} from '../constants.js'
+} from '../config/constants.js'
 import { runResilientPassthrough, type RunResilient } from '../runtime/resilience_seam.js'
 import type { FailurePolicy } from '@adonisjs-lasagna/sol/observability'
 

@@ -3,7 +3,11 @@ import { createHash } from 'node:crypto'
 import { randomUUID } from 'node:crypto'
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import AIException from '../runtime/ai_exception.js'
-import { AI_AUDIT_TABLE, AI_AUDIT_LOCK_PREFIX, AI_AUDIT_ANCHOR_TIMEOUT_MS } from '../constants.js'
+import {
+  AI_AUDIT_TABLE,
+  AI_AUDIT_LOCK_PREFIX,
+  AI_AUDIT_ANCHOR_TIMEOUT_MS,
+} from '../config/constants.js'
 import { qualifyBackofficeTable } from '@adonisjs-lasagna/sol/isolation'
 import type { AuditLogEntry } from '@adonisjs-lasagna/sol/audit'
 

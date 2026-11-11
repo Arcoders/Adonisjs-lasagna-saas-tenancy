@@ -5,10 +5,10 @@ import {
   type RedactionStats,
 } from '../../../../src/gateway/output_gate.js'
 import { createDlpStats } from '../../../../src/gateway/output_dlp.js'
-import { assertAiConfig } from '../../../../src/validate_config.js'
-import { AI_FRAGMENT_MAX_CHARS } from '../../../../src/constants.js'
-import type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'
-import type { RedactOutput } from '../../../../src/define_config.js'
+import { assertAiConfig } from '../../../../src/config/validate_config.js'
+import { AI_FRAGMENT_MAX_CHARS } from '../../../../src/config/constants.js'
+import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'
+import type { RedactOutput } from '../../../../src/config/define_config.js'
 
 /**
  * The optional host `redactOutput` seam (LLM05 / LLM02).

@@ -49,7 +49,7 @@ test.group('architectural: I14 content-projection guard', () => {
         constructorModule,
         caller,
         {
-          path: 'packages/ai/src/types/ai_provider_contract.ts',
+          path: 'packages/ai/src/config/ai_provider_contract.ts',
           source: '  readonly parts?: readonly AIContentPart[]',
         },
       ]),

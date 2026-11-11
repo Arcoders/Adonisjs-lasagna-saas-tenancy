@@ -1,4 +1,4 @@
-import type { AiConfig } from '../define_config.js'
+import type { AiConfig } from '../config/define_config.js'
 import type { DeployPosture, ReportPosture } from './types.js'
 
 /**

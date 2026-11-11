@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
-import type { AiConfig } from '../../../../src/define_config.js'
+import type { AiConfig } from '../../../../src/config/define_config.js'
 import {
   aiEmbeddingBindingCheck,
   type BindingProbeClient,

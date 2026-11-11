@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import { aiMembershipGateCheck } from '../../../../src/services/ai_membership_gate_check.js'
 import { aiMembershipGateRisk } from '../../../../src/routes/mount_gate.js'
-import type { AiConfig } from '../../../../src/define_config.js'
+import type { AiConfig } from '../../../../src/config/define_config.js'
 
 /**
  * The `ai_membership_gate` doctor check speaks with the mount warning's voice

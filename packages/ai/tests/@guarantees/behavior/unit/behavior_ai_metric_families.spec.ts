@@ -31,7 +31,7 @@ import {
   AI_TOKENS_TOTAL_METRIC,
   AI_TOOL_CALLS_METRIC,
   AI_TOOL_DENIALS_METRIC,
-} from '../../../../src/constants.js'
+} from '../../../../src/config/constants.js'
 import type { ProviderCircuitSample } from '../../../../src/services/provider_circuit.js'
 
 function familyNamed(families: ReturnType<typeof aiMetricFamilies>, name: string) {

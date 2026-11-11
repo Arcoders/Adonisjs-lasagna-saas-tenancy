@@ -1,5 +1,5 @@
 import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
-import type { AiConfig } from '../define_config.js'
+import type { AiConfig } from '../config/define_config.js'
 import type { AiRedisProbe } from '../runtime/redis_seam.js'
 
 export interface AiComplianceCheckDeps {

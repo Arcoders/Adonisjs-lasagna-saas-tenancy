@@ -1,4 +1,4 @@
-import { AI_EMBEDDINGS_TABLE } from '../../src/constants.js'
+import { AI_EMBEDDINGS_TABLE } from '../../src/config/constants.js'
 import {
   embeddingBindingStatements,
   embeddingTenantBinding,

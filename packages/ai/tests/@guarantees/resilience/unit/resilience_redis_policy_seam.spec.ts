@@ -14,7 +14,7 @@ import {
   AI_RESILIENCE_OP_IDEMPOTENCY_LOOKUP,
   AI_RESILIENCE_OP_MEMORY_LOAD,
   AI_RESILIENCE_OP_RATE_LIMIT,
-} from '../../../../src/constants.js'
+} from '../../../../src/config/constants.js'
 
 /**
  * Every request-path Redis read routes through ONE injected resilience

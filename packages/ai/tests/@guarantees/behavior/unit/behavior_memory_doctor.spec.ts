@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import { aiMemoryPosture, aiMemoryCheck } from '../../../../src/services/ai_memory_check.js'
 import type { DoctorContext } from '@adonisjs-lasagna/sol/health'
-import type { AiConfig } from '../../../../src/define_config.js'
+import type { AiConfig } from '../../../../src/config/define_config.js'
 
 /**
  * The ai_memory doctor posture: memory binds a session to the

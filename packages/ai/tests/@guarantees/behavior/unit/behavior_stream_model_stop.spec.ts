@@ -8,7 +8,7 @@ import type {
 } from '../../../../src/services/provider_circuit.js'
 import { STOP_EVENT } from '../../../../src/providers/wire/stop_reason.js'
 import type { AiStopDisposition } from '../../../../src/providers/wire/stop_reason.js'
-import type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'
+import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'
 import {
   FakeQuota,
   FakeStreamTarget,

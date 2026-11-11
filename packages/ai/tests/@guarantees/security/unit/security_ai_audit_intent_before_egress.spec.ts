@@ -9,7 +9,7 @@ import AIException from '../../../../src/runtime/ai_exception.js'
 import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'
 import { makeService, fakeTenant, testCircuit } from '../../../helpers/stream_doubles.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
-import type { AiConfig } from '../../../../src/define_config.js'
+import type { AiConfig } from '../../../../src/config/define_config.js'
 import type { AiGatewayAuditEvent, AiGatewayAuditSink } from '../../../../src/gateway/audit_seam.js'
 
 /**

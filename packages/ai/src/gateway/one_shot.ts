@@ -25,7 +25,7 @@
  * live capability token) is not part of the answer, and a deny-list would make
  * every event added later part of it until someone remembered otherwise.
  */
-import { DEFAULT_AI_MAX_ONE_SHOT_CHARS, MAX_AI_MAX_ONE_SHOT_CHARS } from '../constants.js'
+import { DEFAULT_AI_MAX_ONE_SHOT_CHARS, MAX_AI_MAX_ONE_SHOT_CHARS } from '../config/constants.js'
 import type { AIErrorCode } from '../runtime/ai_exception.js'
 import { DEFAULT_EVENT } from '../runtime/sse_constants.js'
 import type {
@@ -36,7 +36,7 @@ import type {
   StreamTarget,
 } from './stream_extension.js'
 import type { SseSink } from './sse_writer.js'
-import type { StreamFragment } from '../types/ai_provider_contract.js'
+import type { StreamFragment } from '../config/ai_provider_contract.js'
 
 /** The streaming spine as a one-shot caller needs it. Satisfied by `StreamExtensionService`. */
 export interface OneShotSpine {

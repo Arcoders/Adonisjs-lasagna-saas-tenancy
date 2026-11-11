@@ -15,7 +15,7 @@ import ProviderCircuit, {
   type ProviderCircuitKey,
   type ProviderCircuitSettings,
 } from '../../src/services/provider_circuit.js'
-import type { StreamFragment } from '../../src/types/ai_provider_contract.js'
+import type { StreamFragment } from '../../src/config/ai_provider_contract.js'
 import { FakeSseSink } from './fake_sse_sink.js'
 
 export const fakeTenant = { id: 't1' } as unknown as TenantModelContract

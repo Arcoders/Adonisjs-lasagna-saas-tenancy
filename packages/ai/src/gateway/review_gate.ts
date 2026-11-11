@@ -2,9 +2,9 @@ import {
   AI_TOOL_ARGS_SUMMARY_MAX_CHARS,
   DEFAULT_AI_REVIEW_TIMEOUT_MS,
   MAX_AI_REVIEW_TIMEOUT_MS,
-} from '../constants.js'
-import type { AIExtractConfig } from '../define_config.js'
-import type { AIExtractReviewContext, AIExtractReviewRule } from '../types/review_rule.js'
+} from '../config/constants.js'
+import type { AIExtractConfig } from '../config/define_config.js'
+import type { AIExtractReviewContext, AIExtractReviewRule } from '../config/review_rule.js'
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import { composeDeadlineSignal, raceDeadline } from '../runtime/host_deadline.js'
 

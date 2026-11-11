@@ -14,7 +14,7 @@ import ProviderCircuit, {
 import { FakeQuota, makeService, fakeTenant } from '../../../helpers/stream_doubles.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
-import type { AiConfig, RerouteResolver } from '../../../../src/define_config.js'
+import type { AiConfig, RerouteResolver } from '../../../../src/config/define_config.js'
 
 /**
  * Re-routing around an open circuit, and the rule that makes it safe to have at all.

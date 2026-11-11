@@ -6,8 +6,8 @@ import EmbeddingIngestionService, {
   type EmbeddingIngestionDeps,
 } from '../../../../src/services/embedding_ingestion_service.js'
 import type VectorStoreService from '../../../../src/services/vector_store_service.js'
-import type { AIEmbeddingProviderContract } from '../../../../src/types/ai_embedding_contract.js'
-import type { AiConfig } from '../../../../src/define_config.js'
+import type { AIEmbeddingProviderContract } from '../../../../src/config/ai_embedding_contract.js'
+import type { AiConfig } from '../../../../src/config/define_config.js'
 import { testCircuit } from '../../../helpers/stream_doubles.js'
 
 /**

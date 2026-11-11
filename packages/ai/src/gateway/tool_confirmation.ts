@@ -5,7 +5,7 @@ import {
   AI_TOOL_CONFIRMATION_TOKEN_PREFIX,
   MAX_TOOL_CONFIRMATIONS_PER_REQUEST,
   TOOL_CONFIRMATION_TTL_MS,
-} from '../constants.js'
+} from '../config/constants.js'
 
 /**
  * Human-in-the-loop confirmation for action (mutating) tools.

@@ -1,10 +1,10 @@
 import { test } from '@japa/runner'
 import { aiEndpointCheck } from '../../../../src/services/ai_endpoint_check.js'
-import type { AiConfig } from '../../../../src/define_config.js'
+import type { AiConfig } from '../../../../src/config/define_config.js'
 import type {
   AIProviderContract,
   AIProviderProbe,
-} from '../../../../src/types/ai_provider_contract.js'
+} from '../../../../src/config/ai_provider_contract.js'
 import type { DoctorContext } from '@adonisjs-lasagna/sol/health'
 
 /**

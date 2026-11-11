@@ -8,7 +8,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import { requireCapability } from '@adonisjs-lasagna/sol/plugin'
 import { METERING_CAPABILITY } from '@adonisjs-lasagna/sol/metering'
 import AiBudgetController from '../../gateway/ai_budget_controller.js'
-import type { MultitenancyConfigWithAi } from '../../define_config.js'
+import type { MultitenancyConfigWithAi } from '../../config/define_config.js'
 
 /**
  * `GET /ai/budget`: this tenant's own view of its currency budget.

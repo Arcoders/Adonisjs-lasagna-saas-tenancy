@@ -1,5 +1,5 @@
 import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
-import type { AiConfig } from '../define_config.js'
+import type { AiConfig } from '../config/define_config.js'
 import type { ProviderCircuitSample } from './provider_circuit.js'
 
 export interface AiProviderCircuitCheckDeps {

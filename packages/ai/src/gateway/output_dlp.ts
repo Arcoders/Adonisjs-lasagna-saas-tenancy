@@ -4,7 +4,7 @@ import {
   DEFAULT_AI_DLP_ACTION,
   type AiDlpAction,
   type AiDlpDetector,
-} from '../constants.js'
+} from '../config/constants.js'
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import type { OutputInspector } from './output_window.js'
 

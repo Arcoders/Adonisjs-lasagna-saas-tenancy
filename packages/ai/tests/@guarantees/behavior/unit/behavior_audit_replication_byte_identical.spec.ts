@@ -10,7 +10,7 @@ import { auditEntryToRecord, toNdjsonLine } from '../../../../src/utils/ai_audit
 import {
   DEFAULT_AI_AUDIT_EXPORT_BATCH_SIZE,
   DEFAULT_AI_AUDIT_REPLICATION_BATCH_SIZE,
-} from '../../../../src/constants.js'
+} from '../../../../src/config/constants.js'
 import type { AiAuditEntry } from '../../../../src/services/ai_audit_writer.js'
 
 /**

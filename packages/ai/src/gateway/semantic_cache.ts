@@ -3,8 +3,8 @@ import {
   AI_SEMANTIC_PROBE_MAX_CHARS,
   DEFAULT_AI_SEMANTIC_CACHE_TTL_MS,
   DEFAULT_AI_SEMANTIC_INDEX_ENTRIES,
-} from '../constants.js'
-import type { AiSemanticCacheConfig } from '../define_config.js'
+} from '../config/constants.js'
+import type { AiSemanticCacheConfig } from '../config/define_config.js'
 import type { AiIdempotencyScope, AiSemanticIndexEntry, CachedSseResponse } from './idempotency.js'
 
 /**

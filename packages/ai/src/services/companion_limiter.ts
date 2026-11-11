@@ -6,7 +6,7 @@ import {
   AI_RESILIENCE_DEPENDENCY_REDIS,
   AI_RESILIENCE_OP_COMPANION_READ,
   AI_RESILIENCE_OP_COMPANION_WRITE,
-} from '../constants.js'
+} from '../config/constants.js'
 
 /**
  * How many companion streams one principal may hold at once, counted across every

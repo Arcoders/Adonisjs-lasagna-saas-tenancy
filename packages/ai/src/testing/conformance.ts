@@ -1,17 +1,17 @@
-import type { AIProviderContract } from '../types/ai_provider_contract.js'
-import type { AIEmbeddingProviderContract } from '../types/ai_embedding_contract.js'
-import type { ImagePreparer, PreparedImage } from '../types/image_preparer.js'
+import type { AIProviderContract } from '../config/ai_provider_contract.js'
+import type { AIEmbeddingProviderContract } from '../config/ai_embedding_contract.js'
+import type { ImagePreparer, PreparedImage } from '../config/image_preparer.js'
 import {
   DOCUMENT_PAGINATOR_CONTRACT_VERSION,
   type DocumentPage,
   type DocumentPaginator,
   type PaginatedDocument,
-} from '../types/document_paginator.js'
-import { IMAGE_PREPARER_CONTRACT_VERSION } from '../types/image_preparer.js'
-import type { OutputParser } from '../types/output_parser.js'
-import { OUTPUT_PARSER_CONTRACT_VERSION } from '../types/output_parser.js'
-import type { ModelCatalogResolver } from '../types/model_catalog.js'
-import { MODEL_CATALOG_CONTRACT_VERSION } from '../types/model_catalog.js'
+} from '../config/document_paginator.js'
+import { IMAGE_PREPARER_CONTRACT_VERSION } from '../config/image_preparer.js'
+import type { OutputParser } from '../config/output_parser.js'
+import { OUTPUT_PARSER_CONTRACT_VERSION } from '../config/output_parser.js'
+import type { ModelCatalogResolver } from '../config/model_catalog.js'
+import { MODEL_CATALOG_CONTRACT_VERSION } from '../config/model_catalog.js'
 import { admitModelCatalog } from '../services/model_catalog.js'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import {

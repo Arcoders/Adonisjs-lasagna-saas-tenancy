@@ -1,4 +1,4 @@
-import type { AIMessage } from '../types/ai_provider_contract.js'
+import type { AIMessage } from '../config/ai_provider_contract.js'
 import { aiMessage } from '../runtime/content_parts.js'
 import type { VectorMatch } from '../services/vector_store_service.js'
 import type { ConversationTurn } from '../services/conversation_memory_service.js'

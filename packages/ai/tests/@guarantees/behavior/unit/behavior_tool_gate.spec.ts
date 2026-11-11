@@ -9,7 +9,7 @@ import {
   resolveToolRegistry,
 } from '../../../../src/gateway/tool_gate.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
-import type { AIToolHostDefinition, AIToolsConfig } from '../../../../src/define_config.js'
+import type { AIToolHostDefinition, AIToolsConfig } from '../../../../src/config/define_config.js'
 
 const tenant = { id: 't1' } as unknown as TenantModelContract
 const ctx = {} as unknown as HttpContext

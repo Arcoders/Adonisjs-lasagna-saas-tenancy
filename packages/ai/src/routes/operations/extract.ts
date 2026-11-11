@@ -14,7 +14,7 @@ import { deriveAiExtractConfirmationMacKey } from '../../gateway/tool_confirmati
 import { deriveExtractionHandleMacKey } from '../../gateway/extraction_handle.js'
 import AiFeedbackController from '../../gateway/ai_feedback_controller.js'
 import AiExtractionFeedback from '../../services/extraction_feedback.js'
-import type { MultitenancyConfigWithAi } from '../../define_config.js'
+import type { MultitenancyConfigWithAi } from '../../config/define_config.js'
 
 /**
  * `POST /ai/extract`: a document in, a schema-validated object out.

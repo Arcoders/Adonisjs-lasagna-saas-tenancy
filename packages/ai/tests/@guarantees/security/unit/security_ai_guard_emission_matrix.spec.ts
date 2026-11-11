@@ -40,7 +40,7 @@ import {
   hashToolArgs,
   mintToolConfirmation,
 } from '../../../../src/gateway/tool_confirmation.js'
-import type { AIToolHostDefinition } from '../../../../src/define_config.js'
+import type { AIToolHostDefinition } from '../../../../src/config/define_config.js'
 import { validateToolInput } from '../../../../src/gateway/tool_input.js'
 import { compileExtractSchema } from '../../../../src/gateway/extract_schema.js'
 import { resolveReviewSettings, runReviewRules } from '../../../../src/gateway/review_gate.js'
@@ -69,7 +69,7 @@ import AIProviderRegistry from '../../../../src/services/ai_provider_registry.js
 import type ProviderCircuit from '../../../../src/services/provider_circuit.js'
 import AiRateLimiter from '../../../../src/services/ai_rate_limiter.js'
 import ClaudeProvider from '../../../../src/providers/claude_provider.js'
-import { assertAiConfig } from '../../../../src/validate_config.js'
+import { assertAiConfig } from '../../../../src/config/validate_config.js'
 import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'
 import VectorStoreService from '../../../../src/services/vector_store_service.js'
 import AiAuditWriter from '../../../../src/services/ai_audit_writer.js'
@@ -102,12 +102,12 @@ import {
   openCompanionSession,
 } from '../../../helpers/companion_doubles.js'
 import { STOP_EVENT } from '../../../../src/providers/wire/stop_reason.js'
-import type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'
+import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'
 import { fakeVectorEnv } from '../../../helpers/fake_vector_db.js'
 import { fakeAuditEnv, sampleAuditRow } from '../../../helpers/fake_audit_db.js'
-import type { AiConfig } from '../../../../src/define_config.js'
+import type { AiConfig } from '../../../../src/config/define_config.js'
 import { DEFAULT_AI_ROUTE_ORDER, routeModel } from '../../../../src/services/model_router.js'
-import type { ModelCatalogEntry } from '../../../../src/types/model_catalog.js'
+import type { ModelCatalogEntry } from '../../../../src/config/model_catalog.js'
 
 /** A minimal embedding chunk for the vector-store guard recipes. */
 const embChunk = (embedding: number[], contentHash = 'h') => ({

@@ -38,8 +38,8 @@ import { tenancy } from '@adonisjs-lasagna/sol'
 import { writeSecret, readSecret, SECRET_CLASS } from '@adonisjs-lasagna/sol/secrets'
 import { decryptWithAppKey } from '@adonisjs-lasagna/sol/secrets'
 import { clearSatelliteMetrics, registerSatelliteMetrics } from '@adonisjs-lasagna/sol/health'
-import { assertAiConfig, failAiConfig } from '../src/validate_config.js'
-import type { AiConfig, MultitenancyConfigWithAi } from '../src/define_config.js'
+import { assertAiConfig, failAiConfig } from '../src/config/validate_config.js'
+import type { AiConfig, MultitenancyConfigWithAi } from '../src/config/define_config.js'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import {
   AI_EMBEDDINGS_DEK_CATEGORY,
@@ -50,7 +50,7 @@ import {
   DEFAULT_AI_RESILIENCE_COMPANION_POLICY,
   DEFAULT_EMBEDDING_DIM,
   aiCompanionBusMetric,
-} from '../src/constants.js'
+} from '../src/config/constants.js'
 import AIProviderRegistry from '../src/services/ai_provider_registry.js'
 import ProviderCircuit, {
   resolveProviderCircuitSettings,
@@ -71,8 +71,8 @@ import { laggingTenantCount, worstReplicationLag } from '../src/services/audit_r
 import AiAuditAnomalyWatcher, {
   wireAiAuditAnomalyWatcher,
 } from '../src/services/ai_audit_anomaly_watcher.js'
-import { AI_AUDIT_ANCHOR_TIMEOUT_MS } from '../src/constants.js'
-import type { AIAnomalySummary } from '../src/define_config.js'
+import { AI_AUDIT_ANCHOR_TIMEOUT_MS } from '../src/config/constants.js'
+import type { AIAnomalySummary } from '../src/config/define_config.js'
 import AiActionLedger, { type ActionLedgerDb } from '../src/services/action_ledger.js'
 import AiExtractionFeedback, {
   type ExtractionFeedbackDb,
@@ -147,7 +147,7 @@ import {
 import ClaudeProvider from '../src/providers/claude_provider.js'
 import { aiProviderDeps, type AIProviderDeps } from '../src/providers/base_provider.js'
 import { DeepSeekProvider, KimiProvider } from '../src/providers/openai_compatible_provider.js'
-import type { AIProviderContract } from '../src/types/ai_provider_contract.js'
+import type { AIProviderContract } from '../src/config/ai_provider_contract.js'
 
 /**
  * Provider for `@adonisjs-lasagna/ai`, built with the {@link definePlugin} facade.

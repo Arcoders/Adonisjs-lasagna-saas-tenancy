@@ -10,7 +10,7 @@ import type {
   AiEmbeddingAuditEvent,
   AiEmbeddingAuditSink,
 } from '../../../../src/gateway/audit_seam.js'
-import type { AiConfig } from '../../../../src/define_config.js'
+import type { AiConfig } from '../../../../src/config/define_config.js'
 import type EmbeddingIngestionService from '../../../../src/services/embedding_ingestion_service.js'
 import type { OffloadHolds } from '../../../../src/services/embedding_ingestion_service.js'
 import type { AiBatchJobPayload } from '../../../../src/services/batch_offload.js'

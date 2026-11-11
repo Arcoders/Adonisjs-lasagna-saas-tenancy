@@ -3,7 +3,7 @@ import { DeepSeekProvider } from '../../../../src/providers/openai_compatible_pr
 import ClaudeProvider from '../../../../src/providers/claude_provider.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import { fakeFetch, sseResponse } from '../../../helpers/fake_fetch.js'
-import type { AIStreamRequest } from '../../../../src/types/ai_provider_contract.js'
+import type { AIStreamRequest } from '../../../../src/config/ai_provider_contract.js'
 
 const request: AIStreamRequest = { messages: [{ role: 'user', content: 'hi' }], maxTokens: 100 }
 

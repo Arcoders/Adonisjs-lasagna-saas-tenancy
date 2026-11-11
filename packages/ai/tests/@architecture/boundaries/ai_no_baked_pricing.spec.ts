@@ -4,7 +4,7 @@ import { test } from '@japa/runner'
 import { auditBakedPricing } from '../../../../../scripts/check-ai-no-baked-pricing.mjs'
 
 const SOME_MODULE = 'packages/ai/src/services/whatever.ts'
-const CONSTANTS = 'packages/ai/src/constants.ts'
+const CONSTANTS = 'packages/ai/src/config/constants.ts'
 
 const scan = (source: string, path = SOME_MODULE) => auditBakedPricing([{ path, source }])
 

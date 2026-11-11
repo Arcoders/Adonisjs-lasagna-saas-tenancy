@@ -9,8 +9,8 @@ import AiIdempotencyService, {
 import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'
 import { FakeQuota, makeService, fakeTenant, testCircuit } from '../../../helpers/stream_doubles.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
-import { AI_SPAN } from '../../../../src/constants.js'
-import type { AiConfig } from '../../../../src/define_config.js'
+import { AI_SPAN } from '../../../../src/config/constants.js'
+import type { AiConfig } from '../../../../src/config/define_config.js'
 
 /**
  * The phase taxonomy as the controller actually emits it. Before it, the single

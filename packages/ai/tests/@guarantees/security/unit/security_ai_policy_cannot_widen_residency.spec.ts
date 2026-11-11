@@ -10,7 +10,7 @@ import {
 import { evaluateEgress } from '../../../../src/compliance/evaluate.js'
 import { policyDigest } from '../../../../src/compliance/profile_digest.js'
 import type { PolicyResolution, RequestPolicy } from '../../../../src/compliance/policy_engine.js'
-import type { AiConfig } from '../../../../src/define_config.js'
+import type { AiConfig } from '../../../../src/config/define_config.js'
 import type { DeployPosture, EgressFacts, Obligation } from '../../../../src/compliance/types.js'
 
 /**

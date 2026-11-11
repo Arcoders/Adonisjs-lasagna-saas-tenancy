@@ -7,7 +7,7 @@ import {
   __resetAiGuardRateLimit,
   __setAiGuardDispatcherForTests,
 } from '../../../../src/guards/ai_guard_audit.js'
-import { MAX_AI_AUDIT_PAGE, MAX_AI_AUDIT_PAGE_SIZE } from '../../../../src/constants.js'
+import { MAX_AI_AUDIT_PAGE, MAX_AI_AUDIT_PAGE_SIZE } from '../../../../src/config/constants.js'
 
 /**
  * The audit reader stays tenant-isolated: it re-asserts scope before any raw read,

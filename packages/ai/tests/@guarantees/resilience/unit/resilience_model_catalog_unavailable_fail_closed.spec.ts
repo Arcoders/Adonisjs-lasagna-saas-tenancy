@@ -3,9 +3,9 @@ import {
   resolveModelCatalog,
   resolveModelCatalogSettings,
 } from '../../../../src/services/model_catalog.js'
-import { DEFAULT_AI_MODEL_CATALOG_TIMEOUT_MS } from '../../../../src/constants.js'
+import { DEFAULT_AI_MODEL_CATALOG_TIMEOUT_MS } from '../../../../src/config/constants.js'
 import { fakeTenant } from '../../../helpers/stream_doubles.js'
-import type { AIModelsConfig } from '../../../../src/define_config.js'
+import type { AIModelsConfig } from '../../../../src/config/define_config.js'
 
 /**
  * The model catalog is host code on the request path, and this is what happens

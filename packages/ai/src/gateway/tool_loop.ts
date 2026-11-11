@@ -9,7 +9,7 @@ import type {
   AIToolCall,
   AIToolDefinition,
   StreamFragment,
-} from '../types/ai_provider_contract.js'
+} from '../config/ai_provider_contract.js'
 import {
   AI_TOOL_BUDGET_EXHAUSTED_METRIC,
   DEFAULT_AI_MAX_TOOL_ROUNDS,
@@ -19,7 +19,7 @@ import {
   MAX_TOOLS_PER_ROUND,
   MAX_TOOL_CALLS_PER_REQUEST,
   MAX_TOOL_RESULT_CHARS,
-} from '../constants.js'
+} from '../config/constants.js'
 import { TOOL_CONFIRMATION_EVENT } from '../runtime/sse_constants.js'
 
 /**

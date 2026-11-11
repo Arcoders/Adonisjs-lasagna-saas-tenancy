@@ -11,7 +11,7 @@ import {
   type MultitenancyAiRoutesOptions,
 } from './routes/mount_gate.js'
 import { hasExtractSchemas } from './gateway/extract_registry.js'
-import type { MultitenancyConfigWithAi } from './define_config.js'
+import type { MultitenancyConfigWithAi } from './config/define_config.js'
 
 /**
  * Mount the AI gateway routes. Call from `start/routes.ts`, AFTER the kernel

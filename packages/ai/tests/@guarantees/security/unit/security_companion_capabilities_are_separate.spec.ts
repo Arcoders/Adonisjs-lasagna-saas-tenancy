@@ -11,7 +11,7 @@ import {
   AI_COMPANION_HANDLE_MAX_LENGTH,
   AI_COMPANION_TOKEN_MAX_LENGTH,
   AI_COMPANION_TOKEN_PREFIX,
-} from '../../../../src/constants.js'
+} from '../../../../src/config/constants.js'
 
 /**
  * A companion session hands out TWO capabilities, and the whole security of the

@@ -6,7 +6,7 @@ import {
   validateStructuredOutput,
   type StructuredOutputAttempt,
 } from '../../../../src/gateway/structured_output.js'
-import type { OutputParser } from '../../../../src/types/output_parser.js'
+import type { OutputParser } from '../../../../src/config/output_parser.js'
 
 /**
  * The output side of the gateway: an answer is complete and valid, or it is a

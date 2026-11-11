@@ -1,5 +1,5 @@
 import { auditEntryToRecord, toNdjsonLine } from '../utils/ai_audit_export.js'
-import { MAX_AI_AUDIT_RECEIPT_LENGTH } from '../constants.js'
+import { MAX_AI_AUDIT_RECEIPT_LENGTH } from '../config/constants.js'
 import type { AiAuditEntry } from './ai_audit_writer.js'
 import type { AiAuditReplicationBatch } from '../gateway/audit_seam.js'
 

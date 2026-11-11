@@ -1,5 +1,5 @@
 import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
-import type { AiConfig } from '../define_config.js'
+import type { AiConfig } from '../config/define_config.js'
 
 /** The retrieval-posture reading shared by the boot warning and the doctor check. */
 export interface RetrievalGatePosture {

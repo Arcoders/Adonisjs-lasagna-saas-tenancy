@@ -1,7 +1,10 @@
 import { test } from '@japa/runner'
-import { assertAiConfig } from '../../../../src/validate_config.js'
-import { MAX_AI_CHARS_PER_TOKEN, MAX_AI_COST_CURRENCY_CHARS } from '../../../../src/constants.js'
-import type { AICostConfig, AiConfig } from '../../../../src/define_config.js'
+import { assertAiConfig } from '../../../../src/config/validate_config.js'
+import {
+  MAX_AI_CHARS_PER_TOKEN,
+  MAX_AI_COST_CURRENCY_CHARS,
+} from '../../../../src/config/constants.js'
+import type { AICostConfig, AiConfig } from '../../../../src/config/define_config.js'
 
 /**
  * `config.ai.cost` boot validation.

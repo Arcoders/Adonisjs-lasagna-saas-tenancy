@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { assertAiConfig } from '../../../../src/validate_config.js'
+import { assertAiConfig } from '../../../../src/config/validate_config.js'
 import { resolveProviderCircuitSettings } from '../../../../src/services/provider_circuit.js'
 import { aiProviderCircuitCheck } from '../../../../src/services/ai_provider_circuit_check.js'
 import {
@@ -9,8 +9,8 @@ import {
   DEFAULT_AI_PROVIDER_CIRCUIT_VOLUME_THRESHOLD,
   DEFAULT_AI_PROVIDER_CIRCUIT_WINDOW_MS,
   MAX_AI_PROVIDER_CIRCUIT_OPEN_MS,
-} from '../../../../src/constants.js'
-import type { AiConfig } from '../../../../src/define_config.js'
+} from '../../../../src/config/constants.js'
+import type { AiConfig } from '../../../../src/config/define_config.js'
 import type { ProviderCircuitSample } from '../../../../src/services/provider_circuit.js'
 
 /**

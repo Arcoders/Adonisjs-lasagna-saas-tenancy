@@ -298,9 +298,13 @@ function applyBatch(moves, dryRun) {
   for (const rel of tracked) {
     const at = join(ROOT, rel)
     if (!existsSync(at)) continue
+    // READ AND WRITTEN AS LATIN1, which round-trips every byte exactly. `constants.ts` carries two
+    // NUL bytes, which is what makes ripgrep call it binary, and it happens to be valid UTF-8; a
+    // file that was not would be silently corrupted by a utf8 round trip, and 153 files still have
+    // to move. Every substitution here is ASCII, so the decoding cannot affect a match.
     let text
     try {
-      text = readFileSync(at, 'utf8')
+      text = readFileSync(at).toString('latin1')
     } catch {
       continue
     }
@@ -344,7 +348,7 @@ function applyBatch(moves, dryRun) {
   }
   for (const edit of edits) {
     const target = moves[edit.rel] ?? edit.rel
-    writeFileSync(join(ROOT, target), edit.next)
+    writeFileSync(join(ROOT, target), Buffer.from(edit.next, 'latin1'))
   }
   // THE RESIDUE REPORT. A literal this mover declined to rewrite is not necessarily wrong, because
   // most of `design/` names the frozen tree on purpose, but a literal left behind inside a file the
@@ -369,8 +373,20 @@ function applyBatch(moves, dryRun) {
   }
 
   mergeRenames(moves)
-  const ledger = updateLedgerForMove()
+
+  // THE FORMATTER RUNS BEFORE THE LEDGER, and the order is the whole point. A specifier of a
+  // different length moves a clause across Prettier's print width, so the move leaves eighteen
+  // imports that `eslint --fix` will re-wrap. Deriving the ledger first would record pairs against a
+  // body that is about to change, and the next `npm run lint` would turn rule 1 red with nothing in
+  // the diff to explain it. Running it here, inside the instrument, is what makes the two orders
+  // impossible to get wrong. It REFUSES rather than skipping if the formatter cannot run, because a
+  // ledger derived from an unformatted tree is worse than no ledger at all.
+  console.log('  running eslint --fix over packages/ai')
+  execFileSync('npx', ['eslint', 'packages/ai', '--fix'], { cwd: ROOT, stdio: 'inherit', shell: true })
+
+  const ledger = updateLedgerForMove(moves)
   console.log(`  carry ledger: ${ledger.rows} row(s) gained a pair, ${ledger.pairs} pair(s) in all`)
+  for (const line of [...ledger.unreadable, ...ledger.unquoted]) console.log(`      LEDGER: ${line}`)
   console.log('  written')
   return 0
 }
@@ -397,10 +413,20 @@ function applyBatch(moves, dryRun) {
  * rule 6 holds the result in both directions, so a pair this function gets wrong is a red run rather
  * than a quiet one.
  */
-export function updateLedgerForMove(root = ROOT) {
+export function updateLedgerForMove(batch = {}, root = ROOT) {
   const at = join(root, 'design', 'ai-rebuild', 'ai-carry-ledger.json')
   const ledger = JSON.parse(readFileSync(at, 'utf8'))
   const renames = JSON.parse(readFileSync(join(root, 'design', 'ai-rebuild', 'ai-renames.json'), 'utf8')).rows
+
+  // TWO MAPS, AND THE SECOND BATCH IS WHAT PROVED IT. A row's `to` is where the CARRY landed the
+  // file, so after an earlier batch it names a path HEAD no longer has. Reading the pre-batch body
+  // needs the map as it stood at HEAD; reading today's needs the map including this batch. Using one
+  // map for both made `git show` fail on the eleven files batch 1 had already moved, and a `catch`
+  // swallowed every one of them, so eleven carried bodies silently kept no pair for batch 2's edits.
+  // A skip that prints nothing is the shape this repository is named after, so a row that cannot be
+  // read is reported now rather than continued past.
+  const prior = { ...renames }
+  for (const key of Object.keys(batch)) delete prior[key]
 
   // A ROW THAT DECLARES A LATER EDIT IS NOT A SUBJECT HERE, and rule 6 is what taught it. For those
   // rows `check-ai-carried-diff.mjs` reverses the body the carry LANDED, read out of `70cd53a`,
@@ -415,70 +441,56 @@ export function updateLedgerForMove(root = ROOT) {
 
   let touched = 0
   const unquoted = []
+  const unreadable = []
   for (const [key, row] of Object.entries(ledger)) {
     if (declared.has(key)) continue
     const today = renames[row.to] ?? row.to
+    const atHead = prior[row.to] ?? row.to
+    // LATIN1 ON BOTH SIDES, because that is how `check-ai-carried-diff.mjs` reads a body before
+    // comparing a pair against it. Recording a pair decoded one way and matching it decoded another
+    // is a mismatch that only shows up on a file with a byte above 0x7f, which is the kind of defect
+    // that waits for the one file nobody tried.
     let before
     try {
-      before = execFileSync('git', ['-C', root, 'show', `HEAD:${row.to}`], { maxBuffer: 1 << 28 }).toString('utf8')
+      before = execFileSync('git', ['-C', root, 'show', `HEAD:${atHead}`], {
+        maxBuffer: 1 << 28,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }).toString('latin1')
     } catch {
+      unreadable.push(`${row.to}: HEAD has nothing at ${atHead}, so this batch's pairs cannot be derived`)
       continue
     }
-    const after = existsSync(join(root, today)) ? readFileSync(join(root, today), 'utf8') : null
-    if (after === null || after === before) continue
-
-    const oldSpecs = specifiersOf(before)
-    const newSpecs = specifiersOf(after)
-    if (oldSpecs.length !== newSpecs.length) {
-      throw new Error(`${row.to}: the move changed the NUMBER of specifiers, which a rename cannot do`)
+    const after = existsSync(join(root, today)) ? readFileSync(join(root, today)).toString('latin1') : null
+    if (after === null) {
+      unreadable.push(`${row.to}: the tree has nothing at ${today}`)
+      continue
     }
+    if (after === before) continue
 
     const rewrites = row.rewrites ?? []
     let changedHere = 0
-    // Idempotent on purpose: a second run over the same move must not append a duplicate pair, so
-    // an exact pair already present is a no-op rather than a match on its old side.
+    // Idempotent on purpose: a second run over the same move must not append a duplicate pair.
+    //
+    // APPEND ONLY, never update an existing pair. `reverse` runs the list LAST FIRST, so a pair
+    // appended here is applied FIRST and hands the carry's own pairs back exactly the body they
+    // were written against. Rewriting a carry pair's `to` instead would describe the move as
+    // something the carry did.
     const record = (from, to) => {
       if (from === to) return
+      // A pair is stored in JSON and matched against a latin1 body, so a non-ASCII byte in it would
+      // round-trip through two different decodings. Reported rather than written, because a silent
+      // mojibake pair in a ledger of 570 is exactly the evidence-shaped nothing this bundle is about.
+      if (/[^\x00-\x7f]/.test(from) || /[^\x00-\x7f]/.test(to)) {
+        unquoted.push(`${row.to}: a pair would carry a byte above 0x7f, so it is not recorded`)
+        return
+      }
       if (rewrites.some((pair) => pair[0] === from && pair[1] === to)) return
-      const existing = rewrites.find((pair) => pair[1] === from)
-      if (existing) existing[1] = to
-      else rewrites.push([from, to])
+      rewrites.push([from, to])
       changedHere += 1
     }
 
-    // THE QUOTES ARE PART OF THE PAIR, and leaving them off turned rule 5 red on 164 rows. That
-    // rule decides "confined to a specifier" by blanking every QUOTED literal and comparing what is
-    // left, so a bare `../isthmus/x.js` to `../guards/x.js` pair reads as a change to live code. The
-    // carry's own pairs carry their quotes for the same reason, so this follows the convention the
-    // ledger already had rather than inventing one.
-    for (let i = 0; i < oldSpecs.length; i += 1) {
-      const q = oldSpecs[i].quote
-      record(`${q}${oldSpecs[i].spec}${q}`, `${q}${newSpecs[i].spec}${q}`)
-    }
+    for (const [from, to] of pairsFromDiff(before, after)) record(from, to)
 
-    // PATH LITERALS ARE THE SECOND KIND, and they were found by a red run rather than foreseen.
-    // Four architecture specs pin a module by a repo-rooted string rather than by importing it, so
-    // the move changed a carried body outside any specifier. Rule 5 still passes them, because what
-    // it actually judges is a change confined to a STRING LITERAL and a path literal is one, but
-    // rule 1 is red until the pair is recorded. The same old-side argument holds: where the carry
-    // left a literal alone, the pre-move text is the frozen text.
-    for (const [from, to] of Object.entries(renames)) {
-      const pkgFrom = from.startsWith('packages/ai/') ? from.slice('packages/ai/'.length) : null
-      const pkgTo = to.startsWith('packages/ai/') ? to.slice('packages/ai/'.length) : null
-      // The package-rooted tail is only its own occurrence when it is NOT the tail of a repo-rooted
-      // one, which is the same lookbehind `rewriteLiterals` applies. Without it the four specs that
-      // pin a module by `'packages/ai/src/...'` each reported their own quoted literal as an
-      // unquoted occurrence of its suffix, which is a diagnostic inventing a failure.
-      const variants = pkgFrom && pkgTo ? [[from, to, false], [pkgFrom, pkgTo, true]] : [[from, to, false]]
-      for (const [a, b, isTail] of variants) {
-        for (const literal of enclosingLiteralsOf(before, a, isTail)) {
-          record(literal, literal.split(a).join(b))
-        }
-        if (unquotedOccurrence(before, a, isTail)) {
-          unquoted.push(`${row.to}: the path ${a} occurs outside a string literal, so the move reaches past one`)
-        }
-      }
-    }
     if (changedHere > 0) {
       row.rewrites = rewrites
       touched += 1
@@ -490,6 +502,7 @@ export function updateLedgerForMove(root = ROOT) {
     rows: touched,
     pairs: Object.values(ledger).reduce((n, r) => n + (r.rewrites?.length ?? 0), 0),
     unquoted,
+    unreadable,
   }
 }
 
@@ -506,6 +519,110 @@ export function quotedOccurrencesOf(text, needle, isTail = false) {
     if (!nested && (before === "'" || before === '"' || before === '`') && before === after) quotes.push(before)
     at += 1
   }
+}
+
+/**
+ * The changed line ranges between two texts, as `[aStart, aEnd, bStart, bEnd)` quadruples.
+ *
+ * Common prefix and suffix come off first, which is what keeps this cheap: a move touches a handful
+ * of import lines in a file of hundreds, so the middle the quadratic part runs over is small. Past
+ * {@link LCS_CAP} lines the middle is returned as one range rather than aligned, because a pair
+ * spanning a thousand lines is useless to a reviewer either way and the cost is not worth paying to
+ * produce it.
+ */
+const LCS_CAP = 1200
+
+export function changedRanges(a, b) {
+  let lo = 0
+  while (lo < a.length && lo < b.length && a[lo] === b[lo]) lo += 1
+  let hiA = a.length
+  let hiB = b.length
+  while (hiA > lo && hiB > lo && a[hiA - 1] === b[hiB - 1]) {
+    hiA -= 1
+    hiB -= 1
+  }
+  if (lo === hiA && lo === hiB) return []
+
+  const midA = a.slice(lo, hiA)
+  const midB = b.slice(lo, hiB)
+  if (midA.length > LCS_CAP || midB.length > LCS_CAP) return [[lo, hiA, lo, hiB]]
+
+  // Longest common subsequence over the middle, so unchanged lines between two edits stay out of
+  // the pairs instead of being swallowed by one range covering everything between them.
+  const n = midA.length
+  const m = midB.length
+  const table = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1))
+  for (let i = n - 1; i >= 0; i -= 1) {
+    for (let j = m - 1; j >= 0; j -= 1) {
+      table[i][j] = midA[i] === midB[j] ? table[i + 1][j + 1] + 1 : Math.max(table[i + 1][j], table[i][j + 1])
+    }
+  }
+  const ranges = []
+  let i = 0
+  let j = 0
+  let runA = -1
+  let runB = -1
+  const closeRun = () => {
+    if (runA !== -1) ranges.push([lo + runA, lo + i, lo + runB, lo + j])
+    runA = -1
+    runB = -1
+  }
+  while (i < n && j < m) {
+    if (midA[i] === midB[j]) {
+      closeRun()
+      i += 1
+      j += 1
+      continue
+    }
+    if (runA === -1) {
+      runA = i
+      runB = j
+    }
+    if (table[i + 1][j] >= table[i][j + 1]) i += 1
+    else j += 1
+  }
+  if (i < n || j < m) {
+    if (runA === -1) {
+      runA = i
+      runB = j
+    }
+    i = n
+    j = m
+  }
+  closeRun()
+  return ranges
+}
+
+/**
+ * The (old text, new text) pairs that turn `after` back into `before`, one per changed range.
+ *
+ * EACH PAIR IS WIDENED WITH CONTEXT UNTIL BOTH SIDES OCCUR EXACTLY ONCE, and that is not tidiness.
+ * `reverse` applies a pair with `split(to).join(from)`, which is a GLOBAL replace: a pair whose new
+ * text appears twice would be undone in both places, and one that appears nowhere would be undone
+ * in none. The same widening `build-location-anchors.mjs` does for an anchor, for the same reason
+ * and with the same failure if it is skipped.
+ *
+ * A pure insertion or deletion also needs the context, because a pair whose new side is empty is a
+ * deletion with no anchor to reverse and rule 6 of `check-ai-carried-diff.mjs` refuses it outright.
+ */
+export function pairsFromDiff(before, after, maxContext = 12) {
+  const a = before.split('\n')
+  const b = after.split('\n')
+  const pairs = []
+  for (const [aStart, aEnd, bStart, bEnd] of changedRanges(a, b)) {
+    let pad = 0
+    let from = ''
+    let to = ''
+    for (;;) {
+      from = a.slice(Math.max(0, aStart - pad), Math.min(a.length, aEnd + pad)).join('\n')
+      to = b.slice(Math.max(0, bStart - pad), Math.min(b.length, bEnd + pad)).join('\n')
+      const unique = from !== '' && to !== '' && countOf(before, from) === 1 && countOf(after, to) === 1
+      if (unique || pad >= maxContext) break
+      pad += 1
+    }
+    pairs.push([from, to])
+  }
+  return pairs
 }
 
 /** Every string literal in a source text, as `{ at, text }`, quotes included. */
@@ -732,6 +849,47 @@ function selfTest() {
     'markdown is not rewritten at all, because none of it is a string literal',
     rewriteLiterals(`See packages/ai/src/isthmus/ai_guard_audit.ts\n`, 'packages/ai/README.md', moves).changed === 0
   )
+  // The diff that derives the ledger's pairs. These are the cases that decide whether a carried
+  // body still reverses to its frozen blob after the move re-points it.
+  const roundTrips = (before, after) => {
+    let out = after
+    const pairs = pairsFromDiff(before, after)
+    for (let i = pairs.length - 1; i >= 0; i -= 1) out = out.split(pairs[i][1]).join(pairs[i][0])
+    return out === before
+  }
+
+  check('an unchanged text yields no pair', pairsFromDiff('a\nb\nc\n', 'a\nb\nc\n').length === 0)
+  check(
+    'one changed line yields one pair that reverses it',
+    roundTrips("import x from './a.js'\nconst k = 1\n", "import x from './b.js'\nconst k = 1\n")
+  )
+  check(
+    'TWO distant changes yield two pairs rather than one covering everything between',
+    changedRanges(['a', 'x', 'c', 'd', 'e', 'y', 'g'], ['a', 'X', 'c', 'd', 'e', 'Y', 'g']).length === 2
+  )
+  check(
+    'a reflow from one line to three reverses exactly',
+    roundTrips(`import { A, B } from '../x/x.js'\nconst k = 1\n`, `import {\n  A,\n  B,\n} from '../a_long_dir/x.js'\nconst k = 1\n`)
+  )
+  check(
+    'a reflow from three lines to one reverses exactly',
+    roundTrips(`import {\n  A,\n  B,\n} from '../a_long_dir/x.js'\nconst k = 1\n`, `import { A, B } from '../x/x.js'\nconst k = 1\n`)
+  )
+  check(
+    'a repeated line is widened with context until the pair is unique',
+    roundTrips("same\nsame\nold\nsame\n", "same\nsame\nnew\nsame\n")
+  )
+  check(
+    'a pure deletion gets context, so no pair has an empty side',
+    pairsFromDiff('a\nb\nc\n', 'a\nc\n').every(([from, to]) => from !== '' && to !== '')
+  )
+  check(
+    'a pure insertion gets context too',
+    pairsFromDiff('a\nc\n', 'a\nb\nc\n').every(([from, to]) => from !== '' && to !== '')
+  )
+  check('a deletion still reverses', roundTrips('a\nb\nc\nd\n', 'a\nc\nd\n'))
+  check('an insertion still reverses', roundTrips('a\nc\nd\n', 'a\nb\nc\nd\n'))
+
   check('the ledger is denied even though it sits under design/', mayRewriteLiterals('design/ai-rebuild/ai-carry-ledger.json') === false)
   check('the frozen location census is denied', mayRewriteLiterals('design/ai-rebuild/round1-locations.json') === false)
   check('an analysis document is not in the allow list', mayRewriteLiterals('design/ai-rebuild/analysis/D8-companion-final.md') === false)
@@ -761,6 +919,32 @@ export const BATCHES = {
     'packages/ai/src/isthmus/ai_guard_audit.ts': 'packages/ai/src/guards/ai_guard_audit.ts',
     'packages/ai/src/isthmus/ai_metric_counters.ts': 'packages/ai/src/guards/ai_metric_counters.ts',
     'packages/ai/src/isthmus/no_silent_ai_guard_allowlist.ts': 'packages/ai/src/guards/no_silent_ai_guard_allowlist.ts',
+  },
+  // The config spine and the nine seam contract types it is mutually recursive with. Highest fan-in
+  // of the four batches: `constants.ts` alone has 73 runtime importers.
+  //
+  // `02-module-map.md` section 3 asks `config/` to "contain the eight-file cycle" and to import
+  // nothing in the package, and MEASURED AGAINST THIS TREE both are false. The runtime import graph
+  // is already acyclic: the eight-file spine and the two-file `compliance/` pair are cycles only
+  // when type-only edges are counted, and the layering walker skips those. And `validate_config.ts`
+  // has runtime edges into `compliance/`, `extraction/` and `guards/`, so `config/` is not a sink
+  // whatever this batch does. A pure rename relabels nodes and cannot delete an edge, so neither is
+  // wave 1's to fix; both are recorded for the manifest, which pins what is and carries the target
+  // rules as debt that only shrinks.
+  config: {
+    'packages/ai/src/constants.ts': 'packages/ai/src/config/constants.ts',
+    'packages/ai/src/define_config.ts': 'packages/ai/src/config/define_config.ts',
+    'packages/ai/src/config_preset.ts': 'packages/ai/src/config/config_preset.ts',
+    'packages/ai/src/validate_config.ts': 'packages/ai/src/config/validate_config.ts',
+    'packages/ai/src/types/ai_embedding_contract.ts': 'packages/ai/src/config/ai_embedding_contract.ts',
+    'packages/ai/src/types/ai_provider_contract.ts': 'packages/ai/src/config/ai_provider_contract.ts',
+    'packages/ai/src/types/document_paginator.ts': 'packages/ai/src/config/document_paginator.ts',
+    'packages/ai/src/types/field_predicate.ts': 'packages/ai/src/config/field_predicate.ts',
+    'packages/ai/src/types/image_preparer.ts': 'packages/ai/src/config/image_preparer.ts',
+    'packages/ai/src/types/model_catalog.ts': 'packages/ai/src/config/model_catalog.ts',
+    'packages/ai/src/types/output_parser.ts': 'packages/ai/src/config/output_parser.ts',
+    'packages/ai/src/types/reference_resolver.ts': 'packages/ai/src/config/reference_resolver.ts',
+    'packages/ai/src/types/review_rule.ts': 'packages/ai/src/config/review_rule.ts',
   },
 }
 

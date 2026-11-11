@@ -6,8 +6,8 @@ import { extractSchemaLeaves } from './extract_audit.js'
 import { verifyExtractionHandle, type ExtractionResolution } from './extraction_handle.js'
 import type AiExtractionFeedback from '../services/extraction_feedback.js'
 import type { CorrectedField } from '../services/extraction_feedback.js'
-import { MAX_AI_EXTRACTION_FEEDBACK_FIELDS } from '../constants.js'
-import type { AiConfig } from '../define_config.js'
+import { MAX_AI_EXTRACTION_FEEDBACK_FIELDS } from '../config/constants.js'
+import type { AiConfig } from '../config/define_config.js'
 
 export interface AiFeedbackControllerDeps {
   feedback: AiExtractionFeedback

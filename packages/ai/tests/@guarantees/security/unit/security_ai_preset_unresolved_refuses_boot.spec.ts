@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
-import { assertAiConfig } from '../../../../src/validate_config.js'
-import { defineAiConfig, type AiConfig } from '../../../../src/define_config.js'
+import { assertAiConfig } from '../../../../src/config/validate_config.js'
+import { defineAiConfig, type AiConfig } from '../../../../src/config/define_config.js'
 
 function bare(): AiConfig {
   return {

@@ -11,9 +11,9 @@ import { noopEmbeddingAuditSink } from '../gateway/audit_seam.js'
 import { bridgeAiMetrics } from '../guards/ai_metric_counters.js'
 import { runAiIngestionJob, type AiIngestionJobResult } from './ai_ingestion_job.js'
 import { runAiBatchJob } from './ai_batch_job.js'
-import { AI_BATCH_JOB_NAME, AI_INGESTION_JOB_NAME } from '../constants.js'
+import { AI_BATCH_JOB_NAME, AI_INGESTION_JOB_NAME } from '../config/constants.js'
 import type { AiBatchJobResult, BatchProgress } from '../services/batch_offload.js'
-import type { MultitenancyConfigWithAi } from '../define_config.js'
+import type { MultitenancyConfigWithAi } from '../config/define_config.js'
 
 /**
  * The live wiring for the async ingestion offload's worker half.
@@ -144,7 +144,7 @@ function readTenantId(payload: unknown): string {
   return typeof id === 'string' ? id : ''
 }
 
-export { AI_BATCH_JOB_NAME, AI_INGESTION_JOB_NAME } from '../constants.js'
+export { AI_BATCH_JOB_NAME, AI_INGESTION_JOB_NAME } from '../config/constants.js'
 export { runAiIngestionJob } from './ai_ingestion_job.js'
 export { runAiBatchJob } from './ai_batch_job.js'
 export type { AiIngestionJobDeps, AiIngestionJobResult } from './ai_ingestion_job.js'
@@ -197,7 +197,7 @@ export type {
   AiDlpAction,
   AiDlpDetector,
   AiPreset,
-} from '../constants.js'
+} from '../config/constants.js'
 export type {
   AIAnomalyConfig,
   AIAnomalySummary,
@@ -244,7 +244,7 @@ export type {
   RetrievalScope,
   ToolContext,
   ToolScope,
-} from '../define_config.js'
+} from '../config/define_config.js'
 export type { AIErrorCode, AI_ERROR_CODES } from '../runtime/ai_exception.js'
 export type {
   AiAuditReplicationBatch,
@@ -281,20 +281,20 @@ export type {
   AIEmbeddingProviderContract,
   AIEmbeddingRequest,
   AIEmbeddingResult,
-} from '../types/ai_embedding_contract.js'
-export type { AIToolDefinition } from '../types/ai_provider_contract.js'
+} from '../config/ai_embedding_contract.js'
+export type { AIToolDefinition } from '../config/ai_provider_contract.js'
 export type {
   DocumentPage,
   DocumentPaginateRequest,
   DocumentPaginator,
   PaginatedDocument,
-} from '../types/document_paginator.js'
+} from '../config/document_paginator.js'
 export type {
   AIFieldPredicate,
   AIFieldPredicateCheck,
   AIFieldPredicateContext,
-} from '../types/field_predicate.js'
-export type { ImagePrepareRequest, ImagePreparer, PreparedImage } from '../types/image_preparer.js'
+} from '../config/field_predicate.js'
+export type { ImagePrepareRequest, ImagePreparer, PreparedImage } from '../config/image_preparer.js'
 export type {
   AiModelCapability,
   AiModelStatus,
@@ -303,19 +303,19 @@ export type {
   ModelCatalogEntry,
   ModelCatalogRequest,
   ModelCatalogResolver,
-} from '../types/model_catalog.js'
-export type { OutputParseRequest, OutputParser } from '../types/output_parser.js'
+} from '../config/model_catalog.js'
+export type { OutputParseRequest, OutputParser } from '../config/output_parser.js'
 export type {
   AIReference,
   AIReferenceContext,
   AIReferenceResolver,
-} from '../types/reference_resolver.js'
+} from '../config/reference_resolver.js'
 export type {
   AIExtractReviewCheck,
   AIExtractReviewContext,
   AIExtractReviewRule,
   AIExtractReviewSummary,
-} from '../types/review_rule.js'
+} from '../config/review_rule.js'
 export type { default as AiPolicyEngine } from '../compliance/policy_engine.js'
 export type { default as EmbeddingIngestionService } from '../services/embedding_ingestion_service.js'
 export type { default as VectorStoreService } from '../services/vector_store_service.js'

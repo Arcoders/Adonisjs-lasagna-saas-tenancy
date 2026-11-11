@@ -88,9 +88,9 @@ import {
   MAX_AI_COMPANION_STREAMS_PER_USER,
   MAX_AI_COMPANION_TOKEN_TTL_MS,
 } from './constants.js'
-import { compileExtractSchema } from './gateway/extract_schema.js'
-import { IMAGE_PREPARER_CONTRACT_VERSION } from './types/image_preparer.js'
-import { DOCUMENT_PAGINATOR_CONTRACT_VERSION } from './types/document_paginator.js'
+import { compileExtractSchema } from '../gateway/extract_schema.js'
+import { IMAGE_PREPARER_CONTRACT_VERSION } from './image_preparer.js'
+import { DOCUMENT_PAGINATOR_CONTRACT_VERSION } from './document_paginator.js'
 import {
   AI_MAX_BATCH_DOCUMENTS_CEILING,
   MAX_AI_MAX_DOCUMENT_PAGES,
@@ -98,20 +98,20 @@ import {
   MAX_AI_MAX_DOCUMENT_CHARS,
   MAX_AI_DOCUMENT_PAGINATE_TIMEOUT_MS,
 } from './constants.js'
-import { OUTPUT_PARSER_CONTRACT_VERSION } from './types/output_parser.js'
-import { REFERENCE_RESOLVER_CONTRACT_VERSION } from './types/reference_resolver.js'
-import { FIELD_PREDICATE_CONTRACT_VERSION } from './types/field_predicate.js'
-import { EXTRACT_REVIEW_CONTRACT_VERSION } from './types/review_rule.js'
-import type { AIExtractReviewRule } from './types/review_rule.js'
-import type { AIFieldPredicate } from './types/field_predicate.js'
-import { AI_ROUTE_CRITERIA, MODEL_CATALOG_CONTRACT_VERSION } from './types/model_catalog.js'
-import { emitAiGuardEvent } from './guards/ai_guard_audit.js'
+import { OUTPUT_PARSER_CONTRACT_VERSION } from './output_parser.js'
+import { REFERENCE_RESOLVER_CONTRACT_VERSION } from './reference_resolver.js'
+import { FIELD_PREDICATE_CONTRACT_VERSION } from './field_predicate.js'
+import { EXTRACT_REVIEW_CONTRACT_VERSION } from './review_rule.js'
+import type { AIExtractReviewRule } from './review_rule.js'
+import type { AIFieldPredicate } from './field_predicate.js'
+import { AI_ROUTE_CRITERIA, MODEL_CATALOG_CONTRACT_VERSION } from './model_catalog.js'
+import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import {
   AI_CAPABILITY_MANIFEST_VERSION,
   capabilityById,
   resolveCapabilityId,
   type CapabilityDescriptor,
-} from './compliance/capabilities.js'
+} from '../compliance/capabilities.js'
 
 /** The built-in providers that require a matching config block when allow-listed. */
 const BUILTIN_PROVIDERS = ['claude', 'deepseek', 'kimi'] as const

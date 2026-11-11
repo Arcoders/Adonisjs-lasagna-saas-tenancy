@@ -1,4 +1,4 @@
-import type { StreamFragment } from '../../src/types/ai_provider_contract.js'
+import type { StreamFragment } from '../../src/config/ai_provider_contract.js'
 
 /** Build an async byte source from string chunks, so a test controls frame splitting. */
 export function byteSource(...chunks: string[]): AsyncIterable<Uint8Array> {

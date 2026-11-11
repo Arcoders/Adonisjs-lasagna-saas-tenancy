@@ -10,7 +10,7 @@ import {
   AI_RESILIENCE_OP_COMPANION_READ,
   AI_RESILIENCE_OP_COMPANION_WRITE,
   MAX_AI_COMPANION_SESSION_TTL_MS,
-} from '../constants.js'
+} from '../config/constants.js'
 import {
   COMPANION_ENVELOPE_VERSION,
   parseCompanionSession,

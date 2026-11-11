@@ -9,7 +9,7 @@ import { serializeCompanionSession } from '../../../../src/gateway/companion_env
 import { FakeCompanionRedis } from '../../../helpers/companion_doubles.js'
 import type { AiRedisCompanion } from '../../../../src/runtime/redis_seam.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
-import { MAX_AI_COMPANION_SESSION_TTL_MS } from '../../../../src/constants.js'
+import { MAX_AI_COMPANION_SESSION_TTL_MS } from '../../../../src/config/constants.js'
 
 /**
  * Right-to-erasure over the companion session, which is the one store in this

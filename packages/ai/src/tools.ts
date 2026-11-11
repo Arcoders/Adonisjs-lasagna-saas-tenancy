@@ -5,7 +5,7 @@ import type {
   AIToolsConfig,
   ToolContext,
   ToolScope,
-} from './define_config.js'
+} from './config/define_config.js'
 
 /**
  * The public tool-authoring surface, exposed on the `./tools` subpath.
@@ -39,8 +39,8 @@ export type {
   AIToolsConfig,
   ToolContext,
   ToolScope,
-} from './define_config.js'
-export type { AIToolCall, AIToolDefinition } from './types/ai_provider_contract.js'
+} from './config/define_config.js'
+export type { AIToolCall, AIToolDefinition } from './config/ai_provider_contract.js'
 
 // The prototype-safe, dependency-free argument validator, re-exported for a host
 // that wants to validate a tool's arguments outside the loop (e.g. in a test).

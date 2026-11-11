@@ -37,14 +37,14 @@
  * when there is one caller who should.
  */
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
-import type { AIModelsConfig } from '../define_config.js'
-import type { AiModelStatus, ModelCatalogEntry } from '../types/model_catalog.js'
+import type { AIModelsConfig } from '../config/define_config.js'
+import type { AiModelStatus, ModelCatalogEntry } from '../config/model_catalog.js'
 import { composeDeadlineSignal, raceDeadline } from '../runtime/host_deadline.js'
 import {
   DEFAULT_AI_MODEL_CATALOG_TIMEOUT_MS,
   MAX_AI_MODEL_CATALOG_ENTRIES,
   MAX_AI_MODEL_CATALOG_TIMEOUT_MS,
-} from '../constants.js'
+} from '../config/constants.js'
 
 /**
  * Why a catalog could not be read.

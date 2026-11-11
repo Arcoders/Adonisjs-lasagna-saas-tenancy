@@ -6,7 +6,7 @@ import RetrievalService from '../../services/retrieval_service.js'
 import TenantLivenessWatcher from '../../services/tenant_liveness_watcher.js'
 import AiRateLimiter from '../../services/ai_rate_limiter.js'
 import { PgRetrievalAuditSink } from '../../gateway/audit_sinks.js'
-import type { MultitenancyConfigWithAi } from '../../define_config.js'
+import type { MultitenancyConfigWithAi } from '../../config/define_config.js'
 
 /**
  * `POST /ai/retrieve`: similarity search over the tenant vector store.

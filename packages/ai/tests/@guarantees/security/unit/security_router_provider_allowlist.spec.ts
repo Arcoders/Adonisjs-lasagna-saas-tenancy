@@ -11,12 +11,12 @@ import {
 } from '../../../../src/guards/ai_guard_audit.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import { fakeTenant } from '../../../helpers/stream_doubles.js'
-import type { AiConfig } from '../../../../src/define_config.js'
+import type { AiConfig } from '../../../../src/config/define_config.js'
 import type {
   AIProviderContract,
   AIStreamRequest,
   StreamFragment,
-} from '../../../../src/types/ai_provider_contract.js'
+} from '../../../../src/config/ai_provider_contract.js'
 
 /**
  * Registering a provider is wiring. Allow-listing it is permission. The router has to

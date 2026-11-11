@@ -5,7 +5,7 @@ import {
   encodeQueryVector,
   resolveSemanticIndexEntries,
 } from '../../../../src/gateway/semantic_cache.js'
-import { DEFAULT_AI_SEMANTIC_INDEX_ENTRIES } from '../../../../src/constants.js'
+import { DEFAULT_AI_SEMANTIC_INDEX_ENTRIES } from '../../../../src/config/constants.js'
 
 /**
  * The arithmetic the similarity tier decides on, pinned at the values a host calibrates

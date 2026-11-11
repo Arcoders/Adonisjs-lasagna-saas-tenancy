@@ -4,7 +4,7 @@ import {
   runFieldPredicates,
   selectPredicates,
 } from '../../../../src/gateway/field_predicates.js'
-import type { AIFieldPredicate } from '../../../../src/types/field_predicate.js'
+import type { AIFieldPredicate } from '../../../../src/config/field_predicate.js'
 
 /**
  * The host's cross-field rules, run inside the gate.

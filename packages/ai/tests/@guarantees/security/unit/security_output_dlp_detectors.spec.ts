@@ -1,6 +1,10 @@
 import { test } from '@japa/runner'
 import { createDlpInspector, createDlpStats } from '../../../../src/gateway/output_dlp.js'
-import { AI_DLP_DETECTORS, AI_DLP_MASK, type AiDlpDetector } from '../../../../src/constants.js'
+import {
+  AI_DLP_DETECTORS,
+  AI_DLP_MASK,
+  type AiDlpDetector,
+} from '../../../../src/config/constants.js'
 
 /**
  * Per-detector fixtures, positive AND negative.

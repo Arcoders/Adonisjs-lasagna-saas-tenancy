@@ -6,8 +6,8 @@ import {
   AI_REVIEW_HOLD_TTL_MS,
   TOOL_ACTION_LEDGER_TTL_MS,
   TOOL_CONFIRMATION_TTL_MS,
-} from '../../../src/constants.js'
-import { MAX_IDEMPOTENCY_TTL_MS } from '../../../src/validate_config.js'
+} from '../../../src/config/constants.js'
+import { MAX_IDEMPOTENCY_TTL_MS } from '../../../src/config/validate_config.js'
 
 /**
  * Everything a confirmation token points at has to outlive the token.

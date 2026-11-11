@@ -7,7 +7,7 @@ import { aiProviderDeps } from '../../../../src/providers/base_provider.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import { fakeFetch, jsonResponse, sseResponse } from '../../../helpers/fake_fetch.js'
 import { collect } from '../../../helpers/sse_source.js'
-import type { AIStreamRequest } from '../../../../src/types/ai_provider_contract.js'
+import type { AIStreamRequest } from '../../../../src/config/ai_provider_contract.js'
 
 const request: AIStreamRequest = { messages: [{ role: 'user', content: 'hi' }], maxTokens: 100 }
 

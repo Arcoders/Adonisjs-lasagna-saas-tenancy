@@ -2,9 +2,9 @@ import { test } from '@japa/runner'
 import { resolveRerouteConsent } from '../../../../src/services/reroute_consent.js'
 import { resolveProviderCircuitSettings } from '../../../../src/services/provider_circuit.js'
 import type { ProviderCircuitSettings } from '../../../../src/services/provider_circuit.js'
-import type { RerouteResolver } from '../../../../src/define_config.js'
+import type { RerouteResolver } from '../../../../src/config/define_config.js'
 import { fakeTenant } from '../../../helpers/stream_doubles.js'
-import { MAX_AI_REROUTE_CONSENT_MS } from '../../../../src/constants.js'
+import { MAX_AI_REROUTE_CONSENT_MS } from '../../../../src/config/constants.js'
 
 /**
  * The consent read itself, away from a controller.

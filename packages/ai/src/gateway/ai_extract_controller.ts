@@ -89,7 +89,7 @@ import {
 } from './review_gate.js'
 import { buildDerivationTrace, type DerivationReference } from './derivation_trace.js'
 import type { PredicateOutcome } from './field_predicates.js'
-import { AI_EXTRACT_REVIEW_NAME_PREFIX } from '../constants.js'
+import { AI_EXTRACT_REVIEW_NAME_PREFIX } from '../config/constants.js'
 import { httpStatusForAiCode } from '../runtime/ai_exception.js'
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import type AiActionLedger from '../services/action_ledger.js'
@@ -130,7 +130,7 @@ import {
 import AIException, { type AIErrorCode } from '../runtime/ai_exception.js'
 import type { StreamAbortReason } from './stream_extension.js'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
-import type { AiConfig } from '../define_config.js'
+import type { AiConfig } from '../config/define_config.js'
 import type { CompiledExtractSchema } from './extract_schema.js'
 import type {
   AIContentPart,
@@ -138,14 +138,14 @@ import type {
   AIMessage,
   AIProviderContract,
   AIStreamRequest,
-} from '../types/ai_provider_contract.js'
+} from '../config/ai_provider_contract.js'
 import {
   AI_REVIEW_HOLD_TTL_MS,
   AI_TOKENS_QUOTA,
   DEFAULT_AI_MAX_PROMPT_CHARS,
   DEFAULT_AI_MAX_TOKENS,
   MAX_AI_TASK_NAME_CHARS,
-} from '../constants.js'
+} from '../config/constants.js'
 
 /** An admitted upload: decoded, its format proved by its bytes, not yet prepared. */
 interface AdmittedImage {

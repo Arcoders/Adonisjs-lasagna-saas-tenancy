@@ -79,11 +79,11 @@ const PRICE_RESOLVE = /\.priceBook\s*\(/
  * the right to mention a price, never the right to look one up.
  */
 export const PRICE_NAME_EXEMPT = {
-  'packages/ai/src/define_config.ts':
+  'packages/ai/src/config/define_config.ts':
     'declares ModelPrice and ModelPriceResolver. The host writes the price book against these types, so their declaration site is the host-facing config module by construction; declaring a shape is not resolving a value',
   'packages/ai/src/index.ts':
     're-exports the price types so a host can import them. The api-extractor golden caught their absence as a forgotten export: reachable from AiConfig is not the same as importable, and a host cannot type a priceBook it cannot name',
-  'packages/ai/src/validate_config.ts':
+  'packages/ai/src/config/validate_config.ts':
     'boot-validates that the host supplied a priceBook function and names ModelPrice in the failure text so the operator reads the signature it wants. A typeof check is not a lookup, and the PRICE_RESOLVE rule still forbids this file calling one',
   'packages/ai/src/jobs/index.ts':
     're-exports the price types for the same reason `src/index.ts` above does, and it is the AI carry of 2026-11-11 that made it necessary: `/jobs` publishes signatures reaching AiConfig, so ABI-02 reported ModelPrice and ModelPriceResolver as forgotten exports of that entry and refused its golden until the entry named them. A barrel line is the weakest possible mention, and the PRICE_RESOLVE rule still forbids this file looking a price up',

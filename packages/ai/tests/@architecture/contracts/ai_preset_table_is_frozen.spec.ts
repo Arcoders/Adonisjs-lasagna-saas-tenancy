@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { AI_PRESETS } from '../../../src/constants.js'
+import { AI_PRESETS } from '../../../src/config/constants.js'
 
 /**
  * The committed shape of every preset.

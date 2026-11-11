@@ -1,6 +1,6 @@
 import AIException from '../runtime/ai_exception.js'
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
-import { DEFAULT_MAX_TOOL_ARGS_CHARS, MAX_TOOL_ARGS_CHARS } from '../constants.js'
+import { DEFAULT_MAX_TOOL_ARGS_CHARS, MAX_TOOL_ARGS_CHARS } from '../config/constants.js'
 import { deepSanitize, SchemaCheckError, validateAgainstSchema } from './schema_check.js'
 
 /**

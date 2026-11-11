@@ -10,7 +10,7 @@ import AIException from '../../../../src/runtime/ai_exception.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import { fakeTenant } from '../../../helpers/stream_doubles.js'
 import type AiPolicyEngine from '../../../../src/compliance/policy_engine.js'
-import type { AiConfig } from '../../../../src/define_config.js'
+import type { AiConfig } from '../../../../src/config/define_config.js'
 
 /**
  * The gate chain runs the order it publishes.

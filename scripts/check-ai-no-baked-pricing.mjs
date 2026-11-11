@@ -33,7 +33,7 @@ const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
  * and metric names. None of those is a price: a price answers "what does this model cost",
  * and nothing in there does.
  */
-const UNIT_CONSTANTS = 'packages/ai/src/constants.ts'
+const UNIT_CONSTANTS = 'packages/ai/src/config/constants.ts'
 
 /**
  * A number bound to a price-shaped identifier: `inputMicrosPerKToken: 3`, `const costPer =

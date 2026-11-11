@@ -1,7 +1,7 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import { authorizeAiAccess, resolveRequestTenant } from './access_gate.js'
 import { readCostBudget, resolveCostSettings, type CostBudgetQuota } from './cost_gate.js'
-import type { AiConfig } from '../define_config.js'
+import type { AiConfig } from '../config/define_config.js'
 
 export interface AiBudgetControllerDeps {
   /** The quota read seam (satisfied by core's `QuotaService`). */

@@ -1,13 +1,13 @@
 import AIException from '../runtime/ai_exception.js'
 import { enforceEmbeddingResidency } from '../services/residency_gate.js'
 import { parseIngestionJobPayload } from '../services/ingestion_offload.js'
-import { AI_INGESTION_COMPLETED_METRIC, AI_INGESTION_FAILED_METRIC } from '../constants.js'
+import { AI_INGESTION_COMPLETED_METRIC, AI_INGESTION_FAILED_METRIC } from '../config/constants.js'
 import { hashAuditPrincipal } from '../gateway/audit_seam.js'
 import type EmbeddingIngestionService from '../services/embedding_ingestion_service.js'
 import type { OffloadHolds } from '../services/embedding_ingestion_service.js'
 import type AiPolicyEngine from '../compliance/policy_engine.js'
 import type { AiEmbeddingAuditSink } from '../gateway/audit_seam.js'
-import type { AiConfig } from '../define_config.js'
+import type { AiConfig } from '../config/define_config.js'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 
 /**

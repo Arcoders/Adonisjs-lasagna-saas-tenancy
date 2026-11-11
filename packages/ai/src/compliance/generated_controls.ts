@@ -1,5 +1,5 @@
 import type { ComplianceControl, ControlDetection } from '@adonisjs-lasagna/compliance'
-import type { MultitenancyConfigWithAi } from '../define_config.js'
+import type { MultitenancyConfigWithAi } from '../config/define_config.js'
 import { attestCapability } from './attest.js'
 import { resolveCapabilityId } from './capabilities.js'
 import { isInForce } from './evaluate.js'

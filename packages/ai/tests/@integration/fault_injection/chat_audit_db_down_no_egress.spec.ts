@@ -18,7 +18,7 @@ import MockAIProvider from '../../../src/testing/mock_ai_provider.js'
 import { makeService, fakeTenant, testCircuit } from '../../helpers/stream_doubles.js'
 import { fakeHttpContext } from '../../helpers/fake_http_context.js'
 import { setupRealAudit, centralConn, rowsOfResult } from '../../helpers/real_audit_pg.js'
-import type { AiConfig } from '../../../src/define_config.js'
+import type { AiConfig } from '../../../src/config/define_config.js'
 
 /**
  * Fault-injection tier: the AUDIT DB is down when a chat is about to call its

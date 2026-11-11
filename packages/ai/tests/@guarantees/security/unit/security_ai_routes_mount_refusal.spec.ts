@@ -13,8 +13,12 @@ import {
   __resetAiGuardRateLimit,
   __setAiGuardDispatcherForTests,
 } from '../../../../src/guards/ai_guard_audit.js'
-import type { AICompanionConfig, AIExtractConfig, AiConfig } from '../../../../src/define_config.js'
-import type { AIExtractReviewRule } from '../../../../src/types/review_rule.js'
+import type {
+  AICompanionConfig,
+  AIExtractConfig,
+  AiConfig,
+} from '../../../../src/config/define_config.js'
+import type { AIExtractReviewRule } from '../../../../src/config/review_rule.js'
 
 /**
  * The mount matrix, on the pure gate (the boot-unsafe `routes.ts` wrapper only adds

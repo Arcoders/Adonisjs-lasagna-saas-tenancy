@@ -8,7 +8,7 @@ import RetrievalService, {
 } from '../../../../src/services/retrieval_service.js'
 import VectorStoreService from '../../../../src/services/vector_store_service.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
-import type { AIEmbeddingProviderContract } from '../../../../src/types/ai_embedding_contract.js'
+import type { AIEmbeddingProviderContract } from '../../../../src/config/ai_embedding_contract.js'
 import { fakeVectorEnv, type FakeVectorEnv } from '../../../helpers/fake_vector_db.js'
 import { testCircuit } from '../../../helpers/stream_doubles.js'
 

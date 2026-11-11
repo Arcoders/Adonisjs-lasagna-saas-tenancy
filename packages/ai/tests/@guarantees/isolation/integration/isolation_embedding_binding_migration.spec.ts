@@ -6,7 +6,7 @@ import {
   AI_EMBEDDINGS_TABLE,
   AI_EMBEDDING_BINDING_COLUMN,
   AI_EMBEDDING_BINDING_CONSTRAINT,
-} from '../../../../src/constants.js'
+} from '../../../../src/config/constants.js'
 import {
   embeddingBindingStatements,
   embeddingTenantBinding,

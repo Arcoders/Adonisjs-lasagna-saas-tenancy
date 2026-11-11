@@ -1,4 +1,4 @@
-import { AI_DERIVATION_TRACE_MAX_CHARS, AI_DERIVATION_TRACE_VERSION } from '../constants.js'
+import { AI_DERIVATION_TRACE_MAX_CHARS, AI_DERIVATION_TRACE_VERSION } from '../config/constants.js'
 import type { ExtractedFieldNote } from './extract_audit.js'
 import type { PredicateOutcome } from './field_predicates.js'
 import type { ResolvedReference } from './reference_gate.js'

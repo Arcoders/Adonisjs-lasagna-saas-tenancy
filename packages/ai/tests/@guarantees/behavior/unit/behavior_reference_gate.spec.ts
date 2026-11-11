@@ -5,7 +5,7 @@ import {
   resolveReferenceSettings,
   resolveReferences,
 } from '../../../../src/gateway/reference_gate.js'
-import type { AIReference, AIReferenceContext } from '../../../../src/types/reference_resolver.js'
+import type { AIReference, AIReferenceContext } from '../../../../src/config/reference_resolver.js'
 
 /**
  * The gate that asks the host whether an identifier the model read is real.

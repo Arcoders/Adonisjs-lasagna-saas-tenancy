@@ -2,7 +2,7 @@ import { test } from '@japa/runner'
 import EmbeddingProviderRegistry from '../../../../src/services/embedding_provider_registry.js'
 import OpenAICompatibleEmbeddingProvider from '../../../../src/providers/openai_compatible_embedding_provider.js'
 import MockEmbeddingProvider from '../../../../src/testing/mock_embedding_provider.js'
-import type { AIEmbeddingConfig } from '../../../../src/define_config.js'
+import type { AIEmbeddingConfig } from '../../../../src/config/define_config.js'
 
 /**
  * The embedding-provider override registry. With no host override it

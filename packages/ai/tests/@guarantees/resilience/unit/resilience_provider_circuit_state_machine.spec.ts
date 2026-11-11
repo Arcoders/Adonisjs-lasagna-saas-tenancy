@@ -5,7 +5,7 @@ import ProviderCircuit, {
   type ProviderCircuitSettings,
 } from '../../../../src/services/provider_circuit.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
-import { MAX_AI_PROVIDER_CIRCUIT_KEYS } from '../../../../src/constants.js'
+import { MAX_AI_PROVIDER_CIRCUIT_KEYS } from '../../../../src/config/constants.js'
 
 /**
  * The provider-health breaker's state machine, driven on a controllable clock.

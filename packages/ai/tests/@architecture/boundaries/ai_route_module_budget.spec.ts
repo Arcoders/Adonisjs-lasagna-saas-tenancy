@@ -132,7 +132,7 @@ test.group('boundaries: mounting the AI routes does not load them', () => {
     const budgetGraph = staticModuleGraph(`${OPERATIONS_DIR}/budget.ts`, PKG_ROOT)
     assert.notInclude(
       budgetGraph.modules,
-      'src/define_config.ts',
+      'src/config/define_config.ts',
       'define_config is imported `import type` and is erased at runtime; counting it would ' +
         'make this guard fail on a type annotation'
     )

@@ -22,7 +22,7 @@ import type {
   AIMessage,
   AITextPart,
   AIToolCall,
-} from '../types/ai_provider_contract.js'
+} from '../config/ai_provider_contract.js'
 
 /**
  * The textual projection of an ordered part list: every text part, in order,

@@ -6,8 +6,8 @@ import { getConfig } from '@adonisjs-lasagna/sol'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import ToolExecutorService from '../../../src/services/tool_executor.js'
-import { MAX_TOOL_TIMEOUT_MS } from '../../../src/constants.js'
-import type { AIToolHostDefinition, AIToolsConfig } from '../../../src/define_config.js'
+import { MAX_TOOL_TIMEOUT_MS } from '../../../src/config/constants.js'
+import type { AIToolHostDefinition, AIToolsConfig } from '../../../src/config/define_config.js'
 
 /**
  * Fault-injection tier: the client disconnects (the request AbortSignal fires)

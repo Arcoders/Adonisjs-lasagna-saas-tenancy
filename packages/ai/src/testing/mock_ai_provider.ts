@@ -1,10 +1,10 @@
-import type { AIProviderName } from '../define_config.js'
+import type { AIProviderName } from '../config/define_config.js'
 import type {
   AICapabilities,
   AIProviderContract,
   AIStreamRequest,
   StreamFragment,
-} from '../types/ai_provider_contract.js'
+} from '../config/ai_provider_contract.js'
 
 /** Construction options for {@link MockAIProvider}. */
 export interface MockAIProviderOptions {

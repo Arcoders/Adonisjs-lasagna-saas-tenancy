@@ -11,7 +11,7 @@ import RetrievalService, {
 import type VectorStoreService from '../../../../src/services/vector_store_service.js'
 import type { VectorMatch } from '../../../../src/services/vector_store_service.js'
 import MockEmbeddingProvider from '../../../../src/testing/mock_embedding_provider.js'
-import { AI_TOKENS_QUOTA } from '../../../../src/constants.js'
+import { AI_TOKENS_QUOTA } from '../../../../src/config/constants.js'
 import { testCircuit } from '../../../helpers/stream_doubles.js'
 
 /**

@@ -6,7 +6,7 @@ import {
   DEFAULT_ANTHROPIC_VERSION,
   DEFAULT_CLAUDE_MODEL,
 } from './provider_constants.js'
-import type { AIProviderConfig, AIProviderName } from '../define_config.js'
+import type { AIProviderConfig, AIProviderName } from '../config/define_config.js'
 import type {
   AICapabilities,
   AIContentPart,
@@ -14,7 +14,7 @@ import type {
   AIStreamRequest,
   AIToolDefinition,
   StreamFragment,
-} from '../types/ai_provider_contract.js'
+} from '../config/ai_provider_contract.js'
 
 /**
  * The Claude provider (Anthropic Messages SSE), the default. Streams through the

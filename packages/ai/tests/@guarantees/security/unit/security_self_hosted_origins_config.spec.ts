@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
-import { assertAiConfig } from '../../../../src/validate_config.js'
-import { MAX_AI_SELF_HOSTED_ORIGINS } from '../../../../src/constants.js'
-import type { AiConfig } from '../../../../src/define_config.js'
+import { assertAiConfig } from '../../../../src/config/validate_config.js'
+import { MAX_AI_SELF_HOSTED_ORIGINS } from '../../../../src/config/constants.js'
+import type { AiConfig } from '../../../../src/config/define_config.js'
 
 /**
  * `config.ai.selfHosted.origins`: the boot-time half of the self-hosted endpoint

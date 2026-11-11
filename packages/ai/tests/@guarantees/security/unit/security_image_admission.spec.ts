@@ -12,7 +12,7 @@ import {
   DEFAULT_AI_MAX_IMAGE_BYTES,
   DEFAULT_AI_MIN_IMAGE_LONG_EDGE_PX,
   MAX_AI_MAX_IMAGE_BYTES,
-} from '../../../../src/constants.js'
+} from '../../../../src/config/constants.js'
 
 /**
  * A picture is admitted on its BYTES, never on its name.

@@ -1,11 +1,11 @@
 import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
-import type { AiConfig } from '../define_config.js'
+import type { AiConfig } from '../config/define_config.js'
 import {
   AI_EMBEDDINGS_TABLE,
   AI_EMBEDDING_BINDING_COLUMN,
   AI_EMBEDDING_BINDING_CONSTRAINT,
-} from '../constants.js'
+} from '../config/constants.js'
 import { embeddingTenantBinding } from './embedding_binding.js'
 
 /** The minimal raw-query surface the probe needs. */

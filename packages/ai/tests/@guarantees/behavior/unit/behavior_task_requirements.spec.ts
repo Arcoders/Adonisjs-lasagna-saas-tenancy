@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import { resolveTaskRequirements } from '../../../../src/services/task_requirements.js'
-import { MAX_AI_TASK_NAME_CHARS } from '../../../../src/constants.js'
-import type { AIModelsConfig } from '../../../../src/define_config.js'
+import { MAX_AI_TASK_NAME_CHARS } from '../../../../src/config/constants.js'
+import type { AIModelsConfig } from '../../../../src/config/define_config.js'
 
 /**
  * What a request is for, and what that means a model has to be able to do.

@@ -11,8 +11,8 @@ import {
   MAX_AI_CHARS_PER_TOKEN,
   MAX_AI_COST_CALLS_PER_REQUEST,
   MAX_AI_IMAGE_PIXELS_PER_TOKEN,
-} from '../constants.js'
-import type { AICostConfig, AiConfig, ModelPrice } from '../define_config.js'
+} from '../config/constants.js'
+import type { AICostConfig, AiConfig, ModelPrice } from '../config/define_config.js'
 // Type-only, like the streaming spine's: importing a VALUE from the core `/services`
 // barrel eagerly loads `@adonisjs/redis`, which throws in a bare unit runner.
 import type {

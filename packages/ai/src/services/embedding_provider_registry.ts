@@ -1,7 +1,7 @@
 import OpenAICompatibleEmbeddingProvider from '../providers/openai_compatible_embedding_provider.js'
 import { aiProviderDeps } from '../providers/base_provider.js'
-import type { AIEmbeddingProviderContract } from '../types/ai_embedding_contract.js'
-import type { AIEmbeddingConfig } from '../define_config.js'
+import type { AIEmbeddingProviderContract } from '../config/ai_embedding_contract.js'
+import type { AIEmbeddingConfig } from '../config/define_config.js'
 
 /**
  * Holds an optional host override for the single embedding provider, mirroring

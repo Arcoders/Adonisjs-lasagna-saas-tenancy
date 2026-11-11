@@ -9,7 +9,10 @@ import type {
   ToolLoopUsage,
 } from '../../../../src/gateway/tool_loop.js'
 import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'
-import { AI_COST_ESTIMATE_CLAMPED_METRIC, AI_TOKENS_QUOTA } from '../../../../src/constants.js'
+import {
+  AI_COST_ESTIMATE_CLAMPED_METRIC,
+  AI_TOKENS_QUOTA,
+} from '../../../../src/config/constants.js'
 import {
   FakeStreamTarget,
   fakeTenant,
@@ -18,12 +21,12 @@ import {
   testCircuit,
   testCircuitKey,
 } from '../../../helpers/stream_doubles.js'
-import type { AiConfig } from '../../../../src/define_config.js'
+import type { AiConfig } from '../../../../src/config/define_config.js'
 import type {
   AIToolCall,
   AIToolDefinition,
   StreamFragment,
-} from '../../../../src/types/ai_provider_contract.js'
+} from '../../../../src/config/ai_provider_contract.js'
 import type { QuotaReservation, SettleOutcome } from '@adonisjs-lasagna/sol/metering'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 

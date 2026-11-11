@@ -14,7 +14,7 @@ const CHAT = 'packages/ai/src/gateway/ai_chat_controller.ts'
 const RETRIEVAL = 'packages/ai/src/services/retrieval_service.ts'
 const INGESTION = 'packages/ai/src/services/embedding_ingestion_service.ts'
 // One of the three modules allowed to NAME a price type without resolving one.
-const VALIDATE = 'packages/ai/src/validate_config.ts'
+const VALIDATE = 'packages/ai/src/config/validate_config.ts'
 
 /** A priced egress in the shape the real ones have: gate, money, tokens. */
 const goodEgress = [

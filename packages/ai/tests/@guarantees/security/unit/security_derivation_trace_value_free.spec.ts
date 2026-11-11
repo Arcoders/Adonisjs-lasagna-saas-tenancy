@@ -2,7 +2,7 @@ import { test } from '@japa/runner'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { buildDerivationTrace } from '../../../../src/gateway/derivation_trace.js'
-import { AI_DERIVATION_TRACE_MAX_CHARS } from '../../../../src/constants.js'
+import { AI_DERIVATION_TRACE_MAX_CHARS } from '../../../../src/config/constants.js'
 import {
   AI_AUDIT_FIELDS_VERSION,
   auditChecksum,

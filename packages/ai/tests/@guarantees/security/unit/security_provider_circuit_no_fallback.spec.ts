@@ -9,7 +9,7 @@ import {
   testCircuit,
   testCircuitKey,
 } from '../../../helpers/stream_doubles.js'
-import type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'
+import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'
 
 /**
  * The flagship for Wave 7: an OPEN circuit refuses, and refusing means nothing downstream

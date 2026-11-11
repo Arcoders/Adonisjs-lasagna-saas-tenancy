@@ -17,8 +17,8 @@ import type {
   AIToolHostDefinition,
   AIToolsConfig,
   ToolContext,
-} from '../../../../src/define_config.js'
-import type { AIToolCall } from '../../../../src/types/ai_provider_contract.js'
+} from '../../../../src/config/define_config.js'
+import type { AIToolCall } from '../../../../src/config/ai_provider_contract.js'
 import type { AiToolAuditEvent } from '../../../../src/gateway/audit_seam.js'
 
 const tenant = { id: 't1' } as unknown as TenantModelContract

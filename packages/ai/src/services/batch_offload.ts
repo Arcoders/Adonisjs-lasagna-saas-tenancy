@@ -5,9 +5,9 @@ import {
   AI_BATCH_PAYLOAD_VERSION,
   AI_MAX_BATCH_DOCUMENTS_CEILING,
   DEFAULT_MAX_BATCH_DOCUMENTS,
-} from '../constants.js'
+} from '../config/constants.js'
 import { carriedReservation } from './ingestion_offload.js'
-import type { AIIngestionConfig } from '../define_config.js'
+import type { AIIngestionConfig } from '../config/define_config.js'
 import type { AIErrorCode } from '../runtime/ai_exception.js'
 // Type-only for the same reason `ingestion_offload.ts` says: a VALUE import of
 // core's `/services` barrel eagerly loads `@adonisjs/redis`, which throws in a

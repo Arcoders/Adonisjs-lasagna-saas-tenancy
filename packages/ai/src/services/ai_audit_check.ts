@@ -1,8 +1,8 @@
 import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
 import { qualifyBackofficeTable } from '@adonisjs-lasagna/sol/isolation'
-import type { AiConfig } from '../define_config.js'
+import type { AiConfig } from '../config/define_config.js'
 import type { AuditDb } from './ai_audit_writer.js'
-import { AI_AUDIT_REPLICATION_TABLE, AI_AUDIT_TABLE } from '../constants.js'
+import { AI_AUDIT_REPLICATION_TABLE, AI_AUDIT_TABLE } from '../config/constants.js'
 
 export interface AiAuditCheckDeps {
   /** The live `ai` config, read at run time so the check reflects the current posture. */

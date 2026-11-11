@@ -7,7 +7,7 @@ import {
   resolveIngestionOffload,
   shouldOffload,
 } from '../../../../src/services/ingestion_offload.js'
-import { AI_INGESTION_PAYLOAD_FIELDS } from '../../../../src/constants.js'
+import { AI_INGESTION_PAYLOAD_FIELDS } from '../../../../src/config/constants.js'
 
 /**
  * The queue must not become a copy of every document a tenant ingests, and it

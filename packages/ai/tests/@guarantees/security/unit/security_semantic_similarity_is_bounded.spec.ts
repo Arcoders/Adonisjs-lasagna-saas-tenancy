@@ -10,7 +10,7 @@ import {
   semanticProbeText,
   semanticSimilarityCeiling,
 } from '../../../../src/gateway/semantic_cache.js'
-import { AI_SEMANTIC_PROBE_MAX_CHARS } from '../../../../src/constants.js'
+import { AI_SEMANTIC_PROBE_MAX_CHARS } from '../../../../src/config/constants.js'
 
 /**
  * THREAT: one user of a tenant arranges for their answer to be served to a colleague.

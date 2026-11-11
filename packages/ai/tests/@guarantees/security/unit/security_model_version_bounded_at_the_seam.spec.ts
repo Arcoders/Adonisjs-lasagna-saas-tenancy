@@ -8,7 +8,7 @@ import {
   makeService as service,
   testCircuitKey,
 } from '../../../helpers/stream_doubles.js'
-import type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'
+import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'
 
 /**
  * What a provider says it ran is bounded where the spine ADOPTS it, not once per

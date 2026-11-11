@@ -5,7 +5,7 @@ import AiAuditAnomalyWatcher, {
   wireAiAuditAnomalyWatcher,
   type GuardTrippedEventLike,
 } from '../../../../src/services/ai_audit_anomaly_watcher.js'
-import { MAX_AI_ANOMALY_TRACKED_KEYS } from '../../../../src/constants.js'
+import { MAX_AI_ANOMALY_TRACKED_KEYS } from '../../../../src/config/constants.js'
 import {
   __resetAiGuardCounters,
   __resetAiGuardRateLimit,

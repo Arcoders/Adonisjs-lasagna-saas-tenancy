@@ -340,12 +340,12 @@ test.group('architectural: I9 reads what the package ships', () => {
     assert.deepEqual(
       selectAuditedPaths([
         'packages/ai/src/routes.ts',
-        'packages/ai/src/validate_config.ts',
+        'packages/ai/src/config/validate_config.ts',
         'packages/ai/src/gateway/tool_loop.ts',
       ]),
       [
         'packages/ai/src/routes.ts',
-        'packages/ai/src/validate_config.ts',
+        'packages/ai/src/config/validate_config.ts',
         'packages/ai/src/gateway/tool_loop.ts',
       ]
     )
@@ -368,7 +368,7 @@ test.group('architectural: I9 reads what the package ships', () => {
 
     for (const expected of [
       'packages/ai/src/routes.ts', // depth 1 under src: the first bug dropped it
-      'packages/ai/src/validate_config.ts', // where a boot-time probe would go
+      'packages/ai/src/config/validate_config.ts', // where a boot-time probe would go
       'packages/ai/providers/ai_provider.ts', // outside src: the second bug dropped it
       'packages/ai/configure.ts', // outside src and outside providers
     ]) {

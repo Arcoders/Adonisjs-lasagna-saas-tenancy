@@ -14,10 +14,10 @@ import {
   AI_TOOL_CONFIRMATION_TOKEN_MAX_LENGTH,
   MAX_TOOL_CONFIRMATIONS_PER_REQUEST,
   TOOL_CONFIRMATION_TTL_MS,
-} from '../../../../src/constants.js'
+} from '../../../../src/config/constants.js'
 import { resolveActionConfirmation } from '../../../../src/gateway/tool_gate.js'
 import type AIException from '../../../../src/runtime/ai_exception.js'
-import type { AIToolHostDefinition } from '../../../../src/define_config.js'
+import type { AIToolHostDefinition } from '../../../../src/config/define_config.js'
 
 /**
  * The confirmation token: a bearer capability for exactly one mutation.

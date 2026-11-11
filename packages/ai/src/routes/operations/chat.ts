@@ -23,7 +23,7 @@ import AiRateLimiter from '../../services/ai_rate_limiter.js'
 import ConversationMemoryService from '../../services/conversation_memory_service.js'
 import ToolExecutorService from '../../services/tool_executor.js'
 import { PgChatAuditSink, PgRetrievalAuditSink } from '../../gateway/audit_sinks.js'
-import type { MultitenancyConfigWithAi } from '../../define_config.js'
+import type { MultitenancyConfigWithAi } from '../../config/define_config.js'
 
 /**
  * `POST /ai/chat`, and everything it takes to build one.

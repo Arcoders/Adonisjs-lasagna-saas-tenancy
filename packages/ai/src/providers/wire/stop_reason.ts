@@ -19,7 +19,7 @@
  * the new word in the guard metadata, instead of being recorded as a clean
  * answer that a reader would have no way to question.
  */
-import type { StreamFragment } from '../../types/ai_provider_contract.js'
+import type { StreamFragment } from '../../config/ai_provider_contract.js'
 
 /**
  * The reserved fragment event a parser uses to report why the model stopped:

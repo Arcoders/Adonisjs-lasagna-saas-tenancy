@@ -10,7 +10,7 @@ import TenantLivenessWatcher from '../../src/services/tenant_liveness_watcher.js
 import type AiRateLimiter from '../../src/services/ai_rate_limiter.js'
 import type { AiCompanionAuditEvent, AiCompanionAuditSink } from '../../src/gateway/audit_seam.js'
 import type { AiRedisCompanion } from '../../src/runtime/redis_seam.js'
-import type { AiConfig } from '../../src/define_config.js'
+import type { AiConfig } from '../../src/config/define_config.js'
 import { companionUserMac, deriveAiCompanionMacKey } from '../../src/gateway/companion_token.js'
 import { fakeHttpContext } from './fake_http_context.js'
 

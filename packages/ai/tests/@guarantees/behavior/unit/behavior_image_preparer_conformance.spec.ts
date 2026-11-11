@@ -3,7 +3,7 @@ import {
   checkImagePreparerBehavior,
   checkImagePreparerConformance,
 } from '../../../../src/testing/conformance.js'
-import type { ImagePreparer, PreparedImage } from '../../../../src/types/image_preparer.js'
+import type { ImagePreparer, PreparedImage } from '../../../../src/config/image_preparer.js'
 
 /**
  * The executable half of the image-preparer contract.

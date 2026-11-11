@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import { readFileSync } from 'node:fs'
-import { AI_PRESETS } from '../../../src/constants.js'
+import { AI_PRESETS } from '../../../src/config/constants.js'
 
 const GUIDE = new URL('../../../../../docs/guides/satellites/ai.md', import.meta.url)
 const REFERENCE = new URL('../../../../../docs/reference/configuration.md', import.meta.url)

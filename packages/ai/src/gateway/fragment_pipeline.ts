@@ -1,4 +1,4 @@
-import type { StreamFragment } from '../types/ai_provider_contract.js'
+import type { StreamFragment } from '../config/ai_provider_contract.js'
 
 /**
  * The per-fragment stage of the streaming pump, kept separate from the socket

@@ -4,7 +4,7 @@ import {
   aiInjectionPosture,
 } from '../../../../src/services/ai_injection_check.js'
 import type { DoctorContext } from '@adonisjs-lasagna/sol/health'
-import type { AiConfig } from '../../../../src/define_config.js'
+import type { AiConfig } from '../../../../src/config/define_config.js'
 
 /**
  * The `ai_injection` doctor check reports the input-injection

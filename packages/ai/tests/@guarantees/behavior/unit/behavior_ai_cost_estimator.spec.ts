@@ -13,7 +13,7 @@ import {
   MAX_AI_EXTRACT_REPAIR_ATTEMPTS,
   MAX_AI_IMAGE_PIXELS_PER_TOKEN,
   MAX_AI_TOOL_ROUNDS,
-} from '../../../../src/constants.js'
+} from '../../../../src/config/constants.js'
 
 /**
  * The estimator is the entire arithmetic surface of the currency governor, and it is a

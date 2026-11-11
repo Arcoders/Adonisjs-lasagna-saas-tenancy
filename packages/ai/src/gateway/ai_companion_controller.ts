@@ -31,7 +31,7 @@ import type TenantLivenessWatcher from '../services/tenant_liveness_watcher.js'
 import type AiRateLimiter from '../services/ai_rate_limiter.js'
 import { DISABLED_AI_RATE_LIMITER } from '../services/ai_rate_limiter.js'
 import type AiPolicyEngine from '../compliance/policy_engine.js'
-import type { AICompanionConfig, AiConfig } from '../define_config.js'
+import type { AICompanionConfig, AiConfig } from '../config/define_config.js'
 import type { CompanionSessionRecord } from './companion_envelope.js'
 import {
   AI_COMPANION_HEADER,
@@ -53,7 +53,7 @@ import {
   MAX_AI_COMPANION_TOKEN_TTL_MS,
   aiCompanionPayloadMetric,
   aiCompanionSessionMetric,
-} from '../constants.js'
+} from '../config/constants.js'
 
 /**
  * The two halves of a companion session: a desktop that waits, and a phone that

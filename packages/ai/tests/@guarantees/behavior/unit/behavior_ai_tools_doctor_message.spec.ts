@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import { aiToolsCheck, aiToolsPosture } from '../../../../src/services/ai_tools_check.js'
 import type { DoctorContext } from '@adonisjs-lasagna/sol/health'
-import type { AiConfig, AIToolHostDefinition } from '../../../../src/define_config.js'
+import type { AiConfig, AIToolHostDefinition } from '../../../../src/config/define_config.js'
 
 /**
  * The ai_tools doctor check + its shared posture reading. The

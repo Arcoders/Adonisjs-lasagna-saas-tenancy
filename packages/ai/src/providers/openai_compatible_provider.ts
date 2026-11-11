@@ -8,7 +8,7 @@ import {
   OPENAI_CHAT_COMPLETIONS_PATH,
   OPENAI_MODELS_PATH,
 } from './provider_constants.js'
-import type { AIProviderConfig, AIProviderName } from '../define_config.js'
+import type { AIProviderConfig, AIProviderName } from '../config/define_config.js'
 import type {
   AICapabilities,
   AIContentPart,
@@ -17,7 +17,7 @@ import type {
   AIStreamRequest,
   AIToolDefinition,
   StreamFragment,
-} from '../types/ai_provider_contract.js'
+} from '../config/ai_provider_contract.js'
 
 /** The built-in identity of an OpenAI-compatible provider (its name + public endpoint + model). */
 export interface OpenAICompatibleParams {

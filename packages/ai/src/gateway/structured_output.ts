@@ -35,8 +35,8 @@
  * and valid, or it is a typed refusal.
  */
 import type { AIErrorCode } from '../runtime/ai_exception.js'
-import type { AIExtractConfig } from '../define_config.js'
-import type { OutputParser } from '../types/output_parser.js'
+import type { AIExtractConfig } from '../config/define_config.js'
+import type { OutputParser } from '../config/output_parser.js'
 import {
   DEFAULT_AI_EXTRACT_REPAIR_ATTEMPTS,
   DEFAULT_AI_MAX_EXTRACT_CHARS,
@@ -44,7 +44,7 @@ import {
   MAX_AI_EXTRACT_REPAIR_ATTEMPTS,
   MAX_AI_MAX_EXTRACT_CHARS,
   MAX_AI_OUTPUT_PARSE_TIMEOUT_MS,
-} from '../constants.js'
+} from '../config/constants.js'
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import type { CompiledExtractSchema } from './extract_schema.js'
 import { composeDeadlineSignal, raceDeadline } from '../runtime/host_deadline.js'

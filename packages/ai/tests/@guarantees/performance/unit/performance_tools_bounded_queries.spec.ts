@@ -5,9 +5,12 @@ import { fakeTenant } from '../../../helpers/stream_doubles.js'
 import { toolCallFragment } from '../../../helpers/tool_chat_doubles.js'
 import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'
 import type { HttpContext } from '@adonisjs/core/http'
-import type { AIToolHostDefinition, AIToolsConfig } from '../../../../src/define_config.js'
+import type { AIToolHostDefinition, AIToolsConfig } from '../../../../src/config/define_config.js'
 import type { AiToolAuditEvent } from '../../../../src/gateway/audit_seam.js'
-import type { AIStreamRequest, StreamFragment } from '../../../../src/types/ai_provider_contract.js'
+import type {
+  AIStreamRequest,
+  StreamFragment,
+} from '../../../../src/config/ai_provider_contract.js'
 
 /**
  * The tool path's own cost is CONSTANT per call, independent of what the handler

@@ -1,9 +1,9 @@
 import type { DiagnosisIssue, DoctorCheck, DoctorContext } from '@adonisjs-lasagna/sol/health'
 import { matchesDeclaredOrigin } from '@adonisjs-lasagna/sol/egress'
-import { AI_PROBE_DEADLINE_MS } from '../constants.js'
+import { AI_PROBE_DEADLINE_MS } from '../config/constants.js'
 import { composeDeadlineSignal, raceDeadline } from '../runtime/host_deadline.js'
-import type { AiConfig, AIProviderName } from '../define_config.js'
-import type { AIProviderContract, AIProviderProbe } from '../types/ai_provider_contract.js'
+import type { AiConfig, AIProviderName } from '../config/define_config.js'
+import type { AIProviderContract, AIProviderProbe } from '../config/ai_provider_contract.js'
 
 export interface AiEndpointCheckDeps {
   /** The live `ai` config, read at run time so the check reflects the current posture. */

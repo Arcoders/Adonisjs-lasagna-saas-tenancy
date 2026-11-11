@@ -11,7 +11,7 @@ import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'
 import { FakeQuota, makeService, fakeTenant, testCircuit } from '../../../helpers/stream_doubles.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import { FakeRedisLists } from '../../../helpers/fake_redis_lists.js'
-import type { AiConfig } from '../../../../src/define_config.js'
+import type { AiConfig } from '../../../../src/config/define_config.js'
 
 /**
  * The conversation-memory flow through the real chat controller: turn 1

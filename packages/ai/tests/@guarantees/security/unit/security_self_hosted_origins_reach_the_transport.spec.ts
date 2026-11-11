@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http'
 import { type AddressInfo } from 'node:net'
 import EmbeddingProviderRegistry from '../../../../src/services/embedding_provider_registry.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
-import type { AIEmbeddingConfig } from '../../../../src/define_config.js'
+import type { AIEmbeddingConfig } from '../../../../src/config/define_config.js'
 
 /**
  * The wire between the operator's declaration and the socket, driven end to end

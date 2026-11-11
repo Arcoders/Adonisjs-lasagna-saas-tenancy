@@ -11,7 +11,7 @@ import StreamExtensionService from '../../../../src/gateway/stream_extension.js'
 import AiRateLimiter, { aiRateLimitKey } from '../../../../src/services/ai_rate_limiter.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import { enforceCostGate } from '../../../../src/gateway/cost_gate.js'
-import { AI_COST_QUOTA, AI_TOKENS_QUOTA } from '../../../../src/constants.js'
+import { AI_COST_QUOTA, AI_TOKENS_QUOTA } from '../../../../src/config/constants.js'
 import {
   FakeStreamTarget,
   fragmentsProducer,

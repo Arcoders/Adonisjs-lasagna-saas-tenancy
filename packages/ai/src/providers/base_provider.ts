@@ -6,17 +6,17 @@ import {
   type SafeFetchOptions,
 } from '@adonisjs-lasagna/sol/egress'
 import { AI_CONTRACT_VERSION } from '../runtime/contract_version.js'
-import { AI_PROVIDER_PROBE_MAX_BYTES, AI_PROVIDER_STREAM_MAX_BYTES } from '../constants.js'
+import { AI_PROVIDER_PROBE_MAX_BYTES, AI_PROVIDER_STREAM_MAX_BYTES } from '../config/constants.js'
 import AIException from '../runtime/ai_exception.js'
 import { assertModelAllowed } from './model_allowlist.js'
-import type { AIProviderConfig, AIProviderName } from '../define_config.js'
+import type { AIProviderConfig, AIProviderName } from '../config/define_config.js'
 import type {
   AICapabilities,
   AIProviderContract,
   AIProviderProbe,
   AIStreamRequest,
   StreamFragment,
-} from '../types/ai_provider_contract.js'
+} from '../config/ai_provider_contract.js'
 
 /**
  * The injectable transport seam. `fetch` defaults to the kernel's SSRF-pinned

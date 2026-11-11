@@ -29,7 +29,7 @@
  * cannot express; the checker refuses those at validation time, when it is known
  * whether a host validator is going to run instead.
  */
-import { MAX_AI_EXTRACT_SCHEMA_DEPTH, MAX_AI_REFERENCE_KIND_CHARS } from '../constants.js'
+import { MAX_AI_EXTRACT_SCHEMA_DEPTH, MAX_AI_REFERENCE_KIND_CHARS } from '../config/constants.js'
 import { EXACT_KEYWORD, REF_KEYWORD } from './schema_check.js'
 
 /** What a host declares. Named options, so a field added later is not a break. */

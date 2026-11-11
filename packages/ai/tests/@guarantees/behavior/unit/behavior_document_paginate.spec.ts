@@ -8,7 +8,7 @@ import type {
   DocumentPage,
   DocumentPaginator,
   PaginatedDocument,
-} from '../../../../src/types/document_paginator.js'
+} from '../../../../src/config/document_paginator.js'
 
 /**
  * The executor's job is to disbelieve the seam. Every test below is a way a

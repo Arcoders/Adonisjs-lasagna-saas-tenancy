@@ -12,7 +12,7 @@ import AiPolicyEngine from '../../compliance/policy_engine.js'
 import TenantLivenessWatcher from '../../services/tenant_liveness_watcher.js'
 import AiRateLimiter from '../../services/ai_rate_limiter.js'
 import { PgCompanionAuditSink } from '../../gateway/audit_sinks.js'
-import type { MultitenancyConfigWithAi } from '../../define_config.js'
+import type { MultitenancyConfigWithAi } from '../../config/define_config.js'
 
 /**
  * `POST /ai/companion` and `POST /ai/companion/handoff`: the desktop's stream and

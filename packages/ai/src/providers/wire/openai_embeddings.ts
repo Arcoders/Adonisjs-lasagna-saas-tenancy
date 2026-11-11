@@ -1,5 +1,5 @@
 import AIException from '../../runtime/ai_exception.js'
-import type { AIEmbeddingResult } from '../../types/ai_embedding_contract.js'
+import type { AIEmbeddingResult } from '../../config/ai_embedding_contract.js'
 
 /**
  * The OpenAI `/embeddings` response wire shape. Deliberately narrow: only the

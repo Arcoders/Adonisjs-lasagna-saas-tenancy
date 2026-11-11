@@ -16,8 +16,11 @@ import type {
   AIProviderName,
   AIToolHostDefinition,
   AIToolsConfig,
-} from '../../../src/define_config.js'
-import type { AIProviderContract, StreamFragment } from '../../../src/types/ai_provider_contract.js'
+} from '../../../src/config/define_config.js'
+import type {
+  AIProviderContract,
+  StreamFragment,
+} from '../../../src/config/ai_provider_contract.js'
 
 /**
  * Fault-injection tier: the provider connection dies MID `tool_use`, part-way

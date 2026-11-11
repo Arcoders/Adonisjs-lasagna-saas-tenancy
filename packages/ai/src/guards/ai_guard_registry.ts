@@ -212,7 +212,7 @@ export const AI_GUARD_REGISTRY = [
       kind: 'invariant',
       ref: 'eager boot validation (the assertConfigBounds pattern): a malformed ai block must abort the deploy, not surface as the first tenant stream failing',
     },
-    guardFile: 'src/validate_config.ts',
+    guardFile: 'src/config/validate_config.ts',
     reviewed: '2026-07-02',
     nextReview: '2027-01-02',
   },

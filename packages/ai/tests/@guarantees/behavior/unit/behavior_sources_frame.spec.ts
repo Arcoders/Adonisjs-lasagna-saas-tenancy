@@ -7,7 +7,7 @@ import {
   AI_SOURCES_HASH_CHARS,
   AI_SOURCE_MAX_CHARS,
   MAX_RETRIEVAL_LIMIT,
-} from '../../../../src/constants.js'
+} from '../../../../src/config/constants.js'
 import type { VectorMatch } from '../../../../src/services/vector_store_service.js'
 
 /**

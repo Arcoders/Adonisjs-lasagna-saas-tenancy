@@ -1,5 +1,5 @@
 import { DEFAULT_EVENT, HEARTBEAT_FRAME } from '../runtime/sse_constants.js'
-import type { StreamFragment } from '../types/ai_provider_contract.js'
+import type { StreamFragment } from '../config/ai_provider_contract.js'
 
 /**
  * The minimal sink the writer needs: a Node `ServerResponse` satisfies it, but

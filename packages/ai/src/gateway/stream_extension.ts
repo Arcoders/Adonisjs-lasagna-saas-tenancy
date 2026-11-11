@@ -23,9 +23,9 @@ import {
   AI_STREAM_DISCONNECTS_METRIC,
   AI_TOKENS_TOTAL_METRIC,
   DEFAULT_HEARTBEAT_MS,
-} from '../constants.js'
+} from '../config/constants.js'
 import AIException, { type AIErrorCode } from '../runtime/ai_exception.js'
-import type { StreamFragment } from '../types/ai_provider_contract.js'
+import type { StreamFragment } from '../config/ai_provider_contract.js'
 import { providerHealthCode } from '../services/provider_circuit.js'
 import type { ProviderCircuitKey, ProviderCircuitSeam } from '../services/provider_circuit.js'
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'

@@ -1,4 +1,4 @@
-import type { AiConfig } from '../define_config.js'
+import type { AiConfig } from '../config/define_config.js'
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 
 /**

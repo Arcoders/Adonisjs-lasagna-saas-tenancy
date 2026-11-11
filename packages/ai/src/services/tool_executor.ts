@@ -1,7 +1,7 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
-import type { AIToolHostDefinition, AIToolsConfig, ToolScope } from '../define_config.js'
-import type { AIMessage, AIToolCall } from '../types/ai_provider_contract.js'
+import type { AIToolHostDefinition, AIToolsConfig, ToolScope } from '../config/define_config.js'
+import type { AIMessage, AIToolCall } from '../config/ai_provider_contract.js'
 import type {
   ToolCallPlan,
   ToolConfirmationChallenge,
@@ -39,7 +39,7 @@ import {
   DEFAULT_TOOL_TIMEOUT_MS,
   MAX_TOOL_RESULT_CHARS,
   MAX_TOOL_TIMEOUT_MS,
-} from '../constants.js'
+} from '../config/constants.js'
 
 /**
  * The injected seams. `runScoped`/`activeScopeTenantId` are the same tenancy pair

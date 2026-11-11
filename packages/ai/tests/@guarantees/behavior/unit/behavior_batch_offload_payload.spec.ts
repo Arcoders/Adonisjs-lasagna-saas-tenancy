@@ -14,7 +14,7 @@ import {
   AI_BATCH_PAYLOAD_MAX_BYTES,
   AI_MAX_BATCH_DOCUMENTS_CEILING,
   DEFAULT_MAX_BATCH_DOCUMENTS,
-} from '../../../../src/constants.js'
+} from '../../../../src/config/constants.js'
 import type { QuotaReservation } from '@adonisjs-lasagna/sol/metering'
 
 /**

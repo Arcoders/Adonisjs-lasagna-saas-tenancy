@@ -4,7 +4,7 @@
 import type { MeteringRail, QuotaReservation, SettleOutcome } from '@adonisjs-lasagna/sol/metering'
 import { assertNever } from '@adonisjs-lasagna/sol/sdk'
 
-import { AI_TOKENS_CLAMPED_METRIC } from '../constants.js'
+import { AI_TOKENS_CLAMPED_METRIC } from '../config/constants.js'
 
 /**
  * The token rail's settle, and the only place in this package that reads what a settle answered.

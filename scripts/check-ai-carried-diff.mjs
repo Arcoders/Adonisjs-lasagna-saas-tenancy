@@ -100,12 +100,62 @@ export const REWRITE_REASONS = [
   'forgotten-export',
 ]
 
+/**
+ * The reasons whose whole subject IS the specifier, and which the unearned arm therefore exempts.
+ *
+ * MEASURED, AND IT CORRECTS THIS GATE RATHER THAN THE LEDGER. Rule 5's second arm asks whether the
+ * word `rewritten` does any work, by demanding the row reach past a specifier. For most of the
+ * vocabulary that is exactly right: `kernel-api-drift` and `forgotten-export` change code. But
+ * `entry-split` says the import now comes from a DIFFERENT published entry, and which entry an
+ * import names lives entirely inside the specifier string, so such a row is specifier-only by
+ * construction. Five rows claim it. Two of them passed the arm only because Prettier happened to
+ * re-wrap their clause when the new specifier changed length, which is to say the arm was being
+ * satisfied by whitespace, and wave 1's move made that visible by erasing the reflow.
+ *
+ * WHAT THIS GIVES UP, said plainly. For these reasons the gate can no longer tell `rewritten` from
+ * `carried` mechanically, because the difference is whether a specifier moved WITHIN the package or
+ * ACROSS a published entry boundary, and nothing in the pair records which. That is a judgement a
+ * reviewer makes from the reason word. The alternative was re-verdicting two rows the carry
+ * measured, on the strength of a formatter, which would have moved a count rather than corrected a
+ * rule.
+ */
+export const SPECIFIER_REASONS = ['entry-split', 'package-identity', 'test-kit-home']
+
 /** Replace every string literal with a placeholder, so two texts compare past their specifiers. */
 export const blankSpecifiers = (text) => text.replace(/(['"])[^'"\n]*\1/g, (m) => `${m[0]}SPECIFIER${m[0]}`)
 
-/** Is every pair's change confined to a string literal? */
+/**
+ * The same text with its literals blanked, the reflow a specifier change forces erased, and nothing
+ * else touched.
+ *
+ * WHY A REFLOW HAS TO BE ADMITTED, and it is sol's finding before it is this bundle's.
+ * `check-carried-diff.mjs`'s `judgeMechanical` already carries the sentence: `formatting` admits "a
+ * trailing comma the formatter drops, which Prettier 3.8.4 does when a move shortens a specifier
+ * enough to join a multi-line clause into one line". Wave 1's second batch is that sentence at
+ * scale. `'../types/model_catalog.js'` to `'../config/model_catalog.js'` is one character longer and
+ * pushes a clause past the print width, so Prettier splits it; elsewhere a shorter specifier joins
+ * one. Eighteen lines across the batch, and the formatting change is CAUSED by the specifier change
+ * rather than smuggled in beside it.
+ *
+ * WHAT IT DELIBERATELY DOES NOT ERASE. Comments survive, because they are not whitespace and not a
+ * literal, and that is load-bearing: the mover's first version rewrote a path inside a comment and
+ * this is one of the two things that would catch it. Identifiers, numbers, keywords and operators
+ * all survive. What goes is whitespace runs and a trailing comma before a closer, which are the two
+ * degrees of freedom Prettier has when it re-wraps a clause whose length changed.
+ *
+ * The alternative was moving fifteen rows from `carried` to `rewritten`, which would have been a
+ * false record: those bodies were not rewritten, they were re-wrapped by a formatter, and the
+ * vocabulary is what makes the two classes countable.
+ */
+export const reflowed = (text) =>
+  blankSpecifiers(text)
+    .replace(/,(\s*[}\])])/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+/** Is every pair's change confined to a string literal, and to the reflow that change forces? */
 export function specifierOnly(pairs) {
-  return pairs.every(([from, to]) => blankSpecifiers(from) === blankSpecifiers(to))
+  return pairs.every(([from, to]) => reflowed(from) === reflowed(to))
 }
 
 /**
@@ -223,7 +273,12 @@ export function checkVerdicts(ledger) {
       if (!only) violations.push(`${path}: it is carried and a rewrite reaches past a specifier`)
       if (row.why !== undefined) violations.push(`${path}: it is carried and carries a reason, which only a rewrite needs`)
     } else if (row.verdict === 'rewritten') {
-      if (only) violations.push(`${path}: it is rewritten and every rewrite is specifier only, so the word is unearned`)
+      const reasonsAboutTheSpecifier = (Array.isArray(row.why) ? row.why : [row.why]).every((r) =>
+        SPECIFIER_REASONS.includes(r)
+      )
+      if (only && !reasonsAboutTheSpecifier) {
+        violations.push(`${path}: it is rewritten and every rewrite is specifier only, so the word is unearned`)
+      }
       // A file may be rewritten for more than one reason, and the provider is: its call sites move for
       // a rename AND its optional peer is a package this repository does not have. Folding two classes
       // into one word to keep the field a string would have made the counts lie about which is which.
@@ -576,7 +631,16 @@ function selfTest() {
   red('rule 5 refuses a carried row that carries a reason', checkVerdicts({ 'src/a.ts': { ...row, why: 'entry-split' } }), 'only a rewrite needs')
   red(
     'rule 5 refuses a rewritten row whose rewrites are specifier only, so the cautious word is not free',
-    checkVerdicts({ 'src/a.ts': { ...row, verdict: 'rewritten', why: 'entry-split' } }),
+    checkVerdicts({ 'src/a.ts': { ...row, verdict: 'rewritten', why: 'kernel-api-drift' } }),
+    'the word is unearned'
+  )
+  ok(
+    'rule 5 EXEMPTS a reason whose whole subject is the specifier, because no pair records which entry it names',
+    checkVerdicts({ 'src/a.ts': { ...row, verdict: 'rewritten', why: 'entry-split' } }).length === 0
+  )
+  red(
+    'the exemption is per reason and not per row: one non-specifier reason brings the arm back',
+    checkVerdicts({ 'src/a.ts': { ...row, verdict: 'rewritten', why: ['entry-split', 'kernel-api-drift'] } }),
     'the word is unearned'
   )
   red(

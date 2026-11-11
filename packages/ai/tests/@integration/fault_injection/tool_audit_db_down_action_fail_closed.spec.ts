@@ -16,12 +16,12 @@ import {
 } from '../../../src/gateway/tool_confirmation.js'
 import type AiActionLedger from '../../../src/services/action_ledger.js'
 import type { AiToolAuditSink } from '../../../src/gateway/audit_seam.js'
-import type { AIToolHostDefinition, AIToolsConfig } from '../../../src/define_config.js'
+import type { AIToolHostDefinition, AIToolsConfig } from '../../../src/config/define_config.js'
 import type {
   AIStreamRequest,
   AIToolDefinition,
   StreamFragment,
-} from '../../../src/types/ai_provider_contract.js'
+} from '../../../src/config/ai_provider_contract.js'
 
 /**
  * Fault-injection tier: the AUDIT DB is down when a confirmed action tries to run.

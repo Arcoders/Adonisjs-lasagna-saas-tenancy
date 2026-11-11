@@ -4,7 +4,7 @@ import {
   aiRetrievalGatePosture,
 } from '../../../../src/services/ai_retrieval_gate_check.js'
 import type { DoctorContext } from '@adonisjs-lasagna/sol/health'
-import type { AiConfig } from '../../../../src/define_config.js'
+import type { AiConfig } from '../../../../src/config/define_config.js'
 
 /**
  * The ai_retrieval_gate doctor check + its shared posture reading.

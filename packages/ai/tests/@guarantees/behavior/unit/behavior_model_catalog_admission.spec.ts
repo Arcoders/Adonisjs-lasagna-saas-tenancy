@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import { admitModelCatalog } from '../../../../src/services/model_catalog.js'
-import { MAX_AI_MODEL_CATALOG_ENTRIES } from '../../../../src/constants.js'
+import { MAX_AI_MODEL_CATALOG_ENTRIES } from '../../../../src/config/constants.js'
 
 /**
  * What the package will and will not route on, after the host's resolver has

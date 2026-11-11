@@ -1,5 +1,5 @@
 import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/sol/health'
-import type { AiConfig } from '../define_config.js'
+import type { AiConfig } from '../config/define_config.js'
 
 /** A memory posture: an issue naming the caveat, or null when nothing to report. */
 export interface AiMemoryPosture {

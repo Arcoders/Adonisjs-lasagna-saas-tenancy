@@ -9,7 +9,7 @@ import {
 } from '../../../../src/runtime/content_parts.js'
 import { toAnthropicMessage } from '../../../../src/providers/claude_provider.js'
 import { toOpenAiMessage } from '../../../../src/providers/openai_compatible_provider.js'
-import type { AIImagePart } from '../../../../src/types/ai_provider_contract.js'
+import type { AIImagePart } from '../../../../src/config/ai_provider_contract.js'
 
 /** A 1x1 PNG's worth of bytes: the value never matters here, only that it survives. */
 const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47])

@@ -5,7 +5,7 @@ import {
   assertAiTokensBudgetOrAbort,
 } from '../../../../src/services/ai_budget_check.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
-import type { MultitenancyConfigWithAi } from '../../../../src/define_config.js'
+import type { MultitenancyConfigWithAi } from '../../../../src/config/define_config.js'
 
 /**
  * The aiTokens budget posture, from the STATIC config. It exists to catch the

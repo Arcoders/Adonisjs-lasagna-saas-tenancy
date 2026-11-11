@@ -25,7 +25,7 @@ import {
   testCircuit,
 } from '../../../helpers/stream_doubles.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
-import type { AiConfig, AIInjectionConfig } from '../../../../src/define_config.js'
+import type { AiConfig, AIInjectionConfig } from '../../../../src/config/define_config.js'
 
 /**
  * Exercises the input-side `InjectionClassifier` seam through the real controller

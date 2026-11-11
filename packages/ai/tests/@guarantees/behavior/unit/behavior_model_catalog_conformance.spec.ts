@@ -3,12 +3,12 @@ import {
   checkModelCatalogBehavior,
   checkModelCatalogConformance,
 } from '../../../../src/testing/conformance.js'
-import { MODEL_CATALOG_CONTRACT_VERSION } from '../../../../src/types/model_catalog.js'
+import { MODEL_CATALOG_CONTRACT_VERSION } from '../../../../src/config/model_catalog.js'
 import { fakeTenant } from '../../../helpers/stream_doubles.js'
 import type {
   ModelCatalogEntry,
   ModelCatalogResolver,
-} from '../../../../src/types/model_catalog.js'
+} from '../../../../src/config/model_catalog.js'
 
 /**
  * The executable contract a host runs against its own catalog resolver.

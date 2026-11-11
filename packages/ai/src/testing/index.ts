@@ -49,7 +49,7 @@ export type {
 // import before these lines is what it can import after. What changes is that a signature naming one
 // of these is nameable by the host that has to satisfy it, which is the only reason a published
 // signature may mention a type at all.
-export type { AIProviderName } from '../define_config.js'
+export type { AIProviderName } from '../config/define_config.js'
 export type {
   CompiledExtractSchema,
   ExtractPathStep,
@@ -61,7 +61,7 @@ export type {
   AIEmbeddingProviderContract,
   AIEmbeddingRequest,
   AIEmbeddingResult,
-} from '../types/ai_embedding_contract.js'
+} from '../config/ai_embedding_contract.js'
 export type {
   AICapabilities,
   AIContentPart,
@@ -75,14 +75,14 @@ export type {
   AIToolCall,
   AIToolDefinition,
   StreamFragment,
-} from '../types/ai_provider_contract.js'
+} from '../config/ai_provider_contract.js'
 export type {
   DocumentPage,
   DocumentPaginateRequest,
   DocumentPaginator,
   PaginatedDocument,
-} from '../types/document_paginator.js'
-export type { ImagePrepareRequest, ImagePreparer, PreparedImage } from '../types/image_preparer.js'
+} from '../config/document_paginator.js'
+export type { ImagePrepareRequest, ImagePreparer, PreparedImage } from '../config/image_preparer.js'
 export type {
   AiModelCapability,
   AiModelStatus,
@@ -90,5 +90,5 @@ export type {
   ModelCatalogEntry,
   ModelCatalogRequest,
   ModelCatalogResolver,
-} from '../types/model_catalog.js'
-export type { OutputParseRequest, OutputParser } from '../types/output_parser.js'
+} from '../config/model_catalog.js'
+export type { OutputParseRequest, OutputParser } from '../config/output_parser.js'

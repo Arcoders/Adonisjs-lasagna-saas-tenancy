@@ -2,7 +2,7 @@ import { test } from '@japa/runner'
 import { reservationId } from '@adonisjs-lasagna/sol/metering'
 import type { QuotaReservation, SettleOutcome } from '@adonisjs-lasagna/sol/metering'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
-import type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'
+import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'
 import StreamExtensionService, {
   type StreamQuota,
 } from '../../../../src/gateway/stream_extension.js'
@@ -13,8 +13,8 @@ import {
   AI_COST_QUOTA,
   AI_COST_RESERVE_ORPHANED_METRIC,
   AI_TOKENS_QUOTA,
-} from '../../../../src/constants.js'
-import type { AiConfig } from '../../../../src/define_config.js'
+} from '../../../../src/config/constants.js'
+import type { AiConfig } from '../../../../src/config/define_config.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import {
   FakeStreamTarget,

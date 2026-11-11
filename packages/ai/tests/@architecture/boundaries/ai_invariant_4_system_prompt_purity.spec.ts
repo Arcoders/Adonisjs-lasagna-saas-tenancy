@@ -19,7 +19,7 @@ test.group('architectural: I4 system-prompt purity guard', () => {
   test('the role TYPE union is not flagged (it is not a constructed message)', ({ assert }) => {
     const problems = auditSystemPromptPurity([
       {
-        path: 'src/types/ai_provider_contract.ts',
+        path: 'src/config/ai_provider_contract.ts',
         source: "readonly role: 'system' | 'user' | 'assistant'",
       },
     ])
@@ -67,14 +67,14 @@ test.group('architectural: I4 system-prompt purity guard', () => {
 test.group('architectural: I4 standing-prompt purity guard', () => {
   test('a prompt option declared as data passes', ({ assert }) => {
     const problems = auditStandingPromptPurity([
-      { path: 'src/define_config.ts', source: '  prompt?: readonly AIExtractPromptTurn[]' },
+      { path: 'src/config/define_config.ts', source: '  prompt?: readonly AIExtractPromptTurn[]' },
     ])
     assert.deepEqual(problems, [])
   })
 
   test('an option that merely bounds a prompt is not a prompt', ({ assert }) => {
     const problems = auditStandingPromptPurity([
-      { path: 'src/define_config.ts', source: '  maxPromptChars?: number' },
+      { path: 'src/config/define_config.ts', source: '  maxPromptChars?: number' },
     ])
     assert.deepEqual(problems, [])
   })
@@ -82,7 +82,7 @@ test.group('architectural: I4 standing-prompt purity guard', () => {
   test('a prompt declared as an arrow type is a violation', ({ assert }) => {
     const problems = auditStandingPromptPurity([
       {
-        path: 'src/define_config.ts',
+        path: 'src/config/define_config.ts',
         source: '  prompt?: (ctx: HttpContext, tenant: Tenant) => readonly AIExtractPromptTurn[]',
       },
     ])
@@ -94,14 +94,14 @@ test.group('architectural: I4 standing-prompt purity guard', () => {
     // The shape this package already uses for "call the host per request", so the
     // day someone reaches for it here, the guard has to be the one that notices.
     const problems = auditStandingPromptPurity([
-      { path: 'src/define_config.ts', source: '  systemPrompt?: PromptResolver' },
+      { path: 'src/config/define_config.ts', source: '  systemPrompt?: PromptResolver' },
     ])
     assert.lengthOf(problems, 1)
   })
 
   test('a comment describing the forbidden shape is not flagged', ({ assert }) => {
     const problems = auditStandingPromptPurity([
-      { path: 'src/define_config.ts', source: '  // never prompt?: (ctx) => turns' },
+      { path: 'src/config/define_config.ts', source: '  // never prompt?: (ctx) => turns' },
     ])
     assert.deepEqual(problems, [])
   })

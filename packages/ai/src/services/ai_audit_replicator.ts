@@ -2,7 +2,7 @@ import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import {
   AI_AUDIT_REPLICATION_TIMEOUT_MS,
   DEFAULT_AI_AUDIT_REPLICATION_BATCH_SIZE,
-} from '../constants.js'
+} from '../config/constants.js'
 import { buildReplicationBatch, replicationLag, validateReceipt } from './audit_replication.js'
 import type AiAuditReader from './ai_audit_reader.js'
 import type { ReplicationPosition } from './audit_replication.js'

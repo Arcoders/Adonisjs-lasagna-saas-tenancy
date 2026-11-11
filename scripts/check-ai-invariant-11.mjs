@@ -36,7 +36,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..')
 
-const CONSTANTS = 'packages/ai/src/constants.ts'
+const CONSTANTS = 'packages/ai/src/config/constants.ts'
 const COUNTERS = 'packages/ai/src/guards/ai_metric_counters.ts'
 const SPINE = 'packages/ai/src/gateway/stream_extension.ts'
 const CHAT = 'packages/ai/src/gateway/ai_chat_controller.ts'

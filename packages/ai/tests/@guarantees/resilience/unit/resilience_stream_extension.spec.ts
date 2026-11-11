@@ -12,7 +12,7 @@ import {
   sleep,
   testCircuitKey,
 } from '../../../helpers/stream_doubles.js'
-import type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'
+import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'
 
 function opts(overrides: Partial<StreamExtensionOptions> = {}): StreamExtensionOptions {
   return {

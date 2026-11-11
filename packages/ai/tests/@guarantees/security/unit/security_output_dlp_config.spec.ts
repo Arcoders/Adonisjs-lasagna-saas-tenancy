@@ -1,10 +1,10 @@
 import { test } from '@japa/runner'
-import { assertAiConfig } from '../../../../src/validate_config.js'
+import { assertAiConfig } from '../../../../src/config/validate_config.js'
 import {
   AI_DLP_DETECTORS,
   DEFAULT_AI_OUTPUT_OVERLAP_CHARS,
   MAX_AI_OUTPUT_OVERLAP_CHARS,
-} from '../../../../src/constants.js'
+} from '../../../../src/config/constants.js'
 
 /**
  * Boot validation for `config.ai.outputDlp`.

@@ -9,7 +9,7 @@ import {
   MAX_AI_AUDIT_PAGE_SIZE,
   MAX_AI_AUDIT_PAGE,
   DEFAULT_AI_AUDIT_EXPORT_BATCH_SIZE,
-} from '../constants.js'
+} from '../config/constants.js'
 import type { ReplicationPosition } from './audit_replication.js'
 import {
   AI_AUDIT_COLUMNS,

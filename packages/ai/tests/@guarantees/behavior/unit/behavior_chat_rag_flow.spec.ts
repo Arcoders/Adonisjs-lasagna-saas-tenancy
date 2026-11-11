@@ -13,8 +13,8 @@ import type {
 } from '../../../../src/gateway/audit_seam.js'
 import { FakeQuota, makeService, fakeTenant, testCircuit } from '../../../helpers/stream_doubles.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
-import type { AiConfig } from '../../../../src/define_config.js'
-import type { AIMessage, AIProviderContract } from '../../../../src/types/ai_provider_contract.js'
+import type { AiConfig } from '../../../../src/config/define_config.js'
+import type { AIMessage, AIProviderContract } from '../../../../src/config/ai_provider_contract.js'
 
 /**
  * RAG into /ai/chat: a `retrieve` ask embeds the query, searches under

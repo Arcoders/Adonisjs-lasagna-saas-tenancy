@@ -24,7 +24,7 @@
  * So the return value is re-identified by signature, re-bounded by size, and
  * required to state a geometry, in that order.
  */
-import type { ImagePreparer, PreparedImage } from '../types/image_preparer.js'
+import type { ImagePreparer, PreparedImage } from '../config/image_preparer.js'
 import type { AIImageRejectReason, VisionSettings } from './image_gate.js'
 import { matchImageSignature, readImageDimensions } from './image_gate.js'
 import { composeDeadlineSignal, raceDeadline } from '../runtime/host_deadline.js'

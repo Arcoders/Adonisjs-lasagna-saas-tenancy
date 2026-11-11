@@ -9,7 +9,7 @@ import AiIdempotencyService, {
 } from '../../../../src/gateway/idempotency.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'
-import type { AIProviderContract } from '../../../../src/types/ai_provider_contract.js'
+import type { AIProviderContract } from '../../../../src/config/ai_provider_contract.js'
 import {
   FakeBreaker,
   FakeQuota,
@@ -19,7 +19,7 @@ import {
   testCircuit,
 } from '../../../helpers/stream_doubles.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
-import type { AiConfig } from '../../../../src/define_config.js'
+import type { AiConfig } from '../../../../src/config/define_config.js'
 
 /**
  * The pre-flight status map, pinned end to end at the controller: over_budget

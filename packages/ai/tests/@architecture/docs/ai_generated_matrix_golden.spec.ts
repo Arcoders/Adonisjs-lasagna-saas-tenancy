@@ -5,7 +5,7 @@ import {
   generateComplianceControls,
 } from '../../../src/compliance/generated_controls.js'
 import type { AIComplianceConfig, RegulatoryProfile } from '../../../src/compliance/types.js'
-import type { AiConfig, MultitenancyConfigWithAi } from '../../../src/define_config.js'
+import type { AiConfig, MultitenancyConfigWithAi } from '../../../src/config/define_config.js'
 
 /**
  * The compliance matrix, generated rather than maintained.

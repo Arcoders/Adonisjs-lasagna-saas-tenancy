@@ -3,8 +3,8 @@ import {
   checkOutputParserBehavior,
   checkOutputParserConformance,
 } from '../../../../src/testing/conformance.js'
-import { OUTPUT_PARSER_CONTRACT_VERSION } from '../../../../src/types/output_parser.js'
-import type { OutputParser } from '../../../../src/types/output_parser.js'
+import { OUTPUT_PARSER_CONTRACT_VERSION } from '../../../../src/config/output_parser.js'
+import type { OutputParser } from '../../../../src/config/output_parser.js'
 
 /**
  * The conformance suite a host runs against its own `parseOutput`, tested here

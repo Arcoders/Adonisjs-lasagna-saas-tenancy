@@ -16,13 +16,13 @@ import {
   AI_BATCH_ITEM_COMPLETED_METRIC,
   AI_BATCH_ITEM_FAILED_METRIC,
   AI_BATCH_ITEM_SKIPPED_METRIC,
-} from '../constants.js'
+} from '../config/constants.js'
 import { hashAuditPrincipal } from '../gateway/audit_seam.js'
 import type EmbeddingIngestionService from '../services/embedding_ingestion_service.js'
 import type { OffloadHolds } from '../services/embedding_ingestion_service.js'
 import type AiPolicyEngine from '../compliance/policy_engine.js'
 import type { AiEmbeddingAuditSink } from '../gateway/audit_seam.js'
-import type { AiConfig } from '../define_config.js'
+import type { AiConfig } from '../config/define_config.js'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 
 /**

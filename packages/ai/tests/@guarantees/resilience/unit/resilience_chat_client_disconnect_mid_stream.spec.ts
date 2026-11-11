@@ -8,10 +8,10 @@ import AiIdempotencyService, {
 import type {
   AIProviderContract,
   StreamFragment,
-} from '../../../../src/types/ai_provider_contract.js'
+} from '../../../../src/config/ai_provider_contract.js'
 import { FakeQuota, makeService, fakeTenant, testCircuit } from '../../../helpers/stream_doubles.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
-import type { AiConfig } from '../../../../src/define_config.js'
+import type { AiConfig } from '../../../../src/config/define_config.js'
 
 /**
  * Drop the connection, dodge the settle, at the controller: a client

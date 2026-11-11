@@ -10,10 +10,10 @@ import AiIngestionQueue, { type TenantQueueRail } from '../../../src/services/in
 import EmbeddingIngestionService from '../../../src/services/embedding_ingestion_service.js'
 import TenantLivenessWatcher from '../../../src/services/tenant_liveness_watcher.js'
 import type VectorStoreService from '../../../src/services/vector_store_service.js'
-import type { AIEmbeddingProviderContract } from '../../../src/types/ai_embedding_contract.js'
+import type { AIEmbeddingProviderContract } from '../../../src/config/ai_embedding_contract.js'
 import { fakeHttpContext } from '../../helpers/fake_http_context.js'
 import { testCircuit } from '../../helpers/stream_doubles.js'
-import type { AiConfig } from '../../../src/define_config.js'
+import type { AiConfig } from '../../../src/config/define_config.js'
 import type { QuotaRedis } from '@adonisjs-lasagna/quotas'
 import { failLoudIfFaultInfraRequired } from '../../../../sol/tests/helpers/fault_infra.js'
 

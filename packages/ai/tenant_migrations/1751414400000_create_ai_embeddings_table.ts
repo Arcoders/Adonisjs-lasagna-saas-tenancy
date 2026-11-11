@@ -1,5 +1,9 @@
 import { BaseSchema } from '@adonisjs/lucid/schema'
-import { AI_EMBEDDINGS_TABLE, DEFAULT_EMBEDDING_DIM, MAX_EMBEDDING_DIM } from '../src/constants.js'
+import {
+  AI_EMBEDDINGS_TABLE,
+  DEFAULT_EMBEDDING_DIM,
+  MAX_EMBEDDING_DIM,
+} from '../src/config/constants.js'
 
 /**
  * The per-tenant embeddings table (WS-AI-3, SEAM-2, invariant I1). It is a

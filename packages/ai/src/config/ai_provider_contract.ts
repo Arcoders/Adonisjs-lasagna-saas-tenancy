@@ -1,4 +1,4 @@
-import type { AIProviderName } from '../define_config.js'
+import type { AIProviderName } from './define_config.js'
 import type { AiStopDisposition } from '../providers/wire/stop_reason.js'
 
 /**

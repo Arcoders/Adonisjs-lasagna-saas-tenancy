@@ -1,10 +1,13 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
-import type { AIInjectionConfig, InjectionVerdict } from '../define_config.js'
+import type { AIInjectionConfig, InjectionVerdict } from '../config/define_config.js'
 import type { EmitMetric } from './stream_extension.js'
 import AIException from '../runtime/ai_exception.js'
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
-import { AI_INJECTION_DETECTED_METRIC, AI_INJECTION_DETECTOR_ERROR_METRIC } from '../constants.js'
+import {
+  AI_INJECTION_DETECTED_METRIC,
+  AI_INJECTION_DETECTOR_ERROR_METRIC,
+} from '../config/constants.js'
 
 /**
  * One classifiable input: a piece of untrusted text and where it came from. The

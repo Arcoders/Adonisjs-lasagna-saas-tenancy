@@ -6,7 +6,7 @@ import {
 } from '../../../../src/gateway/tool_loop.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
 import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'
-import { AI_TOKENS_QUOTA } from '../../../../src/constants.js'
+import { AI_TOKENS_QUOTA } from '../../../../src/config/constants.js'
 import {
   FakeQuota,
   FakeStreamTarget,
@@ -19,7 +19,7 @@ import type {
   AIToolCall,
   AIToolDefinition,
   StreamFragment,
-} from '../../../../src/types/ai_provider_contract.js'
+} from '../../../../src/config/ai_provider_contract.js'
 
 const TOOLS: AIToolDefinition[] = [
   { name: 'count_bookings', description: 'count the tenant bookings', inputSchema: {} },

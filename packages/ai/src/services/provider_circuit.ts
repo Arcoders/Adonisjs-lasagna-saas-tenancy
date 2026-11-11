@@ -11,8 +11,8 @@ import {
   DEFAULT_AI_PROVIDER_CIRCUIT_WINDOW_MS,
   MAX_AI_PROVIDER_CIRCUIT_KEYS,
   MAX_AI_PROVIDER_CIRCUIT_OBSERVATIONS,
-} from '../constants.js'
-import type { AIProviderCircuitConfig, RerouteResolver } from '../define_config.js'
+} from '../config/constants.js'
+import type { AIProviderCircuitConfig, RerouteResolver } from '../config/define_config.js'
 
 /**
  * The AI satellite's own circuit breaker over provider egress.

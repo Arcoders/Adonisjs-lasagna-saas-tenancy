@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
-import { assertAiConfig } from '../../../../src/validate_config.js'
-import { defineAiConfig } from '../../../../src/define_config.js'
+import { assertAiConfig } from '../../../../src/config/validate_config.js'
+import { defineAiConfig } from '../../../../src/config/define_config.js'
 
 /**
  * Composition smoke for the AI satellite, run through the shared integration

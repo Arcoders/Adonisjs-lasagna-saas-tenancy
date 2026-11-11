@@ -1,7 +1,7 @@
 import { qualifyBackofficeTable } from '@adonisjs-lasagna/sol/isolation'
 import AIException from '../runtime/ai_exception.js'
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
-import { AI_EXTRACTION_FEEDBACK_TABLE } from '../constants.js'
+import { AI_EXTRACTION_FEEDBACK_TABLE } from '../config/constants.js'
 
 /**
  * The correction loop's store: which fields a model filled in that a human then

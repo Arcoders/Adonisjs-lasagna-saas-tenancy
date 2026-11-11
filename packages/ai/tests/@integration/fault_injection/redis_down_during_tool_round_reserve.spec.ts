@@ -13,8 +13,8 @@ import ToolExecutorService from '../../../src/services/tool_executor.js'
 import MockAIProvider from '../../../src/testing/mock_ai_provider.js'
 import { buildToolLoopProducer } from '../../../src/gateway/tool_loop.js'
 import { toolCallFragment } from '../../helpers/tool_chat_doubles.js'
-import type { AIToolHostDefinition, AIToolsConfig } from '../../../src/define_config.js'
-import type { StreamFragment } from '../../../src/types/ai_provider_contract.js'
+import type { AIToolHostDefinition, AIToolsConfig } from '../../../src/config/define_config.js'
+import type { StreamFragment } from '../../../src/config/ai_provider_contract.js'
 
 /**
  * Fault-injection tier: Redis drops exactly when a tool ROUND meters itself, i.e.

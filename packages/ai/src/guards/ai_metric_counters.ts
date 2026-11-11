@@ -46,7 +46,7 @@ import {
   AI_TOOL_CALLS_METRIC,
   AI_TOOL_DENIALS_METRIC,
   AI_TOOL_ERRORS_METRIC,
-} from '../constants.js'
+} from '../config/constants.js'
 
 /**
  * The AI satellite's process-local Prometheus rail.

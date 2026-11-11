@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import FragmentPipeline from '../../../../src/gateway/fragment_pipeline.js'
-import type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'
+import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'
 
 const passthrough = (f: StreamFragment) => f
 

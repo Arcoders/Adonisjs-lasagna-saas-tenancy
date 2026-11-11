@@ -15,7 +15,7 @@ import {
   type AiEmbeddingAuditSink,
 } from './audit_seam.js'
 import AIException from '../runtime/ai_exception.js'
-import type { AiConfig, AIEmbeddingConfig } from '../define_config.js'
+import type { AiConfig, AIEmbeddingConfig } from '../config/define_config.js'
 import {
   AI_BATCH_PAYLOAD_MAX_BYTES,
   AI_BATCH_SUBMITTED_METRIC,
@@ -24,7 +24,7 @@ import {
   DEFAULT_MAX_BATCH_CHUNKS,
   DEFAULT_MAX_CHUNK_CHARS,
   DEFAULT_MAX_METADATA_BYTES,
-} from '../constants.js'
+} from '../config/constants.js'
 import {
   batchPayloadTooLarge,
   buildBatchJobPayload,

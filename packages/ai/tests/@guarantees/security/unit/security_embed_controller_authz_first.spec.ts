@@ -4,7 +4,7 @@ import TenantLivenessWatcher from '../../../../src/services/tenant_liveness_watc
 import type EmbeddingIngestionService from '../../../../src/services/embedding_ingestion_service.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import { fakeTenant } from '../../../helpers/stream_doubles.js'
-import type { AiConfig } from '../../../../src/define_config.js'
+import type { AiConfig } from '../../../../src/config/define_config.js'
 
 /**
  * The embed choke point authorizes FIRST (like chat): a caller denied by the

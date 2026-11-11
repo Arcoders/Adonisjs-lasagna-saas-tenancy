@@ -7,9 +7,9 @@ import {
   AI_EMBEDDING_BINDING_COLUMN,
   AI_EMBEDDING_BINDING_CONSTRAINT,
   AI_EMBEDDING_CONTENT_UNDECRYPTABLE_METRIC,
-} from '../constants.js'
+} from '../config/constants.js'
 import { embeddingTenantBinding } from './embedding_binding.js'
-import type { RetrievalScope } from '../define_config.js'
+import type { RetrievalScope } from '../config/define_config.js'
 import type { TableLocation } from '@adonisjs-lasagna/sol/isolation'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 

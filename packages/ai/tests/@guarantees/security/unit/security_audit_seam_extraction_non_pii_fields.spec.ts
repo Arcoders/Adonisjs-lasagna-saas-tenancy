@@ -14,11 +14,11 @@ import type StreamExtensionService from '../../../../src/gateway/stream_extensio
 import type AIProviderRegistry from '../../../../src/services/ai_provider_registry.js'
 import type AiAuditWriter from '../../../../src/services/ai_audit_writer.js'
 import type { AiAuditRow } from '../../../../src/services/ai_audit_writer.js'
-import type { AiConfig } from '../../../../src/define_config.js'
+import type { AiConfig } from '../../../../src/config/define_config.js'
 import type {
   AIProviderContract,
   StreamFragment,
-} from '../../../../src/types/ai_provider_contract.js'
+} from '../../../../src/config/ai_provider_contract.js'
 
 /**
  * The extraction choke point's forward contract, and the one that carries the most

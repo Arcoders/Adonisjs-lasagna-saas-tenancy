@@ -1,9 +1,9 @@
 import { test } from '@japa/runner'
 import AiRateLimiter from '../../../../src/services/ai_rate_limiter.js'
-import { AI_COMPANION_RATE_LIMIT_OP } from '../../../../src/constants.js'
+import { AI_COMPANION_RATE_LIMIT_OP } from '../../../../src/config/constants.js'
 import { parseCompanionSession } from '../../../../src/gateway/companion_envelope.js'
 import { companionSessionKey } from '../../../../src/services/companion_session.js'
-import type { AiConfig } from '../../../../src/define_config.js'
+import type { AiConfig } from '../../../../src/config/define_config.js'
 import {
   COMPANION_TENANT,
   NOT_AN_IMAGE_BASE64,

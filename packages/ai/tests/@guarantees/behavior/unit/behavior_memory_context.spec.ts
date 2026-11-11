@@ -4,7 +4,7 @@ import {
   reconstructAssistantText,
 } from '../../../../src/gateway/context_builder.js'
 import SseWriter from '../../../../src/gateway/sse_writer.js'
-import type { AIMessage, StreamFragment } from '../../../../src/types/ai_provider_contract.js'
+import type { AIMessage, StreamFragment } from '../../../../src/config/ai_provider_contract.js'
 import type { ConversationTurn } from '../../../../src/services/conversation_memory_service.js'
 import { FakeSseSink } from '../../../helpers/fake_sse_sink.js'
 

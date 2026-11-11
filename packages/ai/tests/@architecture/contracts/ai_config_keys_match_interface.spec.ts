@@ -1,9 +1,9 @@
 import { test } from '@japa/runner'
 import ts from 'typescript'
 import { readFileSync } from 'node:fs'
-import { AI_CONFIG_KEYS } from '../../../src/validate_config.js'
+import { AI_CONFIG_KEYS } from '../../../src/config/validate_config.js'
 
-const SOURCE = new URL('../../../src/define_config.ts', import.meta.url)
+const SOURCE = new URL('../../../src/config/define_config.ts', import.meta.url)
 
 /** The field names `interface AiConfig` declares, read from the declaration itself. */
 function declaredFields(): string[] {
@@ -15,7 +15,8 @@ function declaredFields(): string[] {
       fields = node.members.map((member) => member.name?.getText(file) ?? '')
     }
   })
-  if (fields === null) throw new Error('interface AiConfig not found in src/define_config.ts')
+  if (fields === null)
+    throw new Error('interface AiConfig not found in src/config/define_config.ts')
   return fields
 }
 

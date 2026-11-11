@@ -11,12 +11,12 @@ import type { QueryEmbedding } from '../../../../src/services/retrieval_service.
 import type { AiGatewayAuditEvent, AiGatewayAuditSink } from '../../../../src/gateway/audit_seam.js'
 import { FakeQuota, makeService, fakeTenant, testCircuit } from '../../../helpers/stream_doubles.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
-import type { AiConfig } from '../../../../src/define_config.js'
+import type { AiConfig } from '../../../../src/config/define_config.js'
 import {
   AI_SEMANTIC_CACHE_MISS_METRIC,
   AI_SEMANTIC_CACHE_NEAR_HIT_METRIC,
-} from '../../../../src/constants.js'
-import type { AIProviderContract } from '../../../../src/types/ai_provider_contract.js'
+} from '../../../../src/config/constants.js'
+import type { AIProviderContract } from '../../../../src/config/ai_provider_contract.js'
 
 /**
  * The similarity tier, driven end to end through the controller.

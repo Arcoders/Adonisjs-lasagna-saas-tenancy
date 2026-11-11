@@ -3,7 +3,7 @@ import AIException from '../runtime/ai_exception.js'
 import { deployPosture } from '../compliance/posture.js'
 import type { PolicyResolution } from '../compliance/policy_engine.js'
 import type { EgressFacts } from '../compliance/types.js'
-import type { AiConfig, AIProviderConfig, ResidencyPosture } from '../define_config.js'
+import type { AiConfig, AIProviderConfig, ResidencyPosture } from '../config/define_config.js'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 
 /**

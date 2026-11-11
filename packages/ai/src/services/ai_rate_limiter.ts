@@ -4,7 +4,7 @@ import {
   AI_RESILIENCE_DEPENDENCY_REDIS,
   AI_RESILIENCE_OP_RATE_LIMIT,
   DEFAULT_AI_RESILIENCE_RATELIMIT_POLICY,
-} from '../constants.js'
+} from '../config/constants.js'
 import { runResilientPassthrough, type RunResilient } from '../runtime/resilience_seam.js'
 import type { FailurePolicy } from '@adonisjs-lasagna/sol/observability'
 

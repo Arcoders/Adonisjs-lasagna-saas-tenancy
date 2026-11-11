@@ -10,8 +10,12 @@ import AiIdempotencyService, {
 } from '../../src/gateway/idempotency.js'
 import MockAIProvider from '../../src/testing/mock_ai_provider.js'
 import { FakeQuota, makeService, fakeTenant, testCircuit } from './stream_doubles.js'
-import type { AiConfig, AIToolHostDefinition, AIToolsConfig } from '../../src/define_config.js'
-import type { StreamFragment } from '../../src/types/ai_provider_contract.js'
+import type {
+  AiConfig,
+  AIToolHostDefinition,
+  AIToolsConfig,
+} from '../../src/config/define_config.js'
+import type { StreamFragment } from '../../src/config/ai_provider_contract.js'
 
 /**
  * The controller-level tool-loop harness: a REAL

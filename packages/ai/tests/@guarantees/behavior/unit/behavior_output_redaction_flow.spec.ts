@@ -11,9 +11,13 @@ import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'
 import { FakeQuota, makeService, fakeTenant, testCircuit } from '../../../helpers/stream_doubles.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import { FakeRedisLists } from '../../../helpers/fake_redis_lists.js'
-import type { AiConfig, AIOutputDlpConfig, RedactOutput } from '../../../../src/define_config.js'
-import type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'
-import { AI_DLP_MASK, AI_OUTPUT_DLP_METRICS } from '../../../../src/constants.js'
+import type {
+  AiConfig,
+  AIOutputDlpConfig,
+  RedactOutput,
+} from '../../../../src/config/define_config.js'
+import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'
+import { AI_DLP_MASK, AI_OUTPUT_DLP_METRICS } from '../../../../src/config/constants.js'
 
 /**
  * The `redactOutput` coherence proofs (the enterprise

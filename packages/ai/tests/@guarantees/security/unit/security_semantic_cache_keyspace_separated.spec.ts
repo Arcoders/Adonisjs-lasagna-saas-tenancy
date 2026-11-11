@@ -12,7 +12,7 @@ import {
   AI_MAX_RESIDUAL_TTL_MS,
   AI_SEMANTIC_CACHE_SHARED_PRINCIPAL,
   DEFAULT_AI_SEMANTIC_CACHE_TTL_MS,
-} from '../../../../src/constants.js'
+} from '../../../../src/config/constants.js'
 
 /**
  * The shared cache is addressed by the ASK, which means its address is a value the

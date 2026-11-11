@@ -106,7 +106,7 @@ import type {
   AIToolsConfig,
   RetrievalScope,
   RedactOutput,
-} from '../define_config.js'
+} from '../config/define_config.js'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import type {
   AIMessage,
@@ -114,7 +114,7 @@ import type {
   AIStreamRequest,
   AIToolDefinition,
   StreamFragment,
-} from '../types/ai_provider_contract.js'
+} from '../config/ai_provider_contract.js'
 import {
   AI_IDEMPOTENCY_MAX_BYTES,
   AI_INJECTION_STRUCTURAL_METRIC,
@@ -140,7 +140,7 @@ import {
   AI_SEMANTIC_CACHE_HIT_METRIC,
   AI_SEMANTIC_CACHE_MISS_METRIC,
   AI_SEMANTIC_CACHE_NEAR_HIT_METRIC,
-} from '../constants.js'
+} from '../config/constants.js'
 
 /** The chat request body. Everything else in the body is ignored. */
 interface ChatBody {

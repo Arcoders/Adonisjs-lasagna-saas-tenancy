@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'
-import type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'
+import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'
 
 async function collect(iter: AsyncIterable<StreamFragment>): Promise<StreamFragment[]> {
   const out: StreamFragment[] = []

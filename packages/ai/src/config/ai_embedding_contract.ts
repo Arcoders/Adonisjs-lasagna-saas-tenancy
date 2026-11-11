@@ -1,4 +1,4 @@
-import type { AIProviderName } from '../define_config.js'
+import type { AIProviderName } from './define_config.js'
 
 /**
  * A request to embed one or more text chunks. `input` is the ordered list of

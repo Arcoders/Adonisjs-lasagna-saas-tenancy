@@ -8,7 +8,7 @@ import {
   __resetAiGuardRateLimit,
   __setAiGuardDispatcherForTests,
 } from '../../../../src/guards/ai_guard_audit.js'
-import { AI_EMBEDDING_BINDING_COLUMN } from '../../../../src/constants.js'
+import { AI_EMBEDDING_BINDING_COLUMN } from '../../../../src/config/constants.js'
 import { embeddingTenantBinding } from '../../../../src/services/embedding_binding.js'
 import { fakeVectorEnv, vec } from '../../../helpers/fake_vector_db.js'
 

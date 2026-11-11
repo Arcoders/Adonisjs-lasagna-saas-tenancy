@@ -1,4 +1,4 @@
-import { AI_COMPANION_SUBSCRIBE_TIMEOUT_MS } from '../constants.js'
+import { AI_COMPANION_SUBSCRIBE_TIMEOUT_MS } from '../config/constants.js'
 import type { AiRedisCompanion } from '../runtime/redis_seam.js'
 
 /**

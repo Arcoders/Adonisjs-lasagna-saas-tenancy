@@ -1,6 +1,6 @@
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
 import AIException from '../runtime/ai_exception.js'
-import { AI_BATCH_JOB_NAME, AI_INGESTION_JOB_NAME } from '../constants.js'
+import { AI_BATCH_JOB_NAME, AI_INGESTION_JOB_NAME } from '../config/constants.js'
 import { mapIngestionJobState, type AiIngestionJobPayload } from './ingestion_offload.js'
 import type { IngestionJobState } from './ingestion_offload.js'
 import type { AiBatchJobPayload, BatchItemReport, BatchProgress } from './batch_offload.js'

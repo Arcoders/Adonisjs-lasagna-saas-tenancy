@@ -7,22 +7,18 @@ import type {
 import type { FailurePolicy } from '@adonisjs-lasagna/sol/observability'
 import { resolveAiPreset } from './config_preset.js'
 import type { AiDlpAction, AiDlpDetector, AiPreset } from './constants.js'
-import type { AIToolDefinition } from './types/ai_provider_contract.js'
-import type { ImagePreparer } from './types/image_preparer.js'
-import type { DocumentPaginator } from './types/document_paginator.js'
-import type { OutputParser } from './types/output_parser.js'
-import type { AIReferenceResolver } from './types/reference_resolver.js'
-import type { AIFieldPredicate } from './types/field_predicate.js'
-import type { AIExtractReviewRule } from './types/review_rule.js'
-import type {
-  AiModelCapability,
-  AiRouteCriterion,
-  ModelCatalogResolver,
-} from './types/model_catalog.js'
-import type { ModelCatalog } from './types/model_catalog.js'
-import type { AiAuditReplicationSink } from './gateway/audit_seam.js'
-import type { ExtractSchema } from './gateway/extract_schema.js'
-import type { AIComplianceConfig, Obligation, RegulatoryProfile } from './compliance/types.js'
+import type { AIToolDefinition } from './ai_provider_contract.js'
+import type { ImagePreparer } from './image_preparer.js'
+import type { DocumentPaginator } from './document_paginator.js'
+import type { OutputParser } from './output_parser.js'
+import type { AIReferenceResolver } from './reference_resolver.js'
+import type { AIFieldPredicate } from './field_predicate.js'
+import type { AIExtractReviewRule } from './review_rule.js'
+import type { AiModelCapability, AiRouteCriterion, ModelCatalogResolver } from './model_catalog.js'
+import type { ModelCatalog } from './model_catalog.js'
+import type { AiAuditReplicationSink } from '../gateway/audit_seam.js'
+import type { ExtractSchema } from '../gateway/extract_schema.js'
+import type { AIComplianceConfig, Obligation, RegulatoryProfile } from '../compliance/types.js'
 
 export type {
   AIComplianceConfig,
@@ -30,7 +26,7 @@ export type {
   Obligation,
   ObligationRequirement,
   RegulatoryProfile,
-} from './compliance/types.js'
+} from '../compliance/types.js'
 
 /**
  * The shipped AI provider names. `(string & {})` keeps autocomplete for the

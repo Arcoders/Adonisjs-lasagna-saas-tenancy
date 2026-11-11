@@ -5,8 +5,8 @@ import {
   type RouteOutcome,
   type RouteSeams,
 } from '../../../../src/services/model_router.js'
-import type { AiRouteCriterion, ModelCatalogEntry } from '../../../../src/types/model_catalog.js'
-import { MAX_AI_ROUTE_PRICE_PROBES } from '../../../../src/constants.js'
+import type { AiRouteCriterion, ModelCatalogEntry } from '../../../../src/config/model_catalog.js'
+import { MAX_AI_ROUTE_PRICE_PROBES } from '../../../../src/config/constants.js'
 
 /**
  * The router is arithmetic over data, which is what the seam-shaped dependencies

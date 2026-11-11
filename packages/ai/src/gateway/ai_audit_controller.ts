@@ -1,7 +1,7 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import type AiAuditReader from '../services/ai_audit_reader.js'
 import type { AiAuditQueryFilter } from '../services/ai_audit_reader.js'
-import type { AiConfig } from '../define_config.js'
+import type { AiConfig } from '../config/define_config.js'
 import { AI_AUDIT_OPS, AI_AUDIT_OUTCOMES, type AiAuditRow } from '../services/ai_audit_writer.js'
 import AIException from '../runtime/ai_exception.js'
 import { resolveRequestTenant, authorizeAuditRead } from './access_gate.js'

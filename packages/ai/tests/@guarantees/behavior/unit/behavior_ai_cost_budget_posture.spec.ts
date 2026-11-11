@@ -11,8 +11,8 @@ import {
   aiCostBudgetPosture,
   assertAiCostBudgetOrAbort,
 } from '../../../../src/services/ai_cost_budget_check.js'
-import { AI_COST_QUOTA } from '../../../../src/constants.js'
-import type { MultitenancyConfigWithAi } from '../../../../src/define_config.js'
+import { AI_COST_QUOTA } from '../../../../src/config/constants.js'
+import type { MultitenancyConfigWithAi } from '../../../../src/config/define_config.js'
 
 /**
  * The two halves of "is this governor actually governing anything": the read surface a

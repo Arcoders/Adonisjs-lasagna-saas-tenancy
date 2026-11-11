@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { AI_PRESETS, AI_DLP_DETECTORS } from '../../../../src/constants.js'
+import { AI_PRESETS, AI_DLP_DETECTORS } from '../../../../src/config/constants.js'
 import { deployPosture } from '../../../../src/compliance/posture.js'
 import {
   defineAiConfig,
@@ -8,7 +8,7 @@ import {
   defineObligation,
   defineRegulatoryProfile,
   type AiConfig,
-} from '../../../../src/define_config.js'
+} from '../../../../src/config/define_config.js'
 
 /**
  * A minimal, valid config that writes NONE of the blocks any preset touches. Every

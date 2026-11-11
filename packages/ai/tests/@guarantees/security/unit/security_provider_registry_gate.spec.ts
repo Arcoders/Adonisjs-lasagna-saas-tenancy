@@ -3,7 +3,7 @@ import AIProviderRegistry from '../../../../src/services/ai_provider_registry.js
 import { resolveTenantProviderSelection } from '../../../../src/services/tenant_provider_selection.js'
 import MockAIProvider from '../../../../src/testing/mock_ai_provider.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
-import type { AiConfig } from '../../../../src/define_config.js'
+import type { AiConfig } from '../../../../src/config/define_config.js'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 
 const tenant = { id: 'tenant-1' } as unknown as TenantModelContract

@@ -9,7 +9,7 @@ import type {
   AiEmbeddingAuditEvent,
   AiEmbeddingAuditSink,
 } from '../../../../src/gateway/audit_seam.js'
-import type { AiConfig } from '../../../../src/define_config.js'
+import type { AiConfig } from '../../../../src/config/define_config.js'
 import type { IngestionResult } from '../../../../src/services/embedding_ingestion_service.js'
 
 const config = {

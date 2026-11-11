@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
-import { assertAiConfig } from '../../../../src/validate_config.js'
-import type { AiConfig, AiSemanticCacheConfig } from '../../../../src/define_config.js'
-import { AI_IDEMPOTENCY_MAX_BYTES } from '../../../../src/constants.js'
+import { assertAiConfig } from '../../../../src/config/validate_config.js'
+import type { AiConfig, AiSemanticCacheConfig } from '../../../../src/config/define_config.js'
+import { AI_IDEMPOTENCY_MAX_BYTES } from '../../../../src/config/constants.js'
 
 /**
  * The boot refusals that stand between a host and a shared cache that behaves in a way

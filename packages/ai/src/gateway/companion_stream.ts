@@ -6,7 +6,7 @@ import {
   aiCompanionPayloadMetric,
   aiCompanionSessionMetric,
   type AiCompanionSessionOutcome,
-} from '../constants.js'
+} from '../config/constants.js'
 import SseWriter from './sse_writer.js'
 import { COMPANION_PAYLOAD_EVENT, COMPANION_READY_EVENT } from '../runtime/sse_constants.js'
 import type { StreamTarget } from './stream_extension.js'

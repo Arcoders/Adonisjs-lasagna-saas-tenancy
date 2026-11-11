@@ -9,14 +9,14 @@ import {
   DEFAULT_INGESTION_TIMEOUT_MS,
   DEFAULT_MAX_EMBEDDING_TOKENS_PER_CHUNK,
   EMBEDDING_COUNT_QUOTA,
-} from '../constants.js'
+} from '../config/constants.js'
 import type VectorStoreService from './vector_store_service.js'
 import { providerHealthCode } from './provider_circuit.js'
 import { settleTokens } from '../gateway/money.js'
 import type { ProviderCircuitKey, ProviderCircuitSeam } from './provider_circuit.js'
 import { enforceCostGate, holdCost, resumeCostHold, type CostHold } from '../gateway/cost_gate.js'
-import type { AIEmbeddingProviderContract } from '../types/ai_embedding_contract.js'
-import type { AiConfig, AIEmbeddingConfig } from '../define_config.js'
+import type { AIEmbeddingProviderContract } from '../config/ai_embedding_contract.js'
+import type { AiConfig, AIEmbeddingConfig } from '../config/define_config.js'
 import type { MeteringRail, QuotaReservation } from '@adonisjs-lasagna/sol/metering'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 

@@ -9,7 +9,7 @@ import {
 } from '../../../../src/gateway/audit_seam.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import { fakeTenant } from '../../../helpers/stream_doubles.js'
-import type { AiConfig } from '../../../../src/define_config.js'
+import type { AiConfig } from '../../../../src/config/define_config.js'
 
 /**
  * The embed choke point's own forward contract: the embed audit event field set is

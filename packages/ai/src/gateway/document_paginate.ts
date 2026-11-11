@@ -2,15 +2,15 @@ import type {
   DocumentPage,
   DocumentPaginator,
   PaginatedDocument,
-} from '../types/document_paginator.js'
+} from '../config/document_paginator.js'
 import { composeDeadlineSignal, raceDeadline } from '../runtime/host_deadline.js'
-import type { AIDocumentsConfig } from '../define_config.js'
+import type { AIDocumentsConfig } from '../config/define_config.js'
 import {
   DEFAULT_AI_MAX_DOCUMENT_PAGES,
   DEFAULT_AI_MAX_PAGE_CHARS,
   DEFAULT_AI_MAX_DOCUMENT_CHARS,
   DEFAULT_AI_DOCUMENT_PAGINATE_TIMEOUT_MS,
-} from '../constants.js'
+} from '../config/constants.js'
 
 /**
  * Running the host's document paginator, on a leash.

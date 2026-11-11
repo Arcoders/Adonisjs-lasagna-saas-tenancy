@@ -9,13 +9,13 @@ import ToolExecutorService from '../../../src/services/tool_executor.js'
 import AIException from '../../../src/runtime/ai_exception.js'
 import MockAIProvider from '../../../src/testing/mock_ai_provider.js'
 import { buildToolLoopProducer } from '../../../src/gateway/tool_loop.js'
-import type { AIToolHostDefinition, AIToolsConfig } from '../../../src/define_config.js'
+import type { AIToolHostDefinition, AIToolsConfig } from '../../../src/config/define_config.js'
 import type {
   AIMessage,
   AIStreamRequest,
   AIToolDefinition,
   StreamFragment,
-} from '../../../src/types/ai_provider_contract.js'
+} from '../../../src/config/ai_provider_contract.js'
 
 /**
  * Fault-injection tier: a tool handler's own database backend drops mid-call.

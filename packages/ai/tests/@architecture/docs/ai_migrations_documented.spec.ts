@@ -2,7 +2,7 @@ import { test } from '@japa/runner'
 import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { AI_EMBEDDINGS_TABLE } from '../../../src/constants.js'
+import { AI_EMBEDDINGS_TABLE } from '../../../src/config/constants.js'
 
 /**
  * The install sections have to say which tables the satellite publishes, in both

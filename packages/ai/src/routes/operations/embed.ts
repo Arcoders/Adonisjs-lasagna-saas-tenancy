@@ -9,7 +9,7 @@ import AiIngestionQueue from '../../services/ingestion_queue.js'
 import TenantLivenessWatcher from '../../services/tenant_liveness_watcher.js'
 import AiRateLimiter from '../../services/ai_rate_limiter.js'
 import { PgEmbeddingAuditSink } from '../../gateway/audit_sinks.js'
-import type { MultitenancyConfigWithAi } from '../../define_config.js'
+import type { MultitenancyConfigWithAi } from '../../config/define_config.js'
 
 /**
  * `POST /ai/embed` and `GET /ai/embed/jobs/:id`: ingesting into the tenant vector

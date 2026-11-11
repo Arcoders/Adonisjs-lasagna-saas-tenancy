@@ -37,7 +37,7 @@
  * not going to; what it does is decline to destroy precision on the way
  * through, which is the one thing only it can do.
  */
-import { MAX_AI_EXACT_NUMERAL_DIGITS } from '../constants.js'
+import { MAX_AI_EXACT_NUMERAL_DIGITS } from '../config/constants.js'
 
 /**
  * Why a value (or the schema describing it) was refused. Callers map this to

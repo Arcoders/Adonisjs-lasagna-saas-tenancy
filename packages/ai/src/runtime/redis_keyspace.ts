@@ -1,4 +1,4 @@
-import { AI_REDIS_MGET_CHUNK, AI_REDIS_SCAN_BATCH } from '../constants.js'
+import { AI_REDIS_MGET_CHUNK, AI_REDIS_SCAN_BATCH } from '../config/constants.js'
 
 /**
  * Prefix-correct keyspace sweeps: the one place in this package that knows how to

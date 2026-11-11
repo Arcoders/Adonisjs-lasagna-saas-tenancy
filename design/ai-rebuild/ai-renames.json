@@ -10,8 +10,11 @@
   ],
   "writtenBy": "design/ai-rebuild/ai-move.mjs",
   "frozenRef": "e861abd",
-  "count": 12,
+  "count": 25,
   "rows": {
+    "packages/ai/src/config_preset.ts": "packages/ai/src/config/config_preset.ts",
+    "packages/ai/src/constants.ts": "packages/ai/src/config/constants.ts",
+    "packages/ai/src/define_config.ts": "packages/ai/src/config/define_config.ts",
     "packages/ai/src/exceptions/ai_exception.ts": "packages/ai/src/runtime/ai_exception.ts",
     "packages/ai/src/gateway/content_parts.ts": "packages/ai/src/runtime/content_parts.ts",
     "packages/ai/src/gateway/host_deadline.ts": "packages/ai/src/runtime/host_deadline.ts",
@@ -23,6 +26,16 @@
     "packages/ai/src/sdk/contract_version.ts": "packages/ai/src/runtime/contract_version.ts",
     "packages/ai/src/services/redis_keyspace.ts": "packages/ai/src/runtime/redis_keyspace.ts",
     "packages/ai/src/services/redis_seam.ts": "packages/ai/src/runtime/redis_seam.ts",
-    "packages/ai/src/services/resilience_seam.ts": "packages/ai/src/runtime/resilience_seam.ts"
+    "packages/ai/src/services/resilience_seam.ts": "packages/ai/src/runtime/resilience_seam.ts",
+    "packages/ai/src/types/ai_embedding_contract.ts": "packages/ai/src/config/ai_embedding_contract.ts",
+    "packages/ai/src/types/ai_provider_contract.ts": "packages/ai/src/config/ai_provider_contract.ts",
+    "packages/ai/src/types/document_paginator.ts": "packages/ai/src/config/document_paginator.ts",
+    "packages/ai/src/types/field_predicate.ts": "packages/ai/src/config/field_predicate.ts",
+    "packages/ai/src/types/image_preparer.ts": "packages/ai/src/config/image_preparer.ts",
+    "packages/ai/src/types/model_catalog.ts": "packages/ai/src/config/model_catalog.ts",
+    "packages/ai/src/types/output_parser.ts": "packages/ai/src/config/output_parser.ts",
+    "packages/ai/src/types/reference_resolver.ts": "packages/ai/src/config/reference_resolver.ts",
+    "packages/ai/src/types/review_rule.ts": "packages/ai/src/config/review_rule.ts",
+    "packages/ai/src/validate_config.ts": "packages/ai/src/config/validate_config.ts"
   }
 }

@@ -1,7 +1,7 @@
 import { qualifyBackofficeTable } from '@adonisjs-lasagna/sol/isolation'
 import AIException from '../runtime/ai_exception.js'
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
-import { AI_ACTION_LEDGER_TABLE, TOOL_ACTION_LEDGER_TTL_MS } from '../constants.js'
+import { AI_ACTION_LEDGER_TABLE, TOOL_ACTION_LEDGER_TTL_MS } from '../config/constants.js'
 
 /**
  * The at-most-once fence for confirmed action tools.

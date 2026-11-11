@@ -5,7 +5,7 @@ import {
   KimiProvider,
 } from '../../../../src/providers/openai_compatible_provider.js'
 import { collect } from '../../../helpers/sse_source.js'
-import type { AIProviderContract } from '../../../../src/types/ai_provider_contract.js'
+import type { AIProviderContract } from '../../../../src/config/ai_provider_contract.js'
 
 /**
  * Real-API smokes, one row per provider. Each streams a tiny prompt from the LIVE

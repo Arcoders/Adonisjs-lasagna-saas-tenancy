@@ -1,7 +1,7 @@
-import { AI_SOURCES_FRAME_MAX_CHARS, AI_SOURCES_HASH_CHARS } from '../constants.js'
+import { AI_SOURCES_FRAME_MAX_CHARS, AI_SOURCES_HASH_CHARS } from '../config/constants.js'
 import type { VectorMatch } from '../services/vector_store_service.js'
 import { SOURCES_EVENT } from '../runtime/sse_constants.js'
-import type { StreamFragment } from '../types/ai_provider_contract.js'
+import type { StreamFragment } from '../config/ai_provider_contract.js'
 
 /**
  * The retrieval provenance frame.

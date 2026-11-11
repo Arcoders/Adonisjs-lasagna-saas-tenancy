@@ -4,7 +4,7 @@ import {
   AI_EMBEDDING_BINDING_COLUMN,
   AI_EMBEDDING_BINDING_CONSTRAINT,
   AI_EMBEDDING_BINDING_DOMAIN,
-} from '../constants.js'
+} from '../config/constants.js'
 
 /**
  * The tenant binding stored on every embedding row: a hex SHA-256 over a frozen

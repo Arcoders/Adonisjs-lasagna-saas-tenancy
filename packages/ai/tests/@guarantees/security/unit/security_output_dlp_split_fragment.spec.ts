@@ -6,9 +6,9 @@ import {
 } from '../../../../src/gateway/output_gate.js'
 import { createDlpStats, type DlpStats } from '../../../../src/gateway/output_dlp.js'
 import type { OutputWindowStats } from '../../../../src/gateway/output_window.js'
-import type { AIOutputDlpConfig, RedactOutput } from '../../../../src/define_config.js'
-import type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'
-import { AI_DLP_MASK } from '../../../../src/constants.js'
+import type { AIOutputDlpConfig, RedactOutput } from '../../../../src/config/define_config.js'
+import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'
+import { AI_DLP_MASK } from '../../../../src/config/constants.js'
 
 /**
  * The flagship of the output-inspection wave, written red-first: a card number

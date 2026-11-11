@@ -1,7 +1,7 @@
 import { test } from '@japa/runner'
 import { evaluateEgress } from '../../../../src/compliance/evaluate.js'
 import { deployPosture } from '../../../../src/compliance/posture.js'
-import type { AiConfig } from '../../../../src/define_config.js'
+import type { AiConfig } from '../../../../src/config/define_config.js'
 import type { DeployPosture, EgressFacts, Obligation } from '../../../../src/compliance/types.js'
 
 /**

@@ -3,7 +3,7 @@ import TenantLivenessWatcher from '../../../../src/services/tenant_liveness_watc
 import AIException from '../../../../src/runtime/ai_exception.js'
 import { fakeHttpContext } from '../../../helpers/fake_http_context.js'
 import { buildToolChat, fakeTenant, toolChatBody } from '../../../helpers/tool_chat_doubles.js'
-import { MAX_CONCURRENT_TOOL_LOOPS_PER_TENANT } from '../../../../src/constants.js'
+import { MAX_CONCURRENT_TOOL_LOOPS_PER_TENANT } from '../../../../src/config/constants.js'
 
 test.group('security: per-tenant tool-loop concurrency cap', () => {
   test('refuses the (N+1)th concurrent acquire with a 429 too_many_concurrent', ({ assert }) => {

@@ -1,7 +1,7 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
-import type { AIToolHostDefinition, AIToolsConfig, ToolScope } from '../define_config.js'
-import type { AIToolDefinition } from '../types/ai_provider_contract.js'
+import type { AIToolHostDefinition, AIToolsConfig, ToolScope } from '../config/define_config.js'
+import type { AIToolDefinition } from '../config/ai_provider_contract.js'
 import AIException from '../runtime/ai_exception.js'
 import { tokenizeTenantId } from '@adonisjs-lasagna/sol/sdk'
 import { emitAiGuardEvent } from '../guards/ai_guard_audit.js'
@@ -11,7 +11,7 @@ import {
   type MintedConfirmation,
   type ToolConfirmationBinding,
 } from './tool_confirmation.js'
-import { AI_TOOL_ARGS_SUMMARY_MAX_CHARS, MAX_TOOL_DEFS } from '../constants.js'
+import { AI_TOOL_ARGS_SUMMARY_MAX_CHARS, MAX_TOOL_DEFS } from '../config/constants.js'
 
 /**
  * The tool authorization + capability gates, the security

@@ -3,7 +3,12 @@
     "to": "packages/ai/.c8rc.json",
     "frozenBlob": "dab63496504e2bb88cd3ad3a9509df17ddda2427",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "    \"src/define_config.ts\",",
+        "    \"src/config/define_config.ts\","
+      ]
+    ]
   },
   "CHANGELOG.md": {
     "to": "packages/ai/CHANGELOG.md",
@@ -422,6 +427,10 @@
       [
         "import type { ComplianceControl, ControlDetection } from '@adonisjs-lasagna/saas-tenancy/services'",
         "import type { ComplianceControl, ControlDetection } from '@adonisjs-lasagna/compliance'"
+      ],
+      [
+        "import type { MultitenancyConfigWithAi } from '../define_config.js'",
+        "import type { MultitenancyConfigWithAi } from '../config/define_config.js'"
       ]
     ]
   },
@@ -451,7 +460,12 @@
     "to": "packages/ai/src/compliance/posture.ts",
     "frozenBlob": "c332d48239ff602ce1fc2b67ca5c233978facb5b",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AiConfig } from '../define_config.js'",
+        "import type { AiConfig } from '../config/define_config.js'"
+      ]
+    ]
   },
   "src/compliance/profile_digest.ts": {
     "to": "packages/ai/src/compliance/profile_digest.ts",
@@ -503,6 +517,14 @@
       [
         "'@adonisjs-lasagna/saas-tenancy/types'",
         "'@adonisjs-lasagna/sol/types'"
+      ],
+      [
+        "import type { AIToolDefinition } from './types/ai_provider_contract.js'\nimport type { ImagePreparer } from './types/image_preparer.js'\nimport type { DocumentPaginator } from './types/document_paginator.js'\nimport type { OutputParser } from './types/output_parser.js'\nimport type { AIReferenceResolver } from './types/reference_resolver.js'\nimport type { AIFieldPredicate } from './types/field_predicate.js'\nimport type { AIExtractReviewRule } from './types/review_rule.js'\nimport type {\n  AiModelCapability,\n  AiRouteCriterion,\n  ModelCatalogResolver,\n} from './types/model_catalog.js'\nimport type { ModelCatalog } from './types/model_catalog.js'\nimport type { AiAuditReplicationSink } from './gateway/audit_seam.js'\nimport type { ExtractSchema } from './gateway/extract_schema.js'\nimport type { AIComplianceConfig, Obligation, RegulatoryProfile } from './compliance/types.js'",
+        "import type { AIToolDefinition } from './ai_provider_contract.js'\nimport type { ImagePreparer } from './image_preparer.js'\nimport type { DocumentPaginator } from './document_paginator.js'\nimport type { OutputParser } from './output_parser.js'\nimport type { AIReferenceResolver } from './reference_resolver.js'\nimport type { AIFieldPredicate } from './field_predicate.js'\nimport type { AIExtractReviewRule } from './review_rule.js'\nimport type { AiModelCapability, AiRouteCriterion, ModelCatalogResolver } from './model_catalog.js'\nimport type { ModelCatalog } from './model_catalog.js'\nimport type { AiAuditReplicationSink } from '../gateway/audit_seam.js'\nimport type { ExtractSchema } from '../gateway/extract_schema.js'\nimport type { AIComplianceConfig, Obligation, RegulatoryProfile } from '../compliance/types.js'"
+      ],
+      [
+        "  RegulatoryProfile,\n} from './compliance/types.js'\n",
+        "  RegulatoryProfile,\n} from '../compliance/types.js'\n"
       ]
     ]
   },
@@ -532,6 +554,10 @@
       [
         "'../isthmus/ai_guard_audit.js'",
         "'../guards/ai_guard_audit.js'"
+      ],
+      [
+        "import type { AiConfig, AIEmbeddingConfig, RetrievalScope } from '../define_config.js'",
+        "import type { AiConfig, AIEmbeddingConfig, RetrievalScope } from '../config/define_config.js'"
       ]
     ]
   },
@@ -543,6 +569,10 @@
       [
         "'../exceptions/ai_exception.js'",
         "'../runtime/ai_exception.js'"
+      ],
+      [
+        "import type { AiConfig } from '../define_config.js'",
+        "import type { AiConfig } from '../config/define_config.js'"
       ]
     ]
   },
@@ -550,7 +580,12 @@
     "to": "packages/ai/src/gateway/ai_budget_controller.ts",
     "frozenBlob": "78c98566079a3c71da7afbfc15d2c221e22d7f33",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AiConfig } from '../define_config.js'",
+        "import type { AiConfig } from '../config/define_config.js'"
+      ]
+    ]
   },
   "src/gateway/ai_chat_controller.ts": {
     "to": "packages/ai/src/gateway/ai_chat_controller.ts",
@@ -572,6 +607,18 @@
       [
         "'./content_parts.js'",
         "'../runtime/content_parts.js'"
+      ],
+      [
+        "} from '../define_config.js'",
+        "} from '../config/define_config.js'"
+      ],
+      [
+        "} from '../types/ai_provider_contract.js'",
+        "} from '../config/ai_provider_contract.js'"
+      ],
+      [
+        "} from '../constants.js'",
+        "} from '../config/constants.js'"
       ]
     ]
   },
@@ -602,6 +649,14 @@
       [
         "'../isthmus/ai_guard_audit.js'",
         "'../guards/ai_guard_audit.js'"
+      ],
+      [
+        "import type { AICompanionConfig, AiConfig } from '../define_config.js'",
+        "import type { AICompanionConfig, AiConfig } from '../config/define_config.js'"
+      ],
+      [
+        "} from '../constants.js'",
+        "} from '../config/constants.js'"
       ]
     ]
   },
@@ -617,6 +672,14 @@
       [
         "'../exceptions/ai_exception.js'",
         "'../runtime/ai_exception.js'"
+      ],
+      [
+        "import type { AiConfig, AIEmbeddingConfig } from '../define_config.js'",
+        "import type { AiConfig, AIEmbeddingConfig } from '../config/define_config.js'"
+      ],
+      [
+        "} from '../constants.js'",
+        "} from '../config/constants.js'"
       ]
     ]
   },
@@ -636,6 +699,22 @@
       [
         "'../isthmus/ai_guard_audit.js'",
         "'../guards/ai_guard_audit.js'"
+      ],
+      [
+        "import { AI_EXTRACT_REVIEW_NAME_PREFIX } from '../constants.js'",
+        "import { AI_EXTRACT_REVIEW_NAME_PREFIX } from '../config/constants.js'"
+      ],
+      [
+        "import type { AiConfig } from '../define_config.js'",
+        "import type { AiConfig } from '../config/define_config.js'"
+      ],
+      [
+        "} from '../types/ai_provider_contract.js'",
+        "} from '../config/ai_provider_contract.js'"
+      ],
+      [
+        "  MAX_AI_TASK_NAME_CHARS,\n} from '../constants.js'\n",
+        "  MAX_AI_TASK_NAME_CHARS,\n} from '../config/constants.js'\n"
       ]
     ]
   },
@@ -647,6 +726,10 @@
       [
         "'../exceptions/ai_exception.js'",
         "'../runtime/ai_exception.js'"
+      ],
+      [
+        "import { MAX_AI_EXTRACTION_FEEDBACK_FIELDS } from '../constants.js'\nimport type { AiConfig } from '../define_config.js'",
+        "import { MAX_AI_EXTRACTION_FEEDBACK_FIELDS } from '../config/constants.js'\nimport type { AiConfig } from '../config/define_config.js'"
       ]
     ]
   },
@@ -658,6 +741,14 @@
       [
         "'../exceptions/ai_exception.js'",
         "'../runtime/ai_exception.js'"
+      ],
+      [
+        "import type { AiConfig, AIRetrievalConfig, RetrievalScope } from '../define_config.js'",
+        "import type { AiConfig, AIRetrievalConfig, RetrievalScope } from '../config/define_config.js'"
+      ],
+      [
+        "} from '../constants.js'",
+        "} from '../config/constants.js'"
       ]
     ]
   },
@@ -691,6 +782,10 @@
       [
         "'./sse_constants.js'",
         "'../runtime/sse_constants.js'"
+      ],
+      [
+        "} from '../constants.js'",
+        "} from '../config/constants.js'"
       ]
     ]
   },
@@ -698,13 +793,23 @@
     "to": "packages/ai/src/gateway/companion_token.ts",
     "frozenBlob": "345530a7d47259b7392816b05ee1972a665edf3f",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "} from '../constants.js'",
+        "} from '../config/constants.js'"
+      ]
+    ]
   },
   "src/gateway/content_parts.ts": {
     "to": "packages/ai/src/gateway/content_parts.ts",
     "frozenBlob": "e150e5a11ccfddc0249185974394c77f777b0b32",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "} from '../types/ai_provider_contract.js'",
+        "} from '../config/ai_provider_contract.js'"
+      ]
+    ]
   },
   "src/gateway/context_builder.ts": {
     "to": "packages/ai/src/gateway/context_builder.ts",
@@ -722,6 +827,10 @@
       [
         "'../isthmus/ai_guard_audit.js'",
         "'../guards/ai_guard_audit.js'"
+      ],
+      [
+        "import type { AIMessage } from '../types/ai_provider_contract.js'",
+        "import type { AIMessage } from '../config/ai_provider_contract.js'"
       ]
     ]
   },
@@ -744,7 +853,12 @@
     "to": "packages/ai/src/gateway/derivation_trace.ts",
     "frozenBlob": "cdf31728a0e90d71bb8ec16434eab1d9d177ef5a",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { AI_DERIVATION_TRACE_MAX_CHARS, AI_DERIVATION_TRACE_VERSION } from '../constants.js'",
+        "import { AI_DERIVATION_TRACE_MAX_CHARS, AI_DERIVATION_TRACE_VERSION } from '../config/constants.js'"
+      ]
+    ]
   },
   "src/gateway/document_paginate.ts": {
     "to": "packages/ai/src/gateway/document_paginate.ts",
@@ -754,6 +868,18 @@
       [
         "'./host_deadline.js'",
         "'../runtime/host_deadline.js'"
+      ],
+      [
+        "} from '../types/document_paginator.js'",
+        "} from '../config/document_paginator.js'"
+      ],
+      [
+        "import type { AIDocumentsConfig } from '../define_config.js'",
+        "import type { AIDocumentsConfig } from '../config/define_config.js'"
+      ],
+      [
+        "} from '../constants.js'",
+        "} from '../config/constants.js'"
       ]
     ]
   },
@@ -761,7 +887,12 @@
     "to": "packages/ai/src/gateway/extract_audit.ts",
     "frozenBlob": "32042715c82cb2ae21be3fffe2605141857345dd",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { MAX_AI_EXTRACT_SCHEMA_DEPTH } from '../constants.js'",
+        "import { MAX_AI_EXTRACT_SCHEMA_DEPTH } from '../config/constants.js'"
+      ]
+    ]
   },
   "src/gateway/extract_registry.ts": {
     "to": "packages/ai/src/gateway/extract_registry.ts",
@@ -771,6 +902,10 @@
       [
         "'../exceptions/ai_exception.js'",
         "'../runtime/ai_exception.js'"
+      ],
+      [
+        "import type { AIExtractConfig } from '../define_config.js'",
+        "import type { AIExtractConfig } from '../config/define_config.js'"
       ]
     ]
   },
@@ -778,7 +913,12 @@
     "to": "packages/ai/src/gateway/extract_schema.ts",
     "frozenBlob": "e05af7a4fb655588a9464d04cb97db0a27d1083b",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { MAX_AI_EXTRACT_SCHEMA_DEPTH, MAX_AI_REFERENCE_KIND_CHARS } from '../constants.js'",
+        "import { MAX_AI_EXTRACT_SCHEMA_DEPTH, MAX_AI_REFERENCE_KIND_CHARS } from '../config/constants.js'"
+      ]
+    ]
   },
   "src/gateway/extract_turns.ts": {
     "to": "packages/ai/src/gateway/extract_turns.ts",
@@ -788,6 +928,10 @@
       [
         "'./content_parts.js'",
         "'../runtime/content_parts.js'"
+      ],
+      [
+        "import type { AIMessage, AIContentPart, AIImagePart } from '../types/ai_provider_contract.js'\nimport type { AIExtractPromptTurn } from '../define_config.js'",
+        "import type { AIMessage, AIContentPart, AIImagePart } from '../config/ai_provider_contract.js'\nimport type { AIExtractPromptTurn } from '../config/define_config.js'"
       ]
     ]
   },
@@ -809,6 +953,10 @@
       [
         "'./host_deadline.js'",
         "'../runtime/host_deadline.js'"
+      ],
+      [
+        "import { DEFAULT_AI_PREDICATE_TIMEOUT_MS, MAX_AI_PREDICATE_TIMEOUT_MS } from '../constants.js'\nimport type { AIExtractConfig } from '../define_config.js'\nimport type { AIFieldPredicate } from '../types/field_predicate.js'",
+        "import {\n  DEFAULT_AI_PREDICATE_TIMEOUT_MS,\n  MAX_AI_PREDICATE_TIMEOUT_MS,\n} from '../config/constants.js'\nimport type { AIExtractConfig } from '../config/define_config.js'\nimport type { AIFieldPredicate } from '../config/field_predicate.js'"
       ]
     ]
   },
@@ -816,7 +964,12 @@
     "to": "packages/ai/src/gateway/fragment_pipeline.ts",
     "frozenBlob": "38124a3d60b514efb5d0e81bdb5914e14b441b99",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { StreamFragment } from '../types/ai_provider_contract.js'",
+        "import type { StreamFragment } from '../config/ai_provider_contract.js'"
+      ]
+    ]
   },
   "src/gateway/gate_chain.ts": {
     "to": "packages/ai/src/gateway/gate_chain.ts",
@@ -830,6 +983,10 @@
       [
         "'../exceptions/ai_exception.js'",
         "'../runtime/ai_exception.js'"
+      ],
+      [
+        "import type { AiConfig } from '../define_config.js'",
+        "import type { AiConfig } from '../config/define_config.js'"
       ]
     ]
   },
@@ -878,6 +1035,10 @@
       [
         "'../services/resilience_seam.js'",
         "'../runtime/resilience_seam.js'"
+      ],
+      [
+        "} from '../constants.js'",
+        "} from '../config/constants.js'"
       ]
     ]
   },
@@ -885,7 +1046,16 @@
     "to": "packages/ai/src/gateway/image_gate.ts",
     "frozenBlob": "358e5eeb6fd7b6117ded85949e5daab8a5b71b8e",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AIVisionConfig, AIImageSignature } from '../define_config.js'",
+        "import type { AIVisionConfig, AIImageSignature } from '../config/define_config.js'"
+      ],
+      [
+        "} from '../constants.js'",
+        "} from '../config/constants.js'"
+      ]
+    ]
   },
   "src/gateway/image_prepare.ts": {
     "to": "packages/ai/src/gateway/image_prepare.ts",
@@ -895,6 +1065,10 @@
       [
         "'./host_deadline.js'",
         "'../runtime/host_deadline.js'"
+      ],
+      [
+        "import type { ImagePreparer, PreparedImage } from '../types/image_preparer.js'",
+        "import type { ImagePreparer, PreparedImage } from '../config/image_preparer.js'"
       ]
     ]
   },
@@ -914,6 +1088,14 @@
       [
         "'../isthmus/ai_guard_audit.js'",
         "'../guards/ai_guard_audit.js'"
+      ],
+      [
+        "import type { AIInjectionConfig, InjectionVerdict } from '../define_config.js'",
+        "import type { AIInjectionConfig, InjectionVerdict } from '../config/define_config.js'"
+      ],
+      [
+        "import { AI_INJECTION_DETECTED_METRIC, AI_INJECTION_DETECTOR_ERROR_METRIC } from '../constants.js'",
+        "import {\n  AI_INJECTION_DETECTED_METRIC,\n  AI_INJECTION_DETECTOR_ERROR_METRIC,\n} from '../config/constants.js'"
       ]
     ]
   },
@@ -929,6 +1111,14 @@
       [
         "'./sse_constants.js'",
         "'../runtime/sse_constants.js'"
+      ],
+      [
+        "import { DEFAULT_AI_MAX_ONE_SHOT_CHARS, MAX_AI_MAX_ONE_SHOT_CHARS } from '../constants.js'",
+        "import { DEFAULT_AI_MAX_ONE_SHOT_CHARS, MAX_AI_MAX_ONE_SHOT_CHARS } from '../config/constants.js'"
+      ],
+      [
+        "import type { StreamFragment } from '../types/ai_provider_contract.js'",
+        "import type { StreamFragment } from '../config/ai_provider_contract.js'"
       ]
     ]
   },
@@ -940,6 +1130,10 @@
       [
         "'../isthmus/ai_guard_audit.js'",
         "'../guards/ai_guard_audit.js'"
+      ],
+      [
+        "} from '../constants.js'",
+        "} from '../config/constants.js'"
       ]
     ]
   },
@@ -951,6 +1145,10 @@
       [
         "import type { TenantModelContract } from '@adonisjs-lasagna/saas-tenancy/types'",
         "import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'"
+      ],
+      [
+        "import { AI_FRAGMENT_MAX_CHARS, DEFAULT_AI_OUTPUT_OVERLAP_CHARS } from '../constants.js'\nimport type { AIOutputDlpConfig, RedactOutput } from '../define_config.js'\nimport type { StreamFragment } from '../types/ai_provider_contract.js'",
+        "import { AI_FRAGMENT_MAX_CHARS, DEFAULT_AI_OUTPUT_OVERLAP_CHARS } from '../config/constants.js'\nimport type { AIOutputDlpConfig, RedactOutput } from '../config/define_config.js'\nimport type { StreamFragment } from '../config/ai_provider_contract.js'"
       ]
     ]
   },
@@ -992,6 +1190,14 @@
       [
         "'./host_deadline.js'",
         "'../runtime/host_deadline.js'"
+      ],
+      [
+        "} from '../constants.js'\nimport type { AIExtractConfig } from '../define_config.js'",
+        "} from '../config/constants.js'\nimport type { AIExtractConfig } from '../config/define_config.js'"
+      ],
+      [
+        "import type { AIReference, AIReferenceResolver } from '../types/reference_resolver.js'",
+        "import type { AIReference, AIReferenceResolver } from '../config/reference_resolver.js'"
       ]
     ]
   },
@@ -1007,6 +1213,10 @@
       [
         "'./host_deadline.js'",
         "'../runtime/host_deadline.js'"
+      ],
+      [
+        "} from '../constants.js'\nimport type { AIExtractConfig } from '../define_config.js'\nimport type { AIExtractReviewContext, AIExtractReviewRule } from '../types/review_rule.js'",
+        "} from '../config/constants.js'\nimport type { AIExtractConfig } from '../config/define_config.js'\nimport type { AIExtractReviewContext, AIExtractReviewRule } from '../config/review_rule.js'"
       ]
     ]
   },
@@ -1014,13 +1224,23 @@
     "to": "packages/ai/src/gateway/schema_check.ts",
     "frozenBlob": "f15d8b79e61a2b753e19cecbd3140b0fd5673ec8",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { MAX_AI_EXACT_NUMERAL_DIGITS } from '../constants.js'",
+        "import { MAX_AI_EXACT_NUMERAL_DIGITS } from '../config/constants.js'"
+      ]
+    ]
   },
   "src/gateway/semantic_cache.ts": {
     "to": "packages/ai/src/gateway/semantic_cache.ts",
     "frozenBlob": "aaa3142e006aeb57f5eaa1a5d88fc7e9775eaaf7",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "} from '../constants.js'\nimport type { AiSemanticCacheConfig } from '../define_config.js'",
+        "} from '../config/constants.js'\nimport type { AiSemanticCacheConfig } from '../config/define_config.js'"
+      ]
+    ]
   },
   "src/gateway/sources_frame.ts": {
     "to": "packages/ai/src/gateway/sources_frame.ts",
@@ -1030,6 +1250,14 @@
       [
         "'./sse_constants.js'",
         "'../runtime/sse_constants.js'"
+      ],
+      [
+        "import { AI_SOURCES_FRAME_MAX_CHARS, AI_SOURCES_HASH_CHARS } from '../constants.js'",
+        "import { AI_SOURCES_FRAME_MAX_CHARS, AI_SOURCES_HASH_CHARS } from '../config/constants.js'"
+      ],
+      [
+        "import type { StreamFragment } from '../types/ai_provider_contract.js'",
+        "import type { StreamFragment } from '../config/ai_provider_contract.js'"
       ]
     ]
   },
@@ -1047,6 +1275,10 @@
       [
         "'./sse_constants.js'",
         "'../runtime/sse_constants.js'"
+      ],
+      [
+        "import type { StreamFragment } from '../types/ai_provider_contract.js'",
+        "import type { StreamFragment } from '../config/ai_provider_contract.js'"
       ]
     ]
   },
@@ -1104,6 +1336,14 @@
       [
         "'./host_deadline.js'",
         "'../runtime/host_deadline.js'"
+      ],
+      [
+        "import type { AIExtractConfig } from '../define_config.js'\nimport type { OutputParser } from '../types/output_parser.js'",
+        "import type { AIExtractConfig } from '../config/define_config.js'\nimport type { OutputParser } from '../config/output_parser.js'"
+      ],
+      [
+        "} from '../constants.js'",
+        "} from '../config/constants.js'"
       ]
     ]
   },
@@ -1111,7 +1351,12 @@
     "to": "packages/ai/src/gateway/tool_confirmation.ts",
     "frozenBlob": "cea75567555cf666f8395251aa8725bbf1f65c89",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "} from '../constants.js'",
+        "} from '../config/constants.js'"
+      ]
+    ]
   },
   "src/gateway/tool_gate.ts": {
     "to": "packages/ai/src/gateway/tool_gate.ts",
@@ -1133,6 +1378,14 @@
       [
         "'../isthmus/ai_guard_audit.js'",
         "'../guards/ai_guard_audit.js'"
+      ],
+      [
+        "import type { AIToolHostDefinition, AIToolsConfig, ToolScope } from '../define_config.js'\nimport type { AIToolDefinition } from '../types/ai_provider_contract.js'",
+        "import type { AIToolHostDefinition, AIToolsConfig, ToolScope } from '../config/define_config.js'\nimport type { AIToolDefinition } from '../config/ai_provider_contract.js'"
+      ],
+      [
+        "import { AI_TOOL_ARGS_SUMMARY_MAX_CHARS, MAX_TOOL_DEFS } from '../constants.js'",
+        "import { AI_TOOL_ARGS_SUMMARY_MAX_CHARS, MAX_TOOL_DEFS } from '../config/constants.js'"
       ]
     ]
   },
@@ -1148,6 +1401,10 @@
       [
         "'../isthmus/ai_guard_audit.js'",
         "'../guards/ai_guard_audit.js'"
+      ],
+      [
+        "import { DEFAULT_MAX_TOOL_ARGS_CHARS, MAX_TOOL_ARGS_CHARS } from '../constants.js'",
+        "import { DEFAULT_MAX_TOOL_ARGS_CHARS, MAX_TOOL_ARGS_CHARS } from '../config/constants.js'"
       ]
     ]
   },
@@ -1171,6 +1428,14 @@
       [
         "'./sse_constants.js'",
         "'../runtime/sse_constants.js'"
+      ],
+      [
+        "} from '../types/ai_provider_contract.js'",
+        "} from '../config/ai_provider_contract.js'"
+      ],
+      [
+        "} from '../constants.js'",
+        "} from '../config/constants.js'"
       ]
     ]
   },
@@ -1197,6 +1462,102 @@
       [
         "'./gateway/content_parts.js'",
         "'./runtime/content_parts.js'"
+      ],
+      [
+        "  defineRegulatoryProfile,\n} from './define_config.js'\n// The preset table and its names. Exported so a host can read what a preset name",
+        "  defineRegulatoryProfile,\n} from './config/define_config.js'\n// The preset table and its names. Exported so a host can read what a preset name"
+      ],
+      [
+        "export { AI_PRESETS } from './constants.js'\nexport type { AiPreset } from './constants.js'",
+        "export { AI_PRESETS } from './config/constants.js'\nexport type { AiPreset } from './config/constants.js'"
+      ],
+      [
+        "  AIProviderCircuitConfig,\n} from './define_config.js'\n// The closed vocabularies behind `outputDlp`, so a host can name a detector or an",
+        "  AIProviderCircuitConfig,\n} from './config/define_config.js'\n// The closed vocabularies behind `outputDlp`, so a host can name a detector or an"
+      ],
+      [
+        "export { AI_DLP_ACTIONS, AI_DLP_DETECTORS } from './constants.js'\nexport type { AiDlpAction, AiDlpDetector } from './constants.js'",
+        "export { AI_DLP_ACTIONS, AI_DLP_DETECTORS } from './config/constants.js'\nexport type { AiDlpAction, AiDlpDetector } from './config/constants.js'"
+      ],
+      [
+        "// the shape readable, the thing you actually have to write still guesswork.\nexport type { InjectionClassifier, InjectionVerdict, RerouteResolver } from './define_config.js'\nexport type {",
+        "// the shape readable, the thing you actually have to write still guesswork.\nexport type {"
+      ],
+      [
+        "export type {\n  AiConfig,",
+        "export type {\n  InjectionClassifier,\n  InjectionVerdict,\n  RerouteResolver,\n} from './config/define_config.js'\nexport type {\n  AiConfig,"
+      ],
+      [
+        "  ToolScope,\n} from './define_config.js'\n// The cost surface, which `AiConfig.cost` already exposes structurally but which a",
+        "  ToolScope,\n} from './config/define_config.js'\n// The cost surface, which `AiConfig.cost` already exposes structurally but which a"
+      ],
+      [
+        "export type { AICostConfig, ModelPrice, ModelPriceResolver } from './define_config.js'",
+        "export type { AICostConfig, ModelPrice, ModelPriceResolver } from './config/define_config.js'"
+      ],
+      [
+        "export type { AiSemanticCacheConfig } from './define_config.js'",
+        "export type { AiSemanticCacheConfig } from './config/define_config.js'"
+      ],
+      [
+        "export type { AIVisionConfig, AIImageSignature, AIImageSignatureClause } from './define_config.js'\nexport type { ImagePreparer, ImagePrepareRequest, PreparedImage } from './types/image_preparer.js'",
+        "export type {\n  AIVisionConfig,\n  AIImageSignature,\n  AIImageSignatureClause,\n} from './config/define_config.js'\nexport type { ImagePreparer, ImagePrepareRequest, PreparedImage } from './config/image_preparer.js'"
+      ],
+      [
+        "} from './types/document_paginator.js'\nexport { DOCUMENT_PAGINATOR_CONTRACT_VERSION } from './types/document_paginator.js'\nexport { IMAGE_PREPARER_CONTRACT_VERSION } from './types/image_preparer.js'",
+        "} from './config/document_paginator.js'\nexport { DOCUMENT_PAGINATOR_CONTRACT_VERSION } from './config/document_paginator.js'\nexport { IMAGE_PREPARER_CONTRACT_VERSION } from './config/image_preparer.js'"
+      ],
+      [
+        "export type { AIExtractConfig, AIExtractPromptTurn } from './define_config.js'\nexport type { OutputParser, OutputParseRequest } from './types/output_parser.js'\nexport { OUTPUT_PARSER_CONTRACT_VERSION } from './types/output_parser.js'",
+        "export type { AIExtractConfig, AIExtractPromptTurn } from './config/define_config.js'\nexport type { OutputParser, OutputParseRequest } from './config/output_parser.js'\nexport { OUTPUT_PARSER_CONTRACT_VERSION } from './config/output_parser.js'"
+      ],
+      [
+        "} from './types/reference_resolver.js'\nexport { REFERENCE_RESOLVER_CONTRACT_VERSION } from './types/reference_resolver.js'",
+        "} from './config/reference_resolver.js'\nexport { REFERENCE_RESOLVER_CONTRACT_VERSION } from './config/reference_resolver.js'"
+      ],
+      [
+        "} from './types/field_predicate.js'\nexport { FIELD_PREDICATE_CONTRACT_VERSION } from './types/field_predicate.js'",
+        "} from './config/field_predicate.js'\nexport { FIELD_PREDICATE_CONTRACT_VERSION } from './config/field_predicate.js'"
+      ],
+      [
+        "} from './types/review_rule.js'\nexport { EXTRACT_REVIEW_CONTRACT_VERSION } from './types/review_rule.js'",
+        "} from './config/review_rule.js'\nexport { EXTRACT_REVIEW_CONTRACT_VERSION } from './config/review_rule.js'"
+      ],
+      [
+        "// mean something. Same reasoning as the image and parser seams above.\nexport type { AIModelRouteConfig, AIModelsConfig, AITaskDeclaration } from './define_config.js'\nexport type {",
+        "// mean something. Same reasoning as the image and parser seams above.\nexport type {"
+      ],
+      [
+        "export type {\n  AiModelCapability,",
+        "export type {\n  AIModelRouteConfig,\n  AIModelsConfig,\n  AITaskDeclaration,\n} from './config/define_config.js'\nexport type {\n  AiModelCapability,"
+      ],
+      [
+        "} from './types/model_catalog.js'\nexport { AI_ROUTE_CRITERIA, MODEL_CATALOG_CONTRACT_VERSION } from './types/model_catalog.js'",
+        "} from './config/model_catalog.js'\nexport { AI_ROUTE_CRITERIA, MODEL_CATALOG_CONTRACT_VERSION } from './config/model_catalog.js'"
+      ],
+      [
+        "  RegulatoryProfile,\n} from './define_config.js'\nexport type { AiAuditRow, AiAuditEntry } from './services/ai_audit_writer.js'",
+        "  RegulatoryProfile,\n} from './config/define_config.js'\nexport type { AiAuditRow, AiAuditEntry } from './services/ai_audit_writer.js'"
+      ],
+      [
+        "export { assertAiConfig } from './validate_config.js'",
+        "export { assertAiConfig } from './config/validate_config.js'"
+      ],
+      [
+        "export { DEFAULT_AI_PROVIDER, DEFAULT_HEARTBEAT_MS } from './constants.js'",
+        "export { DEFAULT_AI_PROVIDER, DEFAULT_HEARTBEAT_MS } from './config/constants.js'"
+      ],
+      [
+        "} from './types/ai_provider_contract.js'",
+        "} from './config/ai_provider_contract.js'"
+      ],
+      [
+        "} from './types/ai_embedding_contract.js'",
+        "} from './config/ai_embedding_contract.js'"
+      ],
+      [
+        "  ResidencyResolver,\n} from './define_config.js'\nexport type { AiAuditReplicationBatch, AiAuditReplicationSink } from './gateway/audit_seam.js'",
+        "  ResidencyResolver,\n} from './config/define_config.js'\nexport type { AiAuditReplicationBatch, AiAuditReplicationSink } from './gateway/audit_seam.js'"
       ]
     ]
   },
@@ -1230,6 +1591,10 @@
       [
         "import type {\n  IsthmusEvidence,\n  IsthmusFailMode,\n  IsthmusPhase,\n  IsthmusSeverity,\n} from '@adonisjs-lasagna/saas-tenancy/types'",
         "import type {\n  IsthmusEvidence,\n  IsthmusFailMode,\n  IsthmusPhase,\n  IsthmusSeverity,\n} from '@adonisjs-lasagna/sol/types'"
+      ],
+      [
+        "    guardFile: 'src/validate_config.ts',",
+        "    guardFile: 'src/config/validate_config.ts',"
       ]
     ]
   },
@@ -1267,6 +1632,14 @@
       [
         "'../exceptions/ai_exception.js'",
         "'../runtime/ai_exception.js'"
+      ],
+      [
+        "} from '../constants.js'",
+        "} from '../config/constants.js'"
+      ],
+      [
+        "import type { AiConfig } from '../define_config.js'",
+        "import type { AiConfig } from '../config/define_config.js'"
       ]
     ]
   },
@@ -1282,6 +1655,14 @@
       [
         "'../exceptions/ai_exception.js'",
         "'../runtime/ai_exception.js'"
+      ],
+      [
+        "import { AI_INGESTION_COMPLETED_METRIC, AI_INGESTION_FAILED_METRIC } from '../constants.js'",
+        "import { AI_INGESTION_COMPLETED_METRIC, AI_INGESTION_FAILED_METRIC } from '../config/constants.js'"
+      ],
+      [
+        "import type { AiConfig } from '../define_config.js'",
+        "import type { AiConfig } from '../config/define_config.js'"
       ]
     ]
   },
@@ -1325,6 +1706,50 @@
       [
         "'../exceptions/ai_exception.js'",
         "'../runtime/ai_exception.js'"
+      ],
+      [
+        "import { AI_BATCH_JOB_NAME, AI_INGESTION_JOB_NAME } from '../constants.js'",
+        "import { AI_BATCH_JOB_NAME, AI_INGESTION_JOB_NAME } from '../config/constants.js'"
+      ],
+      [
+        "import type { MultitenancyConfigWithAi } from '../define_config.js'",
+        "import type { MultitenancyConfigWithAi } from '../config/define_config.js'"
+      ],
+      [
+        "export { AI_BATCH_JOB_NAME, AI_INGESTION_JOB_NAME } from '../constants.js'",
+        "export { AI_BATCH_JOB_NAME, AI_INGESTION_JOB_NAME } from '../config/constants.js'"
+      ],
+      [
+        "  AiPreset,\n} from '../constants.js'\nexport type {",
+        "  AiPreset,\n} from '../config/constants.js'\nexport type {"
+      ],
+      [
+        "  ToolScope,\n} from '../define_config.js'\nexport type { AIErrorCode, AI_ERROR_CODES } from '../runtime/ai_exception.js'",
+        "  ToolScope,\n} from '../config/define_config.js'\nexport type { AIErrorCode, AI_ERROR_CODES } from '../runtime/ai_exception.js'"
+      ],
+      [
+        "} from '../types/ai_embedding_contract.js'\nexport type { AIToolDefinition } from '../types/ai_provider_contract.js'",
+        "} from '../config/ai_embedding_contract.js'\nexport type { AIToolDefinition } from '../config/ai_provider_contract.js'"
+      ],
+      [
+        "} from '../types/document_paginator.js'",
+        "} from '../config/document_paginator.js'"
+      ],
+      [
+        "} from '../types/field_predicate.js'\nexport type { ImagePrepareRequest, ImagePreparer, PreparedImage } from '../types/image_preparer.js'",
+        "} from '../config/field_predicate.js'\nexport type { ImagePrepareRequest, ImagePreparer, PreparedImage } from '../config/image_preparer.js'"
+      ],
+      [
+        "} from '../types/model_catalog.js'\nexport type { OutputParseRequest, OutputParser } from '../types/output_parser.js'",
+        "} from '../config/model_catalog.js'\nexport type { OutputParseRequest, OutputParser } from '../config/output_parser.js'"
+      ],
+      [
+        "} from '../types/reference_resolver.js'",
+        "} from '../config/reference_resolver.js'"
+      ],
+      [
+        "} from '../types/review_rule.js'",
+        "} from '../config/review_rule.js'"
       ]
     ]
   },
@@ -1343,7 +1768,16 @@
     "to": "packages/ai/src/providers/claude_provider.ts",
     "frozenBlob": "45bc2b1550fb3d3e6320b390c0de1dd1493402f9",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AIProviderConfig, AIProviderName } from '../define_config.js'",
+        "import type { AIProviderConfig, AIProviderName } from '../config/define_config.js'"
+      ],
+      [
+        "} from '../types/ai_provider_contract.js'",
+        "} from '../config/ai_provider_contract.js'"
+      ]
+    ]
   },
   "src/providers/model_allowlist.ts": {
     "to": "packages/ai/src/providers/model_allowlist.ts",
@@ -1357,6 +1791,10 @@
       [
         "'../isthmus/ai_guard_audit.js'",
         "'../guards/ai_guard_audit.js'"
+      ],
+      [
+        "import type { AIProviderName } from '../define_config.js'",
+        "import type { AIProviderName } from '../config/define_config.js'"
       ]
     ]
   },
@@ -1375,7 +1813,16 @@
     "to": "packages/ai/src/providers/openai_compatible_provider.ts",
     "frozenBlob": "e3080b1aee37f4fe6d867508b9ea0faa61de744b",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AIProviderConfig, AIProviderName } from '../define_config.js'",
+        "import type { AIProviderConfig, AIProviderName } from '../config/define_config.js'"
+      ],
+      [
+        "} from '../types/ai_provider_contract.js'",
+        "} from '../config/ai_provider_contract.js'"
+      ]
+    ]
   },
   "src/providers/provider_constants.ts": {
     "to": "packages/ai/src/providers/provider_constants.ts",
@@ -1391,6 +1838,10 @@
       [
         "'../../exceptions/ai_exception.js'",
         "'../../runtime/ai_exception.js'"
+      ],
+      [
+        "import type { AIToolCall, StreamFragment } from '../../types/ai_provider_contract.js'",
+        "import type { AIToolCall, StreamFragment } from '../../config/ai_provider_contract.js'"
       ]
     ]
   },
@@ -1402,6 +1853,10 @@
       [
         "'../../exceptions/ai_exception.js'",
         "'../../runtime/ai_exception.js'"
+      ],
+      [
+        "import type { AIEmbeddingResult } from '../../types/ai_embedding_contract.js'",
+        "import type { AIEmbeddingResult } from '../../config/ai_embedding_contract.js'"
       ]
     ]
   },
@@ -1413,6 +1868,10 @@
       [
         "'../../exceptions/ai_exception.js'",
         "'../../runtime/ai_exception.js'"
+      ],
+      [
+        "import type { AIToolCall, StreamFragment } from '../../types/ai_provider_contract.js'",
+        "import type { AIToolCall, StreamFragment } from '../../config/ai_provider_contract.js'"
       ]
     ]
   },
@@ -1426,13 +1885,23 @@
     "to": "packages/ai/src/providers/wire/stop_reason.ts",
     "frozenBlob": "4399149136e2909d3e2b07c5e5c823c99a3151f7",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { StreamFragment } from '../../types/ai_provider_contract.js'",
+        "import type { StreamFragment } from '../../config/ai_provider_contract.js'"
+      ]
+    ]
   },
   "src/routes.ts": {
     "to": "packages/ai/src/routes.ts",
     "frozenBlob": "7e8a42650b88c4dd093cb534c0d817839039be5b",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { MultitenancyConfigWithAi } from './define_config.js'",
+        "import type { MultitenancyConfigWithAi } from './config/define_config.js'"
+      ]
+    ]
   },
   "src/routes/mount_gate.ts": {
     "to": "packages/ai/src/routes/mount_gate.ts",
@@ -1442,6 +1911,10 @@
       [
         "'../isthmus/ai_guard_audit.js'",
         "'../guards/ai_guard_audit.js'"
+      ],
+      [
+        "import type { AiConfig } from '../define_config.js'",
+        "import type { AiConfig } from '../config/define_config.js'"
       ]
     ]
   },
@@ -1449,7 +1922,12 @@
     "to": "packages/ai/src/routes/operations/audit.ts",
     "frozenBlob": "35f08dab9f2b5d4c8db3c717b7ae269b884c655e",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { MultitenancyConfigWithAi } from '../../define_config.js'",
+        "import type { MultitenancyConfigWithAi } from '../../config/define_config.js'"
+      ]
+    ]
   },
   "src/routes/operations/budget.ts": {
     "to": "packages/ai/src/routes/operations/budget.ts",
@@ -1494,6 +1972,10 @@
       [
         "'../../isthmus/ai_metric_counters.js'",
         "'../../guards/ai_metric_counters.js'"
+      ],
+      [
+        "import type { MultitenancyConfigWithAi } from '../../define_config.js'",
+        "import type { MultitenancyConfigWithAi } from '../../config/define_config.js'"
       ]
     ]
   },
@@ -1509,6 +1991,10 @@
       [
         "'../../isthmus/ai_metric_counters.js'",
         "'../../guards/ai_metric_counters.js'"
+      ],
+      [
+        "import type { MultitenancyConfigWithAi } from '../../define_config.js'",
+        "import type { MultitenancyConfigWithAi } from '../../config/define_config.js'"
       ]
     ]
   },
@@ -1516,13 +2002,23 @@
     "to": "packages/ai/src/routes/operations/extract.ts",
     "frozenBlob": "0dc3a7a1350c627977fc2c0d8adcd1f3d2eaf90c",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { MultitenancyConfigWithAi } from '../../define_config.js'",
+        "import type { MultitenancyConfigWithAi } from '../../config/define_config.js'"
+      ]
+    ]
   },
   "src/routes/operations/retrieve.ts": {
     "to": "packages/ai/src/routes/operations/retrieve.ts",
     "frozenBlob": "c86862282e8434c69572d8e5982f883718bc73d9",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { MultitenancyConfigWithAi } from '../../define_config.js'",
+        "import type { MultitenancyConfigWithAi } from '../../config/define_config.js'"
+      ]
+    ]
   },
   "src/sdk/contract_version.ts": {
     "to": "packages/ai/src/sdk/contract_version.ts",
@@ -1546,6 +2042,10 @@
       [
         "'../isthmus/ai_guard_audit.js'",
         "'../guards/ai_guard_audit.js'"
+      ],
+      [
+        "import { AI_ACTION_LEDGER_TABLE, TOOL_ACTION_LEDGER_TTL_MS } from '../constants.js'",
+        "import { AI_ACTION_LEDGER_TABLE, TOOL_ACTION_LEDGER_TTL_MS } from '../config/constants.js'"
       ]
     ]
   },
@@ -1557,6 +2057,14 @@
       [
         "'../isthmus/ai_guard_audit.js'",
         "'../guards/ai_guard_audit.js'"
+      ],
+      [
+        "import type { AIAnomalySummary } from '../define_config.js'",
+        "import type { AIAnomalySummary } from '../config/define_config.js'"
+      ],
+      [
+        "} from '../constants.js'",
+        "} from '../config/constants.js'"
       ]
     ]
   },
@@ -1572,6 +2080,14 @@
       [
         "import { qualifyBackofficeTable } from '@adonisjs-lasagna/saas-tenancy/sdk'",
         "import { qualifyBackofficeTable } from '@adonisjs-lasagna/sol/isolation'"
+      ],
+      [
+        "import type { AiConfig } from '../define_config.js'",
+        "import type { AiConfig } from '../config/define_config.js'"
+      ],
+      [
+        "import { AI_AUDIT_REPLICATION_TABLE, AI_AUDIT_TABLE } from '../constants.js'",
+        "import { AI_AUDIT_REPLICATION_TABLE, AI_AUDIT_TABLE } from '../config/constants.js'"
       ]
     ]
   },
@@ -1591,6 +2107,10 @@
       [
         "'../exceptions/ai_exception.js'",
         "'../runtime/ai_exception.js'"
+      ],
+      [
+        "} from '../constants.js'",
+        "} from '../config/constants.js'"
       ]
     ]
   },
@@ -1602,6 +2122,10 @@
       [
         "'../isthmus/ai_guard_audit.js'",
         "'../guards/ai_guard_audit.js'"
+      ],
+      [
+        "} from '../constants.js'",
+        "} from '../config/constants.js'"
       ]
     ]
   },
@@ -1640,6 +2164,10 @@
       [
         "'../exceptions/ai_exception.js'",
         "'../runtime/ai_exception.js'"
+      ],
+      [
+        "import { AI_AUDIT_TABLE, AI_AUDIT_LOCK_PREFIX, AI_AUDIT_ANCHOR_TIMEOUT_MS } from '../constants.js'",
+        "import {\n  AI_AUDIT_TABLE,\n  AI_AUDIT_LOCK_PREFIX,\n  AI_AUDIT_ANCHOR_TIMEOUT_MS,\n} from '../config/constants.js'"
       ]
     ]
   },
@@ -1669,6 +2197,10 @@
       [
         "import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/saas-tenancy/services'",
         "import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/sol/health'"
+      ],
+      [
+        "import type { AiConfig } from '../define_config.js'",
+        "import type { AiConfig } from '../config/define_config.js'"
       ]
     ]
   },
@@ -1684,6 +2216,10 @@
       [
         "'./redis_seam.js'",
         "'../runtime/redis_seam.js'"
+      ],
+      [
+        "import type { AiConfig } from '../define_config.js'",
+        "import type { AiConfig } from '../config/define_config.js'"
       ]
     ]
   },
@@ -1695,6 +2231,10 @@
       [
         "import type { ComplianceControl } from '@adonisjs-lasagna/saas-tenancy/services'",
         "import type { ComplianceControl } from '@adonisjs-lasagna/compliance'"
+      ],
+      [
+        "import type { MultitenancyConfigWithAi } from '../define_config.js'",
+        "import type { MultitenancyConfigWithAi } from '../config/define_config.js'"
       ]
     ]
   },
@@ -1762,6 +2302,14 @@
       [
         "import type { TenantModelContract } from '@adonisjs-lasagna/saas-tenancy/types'",
         "import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'"
+      ],
+      [
+        "import type { AiConfig } from '../define_config.js'",
+        "import type { AiConfig } from '../config/define_config.js'"
+      ],
+      [
+        "} from '../constants.js'",
+        "} from '../config/constants.js'"
       ]
     ]
   },
@@ -1782,6 +2330,14 @@
       [
         "'../gateway/host_deadline.js'",
         "'../runtime/host_deadline.js'"
+      ],
+      [
+        "import { AI_PROBE_DEADLINE_MS } from '../constants.js'",
+        "import { AI_PROBE_DEADLINE_MS } from '../config/constants.js'"
+      ],
+      [
+        "import type { AiConfig, AIProviderName } from '../define_config.js'\nimport type { AIProviderContract, AIProviderProbe } from '../types/ai_provider_contract.js'",
+        "import type { AiConfig, AIProviderName } from '../config/define_config.js'\nimport type { AIProviderContract, AIProviderProbe } from '../config/ai_provider_contract.js'"
       ]
     ]
   },
@@ -1793,6 +2349,10 @@
       [
         "import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/saas-tenancy/services'",
         "import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/sol/health'"
+      ],
+      [
+        "import type { AiConfig } from '../define_config.js'",
+        "import type { AiConfig } from '../config/define_config.js'"
       ]
     ]
   },
@@ -1804,6 +2364,10 @@
       [
         "import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/saas-tenancy/services'",
         "import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/sol/health'"
+      ],
+      [
+        "import type { AiConfig } from '../define_config.js'",
+        "import type { AiConfig } from '../config/define_config.js'"
       ]
     ]
   },
@@ -1815,6 +2379,10 @@
       [
         "import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/saas-tenancy/services'",
         "import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/sol/health'"
+      ],
+      [
+        "import type { AiConfig } from '../define_config.js'",
+        "import type { AiConfig } from '../config/define_config.js'"
       ]
     ]
   },
@@ -1826,6 +2394,10 @@
       [
         "import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/saas-tenancy/services'",
         "import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/sol/health'"
+      ],
+      [
+        "import type { AiConfig } from '../define_config.js'",
+        "import type { AiConfig } from '../config/define_config.js'"
       ]
     ]
   },
@@ -1853,6 +2425,10 @@
       [
         "'../isthmus/ai_guard_audit.js'",
         "'../guards/ai_guard_audit.js'"
+      ],
+      [
+        "import type { AIProviderContract } from '../types/ai_provider_contract.js'\nimport type { AiConfig } from '../define_config.js'",
+        "import type { AIProviderContract } from '../config/ai_provider_contract.js'\nimport type { AiConfig } from '../config/define_config.js'"
       ]
     ]
   },
@@ -1876,6 +2452,10 @@
       [
         "'./resilience_seam.js'",
         "'../runtime/resilience_seam.js'"
+      ],
+      [
+        "} from '../constants.js'",
+        "} from '../config/constants.js'"
       ]
     ]
   },
@@ -1887,6 +2467,10 @@
       [
         "import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/saas-tenancy/services'",
         "import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/sol/health'"
+      ],
+      [
+        "import type { AiConfig } from '../define_config.js'",
+        "import type { AiConfig } from '../config/define_config.js'"
       ]
     ]
   },
@@ -1898,6 +2482,10 @@
       [
         "import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/saas-tenancy/services'",
         "import type { DoctorCheck, DiagnosisIssue } from '@adonisjs-lasagna/sol/health'"
+      ],
+      [
+        "import type { AiConfig, AIToolHostDefinition } from '../define_config.js'",
+        "import type { AiConfig, AIToolHostDefinition } from '../config/define_config.js'"
       ]
     ]
   },
@@ -1905,7 +2493,12 @@
     "to": "packages/ai/src/services/audit_replication.ts",
     "frozenBlob": "428e3fcb780fa35755eb14d9373fd54c6d636e1f",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { MAX_AI_AUDIT_RECEIPT_LENGTH } from '../constants.js'",
+        "import { MAX_AI_AUDIT_RECEIPT_LENGTH } from '../config/constants.js'"
+      ]
+    ]
   },
   "src/services/batch_offload.ts": {
     "to": "packages/ai/src/services/batch_offload.ts",
@@ -1926,6 +2519,10 @@
       [
         "'./redis_seam.js'",
         "'../runtime/redis_seam.js'"
+      ],
+      [
+        "import { AI_COMPANION_SUBSCRIBE_TIMEOUT_MS } from '../constants.js'",
+        "import { AI_COMPANION_SUBSCRIBE_TIMEOUT_MS } from '../config/constants.js'"
       ]
     ]
   },
@@ -1941,6 +2538,10 @@
       [
         "'../exceptions/ai_exception.js'",
         "'../runtime/ai_exception.js'"
+      ],
+      [
+        "} from '../constants.js'",
+        "} from '../config/constants.js'"
       ]
     ]
   },
@@ -1964,6 +2565,10 @@
       [
         "'./redis_keyspace.js'",
         "'../runtime/redis_keyspace.js'"
+      ],
+      [
+        "} from '../constants.js'",
+        "} from '../config/constants.js'"
       ]
     ]
   },
@@ -1999,6 +2604,10 @@
       [
         "'./resilience_seam.js'",
         "'../runtime/resilience_seam.js'"
+      ],
+      [
+        "} from '../constants.js'",
+        "} from '../config/constants.js'"
       ]
     ]
   },
@@ -2006,7 +2615,12 @@
     "to": "packages/ai/src/services/embedding_binding.ts",
     "frozenBlob": "48fa971af4987072a3972530fcb06fec26d7bdf5",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "} from '../constants.js'",
+        "} from '../config/constants.js'"
+      ]
+    ]
   },
   "src/services/embedding_ingestion_service.ts": {
     "to": "packages/ai/src/services/embedding_ingestion_service.ts",
@@ -2042,7 +2656,12 @@
     "to": "packages/ai/src/services/embedding_provider_registry.ts",
     "frozenBlob": "a61d062a44c3efbb1bf46de713250650924eb4fe",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AIEmbeddingProviderContract } from '../types/ai_embedding_contract.js'\nimport type { AIEmbeddingConfig } from '../define_config.js'",
+        "import type { AIEmbeddingProviderContract } from '../config/ai_embedding_contract.js'\nimport type { AIEmbeddingConfig } from '../config/define_config.js'"
+      ]
+    ]
   },
   "src/services/extraction_feedback.ts": {
     "to": "packages/ai/src/services/extraction_feedback.ts",
@@ -2060,6 +2679,10 @@
       [
         "'../isthmus/ai_guard_audit.js'",
         "'../guards/ai_guard_audit.js'"
+      ],
+      [
+        "import { AI_EXTRACTION_FEEDBACK_TABLE } from '../constants.js'",
+        "import { AI_EXTRACTION_FEEDBACK_TABLE } from '../config/constants.js'"
       ]
     ]
   },
@@ -2086,6 +2709,10 @@
       [
         "'../exceptions/ai_exception.js'",
         "'../runtime/ai_exception.js'"
+      ],
+      [
+        "import { AI_BATCH_JOB_NAME, AI_INGESTION_JOB_NAME } from '../constants.js'",
+        "import { AI_BATCH_JOB_NAME, AI_INGESTION_JOB_NAME } from '../config/constants.js'"
       ]
     ]
   },
@@ -2101,6 +2728,14 @@
       [
         "'../gateway/host_deadline.js'",
         "'../runtime/host_deadline.js'"
+      ],
+      [
+        "import type { AIModelsConfig } from '../define_config.js'\nimport type { AiModelStatus, ModelCatalogEntry } from '../types/model_catalog.js'",
+        "import type { AIModelsConfig } from '../config/define_config.js'\nimport type { AiModelStatus, ModelCatalogEntry } from '../config/model_catalog.js'"
+      ],
+      [
+        "} from '../constants.js'",
+        "} from '../config/constants.js'"
       ]
     ]
   },
@@ -2112,6 +2747,14 @@
       [
         "'../isthmus/ai_guard_audit.js'",
         "'../guards/ai_guard_audit.js'"
+      ],
+      [
+        "} from '../types/model_catalog.js'",
+        "} from '../config/model_catalog.js'"
+      ],
+      [
+        "import { MAX_AI_ROUTE_PRICE_PROBES } from '../constants.js'",
+        "import { MAX_AI_ROUTE_PRICE_PROBES } from '../config/constants.js'"
       ]
     ]
   },
@@ -2127,6 +2770,10 @@
       [
         "'../isthmus/ai_guard_audit.js'",
         "'../guards/ai_guard_audit.js'"
+      ],
+      [
+        "} from '../constants.js'\nimport type { AIProviderCircuitConfig, RerouteResolver } from '../define_config.js'",
+        "} from '../config/constants.js'\nimport type { AIProviderCircuitConfig, RerouteResolver } from '../config/define_config.js'"
       ]
     ]
   },
@@ -2134,7 +2781,12 @@
     "to": "packages/ai/src/services/redis_keyspace.ts",
     "frozenBlob": "32d59205bd186ebffb1c6d5679a3d17c5fc6114b",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { AI_REDIS_MGET_CHUNK, AI_REDIS_SCAN_BATCH } from '../constants.js'",
+        "import { AI_REDIS_MGET_CHUNK, AI_REDIS_SCAN_BATCH } from '../config/constants.js'"
+      ]
+    ]
   },
   "src/services/redis_seam.ts": {
     "to": "packages/ai/src/services/redis_seam.ts",
@@ -2154,6 +2806,10 @@
       [
         "'../gateway/host_deadline.js'",
         "'../runtime/host_deadline.js'"
+      ],
+      [
+        "import { MAX_AI_REROUTE_CONSENT_MS } from '../constants.js'",
+        "import { MAX_AI_REROUTE_CONSENT_MS } from '../config/constants.js'"
       ]
     ]
   },
@@ -2173,6 +2829,10 @@
       [
         "'../exceptions/ai_exception.js'",
         "'../runtime/ai_exception.js'"
+      ],
+      [
+        "import type { AiConfig, AIProviderConfig, ResidencyPosture } from '../define_config.js'",
+        "import type { AiConfig, AIProviderConfig, ResidencyPosture } from '../config/define_config.js'"
       ]
     ]
   },
@@ -2228,7 +2888,16 @@
     "to": "packages/ai/src/services/task_requirements.ts",
     "frozenBlob": "f5a5915835aa4209b58e2439ed0d83ed1bd07fc4",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AIModelsConfig, AITaskDeclaration } from '../define_config.js'\nimport type { AiModelCapability } from '../types/model_catalog.js'",
+        "import type { AIModelsConfig, AITaskDeclaration } from '../config/define_config.js'\nimport type { AiModelCapability } from '../config/model_catalog.js'"
+      ],
+      [
+        "import { MAX_AI_TASK_NAME_CHARS } from '../constants.js'",
+        "import { MAX_AI_TASK_NAME_CHARS } from '../config/constants.js'"
+      ]
+    ]
   },
   "src/services/tenant_liveness_watcher.ts": {
     "to": "packages/ai/src/services/tenant_liveness_watcher.ts",
@@ -2265,6 +2934,10 @@
       [
         "'../isthmus/ai_guard_audit.js'",
         "'../guards/ai_guard_audit.js'"
+      ],
+      [
+        "import type { AIProviderConfig, AiConfig } from '../define_config.js'\nimport { DEFAULT_AI_PROVIDER } from '../constants.js'",
+        "import type { AIProviderConfig, AiConfig } from '../config/define_config.js'\nimport { DEFAULT_AI_PROVIDER } from '../config/constants.js'"
       ]
     ]
   },
@@ -2288,6 +2961,14 @@
       [
         "'../isthmus/ai_guard_audit.js'",
         "'../guards/ai_guard_audit.js'"
+      ],
+      [
+        "import type { AIToolHostDefinition, AIToolsConfig, ToolScope } from '../define_config.js'\nimport type { AIMessage, AIToolCall } from '../types/ai_provider_contract.js'",
+        "import type { AIToolHostDefinition, AIToolsConfig, ToolScope } from '../config/define_config.js'\nimport type { AIMessage, AIToolCall } from '../config/ai_provider_contract.js'"
+      ],
+      [
+        "} from '../constants.js'",
+        "} from '../config/constants.js'"
       ]
     ]
   },
@@ -2316,6 +2997,14 @@
       [
         "'../exceptions/ai_exception.js'",
         "'../runtime/ai_exception.js'"
+      ],
+      [
+        "} from '../constants.js'",
+        "} from '../config/constants.js'"
+      ],
+      [
+        "import type { RetrievalScope } from '../define_config.js'",
+        "import type { RetrievalScope } from '../config/define_config.js'"
       ]
     ]
   },
@@ -2327,6 +3016,14 @@
       [
         "import type { TenantModelContract } from '@adonisjs-lasagna/saas-tenancy/types'",
         "import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'"
+      ],
+      [
+        "import type { AIProviderContract } from '../types/ai_provider_contract.js'\nimport type { AIEmbeddingProviderContract } from '../types/ai_embedding_contract.js'\nimport type { ImagePreparer, PreparedImage } from '../types/image_preparer.js'",
+        "import type { AIProviderContract } from '../config/ai_provider_contract.js'\nimport type { AIEmbeddingProviderContract } from '../config/ai_embedding_contract.js'\nimport type { ImagePreparer, PreparedImage } from '../config/image_preparer.js'"
+      ],
+      [
+        "} from '../types/document_paginator.js'\nimport { IMAGE_PREPARER_CONTRACT_VERSION } from '../types/image_preparer.js'\nimport type { OutputParser } from '../types/output_parser.js'\nimport { OUTPUT_PARSER_CONTRACT_VERSION } from '../types/output_parser.js'\nimport type { ModelCatalogResolver } from '../types/model_catalog.js'\nimport { MODEL_CATALOG_CONTRACT_VERSION } from '../types/model_catalog.js'",
+        "} from '../config/document_paginator.js'\nimport { IMAGE_PREPARER_CONTRACT_VERSION } from '../config/image_preparer.js'\nimport type { OutputParser } from '../config/output_parser.js'\nimport { OUTPUT_PARSER_CONTRACT_VERSION } from '../config/output_parser.js'\nimport type { ModelCatalogResolver } from '../config/model_catalog.js'\nimport { MODEL_CATALOG_CONTRACT_VERSION } from '../config/model_catalog.js'"
       ]
     ]
   },
@@ -2347,6 +3044,26 @@
       [
         "  EvalDocumentScore,\n  EvalReport,\n} from './eval_score.js'",
         "  EvalDocumentScore,\n  EvalReport,\n} from './eval_score.js'\n\n// THE TYPES THIS ENTRY'S OWN SIGNATURES REACH, published rather than left forgotten.\n//\n// Every name below appeared in a published signature of this entry while the entry exported no name\n// for it, so api-extractor wrote an `ae-forgotten-export` warning INTO `etc/*.api.md` and the golden\n// shipped carrying its own complaint. `03-public-surface.md` section 2a names that exact shape, and\n// `01-diagnosis.md` names it as the habit of the tree sol replaces: the public-surface tool's own\n// warnings sitting committed inside the golden it diffs against. ABI-02 refuses it now, which is how\n// the AI carry found them.\n//\n// The set is TRANSITIVE and was closed by iteration rather than by reading: publishing a type\n// publishes its own references' names into the report in turn, so the first pass over this entry\n// raised 36 names and each pass after it raised what the previous one revealed.\n//\n// They are `export type` and never `export`, so the RUNTIME surface does not move: what a host could\n// import before these lines is what it can import after. What changes is that a signature naming one\n// of these is nameable by the host that has to satisfy it, which is the only reason a published\n// signature may mention a type at all.\nexport type { AIProviderName } from '../define_config.js'\nexport type {\n  CompiledExtractSchema,\n  ExtractPathStep,\n  ReferenceField,\n} from '../gateway/extract_schema.js'\nexport type { AiStopDisposition } from '../providers/wire/stop_reason.js'\nexport type {\n  AIEmbeddingCapabilities,\n  AIEmbeddingProviderContract,\n  AIEmbeddingRequest,\n  AIEmbeddingResult,\n} from '../types/ai_embedding_contract.js'\nexport type {\n  AICapabilities,\n  AIContentPart,\n  AIImagePart,\n  AIMessage,\n  AIProbeReason,\n  AIProviderContract,\n  AIProviderProbe,\n  AIStreamRequest,\n  AITextPart,\n  AIToolCall,\n  AIToolDefinition,\n  StreamFragment,\n} from '../types/ai_provider_contract.js'\nexport type {\n  DocumentPage,\n  DocumentPaginateRequest,\n  DocumentPaginator,\n  PaginatedDocument,\n} from '../types/document_paginator.js'\nexport type { ImagePrepareRequest, ImagePreparer, PreparedImage } from '../types/image_preparer.js'\nexport type {\n  AiModelCapability,\n  AiModelStatus,\n  ModelCatalog,\n  ModelCatalogEntry,\n  ModelCatalogRequest,\n  ModelCatalogResolver,\n} from '../types/model_catalog.js'\nexport type { OutputParseRequest, OutputParser } from '../types/output_parser.js'"
+      ],
+      [
+        "export type { AIProviderName } from '../define_config.js'",
+        "export type { AIProviderName } from '../config/define_config.js'"
+      ],
+      [
+        "} from '../types/ai_embedding_contract.js'",
+        "} from '../config/ai_embedding_contract.js'"
+      ],
+      [
+        "} from '../types/ai_provider_contract.js'",
+        "} from '../config/ai_provider_contract.js'"
+      ],
+      [
+        "} from '../types/document_paginator.js'\nexport type { ImagePrepareRequest, ImagePreparer, PreparedImage } from '../types/image_preparer.js'",
+        "} from '../config/document_paginator.js'\nexport type { ImagePrepareRequest, ImagePreparer, PreparedImage } from '../config/image_preparer.js'"
+      ],
+      [
+        "} from '../types/model_catalog.js'\nexport type { OutputParseRequest, OutputParser } from '../types/output_parser.js'",
+        "} from '../config/model_catalog.js'\nexport type { OutputParseRequest, OutputParser } from '../config/output_parser.js'"
       ]
     ]
   },
@@ -2354,13 +3071,31 @@
     "to": "packages/ai/src/testing/mock_ai_provider.ts",
     "frozenBlob": "9a6941f3c02d144ca62222c14787cca24c3a510d",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AIProviderName } from '../define_config.js'",
+        "import type { AIProviderName } from '../config/define_config.js'"
+      ],
+      [
+        "} from '../types/ai_provider_contract.js'",
+        "} from '../config/ai_provider_contract.js'"
+      ]
+    ]
   },
   "src/testing/mock_embedding_provider.ts": {
     "to": "packages/ai/src/testing/mock_embedding_provider.ts",
     "frozenBlob": "d0f48759bb3b7b7c8d4111a0989194575d3548ee",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AIProviderName } from '../define_config.js'",
+        "import type { AIProviderName } from '../config/define_config.js'"
+      ],
+      [
+        "} from '../types/ai_embedding_contract.js'",
+        "} from '../config/ai_embedding_contract.js'"
+      ]
+    ]
   },
   "src/testing/reset_provider_circuit.ts": {
     "to": "packages/ai/src/testing/reset_provider_circuit.ts",
@@ -2372,19 +3107,38 @@
     "to": "packages/ai/src/tools.ts",
     "frozenBlob": "d7aa9b4a27061aabbab699739a7328faf63f878c",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "  ToolContext,\n  ToolScope,\n} from './define_config.js'\n\n/**",
+        "  ToolContext,\n  ToolScope,\n} from './config/define_config.js'\n\n/**"
+      ],
+      [
+        "} from './define_config.js'\nexport type { AIToolCall, AIToolDefinition } from './types/ai_provider_contract.js'",
+        "} from './config/define_config.js'\nexport type { AIToolCall, AIToolDefinition } from './config/ai_provider_contract.js'"
+      ]
+    ]
   },
   "src/types/ai_embedding_contract.ts": {
     "to": "packages/ai/src/types/ai_embedding_contract.ts",
     "frozenBlob": "b7622d356f6fec4be007cd1ab94d62cabf9557ff",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AIProviderName } from '../define_config.js'",
+        "import type { AIProviderName } from './define_config.js'"
+      ]
+    ]
   },
   "src/types/ai_provider_contract.ts": {
     "to": "packages/ai/src/types/ai_provider_contract.ts",
     "frozenBlob": "30f4ef4def4394bad8e6e297a4d21a4036413b63",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AIProviderName } from '../define_config.js'",
+        "import type { AIProviderName } from './define_config.js'"
+      ]
+    ]
   },
   "src/types/document_paginator.ts": {
     "to": "packages/ai/src/types/document_paginator.ts",
@@ -2462,6 +3216,18 @@
       [
         "'./isthmus/ai_guard_audit.js'",
         "'./guards/ai_guard_audit.js'"
+      ],
+      [
+        "import { compileExtractSchema } from './gateway/extract_schema.js'\nimport { IMAGE_PREPARER_CONTRACT_VERSION } from './types/image_preparer.js'\nimport { DOCUMENT_PAGINATOR_CONTRACT_VERSION } from './types/document_paginator.js'",
+        "import { compileExtractSchema } from '../gateway/extract_schema.js'\nimport { IMAGE_PREPARER_CONTRACT_VERSION } from './image_preparer.js'\nimport { DOCUMENT_PAGINATOR_CONTRACT_VERSION } from './document_paginator.js'"
+      ],
+      [
+        "import { OUTPUT_PARSER_CONTRACT_VERSION } from './types/output_parser.js'\nimport { REFERENCE_RESOLVER_CONTRACT_VERSION } from './types/reference_resolver.js'\nimport { FIELD_PREDICATE_CONTRACT_VERSION } from './types/field_predicate.js'\nimport { EXTRACT_REVIEW_CONTRACT_VERSION } from './types/review_rule.js'\nimport type { AIExtractReviewRule } from './types/review_rule.js'\nimport type { AIFieldPredicate } from './types/field_predicate.js'\nimport { AI_ROUTE_CRITERIA, MODEL_CATALOG_CONTRACT_VERSION } from './types/model_catalog.js'\nimport { emitAiGuardEvent } from './guards/ai_guard_audit.js'",
+        "import { OUTPUT_PARSER_CONTRACT_VERSION } from './output_parser.js'\nimport { REFERENCE_RESOLVER_CONTRACT_VERSION } from './reference_resolver.js'\nimport { FIELD_PREDICATE_CONTRACT_VERSION } from './field_predicate.js'\nimport { EXTRACT_REVIEW_CONTRACT_VERSION } from './review_rule.js'\nimport type { AIExtractReviewRule } from './review_rule.js'\nimport type { AIFieldPredicate } from './field_predicate.js'\nimport { AI_ROUTE_CRITERIA, MODEL_CATALOG_CONTRACT_VERSION } from './model_catalog.js'\nimport { emitAiGuardEvent } from '../guards/ai_guard_audit.js'"
+      ],
+      [
+        "} from './compliance/capabilities.js'",
+        "} from '../compliance/capabilities.js'"
       ]
     ]
   },
@@ -2527,6 +3293,10 @@
       [
         "'@adonisjs-lasagna/saas-tenancy'",
         "'@adonisjs-lasagna/sol'"
+      ],
+      [
+        "import { AI_EMBEDDINGS_TABLE, DEFAULT_EMBEDDING_DIM, MAX_EMBEDDING_DIM } from '../src/constants.js'",
+        "import {\n  AI_EMBEDDINGS_TABLE,\n  DEFAULT_EMBEDDING_DIM,\n  MAX_EMBEDDING_DIM,\n} from '../src/config/constants.js'"
       ]
     ]
   },
@@ -2567,7 +3337,12 @@
     "to": "packages/ai/tests/@architecture/boundaries/ai_invariant_10_priced_egress.spec.ts",
     "frozenBlob": "65925e7d1616ab43755fae7d8acd62e3faf5c3cd",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "const VALIDATE = 'packages/ai/src/validate_config.ts'",
+        "const VALIDATE = 'packages/ai/src/config/validate_config.ts'"
+      ]
+    ]
   },
   "tests/@architecture/boundaries/ai_invariant_11_content_free_telemetry.spec.ts": {
     "to": "packages/ai/tests/@architecture/boundaries/ai_invariant_11_content_free_telemetry.spec.ts",
@@ -2577,6 +3352,10 @@
       [
         "'packages/ai/src/isthmus/ai_metric_counters.ts'",
         "'packages/ai/src/guards/ai_metric_counters.ts'"
+      ],
+      [
+        "const CONSTANTS = 'packages/ai/src/constants.ts'",
+        "const CONSTANTS = 'packages/ai/src/config/constants.ts'"
       ]
     ]
   },
@@ -2600,6 +3379,10 @@
       [
         "'packages/ai/src/gateway/content_parts.ts'",
         "'packages/ai/src/runtime/content_parts.ts'"
+      ],
+      [
+        "          path: 'packages/ai/src/types/ai_provider_contract.ts',",
+        "          path: 'packages/ai/src/config/ai_provider_contract.ts',"
       ]
     ]
   },
@@ -2619,7 +3402,32 @@
     "to": "packages/ai/tests/@architecture/boundaries/ai_invariant_4_system_prompt_purity.spec.ts",
     "frozenBlob": "40b22259c887a8a3f30ab294ec165cdd4f747ac9",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "        path: 'src/types/ai_provider_contract.ts',",
+        "        path: 'src/config/ai_provider_contract.ts',"
+      ],
+      [
+        "      { path: 'src/define_config.ts', source: '  prompt?: readonly AIExtractPromptTurn[]' },",
+        "      { path: 'src/config/define_config.ts', source: '  prompt?: readonly AIExtractPromptTurn[]' },"
+      ],
+      [
+        "      { path: 'src/define_config.ts', source: '  maxPromptChars?: number' },",
+        "      { path: 'src/config/define_config.ts', source: '  maxPromptChars?: number' },"
+      ],
+      [
+        "        path: 'src/define_config.ts',",
+        "        path: 'src/config/define_config.ts',"
+      ],
+      [
+        "      { path: 'src/define_config.ts', source: '  systemPrompt?: PromptResolver' },",
+        "      { path: 'src/config/define_config.ts', source: '  systemPrompt?: PromptResolver' },"
+      ],
+      [
+        "      { path: 'src/define_config.ts', source: '  // never prompt?: (ctx) => turns' },",
+        "      { path: 'src/config/define_config.ts', source: '  // never prompt?: (ctx) => turns' },"
+      ]
+    ]
   },
   "tests/@architecture/boundaries/ai_invariant_5_append_only_audit.spec.ts": {
     "to": "packages/ai/tests/@architecture/boundaries/ai_invariant_5_append_only_audit.spec.ts",
@@ -2643,7 +3451,20 @@
     "to": "packages/ai/tests/@architecture/boundaries/ai_invariant_9_provider_circuit_egress.spec.ts",
     "frozenBlob": "7b5e23aef8603c2e039f339826d5e7f03534d080",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "      selectAuditedPaths([\n        'packages/ai/src/routes.ts',\n        'packages/ai/src/validate_config.ts',\n        'packages/ai/src/gateway/tool_loop.ts',\n      ]),",
+        "      selectAuditedPaths([\n        'packages/ai/src/routes.ts',\n        'packages/ai/src/config/validate_config.ts',\n        'packages/ai/src/gateway/tool_loop.ts',\n      ]),"
+      ],
+      [
+        "      [\n        'packages/ai/src/routes.ts',\n        'packages/ai/src/validate_config.ts',\n        'packages/ai/src/gateway/tool_loop.ts',\n      ]",
+        "      [\n        'packages/ai/src/routes.ts',\n        'packages/ai/src/config/validate_config.ts',\n        'packages/ai/src/gateway/tool_loop.ts',\n      ]"
+      ],
+      [
+        "      'packages/ai/src/validate_config.ts', // where a boot-time probe would go",
+        "      'packages/ai/src/config/validate_config.ts', // where a boot-time probe would go"
+      ]
+    ]
   },
   "tests/@architecture/boundaries/ai_no_baked_models.spec.ts": {
     "to": "packages/ai/tests/@architecture/boundaries/ai_no_baked_models.spec.ts",
@@ -2659,6 +3480,10 @@
       [
         "'packages/ai/src/exceptions/ai_exception.ts'",
         "'packages/ai/src/runtime/ai_exception.ts'"
+      ],
+      [
+        "const CONSTANTS = 'packages/ai/src/constants.ts'",
+        "const CONSTANTS = 'packages/ai/src/config/constants.ts'"
       ]
     ]
   },
@@ -2689,7 +3514,12 @@
     "to": "packages/ai/tests/@architecture/boundaries/ai_route_module_budget.spec.ts",
     "frozenBlob": "6bc50623b2b5c5ed8ba9051cea0162c0d36bd74e",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "      'src/define_config.ts',",
+        "      'src/config/define_config.ts',"
+      ]
+    ]
   },
   "tests/@architecture/boundaries/ai_route_reason_depth.spec.ts": {
     "to": "packages/ai/tests/@architecture/boundaries/ai_route_reason_depth.spec.ts",
@@ -2713,7 +3543,12 @@
     "to": "packages/ai/tests/@architecture/boundaries/ai_span_taxonomy.spec.ts",
     "frozenBlob": "7de1370236f7aa3f2351ec1b578a5642f6087981",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { AI_SPAN } from '../../../src/constants.js'",
+        "import { AI_SPAN } from '../../../src/config/constants.js'"
+      ]
+    ]
   },
   "tests/@architecture/boundaries/ai_tenant_migrations_wiring.spec.ts": {
     "to": "packages/ai/tests/@architecture/boundaries/ai_tenant_migrations_wiring.spec.ts",
@@ -2766,6 +3601,14 @@
       [
         "'../../../src/isthmus/ai_guard_audit.js'",
         "'../../../src/guards/ai_guard_audit.js'"
+      ],
+      [
+        "import { assertAiConfig } from '../../../src/validate_config.js'",
+        "import { assertAiConfig } from '../../../src/config/validate_config.js'"
+      ],
+      [
+        "import type { AiConfig } from '../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../src/config/define_config.js'"
       ]
     ]
   },
@@ -2773,13 +3616,31 @@
     "to": "packages/ai/tests/@architecture/contracts/ai_config_keys_match_interface.spec.ts",
     "frozenBlob": "08cfad5fd0e47202d3f55bfb9fb641155107e279",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { AI_CONFIG_KEYS } from '../../../src/validate_config.js'",
+        "import { AI_CONFIG_KEYS } from '../../../src/config/validate_config.js'"
+      ],
+      [
+        "const SOURCE = new URL('../../../src/define_config.ts', import.meta.url)",
+        "const SOURCE = new URL('../../../src/config/define_config.ts', import.meta.url)"
+      ],
+      [
+        "  if (fields === null) throw new Error('interface AiConfig not found in src/define_config.ts')",
+        "  if (fields === null)\n    throw new Error('interface AiConfig not found in src/config/define_config.ts')"
+      ]
+    ]
   },
   "tests/@architecture/contracts/ai_confirmation_lifetime_relations.spec.ts": {
     "to": "packages/ai/tests/@architecture/contracts/ai_confirmation_lifetime_relations.spec.ts",
     "frozenBlob": "dc5404a3bef1c09cfdabff2f52da4e5984d20b64",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "} from '../../../src/constants.js'\nimport { MAX_IDEMPOTENCY_TTL_MS } from '../../../src/validate_config.js'",
+        "} from '../../../src/config/constants.js'\nimport { MAX_IDEMPOTENCY_TTL_MS } from '../../../src/config/validate_config.js'"
+      ]
+    ]
   },
   "tests/@architecture/contracts/ai_operation_descriptor_total.spec.ts": {
     "to": "packages/ai/tests/@architecture/contracts/ai_operation_descriptor_total.spec.ts",
@@ -2791,7 +3652,12 @@
     "to": "packages/ai/tests/@architecture/contracts/ai_preset_table_is_frozen.spec.ts",
     "frozenBlob": "bdd19e6fe50726c6533246ae1f34baacf3b63a56",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { AI_PRESETS } from '../../../src/constants.js'",
+        "import { AI_PRESETS } from '../../../src/config/constants.js'"
+      ]
+    ]
   },
   "tests/@architecture/contracts/ai_semantic_cache_sharing_total.spec.ts": {
     "to": "packages/ai/tests/@architecture/contracts/ai_semantic_cache_sharing_total.spec.ts",
@@ -2803,7 +3669,12 @@
     "to": "packages/ai/tests/@architecture/contracts/contracts_embeddings_ddl_matches_migration.spec.ts",
     "frozenBlob": "795ab2dee54053aa34087d94c52ce532e0d60ecc",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "} from '../../../src/constants.js'",
+        "} from '../../../src/config/constants.js'"
+      ]
+    ]
   },
   "tests/@architecture/contracts/contracts_testkit_ddl_matches_stub.spec.ts": {
     "to": "packages/ai/tests/@architecture/contracts/contracts_testkit_ddl_matches_stub.spec.ts",
@@ -2854,7 +3725,12 @@
     "to": "packages/ai/tests/@architecture/docs/ai_generated_matrix_golden.spec.ts",
     "frozenBlob": "9f816f5dca6ffda25063ae4160aeb04df9bc76b7",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AiConfig, MultitenancyConfigWithAi } from '../../../src/define_config.js'",
+        "import type { AiConfig, MultitenancyConfigWithAi } from '../../../src/config/define_config.js'"
+      ]
+    ]
   },
   "tests/@architecture/docs/ai_guard_catalogue_documented.spec.ts": {
     "to": "packages/ai/tests/@architecture/docs/ai_guard_catalogue_documented.spec.ts",
@@ -2882,7 +3758,12 @@
     "to": "packages/ai/tests/@architecture/docs/ai_migrations_documented.spec.ts",
     "frozenBlob": "0f3990ff0f7a5e1c35f1b51686728fa14a8d8d97",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { AI_EMBEDDINGS_TABLE } from '../../../src/constants.js'",
+        "import { AI_EMBEDDINGS_TABLE } from '../../../src/config/constants.js'"
+      ]
+    ]
   },
   "tests/@architecture/docs/ai_runbook_covers_guards.spec.ts": {
     "to": "packages/ai/tests/@architecture/docs/ai_runbook_covers_guards.spec.ts",
@@ -2915,19 +3796,38 @@
     "to": "packages/ai/tests/@architecture/docs/docs_ai_preset_table_documented.spec.ts",
     "frozenBlob": "5811419bfea0977d6dd4d83874041de13e477a8d",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { AI_PRESETS } from '../../../src/constants.js'",
+        "import { AI_PRESETS } from '../../../src/config/constants.js'"
+      ]
+    ]
   },
   "tests/@architecture/docs/docs_ai_surface_documented.spec.ts": {
     "to": "packages/ai/tests/@architecture/docs/docs_ai_surface_documented.spec.ts",
     "frozenBlob": "f826648b74686fba5472468354640ded0dfd46c9",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "const DEFINE_CONFIG = PKG_ROOT + 'src/define_config.ts'",
+        "const DEFINE_CONFIG = PKG_ROOT + 'src/config/define_config.ts'"
+      ],
+      [
+        "const MODEL_CATALOG_TYPES = PKG_ROOT + 'src/types/model_catalog.ts'\nconst FIELD_PREDICATE_TYPES = PKG_ROOT + 'src/types/field_predicate.ts'\nconst REVIEW_RULE_TYPES = PKG_ROOT + 'src/types/review_rule.ts'",
+        "const MODEL_CATALOG_TYPES = PKG_ROOT + 'src/config/model_catalog.ts'\nconst FIELD_PREDICATE_TYPES = PKG_ROOT + 'src/config/field_predicate.ts'\nconst REVIEW_RULE_TYPES = PKG_ROOT + 'src/config/review_rule.ts'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/integration/behavior_ai_config_boot.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/integration/behavior_ai_config_boot.spec.ts",
     "frozenBlob": "64953b417623cf8f827c829ec61ef2e163de3f0b",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { assertAiConfig } from '../../../../src/validate_config.js'\nimport { defineAiConfig } from '../../../../src/define_config.js'",
+        "import { assertAiConfig } from '../../../../src/config/validate_config.js'\nimport { defineAiConfig } from '../../../../src/config/define_config.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/integration/behavior_ai_di_wiring.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/integration/behavior_ai_di_wiring.spec.ts",
@@ -2972,7 +3872,12 @@
     "to": "packages/ai/tests/@guarantees/behavior/integration/behavior_providers_real.spec.ts",
     "frozenBlob": "9d06daa13fb640e04c72b9a6435f28818b7eed34",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AIProviderContract } from '../../../../src/types/ai_provider_contract.js'",
+        "import type { AIProviderContract } from '../../../../src/config/ai_provider_contract.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_ai_audit_anchor_best_effort.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_ai_audit_anchor_best_effort.spec.ts",
@@ -3004,6 +3909,10 @@
       [
         "'../../../../src/exceptions/ai_exception.js'",
         "'../../../../src/runtime/ai_exception.js'"
+      ],
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
       ]
     ]
   },
@@ -3060,6 +3969,10 @@
       [
         "'../../../../src/exceptions/ai_exception.js'",
         "'../../../../src/runtime/ai_exception.js'"
+      ],
+      [
+        "import type { MultitenancyConfigWithAi } from '../../../../src/define_config.js'",
+        "import type { MultitenancyConfigWithAi } from '../../../../src/config/define_config.js'"
       ]
     ]
   },
@@ -3088,7 +4001,16 @@
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_ai_config.spec.ts",
     "frozenBlob": "a5969a5895555e627da8941189c6d85e55153cc9",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { assertAiConfig } from '../../../../src/validate_config.js'\nimport { EXTRACT_REVIEW_CONTRACT_VERSION } from '../../../../src/types/review_rule.js'",
+        "import { assertAiConfig } from '../../../../src/config/validate_config.js'\nimport { EXTRACT_REVIEW_CONTRACT_VERSION } from '../../../../src/config/review_rule.js'"
+      ],
+      [
+        "} from '../../../../src/constants.js'\nimport { defineAiConfig, type AiConfig } from '../../../../src/define_config.js'",
+        "} from '../../../../src/config/constants.js'\nimport { defineAiConfig, type AiConfig } from '../../../../src/config/define_config.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_ai_cost_budget_posture.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_ai_cost_budget_posture.spec.ts",
@@ -3105,13 +4027,23 @@
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_ai_cost_config.spec.ts",
     "frozenBlob": "22dc7e38b949f6b6204158a4a143ef3386108060",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { assertAiConfig } from '../../../../src/validate_config.js'\nimport { MAX_AI_CHARS_PER_TOKEN, MAX_AI_COST_CURRENCY_CHARS } from '../../../../src/constants.js'\nimport type { AICostConfig, AiConfig } from '../../../../src/define_config.js'",
+        "import { assertAiConfig } from '../../../../src/config/validate_config.js'\nimport {\n  MAX_AI_CHARS_PER_TOKEN,\n  MAX_AI_COST_CURRENCY_CHARS,\n} from '../../../../src/config/constants.js'\nimport type { AICostConfig, AiConfig } from '../../../../src/config/define_config.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_ai_cost_estimator.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_ai_cost_estimator.spec.ts",
     "frozenBlob": "2e7f15d32a1784cc33b7d0ae671171991a4530f8",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "} from '../../../../src/constants.js'",
+        "} from '../../../../src/config/constants.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_ai_embedding_binding_check.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_ai_embedding_binding_check.spec.ts",
@@ -3121,6 +4053,10 @@
       [
         "import type { TenantModelContract } from '@adonisjs-lasagna/saas-tenancy/types'",
         "import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'"
+      ],
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
       ]
     ]
   },
@@ -3132,6 +4068,14 @@
       [
         "import type { DoctorContext } from '@adonisjs-lasagna/saas-tenancy/services'",
         "import type { DoctorContext } from '@adonisjs-lasagna/sol/health'"
+      ],
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
+      ],
+      [
+        "} from '../../../../src/types/ai_provider_contract.js'",
+        "} from '../../../../src/config/ai_provider_contract.js'"
       ]
     ]
   },
@@ -3143,6 +4087,10 @@
       [
         "import { SafeFetchError } from '@adonisjs-lasagna/saas-tenancy/safe-fetch'",
         "import { SafeFetchError } from '@adonisjs-lasagna/sol/egress'"
+      ],
+      [
+        "import type { AIStreamRequest } from '../../../../src/types/ai_provider_contract.js'",
+        "import type { AIStreamRequest } from '../../../../src/config/ai_provider_contract.js'"
       ]
     ]
   },
@@ -3165,6 +4113,10 @@
       [
         "import type { DoctorContext } from '@adonisjs-lasagna/saas-tenancy/services'",
         "import type { DoctorContext } from '@adonisjs-lasagna/sol/health'"
+      ],
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
       ]
     ]
   },
@@ -3172,7 +4124,12 @@
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_ai_membership_gate_doctor_message.spec.ts",
     "frozenBlob": "e4df01bdd62c083893d4f3b9e0588dfaa283393f",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_ai_metric_families.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_ai_metric_families.spec.ts",
@@ -3186,6 +4143,10 @@
       [
         "'../../../../src/isthmus/ai_guard_audit.js'",
         "'../../../../src/guards/ai_guard_audit.js'"
+      ],
+      [
+        "} from '../../../../src/constants.js'",
+        "} from '../../../../src/config/constants.js'"
       ]
     ]
   },
@@ -3193,7 +4154,12 @@
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_ai_models_config.spec.ts",
     "frozenBlob": "c593980c8a91072e9c8177ae29bc47e835ccbce7",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { assertAiConfig } from '../../../../src/validate_config.js'\nimport { MAX_AI_MODEL_CATALOG_TIMEOUT_MS } from '../../../../src/constants.js'\nimport { MODEL_CATALOG_CONTRACT_VERSION } from '../../../../src/types/model_catalog.js'\nimport type { AIModelsConfig, AiConfig } from '../../../../src/define_config.js'",
+        "import { assertAiConfig } from '../../../../src/config/validate_config.js'\nimport { MAX_AI_MODEL_CATALOG_TIMEOUT_MS } from '../../../../src/config/constants.js'\nimport { MODEL_CATALOG_CONTRACT_VERSION } from '../../../../src/config/model_catalog.js'\nimport type { AIModelsConfig, AiConfig } from '../../../../src/config/define_config.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_ai_policy_effective_dates.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_ai_policy_effective_dates.spec.ts",
@@ -3211,7 +4177,16 @@
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_ai_preset_expands_into_real_blocks.spec.ts",
     "frozenBlob": "ffd45507208feaa156529cd9dcfeb2913cd6ff86",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { AI_PRESETS, AI_DLP_DETECTORS } from '../../../../src/constants.js'",
+        "import { AI_PRESETS, AI_DLP_DETECTORS } from '../../../../src/config/constants.js'"
+      ],
+      [
+        "} from '../../../../src/define_config.js'",
+        "} from '../../../../src/config/define_config.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_ai_retrieval_gate_doctor_message.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_ai_retrieval_gate_doctor_message.spec.ts",
@@ -3221,6 +4196,10 @@
       [
         "import type { DoctorContext } from '@adonisjs-lasagna/saas-tenancy/services'",
         "import type { DoctorContext } from '@adonisjs-lasagna/sol/health'"
+      ],
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
       ]
     ]
   },
@@ -3228,7 +4207,12 @@
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_ai_span_phases.spec.ts",
     "frozenBlob": "29feda3ac1306ce1a7e39f960e63d1fb435ef1fd",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { AI_SPAN } from '../../../../src/constants.js'\nimport type { AiConfig } from '../../../../src/define_config.js'",
+        "import { AI_SPAN } from '../../../../src/config/constants.js'\nimport type { AiConfig } from '../../../../src/config/define_config.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_ai_tools_doctor_message.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_ai_tools_doctor_message.spec.ts",
@@ -3238,6 +4222,10 @@
       [
         "import type { DoctorContext } from '@adonisjs-lasagna/saas-tenancy/services'",
         "import type { DoctorContext } from '@adonisjs-lasagna/sol/health'"
+      ],
+      [
+        "import type { AiConfig, AIToolHostDefinition } from '../../../../src/define_config.js'",
+        "import type { AiConfig, AIToolHostDefinition } from '../../../../src/config/define_config.js'"
       ]
     ]
   },
@@ -3267,7 +4255,12 @@
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_audit_replication_byte_identical.spec.ts",
     "frozenBlob": "01a715db74d330f6421887cababc8b464f306007",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "} from '../../../../src/constants.js'",
+        "} from '../../../../src/config/constants.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_batch_job_partial_failure.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_batch_job_partial_failure.spec.ts",
@@ -3307,6 +4300,14 @@
       [
         "'../../../../src/exceptions/ai_exception.js'",
         "'../../../../src/runtime/ai_exception.js'"
+      ],
+      [
+        "import type { AIProviderContract } from '../../../../src/types/ai_provider_contract.js'",
+        "import type { AIProviderContract } from '../../../../src/config/ai_provider_contract.js'"
+      ],
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
       ]
     ]
   },
@@ -3314,37 +4315,71 @@
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_chat_controller_streams_sse.spec.ts",
     "frozenBlob": "b1d2139d0fb96438b85bc5c1a4f4109a3c6a49de",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_chat_controller_tool_loop.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_chat_controller_tool_loop.spec.ts",
     "frozenBlob": "64c6e60f3a00f79545270082d938833457419147",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AIToolHostDefinition } from '../../../../src/define_config.js'",
+        "import type { AIToolHostDefinition } from '../../../../src/config/define_config.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_chat_memory_flow.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_chat_memory_flow.spec.ts",
     "frozenBlob": "ca9e72f24ebc5270c2aabaeaa33b5ef2fdc04040",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_chat_rag_flow.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_chat_rag_flow.spec.ts",
     "frozenBlob": "cc141c7cecd5125197e155f0421a903428c27b4d",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'\nimport type { AIMessage, AIProviderContract } from '../../../../src/types/ai_provider_contract.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'\nimport type { AIMessage, AIProviderContract } from '../../../../src/config/ai_provider_contract.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_chat_semantic_near_hit.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_chat_semantic_near_hit.spec.ts",
     "frozenBlob": "cf6c9b8ae0b94aabda7c2ee651acfb8589985228",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
+      ],
+      [
+        "} from '../../../../src/constants.js'\nimport type { AIProviderContract } from '../../../../src/types/ai_provider_contract.js'",
+        "} from '../../../../src/config/constants.js'\nimport type { AIProviderContract } from '../../../../src/config/ai_provider_contract.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_companion_session_lifecycle.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_companion_session_lifecycle.spec.ts",
     "frozenBlob": "1641cbf2804f025b3cf915db1591a879094ef7a3",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { aiCompanionSessionMetric } from '../../../../src/constants.js'\nimport type { AiConfig } from '../../../../src/define_config.js'",
+        "import { aiCompanionSessionMetric } from '../../../../src/config/constants.js'\nimport type { AiConfig } from '../../../../src/config/define_config.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_content_parts.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_content_parts.spec.ts",
@@ -3354,6 +4389,10 @@
       [
         "'../../../../src/gateway/content_parts.js'",
         "'../../../../src/runtime/content_parts.js'"
+      ],
+      [
+        "import type { AIImagePart } from '../../../../src/types/ai_provider_contract.js'",
+        "import type { AIImagePart } from '../../../../src/config/ai_provider_contract.js'"
       ]
     ]
   },
@@ -3361,7 +4400,12 @@
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_document_paginate.spec.ts",
     "frozenBlob": "6dca8f869eb4b9dce75492354c1f70f621f1e1b5",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "} from '../../../../src/types/document_paginator.js'",
+        "} from '../../../../src/config/document_paginator.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_embed_batch_submit.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_embed_batch_submit.spec.ts",
@@ -3382,6 +4426,10 @@
       [
         "'../../../../src/exceptions/ai_exception.js'",
         "'../../../../src/runtime/ai_exception.js'"
+      ],
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
       ]
     ]
   },
@@ -3433,7 +4481,12 @@
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_embedding_provider_registry.spec.ts",
     "frozenBlob": "cb1c833fb89b453845f812ead37054d4335c07a5",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AIEmbeddingConfig } from '../../../../src/define_config.js'",
+        "import type { AIEmbeddingConfig } from '../../../../src/config/define_config.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_eval_score.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_eval_score.spec.ts",
@@ -3455,6 +4508,22 @@
       [
         "'../../../../src/exceptions/ai_exception.js'",
         "'../../../../src/runtime/ai_exception.js'"
+      ],
+      [
+        "} from '../../../../src/constants.js'",
+        "} from '../../../../src/config/constants.js'"
+      ],
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'\nimport type { AIExtractReviewRule } from '../../../../src/types/review_rule.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'\nimport type { AIExtractReviewRule } from '../../../../src/config/review_rule.js'"
+      ],
+      [
+        "import type { AIReference, AIReferenceContext } from '../../../../src/types/reference_resolver.js'",
+        "import type { AIReference, AIReferenceContext } from '../../../../src/config/reference_resolver.js'"
+      ],
+      [
+        "} from '../../../../src/types/ai_provider_contract.js'",
+        "} from '../../../../src/config/ai_provider_contract.js'"
       ]
     ]
   },
@@ -3468,19 +4537,34 @@
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_extraction_dlp_posture_capability.spec.ts",
     "frozenBlob": "9b970037c2ce29cc8dd959f13e1ac529c4504d59",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_field_predicates.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_field_predicates.spec.ts",
     "frozenBlob": "0af63b622e9209e22f139ff58a88ccd19efe5338",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AIFieldPredicate } from '../../../../src/types/field_predicate.js'",
+        "import type { AIFieldPredicate } from '../../../../src/config/field_predicate.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_fragment_pipeline.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_fragment_pipeline.spec.ts",
     "frozenBlob": "d878cab7bf9b81d5ab6490399d0cc19bf484f014",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'",
+        "import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_gate_chain_order.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_gate_chain_order.spec.ts",
@@ -3490,6 +4574,10 @@
       [
         "'../../../../src/exceptions/ai_exception.js'",
         "'../../../../src/runtime/ai_exception.js'"
+      ],
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
       ]
     ]
   },
@@ -3520,6 +4608,10 @@
       [
         "'../../../../src/services/resilience_seam.js'",
         "'../../../../src/runtime/resilience_seam.js'"
+      ],
+      [
+        "} from '../../../../src/constants.js'",
+        "} from '../../../../src/config/constants.js'"
       ]
     ]
   },
@@ -3533,13 +4625,23 @@
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_image_prepare.spec.ts",
     "frozenBlob": "2e2b8585ed9e8a0807e5a27bc8812be29283295e",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { ImagePreparer, PreparedImage } from '../../../../src/types/image_preparer.js'",
+        "import type { ImagePreparer, PreparedImage } from '../../../../src/config/image_preparer.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_image_preparer_conformance.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_image_preparer_conformance.spec.ts",
     "frozenBlob": "ed8d037849e6608e171a9676990647de2832a356",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { ImagePreparer, PreparedImage } from '../../../../src/types/image_preparer.js'",
+        "import type { ImagePreparer, PreparedImage } from '../../../../src/config/image_preparer.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_ingestion_offload_lifecycle.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_ingestion_offload_lifecycle.spec.ts",
@@ -3557,7 +4659,12 @@
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_memory_context.spec.ts",
     "frozenBlob": "9b785e1cad13720c320e6f1b0e2ee9632e237cc5",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AIMessage, StreamFragment } from '../../../../src/types/ai_provider_contract.js'",
+        "import type { AIMessage, StreamFragment } from '../../../../src/config/ai_provider_contract.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_memory_doctor.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_memory_doctor.spec.ts",
@@ -3567,6 +4674,10 @@
       [
         "import type { DoctorContext } from '@adonisjs-lasagna/saas-tenancy/services'",
         "import type { DoctorContext } from '@adonisjs-lasagna/sol/health'"
+      ],
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
       ]
     ]
   },
@@ -3592,25 +4703,49 @@
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_mock_provider.spec.ts",
     "frozenBlob": "69eaa8363adbb2befe8f50e69855d3db632c7aac",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'",
+        "import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_model_catalog_admission.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_model_catalog_admission.spec.ts",
     "frozenBlob": "e02c248c31fcf7100988d58eb3d3b82a4397899f",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { MAX_AI_MODEL_CATALOG_ENTRIES } from '../../../../src/constants.js'",
+        "import { MAX_AI_MODEL_CATALOG_ENTRIES } from '../../../../src/config/constants.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_model_catalog_conformance.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_model_catalog_conformance.spec.ts",
     "frozenBlob": "851338874b0348fb3d1112f9976fe13461c02a21",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { MODEL_CATALOG_CONTRACT_VERSION } from '../../../../src/types/model_catalog.js'",
+        "import { MODEL_CATALOG_CONTRACT_VERSION } from '../../../../src/config/model_catalog.js'"
+      ],
+      [
+        "  ModelCatalogResolver,\n} from '../../../../src/types/model_catalog.js'\n",
+        "  ModelCatalogResolver,\n} from '../../../../src/config/model_catalog.js'\n"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_model_router.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_model_router.spec.ts",
     "frozenBlob": "a9ae9a881a4b44fe6aed1c443155c860deacf713",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AiRouteCriterion, ModelCatalogEntry } from '../../../../src/types/model_catalog.js'\nimport { MAX_AI_ROUTE_PRICE_PROBES } from '../../../../src/constants.js'",
+        "import type { AiRouteCriterion, ModelCatalogEntry } from '../../../../src/config/model_catalog.js'\nimport { MAX_AI_ROUTE_PRICE_PROBES } from '../../../../src/config/constants.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_model_stop_reason.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_model_stop_reason.spec.ts",
@@ -3622,13 +4757,27 @@
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_observability.spec.ts",
     "frozenBlob": "17f009afc750f0ba42acdc5a02e064d32f66c8e3",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { AI_SPAN } from '../../../../src/constants.js'",
+        "import { AI_SPAN } from '../../../../src/config/constants.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_one_shot_drain.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_one_shot_drain.spec.ts",
     "frozenBlob": "2e2cb0e9aaa9843797fa44a6a2a82eb1f381bc68",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "} from '../../../../src/constants.js'",
+        "} from '../../../../src/config/constants.js'"
+      ],
+      [
+        "import type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'",
+        "import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_openai_sse.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_openai_sse.spec.ts",
@@ -3645,19 +4794,38 @@
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_output_parser_conformance.spec.ts",
     "frozenBlob": "4f37257c0247758b2e89001031434288616e54f8",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { OUTPUT_PARSER_CONTRACT_VERSION } from '../../../../src/types/output_parser.js'\nimport type { OutputParser } from '../../../../src/types/output_parser.js'",
+        "import { OUTPUT_PARSER_CONTRACT_VERSION } from '../../../../src/config/output_parser.js'\nimport type { OutputParser } from '../../../../src/config/output_parser.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_output_redaction_flow.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_output_redaction_flow.spec.ts",
     "frozenBlob": "a35dc2493b34a47e7ed415e7363608292bc87397",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AiConfig, AIOutputDlpConfig, RedactOutput } from '../../../../src/define_config.js'\nimport type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'\nimport { AI_DLP_MASK, AI_OUTPUT_DLP_METRICS } from '../../../../src/constants.js'",
+        "import type {\n  AiConfig,\n  AIOutputDlpConfig,\n  RedactOutput,\n} from '../../../../src/config/define_config.js'\nimport type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'\nimport { AI_DLP_MASK, AI_OUTPUT_DLP_METRICS } from '../../../../src/config/constants.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_provider_circuit_config.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_provider_circuit_config.spec.ts",
     "frozenBlob": "7c5d3da4628bb3b5637b6ece699e17ca4a196c1f",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { assertAiConfig } from '../../../../src/validate_config.js'",
+        "import { assertAiConfig } from '../../../../src/config/validate_config.js'"
+      ],
+      [
+        "} from '../../../../src/constants.js'\nimport type { AiConfig } from '../../../../src/define_config.js'",
+        "} from '../../../../src/config/constants.js'\nimport type { AiConfig } from '../../../../src/config/define_config.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_provider_failure_taxonomy.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_provider_failure_taxonomy.spec.ts",
@@ -3671,6 +4839,10 @@
       [
         "'../../../../src/exceptions/ai_exception.js'",
         "'../../../../src/runtime/ai_exception.js'"
+      ],
+      [
+        "import type { AIStreamRequest } from '../../../../src/types/ai_provider_contract.js'",
+        "import type { AIStreamRequest } from '../../../../src/config/ai_provider_contract.js'"
       ]
     ]
   },
@@ -3684,19 +4856,38 @@
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_providers.spec.ts",
     "frozenBlob": "d5345bfa61fd92e1f08750f679db6cd9335a1e46",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AIStreamRequest } from '../../../../src/types/ai_provider_contract.js'",
+        "import type { AIStreamRequest } from '../../../../src/config/ai_provider_contract.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_reference_gate.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_reference_gate.spec.ts",
     "frozenBlob": "e14767945ed57eb4c4f9faac83c9f37c6f1fa10c",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AIReference, AIReferenceContext } from '../../../../src/types/reference_resolver.js'",
+        "import type { AIReference, AIReferenceContext } from '../../../../src/config/reference_resolver.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_reroute_consent.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_reroute_consent.spec.ts",
     "frozenBlob": "34b8ae8a022bb8177b544a3baa811954a43d9934",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { RerouteResolver } from '../../../../src/define_config.js'",
+        "import type { RerouteResolver } from '../../../../src/config/define_config.js'"
+      ],
+      [
+        "import { MAX_AI_REROUTE_CONSENT_MS } from '../../../../src/constants.js'",
+        "import { MAX_AI_REROUTE_CONSENT_MS } from '../../../../src/config/constants.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_retrieval_service.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_retrieval_service.spec.ts",
@@ -3721,6 +4912,10 @@
       [
         "'../../../../src/exceptions/ai_exception.js'",
         "'../../../../src/runtime/ai_exception.js'"
+      ],
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
       ]
     ]
   },
@@ -3734,13 +4929,23 @@
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_semantic_cache_config.spec.ts",
     "frozenBlob": "f77fed643256534dd2d531cb8807da94e754c303",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { assertAiConfig } from '../../../../src/validate_config.js'\nimport type { AiConfig, AiSemanticCacheConfig } from '../../../../src/define_config.js'\nimport { AI_IDEMPOTENCY_MAX_BYTES } from '../../../../src/constants.js'",
+        "import { assertAiConfig } from '../../../../src/config/validate_config.js'\nimport type { AiConfig, AiSemanticCacheConfig } from '../../../../src/config/define_config.js'\nimport { AI_IDEMPOTENCY_MAX_BYTES } from '../../../../src/config/constants.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_semantic_similarity_geometry.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_semantic_similarity_geometry.spec.ts",
     "frozenBlob": "9fd1016ebdb304597e7c349a8f7a5d5be09d9623",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { DEFAULT_AI_SEMANTIC_INDEX_ENTRIES } from '../../../../src/constants.js'",
+        "import { DEFAULT_AI_SEMANTIC_INDEX_ENTRIES } from '../../../../src/config/constants.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_sources_frame.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_sources_frame.spec.ts",
@@ -3750,6 +4955,10 @@
       [
         "'../../../../src/gateway/sse_constants.js'",
         "'../../../../src/runtime/sse_constants.js'"
+      ],
+      [
+        "} from '../../../../src/constants.js'",
+        "} from '../../../../src/config/constants.js'"
       ]
     ]
   },
@@ -3767,6 +4976,10 @@
       [
         "'../../../../src/exceptions/ai_exception.js'",
         "'../../../../src/runtime/ai_exception.js'"
+      ],
+      [
+        "import type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'",
+        "import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'"
       ]
     ]
   },
@@ -3774,19 +4987,34 @@
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_stream_model_stop.spec.ts",
     "frozenBlob": "2aa20478600c146fb5da1dbe1c2c032be9798c05",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'",
+        "import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_structured_output.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_structured_output.spec.ts",
     "frozenBlob": "7c823ab54400d457733379a078fd61c115c1850d",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { OutputParser } from '../../../../src/types/output_parser.js'",
+        "import type { OutputParser } from '../../../../src/config/output_parser.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_task_requirements.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_task_requirements.spec.ts",
     "frozenBlob": "36bd26732ffdf79c5a6f317119f353e05d35e1c1",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { MAX_AI_TASK_NAME_CHARS } from '../../../../src/constants.js'\nimport type { AIModelsConfig } from '../../../../src/define_config.js'",
+        "import { MAX_AI_TASK_NAME_CHARS } from '../../../../src/config/constants.js'\nimport type { AIModelsConfig } from '../../../../src/config/define_config.js'"
+      ]
+    ]
   },
   "tests/@guarantees/behavior/unit/behavior_tool_executor.spec.ts": {
     "to": "packages/ai/tests/@guarantees/behavior/unit/behavior_tool_executor.spec.ts",
@@ -3800,6 +5028,10 @@
       [
         "'../../../../src/exceptions/ai_exception.js'",
         "'../../../../src/runtime/ai_exception.js'"
+      ],
+      [
+        "} from '../../../../src/define_config.js'\nimport type { AIToolCall } from '../../../../src/types/ai_provider_contract.js'",
+        "} from '../../../../src/config/define_config.js'\nimport type { AIToolCall } from '../../../../src/config/ai_provider_contract.js'"
       ]
     ]
   },
@@ -3815,6 +5047,10 @@
       [
         "'../../../../src/exceptions/ai_exception.js'",
         "'../../../../src/runtime/ai_exception.js'"
+      ],
+      [
+        "import type { AIToolHostDefinition, AIToolsConfig } from '../../../../src/define_config.js'",
+        "import type { AIToolHostDefinition, AIToolsConfig } from '../../../../src/config/define_config.js'"
       ]
     ]
   },
@@ -3826,6 +5062,14 @@
       [
         "'../../../../src/exceptions/ai_exception.js'",
         "'../../../../src/runtime/ai_exception.js'"
+      ],
+      [
+        "import { AI_TOKENS_QUOTA } from '../../../../src/constants.js'",
+        "import { AI_TOKENS_QUOTA } from '../../../../src/config/constants.js'"
+      ],
+      [
+        "} from '../../../../src/types/ai_provider_contract.js'",
+        "} from '../../../../src/config/ai_provider_contract.js'"
       ]
     ]
   },
@@ -3873,6 +5117,10 @@
       [
         "import { getConfig } from '@adonisjs-lasagna/saas-tenancy'",
         "import { getConfig } from '@adonisjs-lasagna/sol'"
+      ],
+      [
+        "} from '../../../../src/constants.js'",
+        "} from '../../../../src/config/constants.js'"
       ]
     ]
   },
@@ -3913,6 +5161,10 @@
       [
         "import { mapWithConcurrency } from '@adonisjs-lasagna/saas-tenancy/internal'",
         "import { mapWithConcurrency } from '@adonisjs-lasagna/sol/sdk'"
+      ],
+      [
+        "import type { AIToolHostDefinition, AIToolsConfig } from '../../../../src/define_config.js'",
+        "import type { AIToolHostDefinition, AIToolsConfig } from '../../../../src/config/define_config.js'"
       ]
     ]
   },
@@ -3932,6 +5184,10 @@
       [
         "'../../../../src/exceptions/ai_exception.js'",
         "'../../../../src/runtime/ai_exception.js'"
+      ],
+      [
+        "import type { AIToolHostDefinition, AIToolsConfig } from '../../../../src/define_config.js'",
+        "import type { AIToolHostDefinition, AIToolsConfig } from '../../../../src/config/define_config.js'"
       ]
     ]
   },
@@ -3969,6 +5225,10 @@
       [
         "import type { TenantModelContract } from '@adonisjs-lasagna/saas-tenancy/types'",
         "import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'"
+      ],
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
       ]
     ]
   },
@@ -3988,6 +5248,10 @@
       [
         "'../../../../src/exceptions/ai_exception.js'",
         "'../../../../src/runtime/ai_exception.js'"
+      ],
+      [
+        "import type { AIToolHostDefinition, AIToolsConfig } from '../../../../src/define_config.js'",
+        "import type { AIToolHostDefinition, AIToolsConfig } from '../../../../src/config/define_config.js'"
       ]
     ]
   },
@@ -4012,13 +5276,27 @@
     "to": "packages/ai/tests/@guarantees/performance/unit/performance_streaming.spec.ts",
     "frozenBlob": "b29f4f41f61466c96b80eb99ad41bf78ad420f25",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'",
+        "import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'"
+      ]
+    ]
   },
   "tests/@guarantees/performance/unit/performance_tools_bounded_queries.spec.ts": {
     "to": "packages/ai/tests/@guarantees/performance/unit/performance_tools_bounded_queries.spec.ts",
     "frozenBlob": "1337790ab5dfecf1cf0189ed7d8a12ecf1ac92f0",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AIToolHostDefinition, AIToolsConfig } from '../../../../src/define_config.js'",
+        "import type { AIToolHostDefinition, AIToolsConfig } from '../../../../src/config/define_config.js'"
+      ],
+      [
+        "import type { AIStreamRequest, StreamFragment } from '../../../../src/types/ai_provider_contract.js'",
+        "import type {\n  AIStreamRequest,\n  StreamFragment,\n} from '../../../../src/config/ai_provider_contract.js'"
+      ]
+    ]
   },
   "tests/@guarantees/resilience/integration/resilience_ai_audit_anchor_down_isolated.spec.ts": {
     "to": "packages/ai/tests/@guarantees/resilience/integration/resilience_ai_audit_anchor_down_isolated.spec.ts",
@@ -4103,6 +5381,10 @@
       [
         "import type { TenantModelContract } from '@adonisjs-lasagna/saas-tenancy/types'",
         "import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'"
+      ],
+      [
+        "import { AI_TOKENS_QUOTA } from '../../../../src/constants.js'",
+        "import { AI_TOKENS_QUOTA } from '../../../../src/config/constants.js'"
       ]
     ]
   },
@@ -4110,13 +5392,27 @@
     "to": "packages/ai/tests/@guarantees/resilience/unit/resilience_chat_client_disconnect_mid_stream.spec.ts",
     "frozenBlob": "c6fd4cbc8cfb4f6ba4011603579a577d542d77a1",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "} from '../../../../src/types/ai_provider_contract.js'",
+        "} from '../../../../src/config/ai_provider_contract.js'"
+      ],
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
+      ]
+    ]
   },
   "tests/@guarantees/resilience/unit/resilience_chat_idempotency_outage_degrades.spec.ts": {
     "to": "packages/ai/tests/@guarantees/resilience/unit/resilience_chat_idempotency_outage_degrades.spec.ts",
     "frozenBlob": "3caca1022cb5ed756811a607bfb482d6759f8f81",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
+      ]
+    ]
   },
   "tests/@guarantees/resilience/unit/resilience_chat_suspend_mid_stream_aborts.spec.ts": {
     "to": "packages/ai/tests/@guarantees/resilience/unit/resilience_chat_suspend_mid_stream_aborts.spec.ts",
@@ -4126,6 +5422,14 @@
       [
         "import { TenantSuspended } from '@adonisjs-lasagna/saas-tenancy/events'",
         "import { TenantSuspended } from '@adonisjs-lasagna/sol/events'"
+      ],
+      [
+        "} from '../../../../src/types/ai_provider_contract.js'",
+        "} from '../../../../src/config/ai_provider_contract.js'"
+      ],
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
       ]
     ]
   },
@@ -4150,7 +5454,12 @@
     "to": "packages/ai/tests/@guarantees/resilience/unit/resilience_companion_stream_releases_everything.spec.ts",
     "frozenBlob": "edb805854c9580e637b12a3fdd85796fe3b578d8",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "} from '../../../../src/constants.js'",
+        "} from '../../../../src/config/constants.js'"
+      ]
+    ]
   },
   "tests/@guarantees/resilience/unit/resilience_companion_tick_never_escapes.spec.ts": {
     "to": "packages/ai/tests/@guarantees/resilience/unit/resilience_companion_tick_never_escapes.spec.ts",
@@ -4178,7 +5487,16 @@
     "to": "packages/ai/tests/@guarantees/resilience/unit/resilience_model_catalog_unavailable_fail_closed.spec.ts",
     "frozenBlob": "68864a8a153a49b970e05a43767ecb6e7a50b507",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { DEFAULT_AI_MODEL_CATALOG_TIMEOUT_MS } from '../../../../src/constants.js'",
+        "import { DEFAULT_AI_MODEL_CATALOG_TIMEOUT_MS } from '../../../../src/config/constants.js'"
+      ],
+      [
+        "import type { AIModelsConfig } from '../../../../src/define_config.js'",
+        "import type { AIModelsConfig } from '../../../../src/config/define_config.js'"
+      ]
+    ]
   },
   "tests/@guarantees/resilience/unit/resilience_provider_circuit_one_outcome_per_call.spec.ts": {
     "to": "packages/ai/tests/@guarantees/resilience/unit/resilience_provider_circuit_one_outcome_per_call.spec.ts",
@@ -4188,6 +5506,10 @@
       [
         "'../../../../src/exceptions/ai_exception.js'",
         "'../../../../src/runtime/ai_exception.js'"
+      ],
+      [
+        "import type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'",
+        "import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'"
       ]
     ]
   },
@@ -4199,6 +5521,10 @@
       [
         "'../../../../src/exceptions/ai_exception.js'",
         "'../../../../src/runtime/ai_exception.js'"
+      ],
+      [
+        "import { MAX_AI_PROVIDER_CIRCUIT_KEYS } from '../../../../src/constants.js'",
+        "import { MAX_AI_PROVIDER_CIRCUIT_KEYS } from '../../../../src/config/constants.js'"
       ]
     ]
   },
@@ -4210,6 +5536,10 @@
       [
         "'../../../../src/exceptions/ai_exception.js'",
         "'../../../../src/runtime/ai_exception.js'"
+      ],
+      [
+        "import type { AIStreamRequest } from '../../../../src/types/ai_provider_contract.js'",
+        "import type { AIStreamRequest } from '../../../../src/config/ai_provider_contract.js'"
       ]
     ]
   },
@@ -4225,6 +5555,10 @@
       [
         "'../../../../src/services/resilience_seam.js'",
         "'../../../../src/runtime/resilience_seam.js'"
+      ],
+      [
+        "} from '../../../../src/constants.js'",
+        "} from '../../../../src/config/constants.js'"
       ]
     ]
   },
@@ -4242,6 +5576,10 @@
       [
         "'../../../../src/exceptions/ai_exception.js'",
         "'../../../../src/runtime/ai_exception.js'"
+      ],
+      [
+        "import type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'",
+        "import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'"
       ]
     ]
   },
@@ -4374,6 +5712,10 @@
       [
         "'../../../../src/isthmus/ai_guard_audit.js'",
         "'../../../../src/guards/ai_guard_audit.js'"
+      ],
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
       ]
     ]
   },
@@ -4389,6 +5731,10 @@
       [
         "'../../../../src/isthmus/ai_guard_audit.js'",
         "'../../../../src/guards/ai_guard_audit.js'"
+      ],
+      [
+        "import { MAX_AI_ANOMALY_TRACKED_KEYS } from '../../../../src/constants.js'",
+        "import { MAX_AI_ANOMALY_TRACKED_KEYS } from '../../../../src/config/constants.js'"
       ]
     ]
   },
@@ -4410,6 +5756,10 @@
       [
         "import type { TenantModelContract } from '@adonisjs-lasagna/saas-tenancy/types'",
         "import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'"
+      ],
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
       ]
     ]
   },
@@ -4427,6 +5777,10 @@
       [
         "'../../../../src/exceptions/ai_exception.js'",
         "'../../../../src/runtime/ai_exception.js'"
+      ],
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
       ]
     ]
   },
@@ -4452,6 +5806,10 @@
       [
         "'../../../../src/isthmus/ai_guard_audit.js'",
         "'../../../../src/guards/ai_guard_audit.js'"
+      ],
+      [
+        "import { MAX_AI_AUDIT_PAGE, MAX_AI_AUDIT_PAGE_SIZE } from '../../../../src/constants.js'",
+        "import { MAX_AI_AUDIT_PAGE, MAX_AI_AUDIT_PAGE_SIZE } from '../../../../src/config/constants.js'"
       ]
     ]
   },
@@ -4467,6 +5825,10 @@
       [
         "'../../../../src/exceptions/ai_exception.js'",
         "'../../../../src/runtime/ai_exception.js'"
+      ],
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
       ]
     ]
   },
@@ -4541,6 +5903,10 @@
       [
         "'../../../../src/isthmus/ai_guard_audit.js'",
         "'../../../../src/guards/ai_guard_audit.js'"
+      ],
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
       ]
     ]
   },
@@ -4571,6 +5937,10 @@
       [
         "'../../../../src/isthmus/ai_guard_audit.js'",
         "'../../../../src/guards/ai_guard_audit.js'"
+      ],
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
       ]
     ]
   },
@@ -4578,7 +5948,12 @@
     "to": "packages/ai/tests/@guarantees/security/unit/security_ai_preset_unresolved_refuses_boot.spec.ts",
     "frozenBlob": "63a7e27b65cf82669dc2a564dfd82dc99db3d16e",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { assertAiConfig } from '../../../../src/validate_config.js'\nimport { defineAiConfig, type AiConfig } from '../../../../src/define_config.js'",
+        "import { assertAiConfig } from '../../../../src/config/validate_config.js'\nimport { defineAiConfig, type AiConfig } from '../../../../src/config/define_config.js'"
+      ]
+    ]
   },
   "tests/@guarantees/security/unit/security_ai_route_operations_allow_list.spec.ts": {
     "to": "packages/ai/tests/@guarantees/security/unit/security_ai_route_operations_allow_list.spec.ts",
@@ -4607,6 +5982,10 @@
       [
         "'../../../../src/isthmus/ai_guard_audit.js'",
         "'../../../../src/guards/ai_guard_audit.js'"
+      ],
+      [
+        "import type { AICompanionConfig, AIExtractConfig, AiConfig } from '../../../../src/define_config.js'\nimport type { AIExtractReviewRule } from '../../../../src/types/review_rule.js'",
+        "import type {\n  AICompanionConfig,\n  AIExtractConfig,\n  AiConfig,\n} from '../../../../src/config/define_config.js'\nimport type { AIExtractReviewRule } from '../../../../src/config/review_rule.js'"
       ]
     ]
   },
@@ -4626,6 +6005,10 @@
       [
         "'../../../../src/isthmus/ai_guard_audit.js'",
         "'../../../../src/guards/ai_guard_audit.js'"
+      ],
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
       ]
     ]
   },
@@ -4639,25 +6022,49 @@
     "to": "packages/ai/tests/@guarantees/security/unit/security_audit_seam_embed_non_pii_fields.spec.ts",
     "frozenBlob": "bdd84386b94fa87d46816b6a445784fae82bc666",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
+      ]
+    ]
   },
   "tests/@guarantees/security/unit/security_audit_seam_extraction_non_pii_fields.spec.ts": {
     "to": "packages/ai/tests/@guarantees/security/unit/security_audit_seam_extraction_non_pii_fields.spec.ts",
     "frozenBlob": "ea1cb76ff8f32e5bb43505944fdf2c69b2a23eb5",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
+      ],
+      [
+        "} from '../../../../src/types/ai_provider_contract.js'",
+        "} from '../../../../src/config/ai_provider_contract.js'"
+      ]
+    ]
   },
   "tests/@guarantees/security/unit/security_audit_seam_non_pii_fields.spec.ts": {
     "to": "packages/ai/tests/@guarantees/security/unit/security_audit_seam_non_pii_fields.spec.ts",
     "frozenBlob": "9c0daf6eae1e8203470c3410d8c9d93b9ea8ca0b",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
+      ]
+    ]
   },
   "tests/@guarantees/security/unit/security_audit_seam_retrieval_non_pii_fields.spec.ts": {
     "to": "packages/ai/tests/@guarantees/security/unit/security_audit_seam_retrieval_non_pii_fields.spec.ts",
     "frozenBlob": "3ac6c084b08c20a7fa528db8efb4535d53fafbf7",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
+      ]
+    ]
   },
   "tests/@guarantees/security/unit/security_audit_seam_tool_non_pii_fields.spec.ts": {
     "to": "packages/ai/tests/@guarantees/security/unit/security_audit_seam_tool_non_pii_fields.spec.ts",
@@ -4669,7 +6076,12 @@
     "to": "packages/ai/tests/@guarantees/security/unit/security_chat_controller_no_principal_no_cache.spec.ts",
     "frozenBlob": "9e3d6faebdcd0386e391ac91ef6a408f8fb9a2d3",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
+      ]
+    ]
   },
   "tests/@guarantees/security/unit/security_chat_rag_context_integrity.spec.ts": {
     "to": "packages/ai/tests/@guarantees/security/unit/security_chat_rag_context_integrity.spec.ts",
@@ -4679,6 +6091,10 @@
       [
         "'../../../../src/isthmus/ai_guard_audit.js'",
         "'../../../../src/guards/ai_guard_audit.js'"
+      ],
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'\nimport type { AIMessage, AIProviderContract } from '../../../../src/types/ai_provider_contract.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'\nimport type { AIMessage, AIProviderContract } from '../../../../src/config/ai_provider_contract.js'"
       ]
     ]
   },
@@ -4686,13 +6102,27 @@
     "to": "packages/ai/tests/@guarantees/security/unit/security_companion_capabilities_are_separate.spec.ts",
     "frozenBlob": "212e2303d250ad1f6354587123ebb459319ed6b0",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "} from '../../../../src/constants.js'",
+        "} from '../../../../src/config/constants.js'"
+      ]
+    ]
   },
   "tests/@guarantees/security/unit/security_companion_handoff_is_bounded.spec.ts": {
     "to": "packages/ai/tests/@guarantees/security/unit/security_companion_handoff_is_bounded.spec.ts",
     "frozenBlob": "ef32fe2d32e46091c0943d65a9de508acefa1730",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { AI_COMPANION_RATE_LIMIT_OP } from '../../../../src/constants.js'",
+        "import { AI_COMPANION_RATE_LIMIT_OP } from '../../../../src/config/constants.js'"
+      ],
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
+      ]
+    ]
   },
   "tests/@guarantees/security/unit/security_companion_purge_erases_every_family.spec.ts": {
     "to": "packages/ai/tests/@guarantees/security/unit/security_companion_purge_erases_every_family.spec.ts",
@@ -4706,6 +6136,10 @@
       [
         "'../../../../src/exceptions/ai_exception.js'",
         "'../../../../src/runtime/ai_exception.js'"
+      ],
+      [
+        "import { MAX_AI_COMPANION_SESSION_TTL_MS } from '../../../../src/constants.js'",
+        "import { MAX_AI_COMPANION_SESSION_TTL_MS } from '../../../../src/config/constants.js'"
       ]
     ]
   },
@@ -4730,13 +6164,23 @@
     "to": "packages/ai/tests/@guarantees/security/unit/security_derivation_trace_value_free.spec.ts",
     "frozenBlob": "4e76084cf0265d028cad442714c6a7405dc94018",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { AI_DERIVATION_TRACE_MAX_CHARS } from '../../../../src/constants.js'",
+        "import { AI_DERIVATION_TRACE_MAX_CHARS } from '../../../../src/config/constants.js'"
+      ]
+    ]
   },
   "tests/@guarantees/security/unit/security_embed_controller_authz_first.spec.ts": {
     "to": "packages/ai/tests/@guarantees/security/unit/security_embed_controller_authz_first.spec.ts",
     "frozenBlob": "b287b710c4db4511bd68644d0fbbb7bf33325b88",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
+      ]
+    ]
   },
   "tests/@guarantees/security/unit/security_embedding_binding_misroute.spec.ts": {
     "to": "packages/ai/tests/@guarantees/security/unit/security_embedding_binding_misroute.spec.ts",
@@ -4792,7 +6236,12 @@
     "to": "packages/ai/tests/@guarantees/security/unit/security_fragment_validation.spec.ts",
     "frozenBlob": "f3f089103b6c096847104e7bc3f2082ba5252312",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'",
+        "import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'"
+      ]
+    ]
   },
   "tests/@guarantees/security/unit/security_idempotency_epoch_readback.spec.ts": {
     "to": "packages/ai/tests/@guarantees/security/unit/security_idempotency_epoch_readback.spec.ts",
@@ -4816,6 +6265,10 @@
       [
         "'../../../../src/isthmus/ai_guard_audit.js'",
         "'../../../../src/guards/ai_guard_audit.js'"
+      ],
+      [
+        "import { AI_IDEMPOTENCY_KEY_MAX_LENGTH } from '../../../../src/constants.js'",
+        "import { AI_IDEMPOTENCY_KEY_MAX_LENGTH } from '../../../../src/config/constants.js'"
       ]
     ]
   },
@@ -4840,7 +6293,12 @@
     "to": "packages/ai/tests/@guarantees/security/unit/security_image_admission.spec.ts",
     "frozenBlob": "2fd2e517ac303963d2292314f7a6c4607aa08452",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "} from '../../../../src/constants.js'",
+        "} from '../../../../src/config/constants.js'"
+      ]
+    ]
   },
   "tests/@guarantees/security/unit/security_ingestion_offload_reserve_and_regate.spec.ts": {
     "to": "packages/ai/tests/@guarantees/security/unit/security_ingestion_offload_reserve_and_regate.spec.ts",
@@ -4879,6 +6337,10 @@
       [
         "'../../../../src/exceptions/ai_exception.js'",
         "'../../../../src/runtime/ai_exception.js'"
+      ],
+      [
+        "import type { AiConfig, AIInjectionConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig, AIInjectionConfig } from '../../../../src/config/define_config.js'"
       ]
     ]
   },
@@ -4920,7 +6382,12 @@
     "to": "packages/ai/tests/@guarantees/security/unit/security_model_version_bounded_at_the_seam.spec.ts",
     "frozenBlob": "2e5cafebdc654d818d58023940594a57b8344d13",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'",
+        "import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'"
+      ]
+    ]
   },
   "tests/@guarantees/security/unit/security_no_content_leak_in_errors_and_spans.spec.ts": {
     "to": "packages/ai/tests/@guarantees/security/unit/security_no_content_leak_in_errors_and_spans.spec.ts",
@@ -4938,6 +6405,10 @@
       [
         "'../../../../src/isthmus/ai_guard_audit.js'",
         "'../../../../src/guards/ai_guard_audit.js'"
+      ],
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
       ]
     ]
   },
@@ -4951,25 +6422,49 @@
     "to": "packages/ai/tests/@guarantees/security/unit/security_output_dlp_config.spec.ts",
     "frozenBlob": "f158e779eb8a317655b2c53897e0c63db8c7ba83",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { assertAiConfig } from '../../../../src/validate_config.js'",
+        "import { assertAiConfig } from '../../../../src/config/validate_config.js'"
+      ],
+      [
+        "} from '../../../../src/constants.js'",
+        "} from '../../../../src/config/constants.js'"
+      ]
+    ]
   },
   "tests/@guarantees/security/unit/security_output_dlp_detectors.spec.ts": {
     "to": "packages/ai/tests/@guarantees/security/unit/security_output_dlp_detectors.spec.ts",
     "frozenBlob": "9916344137199e2199282de27e83a0888aab74c6",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { AI_DLP_DETECTORS, AI_DLP_MASK, type AiDlpDetector } from '../../../../src/constants.js'",
+        "import {\n  AI_DLP_DETECTORS,\n  AI_DLP_MASK,\n  type AiDlpDetector,\n} from '../../../../src/config/constants.js'"
+      ]
+    ]
   },
   "tests/@guarantees/security/unit/security_output_dlp_split_fragment.spec.ts": {
     "to": "packages/ai/tests/@guarantees/security/unit/security_output_dlp_split_fragment.spec.ts",
     "frozenBlob": "48cbf08b3432d2ebfa91ba5f053452fd5bdf3278",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AIOutputDlpConfig, RedactOutput } from '../../../../src/define_config.js'\nimport type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'\nimport { AI_DLP_MASK } from '../../../../src/constants.js'",
+        "import type { AIOutputDlpConfig, RedactOutput } from '../../../../src/config/define_config.js'\nimport type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'\nimport { AI_DLP_MASK } from '../../../../src/config/constants.js'"
+      ]
+    ]
   },
   "tests/@guarantees/security/unit/security_output_redaction.spec.ts": {
     "to": "packages/ai/tests/@guarantees/security/unit/security_output_redaction.spec.ts",
     "frozenBlob": "c17da5ec0ffbcd6a946b3ed3f531b4c4776d18fd",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { assertAiConfig } from '../../../../src/validate_config.js'\nimport { AI_FRAGMENT_MAX_CHARS } from '../../../../src/constants.js'\nimport type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'\nimport type { RedactOutput } from '../../../../src/define_config.js'",
+        "import { assertAiConfig } from '../../../../src/config/validate_config.js'\nimport { AI_FRAGMENT_MAX_CHARS } from '../../../../src/config/constants.js'\nimport type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'\nimport type { RedactOutput } from '../../../../src/config/define_config.js'"
+      ]
+    ]
   },
   "tests/@guarantees/security/unit/security_provider_circuit_key_never_exposed.spec.ts": {
     "to": "packages/ai/tests/@guarantees/security/unit/security_provider_circuit_key_never_exposed.spec.ts",
@@ -4990,7 +6485,12 @@
     "to": "packages/ai/tests/@guarantees/security/unit/security_provider_circuit_no_fallback.spec.ts",
     "frozenBlob": "00dc4a3cfe6f1b76e12e4b45ba6e14da8d2f9d77",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { StreamFragment } from '../../../../src/types/ai_provider_contract.js'",
+        "import type { StreamFragment } from '../../../../src/config/ai_provider_contract.js'"
+      ]
+    ]
   },
   "tests/@guarantees/security/unit/security_provider_circuit_reroute_regated.spec.ts": {
     "to": "packages/ai/tests/@guarantees/security/unit/security_provider_circuit_reroute_regated.spec.ts",
@@ -5000,6 +6500,10 @@
       [
         "'../../../../src/exceptions/ai_exception.js'",
         "'../../../../src/runtime/ai_exception.js'"
+      ],
+      [
+        "import type { AiConfig, RerouteResolver } from '../../../../src/define_config.js'",
+        "import type { AiConfig, RerouteResolver } from '../../../../src/config/define_config.js'"
       ]
     ]
   },
@@ -5015,6 +6519,10 @@
       [
         "'../../../../src/exceptions/ai_exception.js'",
         "'../../../../src/runtime/ai_exception.js'"
+      ],
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
       ]
     ]
   },
@@ -5030,6 +6538,10 @@
       [
         "'../../../../src/exceptions/ai_exception.js'",
         "'../../../../src/runtime/ai_exception.js'"
+      ],
+      [
+        "import type { AIStreamRequest } from '../../../../src/types/ai_provider_contract.js'",
+        "import type { AIStreamRequest } from '../../../../src/config/ai_provider_contract.js'"
       ]
     ]
   },
@@ -5064,6 +6576,10 @@
       [
         "'../../../../src/services/redis_keyspace.js'",
         "'../../../../src/runtime/redis_keyspace.js'"
+      ],
+      [
+        "import { AI_REDIS_MGET_CHUNK } from '../../../../src/constants.js'",
+        "import { AI_REDIS_MGET_CHUNK } from '../../../../src/config/constants.js'"
       ]
     ]
   },
@@ -5083,6 +6599,10 @@
       [
         "'../../../../src/isthmus/ai_guard_audit.js'",
         "'../../../../src/guards/ai_guard_audit.js'"
+      ],
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
       ]
     ]
   },
@@ -5102,6 +6622,10 @@
       [
         "'../../../../src/isthmus/ai_guard_audit.js'",
         "'../../../../src/guards/ai_guard_audit.js'"
+      ],
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'\nimport type { AIMessage, AIProviderContract } from '../../../../src/types/ai_provider_contract.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'\nimport type { AIMessage, AIProviderContract } from '../../../../src/config/ai_provider_contract.js'"
       ]
     ]
   },
@@ -5125,6 +6649,10 @@
       [
         "'../../../../src/isthmus/ai_guard_audit.js'",
         "'../../../../src/guards/ai_guard_audit.js'"
+      ],
+      [
+        "import type { AiConfig, AIRetrievalConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig, AIRetrievalConfig } from '../../../../src/config/define_config.js'"
       ]
     ]
   },
@@ -5132,7 +6660,12 @@
     "to": "packages/ai/tests/@guarantees/security/unit/security_retrieve_controller_authz_first.spec.ts",
     "frozenBlob": "a7a6f96b5a544c61c55d217c35f9c8ed60d642e4",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
+      ]
+    ]
   },
   "tests/@guarantees/security/unit/security_router_provider_allowlist.spec.ts": {
     "to": "packages/ai/tests/@guarantees/security/unit/security_router_provider_allowlist.spec.ts",
@@ -5142,6 +6675,14 @@
       [
         "'../../../../src/isthmus/ai_guard_audit.js'",
         "'../../../../src/guards/ai_guard_audit.js'"
+      ],
+      [
+        "import type { AiConfig } from '../../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../../src/config/define_config.js'"
+      ],
+      [
+        "} from '../../../../src/types/ai_provider_contract.js'",
+        "} from '../../../../src/config/ai_provider_contract.js'"
       ]
     ]
   },
@@ -5149,7 +6690,12 @@
     "to": "packages/ai/tests/@guarantees/security/unit/security_self_hosted_origins_config.spec.ts",
     "frozenBlob": "0255af92913a83717ae32529b4203249b9bf7eb0",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { assertAiConfig } from '../../../../src/validate_config.js'\nimport { MAX_AI_SELF_HOSTED_ORIGINS } from '../../../../src/constants.js'\nimport type { AiConfig } from '../../../../src/define_config.js'",
+        "import { assertAiConfig } from '../../../../src/config/validate_config.js'\nimport { MAX_AI_SELF_HOSTED_ORIGINS } from '../../../../src/config/constants.js'\nimport type { AiConfig } from '../../../../src/config/define_config.js'"
+      ]
+    ]
   },
   "tests/@guarantees/security/unit/security_self_hosted_origins_reach_the_transport.spec.ts": {
     "to": "packages/ai/tests/@guarantees/security/unit/security_self_hosted_origins_reach_the_transport.spec.ts",
@@ -5159,6 +6705,10 @@
       [
         "'../../../../src/exceptions/ai_exception.js'",
         "'../../../../src/runtime/ai_exception.js'"
+      ],
+      [
+        "import type { AIEmbeddingConfig } from '../../../../src/define_config.js'",
+        "import type { AIEmbeddingConfig } from '../../../../src/config/define_config.js'"
       ]
     ]
   },
@@ -5166,13 +6716,23 @@
     "to": "packages/ai/tests/@guarantees/security/unit/security_semantic_cache_keyspace_separated.spec.ts",
     "frozenBlob": "552544573ce5b75260e05f319075d660edf8460a",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "} from '../../../../src/constants.js'",
+        "} from '../../../../src/config/constants.js'"
+      ]
+    ]
   },
   "tests/@guarantees/security/unit/security_semantic_similarity_is_bounded.spec.ts": {
     "to": "packages/ai/tests/@guarantees/security/unit/security_semantic_similarity_is_bounded.spec.ts",
     "frozenBlob": "3367df36315f12436dd0637e247b841e73007f72",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { AI_SEMANTIC_PROBE_MAX_CHARS } from '../../../../src/constants.js'",
+        "import { AI_SEMANTIC_PROBE_MAX_CHARS } from '../../../../src/config/constants.js'"
+      ]
+    ]
   },
   "tests/@guarantees/security/unit/security_tool_args_fuzz.spec.ts": {
     "to": "packages/ai/tests/@guarantees/security/unit/security_tool_args_fuzz.spec.ts",
@@ -5182,6 +6742,10 @@
       [
         "'../../../../src/exceptions/ai_exception.js'",
         "'../../../../src/runtime/ai_exception.js'"
+      ],
+      [
+        "import type { AIToolHostDefinition } from '../../../../src/define_config.js'",
+        "import type { AIToolHostDefinition } from '../../../../src/config/define_config.js'"
       ]
     ]
   },
@@ -5189,7 +6753,12 @@
     "to": "packages/ai/tests/@guarantees/security/unit/security_tool_budget_reserved_aggregate.spec.ts",
     "frozenBlob": "7655c3c43dfd2654fab827f92aae79da7a6fcf6e",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { MAX_AI_TOOL_ROUNDS } from '../../../../src/constants.js'",
+        "import { MAX_AI_TOOL_ROUNDS } from '../../../../src/config/constants.js'"
+      ]
+    ]
   },
   "tests/@guarantees/security/unit/security_tool_client_cannot_forge_result.spec.ts": {
     "to": "packages/ai/tests/@guarantees/security/unit/security_tool_client_cannot_forge_result.spec.ts",
@@ -5210,6 +6779,10 @@
       [
         "'../../../../src/exceptions/ai_exception.js'",
         "'../../../../src/runtime/ai_exception.js'"
+      ],
+      [
+        "import { MAX_CONCURRENT_TOOL_LOOPS_PER_TENANT } from '../../../../src/constants.js'",
+        "import { MAX_CONCURRENT_TOOL_LOOPS_PER_TENANT } from '../../../../src/config/constants.js'"
       ]
     ]
   },
@@ -5221,6 +6794,14 @@
       [
         "'../../../../src/exceptions/ai_exception.js'",
         "'../../../../src/runtime/ai_exception.js'"
+      ],
+      [
+        "} from '../../../../src/constants.js'",
+        "} from '../../../../src/config/constants.js'"
+      ],
+      [
+        "import type { AIToolHostDefinition } from '../../../../src/define_config.js'",
+        "import type { AIToolHostDefinition } from '../../../../src/config/define_config.js'"
       ]
     ]
   },
@@ -5245,7 +6826,12 @@
     "to": "packages/ai/tests/@guarantees/security/unit/security_tool_result_injection_fuzz.spec.ts",
     "frozenBlob": "cb5d12da8a9da567504af692a95bad9ab871799d",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { AI_TOOL_FENCE_TAG, DEFAULT_MAX_TOOL_RESULT_CHARS } from '../../../../src/constants.js'",
+        "import {\n  AI_TOOL_FENCE_TAG,\n  DEFAULT_MAX_TOOL_RESULT_CHARS,\n} from '../../../../src/config/constants.js'"
+      ]
+    ]
   },
   "tests/@guarantees/security/unit/security_vector_store.spec.ts": {
     "to": "packages/ai/tests/@guarantees/security/unit/security_vector_store.spec.ts",
@@ -5263,6 +6849,10 @@
       [
         "'../../../../src/isthmus/ai_guard_audit.js'",
         "'../../../../src/guards/ai_guard_audit.js'"
+      ],
+      [
+        "import { AI_EMBEDDING_BINDING_COLUMN } from '../../../../src/constants.js'",
+        "import { AI_EMBEDDING_BINDING_COLUMN } from '../../../../src/config/constants.js'"
       ]
     ]
   },
@@ -5282,6 +6872,10 @@
       [
         "'../../../../src/isthmus/ai_guard_audit.js'",
         "'../../../../src/guards/ai_guard_audit.js'"
+      ],
+      [
+        "import { AI_EMBEDDING_CONTENT_UNDECRYPTABLE_METRIC } from '../../../../src/constants.js'",
+        "import { AI_EMBEDDING_CONTENT_UNDECRYPTABLE_METRIC } from '../../../../src/config/constants.js'"
       ]
     ]
   },
@@ -5403,6 +6997,10 @@
       [
         "import { getConfig } from '@adonisjs-lasagna/saas-tenancy'",
         "import { getConfig } from '@adonisjs-lasagna/sol'"
+      ],
+      [
+        "import type { AiConfig } from '../../../src/define_config.js'",
+        "import type { AiConfig } from '../../../src/config/define_config.js'"
       ]
     ]
   },
@@ -5418,6 +7016,10 @@
       [
         "import type { TenantModelContract } from '@adonisjs-lasagna/saas-tenancy/types'",
         "import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'"
+      ],
+      [
+        "import { MAX_TOOL_TIMEOUT_MS } from '../../../src/constants.js'\nimport type { AIToolHostDefinition, AIToolsConfig } from '../../../src/define_config.js'",
+        "import { MAX_TOOL_TIMEOUT_MS } from '../../../src/config/constants.js'\nimport type { AIToolHostDefinition, AIToolsConfig } from '../../../src/config/define_config.js'"
       ]
     ]
   },
@@ -5479,6 +7081,10 @@
       [
         "'../../../src/exceptions/ai_exception.js'",
         "'../../../src/runtime/ai_exception.js'"
+      ],
+      [
+        "} from '../../../src/define_config.js'\nimport type { AIProviderContract, StreamFragment } from '../../../src/types/ai_provider_contract.js'",
+        "} from '../../../src/config/define_config.js'\nimport type {\n  AIProviderContract,\n  StreamFragment,\n} from '../../../src/config/ai_provider_contract.js'"
       ]
     ]
   },
@@ -5502,6 +7108,10 @@
       [
         "'../../../src/exceptions/ai_exception.js'",
         "'../../../src/runtime/ai_exception.js'"
+      ],
+      [
+        "import type { StreamFragment } from '../../../src/types/ai_provider_contract.js'",
+        "import type { StreamFragment } from '../../../src/config/ai_provider_contract.js'"
       ]
     ]
   },
@@ -5525,6 +7135,10 @@
       [
         "'../../../src/exceptions/ai_exception.js'",
         "'../../../src/runtime/ai_exception.js'"
+      ],
+      [
+        "import type { AIToolHostDefinition, AIToolsConfig } from '../../../src/define_config.js'\nimport type { StreamFragment } from '../../../src/types/ai_provider_contract.js'",
+        "import type { AIToolHostDefinition, AIToolsConfig } from '../../../src/config/define_config.js'\nimport type { StreamFragment } from '../../../src/config/ai_provider_contract.js'"
       ]
     ]
   },
@@ -5555,6 +7169,14 @@
       [
         "'../../../src/exceptions/ai_exception.js'",
         "'../../../src/runtime/ai_exception.js'"
+      ],
+      [
+        "import type { AIToolHostDefinition, AIToolsConfig } from '../../../src/define_config.js'",
+        "import type { AIToolHostDefinition, AIToolsConfig } from '../../../src/config/define_config.js'"
+      ],
+      [
+        "} from '../../../src/types/ai_provider_contract.js'",
+        "} from '../../../src/config/ai_provider_contract.js'"
       ]
     ]
   },
@@ -5574,6 +7196,14 @@
       [
         "'../../../src/exceptions/ai_exception.js'",
         "'../../../src/runtime/ai_exception.js'"
+      ],
+      [
+        "import type { AIToolHostDefinition, AIToolsConfig } from '../../../src/define_config.js'",
+        "import type { AIToolHostDefinition, AIToolsConfig } from '../../../src/config/define_config.js'"
+      ],
+      [
+        "} from '../../../src/types/ai_provider_contract.js'",
+        "} from '../../../src/config/ai_provider_contract.js'"
       ]
     ]
   },
@@ -5623,6 +7253,10 @@
       [
         "'../../src/services/redis_seam.js'",
         "'../../src/runtime/redis_seam.js'"
+      ],
+      [
+        "import type { AiConfig } from '../../src/define_config.js'",
+        "import type { AiConfig } from '../../src/config/define_config.js'"
       ]
     ]
   },
@@ -5630,13 +7264,23 @@
     "to": "packages/ai/tests/helpers/embeddings_ddl.ts",
     "frozenBlob": "e3bad8848af6dcd60e83db7ededbf82d4ca25af6",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import { AI_EMBEDDINGS_TABLE } from '../../src/constants.js'",
+        "import { AI_EMBEDDINGS_TABLE } from '../../src/config/constants.js'"
+      ]
+    ]
   },
   "tests/helpers/eval_corpus.ts": {
     "to": "packages/ai/tests/helpers/eval_corpus.ts",
     "frozenBlob": "7231967c5a558870a3cec3b19bf791e161a16252",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AIImagePart } from '../../src/types/ai_provider_contract.js'",
+        "import type { AIImagePart } from '../../src/config/ai_provider_contract.js'"
+      ]
+    ]
   },
   "tests/helpers/fake_audit_db.ts": {
     "to": "packages/ai/tests/helpers/fake_audit_db.ts",
@@ -5736,7 +7380,12 @@
     "to": "packages/ai/tests/helpers/sse_source.ts",
     "frozenBlob": "8657f6492cbaaa41e6f48bc5d0736a1f0821d017",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { StreamFragment } from '../../src/types/ai_provider_contract.js'",
+        "import type { StreamFragment } from '../../src/config/ai_provider_contract.js'"
+      ]
+    ]
   },
   "tests/helpers/stream_doubles.ts": {
     "to": "packages/ai/tests/helpers/stream_doubles.ts",
@@ -5772,7 +7421,12 @@
     "to": "packages/ai/tests/helpers/tool_chat_doubles.ts",
     "frozenBlob": "5bf90aff41573b7f50bcf1cb3802f8aeb492e2f3",
     "verdict": "carried",
-    "rewrites": []
+    "rewrites": [
+      [
+        "import type { AiConfig, AIToolHostDefinition, AIToolsConfig } from '../../src/define_config.js'\nimport type { StreamFragment } from '../../src/types/ai_provider_contract.js'",
+        "import type {\n  AiConfig,\n  AIToolHostDefinition,\n  AIToolsConfig,\n} from '../../src/config/define_config.js'\nimport type { StreamFragment } from '../../src/config/ai_provider_contract.js'"
+      ]
+    ]
   },
   "tests/helpers/walk_ts_files.ts": {
     "to": "packages/ai/tests/helpers/walk_ts_files.ts",

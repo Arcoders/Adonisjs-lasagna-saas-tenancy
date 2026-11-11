@@ -7,7 +7,7 @@ import { buildIngestionJobPayload } from '../../../../src/services/ingestion_off
 import type EmbeddingIngestionService from '../../../../src/services/embedding_ingestion_service.js'
 import type { IngestionResult } from '../../../../src/services/embedding_ingestion_service.js'
 import type { AiEmbeddingAuditEvent } from '../../../../src/gateway/audit_seam.js'
-import type { AiConfig } from '../../../../src/define_config.js'
+import type { AiConfig } from '../../../../src/config/define_config.js'
 
 /**
  * FLAGSHIP for the async ingestion offload.

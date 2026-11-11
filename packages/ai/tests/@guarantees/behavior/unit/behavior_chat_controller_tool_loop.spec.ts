@@ -7,7 +7,7 @@ import {
   toolCallFragment,
   toolChatBody,
 } from '../../../helpers/tool_chat_doubles.js'
-import type { AIToolHostDefinition } from '../../../../src/define_config.js'
+import type { AIToolHostDefinition } from '../../../../src/config/define_config.js'
 
 /**
  * The WIRING that makes the tool loop live: the chat controller

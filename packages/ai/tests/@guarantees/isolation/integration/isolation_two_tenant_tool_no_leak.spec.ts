@@ -7,7 +7,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import type { TenantModelContract } from '@adonisjs-lasagna/sol/types'
 import ToolExecutorService from '../../../../src/services/tool_executor.js'
 import AIException from '../../../../src/runtime/ai_exception.js'
-import type { AIToolHostDefinition, AIToolsConfig } from '../../../../src/define_config.js'
+import type { AIToolHostDefinition, AIToolsConfig } from '../../../../src/config/define_config.js'
 
 /**
  * The isolation proof on a REAL database: two tenants in two schemas, one tool, and a

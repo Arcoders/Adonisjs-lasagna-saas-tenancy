@@ -6,7 +6,7 @@ import {
 } from '../../../../src/providers/openai_compatible_provider.js'
 import { fakeFetch, sseResponse } from '../../../helpers/fake_fetch.js'
 import { collect } from '../../../helpers/sse_source.js'
-import type { AIStreamRequest } from '../../../../src/types/ai_provider_contract.js'
+import type { AIStreamRequest } from '../../../../src/config/ai_provider_contract.js'
 
 const anthropicSse = [
   'event: content_block_delta\ndata: {"delta":{"type":"text_delta","text":"Hi"}}\n\n',
