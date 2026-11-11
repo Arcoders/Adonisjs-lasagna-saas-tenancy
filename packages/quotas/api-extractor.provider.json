@@ -1,0 +1,25 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/api-extractor/v7/api-extractor.schema.json",
+
+  // The golden for the ./provider entry of the quotas satellite.
+  // Its single line is the constructor `definePlugin` returns, so the day the kernel's facade
+  // changes the shape it hands a satellite, this file moves and the dependency is a reviewable
+  // diff rather than a build that happens to still compile.
+
+  "mainEntryPointFilePath": "<projectFolder>/build/providers/quotas_provider.d.ts",
+
+  "apiReport": {
+    "enabled": true,
+    "reportFolder": "<projectFolder>/etc/",
+    "reportTempFolder": "<projectFolder>/temp/",
+    "reportFileName": "quotas.provider.api.md"
+  },
+  "docModel": { "enabled": false },
+  "dtsRollup": { "enabled": false },
+  "tsdocMetadata": { "enabled": false },
+  "messages": {
+    "extractorMessageReporting": {
+      "ae-missing-release-tag": { "logLevel": "none" }
+    }
+  }
+}

@@ -67,3 +67,4 @@ jobs:
           publish_pkg "packages/sol"
           publish_pkg "packages/metrics"
           publish_pkg "packages/compliance"
+          publish_pkg "packages/quotas"

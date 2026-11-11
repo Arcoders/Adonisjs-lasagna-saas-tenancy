@@ -1,0 +1,19 @@
+{
+  "_": [
+    "SCP-04's ledger for the quotas satellite, read by scripts/check-no-raw-transaction.mjs.",
+    "",
+    "IT IS EMPTY because this engine's store is Redis and not PostgreSQL. Every operation is one",
+    "scripted round trip through the `eval` seam, so there is no transaction to open and no",
+    "connection to name.",
+    "",
+    "THAT WILL CHANGE IN WAVE 10 AND THE ROW IS THE PRICE. The `tenant_plans` table and the",
+    "`plan_storage` probe are `departs` rows of CARRY-MANIFEST.md naming this package, and",
+    "`assignPlan` writes to the backoffice plane. The day either lands, this file gets a row with",
+    "its plane and its reason, because the count binds in both directions and a new site is red.",
+    "",
+    "The plane vocabulary is not copied from the kernel: a plane is a word a row carries, and with",
+    "no rows there is nothing to judge a word against."
+  ],
+  "planes": {},
+  "sites": {}
+}

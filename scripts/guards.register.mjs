@@ -762,15 +762,78 @@ export const REGISTER = [
     // typecheck, boot, and accept any string. Nothing else here would hold it.
     why: "CTR-08's workspace scan, four rules off the parse tree. The vocabulary set is DERIVED, never listed: an exported alias counts when it carries a string literal member or a `(typeof ARRAY)[number]` access, which is the second half that keeps it from going blind to the very alias CTR-08 ships. Rule 1 refuses a bare `string` member on such an alias, rule 2 refuses any union naming one beside a bare `string`, rule 3 refuses an equality test against a posture read out of `FAILURE_POLICIES` itself, and rule 4 holds `POSTURE_FIELDS` against the real dotted paths of every `FailurePolicy` field of `MultitenancyConfig`, both directions. The branded `(string & {})` opening is deliberately NOT a hit, because what it costs is `switch` exhaustiveness and the compiler reports that itself. 78 self-test cases",
   },
-  { file: 'check-quota-key-tenant-scoped.mjs', state: AWAITED, wave: 7, why: 'the quota reservation cost model; metering is wave 7' },
+  { file: 'check-quota-key-tenant-scoped.mjs', state: AWAITED, wave: 7, why: "the quota reservation cost model; metering is wave 7. MEASURED 2026-11-11 and still AWAITED, with half its subject now here: the quotas satellite landed the key builders and the five methods, and the tenant-scoped property this row is named for is witnessed today by `quota_handle_tamper.spec.ts`, which asserts that every settle and release key is derived from the handle's own tenant id, day and quota, so a forged handle addresses a namespace where its hold does not exist. What is NOT here is the COST MODEL the row names: `14-metering.md`'s MTR-01 to MTR-07 are wave 7's and sol's `/metering` publishes one exception, so a scan over the reservation's cost would have no contract to read. The satellite's own declaration of `QuotaReservation` is held meanwhile by `check-satellite-contract-debt.mjs`" },
   { file: 'check-safe-fetch-classification.mjs', state: AWAITED, wave: 9, why: 'a SafeFetchError is never classified by its class alone; egress is wave 9' },
-  { file: 'check-satellite-graduation.mjs', state: AWAITED, wave: 10, why: 'the label a satellite may carry and the merged coverage floor it must declare; the first satellites here are wave 10' },
-  { file: 'check-satellite-config-wiring.mjs', state: AWAITED, wave: 10, why: 'every config-bearing satellite exposes the same config-authoring surface' },
-  { file: 'check-satellite-migrations.mjs', state: AWAITED, wave: 10, why: 'guards a silent per-tenant-migration compilation drift in a satellite' },
-  { file: 'check-routes-options-naming.mjs', state: AWAITED, wave: 10, why: 'the naming of every public routes-options type a satellite exports' },
-  { file: 'check-abi-boot-assertion.mjs', state: AWAITED, wave: 10, why: "every satellite shipping a provider asserts the Satellite ABI at boot. Its subject is satellites and not the kernel, so it does NOT cover sol's own provider: wave 1's refusal is watched by its own specs instead" },
-  { file: 'check-provider-lifecycle.mjs', state: AWAITED, wave: 10, why: 'every provider class defines only the public methods AdonisJS calls. Carried and run on 2026-09-20: it discovers its subject through the satellite manifests, so it reaches no kernel provider and covers nothing here' },
-  { file: 'check-optional-tiers-in-ci.mjs', state: AWAITED, wave: 10, why: 'the optional tiers CI runs must be the optional tiers the repository has; the first optional tier arrives with the satellites' },
+  { file: 'check-satellite-graduation.mjs', state: AWAITED, wave: 10, why: "the label a satellite may carry and the merged coverage floor it must declare. MEASURED 2026-11-11 and still AWAITED: none of the three satellites declares `minMergedCoverage`, and that is a decision rather than an omission. Nothing in this repository merges coverage across packages, since `test:coverage` runs sol alone, so a declared floor would be a number read by nobody. That is the R4 shape wave 1 already refused once for this exact field, and writing three of them to give this guard a subject would be the habit this repository exists to remove" },
+  { file: 'check-satellite-config-wiring.mjs', state: AWAITED, wave: 10, why: "every config-bearing satellite exposes the same config-authoring surface. MEASURED 2026-11-11 and still AWAITED: exactly ONE of the three satellites bears config, the quotas satellite's `plans` block, and it arrives by augmenting sol's `SatelliteConfigRegistry` rather than through an authored `defineConfig` helper, so there is no authoring surface here to hold a shape against and a rule over one subject would be a rule over that one file. The gap it leaves is real and is declared instead: the `plans` block has no boot-time validation, so a plan name missing from `definitions` is caught by a throw at the first resolution rather than at the boot, which `QuotaService`'s own docblock states" },
+  { file: 'check-satellite-migrations.mjs', state: AWAITED, wave: 10, why: "guards a silent per-tenant-migration compilation drift in a satellite. MEASURED 2026-11-11 and still AWAITED over an EMPTY subject: none of the three satellites declares `migrations` or `perTenantMigrations` in its manifest and none ships a stub or a migration file. The four migration stubs of these three packages are `departs` rows of CARRY-MANIFEST.md and wave 10's, so this scan would compile nothing and report that nothing had drifted" },
+  { file: 'check-routes-options-naming.mjs', state: AWAITED, wave: 10, why: "the naming of every public routes-options type a satellite exports. MEASURED 2026-11-11 and still AWAITED over an EMPTY subject: none of the three satellites exports a routes-options type, because none of them registers a route. The three middleware that depart to metrics and quotas are wave 10's rows, and the 45 exported names these packages do publish were scanned against the goldens by `check-satellite-contract-debt.mjs`, which found no routes surface among them" },
+  {
+    file: 'check-abi-boot-assertion.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    // FLIPPED on 2026-11-11, not added: this row carried the name from the day the register was
+    // written, and its subject arrived with the three minimal satellites. Its wave said 10 and the
+    // satellites came early, which is what the state field is for.
+    //
+    // THE MIRROR IS THE SUBJECT AND NOT THE ASSERTION, which is a narrowing against the row's own
+    // first sentence and is written in the guard's docblock too. `definePlugin` runs both backstops
+    // at the head of its own `boot()`, so a satellite using the facade cannot forget them and all
+    // three of ours do. What a satellite CAN do is declare one integer in code and another in
+    // `package.json#lasagnaSatellite`, and then `configure` gates the install from the manifest
+    // while the provider gates the boot from the literal: the same satellite is refused by one
+    // reader and admitted by the other. `src/sdk/api_version.ts` names this guard for exactly that
+    // and nothing compared the two before.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE and not only against fixtures: `satelliteApi` was
+    // moved to 2 in the quotas manifest, the run went red naming both numbers and both readers,
+    // and the inverse edit restored it.
+    //
+    // Its subject is satellites and not the kernel, so it still does NOT cover sol's own provider:
+    // it discovers packages through the `lasagnaSatellite` manifest block, and wave 1's refusal is
+    // watched by sol's own specs. The count is held against `SATELLITE_FLOOR`, because a subject
+    // derived from a package.json key would otherwise let a renamed key leave this guard judging
+    // nothing and printing that all was well, which is what `check-extension-registries.mjs` did
+    // on its own first run in wave 6.
+    wave: 10,
+    why: "ABI-10's gate over the Satellite ABI, flipped when the three minimal satellites landed. It discovers its subject through the `lasagnaSatellite` manifest block, resolves each provider's SOURCE through the package's own exports map so it reads what a reviewer edits rather than a build that may be stale, and requires each provider either to be built with `definePlugin` from `/plugin` or to call `assertSatelliteApiCompatAtBoot` from `/sdk`. Then it holds the four mirrors: `satelliteApi` and `pluginApiVersion` must agree between the code literal and the manifest in both directions, a literal that is not an integer is reported as unmirrorable rather than guessed at, and `packageName` must be this package's name so an ABI message cannot blame another. The satellite count is held against SATELLITE_FLOOR. 29 self-test cases, the last three over the real tree",
+  },
+  { file: 'check-provider-lifecycle.mjs', state: AWAITED, wave: 10, why: "every provider class defines only the public methods AdonisJS calls. Carried and run on 2026-09-20: it discovers its subject through the satellite manifests, so it reaches no kernel provider. MEASURED AGAIN 2026-11-11 with three manifests now present, and still AWAITED for a reason that changed: there is no satellite provider CLASS to judge. All three are `export default definePlugin({...})`, so the class is the kernel's, generated inside the facade and already holding exactly the five lifecycle methods AdonisJS calls. The facade is what makes this rule unnecessary for a satellite that uses it, and the rule becomes worth flipping for the first satellite that writes a provider class by hand, which `check-abi-boot-assertion.mjs` now reports by counting how many go through the facade" },
+  { file: 'check-optional-tiers-in-ci.mjs', state: AWAITED, wave: 10, why: "the optional tiers CI runs must be the optional tiers the repository has. MEASURED 2026-11-11 and still AWAITED: the three satellites that landed add no optional tier. Each has one suite of unit specs run by the root `test:satellites`, and there is no integration, fault or evaluation tier in this repository at all, which `project_sol_wave6_started`'s own measurement records. A rule over the optional tiers CI runs would be a rule over the empty set" },
+  {
+    file: 'check-satellite-contract-debt.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    // ADDED rather than flipped: no AWAITED row ever carried this name, and no numbered document
+    // names it either, so the register could not have told anybody it was owed. It exists because
+    // of ONE decision rather than a class of defect, and the decision is the user's of 2026-11-11.
+    //
+    // `03-abi.md` section 3 gives sol's `/metering` the quota contract with no engine, and
+    // `02-boundary.md` refuses in writing the arrangement where the engine's package owns the type:
+    // it "makes `ai`, `billing` and `conto` peer-depend on `@lasagna/quotas` in order to name
+    // `QuotaReservation`. A package three satellites must install to interoperate is a second
+    // kernel, and it would be one nobody designed." That contract is wave 7's and `/metering`
+    // publishes one exception today. The user chose to land the three satellites now with that
+    // measurement in front of them, so the quotas satellite declares `QuotaReservation` against
+    // the design.
+    //
+    // WHAT THIS BUYS IS THE RETIREMENT. A row is admitted only while the OWNING entry's golden does
+    // not declare the name, so the day wave 7 publishes it the run goes red naming the file to
+    // delete and the readers to re-point. A row whose declaration has already gone is red too, so
+    // the list can only shrink, which is the shape `anchor-debt.json` has and the reason is the
+    // same.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE: `QuotaReservation` was planted into
+    // `packages/sol/etc/sol.metering.api.md`, the run went red with the retirement instruction,
+    // and the golden was restored byte-identical.
+    //
+    // WHAT IT CANNOT TELL, and it is the weaker half: it compares NAMES against a golden, so it
+    // holds the ARRIVAL of the real contract and never the FIDELITY of the stand-in. The declared
+    // `QuotaReservation` is a flat record where MTR-01 specifies a discriminated union, and no rule
+    // here can see that. Its own docblock says so.
+    wave: 10,
+    why: 'the ledger of contracts a satellite declares that another package owns. Rule 1 requires every row to carry owner, entry, golden, declaredIn, wave and a `why` over a floor of 120 characters, because the row is the only place the decision is argued. Rule 2 requires the declaration the row excuses to still be in the named file, so a row cannot outlive it. Rule 3 is the retirement: the owning golden must NOT declare the name, so the arrival of the real contract is what turns the run red. Rule 4 is the other direction and catches what nobody decided, a name a satellite declares that a golden elsewhere already publishes with no row for it. One row today, `QuotaReservation` in the quotas satellite, owed to wave 7. 35 self-test cases, the last four over the real tree',
+  },
   {
     file: 'check-bench-paths.mjs',
     state: AWAITED,

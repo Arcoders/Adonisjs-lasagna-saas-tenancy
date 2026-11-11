@@ -1,0 +1,60 @@
+import { definePlugin } from '@adonisjs-lasagna/sol/plugin'
+import { QuotaService } from '../src/quota_service.js'
+import type { QuotaRedis } from '../src/types.js'
+// Imported for its side effect on the type graph and for nothing else: `src/types.ts` augments
+// sol's `SatelliteConfigRegistry` with the `plans` block, and that augmentation is what makes
+// `getConfig().plans` below typecheck. Without this import the augmentation would be a `declare
+// module` nothing applied, which is a control resolved and read by nobody.
+import type {} from '../src/types.js'
+
+/**
+ * The quotas satellite's provider.
+ *
+ * It binds the engine as a singleton, and the Redis handle is resolved INSIDE the per-call seam
+ * rather than once at construction, so a process that boots before Redis is reachable still
+ * gets a service, and the first call is the one that fails under its declared posture. Resolving
+ * once at bind time would turn a transient startup outage into a permanently broken binding,
+ * which is the shape findings 13 and 14 of the round of 2026-11-05 measured on the connection
+ * ceiling: a read awaited once with nothing looking again.
+ *
+ * Nothing in this module's body imports a service that touches `app.booted`. Both halves of the
+ * wiring, the Redis client and sol's `ResilienceService`, are reached with a lazy `import()`
+ * inside the factory.
+ */
+export default definePlugin({
+  name: 'quotas',
+  satelliteApi: 1,
+  pluginApiVersion: 1,
+  packageName: '@adonisjs-lasagna/quotas',
+
+  bind: (app) => {
+    app.container.singleton(QuotaService, async () => {
+      const [{ ResilienceService }, { getConfig }] = await Promise.all([
+        import('@adonisjs-lasagna/sol/observability'),
+        import('@adonisjs-lasagna/sol'),
+      ])
+      const resilience = await app.container.make(ResilienceService)
+
+      return new QuotaService({
+        redis: async () => {
+          const redis = await import('@adonisjs/redis/services/main').then((m) => m.default)
+          // The peer is REQUIRED for this package, unlike the metrics satellite's: a quota
+          // engine with no store cannot degrade to an in-process counter, because a per-process
+          // budget is not a budget. A missing client surfaces here, inside the fail-closed
+          // runner, so `reserve` refuses the request rather than admitting unmetered work.
+          return redis as unknown as QuotaRedis
+        },
+        resilience,
+        // READ THROUGH `getConfig()` AND NOT `app.config.get()`, which is what makes the
+        // augmentation a control. `getConfig` returns sol's RESOLVED config, so `plans` is typed
+        // here only because this package augments `SatelliteConfigRegistry`; drop the augmentation
+        // and tsc refuses this line. An `app.config.get<MyShape>()` would have typechecked with no
+        // augmentation at all, because the shape is the caller's assertion rather than sol's.
+        //
+        // Read on every call rather than captured once, so a config the host reloads is not cached
+        // behind a binding that outlives it.
+        plans: () => getConfig().plans,
+      })
+    })
+  },
+})

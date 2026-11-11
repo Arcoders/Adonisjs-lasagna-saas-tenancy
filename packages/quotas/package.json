@@ -1,0 +1,69 @@
+{
+  "name": "@adonisjs-lasagna/quotas",
+  "version": "0.0.0",
+  "description": "Per-tenant usage quotas for Lasagna: the reservation engine a cost gate holds budget against",
+  "type": "module",
+  "license": "MIT",
+  "author": "Ismael Haytam Tanane",
+  "publishConfig": {
+    "access": "public"
+  },
+  "homepage": "https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy.git",
+    "directory": "packages/quotas"
+  },
+  "bugs": {
+    "url": "https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/issues"
+  },
+  "keywords": [
+    "adonisjs",
+    "lasagna",
+    "multitenancy",
+    "quotas",
+    "metering"
+  ],
+  "engines": {
+    "node": ">=24.2.0"
+  },
+  "files": [
+    "build"
+  ],
+  "exports": {
+    ".": {
+      "types": "./build/src/index.d.ts",
+      "import": "./build/src/index.js"
+    },
+    "./provider": {
+      "types": "./build/providers/quotas_provider.d.ts",
+      "import": "./build/providers/quotas_provider.js"
+    }
+  },
+  "adonisjs": {
+    "providers": [
+      "./build/providers/quotas_provider.js"
+    ]
+  },
+  "lasagnaSatellite": {
+    "name": "quotas",
+    "satelliteApi": 1,
+    "pluginApiVersion": 1,
+    "provider": "@adonisjs-lasagna/quotas/provider"
+  },
+  "scripts": {
+    "build": "node -e \"require('fs').rmSync('build',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx bin/test.ts"
+  },
+  "peerDependencies": {
+    "@adonisjs-lasagna/sol": ">=0.0.0 <1.0.0",
+    "@adonisjs/core": "^7.0.0",
+    "@adonisjs/redis": "^10.0.0"
+  },
+  "devDependencies": {
+    "@adonisjs-lasagna/sol": "*",
+    "@adonisjs/core": "^7.0.0",
+    "@adonisjs/redis": "^10.0.0"
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "_": [
+    "SCP-05's ledger for the quotas satellite, read by scripts/check-platform-sessions.mjs.",
+    "",
+    "`systemSources` is empty, and the reason here is the sharpest of the three satellites: this",
+    "engine holds an OPERATOR-GLOBAL counter, `quota:op:<day>:<quota>`, which is shared across",
+    "every tenant and is checked in the same atomic step as the per-tenant budget. That is",
+    "cross-tenant STATE, so the question SCP-05 asks is live.",
+    "",
+    "It needs no platform session because the counter is not tenant DATA. It is a single integer",
+    "per day and quota, holding no tenant's rows and naming no tenant, and a reserve reads it to",
+    "answer whether the shared provider account has room. Nothing in this package reads one",
+    "tenant's figures while serving another: the per-tenant keys are addressed from the handle's",
+    "own tenant id, which is the property that makes a forged handle address an empty namespace",
+    "rather than somebody else's.",
+    "",
+    "WHAT THE OPERATOR COUNTER DOES LEAK, named rather than left for a reader to find: a refusal",
+    "whose scope is `operator` tells the refused tenant that the shared ceiling is full, which is",
+    "one bit about aggregate fleet activity. That is the same class as the engine's redacted key",
+    "error in DECISION-2026-09-18-referential-integrity.md: one bit, not a value.",
+    "",
+    "`relationExclusions` is empty because this package names no relation. The `tenant_plans`",
+    "table it will eventually write is a `departs` row and wave 10's."
+  ],
+  "systemSources": {},
+  "relationExclusions": {}
+}
