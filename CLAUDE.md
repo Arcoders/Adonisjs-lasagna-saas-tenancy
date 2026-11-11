@@ -72,7 +72,7 @@ because what they measured is still the best argument in this file for how to wo
 
 **CADENCE AT `7e8bfcb`**: `build:all` and `typecheck` clean, sol's suite at its declared floor of five
 over **796** tests with the five printed by name, `npm run test:satellites` at **11 + 14 + 37 + 2469**,
-`npm run check` at **59 guards** with one red by declared debt, `lint`, `knip:deps`, `gate -- sol` and
+`npm run check` at **60 guards** with one red by declared debt, `lint`, `knip:deps`, `gate -- sol` and
 `gate -- ai`, **21 campaigns**, **32 goldens**, all **19** design gates, and the three commands that need
 the frozen corpus.
 
@@ -83,6 +83,20 @@ puts TWO waves before every rail, and neither had landed: wave 0, the measuremen
 corpus does not exist anywhere in this tree, and wave 1, the move, which restructures all 165 AI source
 files into eighteen rail-shaped modules and which `02-module-map.md` opens by arguing must come first.
 The user's decision of 2026-11-11 is the order **wave 0, then wave 1, then the rails**.
+
+**THE MUTANT CORPUS CANNOT BE FULLY BUILT BEFORE THE REBUILD, which is the sharpest thing wave 0
+measured and it contradicts its own section 7 item 3.** That item asks for the whole corpus in wave 0
+"before any rebuild code moves", and two of the protocol's five rules make that impossible for an open
+defect: rule 1 wants an anchor that matches the real file today and rule 3 wants the edit to change
+the file, so at a site that still HOLDS the defect an edit is either the same code spelled differently,
+which is a null mutant wearing a mutant's name, or a guess at the repair, which matches nothing. **179
+of the 183 locations are open**, so the honest corpus today is FOUR mutants over two patterns, on the
+four sites the anchor census found closed. The other 95 patterns are a ceiling in
+`packages/ai/mutant-coverage.debt.json` that only shrinks, under the rule that **a rail writes its
+pattern's mutant IN the commit that repairs the pattern**, which is the ordering wave 1 already states
+for itself. One mutant has a real guard rather than a ticket, and it was verified by PLANTING rather
+than by reading, which is what section 8's honesty bound asks for and what no claim in that bundle had
+yet received.
 
 **WAVE 0'S FIRST ITEM SAID `done` IN THREE DOCUMENTS AND WAS NOT, which is the finding to carry out of
 `7e8bfcb`.** The 183 confirmed locations are vendored in `design/ai-rebuild/round1-locations.json` and
@@ -715,7 +729,8 @@ than by a list, the arming in `start` and the opening in `ready`, and the close 
 `check-stubs-render.mjs` 24, whose rule 4 COMPILES every rendered migration and found three shipped
 defects on its first run because nothing here had ever compiled a stub,
 `check-config-has-reader.mjs` 21, which holds every published config block against a reader and
-knows that VALIDATING a block is not reading it, `check-ai-location-anchors.mjs` **25**, which holds
+knows that VALIDATING a block is not reading it, `check-ai-mutants.mjs` **39**, the AI rebuild's
+mutant corpus, `check-ai-location-anchors.mjs` **25**, which holds
 the AI rebuild's 183-location work list against the tree by CODE TEXT with comments stripped and makes
 the closed count a ratchet in its own source, and `check-api-report.mjs` 198, whose count the register
 holds against a floor through the stamp the gate's self-test writes.

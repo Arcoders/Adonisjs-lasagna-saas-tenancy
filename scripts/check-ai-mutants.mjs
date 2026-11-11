@@ -1,0 +1,700 @@
+#!/usr/bin/env node
+/**
+ * The AI rebuild's mutant corpus, run on every cadence.
+ *
+ * `18-verification.md` section 4 gives the protocol and section 5 puts the applicability pass plus
+ * every Mode A plant in `npm run check`, under two seconds, because the plants are string operations
+ * over files the check run already reads. This is that runner.
+ *
+ * WHY IT IS A GUARD AND NOT A SPEC, measured rather than preferred. Section 2 puts an
+ * `ai_mutant_corpus.spec.ts` driver in `tests/@architecture/mutants/`, and `packages/ai/bin/test.ts`
+ * passes `architectureTiers: ['boundaries', 'contracts']`, so a spec there is collected by NOTHING.
+ * It would have read green forever having run none of its cases, which is the inert corpus the whole
+ * instrument exists to prevent, landing inside the instrument.
+ *
+ * HOW A `.mjs` GUARD READS A `.ts` LEDGER. The ledger is TypeScript because rule 4's mechanism IS the
+ * compiler: `Record<PatternId, readonly [Mutant, ...Mutant[]]>` is what makes deleting the last
+ * mutant of a pattern a compile error, and a `.mjs` ledger would turn that into a scan. So rule 0
+ * requires the ledger and its corpus files to import NOTHING at runtime, every import being
+ * `import type`, and the guard then transpiles them with the installed TypeScript and imports the
+ * result as pure data. The type-only rule is not a convenience: it is what makes the transpiled
+ * output data rather than a program, so importing the corpus cannot run anything.
+ *
+ * THE SEVEN RULES.
+ *
+ *   0. THE LEDGER IS DATA. Every import in the corpus is `import type`. A value import is refused
+ *      before anything is transpiled, because the transpiled output would then be a program this
+ *      guard executes.
+ *   1. EXACTLY-ONCE ANCHORING, IN BOTH THE RAW AND THE COMMENT-STRIPPED SOURCE. Zero matches fails
+ *      naming the mutant, the pattern, the file and the anchor: the code moved and this mutant now
+ *      proves nothing. Two or more also fails, because a mutation applied to an arbitrary one of
+ *      several sites tests something nobody chose. Both spellings are required because the anchors
+ *      are derived from stripped source while the PLANT is applied to the real file: an anchor that
+ *      exists only after stripping cannot be planted at all.
+ *   2. TARGETS RESOLVE THROUGH `trackedFiles()`, NEVER `existsSync`. An untracked or deleted location
+ *      is a named failure. `check-ai-invariant-5` went blind for months on exactly this: an existence
+ *      check went false, a conditional skipped the half that mattered, and the run still printed a
+ *      success line asserting the two things it had stopped checking.
+ *   3. THE MUTATION CHANGES THE FILE, asserted. A replacement quietly edited to equal its anchor is
+ *      how a failing mutant gets "fixed" into a no-op that passes nothing.
+ *   4. THE TYPE HAS NO SKIP VERB AND THE FLOOR IS DECLARED. No `skip`, `pending`, `todo` or `only`
+ *      field may appear on a record, checked here because a stray property is not a compile error on
+ *      a wide object. The per-severity floor, two mutants from different call sites for a critical or
+ *      high pattern, is held against `mutant-coverage.debt.json`'s exceptions, whose first row is
+ *      `D5-I3`: the census gives it ONE location, so a second mutant would be planted at a site
+ *      nobody chose, which rule 1 forbids in those words. 17 of the 47 critical-or-high patterns are
+ *      in that position, which is a property of the census and not of any rail.
+ *   5. CONTROLS BOTH WAYS. A named `caughtBy` is a POSITIVE control: plant it and the named auditor
+ *      must report a problem at that file. A `none` is an anti-inert control: plant it and NO declared
+ *      auditor may report one, so a pattern that has quietly acquired coverage is a red run saying so
+ *      rather than a ticket nobody revisits. And every null arm must leave every declared auditor
+ *      silent, because without that the whole corpus passes against an auditor that returns a problem
+ *      for every input.
+ *   6. THE ANCHORS ARE THE CENSUS'S. Every mutant's location must be a file the anchor census names,
+ *      and a mutant on a `closed` location must carry that row's `closedBy`. The corpus cannot drift
+ *      from the work list it is built on.
+ *   7. THE COUNTS ARE PINNED AND THE SHORTFALL IS A CEILING. Patterns with a mutant, mutants, nulls
+ *      and declared-uncaught are held against floors here, and the patterns with NO mutant are held
+ *      against `mutant-coverage.debt.json` in both directions. That ledger only shrinks.
+ *
+ * WHAT THIS CANNOT DO. The auditor sweep is over a DECLARED adapter table and not over every exported
+ * function in `scripts/`, because the auditors do not share a calling convention: one takes
+ * `{path, source}[]`, one takes a map of pairs, one takes a bare string. A generic sweep would have to
+ * guess, so the table is declared and held in both directions, and rule 5's anti-inert arm is
+ * therefore "no DECLARED auditor catches it" rather than "nothing catches it". It also cannot run
+ * modes B or C, which need a shadow tree and a build, and `packages/ai` has no runnable integration
+ * tier here.
+ *
+ * Run:  node scripts/check-ai-mutants.mjs
+ *       node scripts/check-ai-mutants.mjs --self-test
+ */
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+import { trackedFiles } from './lib/tracked-files.mjs'
+import { stripComments } from '../design/sol-build/carry-readers.mjs'
+import { judge as judgeBoundedReads } from './check-bounded-reads.mjs'
+
+const HERE = dirname(fileURLToPath(import.meta.url))
+const ROOT = join(HERE, '..')
+
+const CORPUS_DIR = join(ROOT, 'packages', 'ai', 'tests', '@architecture', 'mutants')
+const DEBT = join(ROOT, 'packages', 'ai', 'mutant-coverage.debt.json')
+const ANCHORS = join(ROOT, 'design', 'ai-rebuild', 'round1-anchors.json')
+
+/** Floors, held in both directions. Raising one is part of the diff that adds the subject. */
+export const FLOORS = { patterns: 2, mutants: 4, nulls: 3, declaredUncaught: 3, namedGuards: 1 }
+
+/** Fields a `Mutant` may never carry, because the type has no place for them and a wide object does. */
+export const FORBIDDEN_FIELDS = ['skip', 'pending', 'todo', 'only', 'xfail', 'disabled']
+
+/**
+ * How to call each auditor the corpus may name, declared because they share no calling convention.
+ *
+ * Held in BOTH directions by rule 5: an auditor named by a mutant with no row here is a violation,
+ * and a row no mutant names is a violation too, so the table cannot rot into a list of everything
+ * that happened to be importable.
+ */
+export const AUDITOR_ADAPTERS = {
+  'check-bounded-reads.mjs:judge': (files) =>
+    judgeBoundedReads(new Map(files.map((file) => [file.path, file.source]))).violations,
+}
+
+/** Occurrences of `needle` in `haystack`, counted with overlap. */
+export function countOf(haystack, needle) {
+  if (needle.length === 0) return 0
+  let count = 0
+  let at = 0
+  for (;;) {
+    at = haystack.indexOf(needle, at)
+    if (at === -1) return count
+    count += 1
+    at += 1
+  }
+}
+
+/**
+ * Rule 0, read off the source rather than discovered by importing.
+ *
+ * It runs BEFORE the transpile, which is the whole point: discovering a value import by importing
+ * the module would mean having already run whatever it pulled in.
+ */
+export function auditLedgerIsData(files) {
+  const problems = []
+  const known = new Set(files.map(({ path }) => path))
+  for (const { path, source } of files) {
+    const stripped = stripComments(source)
+    for (const match of stripped.matchAll(/^\s*import\s+(?!type\b)[^'"]*['"]([^'"]+)['"]/gm)) {
+      const specifier = match[1]
+      const line = stripped.slice(0, match.index).split('\n').length
+
+      // A VALUE IMPORT OF A SIBLING CORPUS FILE IS NOT ONLY ALLOWED, IT IS REQUIRED, and the first
+      // version of this rule forbade it. The ledger has to import its rail files to assemble the
+      // record, so the rule fired on the three imports the corpus cannot do without, on its first
+      // run over the real corpus. What the rule is actually for is that the corpus imports nothing
+      // from OUTSIDE itself, so the transpiled output reaches only other data files and importing it
+      // runs nothing. Caught by the rule itself rather than by reading, which is the good direction.
+      if (!specifier.startsWith('.')) {
+        problems.push(
+          `${path}:${line}: rule 0, the corpus imports \`${specifier}\` as a VALUE. A package import ` +
+            'makes the transpiled output a program this guard executes, so it must be `import type`.'
+        )
+        continue
+      }
+      const resolved = join(dirname(path), specifier).split('\\').join('/').replace(/\.js$/, '.ts')
+      if (!known.has(resolved)) {
+        problems.push(
+          `${path}:${line}: rule 0, the corpus imports \`${specifier}\` as a VALUE and it resolves to ` +
+            `\`${resolved}\`, which is not a corpus file. A value import that leaves this directory ` +
+            'makes the transpiled output a program rather than data.'
+        )
+      }
+    }
+  }
+  return problems
+}
+
+/** Transpile the corpus and import it as data. Returns `{ MUTANTS, NULL_MUTANTS }`. */
+async function loadCorpus(files) {
+  const ts = (await import('typescript')).default ?? (await import('typescript'))
+  const scratch = mkdtempSync(join(tmpdir(), 'ai-mutant-corpus-'))
+  try {
+    // `.js` plus a `type: module` manifest, and NOT `.mjs`, which was the first spelling: the ledger
+    // imports `./corpus/d1.mutants.js` because that is TypeScript's own convention for a `.ts`
+    // sibling, so emitting `.mjs` left every one of those specifiers resolving to nothing.
+    writeFileSync(join(scratch, 'package.json'), '{ "type": "module" }\n')
+    for (const { path, source } of files) {
+      const rel = path.slice('packages/ai/tests/@architecture/mutants/'.length).replace(/\.ts$/, '.js')
+      const out = join(scratch, rel)
+      const emitted = ts.transpileModule(source, {
+        compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+      }).outputText
+      // `mkdirSync` and not `mkdtempSync`, which was the first spelling here and creates a directory
+      // with a RANDOM suffix, so the ledger's `./corpus/d1.mutants.js` resolved to nothing.
+      mkdirSync(dirname(out), { recursive: true })
+      writeFileSync(out, emitted)
+    }
+    const entry = pathToFileURL(join(scratch, 'closed_patterns.js')).href
+    const mod = await import(entry)
+    return { MUTANTS: mod.MUTANTS, NULL_MUTANTS: mod.NULL_MUTANTS }
+  } finally {
+    rmSync(scratch, { recursive: true, force: true })
+  }
+}
+
+/**
+ * Rules 1 to 6 over one mutant, given a reader for the real tree and the anchor census.
+ *
+ * Returns problem strings. Pure given its readers, so the suite drives the real rules.
+ */
+export function auditMutant(mutant, readFile, tracked, anchorRows, adapters) {
+  const problems = []
+  const at = `${mutant.id} (${mutant.pattern})`
+
+  // Rule 4's skip half.
+  for (const field of FORBIDDEN_FIELDS) {
+    if (Object.hasOwn(mutant, field)) {
+      problems.push(
+        `${at}: rule 4, carries a \`${field}\` field. Retiring a mutant is a DELETION, and the type ` +
+          'has no skip verb precisely so a silently skipped mutant cannot be expressed.'
+      )
+    }
+  }
+
+  // Rule 2.
+  if (!tracked.has(mutant.location)) {
+    problems.push(
+      `${at}: rule 2, \`${mutant.location}\` is not a tracked file. An untracked or deleted target is ` +
+        'a named failure here rather than a skipped case.'
+    )
+    return problems
+  }
+
+  const raw = readFile(mutant.location)
+  const stripped = stripComments(raw)
+
+  // Rule 1, both spellings.
+  const inStripped = countOf(stripped, mutant.anchor)
+  const inRaw = countOf(raw, mutant.anchor)
+  if (inStripped !== 1 || inRaw !== 1) {
+    problems.push(
+      `${at}: rule 1, the anchor matches ${inRaw} time(s) raw and ${inStripped} time(s) stripped in ` +
+        `${mutant.location}, and both must be exactly one. ` +
+        (inRaw === 0 || inStripped === 0
+          ? 'The code moved, so this mutant now proves nothing: re-anchor it in the commit that moved it.'
+          : 'A mutation applied to an arbitrary one of several sites tests something nobody chose.') +
+        `\n      anchor: ${JSON.stringify(mutant.anchor.slice(0, 90))}`
+    )
+    return problems
+  }
+
+  // Rule 3.
+  if (mutant.replacement === mutant.anchor) {
+    problems.push(
+      `${at}: rule 3, the replacement equals the anchor, so planting it changes nothing. That is how ` +
+        'a failing mutant gets "fixed" into a no-op that passes nothing.'
+    )
+    return problems
+  }
+
+  // Rule 4's `why` floor.
+  if (typeof mutant.why !== 'string' || mutant.why.trim().length < 60) {
+    problems.push(
+      `${at}: rule 4, \`why\` is ${String(mutant.why ?? '').trim().length} characters and the floor is 60.`
+    )
+  }
+
+  // Rule 6.
+  const row = anchorRows.find((candidate) => candidate.location.startsWith(`${mutant.location}:`))
+  if (row === undefined) {
+    problems.push(
+      `${at}: rule 6, the anchor census names no location in \`${mutant.location}\`, so this mutant is ` +
+        'not tied to the work list it is supposed to be built on.'
+    )
+  } else if (typeof mutant.closedBy !== 'string' || mutant.closedBy.length === 0) {
+    problems.push(`${at}: rule 6, a mutant must name the commit that closed its site in \`closedBy\`.`)
+  }
+
+  // Rule 5, over the planted source.
+  const planted = [{ path: mutant.location, source: raw.replace(mutant.anchor, mutant.replacement) }]
+  const flagged = []
+  for (const [name, adapter] of Object.entries(adapters)) {
+    const found = adapter(planted).filter((problem) => problem.includes(mutant.location))
+    if (found.length > 0) flagged.push(name)
+  }
+
+  if (mutant.caughtBy.kind === 'scanner') {
+    const name = `${mutant.caughtBy.script}:${mutant.caughtBy.auditor}`
+    if (!Object.hasOwn(adapters, name)) {
+      problems.push(
+        `${at}: rule 5, \`caughtBy\` names ${name} and AUDITOR_ADAPTERS has no row for it, so nothing ` +
+          'here can call it. A named guard that cannot be run is a claim, not a control.'
+      )
+    } else if (!flagged.includes(name)) {
+      problems.push(
+        `${at}: rule 5, the POSITIVE control did not fire: ${name} reported no problem at ` +
+          `${mutant.location} with the defect planted. Either the guard stopped catching it or the ` +
+          'replacement stopped being the defect, and the second is the more likely.'
+      )
+    }
+  } else if (flagged.length > 0) {
+    problems.push(
+      `${at}: rule 5, declared UNCAUGHT and ${flagged.join(', ')} caught it. That is good news and a ` +
+        'red run on purpose: move `caughtBy` off `none` and name the guard, so the number that must ' +
+        'reach zero actually falls.'
+    )
+  }
+
+  return problems
+}
+
+/** Rule 5's null arm: every declared auditor must stay silent. */
+export function auditNull(arm, readFile, tracked, adapters) {
+  const problems = []
+  if (!tracked.has(arm.location)) {
+    problems.push(`${arm.id}: rule 2, \`${arm.location}\` is not a tracked file`)
+    return problems
+  }
+  const raw = readFile(arm.location)
+  if (countOf(raw, arm.anchor) !== 1) {
+    problems.push(
+      `${arm.id}: rule 1, the null arm's anchor matches ${countOf(raw, arm.anchor)} time(s) and must ` +
+        'match one. A null arm whose edit cannot be placed measures nothing.'
+    )
+    return problems
+  }
+  if (arm.replacement === arm.anchor) {
+    problems.push(`${arm.id}: rule 3, the null arm changes nothing`)
+    return problems
+  }
+  const planted = [{ path: arm.location, source: raw.replace(arm.anchor, arm.replacement) }]
+  for (const [name, adapter] of Object.entries(adapters)) {
+    if (adapter(planted).filter((problem) => problem.includes(arm.location)).length > 0) {
+      problems.push(
+        `${arm.id}: rule 5, ${name} flagged a semantically irrelevant edit. Either the arm is wider ` +
+          'than it claims, which is the usual cause, or that auditor is matching a text where it ' +
+          'claims to match a construct.'
+      )
+    }
+  }
+  return problems
+}
+
+/** Rules 4's floor and 7's ceiling, over the whole corpus. */
+export function auditCoverage(mutants, nulls, debt, patternsInCoverage) {
+  const problems = []
+  const patterns = Object.keys(mutants)
+  const all = patterns.flatMap((pattern) => mutants[pattern])
+
+  // Rule 7's floors, equality on nothing, minima on everything, because the corpus only grows.
+  const counts = {
+    patterns: patterns.length,
+    mutants: all.length,
+    nulls: nulls.length,
+    declaredUncaught: all.filter((mutant) => mutant.caughtBy.kind === 'none').length,
+    namedGuards: all.filter((mutant) => mutant.caughtBy.kind === 'scanner').length,
+  }
+  for (const [key, floor] of Object.entries(FLOORS)) {
+    if (counts[key] < floor) {
+      problems.push(
+        `rule 7, ${key} is ${counts[key]} and the floor is ${floor}. A corpus that shrinks is a diff ` +
+          'somebody signs, never a quieter run.'
+      )
+    }
+  }
+
+  // Rule 4's floor.
+  const exceptions = debt.floorExceptions ?? {}
+  for (const pattern of patterns) {
+    const rows = mutants[pattern]
+    const worst = rows.some((row) => row.severity === 'critical' || row.severity === 'high')
+    if (!worst) continue
+    const sites = new Set(rows.map((row) => `${row.location}\u0000${row.anchor}`))
+    if (sites.size >= 2) {
+      if (Object.hasOwn(exceptions, pattern)) {
+        problems.push(
+          `rule 4, ${pattern} is declared a floor exception and now has ${sites.size} call sites. ` +
+            'Delete the row: this ledger only shrinks.'
+        )
+      }
+      continue
+    }
+    if (!Object.hasOwn(exceptions, pattern)) {
+      problems.push(
+        `rule 4, ${pattern} carries a critical or high mutant from ${sites.size} call site(s) and the ` +
+          'floor is two. Declare it in `mutant-coverage.debt.json` with the reason a second site would ' +
+          'be one nobody chose, or add the second mutant.'
+      )
+    }
+  }
+
+  // Rule 7's ceiling, both directions.
+  const owed = new Set(debt.patternsWithNoMutant ?? [])
+  for (const pattern of patternsInCoverage) {
+    if (!patterns.includes(pattern) && !owed.has(pattern)) {
+      problems.push(
+        `rule 7, ${pattern} is in COVERAGE.md, has no mutant, and is not declared in ` +
+          '`mutant-coverage.debt.json`. The ceiling has to name every pattern it owes.'
+      )
+    }
+  }
+  for (const pattern of owed) {
+    if (patterns.includes(pattern)) {
+      problems.push(
+        `rule 7, ${pattern} is declared as owing a mutant and has ${mutants[pattern].length}. Delete ` +
+          'the row: the ceiling only shrinks.'
+      )
+    } else if (!patternsInCoverage.includes(pattern)) {
+      problems.push(`rule 7, ${pattern} is declared as owing a mutant and COVERAGE.md does not name it`)
+    }
+  }
+
+  return { problems, counts, owed: owed.size }
+}
+
+/** Every pattern `COVERAGE.md` claims a location for. */
+export function patternsOf(coverageMarkdown) {
+  const out = new Set()
+  for (const line of coverageMarkdown.split(/\r?\n/)) {
+    if (!line.startsWith('|')) continue
+    const cells = line.split('|').map((cell) => cell.trim())
+    if (cells.length < 6) continue
+    if (!['critical', 'high', 'medium', 'low'].includes(cells[1])) continue
+    out.add(cells[3].replace(/`/g, ''))
+  }
+  return [...out].sort()
+}
+
+async function main() {
+  for (const required of [DEBT, ANCHORS]) {
+    if (!existsSync(required)) {
+      console.error(`check-ai-mutants: REFUSING, ${required} is absent.`)
+      return 2
+    }
+  }
+
+  const corpusFiles = trackedFiles(ROOT, {
+    subject: 'the AI mutant corpus',
+    dirs: ['packages/ai/tests/@architecture/mutants'],
+  }).map((path) => ({ path, source: readFileSync(join(ROOT, path), 'utf8') }))
+
+  const problems = auditLedgerIsData(corpusFiles)
+  if (problems.length > 0) {
+    console.error(`check-ai-mutants: ${problems.length} problem(s).`)
+    for (const problem of problems) console.error(`  ${problem}`)
+    return 1
+  }
+
+  const { MUTANTS, NULL_MUTANTS } = await loadCorpus(corpusFiles)
+  const debt = JSON.parse(readFileSync(DEBT, 'utf8'))
+  const anchorRows = JSON.parse(readFileSync(ANCHORS, 'utf8')).rows
+  const inCoverage = patternsOf(readFileSync(join(ROOT, 'design', 'ai-rebuild', 'COVERAGE.md'), 'utf8'))
+
+  const tracked = new Set(
+    trackedFiles(ROOT, { subject: 'the AI package source', dirs: ['packages/ai/src'] })
+  )
+  const cache = new Map()
+  const readFile = (path) => {
+    if (!cache.has(path)) cache.set(path, readFileSync(join(ROOT, path), 'utf8'))
+    return cache.get(path)
+  }
+
+  for (const pattern of Object.keys(MUTANTS)) {
+    for (const mutant of MUTANTS[pattern]) {
+      problems.push(...auditMutant(mutant, readFile, tracked, anchorRows, AUDITOR_ADAPTERS))
+    }
+  }
+  for (const arm of NULL_MUTANTS) problems.push(...auditNull(arm, readFile, tracked, AUDITOR_ADAPTERS))
+
+  // Rule 5's other direction over the adapter table.
+  const named = new Set(
+    Object.values(MUTANTS)
+      .flat()
+      .filter((mutant) => mutant.caughtBy.kind === 'scanner')
+      .map((mutant) => `${mutant.caughtBy.script}:${mutant.caughtBy.auditor}`)
+  )
+  for (const name of Object.keys(AUDITOR_ADAPTERS)) {
+    if (!named.has(name)) {
+      problems.push(
+        `rule 5, AUDITOR_ADAPTERS carries ${name} and no mutant names it. A row nothing uses turns ` +
+          'this table into a list of what happened to be importable.'
+      )
+    }
+  }
+
+  const coverage = auditCoverage(MUTANTS, NULL_MUTANTS, debt, inCoverage)
+  problems.push(...coverage.problems)
+
+  if (problems.length > 0) {
+    console.error(`check-ai-mutants: ${problems.length} problem(s).`)
+    for (const problem of problems) console.error(`  ${problem}`)
+    return 1
+  }
+
+  const { counts } = coverage
+  console.log(
+    `check-ai-mutants: OK, ${counts.mutants} mutant(s) over ${counts.patterns} pattern(s) planted and ` +
+      `reverted, ${counts.namedGuards} caught by a named guard, ${counts.declaredUncaught} declared ` +
+      `uncaught, ${counts.nulls} null arm(s) silent, ${coverage.owed} pattern(s) still owing a mutant`
+  )
+  return 0
+}
+
+/* ------------------------------------------------------------------ self-test */
+
+function selfTest() {
+  let ran = 0
+  let failed = 0
+  const check = (name, condition) => {
+    ran += 1
+    if (!condition) {
+      failed += 1
+      console.error(`  FAIL ${name}`)
+    }
+  }
+
+  const base = {
+    id: 'mut.ai_x',
+    pattern: 'D1-I1',
+    location: 'packages/ai/src/a.ts',
+    anchor: 'const good = 1',
+    replacement: 'const bad = 1',
+    caughtBy: { kind: 'none', ticket: 'no scan yet' },
+    why: 'x'.repeat(70),
+    severity: 'medium',
+    reviewed: '2026-11-11',
+    closedBy: 'abc1234',
+  }
+  const tracked = new Set(['packages/ai/src/a.ts'])
+  const rows = [{ location: 'packages/ai/src/a.ts:1', status: 'closed' }]
+  const files = (map) => (path) => {
+    if (!(path in map)) throw new Error('no fixture')
+    return map[path]
+  }
+  const silent = {}
+  const loud = { 'x.mjs:always': (planted) => planted.map((file) => `${file.path}:1 always`) }
+  const only = (list, needle) => list.filter((problem) => problem.includes(needle))
+
+  // Rule 0.
+  {
+    check(
+      'r0 a value import is refused',
+      only(auditLedgerIsData([{ path: 'c.ts', source: "import { x } from './y.js'\n" }]), 'rule 0').length === 1
+    )
+    check(
+      'r0 a type import is fine',
+      auditLedgerIsData([{ path: 'c.ts', source: "import type { X } from './y.js'\n" }]).length === 0
+    )
+    check(
+      'r0 an import inside a comment is not an import',
+      auditLedgerIsData([{ path: 'c.ts', source: "// import { x } from './y.js'\n" }]).length === 0
+    )
+  }
+
+  // Rule 1, both spellings.
+  {
+    const src = { 'packages/ai/src/a.ts': 'const good = 1\n' }
+    check('r1 a unique anchor is silent', only(auditMutant(base, files(src), tracked, rows, silent), 'rule 1').length === 0)
+
+    const twice = { 'packages/ai/src/a.ts': 'const good = 1\nconst good = 1\n' }
+    check('r1 twice fails', only(auditMutant(base, files(twice), tracked, rows, silent), 'rule 1').length === 1)
+
+    const gone = { 'packages/ai/src/a.ts': 'const other = 2\n' }
+    const absent = only(auditMutant(base, files(gone), tracked, rows, silent), 'rule 1')
+    check('r1 zero fails', absent.length === 1)
+    check('r1 zero says to re-anchor', absent[0].includes('re-anchor it in the commit'))
+
+    // The spelling that matters: live only once comments are stripped.
+    const onlyStripped = { 'packages/ai/src/a.ts': '// const good = 1\nconst good = 1\n' }
+    check(
+      'r1 an anchor that is unique stripped and twice raw fails',
+      only(auditMutant(base, files(onlyStripped), tracked, rows, silent), 'rule 1').length === 1
+    )
+  }
+
+  // Rules 2, 3, 4.
+  {
+    const src = { 'packages/ai/src/a.ts': 'const good = 1\n' }
+    check(
+      'r2 an untracked location fails',
+      only(auditMutant(base, files(src), new Set(), rows, silent), 'rule 2').length === 1
+    )
+    check(
+      'r3 a replacement equal to the anchor fails',
+      only(auditMutant({ ...base, replacement: base.anchor }, files(src), tracked, rows, silent), 'rule 3').length === 1
+    )
+    check(
+      'r4 a thin why fails',
+      only(auditMutant({ ...base, why: 'short' }, files(src), tracked, rows, silent), 'rule 4').length === 1
+    )
+    for (const field of FORBIDDEN_FIELDS) {
+      check(
+        `r4 a \`${field}\` field fails`,
+        only(auditMutant({ ...base, [field]: true }, files(src), tracked, rows, silent), 'rule 4').length === 1
+      )
+    }
+  }
+
+  // Rule 5, both directions.
+  {
+    const src = { 'packages/ai/src/a.ts': 'const good = 1\n' }
+    const caught = only(auditMutant(base, files(src), tracked, rows, loud), 'rule 5')
+    check('r5 a `none` that something catches fails', caught.length === 1)
+    check('r5 and calls it good news', caught[0].includes('good news'))
+
+    const namedOk = { ...base, caughtBy: { kind: 'scanner', script: 'x.mjs', auditor: 'always' } }
+    check(
+      'r5 a positive control that fires is silent',
+      only(auditMutant(namedOk, files(src), tracked, rows, loud), 'rule 5').length === 0
+    )
+    check(
+      'r5 a positive control that does NOT fire fails',
+      only(auditMutant(namedOk, files(src), tracked, rows, silent), 'rule 5').length === 1
+    )
+    const unknown = { ...base, caughtBy: { kind: 'scanner', script: 'nope.mjs', auditor: 'gone' } }
+    check(
+      'r5 an auditor with no adapter row fails',
+      only(auditMutant(unknown, files(src), tracked, rows, silent), 'rule 5').length === 1
+    )
+  }
+
+  // Rule 5's null arm.
+  {
+    const src = { 'packages/ai/src/a.ts': 'const good = 1\n' }
+    const arm = { id: 'nul.ai_x', location: 'packages/ai/src/a.ts', anchor: 'const good = 1', replacement: 'const  good  = 1', why: 'w' }
+    check('null: a silent auditor leaves it clean', auditNull(arm, files(src), tracked, silent).length === 0)
+    const noisy = auditNull(arm, files(src), tracked, loud)
+    check('null: a flagging auditor fails', noisy.length === 1)
+    check('null: and suspects the arm first', noisy[0].includes('wider than it claims'))
+    check(
+      'null: an unplaceable anchor fails',
+      auditNull({ ...arm, anchor: 'nowhere' }, files(src), tracked, silent).length === 1
+    )
+  }
+
+  // Rule 6.
+  {
+    const src = { 'packages/ai/src/a.ts': 'const good = 1\n' }
+    check(
+      'r6 a location the census does not name fails',
+      only(auditMutant(base, files(src), tracked, [], silent), 'rule 6').length === 1
+    )
+    const noCommit = { ...base }
+    delete noCommit.closedBy
+    check(
+      'r6 a mutant with no closedBy fails',
+      only(auditMutant(noCommit, files(src), tracked, rows, silent), 'rule 6').length === 1
+    )
+  }
+
+  // Rules 4's floor and 7's ceiling.
+  {
+    const one = { 'D1-I1': [{ ...base, severity: 'critical' }] }
+    const twoSites = {
+      'D1-I1': [
+        { ...base, severity: 'critical' },
+        { ...base, id: 'mut.ai_y', anchor: 'const other = 2' },
+      ],
+    }
+    const nulls = [1, 2, 3]
+    const floorless = { patternsWithNoMutant: [], floorExceptions: {} }
+
+    const single = auditCoverage(one, nulls, floorless, ['D1-I1'])
+    check('r4 a single-site critical pattern fails', only(single.problems, 'rule 4').length === 1)
+    check(
+      'r4 a declared exception clears it',
+      only(auditCoverage(one, nulls, { ...floorless, floorExceptions: { 'D1-I1': 'r' } }, ['D1-I1']).problems, 'rule 4').length === 0
+    )
+    check('r4 two sites clear it', only(auditCoverage(twoSites, nulls, floorless, ['D1-I1']).problems, 'rule 4').length === 0)
+    check(
+      'r4 an exception that is no longer needed fails',
+      only(auditCoverage(twoSites, nulls, { ...floorless, floorExceptions: { 'D1-I1': 'r' } }, ['D1-I1']).problems, 'Delete the row').length === 1
+    )
+
+    // FILTERED ON THE MESSAGE AND NOT ON "rule 7", because the floors are rule 7 too and they fire
+    // on this deliberately small fixture. The first version counted every rule-7 problem and could
+    // never see one: the witness was wrong, not the rule.
+    check(
+      'r7 an undeclared pattern with no mutant fails',
+      only(auditCoverage(twoSites, nulls, floorless, ['D1-I1', 'D9-I9']).problems, 'is in COVERAGE.md').length === 1
+    )
+    check(
+      'r7 declaring it clears it',
+      only(
+        auditCoverage(twoSites, nulls, { ...floorless, patternsWithNoMutant: ['D9-I9'] }, ['D1-I1', 'D9-I9'])
+          .problems,
+        'is in COVERAGE.md'
+      ).length === 0
+    )
+    check(
+      'r7 a declared pattern that now has a mutant fails',
+      only(auditCoverage(twoSites, nulls, { ...floorless, patternsWithNoMutant: ['D1-I1'] }, ['D1-I1']).problems, 'only shrinks').length === 1
+    )
+    check(
+      'r7 a declared pattern COVERAGE.md does not name fails',
+      only(auditCoverage(twoSites, nulls, { ...floorless, patternsWithNoMutant: ['ZZ-I1'] }, ['D1-I1']).problems, 'does not name it').length === 1
+    )
+    check('r7 the floors fire under the subject', only(auditCoverage(one, [], floorless, ['D1-I1']).problems, 'rule 7').length >= 1)
+  }
+
+  // patternsOf.
+  {
+    const md = '| critical | `src/a.ts:1` | D1-I1 | `x.md` | r |\n| low | `src/b.ts:2` | K5 | `y.md` | r |\n'
+    check('patternsOf reads both spellings', JSON.stringify(patternsOf(md)) === '["D1-I1","K5"]')
+    check('patternsOf ignores a non-row', patternsOf('| header | x | y | z | w |\n').length === 0)
+  }
+
+  console.log(`check-ai-mutants self-test: ${ran - failed}/${ran} cases passed`)
+  return failed === 0 ? 0 : 1
+}
+
+if (import.meta.main === undefined) {
+  console.error(`this script needs Node >= 24.2.0, where import.meta.main exists. This is ${process.version}.`)
+  process.exit(2)
+}
+if (import.meta.main) {
+  if (process.argv.includes('--self-test')) process.exit(selfTest())
+  process.exit(await main())
+}

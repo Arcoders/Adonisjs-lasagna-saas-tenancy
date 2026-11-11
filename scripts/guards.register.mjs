@@ -1121,6 +1121,36 @@ export const REGISTER = [
     // ratchet refusing to call a reintroduced defect closed.
     why: "the AI rebuild's work list, 183 locations anchored by CODE TEXT rather than by line number and held against the tree on every run. Six rules. Rule 1 is the subject: an open row's anchor matches its file exactly once, a closed row's matches nothing, and both are judged with comments STRIPPED, because the retired `isCarriedReservation` still occurs twice in `ingestion_offload.ts` inside the two comments explaining what it was, so a raw text match would report three closed locations as open. Rule 2 holds the census against the vendored 183 in both directions. Rule 3 makes the total equality rather than a minimum, since a deleted row is the failure it exists for, and makes the closed count a RATCHET in this gate's own source, so re-opening a location is a diff a reviewer reads. Rule 4 resolves a closed row's `closedBy` with `git cat-file`, so a repair claim is checked rather than asserted. Rule 5 holds a hand row's reason at the 60-character floor the protocol puts on a mutant's `why`. Rule 6 recomputes the header from the rows, which is the half of reproduction available without the frozen tree. The work list reads 179 open and 4 closed at birth, and all four closed by Fase B rather than by a rail. 24 self-test cases",
   },
+  {
+    file: 'check-ai-mutants.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 18-verification.md, section 7 item 3",
+    // THE MEASUREMENT THAT BOUNDS THIS GUARD IS THE REASON TO READ ITS DOCBLOCK FIRST. Section 7
+    // item 3 asks for the whole corpus in wave 0, before any rebuild code moves, and that is
+    // PARTIALLY UNACHIEVABLE as specified. A mutant needs a site where the repair has landed,
+    // because rule 1 wants an anchor matching today and rule 3 wants the edit to change the file,
+    // and for an open defect the file already holds the defect: an edit there is either the same
+    // code spelled differently, which is a null mutant wearing a mutant's name, or a guess at the
+    // repair, which matches nothing. 179 of the 183 locations are open, so the honest corpus today
+    // is FOUR mutants over two patterns, on the four sites the anchor census found closed, all four
+    // closed by Fase B. The other 95 patterns are a ceiling in `mutant-coverage.debt.json` that only
+    // shrinks, with the rule that a rail writes its pattern's mutant IN the commit that repairs it.
+    //
+    // ONE MUTANT HAS A REAL GUARD AND IT WAS VERIFIED BY PLANTING, NOT BY READING, which is what
+    // section 8's honesty bound asks for: every "this spec stays green with the defect planted" claim
+    // in that bundle was read from spec source and none was verified. Re-introducing the embedding
+    // provider's unbounded `await res.json()` makes `check-bounded-reads.mjs`'s `judge` report at
+    // that file, watched.
+    //
+    // WATCHED FAILING AGAINST THE REAL TREE THREE WAYS, each restored by the inverse edit: renaming
+    // a local in `ingestion_offload.ts` turned rule 1 red for one mutant and two null arms at once;
+    // flipping the one named guard to `none` turned rule 5's anti-inert arm red together with the
+    // adapter table's reverse direction and the `namedGuards` floor, three mechanisms agreeing; and
+    // weakening the replacement so it stopped being the defect turned the POSITIVE control red with
+    // the message that the replacement is the likelier cause, which it was.
+    why: "the AI rebuild's mutant corpus, seven rules over a TypeScript ledger a `.mjs` guard reads by transpiling it. Rule 0 is why that is safe: every import in the corpus is `import type` or a relative sibling, checked off the source BEFORE the transpile, so the output is data and importing it runs nothing. Rule 1 demands the anchor match exactly once in BOTH the raw and the comment-stripped source, because the anchors come from stripped text while the plant is applied to the real file. Rule 2 resolves targets through `trackedFiles()`, which refused the first run over an unstaged corpus rather than reporting zero. Rule 3 refuses a replacement equal to its anchor. Rule 4 holds the 60-character `why` floor, refuses a `skip`, `pending`, `todo` or `only` field that the type has no place for but a wide object does, and holds the two-sites floor for a critical or high pattern against a declared exception map. Rule 5 is both controls: a named guard must FIRE with the defect planted, a `none` that something catches is a red run on purpose so the number that must reach zero actually falls, and three null arms must leave every declared auditor silent. Rule 6 ties every mutant to the anchor census and its `closedBy`. Rule 7 pins the counts against floors and holds the 95 owed patterns against the ceiling in both directions. The auditor sweep is over a DECLARED adapter table, held both ways, because the auditors share no calling convention and a generic sweep would guess. 39 self-test cases",
+  },
   ...carried(11, 'travels with @adonisjs-lasagna/crypto, carried in wave 11', [
     'check-crypto-invariant-1.mjs', 'check-crypto-invariant-2.mjs', 'check-crypto-invariant-3.mjs',
     'check-crypto-invariant-4.mjs', 'check-crypto-invariant-5.mjs', 'check-crypto-invariant-6.mjs',
