@@ -72,6 +72,56 @@ function resolveRelative(fromFile: string, specifier: string): string | null {
  * the trail, and a walker that quietly returns a short list is a budget that quietly
  * passes.
  */
+/** One file's own runtime imports: resolved relative targets, and the bare specifiers it reaches. */
+export interface DirectImports {
+  /** Absolute paths of the files this one imports at runtime. */
+  readonly files: readonly string[]
+  /** Bare specifiers (other packages, node: builtins). */
+  readonly external: readonly string[]
+}
+
+/**
+ * The runtime imports of ONE file, which is what a layering rule needs.
+ *
+ * `staticModuleGraph` returns the transitive closure from an entry, and a layering check asked
+ * against a closure would read every module an entry reaches indirectly as a direct dependency,
+ * which is the opposite of a layer. This is factored OUT of that walker rather than written beside
+ * it, so `isTypeOnly` stays the one definition of "is this edge erased at compile time". That
+ * matters here more than it looks: a named clause whose every element is `type`-marked is erased
+ * while `import { type A, b }` is not, and a second reader that got that wrong would make the
+ * layering spec green over real coupling.
+ */
+export function directImports(file: string, packageRoot: string): DirectImports {
+  const files: string[] = []
+  const external: string[] = []
+  const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.ESNext, true)
+  for (const statement of source.statements) {
+    const isImport = ts.isImportDeclaration(statement)
+    const isExportFrom = ts.isExportDeclaration(statement) && statement.moduleSpecifier
+    if (!isImport && !isExportFrom) continue
+
+    const node = statement as ts.ImportDeclaration | ts.ExportDeclaration
+    const specifierNode = node.moduleSpecifier
+    if (!specifierNode || !ts.isStringLiteral(specifierNode)) continue
+    if (isTypeOnly(node)) continue
+
+    const specifier = specifierNode.text
+    if (!specifier.startsWith('.')) {
+      external.push(specifier)
+      continue
+    }
+    const resolved = resolveRelative(file, specifier)
+    if (!resolved) {
+      throw new Error(
+        `module_graph: "${specifier}" in ${relative(packageRoot, file)} resolves to no file. ` +
+          'The walk cannot be trusted while it is losing edges.'
+      )
+    }
+    files.push(resolved)
+  }
+  return { files, external }
+}
+
 export function staticModuleGraph(entry: string, packageRoot: string): ModuleGraph {
   const start = resolve(entry)
   const seen = new Set<string>()
@@ -83,36 +133,9 @@ export function staticModuleGraph(entry: string, packageRoot: string): ModuleGra
     if (seen.has(file)) continue
     seen.add(file)
 
-    const source = ts.createSourceFile(
-      file,
-      readFileSync(file, 'utf8'),
-      ts.ScriptTarget.ESNext,
-      true
-    )
-    for (const statement of source.statements) {
-      const isImport = ts.isImportDeclaration(statement)
-      const isExportFrom = ts.isExportDeclaration(statement) && statement.moduleSpecifier
-      if (!isImport && !isExportFrom) continue
-
-      const node = statement as ts.ImportDeclaration | ts.ExportDeclaration
-      const specifierNode = node.moduleSpecifier
-      if (!specifierNode || !ts.isStringLiteral(specifierNode)) continue
-      if (isTypeOnly(node)) continue
-
-      const specifier = specifierNode.text
-      if (!specifier.startsWith('.')) {
-        external.add(specifier)
-        continue
-      }
-      const resolved = resolveRelative(file, specifier)
-      if (!resolved) {
-        throw new Error(
-          `module_graph: "${specifier}" in ${relative(packageRoot, file)} resolves to no file. ` +
-            'The walk cannot be trusted while it is losing edges.'
-        )
-      }
-      pending.push(resolved)
-    }
+    const direct = directImports(file, packageRoot)
+    for (const bare of direct.external) external.add(bare)
+    for (const resolved of direct.files) pending.push(resolved)
   }
 
   seen.delete(start)

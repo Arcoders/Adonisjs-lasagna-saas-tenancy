@@ -32,7 +32,10 @@ const PKG_ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 const PACKAGE_JSON = `${PKG_ROOT}package.json`
 
 /** Everything `tsconfig.build.json` emits, which is everything the package publishes. */
-const SHIPPED_TREES = ['src', 'providers', 'tenant_migrations'] as const
+// `providers/` is gone: wave 1 moved the AdonisJS service provider into `src/boot/`, which is
+// what finishes section 4's two-meanings-of-providers collision. `readdirSync` threw ENOENT here
+// rather than quietly walking one tree fewer, which is the right way for this to be found.
+const SHIPPED_TREES = ['src', 'tenant_migrations'] as const
 
 /**
  * A `void x` / `void x.y` statement is not an effect: it reads a binding already

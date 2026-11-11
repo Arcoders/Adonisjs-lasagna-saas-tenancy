@@ -109,6 +109,10 @@
       "node": "W1",
       "why": "Wave 1's move. This spec classified a module by the prefixes `src/services/` and `src/routes/operations/`, and the rails commit empties both: their files scatter across eleven modules, so there is no new prefix to write. Re-keyed to module membership, which `02-module-map.md` section 4 asks for in those words, with the platform set named rather than the rails so a rail added later is covered on the day it exists. Its three `OPERATIONS_DIR` reads become a per-rail `routes/` lookup, and the on-disk half still reads the disk. The first re-key of its NEVER_AT_MOUNT_TIME table was WRONG and is recorded here because it is the kind of mistake the table exists to catch: replacing `src/services/` with \"any rail\" flagged three of the four modules in the derived budget, `extract_registry.ts` among them, which is itself a declared mount-time root. The shape is now \"a rail no mount-time root lives in\"."
     },
+    "tests/@architecture/boundaries/ai_side_effect_free_modules.spec.ts": {
+      "node": "W1",
+      "why": "Wave 1's move. `SHIPPED_TREES` listed `providers`, and the boot commit moved the AdonisJS service provider into `src/boot/` so that directory no longer exists, which finishes section 4's two-meanings-of-providers collision. `readdirSync` threw ENOENT rather than quietly walking one tree fewer, which is how this was found and the right posture for it."
+    },
     "tests/@guarantees/behavior/unit/behavior_ai_cost_budget_posture.spec.ts": {
       "node": "B1",
       "why": "The budget-read doubles answer verdicts. `quotaWith` maps a finite ceiling to `limited` and the infinity its own cases pass to `unlimited`, which is the distinction MTR-06 draws and a double now has to take a position on, and the usage double answers `read`. The posture these cases pin is unchanged: a Redis blip on an informational read still degrades to no snapshot rather than to a refusal."
@@ -172,6 +176,10 @@
     "tests/@integration/fault_injection/ai_ingestion_queue_down.spec.ts": {
       "node": "B1",
       "why": "One assertion. `assert.isString(holds.tokenReservation.id)` reads a field the inert member does not have, so it goes through `heldId`, which makes the assertion say what it always meant: a hold was really placed before the queue was asked to take the work."
+    },
+    "tests/helpers/module_graph.ts": {
+      "node": "W1",
+      "why": "Wave 1's manifest. `02-module-map.md` section 4 asks the layering spec to reuse this walker, and `staticModuleGraph` returns the TRANSITIVE closure from an entry, which a layering rule cannot use: asked against a closure, every module an entry reaches indirectly reads as a direct dependency. `directImports` is factored OUT of that walker rather than written beside it, so `isTypeOnly` stays the one definition of an erased edge. That matters more than it looks: a clause whose every element is `type`-marked is erased while `import { type A, b }` is not, and a second reader that got it wrong would make the layering spec green over real coupling. `staticModuleGraph` now calls it, so the two cannot drift."
     },
     "tests/helpers/stream_doubles.ts": {
       "node": "B1",

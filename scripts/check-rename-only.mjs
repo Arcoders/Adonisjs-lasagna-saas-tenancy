@@ -64,15 +64,20 @@ const ROOT = resolve(import.meta.dirname, '..')
 export const WAVE1_BASE = 'bc03576'
 
 /**
- * The commit wave 1's move ends at, or `null` while it is still landing.
+ * The commit wave 1's move ends at.
  *
- * `null` means HEAD, which is right exactly while every commit after the base is a move. The commit
- * that lands the manifest and the layering spec is NOT a move, and it re-keys specs away from path
- * literals, so it must set this to the fourth move commit first. Leaving it `null` past that point
- * would make this gate refuse the very work the move exists to enable, which is the honest failure
- * mode for a declared range and the reason it is declared rather than guessed.
+ * It was `null`, meaning HEAD, for the five commits during which every commit after the base was a
+ * move. `d9fb2ca` is the last of them, the one that moved `boot/` and the published entry files, and
+ * the commit that set this constant is the manifest, which is NOT a move: it adds
+ * `src/module_graph.ts` and the layering spec and re-keys three specs away from path literals.
+ * Leaving it `null` past that point would have made this gate refuse the very work the move exists
+ * to enable, which is the honest failure mode for a declared range and the reason it is declared
+ * rather than guessed.
+ *
+ * The range is therefore closed: `bc03576..d9fb2ca` is five commits, 154 renames and 452 re-pointed
+ * files, and it never grows again. A later wave that moves a file opens its own range.
  */
-export const WAVE1_HEAD = null
+export const WAVE1_HEAD = 'd9fb2ca'
 
 /** The only tree the move touches. */
 const SUBJECT = 'packages/ai'

@@ -117,7 +117,7 @@ test.group('architectural: no regulation is hardwired into the AI package', () =
     const { readFileSync } = await import('node:fs')
     const { join } = await import('node:path')
     const repoRoot = join(process.cwd(), '..', '..')
-    const paths = execFileSync('git', ['ls-files', 'packages/ai/src', 'packages/ai/providers'], {
+    const paths = execFileSync('git', ['ls-files', 'packages/ai/src'], {
       cwd: repoRoot,
       encoding: 'utf8',
     })

@@ -1122,6 +1122,26 @@ export const REGISTER = [
     why: "the AI rebuild's work list, 183 locations anchored by CODE TEXT rather than by line number and held against the tree on every run. Six rules. Rule 1 is the subject: an open row's anchor matches its file exactly once, a closed row's matches nothing, and both are judged with comments STRIPPED, because the retired `isCarriedReservation` still occurs twice in `ingestion_offload.ts` inside the two comments explaining what it was, so a raw text match would report three closed locations as open. Rule 2 holds the census against the vendored 183 in both directions. Rule 3 makes the total equality rather than a minimum, since a deleted row is the failure it exists for, and makes the closed count a RATCHET in this gate's own source, so re-opening a location is a diff a reviewer reads. Rule 4 resolves a closed row's `closedBy` with `git cat-file`, so a repair claim is checked rather than asserted. Rule 5 holds a hand row's reason at the 60-character floor the protocol puts on a mutant's `why`. Rule 6 recomputes the header from the rows, which is the half of reproduction available without the frozen tree. The work list reads 179 open and 4 closed at birth, and all four closed by Fase B rather than by a rail. 24 self-test cases",
   },
   {
+    file: 'check-ai-module-collisions.mjs',
+    state: ACTIVE,
+    selfTest: true,
+    wave: "the AI bundle's 02-module-map.md, section 4",
+    // TWO RULES, AND THE SECOND IS HERE BECAUSE NO MODULE GRAPH CAN ANSWER IT. Rule 1 keeps one home
+    // for the word `providers`, which section 2 measured as the collision that had the LLM egress
+    // adapters in `src/providers/` and the 1,325-line AdonisJS service provider in
+    // `packages/ai/providers/`, one directory apart. Wave 1 resolved it and this is what stops it
+    // being re-overloaded.
+    //
+    // Rule 2 is the half of section 4's diagnostics rule that is not a layering rule at all. "Every
+    // file in `diagnostics/` must be imported by `boot/` and by nothing else" has two directions:
+    // nothing outside `boot/` may import one, which is an edge and which
+    // `ai_module_layering.spec.ts` holds, and `boot/` must import every one, which is the ABSENCE of
+    // an edge. A spec written over an edge list answers an absence only by accident, and section 4's
+    // own reason is a measurement: the fourteen checks "have zero consumers in `src/` today and
+    // nothing would notice a fifteenth that was written and never wired".
+    why: "the two name collisions of the AI module map, held from outside the suite. Rule 1: no directory named `providers` exists outside `src/egress/`, tested on the PARENT rather than on a prefix, so `egress/providers` is the one home and `egress/wire/providers` is not. Rule 2: `boot/` imports every file of `src/diagnostics/` and nothing outside `boot/` imports any, which catches a doctor check written and never wired, a thing no module graph can see because it is the absence of an edge. It REFUSES rather than passing when `src/diagnostics/` is empty, since rule 2 would then hold over nothing. Static imports only, which is the same bound the layering spec declares. 10 self-test cases",
+  },
+  {
     file: 'check-rename-only.mjs',
     state: ACTIVE,
     selfTest: true,
