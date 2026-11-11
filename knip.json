@@ -36,6 +36,19 @@
         "bin/**/*.ts",
         "tests/**/*.ts"
       ]
+    },
+    "packages/compliance": {
+      "entry": [
+        "src/index.ts",
+        "providers/compliance_provider.ts",
+        "tests/**/*.spec.ts"
+      ],
+      "project": [
+        "src/**/*.ts",
+        "providers/**/*.ts",
+        "bin/**/*.ts",
+        "tests/**/*.ts"
+      ]
     }
   }
 }

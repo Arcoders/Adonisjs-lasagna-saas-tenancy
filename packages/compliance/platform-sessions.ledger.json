@@ -1,0 +1,30 @@
+{
+  "_": [
+    "SCP-05's ledger for the compliance satellite, read by scripts/check-platform-sessions.mjs.",
+    "",
+    "`systemSources` is empty, and this is the satellite where that claim deserves an argument",
+    "rather than an assertion. A posture report is exactly the shape of thing that WANTS to read",
+    "across tenants: 'are all tenants' secrets encrypted' is a fleet question. It does not read",
+    "across tenants here, because every control this registry runs introspects CONFIGURATION and",
+    "package state through `ComplianceContext`, not tenant rows. The five controls the AI satellite",
+    "registers are the measured case: four read `config.ai` and the fifth reads an audit replication",
+    "lag, and none of them reads a tenant's data.",
+    "",
+    "So the day a control needs a fleet read, it opens a platform session through sol's",
+    "`runAsPlatform` and that session needs a row HERE if its source is a system source, because a",
+    "system session's grants and reason are chosen by the code that opens it rather than authorized",
+    "by a host at runtime. That is the review ratchet, and an empty file is the state before the",
+    "first one.",
+    "",
+    "`relationExclusions` is empty because this package names no relation at all. The anonymization",
+    "command that writes tenant rows is a `departs` row of CARRY-MANIFEST.md naming this package and",
+    "it is wave 10's; what landed here is the event class it will dispatch, which names no table.",
+    "",
+    "WHY THE FILE EXISTS WITH NOTHING IN IT. The gate refused this package on its first run for want",
+    "of the ledger, and the refusal is right: a satellite reads tenant data on the same engine the",
+    "kernel does, so exempting one from SCP-05 would exempt it from the invariant and not from the",
+    "paperwork."
+  ],
+  "systemSources": {},
+  "relationExclusions": {}
+}

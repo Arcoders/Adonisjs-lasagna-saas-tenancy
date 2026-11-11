@@ -1,0 +1,69 @@
+{
+  "name": "@adonisjs-lasagna/compliance",
+  "version": "0.0.0",
+  "description": "Compliance posture controls for Lasagna: the registry satellites register their own controls into, and the anonymization event",
+  "type": "module",
+  "license": "MIT",
+  "author": "Ismael Haytam Tanane",
+  "publishConfig": {
+    "access": "public"
+  },
+  "homepage": "https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy.git",
+    "directory": "packages/compliance"
+  },
+  "bugs": {
+    "url": "https://github.com/Arcoders/Adonisjs-lasagna-saas-tenancy/issues"
+  },
+  "keywords": [
+    "adonisjs",
+    "lasagna",
+    "multitenancy",
+    "compliance",
+    "gdpr"
+  ],
+  "engines": {
+    "node": ">=24.2.0"
+  },
+  "files": [
+    "build"
+  ],
+  "exports": {
+    ".": {
+      "types": "./build/src/index.d.ts",
+      "import": "./build/src/index.js"
+    },
+    "./provider": {
+      "types": "./build/providers/compliance_provider.d.ts",
+      "import": "./build/providers/compliance_provider.js"
+    }
+  },
+  "adonisjs": {
+    "providers": [
+      "./build/providers/compliance_provider.js"
+    ]
+  },
+  "lasagnaSatellite": {
+    "name": "compliance",
+    "satelliteApi": 1,
+    "pluginApiVersion": 1,
+    "provider": "@adonisjs-lasagna/compliance/provider"
+  },
+  "scripts": {
+    "build": "node -e \"require('fs').rmSync('build',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx bin/test.ts"
+  },
+  "peerDependencies": {
+    "@adonisjs-lasagna/sol": ">=0.0.0 <1.0.0",
+    "@adonisjs/core": "^7.0.0",
+    "@adonisjs/lucid": "^22.0.0"
+  },
+  "devDependencies": {
+    "@adonisjs-lasagna/sol": "*",
+    "@adonisjs/core": "^7.0.0",
+    "@adonisjs/lucid": "^22.0.0"
+  }
+}

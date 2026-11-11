@@ -1,0 +1,28 @@
+{
+  "_": [
+    "SCP-04's ledger for the compliance satellite, read by scripts/check-no-raw-transaction.mjs.",
+    "",
+    "IT IS EMPTY, AND IT IS THE INTERESTING EMPTY OF THE THREE SATELLITES, because this package",
+    "does hold a database handle. `ComplianceContext` carries a Lucid `Database`, and the registry",
+    "hands it to every control's `detect()`. So the question SCP-04 asks is live here in a way it is",
+    "not for a counter sink.",
+    "",
+    "The answer is that nothing in THIS package calls `.transaction(` or `.connection(`. The registry",
+    "passes the handle through and never queries, the provider reaches the handle with",
+    "`container.make(Database)` rather than by naming a connection, and the controls that do the",
+    "introspecting belong to whoever registers them. A control that opens a transaction or names a",
+    "connection does it in ITS OWN package, where its own ledger asks the question again.",
+    "",
+    "THAT PASS-THROUGH IS THE HONEST WEAKNESS AND IT IS NOT HIDDEN. The scan is per package, so",
+    "handing a connection handle across a package boundary moves the question rather than answering",
+    "it. What stops that being a hole is that the receiving package is judged too: the AI satellite",
+    "has its own subject set, and a control it registers is in it. What this file buys is the one",
+    "direction a reviewer could not otherwise check: the day a module HERE queries through the handle",
+    "it carries, the run is red until somebody writes the row, the plane and the reason.",
+    "",
+    "The plane vocabulary is not copied from the kernel: a plane is a word a row carries, and with no",
+    "rows there is nothing to judge a word against."
+  ],
+  "planes": {},
+  "sites": {}
+}

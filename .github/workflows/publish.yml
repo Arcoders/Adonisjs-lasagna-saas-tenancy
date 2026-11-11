@@ -66,3 +66,4 @@ jobs:
           # workspaces belong here; check-publish-coverage.mjs asserts that both ways.
           publish_pkg "packages/sol"
           publish_pkg "packages/metrics"
+          publish_pkg "packages/compliance"
