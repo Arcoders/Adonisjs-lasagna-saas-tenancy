@@ -205,9 +205,16 @@ export const MODULE_CYCLES: readonly (readonly AiModule[])[] = Object.freeze([
  * Section 3's boundary rules that this tree does NOT satisfy, with the rail that closes each.
  *
  * This is the array section 6 calls `residualEdges` and expects to have exactly one member. It has
- * four, and the count is the finding rather than a failure of the move: a rename cannot delete an
- * edge, so every one of these was already true before the first `git mv` and was simply invisible,
- * which is the whole argument section 2 makes about the old folder vocabulary.
+ * more than one, over three of section 3's rules, and the gap is the finding rather than a failure
+ * of the move: a rename cannot delete an edge, so every one of these was already true before the
+ * first `git mv` and was simply invisible, which is the whole argument section 2 makes about the
+ * old folder vocabulary.
+ *
+ * Count the rows rather than trusting a number written here. This block said "it has four" while
+ * the array below held eight, because the diagnostics rows were added after the sentence was
+ * written, and a count in this docblock cannot be anything but stale for long: the list shrinks by
+ * design, so the first rail to land makes any figure wrong. No spec can pin one either, since a
+ * pinned count is red the moment the ratchet does its job.
  *
  * It is a RATCHET. A row whose edge is gone is a red run, so the list only shrinks, and a rail that
  * repairs one deletes its row in the commit that does it.
