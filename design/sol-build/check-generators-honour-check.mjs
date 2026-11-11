@@ -98,22 +98,36 @@ function run(script, args, cwd) {
 }
 
 /**
- * The generators whose subject is a tree OUTSIDE this repository, declared with the reason.
+ * The generators that cannot write inside this gate's scratch tree, declared with the reason.
  *
- * A scratch copy of `design/` is all this gate hands a generator, so one that derives its census
- * from the frozen monorepo cannot write there however honest it is, and "writes nothing" would
- * accuse it of the defect this gate exists to catch. The declaration is held in BOTH directions
- * below: a declared generator that writes anyway, or that exits anything but 2, is a violation, so
- * the row cannot rot into an exemption. Watching the refusal is the stronger half rather than the
- * weaker one, and it is rules 6, 7, 9 and 10 of `check-evidence-corpus.mjs` applied here: a
- * declaration whose refusal is disarmed passes every source rule and changes nothing.
+ * All this gate hands a generator is a copy of `design/` and `scripts/`, so one whose subject is
+ * somewhere else cannot write there however honest it is, and "writes nothing" would accuse it of the
+ * defect this gate exists to catch. There are two such reasons and the map is named for neither of
+ * them in particular: one generator's subject is the frozen monorepo, which is not in this repository
+ * at all, and the other's is `packages/`, which the scratch tree does not copy.
+ *
+ * The declaration is held in BOTH directions below: a declared generator that writes anyway, or that
+ * exits anything but 2, is a violation, so a row cannot rot into an exemption. Watching the refusal is
+ * the stronger half rather than the weaker one, and it is rules 6, 7, 9 and 10 of
+ * `check-evidence-corpus.mjs` applied here, where a declaration whose refusal is disarmed passes every
+ * source rule and changes nothing.
+ *
+ * AND IT HAS ALREADY PAID FOR ITSELF ONCE. `build-wave0-census.mjs` was reported here on its first
+ * run, and the cause was not the scratch tree: it walked `git ls-files` without the empty-corpus
+ * refusal that `scripts/lib/tracked-files.mjs` exists to provide, so it was one `git ls-files`
+ * behaviour away from writing a census of zeros in any tree with no `packages/`. The row below is for
+ * the refusal it now has, and the defect was found by this gate rather than by reading.
  */
-export const REFUSES_WITHOUT_CORPUS = {
+export const REFUSES_WITHOUT_ITS_SUBJECT = {
   'design/ai-rebuild/build-location-anchors.mjs':
     'derives the 183 confirmed locations’ anchors from the frozen tree at e861abd, so a bare run has ' +
     'no baseline at all. A drift measurement with no baseline reports every row as clean, which is the ' +
     'shape this bundle is named after, so it refuses with exit 2 rather than writing a census that ' +
     'measures nothing.',
+  'design/ai-rebuild/build-wave0-census.mjs':
+    'measures `packages/ai`, which this gate’s scratch tree does not copy, so its corpus is empty ' +
+    'there. An empty corpus is the instrument’s subject missing rather than a measurement of zero, ' +
+    'and the two must never produce the same file, so it refuses with exit 2.',
 }
 
 /**
@@ -123,7 +137,7 @@ export const REFUSES_WITHOUT_CORPUS = {
  * `declared` is injected so the suite drives both arms of the corpus declaration without touching
  * the real map.
  */
-export function probe(script, cwd, declared = REFUSES_WITHOUT_CORPUS) {
+export function probe(script, cwd, declared = REFUSES_WITHOUT_ITS_SUBJECT) {
   const v = []
   const before = snapshot(cwd)
   const bare = run(script, [], cwd)
@@ -133,12 +147,12 @@ export function probe(script, cwd, declared = REFUSES_WITHOUT_CORPUS) {
   if (script in declared) {
     if (targets.length > 0) {
       v.push(
-        `${script}: declared as refusing without a corpus, and it WROTE ${targets.join(', ')}. ` +
+        `${script}: declared as unable to write in the scratch tree, and it WROTE ${targets.join(', ')}. ` +
           'Either the declaration is stale or the refusal is disarmed; both are worse than no row.'
       )
     } else if (bare !== 2) {
       v.push(
-        `${script}: declared as refusing without a corpus and exited ${bare}, not 2. ` +
+        `${script}: declared as refusing for want of its subject and exited ${bare}, not 2. ` +
           'Exit 0 is a generator reporting success over no subject, and exit 1 cannot be told from a ' +
           'real failure, which is why the posture is a specific code.'
       )
@@ -350,13 +364,13 @@ if (import.meta.main) {
   for (const s of scripts) {
     const v = probe(s, dir)
     violations.push(...v)
-    if (s in REFUSES_WITHOUT_CORPUS) refusing++
+    if (s in REFUSES_WITHOUT_ITS_SUBJECT) refusing++
     else if (!v.some((x) => x.includes('writes nothing'))) outputs++
   }
 
   // A declared row naming no generator on disk is the other direction of the same rot.
-  for (const s of Object.keys(REFUSES_WITHOUT_CORPUS)) {
-    if (!scripts.includes(s)) violations.push(`${s}: declared as refusing without a corpus and is not a generator here`)
+  for (const s of Object.keys(REFUSES_WITHOUT_ITS_SUBJECT)) {
+    if (!scripts.includes(s)) violations.push(`${s}: declared as refusing for want of its subject and is not a generator here`)
   }
 
   // Rule 2, over every module rather than over the generators, in the scratch copy so a module that
@@ -368,7 +382,7 @@ if (import.meta.main) {
 
   console.log(
     `generadores: ${scripts.length}   con salida: ${outputs}   ` +
-      `rechazan sin corpus: ${refusing}   modulos importados: ${mods.length}`
+      `rechazan por falta de sujeto: ${refusing}   modulos importados: ${mods.length}`
   )
   for (const v of violations) console.log(`VIOLACION  ${v}`)
   if (violations.length) process.exit(1)

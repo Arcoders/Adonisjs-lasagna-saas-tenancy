@@ -1,0 +1,521 @@
+#!/usr/bin/env node
+/**
+ * Wave 0's three measurable censuses of the AI satellite, taken before any rebuild code moves.
+ *
+ * `18-verification.md` section 7 lists ten things that must be instrumented before the rebuild
+ * starts, "prerequisites, not follow-ups". Three of them are measurements over this tree and are
+ * taken here: item 2, the suite census as a golden; item 4, the untyped-failure census; and item 5,
+ * the refusal-code reachability census. Item 1 is the 183 locations, anchored by
+ * `build-location-anchors.mjs`. Item 3 is the mutant corpus. Items 6 and 9 cannot be taken in this
+ * repository at all and say so in the record rather than quietly reading as done.
+ *
+ * WHY A CENSUS AND NOT A PARAGRAPH. Each of these three is a sentence somebody could otherwise write
+ * from memory, and two of them turned out to be wrong when measured. "A suite that shrinks is a diff
+ * someone signs, never a quieter run" is the property, and it needs a committed number to be a
+ * property at all.
+ *
+ * WHAT THE MEASUREMENT CORRECTED, and this is the half worth reading.
+ *
+ *   - **Item 5's predicted gap is not a quantity.** The document says the trip matrix "is total over
+ *     the 51 guard ids, not over the 65 error codes, so there is a 14-code gap at minimum". 14 is 65
+ *     minus 51, which subtracts a count of guard ids from a count of error codes. They are different
+ *     vocabularies and neither is a subset of the other, so the difference measures nothing. Measured
+ *     here: every one of the 65 codes is named by at least one `src` file outside its own declaration,
+ *     so the reachability gap in that direction is ZERO, and 5 codes are named by no spec at all.
+ *     That is the real number and it is a fifth of the predicted one.
+ *   - **Item 4's subject is wider than a 500.** There is no explicit `.status(500)` anywhere in
+ *     `packages/ai/src`, and a census that stopped there would have reported a clean sheet. The actual
+ *     subject is criterion 5(a)'s own sentence, "every failure leaving an AI route carries one of the
+ *     65 error codes with a status the package chose", and measured against THAT there are six
+ *     responses whose `error` literal is not one of the 65. `STATUS_BY_CODE` is a total
+ *     `Record<AIErrorCode, number>`, so a real code cannot lack a status; what it cannot do is stop a
+ *     route answering with a string that was never a code.
+ *   - **Item 2 needed no correction.** All ten tier counts reproduce the frozen census at `e861abd`
+ *     exactly, 295 spec files over 91 security, 104 behavior, 49 architecture, 23 resilience, 10
+ *     isolation, 5 performance and 13 integration. The carry preserved the suite's shape to the file.
+ *
+ * ITEM 7 IS NOT SEPARABLE FROM ITEM 3, which is a finding rather than an omission. It asks for a
+ * guard-to-pattern crosswalk so that "a lot already exists and must not be rebuilt" becomes a table
+ * with a count. The count is here: 20 `check-ai-*` scanners exporting 24 pure auditors, and 51
+ * runtime guard ids of which every single one has an emit site outside the registry. The MAPPING is
+ * not derivable, and not because it is hard: the scanners' corpora are nearly identical, each taking
+ * `packages/ai/src` whole at 165 to 169 files, so "which scanner covers this file" is uniform and
+ * tells a reader nothing. What item 7 actually wants is which scanner's SUBJECT is a given pattern's
+ * defect, which is 97 judgements that only a plant can confirm, and that is the corpus's `caughtBy`
+ * field. Writing it here as a derived table would be a claim dressed as a measurement.
+ *
+ * THE HARVESTED HALF IS DATED AND ATTRIBUTED RATHER THAN HELD, and the line between the two is where
+ * this instrument stops being able to check itself. Spec FILES, error codes and guard ids are read
+ * off the tree, so `--check` holds them strictly and in both directions. Test CASE counts come from
+ * the runners, which take minutes, so they are recorded with the command that produced them and the
+ * commit they were taken at, and the gate resolves that commit rather than re-deriving the number. A
+ * stale harvest is therefore visible and not refused, which is said here instead of implied.
+ *
+ * Run:  node design/ai-rebuild/build-wave0-census.mjs
+ *       node design/ai-rebuild/build-wave0-census.mjs --check
+ *       node design/ai-rebuild/build-wave0-census.mjs --self-test
+ */
+import { execFileSync } from 'node:child_process'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { dirname, join } from 'node:path'
+
+import { stripComments } from '../sol-build/carry-readers.mjs'
+
+const HERE = dirname(fileURLToPath(import.meta.url))
+const ROOT = join(HERE, '..', '..')
+const OUTPUT = join(HERE, 'wave0-census.json')
+
+/** Where the 65 codes are declared, and the one file a code naming itself does not count as a use. */
+export const EXCEPTION_MODULE = 'packages/ai/src/exceptions/ai_exception.ts'
+
+/** Where the 51 runtime guard ids are declared, on the same footing. */
+export const GUARD_REGISTRY_MODULE = 'packages/ai/src/isthmus/ai_guard_registry.ts'
+
+/**
+ * The test-case counts, harvested from the runners rather than typed, with the run they came from.
+ *
+ * Raising or lowering one is the diff somebody signs, which is criterion 1(a)'s whole point. The
+ * commit is resolved by the gate so this cannot name a run that never happened; what no gate here can
+ * do is tell whether it is still the current number, so the staleness is visible rather than refused.
+ */
+export const HARVEST = {
+  command: 'npm test  and  npm run test:satellites',
+  commit: 'd9094be',
+  sol: { tests: 796, passed: 791, failedByDeclaredFloor: 5 },
+  satellites: { metrics: 11, compliance: 14, quotas: 37, ai: 2463 },
+}
+
+/**
+ * Tracked `.ts` paths under a directory, filtered in JavaScript rather than by a git pathspec, and
+ * REFUSING when the corpus is empty.
+ *
+ * The refusal is the whole reason this is a function. `scripts/lib/tracked-files.mjs` exists because
+ * "a scan with nothing to scan is indistinguishable from a scan that found nothing wrong, and the
+ * second is what it reports", and the first version of this instrument rolled its own walk without
+ * that door. It was one `git ls-files` behaviour away from writing a census of zeros: run where
+ * `packages/` is absent, which is exactly what `check-generators-honour-check.mjs`'s scratch tree is,
+ * an empty list would have produced `specFiles: 0` and a `--check` in that tree would have compared
+ * zero against zero and passed. That gate found it on the first run, by reporting that this generator
+ * writes nothing. It is not imported from the `scripts/` door because this bundle's generators take no
+ * dependency on the code gates, which `check-evidence-corpus.mjs` holds in the other direction.
+ */
+function trackedTs(dir) {
+  let listing
+  try {
+    listing = execFileSync('git', ['ls-files', '-z', '--', dir], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+    })
+  } catch {
+    listing = ''
+  }
+  const paths = listing
+    .split('\0')
+    .filter((path) => path.endsWith('.ts'))
+    .sort()
+  if (paths.length === 0) {
+    const error = new Error(
+      `build-wave0-census: REFUSING, no tracked .ts file under ${dir}.\n` +
+        '  A census with an empty corpus reports success having read nothing, so it is refused here\n' +
+        '  rather than written as a row of zeros. This is the instrument\'s subject missing, not a\n' +
+        '  measurement of zero, and the two must never produce the same file.'
+    )
+    error.noSubject = true
+    throw error
+  }
+  return paths
+}
+
+/**
+ * The tier a spec file belongs to, as the taxonomy spells it.
+ *
+ * `@guarantees` names its tier one level down and the other two trees name theirs at the top, so this
+ * is two cases rather than a slice depth. A path that is neither is returned whole, which makes a new
+ * tree loud in the census instead of silently folded into a sibling.
+ */
+export function tierOf(path) {
+  const rel = path.replace('packages/ai/tests/', '')
+  const parts = rel.split('/')
+  if (parts[0] === '@guarantees' || parts[0] === '@architecture' || parts[0] === '@integration') {
+    return `${parts[0]}/${parts[1]}`
+  }
+  return parts[0]
+}
+
+/** The closed vocabulary declared by `AI_ERROR_CODES`, in declaration order. */
+export function declaredCodes(source) {
+  const block = source.match(/AI_ERROR_CODES[^=]*=\s*\[([\s\S]*?)\]\s*as const/)
+  if (block === null) throw new Error('build-wave0-census: AI_ERROR_CODES is not an `as const` array any more')
+  return [...block[1].matchAll(/'([a-z0-9_]+)'/g)].map((match) => match[1])
+}
+
+/** The guard ids declared by `AI_GUARD_REGISTRY`, read off its `id:` fields. */
+export function declaredGuardIds(source) {
+  return [...source.matchAll(/\bid:\s*'(guard\.[a-z0-9_.]+)'/g)].map((match) => match[1])
+}
+
+/**
+ * Failure responses whose `error` field is a string literal, split by whether it is a real code.
+ *
+ * WHAT THIS CANNOT TELL, on the same footing `check-bounded-reads.mjs` states for its own seam: it
+ * judges the LITERAL and not the data flow, so a response built from a variable is invisible to it
+ * and a literal in a shape that never reaches a route would be counted. Both limits are one-directional
+ * and the direction is safe: it under-reports rather than inventing a violation.
+ */
+export function foreignErrorLiterals(files, codes) {
+  const known = new Set(codes)
+  const out = []
+  for (const { path, source } of files) {
+    for (const match of source.matchAll(/error:\s*'([a-z0-9_]+)'/g)) {
+      const literal = match[1]
+      if (known.has(literal)) continue
+      const line = source.slice(0, match.index).split('\n').length
+      out.push({ at: `${path}:${line}`, literal })
+    }
+  }
+  return out.sort((a, b) => a.at.localeCompare(b.at))
+}
+
+/** Names from `vocabulary` that no file of `files` mentions as a quoted literal. */
+export function unnamed(vocabulary, files) {
+  return vocabulary.filter((name) => !files.some(({ source }) => source.includes(`'${name}'`)))
+}
+
+/** Every census section, pure given its file lists so the suite drives it with fixtures. */
+export function derive({ specFiles, srcFiles, exceptionSource, registrySource }) {
+  const codes = declaredCodes(exceptionSource)
+  const guardIds = declaredGuardIds(registrySource)
+
+  const byTier = {}
+  for (const path of specFiles.map(({ path: p }) => p)) {
+    const tier = tierOf(path)
+    byTier[tier] = (byTier[tier] ?? 0) + 1
+  }
+
+  const srcOutsideException = srcFiles.filter(({ path }) => path !== EXCEPTION_MODULE)
+  const srcOutsideRegistry = srcFiles.filter(({ path }) => path !== GUARD_REGISTRY_MODULE)
+
+  return {
+    suite: {
+      specFiles: specFiles.length,
+      byTier: Object.fromEntries(Object.keys(byTier).sort().map((key) => [key, byTier[key]])),
+      harvested: HARVEST,
+    },
+    refusalCodes: {
+      declared: codes.length,
+      withNoProducerInSrc: unnamed(codes, srcOutsideException),
+      namedByNoSpec: unnamed(codes, specFiles),
+    },
+    untypedFailures: {
+      explicitStatus500Sites: srcFiles.filter(({ source }) => /\.status\(\s*500\s*\)/.test(source)).length,
+      foreignErrorLiterals: foreignErrorLiterals(srcFiles, codes),
+    },
+    runtimeGuards: {
+      declared: guardIds.length,
+      withNoEmitSite: unnamed(guardIds, srcOutsideRegistry),
+    },
+  }
+}
+
+/**
+ * Read every tracked path, and REFUSE by name when one of them is not on disk.
+ *
+ * A tracked file that is absent is a half-finished deletion or a dirty tree, and the measurement
+ * cannot be taken over it. The first version let `readFileSync` throw, so the instrument answered a
+ * missing spec with a `node:fs` stack trace naming no subject, which is `check-ai-invariant-5`'s
+ * lesson inverted: that guard went blind for months because an existence check went false and a
+ * conditional skipped the half that mattered, and this went loud in a way that tells a reader nothing.
+ * A properly deleted file is untracked, so the count drops and `--check` goes red on the count, which
+ * is the designed path and stays available.
+ */
+function readAll(paths) {
+  const missing = []
+  const files = []
+  for (const path of paths) {
+    try {
+      files.push({ path, source: stripComments(readFileSync(join(ROOT, path), 'utf8')) })
+    } catch {
+      missing.push(path)
+    }
+  }
+  if (missing.length > 0) {
+    const error = new Error(
+      `build-wave0-census: ${missing.length} tracked file(s) are not on disk, so no census can be taken ` +
+        `over them:\n  ${missing.join('\n  ')}\n` +
+        'A deletion that is finished leaves the file untracked and moves a count instead.'
+    )
+    error.census = true
+    throw error
+  }
+  return files
+}
+
+/**
+ * Where two censuses differ, as lines a reader can act on.
+ *
+ * It walks both trees rather than diffing text, because the text diff is what already failed and the
+ * question a reader has next is WHICH measurement moved. A list is reported as what arrived and what
+ * left, a scalar as both values, and an object by its keys; a key present on one side only is named
+ * rather than skipped, since that is how a hand edit deleting a section would otherwise read as equal.
+ */
+export function differences(committed, derived, path = '') {
+  const out = []
+  const scalar = (value) => value === null || typeof value !== 'object'
+
+  if (scalar(committed) || scalar(derived)) {
+    if (JSON.stringify(committed) !== JSON.stringify(derived)) {
+      out.push(`${path || 'census'}: committed ${JSON.stringify(committed)}, derived ${JSON.stringify(derived)}`)
+    }
+    return out
+  }
+
+  if (Array.isArray(committed) && Array.isArray(derived)) {
+    const key = (item) => JSON.stringify(item)
+    const was = new Set(committed.map(key))
+    const now = new Set(derived.map(key))
+    const arrived = [...now].filter((item) => !was.has(item))
+    const left = [...was].filter((item) => !now.has(item))
+    for (const item of arrived) out.push(`${path}: ARRIVED ${item}`)
+    for (const item of left) out.push(`${path}: LEFT ${item}`)
+    return out
+  }
+
+  for (const key of new Set([...Object.keys(committed ?? {}), ...Object.keys(derived ?? {})])) {
+    const here = path === '' ? key : `${path}.${key}`
+    if (!(key in (committed ?? {}))) {
+      out.push(`${here}: absent from the committed census, derived ${JSON.stringify(derived[key])}`)
+      continue
+    }
+    if (!(key in (derived ?? {}))) {
+      out.push(`${here}: committed ${JSON.stringify(committed[key])}, and nothing derives it now`)
+      continue
+    }
+    out.push(...differences(committed[key], derived[key], here))
+  }
+  return out
+}
+
+export function render(census) {
+  return (
+    JSON.stringify(
+      {
+        _: [
+          "Wave 0's three measurable censuses of the AI satellite, taken before any rebuild code moves.",
+          'Generated by build-wave0-census.mjs, whose docblock carries what the measurement corrected in',
+          'two of the three. NEVER edited by hand: every count here is re-derived by `--check` except the',
+          'harvested test cases, which name the command and the commit they came from.',
+        ],
+        derivedBy: 'design/ai-rebuild/build-wave0-census.mjs',
+        ...census,
+      },
+      null,
+      2
+    ) + '\n'
+  )
+}
+
+function main(argv) {
+  const specFiles = readAll(trackedTs('packages/ai/tests').filter((path) => path.endsWith('.spec.ts')))
+  const srcFiles = readAll(trackedTs('packages/ai/src'))
+  const census = derive({
+    specFiles,
+    srcFiles,
+    exceptionSource: readFileSync(join(ROOT, EXCEPTION_MODULE), 'utf8'),
+    registrySource: readFileSync(join(ROOT, GUARD_REGISTRY_MODULE), 'utf8'),
+  })
+  const rendered = render(census)
+
+  if (argv.includes('--check')) {
+    if (!existsSync(OUTPUT)) {
+      console.error('build-wave0-census --check: wave0-census.json is absent. Run it without --check first.')
+      return 1
+    }
+    // The harvested counts are the one part `--check` cannot re-derive, so the least it can do is
+    // refuse a run that never happened. There is no second gate for this: a `scripts/check-*` holding
+    // what this generator already holds would be the redundant device this bundle punishes.
+    try {
+      execFileSync('git', ['cat-file', '-e', `${HARVEST.commit}^{commit}`], { cwd: ROOT, stdio: 'ignore' })
+    } catch {
+      console.error(
+        `build-wave0-census --check: the harvest names commit ${HARVEST.commit}, which this repository ` +
+          'does not have, so the test-case counts cite a run nobody can find.'
+      )
+      return 1
+    }
+    const committedText = readFileSync(OUTPUT, 'utf8')
+    if (committedText !== rendered) {
+      console.error('build-wave0-census --check: the committed census does not reproduce.')
+      console.error('  Either the tree moved under a count, or the file was edited by hand.')
+      // NAMING THE CAUSE AND NOT THE COUNT. The first version printed the four totals, which on the
+      // plant that proved this gate reachable were IDENTICAL to the committed ones: the plant renamed
+      // a foreign error literal, so the set changed and its size did not. A refusal that prints a
+      // number the reader can also read in the committed file has told them nothing.
+      for (const line of differences(JSON.parse(committedText), JSON.parse(rendered))) {
+        console.error(`  ${line}`)
+      }
+      return 1
+    }
+    console.log(
+      `build-wave0-census: OK, ${census.suite.specFiles} spec file(s) over ${Object.keys(census.suite.byTier).length} tier(s), ` +
+        `${census.refusalCodes.declared} code(s), ${census.runtimeGuards.declared} guard id(s) reproduce`
+    )
+    return 0
+  }
+
+  writeFileSync(OUTPUT, rendered)
+  console.log(
+    `build-wave0-census: written, ${census.suite.specFiles} spec file(s), ${census.refusalCodes.declared} code(s) ` +
+      `(${census.refusalCodes.namedByNoSpec.length} named by no spec), ${census.untypedFailures.foreignErrorLiterals.length} ` +
+      `foreign error literal(s), ${census.runtimeGuards.declared} guard id(s)`
+  )
+  return 0
+}
+
+/* ------------------------------------------------------------------ self-test */
+
+function selfTest() {
+  let ran = 0
+  let failed = 0
+  const check = (name, condition) => {
+    ran += 1
+    if (!condition) {
+      failed += 1
+      console.error(`  FAIL ${name}`)
+    }
+  }
+
+  // tierOf: the two spellings, and a stranger kept whole.
+  check('tierOf reads @guarantees one level down', tierOf('packages/ai/tests/@guarantees/security/unit/x.spec.ts') === '@guarantees/security')
+  check('tierOf reads @architecture the same way', tierOf('packages/ai/tests/@architecture/boundaries/x.spec.ts') === '@architecture/boundaries')
+  check('tierOf reads @integration the same way', tierOf('packages/ai/tests/@integration/evals/x.spec.ts') === '@integration/evals')
+  check('tierOf keeps a stranger whole', tierOf('packages/ai/tests/helpers/x.spec.ts') === 'helpers')
+
+  // declaredCodes: the array, and a refusal when the shape moves.
+  {
+    const source = "export const AI_ERROR_CODES = [\n  'a_b',\n  'c_d',\n] as const\n"
+    check('declaredCodes reads the array', JSON.stringify(declaredCodes(source)) === '["a_b","c_d"]')
+    let threw = false
+    try {
+      declaredCodes('export const AI_ERROR_CODES: string[] = []')
+    } catch {
+      threw = true
+    }
+    check('declaredCodes refuses when the shape moves', threw)
+  }
+
+  // declaredGuardIds.
+  {
+    const source = "const R = [{ id: 'guard.ai_one' }, { id: 'guard.ai_two' }]"
+    check('declaredGuardIds reads the ids', JSON.stringify(declaredGuardIds(source)) === '["guard.ai_one","guard.ai_two"]')
+    check('declaredGuardIds ignores a non-guard id', declaredGuardIds("{ id: 'other.thing' }").length === 0)
+  }
+
+  // foreignErrorLiterals: the split, and that a real code is not reported.
+  {
+    const files = [{ path: 'a.ts', source: "x({ error: 'real_code' })\ny({ error: 'not_a_code' })\n" }]
+    const out = foreignErrorLiterals(files, ['real_code'])
+    check('a known code is not foreign', out.length === 1)
+    check('the foreign one is named with its line', out[0].at === 'a.ts:2' && out[0].literal === 'not_a_code')
+  }
+
+  // unnamed: both directions.
+  {
+    const files = [{ path: 'a.ts', source: "const x = 'used'\n" }]
+    check('unnamed finds the unused', JSON.stringify(unnamed(['used', 'unused'], files)) === '["unused"]')
+    check('unnamed finds none when all are used', unnamed(['used'], files).length === 0)
+    check('unnamed over no files reports everything', unnamed(['a', 'b'], []).length === 2)
+  }
+
+  // derive: the declaring module does not count as a use of its own vocabulary.
+  {
+    const exceptionSource = "export const AI_ERROR_CODES = [\n  'only_code',\n] as const\n"
+    const registrySource = "const R = [{ id: 'guard.only' }]"
+    const census = derive({
+      specFiles: [],
+      srcFiles: [
+        { path: EXCEPTION_MODULE, source: exceptionSource },
+        { path: GUARD_REGISTRY_MODULE, source: registrySource },
+      ],
+      exceptionSource,
+      registrySource,
+    })
+    check('a code named only in its declaration has no producer', JSON.stringify(census.refusalCodes.withNoProducerInSrc) === '["only_code"]')
+    check('a guard named only in its registry has no emit site', JSON.stringify(census.runtimeGuards.withNoEmitSite) === '["guard.only"]')
+    check('and the declared counts still read from the declaration', census.refusalCodes.declared === 1 && census.runtimeGuards.declared === 1)
+
+    const withUse = derive({
+      specFiles: [],
+      srcFiles: [
+        { path: EXCEPTION_MODULE, source: exceptionSource },
+        { path: GUARD_REGISTRY_MODULE, source: registrySource },
+        { path: 'packages/ai/src/other.ts', source: "throw mk('only_code')\nemit('guard.only')\n" },
+      ],
+      exceptionSource,
+      registrySource,
+    })
+    check('a use outside the declaration clears both', withUse.refusalCodes.withNoProducerInSrc.length === 0 && withUse.runtimeGuards.withNoEmitSite.length === 0)
+  }
+
+  // differences: the four shapes, and the one that made the first refusal useless.
+  {
+    check('differences on equal trees is silent', differences({ a: 1 }, { a: 1 }).length === 0)
+    check(
+      'differences names a changed scalar with both values',
+      differences({ a: 1 }, { a: 2 })[0] === 'a: committed 1, derived 2'
+    )
+    // The plant that proved this gate reachable renamed a foreign literal, so the LIST changed and
+    // its length did not. A size comparison reports nothing here, which is why this walks the items.
+    const moved = differences({ xs: ['keep', 'old'] }, { xs: ['keep', 'new'] })
+    check('a same-length list reports what arrived and what left', moved.length === 2)
+    check('and says which is which', moved.some((l) => l.includes('ARRIVED "new"')) && moved.some((l) => l.includes('LEFT "old"')))
+    check(
+      'a section deleted by hand is named',
+      differences({ a: { b: 1 } }, {})[0] === 'a: committed {"b":1}, and nothing derives it now'
+    )
+    check(
+      'a section that only derives now is named',
+      differences({}, { a: 1 })[0] === 'a: absent from the committed census, derived 1'
+    )
+    check('nesting is reported by path', differences({ a: { b: 1 } }, { a: { b: 2 } })[0] === 'a.b: committed 1, derived 2')
+  }
+
+  // derive: the 500 count, which is the measurement that made item 4 look clean.
+  {
+    const exceptionSource = "export const AI_ERROR_CODES = ['c'] as const\n"
+    const census = derive({
+      specFiles: [],
+      srcFiles: [{ path: 'packages/ai/src/a.ts', source: 'res.status(500).send({})\n' }],
+      exceptionSource,
+      registrySource: '',
+    })
+    check('an explicit 500 is counted', census.untypedFailures.explicitStatus500Sites === 1)
+  }
+
+  console.log(`build-wave0-census self-test: ${ran - failed}/${ran} cases passed`)
+  return failed === 0 ? 0 : 1
+}
+
+if (import.meta.main === undefined) {
+  console.error(`this script needs Node >= 24.2.0, where import.meta.main exists. This is ${process.version}.`)
+  process.exit(2)
+}
+if (import.meta.main) {
+  if (process.argv.includes('--self-test')) process.exit(selfTest())
+  try {
+    process.exit(main(process.argv.slice(2)))
+  } catch (error) {
+    // A missing SUBJECT is exit 2 and a missing FILE is exit 1, and the distinction is the one
+    // `check-traceability.mjs` was corrected for on 2026-11-03: "I could not see the subject" came
+    // back as the same code as "I saw it and it is wrong", so a gate that never ran could not be told
+    // from one that found something.
+    if (error?.noSubject === true) {
+      console.error(error.message)
+      process.exit(2)
+    }
+    if (error?.census !== true) throw error
+    console.error(error.message)
+    process.exit(1)
+  }
+}

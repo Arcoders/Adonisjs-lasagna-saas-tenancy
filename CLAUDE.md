@@ -72,8 +72,8 @@ because what they measured is still the best argument in this file for how to wo
 **CADENCE AT `7e8bfcb`**: `build:all` and `typecheck` clean, sol's suite at its declared floor of five
 over **796** tests with the five printed by name, `npm run test:satellites` at **11 + 14 + 37 + 2463**,
 `npm run check` at **59 guards** with one red by declared debt, `lint`, `knip:deps`, `gate -- sol` and
-`gate -- ai`, **21 campaigns**, **32 goldens**, all 18 design gates, and both carry gates run with
-`--corpus 'C:\multitenancy-package'`.
+`gate -- ai`, **21 campaigns**, **32 goldens**, all **19** design gates, and the three commands that need
+the frozen corpus.
 
 **READ `design/ai-rebuild/PLAN-2026-11-11-dag-parallel-execution.md` BEFORE PLANNING AI WORK, AND KNOW
 WHAT IT LEAVES OUT.** It layers the thirteen rails into four and measures that four concurrent branches
@@ -649,6 +649,7 @@ expected to stay green:
 node design/ai-rebuild/build-coverage.mjs --check
 node design/ai-rebuild/build-fixorder.mjs --check
 node design/ai-rebuild/build-crosswalk.mjs --check
+node design/ai-rebuild/build-wave0-census.mjs --check
 node design/sol-build/build-invariants.mjs --check
 node design/sol-build/build-demand-coverage.mjs --check
 node design/sol-build/build-crosswalk.mjs --check
@@ -718,12 +719,22 @@ the AI rebuild's 183-location work list against the tree by CODE TEXT with comme
 the closed count a ratchet in its own source, and `check-api-report.mjs` 198, whose count the register
 holds against a floor through the stamp the gate's self-test writes.
 
-`design/ai-rebuild/build-location-anchors.mjs` has **32**, and it is not in the list of 18 because it
+`design/ai-rebuild/build-location-anchors.mjs` has **32**, and it is not in the list of 19 because it
 is the only generator here whose subject is a tree outside this repository: it REFUSES with exit 2
 without `--corpus`, since a drift measurement with no baseline reports every row as clean. That posture
 is declared in `check-generators-honour-check.mjs`'s `REFUSES_WITHOUT_CORPUS` and held in both
 directions, so it is judged by its refusal rather than by a write, and a declared generator that writes
 anyway or exits anything but 2 is a violation.
+
+`design/ai-rebuild/build-wave0-census.mjs` has **25** and is the nineteenth design gate. It takes wave
+0's three measurable censuses, the suite's shape, the 65 refusal codes' reachability and the failure
+responses whose code is not one of the 65, and it holds all three against the tree in both directions.
+**Two of the three corrected the document that specified them**, which is in its docblock: the
+"14-code gap at minimum" is 65 minus 51 and subtracts guard ids from error codes, two vocabularies
+neither of which contains the other, and the real gap is five codes no spec names; and item 4's subject
+is not a 500, of which `packages/ai/src` has none, but any failure leaving a route with a code the
+package never declared, of which there are **six**. There is deliberately no `scripts/check-*` beside
+it: a guard holding what the generator already holds is the redundant device this bundle punishes.
 
 **An exit code is not a suite, and a floor is what makes the difference visible.** Rules 11 and 13
 took "the source contains the string `--self-test`" plus "the child exited 0" as proof a suite had
